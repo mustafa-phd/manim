@@ -47,13 +47,22 @@ from chapters._helpers import (
     ar_paragraph,
     ar_title,
     centered_stack,
-    ch08_plate as plate,
+    chapter_plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
+)
+
+plate = partial(
+    chapter_plate,
+    engine=None,
+    prefix="ch08_10",
+    darken=0.5,
+    tint=0.45,
+    scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
 )
 from components import ShotScene
 from components.arabic import ar
@@ -64,6 +73,7 @@ from components.layout import (
     clamp_scan_line_to_parent,
     counter_num as _counter_num,
     divider,
+    flow_conduit,
     split_columns,
 )
 from components.realmedia import bg
@@ -77,14 +87,14 @@ from components.shot_helpers import (
 )
 from components.three_d import block_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
-HAIRLINE = "#B8A6D9"
-PANEL_BG = "#160C2E"
-PANEL_ALT = "#1E113D"
+HAIRLINE = C.BORDER
+PANEL_BG = C.PANEL_DARK
+PANEL_ALT = C.PANEL_SURFACE
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -157,7 +167,7 @@ class S66NoExplanation(ShotScene):
         l_head = ar_title(
             "بلا تفسير رسمي",
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=5.6,
             alignment="RIGHT",
             strict_single_line=True,
@@ -230,8 +240,8 @@ class S67Founded2003(ShotScene):
 
         milestones = [
             ("2003", "تأسيس الوزارة", GOLD, C.GOLD_LIGHT, 0.85),
-            (SCIENCE_MERGER_YEAR_AR, "دمج بالتعليم العالي", SKY, "#B8E6FF", 1.25),
-            ("2026", "نقل واختفاء الاسم", CORAL, "#FFD6DE", 1.65),
+            (SCIENCE_MERGER_YEAR_AR, "دمج بالتعليم العالي", SKY, C.SKY_TINT, 1.25),
+            ("2026", "نقل واختفاء الاسم", CORAL, C.CORAL_TINT, 1.65),
         ]
 
         cols = []
@@ -261,7 +271,7 @@ class S67Founded2003(ShotScene):
         pillars_row = rtl_row(*cols, buff=0.58, aligned_edge=DOWN)
 
         rail_3d = block_3d(10.4, 0.14, 0.36, GOLD, fill_opacity=0.84, tilt_deg=(14, 0))
-        flow_track = Line(RIGHT * 4.9, LEFT * 4.9, stroke_opacity=0.0)
+        flow_track = flow_conduit(RIGHT * 4.9, LEFT * 4.9, lint_ignore=False)
         flow_track.match_x(rail_3d).match_y(rail_3d)
         rail_grp = VGroup(rail_3d, flow_track)
 
@@ -412,7 +422,7 @@ class S69NineYears(ShotScene):
         )
 
         # Right Anchor: 2015 الدمج
-        r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.h1, color="#FFD6DE")
+        r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.h1, color=C.CORAL_TINT)
         r_lbl = ar_title("الدمج", size=SIZE.body, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)
 
@@ -444,7 +454,7 @@ class S69NineYears(ShotScene):
         year_ticks.arrange(LEFT, buff=max(0.36, (span_w - 9 * 0.22 - 1.10) / 8.0), aligned_edge=DOWN)
         year_ticks.next_to(deck_3d, UP, buff=0.04).match_x(deck_3d)
 
-        bridge_path = Line([deck_3d.get_right()[0], deck_3d.get_center()[1], 0.0], [deck_3d.get_left()[0], deck_3d.get_center()[1], 0.0], stroke_opacity=0.0)
+        bridge_path = flow_conduit([deck_3d.get_right()[0], deck_3d.get_center()[1], 0.0], [deck_3d.get_left()[0], deck_3d.get_center()[1], 0.0], lint_ignore=False)
         r_dot = Circle(arc_center=bridge_path.get_start(), radius=0.14, color=CORAL, fill_color=CORAL, fill_opacity=1.0, stroke_width=0)
         l_dot = Circle(arc_center=bridge_path.get_end(), radius=0.14, color=TEAL, fill_color=TEAL, fill_opacity=1.0, stroke_width=0)
         bridge_grp = VGroup(r_pier, l_pier, deck_3d, year_ticks, bridge_path, r_dot, l_dot)
@@ -537,7 +547,7 @@ class S70Law17(ShotScene):
             return rtl_row(prism, txt, buff=0.28, aligned_edge=UP), prism
 
         item1, p1 = _pillar_item("1", "تثبيت الدمج", "حسم الدمج بالتعليم العالي رسمياً", TEAL, C.TEAL_LIGHT)
-        item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY, "#B8E6FF")
+        item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY, C.SKY_TINT)
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
         vdiv = divider(color=HAIRLINE, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
@@ -695,7 +705,7 @@ class S72Protests(ShotScene):
         right_rig = Group(dissent_meter, doc_unit).arrange(DOWN, buff=0.28)
 
         # LEFT (Secondary): Clean boxless Arabic hierarchy + dipping rights progress bar
-        r_head = ar_title("أسباب الرفض", size=SIZE.card_title, color="#FFD6DE", max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        r_head = ar_title("أسباب الرفض", size=SIZE.card_title, color=C.CORAL_TINT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         r_body = ar_title("نقل بلا قانون برلماني", size=SIZE.body, color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         reason_blk = rtl_stack(r_head, r_body, buff=0.18, aligned_edge=RIGHT)
 
@@ -774,7 +784,7 @@ class S73PmGuarantee(ShotScene):
         d_head = ar_title(
             "توجيه 28 تشرين الأول",
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=6.8,
             alignment="RIGHT",
             strict_single_line=True,
@@ -804,7 +814,7 @@ class S73PmGuarantee(ShotScene):
             0.25,
             value_text="إداري",
             is_percent=False,
-            color="#FFC8D4",
+            color=C.CORAL_SOFT,
             width=6.60,
             height=0.10,
             depth=0.08,
@@ -880,7 +890,7 @@ class S74CourtCase(ShotScene):
             return grp, bar
 
         pan_r, pan_r_bar = _court_pan("قانون برلماني", C.TEAL_LIGHT)
-        pan_l, pan_l_bar = _court_pan("قرار إداري", "#FFC8D4")
+        pan_l, pan_l_bar = _court_pan("قرار إداري", C.CORAL_SOFT)
         pan_r.next_to(beam.get_end(), DOWN, buff=0.46)
         pan_l.next_to(beam.get_start(), DOWN, buff=0.46)
 
@@ -961,12 +971,12 @@ class S76ResearchFuture(ShotScene):
         arrow_start = rev_bars[0].get_top() + UP * 0.28 + RIGHT * 0.14
         arrow_end = rev_bars[-1].get_top() + UP * 0.34 + LEFT * 0.14
         rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=2.6, buff=0.0)
-        trend_track = Line(arrow_start, arrow_end, stroke_opacity=0.0)
+        trend_track = flow_conduit(arrow_start, arrow_end, lint_ignore=False)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
         r_body = ar_title("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
         # LEFT (Secondary): Scientific Research Orbital Atom / Lab Network (التهميش)
-        l_head = ar_title("التهميش", size=SIZE.card_title, color="#FFD6DE", max_width=5.2, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("التهميش", size=SIZE.card_title, color=C.CORAL_TINT, max_width=5.2, alignment="CENTER", strict_single_line=True)
         orb1 = Ellipse(width=2.85, height=1.02, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
         orb2 = Ellipse(width=2.85, height=1.02, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
         orb3 = Ellipse(width=2.85, height=1.02, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)

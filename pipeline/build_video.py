@@ -1248,11 +1248,6 @@ def _iter_visual_asset_entries(
     return entries
 
 
-def _visual_asset_dep_files(root: Path) -> list[Path]:
-    """Return sorted visual asset dependency files under brand, emblems, people, products, fonts, and icons."""
-    return [p for _, p, _, _ in _iter_visual_asset_entries(root)]
-
-
 def _digest_file_stat_cached(path: Path, size: int, mtime_ns: int) -> bytes:
     """Return SHA-256 digest bytes for `path`, cached by `(size, mtime_ns)`."""
     key = str(path)

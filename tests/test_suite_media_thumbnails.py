@@ -3682,6 +3682,8 @@ def test_safe_open_image_exif_transpose_plate_cache_ver_and_aesthetic_rejection_
     assert media_selector.evaluate_aesthetic_harmony(indigo_im, allow_studio_indigo=False)["harmonious"] is False
 
 
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
 def test_exif_luhn_indic_border_and_homonym_screening(tmp_path: Path):
     """Verify EXIF format-preserving transpose, Luhn PAN/expiry & Indic OCR, film-border detection, and homonym rejection."""
     import io

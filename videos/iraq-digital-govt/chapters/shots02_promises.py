@@ -33,12 +33,10 @@ from manim import (
 )
 
 from chapters._helpers import (
+    centered_stack,
+    shot_bignum,
     CH02_PLATES,
     bar_chart_rtl,
-    ch02_build_merge_vs_silo_diagram,
-    ch02_build_pos_terminal_visual,
-    ch02_build_s12_total_1048,
-    ch02_build_ur_portal_phone,
     chapter_plate as _ch02_plate,
     framed_portrait_clean,
     gauge_rtl,
@@ -69,10 +67,331 @@ from components.shot_helpers import (
 )
 from components.three_d import radial_gauge_3d
 from components.tokens import C, EASE, SIZE, ui_color
-from pipeline.common import CORAL, GOLD, TEAL
+from components.badges import CORAL, GOLD, TEAL
 
 
 # ------------------------------------------------------------------ S09
+
+
+
+# ---------------------------------------------------------------------------
+# Chapter 02 (Promises) Episode-Scoped Visual Builders
+# ---------------------------------------------------------------------------
+
+def ch02_build_ur_portal_phone():
+    """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`)
+    displaying the crisp official Ur Portal logo (uncircled), bold «بوابة أور»,
+    and a 3x3 grid of animated digital e-service app tiles."""
+    from components.icons import load_product_logo
+    from components.tokens import ui_color
+
+    ur_logo = load_product_logo("ur_portal.png", height=0.62)
+    ur_logo.lint_ignore = True
+    phone = smartphone_mockup(
+        width=2.36,
+        height=4.85,
+        accent=ui_color(GOLD, C.BG),
+        status_color=ui_color(GOLD, C.BG),
+        title_text="بوابة أور",
+        sub_text=None,
+        emblem_mob=ur_logo,
+        show_scan_arc=False,
+        show_qr=False,
+        show_chip=False,
+        show_bars=False,
+        show_app_grid=True,
+        app_icons=(
+            ("passport-fill", C.TEAL_LIGHT),
+            ("person-vcard-fill", C.GOLD_LIGHT),
+            ("file-earmark-check-fill", C.SKY_LIGHT),
+            ("heart-pulse-fill", C.CORAL_ROSE),
+            ("mortarboard-fill", C.GOLD_LIGHT),
+            ("building-fill", C.TEAL_LIGHT),
+            ("lightning-charge-fill", C.GOLD_LIGHT),
+            ("car-front-fill", C.SKY_LIGHT),
+            ("shield-fill-check", C.TEAL_LIGHT),
+        ),
+        title_size=40,
+    )
+    phone.shell_group = phone
+    phone.apps_group = phone.app_tiles
+    phone.ur_logo = ur_logo
+    phone.ur_name = phone.title_mob
+    return phone
+
+
+def ch02_build_s12_total_1048():
+    """Build the 3 concrete visuals, proportional split bar, KPI equation row, and
+    caveat bar for S12Total1048 (457 paper + 591 electronic = 1,048 total)."""
+    from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, RoundedRectangle, VGroup
+    from components.arabic import ar as _ar_core
+    from components.cards import boxless_callout
+    from components.icons import load_product_logo
+    from components.layout import divider, mark_lint_ignore
+    from components.tokens import text_color, ui_color
+    from components.badges import CORAL
+
+    coral_c, gold_c = ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
+
+    sheet_b = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.90, stroke_color=coral_c, stroke_width=1.5, stroke_opacity=0.55).shift(LEFT * 0.12 + DOWN * 0.08)
+    sheet_m = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.94, stroke_color=coral_c, stroke_width=1.8, stroke_opacity=0.72).shift(LEFT * 0.06 + DOWN * 0.04)
+    sheet_f = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.CORAL_TINT, stroke_width=2.2)
+    sheet_hdr = RoundedRectangle(corner_radius=0.03, width=1.22, height=0.09, fill_color=C.CORAL_TINT, fill_opacity=0.90, stroke_width=0).move_to(sheet_f.get_top() + DOWN * 0.22)
+    sheet_lines = VGroup(
+        *[divider(color=C.CREAM, width=1.12 - idx * 0.06, stroke_width=2.0, opacity=0.70 - idx * 0.12) for idx in range(4)]
+    ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT).move_to(sheet_f.get_center() + DOWN * 0.03)
+    stamp_ring = Dot(radius=0.11, color=coral_c, fill_opacity=0.85).move_to(sheet_f.get_bottom() + UP * 0.22 + LEFT * 0.44)
+    paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
+    mark_lint_ignore(paper_obj)
+
+    tab_bezel = RoundedRectangle(corner_radius=0.14, width=2.28, height=1.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.TEAL_LIGHT, stroke_width=2.4)
+    tab_ur_logo = load_product_logo("ur_portal.png", height=0.28)
+    tab_ur_logo.lint_ignore = True
+    tab_ur_logo.move_to(tab_bezel.get_top() + DOWN * 0.22)
+    tab_tiles = VGroup(
+        *[
+            RoundedRectangle(
+                corner_radius=0.05, width=0.52, height=0.34,
+                fill_color=C.TEAL_SURFACE if idx % 2 == 0 else C.NAVY_SURFACE, fill_opacity=0.95,
+                stroke_color=C.TEAL_LIGHT if idx % 2 == 0 else gold_c, stroke_width=1.5,
+            )
+            for idx in range(6)
+        ]
+    ).arrange_in_grid(rows=2, cols=3, buff=0.10).move_to(tab_bezel.get_center() + DOWN * 0.16)
+    elec_obj = Group(tab_bezel, tab_ur_logo, tab_tiles)
+    mark_lint_ignore(elec_obj)
+
+    tot_frame = RoundedRectangle(corner_radius=0.14, width=1.96, height=1.56, fill_color=C.AMBER_SURFACE, fill_opacity=0.97, stroke_color=C.GOLD_LIGHT, stroke_width=2.4)
+    tot_bar = RoundedRectangle(corner_radius=0.03, width=1.56, height=0.08, fill_color=C.GOLD_LIGHT, fill_opacity=0.90, stroke_width=0).move_to(tot_frame.get_top() + DOWN * 0.20)
+    tot_icon = load_product_logo("ur_portal.png", height=0.56).move_to(tot_frame.get_center() + UP * 0.02)
+    tot_icon.lint_ignore = True
+    mini_pa_w = 1.30 * (457.0 / 1048.0)
+    tot_mini_bar = rtl_row(
+        RoundedRectangle(corner_radius=0.04, width=mini_pa_w, height=0.10, fill_color=C.CORAL_TINT, fill_opacity=0.94, stroke_width=0),
+        RoundedRectangle(corner_radius=0.04, width=1.30 - mini_pa_w, height=0.10, fill_color=C.TEAL_LIGHT, fill_opacity=0.94, stroke_width=0),
+        buff=0.06,
+    ).move_to(tot_frame.get_bottom() + UP * 0.22)
+    total_obj = Group(tot_frame, tot_bar, tot_icon, tot_mini_bar)
+    mark_lint_ignore(total_obj)
+
+    total_w, bar_gap = 10.90, 0.14
+    paper_w = (total_w - bar_gap) * (457.0 / 1048.0)
+    seg_paper = RoundedRectangle(corner_radius=0.06, width=paper_w, height=0.15, fill_color=C.CORAL_TINT, fill_opacity=0.95, stroke_width=0)
+    seg_elec = RoundedRectangle(corner_radius=0.06, width=(total_w - bar_gap) - paper_w, height=0.15, fill_color=C.TEAL_LIGHT, fill_opacity=0.95, stroke_width=0)
+    meter = rtl_row(seg_paper, seg_elec, buff=bar_gap)
+
+    def _kpi_stat(val: str, lbl: str, accent: str, num_col: str, visual):
+        rule = divider(color=ui_color(accent, C.BG), width=2.25, stroke_width=2.4, opacity=0.90)
+        v = shot_bignum(val, size=56, color=num_col)
+        t = _ar_core(lbl, size=38.0, color=text_color(C.CREAM, C.BG), weight="BOLD")
+        t.scale(30.0 / 38.0)
+        t._effective_font_size = 30.0
+        if t.width > 2.90:
+            fit_s = 2.90 / float(t.width)
+            t.scale(fit_s)
+            t._effective_font_size *= fit_s
+        return centered_stack(visual, rule, v, t, buff=0.14)
+
+    k_pa = _kpi_stat("457", "ورقي", CORAL, C.CORAL_TINT, paper_obj)
+    k_el = _kpi_stat("591", "إلكتروني", TEAL, C.TEAL_LIGHT, elec_obj)
+    k_tot = _kpi_stat("1,048", "الإجمالي", GOLD, C.GOLD_LIGHT, total_obj)
+    plus_op = shot_bignum("+", size=44, color=C.CREAM)
+    eq_op = shot_bignum("=", size=44, color=C.GOLD_LIGHT)
+
+    kpi_row = rtl_row(k_pa, plus_op, k_el, eq_op, k_tot, buff=0.48, aligned_edge=UP)
+    k_tot[-1].match_y(k_el[-1])
+    k_pa[-1].match_y(k_el[-1])
+    plus_op.match_y(k_el[-2])
+    eq_op.match_y(k_el[-2])
+
+    caveat_bar = boxless_callout(
+        "إعلان نيسان 2025 — مو عدد اليوم", CORAL,
+        icon_name="exclamation-triangle-fill", max_width=10.4, size=26,
+        text_col=C.CORAL_TINT, underline=False, secondary=True,
+    )
+    body = centered_stack(kpi_row, meter, caveat_bar, buff=0.32)
+    return body, paper_obj, elec_obj, total_obj, meter, k_pa, plus_op, k_el, eq_op, k_tot, caveat_bar
+
+
+def ch02_build_merge_vs_silo_diagram():
+    """Boxless RTL architectural comparison for S14UnifyOrRepeat: Unified Gateway (RIGHT)
+    vs Duplicated Silos (LEFT) with zero circled icons (replaces `check-circle-fill` with
+    a boxless uncircled `shield-check` + architectural plinth bar)."""
+    from manim import BOLD, DOWN, LEFT, NORMAL, RIGHT, UP, Arrow, DashedLine, Group, VGroup
+    from components.arabic import ar as _ar_core
+    from components.icons import load_icon, load_product_logo, paired_icon_height
+    from components.layout import ar_single_label, divider as _divider, scaled_ar_label
+    from components.tokens import text_color, ui_color
+    from components.badges import CORAL
+
+    teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
+    col_w = 5.10
+
+    def _entity_title(text: str, *, max_width: float = 1.90, size: int = 27):
+        t_col = text_color(C.CREAM, C.BG)
+        base_pt = 38.0
+        target_pt = max(24.0, float(size))
+        mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=BOLD, allow_latin=str(text).strip().isascii())
+        if target_pt < base_pt:
+            mob.scale(target_pt / base_pt)
+            mob._effective_font_size = target_pt
+        if max_width and mob.width > float(max_width):
+            fit_scale = float(max_width) / float(mob.width)
+            mob.scale(fit_scale)
+            mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
+        return mob
+
+    def _ur_entity(accent_col: str):
+        ur_emblem = load_product_logo("ur_portal.png", height=0.54)
+        ur_emblem.lint_ignore = True
+        ur_cap = _entity_title("بوابة أور")
+        ur_bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
+        grp = Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.14)
+        grp.emblem, grp.cap, grp.bar = ur_emblem, ur_cap, ur_bar
+        return grp
+
+    def _qmark_entity(accent_col: str):
+        q_fg = load_icon("question-lg", pack="bootstrap", color=accent_col, height=0.74)
+        q_fg.flip(UP)
+        q_fg.set_stroke(color=C.BG_VOID, width=1.6, background=True)
+        q_fg.lint_ignore = True
+        ip_cap = _entity_title("عراق باس")
+        ip_bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
+        grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
+        grp.emblem, grp.cap, grp.bar = q_fg, ip_cap, ip_bar
+        return grp
+
+    def _align_entity_pair(left_ent, right_ent, mid_glyph=None, *, buff: float = 0.92):
+        items = [left_ent, right_ent] if mid_glyph is None else [left_ent, mid_glyph, right_ent]
+        row = Group(*items).arrange(RIGHT, buff=buff, aligned_edge=DOWN)
+        right_ent.emblem.match_y(left_ent.emblem)
+        if mid_glyph is not None:
+            mid_glyph.match_y(left_ent.emblem)
+        return row
+
+    r_hdr_txt = ar_single_label("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
+    r_hdr_rule = _divider(color=teal_c, width=col_w, stroke_width=2.4, opacity=0.90)
+    l_hdr_txt = ar_single_label("خيار التكرار", max_width=col_w, color=C.CORAL_TINT, size=44, alignment="RIGHT", weight="BOLD")
+    l_hdr_rule = _divider(color=coral_c, width=col_w, stroke_width=2.4, opacity=0.90)
+
+    s_ur, s_ip = _ur_entity(coral_c), _qmark_entity(coral_c)
+    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic.lint_ignore = True
+    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.42)
+
+    n_ur, n_ip = _ur_entity(teal_c), _qmark_entity(teal_c)
+    pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
+    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
+
+    # Boxless uncircled unified-gateway outcome (replaces check-circle-fill)
+    n_hub_lbl = scaled_ar_label("بوابة واحدة", max_width=col_w - 0.70, color=C.GOLD_LIGHT, size=28, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+    n_hub_ic = load_icon("shield-check", pack="bootstrap", color=teal_c, height=paired_icon_height(n_hub_lbl, min_height=0.40, max_height=0.48))
+    n_hub_ic.lint_ignore = True
+    n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
+    n_hub_ic.match_y(n_hub_lbl)
+    n_hub_rule = _divider(color=gold_c, width=col_w, stroke_width=3.0, opacity=0.90)
+    n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
+    n_hub_row.match_x(n_hub_rule)
+
+    s_out_lbl = scaled_ar_label("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+    s_out_rule = _divider(color=coral_c, width=col_w, stroke_width=3.0, opacity=0.88)
+
+    col_gap = 0.46
+    icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
+    v_div = _divider(color=C.CREAM, height=4.4, orientation="v", stroke_width=3.0, opacity=0.72)
+
+    r_top_nodes.next_to(v_div, RIGHT, buff=icon_gap)
+    l_top_nodes.next_to(v_div, LEFT, buff=icon_gap).match_y(r_top_nodes)
+    icon_row = Group(r_top_nodes, l_top_nodes).match_y(v_div)
+
+    hdr_y = float(icon_row.get_top()[1]) + 0.82
+    r_hdr_rule.next_to(v_div, RIGHT, buff=col_gap).set_y(hdr_y)
+    l_hdr_rule.next_to(v_div, LEFT, buff=col_gap).set_y(hdr_y)
+    taller_hdr = r_hdr_txt if float(r_hdr_txt.height) >= float(l_hdr_txt.height) else l_hdr_txt
+    shorter_hdr = l_hdr_txt if taller_hdr is r_hdr_txt else r_hdr_txt
+    taller_rule = r_hdr_rule if taller_hdr is r_hdr_txt else l_hdr_rule
+    shorter_rule = l_hdr_rule if taller_hdr is r_hdr_txt else r_hdr_rule
+    taller_hdr.next_to(taller_rule, UP, buff=0.14).align_to(taller_rule, RIGHT)
+    shorter_hdr.align_to(taller_hdr, UP).align_to(shorter_rule, RIGHT)
+    r_hdr, l_hdr = VGroup(r_hdr_txt, r_hdr_rule), VGroup(l_hdr_txt, l_hdr_rule)
+
+    bot_y = float(icon_row.get_bottom()[1]) - 0.82
+    n_hub.next_to(v_div, RIGHT, buff=col_gap).set_y(bot_y - float(n_hub.height) / 2.0)
+    s_out_rule.next_to(v_div, LEFT, buff=col_gap).match_y(n_hub_rule)
+    s_out_lbl.match_x(s_out_rule).match_y(n_hub_lbl)
+    s_out = VGroup(s_out_lbl, s_out_rule)
+
+    r_target_y, r_target_x = float(n_hub_row.get_top()[1]) + 0.14, float(n_hub_row.get_center()[0])
+    a_r1 = Arrow(n_ur.get_bottom() + DOWN * 0.06, RIGHT * (r_target_x + 0.34) + UP * r_target_y, color=teal_c, buff=0.06, stroke_width=2.6, tip_length=0.22)
+    a_r2 = Arrow(n_ip.get_bottom() + DOWN * 0.06, RIGHT * (r_target_x - 0.34) + UP * r_target_y, color=teal_c, buff=0.06, stroke_width=2.6, tip_length=0.22)
+
+    l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
+    d_l1 = DashedLine(RIGHT * float(s_ur.get_center()[0]) + UP * (float(s_ur.get_bottom()[1]) - 0.08), RIGHT * float(s_ur.get_center()[0]) + UP * l_target_y, color=coral_c, stroke_width=2.4, dash_length=0.11)
+    d_l2 = DashedLine(RIGHT * float(s_ip.get_center()[0]) + UP * (float(s_ip.get_bottom()[1]) - 0.08), RIGHT * float(s_ip.get_center()[0]) + UP * l_target_y, color=coral_c, stroke_width=2.4, dash_length=0.11)
+
+    right_panel = Group(r_hdr, r_top_nodes, n_hub, a_r1, a_r2)
+    left_panel = Group(l_hdr, l_top_nodes, s_out, d_l1, d_l2)
+    div_top = max(float(right_panel.get_top()[1]), float(left_panel.get_top()[1]))
+    div_bot = min(float(right_panel.get_bottom()[1]), float(left_panel.get_bottom()[1]))
+    v_div.put_start_and_end_on(RIGHT * float(v_div.get_x()) + UP * div_top, RIGHT * float(v_div.get_x()) + UP * div_bot)
+
+    pair = Group(right_panel, v_div, left_panel)
+    pair.right_panel, pair.divider, pair.left_panel = right_panel, v_div, left_panel
+    pair.right_icon, pair.left_icon = r_top_nodes, l_top_nodes
+    pair.merge_arrows, pair.silo_lines = VGroup(a_r1, a_r2), VGroup(d_l1, d_l2)
+    pair.right_qmark, pair.left_qmark, pair.x_ic, pair.n_hub = n_ip.emblem, s_ip.emblem, x_ic, n_hub
+    return pair
+
+
+def ch02_build_pos_terminal_visual():
+    """Realistic animated handheld POS payment terminal (~1:2 vertical) + ISO/IEC 7810 ID-1
+    contactless bank card (1.586:1) built with `block_3d` + cash-to-zero meter."""
+    from manim import DOWN, ORIGIN, PI, RIGHT, UP, Arc, Rectangle, RoundedRectangle, VGroup
+    from components.icons import load_icon
+    from components.three_d import block_3d
+    from components.tokens import ui_color
+    from components.badges import CORAL
+
+    teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
+
+    body = RoundedRectangle(corner_radius=0.26, width=2.26, height=4.28, fill_color=C.NAVY_SURFACE, fill_opacity=0.98, stroke_color=C.SLATE_MUTED, stroke_width=2.8)
+    receipt_slot = RoundedRectangle(corner_radius=0.03, width=1.40, height=0.075, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.SLATE, stroke_width=1.0).align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
+    pos_screen = RoundedRectangle(corner_radius=0.12, width=1.92, height=1.20, fill_color=C.NAVY_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=2.0)
+    scr_in = VGroup(shot_bignum("0", size=54, color=C.GOLD_LIGHT), load_icon("cash-stack", pack="bootstrap", color=teal_c, height=0.34)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
+    screen_grp = VGroup(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
+
+    num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.SLATE, stroke_width=1.1) for _ in range(9)]
+    action_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=c, fill_opacity=0.90, stroke_width=0) for c in (coral_c, gold_c, teal_c)]
+    keys = VGroup(*num_keys, *action_keys).arrange_in_grid(rows=4, cols=3, buff=0.14).next_to(screen_grp, DOWN, buff=0.32).match_x(body)
+    card_slot = RoundedRectangle(corner_radius=0.03, width=1.34, height=0.07, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=1.0, stroke_opacity=0.65).align_to(body, DOWN).next_to(body.get_bottom(), UP, buff=0.18).match_x(body)
+    terminal = VGroup(body, receipt_slot, screen_grp, keys, card_slot)
+
+    card_bg = RoundedRectangle(corner_radius=0.15, width=2.54, height=1.60, fill_color=C.PANEL_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.4)
+    chip = block_3d(width=0.40, height=0.30, depth=0.06, color=gold_c, fill_opacity=0.92)
+    card_ic = load_icon("wifi", pack="bootstrap", color=teal_c, height=0.34).rotate(-PI / 2)
+    card_top = rtl_row(chip, card_ic, buff=1.24)
+    card_bars = VGroup(
+        RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.22, height=0.085, fill_color=teal_c, fill_opacity=0.75, stroke_width=0),
+    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
+    card = VGroup(card_bg, VGroup(card_top, card_bars).arrange(DOWN, buff=0.30).align_to(card_bg, ORIGIN))
+
+    waves = VGroup(
+        Arc(radius=0.26, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=3.2),
+        Arc(radius=0.44, start_angle=-PI / 3, angle=2 * PI / 3, color=gold_c, stroke_width=2.6),
+        Arc(radius=0.62, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
+    )
+    m_track = RoundedRectangle(corner_radius=0.06, width=2.54, height=0.16, fill_color=C.CRIMSON_DARK, fill_opacity=0.95, stroke_color=coral_c, stroke_width=1.4)
+    m_zero_mark = Rectangle(width=0.05, height=0.26, fill_color=gold_c, fill_opacity=1.0, stroke_width=0).align_to(m_track, RIGHT).match_y(m_track)
+    meter = VGroup(shot_bignum("0%", size=42, color=C.CREAM), VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
+
+    left_side = VGroup(card, meter).arrange(DOWN, buff=0.44)
+    waves.next_to(card, RIGHT, buff=0.14)
+    card_unit = VGroup(left_side, waves)
+
+    full = VGroup(terminal, card_unit)
+    full.terminal, full.card_unit, full.card, full.waves, full.meter, full.m_fill = terminal, card_unit, card, waves, meter, m_zero_mark
+    return full
 
 
 class S09IraqPass(ShotScene):
@@ -105,7 +424,7 @@ class S09IraqPass(ShotScene):
         )
         no_date_pill = _boxless_callout(
             "بلا موعد", CORAL, icon_name="calendar-x-fill", max_width=4.20,
-            size=28, text_col="#FFD6DE", underline=True, secondary=True,
+            size=28, text_col=C.CORAL_TINT, underline=True, secondary=True,
         )
         left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
         grid.split(phone, left_col, buff=0.68, header_mob=hdr, gap=0.18, equalize_heights=False, enforce_hierarchy=False, align_y_target=phone)
@@ -181,13 +500,13 @@ class S11Counting(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone("ورقية على بوابة إلكترونية؟", accent=GOLD, title_size=48)
         chart = bar_chart_rtl(
-            [("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT), ("خدمات ورقية", 457, "457", "#FFD6DE")],
+            [("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT), ("خدمات ورقية", 457, "457", C.CORAL_TINT)],
             max_value=1048.0, width=7.10, bar_height=0.12, depth=0.08, row_buff=0.36,
             label_size=26, label_weight=NORMAL, label_color=C.CREAM, value_weight=BOLD,
         )
         paper_gauge = gauge_rtl(
             43.6, "خدمات ورقية", max_value=100.0, value_text="43.6%", is_percent=True,
-            radius=1.54, stroke_width=10.0, color="#FFD6DE",
+            radius=1.54, stroke_width=10.0, color=C.CORAL_TINT,
             value_size=54, value_weight=BOLD, label_size=26, label_weight=NORMAL, label_color=C.CREAM,
         )
         date_chip = _boxless_callout(
@@ -469,7 +788,7 @@ class S17Cash94(ShotScene):
             outer_radius=1.74,
             inner_radius=1.58,
             depth=0.14,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             track_color=C.TEAL_LIGHT,
             center_label=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
             subtitle="خارج المصارف",
@@ -482,7 +801,7 @@ class S17Cash94(ShotScene):
             if hasattr(_m, "text"):
                 _m.set_color(C.CREAM)
         bars = bar_chart_rtl(
-            [("خارج المصارف", CASH_OUTSIDE_BANKS_PERCENT, f"{CASH_OUTSIDE_BANKS_PERCENT}%", "#FFD6DE"), ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", C.TEAL_LIGHT)],
+            [("خارج المصارف", CASH_OUTSIDE_BANKS_PERCENT, f"{CASH_OUTSIDE_BANKS_PERCENT}%", C.CORAL_TINT), ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", C.TEAL_LIGHT)],
             max_value=100.0, width=6.95, bar_height=0.12, depth=0.08, row_buff=0.28,
             label_size=26, label_weight=NORMAL, label_color=C.CREAM, value_weight=BOLD, is_percent=True,
         )

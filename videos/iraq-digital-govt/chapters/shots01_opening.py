@@ -49,13 +49,7 @@ from chapters._helpers import (
     CH01_IRAQ_GAUGE_LABEL,
     ChapterPlateEngine,
     ar_title,
-    ch01_build_four_goals_colonnade,
-    ch01_cost_vs_service_visual,
-    ch01_decree_vs_law_diagram,
-    ch01_institutional_charter_3d,
-    ch01_ministry_emblem,
-    ch01_revenue_transition_chart,
-    ch01_s06_institutional_bridge,
+    centered_stack,
     chapter_plate,
     cue_word_timestamps,
     framed_portrait_clean,
@@ -78,10 +72,801 @@ from components.shot_helpers import (
     kb_wait,
 )
 from components.tokens import C, SAFE_CONTENT_WIDTH, SIZE, ui_color as _ui_color
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
+from components.badges import CORAL, GOLD, GREEN, SKY, TEAL
+from components.layout import ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
+
+
+
+# ---------------------------------------------------------------------------
+# Chapter 01 (Opening) Episode-Scoped Visual Builders
+# ---------------------------------------------------------------------------
+
+def _mark_decorative_tree(mob):
+    """Recursively mark decorative vector primitives as lint_ignore."""
+    mob.lint_ignore = True
+    for sub in mob.submobjects:
+        _mark_decorative_tree(sub)
+    return mob
+
+
+def _build_ministry_emblem_traces_image(emblem_path=None):
+    """Extract only the authentic circuit-board traces from `modeg-icon.jpg` onto a fully
+    transparent RGBA canvas, removing the white box and non-canonical «والحوكمة / MODEG» text."""
+    from pathlib import Path
+    from PIL import Image, ImageChops, ImageDraw
+    from components.tokens import safe_open_image
+
+    src_path = (
+        Path(emblem_path)
+        if emblem_path is not None
+        else Path(__file__).resolve().parents[3] / "assets" / "emblems" / "modeg-icon.jpg"
+    )
+    if not src_path.is_file():
+        raise FileNotFoundError(f"Official ministry emblem not found: {src_path}")
+
+    src = safe_open_image(src_path).convert("RGB")
+    inv = ImageChops.invert(src).convert("L")
+    bbox = inv.point(lambda p: 255 if p > 15 else 0).getbbox()
+    cropped = src.crop(bbox) if bbox is not None else src
+    r, g, b = cropped.split()
+    blue_dom = ImageChops.darker(ImageChops.subtract(b, r), ImageChops.subtract(b, g))
+    alpha = blue_dom.point(lambda d: 0 if d <= 24 else min(255, int(round((d - 24) * 255.0 / 85.0))))
+
+    w, h = cropped.size
+    ImageDraw.Draw(alpha).rectangle(
+        [int(w * 0.14), int(h * 0.34), int(w * 0.86), int(h * 0.65)],
+        fill=0,
+    )
+    rgba = Image.new("RGBA", (w, h), (125, 211, 252, 255))
+    rgba.putalpha(alpha)
+    return rgba
+
+
+def ch01_ministry_emblem(height: float = 4.45):
+    """Transparent, boxless Ministry of Digital Economy emblem (zero white box, zero
+    «والحوكمة / MODEG» text) rendering authentic circuit traces + canonical «وزارة الاقتصاد الرقمي»."""
+    import numpy as np
+    from manim import Group, ImageMobject
+    from components.tokens import SIZE
+
+    traces_img = _build_ministry_emblem_traces_image()
+    traces_mob = ImageMobject(np.asarray(traces_img))
+    traces_mob.scale_to_fit_height(float(height))
+    traces_mob.lint_ignore = True
+
+    inner_w = float(traces_mob.width) * 0.66
+    line1 = ar_title(
+        "وزارة الاقتصاد",
+        size=SIZE.h2,
+        color=C.GOLD_LIGHT,
+        max_width=inner_w,
+        alignment="CENTER",
+        max_lines=1,
+        strict_single_line=True,
+        weight="Bold",
+    )
+    line2 = ar_title(
+        "الرقمي",
+        size=SIZE.h2,
+        color=C.CREAM,
+        max_width=inner_w,
+        alignment="CENTER",
+        max_lines=1,
+        strict_single_line=True,
+        weight="Bold",
+    )
+    title_grp = centered_stack(line1, line2, buff=max(0.06, float(height) * 0.022))
+    max_title_h = float(traces_mob.height) * 0.25
+    if float(title_grp.height) > max_title_h and float(title_grp.height) > 1e-6:
+        title_grp.scale_to_fit_height(max_title_h)
+    if float(title_grp.width) > inner_w and float(title_grp.width) > 1e-6:
+        title_grp.scale_to_fit_width(inner_w)
+    title_grp.move_to(traces_mob.get_center())
+
+    emblem = Group(traces_mob, title_grp)
+    emblem.traces = traces_mob
+    emblem.title_mob = title_grp
+    emblem.is_boxless = True
+    emblem.canonical_title = "وزارة الاقتصاد الرقمي"
+    emblem.source_text = "وزارة الاقتصاد الرقمي"
+    return emblem
+
+
+def ch01_decree_vs_law_diagram():
+    """Concrete animated visual diagram for S02NoLaw:
+    layered ministerial decree folio with embossed wax seal, tilting balance beam,
+    and dashed hollow missing statute-book silhouette with warning cross."""
+    from manim import (
+        DL, DOWN, LEFT, RIGHT, UP,
+        Circle, DashedLine, DashedVMobject, Dot, Line, Polygon, RegularPolygon, RoundedRectangle, VGroup,
+    )
+    from components.layout import divider
+    from components.badges import CORAL
+
+    folio_shadow = RoundedRectangle(
+        width=2.16, height=1.12, corner_radius=0.07,
+        fill_color=C.BG_VOID, fill_opacity=0.65, stroke_width=0,
+    )
+    folio_shadow.shift(RIGHT * 0.08 + DOWN * 0.08)
+    page_edge_2 = RoundedRectangle(
+        width=2.10, height=1.06, corner_radius=0.06,
+        fill_color=C.SURFACE, fill_opacity=0.92, stroke_color=C.BORDER, stroke_width=1.4,
+    )
+    page_edge_2.shift(RIGHT * 0.05 + DOWN * 0.05)
+    page_edge_1 = RoundedRectangle(
+        width=2.10, height=1.06, corner_radius=0.06,
+        fill_color=C.SURFACE_ALT, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.5,
+    )
+    page_edge_1.shift(RIGHT * 0.025 + DOWN * 0.025)
+    cover = RoundedRectangle(
+        width=2.12, height=1.08, corner_radius=0.07,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.98, stroke_color=GOLD, stroke_width=2.4,
+    )
+    spine = RoundedRectangle(
+        width=0.18, height=1.06, corner_radius=0.03,
+        fill_color=GOLD, fill_opacity=0.88, stroke_width=0,
+    ).align_to(cover, RIGHT).shift(LEFT * 0.02)
+    header_bar = RoundedRectangle(
+        width=1.24, height=0.08, corner_radius=0.03,
+        fill_color=GOLD, fill_opacity=0.92, stroke_width=0,
+    ).move_to(cover.get_center() + UP * 0.24 + LEFT * 0.14)
+    line_1 = divider(color=C.CREAM, width=1.02, stroke_width=2.0, opacity=0.82).move_to(
+        cover.get_center() + UP * 0.02 + LEFT * 0.14
+    )
+    line_2 = divider(color=C.TEXT_SOFT, width=0.90, stroke_width=1.8, opacity=0.68).move_to(
+        cover.get_center() + DOWN * 0.18 + LEFT * 0.14
+    )
+    sheets = VGroup(
+        VGroup(folio_shadow, page_edge_2),
+        VGroup(page_edge_1),
+        VGroup(cover, spine, header_bar, line_1, line_2),
+    )
+
+    ribbon_l = Polygon(
+        [-0.12, -0.14, 0.0], [-0.20, -0.46, 0.0], [-0.08, -0.38, 0.0], [-0.02, -0.46, 0.0], [-0.02, -0.14, 0.0],
+        fill_color=CORAL, fill_opacity=0.86, stroke_width=0,
+    )
+    ribbon_r = Polygon(
+        [0.02, -0.14, 0.0], [0.02, -0.46, 0.0], [0.08, -0.38, 0.0], [0.20, -0.46, 0.0], [0.12, -0.14, 0.0],
+        fill_color=GOLD, fill_opacity=0.86, stroke_width=0,
+    )
+    seal_outer = RegularPolygon(
+        n=12, radius=0.26, color=GOLD, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.98, stroke_width=2.6,
+    )
+    seal_inner = Circle(radius=0.14, color=GOLD, fill_color=GOLD, fill_opacity=0.32, stroke_width=1.8)
+    seal_dot = Dot(radius=0.045, color=C.GOLD_LIGHT)
+    seal = VGroup(ribbon_l, ribbon_r, seal_outer, seal_inner, seal_dot).move_to(
+        cover.get_corner(DL) + RIGHT * 0.24 + UP * 0.16
+    )
+    seal.lint_ignore = True
+    decree_stack = VGroup(sheets, seal)
+
+    pivot_base = RoundedRectangle(
+        width=0.58, height=0.08, corner_radius=0.03, fill_color=GOLD, fill_opacity=0.85, stroke_width=0,
+    )
+    pivot_tri = Polygon(
+        [0.0, 0.22, 0.0], [-0.18, -0.08, 0.0], [0.18, -0.08, 0.0],
+        color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=1.4,
+    )
+    pivot_base.next_to(pivot_tri, DOWN, buff=0.0)
+    pivot = VGroup(pivot_tri, pivot_base)
+    beam = divider(color=GOLD, width=2.16, stroke_width=2.4, opacity=1.0)
+    right_pan = Dot(point=beam.get_right(), radius=0.085, color=GOLD)
+    left_pan = Dot(point=beam.get_left(), radius=0.085, color=CORAL)
+    scale_arm = VGroup(beam, right_pan, left_pan)
+    scale_arm.next_to(pivot_tri, UP, buff=0.02)
+    scale_grp = VGroup(scale_arm, pivot)
+
+    connector = DashedLine(UP * 0.18, DOWN * 0.18, color=CORAL, stroke_width=2.4, dash_length=0.08)
+    book_outline = DashedVMobject(
+        RoundedRectangle(
+            width=1.96, height=1.18, corner_radius=0.10, color=CORAL, stroke_width=2.8, stroke_opacity=0.92,
+        ),
+        num_dashes=24, dashed_ratio=0.58,
+    )
+    book_spine = DashedLine(
+        book_outline.get_top() + RIGHT * 0.66 + DOWN * 0.08,
+        book_outline.get_bottom() + RIGHT * 0.66 + UP * 0.08,
+        color=CORAL, stroke_width=2.0, stroke_opacity=0.68, dash_length=0.10,
+    )
+    law_slot = VGroup(book_outline, book_spine)
+    slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=2.8)
+    slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=2.8)
+    warning_x = VGroup(slash_a, slash_b).move_to(book_outline.get_center() + LEFT * 0.14)
+    missing_law = VGroup(law_slot, warning_x)
+
+    diagram = VGroup(decree_stack, scale_grp, connector, missing_law).arrange(DOWN, buff=0.16)
+    diagram.sheets = sheets
+    diagram.seal = seal
+    diagram.scale_arm = scale_arm
+    diagram.connector = connector
+    diagram.law_slot = law_slot
+    diagram.warning_x = warning_x
+    return diagram
+
+
+def ch01_cost_vs_service_visual(width: float = 7.05):
+    """Institutional cost-vs-service balance indicator for S03ExpansionCost."""
+    from manim import DOWN, RIGHT, Line, RoundedRectangle, VGroup
+    from components.layout import divider
+    from components.badges import CORAL
+
+    pillars = VGroup()
+    for h_val, col in ((0.30, GOLD), (0.48, C.GOLD_LIGHT), (0.68, CORAL)):
+        pillars.add(
+            RoundedRectangle(width=0.20, height=h_val, corner_radius=0.04, fill_color=col, fill_opacity=0.94, stroke_width=0)
+        )
+    pillars.arrange(RIGHT, buff=0.14, aligned_edge=DOWN)
+    pillar_base = divider(color=CORAL, width=float(pillars.width) * 1.12, stroke_width=2.0, opacity=0.85)
+    pillar_base.next_to(pillars, DOWN, buff=0.16)
+    pillars_grp = VGroup(pillars, pillar_base)
+
+    flow_rail = divider(color=GOLD, width=1.90, stroke_width=2.6, opacity=0.78)
+    chevrons = VGroup()
+    for col in (CORAL, GOLD, TEAL):
+        chevrons.add(
+            VGroup(
+                Line([0.10, 0.12, 0.0], [-0.08, 0.0, 0.0], color=col, stroke_width=2.8),
+                Line([-0.08, 0.0, 0.0], [0.10, -0.12, 0.0], color=col, stroke_width=2.8),
+            )
+        )
+    chevrons.arrange(RIGHT, buff=0.28)
+    flow_grp = VGroup(flow_rail, chevrons)
+
+    meter_track = RoundedRectangle(
+        width=2.15, height=0.15, corner_radius=0.06,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.4,
+    )
+    meter_return_fill = RoundedRectangle(
+        width=0.72, height=0.11, corner_radius=0.04, fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
+    )
+    meter_pivot = RoundedRectangle(
+        width=0.05, height=0.22, corner_radius=0.02, fill_color=GOLD, fill_opacity=1.0, stroke_width=0,
+    )
+    meter_cost_fill = RoundedRectangle(
+        width=1.06, height=0.11, corner_radius=0.04, fill_color=CORAL, fill_opacity=0.92, stroke_width=0,
+    )
+    meter_inner = VGroup(meter_return_fill, meter_pivot, meter_cost_fill).arrange(RIGHT, buff=0.05)
+    meter_grp = VGroup(meter_track, meter_inner)
+
+    strip = VGroup(meter_grp, flow_grp, pillars_grp).arrange(RIGHT, buff=0.38)
+    if strip.width > width:
+        strip.scale_to_fit_width(width)
+    strip.pillars = pillars
+    strip.flow_rail = flow_rail
+    strip.chevrons = chevrons
+    strip.meter_cost_fill = meter_cost_fill
+    strip.meter_return_fill = meter_return_fill
+    strip.meter_pivot = meter_pivot
+    return strip
+
+
+def ch01_revenue_transition_chart(width: float = 7.05):
+    """Concrete animated revenue-transition chart for S04SecondAfterOil."""
+    from manim import DOWN, LEFT, RIGHT, UP, Dot, Line, RoundedRectangle, VGroup
+    from components.layout import divider
+    from components.badges import GREEN, SKY
+
+    oil_pillar = RoundedRectangle(
+        width=0.24, height=0.72, corner_radius=0.04, fill_color=GOLD, fill_opacity=0.94, stroke_width=0,
+    )
+    oil_base = divider(color=GOLD, width=0.48, stroke_width=2.0, opacity=0.85)
+    oil_base.next_to(oil_pillar, DOWN, buff=0.16)
+    oil_grp = VGroup(oil_pillar, oil_base)
+
+    flow_rail = divider(color=GOLD, width=1.90, stroke_width=2.6, opacity=0.82)
+    chevrons = VGroup()
+    for col in (GOLD, TEAL, GREEN):
+        chevrons.add(
+            VGroup(
+                Line([0.09, 0.11, 0.0], [-0.07, 0.0, 0.0], color=col, stroke_width=2.6),
+                Line([-0.07, 0.0, 0.0], [0.09, -0.11, 0.0], color=col, stroke_width=2.6),
+            )
+        )
+    chevrons.arrange(RIGHT, buff=0.28)
+    flow_grp = VGroup(flow_rail, chevrons)
+
+    growth_bars = VGroup()
+    for h_val, col in ((0.24, SKY), (0.38, TEAL), (0.54, GOLD), (0.72, GREEN)):
+        growth_bars.add(
+            RoundedRectangle(width=0.18, height=h_val, corner_radius=0.04, fill_color=col, fill_opacity=0.94, stroke_width=0)
+        )
+    growth_bars.arrange(RIGHT, buff=0.14, aligned_edge=DOWN)
+    chart_base = divider(color=TEAL, width=float(growth_bars.width) * 1.10, stroke_width=2.0, opacity=0.85)
+    chart_base.next_to(growth_bars, DOWN, buff=0.16)
+
+    pts = [b.get_top() + UP * 0.09 for b in growth_bars]
+    trend_segs = VGroup(
+        Line(pts[0], pts[1], color=TEAL, stroke_width=2.8),
+        Line(pts[1], pts[2], color=GOLD, stroke_width=2.8),
+        Line(pts[2], pts[3], color=GREEN, stroke_width=3.2),
+    )
+    trend_tip = Dot(point=pts[-1], radius=0.055, color=GREEN)
+    trendline = VGroup(trend_segs, trend_tip)
+    chart_grp = VGroup(growth_bars, chart_base, trendline)
+
+    flow_grp.next_to(oil_pillar, LEFT, buff=0.40)
+    chart_grp.next_to(flow_grp, LEFT, buff=0.40)
+    chart_grp.align_to(oil_grp, DOWN)
+    strip = VGroup(chart_grp, flow_grp, oil_grp)
+    if strip.width > width:
+        strip.scale_to_fit_width(width)
+    strip.oil_pillar = oil_pillar
+    strip.flow_rail = flow_rail
+    strip.chevrons = chevrons
+    strip.growth_bars = growth_bars
+    strip.trendline = trendline
+    strip.trend_tip = trend_tip
+    return strip
+
+
+def ch01_s06_institutional_bridge(safe_width: float = 11.38):
+    """Concrete 3D institutional architecture centerpiece for S06Title anchored to
+    `وزارة الاقتصاد الرقمي`, bridging Mesopotamia heritage (RIGHT) and digital state
+    infrastructure (LEFT) above the `cuneiform.jpg` / `cpu_processor.jpg` split plate."""
+    from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, RoundedRectangle, VGroup
+    from components.layout import divider
+    from components.three_d import block_3d, pedestal_3d, tower_3d
+    from components.tokens import ui_color as _ui_color
+    from components.badges import SKY
+
+    gold_c = _ui_color(GOLD, C.BG)
+    teal_c = _ui_color(TEAL, C.BG)
+    sky_c = _ui_color(SKY, C.BG)
+
+    # Stepped institutional pedestal + 2 flanking 3D digital-state towers + official Ministry emblem
+    pedestal = pedestal_3d(
+        width=4.60, height=0.22, depth=0.68, color=C.NAVY_SURFACE,
+        top_color=gold_c, top_height=0.055, tilt_deg=(14, 0),
+    )
+    emblem = ch01_ministry_emblem(height=2.15)
+    emblem.next_to(pedestal, UP, buff=0.14).match_x(pedestal)
+
+    # RIGHT heritage stepped tablet-tower (cuneiform clay-gold palette)
+    right_tower = tower_3d(
+        width=0.92, height=1.95, depth=0.55, color=C.SURFACE,
+        accent=gold_c, floors=4, tilt_deg=(14, -18),
+    )
+    right_plinth = block_3d(
+        width=1.18, height=0.22, depth=0.65, color=C.NAVY_SURFACE,
+        accent=gold_c, tilt_deg=(14, -18),
+    )
+    right_tower.next_to(right_plinth, UP, buff=-0.04).match_x(right_plinth)
+    right_wing = VGroup(right_plinth, right_tower)
+
+    # LEFT digital state tower (sovereign teal/sky server architecture)
+    left_tower = tower_3d(
+        width=0.92, height=1.95, depth=0.55, color=C.NAVY_SURFACE,
+        accent=teal_c, floors=4, tilt_deg=(14, 18),
+    )
+    left_plinth = block_3d(
+        width=1.18, height=0.22, depth=0.65, color=C.NAVY_DEEP,
+        accent=sky_c, tilt_deg=(14, 18),
+    )
+    left_tower.next_to(left_plinth, UP, buff=-0.04).match_x(left_plinth)
+    left_wing = VGroup(left_plinth, left_tower)
+
+    right_wing.next_to(pedestal, RIGHT, buff=0.65).align_to(pedestal, DOWN)
+    left_wing.next_to(pedestal, LEFT, buff=0.65).align_to(pedestal, DOWN)
+
+    # Luminous architectural bridge bus connecting right wing -> emblem pedestal -> left wing
+    bridge_w = min(safe_width * 0.88, float(Group(left_wing, pedestal, right_wing).width))
+    bridge_rail = divider(color=gold_c, width=bridge_w, stroke_width=2.8, opacity=0.90)
+    bridge_rail.next_to(pedestal, DOWN, buff=0.16).match_x(pedestal)
+
+    nodes = VGroup()
+    for target_mob, col in ((right_wing, gold_c), (pedestal, C.GOLD_LIGHT), (left_wing, teal_c)):
+        d = Dot(radius=0.075, color=col, fill_opacity=0.98)
+        d.lint_ignore = True
+        d.match_x(target_mob).match_y(bridge_rail)
+        nodes.add(d)
+
+    # Subtle telemetry chips flanking the pedestal
+    chip_r = RoundedRectangle(width=0.44, height=0.08, corner_radius=0.03, fill_color=gold_c, fill_opacity=0.88, stroke_width=0)
+    chip_l = RoundedRectangle(width=0.44, height=0.08, corner_radius=0.03, fill_color=teal_c, fill_opacity=0.88, stroke_width=0)
+    chip_r.lint_ignore = True
+    chip_l.lint_ignore = True
+    chip_r.next_to(emblem, RIGHT, buff=0.22).match_y(emblem)
+    chip_l.next_to(emblem, LEFT, buff=0.22).match_y(emblem)
+
+    arch = Group(right_wing, left_wing, pedestal, emblem, chip_r, chip_l, bridge_rail, nodes)
+    arch.emblem = emblem
+    arch.pedestal = pedestal
+    arch.right_wing = right_wing
+    arch.left_wing = left_wing
+    arch.bridge_rail = bridge_rail
+    arch.nodes = nodes
+    arch.chips = VGroup(chip_r, chip_l)
+    return arch
+
+
+def ch01_institutional_charter_3d():
+    """Concrete 3D institutional charter / parliamentary decree object for S07NameShrink
+    built cleanly with `components/three_d.py` builders (`block_3d`, `plinth_3d`)."""
+    from manim import (
+        DOWN, LEFT, RIGHT, UP,
+        Circle, Cylinder, DashedVMobject, Dot, Line, RoundedRectangle, VGroup,
+    )
+    from components.layout import divider
+    from components.three_d import block_3d, plinth_3d
+    from components.tokens import ui_color as _ui_color
+    from components.badges import CORAL
+
+    teal_c = _ui_color(TEAL, C.BG)
+    gold_c = _ui_color(GOLD, C.BG)
+    coral_c = _ui_color(CORAL, C.BG)
+
+    tablet_depth = block_3d(
+        width=3.10, height=4.35, depth=0.24, color=C.NAVY_DEEP,
+        fill_opacity=0.96, tilt_deg=(-4.5, 8.0),
+    )
+    tablet_face = RoundedRectangle(
+        width=3.02, height=4.26, corner_radius=0.14,
+        fill_color=C.NAVY_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.6,
+    )
+    cornice = block_3d(
+        width=2.52, height=0.22, depth=0.20, color=gold_c,
+        fill_opacity=0.92,
+    )
+    cornice.align_to(tablet_face, UP).shift(DOWN * 0.28)
+
+    hdr_lines = VGroup(
+        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.07, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
+    ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
+    hdr_lines.next_to(cornice, DOWN, buff=0.22).align_to(cornice, RIGHT)
+
+    clauses = VGroup()
+    redacted_marks = VGroup()
+    for idx in range(4):
+        if idx < 2:
+            bar = block_3d(
+                width=2.36, height=0.24, depth=0.16, color=teal_c,
+                fill_opacity=0.92,
+            )
+            clauses.add(bar)
+        else:
+            slot = DashedVMobject(
+                RoundedRectangle(
+                    width=2.36, height=0.24, corner_radius=0.04,
+                    color=coral_c, stroke_width=2.0, stroke_opacity=0.80,
+                ),
+                num_dashes=18, dashed_ratio=0.58,
+            )
+            strike = Line(
+                slot.get_left() + RIGHT * 0.14, slot.get_right() + LEFT * 0.14,
+                color=coral_c, stroke_width=3.2,
+            )
+            redacted_marks.add(strike)
+            clauses.add(VGroup(slot, strike))
+    clauses.arrange(DOWN, buff=0.22)
+    clauses.next_to(hdr_lines, DOWN, buff=0.34).match_x(tablet_face)
+
+    seal_cyl = Cylinder(
+        radius=0.40, height=0.18, direction=[0, 0, 1],
+        fill_color=gold_c, fill_opacity=0.92, stroke_width=0, resolution=(1, 24),
+    )
+    seal_cyl.set_shade_in_3d(False)
+    seal_cyl.rotate(0.24, axis=RIGHT).rotate(-0.18, axis=UP)
+    seal_ring = Circle(radius=0.30, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82)
+    seal_core = Dot(radius=0.075, color=teal_c)
+    seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
+    seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT).shift(UP * 0.28 + RIGHT * 0.12)
+
+    sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.72)
+    sig_line.next_to(seal_grp, RIGHT, buff=0.28).match_y(seal_grp)
+
+    base_plinth = plinth_3d(
+        width=3.28, color=gold_c, height=0.14, depth=0.26, fill_opacity=0.78,
+    )
+    base_plinth.next_to(tablet_face, DOWN, buff=0.08)
+
+    charter = VGroup(tablet_depth, tablet_face, cornice, hdr_lines, clauses, sig_line, seal_grp, base_plinth)
+    charter.tablet = VGroup(tablet_depth, tablet_face)
+    charter.cornice = cornice
+    charter.clauses = clauses
+    charter.redacted_marks = redacted_marks
+    charter.seal = seal_grp
+    charter.base_plinth = base_plinth
+    return charter
+
+
+def _ch01_s08_visual_iraq_pass_id():
+    from manim import DOWN, LEFT, PI, RIGHT, UP, Arc, Circle, Rectangle, RoundedRectangle, VGroup
+    from components.layout import divider
+    from components.tokens import ui_color as _ui_color
+
+    teal_c, teal_hi, gold_c = _ui_color(TEAL, C.BG), C.TEAL_LIGHT, _ui_color(GOLD, C.BG)
+    card_depth = RoundedRectangle(
+        width=2.16, height=1.36, corner_radius=0.11,
+        fill_color=C.NAVY_DEEP, fill_opacity=0.88, stroke_color=teal_c, stroke_width=1.0, stroke_opacity=0.40,
+    ).shift(RIGHT * 0.06 + DOWN * 0.06)
+    card = RoundedRectangle(
+        width=2.16, height=1.36, corner_radius=0.11,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=teal_c, stroke_width=2.2,
+    )
+    top_bar = RoundedRectangle(
+        width=1.84, height=0.045, corner_radius=0.02, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0,
+    ).align_to(card, UP).next_to(card.get_top(), DOWN, buff=0.11).match_x(card)
+
+    bio_box = RoundedRectangle(
+        width=0.56, height=0.72, corner_radius=0.06,
+        fill_color=C.NAVY_DEEP, fill_opacity=0.94, stroke_color=teal_c, stroke_width=1.4, stroke_opacity=0.78,
+    )
+    bio_sil = VGroup(
+        Circle(radius=0.11, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0),
+        Arc(radius=0.20, start_angle=0.15 * PI, angle=0.70 * PI, color=teal_hi, stroke_width=2.6, stroke_opacity=0.86),
+    ).arrange(DOWN, buff=0.05).match_x(bio_box).match_y(bio_box)
+    bio_frame = VGroup(bio_box, bio_sil)
+
+    chip_body = RoundedRectangle(
+        width=0.36, height=0.26, corner_radius=0.04,
+        fill_color=gold_c, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.0,
+    )
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.32, stroke_width=1.0, opacity=0.72)
+    chip_v_pair = VGroup(
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.72),
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.72),
+    ).arrange(RIGHT, buff=0.11)
+    chip_h.match_x(chip_body).match_y(chip_body)
+    chip_v_pair.match_x(chip_body).match_y(chip_body)
+    chip = VGroup(chip_body, chip_h, chip_v_pair)
+
+    data_lines = VGroup(
+        RoundedRectangle(width=1.04, height=0.055, corner_radius=0.025, fill_color=C.CREAM, fill_opacity=0.82, stroke_width=0),
+        RoundedRectangle(width=0.78, height=0.050, corner_radius=0.025, fill_color=teal_hi, fill_opacity=0.76, stroke_width=0),
+        RoundedRectangle(width=0.56, height=0.045, corner_radius=0.02, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0),
+    ).arrange(DOWN, buff=0.075, aligned_edge=RIGHT)
+    left_col = VGroup(chip, data_lines).arrange(DOWN, buff=0.14, aligned_edge=LEFT)
+    mid_row = VGroup(left_col, bio_frame).arrange(RIGHT, buff=0.18, aligned_edge=UP).next_to(top_bar, DOWN, buff=0.12).match_x(card)
+
+    bar_widths = (0.045, 0.025, 0.06, 0.025, 0.04, 0.055, 0.025, 0.045, 0.03, 0.06, 0.025, 0.045, 0.05, 0.03)
+    mrz_bars = VGroup(
+        *[
+            Rectangle(width=bw, height=0.13, fill_color=teal_hi if idx % 3 == 0 else C.CREAM,
+                      fill_opacity=0.68 if idx % 2 == 0 else 0.42, stroke_width=0)
+            for idx, bw in enumerate(bar_widths)
+        ]
+    ).arrange(RIGHT, buff=0.055).next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
+
+    vis = VGroup(card_depth, card, top_bar, mid_row, mrz_bars)
+    _mark_decorative_tree(vis)
+    vis.glow_target = VGroup(top_bar, chip)
+    return vis
+
+
+def _ch01_s08_visual_non_oil_chart():
+    from manim import DOWN, RIGHT, UP, Dot, Rectangle, RoundedRectangle, VGroup, VMobject
+    from components.layout import divider
+    from components.tokens import ui_color as _ui_color
+    from components.badges import CORAL
+
+    coral_c, coral_hi, gold_c = _ui_color(CORAL, C.BG), C.CORAL_SOFT, _ui_color(GOLD, C.BG)
+    chart_w, chart_h = 2.14, 1.34
+    guide = Rectangle(width=chart_w, height=chart_h, fill_opacity=0.0, stroke_opacity=0.0)
+    baseline = divider(color=C.BORDER, width=chart_w, stroke_width=2.2, opacity=0.88).align_to(guide, DOWN).match_x(guide)
+    grid_lines = VGroup()
+    for frac in (0.30, 0.58, 0.86):
+        g_line = divider(color=C.BORDER, width=chart_w, stroke_width=0.9, opacity=0.30)
+        g_line.next_to(baseline, UP, buff=chart_h * frac).match_x(baseline)
+        grid_lines.add(g_line)
+
+    bars = VGroup()
+    for bh, fill_col, rim_op in (
+        (0.28, C.NAVY_SURFACE, 0.55), (0.44, C.SURFACE, 0.66), (0.62, C.CRIMSON_SURFACE, 0.78),
+        (0.84, C.CRIMSON_SURFACE, 0.88), (1.06, C.DANGER_DEEP, 0.96),
+    ):
+        bar = RoundedRectangle(
+            width=0.26, height=bh, corner_radius=0.03,
+            fill_color=fill_col, fill_opacity=0.94, stroke_color=coral_c, stroke_width=1.6, stroke_opacity=rim_op,
+        )
+        cap = Rectangle(width=0.26, height=0.045, fill_color=coral_hi if bh >= 0.80 else coral_c, fill_opacity=rim_op, stroke_width=0)
+        cap.align_to(bar, UP).match_x(bar)
+        bars.add(VGroup(bar, cap))
+    bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN).next_to(baseline, UP, buff=0.02).match_x(baseline)
+
+    bar_tops = [b.get_top() + UP * 0.14 for b in bars]
+    trend_halo = VMobject(color=gold_c, stroke_width=2.6, stroke_opacity=0.24).set_points_smoothly(bar_tops)
+    trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=2.6, stroke_opacity=0.98).set_points_smoothly(bar_tops)
+    peak_dot = VGroup(
+        Dot(point=bar_tops[-1], radius=0.11, color=gold_c, fill_opacity=0.30),
+        Dot(point=bar_tops[-1], radius=0.055, color=C.GOLD_LIGHT, fill_opacity=1.0),
+    )
+    vis = VGroup(guide, grid_lines, baseline, bars, trend_halo, trend_curve, peak_dot)
+    _mark_decorative_tree(vis)
+    vis.glow_target = VGroup(trend_halo, trend_curve, peak_dot)
+    return vis
+
+
+def _ch01_s08_visual_contactless_card():
+    from manim import DOWN, LEFT, PI, RIGHT, UP, Arc, Circle, Rectangle, RoundedRectangle, VGroup
+    from components.layout import divider
+    from components.tokens import ui_color as _ui_color
+    from components.badges import CORAL
+
+    gold_c, gold_hi, coral_c = _ui_color(GOLD, C.BG), C.GOLD_LIGHT, _ui_color(CORAL, C.BG)
+    card = RoundedRectangle(
+        width=1.78, height=1.12, corner_radius=0.10,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.2,
+    )
+    sheen = divider(color=gold_hi, width=1.52, stroke_width=1.2, opacity=0.28).next_to(card.get_top(), DOWN, buff=0.13).match_x(card)
+    chip_body = RoundedRectangle(
+        width=0.33, height=0.23, corner_radius=0.035,
+        fill_color=gold_c, fill_opacity=0.95, stroke_color=gold_hi, stroke_width=1.0,
+    )
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.72).match_x(chip_body).match_y(chip_body)
+    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.72).match_x(chip_body).match_y(chip_body)
+    chip = VGroup(chip_body, chip_h, chip_v).next_to(sheen, DOWN, buff=0.13).align_to(sheen, LEFT)
+
+    num_groups = VGroup(
+        *[RoundedRectangle(width=0.30, height=0.052, corner_radius=0.025, fill_color=C.CREAM,
+                           fill_opacity=0.78 if i == 3 else 0.52, stroke_width=0) for i in range(4)]
+    ).arrange(RIGHT, buff=0.08).next_to(chip, DOWN, buff=0.15).match_x(card)
+
+    holder_line = RoundedRectangle(width=0.66, height=0.042, corner_radius=0.02, fill_color=gold_hi, fill_opacity=0.58, stroke_width=0)
+    ring_l = Circle(radius=0.082, fill_color=coral_c, fill_opacity=0.86, stroke_width=0)
+    ring_r = Circle(radius=0.082, fill_color=gold_c, fill_opacity=0.86, stroke_width=0).next_to(ring_l, RIGHT, buff=-0.062)
+    bottom_row = VGroup(holder_line, VGroup(ring_l, ring_r)).arrange(RIGHT, buff=0.48).next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
+    card_grp = VGroup(card, sheen, chip, num_groups, bottom_row)
+
+    nfc_waves = VGroup(
+        Arc(radius=0.14, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
+        Arc(radius=0.23, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=2.2, stroke_opacity=0.74),
+        Arc(radius=0.32, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=1.7, stroke_opacity=0.48),
+    ).next_to(card_grp, RIGHT, buff=0.05).match_y(card_grp)
+
+    card_unit = VGroup(card_grp, nfc_waves)
+    guide = Rectangle(width=float(card_unit.width), height=1.36, fill_opacity=0.0, stroke_opacity=0.0)
+    card_unit.align_to(guide, DOWN).match_x(guide)
+    vis = VGroup(guide, card_unit)
+    _mark_decorative_tree(vis)
+    vis.glow_target = nfc_waves
+    return vis
+
+
+def _ch01_s08_visual_sovereign_cloud():
+    import numpy as np
+    from manim import DOWN, LEFT, RIGHT, UP, Dot, RoundedRectangle, VGroup, VMobject
+    from components.layout import divider
+    from components.tokens import ui_color as _ui_color
+    from components.badges import SKY
+
+    sky_c, sky_hi, teal_c = _ui_color(SKY, C.BG), C.SKY_TINT, _ui_color(TEAL, C.BG)
+    blades = VGroup()
+    led_groups = VGroup()
+    for idx in range(3):
+        blade = RoundedRectangle(
+            width=1.94, height=0.23, corner_radius=0.04,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=sky_c, stroke_width=1.6, stroke_opacity=0.88,
+        )
+        leds = VGroup(
+            Dot(radius=0.030, color=sky_hi if idx != 2 else teal_c, fill_opacity=0.98),
+            Dot(radius=0.030, color=sky_c, fill_opacity=0.82),
+            Dot(radius=0.028, color=C.GOLD_LIGHT if idx == 0 else sky_c, fill_opacity=0.72),
+        ).arrange(RIGHT, buff=0.075).next_to(blade.get_left(), RIGHT, buff=0.14).match_y(blade)
+        led_groups.add(leds)
+        slots = VGroup(
+            RoundedRectangle(width=0.62, height=0.036, corner_radius=0.015, fill_color=sky_hi, fill_opacity=0.42, stroke_width=0),
+            RoundedRectangle(width=0.28, height=0.036, corner_radius=0.015, fill_color=sky_c, fill_opacity=0.30, stroke_width=0),
+        ).arrange(RIGHT, buff=0.08).next_to(blade.get_right(), LEFT, buff=0.14).match_y(blade)
+        blades.add(VGroup(blade, leds, slots))
+    blades.arrange(DOWN, buff=0.075)
+
+    rail_h = float(blades.height) + 0.04
+    rail_l = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50).next_to(blades, LEFT, buff=0.07).match_y(blades)
+    rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50).next_to(blades, RIGHT, buff=0.07).match_y(blades)
+    rack = VGroup(rail_l, blades, rail_r)
+
+    canopy = VMobject(fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=sky_hi, stroke_width=2.3)
+    canopy.start_new_path(np.array([-0.60, 0.0, 0.0]))
+    canopy.add_cubic_bezier_curve_to(np.array([-0.74, 0.02, 0.0]), np.array([-0.68, 0.28, 0.0]), np.array([-0.34, 0.25, 0.0]))
+    canopy.add_cubic_bezier_curve_to(np.array([-0.24, 0.50, 0.0]), np.array([0.24, 0.50, 0.0]), np.array([0.34, 0.25, 0.0]))
+    canopy.add_cubic_bezier_curve_to(np.array([0.68, 0.28, 0.0]), np.array([0.74, 0.02, 0.0]), np.array([0.60, 0.0, 0.0]))
+    canopy.add_line_to(np.array([-0.60, 0.0, 0.0]))
+    canopy.next_to(blades, UP, buff=0.14).match_x(blades)
+
+    uplinks = VGroup(
+        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.78),
+        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.78),
+    ).arrange(RIGHT, buff=0.34).next_to(blades, UP, buff=0.0).match_x(blades)
+
+    vis = VGroup(rack, uplinks, canopy)
+    _mark_decorative_tree(vis)
+    vis.glow_target = VGroup(canopy, led_groups)
+    return vis
+
+
+def ch01_build_four_goals_colonnade(grid, hdr):
+    """Build the full 4-column RTL institutional colonnade for S08FourGoals."""
+    from manim import BOLD, DOWN, NORMAL, RIGHT, UP, Dot, Rectangle, RoundedRectangle, VGroup
+    from components.layout import divider, scaled_ar_label
+    from components.tokens import SAFE_CONTENT_WIDTH, ui_color as _ui_color
+    from components.badges import CORAL, SKY
+
+    col_w = 2.54
+    specs = (
+        ("1", "عراق باس", "هوية موحّدة", TEAL, C.TEAL_LIGHT, _ch01_s08_visual_iraq_pass_id),
+        ("2", "خارج النفط", "إيرادات بديلة", CORAL, C.CORAL_SOFT, _ch01_s08_visual_non_oil_chart),
+        ("3", "تقليل الكاش", "دفع إلكتروني", GOLD, C.GOLD_LIGHT, _ch01_s08_visual_contactless_card),
+        ("4", "سحابة وطنية", "توطين البيانات", SKY, C.SKY_TINT, _ch01_s08_visual_sovereign_cloud),
+    )
+    headers, visuals = [], []
+    for num_s, ttl_s, sub_s, accent, ttl_col, vis_fn in specs:
+        num = scaled_ar_label(num_s, size=48, color=ttl_col, max_width=0.62, bg=C.BG, weight=BOLD)
+        rule_w = max(1.10, float(col_w) - float(num.width) - 0.18)
+        rule = divider(color=_ui_color(accent, C.BG), width=rule_w, stroke_width=3.2, opacity=0.92)
+        top_row = rtl_row(num, rule, buff=0.18)
+        ttl = scaled_ar_label(ttl_s, size=38, color=ttl_col, max_width=col_w, bg=C.BG, weight=BOLD)
+        sub = scaled_ar_label(sub_s, size=26, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
+        block = rtl_stack(top_row, ttl, sub, buff=0.16, aligned_edge=RIGHT)
+        block.num, block.rule, block.ttl, block.sub = num, rule, ttl, sub
+        headers.append(block)
+        visuals.append(vis_fn())
+
+    v_dividers = VGroup()
+    header_slots = []
+    max_hdr_h = max(float(b.height) for b in headers)
+    for idx, h_block in enumerate(headers):
+        slot_guide = Rectangle(width=col_w, height=max_hdr_h, fill_opacity=0.0, stroke_opacity=0.0)
+        slot_guide.lint_ignore = True
+        h_block.align_to(slot_guide, UP).align_to(slot_guide, RIGHT)
+        header_slots.append(VGroup(slot_guide, h_block))
+        if idx < len(headers) - 1:
+            v_dividers.add(divider(color=C.BORDER, height=3.32, orientation="v", stroke_width=1.4, opacity=0.52))
+
+    interleaved = [
+        header_slots[0], v_dividers[0], header_slots[1], v_dividers[1],
+        header_slots[2], v_dividers[2], header_slots[3],
+    ]
+    top_band = rtl_row(*interleaved, buff=0.20, aligned_edge=UP)
+
+    visual_floor_ref = Rectangle(
+        width=float(top_band.width), height=max(float(v.height) for v in visuals), fill_opacity=0.0, stroke_opacity=0.0,
+    )
+    visual_floor_ref.lint_ignore = True
+    visual_floor_ref.next_to(VGroup(*header_slots), DOWN, buff=0.34)
+    for slot, vis in zip(header_slots, visuals):
+        vis.match_x(slot).align_to(visual_floor_ref, DOWN)
+
+    colonnade_span = VGroup(*headers, *visuals)
+    for v_line in v_dividers:
+        v_line.match_y(colonnade_span)
+
+    bus_w = min(SAFE_CONTENT_WIDTH - 0.16, float(top_band.width))
+    bus_rail = divider(color=_ui_color(GOLD, C.BG), width=bus_w, stroke_width=3.2, opacity=0.90)
+    bus_rail.next_to(visual_floor_ref, DOWN, buff=0.20).match_x(top_band)
+
+    bus_nodes = VGroup()
+    for (_, _, _, accent, _, _), vis in zip(specs, visuals):
+        acc_c = _ui_color(accent, C.BG)
+        node = Dot(radius=0.075, color=acc_c, fill_opacity=0.98)
+        node.lint_ignore = True
+        node.match_x(vis).match_y(bus_rail)
+        stem_h = max(0.08, abs(float(visual_floor_ref.get_bottom()[1]) - float(bus_rail.get_center()[1])))
+        stem = divider(color=acc_c, height=stem_h, orientation="v", stroke_width=2.2, opacity=0.82)
+        stem.match_x(vis).set_y((float(visual_floor_ref.get_bottom()[1]) + float(bus_rail.get_center()[1])) / 2.0)
+        bus_nodes.add(VGroup(stem, node))
+    bus_grp = VGroup(bus_rail, bus_nodes)
+
+    synth_txt = scaled_ar_label(
+        "أربع ركائز متكاملة لبناء الدولة الرقمية الحديثة",
+        size=24, color=C.GOLD_LIGHT, max_width=SAFE_CONTENT_WIDTH - 0.40, bg=C.BG, weight=NORMAL,
+    )
+    synth_bar = RoundedRectangle(
+        width=0.07, height=max(0.28, float(synth_txt.height) * 0.85), corner_radius=0.03,
+        fill_color=_ui_color(GOLD, C.BG), fill_opacity=0.96, stroke_width=0,
+    )
+    synth_bar.lint_ignore = True
+    synth_strip = rtl_row(synth_bar, synth_txt, buff=0.20)
+    synth_strip.next_to(bus_grp, DOWN, buff=0.26).align_to(bus_rail, RIGHT)
+
+    composition = VGroup(*headers, v_dividers, *visuals, bus_grp, synth_strip)
+    grid.place_in_body(composition, header_mob=hdr, gap=0.26)
+    cols = tuple(VGroup(h, v) for h, v in zip(headers, visuals))
+    return cols, headers, visuals, v_dividers, bus_grp, bus_rail, synth_strip
 
 
 class S01Hook(ShotScene):

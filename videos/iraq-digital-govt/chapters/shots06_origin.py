@@ -37,7 +37,6 @@ from chapters._helpers import (
     CH05_PLATES,
     ar_title,
     framed_portrait_clean,
-    portrait_pair_uniform,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -57,6 +56,7 @@ from components.charts import rtl_bar_track
 from components.layout import (
     bullet_line as _ch06_bullet_line,
     divider,
+    flow_conduit,
     mark_lint_ignore as _mark_lint_ignore,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _bullet_scaled,
@@ -69,11 +69,11 @@ from components.shot_helpers import (
 )
 from components.three_d import dossier_3d
 from components.tokens import SIZE
-from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
-_SURFACE_DARK = "#170C33"
-_SURFACE_CARD = "#211245"
+_SURFACE_DARK = C.PANEL_DARK
+_SURFACE_CARD = C.PANEL_SURFACE
 
 _ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
@@ -122,6 +122,30 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
 
 
 # ------------------------------------------------------------------ S37
+
+
+
+def portrait_pair_uniform(
+    person_keys: list[str] | tuple[str, ...],
+    width: float = 2.6,
+    height: float = 3.9,
+    *,
+    border: str = GOLD,
+    border_width: int = 10,
+):
+    """Render multiple 2:3 people portraits in the same shot with identical dimensions and clean borders."""
+    from components.realmedia import enforce_uniform_portrait_dimensions, framed_portrait_pair
+
+    bw = max(8, int(border_width))
+    pair = framed_portrait_pair(
+        list(person_keys),
+        width=width,
+        height=height,
+        border=border,
+        border_width=bw,
+    )
+    enforce_uniform_portrait_dimensions(list(pair), width=width, height=height)
+    return pair
 
 
 class S37Timeline(ShotScene):
@@ -358,7 +382,7 @@ class S39Study133(ShotScene):
         dossier_obj = dossier_3d(
             width=2.15,
             depth=0.28,
-            cover_color="#23124A",
+            cover_color=C.SURFACE,
             accent=GOLD,
             clause_lines=4,
             tilt_deg=(14, -20),
@@ -726,7 +750,7 @@ class S42VoteFirstMinister(ShotScene):
         # Confidence status bar
         conf_track = rtl_bar_track(6.4, 0.09, corner_radius=0.04)
         conf_fill = RoundedRectangle(corner_radius=0.04, width=5.05, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
-        conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
+        conf_ln = flow_conduit(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, lint_ignore=False)
         conf_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55))
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 

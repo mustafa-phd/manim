@@ -16,37 +16,32 @@ import json
 import pathlib
 import re
 import shutil
+import site
 import subprocess
 import sys
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
-PLAN_DIR = pathlib.Path(__file__).resolve().parent
-REPO_ROOT = PLAN_DIR.parent
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+PLAN_DIR = REPO_ROOT / "plan"
+if __package__ in (None, ""):
+    site.addsitedir(str(REPO_ROOT))
 
-try:
-    from components.tokens import _atomic_write_text
-    from pipeline.common import is_bare_homepage_url
-    from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
-except ImportError:  # pragma: no cover - standalone stdlib fallback
-    DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
+from pipeline.common import (
+    _atomic_write_text,
+    bootstrap_cli_package as _bootstrap_cli_package,
+    is_bare_homepage_url,
+)
+from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
 
-    def resolve_episode_dir(episode=None, *, repo_root=REPO_ROOT):  # type: ignore[misc]
-        slug = str(episode or DEFAULT_EPISODE_SLUG).strip()
-        return pathlib.Path(repo_root) / "videos" / slug
+_bootstrap_cli_package(__package__, __file__)
 
-    def _atomic_write_text(path: pathlib.Path, content: str, *, encoding: str = "utf-8") -> None:  # type: ignore[misc]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding=encoding)
-
-def load_episode_verification_config(
+def load_episode_manifest(
     episode: str | pathlib.Path | None = None,
     *,
     repo_root: pathlib.Path = REPO_ROOT,
 ) -> dict[str, Any]:
-    """Load episode-scoped verification settings from videos/<episode>/episode.json."""
+    """Load full episode manifest dict from videos/<episode>/episode.json."""
     ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
     ep_json = ep_dir / "episode.json"
     if not ep_json.is_file():
@@ -55,6 +50,16 @@ def load_episode_verification_config(
         data = json.loads(ep_json.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_episode_verification_config(
+    episode: str | pathlib.Path | None = None,
+    *,
+    repo_root: pathlib.Path = REPO_ROOT,
+) -> dict[str, Any]:
+    """Load episode-scoped verification settings from videos/<episode>/episode.json."""
+    data = load_episode_manifest(episode, repo_root=repo_root)
     ver = data.get("verification") if isinstance(data, dict) else None
     return ver if isinstance(ver, dict) else {}
 
@@ -344,6 +349,13 @@ def is_unresolved_ref(ref: str | None) -> bool:
 
 
 
+_EP_MANIFEST: dict[str, Any] = load_episode_manifest(DEFAULT_EPISODE_SLUG)
+_EP_CHAPTERS_BY_INDEX: dict[int, dict[str, Any]] = {
+    int(ch["index"]): ch
+    for ch in (_EP_MANIFEST.get("chapters") or ())
+    if isinstance(ch, dict) and "index" in ch
+}
+EPISODE_TITLE_AR: str = str(_EP_MANIFEST.get("title_ar") or "").strip()
 _EP_SOURCES_CFG: dict[str, Any] = load_episode_sources_config(DEFAULT_EPISODE_SLUG)
 
 METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = tuple(
@@ -352,12 +364,44 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = tuple(
 )
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
-CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = tuple(
-    (str(ts), str(title)) for ts, title in _EP_SOURCES_CFG.get("canonical_chapters", ())
+
+
+def _build_canonical_chapters(
+    raw_entries: Any,
+    ep_chapters: dict[int, dict[str, Any]],
+) -> tuple[tuple[str, str], ...]:
+    out: list[tuple[str, str]] = []
+    for idx, entry in enumerate(raw_entries or (), start=1):
+        if isinstance(entry, str):
+            ts = entry
+            title = str((ep_chapters.get(idx) or {}).get("title_ar") or "")
+        else:
+            ts = str(entry[0])
+            title = str(entry[1]) if len(entry) > 1 else str((ep_chapters.get(idx) or {}).get("title_ar") or "")
+        out.append((ts, title))
+    return tuple(out)
+
+
+def _build_chapter_cue_anchors(
+    raw_entries: Any,
+    ep_chapters: dict[int, dict[str, Any]],
+) -> tuple[tuple[int, str, str, str], ...]:
+    out: list[tuple[int, str, str, str]] = []
+    for entry in raw_entries or ():
+        if len(entry) == 2:
+            idx = int(entry[0])
+            ch_meta = ep_chapters.get(idx) or {}
+            out.append((idx, str(ch_meta.get("title_ar") or ""), str(ch_meta.get("title_en") or ""), str(entry[1])))
+        else:
+            out.append((int(entry[0]), str(entry[1]), str(entry[2]), str(entry[3])))
+    return tuple(out)
+
+
+CANONICAL_CHAPTERS: tuple[tuple[str, str], ...] = _build_canonical_chapters(
+    _EP_SOURCES_CFG.get("canonical_chapters", ()), _EP_CHAPTERS_BY_INDEX
 )
-CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = tuple(
-    (int(idx), str(ar), str(en), str(rx))
-    for idx, ar, en, rx in _EP_SOURCES_CFG.get("chapter_cue_anchors", ())
+CHAPTER_CUE_ANCHORS: tuple[tuple[int, str, str, str], ...] = _build_chapter_cue_anchors(
+    _EP_SOURCES_CFG.get("chapter_cue_anchors", ()), _EP_CHAPTERS_BY_INDEX
 )
 
 UNPRODUCED_FIXED_DATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -512,7 +556,19 @@ SOCIAL_PLATFORM_DOMAINS = {
     "files.cdn-files-a.com",
 }
 
-# Episode-scoped institution & unresolved-claim tables loaded dynamically from sources_config.json
+def _load_catalog_json_safe(catalog_path: pathlib.Path = DEFAULT_CATALOG) -> dict[str, Any]:
+    if not catalog_path.is_file():
+        return {}
+    try:
+        data = json.loads(catalog_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+_DEFAULT_CATALOG_DATA: dict[str, Any] = _load_catalog_json_safe(DEFAULT_CATALOG)
+
+# Episode-scoped institution tables from sources_config.json; unresolved/negative tables from plan/sources.json
 INSTITUTION_NAMES: dict[str, str] = {
     str(k): str(v) for k, v in (_EP_SOURCES_CFG.get("institution_names") or {}).items()
 }
@@ -520,10 +576,10 @@ UPCOMING_VIDEO_DOMAIN_MAP: dict[str, str] = {
     str(k): str(v) for k, v in (_EP_SOURCES_CFG.get("upcoming_video_domain_map") or {}).items()
 }
 UNRESOLVED_CLAIMS_DATA: list[dict[str, Any]] = [
-    dict(item) for item in (_EP_SOURCES_CFG.get("unresolved_claims_data") or ()) if isinstance(item, dict)
+    dict(item) for item in (_DEFAULT_CATALOG_DATA.get("unresolved_claims") or ()) if isinstance(item, dict)
 ]
 NEGATIVE_SEARCHES_DATA: list[dict[str, Any]] = [
-    dict(item) for item in (_EP_SOURCES_CFG.get("negative_searches_data") or ()) if isinstance(item, dict)
+    dict(item) for item in (_DEFAULT_CATALOG_DATA.get("negative_searches") or ()) if isinstance(item, dict)
 ]
 URLLESS_DOMAIN_NOTES: dict[str, tuple[str, str, list[str]]] = {
     str(k): (str(v[0]), str(v[1]), [str(x) for x in v[2]])
@@ -924,7 +980,7 @@ def render_markdown(catalog: dict[str, Any]) -> str:
         "",
         "> **تنبيه مرجعي:** الملف المعياري المعتمد آلياً هو [`plan/sources.json`](./sources.json) "
         "المُدقّق بمخطط [`plan/sources.schema.json`](./sources.schema.json). "
-        "يُعاد توليد هذا الملف حتمياً عبر الأمر `python3 plan/sources_tool.py generate-markdown` — لا تُعدّله يدوياً.",
+        "يُعاد توليد هذا الملف حتمياً عبر الأمر `python3 pipeline/sources_tool.py generate-markdown` — لا تُعدّله يدوياً.",
         "",
         "## القواعد التحريرية المعتمدة",
         "",
@@ -1322,29 +1378,9 @@ def resolve_chapters_from_srt(
 
 def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
     """Extract plain YouTube chapter entries (`MM:SS` & `HH:MM:SS`) from `الفصول الزمنية (Chapters)` in metadata_seo.md."""
-    try:
-        from pipeline.episode import parse_chapters_from_markdown
+    from pipeline.episode import parse_chapters_from_markdown
 
-        return parse_chapters_from_markdown(meta_text)
-    except ImportError:
-        pass
-    m_sec = _CHAPTERS_SECTION_RE.search(meta_text)
-    if not m_sec:
-        return []
-    chapters: list[dict[str, Any]] = []
-    for idx, m in enumerate(_CHAPTER_LINE_RE.finditer(m_sec.group(1)), start=1):
-        ts_str = m.group(1).strip()
-        title_ar = m.group(2).strip()
-        chapters.append(
-            {
-                "index": idx,
-                "timestamp": ts_str,
-                "start_seconds": parse_timestamp_mmss(ts_str),
-                "title": title_ar,
-                "title_ar": title_ar,
-            }
-        )
-    return chapters
+    return parse_chapters_from_markdown(meta_text)
 
 
 def render_metadata_chapters_block(
@@ -1410,7 +1446,7 @@ def validate_chapter_sync(
     if expected_block not in meta_text:
         errors.append(
             f"{meta_path}: chapter block is out of sync with canonical CANONICAL_CHAPTERS. "
-            "Run: python3 plan/sources_tool.py sync-chapters"
+            "Run: python3 pipeline/sources_tool.py sync-chapters"
         )
 
     srt_end_sec: float | None = None
@@ -1582,7 +1618,7 @@ def sync_chapters_to_files(
             eff_sources_cfg = cand
     if eff_sources_cfg is not None and eff_sources_cfg.is_file():
         cfg_data = json.loads(eff_sources_cfg.read_text(encoding="utf-8"))
-        cfg_data["canonical_chapters"] = [[ts_str, title_ar] for ts_str, title_ar in chapters]
+        cfg_data["canonical_chapters"] = [ts_str for ts_str, _title_ar in chapters]
         _atomic_write_text(
             eff_sources_cfg,
             json.dumps(cfg_data, ensure_ascii=False, indent=2) + "\n",
@@ -1900,7 +1936,7 @@ def _lint_markdown_sync(
     actual_md = md_path.read_text(encoding="utf-8")
     actual_md_urls = {u.rstrip("`.,;:)") for u in URL_RE.findall(actual_md)}
     if actual_md != expected_md:
-        errors.append(f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown")
+        errors.append(f"{md_path} is out of sync with {catalog_path}. Run: python3 pipeline/sources_tool.py generate-markdown")
 
     catalog_body, _, governance_tail = actual_md.partition("## البنود غير المحسومة")
     body_lines = catalog_body.splitlines()

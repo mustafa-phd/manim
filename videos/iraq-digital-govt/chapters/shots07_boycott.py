@@ -57,7 +57,6 @@ from chapters._helpers import (
     ar_title,
     bar_chart_rtl,
     framed_portrait_clean,
-    pct_value,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -80,6 +79,7 @@ from components.layout import (
     bullet_line as _ch07_bullet_line,
     centered_stack,
     divider,
+    flow_conduit,
     mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
     scaled_ar_label as _scaled_ar_label,
@@ -89,10 +89,10 @@ from components.layout import (
 from components.shot_helpers import attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d, radial_gauge_3d
 from components.tokens import SIZE
-from pipeline.common import CORAL, GOLD, SKY, TEAL
+from components.badges import CORAL, GOLD, SKY, TEAL, pct_num
 
 CREAM = C.CREAM
-_SURFACE_DARK = "#170C33"
+_SURFACE_DARK = C.PANEL_DARK
 
 _ch07_ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
@@ -218,7 +218,7 @@ class S45BoycottBlocs(ShotScene):
         sec_hdr = ar_title(
             "كتل أخرى",
             size=SIZE.subhead,
-            color="#D6F0FF",
+            color=C.SKY_TINT,
             max_width=3.8,
             alignment="RIGHT",
             max_lines=1,
@@ -333,9 +333,9 @@ class S46WhyBoycott(ShotScene):
                 buff=0.14,
             )
 
-        m1 = _metric("25/26", "وزيراً", CORAL, "#FFC8D4")
-        m2 = _metric("1", "حقيبة شاغرة", GOLD, "#FFE082")
-        m3 = _metric("3", "نواب رئيس", TEAL, "#5EEAD4")
+        m1 = _metric("25/26", "وزيراً", CORAL, C.CORAL_SOFT)
+        m2 = _metric("1", "حقيبة شاغرة", GOLD, C.GOLD_TINT)
+        m3 = _metric("3", "نواب رئيس", TEAL, C.TEAL)
         metrics_row = rtl_row(m1, m2, m3, buff=0.22)
 
         note = _ch07_body_takeaway("مقاطعة الجلسة كلها لا الوزارة وحدها", GOLD, width=11.10)
@@ -484,7 +484,7 @@ class S48BoycottersVsAbsent(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                ("إجمالي الغائبين عن الجلسة", 68, "68 نائباً", "#B8E6FE"),
+                ("إجمالي الغائبين عن الجلسة", 68, "68 نائباً", C.SKY_TINT),
                 ("المقاطعون المعلنون رسمياً", 18, "18 نائباً", CORAL),
             ],
             max_value=68.0,
@@ -780,7 +780,7 @@ class S51CountingUnits(ShotScene):
         # Concrete Visual Object LEFT: 15x5 = 75 CORAL Section Grid (clear Arabic phrasing: أكثر من 75)
         l_head = rtl_row(
             ar_title("أكثر من", size=SIZE.body, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
-            bignum("75", size=58, color="#FFD6DE"),
+            bignum("75", size=58, color=C.CORAL_TINT),
             ar_title("شعبة", size=SIZE.body, color=CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             buff=0.14,
         )
@@ -912,8 +912,8 @@ class S52Number950vs590(ShotScene):
             meta = rtl_stack(head_row, divider(color=col, width=2.75, opacity=0.48, stroke_width=1.6), b1, b2, buff=0.22, aligned_edge=RIGHT)
             return rtl_row(doss, meta, buff=0.24, aligned_edge=UP)
 
-        doc_950 = _decree_unit(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL, "#2B1032")
-        doc_590 = _decree_unit(CABINET_DECISION_AR, "القرار المتداول", MERGED_ENTITIES_CAVEAT_AR, TEAL, "#0E2632", GOLD)
+        doc_950 = _decree_unit(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL, C.CRIMSON_DARK)
+        doc_590 = _decree_unit(CABINET_DECISION_AR, "القرار المتداول", MERGED_ENTITIES_CAVEAT_AR, TEAL, C.TEAL_SURFACE, GOLD)
 
         swap_txt = bignum("⇄", size=46, color=CREAM)
         split = rtl_row(doc_950, swap_txt, doc_590, buff=0.28)
@@ -983,9 +983,9 @@ class S52bStaff300to600(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                ("البداية المعلنة", MINISTRY_STAFF_START_TARGET, MINISTRY_STAFF_START_AR, "#B8E6FF"),
-                ("الوصول بلا موعد محدد", MINISTRY_STAFF_GROWTH_TARGET, MINISTRY_STAFF_GROWTH_AR, "#FBE08B"),
-                ("كوادر هيئة البحث العلمي", RESEARCH_AUTHORITY_STAFF_APPROX, RESEARCH_AUTHORITY_STAFF_AR, "#8EF2E3"),
+                ("البداية المعلنة", MINISTRY_STAFF_START_TARGET, MINISTRY_STAFF_START_AR, C.SKY_TINT),
+                ("الوصول بلا موعد محدد", MINISTRY_STAFF_GROWTH_TARGET, MINISTRY_STAFF_GROWTH_AR, C.GOLD_TINT),
+                ("كوادر هيئة البحث العلمي", RESEARCH_AUTHORITY_STAFF_APPROX, RESEARCH_AUTHORITY_STAFF_AR, C.TEAL_TINT),
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX),
             width=11.10,
@@ -1007,7 +1007,7 @@ class S52bStaff300to600(ShotScene):
         staff_caveat = ar_title(
             f"تقدير الهيئة: {RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             size=28,
-            color="#FBE08B",
+            color=C.GOLD_TINT,
             max_width=10.40,
             alignment="RIGHT",
             max_lines=1,
@@ -1080,7 +1080,7 @@ class S53PostsBeforeBudget(ShotScene):
         ledger_doc = dossier_3d(
             width=2.15,
             depth=0.26,
-            cover_color="#23124A",
+            cover_color=C.SURFACE,
             accent=GOLD,
             clause_lines=4,
             tilt_deg=(14, -20),
@@ -1096,7 +1096,7 @@ class S53PostsBeforeBudget(ShotScene):
         ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=ORIGIN)
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets, <= 2/3 lighter secondary text)
-        l_head = ar_title("كلفة مجهولة", size=34, color="#FFD6DE", max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_head = ar_title("كلفة مجهولة", size=34, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch07_bullet_line("مناصب ورواتب", CORAL, max_width=4.20, size=26)
         l_b2 = _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.20, size=26)
         l_b3 = _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.20, size=26)
@@ -1190,7 +1190,7 @@ class S53BBudgetTax10(ShotScene):
 
         tax_row = rtl_row(
             divider(color=TEAL, width=0.045, height=0.50, orientation="v", style="bar", opacity=0.95),
-            pct_value("10%", size=38, color="#8DF9EA"),
+            pct_num("10%", size=38, color=C.TEAL_TINT),
             _ch07_ar_scaled("نقال وإنترنت", size=SIZE.body, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
         )
@@ -1281,7 +1281,7 @@ class S53EBudgetSessionDates(ShotScene):
         s_head = ar_title("حالة موازنة 2027", size=40, color=CREAM, max_width=4.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
         s_b1 = _ch07_bullet_line("مسودة غير مصوتة", CORAL, max_width=4.6, size=26)
         s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.6, size=26)
-        stamp_t = ar_title("بلا تصويت — 29/12", size=34, color="#FFD6DE", max_width=3.90, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        stamp_t = ar_title("بلا تصويت — 29/12", size=34, color=C.CORAL_TINT, max_width=3.90, alignment="RIGHT", max_lines=1, strict_single_line=True)
         stamp_bg = divider(color=CORAL, width=3.40, opacity=0.85, stroke_width=1.6)
         stamp = rtl_stack(stamp_t, stamp_bg, buff=0.10, aligned_edge=RIGHT)
         doc_content = rtl_stack(s_head, divider(color=CORAL, width=4.1, opacity=0.55, stroke_width=1.6), s_b1, s_b2, stamp, buff=0.26, aligned_edge=RIGHT)
@@ -1290,7 +1290,7 @@ class S53EBudgetSessionDates(ShotScene):
         split = rtl_row(tl, summary, buff=0.44)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)
 
-        tl_line = Line(tl.rail.get_top(), tl.rail.get_bottom(), stroke_opacity=0)
+        tl_line = flow_conduit(tl.rail.get_top(), tl.rail.get_bottom(), lint_ignore=False)
         tl_pkts = attach_fg_flow_packets(self, tl_line, color=GOLD, count=2, radius=0.06, speed=0.48)
 
         def go(scene):
@@ -1375,7 +1375,7 @@ class S53FCelebrityAdFees(ShotScene):
 
         hero_row = rtl_row(
             divider(color=CORAL, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
-            _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.55, alignment="RIGHT", weight="BOLD"),
+            _ch07_ar_scaled("بلا نسبة منشورة", size=30, color=C.CORAL_TINT, max_width=4.55, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
         l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=24, weight="NORMAL")
@@ -1480,7 +1480,7 @@ class S53CArticle19Retain80(ShotScene):
         bar_bg = rtl_bar_track(5.8, 0.10, corner_radius=0.04)
         bar_80 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.80, height=0.10, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
         bar_20 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.18, height=0.10, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
-        flow_ln = Line(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, stroke_opacity=0)
+        flow_ln = flow_conduit(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, lint_ignore=False)
         flow_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58))
         split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
 
@@ -1541,7 +1541,7 @@ class S53DTax20CancelledVs10(ShotScene):
         # Boxless status columns (pct_value for BiDi-safe %, <= 2/3 lighter secondary copy)
         def _status_col(code: str, lbl: str, col: str) -> VGroup:
             rail = divider(color=col, width=0.045, height=0.68, orientation="v", style="bar", opacity=0.95)
-            num = pct_value(code, size=50, color=col)
+            num = pct_num(code, size=50, color=col)
             txt = ar_title(lbl, size=28, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
             return rtl_row(rail, num, txt, buff=0.18)
 

@@ -41,7 +41,6 @@ from manim import (
     Indicate,
     LaggedStart,
     Line,
-    Polygon,
     Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
@@ -53,8 +52,6 @@ from chapters._helpers import (
     CH05_PLATES,
     ar_title,
     bar_chart_rtl,
-    ch05_attach_sway,
-    ch05_build_s35_customs_gap_visual,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -71,7 +68,9 @@ from components.arabic import ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
 from components.charts import rtl_bar_track
 from components.layout import (
+    balance_scale,
     divider,
+    flow_conduit,
     mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _orbital_telemetry_ring,
     scaled_ar_label,
@@ -81,11 +80,11 @@ from components.layout import (
 from components.shot_helpers import attach_fg_flow_packets, attach_fg_updater
 from components.three_d import plinth_3d, radial_gauge_3d, tower_3d
 from components.tokens import C, SIZE, ui_color
-from pipeline.common import CORAL, GOLD, SKY, TEAL
+from components.badges import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
-_SURFACE_DARK = "#170C33"
-_SURFACE_CARD = "#211245"
+_SURFACE_DARK = C.PANEL_DARK
+_SURFACE_CARD = C.PANEL_SURFACE
 
 
 def _ch05_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
@@ -101,6 +100,83 @@ def _ch05_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
 
 
 # ------------------------------------------------------------------ S31
+
+
+
+# ---------------------------------------------------------------------------
+# Chapter 05 (Budget) Episode-Scoped Visual Builders
+# ---------------------------------------------------------------------------
+
+def ch05_attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, phase: float = 0.0) -> None:
+    """Continuous gentle pendulum/balance sway in animate_mode."""
+    import math
+    from components.shot_helpers import attach_fg_updater
+
+    if not getattr(scene, "animate_mode", False):
+        return
+    state = {"t": phase, "prev_a": 0.0}
+
+    def _upd(m, dt):
+        state["t"] += dt * freq
+        a = max_angle * math.sin(state["t"])
+        m.rotate(a - state["prev_a"])
+        state["prev_a"] = a
+
+    attach_fg_updater(scene, mob, _upd, kind="sway")
+
+
+def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int, profit_tax_low_m: int):
+    """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
+    + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
+    from manim import DOWN, NORMAL, RIGHT, UP, VGroup
+    from components.arabic import ar_numeric_expr
+    from components.layout import divider, scaled_ar_label, takeaway_strip
+    from components.three_d import plinth_3d, tower_3d
+    from components.tokens import ui_color
+    from components.badges import CORAL, SKY
+
+    gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
+    customs_m = int(customs_usd_floor_b * 1000)
+
+    # Concrete 3D proportional fiscal towers on RIGHT
+    t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95)
+    t_saving = tower_3d(height=0.38, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94)
+    t_tax = tower_3d(height=0.26, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94)
+    towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
+    plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=None).next_to(towers, DOWN, buff=0.04)
+
+    n_tax = shot_bignum(f"{profit_tax_low_m}M", size=38, color=C.SKY_TINT).scale(0.78).next_to(t_tax, UP, buff=0.08)
+    n_sav = shot_bignum(f"{savings_m}M", size=38, color=C.TEAL_LIGHT).scale(0.78).next_to(t_saving, UP, buff=0.08)
+    n_cus = shot_bignum(f"{customs_usd_floor_b:.1f}B", size=38, color=C.GOLD_LIGHT).scale(0.80).next_to(t_customs, UP, buff=0.08)
+    gap_badge = rtl_row(
+        shot_bignum("21×", size=38, color=coral_c),
+        scaled_ar_label("فجوة الكمارك", max_width=2.10, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL),
+        buff=0.16,
+    ).next_to(plinth, DOWN, buff=0.16)
+    tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
+    tower_stage.towers = towers
+    tower_stage.t_customs = t_customs
+    tower_stage.plinth = plinth
+    tower_stage.gap_badge = gap_badge
+
+    chart = bar_chart_rtl(
+        [
+            ("كمارك 2025 (أكثر من)", customs_m, f"{customs_usd_floor_b:.1f} مليار دولار", C.GOLD_LIGHT),
+            ("توفير منقول (ليس إيراداً)", savings_m, f"{savings_m} مليون دولار", C.TEAL_LIGHT),
+            (f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})", profit_tax_low_m, f"{profit_tax_low_m} مليون دولار", C.SKY_TINT),
+        ],
+        max_value=float(customs_m),
+        width=7.35,
+        bar_height=0.12,
+        depth=0.08,
+        row_buff=0.30,
+        label_size=26,
+        value_size=36,
+        value_weight="BOLD",
+    )
+    note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
+    sep = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
+    return tower_stage, sep, chart, note
 
 
 class S31ExchangeRate1310(ShotScene):
@@ -123,13 +199,13 @@ class S31ExchangeRate1310(ShotScene):
         )
         top_bar = RoundedRectangle(
             corner_radius=0.12, width=5.75, height=0.68,
-            fill_color="#12002B", fill_opacity=0.96, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45,
+            fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45,
         ).align_to(bezel, UP)
         top_bar.next_to(top_bar.get_center() + DOWN * 0.16, ORIGIN, buff=0)
         live_dot = Dot(radius=0.075, color=TEAL).align_to(top_bar, LEFT)
         live_dot.next_to(live_dot.get_center() + RIGHT * 0.24 + UP * (float(top_bar.get_y()) - float(live_dot.get_y())), ORIGIN, buff=0)
         live_ring = Circle(radius=0.14, stroke_color=TEAL, stroke_width=1.8, stroke_opacity=0.55).next_to(live_dot, ORIGIN, buff=0)
-        bar_lbl = ar_title("السعر 2025", size=34, color="#5EEAD4", max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        bar_lbl = ar_title("السعر 2025", size=34, color=C.TEAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         bar_lbl.align_to(top_bar, RIGHT)
         bar_lbl.next_to(bar_lbl.get_center() + LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())), ORIGIN, buff=0)
 
@@ -137,10 +213,10 @@ class S31ExchangeRate1310(ShotScene):
         hero_unit = ar_title("دينار لكل دولار", size=36, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
         ticker_grp = rtl_stack(hero_num, hero_unit, buff=0.14, aligned_edge=RIGHT).next_to(bezel.get_center() + UP * 0.20, ORIGIN, buff=0)
 
-        node_iqd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color="#12002B", fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2)
-        badge_iqd = VGroup(node_iqd, bignum("IQD", size=38, color="#FDE047").next_to(node_iqd, ORIGIN, buff=0))
-        node_usd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color="#0A1F24", fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.2)
-        badge_usd = VGroup(node_usd, bignum("USD", size=38, color="#5EEAD4").next_to(node_usd, ORIGIN, buff=0))
+        node_iqd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2)
+        badge_iqd = VGroup(node_iqd, bignum("IQD", size=38, color=C.GOLD_LIGHT).next_to(node_iqd, ORIGIN, buff=0))
+        node_usd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color=C.TEAL_SURFACE, fill_opacity=0.96, stroke_color=TEAL, stroke_width=2.2)
+        badge_usd = VGroup(node_usd, bignum("USD", size=38, color=C.TEAL).next_to(node_usd, ORIGIN, buff=0))
 
         badge_iqd.next_to(bezel.get_bottom() + UP * 0.56 + RIGHT * 1.90, ORIGIN, buff=0)
         badge_usd.next_to(bezel.get_bottom() + UP * 0.56 + LEFT * 1.90, ORIGIN, buff=0)
@@ -154,7 +230,7 @@ class S31ExchangeRate1310(ShotScene):
         sparkline = VGroup(*[Line(spark_pts[i], spark_pts[i + 1], color=TEAL, stroke_width=2.4, stroke_opacity=0.65) for i in range(len(spark_pts) - 1)])
         terminal = VGroup(bezel, top_bar, live_dot, live_ring, bar_lbl, ticker_grp, sparkline, badge_iqd, badge_usd, conduit, fx_packets)
 
-        sec_title = ar_title("أساس الحساب", size=44, color="#CCFBF1", max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        sec_title = ar_title("أساس الحساب", size=44, color=C.TEAL_TINT, max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
         sec_line1 = _scaled_bullet_line("تحويل للدولار", TEAL, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
         sec_line2 = _scaled_bullet_line("مقياس موحّد", GOLD, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
         sec_stack = rtl_stack(sec_title, divider(color=TEAL, width=4.3, opacity=0.5, stroke_width=1.6), sec_line1, sec_line2, buff=0.34, aligned_edge=RIGHT)
@@ -226,7 +302,7 @@ class S32OilShare(ShotScene):
             top = rtl_row(num_m, lbl_m, buff=0.22)
             track = rtl_bar_track(6.10, 0.10, corner_radius=0.05)
             fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 6.10 * frac), height=0.10, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(track, RIGHT)
-            flow_ln = Line(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
+            flow_ln = flow_conduit(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, lint_ignore=False)
             pkts = _mark_lint_ignore(attach_fg_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65))
             return VGroup(top, VGroup(track, fill, flow_ln, pkts)).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
@@ -282,17 +358,17 @@ class S33NonOilTotal(ShotScene):
         usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
 
         r_bar = divider(color=TEAL, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
-        p_val = bignum(iqd_str, size=50, color="#8EF2E3")
+        p_val = bignum(iqd_str, size=50, color=C.TEAL_TINT)
         p_unit = ar_title("تريليون دينار (2025)", size=26, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         primary_node = rtl_row(r_bar, rtl_stack(p_val, p_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
         l_bar = divider(color=GOLD, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
-        s_val = bignum(usd_str, size=50, color="#FBE08B")
+        s_val = bignum(usd_str, size=50, color=C.GOLD_TINT)
         s_unit = ar_title("مليار دولار (معادل)", size=26, color=C.TEXT_SOFT, max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         secondary_node = rtl_row(l_bar, rtl_stack(s_val, s_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
         rate_box = RoundedRectangle(corner_radius=0.10, width=2.05, height=0.62, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0)
-        rate_badge = VGroup(rate_box, bignum(CBI_OFFICIAL_RATE_2025_AR, size=38, color="#FBE08B").next_to(rate_box, ORIGIN, buff=0))
+        rate_badge = VGroup(rate_box, bignum(CBI_OFFICIAL_RATE_2025_AR, size=38, color=C.GOLD_TINT).next_to(rate_box, ORIGIN, buff=0))
         bridge_line = Line(RIGHT * 1.05, LEFT * 1.05, color=GOLD, stroke_width=3.2, stroke_opacity=0.86)
         bridge_grp = VGroup(rate_badge, bridge_line).arrange(DOWN, buff=0.20)
 
@@ -460,8 +536,8 @@ class S34CustomsAlone(ShotScene):
             ribs = VGroup(*[Line(body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08, body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08, color=_SURFACE_DARK, stroke_width=2.2, stroke_opacity=0.45) for x in (-0.8, -0.4, 0.0, 0.4, 0.8)])
             return VGroup(body, ribs)
 
-        c_bot1 = _ship_container(1.82, 0.68, "#B8861A")
-        c_bot2 = _ship_container(1.82, 0.68, "#1A6B6A").next_to(c_bot1, LEFT, buff=0.12)
+        c_bot1 = _ship_container(1.82, 0.68, C.GOLD_WARM)
+        c_bot2 = _ship_container(1.82, 0.68, C.TEAL_DEEP).next_to(c_bot1, LEFT, buff=0.12)
         c_mid = _ship_container(1.82, 0.68, GOLD).next_to(c_bot1, UP, buff=0.06)
         c_lift = _ship_container(1.82, 0.68, TEAL).next_to(c_bot2, UP, buff=0.44)
         quay = Rectangle(width=4.05, height=0.14, fill_color=GOLD, fill_opacity=0.75, stroke_width=0).next_to(VGroup(c_bot1, c_bot2), DOWN, buff=0.04)
@@ -546,7 +622,7 @@ class S35FarFromSecond(ShotScene):
         towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
         plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = shot_bignum(f"{PROFIT_TAX_LOW_MILLIONS}M", size=38, color="#B8E6FF").scale(0.78).next_to(t_tax, UP, buff=0.08)
+        n_tax = shot_bignum(f"{PROFIT_TAX_LOW_MILLIONS}M", size=38, color=C.SKY_TINT).scale(0.78).next_to(t_tax, UP, buff=0.08)
         n_sav = shot_bignum(f"{REPORTED_SAVINGS_MILLIONS}M", size=38, color=C.TEAL_LIGHT).scale(0.78).next_to(t_saving, UP, buff=0.08)
         n_cus = shot_bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", size=38, color=C.GOLD_LIGHT).scale(0.80).next_to(t_customs, UP, buff=0.08)
         gap_badge = rtl_row(
@@ -619,25 +695,23 @@ class S36WhyMinistry(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone("عائد مفيد.. لكنه ليس الثاني", accent=GOLD, title_size=SIZE.main_title)
 
-        pillar = Rectangle(width=0.14, height=2.25, fill_color=GOLD, fill_opacity=0.88, stroke_width=0)
-        base = Polygon([-0.68, -1.18, 0], [0.68, -1.18, 0], [0.42, -0.96, 0], [-0.42, -0.96, 0], fill_color=GOLD, fill_opacity=0.85, stroke_width=0)
-        fulcrum = Circle(radius=0.15, fill_color=_SURFACE_DARK, fill_opacity=1.0, stroke_color=GOLD, stroke_width=3.2).next_to(pillar.get_top(), ORIGIN, buff=0)
-
-        beam_l = fulcrum.get_center() + LEFT * 0.56 + DOWN * 0.16
-        beam_r = fulcrum.get_center() + RIGHT * 0.56 + UP * 0.16
-        beam = Line(beam_l, beam_r, color=GOLD, stroke_width=2.6)
-        pan_l = VGroup(
-            Line(beam_l, beam_l + DOWN * 0.48, color=CORAL, stroke_width=2.0),
-            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=CORAL, stroke_width=2.4).next_to(beam_l + DOWN * 0.54, ORIGIN, buff=0),
-            Dot(beam_l + DOWN * 0.48, radius=0.085, color=CORAL),
+        scale_prop = balance_scale(
+            beam_half_width=0.56,
+            pillar_height=2.25,
+            base_style="trapezoid",
+            tilt_dy=0.16,
+            pan_radius=0.22,
+            pan_drop=0.48,
+            left_color=CORAL,
+            right_color=TEAL,
+            beam_color=GOLD,
+            pivot_fill=_SURFACE_DARK,
+            pivot_radius=0.15,
+            cord_style="single",
+            show_dots=True,
         )
-        pan_r = VGroup(
-            Line(beam_r, beam_r + DOWN * 0.48, color=TEAL, stroke_width=2.0),
-            Arc(radius=0.22, start_angle=math.pi, angle=math.pi, stroke_color=TEAL, stroke_width=2.4).next_to(beam_r + DOWN * 0.54, ORIGIN, buff=0),
-            Dot(beam_r + DOWN * 0.48, radius=0.072, color=TEAL),
-        )
-        beam_assembly = VGroup(beam, pan_l, pan_r)
-        scale_prop = VGroup(base, pillar, beam_assembly, fulcrum)
+        beam_assembly = scale_prop.beam
+        fulcrum = scale_prop.pivot
 
         r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)

@@ -4439,7 +4439,7 @@ def test_boxless_ministry_emblem_distinct_superqi_and_card_bounds(repo_ast_cache
     from components.tokens import safe_open_image
 
     repo_root = Path(__file__).resolve().parents[1]
-    helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py"
+    helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
     helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
     fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
     emblem_src = ast.get_source_segment(helpers_src, fns["ch01_ministry_emblem"]) or ""

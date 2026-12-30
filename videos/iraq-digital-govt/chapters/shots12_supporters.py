@@ -58,6 +58,7 @@ from components.layout import (
     align_rtl_columns,
     centered_stack,
     divider as _divider,
+    flow_conduit,
     mark_lint_ignore as _mark_lint_ignore,
     split_columns,
 )
@@ -77,7 +78,7 @@ from components.three_d import (
     tower_3d,
 )
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
+from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 
@@ -228,7 +229,7 @@ def _build_collision_ring_3d(scene) -> Group:
     arc_b = _mark_lint_ignore(
         CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=CORAL, stroke_width=3.4)
     )
-    flow_ln = _mark_lint_ignore(Line(t1.get_center(), t3.get_center(), stroke_opacity=0))
+    flow_ln = flow_conduit(t1.get_center(), t3.get_center())
     pkts = attach_fg_flow_packets(scene, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.52)
 
     rig = Group(ring_outer, ring_inner, center_core, arc_r, arc_l, arc_b, t1, t2, t3, flow_ln, pkts)
@@ -289,8 +290,8 @@ class S93ScatteredFields(ShotScene):
             return col_grp
 
         n1 = _constellation_node(t1, "التحول", "المنصات", C.TEAL_LIGHT)
-        n2 = _constellation_node(t2, "الذكاء", "البيانات", "#E2D9FF")
-        n3 = _constellation_node(t3, "الأمن", "الحماية", "#B8E6FF")
+        n2 = _constellation_node(t2, "الذكاء", "البيانات", C.VIOLET_TINT)
+        n3 = _constellation_node(t3, "الأمن", "الحماية", C.SKY_TINT)
         nodes = align_rtl_columns([n1, n2, n3], buff=1.18)
 
         c_lines = VGroup()
@@ -454,7 +455,7 @@ class S94NoMinisterNoBudget(ShotScene):
         # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
         chair_3d = _build_vacant_chair_3d(SKY)
         c1_ttl = fit_arabic_text(
-            "بلا وزير حينها", max_width=2.65, size=SIZE.card_title, color="#B8E6FF", bg=C.BG,
+            "بلا وزير حينها", max_width=2.65, size=SIZE.card_title, color=C.SKY_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c1_sub = fit_arabic_text(
@@ -487,7 +488,7 @@ class S94NoMinisterNoBudget(ShotScene):
         # LEFT: Extruded 3D disconnected server/agency blocks + live sparking cable break
         link_rig = _build_broken_link_3d(CORAL)
         c3_ttl = fit_arabic_text(
-            "يصعب الربط", max_width=2.65, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
+            "يصعب الربط", max_width=2.65, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         c3_sub = fit_arabic_text(
@@ -520,7 +521,7 @@ class S94NoMinisterNoBudget(ShotScene):
         row = Group(c1, d1, c2, d2, c3)
         bottom = _bottom_strip(
             "قبل تأسيس الوزارة وتعيين الوزير محمد الدراجي — 2026",
-            "#FFD6DE",
+            C.CORAL_TINT,
             width=10.8,
             size=SIZE.body,
             weight="Regular",
@@ -595,7 +596,7 @@ class S95MinisterSolved(ShotScene):
             "ميزان الصلاحيات",
             max_width=4.40,
             size=SIZE.card_title,
-            color="#FFF3C4",
+            color=C.GOLD_PALE,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -607,7 +608,7 @@ class S95MinisterSolved(ShotScene):
 
         b1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=5.80, size=SIZE.body, color=C.TEAL_LIGHT)
         b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=5.80, size=SIZE.body, color=CREAM)
-        b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=5.80, size=SIZE.body, color="#FFC8D4")
+        b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=5.80, size=SIZE.body, color=C.CORAL_SOFT)
 
         left_block = rtl_stack(hdr_row, hdr_rule, b1, b2, b3, buff=0.30, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.52, title_gap=0.52, full_width_header=True)
@@ -692,7 +693,7 @@ class S96DedicatedMinistry(ShotScene):
         _mark_lint_ignore(bp_viz)
 
         l_ttl = fit_arabic_text(
-            "التشريعات", max_width=4.70, size=SIZE.card_title, color="#E2D9FF", bg=C.BG,
+            "التشريعات", max_width=4.70, size=SIZE.card_title, color=C.VIOLET_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_body = ar_title(
@@ -811,7 +812,7 @@ class S97SignatureLaw2012(ShotScene):
             "التوقيع الإلكتروني",
             max_width=4.65,
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -830,14 +831,14 @@ class S97SignatureLaw2012(ShotScene):
             "فترة الانتظار",
             1.0,
             value_text=ar_date_range(span_start, span_end),
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             width=10.8,
             height=0.10,
             depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        needle_path = _mark_lint_ignore(Line(bar.track.get_right(), bar.track.get_left(), stroke_opacity=0))
+        needle_path = flow_conduit(bar.track.get_right(), bar.track.get_left())
         needle_dot = _mark_lint_ignore(Dot(bar.track.get_left(), radius=0.13, color=GOLD))
         needle_dot.set_stroke(CREAM, width=2.8)
         bar_pkts = attach_fg_flow_packets(self, needle_path, color=GOLD, count=3, radius=0.065, speed=0.46)
@@ -925,14 +926,14 @@ class S98Instructions2025(ShotScene):
 
         # LEFT (Secondary): Boxless Documentary Absence Layout (zero ghost_box)
         l_ttl = fit_arabic_text(
-            "الوزارة الجديدة", max_width=4.85, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
+            "الوزارة الجديدة", max_width=4.85, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_status = ar_title(
             "غير موجودة آنذاك",
             size=SIZE.body,
             weight="NORMAL",
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=4.85,
             alignment="RIGHT",
             strict_single_line=True,
@@ -1031,12 +1032,9 @@ class S99MarketActivation(ShotScene):
                 dash_length=0.18,
             )
         )
-        curve_flow_path = _mark_lint_ignore(
-            Line(
-                axis_h.get_right() + UP * 0.28,
-                axis_h.get_left() + UP * 0.44,
-                stroke_opacity=0,
-            )
+        curve_flow_path = flow_conduit(
+            axis_h.get_right() + UP * 0.28,
+            axis_h.get_left() + UP * 0.44,
         )
         curve_pkts = attach_fg_flow_packets(self, curve_flow_path, color=GOLD, count=3, radius=0.065, speed=0.45)
         chart_base = plinth_3d(4.20, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -1044,7 +1042,7 @@ class S99MarketActivation(ShotScene):
         chart_viz = Group(chart_base, axis_h, axis_v, flat_curve, curve_flow_path, curve_pkts)
 
         l_ttl = fit_arabic_text(
-            "السوق؟", max_width=4.80, size=SIZE.card_title, color="#FFC8D4", bg=C.BG,
+            "السوق؟", max_width=4.80, size=SIZE.card_title, color=C.CORAL_SOFT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_pt1 = _editorial_line("أثره غير معلوم", CORAL, max_width=4.80, size=SIZE.body, color=C.TEXT_SOFT)
@@ -1111,7 +1109,7 @@ class S100CompetitorNotUnifier(ShotScene):
             "تضارب الصلاحيات",
             max_width=4.50,
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -1139,8 +1137,8 @@ class S100CompetitorNotUnifier(ShotScene):
             )
             return rtl_row(ttl, sep_bar, sub, buff=0.16)
 
-        a1 = _agency_row("الاتصالات", "البنية التحتية", "#B8E6FF")
-        a2 = _agency_row("الإعلام", "التنظيم", "#E2D9FF")
+        a1 = _agency_row("الاتصالات", "البنية التحتية", C.SKY_TINT)
+        a2 = _agency_row("الإعلام", "التنظيم", C.VIOLET_TINT)
         a3 = _agency_row("المركزي", "المدفوعات", C.TEAL_LIGHT)
         verdict_rule = _divider(color=GOLD, width=2.4, height=0.055, orientation="h", style="bar", opacity=0.92)
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
@@ -1193,9 +1191,9 @@ class S101PowersUnsettled(ShotScene):
         obj_draft = dossier_3d(width=1.12, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG)
         _mark_lint_ignore(obj_draft)
 
-        c1_txt = _node_pillar(None, "الاتصالات", "الشبكات", "#B8E6FF", max_width=3.15, title_size=SIZE.card_title)
+        c1_txt = _node_pillar(None, "الاتصالات", "الشبكات", C.SKY_TINT, max_width=3.15, title_size=SIZE.card_title)
         c2_txt = _node_pillar(None, "المركزي", "المدفوعات", C.TEAL_LIGHT, max_width=3.15, title_size=SIZE.card_title)
-        c3_txt = _node_pillar(None, "المسودة", "غير منشورة", "#FFC8D4", max_width=3.15, title_size=SIZE.card_title)
+        c3_txt = _node_pillar(None, "المسودة", "غير منشورة", C.CORAL_SOFT, max_width=3.15, title_size=SIZE.card_title)
 
         col1 = centered_stack(obj_telecom, c1_txt, buff=0.26)
         col1.visual = obj_telecom
@@ -1216,7 +1214,7 @@ class S101PowersUnsettled(ShotScene):
         align_rtl_columns([col1, col2, col3])
         bottom = _bottom_strip(
             "تداخل صلاحيات بلا نص قانوني منشور يحسم الحدود",
-            "#FFC8D4",
+            C.CORAL_SOFT,
             width=11.0,
             size=SIZE.body,
             weight="Regular",

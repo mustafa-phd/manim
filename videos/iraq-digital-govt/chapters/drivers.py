@@ -64,13 +64,15 @@ class ChapterDriver(SyncedChapterScene):
 
     animate_mode = True
     build_dir = REPO_ROOT / "build"
-    OUTRO_FOCUS: dict[str, float | bool] = {
+    OUTRO_FOCUS: dict[str, float | bool | str] | None = {
         "zoom": 1.06,
         "phi_deg": 14.0,
         "theta_deg": -10.0,
         "run_time": 0.60,
         "restore": True,
     }
+    # Declarative registry of (preset, label, cue_key, default_t[, gain_db]) tuples.
+    SFX_CUES: tuple[tuple[str, str, str, float] | tuple[str, str, str, float, float], ...] = ()
     # Declarative registry of (word_cue_key, sfx_label, beat_kind) for
     # retention re-hooks and mid-roll subscribe prompts synced to script-round36.txt.
     RETENTION_BEATS: tuple[tuple[str, str, str], ...] = ()
@@ -88,9 +90,11 @@ class ChapterDriver(SyncedChapterScene):
     def outro_focus_kwargs(self, **overrides) -> dict[str, float | bool | str | None]:
         """Return kwargs for the chapter's closing `camera_focus_push()` call."""
         cfg: dict[str, float | bool | str | None] = {
-            **self.OUTRO_FOCUS,
+            **(ChapterDriver.OUTRO_FOCUS or {}),
             "label": f"{self.chapter_id}.outro_focus",
         }
+        if isinstance(self.OUTRO_FOCUS, dict) and self.OUTRO_FOCUS is not ChapterDriver.OUTRO_FOCUS:
+            cfg.update(self.OUTRO_FOCUS)
         cfg.update(overrides)
         if "max_budget" not in cfg and "next_shot_end" not in cfg:
             target_dur = self.compensated_target_duration() if hasattr(self, "compensated_target_duration") else None
@@ -100,6 +104,15 @@ class ChapterDriver(SyncedChapterScene):
                 cfg["respect_cue_budget"] = False
         return cfg
 
+    def cue_chapter_sfx(self) -> None:
+        """Schedule declarative chapter SFX cues from self.SFX_CUES."""
+        for spec in self.SFX_CUES:
+            preset, label, cue_key, default_t = spec[:4]
+            kw: dict[str, float | str] = {"label": label, "at": self.cue_at(cue_key, default_t)}
+            if len(spec) >= 5 and spec[4] is not None:
+                kw["gain_db"] = float(spec[4])
+            self.cue_sound(preset, **kw)
+
     def run_standard_chapter(self) -> None:
         """Initialize forced-alignment cues, schedule chapter SFX, and run all shots."""
         self.init_cues(build_dir=self.build_dir, alignment_path=self.alignment_path)
@@ -107,8 +120,10 @@ class ChapterDriver(SyncedChapterScene):
         self.run_chapter_shots(self.SHOTS)
 
     def construct(self) -> None:
-        """Default chapter construct: run shots and pad tail to compensated audio duration."""
+        """Default chapter construct: run shots, optional outro focus push, and pad tail to audio duration."""
         self.run_standard_chapter()
+        if self.OUTRO_FOCUS:
+            self.camera_focus_push(**self.outro_focus_kwargs())
         if self.compensated_target_duration() is not None:
             self.pad_to_audio_duration()
 
@@ -198,20 +213,18 @@ class Chapter01(ChapterDriver):
         ("s01.loop", "ch01.rehook_opening_loop", "opening_hook"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch01.tension_opening_loop", at=self.cue_at("s01.loop", 8.99))
-        self.cue_sound("stinger", label="ch01.rehook_opening_loop", at=self.cue_at("s01.loop", 8.99))
-        self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_at("s05.iraq.value", 23.63))
-        self.cue_sound("hero_pop", label="ch01.s04_money_at_stake", at=self.cue_at("s04.hero", 45.57))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch01.sub_drop_no_law_590", at=self.cue_at("s02.hero", 55.46))
-        self.cue_sound("alert", label="ch01.s02_no_law_590", at=self.cue_at("s02.hero", 55.46))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch01.tension_name_shrink", at=self.cue_at("s07.drop1", 79.73))
-        self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_at("s07.drop1", 79.73))
-        self.cue_sound("transition", label="ch01.s08_four_goals_exit", at=self.cue_at("s08.door", 119.47))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs(zoom=1.05, phi_deg=12.0, theta_deg=-8.0))
+    OUTRO_FOCUS = {'zoom': 1.05, 'phi_deg': 12.0, 'theta_deg': -8.0}
+    SFX_CUES = (
+        ('tension_riser', 'ch01.tension_opening_loop', 's01.loop', 8.99, -21.0),
+        ('stinger', 'ch01.rehook_opening_loop', 's01.loop', 8.99),
+        ('counter_tick', 'ch01.s05_gtmi_score', 's05.iraq.value', 23.63),
+        ('hero_pop', 'ch01.s04_money_at_stake', 's04.hero', 45.57),
+        ('sub_drop', 'ch01.sub_drop_no_law_590', 's02.hero', 55.46, -20.5),
+        ('alert', 'ch01.s02_no_law_590', 's02.hero', 55.46),
+        ('tension_swell', 'ch01.tension_name_shrink', 's07.drop1', 79.73, -21.0),
+        ('stinger', 'ch01.s07_name_shrink', 's07.drop1', 79.73),
+        ('transition', 'ch01.s08_four_goals_exit', 's08.door', 119.47),
+    )
 
 
 CH02_WORD_CUES = [
@@ -283,19 +296,16 @@ class Chapter02(ChapterDriver):
         ("rehook.ch02_zero_cash", "ch02.rehook_zero_cash", "rehook_2m30_3m00"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_at("S09:الاستعداد", 5.14))
-        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_at("S12:ألف", 16.34))
-        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_at("S14:يوحّد", 41.65))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch02.riser_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 50.03))
-        self.cue_sound("stinger", label="ch02.rehook_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 50.03))
-        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_at("S15:صفر", 61.00))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch02.sub_drop_cash_94", at=self.cue_at("S17:وتسعين", 81.03))
-        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_at("S17:وتسعين", 81.03))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('hero_pop', 'ch02.s09_iraq_pass', 'S09:الاستعداد', 5.14),
+        ('counter_tick', 'ch02.s12_total_1048', 'S12:ألف', 16.34),
+        ('alert', 'ch02.s14_unify_or_repeat', 'S14:يوحّد', 41.65),
+        ('tension_riser', 'ch02.riser_zero_cash', 'rehook.ch02_zero_cash', 50.03, -21.0),
+        ('stinger', 'ch02.rehook_zero_cash', 'rehook.ch02_zero_cash', 50.03),
+        ('stinger', 'ch02.s15_zero_cash', 'S15:صفر', 61.0),
+        ('sub_drop', 'ch02.sub_drop_cash_94', 'S17:وتسعين', 81.03, -20.5),
+        ('counter_tick', 'ch02.s17_cash_94', 'S17:وتسعين', 81.03),
+    )
 
 
 CH03_WORD_CUES = [
@@ -345,20 +355,18 @@ class Chapter03(ChapterDriver):
         ("rehook.ch03_google_reality", "ch03.rehook_google_reality", "rehook_4m00"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch03.s18_data_localization", at=self.cue_at("S18:توطين", 0.64))
-        self.cue_sound("transition", label="ch03.s19_national_cloud", at=self.cue_at("S19:مذكرة", 13.52))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.cue_at("rehook.ch03_google_reality", 15.02))
-        self.cue_sound("stinger", label="ch03.rehook_google_reality", at=self.cue_at("rehook.ch03_google_reality", 15.02))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.19))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch03.sub_drop_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.19))
-        self.cue_sound("alert", label="ch03.s19b_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.19))
-        self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.cue_at("S20:يملك", 54.03))
-        self.cue_sound("stinger", label="ch03.s20_ownership_question", at=self.cue_at("S20:يملك", 54.03))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs(theta_deg=8.0))
+    OUTRO_FOCUS = {'theta_deg': 8.0}
+    SFX_CUES = (
+        ('hero_pop', 'ch03.s18_data_localization', 'S18:توطين', 0.64),
+        ('transition', 'ch03.s19_national_cloud', 'S19:مذكرة', 13.52),
+        ('tension_riser', 'ch03.riser_google_reality', 'rehook.ch03_google_reality', 15.02, -21.0),
+        ('stinger', 'ch03.rehook_google_reality', 'rehook.ch03_google_reality', 15.02),
+        ('tension_swell', 'ch03.tension_nonbinding_mou', 'S19b:ملزماً', 49.19, -21.0),
+        ('sub_drop', 'ch03.sub_drop_nonbinding_mou', 'S19b:ملزماً', 49.19, -20.5),
+        ('alert', 'ch03.s19b_nonbinding_mou', 'S19b:ملزماً', 49.19),
+        ('riser', 'ch03.riser_ownership_question', 'S20:يملك', 54.03, -21.5),
+        ('stinger', 'ch03.s20_ownership_question', 'S20:يملك', 54.03),
+    )
 
 
 CH04_WORD_CUES = [
@@ -437,19 +445,16 @@ class Chapter04(ChapterDriver):
         ("rehook.ch04_math_twist", "ch04.rehook_math_twist", "rehook_5m30_6m00"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_at("S21:وستمية", 24.80))
-        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_at("S21b:يساوي", 35.56))
-        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_at("S22:التحصيل", 64.09))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch04.riser_math_twist", at=self.cue_at("rehook.ch04_math_twist", 85.38))
-        self.cue_sound("stinger", label="ch04.rehook_math_twist", at=self.cue_at("rehook.ch04_math_twist", 85.38))
-        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_at("S29:الناتج", 128.25))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch04.sub_drop_impossible_840", at=self.cue_at("S29b:المستحيل", 136.34))
-        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_at("S29b:المستحيل", 136.34))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('counter_tick', 'ch04.s21_trade_jump', 'S21:وستمية', 24.8),
+        ('hero_pop', 'ch04.s21b_dinar_conversion', 'S21b:يساوي', 35.56),
+        ('alert', 'ch04.s22_outside_tax', 'S22:التحصيل', 64.09),
+        ('tension_riser', 'ch04.riser_math_twist', 'rehook.ch04_math_twist', 85.38, -21.0),
+        ('stinger', 'ch04.rehook_math_twist', 'rehook.ch04_math_twist', 85.38),
+        ('counter_tick', 'ch04.s29_tax_math', 'S29:الناتج', 128.25),
+        ('sub_drop', 'ch04.sub_drop_impossible_840', 'S29b:المستحيل', 136.34, -20.5),
+        ('stinger', 'ch04.s29b_impossible_840', 'S29b:المستحيل', 136.34),
+    )
 
 
 CH05_WORD_CUES = [
@@ -548,22 +553,19 @@ class Chapter05(ChapterDriver):
         ("cta.midroll_subscribe", "ch05.cta_midroll_subscribe", "earned_cta"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 2.81))
-        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 11.10))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch05.sub_drop_half_oil_day", at=self.cue_at("s33b.half", 30.32))
-        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 30.32))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 35.41))
-        self.cue_sound("stinger", label="ch05.rehook_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 35.41))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.cue_at("S23:بقانون", 78.46))
-        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 78.46))
-        self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.cue_at("s35.tower", 128.92))
-        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 128.92))
-        self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 139.40))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('hero_pop', 'ch05.s32_oil_share_88', 's32.centre', 2.81),
+        ('counter_tick', 'ch05.s31_exchange_rate', 's31.hero', 11.1),
+        ('sub_drop', 'ch05.sub_drop_half_oil_day', 's33b.half', 30.32, -20.5),
+        ('alert', 'ch05.s33b_half_oil_day', 's33b.half', 30.32),
+        ('tension_riser', 'ch05.riser_customs_reality', 'rehook.ch05_customs_reality', 35.41, -21.0),
+        ('stinger', 'ch05.rehook_customs_reality', 'rehook.ch05_customs_reality', 35.41),
+        ('tension_swell', 'ch05.tension_tax_by_law', 'S23:بقانون', 78.46, -21.0),
+        ('alert', 'ch05.s23_tax_by_law', 'S23:بقانون', 78.46),
+        ('riser', 'ch05.riser_customs_tower', 's35.tower', 128.92, -21.5),
+        ('stinger', 'ch05.s35_customs_tower', 's35.tower', 128.92),
+        ('hero_pop', 'ch05.cta_midroll_subscribe', 'cta.midroll_subscribe', 139.4),
+    )
 
 
 CH06_WORD_CUES = [
@@ -653,20 +655,18 @@ class Chapter06(ChapterDriver):
         ("rehook.ch06_budget_stakes", "ch06.rehook_budget_stakes", "trough_turn_1"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("transition", label="ch06.s37_origin_timeline", at=self.cue_at("s37.road", 0.38))
-        self.cue_sound("counter_tick", label="ch06.s39_study_133_pages", at=self.cue_at("s39.hero", 85.84))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch06.tension_two_stories", at=self.cue_at("s40.vs", 110.36))
-        self.cue_sound("alert", label="ch06.s40_two_stories", at=self.cue_at("s40.vs", 110.36))
-        self.cue_sound("riser", gain_db=-21.5, label="ch06.riser_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 127.41))
-        self.cue_sound("stinger", label="ch06.rehook_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 127.41))
-        self.cue_sound("hero_pop", label="ch06.s42_parliament_vote", at=self.cue_at("s42.check", 134.62))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch06.sub_drop_cv_verdict", at=self.cue_at("s44.digital", 167.31))
-        self.cue_sound("stinger", label="ch06.s44_cv_verdict", at=self.cue_at("s44.digital", 167.31))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs(theta_deg=8.0))
+    OUTRO_FOCUS = {'theta_deg': 8.0}
+    SFX_CUES = (
+        ('transition', 'ch06.s37_origin_timeline', 's37.road', 0.38),
+        ('counter_tick', 'ch06.s39_study_133_pages', 's39.hero', 85.84),
+        ('tension_swell', 'ch06.tension_two_stories', 's40.vs', 110.36, -21.0),
+        ('alert', 'ch06.s40_two_stories', 's40.vs', 110.36),
+        ('riser', 'ch06.riser_budget_stakes', 'rehook.ch06_budget_stakes', 127.41, -21.5),
+        ('stinger', 'ch06.rehook_budget_stakes', 'rehook.ch06_budget_stakes', 127.41),
+        ('hero_pop', 'ch06.s42_parliament_vote', 's42.check', 134.62),
+        ('sub_drop', 'ch06.sub_drop_cv_verdict', 's44.digital', 167.31, -20.5),
+        ('stinger', 'ch06.s44_cv_verdict', 's44.digital', 167.31),
+    )
 
 
 CH07_WORD_CUES = [
@@ -790,23 +790,20 @@ class Chapter07(ChapterDriver):
         ("rehook.ch07_pocket_tax", "ch07.rehook_pocket_tax", "trough_turn_2"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_at("s45.question", 0.73))
-        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_at("s47.present", 24.93))
-        self.cue_sound("riser", gain_db=-21.0, label="ch07.riser_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 42.30))
-        self.cue_sound("stinger", label="ch07.rehook_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 42.30))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch07.tension_yasiri_warning", at=self.cue_at("s50.trunk", 49.09))
-        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_at("s50.trunk", 49.09))
-        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_at("s52.cited", 73.38))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch07.riser_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 118.22))
-        self.cue_sound("stinger", label="ch07.rehook_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 118.22))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch07.sub_drop_article19_retain80", at=self.cue_at("s53c.eighty", 182.07))
-        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_at("s53c.eighty", 182.07))
-        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_at("s53d.cancelled", 204.08))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('hero_pop', 'ch07.s45_boycott_blocs', 's45.question', 0.73),
+        ('counter_tick', 'ch07.s47_attendance_261', 's47.present', 24.93),
+        ('riser', 'ch07.riser_cost_stakes', 'rehook.ch07_cost_stakes', 42.3, -21.0),
+        ('stinger', 'ch07.rehook_cost_stakes', 'rehook.ch07_cost_stakes', 42.3),
+        ('tension_swell', 'ch07.tension_yasiri_warning', 's50.trunk', 49.09, -21.0),
+        ('alert', 'ch07.s50_yasiri_warning', 's50.trunk', 49.09),
+        ('counter_tick', 'ch07.s52_number_clash', 's52.cited', 73.38),
+        ('tension_riser', 'ch07.riser_pocket_tax', 'rehook.ch07_pocket_tax', 118.22, -21.0),
+        ('stinger', 'ch07.rehook_pocket_tax', 'rehook.ch07_pocket_tax', 118.22),
+        ('sub_drop', 'ch07.sub_drop_article19_retain80', 's53c.eighty', 182.07, -20.5),
+        ('alert', 'ch07.s53c_article19_retain80', 's53c.eighty', 182.07),
+        ('stinger', 'ch07.s53d_tax_20_vs_10', 's53d.cancelled', 204.08),
+    )
 
 
 CH08_WORD_CUES = [
@@ -864,19 +861,16 @@ class Chapter08(ChapterDriver):
         ("rehook.ch08_turning_point", "ch08.rehook_turning_point", "trough_turn_3"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch08.s54_five_entities", at=self.cue_at("s54.five_entities", 7.70))
-        self.cue_sound("counter_tick", label="ch08.s55_seven_fields", at=self.cue_at("s55.seven_fields", 27.28))
-        self.cue_sound("riser", gain_db=-21.5, label="ch08.riser_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.27))
-        self.cue_sound("stinger", label="ch08.rehook_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.27))
-        self.cue_sound("transition", label="ch08.s56_general_company", at=self.cue_at("s56.company", 66.86))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch08.sub_drop_science_disappeared", at=self.cue_at("s62.disappeared", 90.84))
-        self.cue_sound("alert", label="ch08.s62_science_disappeared", at=self.cue_at("s62.disappeared", 90.84))
-        self.cue_sound("stinger", label="ch08.s65_not_cosmetic", at=self.cue_at("s65.not_cosmetic", 95.08))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('hero_pop', 'ch08.s54_five_entities', 's54.five_entities', 7.7),
+        ('counter_tick', 'ch08.s55_seven_fields', 's55.seven_fields', 27.28),
+        ('riser', 'ch08.riser_turning_point', 'rehook.ch08_turning_point', 52.27, -21.5),
+        ('stinger', 'ch08.rehook_turning_point', 'rehook.ch08_turning_point', 52.27),
+        ('transition', 'ch08.s56_general_company', 's56.company', 66.86),
+        ('sub_drop', 'ch08.sub_drop_science_disappeared', 's62.disappeared', 90.84, -20.5),
+        ('alert', 'ch08.s62_science_disappeared', 's62.disappeared', 90.84),
+        ('stinger', 'ch08.s65_not_cosmetic', 's65.not_cosmetic', 95.08),
+    )
 
 
 CH09_WORD_CUES = [
@@ -933,20 +927,18 @@ class Chapter09(ChapterDriver):
         ("rehook.ch09_practical_wall", "ch09.rehook_practical_wall", "rehook_60_70"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("transition", label="ch09.s67_founded_2003", at=self.cue_at("s67.founded_2003", 0.00))
-        self.cue_sound("counter_tick", label="ch09.s69_nine_years", at=self.cue_at("s69.nine_years", 13.03))
-        self.cue_sound("counter_tick", label="ch09.s71_four_thousand", at=self.cue_at("s71.four_thousand", 27.21))
-        self.cue_sound("hero_pop", label="ch09.s72_jadriya_protests", at=self.cue_at("s72.protests", 43.39))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch09.tension_court_challenge", at=self.cue_at("s74.court_case", 60.60))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch09.sub_drop_court_challenge", at=self.cue_at("s74.court_case", 60.60))
-        self.cue_sound("stinger", label="ch09.s74_court_challenge", at=self.cue_at("s74.court_case", 60.60))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch09.riser_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 87.90))
-        self.cue_sound("stinger", label="ch09.rehook_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 87.90))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs(theta_deg=8.0))
+    OUTRO_FOCUS = {'theta_deg': 8.0}
+    SFX_CUES = (
+        ('transition', 'ch09.s67_founded_2003', 's67.founded_2003', 0.0),
+        ('counter_tick', 'ch09.s69_nine_years', 's69.nine_years', 13.03),
+        ('counter_tick', 'ch09.s71_four_thousand', 's71.four_thousand', 27.21),
+        ('hero_pop', 'ch09.s72_jadriya_protests', 's72.protests', 43.39),
+        ('tension_swell', 'ch09.tension_court_challenge', 's74.court_case', 60.6, -21.0),
+        ('sub_drop', 'ch09.sub_drop_court_challenge', 's74.court_case', 60.6, -20.5),
+        ('stinger', 'ch09.s74_court_challenge', 's74.court_case', 60.6),
+        ('tension_riser', 'ch09.riser_practical_wall', 'rehook.ch09_practical_wall', 87.9, -21.0),
+        ('stinger', 'ch09.rehook_practical_wall', 'rehook.ch09_practical_wall', 87.9),
+    )
 
 
 CH10_WORD_CUES = [
@@ -1016,20 +1008,17 @@ class Chapter10(ChapterDriver):
         ("rehook.ch10_real_cost", "ch10.rehook_real_cost", "rehook_ch10_cost"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch10.sub_drop_peak_payoff", at=self.cue_at("rehook.ch10_peak_payoff", 0.00))
-        self.cue_sound("stinger", label="ch10.rehook_peak_payoff", at=self.cue_at("rehook.ch10_peak_payoff", 0.00))
-        self.cue_sound("alert", label="ch10.s77_connection_drop", at=self.cue_at("s77.disconnect", 9.67))
-        self.cue_sound("hero_pop", label="ch10.s80_gateways_blocked", at=self.cue_at("s80.gateways", 29.75))
-        self.cue_sound("counter_tick", label="ch10.s81b_sale_100k_fee", at=self.cue_at("s81b.sale_100k", 64.39))
-        self.cue_sound("riser", gain_db=-21.0, label="ch10.riser_real_cost", at=self.cue_at("rehook.ch10_real_cost", 82.42))
-        self.cue_sound("stinger", label="ch10.rehook_real_cost", at=self.cue_at("rehook.ch10_real_cost", 82.42))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch10.tension_payment_dispute", at=self.cue_at("s83.dispute", 149.02))
-        self.cue_sound("alert", label="ch10.s83_payment_dispute", at=self.cue_at("s83.dispute", 149.02))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('sub_drop', 'ch10.sub_drop_peak_payoff', 'rehook.ch10_peak_payoff', 0.0, -20.5),
+        ('stinger', 'ch10.rehook_peak_payoff', 'rehook.ch10_peak_payoff', 0.0),
+        ('alert', 'ch10.s77_connection_drop', 's77.disconnect', 9.67),
+        ('hero_pop', 'ch10.s80_gateways_blocked', 's80.gateways', 29.75),
+        ('counter_tick', 'ch10.s81b_sale_100k_fee', 's81b.sale_100k', 64.39),
+        ('riser', 'ch10.riser_real_cost', 'rehook.ch10_real_cost', 82.42, -21.0),
+        ('stinger', 'ch10.rehook_real_cost', 'rehook.ch10_real_cost', 82.42),
+        ('tension_swell', 'ch10.tension_payment_dispute', 's83.dispute', 149.02, -21.0),
+        ('alert', 'ch10.s83_payment_dispute', 's83.dispute', 149.02),
+    )
 
 
 CH11_WORD_CUES = [
@@ -1085,22 +1074,19 @@ class Chapter11(ChapterDriver):
         ("s89.who_sees", "ch11.rehook_who_sees_data", "accountability_rehook_ch11"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("transition", label="ch11.s84_ai_ground", at=self.cue_at("s84.ai_ground", 1.83))
-        self.cue_sound("riser", gain_db=-21.5, label="ch11.riser_digital_sovereignty", at=self.cue_at("s86.sovereignty", 30.74))
-        self.cue_sound("stinger", label="ch11.s86_digital_sovereignty", at=self.cue_at("s86.sovereignty", 30.74))
-        self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 41.40))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.cue_at("s90.unified_app", 43.63))
-        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 43.63))
-        self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 59.23))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch11.rehook_no_privacy_law", at=self.cue_at("s91.no_law", 67.33))
-        self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 67.33))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.cue_at("s89.who_sees", 74.44))
-        self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 77.00))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('transition', 'ch11.s84_ai_ground', 's84.ai_ground', 1.83),
+        ('riser', 'ch11.riser_digital_sovereignty', 's86.sovereignty', 30.74, -21.5),
+        ('stinger', 'ch11.s86_digital_sovereignty', 's86.sovereignty', 30.74),
+        ('hero_pop', 'ch11.s87_sensitive_data', 's87.sensitive', 41.4),
+        ('tension_riser', 'ch11.rehook_unified_app', 's90.unified_app', 43.63, -21.0),
+        ('hero_pop', 'ch11.s90_unified_app', 's90.unified_app', 43.63),
+        ('transition', 'ch11.s92b_data_governance', 's92b.framework', 59.23),
+        ('sub_drop', 'ch11.rehook_no_privacy_law', 's91.no_law', 67.33, -20.5),
+        ('alert', 'ch11.s91_no_protection_law', 's91.no_law', 67.33),
+        ('tension_swell', 'ch11.rehook_who_sees_data', 's89.who_sees', 74.44, -21.0),
+        ('stinger', 'ch11.s89_leak_accountability', 's89.leaked', 77.0),
+    )
 
 
 CH12_WORD_CUES = [
@@ -1151,20 +1137,18 @@ class Chapter12(ChapterDriver):
         ("s100.competitor", "ch12.rehook_competitor_risk", "sub_drop_ch12"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 8.78))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.cue_at("s93b.condition", 19.52))
-        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.cue_at("s97.thirteen_years", 45.02))
-        self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 45.02))
-        self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 48.71))
-        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 57.39))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch12.rehook_competitor_risk", at=self.cue_at("s100.competitor", 62.30))
-        self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_at("s100.competitor", 62.30))
-        self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_at("s101.draft", 66.26))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs(theta_deg=8.0))
+    OUTRO_FOCUS = {'theta_deg': 8.0}
+    SFX_CUES = (
+        ('hero_pop', 'ch12.s93_national_necessity', 's93.necessity', 8.78),
+        ('tension_swell', 'ch12.rehook_clear_powers', 's93b.condition', 19.52, -21.0),
+        ('riser', 'ch12.rehook_thirteen_years', 's97.thirteen_years', 45.02, -21.5),
+        ('counter_tick', 'ch12.s97_thirteen_years', 's97.thirteen_years', 45.02),
+        ('transition', 'ch12.s98_instructions_2025', 's98.instructions', 48.71),
+        ('hero_pop', 'ch12.s99_market_activation', 's99.market', 57.39),
+        ('sub_drop', 'ch12.rehook_competitor_risk', 's100.competitor', 62.3, -20.5),
+        ('alert', 'ch12.s100_competitor_risk', 's100.competitor', 62.3),
+        ('stinger', 'ch12.s101_unsettled_draft', 's101.draft', 66.26),
+    )
 
 
 CH13_WORD_CUES = [
@@ -1222,20 +1206,17 @@ class Chapter13(ChapterDriver):
         ("s109.lesson", "ch13.rehook_single_entity", "tension_rise_ch13"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.cue_at("s102.score", 13.82))
-        self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_at("s102.score", 13.82))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch13.rehook_governance_gap", at=self.cue_at("s107.gap", 48.44))
-        self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_at("s107.gap", 48.44))
-        self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_at("s106.rounded", 58.89))
-        self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_at("s108.saudi", 52.99))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.cue_at("s109.lesson", 89.64))
-        self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_at("s109.lesson", 89.64))
-        self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_at("s110.benchmark", 93.57))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(**self.outro_focus_kwargs())
+    SFX_CUES = (
+        ('tension_swell', 'ch13.rehook_gtmi_score', 's102.score', 13.82, -21.5),
+        ('counter_tick', 'ch13.s102_gtmi_46_4', 's102.score', 13.82),
+        ('sub_drop', 'ch13.rehook_governance_gap', 's107.gap', 48.44, -20.5),
+        ('alert', 'ch13.s107_governance_gap', 's107.gap', 48.44),
+        ('counter_tick', 'ch13.s106_core_total_3d', 's106.rounded', 58.89),
+        ('hero_pop', 'ch13.s108_saudi_jordan', 's108.saudi', 52.99),
+        ('tension_riser', 'ch13.rehook_single_entity', 's109.lesson', 89.64, -21.0),
+        ('transition', 'ch13.s109_single_entity', 's109.lesson', 89.64),
+        ('stinger', 'ch13.s110_benchmark', 's110.benchmark', 93.57),
+    )
 
 
 CH14_WORD_CUES = [
@@ -1309,29 +1290,19 @@ class Chapter14(ChapterDriver):
         ("s121b.who_pays", "ch14.rehook_who_pays_payoff", "closing_payoff_ch14"),
     )
 
-    def cue_chapter_sfx(self):
-        self.cue_sound("riser", gain_db=-21.5, label="ch14.rehook_three_tests", at=self.cue_at("s111.three_tests", 0.75))
-        self.cue_sound("hero_pop", label="ch14.s111_three_tests", at=self.cue_at("s111.three_tests", 0.75))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch14.rehook_transparency_gap", at=self.cue_at("s117.transparency", 56.06))
-        self.cue_sound("alert", label="ch14.s117_transparency_gap", at=self.cue_at("s117.transparency", 56.06))
-        self.cue_sound("counter_tick", label="ch14.s114_hundred_days", at=self.cue_at("s114.hundred_days", 62.34))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch14.rehook_results_verdict", at=self.cue_at("s122.verdict", 84.35))
-        self.cue_sound("stinger", label="ch14.s122_results_verdict", at=self.cue_at("s122.verdict", 84.35))
-        self.cue_sound("counter_tick", label="ch14.s123_year_2015_warning", at=self.cue_at("s123.year_2015", 94.48))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch14.rehook_who_pays_payoff", at=self.cue_at("s121b.who_pays", 119.20))
-        self.cue_sound("hero_pop", label="ch14.s121b_who_pays_payoff", at=self.cue_at("s121b.who_pays", 119.20))
-
-    def construct(self):
-        self.run_standard_chapter()
-        self.camera_focus_push(
-            **self.outro_focus_kwargs(
-                zoom=1.04,
-                phi_deg=8.0,
-                theta_deg=0.0,
-                run_time=0.55,
-                label="ch14.closing_settle",
-            )
-        )
+    OUTRO_FOCUS = {'zoom': 1.04, 'phi_deg': 8.0, 'theta_deg': 0.0, 'run_time': 0.55, 'label': 'ch14.closing_settle'}
+    SFX_CUES = (
+        ('riser', 'ch14.rehook_three_tests', 's111.three_tests', 0.75, -21.5),
+        ('hero_pop', 'ch14.s111_three_tests', 's111.three_tests', 0.75),
+        ('tension_riser', 'ch14.rehook_transparency_gap', 's117.transparency', 56.06, -21.0),
+        ('alert', 'ch14.s117_transparency_gap', 's117.transparency', 56.06),
+        ('counter_tick', 'ch14.s114_hundred_days', 's114.hundred_days', 62.34),
+        ('sub_drop', 'ch14.rehook_results_verdict', 's122.verdict', 84.35, -20.5),
+        ('stinger', 'ch14.s122_results_verdict', 's122.verdict', 84.35),
+        ('counter_tick', 'ch14.s123_year_2015_warning', 's123.year_2015', 94.48),
+        ('tension_swell', 'ch14.rehook_who_pays_payoff', 's121b.who_pays', 119.2, -21.0),
+        ('hero_pop', 'ch14.s121b_who_pays_payoff', 's121b.who_pays', 119.2),
+    )
 
 
 CHAPTER_DRIVERS: tuple[type[ChapterDriver], ...] = (

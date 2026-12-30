@@ -75,7 +75,7 @@ from components.three_d import (
     radial_gauge_3d,
 )
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, SKY, TEAL
+from components.badges import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
@@ -276,7 +276,7 @@ class S88FearNotTransfer(ShotScene):
         sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_sub, buff=0.18, aligned_edge=RIGHT)
 
-        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color="#FFD6DE", weight="Bold")
+        gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=C.CORAL_TINT, weight="Bold")
         gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
 
@@ -624,7 +624,7 @@ class S91AppWithoutLaw(ShotScene):
             "قانون غائب",
             max_width=6.80,
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -708,7 +708,7 @@ class S92NoDate(ShotScene):
             "بلا تاريخ إقرار",
             size=SIZE.body,
             weight="NORMAL",
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=3.65,
             alignment="CENTER",
             strict_single_line=True,
@@ -716,7 +716,7 @@ class S92NoDate(ShotScene):
         right_rig = _centered_stack(doc_row, doc_pedestal, doc_cap, buff=0.16)
 
         # LEFT (Secondary): Bold hero KPI '0' + calibrated 0% legislative progress track with animated stalled beacon
-        zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
+        zero_num = bignum("0", size=84, color=C.CORAL_TINT, bg=C.BG)
         zero_unit = ar_title("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
         readout_sub = ar_title("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
@@ -733,7 +733,7 @@ class S92NoDate(ShotScene):
             label_weight="Regular",
         )
         if getattr(law_bar, "value_mob", None) is not None:
-            law_bar.value_mob.set_color("#FFD6DE")
+            law_bar.value_mob.set_color(C.CORAL_TINT)
         stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
         stall_dot.set_stroke(CREAM, width=2.4)
         stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0)
@@ -840,7 +840,7 @@ class S92bDataGovernance(ShotScene):
 
         committee_line = _editorial_line(DATA_GOVERNANCE_COMMITTEE_AR, GOLD, max_width=7.10, size=SIZE.body, color=C.GOLD_LIGHT)
         framework_line = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=7.10, size=SIZE.body, color=CREAM)
-        gap_line = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=7.10, size=SIZE.body, color="#FFD6DE")
+        gap_line = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=7.10, size=SIZE.body, color=C.CORAL_TINT)
         editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22, aligned_edge=RIGHT)
         left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
 

@@ -56,7 +56,6 @@ from chapters._helpers import (
     centered_stack,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
-    fit_width,
     lock_2d_hud as _lock_2d_hud,
     progress_bar_rtl,
     rtl_grid,
@@ -102,14 +101,8 @@ from components.three_d import (
     tower_3d,
 )
 from components.tokens import C, EASE, SIZE
-from pipeline.common import (
-    CORAL,
-    GOLD,
-    SKY,
-    TEAL,
-    VIOLET,
-    clamp_safe,
-)
+from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
+from components.layout import balance_scale, clamp_safe, fit
 
 CREAM = C.CREAM
 
@@ -203,46 +196,22 @@ def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
 
 
 def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
-    """Concrete geometric financial balance scale (fulcrum pillar, tilting beam, suspension cords & two pans)."""
-    base = RoundedRectangle(
-        corner_radius=0.04,
-        width=1.40,
-        height=0.12,
-        fill_color=GOLD,
-        fill_opacity=0.92,
-        stroke_width=0,
+    """Concrete geometric financial balance scale delegating to shared ``balance_scale()``."""
+    return balance_scale(
+        beam_half_width=2.15,
+        pillar_height=0.96,
+        base_style="bar",
+        tilt_rad=tilt_rad,
+        pan_radius=0.42,
+        pan_drop=0.34,
+        left_color=VIOLET,
+        right_color=CORAL,
+        beam_color=GOLD,
+        pivot_fill=CREAM,
+        pivot_radius=0.11,
+        cord_style="dual",
+        lint_ignore=True,
     )
-    pillar = Rectangle(
-        width=0.12,
-        height=0.96,
-        fill_color=GOLD,
-        fill_opacity=0.92,
-        stroke_width=0,
-    )
-    pillar.next_to(base, UP, buff=0)
-    pivot = Circle(radius=0.11, fill_color=CREAM, fill_opacity=1.0, stroke_color=GOLD, stroke_width=2.6)
-    pivot.align_to(pillar, UP)
-
-    beam = Line(LEFT * 2.15, RIGHT * 2.15, color=GOLD, stroke_width=2.8)
-    beam.align_to(pivot, UP)
-    pan_r = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=CORAL, stroke_width=2.6)
-    pan_r.next_to(beam.get_right(), DOWN, buff=0.34)
-    pan_l = Arc(radius=0.42, start_angle=math.pi, angle=math.pi, color=VIOLET, stroke_width=2.6)
-    pan_l.next_to(beam.get_left(), DOWN, buff=0.34)
-
-    # Visible triangular suspension cords connecting beam tips to pan rims
-    cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
-    cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
-    cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
-    cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=GOLD, stroke_width=2.2, stroke_opacity=0.88)
-
-    arm_grp = VGroup(beam, cord_r1, cord_r2, cord_l1, cord_l2, pan_r, pan_l)
-    arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
-
-    scale_mob = _mark_lint_ignore(Group(base, pillar, arm_grp, pivot))
-    scale_mob.beam = arm_grp
-    scale_mob.pivot = pivot
-    return scale_mob
 
 
 # ================================================================ chapter 14
@@ -406,7 +375,7 @@ class S112FeasibilityStudy(ShotScene):
         )
         _mark_lint_ignore(l_doc)
         l_ttl = fit_arabic_text(
-            "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color="#FFD6DE", bg=C.BG,
+            "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
@@ -497,7 +466,7 @@ class S113DraftDeadline(ShotScene):
         num = _counter_num(0, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
         unit = ar_title("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=2.8, alignment="CENTER", strict_single_line=True)
+        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
         right_hero = centered_stack(clock_dial, hero_top, hero_sub, buff=0.14)
 
         divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -524,7 +493,7 @@ class S113DraftDeadline(ShotScene):
             DRAFT_LAW_DEADLINE_CAVEAT_AR,
             size=SIZE.body,
             weight="NORMAL",
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=7.25,
             alignment="RIGHT",
             strict_single_line=True,
@@ -547,7 +516,7 @@ class S113DraftDeadline(ShotScene):
         if getattr(published_bar, "fill", None) is not None:
             published_bar.fill.set_opacity(0.0)
         if getattr(published_bar, "value_mob", None) is not None:
-            published_bar.value_mob.set_color("#FFD6DE")
+            published_bar.value_mob.set_color(C.CORAL_TINT)
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         _fg = [
@@ -597,8 +566,8 @@ class S114HundredDayPlan(ShotScene):
             return blk
 
         s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR, C.GOLD_LIGHT, 4.90)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT, 2.55)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT, 3.15)
         d1 = _divider(color=GOLD, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
         d2 = _divider(color=SKY, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
         labels = rtl_row(s1, d1, s2, d2, s3, buff=0.34, aligned_edge=UP)
@@ -642,7 +611,7 @@ class S114HundredDayPlan(ShotScene):
 
         bottom = _bottom_strip(
             "الالتزام يبدأ بموعد البداية ونشر النتائج",
-            "#B8E6FF",
+            C.SKY_TINT,
             width=11.0,
             size=SIZE.body,
             weight="Regular",
@@ -711,8 +680,8 @@ class S115DraftMustSettle(ShotScene):
             return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
 
         # RIGHT column: 2 agency pillar blocks
-        c1 = _agency_pillar_3d("الاتصالات", "الشبكات", "#B8E6FF")
-        c3 = _agency_pillar_3d("هيئة الإعلام", "التنظيم", "#E2D9FF")
+        c1 = _agency_pillar_3d("الاتصالات", "الشبكات", C.SKY_TINT)
+        c3 = _agency_pillar_3d("هيئة الإعلام", "التنظيم", C.VIOLET_TINT)
         right_agencies = rtl_stack(c1, c3, buff=0.52, aligned_edge=RIGHT)
 
         # CENTER: Shared 1:1.414 Portrait 3D legislative draft folio
@@ -906,7 +875,7 @@ class S117PrepareNotPublish(ShotScene):
             "انكتبت بلا نشر",
             max_width=4.85,
             size=SIZE.card_title,
-            color="#FFE4E9",
+            color=C.CORAL_TINT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -990,7 +959,7 @@ class S117bHundredDayRequirements(ShotScene):
 
         st1 = _stage(m1, "البداية", "الانطلاق", C.TEAL_LIGHT, 3.15)
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
-        st3 = _stage(m3, "النتائج", "أرقام معلنة", "#E2D9FF", 3.30)
+        st3 = _stage(m3, "النتائج", "أرقام معلنة", C.VIOLET_TINT, 3.30)
         stages_only = rtl_row(st1, st2, st3, buff=1.18, aligned_edge=DOWN)
         a1 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
         a2 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
@@ -1057,7 +1026,7 @@ class S118TransparentAccount(ShotScene):
             REPORTED_SAVINGS_AR,
             max_width=5.40,
             size=SIZE.h1,
-            color="#FFE082",
+            color=C.GOLD_TINT,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -1067,7 +1036,7 @@ class S118TransparentAccount(ShotScene):
             "بلا منهجية منشورة",
             size=SIZE.body,
             weight="NORMAL",
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=5.40,
             alignment="RIGHT",
             strict_single_line=True,
@@ -1098,11 +1067,11 @@ class S118TransparentAccount(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
         b_lbl2 = fit_arabic_text(
-            "الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color="#B8E6FF", bg=C.BG,
+            "الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.SKY_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col2)
         b_lbl3 = fit_arabic_text(
-            "الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color="#FFD6DE", bg=C.BG,
+            "الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col3)
         bar_labels = Group(b_lbl1, b_lbl2, b_lbl3)
@@ -1142,8 +1111,8 @@ class S118TransparentAccount(ShotScene):
             return col
 
         q1 = _audit_col("1", "ما تعريف الثانية بعد النفط؟", GOLD, C.GOLD_LIGHT, max_width=4.05)
-        q2 = _audit_col("2", "سنوي أم مرة واحدة؟", SKY, "#B8E6FF", max_width=3.15)
-        q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, "#FFD6DE", max_width=3.05)
+        q2 = _audit_col("2", "سنوي أم مرة واحدة؟", SKY, C.SKY_TINT, max_width=3.15)
+        q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, C.CORAL_TINT, max_width=3.05)
         qd1 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
         qd2 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
         questions = rtl_row(q1, qd1, q2, qd2, q3, buff=0.26, aligned_edge=UP)
@@ -1248,7 +1217,7 @@ class S119RealTransaction(ShotScene):
 
         r1 = _step_row("1", "نختار معاملة منكم", C.TEAL_LIGHT)
         r2 = _step_row("2", "نعلنها قبل الاختبار", C.GOLD_LIGHT)
-        r3 = _step_row("3", "ننجزها بلا ورق", "#B8E6FF")
+        r3 = _step_row("3", "ننجزها بلا ورق", C.SKY_TINT)
         steps = rtl_stack(r1, r2, r3, buff=0.56, aligned_edge=RIGHT)
 
         body = rtl_row(right_col, divider, steps, buff=1.45)
@@ -1370,7 +1339,7 @@ class S120CommentsQuestion(ShotScene):
             "أي معاملة تعبتكم؟",
             max_width=4.95,
             size=SIZE.card_title,
-            color="#FFF3C4",
+            color=C.GOLD_PALE,
             bg=C.BG,
             max_lines=1,
             aligned_edge=RIGHT,
@@ -1438,8 +1407,8 @@ class S121DocumentedFollowUp(ShotScene):
             txt = Group(ttl, sub).arrange(DOWN, buff=0.14)
             return doc, txt
 
-        doc1, txt1 = _dossier_parts("المسودة", "نص القانون", "#FFE699", 3.10)
-        doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", "#B8E6FF", 3.10)
+        doc1, txt1 = _dossier_parts("المسودة", "نص القانون", C.GOLD_TINT, 3.10)
+        doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", C.SKY_TINT, 3.10)
         doc3, txt3 = _dossier_parts(HUNDRED_DAY_PLAN_AR, "النتائج", C.TEAL_LIGHT, 3.10)
         d1 = _divider(color=GOLD, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
         d2 = _divider(color=SKY, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
@@ -1532,14 +1501,14 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         scale_plinth = plinth_3d(2.20, GOLD)
         scale_rig = Group(scale_mob, scale_plinth).arrange(DOWN, buff=0.06)
 
-        r_ttl = fit_arabic_text("منو يدفع؟", max_width=4.65, size=SIZE.card_title, color="#FFC8D4", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        r_ttl = fit_arabic_text("منو يدفع؟", max_width=4.65, size=SIZE.card_title, color=C.CORAL_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         r1 = _editorial_line("رسوم الخدمات", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         r2 = _editorial_line("كلفة الموازنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         right_col = rtl_stack(r_ttl, r1, r2, buff=0.16, aligned_edge=RIGHT)
 
         divider = _divider(color=GOLD, height=2.1, orientation="v", stroke_width=1.4, opacity=0.50)
 
-        l_ttl = fit_arabic_text("منو يستفيد؟", max_width=4.80, size=SIZE.card_title, color="#E2D9FF", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_ttl = fit_arabic_text("منو يستفيد؟", max_width=4.80, size=SIZE.card_title, color=C.VIOLET_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=SIZE.body, color=CREAM)
         l2 = _editorial_line("المواطن بالتنفيذ", TEAL, max_width=4.80, size=SIZE.body, color=CREAM)
         left_col = rtl_stack(l_ttl, l1, l2, buff=0.16, aligned_edge=RIGHT)
@@ -1613,9 +1582,9 @@ class S122Verdict(ShotScene):
             plinth = plinth_3d(2.25, col)
             return gauge, plinth
 
-        g1, p1 = _verdict_parts("القانون", "بلا نص منشور", "#FFD6DE")
+        g1, p1 = _verdict_parts("القانون", "بلا نص منشور", C.CORAL_TINT)
         g2, p2 = _verdict_parts("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
-        g3, p3 = _verdict_parts("القيادة", "بلا صلاحيات", "#E2D9FF")
+        g3, p3 = _verdict_parts("القيادة", "بلا صلاحيات", C.VIOLET_TINT)
 
         d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -1717,9 +1686,9 @@ class S123Year2015(ShotScene):
             lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
             return labeled_visual(pier, rtl_stack(pri, lbl, buff=0.12, aligned_edge=RIGHT), buff=0.16)
 
-        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True, pier_h=0.68)
+        c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", C.CORAL_TINT, max_w=2.95, is_num=True, pier_h=0.68)
         c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True, pier_h=0.92)
-        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFD6DE", max_w=4.00, is_num=False, pier_h=0.52)
+        c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", C.CORAL_TINT, max_w=4.00, is_num=False, pier_h=0.52)
         d1 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.38, aligned_edge=DOWN)
@@ -1728,7 +1697,7 @@ class S123Year2015(ShotScene):
             "فجوة بلا قانون",
             1.0,
             value_text=ar_date_range(SCIENCE_MERGER_YEAR_AR, "2024"),
-            color="#FFC8D4",
+            color=C.CORAL_SOFT,
             width=11.0,
             height=0.10,
             depth=0.08,
@@ -1793,7 +1762,7 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
             corner_radius=0.19,
             width=phone_w,
             height=phone_h,
-            fill_color="#12092B",
+            fill_color=C.SURFACE_CARD,
             fill_opacity=0.96,
             stroke_color=TEAL,
             stroke_width=3.0,
@@ -1804,7 +1773,7 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
             corner_radius=0.04,
             width=0.44,
             height=0.065,
-            fill_color="#070312",
+            fill_color=C.BG_VOID,
             fill_opacity=1.0,
             stroke_width=0,
         ).next_to(phone_shell.get_top() + DOWN * 0.08, DOWN, buff=0)
@@ -1815,7 +1784,7 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
 
     def _phone_step_bar(frac: float, col: str) -> VGroup:
         dot = Dot(radius=0.05, color=col)
-        track = rtl_bar_track(0.92, 0.10, corner_radius=0.0, bg="#12092B")
+        track = rtl_bar_track(0.92, 0.10, corner_radius=0.0, bg=C.SURFACE_CARD)
         fill = Rectangle(width=max(0.16, 0.92 * frac), height=0.10, fill_color=col, fill_opacity=0.96, stroke_width=0)
         fill.align_to(track, RIGHT).match_y(track)
         return rtl_row(dot, VGroup(track, fill), buff=0.08)
@@ -1852,7 +1821,7 @@ def _build_endbridge_left_panel() -> Group:
         "الحلقة القادمة",
         max_width=8.60,
         size=SIZE.card_title,
-        color="#FDE68A",
+        color=C.GOLD_TINT,
         bg=C.BG,
         max_lines=1,
         aligned_edge=RIGHT,
@@ -1890,7 +1859,7 @@ def _build_endbridge_left_panel() -> Group:
 
     act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.40, size=SIZE.body, color=CREAM)
     bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6))
-    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.20, size=SIZE.body, color="#FDE68A")
+    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.20, size=SIZE.body, color=C.GOLD_TINT)
     action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.24)
 
     end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.60, size=SIZE.body, color=CREAM)
@@ -1994,7 +1963,7 @@ class S124EndBridge(ShotScene):
         )
 
         # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20) & clearing top-left logo
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=CREAM), 10.40)
+        promise_main = fit(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=CREAM), 10.40)
         promise_main.to_edge(UP, buff=0.80)
         promise_main.align_to([5.58, 0, 0], RIGHT)
         clamp_safe(promise_main)
@@ -2066,7 +2035,7 @@ class S124EndBridge(ShotScene):
         return active_duration
 
     def construct(self):
-        from pipeline.common import ensure_logo, header, store_shot, transition_plate
+        from components.layout import ensure_logo, header, store_shot, transition_plate
 
         p, foreground = self.build()
         self.camera.background_color = C.BG

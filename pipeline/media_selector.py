@@ -17,6 +17,7 @@ semantic shot descriptions grounded in the active episode script.
 import argparse
 import ast
 import atexit
+import base64
 import concurrent.futures
 import contextlib
 import email.utils
@@ -33,6 +34,7 @@ import re
 import shutil
 import site
 import socket
+import struct
 import sys
 import tempfile
 import threading
@@ -49,6 +51,7 @@ if __package__ in (None, ""):
 
 from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image, register_asset_resolver
 from pipeline.common import (
+    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
     MIN_MANIFEST_NATIVE_HEIGHT,
     MIN_MANIFEST_NATIVE_WIDTH,
     STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
@@ -266,7 +269,6 @@ MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
-MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
 STREAM_CHUNK_BYTES = 65536
 HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB tier-1 cap for bounded image header-bytes dimension probes
 HEADER_PROBE_EXTENDED_MAX_BYTES = 262144  # 256 KiB tier-2 fallback for EXIF/ICC-heavy JPEGs
@@ -1288,6 +1290,168 @@ def _call_patched_requests_fn(fn, method: str, url: str, *, headers, json_body, 
     )
 
 
+def _pinned_http_request(
+    method: str,
+    url: str,
+    *,
+    validate_hop,
+    headers=None,
+    params=None,
+    json_body=None,
+    timeout=12,
+    max_redirects=5,
+    stream: bool | None = True,
+    max_retries: int = 0,
+    use_host_semaphore: bool = True,
+    allow_post_redirect_downgrade: bool = False,
+    use_ai_patched_dispatch: bool = False,
+    action_verb: str = "fetching",
+    allowed_content_types=None,
+    read_body: bool = True,
+    read_prefix_only: bool = False,
+    max_bytes: int = MAX_API_BYTES,
+):
+    """Unified SSRF-hardened HTTPS request engine with DNS pinning, per-host concurrency
+    caps, 429/503 Retry-After backoff, redirect loop detection, redirect SSRF re-validation,
+    cross-origin credential stripping, and bounded streaming response caps."""
+    import requests
+
+    current_method = str(method or "GET").strip().upper()
+    current_url, _ips, pinned_infos = validate_hop(url, current_method)
+    current_headers = dict(headers) if headers is not None else None
+    current_params = params
+    current_json = json_body
+    visited_urls = {current_url}
+
+    def _is_method_patched(m: str) -> bool:
+        if m == "POST":
+            return requests.post is not requests.api.post
+        if m == "HEAD":
+            return requests.head is not requests.api.head
+        return requests.get is not requests.api.get
+
+    def _send_once(m: str, target_url: str, host: str, port: int, p_infos, p_addrs):
+        if _is_method_patched(m):
+            with _pin_dns_resolution(host, port, p_infos):
+                if use_ai_patched_dispatch:
+                    fn = requests.post if m == "POST" else requests.get
+                    return _call_patched_requests_fn(
+                        fn,
+                        m,
+                        target_url,
+                        headers=current_headers,
+                        json_body=current_json,
+                        timeout=timeout,
+                    )
+                if m == "HEAD":
+                    return requests.head(
+                        target_url,
+                        headers=current_headers,
+                        timeout=timeout,
+                        allow_redirects=False,
+                    )
+                return requests.get(
+                    target_url,
+                    params=current_params,
+                    headers=current_headers,
+                    timeout=timeout,
+                    allow_redirects=False,
+                    stream=stream,
+                )
+        session = _get_thread_pinned_session(host, port, p_addrs)
+        if m == "POST":
+            return session.post(
+                target_url,
+                headers=current_headers,
+                json=current_json,
+                timeout=timeout,
+                allow_redirects=False,
+                stream=True if stream is None else stream,
+            )
+        if m == "HEAD":
+            return session.head(
+                target_url,
+                headers=current_headers,
+                timeout=timeout,
+                allow_redirects=False,
+            )
+        return session.get(
+            target_url,
+            params=current_params,
+            headers=current_headers,
+            timeout=timeout,
+            allow_redirects=False,
+            stream=True if stream is None else stream,
+        )
+
+    for _hop in range(max_redirects + 1):
+        parsed = urlparse(current_url)
+        host = _normalize_host_idna(parsed.hostname)
+        port = parsed.port or 443
+        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
+        sem_ctx = _get_host_semaphore(host) if use_host_semaphore else contextlib.nullcontext()
+
+        resp = None
+        for attempt in range(max_retries + 1):
+            with sem_ctx:
+                resp = _send_once(current_method, current_url, host, port, pinned_infos, pinned_addrs)
+            status = getattr(resp, "status_code", 200)
+            if max_retries > 0 and status in (429, 503) and attempt < max_retries:
+                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
+                if delay > 0:
+                    time.sleep(delay)
+                continue
+            break
+
+        status = getattr(resp, "status_code", 200)
+        if status in (301, 302, 303, 307, 308):
+            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+            if not loc:
+                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
+            prev_origin = _url_origin(current_url)
+            next_url = urljoin(current_url, loc)
+            next_method = (
+                "GET"
+                if allow_post_redirect_downgrade
+                and (status == 303 or (status in (301, 302) and current_method == "POST"))
+                else current_method
+            )
+            current_url, _ips, pinned_infos = validate_hop(next_url, next_method)
+            if current_url in visited_urls:
+                raise ValueError(f"Redirect loop detected {action_verb} {url}: {current_url}")
+            visited_urls.add(current_url)
+            if _url_origin(current_url) != prev_origin:
+                current_headers = _strip_sensitive_headers(current_headers)
+            if next_method != current_method:
+                current_method = next_method
+                current_json = None
+            current_params = None
+            continue
+
+        if status in (200, 206) and allowed_content_types is not None:
+            try:
+                _validate_content_type(resp, allowed_content_types, current_url)
+            except Exception:
+                close_fn = getattr(resp, "close", None)
+                if callable(close_fn):
+                    close_fn()
+                raise
+        if read_body:
+            if read_prefix_only:
+                _read_prefix_response(resp, max_bytes=max_bytes)
+            else:
+                _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
+        return resp
+    raise ValueError(f"Too many redirects (>{max_redirects}) {action_verb} {url}")
+
+
 def _safe_ai_http_request(
     method: str,
     url: str,
@@ -1337,77 +1501,23 @@ def _safe_ai_http_request(
                     return resolve_and_validate_ai_url(target_url, resolve_dns=False)
             raise
 
-    current_url, _ips, pinned_infos = _validate_hop(url, current_method)
-    current_headers = dict(headers) if headers is not None else None
-    current_json = json_body
-    visited_urls = {current_url}
-
-    for _hop in range(max_redirects + 1):
-        parsed = urlparse(current_url)
-        host = _normalize_host_idna(parsed.hostname)
-        port = parsed.port or 443
-        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
-
-        if _is_fn_patched(current_method):
-            fn = requests.post if current_method == "POST" else requests.get
-            with _pin_dns_resolution(host, port, pinned_infos):
-                resp = _call_patched_requests_fn(
-                    fn,
-                    current_method,
-                    current_url,
-                    headers=current_headers,
-                    json_body=current_json,
-                    timeout=timeout,
-                )
-        else:
-            session = _get_thread_pinned_session(host, port, pinned_addrs)
-            if current_method == "POST":
-                resp = session.post(
-                    current_url,
-                    headers=current_headers,
-                    json=current_json,
-                    timeout=timeout,
-                    allow_redirects=False,
-                    stream=True,
-                )
-            else:
-                resp = session.get(
-                    current_url,
-                    headers=current_headers,
-                    timeout=timeout,
-                    allow_redirects=False,
-                    stream=True,
-                )
-
-        status = getattr(resp, "status_code", 200)
-        if status in (301, 302, 303, 307, 308):
-            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
-            close_fn = getattr(resp, "close", None)
-            if callable(close_fn):
-                close_fn()
-            if not loc:
-                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
-            prev_origin = _url_origin(current_url)
-            next_url = urljoin(current_url, loc)
-            next_method = (
-                "GET"
-                if status == 303 or (status in (301, 302) and current_method == "POST")
-                else current_method
-            )
-            current_url, _ips, pinned_infos = _validate_hop(next_url, next_method)
-            if current_url in visited_urls:
-                raise ValueError(f"Redirect loop detected fetching {url}: {current_url}")
-            visited_urls.add(current_url)
-            if _url_origin(current_url) != prev_origin:
-                current_headers = _strip_sensitive_headers(current_headers)
-            if next_method != current_method:
-                current_method = next_method
-                current_json = None
-            continue
-
-        _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
-        return resp
-    raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
+    return _pinned_http_request(
+        current_method,
+        url,
+        validate_hop=_validate_hop,
+        headers=headers,
+        json_body=json_body,
+        timeout=timeout,
+        max_redirects=max_redirects,
+        stream=True,
+        max_retries=0,
+        use_host_semaphore=False,
+        allow_post_redirect_downgrade=True,
+        use_ai_patched_dispatch=True,
+        action_verb="fetching",
+        read_body=True,
+        max_bytes=max_bytes,
+    )
 
 
 def validate_image_content_type(content_type):
@@ -1614,93 +1724,25 @@ def _safe_http_get(
     429/503 Retry-After backoff, redirect re-validation, Content-Type allowlisting, and
     bounded streaming size caps."""
     require_online(f"HTTP GET {url}")
-    import requests
-
-    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
-        url, allowed_domains, resolve_dns=resolve_dns
+    return _pinned_http_request(
+        "GET",
+        url,
+        validate_hop=lambda u, _m: resolve_and_validate_remote_url(
+            u, allowed_domains, resolve_dns=resolve_dns
+        ),
+        headers=headers,
+        params=params,
+        timeout=timeout,
+        max_redirects=max_redirects,
+        stream=stream,
+        max_retries=max_retries,
+        use_host_semaphore=True,
+        action_verb="fetching",
+        allowed_content_types=allowed_content_types,
+        read_body=True,
+        read_prefix_only=read_prefix_only,
+        max_bytes=max_bytes,
     )
-    current_params = params
-    current_headers = dict(headers) if headers is not None else None
-    requests_get_patched = requests.get is not requests.api.get
-    visited_urls = {current_url}
-
-    for _hop in range(max_redirects + 1):
-        parsed = urlparse(current_url)
-        host = _normalize_host_idna(parsed.hostname)
-        port = parsed.port or 443
-        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
-        host_sem = _get_host_semaphore(host)
-
-        resp = None
-        for attempt in range(max_retries + 1):
-            with host_sem:
-                if requests_get_patched:
-                    with _pin_dns_resolution(host, port, pinned_infos):
-                        resp = requests.get(
-                            current_url,
-                            params=current_params,
-                            headers=current_headers,
-                            timeout=timeout,
-                            allow_redirects=False,
-                            stream=stream,
-                        )
-                else:
-                    session = _get_thread_pinned_session(host, port, pinned_addrs)
-                    resp = session.get(
-                        current_url,
-                        params=current_params,
-                        headers=current_headers,
-                        timeout=timeout,
-                        allow_redirects=False,
-                        stream=stream,
-                    )
-
-            status = getattr(resp, "status_code", 200)
-            if status in (429, 503) and attempt < max_retries:
-                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
-                close_fn = getattr(resp, "close", None)
-                if callable(close_fn):
-                    close_fn()
-                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
-                if delay > 0:
-                    time.sleep(delay)
-                continue
-            break
-
-        status = getattr(resp, "status_code", 200)
-        if status in (301, 302, 303, 307, 308):
-            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
-            close_fn = getattr(resp, "close", None)
-            if callable(close_fn):
-                close_fn()
-            if not loc:
-                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
-            prev_origin = _url_origin(current_url)
-            next_url = urljoin(current_url, loc)
-            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
-                next_url, allowed_domains, resolve_dns=resolve_dns
-            )
-            if current_url in visited_urls:
-                raise ValueError(f"Redirect loop detected fetching {url}: {current_url}")
-            visited_urls.add(current_url)
-            if _url_origin(current_url) != prev_origin:
-                current_headers = _strip_sensitive_headers(current_headers)
-            current_params = None
-            continue
-        if status in (200, 206) and allowed_content_types is not None:
-            try:
-                _validate_content_type(resp, allowed_content_types, current_url)
-            except Exception:
-                close_fn = getattr(resp, "close", None)
-                if callable(close_fn):
-                    close_fn()
-                raise
-        if read_prefix_only:
-            _read_prefix_response(resp, max_bytes=max_bytes)
-        else:
-            _read_bounded_response(resp, max_bytes=max_bytes, url=current_url)
-        return resp
-    raise ValueError(f"Too many redirects (>{max_redirects}) fetching {url}")
 
 
 def _safe_http_head(
@@ -1715,75 +1757,21 @@ def _safe_http_head(
 ):
     """Perform an HTTPS HEAD with DNS-pinned connections, SSRF validation, and per-hop redirect re-validation."""
     require_online(f"HTTP HEAD {url}")
-    import requests
-
-    current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
-        url, allowed_domains, resolve_dns=resolve_dns
+    return _pinned_http_request(
+        "HEAD",
+        url,
+        validate_hop=lambda u, _m: resolve_and_validate_remote_url(
+            u, allowed_domains, resolve_dns=resolve_dns
+        ),
+        headers=headers,
+        timeout=timeout,
+        max_redirects=max_redirects,
+        stream=None,
+        max_retries=max_retries,
+        use_host_semaphore=True,
+        action_verb="checking",
+        read_body=False,
     )
-    current_headers = dict(headers) if headers is not None else None
-    requests_head_patched = requests.head is not requests.api.head
-    visited_urls = {current_url}
-
-    for _hop in range(max_redirects + 1):
-        parsed = urlparse(current_url)
-        host = _normalize_host_idna(parsed.hostname)
-        port = parsed.port or 443
-        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
-        host_sem = _get_host_semaphore(host)
-
-        resp = None
-        for attempt in range(max_retries + 1):
-            with host_sem:
-                if requests_head_patched:
-                    with _pin_dns_resolution(host, port, pinned_infos):
-                        resp = requests.head(
-                            current_url,
-                            headers=current_headers,
-                            timeout=timeout,
-                            allow_redirects=False,
-                        )
-                else:
-                    session = _get_thread_pinned_session(host, port, pinned_addrs)
-                    resp = session.head(
-                        current_url,
-                        headers=current_headers,
-                        timeout=timeout,
-                        allow_redirects=False,
-                    )
-
-            status = getattr(resp, "status_code", 200)
-            if status in (429, 503) and attempt < max_retries:
-                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
-                close_fn = getattr(resp, "close", None)
-                if callable(close_fn):
-                    close_fn()
-                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
-                if delay > 0:
-                    time.sleep(delay)
-                continue
-            break
-
-        status = getattr(resp, "status_code", 200)
-        if status in (301, 302, 303, 307, 308):
-            loc = _get_header_ci(getattr(resp, "headers", None), "Location")
-            close_fn = getattr(resp, "close", None)
-            if callable(close_fn):
-                close_fn()
-            if not loc:
-                raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
-            prev_origin = _url_origin(current_url)
-            next_url = urljoin(current_url, loc)
-            current_url, _ips, pinned_infos = resolve_and_validate_remote_url(
-                next_url, allowed_domains, resolve_dns=resolve_dns
-            )
-            if current_url in visited_urls:
-                raise ValueError(f"Redirect loop detected checking {url}: {current_url}")
-            visited_urls.add(current_url)
-            if _url_origin(current_url) != prev_origin:
-                current_headers = _strip_sensitive_headers(current_headers)
-            continue
-        return resp
-    raise ValueError(f"Too many redirects (>{max_redirects}) checking {url}")
 
 
 _RESTRICTED_LICENSE_TOKENS = frozenset({
@@ -3326,7 +3314,7 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
             elif (
                 isinstance(node.left, ast.Constant)
                 and isinstance(node.left.value, str)
-                and node.left.value.strip().lower() == "products"
+                and node.left.value.strip().lower() in ("products", "emblems")
             ):
                 skip = True
             elif (
@@ -3334,7 +3322,7 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
                 and isinstance(node.left.op, ast.Div)
                 and isinstance(node.left.right, ast.Constant)
                 and isinstance(node.left.right.value, str)
-                and node.left.right.value.strip().lower() == "products"
+                and node.left.right.value.strip().lower() in ("products", "emblems")
             ):
                 skip = True
         prev = self._skip_literals
@@ -3802,8 +3790,6 @@ def _classify_archive_org_license(license_url) -> str | None:
 
 def _parse_image_header_dimensions(payload: bytes) -> tuple[int, int]:
     """Parse (width, height) from JPEG, PNG, WebP, or TIFF header bytes using pure stdlib."""
-    import struct
-
     if len(payload) < 24:
         return 0, 0
     # PNG: signature (8) + length (4) + 'IHDR' (4) + width (4) + height (4)
@@ -5166,8 +5152,6 @@ def _build_openai_ai_4k_provider():
         return "1536x1024"
 
     def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
-        import base64
-
         configured_size = os.environ.get("OPENAI_IMAGE_SIZE", "").strip()
         if configured_size and (
             configured_size.lower() == "auto"
@@ -5237,8 +5221,6 @@ def _build_http_ai_4k_provider(custom_url: str):
     api_key = os.environ.get("AI_4K_PLATE_API_KEY", "").strip()
 
     def _http_provider(*, prompt, rel_path, dest_path, width, height, timeout):
-        import base64
-
         headers = {"Content-Type": "application/json", "User-Agent": PIPELINE_USER_AGENT}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"

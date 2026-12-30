@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import re
 import site
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
@@ -960,7 +961,6 @@ def validate_ttml_xml(
     validates root namespace, ``xml:lang``, ``ttp:timeBase``, TTML 1.0 styles, 10% safe-margin
     regions, and ``<p>`` cue timing + RTL BiDi marks.
     """
-    import xml.etree.ElementTree as ET
 
     def _fail(msg: str) -> dict:
         return {
