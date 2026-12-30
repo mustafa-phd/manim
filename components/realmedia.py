@@ -336,6 +336,11 @@ def framed_portrait(
 ):
     """Build a framed high-resolution 2:3 person portrait ImageMobject with zero aspect-ratio distortion."""
     eff_w, eff_h = resolve_portrait_dimensions(width, height)
+    base_px_w, res_scale = _foreground_raster_scale(eff_w, min_px=1200, baseline_px=1200)
+    scaled_pad = max(42, round(42 * res_scale))
+    px_w, _px_h, _pad_x, _pad_y, canvas_w, _canvas_h = _compute_aspect_locked_portrait_geometry(
+        eff_w, eff_h, base_px_w=base_px_w, min_pad=scaled_pad,
+    )
     out = render_framed_portrait_plate(
         name_or_key,
         width=eff_w,
@@ -348,8 +353,10 @@ def framed_portrait(
     )
     m = _manim()
     mob = m.ImageMobject(str(out))
-    # Pure isotropic scale: the rendered plate canvas is already aspect-locked to eff_w / eff_h
-    mob.scale_to_fit_width(eff_w)
+    # Compensate for transparent shadow padding so visible inner portrait matches exact eff_w x eff_h
+    pad_ratio = float(canvas_w) / float(max(1, px_w))
+    mob.scale_to_fit_width(eff_w * pad_ratio)
+    mob._visible_to_canvas_ratio = pad_ratio
     mob.portrait_width = eff_w
     mob.portrait_height = eff_h
     mob.portrait_aspect_ratio = eff_w / eff_h
@@ -365,8 +372,7 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
     items = list(portraits)
     if len(items) < 2:
         return items
-    ref_h = float(items[0].height)
-    ref_ratio = (float(items[0].width) / ref_h) if ref_h > 1e-6 else PORTRAIT_ASPECT_RATIO
+    ref_ratio = (float(items[0].width) / float(items[0].height)) if float(items[0].height) > 1e-6 else PORTRAIT_ASPECT_RATIO
     if width is not None and height is not None:
         target_w, target_h = float(width), float(height)
     elif height is not None:
@@ -376,18 +382,19 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
         target_w = float(width)
         target_h = target_w / ref_ratio
     else:
-        target_h = min(float(p.height) for p in items)
+        target_h = min(float(p.height) / float(getattr(p, "_visible_to_canvas_ratio", 1.0) or 1.0) for p in items)
         target_w = target_h * ref_ratio
     target_ratio = target_w / target_h if target_h > 0 else PORTRAIT_ASPECT_RATIO
     for p in items:
+        pad_ratio = float(getattr(p, "_visible_to_canvas_ratio", 1.0) or 1.0)
         cur_w = float(p.width)
         cur_h = float(p.height)
         cur_ratio = (cur_w / cur_h) if cur_h > 0 else target_ratio
         if abs(cur_ratio - target_ratio) / target_ratio <= 0.005:
-            p.scale_to_fit_width(target_w)
+            p.scale_to_fit_width(target_w * pad_ratio)
         else:
-            p.stretch_to_fit_width(target_w)
-            p.stretch_to_fit_height(target_h)
+            p.stretch_to_fit_width(target_w * pad_ratio)
+            p.stretch_to_fit_height(target_h * pad_ratio)
         p.portrait_width = target_w
         p.portrait_height = target_h
     return items
@@ -667,7 +674,7 @@ def render_bg_plate(
     w, h = _resolve_plate_resolution(target_size)
     norm_name = str(name).strip().replace("\\", "/")
     key = _cache_key(
-        f"bg4k_{Path(name).stem}",
+        f"bg_{Path(name).stem}",
         (PLATE_CACHE_VER, w, h, norm_name, darken, tint, tuple(scrims)),
         source_path=src_path,
     ) + ".jpg"
@@ -686,12 +693,23 @@ def bg(
     scrims=(("bottom", 0.85, 0.55), ("top", 0.52, 0.32)),
     target_size=None,
 ):
-    """Full-bleed graded real-photo background plate (4K default, or target_size)."""
+    """Full-bleed graded real-photo background plate (8K default, or target_size)."""
     return _plate_mobject(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims, target_size=target_size))
 
 
-def _assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur, alpha=255, tilt=0, rim=None):
-    """Composite an RGBA foreground body over its drop shadow with optional rim and tilt."""
+def _assemble_rgba(
+    body,
+    canvas_size,
+    pos,
+    shadow_dy,
+    radius,
+    blur,
+    alpha=255,
+    tilt=0,
+    rim=None,
+    rim_width=6,
+):
+    """Composite an RGBA foreground body over its drop shadow with optional scaled rim and tilt."""
     canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
     canvas.alpha_composite(
         _shadow_layer(body.width, body.height, radius, blur, alpha),
@@ -699,9 +717,12 @@ def _assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur, alpha=255, t
     )
     canvas.alpha_composite(body, pos)
     if rim is not None:
+        eff_rim_w = max(1, int(round(float(rim_width))))
         ImageDraw.Draw(canvas).rounded_rectangle(
-            [pos[0], pos[1], pos[0] + body.width, pos[1] + body.height],
-            radius, outline=rim, width=6,
+            [pos[0], pos[1], pos[0] + body.width - 1, pos[1] + body.height - 1],
+            radius,
+            outline=rim,
+            width=eff_rim_w,
         )
     if tilt:
         canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
@@ -716,13 +737,14 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     w, res_scale = _foreground_raster_scale(width, min_px=1100, baseline_px=1100, target_size=target_size)
     h = max(200, round(w * ratio))
     scaled_radius = max(8, round(radius * res_scale))
+    scaled_rim_w = max(2, round(6 * res_scale))
     pad_xy = round(160 * res_scale)
     pos = (round(80 * res_scale), round(64 * res_scale))
     shadow_dy = round(32 * res_scale)
     shadow_blur = max(1, round(28 * res_scale))
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, darken, tint, tuple(rim), tilt),
+        (PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, scaled_rim_w, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -731,10 +753,24 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
                      "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
         photo.putalpha(_rounded_mask(w, h, scaled_radius))
-        out_img = _assemble_rgba(photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
-                                 tilt=tilt, rim=rim + (235,))
+        out_img = _assemble_rgba(
+            photo,
+            (w + pad_xy, h + pad_xy),
+            pos,
+            shadow_dy,
+            scaled_radius,
+            shadow_blur,
+            tilt=tilt,
+            rim=rim + (235,),
+            rim_width=scaled_rim_w,
+        )
+        canvas_w = out_img.width
         _atomic_save(out_img, out)
-    return _plate_mobject(out, width)
+    else:
+        with safe_open_image(out) as _cached_im:
+            canvas_w = _cached_im.width
+    compensated_w = float(width) * (float(canvas_w) / float(w))
+    return _plate_mobject(out, compensated_w)
 
 
 def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):

@@ -42,7 +42,7 @@ UHD_4K_W, UHD_4K_H = 3840, 2160
 MASTER_8K_W, MASTER_8K_H = 7680, 4320
 DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
-PLATE_CACHE_VER = "mustafa-dec29-8k-clarity1"
+PLATE_CACHE_VER = "mustafa-wave51a1-8k-smooth1"
 
 
 def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
@@ -119,12 +119,18 @@ def _manim_config_pixel_size() -> tuple[int, int] | None:
     return None
 
 
-def plate_resolution_for_frame(frame_width=None, frame_height=None):
-    """Return active master plate pixel dimensions (8K 7680x4320 default, honoring loaded Manim config)."""
+def plate_resolution_for_frame(
+    frame_width=None,
+    frame_height=None,
+    *,
+    respect_manim_config: bool = True,
+):
+    """Return active master plate pixel dimensions (8K 7680x4320 default, optionally honoring loaded Manim config)."""
     fw, fh = get_frame_dimensions(frame_width, frame_height)
-    cfg_size = _manim_config_pixel_size()
-    if cfg_size is not None:
-        return cfg_size
+    if respect_manim_config:
+        cfg_size = _manim_config_pixel_size()
+        if cfg_size is not None:
+            return cfg_size
     return (DEFAULT_H, DEFAULT_W) if fw < fh else (DEFAULT_W, DEFAULT_H)
 
 
@@ -209,12 +215,11 @@ def resolve_plate_resolution(
                 return w, h
         raise ValueError(f"Unsupported target_size specification: {spec!r}")
 
-    if respect_manim_config:
-        cfg_size = _manim_config_pixel_size()
-        if cfg_size is not None:
-            return cfg_size
-
-    return plate_resolution_for_frame(frame_width, frame_height)
+    return plate_resolution_for_frame(
+        frame_width,
+        frame_height,
+        respect_manim_config=respect_manim_config,
+    )
 
 
 def resolve_contained_asset_path(base_dir, name):
@@ -311,6 +316,16 @@ def _is_valid_cached_file(path: Path) -> bool:
         return True
     except OSError:
         return False
+
+
+def scale_filter_radius(radius: float, width: int, *, ref_width: int = UHD_4K_W) -> float:
+    """Scale a pixel filter radius proportionally to output width against a canonical 4K reference width."""
+    r = float(radius or 0.0)
+    if r <= 0.0:
+        return 0.0
+    w = max(1, int(width))
+    ref = max(1, int(ref_width))
+    return max(0.1, r * (float(w) / float(ref)))
 
 
 def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale: int = 4):
@@ -513,15 +528,45 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
 NEUTRAL_SCRIM_RGB = (6, 9, 20)
 REAL_PHOTO_DEFAULT_DARKEN = 0.50
 REAL_PHOTO_DEFAULT_TINT = 0.12
-# Subtle global background-plate clarity calibration (dark background plates only;
-# foreground photo cards with darken >= 0.85 are untouched). Preserves WCAG 2.2 AA/AAA
-# and WCAG 3.0 APCA (|Lc| >= 60 body / >= 45 large) across all 140 shots.
-BG_PLATE_DARKEN_LIFT = 1.12
-BG_PLATE_SHOULDER_KNEE = 36
-BG_PLATE_SHOULDER_CEIL = 52
-BG_PLATE_SHOULDER_SLOPE = 0.18
+# Smooth, continuous luminance-preserving tone-mapping shoulder for dark background plates.
+# Smoothly blends from full shoulder at darken <= 0.45 to identity at darken >= 0.90
+# (zero step discontinuity at 0.85), preserving dark-plate photographic texture on phones
+# while maintaining SDR BT.709, WCAG 2.2 AA/AAA, and WCAG 3.0 APCA contrast compliance.
+BG_PLATE_SHOULDER_KNEE = 48.0
+BG_PLATE_SHOULDER_CEIL = 96.0
+BG_PLATE_SHOULDER_START_DARKEN = 0.90
+BG_PLATE_SHOULDER_FULL_DARKEN = 0.45
 BG_PLATE_SCRIM_SCALE = 0.88
 BG_PLATE_VIGNETTE_SCALE = 0.85
+
+
+def _build_smooth_shoulder_lut(darken: float) -> list[int] | None:
+    """Build a C1-continuous, strictly monotonic highlight-shoulder LUT blended smoothly by `darken`."""
+    d = float(darken)
+    if d >= BG_PLATE_SHOULDER_START_DARKEN:
+        return None
+    u = (BG_PLATE_SHOULDER_START_DARKEN - d) / (
+        BG_PLATE_SHOULDER_START_DARKEN - BG_PLATE_SHOULDER_FULL_DARKEN
+    )
+    u = max(0.0, min(1.0, u))
+    # Hermite smoothstep: C1 continuous at both endpoints, zero jump anywhere
+    strength = u * u * (3.0 - 2.0 * u)
+    if strength <= 1e-6:
+        return None
+    knee = float(BG_PLATE_SHOULDER_KNEE)
+    span = max(1.0, float(BG_PLATE_SHOULDER_CEIL) - knee)
+    lut: list[int] = []
+    for v in range(256):
+        fv = float(v)
+        if fv <= knee:
+            mapped = fv
+        else:
+            x = fv - knee
+            # Hyperbolic Reinhard-style shoulder: slope=1 at knee, strictly monotonic, never hard-clips
+            shoulder_v = knee + span * (x / (x + span))
+            mapped = (1.0 - strength) * fv + strength * shoulder_v
+        lut.append(max(0, min(255, int(round(mapped)))))
+    return lut
 
 
 def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
@@ -594,8 +639,7 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         mean = float(int(0.299 * mr + 0.587 * mg + 0.114 * mb + 0.5))
     else:
         mean = 0.0
-    eff_darken = min(0.84, darken * BG_PLATE_DARKEN_LIFT) if darken < 0.85 else darken
-    scale = eff_darken * (1.0 - warm) * (1.0 - tint)
+    scale = darken * (1.0 - warm) * (1.0 - tint)
     a = scale * con * sat
     b = scale * con * (1.0 - sat)
     off = scale * (1.0 - con) * mean
@@ -608,19 +652,12 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         b * wr, b * wg, a + b * wb, off + warm_w * _WARM_RGB[2] + tint * tb,
     )
     img = img.convert("RGB", matrix)
-    if darken < 0.85:
-        # Soft highlight shoulder for dark background plates so bright daytime 8K skies
-        # preserve photographic texture while keeping APCA |Lc| >= 60 & WCAG 2.2 AA/AAA.
-        knee = BG_PLATE_SHOULDER_KNEE
-        ceil = BG_PLATE_SHOULDER_CEIL
-        slope = BG_PLATE_SHOULDER_SLOPE
-        _lut = [
-            v if v <= knee else min(ceil, int(knee + (v - knee) * slope))
-            for v in range(256)
-        ]
-        img = img.point(_lut * 3)
+    shoulder_lut = _build_smooth_shoulder_lut(darken)
+    if shoulder_lut is not None:
+        img = img.point(shoulder_lut * 3)
     if sharpen:
-        img = img.filter(ImageFilter.UnsharpMask(2.2, 68, 2))
+        usm_radius = scale_filter_radius(2.2, img.width)
+        img = img.filter(ImageFilter.UnsharpMask(usm_radius, 68, 2))
     return img
 
 
@@ -795,9 +832,19 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     return mob
 
 
-def _resolve_target_px_scale(target_size=None, *, min_scale: int = 220) -> int:
+def _resolve_target_px_scale(
+    target_size=None,
+    *,
+    min_scale: int = 220,
+    profile: str | None = None,
+    respect_manim_config: bool = True,
+) -> int:
     """Derive pixels-per-Manim-unit from active render resolution so 4K/8K photo cards stay crisp."""
-    plate_w, _ = resolve_plate_resolution(target_size)
+    plate_w, _ = resolve_plate_resolution(
+        target_size,
+        profile=profile,
+        respect_manim_config=respect_manim_config,
+    )
     frame_w, _ = get_frame_dimensions()
     return max(int(min_scale), round(float(plate_w) / max(1e-6, float(frame_w))))
 
@@ -819,10 +866,18 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
                     corner_radius=0.09, shadow_color=C.BG_VOID,
                     shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
                     px_scale=None, sharpen=False, center_mode=False,
-                    target_size=None):
+                    target_size=None, profile=None, respect_manim_config=True):
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
-    eff_px_scale = int(px_scale) if px_scale is not None else _resolve_target_px_scale(target_size)
+    eff_px_scale = (
+        int(px_scale)
+        if px_scale is not None
+        else _resolve_target_px_scale(
+            target_size,
+            profile=profile,
+            respect_manim_config=respect_manim_config,
+        )
+    )
     if not _is_valid_cached_file(cache_path):
         resolved_img = src_img() if callable(src_img) else src_img
         if isinstance(resolved_img, (str, Path)):
@@ -945,7 +1000,7 @@ def make_radial_glow_image(color=(240, 180, 41), alpha: int = 110, size: int = 9
 
 
 class ChapterPlateEngine:
-    """Headless-safe, cache-before-build 4K (3840x2160) chapter plate engine.
+    """Headless-safe, cache-before-build 8K (7680x4320) chapter plate engine.
 
     - Zero import-time or `__init__`-time `mkdir()` calls (directories are created
       lazily only on cache-miss writes via `atomic_save_image`).
@@ -953,7 +1008,7 @@ class ChapterPlateEngine:
       keys so fresh git checkouts never invalidate caches while replaced assets
       never serve stale renders.
     - Checks disk cache BEFORE decoding (`Image.open`), cropping, blurring, or
-      compositing 4K plates so warm renders hit disk immediately with zero wasted work.
+      compositing 8K plates so warm renders hit disk immediately with zero wasted work.
     - Vectorizes bleed gradients and alpha masks with NumPy.
     """
 
@@ -1206,7 +1261,7 @@ class ChapterPlateEngine:
             darken, tint, sat, sharpen=sharpen,
         )
         if blur:
-            img = fast_gaussian_blur(img, blur)
+            img = fast_gaussian_blur(img, scale_filter_radius(blur, w))
         finished = self.finish(img, scrims)
         return atomic_save_image(finished, out, quality=quality)
 
@@ -1281,13 +1336,14 @@ class ChapterPlateEngine:
         pw = int(w * frac)
         ph = self.grade(self.cover(self.open(name), pw, h, focus, zoom), darken, tint, sat=1.18)
         if blur:
-            ph = fast_gaussian_blur(ph, blur)
+            ph = fast_gaussian_blur(ph, scale_filter_radius(blur, w))
+        seam_blur_r = scale_filter_radius(24.0, w)
         if np is not None:
             t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
             a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
             mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
             mask = Image.fromarray(mask_row[None, :], mode="L").filter(
-                ImageFilter.GaussianBlur(24)
+                ImageFilter.GaussianBlur(seam_blur_r)
             ).resize((pw, h), Image.Resampling.NEAREST)
         else:
             m_bytes = bytearray(pw)
@@ -1298,7 +1354,7 @@ class ChapterPlateEngine:
                 a = 0.0 if a < 0.0 else (1.0 if a > 1.0 else a)
                 m_bytes[i] = min(255, max(0, int(255.0 * a * a)))
             mask = Image.frombytes("L", (pw, 1), bytes(m_bytes)).filter(
-                ImageFilter.GaussianBlur(24)
+                ImageFilter.GaussianBlur(seam_blur_r)
             ).resize((pw, h), Image.Resampling.NEAREST)
         base_img.paste(ph, (w - pw if side == "right" else 0, 0), mask)
         finished = self.finish(base_img, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32)))
@@ -1359,7 +1415,7 @@ class ChapterPlateEngine:
         def _side(rel, focus, zoom, sat, blur):
             im = self.cover(self.open(rel), w, h, focus, zoom)
             if blur:
-                im = fast_gaussian_blur(im, blur)
+                im = fast_gaussian_blur(im, scale_filter_radius(blur, w))
             return self.grade(im, darken, tint, sat)
 
         r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
@@ -1439,7 +1495,7 @@ class ChapterPlateEngine:
             ))
         img = self.cover(img, w, h, focus, zoom)
         if blur:
-            img = fast_gaussian_blur(img, blur)
+            img = fast_gaussian_blur(img, scale_filter_radius(blur, w))
         return self.grade(img, darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen)
 
     def base(
@@ -1531,7 +1587,7 @@ class ChapterPlateEngine:
             ))
         img = self.cover(src, w, h, focus)
         if blur:
-            img = fast_gaussian_blur(img, blur)
+            img = fast_gaussian_blur(img, scale_filter_radius(blur, w))
         if flip:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
         # Single-pass 3x4 affine matrix grade (color + contrast + brightness + warm + indigo tint)
@@ -1587,7 +1643,11 @@ class ChapterPlateEngine:
         sat: float = 1.18,
     ):
         src_path = self.resolve_source_path(name)
-        eff_px_scale = _resolve_target_px_scale(self.target_size)
+        eff_px_scale = _resolve_target_px_scale(
+            self.target_size,
+            profile=self.profile,
+            respect_manim_config=self.respect_manim_config,
+        )
         key = cache_key(
             f"card_{Path(name).stem}",
             (PLATE_CACHE_VER, self.crop_mode, name, width, height, eff_px_scale, focal, darken, tint, border, sat),
@@ -1631,7 +1691,11 @@ class ChapterPlateEngine:
     ):
         rim_rgb = _rgb_tuple(rim)
         src_path = self.resolve_source_path(rel)
-        eff_px_scale = _resolve_target_px_scale(self.target_size)
+        eff_px_scale = _resolve_target_px_scale(
+            self.target_size,
+            profile=self.profile,
+            respect_manim_config=self.respect_manim_config,
+        )
         w = max(900, round(float(width) * eff_px_scale))
         h = max(200, round(w * ratio))
         res_scale = w / 900.0
@@ -1653,7 +1717,10 @@ class ChapterPlateEngine:
         ) + ".png"
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
-            return self.obj_mob(None, key, width)
+            with safe_open_image(out) as _cached_im:
+                canvas_w = _cached_im.width
+            compensated_w = float(width) * (float(canvas_w) / float(w))
+            return self.obj_mob(None, key, compensated_w)
         img = grade_image(
             self.cover(self.open(rel), w, h, focus, zoom),
             darken=darken,
@@ -1678,14 +1745,15 @@ class ChapterPlateEngine:
         photo.putalpha(mask)
         canvas.alpha_composite(photo, (ox, oy))
         d = ImageDraw.Draw(canvas, "RGBA")
-        d.rounded_rectangle([ox, oy, ox + w, oy + h], scaled_radius, outline=rim_rgb + (240,), width=rim_w)
+        d.rounded_rectangle([ox, oy, ox + w - 1, oy + h - 1], scaled_radius, outline=rim_rgb + (240,), width=rim_w)
         sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         ImageDraw.Draw(sheen).polygon([(0, 0), (w * 0.55, 0), (w * 0.18, h), (0, h)], fill=(255, 255, 255, 26))
         sheen.putalpha(Image.composite(sheen.split()[3], Image.new("L", (w, h), 0), mask))
         canvas.alpha_composite(sheen, (ox, oy))
         if tilt:
             canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
-        return self.obj_mob(canvas, key, width)
+        compensated_w = float(width) * (float(canvas.width) / float(w))
+        return self.obj_mob(canvas, key, compensated_w)
 
 
 __all__ = [
@@ -1695,7 +1763,7 @@ __all__ = [
     "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image",
     "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
-    "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
+    "atomic_save_image", "scale_filter_radius", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card", "ChapterPlateEngine",
     "rounded_mask", "shadow_layer",
