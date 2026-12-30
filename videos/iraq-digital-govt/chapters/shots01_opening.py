@@ -67,7 +67,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import pop_in
 from components.badges import build_inline_metric_unit
-from components.cards import editorial_list
+from components.cards import editorial_list, layout_portrait_shot
 from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
 from components.layout import divider, reveal_text, scaled_ar_label
 from components.shot_helpers import (
@@ -77,7 +77,7 @@ from components.shot_helpers import (
     cine,
     kb_wait,
 )
-from components.tokens import C, SAFE_CONTENT_WIDTH, ui_color as _ui_color
+from components.tokens import C, SAFE_CONTENT_WIDTH, SIZE, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
@@ -97,7 +97,7 @@ class S01Hook(ShotScene):
         emblem = ch01_ministry_emblem(height=4.45)
 
         col_w = 6.55
-        main_title = scaled_ar_label("وزارة الاقتصاد الرقمي", size=50, color=C.CREAM, max_width=col_w, weight=BOLD)
+        main_title = scaled_ar_label("وزارة الاقتصاد الرقمي", size=SIZE.main_title, color=C.CREAM, max_width=col_w, weight=BOLD)
         title_rule = divider(color=GOLD, width=float(main_title.width), stroke_width=2.8, opacity=0.90)
         subtitle = scaled_ar_label("خطوة نحو دولة رقمية حديثة", size=30, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
         pillars = editorial_list(
@@ -106,21 +106,25 @@ class S01Hook(ShotScene):
                 "ركائز متكاملة للاقتصاد الرقمي",
                 "فرصة لمستقبل اقتصادي واعد",
             )],
-            max_width=col_w, size=26, item_buff=0.26, weight=NORMAL,
+            max_width=col_w, size=SIZE.body, item_buff=0.24, weight=NORMAL,
         )
         pb_half_w = (float(main_title.width) - 0.32) / 2.0
-        pb_r_track = RoundedRectangle(width=pb_half_w, height=0.16, corner_radius=0.08, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5)
-        pb_r_fill = RoundedRectangle(width=pb_half_w * 0.82, height=0.12, corner_radius=0.06, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(pb_r_track, LEFT)
-        pb_fulcrum = divider(color=GOLD, width=0.06, height=0.28, orientation="v", style="bar", opacity=1.0)
-        pb_l_track = RoundedRectangle(width=pb_half_w, height=0.16, corner_radius=0.08, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5)
-        pb_l_fill = RoundedRectangle(width=pb_half_w * 0.78, height=0.12, corner_radius=0.06, fill_color=GREEN, fill_opacity=0.94, stroke_width=0).align_to(pb_l_track, RIGHT)
-        progress_bar = VGroup(VGroup(pb_l_track, pb_l_fill), pb_fulcrum, VGroup(pb_r_track, pb_r_fill)).arrange(RIGHT, buff=0.10)
+        pb_r_lbl = scaled_ar_label("الخدمات الرقمية", size=24, color=C.TEAL_LIGHT, max_width=pb_half_w, weight=NORMAL)
+        pb_r_track = RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5)
+        pb_r_fill = RoundedRectangle(width=pb_half_w * 0.82, height=0.10, corner_radius=0.05, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(pb_r_track, LEFT)
+        pb_r_grp = rtl_stack(pb_r_lbl, VGroup(pb_r_track, pb_r_fill), buff=0.10, aligned_edge=RIGHT)
+        pb_fulcrum = divider(color=GOLD, width=0.06, height=0.34, orientation="v", style="bar", opacity=1.0)
+        pb_l_lbl = scaled_ar_label("العائد الاقتصادي", size=24, color=C.GOLD_LIGHT, max_width=pb_half_w, weight=NORMAL)
+        pb_l_track = RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5)
+        pb_l_fill = RoundedRectangle(width=pb_half_w * 0.78, height=0.10, corner_radius=0.05, fill_color=GREEN, fill_opacity=0.94, stroke_width=0).align_to(pb_l_track, RIGHT)
+        pb_l_grp = rtl_stack(pb_l_lbl, VGroup(pb_l_track, pb_l_fill), buff=0.10, aligned_edge=RIGHT)
+        progress_bar = VGroup(pb_l_grp, pb_fulcrum, pb_r_grp).arrange(RIGHT, buff=0.10, aligned_edge=DOWN)
         progress_bar.right_fill, progress_bar.left_fill, progress_bar.fulcrum = pb_r_fill, pb_l_fill, pb_fulcrum
 
-        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
-        subtitle.next_to(title_rule, DOWN, buff=0.34, aligned_edge=RIGHT)
-        pillars.next_to(subtitle, DOWN, buff=0.38, aligned_edge=RIGHT)
-        progress_bar.next_to(pillars, DOWN, buff=0.44, aligned_edge=RIGHT)
+        title_rule.next_to(main_title, DOWN, buff=0.22, aligned_edge=RIGHT)
+        subtitle.next_to(title_rule, DOWN, buff=0.30, aligned_edge=RIGHT)
+        pillars.next_to(subtitle, DOWN, buff=0.32, aligned_edge=RIGHT)
+        progress_bar.next_to(pillars, DOWN, buff=0.36, aligned_edge=RIGHT)
 
         left_col = Group(main_title, title_rule, subtitle, pillars, progress_bar)
         split = grid.speaker_split(emblem, left_col, portrait_side="RIGHT", buff=0.46, header_mob=None, gap=0.0, aligned_edge=None)
@@ -256,9 +260,9 @@ class S02NoLaw(ShotScene):
 
 
 class S03ExpansionCost(ShotScene):
-    """Administrative expansion & operational cost framing: enlarged 2:3 portrait of
-    MP Hayam Al-Yasiri on RIGHT paired with RTL editorial typography and cost-vs-service
-    balance indicator on LEFT filling the 80% safe width."""
+    """Administrative expansion & operational cost framing: full-width 52pt header
+    via `layout_portrait_shot`, enlarged 2:3 portrait of MP Hayam Al-Yasiri on RIGHT,
+    and compact RTL editorial copy + explicitly labeled cost-vs-return indicator on LEFT."""
 
     PRIMARY_PLATE = "s03_pocket_baghdad_tigris.jpg"
 
@@ -267,11 +271,9 @@ class S03ExpansionCost(ShotScene):
         grid = rtl_grid()
         portrait = framed_portrait_clean("هيام الياسري", width=3.45, height=5.18, border=CORAL, border_width=10, focus=(0.5, 0.20))
 
-        col_w = 7.30
-        col_right = grid.safe_x - float(portrait.width) - 0.32
-        logo_safe_title_w = max(5.20, col_right - grid.LOGO_CLEAR_LEFT_X)
-        main_title = scaled_ar_label("كلفة التأسيس والتوسع الإداري", size=48, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
-        title_rule = divider(color=CORAL, width=min(col_w, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        main_title = scaled_ar_label("كلفة التأسيس والتوسع الإداري", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, weight=BOLD)
+        col_w = 7.15
         speaker_name = scaled_ar_label("هيام الياسري", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("نائبة ووزيرة اتصالات سابقة", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
@@ -281,21 +283,31 @@ class S03ExpansionCost(ShotScene):
                 "أثر الرسوم المقترحة على كلفة التوصيل",
                 "موازنة الكلفة التشغيلية مع العائد",
             )],
-            max_width=col_w, size=25, item_buff=0.22, weight=NORMAL,
+            max_width=col_w, size=SIZE.body, item_buff=0.20, weight=NORMAL,
         )
-        cost_visual = ch01_cost_vs_service_visual(width=col_w)
+        raw_cost = ch01_cost_vs_service_visual(width=col_w)
+        lbl_expand = scaled_ar_label("توسع إداري", size=24, color=C.GOLD_LIGHT, max_width=2.10, weight=NORMAL)
+        lbl_balance = scaled_ar_label("كلفة مقابل عائد", size=24, color=C.TEAL_LIGHT, max_width=2.60, weight=NORMAL)
+        lbl_expand.next_to(raw_cost.pillars, DOWN, buff=0.22)
+        lbl_balance.next_to(raw_cost.meter_pivot, DOWN, buff=0.22)
+        cost_visual = VGroup(raw_cost, lbl_expand, lbl_balance)
+        cost_visual.pillars = raw_cost.pillars
+        cost_visual.flow_rail = raw_cost.flow_rail
+        cost_visual.chevrons = raw_cost.chevrons
+        cost_visual.meter_cost_fill = raw_cost.meter_cost_fill
+        cost_visual.meter_return_fill = raw_cost.meter_return_fill
+        cost_visual.meter_pivot = raw_cost.meter_pivot
 
-        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
-        speaker_block.next_to(title_rule, DOWN, buff=0.38, aligned_edge=RIGHT)
-        points.next_to(speaker_block, DOWN, buff=0.36, aligned_edge=RIGHT)
-        cost_visual.next_to(points, DOWN, buff=0.44, aligned_edge=RIGHT)
-
-        left_col = Group(main_title, title_rule, speaker_block, points, cost_visual)
-        split = grid.speaker_split(portrait, left_col, portrait_side="RIGHT", buff=0.50, header_mob=None, gap=0.0, aligned_edge=None)
-        return plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, split)
+        secondary_block = rtl_stack(speaker_block, points, cost_visual, buff=0.30, aligned_edge=RIGHT)
+        title_group, secondary_block = layout_portrait_shot(
+            grid, portrait, main_title, secondary_block,
+            accent=CORAL, portrait_gap=0.45, header_gap=0.22,
+        )
+        title_rule = title_group[1]
+        return plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, title_group)
 
     def construct(self):
-        plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, _split) = self.build()
+        plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, _title_group) = self.build()
         chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, points, cost_visual]
 
         def _animate(scene, _placed_head):
@@ -305,23 +317,30 @@ class S03ExpansionCost(ShotScene):
             reveal_text(scene, main_title, run_time=hdr_rt, plate_mob=plate, word_timestamps=cue_word_timestamps(scene, main_title, "s03.q", hdr_rt))
             scene.play(Create(title_rule), pop_in(portrait, shift=UP * 0.16), pop_in(speaker_name, shift=UP * 0.12), pop_in(speaker_role, shift=UP * 0.10), plate.animate.scale(1.04), run_time=scene.dur("s03.q", cap=1.0), rate_func=ease_out_cubic)
             kb_wait(scene, plate, "s03.lab")
-            scene.play(LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in points.rows], lag_ratio=0.18), LaggedStart(*[GrowFromEdge(p, DOWN) for p in cost_visual.pillars], lag_ratio=0.16), Create(cost_visual.flow_rail), GrowFromEdge(cost_visual.meter_cost_fill, RIGHT), GrowFromEdge(cost_visual.meter_return_fill, LEFT), GrowFromCenter(cost_visual.meter_pivot), run_time=scene.dur("s03.lab", cap=0.95), rate_func=ease_out_cubic)
+            scene.play(LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in points.rows], lag_ratio=0.18), LaggedStart(*[GrowFromEdge(p, DOWN) for p in cost_visual.pillars], lag_ratio=0.16), Create(cost_visual.flow_rail), GrowFromEdge(cost_visual.meter_cost_fill, RIGHT), GrowFromEdge(cost_visual.meter_return_fill, LEFT), GrowFromCenter(cost_visual.meter_pivot), pop_in(cost_visual[1], shift=UP * 0.08), pop_in(cost_visual[2], shift=UP * 0.08), run_time=scene.dur("s03.lab", cap=0.95), rate_func=ease_out_cubic)
             scene.play(LaggedStart(*[GrowFromCenter(c) for c in reversed(cost_visual.chevrons)], lag_ratio=0.12), ShowPassingFlash(cost_visual.flow_rail.copy().set_color(C.CREAM), time_width=0.45), Indicate(cost_visual.pillars[-1], scale_factor=1.12, color=CORAL), plate.animate.scale(1.02), run_time=0.65)
             scene.play(LaggedStart(*[Indicate(c, scale_factor=1.22, color=C.CREAM) for c in reversed(cost_visual.chevrons)], lag_ratio=0.12), Indicate(cost_visual.meter_pivot, scale_factor=1.18, color=GOLD), run_time=0.55)
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
+        def _s03_motion(scene):
+            attach_fg_float(scene, cost_visual[0], amp=0.028, freq=1.4)
+            attach_fg_pulse(scene, cost_visual.meter_pivot, base_opacity=0.86, amp=0.14, freq=2.2, scale_amp=0.05)
+            attach_fg_pulse(scene, cost_visual.pillars[-1], base_opacity=0.88, amp=0.12, freq=1.9, phase=1.0)
+            pkts = attach_fg_flow_packets(scene, cost_visual.flow_rail, color=GOLD, count=3, radius=0.048, speed=0.55)
+            scene.add(pkts)
+            return pkts
+
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s03.plate", end_cue="s03.out",
-            animate_fn=_animate, hud_mobs=chunks,
-            fg_motion=[("float", cost_visual, {"amp": 0.03, "freq": 1.4})],
+            animate_fn=_animate, hud_mobs=chunks, fg_motion=_s03_motion,
         )
 
 
 class S04SecondAfterOil(ShotScene):
-    """Minister's 'second after oil' revenue claim: enlarged 2:3 portrait of Mohammed
-    Al-Daraji on RIGHT paired with RTL editorial hierarchy and animated oil-to-digital
-    revenue transition chart on LEFT filling the 80% safe width."""
+    """Minister's 'second after oil' revenue claim: full-width 52pt header via
+    `layout_portrait_shot`, enlarged 2:3 portrait of Mohammed Al-Daraji on RIGHT,
+    and compact RTL copy + labeled oil-to-digital transition chart on LEFT."""
 
     PRIMARY_PLATE = "s04_dollar_central_bank_baghdad.jpg"
 
@@ -330,11 +349,9 @@ class S04SecondAfterOil(ShotScene):
         grid = rtl_grid()
         portrait = framed_portrait_clean("محمد صاحب الدراجي", width=3.45, height=5.18, border=GOLD, border_width=10, focus=(0.5, 0.22))
 
-        col_w = 7.30
-        col_right = grid.safe_x - float(portrait.width) - 0.32
-        logo_safe_title_w = max(5.00, col_right - (grid.LOGO_CLEAR_LEFT_X + 0.35))
-        main_title = scaled_ar_label("هل تكون الثانية بعد النفط؟", size=48, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
-        title_rule = divider(color=GOLD, width=min(col_w, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        main_title = scaled_ar_label("هل تكون الثانية بعد النفط؟", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, weight=BOLD)
+        col_w = 7.15
         speaker_name = scaled_ar_label("محمد صاحب الدراجي", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("وزير الاقتصاد الرقمي", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
@@ -344,21 +361,31 @@ class S04SecondAfterOil(ShotScene):
                 "التحقق من السند القانوني للوزارة",
                 "قياس الأثر الفعلي في خدمات المواطن",
             )],
-            max_width=col_w, size=25, item_buff=0.22, weight=NORMAL,
+            max_width=col_w, size=SIZE.body, item_buff=0.20, weight=NORMAL,
         )
-        revenue_chart = ch01_revenue_transition_chart(width=col_w)
+        raw_chart = ch01_revenue_transition_chart(width=col_w)
+        lbl_oil = scaled_ar_label("النفط", size=24, color=C.GOLD_LIGHT, max_width=1.40, weight=NORMAL)
+        lbl_dig = scaled_ar_label("الاقتصاد الرقمي", size=24, color=C.TEAL_LIGHT, max_width=2.60, weight=NORMAL)
+        lbl_oil.next_to(raw_chart.oil_pillar, DOWN, buff=0.22)
+        lbl_dig.next_to(raw_chart.growth_bars, DOWN, buff=0.22)
+        revenue_chart = VGroup(raw_chart, lbl_oil, lbl_dig)
+        revenue_chart.oil_pillar = raw_chart.oil_pillar
+        revenue_chart.flow_rail = raw_chart.flow_rail
+        revenue_chart.chevrons = raw_chart.chevrons
+        revenue_chart.growth_bars = raw_chart.growth_bars
+        revenue_chart.trendline = raw_chart.trendline
+        revenue_chart.trend_tip = raw_chart.trend_tip
 
-        title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
-        speaker_block.next_to(title_rule, DOWN, buff=0.38, aligned_edge=RIGHT)
-        tests_list.next_to(speaker_block, DOWN, buff=0.36, aligned_edge=RIGHT)
-        revenue_chart.next_to(tests_list, DOWN, buff=0.44, aligned_edge=RIGHT)
-
-        left_col = Group(main_title, title_rule, speaker_block, tests_list, revenue_chart)
-        split = grid.speaker_split(portrait, left_col, portrait_side="RIGHT", buff=0.50, header_mob=None, gap=0.0, aligned_edge=None)
-        return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, split)
+        secondary_block = rtl_stack(speaker_block, tests_list, revenue_chart, buff=0.30, aligned_edge=RIGHT)
+        title_group, secondary_block = layout_portrait_shot(
+            grid, portrait, main_title, secondary_block,
+            accent=GOLD, portrait_gap=0.45, header_gap=0.22,
+        )
+        title_rule = title_group[1]
+        return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, title_group)
 
     def construct(self):
-        plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, _split) = self.build()
+        plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, _title_group) = self.build()
         chunks = [portrait, main_title, title_rule, speaker_name, speaker_role, tests_list, revenue_chart]
 
         def _animate(scene, _placed_head):
@@ -368,16 +395,23 @@ class S04SecondAfterOil(ShotScene):
             reveal_text(scene, main_title, run_time=hdr_rt, plate_mob=plate, word_timestamps=cue_word_timestamps(scene, main_title, "s04.hero", hdr_rt))
             scene.play(Create(title_rule), pop_in(portrait, shift=UP * 0.16), pop_in(speaker_name, shift=UP * 0.12), pop_in(speaker_role, shift=UP * 0.10), plate.animate.scale(1.04), run_time=scene.dur("s04.hero", cap=1.0), rate_func=ease_out_cubic)
             kb_wait(scene, plate, "s04.unit")
-            scene.play(LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in tests_list.rows], lag_ratio=0.18), GrowFromEdge(revenue_chart.oil_pillar, DOWN), Create(revenue_chart.flow_rail), LaggedStart(*[GrowFromEdge(b, DOWN) for b in revenue_chart.growth_bars], lag_ratio=0.14), run_time=scene.dur("s04.unit", cap=0.95), rate_func=ease_out_cubic)
+            scene.play(LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in tests_list.rows], lag_ratio=0.18), GrowFromEdge(revenue_chart.oil_pillar, DOWN), Create(revenue_chart.flow_rail), LaggedStart(*[GrowFromEdge(b, DOWN) for b in revenue_chart.growth_bars], lag_ratio=0.14), pop_in(revenue_chart[1], shift=UP * 0.08), pop_in(revenue_chart[2], shift=UP * 0.08), run_time=scene.dur("s04.unit", cap=0.95), rate_func=ease_out_cubic)
             scene.play(Create(revenue_chart.trendline), LaggedStart(*[GrowFromCenter(c) for c in reversed(revenue_chart.chevrons)], lag_ratio=0.14), ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(C.CREAM), time_width=0.45), plate.animate.scale(1.02), run_time=0.65, rate_func=ease_out_cubic)
             scene.play(LaggedStart(*[Indicate(r.marker, scale_factor=1.22, color=GOLD) for r in tests_list.rows], lag_ratio=0.14), Flash(revenue_chart.trend_tip.get_center(), color=GREEN, line_length=0.20, num_lines=8), ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(TEAL), time_width=0.45), run_time=0.60)
             lock_2d_hud(scene, plate, *chunks)
             store_shot(scene, Group(plate, *chunks))
 
+        def _s04_motion(scene):
+            attach_fg_float(scene, revenue_chart[0], amp=0.028, freq=1.4)
+            attach_fg_pulse(scene, revenue_chart.trend_tip, base_opacity=0.88, amp=0.12, freq=2.2, scale_amp=0.08)
+            attach_fg_pulse(scene, revenue_chart.oil_pillar, base_opacity=0.88, amp=0.10, freq=1.8, phase=1.1)
+            pkts = attach_fg_flow_packets(scene, revenue_chart.flow_rail, color=TEAL, count=3, radius=0.048, speed=0.55)
+            scene.add(pkts)
+            return pkts
+
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s04.plate", end_cue="s04.out",
-            animate_fn=_animate, hud_mobs=chunks,
-            fg_motion=[("float", revenue_chart, {"amp": 0.03, "freq": 1.4})],
+            animate_fn=_animate, hud_mobs=chunks, fg_motion=_s04_motion,
         )
 
 
@@ -392,7 +426,7 @@ class S05Gtmi(ShotScene):
             scrims=(("top", 0.90, 0.46), ("bottom", 0.90, 0.52)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("مؤشر النضج الرقمي: العراق وجيرانه", accent=GOLD, title_size=50)
+        hdr = grid.header_zone("مؤشر النضج الرقمي: العراق وجيرانه", accent=GOLD, title_size=SIZE.main_title)
         body_gap = 0.22
         _x0, _x1, y0, y1 = grid.body_bounds(header_mob=hdr, gap=body_gap)
         body_h = y1 - y0
@@ -401,7 +435,7 @@ class S05Gtmi(ShotScene):
             GTMI_IRAQ_SCORE, label=CH01_IRAQ_GAUGE_LABEL, max_value=100.0,
             value_text=f"{GTMI_IRAQ_SCORE:.2f}", is_percent=False, size="hero",
             radius=2.05, arc_span_deg=210.0, color=GOLD,
-            value_size=74, value_weight=BOLD, label_size=38, label_weight="Regular", label_buff=0.22,
+            value_size=74, value_weight=BOLD, label_size=SIZE.subhead, label_weight=NORMAL, label_buff=0.22,
         )
         neighbor_cfg = {
             "label": None, "max_value": 100.0, "is_percent": False, "size": "compact",

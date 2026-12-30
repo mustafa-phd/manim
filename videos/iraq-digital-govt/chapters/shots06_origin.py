@@ -60,7 +60,6 @@ from components.layout import (
     mark_lint_ignore as _mark_lint_ignore,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _bullet_scaled,
-    takeaway_strip as _ch06_takeaway_strip,
 )
 from components.shot_helpers import (
     attach_fg_flow_packets,
@@ -69,6 +68,7 @@ from components.shot_helpers import (
     attach_fg_updater,
 )
 from components.three_d import dossier_3d
+from components.tokens import SIZE
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
@@ -76,6 +76,18 @@ _SURFACE_DARK = "#170C33"
 _SURFACE_CARD = "#211245"
 
 _ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
+
+
+def _ch06_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
+    """Boxless editorial takeaway strip at SIZE.body (26pt Regular, <= 2/3 of main title)."""
+    lbl = ar_title(
+        text, size=SIZE.body, color=CREAM, max_width=width - 0.55,
+        alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL",
+    )
+    bar = divider(accent, width=0.07, height=max(0.50, float(lbl.height) + 0.10), orientation="v", style="bar", opacity=0.95)
+    row = rtl_row(bar, lbl, buff=0.22)
+    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
+    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_offset: float = 0.0) -> VGroup:
@@ -131,7 +143,7 @@ class S37Timeline(ShotScene):
         hdr = grid.header_zone(
             "مسار تأسيس الوزارة",
             accent=GOLD,
-            title_size=48,
+            title_size=SIZE.main_title,
         )
 
         tl = timeline_nodes_rtl(
@@ -144,8 +156,8 @@ class S37Timeline(ShotScene):
             orientation="horizontal",
             accent=GOLD,
             max_item_width=2.65,
-            label_size=38,
-            tag_size=40,
+            label_size=SIZE.body,
+            tag_size=32,
             buff=0.24,
         )
         grid.place_in_body(tl, header_mob=hdr, gap=0.26)
@@ -339,7 +351,7 @@ class S39Study133(ShotScene):
         hdr = grid.header_zone(
             "وثيقتان بلا نص منشور",
             accent=GOLD,
-            title_size=48,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT (Primary): True-3D ISO A4 portrait dossier (1:1.414) + boxless editorial metadata
@@ -353,15 +365,15 @@ class S39Study133(ShotScene):
         )
         r_hero = ar_title(
             FEASIBILITY_STUDY_PAGES_AR,
-            size=44,
+            size=SIZE.card_title,
             color=C.GOLD_LIGHT,
             max_width=3.20,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
         )
-        r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=28)
-        r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=3.20, size=28)
+        r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=SIZE.body)
+        r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=3.20, size=SIZE.body)
         stamp_txt = ar_title(
             "غير منشور",
             size=30,
@@ -408,9 +420,9 @@ class S39Study133(ShotScene):
         ])
         folder_icon = VGroup(folder_tab, folder_body, folder_lines)
 
-        l_hero = ar_title("دراسة 2026", size=38, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=28)
-        l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=28)
+        l_hero = ar_title("دراسة 2026", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=SIZE.body)
+        l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=SIZE.body)
         f_content = rtl_stack(l_hero, divider(color=TEAL, width=2.75, opacity=0.50, stroke_width=1.6), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
         folder_prop = rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=ORIGIN)
 
@@ -450,6 +462,8 @@ class S39Study133(ShotScene):
             fg_motion=[
                 ("float", dossier_obj, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
                 ("float", folder_icon, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
+                ("pulse", stamp[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.4}),
+                ("pulse", folder_tab, {"base_op": 0.82, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -476,7 +490,7 @@ class S40TwoStories(ShotScene):
         hdr = grid.header_zone(
             "روايتان لتأسيس الوزارة",
             accent=GOLD,
-            title_size=50,
+            title_size=SIZE.main_title,
         )
 
         # Substantially enlarged uniform 2:3 portraits (height=3.54, width=2.36)
@@ -488,10 +502,10 @@ class S40TwoStories(ShotScene):
             border_width=10,
         )
 
-        # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
-        r_name = _ar_scaled("محمد الدراجي", size=30, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
-        r_tag = _ar_scaled("الرواية الأولى", size=28, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
-        r_text = _ar_scaled("تحضير سنة ونصف", size=29, color=CREAM, max_width=2.90, alignment="RIGHT")
+        # Right half: Mohammed al-Darraji + refined labels & live broadcast waveform
+        r_name = _ar_scaled("محمد الدراجي", size=28, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT", weight="BOLD")
+        r_tag = _ar_scaled("الرواية الأولى", size=SIZE.body, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT", weight="NORMAL")
+        r_text = _ar_scaled("تحضير سنة ونصف", size=SIZE.body, color=CREAM, max_width=2.90, alignment="RIGHT", weight="NORMAL")
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
@@ -506,14 +520,14 @@ class S40TwoStories(ShotScene):
 
         # Central Arabic conflict divider (clean uncircled typography between vertical rails)
         sep_top = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
-        vs_txt = ar_title("مقابل", size=28, color=C.GOLD_LIGHT, max_width=1.45, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+        vs_txt = ar_title("مقابل", size=SIZE.body, color=C.GOLD_LIGHT, max_width=1.45, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
         sep_bot = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
-        # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
-        l_name = _ar_scaled("رياض التميمي", size=30, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
-        l_tag = _ar_scaled("الرواية الثانية", size=28, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
-        l_text = _ar_scaled("حصة خدمات", size=29, color=CREAM, max_width=2.65, alignment="RIGHT")
+        # Left half: Riyad al-Tamimi + refined labels & live broadcast waveform
+        l_name = _ar_scaled("رياض التميمي", size=28, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT", weight="BOLD")
+        l_tag = _ar_scaled("الرواية الثانية", size=SIZE.body, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT", weight="NORMAL")
+        l_text = _ar_scaled("حصة خدمات", size=SIZE.body, color=CREAM, max_width=2.65, alignment="RIGHT", weight="NORMAL")
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
@@ -594,7 +608,7 @@ class S41BothExplain(ShotScene):
         hdr = grid.header_zone(
             "الروايتان يمكن أن تجتمعا",
             accent=GOLD,
-            title_size=48,
+            title_size=SIZE.main_title,
         )
 
         # Concrete Visual Object in Center: Overlapping Glowing Venn Convergence Rings
@@ -605,21 +619,21 @@ class S41BothExplain(ShotScene):
         venn_prop = VGroup(ring_r, ring_l, core_halo, core_dot)
 
         # Primary RIGHT (TEAL)
-        r_head = ar_title("تحضير مسبق", size=42, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _ch06_bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=38)
-        r_b2 = _ch06_bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=38)
+        r_head = ar_title("تحضير مسبق", size=SIZE.subhead, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_b1 = _ch06_bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=SIZE.body)
+        r_b2 = _ch06_bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=SIZE.body)
         r_stack = rtl_stack(r_head, divider(color=TEAL, width=3.6, opacity=0.5, stroke_width=1.6), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
         right_col = rtl_row(divider(color=TEAL, width=0.10, height=float(r_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), r_stack, buff=0.18)
 
         # Secondary LEFT (GOLD)
-        l_head = ar_title("حصة سياسية", size=42, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=38)
-        l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=38)
+        l_head = ar_title("حصة سياسية", size=SIZE.subhead, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=SIZE.body)
+        l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=SIZE.body)
         l_stack = rtl_stack(l_head, divider(color=GOLD, width=3.6, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_row(divider(color=GOLD, width=0.09, height=float(l_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), l_stack, buff=0.18)
 
         split = rtl_row(right_col, venn_prop, left_col, buff=0.18)
-        bottom = _ch06_takeaway_strip("الفيصل: نشر دراسة الجدوى كاملة", GOLD, width=11.10)
+        bottom = _ch06_body_takeaway("الفيصل: نشر دراسة الجدوى كاملة", GOLD, width=11.10)
         body = rtl_stack(split, bottom, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
@@ -643,6 +657,8 @@ class S41BothExplain(ShotScene):
             fg_motion=[
                 ("float", venn_prop, {"amp": 0.035, "freq": 1.4}),
                 ("pulse", core_halo, {"base_op": 0.72, "amp": 0.24, "freq": 2.6}),
+                ("pulse", ring_r, {"base_op": 0.75, "amp": 0.20, "freq": 1.9, "phase": 0.0}),
+                ("pulse", ring_l, {"base_op": 0.75, "amp": 0.20, "freq": 1.9, "phase": 1.5}),
             ],
         )
         _play_rehook_beat(
@@ -681,7 +697,8 @@ class S42VoteFirstMinister(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("نيل الثقة البرلمانية", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        title_mob = _ar_scaled("نيل الثقة البرلمانية", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled(
             "محمد الدراجي",
             size=32,
@@ -742,7 +759,9 @@ class S42VoteFirstMinister(ShotScene):
             ],
             motion=go,
             fg_motion=[
+                ("float", conf_bar, {"amp": 0.024, "freq": 1.4}),
                 ("pulse", conf_fill, {"base_op": 0.88, "amp": 0.10, "freq": 2.2}),
+                ("pulse", date_row[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -779,7 +798,8 @@ class S43CvMinistries(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled("محمد صاحب الدراجي", size=32, color=GOLD, max_width=7.20, alignment="RIGHT", weight="BOLD")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
@@ -886,18 +906,17 @@ class S44CvVerdict(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        hdr = grid.header_zone(
-            "هل تكفي الخبرة لقيادة التحول؟",
-            accent=GOLD,
-            title_size=50,
-        )
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب سابقة", size=28, color=C.GOLD_LIGHT, max_width=7.10, alignment="RIGHT", weight="BOLD")
-        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي تعيينه (2022)", CORAL, max_width=7.10, size=26)
-        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.10, size=26)
+        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي تعيينه (2022)", CORAL, max_width=7.10, size=SIZE.body)
+        _tenure_parts = [p.strip() for p in ALDARRAJI_ADVISOR_TENURE_AR.replace("–", "-").split("-", 1)]
+        _tenure_rtl = ar_date_range(_tenure_parts[0], _tenure_parts[1]) if len(_tenure_parts) == 2 else ALDARRAJI_ADVISOR_TENURE_AR
+        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({_tenure_rtl})", TEAL, max_width=7.10, size=SIZE.body)
 
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
-            lbl = _ar_scaled(label, size=26, color=CREAM, max_width=2.95, alignment="RIGHT")
+            lbl = _ar_scaled(label, size=SIZE.body, color=CREAM, max_width=2.95, alignment="RIGHT")
             tr = rtl_bar_track(2.70, 0.18, corner_radius=0.05)
             fl = RoundedRectangle(
                 corner_radius=0.05,
@@ -908,7 +927,7 @@ class S44CvVerdict(ShotScene):
                 stroke_width=0,
             ).align_to(tr, RIGHT)
             bar_grp = VGroup(tr, fl)
-            tg = _ar_scaled(tag, size=26, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.05, alignment="CENTER")
+            tg = _ar_scaled(tag, size=SIZE.body, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.05, alignment="CENTER")
             return rtl_row(lbl, bar_grp, tg, buff=0.16), tg, bar_grp
 
         m_exp, _, m_exp_bar = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
@@ -927,8 +946,7 @@ class S44CvVerdict(ShotScene):
             buff=0.26,
             aligned_edge=RIGHT,
         )
-        body = rtl_row(portrait, col, buff=0.48, aligned_edge=ORIGIN)
-        grid.place_in_body(body, header_mob=hdr, gap=0.32)
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, portrait_gap=0.45, header_gap=0.22)
 
         attach_fg_pulse(self, dig_tag, base_opacity=0.80, amp=0.18, freq=2.8)
 
