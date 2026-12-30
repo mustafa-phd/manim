@@ -269,13 +269,13 @@ class S13SameName(ShotScene):
         health_emblem = load_product_logo("iraqpass_2021.svg", height=0.72)
         phone_2026 = smartphone_mockup(
             width=2.22, height=4.70, accent=TEAL, status_color=TEAL,
-            title_text="عراق باس", title_size=28, badge_text="2026", emblem_text="؟",
+            title_text="عراق باس", title_size=42, badge_text="2026", emblem_text="؟",
             show_scan_arc=False, show_qr=False, show_chip=False, show_bars=True,
             bar_values=((0.88, TEAL), (0.64, C.CREAM), (0.76, TEAL)), badge_size=42,
         )
         phone_2021 = smartphone_mockup(
             width=2.22, height=4.70, accent=GOLD, status_color=GOLD,
-            title_text="عراق باس", title_size=28, badge_text="2021", emblem_mob=health_emblem,
+            title_text="عراق باس", title_size=42, badge_text="2021", emblem_mob=health_emblem,
             show_scan_arc=False, show_qr=False, show_chip=False, show_bars=True,
             bar_values=((0.82, GOLD), (0.58, C.CREAM), (0.70, GOLD)), badge_size=42,
         )

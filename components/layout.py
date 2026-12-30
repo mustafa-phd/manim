@@ -69,9 +69,11 @@ from components.tokens import (
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
     LayoutOverflowError,
+    clear_fg_motion_updaters,
     fit,
     rtl_row,
     safe_ui_opacity as _safe_ui_opacity,
+    tag_ui_contrast,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -100,16 +102,7 @@ def _clear_scene_fg_motion(scene, *extra_mobs) -> None:
     if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
         ctrl.clear_scope(None, *extra_mobs)
         return
-    for root in extra_mobs:
-        if root is None:
-            continue
-        get_fam = getattr(root, "get_family", None)
-        family = get_fam() if callable(get_fam) else (root,)
-        for child in family:
-            if getattr(child, "_is_brand_logo", False):
-                continue
-            if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
-                child.clear_updaters()
+    clear_fg_motion_updaters(*extra_mobs)
 
 
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
@@ -625,8 +618,9 @@ def mini_meter(
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.92,
         stroke_color=C.BORDER,
-        stroke_width=1.1,
+        stroke_width=1.4,
     )
+    tag_ui_contrast(track, role="meter_track", check_stroke=True)
     fill_w = max(height, width * frac)
     fill = RoundedRectangle(
         corner_radius=height / 2.0,
@@ -637,9 +631,11 @@ def mini_meter(
         stroke_width=0,
     )
     fill.align_to(track, RIGHT)
+    tag_ui_contrast(fill, role="meter_fill", check_fill=True)
     dot = Dot(fill.get_left(), radius=height * 0.56, color=C.CREAM)
     dot.set_stroke(accent, width=1.6)
-    meter = mark_lint_ignore(VGroup(track, fill, dot))
+    mark_lint_ignore(dot)
+    meter = VGroup(track, fill, dot)
     meter.track = track
     meter.fill = fill
     meter.dot = dot

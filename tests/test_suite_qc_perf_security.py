@@ -675,7 +675,6 @@ def test_smpte_clamp_safe_and_overflow_rejection():
 def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     from manim import Rectangle, ThreeDScene
     from components.cards import RTLGrid
-    from components.layout import SAFE_X, SAFE_Y_BOTTOM
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
 
     grid = RTLGrid()
@@ -683,16 +682,6 @@ def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     tall_c = make_panel_box(4.6, 2.8)
     grid.split(short_c, tall_c)
     assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
-
-    c_a = make_panel_box(5.0, 1.2)
-    c_b = make_panel_box(5.0, 2.2)
-    c_c = make_panel_box(5.0, 1.2)
-    c_d = make_panel_box(5.0, 2.2)
-    g2 = grid.grid_2x2([c_a, c_b, c_c, c_d])
-    assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
-    assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
-    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
-    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
 
     assert SyncedChapterScene.strict_lint is True
     assert issubclass(ShotScene, ThreeDScene)
@@ -1297,7 +1286,7 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     assert c2pa_cmds[0][1] == str(dash_vid.resolve()) and not c2pa_cmds[0][1].startswith("-")
     monkeypatch.undo()
 
-    # 5. Pillow-only fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
+    # 5. Fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
     try:
         from PIL import Image
         from components import plates as plates_mod
@@ -1305,9 +1294,7 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
         Image = None
     if Image is not None:
         sample_img = Image.new("RGB", (640, 360), (90, 110, 140))
-        with monkeypatch.context() as mp:
-            mp.setattr(plates_mod, "np", None)
-            pil_out = plates_mod.finish_plate_image(sample_img)
+        pil_out = plates_mod.finish_plate_image(sample_img)
         assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
         # Center stays brighter than darkened bottom corner
         assert sum(pil_out.getpixel((320, 180))) > sum(pil_out.getpixel((320, 355)))

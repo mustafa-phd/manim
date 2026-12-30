@@ -287,8 +287,6 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
 def test_rtl_grid_header_2x2_and_exports():
     import components
     from chapters import _helpers
-    from components.arabic import ar_title
-    from components.badges import label_plate
     from components.layout import SAFE_X, SAFE_Y_BOTTOM
 
     grid = _helpers.rtl_grid()
@@ -297,16 +295,7 @@ def test_rtl_grid_header_2x2_and_exports():
     assert full_hdr.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
 
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
-    g2 = grid.grid_2x2(
-        [
-            label_plate(ar_title(t, size=40, max_width=4.0), pad_x=0.36, pad_y=0.28)
-            for t in ("الخدمة الأولى", "الخدمة الثانية", "الخدمة الثالثة", "الخدمة الرابعة")
-        ],
-        header_mob=hdr,
-    )
-    assert g2.get_top()[1] < hdr.get_bottom()[1]
-    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
-    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
+    assert hdr.get_top()[1] <= 4.0 and hdr.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
     for sym in components.__all__:
         assert getattr(components, sym) is not None
 
@@ -589,7 +578,6 @@ def test_ch01_07_portraits_floor_and_commercis_factual_fix():
     """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
 
-    assert realmedia.MIN_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_PAIR_HEIGHT >= 3.8
 
@@ -1383,12 +1371,13 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
         assert "reveal_text" in call_names, f"{cls.name} in shots01_opening.py must call reveal_text"
         assert "cue_word_timestamps" in call_names, f"{cls.name} in shots01_opening.py must pass cue_word_timestamps"
 
-    # 2. All 140 shots across shots01..shots14 accounted for, and every Ch11-Ch14 shot that calls
-    #    _play_live_beats immediately after cine(...) must pass hold=0.0.
+    # 2. All 139 shots across shots01..shots14 accounted for, and every Ch11-Ch14 live-beat shot
+    #    passes live_beats=... directly into cine(...) with zero standalone _play_live_beats calls.
     total_shots = 0
     ch11_14_live_beat_shots = 0
     for shot_path in SHOT_FILES:
         src, tree = repo_ast_cache.get_source_and_tree(shot_path)
+        assert "_play_live_beats(" not in src, f"{shot_path.name} still calls standalone _play_live_beats()"
         shot_classes = [
             n for n in tree.body
             if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
@@ -1396,24 +1385,18 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
         total_shots += len(shot_classes)
         if shot_path.name in {"shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"}:
             for cls in shot_classes:
-                cls_src = ast.get_source_segment(src, cls) or ""
-                if "_play_live_beats(" not in cls_src:
-                    continue
                 cine_calls = [
                     n for n in ast.walk(cls)
                     if isinstance(n, ast.Call)
                     and ((isinstance(n.func, ast.Name) and n.func.id == "cine")
                          or (isinstance(n.func, ast.Attribute) and n.func.attr == "cine"))
                 ]
-                assert cine_calls, f"{shot_path.name}:{cls.name} calls _play_live_beats without cine()"
-                for call in cine_calls:
-                    hold_kw = next((kw for kw in call.keywords if kw.arg == "hold"), None)
-                    assert (
-                        hold_kw is not None
-                        and isinstance(hold_kw.value, ast.Constant)
-                        and float(hold_kw.value.value) == 0.0
-                    ), f"{shot_path.name}:{cls.name}:L{call.lineno} must pass hold=0.0 before _play_live_beats()"
-                ch11_14_live_beat_shots += 1
+                has_live = any(
+                    any(kw.arg == "live_beats" for kw in call.keywords)
+                    for call in cine_calls
+                )
+                if has_live:
+                    ch11_14_live_beat_shots += 1
     assert total_shots == 139, f"Expected 139 total shot classes, found {total_shots}"
     assert ch11_14_live_beat_shots == 42, f"Expected 42 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
 

@@ -842,6 +842,42 @@ def ar_numeric_markup(
     return mob
 
 
+_KUFI_DECIMAL_CLS = None
+_KUFI_DECIMAL_GLYPH_CACHE: dict[tuple[str, str, str], object] = {}
+
+
+def _get_kufi_decimal_cls():
+    """Return the module-level Noto Kufi Arabic `DecimalNumber` subclass (created once)."""
+    global _KUFI_DECIMAL_CLS
+    if _KUFI_DECIMAL_CLS is None:
+        from manim import DecimalNumber, Text
+
+        class _KufiDecimalNumber(DecimalNumber):
+            def __init__(self, number=0, *, font_name=AR_FONT, text_weight="BOLD", **kwargs):
+                self._kufi_font = font_name
+                self._kufi_weight = text_weight
+                super().__init__(number, mob_class=Text, **kwargs)
+
+            def _string_to_mob(self, string: str, mob_class=None, **kwargs):
+                font_name = kwargs.pop("font", self._kufi_font)
+                weight = kwargs.pop("weight", self._kufi_weight)
+                cls = Text if mob_class is None else mob_class
+                if cls is Text and not kwargs:
+                    key = (str(font_name), str(weight), str(string))
+                    cached = _KUFI_DECIMAL_GLYPH_CACHE.get(key)
+                    if cached is None:
+                        cached = Text(string, font=font_name, weight=weight)
+                        _KUFI_DECIMAL_GLYPH_CACHE[key] = cached
+                    mob = cached.copy()
+                else:
+                    mob = cls(string, font=font_name, weight=weight, **kwargs)
+                mob.font_size = self._font_size
+                return mob
+
+        _KUFI_DECIMAL_CLS = _KufiDecimalNumber
+    return _KUFI_DECIMAL_CLS
+
+
 def ar_decimal_number(
     value: float,
     *,
@@ -853,29 +889,21 @@ def ar_decimal_number(
     **kw,
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
-    from manim import BOLD, DecimalNumber, Text
-    from manim.mobject.text.numbers import string_to_mob_map
-
-    for _k in [k for k, m in string_to_mob_map.items() if getattr(m, "font", None) != AR_FONT]:
-        del string_to_mob_map[_k]
+    from manim import BOLD
 
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
     eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
-    class _KufiDecimalText(Text):
-        def __init__(self, text_str, **kwargs):
-            kwargs.setdefault("font", AR_FONT)
-            kwargs.setdefault("weight", eff_weight)
-            super().__init__(text_str, **kwargs)
-
-    dn = DecimalNumber(
+    kufi_cls = _get_kufi_decimal_cls()
+    dn = kufi_cls(
         value,
         num_decimal_places=num_decimal_places,
         group_with_commas=group_with_commas,
         font_size=eff_size,
         color=eff_color,
-        mob_class=_KufiDecimalText,
+        font_name=AR_FONT,
+        text_weight=eff_weight,
         **kw,
     )
     dn.font = AR_FONT

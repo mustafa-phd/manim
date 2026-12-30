@@ -1161,9 +1161,9 @@ class S53BBudgetTax10(ShotScene):
             show_qr=False,
             show_chip=False,
             show_bars=False,
-            title_size=28,
-            sub_size=24,
-            badge_size=38,
+            title_size=42,
+            sub_size=38,
+            badge_size=42,
         )
 
         tax_row = rtl_row(
@@ -1334,14 +1334,14 @@ class S53FCelebrityAdFees(ShotScene):
             title_text="إعلان ممول",
             sub_text="بلا نسبة",
             icon_name="megaphone-fill",
-            width=1.78,
-            height=3.55,
+            width=2.04,
+            height=4.10,
             show_qr=False,
             show_chip=False,
             show_bars=False,
-            title_size=28,
-            sub_size=24,
-            badge_size=32,
+            title_size=42,
+            sub_size=38,
+            badge_size=42,
         )
 
         hero_row = rtl_row(

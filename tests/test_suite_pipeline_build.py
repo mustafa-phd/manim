@@ -4635,6 +4635,20 @@ def test_ffmpeg_integration_h264_vbv_concat_tts_and_qc_audio_gates(tmp_path: Pat
     assert rep["ok"] is False and rep["checks"]["audio_stream"]["ok"] is False and rep["checks"]["audio_bitrate_bounds"]["ok"] is False
 
 
+def test_bv_manim_still_cmd_disables_caching(tmp_path: Path):
+    """Verify _bv_manim_still_cmd passes --disable_caching in both high-res and low-quality modes."""
+    from pipeline import build_video
+
+    script = tmp_path / "shot.py"
+    media_dir = tmp_path / "media"
+    cmd_hi = build_video._bv_manim_still_cmd(script, "S01Test", media_dir=media_dir, low_quality=False)
+    cmd_lo = build_video._bv_manim_still_cmd(script, "S01Test", media_dir=media_dir, low_quality=True)
+    assert "--disable_caching" in cmd_hi and "-s" in cmd_hi
+    assert "--disable_caching" in cmd_lo and "-s" in cmd_lo
+    assert "-ql" in cmd_lo and "-ql" not in cmd_hi
+
+
+
 
 
 

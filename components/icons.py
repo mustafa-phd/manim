@@ -31,6 +31,7 @@ from components.tokens import (
     WCAG_AA_LARGE,
     _manim,
     alpha_composite_hex,
+    atomic_save_image,
     contrast_ratio,
     ensure_contrast,
     luminance,
@@ -58,7 +59,6 @@ ICONS_ROOT = Path(_ICONS_ROOT_STR)
 DEFAULT_ICON_SECONDARY_FALLBACKS: tuple[str, ...] = (
     C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM,
 )
-_DEFAULT_ICON_SECONDARY_FALLBACKS = DEFAULT_ICON_SECONDARY_FALLBACKS
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
 PAIRED_ICON_SCALE = 4.0 / 3.0
 
@@ -433,10 +433,6 @@ def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | str |
     st = path.stat()
     sanitized = _load_sanitized_svg_cached(str(path), st.st_size, st.st_mtime_ns, None, None)
     return _svg_text_to_mobject(sanitized)
-
-
-def _default_icon_secondary_fallbacks() -> tuple[str, ...]:
-    return DEFAULT_ICON_SECONDARY_FALLBACKS
 
 
 def flatten_icon_layers(mob):
@@ -866,25 +862,6 @@ def _rasterize_svg_to_png(
             tmp_png_path.unlink(missing_ok=True)
 
 
-def _atomic_write_png(img, dst: Path) -> Path:
-    """Save a PIL Image to dst atomically."""
-    dst = Path(dst)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
-        ) as tmp_f:
-            tmp_path = Path(tmp_f.name)
-        img.save(tmp_path)
-        os.replace(tmp_path, dst)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dst
-
-
 def _trim_transparent_png(src_png, dst_png, pad=12):
     """Crop transparent margins around non-transparent pixels and write atomically."""
     dst = Path(dst_png)
@@ -897,7 +874,7 @@ def _trim_transparent_png(src_png, dst_png, pad=12):
         x1 = min(img.width, bbox[2] + pad)
         y1 = min(img.height, bbox[3] + pad)
         img = img.crop((x0, y0, x1, y1))
-    return _atomic_write_png(img, dst)
+    return atomic_save_image(img, dst)
 
 
 def _strip_svg_gradients(svg_text):
@@ -1204,13 +1181,13 @@ def _rasterize_logo_layers() -> dict | None:
             render_w = full_rgba.width
 
         with safe_open_image(back_raw) as im_b:
-            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
+            atomic_save_image(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
         with safe_open_image(emblem_raw) as im_e:
-            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emblem_core_png)
+            atomic_save_image(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emblem_core_png)
         with safe_open_image(front_raw) as im_f:
-            _atomic_write_png(im_f.convert("RGBA").crop((x0, y0, x1, y1)), front_arc_png)
+            atomic_save_image(im_f.convert("RGBA").crop((x0, y0, x1, y1)), front_arc_png)
         with safe_open_image(sat_raw) as im_s:
-            _atomic_write_png(im_s.convert("RGBA"), sat_png)
+            atomic_save_image(im_s.convert("RGBA"), sat_png)
 
         meta = {
             "crop_box": [x0, y0, x1, y1],
@@ -1374,6 +1351,34 @@ def header(chip_text=None, *, animated: bool = True):
     return logo
 
 
+def _restore_logo_z_indices(logo) -> None:
+    """Restore canonical brand logo layer z-indices without flattening child occlusion."""
+    orbit_state = getattr(logo, "_orbit_state", None)
+    in_front = bool(orbit_state.get("in_front", True)) if isinstance(orbit_state, dict) else True
+
+    back_arc = getattr(logo, "back_arc", None)
+    front_arc = getattr(logo, "front_arc", None)
+    emblem_core = getattr(logo, "emblem_core", None)
+    emblem_front = getattr(logo, "emblem_front", None)
+    sat = getattr(logo, "satellite", None)
+
+    if back_arc is not None and front_arc is not None and emblem_core is not None and sat is not None:
+        logo.set_z_index(1000, family=False)
+        back_arc.set_z_index(1000)
+        front_arc.set_z_index(1001)
+        emblem_core.set_z_index(1003)
+        sat.set_z_index(1004 if in_front else 1002)
+        return
+    if back_arc is not None and emblem_front is not None and sat is not None:
+        logo.set_z_index(1000, family=False)
+        back_arc.set_z_index(1000)
+        emblem_front.set_z_index(1002)
+        sat.set_z_index(1003 if in_front else 1001)
+        return
+    if hasattr(logo, "set_z_index"):
+        logo.set_z_index(1000)
+
+
 def ensure_logo(scene):
     """One persistent logo, always frontmost, fixed in frame for 3D scenes, never faded."""
     logo = getattr(scene, "_logo_mob", None)
@@ -1382,6 +1387,7 @@ def ensure_logo(scene):
         scene._logo_mob, scene._logo_on = logo, True
         scene.add(logo)
     else:
+        _restore_logo_z_indices(logo)
         if logo not in scene.mobjects:
             scene.add(logo)
         scene.bring_to_front(logo)
