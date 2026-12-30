@@ -96,8 +96,7 @@ from pipeline.episode import (
 )
 
 PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
-AUDIO_DIR = REPO_ROOT / "audio"
-SFX_DIR = AUDIO_DIR / "sfx"
+SFX_DIR = REPO_ROOT / "assets" / "sfx"
 
 _ep_plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
 _ep_cfg = load_episode_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
@@ -6155,7 +6154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 __all__ = [
-    "AR_FONT", "AUDIO_DIR", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
+    "AR_FONT", "SFX_DIR", "BUILD_DIR", "DELIVER_DIR",
     "SFX_PRESETS", "TENSION_SFX_PRESETS", "LOUDNESS_TARGETS", "MEZZANINE_CODECS", "BT709_COLOR_FLAGS", "BT709_STANDARD",
     "YOUTUBE_VERIFIED_AUDIO_CODECS", "ECLIPSA_AUDIO_STANDARD", "PLATFORM_DELIVERY_AUDIO_CODEC",
     "EXCLUDED_DELIVERY_STANDARDS", "OPTIMAL_MASTERING_STACK",

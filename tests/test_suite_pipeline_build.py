@@ -4175,6 +4175,21 @@ def test_load_script_segments_memoization_and_editorial_rules_reuse(tmp_path: Pa
     assert third is not first and len(third["segments"]) == 4 and plugin_calls == 2
 
 
+def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir():
+    """Canonical SFX directory is assets/sfx in both pipeline and components, with no legacy audio/ dir."""
+    expected_sfx_dir = REPO_ROOT / "assets" / "sfx"
+    assert audio_master.SFX_DIR == expected_sfx_dir
+    assert not hasattr(audio_master, "AUDIO_DIR")
+    assert "AUDIO_DIR" not in audio_master.__all__
+    assert (expected_sfx_dir / "pop_subtle.wav").is_file()
+    assert not (REPO_ROOT / "audio").exists()
+
+    sync_src = (REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8")
+    assert 'SFX_DIR = REPO_ROOT / "assets" / "sfx"' in sync_src
+    assert 'REPO_ROOT / "audio"' not in sync_src
+
+
+
 
 
 
