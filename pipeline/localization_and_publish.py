@@ -1900,7 +1900,7 @@ def _collect_master_loudness_info(
 
 _EXPORT_VIOLATION_FIX_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("audio_loudness",), "Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`)."),
-    (("audio_stream",), "Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container."),
+    (("audio_stream", "audio_bitrate_bounds"), "Encode stereo (`-ac 2`) 48 kHz (`-ar 48000`) AAC-LC mastered audio at the profile target bitrate (384k YouTube / 256k Facebook)."),
     (("color_bt709", "color_range"), "Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`."),
     (("container_colr_bt709",), "Remux or re-encode with SDR BT.709 limited-range `colr/nclx` signaling (`1/1/1`, `full_range_flag=0`)."),
     (("container_fast_start",), "Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`."),

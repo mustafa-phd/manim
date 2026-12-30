@@ -1428,7 +1428,7 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
                 "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709",
                 "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
             },
-            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"},
         ],
         "format": {"duration": "2.0"},
     }
@@ -1455,7 +1455,7 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     }
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
-    audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
+    audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"}
     yt_base = {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}
     fb_base = {**yt_base, "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "width": 1920, "height": 1080, "avg_frame_rate": "60/1", "bit_rate": "10000000"}
     assert qc_local.evaluate_export_media({"streams": [{**yt_base, "codec_name": "av1"}, audio_st], "format": {"duration": "2.0"}}, profile="youtube-8k60")["checks"]["video_codec"]["ok"] is False
@@ -1566,7 +1566,7 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
                 "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv",
                 "duration": "2.0", "bit_rate": "80000000",
             },
-            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"},
         ],
         "format": {"duration": "2.0"},
     }
