@@ -4,7 +4,6 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
-import importlib
 import math
 
 import numpy as np
@@ -796,12 +795,6 @@ def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.T
         p1 = np.array([(radius + 0.05) * math.cos(ang), (radius + 0.05) * math.sin(ang), 0.0])
         ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.72))
     return VGroup(outer, arc1, arc2, ticks)
-
-
-def __getattr__(name: str):
-    if name == "RTLGrid":
-        return getattr(importlib.import_module("components.cards"), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [

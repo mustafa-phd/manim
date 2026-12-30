@@ -6068,148 +6068,68 @@ def _reuse_sibling_cache(
 
 
 def _try_fetch_direct_remote(
-    norm_rel: str,
-    dest: Path,
-    *,
-    stage: str,
-    download_url: str,
-    source_url: str,
-    source_domain: str,
-    attribution: str,
-    license_name: str,
-    crop_box: tuple[float, float, float, float] | None,
-    query: str,
-    ar_desc: str,
-    motif: str,
-    allowed: set[str],
-    check_aesthetic_harmony: bool,
-    min_harmony_score: float,
-    used_urls: set[str] | None,
-    fallback_errors: list[dict[str, str]],
-    expected_sha256: str = "",
-    visual_verified: bool = False,
-    subject_tag: str = "",
-    description: str = "",
-    categories: str = "",
-    min_width: int = MIN_REMOTE_WIDTH,
-    min_height: int = MIN_REMOTE_HEIGHT,
+    norm_rel: str, dest: Path, *, stage: str, download_url: str, source_url: str,
+    source_domain: str, attribution: str, license_name: str,
+    crop_box: tuple[float, float, float, float] | None, query: str, ar_desc: str,
+    motif: str, allowed: set[str], check_aesthetic_harmony: bool, min_harmony_score: float,
+    used_urls: set[str] | None, fallback_errors: list[dict[str, str]],
+    expected_sha256: str = "", visual_verified: bool = False, subject_tag: str = "",
+    description: str = "", categories: str = "",
+    min_width: int = MIN_REMOTE_WIDTH, min_height: int = MIN_REMOTE_HEIGHT,
 ) -> dict | None:
     """Download, SHA-256 verify, screen, and score a single manifest-pinned remote URL."""
+    def _reject(msg: str) -> None:
+        try:
+            dest.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise ValueError(msg)
+
     try:
         host = urlparse(download_url).netloc.lower()
         if host in BLOCKED_MILITARY_DOMAINS:
             raise ValueError(f"{stage} asset uses blocked military domain: {host}")
-        if not is_metadata_clean(
-            title=attribution,
-            description=description,
-            categories=categories,
-            license_name=license_name,
-            url=source_url,
-        ):
+        if not is_metadata_clean(title=attribution, description=description, categories=categories, license_name=license_name, url=source_url):
             raise ValueError(f"{stage} asset failed editorial metadata gate: {norm_rel}")
         dl_ctx: dict = {}
         w, h, verdict = download_verified_image(
-            download_url,
-            dest,
-            allowed,
-            screen=True,
-            return_verdict=True,
-            min_width=min_width,
-            min_height=min_height,
-            min_aspect=MIN_REMOTE_ASPECT,
-            crop_box=crop_box,
-            out_context=dl_ctx,
+            download_url, dest, allowed, screen=True, return_verdict=True,
+            min_width=min_width, min_height=min_height, min_aspect=MIN_REMOTE_ASPECT,
+            crop_box=crop_box, out_context=dl_ctx,
         )
         file_size, actual_sha256 = _compute_file_sha256_and_size(dest)
         exp_sha = str(expected_sha256 or "").strip().lower()
         if exp_sha and actual_sha256.lower() != exp_sha:
-            try:
-                dest.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise ValueError(
-                f"{stage} SHA-256 mismatch for {norm_rel}: expected {exp_sha}, got {actual_sha256}"
-            )
-        harmony_src = dl_ctx.get("working_image", dest)
+            _reject(f"{stage} SHA-256 mismatch for {norm_rel}: expected {exp_sha}, got {actual_sha256}")
         harmony = (
-            evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-            if check_aesthetic_harmony
-            else {"harmonious": True, "score": 1.0, "reasons": []}
+            evaluate_aesthetic_harmony(dl_ctx.get("working_image", dest), motif=motif, min_harmony_score=min_harmony_score)
+            if check_aesthetic_harmony else {"harmonious": True, "score": 1.0, "reasons": []}
         )
         if not harmony["harmonious"]:
-            try:
-                dest.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise ValueError(f"{stage} asset disharmonious: {','.join(harmony['reasons'])}")
-        rel_eval = score_candidate_relevance(
-            query,
-            {
-                "title": attribution,
-                "description": description,
-                "categories": categories,
-                "license": license_name,
-                "url": source_url,
-                "width": w,
-                "height": h,
-            },
-            context_ar=ar_desc,
-            motif=motif,
-            used_urls=used_urls,
-        )
+            _reject(f"{stage} asset disharmonious: {','.join(harmony['reasons'])}")
+        cand = {"title": attribution, "description": description, "categories": categories, "license": license_name, "url": source_url, "width": w, "height": h}
+        rel_eval = score_candidate_relevance(query, cand, context_ar=ar_desc, motif=motif, used_urls=used_urls)
         if used_urls is not None:
             used_urls.add(source_url)
         screening_method, screening_notes = _build_screening_telemetry(verdict)
         meta = {
-            "path": norm_rel,
-            "query": query,
-            "context_ar": ar_desc,
-            "source_type": "remote",
-            "source_category": "real_photo",
-            "source_domain": source_domain,
-            "source_url": source_url,
-            "background_color": INDIGO_BG_HEX,
-            "aesthetic_tier": 1,
-            "aesthetic_harmonious": True,
-            "aesthetic_score": harmony["score"],
-            "is_error": False,
-            "license": license_name,
-            "attribution": attribution,
-            "description": description,
-            "categories": categories,
-            "source_width": w,
-            "source_height": h,
-            "plate_width": DEFAULT_W,
-            "plate_height": DEFAULT_H,
-            "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
-            "is_8k": _is_native_8k(w, h),
-            "semantic_score": float(rel_eval["score"]),
-            "ai_fallback": False,
-            "screening_passed": verdict["passed"],
-            "screening_score": verdict["score"],
-            "screening_flags": verdict["flags"],
-            "screening_method": screening_method,
-            "screening_notes": screening_notes,
-            "scrim_color": REAL_PHOTO_SCRIM_HEX,
-            "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-            "content_sha256": actual_sha256,
-            "file_size": file_size,
-            "screening_schema_version": SCREENING_SCHEMA_VERSION,
-            "visual_verified": bool(visual_verified),
-            "fallback_used": False,
-            "fallback_reason": "",
-            "fallback_errors": [],
+            "path": norm_rel, "query": query, "context_ar": ar_desc,
+            "source_type": "remote", "source_category": "real_photo", "source_domain": source_domain, "source_url": source_url,
+            "background_color": INDIGO_BG_HEX, "aesthetic_tier": 1, "aesthetic_harmonious": True, "aesthetic_score": harmony["score"],
+            "is_error": False, "license": license_name, "attribution": attribution, "description": description, "categories": categories,
+            "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
+            "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h), "semantic_score": float(rel_eval["score"]),
+            "ai_fallback": False, "screening_passed": verdict["passed"], "screening_score": verdict["score"],
+            "screening_flags": verdict["flags"], "screening_method": screening_method, "screening_notes": screening_notes,
+            "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+            "content_sha256": actual_sha256, "file_size": file_size, "screening_schema_version": SCREENING_SCHEMA_VERSION,
+            "visual_verified": bool(visual_verified), "fallback_used": False, "fallback_reason": "", "fallback_errors": [],
         }
         if subject_tag:
             meta["subject_tag"] = subject_tag
         return meta
     except Exception as exc:
-        fallback_errors.append({
-            "stage": stage,
-            "url": download_url,
-            "error_type": type(exc).__name__,
-            "reason": str(exc),
-        })
+        fallback_errors.append({"stage": stage, "url": download_url, "error_type": type(exc).__name__, "reason": str(exc)})
         logger.warning("%s fetch failed for %s: %s", stage, norm_rel, exc)
         return None
 
@@ -6545,160 +6465,94 @@ def _normalize_manifest_records(raw) -> list[dict]:
 
 
 def _fetch_live_manifest_metadata(
-    records: list[dict],
-    *,
-    timeout: int = 15,
-    allowed_domains=None,
+    records: list[dict], *, timeout: int = 15, allowed_domains=None,
 ) -> dict[str, dict]:
-    """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs.
-
-    Enforces strict SSRF validation (HTTPS-only, allowlisted hosts, no private/loopback/
-    link-local IPs, and per-hop redirect re-validation via `_safe_http_get`/`_safe_http_head`)
-    before every network request.
-
-    Returns a mapping from manifest `path` to
-    `{"ok": bool, "width": int|None, "height": int|None, "size": int|None, "status": int|None, "error": str}`.
-    """
+    """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs
+    with strict SSRF validation via `_safe_http_get`/`_safe_http_head`."""
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     req_headers = {"User-Agent": PIPELINE_USER_AGENT}
     results: dict[str, dict] = {}
     wm_titles: dict[str, list[str]] = {}
     other_items: list[tuple[str, str]] = []
 
+    def _row(ok: bool, *, status: int | None = None, width: int | None = None, height: int | None = None, size: int | None = None, error: str = "") -> dict:
+        return {"ok": ok, "status": status, "width": width, "height": height, "size": size, "error": error}
+
+    def _fail_titles(titles: list[str], status: int | None, error: str) -> None:
+        for t in titles:
+            for rel in wm_titles[t]:
+                results[rel] = {"ok": False, "status": status, "error": error}
+
     for rec in records:
         if not isinstance(rec, dict):
             continue
-        rel = str(rec.get("path") or "").strip()
-        url = str(rec.get("source_url") or "").strip()
+        rel, url = str(rec.get("path") or "").strip(), str(rec.get("source_url") or "").strip()
         if not rel or not url:
             continue
         try:
-            validated_url, _ips, _infos = resolve_and_validate_remote_url(
-                url, allowed, resolve_dns=True
-            )
+            validated_url, _ips, _infos = resolve_and_validate_remote_url(url, allowed, resolve_dns=True)
         except Exception as exc:
-            results[rel] = {
-                "ok": False,
-                "status": None,
-                "width": None,
-                "height": None,
-                "size": None,
-                "error": str(exc),
-            }
+            results[rel] = _row(False, error=str(exc))
             continue
         parsed = urlparse(validated_url)
         host = (parsed.hostname or "").rstrip(".").lower()
         if host == "upload.wikimedia.org" and parsed.path.startswith("/wikipedia/commons/"):
-            tail = parsed.path[len("/wikipedia/commons/"):]
-            parts = [p for p in tail.split("/") if p]
+            parts = [p for p in parsed.path[len("/wikipedia/commons/"):].split("/") if p]
             fname = unquote(parts[3] if parts and parts[0] == "thumb" and len(parts) > 3 else (parts[-1] if parts else ""))
             if fname:
                 wm_titles.setdefault(f"File:{fname}", []).append(rel)
-            else:
-                other_items.append((rel, validated_url))
-        else:
-            other_items.append((rel, validated_url))
+                continue
+        other_items.append((rel, validated_url))
 
     titles_list = list(wm_titles.keys())
     for i in range(0, len(titles_list), 40):
         batch = titles_list[i:i + 40]
         try:
             resp = _safe_http_get(
-                "https://commons.wikimedia.org/w/api.php",
-                allowed,
-                params={
-                    "action": "query",
-                    "titles": "|".join(batch),
-                    "prop": "imageinfo",
-                    "iiprop": "size|url|mime",
-                    "format": "json",
-                },
-                headers=req_headers,
-                timeout=timeout,
+                "https://commons.wikimedia.org/w/api.php", allowed,
+                params={"action": "query", "titles": "|".join(batch), "prop": "imageinfo", "iiprop": "size|url|mime", "format": "json"},
+                headers=req_headers, timeout=timeout,
             )
             if resp.status_code != 200:
-                for title in batch:
-                    for rel in wm_titles[title]:
-                        results[rel] = {"ok": False, "status": resp.status_code, "error": f"HTTP {resp.status_code}"}
+                _fail_titles(batch, resp.status_code, f"HTTP {resp.status_code}")
                 continue
-            data = resp.json()
-            norm = {n["to"]: n["from"] for n in data.get("query", {}).get("normalized", [])}
+            data = resp.json().get("query", {})
+            norm = {n["to"]: n["from"] for n in data.get("normalized", [])}
             seen_titles: set[str] = set()
-            for page in data.get("query", {}).get("pages", {}).values():
+            for page in data.get("pages", {}).values():
                 orig_t = norm.get(page.get("title", ""), page.get("title", ""))
                 seen_titles.add(orig_t)
                 ii = (page.get("imageinfo") or [None])[0]
                 for rel in wm_titles.get(orig_t, []):
-                    if not ii:
-                        results[rel] = {"ok": False, "status": 404, "error": "missing imageinfo"}
-                    else:
-                        results[rel] = {
-                            "ok": True,
-                            "status": 200,
-                            "width": int(ii.get("width") or 0),
-                            "height": int(ii.get("height") or 0),
-                            "size": int(ii.get("size") or 0),
-                            "error": "",
-                        }
-            for title in batch:
-                if title not in seen_titles:
-                    for rel in wm_titles[title]:
-                        results[rel] = {"ok": False, "status": 404, "error": "title not returned"}
+                    results[rel] = (
+                        _row(True, status=200, width=int(ii.get("width") or 0), height=int(ii.get("height") or 0), size=int(ii.get("size") or 0))
+                        if ii else {"ok": False, "status": 404, "error": "missing imageinfo"}
+                    )
+            _fail_titles([t for t in batch if t not in seen_titles], 404, "title not returned")
         except Exception as exc:
-            for title in batch:
-                for rel in wm_titles[title]:
-                    results[rel] = {"ok": False, "status": None, "error": str(exc)}
+            _fail_titles(batch, None, str(exc))
 
     for rel, validated_url in other_items:
-        head_status: int | None = None
-        head_error = ""
-        size_val: int | None = None
+        head_status, head_error, size_val = None, "", None
         try:
-            hr = _safe_http_head(
-                validated_url,
-                allowed,
-                headers=req_headers,
-                timeout=timeout,
-            )
+            hr = _safe_http_head(validated_url, allowed, headers=req_headers, timeout=timeout)
             head_status = hr.status_code
             cl_raw = _get_header_ci(getattr(hr, "headers", None), "Content-Length")
             size_val = int(cl_raw) if cl_raw and cl_raw.isdigit() else None
             if head_status == 200:
                 pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
-                results[rel] = {
-                    "ok": True,
-                    "status": 200,
-                    "width": pw if (pw > 0 and ph > 0) else None,
-                    "height": ph if (pw > 0 and ph > 0) else None,
-                    "size": size_val,
-                    "error": "",
-                }
+                results[rel] = _row(True, status=200, width=pw if (pw > 0 and ph > 0) else None, height=ph if (pw > 0 and ph > 0) else None, size=size_val)
                 continue
             head_error = f"HTTP {head_status}"
         except Exception as exc:
             head_error = str(exc)
 
-        # Fallback to bounded Range GET probe when HEAD fails or returns 403/405/501
         if head_status is None or head_status in (403, 405, 501):
             pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
             if pw > 0 and ph > 0:
-                results[rel] = {
-                    "ok": True,
-                    "status": 200,
-                    "width": pw,
-                    "height": ph,
-                    "size": size_val,
-                    "error": "",
-                }
+                results[rel] = _row(True, status=200, width=pw, height=ph, size=size_val)
                 continue
-        results[rel] = {
-            "ok": False,
-            "status": head_status,
-            "width": None,
-            "height": None,
-            "size": size_val,
-            "error": head_error,
-        }
+        results[rel] = _row(False, status=head_status, size=size_val, error=head_error)
 
     return results
 
