@@ -107,11 +107,11 @@ from pipeline.episode import (
     resolve_episode_dir,
     resolve_episode_script_path,
 )
-from pipeline.package_delivery import inspect_c2pa_jumbf as _inspect_c2pa_jumbf
 from pipeline.qc_core import (
     DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
     FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
     FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
+    VALID_C2PA_POLICIES as VALID_C2PA_POLICIES,
     _DEFAULT_FLASH_SCREEN as _DEFAULT_FLASH_SCREEN,
     _SRGB_LIN_LUT as _SRGB_LIN_LUT,
     _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
@@ -125,6 +125,7 @@ from pipeline.qc_core import (
     analyze_rgb_frames as analyze_rgb_frames,
     evaluate_export_encoding as _core_evaluate_export_encoding,
     flash_screen as flash_screen,
+    inspect_c2pa_jumbf as _inspect_c2pa_jumbf,
     inspect_mp4 as _inspect_mp4,
     measure_loudness as _core_measure_loudness,
     probe_keyframes as probe_keyframes,
@@ -415,7 +416,7 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--c2pa-policy",
-        choices=["forbid", "audit", "require"],
+        choices=VALID_C2PA_POLICIES,
         default="forbid",
         help="C2PA Content Credentials policy for --inspect-export (default: forbid to prevent unintended uneditable YouTube AI labels).",
     )
@@ -618,9 +619,12 @@ def measure_video_vmaf(
             if _is_builtin_vmaf_model(model_name):
                 model_opt = f"version={model_name}"
             else:
-                model_opt = f"path={escape_ffmpeg_filter_path(model_name)}"
+                escaped_model = escape_ffmpeg_filter_path(model_name)
+                if phone_model:
+                    escaped_model = escaped_model.replace("\\'", "'\\''")
+                model_opt = f"path={escaped_model}"
             if phone_model:
-                model_opt = f"{model_opt}|enable_transform=true"
+                model_opt = f"'{model_opt}\\:enable_transform=true'"
             lavfi = (
                 "[0:v]setpts=PTS-STARTPTS[dist];"
                 "[1:v]setpts=PTS-STARTPTS[ref];"
@@ -761,7 +765,7 @@ def measure_video_xpsnr(
 
 def inspect_c2pa_provenance_readiness(video_path=None, *, policy="forbid", timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Audit C2PA Content Credentials provenance using headless-safe pure-Python JUMBF scanning
-    (`pipeline.package_delivery.inspect_c2pa_jumbf`) plus optional `c2patool` when installed.
+    (`pipeline.qc_core.inspect_c2pa_jumbf`) plus optional `c2patool` when installed.
 
     Policy modes:
     - ``"forbid"`` (default): fails if embedded C2PA markers are present (protects against YouTube's
@@ -769,9 +773,10 @@ def inspect_c2pa_provenance_readiness(video_path=None, *, policy="forbid", timeo
     - ``"audit"``: reports C2PA presence without failing.
     - ``"require"``: fails if C2PA provenance markers are absent.
     """
-    pol = str(policy or "forbid").strip().lower()
-    if pol not in {"forbid", "audit", "require"}:
-        raise ValueError(f"Unsupported C2PA policy {policy!r}; expected 'forbid', 'audit', or 'require'")
+    pol = "forbid" if policy is None else (policy.strip().lower() if isinstance(policy, str) else "")
+    if pol not in VALID_C2PA_POLICIES:
+        expected = ", ".join(repr(p) for p in VALID_C2PA_POLICIES)
+        raise ValueError(f"Unsupported C2PA policy {policy!r}; expected one of: {expected}")
 
     c2pa_bin = shutil.which("c2patool")
     if video_path is None:
@@ -1174,12 +1179,25 @@ def _evaluate_png_indigo_dominance(
     }
 
 
+_THRESHOLD_LUT_CACHE: dict[int, list[int]] = {}
+
+
+def _threshold_lut(threshold: int) -> list[int]:
+    th = max(0, min(255, int(threshold)))
+    lut = _THRESHOLD_LUT_CACHE.get(th)
+    if lut is None:
+        lut = [0] * th + [255] * (256 - th)
+        _THRESHOLD_LUT_CACHE[th] = lut
+    return lut
+
+
 def _build_visual_qc_foreground_mask(
     im,
     *,
     luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
     color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
     edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
+    gray=None,
 ):
     """Build a pure-Pillow binary foreground mask calibrated against dark 4K/8K photo scrims.
 
@@ -1192,16 +1210,12 @@ def _build_visual_qc_foreground_mask(
     from PIL import ImageChops, ImageFilter
 
     rgb = im if im.mode == "RGB" else im.convert("RGB")
-    gray = rgb.convert("L")
-    luma_th = max(0, min(255, int(luma_threshold)))
-    color_th = max(0, min(255, int(color_peak_threshold)))
-    edge_th = max(0, min(255, int(edge_threshold)))
-
-    bright_mask = gray.point(lambda v: 255 if v >= luma_th else 0)
+    luma_im = gray if gray is not None else rgb.convert("L")
+    bright_mask = luma_im.point(_threshold_lut(luma_threshold))
     r_ch, g_ch, b_ch = rgb.split()
     max_rgb = ImageChops.lighter(ImageChops.lighter(r_ch, g_ch), b_ch)
-    peak_mask = max_rgb.point(lambda v: 255 if v >= color_th else 0)
-    edge_mask = gray.filter(ImageFilter.FIND_EDGES).point(lambda v: 255 if v >= edge_th else 0)
+    peak_mask = max_rgb.point(_threshold_lut(color_peak_threshold))
+    edge_mask = luma_im.filter(ImageFilter.FIND_EDGES).point(_threshold_lut(edge_threshold))
     crisp_color_mask = ImageChops.darker(peak_mask, edge_mask)
     return ImageChops.lighter(bright_mask, crisp_color_mask)
 
@@ -1330,32 +1344,15 @@ def _compute_visual_qc_metrics_pil(
             edge_threshold=edge_threshold,
         )
 
-    from array import array
-    from itertools import accumulate
-    import operator
-    from PIL import ImageStat as _PILImageStat
-
+    rgb = im if im.mode == "RGB" else im.convert("RGB")
+    full_gray = rgb.convert("L")
     fg_mask = _build_visual_qc_foreground_mask(
-        im,
+        rgb,
         luma_threshold=bright_luma_threshold,
         color_peak_threshold=color_peak_threshold,
         edge_threshold=edge_threshold,
+        gray=full_gray,
     )
-    inv_fg_mask = fg_mask.point(_INVERT_MASK_LUT)
-
-    # Single summed-area table over the binary (0/255) foreground mask so all region queries run in O(1)
-    raw_mask = fg_mask.tobytes()
-    zero_row = array("Q", [0]) * (w + 1)
-    sat_rows = [zero_row]
-    prev_row = zero_row
-    for y in range(h):
-        row_bytes = raw_mask[y * w : (y + 1) * w]
-        cur_row = array("Q", map(operator.add, prev_row, accumulate(row_bytes, initial=0)))
-        sat_rows.append(cur_row)
-        prev_row = cur_row
-
-    def _mask_count(x0, y0, x1, y1):
-        return (sat_rows[y1][x1] - sat_rows[y0][x1] - sat_rows[y1][x0] + sat_rows[y0][x0]) // 255
 
     def _mask_ratio(box):
         x0, y0, x1, y1 = box
@@ -1364,34 +1361,45 @@ def _compute_visual_qc_metrics_pil(
         x1 = max(x0 + 1, min(w, int(x1)))
         y1 = max(y0 + 1, min(h, int(y1)))
         px = max(1, (x1 - x0) * (y1 - y0))
-        return round(float(_mask_count(x0, y0, x1, y1)) / float(px), 4)
+        fg_cnt = fg_mask.crop((x0, y0, x1, y1)).histogram()[255]
+        return round(float(fg_cnt) / float(px), 4)
+
+    def _hist_median(hist, total):
+        acc = 0
+        half = total / 2.0
+        for val, count in enumerate(hist):
+            acc += count
+            if acc >= half:
+                return float(val)
+        return 0.0
+
+    full_hist = full_gray.histogram()
+    total_px = sum(full_hist)
+    if total_px > 0:
+        s1 = sum(i * n for i, n in enumerate(full_hist))
+        s2 = sum(i * i * n for i, n in enumerate(full_hist))
+        mean_l = s1 / float(total_px)
+        tonal_std = round(math.sqrt(max(0.0, (s2 / float(total_px)) - mean_l * mean_l)), 2)
+    else:
+        tonal_std = 0.0
 
     fg_bg_luma_delta = None
     max_cell_fg_ratio = 0.0
     min_cell_fg_bg_delta = None
-    full_gray = im.convert("L")
-    tonal_std = round(float(_PILImageStat.Stat(full_gray).stddev[0]), 2)
     inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
     inner_gray_im = full_gray.crop(inner_box)
     inner_fg_im = fg_mask.crop(inner_box)
-    inner_bg_im = inv_fg_mask.crop(inner_box)
+    inner_all_hist = inner_gray_im.histogram()
     fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
-    bg_hist = inner_gray_im.histogram(mask=inner_bg_im)
     fg_cnt = sum(fg_hist)
-    bg_cnt = sum(bg_hist)
+    inner_total = sum(inner_all_hist)
+    bg_cnt = inner_total - fg_cnt
     if fg_cnt > 0 and bg_cnt > 0:
-        def _hist_median(hist, total):
-            acc = 0
-            half = total / 2.0
-            for val, count in enumerate(hist):
-                acc += count
-                if acc >= half:
-                    return float(val)
-            return 0.0
-
+        bg_hist = [a - f for a, f in zip(inner_all_hist, fg_hist)]
         fg_bg_luma_delta = round(
             _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
         )
+
     for r_idx in range(4):
         y0_c = my + r_idx * ch
         y1_c = min(h - my, y0_c + ch)
@@ -1402,20 +1410,23 @@ def _compute_visual_qc_metrics_pil(
             x1_c = min(w - mx, x0_c + cw)
             if x1_c <= x0_c:
                 continue
-            cr = float(_mask_count(x0_c, y0_c, x1_c, y1_c)) / float(max(1, (x1_c - x0_c) * (y1_c - y0_c)))
+            cbox = (x0_c, y0_c, x1_c, y1_c)
+            cell_fg = fg_mask.crop(cbox)
+            fc = cell_fg.histogram()[255]
+            cell_px = max(1, (x1_c - x0_c) * (y1_c - y0_c))
+            cr = float(fc) / float(cell_px)
             if cr > max_cell_fg_ratio:
                 max_cell_fg_ratio = round(cr, 4)
             if 0.08 <= cr <= 0.85:
-                cbox = (x0_c, y0_c, x1_c, y1_c)
-                cell_fg = fg_mask.crop(cbox)
                 cg = full_gray.crop(cbox)
+                all_h = cg.histogram()
                 fh = cg.histogram(mask=cell_fg)
-                bh = cg.histogram(mask=inv_fg_mask.crop(cbox))
-                fc, bc = sum(fh), sum(bh)
-                if fc > 0 and bc > 0:
-                    fm = sum(i * n for i, n in enumerate(fh)) / fc
-                    bm = sum(i * n for i, n in enumerate(bh)) / bc
-                    cd = fm - bm
+                fc_h = sum(fh)
+                bc_h = sum(all_h) - fc_h
+                if fc_h > 0 and bc_h > 0:
+                    sum_all = sum(i * n for i, n in enumerate(all_h))
+                    sum_fg = sum(i * n for i, n in enumerate(fh))
+                    cd = (sum_fg / float(fc_h)) - ((sum_all - sum_fg) / float(bc_h))
                     if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
                         min_cell_fg_bg_delta = round(cd, 2)
     return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
@@ -5833,6 +5844,69 @@ def _inspect_clip_png_single_pass(
     return rec
 
 
+_CLIP_QC_DISK_CACHE_VERSION = 1
+
+
+def _clip_qc_options_signature(
+    *,
+    expected_size,
+    check_flat_background,
+    include_visual_qc,
+    check_cicp,
+    check_logo_palette,
+    logo_reference_path,
+    logo_reference_palette,
+) -> str:
+    logo_meta = None
+    if logo_reference_palette is not None:
+        logo_meta = {"palette": {k: logo_reference_palette[k] for k in sorted(logo_reference_palette)}}
+    elif logo_reference_path is not None:
+        lp = Path(logo_reference_path)
+        try:
+            st = lp.stat()
+            logo_meta = {"path": str(lp.resolve()), "size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+        except OSError:
+            logo_meta = {"path": str(lp), "missing": True}
+    payload = {
+        "v": _CLIP_QC_DISK_CACHE_VERSION,
+        "expected_size": [int(expected_size[0]), int(expected_size[1])],
+        "check_flat_background": bool(check_flat_background),
+        "include_visual_qc": bool(include_visual_qc),
+        "check_cicp": bool(check_cicp),
+        "check_logo_palette": bool(check_logo_palette),
+        "pil_available": importlib.util.find_spec("PIL") is not None,
+        "logo_meta": logo_meta,
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:24]
+
+
+def _load_clip_qc_disk_cache(cache_path: Path | None) -> dict[str, dict]:
+    if cache_path is None or not cache_path.is_file():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("version") != _CLIP_QC_DISK_CACHE_VERSION:
+        return {}
+    entries = data.get("entries")
+    return entries if isinstance(entries, dict) else {}
+
+
+def _save_clip_qc_disk_cache(cache_path: Path | None, entries: dict[str, dict]) -> None:
+    if cache_path is None:
+        return
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(
+            {"version": _CLIP_QC_DISK_CACHE_VERSION, "entries": entries},
+            separators=(",", ":"),
+        )
+        _atomic_write_text(cache_path, payload)
+    except OSError:
+        return
+
+
 def _scan_clips_pngs_parallel(
     pngs,
     *,
@@ -5844,54 +5918,117 @@ def _scan_clips_pngs_parallel(
     logo_reference_path=None,
     logo_reference_palette=None,
     max_workers=None,
+    cache_path=None,
 ):
-    """Inspect a batch of clip PNGs in parallel (or serially when workers==1)."""
+    """Inspect a batch of clip PNGs in parallel with optional versioned (size, mtime_ns, options) disk caching."""
+    if not pngs:
+        return {}
+
+    disk_cache_path = Path(cache_path) if cache_path is not None else None
+    opt_sig = (
+        _clip_qc_options_signature(
+            expected_size=expected_size,
+            check_flat_background=check_flat_background,
+            include_visual_qc=include_visual_qc,
+            check_cicp=check_cicp,
+            check_logo_palette=check_logo_palette,
+            logo_reference_path=logo_reference_path,
+            logo_reference_palette=logo_reference_palette,
+        )
+        if disk_cache_path is not None
+        else ""
+    )
+    entries = _load_clip_qc_disk_cache(disk_cache_path) if disk_cache_path is not None else {}
+
+    scanned = {}
+    misses: list[tuple[Path, str, int, int]] = []
+    for p in pngs:
+        if disk_cache_path is not None:
+            try:
+                st = p.stat()
+                key = f"{p.resolve().as_posix()}|{opt_sig}"
+                size_b, mtime_ns = int(st.st_size), int(st.st_mtime_ns)
+            except OSError:
+                key, size_b, mtime_ns = "", -1, -1
+            cached = entries.get(key) if key else None
+            if (
+                isinstance(cached, dict)
+                and cached.get("size") == size_b
+                and cached.get("mtime_ns") == mtime_ns
+                and isinstance(cached.get("rec"), dict)
+            ):
+                rec = dict(cached["rec"])
+                vqc = rec.get("visual_qc")
+                if isinstance(vqc, dict):
+                    vqc = dict(vqc)
+                    if isinstance(vqc.get("safe_margin_standards"), list):
+                        vqc["safe_margin_standards"] = tuple(vqc["safe_margin_standards"])
+                    rec["visual_qc"] = vqc
+                rec["path"] = p
+                scanned[p] = (rec, None)
+                continue
+            misses.append((p, key, size_b, mtime_ns))
+        else:
+            misses.append((p, "", -1, -1))
+
+    if not misses:
+        return scanned
+
     workers = (
         int(max_workers)
         if max_workers is not None
-        else max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(pngs)))
+        else max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(misses)))
     )
-    scanned = {}
-    if workers == 1:
-        for p in pngs:
-            try:
-                scanned[p] = (
-                    _inspect_clip_png_single_pass(
-                        p,
-                        expected_size=expected_size,
-                        check_flat_background=check_flat_background,
-                        check_visual_qc=include_visual_qc,
-                        check_cicp=check_cicp,
-                        check_logo_palette=check_logo_palette,
-                        logo_reference_path=logo_reference_path,
-                        logo_reference_palette=logo_reference_palette,
-                    ),
-                    None,
-                )
-            except Exception as exc:
-                scanned[p] = (None, exc)
-        return scanned
+    dirty = False
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futs = {
-            pool.submit(
-                _inspect_clip_png_single_pass,
-                p,
-                expected_size=expected_size,
-                check_flat_background=check_flat_background,
-                check_visual_qc=include_visual_qc,
-                check_cicp=check_cicp,
-                check_logo_palette=check_logo_palette,
-                logo_reference_path=logo_reference_path,
-                logo_reference_palette=logo_reference_palette,
-            ): p
-            for p in pngs
-        }
-        for fut, p in futs.items():
+    def _record_result(p: Path, key: str, size_b: int, mtime_ns: int, rec, exc) -> None:
+        nonlocal dirty
+        scanned[p] = (rec, exc)
+        if exc is None and isinstance(rec, dict) and disk_cache_path is not None and key and size_b >= 0:
+            ser_rec = {k: v for k, v in rec.items() if k != "path"}
+            entries[key] = {"size": size_b, "mtime_ns": mtime_ns, "rec": ser_rec}
+            dirty = True
+
+    if workers == 1:
+        for p, key, size_b, mtime_ns in misses:
             try:
-                scanned[p] = (fut.result(), None)
+                rec = _inspect_clip_png_single_pass(
+                    p,
+                    expected_size=expected_size,
+                    check_flat_background=check_flat_background,
+                    check_visual_qc=include_visual_qc,
+                    check_cicp=check_cicp,
+                    check_logo_palette=check_logo_palette,
+                    logo_reference_path=logo_reference_path,
+                    logo_reference_palette=logo_reference_palette,
+                )
+                _record_result(p, key, size_b, mtime_ns, rec, None)
             except Exception as exc:
-                scanned[p] = (None, exc)
+                _record_result(p, key, size_b, mtime_ns, None, exc)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = {
+                pool.submit(
+                    _inspect_clip_png_single_pass,
+                    p,
+                    expected_size=expected_size,
+                    check_flat_background=check_flat_background,
+                    check_visual_qc=include_visual_qc,
+                    check_cicp=check_cicp,
+                    check_logo_palette=check_logo_palette,
+                    logo_reference_path=logo_reference_path,
+                    logo_reference_palette=logo_reference_palette,
+                ): (p, key, size_b, mtime_ns)
+                for p, key, size_b, mtime_ns in misses
+            }
+            for fut, (p, key, size_b, mtime_ns) in futs.items():
+                try:
+                    _record_result(p, key, size_b, mtime_ns, fut.result(), None)
+                except Exception as exc:
+                    _record_result(p, key, size_b, mtime_ns, None, exc)
+
+    if dirty:
+        _save_clip_qc_disk_cache(disk_cache_path, entries)
     return scanned
 
 
@@ -5933,6 +6070,7 @@ def audit_clips_directory(
             include_visual_qc=include_visual_qc, check_cicp=check_cicp,
             check_logo_palette=eff_check_logo_palette, logo_reference_path=None,
             logo_reference_palette=logo_ref_palette, max_workers=max_workers,
+            cache_path=root / "build" / "qc_clip_visual_cache.json",
         )
         for p in pngs:
             if (matched := _match_clip_png_to_scene(p.stem, declared_set)) is not None:
@@ -6503,6 +6641,57 @@ def _portrait_audit_halo_backdrop_and_framing(
     return face_h_ratio, violations
 
 
+class _PortraitLayoutVisitor(ast.NodeVisitor):
+    """Single-pass AST visitor for forbidden `_boxless_portrait` usage and single-speaker portrait heights."""
+
+    def __init__(self, rel: str, min_single_speaker_height: float):
+        self.rel = rel
+        self.min_h = float(min_single_speaker_height)
+        self.boxless_violations: list[str] = []
+        self.class_violations: list[str] = []
+        self._class_stack: list[tuple[str, list[ast.Call]]] = []
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        if node.name == "_boxless_portrait":
+            self.boxless_violations.append(
+                f"{self.rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` defined"
+            )
+        self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        entry: tuple[str, list[ast.Call]] = (node.name, [])
+        self._class_stack.append(entry)
+        self.generic_visit(node)
+        cls_name, portrait_calls = self._class_stack.pop()
+        if len(portrait_calls) == 1:
+            call = portrait_calls[0]
+            height_kw = next((kw for kw in call.keywords if kw.arg == "height"), None)
+            if height_kw is None:
+                self.class_violations.append(
+                    f"{self.rel}:{call.lineno} ({cls_name}): single-speaker framed_portrait_clean "
+                    "omits explicit height= keyword argument"
+                )
+            elif isinstance(height_kw.value, ast.Constant) and isinstance(height_kw.value.value, (int, float)):
+                h_val = float(height_kw.value.value)
+                if h_val < self.min_h:
+                    self.class_violations.append(
+                        f"{self.rel}:{call.lineno} ({cls_name}): single-speaker portrait height={h_val:.2f} "
+                        f"< {self.min_h:.2f} scene units"
+                    )
+
+    def visit_Call(self, node: ast.Call) -> None:
+        fn = node.func
+        fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+        if fn_name == "_boxless_portrait":
+            self.boxless_violations.append(
+                f"{self.rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` called"
+            )
+        elif fn_name == "framed_portrait_clean" and self._class_stack:
+            for _, calls in self._class_stack:
+                calls.append(node)
+        self.generic_visit(node)
+
+
 def _audit_portrait_shots_layout(episode_dir, *, min_single_speaker_height=4.8):
     """Audit episode chapter scripts for forbidden borderless portrait helpers and single-speaker height parity."""
     chapters_dir = Path(episode_dir) / "chapters"
@@ -6514,42 +6703,10 @@ def _audit_portrait_shots_layout(episode_dir, *, min_single_speaker_height=4.8):
             tree = _parse_ast_cached(py_path)
         except Exception:
             continue
-        rel = py_path.name
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "_boxless_portrait":
-                layout_violations.append(
-                    f"{rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` defined"
-                )
-            elif isinstance(node, ast.Call):
-                fn = node.func
-                fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
-                if fn_name == "_boxless_portrait":
-                    layout_violations.append(
-                        f"{rel}:{node.lineno}: forbidden borderless portrait helper `_boxless_portrait` called"
-                    )
-        for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]:
-            portrait_calls = []
-            for sub in ast.walk(cls):
-                if isinstance(sub, ast.Call):
-                    fn = sub.func
-                    fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
-                    if fn_name == "framed_portrait_clean":
-                        portrait_calls.append(sub)
-            if len(portrait_calls) == 1:
-                call = portrait_calls[0]
-                height_kw = next((kw for kw in call.keywords if kw.arg == "height"), None)
-                if height_kw is None:
-                    layout_violations.append(
-                        f"{rel}:{call.lineno} ({cls.name}): single-speaker framed_portrait_clean "
-                        "omits explicit height= keyword argument"
-                    )
-                elif isinstance(height_kw.value, ast.Constant) and isinstance(height_kw.value.value, (int, float)):
-                    h_val = float(height_kw.value.value)
-                    if h_val < float(min_single_speaker_height):
-                        layout_violations.append(
-                            f"{rel}:{call.lineno} ({cls.name}): single-speaker portrait height={h_val:.2f} "
-                            f"< {float(min_single_speaker_height):.2f} scene units"
-                        )
+        visitor = _PortraitLayoutVisitor(py_path.name, min_single_speaker_height)
+        visitor.visit(tree)
+        layout_violations.extend(visitor.boxless_violations)
+        layout_violations.extend(visitor.class_violations)
     return layout_violations
 
 

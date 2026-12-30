@@ -1921,7 +1921,7 @@ def _fix_hint_for_export_violation(v_msg: str, resolved_profile: str) -> str:
     return f"Re-encode master to match canonical {resolved_profile} specification."
 
 
-VALID_C2PA_POLICIES: tuple[str, ...] = ("forbid", "allow", "require")
+VALID_C2PA_POLICIES: tuple[str, ...] = _qc_core.VALID_C2PA_POLICIES
 
 
 def verify_master_export(
@@ -2048,10 +2048,10 @@ def verify_master_export(
         if norm_c2pa_policy == "forbid":
             marker_desc = ", ".join(c2pa_markers) if c2pa_markers else "c2pa_jumbf"
             errors.append(f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label.")
-            fixes.append("Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` or remux into a clean MP4 container (or pass `--c2pa-policy allow` to audit without failing).")
+            fixes.append("Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` or remux into a clean MP4 container (or pass `--c2pa-policy audit` to audit without failing).")
         else:
             errors.append("Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected).")
-            fixes.append("Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|allow`.")
+            fixes.append("Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|audit`.")
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 

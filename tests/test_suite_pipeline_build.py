@@ -3768,6 +3768,8 @@ def test_verify_master_export_c2pa_provenance_policies_and_cli_forwarding(
 
     assert qc_core.C2PA_JUMBF_UUID == package_delivery.C2PA_JUMBF_UUID
     assert qc_core.inspect_c2pa_jumbf is package_delivery.inspect_c2pa_jumbf
+    assert qc_core.VALID_C2PA_POLICIES == ("forbid", "audit", "require")
+    assert lp.VALID_C2PA_POLICIES is qc_core.VALID_C2PA_POLICIES
 
     colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
     moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr)))))))
@@ -3792,45 +3794,45 @@ def test_verify_master_export_c2pa_provenance_policies_and_cli_forwarding(
 
     # 1. Clean MP4 passes under default forbid, fails under require
     rep_clean = lp.verify_master_export(clean_mp4, profile="facebook-1080p60")
-    assert rep_clean["passed"] is True
-    assert rep_clean["checks"]["c2pa_provenance"] == {
+    assert rep_clean["passed"] is True and rep_clean["checks"]["c2pa_provenance"] == {
         "ok": True, "policy": "forbid", "has_c2pa": False, "markers": [], "triggers_youtube_ai_label": False,
     }
     rep_clean_req = lp.verify_master_export(clean_mp4, profile="facebook-1080p60", c2pa_policy="require")
     assert rep_clean_req["passed"] is False and rep_clean_req["checks"]["c2pa_provenance"]["ok"] is False
 
-    # 2. C2PA uuid box fails default forbid with remediation hint, passes under allow/require
+    # 2. C2PA uuid box fails default forbid with remediation hint, passes under audit/require
     rep_uuid_forbid = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60")
-    assert rep_uuid_forbid["passed"] is False
-    assert rep_uuid_forbid["checks"]["c2pa_provenance"] == {
+    assert rep_uuid_forbid["passed"] is False and rep_uuid_forbid["checks"]["c2pa_provenance"] == {
         "ok": False, "policy": "forbid", "has_c2pa": True,
         "markers": ["isobmff:uuid:c2pa_jumbf"], "triggers_youtube_ai_label": True,
     }
-    assert any("package_delivery.py --c2pa-policy strip" in fix for fix in rep_uuid_forbid["actionable_fixes"])
-    rep_uuid_allow = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60", c2pa_policy="allow")
-    assert rep_uuid_allow["passed"] is True and rep_uuid_allow["checks"]["c2pa_provenance"]["has_c2pa"] is True
-    assert rep_uuid_allow["checks"]["c2pa_provenance"]["markers"] == ["isobmff:uuid:c2pa_jumbf"]
+    assert any("package_delivery.py --c2pa-policy strip" in fix and "--c2pa-policy audit" in fix for fix in rep_uuid_forbid["actionable_fixes"])
+    rep_uuid_audit = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60", c2pa_policy="audit")
+    assert rep_uuid_audit["passed"] is True and rep_uuid_audit["checks"]["c2pa_provenance"]["markers"] == ["isobmff:uuid:c2pa_jumbf"]
     rep_uuid_req = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60", c2pa_policy="require")
     assert rep_uuid_req["passed"] is True and rep_uuid_req["checks"]["c2pa_provenance"]["ok"] is True
 
-    # 3. C2PA jumb box fails forbid and passes allow; invalid policy returns structured failure
+    # 3. C2PA jumb box fails forbid and passes audit; legacy 'allow' and invalid policies fail cleanly
     rep_jumb_forbid = lp.verify_master_export(jumb_mp4, profile="facebook-1080p60")
     assert rep_jumb_forbid["passed"] is False and rep_jumb_forbid["checks"]["c2pa_provenance"]["markers"] == ["isobmff:jumb:c2pa"]
-    assert lp.verify_master_export(jumb_mp4, profile="facebook-1080p60", c2pa_policy="allow")["passed"] is True
-    rep_bad_pol = lp.verify_master_export(clean_mp4, profile="facebook-1080p60", c2pa_policy="invalid")
-    assert rep_bad_pol["passed"] is False and rep_bad_pol["checks"]["c2pa_provenance"]["ok"] is False
+    assert lp.verify_master_export(jumb_mp4, profile="facebook-1080p60", c2pa_policy="audit")["passed"] is True
+    for bad_pol in ("allow", "invalid"):
+        rep_bad = lp.verify_master_export(clean_mp4, profile="facebook-1080p60", c2pa_policy=bad_pol)
+        assert rep_bad["passed"] is False and rep_bad["checks"]["c2pa_provenance"]["ok"] is False
 
-    # 4. CLI main() and build_video localization helpers forward --c2pa-policy
+    # 4. CLI main() and build_video localization helpers forward --c2pa-policy and reject 'allow'
     seen_policies: list[str] = []
     monkeypatch.setattr(lp, "verify_master_export", lambda **kw: seen_policies.append(str(kw["c2pa_policy"])) or {"passed": True})
     assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60"]) == 0
-    assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60", "--c2pa-policy", "allow"]) == 0
+    assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60", "--c2pa-policy", "audit"]) == 0
     assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60", "--c2pa-policy", "require"]) == 0
-    assert seen_policies == ["forbid", "allow", "require"]
+    assert seen_policies == ["forbid", "audit", "require"]
 
     assert "--c2pa-policy" not in build_video.build_localization_cmd(verify_master_video=clean_mp4)
-    cmd_allow = build_video.build_localization_cmd(verify_master_video=clean_mp4, c2pa_policy="allow")
-    assert cmd_allow[cmd_allow.index("--c2pa-policy") + 1] == "allow"
+    cmd_audit = build_video.build_localization_cmd(verify_master_video=clean_mp4, c2pa_policy=" AUDIT ")
+    assert cmd_audit[cmd_audit.index("--c2pa-policy") + 1] == "audit"
+    with pytest.raises(ValueError, match="Unsupported C2PA policy"):
+        build_video.build_localization_cmd(verify_master_video=clean_mp4, c2pa_policy="allow")
     captured_cmds: list[list[str]] = []
     monkeypatch.setattr(build_video, "run_subprocess", lambda cmd, **_kw: captured_cmds.append(list(cmd)))
     assert build_video.run_localization_and_publish(verify_master_video=clean_mp4, c2pa_policy="require") is True
