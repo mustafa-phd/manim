@@ -454,6 +454,92 @@ class BatchBuildError(RuntimeError):
         super().__init__(f"{len(self.failures)} batch render(s) failed: {summary}")
 
 
+def _bv_validate_workers(workers: int) -> None:
+    if workers < 1:
+        raise ValueError(f"workers must be >= 1, got {workers}")
+
+
+def _bv_preflight_entry(
+    name: str,
+    ok: bool,
+    detail: str,
+    fix: str = "",
+    **extra: Any,
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {"name": name, "required": True, "ok": ok, "detail": detail, "fix": "" if ok else fix}
+    if extra:
+        entry.update(extra)
+    return entry
+
+
+def _bv_resolve_episode_chapters(
+    episode: str | Path | None,
+    repo_root: str | Path = REPO_ROOT,
+) -> tuple[Path, Path, str, list[tuple[int, str, str, str]]]:
+    root = Path(repo_root)
+    ep_dir = resolve_episode_dir(episode, repo_root=root)
+    return root, ep_dir, _episode_slug(episode, repo_root=root), discover_episode_chapters(ep_dir, repo_root=root)
+
+
+def _bv_is_resume_hit(rec: Any, content_hash: str) -> bool:
+    return (
+        isinstance(rec, dict)
+        and rec.get("status") == "ok"
+        and rec.get("hash") == content_hash
+        and is_chapter_output_valid(rec.get("output"))
+    )
+
+
+def _bv_manim_cmd(
+    mode: str,
+    src_path: str | Path,
+    *scene_names: str,
+    lossless: bool = False,
+    save_sections: bool = False,
+    media_dir: str | Path | None = None,
+) -> list[str]:
+    cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(mode)]
+    if lossless:
+        cmd.extend(["--format", "mov"])
+    if save_sections:
+        cmd.append("--save_sections")
+    if media_dir is not None:
+        cmd.extend(["--media_dir", str(media_dir)])
+    cmd.extend([str(src_path), *scene_names])
+    return cmd
+
+
+def _bv_manim_still_cmd(
+    src_path: str | Path,
+    *scene_names: str,
+    resolution: str | None = PREVIEW_PNG_MANIM_RES,
+    media_dir: str | Path | None = None,
+    low_quality: bool = False,
+) -> list[str]:
+    cmd = [sys.executable, "-m", "manim", "render", "-s"]
+    if low_quality:
+        cmd.append("-ql")
+    else:
+        cmd.extend(["-r", str(resolution), "--format", "png"])
+    if media_dir is not None:
+        cmd.extend(["--media_dir", str(media_dir)])
+    cmd.extend([str(src_path), *scene_names])
+    return cmd
+
+
+def _bv_latest_png(media_dir: Path, cls_name: str, error_msg: str) -> Path:
+    imgs = sorted(media_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not imgs:
+        raise FileNotFoundError(error_msg)
+    return imgs[0]
+
+
+def _bv_write_cicp_png_copy(src: Path, dest: Path) -> Path:
+    if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
+        return _atomic_copy_file(src, dest)
+    return _atomic_write_bytes(dest, inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD))
+
+
 def _run_batch_parallel(
     items: Sequence[Any],
     worker_fn: Callable[[Any], Any],
@@ -464,8 +550,7 @@ def _run_batch_parallel(
     """Execute `worker_fn` across `items` sequentially when `workers == 1` or in a
     bounded `ThreadPoolExecutor` when `workers > 1`, returning results in exact input
     order and aggregating parallel failures deterministically in `BatchBuildError`."""
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    _bv_validate_workers(workers)
     item_list = list(items)
     if not item_list:
         return []
@@ -521,42 +606,21 @@ def _preflight_check_font(
     run_fn: Callable[[list[str]], Any],
 ) -> dict[str, Any]:
     """Verify strict Noto Kufi Arabic (Regular + Bold) availability via fontconfig."""
-    fc_bin = which_fn("fc-list")
-    if not fc_bin:
-        return {
-            "name": "font:Noto Kufi Arabic",
-            "required": True,
-            "ok": False,
-            "detail": "fc-list not found on PATH; cannot verify Noto Kufi Arabic",
-            "fix": "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
-        }
+    font_fix = "sudo apt-get install -y fonts-noto-core && fc-cache -fv"
+    if not which_fn("fc-list"):
+        return _bv_preflight_entry(
+            "font:Noto Kufi Arabic", False,
+            "fc-list not found on PATH; cannot verify Noto Kufi Arabic",
+            "sudo apt-get install -y fontconfig fonts-noto-core && fc-cache -fv",
+        )
     proc = run_fn(["fc-list", "--", ":", "family", "style"])
     stdout = getattr(proc, "stdout", "") or ""
     matching = [ln for ln in stdout.splitlines() if CANONICAL_FONT.lower() in ln.lower()]
-    has_bold = any(re.search(r"style=.*\bBold\b", ln) for ln in matching)
     if not matching:
-        return {
-            "name": "font:Noto Kufi Arabic",
-            "required": True,
-            "ok": False,
-            "detail": f"{CANONICAL_FONT!r} not found in fontconfig",
-            "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
-        }
-    if not has_bold:
-        return {
-            "name": "font:Noto Kufi Arabic",
-            "required": True,
-            "ok": False,
-            "detail": f"{CANONICAL_FONT!r} installed, but Bold weight is missing",
-            "fix": "sudo apt-get install -y fonts-noto-core && fc-cache -fv",
-        }
-    return {
-        "name": "font:Noto Kufi Arabic",
-        "required": True,
-        "ok": True,
-        "detail": f"{CANONICAL_FONT} installed with Bold weight ({len(matching)} faces)",
-        "fix": "",
-    }
+        return _bv_preflight_entry("font:Noto Kufi Arabic", False, f"{CANONICAL_FONT!r} not found in fontconfig", font_fix)
+    if not any(re.search(r"style=.*\bBold\b", ln) for ln in matching):
+        return _bv_preflight_entry("font:Noto Kufi Arabic", False, f"{CANONICAL_FONT!r} installed, but Bold weight is missing", font_fix)
+    return _bv_preflight_entry("font:Noto Kufi Arabic", True, f"{CANONICAL_FONT} installed with Bold weight ({len(matching)} faces)")
 
 
 def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[str, Any]]:
@@ -566,13 +630,10 @@ def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[
     manifest_data: list[dict[str, Any]] | None = None
     out: list[dict[str, Any]] = []
     if not manifest_file.is_file():
-        out.append({
-            "name": "manifest:assets",
-            "required": True,
-            "ok": False,
-            "detail": f"Missing asset manifest: {manifest_file}",
-            "fix": "Run `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
-        })
+        out.append(_bv_preflight_entry(
+            "manifest:assets", False, f"Missing asset manifest: {manifest_file}",
+            "Run `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
+        ))
     else:
         try:
             parsed_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -582,30 +643,19 @@ def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[
             if bad_entries:
                 raise ValueError(f"{len(bad_entries)} manifest entries missing 'path'")
             manifest_data = parsed_manifest
-            out.append({
-                "name": "manifest:assets",
-                "required": True,
-                "ok": True,
-                "detail": f"assets/media_manifest.json valid ({len(manifest_data)} entries)",
-                "fix": "",
-            })
+            out.append(_bv_preflight_entry("manifest:assets", True, f"assets/media_manifest.json valid ({len(manifest_data)} entries)"))
         except Exception as exc:
-            out.append({
-                "name": "manifest:assets",
-                "required": True,
-                "ok": False,
-                "detail": f"Malformed asset manifest: {exc}",
-                "fix": "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
-            })
+            out.append(_bv_preflight_entry(
+                "manifest:assets", False, f"Malformed asset manifest: {exc}",
+                "Regenerate via `python3 pipeline/media_selector.py --resolve --offline --write-manifest`",
+            ))
 
     if manifest_data is None:
-        out.append({
-            "name": "assets:4k_photos",
-            "required": True,
-            "ok": False,
-            "detail": "Cannot verify 4K photographic assets (asset manifest missing or malformed)",
-            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest`",
-        })
+        out.append(_bv_preflight_entry(
+            "assets:4k_photos", False,
+            "Cannot verify 4K photographic assets (asset manifest missing or malformed)",
+            "Run `python3 pipeline/media_selector.py --resolve --write-manifest`",
+        ))
         return out
 
     real_dir = manifest_file.parent / "real"
@@ -630,26 +680,18 @@ def _preflight_check_manifest_and_assets(ep_dir: Path, root: Path) -> list[dict[
     if missing_assets:
         sample = ", ".join(missing_assets[:5])
         suffix = f" (+{len(missing_assets) - 5} more)" if len(missing_assets) > 5 else ""
-        out.append({
-            "name": "assets:4k_photos",
-            "required": True,
-            "ok": False,
-            "detail": (
-                f"Missing {len(missing_assets)}/{len(manifest_data)} required 4K photographic "
-                f"asset(s) under {real_dir.name}/: {sample}{suffix}"
-            ),
-            "fix": "Run `python3 pipeline/media_selector.py --resolve --write-manifest` to fetch missing 4K photographic assets",
-            "missing_count": len(missing_assets),
-            "missing_sample": missing_assets[:10],
-        })
+        out.append(_bv_preflight_entry(
+            "assets:4k_photos", False,
+            f"Missing {len(missing_assets)}/{len(manifest_data)} required 4K photographic asset(s) under {real_dir.name}/: {sample}{suffix}",
+            "Run `python3 pipeline/media_selector.py --resolve --write-manifest` to fetch missing 4K photographic assets",
+            missing_count=len(missing_assets),
+            missing_sample=missing_assets[:10],
+        ))
     else:
-        out.append({
-            "name": "assets:4k_photos",
-            "required": True,
-            "ok": True,
-            "detail": f"All {present_assets} required 4K photographic assets present under assets/real/",
-            "fix": "",
-        })
+        out.append(_bv_preflight_entry(
+            "assets:4k_photos", True,
+            f"All {present_assets} required 4K photographic assets present under assets/real/",
+        ))
     return out
 
 
@@ -668,23 +710,22 @@ def run_preflight(
     vinfo = tuple(version_info if version_info is not None else sys.version_info[:3])
     py_ver = ".".join(str(x) for x in vinfo[:3])
     py_ok = vinfo[:2] >= MIN_PYTHON
-    checks: list[dict[str, Any]] = [{
-        "name": "python_version",
-        "required": True,
-        "ok": py_ok,
-        "detail": f"Python {py_ver} (minimum {MIN_PYTHON[0]}.{MIN_PYTHON[1]})",
-        "fix": "" if py_ok else f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ and recreate your environment",
-    }]
+    checks: list[dict[str, Any]] = [_bv_preflight_entry(
+        "python_version", py_ok, f"Python {py_ver} (minimum {MIN_PYTHON[0]}.{MIN_PYTHON[1]})",
+        f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ and recreate your environment",
+    )]
 
     try:
         manim_mod = import_fn("manim")
-        checks.append({"name": "package:manim", "required": True, "ok": True, "detail": f"manim ({getattr(manim_mod, '__version__', 'installed')})", "fix": ""})
+        checks.append(_bv_preflight_entry("package:manim", True, f"manim ({getattr(manim_mod, '__version__', 'installed')})"))
     except Exception as exc:
-        checks.append({"name": "package:manim", "required": True, "ok": False, "detail": f"missing ({exc})", "fix": 'pip install "manim>=0.22.0,<0.23.0"'})
+        checks.append(_bv_preflight_entry("package:manim", False, f"missing ({exc})", 'pip install "manim>=0.22.0,<0.23.0"'))
 
     for binary in ("ffmpeg", "ffprobe"):
         found = which_fn(binary)
-        checks.append({"name": f"binary:{binary}", "required": True, "ok": bool(found), "detail": found if found else f"{binary} not found on PATH", "fix": "" if found else "sudo apt-get install -y ffmpeg"})
+        checks.append(_bv_preflight_entry(
+            f"binary:{binary}", bool(found), found if found else f"{binary} not found on PATH", "sudo apt-get install -y ffmpeg",
+        ))
 
     checks.append(_preflight_check_font(which_fn, run_fn))
 
@@ -692,16 +733,15 @@ def run_preflight(
         theme_mod = import_fn("components.tokens")
         pairs = theme_mod.validate_all_wcag_pairs()
         apca_pairs = theme_mod.validate_all_apca_pairs()
-        checks.append({
-            "name": "theme:wcag_palette", "required": True, "ok": True,
-            "detail": f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
-            "fix": "",
-        })
+        checks.append(_bv_preflight_entry(
+            "theme:wcag_palette", True,
+            f"WCAG 2.2 AA/AAA + WCAG 3.0 APCA gate passed ({len(pairs)} WCAG pairs, {len(apca_pairs)} APCA pairs verified)",
+        ))
     except Exception as exc:
-        checks.append({
-            "name": "theme:wcag_palette", "required": True, "ok": False, "detail": str(exc),
-            "fix": "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing WCAG 2.2 / WCAG 3.0 APCA contrast tokens",
-        })
+        checks.append(_bv_preflight_entry(
+            "theme:wcag_palette", False, str(exc),
+            "Run `python3 -c 'from components.tokens import validate_all_wcag_pairs, validate_all_apca_pairs; validate_all_wcag_pairs(); validate_all_apca_pairs()'` and fix failing WCAG 2.2 / WCAG 3.0 APCA contrast tokens",
+        ))
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)
     script_file = discover_episode_script(ep_dir, repo_root=root)
@@ -711,19 +751,21 @@ def run_preflight(
             script_rel = str(script_file.relative_to(root))
         except ValueError:
             script_rel = str(script_file)
-        checks.append({"name": "script:canonical", "required": True, "ok": True, "detail": f"{script_rel} ({line_count} non-empty paragraphs)", "fix": ""})
+        checks.append(_bv_preflight_entry("script:canonical", True, f"{script_rel} ({line_count} non-empty paragraphs)"))
     else:
-        checks.append({"name": "script:canonical", "required": True, "ok": False, "detail": f"Missing or empty canonical script: {script_file}", "fix": f"Restore {script_file} before building"})
+        checks.append(_bv_preflight_entry(
+            "script:canonical", False, f"Missing or empty canonical script: {script_file}", f"Restore {script_file} before building",
+        ))
 
     checks.extend(_preflight_check_manifest_and_assets(ep_dir, root))
 
     logo_file = root / "assets" / "brand" / "logo_nobg.png"
     logo_ok = logo_file.is_file() and logo_file.stat().st_size > 0
-    checks.append({
-        "name": "brand:logo", "required": True, "ok": logo_ok,
-        "detail": "assets/brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
-        "fix": "" if logo_ok else "Restore assets/brand/logo_nobg.png",
-    })
+    checks.append(_bv_preflight_entry(
+        "brand:logo", logo_ok,
+        "assets/brand/logo_nobg.png present" if logo_ok else f"Missing persistent logo: {logo_file}",
+        "Restore assets/brand/logo_nobg.png",
+    ))
 
     required_failures = [c for c in checks if c["required"] and not c["ok"]]
     return {
@@ -887,12 +929,9 @@ def build_chapter_alignment_manifest(
         summarize_alignment_matches,
     )
 
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_slug = _episode_slug(episode, repo_root=root)
+    root, ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     eff_out_dir = Path(out_dir) if out_dir is not None else _episode_build_dir(episode, repo_root=root)
     eff_script = Path(script_path) if script_path is not None else discover_episode_script(ep_dir, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
 
     eff_out_dir.mkdir(parents=True, exist_ok=True)
     ledger, ledger_path = audio_master.align_voiceover_cues(
@@ -1347,6 +1386,16 @@ def _discover_episode_referenced_icon_files(root: Path, episode_dir: Path) -> tu
     return result
 
 
+def _bv_hash_asset_entries(prefix: bytes, entries: Iterable[tuple[str, Path, int, int]]) -> bytes:
+    h = hashlib.sha256(prefix)
+    for rel, p, size, mtime_ns in entries:
+        h.update(rel.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(_digest_file_stat_cached(p, size, mtime_ns))
+        h.update(b"\x00")
+    return h.digest()
+
+
 def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> bytes:
     """Return a deterministic SHA-256 digest for `root/assets/icons/` without re-walking huge libraries."""
     icons_dir = root / "assets" / "icons"
@@ -1354,14 +1403,7 @@ def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> byte
         return hashlib.sha256(b"icons:missing").digest()
 
     if not _icons_dir_is_large(icons_dir):
-        entries = _iter_visual_asset_entries(root, subdirs=("icons",))
-        h = hashlib.sha256(b"icons:full\x00")
-        for rel, p, size, mtime_ns in entries:
-            h.update(rel.encode("utf-8"))
-            h.update(b"\x00")
-            h.update(_digest_file_stat_cached(p, size, mtime_ns))
-            h.update(b"\x00")
-        return h.digest()
+        return _bv_hash_asset_entries(b"icons:full\x00", _iter_visual_asset_entries(root, subdirs=("icons",)))
 
     dir_sig = _dir_tree_mtime_signature(icons_dir)
     if episode_dir is not None:
@@ -1384,14 +1426,7 @@ def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> byte
     if cached is not None and cached[0] == dir_sig:
         return cached[1]
 
-    entries = _iter_visual_asset_entries(root, subdirs=("icons",))
-    h = hashlib.sha256(b"icons:dir_cached\x00")
-    for rel, p, size, mtime_ns in entries:
-        h.update(rel.encode("utf-8"))
-        h.update(b"\x00")
-        h.update(_digest_file_stat_cached(p, size, mtime_ns))
-        h.update(b"\x00")
-    digest = h.digest()
+    digest = _bv_hash_asset_entries(b"icons:dir_cached\x00", _iter_visual_asset_entries(root, subdirs=("icons",)))
     _ICONS_DIR_DIGEST_CACHE[cache_key] = (dir_sig, digest)
     return digest
 
@@ -1411,21 +1446,11 @@ def _shared_visual_assets_digest(root: Path, *, episode_dir: Path | None = None)
     if cached_non_icon is not None and cached_non_icon[0] == non_icon_sig:
         non_icon_digest = cached_non_icon[1]
     else:
-        h_ni = hashlib.sha256()
-        for rel, p, size, mtime_ns in non_icon_entries:
-            h_ni.update(rel.encode("utf-8"))
-            h_ni.update(b"\x00")
-            h_ni.update(_digest_file_stat_cached(p, size, mtime_ns))
-            h_ni.update(b"\x00")
-        non_icon_digest = h_ni.digest()
+        non_icon_digest = _bv_hash_asset_entries(b"", non_icon_entries)
         _VISUAL_ASSETS_DIGEST_CACHE[cache_key] = (non_icon_sig, non_icon_digest)
 
     icons_digest = _icons_assets_digest(root, episode_dir=episode_dir)
-    h = hashlib.sha256()
-    h.update(non_icon_digest)
-    h.update(b"\x00")
-    h.update(icons_digest)
-    return h.digest()
+    return hashlib.sha256(non_icon_digest + b"\x00" + icons_digest).digest()
 
 
 def _shared_python_dep_files(root: Path, ep_dir: Path) -> list[Path]:
@@ -1475,11 +1500,8 @@ def build_chapter_hash_context(
     alignment_path: str | Path | None = None,
 ) -> ChapterHashContext:
     """Precompute shared Python module SHA-256 digests and parse manifests ONCE per build."""
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_slug = _episode_slug(episode, repo_root=root)
+    root, ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     ep_build_dir = _episode_build_dir(episode, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
 
     shared_deps = _shared_python_dep_files(root, ep_dir)
     shared_digests: dict[Path, bytes] = {}
@@ -1651,11 +1673,8 @@ def compute_chapter_content_hash(
         ep_chapters = hash_context.ep_chapters
         shared_deps = hash_context.shared_dep_files
     else:
-        root = Path(repo_root)
-        ep_dir = resolve_episode_dir(episode, repo_root=root)
-        ep_slug = _episode_slug(episode, repo_root=root)
+        root, ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
         ep_build_dir = _episode_build_dir(episode, repo_root=root)
-        ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
         shared_deps = _shared_python_dep_files(root, ep_dir)
 
     match = [c for c in ep_chapters if c[0] == chapter_num]
@@ -1841,10 +1860,7 @@ def render_chapter(
     """Render a single animated chapter via Manim with explicit timeout, deterministic
     audio-alignment handoff, atomic output promotion, optional lossless intermediate
     output (`lossless=True`), and episode-scoped `--resume` skipping."""
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_slug = _episode_slug(episode, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+    root, _ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     match = [c for c in ep_chapters if c[0] == chapter_num]
     if not match:
         raise ValueError(f"Unknown chapter number: {chapter_num} for episode {ep_slug!r}")
@@ -1863,12 +1879,7 @@ def render_chapter(
     if resume:
         state = load_build_state(st_path)
         rec = state["chapters"].get(s_key)
-        if (
-            isinstance(rec, dict)
-            and rec.get("status") == "ok"
-            and rec.get("hash") == content_hash
-            and is_chapter_output_valid(rec.get("output"))
-        ):
+        if _bv_is_resume_hit(rec, content_hash):
             print(f"[build_video] resume: skipping up-to-date {cls_name} ({mode}) -> {rec['output']}")
             return Path(rec["output"])
 
@@ -1885,17 +1896,11 @@ def render_chapter(
         if default_manifest.is_file():
             env[ALIGNMENT_ENV_VAR] = str(default_manifest.resolve())
 
-    cmd = [
-        sys.executable, "-m", "manim", "render",
-        *_manim_quality_args(mode),
-    ]
     out_ext = "mov" if lossless else "mp4"
-    if lossless:
-        cmd.extend(["--format", "mov"])
     src_path = Path(fname)
     if not src_path.is_absolute():
         src_path = root / src_path
-    cmd.extend([str(src_path), cls_name])
+    cmd = _bv_manim_cmd(mode, src_path, cls_name, lossless=lossless)
     print(f"[build_video] running: {' '.join(cmd)}")
     try:
         run_subprocess(cmd, cwd=str(root), env=env, check=True, capture_output=False, on_error="raise", timeout=timeout)
@@ -1967,13 +1972,9 @@ def render_chapters_parallel(
 ) -> list[Path]:
     """Render chapters with bounded parallelism (`ProcessPoolExecutor`), deterministic
     ordering, episode-scoped atomic `--resume` state tracking, and clean error aggregation."""
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_slug = _episode_slug(episode, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+    root, _ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     nums = list(chapter_nums) if chapter_nums is not None else [c[0] for c in ep_chapters]
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    _bv_validate_workers(workers)
     st_path = Path(state_path) if state_path is not None else _episode_state_path(episode, repo_root=root)
     out_dir = Path(output_dir) if output_dir is not None else (_episode_build_dir(episode, repo_root=root) / "chapters" / mode)
 
@@ -1999,13 +2000,7 @@ def render_chapters_parallel(
         hashes[num] = ch_hash
         s_key = _state_key(num, mode, episode=episode)
         rec = state["chapters"].get(s_key)
-        if (
-            resume
-            and isinstance(rec, dict)
-            and rec.get("status") == "ok"
-            and rec.get("hash") == ch_hash
-            and is_chapter_output_valid(rec.get("output"))
-        ):
+        if resume and _bv_is_resume_hit(rec, ch_hash):
             print(f"[build_video] resume: skipping up-to-date Chapter{num:02d} ({mode})")
             results[num] = Path(rec["output"])
         else:
@@ -2130,9 +2125,7 @@ def build_master_sfx_timeline(
 ) -> tuple[dict[str, Any], Path]:
     """Merge real per-chapter `sfx-chXX.timeline.json` files using exact crossfade offsets
     via `audio_master.merge_chapter_sfx_timelines()` (never fake 60s intervals)."""
-    root = Path(repo_root)
-    ep_dir = resolve_episode_dir(episode, repo_root=root)
-    ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
+    root, _ep_dir, _ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     bdir = Path(build_dir) if build_dir is not None else _episode_build_dir(episode, repo_root=root)
     dest = Path(out_path) if out_path is not None else (bdir / "sfx.timeline.json")
 
@@ -2424,15 +2417,7 @@ def render_shot(
     if shot_name not in by_name:
         raise ValueError(f"Unknown shot class: {shot_name}")
     fname, _, _ = by_name[shot_name]
-    cmd = [
-        sys.executable, "-m", "manim", "render",
-        *_manim_quality_args(mode),
-    ]
-    if section:
-        cmd.append("--save_sections")
-    if media_dir is not None:
-        cmd.extend(["--media_dir", str(media_dir)])
-    cmd.extend([str(root / fname), shot_name])
+    cmd = _bv_manim_cmd(mode, root / fname, shot_name, save_sections=bool(section), media_dir=media_dir)
     print(f"[build_video] running: {' '.join(cmd)}")
     env = dict(os.environ)
     if not env.get("MANIM_PLATE_RESOLUTION"):
@@ -2462,8 +2447,7 @@ def render_shots_parallel(
 ) -> list[Path]:
     """Render multiple shot Scenes sequentially (`workers == 1`) or concurrently (`workers > 1`)
     in isolated per-shot temporary media directories, returning canonical MP4 paths in input order."""
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    _bv_validate_workers(workers)
     names = list(shot_names)
     if not names:
         return []
@@ -2724,10 +2708,7 @@ def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -
     max_w, max_h = int(max_size[0]), int(max_size[1])
     with safe_open_image(src) as im:
         if im.width <= max_w and im.height <= max_h and src.suffix.lower() == ".png":
-            if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
-                return _atomic_copy_file(src, dest)
-            tagged = inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD)
-            return _atomic_write_bytes(dest, tagged)
+            return _bv_write_cicp_png_copy(src, dest)
         resized = im.copy()
         if resized.width > max_w or resized.height > max_h:
             resized.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
@@ -2957,10 +2938,7 @@ def _atomic_save_exact_hd_png(
     tw, th = int(target_size[0]), int(target_size[1])
     with safe_open_image(src) as im:
         if im.size == (tw, th) and src.suffix.lower() == ".png" and not metadata:
-            if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
-                return _atomic_copy_file(src, dest)
-            tagged = inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD)
-            return _atomic_write_bytes(dest, tagged)
+            return _bv_write_cicp_png_copy(src, dest)
         fitted = (
             im.copy()
             if im.size == (tw, th)
@@ -3000,8 +2978,7 @@ def export_episode_clips(
     Defaults `MANIM_PLATE_RESOLUTION=720p` in child render processes unless already set in the
     environment so full-episode HD clip exports stay fast and low-memory.
     """
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    _bv_validate_workers(workers)
     root = Path(repo_root)
     ep_slug = _episode_slug(episode, repo_root=root)
     dest_dir = (
@@ -3061,30 +3038,20 @@ def export_episode_clips(
         scene_names = [cls_name for cls_name, _dest in shot_items]
 
         def _render_into(m_dir: Path) -> list[tuple[str, Path]]:
-            cmd = [
-                sys.executable, "-m", "manim", "render", "-s",
-                "-r", str(resolution), "--format", "png",
-                "--media_dir", str(m_dir),
-                str(src_path), *scene_names,
-            ]
+            cmd = _bv_manim_still_cmd(src_path, *scene_names, resolution=resolution, media_dir=m_dir)
             run_subprocess(cmd, cwd=str(root), env=base_env, check=True, capture_output=False, on_error="raise", timeout=timeout)
             src_digest = _clip_source_digest(src_path, root, shared_visual_digest=shared_visual_digest)
-            saved_items: list[tuple[str, Path]] = []
-            for cls_name, dest in shot_items:
-                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-                if not imgs:
-                    raise FileNotFoundError(f"Clip PNG not found for {cls_name} in {m_dir}")
-                saved_items.append(
-                    (
-                        cls_name,
-                        _atomic_save_exact_hd_png(
-                            imgs[0],
-                            dest,
-                            metadata={"source_digest": src_digest},
-                        ),
-                    )
+            return [
+                (
+                    cls_name,
+                    _atomic_save_exact_hd_png(
+                        _bv_latest_png(m_dir, cls_name, f"Clip PNG not found for {cls_name} in {m_dir}"),
+                        dest,
+                        metadata={"source_digest": src_digest},
+                    ),
                 )
-            return saved_items
+                for cls_name, dest in shot_items
+            ]
 
         if media_dir is not None and workers == 1:
             return _render_into(Path(media_dir))
@@ -3137,8 +3104,7 @@ def render_smoke_stills(
     of writing to bare `/tmp`, and renders each target in an isolated `--media_dir` so
     concurrent runs never clobber each other.
     """
-    if workers < 1:
-        raise ValueError(f"workers must be >= 1, got {workers}")
+    _bv_validate_workers(workers)
     out_path = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="manim_smoke_"))
     out_path.mkdir(parents=True, exist_ok=True)
     targets = resolve_smoke_targets(
@@ -3163,22 +3129,15 @@ def render_smoke_stills(
         chapter_tag = Path(fname).stem
 
         def _invoke_and_collect(m_dir: Path) -> dict[str, Path]:
-            cmd = [
-                sys.executable, "-m", "manim", "render", "-s",
-                "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-                "--media_dir", str(m_dir),
-                str(REPO_ROOT / fname), *cls_names,
-            ]
+            cmd = _bv_manim_still_cmd(REPO_ROOT / fname, *cls_names, resolution=PREVIEW_PNG_MANIM_RES, media_dir=m_dir)
             run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
-            collected: dict[str, Path] = {}
-            for _, cls_name, out_name in ch_targets:
-                imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)
-                if not imgs:
-                    raise FileNotFoundError(f"Smoke PNG not found for {cls_name}")
-                dest = out_path / out_name
-                _atomic_copy_file(imgs[0], dest)
-                collected[cls_name] = dest
-            return collected
+            return {
+                cls_name: _atomic_copy_file(
+                    _bv_latest_png(m_dir, cls_name, f"Smoke PNG not found for {cls_name}"),
+                    out_path / out_name,
+                )
+                for _, cls_name, out_name in ch_targets
+            }
 
         if media_dir is not None:
             return _invoke_and_collect(Path(media_dir))
@@ -3545,28 +3504,22 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
     eff_mode = dry_mode or "preview"
     if planned_shots:
         by_name, _ = discover_shot_classes(repo_root=REPO_ROOT, episode=args.episode)
-        for sname in planned_shots:
-            if sname in by_name:
-                cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-                if args.section:
-                    cmd.append("--save_sections")
-                render_commands.append(cmd + [str(REPO_ROOT / by_name[sname][0]), sname])
-    elif args.chapter is not None:
-        planned_chapters = [int(args.chapter)]
-        match = [c for c in ctx["ep_chapters"] if c[0] == args.chapter]
-        if match:
-            _, fname, cls_name, _title = match[0]
-            cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-            if args.lossless_intermediates:
-                cmd.extend(["--format", "mov"])
-            render_commands.append(cmd + [str(REPO_ROOT / fname), cls_name])
-    elif dry_mode is not None and not args.modified_only:
-        planned_chapters = [num for num, *_ in ctx["ep_chapters"]]
-        for _num, fname, cls_name, _title in ctx["ep_chapters"]:
-            cmd = [sys.executable, "-m", "manim", "render", *_manim_quality_args(eff_mode)]
-            if args.lossless_intermediates:
-                cmd.extend(["--format", "mov"])
-            render_commands.append(cmd + [str(REPO_ROOT / fname), cls_name])
+        render_commands = [
+            _bv_manim_cmd(eff_mode, REPO_ROOT / by_name[sname][0], sname, save_sections=bool(args.section))
+            for sname in planned_shots
+            if sname in by_name
+        ]
+    elif args.chapter is not None or (dry_mode is not None and not args.modified_only):
+        selected_chapters = (
+            [c for c in ctx["ep_chapters"] if c[0] == args.chapter]
+            if args.chapter is not None
+            else ctx["ep_chapters"]
+        )
+        planned_chapters = [int(args.chapter)] if args.chapter is not None else [num for num, *_ in selected_chapters]
+        render_commands = [
+            _bv_manim_cmd(eff_mode, REPO_ROOT / fname, cls_name, lossless=bool(args.lossless_intermediates))
+            for _num, fname, cls_name, _title in selected_chapters
+        ]
 
     plan: dict[str, Any] = {
         "dry_run": True,
@@ -3599,8 +3552,7 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, shots=args.shots,
         )
         clip_cmds = [
-            [sys.executable, "-m", "manim", "render", "-s", "-r", PREVIEW_PNG_MANIM_RES, "--format", "png",
-             str(REPO_ROOT / rel_fname), cls_name]
+            _bv_manim_still_cmd(REPO_ROOT / rel_fname, cls_name, resolution=PREVIEW_PNG_MANIM_RES)
             for rel_fname, cls_name, _out_name in clip_targets
         ]
         plan.update({
@@ -3626,7 +3578,7 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             episode=args.episode,
         )
         smoke_cmds = [
-            [sys.executable, "-m", "manim", "render", "-s", "-ql", str(REPO_ROOT / rel_fname), cls_name]
+            _bv_manim_still_cmd(REPO_ROOT / rel_fname, cls_name, low_quality=True)
             for rel_fname, cls_name, _png in smoke_targets
         ]
         plan.update({
