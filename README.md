@@ -36,6 +36,7 @@ manim/
 │   ├── icons/                  # Bundled SVG icon packs (bootstrap, fa_pro, material)
 │   ├── image-source-domains.json # Strict HTTPS open-license media allowlist
 │   ├── people/                 # High-resolution people portraits (shared across episodes; framed + uniform sizing)
+│   ├── sfx/                    # Procedural institutional SFX audio assets (WAV)
 │   └── media_manifest.json     # Curated 8K-plate Iraqi media manifest (assets/real/ gitignored; strict fail-fast photo contract)
 └── plan/                       # Authoritative domain sources registry & upcoming topics
 ```

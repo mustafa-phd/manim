@@ -71,9 +71,9 @@ from components.tokens import (
     wcag_ok,
 )
 
-# Canonical audio/SFX directories (SFX_PRESETS imported & re-exported from components.tokens)
+# Canonical SFX directory (SFX_PRESETS imported & re-exported from components.tokens)
 BUILD_DIR = REPO_ROOT / "build"
-SFX_DIR = REPO_ROOT / "audio" / "sfx"
+SFX_DIR = REPO_ROOT / "assets" / "sfx"
 
 RETENTION_BEAT_SFX_MAP = {
     "opening_hook": "stinger",
