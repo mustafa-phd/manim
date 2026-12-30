@@ -874,11 +874,11 @@ class S81cGatewayCapMiniApp(ShotScene):
         r_rail = divider(color=TEAL, height=r_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         right_unit = rtl_row(r_rail, r_inner, buff=0.26, aligned_edge=UP)
 
-        # LEFT: Concrete Mini-App Smartphone Visual + SuperQi flat brand_lockup (consistent rtl=True, 1.33x)
+        # LEFT: Concrete Mini-App Smartphone Visual + SuperQi flat brand_lockup (rtl=False for Latin brand)
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         l_head = ar_title("تطبيق مصغّر", size=SIZE.card_title, color=C.TEXT_LAVENDER, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_brand_lbl = ar_body_line("SuperQi", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.20, alignment="RIGHT", strict_single_line=True, allow_latin=True)
-        l_brand = brand_lockup(load_product_logo("superqi.png"), l_brand_lbl, rtl=True, buff=0.20)
+        l_brand = brand_lockup(load_product_logo("superqi.png"), l_brand_lbl, rtl=False, buff=0.20)
         mini_phone = smartphone_mockup(
             width=0.92,
             height=2.00,
@@ -1236,7 +1236,7 @@ class S81eQiMerchantChannels(ShotScene):
             allow_latin: bool = False,
         ) -> tuple[Group, VMobject]:
             h_mob = ar_title(heading, size=34, color=accent, max_width=4.15, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
-            brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=True, buff=0.20)
+            brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=not allow_latin, buff=0.20)
             dev_mob = _channel_device(device_kind, accent)
 
             bar_w = 4.25
@@ -1681,8 +1681,8 @@ class S86SameSlogan(ShotScene):
         enforce_uniform_portrait_dimensions(
             [sanad_portrait, darraji_portrait], width=3.20, height=4.80
         )
-        sanad_label = ar_body_line("مصطفى سند", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.4, alignment="CENTER", strict_single_line=True)
-        darraji_label = ar_body_line("محمد الدراجي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        sanad_label = ar_body_line("النائب مصطفى سند", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.4, alignment="CENTER", strict_single_line=True)
+        darraji_label = ar_body_line("الوزير محمد الدراجي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.4, alignment="CENTER", strict_single_line=True)
         sanad_unit = centered_stack(sanad_portrait, sanad_label, buff=0.10)
         darraji_unit = centered_stack(darraji_portrait, darraji_label, buff=0.10)
 

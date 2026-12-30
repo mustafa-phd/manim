@@ -458,7 +458,8 @@ def plinth_3d(
         edge_stroke_width=0.95,
         edge_stroke_opacity=0.82,
     )
-    _apply_tilt(plinth, tilt_deg)
+    _apply_level_tilt(plinth, tilt_deg)
+    frame_3d_safe(plinth)
     return plinth
 
 
@@ -799,7 +800,7 @@ def pedestal_3d(
     )
     deck.move_to([0.0, h / 2.0 + th / 2.0 - 0.004, 0.0])
     mob = VGroup(base, deck)
-    _apply_tilt(mob, tilt_deg)
+    _apply_level_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.base = base
     mob.deck = deck
@@ -899,52 +900,53 @@ def cabinet_3d(
         left_shade=-0.08,
         right_shade=-0.24,
     )
-    front_z = d / 2.0 + 0.010
+    front_z = d / 2.0 + 0.014
 
     bays_grp = VGroup()
-    n_bays = max(1, int(bays))
-    usable_h = h * 0.78
-    bay_gap = max(0.03, usable_h * 0.06)
-    bay_h = max(0.06, (usable_h - bay_gap * (n_bays - 1)) / n_bays)
-    top_y = usable_h / 2.0 - bay_h / 2.0
-    for idx in range(n_bays):
-        cy = top_y - idx * (bay_h + bay_gap)
-        bay_frame = _faceted_prism(
-            [w * 0.86, bay_h * 1.05, 0.016],
-            bay_rim_color,
-            fill_opacity=0.96,
-            edge_color=bay_rim_color,
-            edge_stroke_width=1.35,
-            edge_stroke_opacity=0.96,
-            top_lift=0.22,
-        )
-        bay_frame.move_to([0.0, cy, front_z])
-        slot = _faceted_prism(
-            [w * 0.80, bay_h * 0.82, 0.020],
-            C.SURFACE_ALT,
-            fill_opacity=0.98,
-            edge_color=bay_rim_color,
-            edge_stroke_width=1.20,
-            edge_stroke_opacity=0.95,
-            top_lift=0.18,
-            left_shade=-0.06,
-            right_shade=-0.18,
-        )
-        slot.move_to([0.0, cy, front_z + 0.006])
-        led = _faceted_prism(
-            [max(0.045, w * 0.08), max(0.028, bay_h * 0.28), 0.024],
-            safe_accent,
-            fill_opacity=0.99,
-            edge_color=C.CREAM,
-            edge_stroke_width=0.75,
-            edge_stroke_opacity=0.88,
-        )
-        led.move_to([w * 0.30, cy, front_z + 0.013])
-        bay_entry = VGroup(bay_frame, slot, led)
-        bay_entry.frame = bay_frame
-        bay_entry.slot = slot
-        bay_entry.led = led
-        bays_grp.add(bay_entry)
+    n_bays = max(0, int(bays))
+    if n_bays > 0:
+        usable_h = h * 0.78
+        bay_gap = max(0.03, usable_h * 0.06)
+        bay_h = max(0.06, (usable_h - bay_gap * (n_bays - 1)) / n_bays)
+        top_y = usable_h / 2.0 - bay_h / 2.0
+        for idx in range(n_bays):
+            cy = top_y - idx * (bay_h + bay_gap)
+            bay_frame = _faceted_prism(
+                [w * 0.86, bay_h * 1.05, 0.016],
+                bay_rim_color,
+                fill_opacity=0.96,
+                edge_color=bay_rim_color,
+                edge_stroke_width=1.35,
+                edge_stroke_opacity=0.96,
+                top_lift=0.22,
+            )
+            bay_frame.move_to([0.0, cy, front_z])
+            slot = _faceted_prism(
+                [w * 0.80, bay_h * 0.82, 0.020],
+                C.SURFACE_ALT,
+                fill_opacity=0.98,
+                edge_color=bay_rim_color,
+                edge_stroke_width=1.20,
+                edge_stroke_opacity=0.95,
+                top_lift=0.18,
+                left_shade=-0.06,
+                right_shade=-0.18,
+            )
+            slot.move_to([0.0, cy, front_z + 0.020])
+            led = _faceted_prism(
+                [max(0.045, w * 0.08), max(0.028, bay_h * 0.28), 0.020],
+                safe_accent,
+                fill_opacity=0.99,
+                edge_color=C.CREAM,
+                edge_stroke_width=0.75,
+                edge_stroke_opacity=0.88,
+            )
+            led.move_to([w * 0.30, cy, front_z + 0.042])
+            bay_entry = VGroup(bay_frame, slot, led)
+            bay_entry.frame = bay_frame
+            bay_entry.slot = slot
+            bay_entry.led = led
+            bays_grp.add(bay_entry)
 
     mob = VGroup(chassis, bays_grp)
     _apply_tilt(mob, tilt_deg)
@@ -1068,26 +1070,32 @@ def server_rack(
         return mini
 
     if mode == "3d":
+        blade_depth = 0.22
+        front_z = blade_depth / 2.0 + 0.012
         blades = VGroup()
         for idx in range(blade_count):
-            blade_body = block_3d(width=width, height=0.50, depth=0.22, color=fill_color, fill_opacity=0.96, tilt_deg=None)
+            blade_body = block_3d(width=width, height=0.50, depth=blade_depth, color=fill_color, fill_opacity=0.96, tilt_deg=None)
             blade_rim = RoundedRectangle(
                 corner_radius=0.08, width=width, height=0.50, fill_opacity=0.0, stroke_color=col, stroke_width=1.6,
             ).align_to(blade_body, ORIGIN)
+            blade_rim.set_z(front_z)
             leds = VGroup(
                 Dot(radius=0.055, color=col),
                 Dot(radius=0.055, color=gold_c if idx == 0 else col),
                 Dot(radius=0.055, color=_ui_color(C.TEAL, C.BG)),
             ).arrange(RIGHT, buff=0.14).align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
+            leds.set_z(front_z + 0.004)
             vent = RoundedRectangle(
                 corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10,
                 fill_color=col, fill_opacity=0.45, stroke_width=0,
             ).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
+            vent.set_z(front_z + 0.004)
             blades.add(VGroup(blade_body, blade_rim, leds, vent))
         blades.arrange(DOWN, buff=0.15)
         rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None)
         rack_plinth.next_to(blades, DOWN, buff=0.06)
         rack3d = VGroup(blades, rack_plinth)
+        frame_3d_safe(rack3d)
         rack3d.blades = blades
         rack3d.plinth = rack_plinth
         return rack3d

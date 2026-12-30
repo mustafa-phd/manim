@@ -3393,9 +3393,11 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
         src = td_fns[builder_name]
         assert "_faceted_prism(" in src
         assert "mark_lint_ignore(" not in src
-        if builder_name != "plinth_3d":
+        if builder_name in ("plinth_3d", "pedestal_3d"):
+            assert "_apply_level_tilt(" in src
+        else:
             assert "_apply_tilt(" in src
-            assert "frame_3d_safe(" in src
+        assert "frame_3d_safe(" in src
 
 
 def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
@@ -3915,3 +3917,119 @@ def test_shared_layout_portrait_and_device_mockup_primitives():
     bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
     assert bal.safe_width_utilization >= 0.85
     assert isinstance(SimpleNamespace(width=bal.width).width, float)
+
+
+@pytest.mark.requires_pil
+def test_plates_pil_only_fallbacks_and_portrait_cache_keys(tmp_path, monkeypatch):
+    """All 5 numpy-dependent plates.py functions work when np is None and portrait/card keys hash version+params."""
+    from PIL import Image
+    from components import plates
+
+    repo_root = Path(__file__).resolve().parents[1]
+    src = Image.new("RGB", (160, 90), (210, 180, 140))
+    img_path = tmp_path / "sample.jpg"
+    src.save(img_path, format="JPEG")
+
+    monkeypatch.setattr(plates, "np", None)
+    toned = plates._apply_bt709_tonemap_shoulder(src, 1.0)
+    assert toned.size == src.size and toned.mode == "RGB"
+    assert toned.getpixel((80, 45))[0] < 120
+    scrimmed = plates.scrim_image(src, "bottom", 0.75, 0.45)
+    assert scrimmed.size == src.size and scrimmed.getpixel((80, 89))[0] < scrimmed.getpixel((80, 0))[0]
+    finished = plates.finish_plate_image(src, scrims=(("top", 0.6, 0.35), ("left", 0.5, 0.3)), vignette_strength=0.5)
+    assert finished.size == src.size and finished.mode == "RGB"
+    vig = plates.vignette_image(src, strength=0.6)
+    assert vig.size == src.size and vig.mode == "RGB" and vig.getpixel((0, 0))[0] <= src.getpixel((0, 0))[0]
+    glow_comp = plates.composite_radial_glow(src, (20, 10, 140, 80), (240, 180, 41), alpha=120)
+    assert glow_comp.size == src.size and glow_comp.mode == "RGB"
+    glow_rgba = plates.make_radial_glow_image(color=(240, 180, 41), alpha=120, size=64, blur=4)
+    assert glow_rgba.size == (64, 64) and glow_rgba.mode == "RGBA" and glow_rgba.getpixel((32, 32))[3] > 0
+
+    eng = plates.ChapterPlateEngine("", real_root=tmp_path, offline=True, target_size=(160, 90), respect_manim_config=False)
+    bleed_out = eng.render_bleed_to_cache("sample.jpg", side="right", frac=0.6)
+    assert bleed_out.exists() and bleed_out.stat().st_size > 100
+
+    rm_src = (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "PLATE_CACHE_VER,\n            src_path.name," in rm_src
+    assert "scaled_blur," in rm_src and "shadow_blur," in rm_src
+
+
+@pytest.mark.requires_manim
+def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint():
+    """plinth_3d/pedestal_3d stay level, cabinet_3d(bays=0) renders 0 bays, server_rack 3D details clear front face, and ShotScene lints UI contrast."""
+    from components.three_d import cabinet_3d, pedestal_3d, plinth_3d, server_rack
+    from components.sync import ShotScene
+
+    plinth = plinth_3d(width=3.0, tilt_deg=(16, -20))
+    ped = pedestal_3d(width=2.6, tilt_deg=(16, -20))
+    assert getattr(plinth, "_is_3d", False) and getattr(ped, "_is_3d", False)
+    # Level bases must not slant vertically across left/right extremes
+    assert abs(float(plinth.get_left()[1]) - float(plinth.get_right()[1])) < 1e-3
+    assert abs(float(ped.get_left()[1]) - float(ped.get_right()[1])) < 1e-3
+
+    vault = cabinet_3d(width=1.4, height=2.0, depth=0.7, bays=0)
+    assert len(vault.bays) == 0
+
+    rack = server_rack(mode="3d", blade_count=2, width=3.0)
+    assert getattr(rack, "_is_3d", False)
+    blade0 = rack.blades[0]
+    body_front_z = float(blade0[0].get_z()) + 0.11
+    for detail in (blade0[1], blade0[2], blade0[3]):
+        assert float(detail.get_z()) > body_front_z
+
+    sync_src = (Path(__file__).resolve().parents[1] / "components" / "sync.py").read_text(encoding="utf-8")
+    assert "self.lint_frame(check_ui_contrast=True)" in sync_src
+    assert hasattr(ShotScene, "tear_down")
+
+
+@pytest.mark.requires_manim
+def test_choreography_custom_early_fg_motion_and_focus_push_budget():
+    """Custom shots attach fg_motion before animate_fn, live beats reserve focus push budget, extra_cues fire mid-shot, and plates drop shade_in_3d."""
+    from manim import Rectangle
+    from conftest import StubScene
+    from components.shot_helpers import (
+        _anchor_plate_behind_3d,
+        _maybe_run_extra_focus_push,
+        _planned_focus_push_budget,
+        _reveal_custom_body,
+        _run_live_beats,
+    )
+
+    plate = _make_dummy_plate()
+    _anchor_plate_behind_3d(plate)
+    assert not getattr(plate, "shade_in_3d", False)
+
+    hero = Rectangle(width=1.6, height=1.0)
+    had_updaters_during_animate = []
+    s_custom = StubScene(animate_mode=True, mobjects=[plate, hero], step_updaters=True)
+    _reveal_custom_body(
+        s_custom,
+        plate,
+        None,
+        [hero],
+        animate_fn=lambda _sc, _hd: had_updaters_during_animate.append(bool(hero.updaters)),
+        fg_motion=[("float", hero, {"amp": 0.03, "freq": 1.4})],
+    )
+    assert had_updaters_during_animate == [True]
+
+    pushes: list[str] = []
+    s_focus = StubScene(animate_mode=True, mobjects=[plate, hero], step_updaters=False)
+    s_focus._active_shot_focus_push = {"run_time": 0.65, "restore": True, "extra_cues": ("s37.sep",), "label": "S37Timeline"}
+    s_focus.camera_focus_push = lambda **kw: (pushes.append(kw.get("label", "")), {"elapsed_s": 0.65})[1]
+    assert _planned_focus_push_budget(s_focus) >= 1.29
+    # Budget 1.4s minus 1.3s focus reserve leaves 0.1s < min_beat_rt (0.25s) -> live beats skipped to protect focus push
+    _run_live_beats(s_focus, plate, [([hero.animate.scale(1.02)], 0.8, None)], max_budget=1.4, min_beat_rt=0.25)
+    assert len(s_focus.played) == 0
+
+    # When plate already has an active updater, _run_live_beats must not append plate.animate.scale
+    plate.add_updater(lambda m, dt: m)
+    s_focus._active_shot_focus_push = None
+    _run_live_beats(s_focus, plate, [([hero.animate.scale(1.02)], 0.4, None)], max_budget=1.0, min_beat_rt=0.25)
+    assert len(s_focus.played) == 1 and len(s_focus.played[0][0]) == 1
+
+    # extra_cues fires mid-shot once per cue key
+    s_focus._active_shot_focus_push = {"run_time": 0.65, "restore": True, "extra_cues": ("s37.sep",), "label": "S37Timeline"}
+    assert _maybe_run_extra_focus_push(s_focus, "s37.sep", plate) > 0.0
+    assert _maybe_run_extra_focus_push(s_focus, "s37.sep", plate) == 0.0
+    assert pushes == ["S37Timeline:s37.sep"]
+

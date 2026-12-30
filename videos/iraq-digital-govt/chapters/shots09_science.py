@@ -38,7 +38,6 @@ from manim import (
     Line,
     MoveAlongPath,
     Rotate,
-    ShowPassingFlash,
     UpdateFromAlphaFunc,
     VGroup,
 )
@@ -119,111 +118,6 @@ def _official_seal(radius: float = 0.42, color: str = GOLD) -> VGroup:
         for k in range(8)
     ])
     return VGroup(outer, inner, star_dots, core)
-
-
-class S66NoExplanation(ShotScene):
-    """Natural 1:1.414 Portrait 3D Gazette Dossier with Magnifying '?' Lens + Boxless Silence Flatline."""
-
-    def construct(self):
-        p = plate("ch11_14/s112_draft_law_signing.jpg", darken=0.40, tint=0.50)
-        grid = rtl_grid()
-        hdr = grid.header_zone(
-            "ليش اختفى اسم العلوم؟",
-            accent=CORAL,
-            title_size=SIZE.main_title,
-        )
-
-        # RIGHT (Primary): Natural 1:1.414 portrait 3D Official Gazette dossier + magnifying '?' lens
-        gazette_3d = dossier_3d(
-            width=2.15,
-            cover_color=PANEL_BG,
-            accent=GOLD,
-            clause_lines=5,
-            tilt_deg=(14, -20),
-        )
-        lens_ring = Circle(radius=0.54, color=CORAL, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_width=2.6)
-        lens_q = ar("؟", size=54, color=CREAM).match_x(lens_ring).match_y(lens_ring)
-        handle = Line(
-            lens_ring.get_center() + np.array([-0.38, -0.38, 0.0]),
-            lens_ring.get_center() + np.array([-0.82, -0.82, 0.0]),
-            color=CORAL,
-            stroke_width=4.0,
-        )
-        magnifier = VGroup(handle, lens_ring, lens_q)
-        magnifier.next_to(gazette_3d, LEFT, buff=-0.35).align_to(gazette_3d, DOWN)
-        doc_cap = ar_body_line(
-            "الوقائع الرسمية",
-            size=SIZE.body,
-            color=C.GOLD_LIGHT,
-            max_width=3.8,
-            alignment="CENTER",
-            strict_single_line=True,
-            weight="NORMAL",
-        )
-        doc_visual = Group(gazette_3d, magnifier)
-        doc_assembly = Group(doc_visual, doc_cap).arrange(DOWN, buff=0.20)
-
-        # LEFT (Secondary): Boxless Silence Flatline Waveform + Clear Hierarchy
-        l_head = ar_title(
-            "بلا تفسير رسمي",
-            size=SIZE.card_title,
-            color=C.CORAL_TINT,
-            max_width=5.6,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
-        wave_pts = [
-            np.array([2.5, 0.0, 0.0]),
-            np.array([1.2, 0.0, 0.0]),
-            np.array([0.9, 0.36, 0.0]),
-            np.array([0.65, -0.28, 0.0]),
-            np.array([0.45, 0.0, 0.0]),
-            np.array([-2.5, 0.0, 0.0]),
-        ]
-        flatline = VGroup(*[
-            Line(wave_pts[i], wave_pts[i + 1], color=CORAL, stroke_width=3.4)
-            for i in range(len(wave_pts) - 1)
-        ])
-        l_rule = divider(color=CORAL, width=5.2, stroke_width=2.0, opacity=0.55)
-        l_body = ar_body_line(
-            "اختفى الاسم بلا بيان يوضّح السبب",
-            max_width=6.0,
-            size=SIZE.body,
-            color=CREAM,
-            alignment="RIGHT",
-            strict_single_line=True,
-            weight="NORMAL",
-        )
-        left_unit = rtl_stack(l_head, l_rule, flatline, l_body, buff=0.28, aligned_edge=RIGHT)
-
-        vdiv = divider(color=HAIRLINE, height=max(doc_assembly.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
-        comp = split_columns(
-            doc_assembly,
-            left_unit,
-            buff=0.44,
-            aligned_edge=ORIGIN,
-            divider=vdiv,
-            align_y_target=doc_visual,
-        )
-        grid.place_in_body(comp, header_mob=hdr, gap=0.48)
-
-        attach_fg_pulse(self, lens_ring, base_opacity=0.80, amp=0.18, freq=2.2)
-
-        def go(scene):
-            scene.play(
-                Indicate(lens_q, color=GOLD, scale_factor=1.20, run_time=1.0),
-                *[ShowPassingFlash(seg.copy().set_stroke(GOLD, width=5.5), time_width=0.55, run_time=1.2) for seg in flatline],
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [doc_assembly, vdiv, left_unit],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", doc_assembly, {"amp": 0.03, "freq": 1.4})],
-        )
 
 
 class S67Founded2003(ShotScene):

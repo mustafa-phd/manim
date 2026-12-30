@@ -73,7 +73,7 @@ from components.shot_helpers import (
 )
 from components.tokens import C, SAFE_CONTENT_WIDTH, SIZE, ui_color as _ui_color
 from components.badges import CORAL, GOLD, GREEN, SKY, TEAL
-from components.layout import ensure_logo, store_shot
+from components.layout import ensure_logo
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
@@ -904,7 +904,9 @@ class S01Hook(ShotScene):
         pb_l_fill = RoundedRectangle(width=pb_half_w * 0.78, height=0.10, corner_radius=0.05, fill_color=GREEN, fill_opacity=0.94, stroke_width=0).align_to(pb_l_track, RIGHT)
         pb_l_grp = rtl_stack(pb_l_lbl, VGroup(pb_l_track, pb_l_fill), buff=0.10, aligned_edge=RIGHT)
         progress_bar = VGroup(pb_l_grp, pb_fulcrum, pb_r_grp).arrange(RIGHT, buff=0.10, aligned_edge=DOWN)
-        progress_bar.right_fill, progress_bar.left_fill, progress_bar.fulcrum = pb_r_fill, pb_l_fill, pb_fulcrum
+        progress_bar.right_label, progress_bar.right_track, progress_bar.right_fill = pb_r_lbl, pb_r_track, pb_r_fill
+        progress_bar.left_label, progress_bar.left_track, progress_bar.left_fill = pb_l_lbl, pb_l_track, pb_l_fill
+        progress_bar.fulcrum = pb_fulcrum
 
         title_rule.next_to(main_title, DOWN, buff=0.22, aligned_edge=RIGHT)
         subtitle.next_to(title_rule, DOWN, buff=0.30, aligned_edge=RIGHT)
@@ -940,7 +942,15 @@ class S01Hook(ShotScene):
                     row_rt = 0.55
                 anims = [pop_in(row_mob, shift=LEFT * 0.22)]
                 if idx == len(rows) - 1:
-                    anims.extend([GrowFromEdge(progress_bar.right_fill, LEFT), GrowFromEdge(progress_bar.left_fill, RIGHT), GrowFromCenter(progress_bar.fulcrum)])
+                    anims.extend([
+                        pop_in(progress_bar.right_label, shift=UP * 0.08),
+                        pop_in(progress_bar.left_label, shift=UP * 0.08),
+                        Create(progress_bar.right_track),
+                        Create(progress_bar.left_track),
+                        GrowFromEdge(progress_bar.right_fill, LEFT),
+                        GrowFromEdge(progress_bar.left_fill, RIGHT),
+                        GrowFromCenter(progress_bar.fulcrum),
+                    ])
                 scene.play(*anims, plate.animate.scale(1.008), run_time=max(0.35, row_rt), rate_func=ease_out_cubic)
 
             if "s01.loop" in cue_times:
@@ -953,7 +963,6 @@ class S01Hook(ShotScene):
             scene.play(ShowPassingFlash(title_rule.copy().set_color(C.CREAM), time_width=0.45), Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10), plate.animate.scale(1.02), run_time=loop_rt, rate_func=ease_out_cubic)
             scene.play(Indicate(subtitle, scale_factor=1.04, color=GOLD), Indicate(progress_bar.fulcrum, scale_factor=1.18, color=GOLD), run_time=0.55)
             lock_2d_hud(scene, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         cine(
             self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out",
@@ -1033,7 +1042,6 @@ class S02NoLaw(ShotScene):
             scene.play(Create(rule), Create(legal_diagram.connector), Create(legal_diagram.law_slot), Create(legal_diagram.warning_x), pop_in(gaps_row, shift=UP * 0.14), run_time=min(0.75, max(0.55, scene.dur("s02.out"))), rate_func=ease_out_cubic)
             scene.play(Wiggle(legal_diagram.warning_x, scale_value=1.12, rotation_angle=0.08), Indicate(gaps_row, scale_factor=1.04, color=CORAL), plate.animate.scale(1.02), run_time=0.50)
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate,
@@ -1106,7 +1114,6 @@ class S03ExpansionCost(ShotScene):
             scene.play(LaggedStart(*[GrowFromCenter(c) for c in reversed(cost_visual.chevrons)], lag_ratio=0.12), ShowPassingFlash(cost_visual.flow_rail.copy().set_color(C.CREAM), time_width=0.45), Indicate(cost_visual.pillars[-1], scale_factor=1.12, color=CORAL), plate.animate.scale(1.02), run_time=0.65)
             scene.play(LaggedStart(*[Indicate(c, scale_factor=1.22, color=C.CREAM) for c in reversed(cost_visual.chevrons)], lag_ratio=0.12), Indicate(cost_visual.meter_pivot, scale_factor=1.18, color=GOLD), run_time=0.55)
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         def _s03_motion(scene):
             attach_fg_float(scene, cost_visual[0], amp=0.028, freq=1.4)
@@ -1184,7 +1191,6 @@ class S04SecondAfterOil(ShotScene):
             scene.play(Create(revenue_chart.trendline), LaggedStart(*[GrowFromCenter(c) for c in reversed(revenue_chart.chevrons)], lag_ratio=0.14), ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(C.CREAM), time_width=0.45), plate.animate.scale(1.02), run_time=0.65, rate_func=ease_out_cubic)
             scene.play(LaggedStart(*[Indicate(r.marker, scale_factor=1.22, color=GOLD) for r in tests_list.rows], lag_ratio=0.14), Flash(revenue_chart.trend_tip.get_center(), color=GREEN, line_length=0.20, num_lines=8), ShowPassingFlash(revenue_chart.flow_rail.copy().set_color(TEAL), time_width=0.45), run_time=0.60)
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         def _s04_motion(scene):
             attach_fg_float(scene, revenue_chart[0], amp=0.028, freq=1.4)
@@ -1261,7 +1267,6 @@ class S05Gtmi(ShotScene):
             scene.play(UpdateFromAlphaFunc(iraq_gauge, _live_tremor), Indicate(saudi_gauge.readout, scale_factor=1.10, color=GREEN), Indicate(jordan_gauge.readout, scale_factor=1.10, color=SKY), Indicate(iraq_gauge.hub, scale_factor=1.12, color=GOLD), plate.animate.scale(1.02), run_time=0.70, rate_func=smooth)
             iraq_gauge.set_fraction(base_frac)
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s05.plate", end_cue="s05.out",
@@ -1345,7 +1350,6 @@ class S06Title(ShotScene):
                 rate_func=smooth,
             )
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         def _s06_motion(scene):
             attach_fg_float(scene, arch.emblem, amp=0.032, freq=1.35)
@@ -1410,7 +1414,6 @@ class S07NameShrink(ShotScene):
             kb_wait(scene, plate, "s07.q")
             scene.play(LaggedStart(*[Wiggle(m, scale_value=1.14, rotation_angle=0.08) for m in charter.redacted_marks], lag_ratio=0.16), Circumscribe(site_l2, color=CORAL, fade_out=True), Indicate(charter.seal, scale_factor=1.14, color=GOLD), plate.animate.scale(1.04), run_time=scene.dur("s07.q", cap=0.85))
             lock_2d_hud(scene, plate, *hud_2d)
-            store_shot(scene, Group(plate, *chunks))
 
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s07.plate", end_cue="s07.out",
@@ -1448,7 +1451,6 @@ class S08FourGoals(ShotScene):
             kb_wait(scene, plate, "s08.door")
             scene.play(ShowPassingFlash(bus_rail.copy().set_color(C.CREAM), time_width=0.45), LaggedStart(*[Indicate(h.num, scale_factor=1.10, color=GOLD) for h in headers], lag_ratio=0.14), LaggedStart(*[Indicate(v.glow_target, scale_factor=1.08, color=C.GOLD_LIGHT) for v in visuals], lag_ratio=0.14), run_time=scene.dur("s08.door", cap=1.1))
             lock_2d_hud(scene, plate, *chunks)
-            store_shot(scene, Group(plate, *chunks))
 
         def _s08_motion(scene):
             for idx, vis in enumerate(visuals):

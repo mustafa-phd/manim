@@ -79,7 +79,6 @@ def chapter_plate(
         kwargs["blur"] = blur
     plate = engine.ext_plate(name, **kwargs)
     if anchor_3d:
-        plate.shade_in_3d = True
         plate.get_z_index_reference_point = lambda: IN * 1000
     return plate
 
