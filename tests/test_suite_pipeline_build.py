@@ -3040,52 +3040,96 @@ def test_ffmpeg_gemini_tts_m4a_hygiene_and_silent_dub_alignment(tmp_path: Path):
     assert audio_master.probe_voice_alignment_gain_db(silent_dub, target_lufs=-14.0) == 0.0
 
 
+def _parse_tension_windows(filt: str) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    import re
+
+    terms = [
+        (float(a), float(b), float(d))
+        for a, b, d in re.findall(r"if\(between\(t,([\d.]+),([\d.]+)\),(-?[\d.]+)\*", filt)
+    ]
+    return [(a, b) for a, b, d in terms if d > 0.0], [(a, b) for a, b, d in terms if d < 0.0]
+
+
+@pytest.mark.requires_manim
 def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_path: Path):
-    """All 126 drivers.py cues match 99 tension cues (12 sub_drop), stay <= 5.0s, stage volume filters, and clean up temp scripts."""
-    import ast
+    """Real Chapter01..Chapter14 cue_chapter_sfx exports align all 30 risers, emit 14 sub_drops, and clean up temp scripts."""
+    import importlib
     import re
 
     assert "sub_drop" in audio_master.TENSION_SFX_PRESETS
-    drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
-    tree = ast.parse(drivers_src)
-    events: list[dict[str, object]] = []
-    chapter_offset = 0.0
-    for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name.startswith("Chapter"):
-            ch_events: list[dict[str, object]] = []
-            for item in node.body:
-                if isinstance(item, ast.FunctionDef) and item.name == "cue_chapter_sfx":
-                    for sub in ast.walk(item):
-                        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "cue_sound":
-                            preset = ast.literal_eval(sub.args[0])
-                            t_val = 0.0
-                            for kw in sub.keywords:
-                                if kw.arg == "at":
-                                    if isinstance(kw.value, ast.Call) and len(kw.value.args) >= 2:
-                                        t_val = float(ast.literal_eval(kw.value.args[1]))
-                                    elif isinstance(kw.value, ast.Constant):
-                                        t_val = float(kw.value.value)
-                            ch_events.append({"preset": preset, "t": chapter_offset + t_val})
-            if ch_events:
-                chapter_offset = max(float(e["t"]) for e in ch_events) + 5.0
-                events.extend(ch_events)
+    ep_dir = str(REPO_ROOT / "videos" / "iraq-digital-govt")
+    if ep_dir not in sys.path:
+        sys.path.insert(0, ep_dir)
+    drv = importlib.import_module("chapters.drivers")
+    assert not hasattr(drv.ChapterDriver, "riser_at")
 
-    assert len(events) == 130
-    matched = [
-        e for e in events
-        if audio_master._normalize_preset_key(str(e["preset"])) in (audio_master.TENSION_SFX_PRESETS | audio_master._TENSION_IMPACT_PRESETS)
-    ]
-    sub_drops = [e for e in matched if audio_master._normalize_preset_key(str(e["preset"])) == "sub_drop"]
-    assert len(matched) == 103 and len(sub_drops) == 12
+    chapters_payload: list[dict[str, object]] = []
+    sub_drop_chapters = 0
+    ch14_local_cues: list[dict[str, object]] = []
+    for cls in drv.CHAPTER_DRIVERS:
+        inst = object.__new__(cls)
+        inst._ensure_sync_state()
+        inst.cue_times = {k: float(t) for k, _, t in cls.word_cues}
+        inst.cue_chapter_sfx()
+        cues = list(inst._sfx_events)
+        assert cues, f"{cls.__name__} emitted no SFX cues"
+        if any(e.get("preset") == "sub_drop" for e in cues):
+            sub_drop_chapters += 1
+        if cls.__name__ == "Chapter14":
+            ch14_local_cues = cues
+        chapters_payload.append({
+            "chapter_id": cls.chapter_id,
+            "duration": max(float(e["t"]) for e in cues) + 10.0,
+            "events": cues,
+        })
 
-    filt = audio_master.build_tension_ducking_filter(events, base_db=-26.0, wcag_ceiling_db=-23.5)
+    assert len(chapters_payload) == 14 and sub_drop_chapters == 14
+    voice_wav, music_wav = tmp_path / "voice.wav", tmp_path / "music.wav"
+    voice_wav.write_bytes(b"")
+    music_wav.write_bytes(b"")
+
+    # Verify Chapter14 early local riser (ch14.rehook_three_tests at t_impact = 0.77s)
+    ch14_riser = next(e for e in ch14_local_cues if e.get("label") == "ch14.rehook_three_tests")
+    assert ch14_riser["t"] == pytest.approx(0.77, abs=1e-3)
+    ch14_local_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav, tmp_path / "ch14_local.wav", duration=120.0, music_path=music_wav, sounds=[ch14_riser],
+    )
+    ch14_local_fc = ch14_local_cmd[ch14_local_cmd.index("-filter_complex") + 1]
+    assert "adelay=0:all=1" in ch14_local_fc
+    assert "between(t,0.000,0.770)" in ch14_local_fc and "between(t,0.770,1.220)" in ch14_local_fc
+
+    # Merge all 14 chapter timelines and verify all 30 risers end-to-end
+    merged_payload, _ = audio_master.merge_chapter_sfx_timelines(
+        chapters_payload, out_path=tmp_path / "merged_sfx.json", ensure_assets=False,
+    )
+    merged = merged_payload["sounds"]
+    sub_drops = [e for e in merged if audio_master._normalize_preset_key(str(e["preset"])) == "sub_drop"]
+    risers = [e for e in merged if audio_master._normalize_preset_key(str(e["preset"])) in audio_master._TENSION_RISER_PRESETS]
+    assert len(sub_drops) == 14 and len(risers) == 30
+
+    ch14_merged_riser = next(e for e in risers if e.get("label") == "ch14.rehook_three_tests")
+    assert ch14_merged_riser["t"] - audio_master.resolve_sfx_playback_start_s(ch14_merged_riser) == pytest.approx(1.0, abs=1e-3)
+
+    filt = audio_master.build_tension_ducking_filter(merged, base_db=-26.0, wcag_ceiling_db=-23.5)
+    swells, _ = _parse_tension_windows(filt)
+    mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav, tmp_path / "merged_mix.wav", duration=merged_payload["total_duration"], music_path=music_wav, sounds=merged,
+    )
+    mix_fc = mix_cmd[mix_cmd.index("-filter_complex") + 1]
+    for r in risers:
+        t_imp = round(float(r["t"]), 3)
+        t_st = round(audio_master.resolve_sfx_playback_start_s(r), 3)
+        assert f"adelay={int(round(t_st * 1000.0))}:all=1" in mix_fc
+        assert any(a <= t_st + 0.002 and b >= t_imp - 0.002 for a, b in swells), f"Missing swell for {r}"
+        r_swells, r_dips = _parse_tension_windows(audio_master.build_tension_ducking_filter([r], base_db=-26.0, wcag_ceiling_db=-23.5))
+        assert r_swells == [(t_st, t_imp)] and all(max(0.0, min(t_imp, b) - max(t_st, a)) == 0.0 for a, b in r_dips)
+
     assert filt.count("volume='") >= 5
     spans = [float(b) - float(a) for a, b in re.findall(r"between\(t,([\d.]+),([\d.]+)\)", filt)]
     assert spans and max(spans) <= 5.0
     max_mods = [float(m) for m in re.findall(r"min\(([\d.]+),1\.0", filt)]
     assert max_mods and all(m > 1.33 for m in max_mods)
 
-    # Verify temporary -filter_complex_script creation and guaranteed cleanup on success and error
     big_cmd = ["ffmpeg", "-i", "in.wav", "-filter_complex", filt, str(tmp_path / "out.wav")]
     script_path: Path | None = None
     with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=128) as exec_cmd:
@@ -3429,12 +3473,9 @@ def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_pat
         assert audio_master.AAC_PEAK_LIMITER_FILTER in final_af
 
 
-def test_drivers_riser_lead_in_and_sfx_preset_unification():
-    import importlib
-    import importlib.util
-
+def test_drivers_riser_lead_in_and_sfx_preset_unification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Unified event-time contract: no riser_at shim, shared playback-start helper across all mix/stem builders."""
     from components import tokens
-    from pipeline import audio_master
 
     assert audio_master.SFX_PRESETS is tokens.SFX_PRESETS
     for name, preset in tokens.SFX_PRESETS.items():
@@ -3443,56 +3484,78 @@ def test_drivers_riser_lead_in_and_sfx_preset_unification():
         )
 
     drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
-    assert "def riser_at(" in drivers_src
+    assert "def riser_at(" not in drivers_src and ".riser_at(" not in drivers_src
 
-    if importlib.util.find_spec("numpy") is not None and importlib.util.find_spec("manim") is not None:
-        from components import sync
+    for riser_preset in audio_master._TENSION_RISER_PRESETS:
+        assert audio_master.resolve_sfx_playback_start_s({"t": 8.90, "preset": riser_preset}) == pytest.approx(7.90)
+        assert audio_master.resolve_sfx_playback_start_s({"t": 0.77, "preset": riser_preset}) == pytest.approx(0.0)
+    for other_preset in ("stinger", "sub_drop", "alert", "hero_pop", "transition", "counter_tick"):
+        assert audio_master.resolve_sfx_playback_start_s({"t": 8.90, "preset": other_preset}) == pytest.approx(8.90)
 
-        assert sync.SFX_PRESETS is tokens.SFX_PRESETS
+    voice_wav, music_wav = tmp_path / "voice.wav", tmp_path / "music.wav"
+    riser_wav, stinger_wav = tmp_path / "riser.wav", tmp_path / "stinger.wav"
+    for p in (voice_wav, music_wav, riser_wav, stinger_wav):
+        p.write_bytes(b"")
+    cues = [
+        {"t": 0.77, "preset": "riser", "file": str(riser_wav), "gain_db": -21.5, "label": "ch14.rehook_three_tests"},
+        {"t": 8.90, "preset": "tension_riser", "file": str(riser_wav), "gain_db": -21.0},
+        {"t": 8.90, "preset": "stinger", "file": str(stinger_wav), "gain_db": -20.5},
+    ]
 
-        # Verify no chapter driver schedules a riser at the exact same timestamp as its paired impact/stinger
-        sys_path_added = str(REPO_ROOT / "videos" / "iraq-digital-govt") not in sys.path
-        if sys_path_added:
-            sys.path.insert(0, str(REPO_ROOT / "videos" / "iraq-digital-govt"))
-        try:
-            drv = importlib.import_module("chapters.drivers")
-            overlaps: list[str] = []
-            for attr in dir(drv):
-                if not attr.startswith("Chapter"):
-                    continue
-                cls = getattr(drv, attr)
-                if not isinstance(cls, type) or not hasattr(cls, "_sfx_cues"):
-                    continue
-                sfx = list(getattr(cls, "_sfx_cues", []) or [])
-                risers = [e for e in sfx if str(e.get("preset", "")) in ("riser", "boom", "whoosh")]
-                impacts = [e for e in sfx if str(e.get("preset", "")) in ("impact", "stinger", "shutter")]
-                for r in risers:
-                    rt = float(r.get("t", -1.0))
-                    assert rt >= 0.0, f"{attr} negative riser timestamp {rt}"
-                    for imp in impacts:
-                        if abs(rt - float(imp.get("t", -99.0))) < 0.05:
-                            overlaps.append(f"{attr}: {r} overlaps {imp}")
-            assert not overlaps, f"Simultaneous riser+impact cues found: {overlaps}"
-        finally:
-            if sys_path_added:
-                sys.path.remove(str(REPO_ROOT / "videos" / "iraq-digital-govt"))
+    dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav, tmp_path / "dyn.wav", duration=15.0, music_path=music_wav, sounds=cues, base_dir=tmp_path,
+    )
+    mix_cmd = audio_master.build_mix_cmd(
+        voice_wav, cues, music_wav, None, 15.0, tmp_path / "mix.wav", base_dir=tmp_path,
+    )
+    captured_cmds: list[list[str]] = []
+    monkeypatch.setattr(audio_master, "run_subprocess", lambda cmd, **_kw: captured_cmds.append(list(cmd)))
+    audio_master._render_sfx_bus_stem(cues, tmp_path / "sfx.wav", duration=15.0, timeout=30.0)
+    audio_master._render_me_stem(
+        tmp_path / "sfx.wav", tmp_path / "me.wav", music_path=music_wav, music_db=None,
+        duration=15.0, timeout=30.0, tension_events=cues,
+    )
+
+    for cmd in (dyn_cmd, mix_cmd, captured_cmds[0]):
+        fc = cmd[cmd.index("-filter_complex") + 1]
+        assert "adelay=0:all=1" in fc and "adelay=7900:all=1" in fc and "adelay=8900:all=1" in fc
+    for cmd in (dyn_cmd, captured_cmds[1]):
+        fc = cmd[cmd.index("-filter_complex") + 1]
+        assert "between(t,0.000,0.770)" in fc and "between(t,0.770,1.220)" in fc
+        assert "between(t,7.900,8.900)" in fc and "between(t,8.900,9.350)" in fc
+
+    merged_payload, _ = audio_master.merge_chapter_sfx_timelines(
+        [
+            {"chapter_id": "ch13", "duration": 100.0, "events": []},
+            {"chapter_id": "ch14", "duration": 120.0, "events": [cues[0]]},
+        ],
+        out_path=tmp_path / "merged_ch14.json",
+        ensure_assets=False,
+    )
+    merged_riser = merged_payload["sounds"][0]
+    assert merged_riser["t"] - audio_master.resolve_sfx_playback_start_s(merged_riser) == pytest.approx(1.0, abs=1e-3)
 
 
 def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
-    from pipeline import audio_master
-
     flt = audio_master.build_tension_ducking_filter(
-        [{"t": 7.70, "preset": "riser"}, {"t": 8.90, "preset": "stinger"}],
-        base_db=-24.0,
-        swell_db=3.5,
+        [{"t": 8.90, "preset": "tension_riser"}, {"t": 8.90, "preset": "stinger"}],
+        base_db=-26.0,
+        swell_db=2.5,
         dip_db=-5.5,
         swell_window_s=1.0,
         dip_window_s=0.45,
     )
-    assert flt and "volume=" in flt
-    # Pre-impact swell ramps before t=7.70 and post-impact dip fires at t=8.90
-    assert "between(t,6.700,7.700)" in flt
-    assert "between(t,8.900,9.350)" in flt
+    swells, dips = _parse_tension_windows(flt)
+    assert swells == [(7.9, 8.9)] and dips == [(8.9, 9.35)]
+    assert all(max(0.0, min(8.9, b) - max(7.9, a)) == 0.0 for a, b in dips)
+
+    early_flt = audio_master.build_tension_ducking_filter(
+        [{"t": 0.77, "preset": "riser"}],
+        base_db=-26.0,
+        swell_db=2.5,
+        dip_db=-5.5,
+    )
+    assert _parse_tension_windows(early_flt) == ([(0.0, 0.77)], [(0.77, 1.22)])
 
     af, extra = audio_master._build_export_audio_filter(
         apply_loudnorm=True,
