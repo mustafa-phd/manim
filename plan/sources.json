@@ -1177,8 +1177,8 @@
       "institution_name": "صحيفة التآخي",
       "beat": "iraqi-media",
       "reliability_tier": "tier_3_secondary_media",
-      "status": "unresolved_category_b",
-      "primary_url": "https://altaakhi.net/2026/11/304364/",
+      "status": "verified",
+      "primary_url": "https://altaakhi.net/2026/12/312154/",
       "proof_summary_ar": "صحيفة التآخي — تغطيات إخبارية لمناقشات موازنة 2027 والملفات الاقتصادية.",
       "updated_at": "2026-12-26",
       "video_slugs": [
@@ -4316,7 +4316,7 @@
           "verified_at": "2026-12-17"
         },
         {
-          "claim_ar": "مجالات الدوائر الأربع والجهات المنقولة بكتاب الأمانة العامة",
+          "claim_ar": "المجالات السبعة المجمّعة في أربع دوائر مزدوجة والجهات المنقولة بكتاب الأمانة العامة",
           "url": "https://nabdapp.com/t/180132592-a2b608",
           "status": "verified",
           "video_slug": "digital-economy-ministry",

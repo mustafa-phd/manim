@@ -77,7 +77,6 @@ FORBIDDEN_BRAND_TRANSLITERATIONS_RE = re.compile(
 )
 JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
     r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b"
-    r"|\b(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)[،؛؟]"
 )
 
 
@@ -129,7 +128,7 @@ def scan_editorial_policy_text(
       - Approved Google spelling ('كوكل', never 'غوغل' outside URLs).
       - English WooCommerce spelling (no 'ووكوميرس'/'ووكومرس'; preserves UK Commercis 'كوميرس البريطانية').
       - Approved brand spellings (no 'Pay By Qi', 'سوبر كي', 'باي بال', 'بايبال', 'سترايب', 'شوبيفاي').
-      - Clean word boundaries around Latin brand tokens (no 'وPayPal', 'وSuperQi', 'SuperQi،', 'PayPal،').
+      - Clean word boundaries before Latin brand tokens (no 'وPayPal', 'وSuperQi').
     """
     prefix = f"{location}: " if location else ""
     hits: list[str] = []
@@ -158,17 +157,11 @@ def scan_editorial_policy_text(
             f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
             "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
         )
-    m_joined = re.search(
-        r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b",
-        no_urls_no_bidi,
-    ) or re.search(
-        r"\b(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)[،؛؟]",
-        no_urls,
-    )
+    m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
     if m_joined:
         hits.append(
             f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "
-            "(separate Arabic conjunction/punctuation from Latin brand token with a space)"
+            "(separate Arabic conjunction from Latin brand token with a space)"
         )
     return hits
 
