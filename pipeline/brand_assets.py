@@ -146,6 +146,7 @@ AVATAR_MAX_RADIAL_OCCUPANCY_PCT = 85.0
 AVATAR_MAX_VERTICAL_OFFSET_PCT = 3.0
 AVATAR_MIN_STROKE_PX = 30.0
 AVATAR_STAR_STROKE_WIDTH = 32.0  # Drawn with paint-order="stroke fill" (16px crisp outer border around full-size blue star)
+AVATAR_ORBIT_STROKE_WIDTH = 36.0  # Shared stroke width for both #orbitBack and #orbitFront (eliminates step notch at joins)
 
 # Canonical ascending orbital trajectory for the channel emblem (shared with components/layout.py)
 AVATAR_ORBIT_CX = 540.0
@@ -527,7 +528,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
       d="M {g['lx']:.2f} {g['ly']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['rx_pt']:.2f} {g['ry_pt']:.2f}"
       fill="none"
       stroke="{BRAND_COLOR_ORBIT_RING}"
-      stroke-width="32"
+      stroke-width="{AVATAR_ORBIT_STROKE_WIDTH:.0f}"
       stroke-linecap="round"
     />
   </g>
@@ -551,7 +552,7 @@ def brand_compile_avatar_svg(*, transparent: bool = False) -> str:
       d="M {g['rx_pt']:.2f} {g['ry_pt']:.2f} A {g['rx']:.0f} {g['ry']:.0f} {g['rot_deg']:.0f} 0 1 {g['lx']:.2f} {g['ly']:.2f}"
       fill="none"
       stroke="{BRAND_COLOR_ORBIT_RING}"
-      stroke-width="36"
+      stroke-width="{AVATAR_ORBIT_STROKE_WIDTH:.0f}"
       stroke-linecap="round"
     />
   </g>
@@ -1904,12 +1905,29 @@ def _brand_star_satellite_clearance_px(root: ET.Element) -> float | None:
     return round(signed_dist - half_stroke - sat_r, 2)
 
 
+def _brand_orbit_arc_stroke_widths(root: ET.Element) -> tuple[float | None, float | None]:
+    """Return ``(orbit_back_stroke_px, orbit_front_stroke_px)`` from ``#orbitBack`` and ``#orbitFront`` groups."""
+    by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
+
+    def _group_stroke(group_id: str) -> float | None:
+        grp = by_id.get(group_id)
+        if grp is None:
+            return None
+        for node in grp.iter():
+            sw_raw = node.attrib.get("stroke-width")
+            if sw_raw is not None:
+                return float(str(sw_raw).strip().rstrip("px"))
+        return None
+
+    return _group_stroke("orbitBack"), _group_stroke("orbitFront")
+
+
 def brand_audit_avatar_geometry_and_strokes(
     logo_final_svg: Path,
     logo_nobg_svg: Path,
     logo_nobg_png: Path,
 ) -> dict[str, Any]:
-    """Validate avatar stroke widths (>= 30px), star-to-satellite clearance (> 0px), occupancy (<= 85%), and vertical offset (<= 3%)."""
+    """Validate avatar stroke widths (>= 30px), orbit arc stroke parity, star-to-satellite clearance (> 0px), occupancy (<= 85%), and vertical offset (<= 3%)."""
     violations: list[str] = []
     min_stroke_seen = float("inf")
     min_clearance_seen = float("inf")
@@ -1935,6 +1953,12 @@ def brand_audit_avatar_geometry_and_strokes(
                         f"{svg_path.name}: stroke-width={sw}px < {AVATAR_MIN_STROKE_PX}px "
                         f"({sw * 48.0 / 1080.0:.2f}px at 48x48)"
                     )
+        back_sw, front_sw = _brand_orbit_arc_stroke_widths(root)
+        if back_sw is not None and front_sw is not None and abs(back_sw - front_sw) > 0.01:
+            violations.append(
+                f"{svg_path.name}: orbit ring stroke-width mismatch "
+                f"(#orbitBack={back_sw:.2f}px != #orbitFront={front_sw:.2f}px)"
+            )
         clearance_px = _brand_star_satellite_clearance_px(root)
         if clearance_px is not None:
             min_clearance_seen = min(min_clearance_seen, clearance_px)

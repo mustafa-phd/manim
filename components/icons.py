@@ -1000,8 +1000,8 @@ def _rasterize_logo_png():
             raw_png.unlink(missing_ok=True)
 
 
-def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
-    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks."""
+def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
+    """Split assets/brand/logo_nobg.svg into 4 standalone SVGs (back, emblem, front, satellite) preserving masks."""
     svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     try:
@@ -1014,7 +1014,8 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
     defs_elems = []
     back_elems = []
-    emblem_front_elems = []
+    emblem_elems = []
+    front_elems = []
     sat_elem = None
 
     for child in list(root):
@@ -1031,9 +1032,12 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
             if not back_elems and child.attrib.get("id") == "orbitBack":
                 back_elems.append(child)
                 continue
-        emblem_front_elems.append(child)
+            if not front_elems and child.attrib.get("id") == "orbitFront":
+                front_elems.append(child)
+                continue
+        emblem_elems.append(child)
 
-    if not back_elems or not emblem_front_elems or sat_elem is None:
+    if not back_elems or not emblem_elems or not front_elems or sat_elem is None:
         return None
 
     def _clone_svg(
@@ -1073,7 +1077,8 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
     return (
         _clone_svg(back_elems),
-        _clone_svg(emblem_front_elems, strip_satellite_knockout=True),
+        _clone_svg(emblem_elems),
+        _clone_svg(front_elems, strip_satellite_knockout=True),
         _clone_svg(
             [sat_copy],
             viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
@@ -1083,21 +1088,23 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
 
 def _rasterize_logo_layers() -> dict | None:
-    """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg."""
+    """Rasterize and cache the 4 aligned transparent PNG layers of assets/brand/logo_nobg.svg."""
     if not LOGO_SVG.exists():
         return None
     svg_bytes = LOGO_SVG.read_bytes()
     layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
     if layers_svg is None:
         return None
-    back_svg, emb_svg, sat_svg = layers_svg
+    back_svg, emblem_svg, front_svg, sat_svg = layers_svg
 
     cache_hasher = hashlib.sha256()
     cache_hasher.update(svg_bytes)
     cache_hasher.update(b"|")
     cache_hasher.update(back_svg.encode("utf-8"))
     cache_hasher.update(b"|")
-    cache_hasher.update(emb_svg.encode("utf-8"))
+    cache_hasher.update(emblem_svg.encode("utf-8"))
+    cache_hasher.update(b"|")
+    cache_hasher.update(front_svg.encode("utf-8"))
     cache_hasher.update(b"|")
     cache_hasher.update(sat_svg.encode("utf-8"))
     cache_hasher.update(
@@ -1109,15 +1116,18 @@ def _rasterize_logo_layers() -> dict | None:
     cache_digest = cache_hasher.hexdigest()[:16]
 
     back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
-    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
+    emblem_core_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_core_{cache_digest}.png"
+    front_arc_png = LOGO_CACHE_DIR / f"logo_nobg_front_arc_{cache_digest}.png"
     sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
     layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
 
     if (
         back_arc_png.is_file()
         and back_arc_png.stat().st_size > 0
-        and emb_front_png.is_file()
-        and emb_front_png.stat().st_size > 0
+        and emblem_core_png.is_file()
+        and emblem_core_png.stat().st_size > 0
+        and front_arc_png.is_file()
+        and front_arc_png.stat().st_size > 0
         and sat_png.is_file()
         and sat_png.stat().st_size > 0
         and layers_meta.is_file()
@@ -1136,7 +1146,8 @@ def _rasterize_logo_layers() -> dict | None:
             ):
                 return {
                     "back_arc": back_arc_png,
-                    "emblem_front": emb_front_png,
+                    "emblem_core": emblem_core_png,
+                    "front_arc": front_arc_png,
                     "satellite": sat_png,
                     **meta,
                 }
@@ -1156,21 +1167,26 @@ def _rasterize_logo_layers() -> dict | None:
 
         full_raw = _tmp_file("._logo_full_raw.", ".png")
         back_svg_p = _tmp_file("._logo_back.", ".svg")
-        emb_svg_p = _tmp_file("._logo_emb.", ".svg")
+        emblem_svg_p = _tmp_file("._logo_emblem.", ".svg")
+        front_svg_p = _tmp_file("._logo_front.", ".svg")
         sat_svg_p = _tmp_file("._logo_sat.", ".svg")
         back_raw = _tmp_file("._logo_back_raw.", ".png")
-        emb_raw = _tmp_file("._logo_emb_raw.", ".png")
+        emblem_raw = _tmp_file("._logo_emblem_raw.", ".png")
+        front_raw = _tmp_file("._logo_front_raw.", ".png")
         sat_raw = _tmp_file("._logo_sat_raw.", ".png")
 
         back_svg_p.write_text(back_svg, encoding="utf-8")
-        emb_svg_p.write_text(emb_svg, encoding="utf-8")
+        emblem_svg_p.write_text(emblem_svg, encoding="utf-8")
+        front_svg_p.write_text(front_svg, encoding="utf-8")
         sat_svg_p.write_text(sat_svg, encoding="utf-8")
 
         if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
             return None
         if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
             return None
-        if not _rasterize_svg_to_png(emb_svg_p, emb_raw, size=_LOGO_RENDER_SIZE):
+        if not _rasterize_svg_to_png(emblem_svg_p, emblem_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(front_svg_p, front_raw, size=_LOGO_RENDER_SIZE):
             return None
         if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
             return None
@@ -1189,8 +1205,10 @@ def _rasterize_logo_layers() -> dict | None:
 
         with safe_open_image(back_raw) as im_b:
             _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
-        with safe_open_image(emb_raw) as im_e:
-            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
+        with safe_open_image(emblem_raw) as im_e:
+            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emblem_core_png)
+        with safe_open_image(front_raw) as im_f:
+            _atomic_write_png(im_f.convert("RGBA").crop((x0, y0, x1, y1)), front_arc_png)
         with safe_open_image(sat_raw) as im_s:
             _atomic_write_png(im_s.convert("RGBA"), sat_png)
 
@@ -1208,7 +1226,8 @@ def _rasterize_logo_layers() -> dict | None:
 
         return {
             "back_arc": back_arc_png,
-            "emblem_front": emb_front_png,
+            "emblem_core": emblem_core_png,
+            "front_arc": front_arc_png,
             "satellite": sat_png,
             **meta,
         }
@@ -1235,7 +1254,8 @@ def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_si
 def _attach_logo_satellite_orbit(
     logo,
     back_arc,
-    emblem_front,
+    front_arc,
+    emblem_core,
     sat,
     meta: dict,
     *,
@@ -1256,9 +1276,9 @@ def _attach_logo_satellite_orbit(
         sx = _LOGO_ORBIT_CX + u * _COS_ROT - v * _SIN_ROT
         sy = _LOGO_ORBIT_CY + u * _SIN_ROT + v * _COS_ROT
         nx, ny = _logo_svg_to_local_norm(sx, sy, crop_box, render_size, svg_viewbox)
-        base_c = emblem_front.get_center()
-        base_w = float(emblem_front.width)
-        base_h = float(emblem_front.height)
+        base_c = emblem_core.get_center()
+        base_w = float(emblem_core.width)
+        base_h = float(emblem_core.height)
         target = base_c + m.RIGHT * (nx * base_w) + m.UP * (ny * base_h)
         sat.move_to(target)
 
@@ -1270,8 +1290,12 @@ def _attach_logo_satellite_orbit(
             sat.scale(ratio)
             state["prev_scale"] = target_scale
 
-        sat.set_z_index(1003 if in_front else 1001)
-        desired_order = [back_arc, emblem_front, sat] if in_front else [back_arc, sat, emblem_front]
+        sat.set_z_index(1004 if in_front else 1002)
+        desired_order = (
+            [back_arc, front_arc, emblem_core, sat]
+            if in_front
+            else [back_arc, front_arc, sat, emblem_core]
+        )
         if logo.submobjects != desired_order:
             logo.submobjects = desired_order
         state["in_front"] = in_front
@@ -1296,12 +1320,15 @@ def header(chip_text=None, *, animated: bool = True):
     layers = _rasterize_logo_layers() if animated else None
     if layers is not None:
         back_arc = m.ImageMobject(str(layers["back_arc"]))
-        emblem_front = m.ImageMobject(str(layers["emblem_front"]))
+        front_arc = m.ImageMobject(str(layers["front_arc"]))
+        emblem_core = m.ImageMobject(str(layers["emblem_core"]))
         sat = m.ImageMobject(str(layers["satellite"]))
 
         back_arc.scale_to_fit_width(1.32)
-        emblem_front.scale_to_fit_width(1.32)
-        emblem_front.move_to(back_arc.get_center())
+        front_arc.scale_to_fit_width(1.32)
+        emblem_core.scale_to_fit_width(1.32)
+        front_arc.move_to(back_arc.get_center())
+        emblem_core.move_to(back_arc.get_center())
 
         x0, _y0, x1, _y1 = layers["crop_box"]
         crop_w = max(1.0, float(x1 - x0))
@@ -1309,24 +1336,28 @@ def header(chip_text=None, *, animated: bool = True):
         sat.scale_to_fit_width(1.32 * (sat_w_in_base / crop_w))
 
         back_arc.set_z_index(1000)
-        emblem_front.set_z_index(1002)
-        sat.set_z_index(1003)
+        front_arc.set_z_index(1001)
+        emblem_core.set_z_index(1003)
+        sat.set_z_index(1004)
 
-        logo = m.Group(back_arc, emblem_front, sat)
+        logo = m.Group(back_arc, front_arc, emblem_core, sat)
         logo.to_corner(m.UP + m.LEFT, buff=0.28)
-        emblem_front.move_to(back_arc.get_center())
-        _attach_logo_satellite_orbit(logo, back_arc, emblem_front, sat, layers)
+        front_arc.move_to(back_arc.get_center())
+        emblem_core.move_to(back_arc.get_center())
+        _attach_logo_satellite_orbit(logo, back_arc, front_arc, emblem_core, sat, layers)
 
         logo.set_z_index(1000)
         back_arc.set_z_index(1000)
-        emblem_front.set_z_index(1002)
-        sat.set_z_index(1003)
+        front_arc.set_z_index(1001)
+        emblem_core.set_z_index(1003)
+        sat.set_z_index(1004 if logo._orbit_state["in_front"] else 1002)
         logo.back_arc = back_arc
-        logo.emblem_front = emblem_front
+        logo.front_arc = front_arc
+        logo.emblem_core = emblem_core
         logo.satellite = sat
         logo._is_brand_logo = True
         logo.lint_ignore = True
-        for child in (back_arc, emblem_front, sat):
+        for child in (back_arc, front_arc, emblem_core, sat):
             child._is_brand_logo = True
             child.lint_ignore = True
         return logo
