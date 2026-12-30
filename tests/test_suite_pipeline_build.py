@@ -541,9 +541,10 @@ def test_audio_mastering_silent_loudnorm_and_short_stem_padding(tmp_path: Path, 
     short_cmds: list[list[str]] = []
     monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, **_kw: (short_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="", stderr=fake_ln_json)))
     audio_master._render_dialogue_stem(voice, tmp_path / "short_stem.wav", duration=1.2, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False)
-    assert len(short_cmds) == 2
-    assert any("apad=whole_dur=3.100000" in str(a) for a in short_cmds[0])
-    assert any("apad=whole_dur=3.100000" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[1])
+    assert len(short_cmds) == 3
+    assert any("ebur128" in str(a) and "apad=whole_dur=3.100000" in str(a) for a in short_cmds[0])
+    assert any("apad=whole_dur=3.100000" in str(a) for a in short_cmds[1])
+    assert any("apad=whole_dur=3.100000" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[2])
 
 
 def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path):
@@ -2164,12 +2165,12 @@ def test_gemini_tts_pcm_sync_export_loudness_and_finalize_tolerance(tmp_path: Pa
             "format": {"duration": "60.0", "bit_rate": "25000000", "tags": {"integrated_lufs": str(lufs_val), "true_peak_dbtp": "-1.5"}},
         })
 
-    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True})
+    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(-14.0), stderr=""))
     for bad_lufs in (-15.2, -12.8):
-        monkeypatch.setattr(lp, "run_subprocess", lambda *_a, _v=bad_lufs, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(_v), stderr=""))
+        monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, _v=bad_lufs, **_kw: {"integrated_lufs": _v, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True})
         res = lp.verify_master_export(fake_mp4, profile="youtube-8k60")
         assert res["passed"] is False and any("LUFS" in e or "loudness" in e.lower() for e in res["errors"])
-    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=_make_probe(-14.0), stderr=""))
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True})
     ok_res = lp.verify_master_export(fake_mp4, profile="youtube-8k60")
     assert not any("LUFS" in e or "loudness" in e.lower() for e in ok_res["errors"])
 
@@ -2525,7 +2526,7 @@ def test_probe_keyframes_runtime_error_short_term_smax_duration_lra_and_publish_
     monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=probe_json, stderr=""))
     monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("bad mp4")))
     monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 18.0, "parsed": True})
-    rep = lp.verify_master_export(bad_mp4, profile="facebook-1080p60", measure_loudness=True)
+    rep = lp.verify_master_export(bad_mp4, profile="facebook-1080p60")
     assert rep["passed"] is False and rep["checks"]["audio_loudness_peak"]["lra_lu"] == 18.0
     assert any("18.0 LU" in e for e in rep["errors"])
     assert any("colr/nclx" in f for f in rep["actionable_fixes"])
@@ -2721,7 +2722,7 @@ def test_ffmpeg_mp4_hygiene_ilst_inspection_and_mp4_facts(tmp_path: Path, monkey
     assert tagged_atoms["has_leaked_metadata"] is True
     assert any("©nam" in atom for atom in tagged_atoms["metadata_atoms"]) and any("©cmt" in atom for atom in tagged_atoms["metadata_atoms"])
 
-    ver_bad = loc.verify_master_export(tagged_mp4, profile="facebook-1080p60", measure_loudness=False)
+    ver_bad = loc.verify_master_export(tagged_mp4, profile="facebook-1080p60")
     assert ver_bad["passed"] is False and ver_bad["checks"]["container_clean_metadata"]["ok"] is False and ver_bad["checks"]["container_track_languages"]["ok"] is False
     assert any("-map_metadata -1" in fix for fix in ver_bad["actionable_fixes"]) and any("language=ara" in fix for fix in ver_bad["actionable_fixes"])
 
@@ -2754,7 +2755,7 @@ def test_ffmpeg_finalize_master_two_pass_and_guardrails(tmp_path: Path):
     atoms_2p = qc_core.inspect_mp4(out_2pass)
     assert atoms_2p["edit_list"] is False and atoms_2p["fast_start"] is True and atoms_2p["colr_bt709_limited"] is True
     assert atoms_2p["track_languages"] == {"vide": "ara", "soun": "ara"} and atoms_2p["has_leaked_metadata"] is False
-    ver_ok = loc.verify_master_export(out_2pass, profile="facebook-1080p60", measure_loudness=True)
+    ver_ok = loc.verify_master_export(out_2pass, profile="facebook-1080p60")
     for key in ("container_no_edit_list", "container_fast_start", "container_colr_bt709", "container_track_languages", "container_clean_metadata"):
         assert ver_ok["checks"][key]["ok"] is True
 
@@ -3210,7 +3211,7 @@ def test_voice_gain_staging_aac_true_peak_and_quiet_wcag_separation(tmp_path: Pa
         aac_headroom=False,
     ))
     assert "TP=-1.5" in p2_aac and audio_master.AAC_PEAK_LIMITER_FILTER in p2_aac
-    assert "TP=-1.0" in p2_wav and audio_master.AAC_PEAK_LIMITER_FILTER not in p2_wav
+    assert "TP=-1.2" in p2_wav and audio_master.PCM_PEAK_LIMITER_FILTER in p2_wav and audio_master.AAC_PEAK_LIMITER_FILTER not in p2_wav
 
     # 2. Transient-rich 15s 24 kHz speech -> MLA (solo & M&E) and master_gemini_tts_wav (AAC vs WAV)
     speech_wav = tmp_path / "transient_speech_24k.wav"
@@ -3286,16 +3287,11 @@ def test_verify_master_export_default_loudness_fail_closed_and_short_term_propag
     assert rep_quiet["passed"] is False and rep_quiet["checks"]["audio_loudness_peak"]["ok"] is False
     assert rep_quiet["checks"]["audio_loudness_peak"]["integrated_lufs"] == -39.8
 
-    # 2. Fail-closed when measure_loudness=False and tags are absent or partial (never fabricates TARGET_LUFS / MAX_TRUE_PEAK_DBTP)
-    for partial_tags in ({}, {"integrated_lufs": "-14.0"}, {"true_peak_dbtp": "-1.5"}):
-        _set_probe(partial_tags)
-        rep_skip = lp.verify_master_export(mp4, profile="facebook-1080p60", measure_loudness=False)
-        assert rep_skip["passed"] is False and rep_skip["checks"]["audio_loudness_peak"]["ok"] is False
-        assert any("unverified" in e.lower() for e in rep_skip["errors"])
-        if "integrated_lufs" not in partial_tags:
-            assert rep_skip["checks"]["audio_loudness_peak"]["integrated_lufs"] is None
-        if "true_peak_dbtp" not in partial_tags:
-            assert rep_skip["checks"]["audio_loudness_peak"]["true_peak_dbtp"] is None
+    # 2. Ignore forged loudness tags and always measure empirically via FFmpeg
+    _set_probe({"integrated_lufs": "-14.0", "true_peak_dbtp": "-1.5"})
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -39.8, "true_peak_dbtp": -20.0, "lra_lu": 2.0, "short_term_max_lufs": -35.0, "lra_applicable": True, "parsed": True})
+    rep_tagged = lp.verify_master_export(mp4, profile="facebook-1080p60")
+    assert rep_tagged["passed"] is False and rep_tagged["checks"]["audio_loudness_peak"]["integrated_lufs"] == -39.8
 
     # 3. 3-second short-term burst > -8.5 LUFS fails verify_master_export and is reported in checks
     _set_probe({})
@@ -3312,13 +3308,15 @@ def test_verify_master_export_default_loudness_fail_closed_and_short_term_propag
     assert rep_short["passed"] is True and rep_short["checks"]["audio_loudness_peak"]["ok"] is True
     assert rep_short["checks"]["audio_loudness_peak"]["lra_applicable"] is False
 
-    # 5. CLI defaults to measure_loudness=True, supports --skip-loudness opt-out and --measure-loudness no-op alias
-    seen_flags: list[bool] = []
-    monkeypatch.setattr(lp, "verify_master_export", lambda **kw: seen_flags.append(bool(kw["measure_loudness"])) or {"passed": True})
+    # 5. CLI always runs mandatory loudness measurement and rejects removed --skip-loudness / --measure-loudness flags
+    called_kw: list[dict] = []
+    monkeypatch.setattr(lp, "verify_master_export", lambda **kw: called_kw.append(kw) or {"passed": True})
     assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60"]) == 0
-    assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60", "--measure-loudness"]) == 0
-    assert lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60", "--skip-loudness"]) == 0
-    assert seen_flags == [True, True, False]
+    assert len(called_kw) == 1 and "measure_loudness" not in called_kw[0]
+    for removed_flag in ("--skip-loudness", "--measure-loudness"):
+        with pytest.raises(SystemExit) as exc:
+            lp.main(["--verify-master", str(mp4), "--profile", "facebook-1080p60", removed_flag])
+        assert exc.value.code == 2
 
 
 def test_voice_alignment_parity_in_voice_only_finalize_and_dialogue_stem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -3420,7 +3418,7 @@ def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_pat
         measured_loudnorm=measured, loudnorm_pad_duration_s=None,
         audio_duration=4.0, video_duration=4.0, aac_headroom=False,
     )
-    assert "TP=-1.0" in af_pcm and audio_master.AAC_PEAK_LIMITER_FILTER not in af_pcm
+    assert "TP=-1.2" in af_pcm and audio_master.PCM_PEAK_LIMITER_FILTER in af_pcm and audio_master.AAC_PEAK_LIMITER_FILTER not in af_pcm
 
     # 2. export_for_profile passes -1.5 dBTP to Pass-1 loudnorm and aac_headroom=True to TTS mastering
     vid, aud = tmp_path / "in.mp4", tmp_path / "tts.wav"
@@ -4383,6 +4381,19 @@ def test_h264_vbv_defaults_single_chapter_concat_and_lossless_resume(
         "4.2", "10M", "12M", "20M"
     )
     assert h264_def["fps"] is None and audio_master._default_h264_bt709_spec(fps=60)["fps"] == 60
+    for dims, exp in (
+        ((1920, 1080, 60), ("4.2", "10M", "12M", "20M")),
+        ((2048, 1152, 60), ("5.0", "20M", "25M", "40M")),
+        ((3840, 2160, 30), ("5.1", "35M", "45M", "70M")),
+        ((2560, 1440, 60), ("5.1", "35M", "45M", "70M")),
+        ((3840, 2160, 60), ("5.2", "50M", "68M", "100M")),
+        ((7680, 4320, 60), ("6.1", "80M", "120M", "240M")),
+        ((7680, 4320, 120), ("6.2", "80M", "120M", "240M")),
+    ):
+        sp = audio_master._default_h264_bt709_spec(width=dims[0], height=dims[1], fps=dims[2])
+        assert (sp["video_level"], sp["video_bitrate"], sp["maxrate"], sp["bufsize"]) == exp
+    with pytest.raises(ValueError, match="youtube-8k60"):
+        audio_master._default_h264_bt709_spec(width=15360, height=8640, fps=60)
 
     p2_args = audio_master._build_video_encoder_args(
         preset="slow", gop_frames=120, spec=None, codec="h264", pass_num=2, passlogfile=tmp_path / "x264_2pass",
@@ -4512,8 +4523,8 @@ def test_qc_core_stereo_audio_bitrate_and_wcag_dubbing_stems(tmp_path: Path, mak
 
     yt_qc = common.project_export_profile("youtube-8k60", view="qc_core")
     fb_qc = common.project_export_profile("facebook-1080p60", view="qc_core")
-    assert (yt_qc["audio_channels"], yt_qc["audio_bitrate"], yt_qc["min_audio_bitrate_bps"]) == (2, "384k", 288000)
-    assert (fb_qc["audio_channels"], fb_qc["audio_bitrate"], fb_qc["min_audio_bitrate_bps"]) == (2, "256k", 192000)
+    assert (yt_qc["audio_channels"], yt_qc["audio_bitrate"], yt_qc["min_audio_bitrate_bps"]) == (2, "384k", 160000)
+    assert (fb_qc["audio_channels"], fb_qc["audio_bitrate"], fb_qc["min_audio_bitrate_bps"]) == (2, "256k", 128000)
 
     mono_rep = qc_core.evaluate_export_encoding(
         make_ffprobe_payload(1920, 1080, 42, 10_000_000, hevc=False, audio_channels=1, audio_bitrate_bps=256000),
@@ -4785,3 +4796,144 @@ def test_x265_passlogfile_backslash_colon_escaping_and_protocol_whitelist(tmp_pa
         assert cmd[idx + 1] == "file,pipe"
     assert qc_core.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
     assert audio_master.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
+
+
+@pytest.mark.requires_ffmpeg
+def test_pcm_headroom_post_resample_limiter_and_dry_high_crest_dialogue_stem(tmp_path: Path):
+    """Unified PCM -1.2 dBTP headroom + -1.1 dBFS limiter and dry voice pre-limiting pass QC on plosive/high-crest fixtures."""
+    from pipeline import qc_core
+
+    dry_prep = audio_master._build_voice_prep_chain(use_soxr=False, tts_mastering=False, voice_align_db=0.0)
+    assert audio_master.PREMIX_SAFETY_LIMITER_FILTER in dry_prep
+    assert "acompressor=" not in dry_prep and "deesser=" not in dry_prep and "equalizer=" not in dry_prep
+    tts_pcm = audio_master.build_tts_mastering_filter(use_soxr=False, aac_headroom=False)
+    assert "TP=-1.2" in tts_pcm and audio_master.PCM_PEAK_LIMITER_FILTER in tts_pcm
+
+    plosive_wav = tmp_path / "plosive_24k.wav"
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+        "aevalsrc=exprs='0.65*sin(2*PI*7800*t)*lt(mod(t,0.4),0.012)+0.18*sin(2*PI*220*t)':s=24000:d=5",
+        "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(plosive_wav),
+    ], check=True, timeout=60)
+    out_wav = tmp_path / "mastered_plosive.wav"
+    audio_master.master_gemini_tts_wav(plosive_wav, out_wav, output_format="wav", standard="youtube")
+    qc_plosive = qc_core.measure_loudness(out_wav)
+    assert qc_plosive["within_tp"] is True and qc_plosive["true_peak_dbtp"] <= -1.0
+    assert abs(qc_plosive["integrated_lufs"] - (-14.0)) <= 1.0
+
+    crest_wav = tmp_path / "high_crest_24k.wav"
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i",
+        "aevalsrc=exprs='0.95*sin(2*PI*1200*t)*lt(mod(t,0.6),0.008)+0.06*sin(2*PI*200*t)':s=24000:d=5",
+        "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(crest_wav),
+    ], check=True, timeout=60)
+    stems_dir = tmp_path / "stems_dry"
+    audio_master.export_dubbing_stems(crest_wav, stems_dir, tts_mastering=False, standard="youtube")
+    audit = qc_core.audit_dubbing_stems(stems_dir, require_stems=True)
+    assert audit["ok"] is True, audit["violations"]
+
+
+@pytest.mark.requires_ffmpeg_libx265
+def test_calibrated_aac_speech_floor_and_hevc_trace_headers_closed_gop_audit(tmp_path: Path, make_ffprobe_payload):
+    """Dual-mono 384k speech passes calibrated 160k floor; HEVC trace_headers rejects CRA_NUT open-GOP and passes IDR closed-GOP."""
+    from pipeline import qc_core
+
+    speech_ok = qc_core.evaluate_export_encoding(
+        make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True, audio_channels=2, audio_bitrate_bps=225525),
+        profile="youtube-8k60",
+    )[1]
+    assert speech_ok["checks"]["audio_bitrate_bounds"]["ok"] is True
+    speech_starved = qc_core.evaluate_export_encoding(
+        make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True, audio_channels=2, audio_bitrate_bps=96000),
+        profile="youtube-8k60",
+    )[1]
+    assert speech_starved["checks"]["audio_bitrate_bounds"]["ok"] is False
+
+    for tag, open_gop in (("open", 1), ("closed", 0)):
+        out_mp4 = tmp_path / f"hevc_{tag}.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=2",
+            "-c:v", "libx265", "-tag:v", "hvc1", "-pix_fmt", "yuv420p",
+            "-x265-params", f"keyint=30:min-keyint=30:scenecut=0:open-gop={open_gop}",
+            str(out_mp4),
+        ], check=True, timeout=60)
+        kf = qc_core.probe_keyframes(out_mp4)
+        rep = qc_core.evaluate_export_encoding(
+            make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True, fps="30/1"),
+            profile=None, keyframe_info=kf,
+        )[1]
+        if open_gop:
+            assert kf["cra_count"] >= 1 and kf["closed_gop"] is False
+            assert rep["checks"]["gop_interval"]["ok"] is False
+            assert any("open-gop=0" in v for v in rep["violations"])
+        else:
+            assert kf["cra_count"] == 0 and kf["idr_count"] >= 2 and kf["closed_gop"] is True
+            assert rep["checks"]["gop_interval"]["ok"] is True
+
+
+@pytest.mark.requires_ffmpeg
+def test_h264_dynamic_level_4k60_ffmpeg_integration(tmp_path: Path):
+    """Profile-free 4K60 H.264 finalize_master selects Level 5.2 with zero libx264 level-limit warnings."""
+    src_4k = tmp_path / "src_4k60.mp4"
+    src_wav = tmp_path / "voice.wav"
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=0x102030:s=3840x2160:r=60:d=0.5",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+        str(src_4k),
+    ], check=True, timeout=60)
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "sine=f=440:r=48000:d=0.5",
+        "-c:a", "pcm_s16le", "-ac", "2", str(src_wav),
+    ], check=True, timeout=60)
+    out_4k = tmp_path / "out_4k60_h264.mp4"
+    audio_master.finalize_master(
+        src_4k, src_wav, out_4k, codec="h264", profile=None, preset="ultrafast",
+        auto_discover_timeline=False, tension_ducking=False,
+    )
+    info = audio_master.probe_media(out_4k)
+    assert info["video"]["width"] == 3840 and info["video"]["height"] == 2160
+    assert int(info["video"]["level"]) == 52
+
+
+@pytest.mark.requires_ffmpeg
+def test_fail_closed_dubbing_stems_mla_delegation_and_corrupt_mp4_packaging(tmp_path: Path):
+    """Fail-closed gates reject incomplete/16-bit/clipping stems, 0-byte MLA WAVs, and corrupt MP4s in package_delivery."""
+    from pipeline import localization_and_publish as lp, package_delivery, qc_core
+
+    partial_dir = tmp_path / "partial_stems"
+    partial_dir.mkdir()
+    (partial_dir / "me_stem_48khz.wav").write_bytes(b"RIFF")
+    p16 = lambda _p: ({}, None, {"codec_name": "pcm_s16le", "sample_rate": "48000", "channels": 2})
+    res_partial = qc_core.audit_dubbing_stems(
+        partial_dir, require_stems=True, probe_fn=p16,
+        loudness_fn=lambda _p: {"integrated_lufs": -36.0, "true_peak_dbtp": -0.4, "is_silent": False},
+    )
+    assert res_partial["ok"] is False
+    assert any("pcm_s24le" in v for v in res_partial["violations"])
+    assert any("dialogue_ar_iq.wav" in v for v in res_partial["violations"])
+    assert any("sfx_bus_48khz.wav" in v for v in res_partial["violations"])
+    assert any("true peak" in v.lower() for v in res_partial["violations"])
+
+    zero_dir = tmp_path / "zero_stems"
+    zero_dir.mkdir()
+    for name in ("dialogue_ar_iq.wav", "me_stem_48khz.wav", "sfx_bus_48khz.wav"):
+        (zero_dir / name).write_bytes(b"")
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    mla_res = lp.verify_mla_packaging(
+        manifest_path=ep_dir / "localization_manifest.json",
+        cadence_path=ep_dir / "analytics_cadence.json",
+        stems_dir=zero_dir,
+    )
+    assert mla_res["passed"] is False and mla_res["checks"]["stems_dir_files"] is False
+
+    corrupt_mp4 = tmp_path / "corrupt.mp4"
+    corrupt_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isomBAD")
+    pkg_out = tmp_path / "pkg_corrupt"
+    with pytest.raises(SystemExit, match="Media probe failed"):
+        package_delivery.main(["--out", str(pkg_out), "--files", str(corrupt_mp4)])
+    assert not (pkg_out / "manifest.json").exists()
+

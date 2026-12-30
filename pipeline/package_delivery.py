@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import shutil
 import site
@@ -377,13 +378,20 @@ def _stage_deliverable_file(
         c2pa_state["entries"].append(c2pa_info)
     else:
         shutil.copy2(src, dst)
-    facts = media_facts(dst, timeout=timeout) if is_media_file(dst) else None
-    if chapters and facts and facts.get("duration") is not None:
+    facts = None
+    if is_media_file(dst):
+        facts = media_facts(dst, timeout=timeout)
+        streams = facts.get("streams") if isinstance(facts, dict) else None
+        raw_dur = facts.get("duration") if isinstance(facts, dict) else None
         try:
-            media_dur = float(facts["duration"])
+            media_dur = float(raw_dur) if raw_dur is not None else None
         except (TypeError, ValueError):
             media_dur = None
-        if media_dur is not None and int(chapters[-1]["start_seconds"]) >= media_dur:
+        if not streams or media_dur is None or not math.isfinite(media_dur) or media_dur <= 0.0:
+            raise ValueError(
+                f"Media probe failed for {target_name}: ffprobe did not return valid streams and a positive finite duration"
+            )
+        if chapters and int(chapters[-1]["start_seconds"]) >= media_dur:
             raise ValueError(
                 f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
                 f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {target_name}"

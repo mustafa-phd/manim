@@ -209,12 +209,21 @@ PREMIX_SAFETY_LIMITER_FILTER = "alimiter=limit=0.7079:attack=5:release=50:level=
 # Lossy AAC-LC delivery true-peak headroom (-1.5 dBTP, 10^(-1.5/20) ~= 0.8414) to prevent inter-sample overshoot
 AAC_TRUE_PEAK_HEADROOM_DB = -1.5
 AAC_PEAK_LIMITER_FILTER = "alimiter=limit=0.8414:attack=5:release=50:level=disabled"
+# Uncompressed 48 kHz PCM true-peak headroom (-1.2 dBTP in loudnorm + -1.1 dBFS, 10^(-1.1/20) ~= 0.8810 post-resample)
+PCM_TRUE_PEAK_HEADROOM_DB = -1.2
+PCM_PEAK_LIMITER_FILTER = "alimiter=limit=0.8810:attack=5:release=50:level=disabled"
 
 
 def _effective_true_peak_dbtp(true_peak_dbtp: float, *, aac_headroom: bool) -> float:
-    """Return effective loudnorm true-peak ceiling, clamping to `-1.5 dBTP` for AAC-LC delivery."""
+    """Return effective loudnorm true-peak ceiling (`-1.5 dBTP` for AAC-LC, `-1.2 dBTP` for PCM)."""
     tp = float(true_peak_dbtp)
-    return min(tp, AAC_TRUE_PEAK_HEADROOM_DB) if aac_headroom else tp
+    ceiling = AAC_TRUE_PEAK_HEADROOM_DB if aac_headroom else PCM_TRUE_PEAK_HEADROOM_DB
+    return min(tp, ceiling)
+
+
+def _post_resample_peak_limiter(*, aac_headroom: bool) -> str:
+    """Return post-resample peak limiter (`-1.5 dBFS` for AAC-LC, `-1.1 dBFS` for PCM)."""
+    return AAC_PEAK_LIMITER_FILTER if aac_headroom else PCM_PEAK_LIMITER_FILTER
 
 
 def _profile_uses_aac_headroom(spec: Mapping[str, object]) -> bool:
@@ -1597,27 +1606,24 @@ def _render_dialogue_stem(
     pad_target_s = max(duration, LOUDNORM_SHORT_STEM_PAD_S) if needs_pad else None
     pad_stage = f",apad=whole_dur={pad_target_s:.6f}" if pad_target_s is not None else ""
 
-    voice_align_db = (
-        probe_voice_alignment_gain_db(
-            voice_path,
-            target_lufs=lufs,
-            use_soxr=use_soxr,
-            tts_mastering=True,
-            voice_pcm=voice_pcm,
-            pad_duration_s=pad_target_s,
-            timeout=timeout,
-        )
-        if tts_mastering
-        else 0.0
+    voice_align_db = probe_voice_alignment_gain_db(
+        voice_path,
+        target_lufs=lufs,
+        use_soxr=use_soxr,
+        tts_mastering=tts_mastering,
+        voice_pcm=voice_pcm,
+        pad_duration_s=pad_target_s,
+        timeout=timeout,
     )
     pre_chain = _build_voice_prep_chain(
         use_soxr=use_soxr,
         tts_mastering=tts_mastering,
         voice_align_db=voice_align_db,
     )
+    eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=False)
     pass1_ln = _build_loudnorm_filter(
         target_lufs=lufs,
-        true_peak_dbtp=tp,
+        true_peak_dbtp=eff_tp,
         lra=11,
         print_format="json",
     )
@@ -1640,18 +1646,18 @@ def _render_dialogue_stem(
     if measured is not None:
         ln_filter = _build_loudnorm_filter(
             target_lufs=lufs,
-            true_peak_dbtp=tp,
+            true_peak_dbtp=eff_tp,
             lra=11,
             measured_loudnorm=measured,
         )
         af = (
-            f"{pre_chain},{trim_stage}{pad_stage},{ln_filter},{dlg_fmt},"
+            f"{pre_chain},{trim_stage}{pad_stage},{ln_filter},{dlg_fmt},{PCM_PEAK_LIMITER_FILTER},"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
         )
     else:
         # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs on silent clips
         af = (
-            f"{pre_chain},{trim_stage},{PEAK_LIMITER_FILTER},"
+            f"{pre_chain},{trim_stage},{PCM_PEAK_LIMITER_FILTER},"
             f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
         )
     run_subprocess(
@@ -2907,6 +2913,8 @@ def build_concat_chapters_cmd(
     input_color_range: str | None = None,
     profile: str | None = None,
     codec: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
 ) -> list[str]:
     """Construct a chapter-concatenation FFmpeg command that avoids double lossy encoding
     and normalizes per-chapter frame rate and timebase (`1/60000`) before `xfade`.
@@ -2997,6 +3005,9 @@ def build_concat_chapters_cmd(
             spec=spec,
             codec=codec if spec is not None else (codec or "h264"),
             crf=None if spec is not None else crf,
+            width=width if spec is None else None,
+            height=height if spec is None else None,
+            fps=eff_fps if spec is None else None,
         )
         color_flags = _color_flags_for_spec(spec)
         cmd.extend([
@@ -3052,12 +3063,16 @@ def concat_chapters_mezzanine(
         durations = None
     in_color_space: str | None = None
     in_color_range: str | None = None
+    in_width: int | None = None
+    in_height: int | None = None
     if video_paths:
         try:
             v_probe = probe_media(video_paths[0], timeout=probe_timeout)
             v_st = v_probe.get("video") if isinstance(v_probe.get("video"), Mapping) else {}
             in_color_space = str(v_st.get("color_space") or "").strip().lower() or None
             in_color_range = str(v_st.get("color_range") or "").strip().lower() or None
+            if v_st.get("width") and v_st.get("height"):
+                in_width, in_height = int(v_st["width"]), int(v_st["height"])
         except Exception:
             try:
                 in_color_space = probe_video_color_space(video_paths[0], timeout=probe_timeout) or None
@@ -3079,6 +3094,8 @@ def concat_chapters_mezzanine(
         input_color_range=in_color_range,
         profile=profile,
         codec=codec,
+        width=in_width,
+        height=in_height,
     )
     run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
     return out_file
@@ -3332,8 +3349,7 @@ def build_normalise_pass2_cmd(
         )
     )
     stages.append(resample)
-    if aac_headroom:
-        stages.append(AAC_PEAK_LIMITER_FILTER)
+    stages.append(_post_resample_peak_limiter(aac_headroom=aac_headroom))
     if trim_duration_s is not None and trim_duration_s > 0.0:
         stages.extend([f"atrim=0:{float(trim_duration_s):.6f}", "asetpts=PTS-STARTPTS"])
     return [
@@ -3390,11 +3406,11 @@ def _normalise_mix_wav_in_process(
             )
             return
     resample = _resample_48k_filter(use_soxr=use_soxr)
-    fallback_limiter = AAC_PEAK_LIMITER_FILTER if aac_headroom else PEAK_LIMITER_FILTER
+    fallback_limiter = _post_resample_peak_limiter(aac_headroom=aac_headroom)
     _run_cmd(
         ["ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
          "-i", _safe_ffmpeg_io_path(src, label="src"),
-         "-af", f"{fallback_limiter},{resample}", "-c:a", "pcm_f32le", "-ar", "48000",
+         "-af", f"{resample},{fallback_limiter}", "-c:a", "pcm_f32le", "-ar", "48000",
          _safe_ffmpeg_io_path(dst, label="dst")],
         timeout=timeout,
     )
@@ -4775,7 +4791,7 @@ def _build_voice_prep_chain(
     stages = [mix_fmt]
     if abs(align_db) >= 0.005:
         stages.append(f"volume={align_db:.2f}dB")
-        stages.append(PREMIX_SAFETY_LIMITER_FILTER)
+    stages.append(PREMIX_SAFETY_LIMITER_FILTER)
     return ",".join(stages)
 
 
@@ -4831,11 +4847,10 @@ def build_tts_mastering_filter(
             else bool(include_post_loudnorm_resample)
         )
         if need_post_resample:
-            # loudnorm internally upsamples to 192 kHz; resample back cleanly to 48 kHz
+            # loudnorm internally upsamples to 192 kHz; resample back cleanly to 48 kHz and apply post-resample limiter
             stages.append(resample)
             stages.append("aformat=sample_fmts=fltp:channel_layouts=stereo")
-            if aac_headroom:
-                stages.append(AAC_PEAK_LIMITER_FILTER)
+            stages.append(_post_resample_peak_limiter(aac_headroom=aac_headroom))
     return ",".join(stages)
 
 
@@ -5342,27 +5357,79 @@ def _default_hevc_bt709_spec(*, fps: int | None = None) -> dict[str, object]:
     }
 
 
-def _default_h264_bt709_spec(*, fps: int | None = None) -> dict[str, object]:
-    """Return explicit SDR ITU-R BT.709 H.264 High@L4.2 defaults for profile-free `codec='h264'` encodes."""
+# ITU-T H.264 Annex A High Profile level tiers: (level, max_fs_mbs, max_dpb_mbs, max_mbps, bitrate, maxrate, bufsize)
+_H264_ANNEX_A_TIERS: tuple[tuple[str, int, int, int, str, str, str], ...] = (
+    ("4.2", 8704, 34816, 522240, "10M", "12M", "20M"),
+    ("5.0", 22080, 110400, 589824, "20M", "25M", "40M"),
+    ("5.1", 36864, 184320, 983040, "35M", "45M", "70M"),
+    ("5.2", 36864, 184320, 2073600, "50M", "68M", "100M"),
+    ("6.0", 139264, 696320, 4177920, "80M", "120M", "240M"),
+    ("6.1", 139264, 696320, 8355840, "80M", "120M", "240M"),
+    ("6.2", 139264, 696320, 16711680, "80M", "120M", "240M"),
+)
+
+
+def _select_h264_level_and_vbv(
+    width: int | None,
+    height: int | None,
+    fps: int | float | Fraction | None,
+    *,
+    refs: int = 4,
+) -> tuple[str, str, str, str]:
+    """Select H.264 Annex A High Profile level and VBV budgets from frame size and rate."""
+    if width is None or height is None:
+        return ("4.2", "10M", "12M", "20M")
+    w, h = int(width), int(height)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"Video dimensions must be positive for H.264 encoding, got {w}x{h}")
+    eff_fps = float(fps) if fps is not None else 60.0
+    if not math.isfinite(eff_fps) or eff_fps <= 0.0:
+        raise ValueError(f"Video frame rate must be positive for H.264 encoding, got {fps!r}")
+    frame_mbs = math.ceil(w / 16) * math.ceil(h / 16)
+    dpb_mbs = frame_mbs * max(1, int(refs))
+    mb_rate = frame_mbs * eff_fps
+    for lvl, max_fs, max_dpb, max_mbps, br, maxrate, bufsize in _H264_ANNEX_A_TIERS:
+        if frame_mbs <= max_fs and dpb_mbs <= max_dpb and mb_rate <= max_mbps:
+            return (lvl, br, maxrate, bufsize)
+    raise ValueError(
+        f"Resolution {w}x{h}@{eff_fps:g}fps exceeds H.264 High Profile Level 6.2 limits "
+        f"(frame_mbs={frame_mbs}, mb_rate={mb_rate:.0f}/s); use HEVC (`--profile youtube-8k60`) instead."
+    )
+
+
+def _default_h264_bt709_spec(
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    fps: int | float | Fraction | None = None,
+) -> dict[str, object]:
+    """Return explicit SDR ITU-R BT.709 H.264 High defaults scaled dynamically to frame size and rate."""
     base = EXPORT_PROFILES["facebook-1080p60"]
+    refs = int(base["refs"])
+    level, video_bitrate, maxrate, bufsize = _select_h264_level_and_vbv(width, height, fps, refs=refs)
+    spec_fps: int | None = None
+    if fps is not None:
+        fps_f = float(fps)
+        if fps_f.is_integer():
+            spec_fps = int(fps_f)
     return {
         "video_codec": "libx264",
         "codec_name": "h264",
         "video_tag": str(base["video_tag"]),
         "video_profile": str(base["video_profile"]),
-        "video_level": str(base["video_level"]),
+        "video_level": level,
         "pix_fmt": str(base["pix_fmt"]),
-        "fps": int(fps) if fps else None,
+        "fps": spec_fps,
         "coder": int(base["coder"]),
         "sc_threshold": int(base["sc_threshold"]),
         "b_frames": int(base["b_frames"]),
-        "refs": int(base["refs"]),
+        "refs": refs,
         "aq_mode": int(base["aq_mode"]),
         "tune": str(base["tune"]),
         "deblock": str(base["deblock"]),
-        "video_bitrate": str(base["video_bitrate"]),
-        "maxrate": str(base["maxrate"]),
-        "bufsize": str(base["bufsize"]),
+        "video_bitrate": video_bitrate,
+        "maxrate": maxrate,
+        "bufsize": bufsize,
         "color_standard": BT709_STANDARD,
     }
 
@@ -5376,6 +5443,9 @@ def _build_video_encoder_args(
     crf: int | float | str | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    fps: int | float | Fraction | None = None,
 ) -> list[str]:
     """Dispatch canonical SDR ITU-R BT.709 video encoder flags (`libx265` or `libx264`)."""
     v_codec = str(spec.get("video_codec") or "").strip().lower() if spec is not None else ""
@@ -5401,7 +5471,7 @@ def _build_video_encoder_args(
             pass_num=pass_num,
             passlogfile=passlogfile,
         )
-    eff_spec = spec if spec is not None else _default_h264_bt709_spec()
+    eff_spec = spec if spec is not None else _default_h264_bt709_spec(width=width, height=height, fps=fps)
     return _build_x264_video_args(
         preset=preset,
         gop_frames=gop_frames,
@@ -5409,6 +5479,9 @@ def _build_video_encoder_args(
         crf=crf,
         pass_num=pass_num,
         passlogfile=passlogfile,
+        width=width,
+        height=height,
+        fps=fps,
     )
 
 
@@ -5420,11 +5493,14 @@ def _build_x264_video_args(
     crf: int | float | str | None = None,
     pass_num: int | None = None,
     passlogfile: str | Path | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    fps: int | float | Fraction | None = None,
 ) -> list[str]:
     """Build canonical libx264 SDR ITU-R BT.709 encoder flags shared across profile and master exports."""
     if crf is not None and pass_num is not None:
         raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
-    eff_spec = spec if spec is not None else _default_h264_bt709_spec()
+    eff_spec = spec if spec is not None else _default_h264_bt709_spec(width=width, height=height, fps=fps)
     refs = int(eff_spec["refs"])
     x264_params = (
         f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:"
@@ -5529,15 +5605,11 @@ def _build_export_audio_filter(
         af_stages.append(resample)
         if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
             af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
-        af_stages.extend([ln, resample])
-        if aac_headroom:
-            af_stages.append(AAC_PEAK_LIMITER_FILTER)
+        af_stages.extend([ln, resample, _post_resample_peak_limiter(aac_headroom=aac_headroom)])
         if loudnorm_pad_duration_s is not None and audio_duration is not None and audio_duration > 0.0:
             af_stages.extend([f"atrim=0:{float(audio_duration):.6f}", "asetpts=PTS-STARTPTS"])
     else:
-        af_stages.append(resample)
-        if aac_headroom:
-            af_stages.append(AAC_PEAK_LIMITER_FILTER)
+        af_stages.extend([resample, _post_resample_peak_limiter(aac_headroom=aac_headroom)])
 
     if video_duration is not None:
         vdur = float(video_duration)
@@ -5718,9 +5790,14 @@ def build_encode_cmd(
             input_color_range=crange,
             custom_vf=vf,
         )
+        in_w = int(v_meta["width"]) if v_meta.get("width") else None
+        in_h = int(v_meta["height"]) if v_meta.get("height") else None
         v_args = _build_video_encoder_args(
             preset=str(preset), gop_frames=gop_frames, spec=spec, codec=codec,
             crf=None if spec is not None else crf, pass_num=pass_num, passlogfile=passlogfile,
+            width=in_w if spec is None else None,
+            height=in_h if spec is None else None,
+            fps=eff_fps if spec is None else None,
         )
         if pass_num == 1:
             return [
@@ -6232,6 +6309,7 @@ __all__ = [
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "WCAG_COMBINED_STEM_OFFSET_DB", "WCAG_BG_LIMITER_FILTER", "CANONICAL_AR_MAX_CPS",
     "PEAK_LIMITER_FILTER", "PREMIX_SAFETY_LIMITER_FILTER",
     "AAC_TRUE_PEAK_HEADROOM_DB", "AAC_PEAK_LIMITER_FILTER",
+    "PCM_TRUE_PEAK_HEADROOM_DB", "PCM_PEAK_LIMITER_FILTER",
     "DEFAULT_TENSION_SWELL_DB", "DEFAULT_TENSION_RISER_LEAD_S", "DEFAULT_TENSION_SEGMENTS_PER_STAGE", "MAX_INLINE_FILTER_COMPLEX_CHARS",
     "DUBBING_STEM_FILENAMES",
     "MIN_LOUDNORM_DURATION_S", "LOUDNORM_SHORT_CLIP_PAD_S",
