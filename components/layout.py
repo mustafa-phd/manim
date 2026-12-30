@@ -20,6 +20,7 @@ from manim import (
     Group,
     LaggedStart,
     Line,
+    Polygon,
     MarkupText,
     Rectangle,
     RoundedRectangle,
@@ -1004,6 +1005,140 @@ def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.T
     return VGroup(outer, arc1, arc2, ticks)
 
 
+def flow_conduit(start, end, *, lint_ignore: bool = True) -> Line:
+    """Invisible ``MoveAlongPath`` flow conduit track connecting two scene points."""
+    track = Line(start, end, stroke_opacity=0.0)
+    return mark_lint_ignore(track) if lint_ignore else track
+
+
+def balance_scale(
+    *,
+    beam_half_width: float = 0.56,
+    pillar_height: float = 2.25,
+    base_style: str = "trapezoid",
+    tilt_rad: float = 0.0,
+    tilt_dy: float = 0.16,
+    pan_radius: float = 0.22,
+    pan_drop: float = 0.48,
+    left_color: str = C.CORAL,
+    right_color: str = C.TEAL,
+    beam_color: str = C.GOLD,
+    pivot_fill: str = C.PANEL_DARK,
+    pivot_radius: float = 0.15,
+    cord_style: str = "single",
+    show_dots: bool = True,
+    left_anchor=None,
+    right_anchor=None,
+    beam_y: float | None = None,
+    lint_ignore: bool = False,
+) -> VGroup:
+    """Shared geometric balance scale builder.
+
+    Supports two modes:
+    - **Beam-rig mode** (when ``left_anchor`` & ``right_anchor`` are supplied): spans a horizontal
+      beam at ``beam_y`` above external pan cards with chains to each anchor's top.
+    - **Pedestal mode** (default): builds base, fulcrum pillar, tilting beam, suspension cords,
+      and left/right pans.
+    """
+    if left_anchor is not None and right_anchor is not None:
+        y_pos = float(beam_y) if beam_y is not None else max(
+            float(left_anchor.get_top()[1]), float(right_anchor.get_top()[1])
+        ) + 0.34
+        beam = Line(
+            [float(left_anchor.get_center()[0]), y_pos, 0.0],
+            [float(right_anchor.get_center()[0]), y_pos, 0.0],
+            color=beam_color,
+            stroke_width=2.4,
+        )
+        pivot = Circle(
+            arc_center=beam.get_center(),
+            radius=pivot_radius,
+            color=beam_color,
+            fill_color=pivot_fill,
+            fill_opacity=1.0,
+            stroke_width=3.5,
+        )
+        chain_r = Line(beam.get_right(), right_anchor.get_top(), color=right_color, stroke_width=3.0, stroke_opacity=0.88)
+        chain_l = Line(beam.get_left(), left_anchor.get_top(), color=left_color, stroke_width=3.0, stroke_opacity=0.88)
+        rig = VGroup(beam, chain_r, chain_l, pivot)
+        rig.beam = beam
+        rig.pivot = pivot
+        rig.chain_r = chain_r
+        rig.chain_l = chain_l
+        return mark_lint_ignore(rig) if lint_ignore else rig
+
+    if base_style == "bar":
+        base = RoundedRectangle(
+            corner_radius=0.04, width=1.40, height=0.12,
+            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
+        )
+        pillar = Rectangle(
+            width=0.12, height=pillar_height,
+            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
+        ).next_to(base, UP, buff=0)
+        pivot = Circle(
+            radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0,
+            stroke_color=beam_color, stroke_width=2.6,
+        ).align_to(pillar, UP)
+    else:
+        pillar = Rectangle(
+            width=0.14, height=pillar_height,
+            fill_color=beam_color, fill_opacity=0.88, stroke_width=0,
+        )
+        base = Polygon(
+            [-0.68, -1.18, 0], [0.68, -1.18, 0], [0.42, -0.96, 0], [-0.42, -0.96, 0],
+            fill_color=beam_color, fill_opacity=0.85, stroke_width=0,
+        )
+        pivot = Circle(
+            radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0,
+            stroke_color=beam_color, stroke_width=3.2,
+        ).next_to(pillar.get_top(), ORIGIN, buff=0)
+
+    if cord_style == "dual":
+        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=2.8)
+        beam.align_to(pivot, UP)
+        pan_r = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=right_color, stroke_width=2.6)
+        pan_r.next_to(beam.get_right(), DOWN, buff=pan_drop)
+        pan_l = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=left_color, stroke_width=2.6)
+        pan_l.next_to(beam.get_left(), DOWN, buff=pan_drop)
+        cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
+        cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
+        cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
+        cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
+        arm_grp = VGroup(beam, cord_r1, cord_r2, cord_l1, cord_l2, pan_r, pan_l)
+        if tilt_rad:
+            arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
+    else:
+        beam_l = pivot.get_center() + LEFT * beam_half_width + DOWN * tilt_dy
+        beam_r = pivot.get_center() + RIGHT * beam_half_width + UP * tilt_dy
+        beam = Line(beam_l, beam_r, color=beam_color, stroke_width=2.6)
+        pan_l_items = [
+            Line(beam_l, beam_l + DOWN * pan_drop, color=left_color, stroke_width=2.0),
+            Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=left_color, stroke_width=2.4).next_to(
+                beam_l + DOWN * (pan_drop + 0.06), ORIGIN, buff=0
+            ),
+        ]
+        pan_r_items = [
+            Line(beam_r, beam_r + DOWN * pan_drop, color=right_color, stroke_width=2.0),
+            Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=right_color, stroke_width=2.4).next_to(
+                beam_r + DOWN * (pan_drop + 0.06), ORIGIN, buff=0
+            ),
+        ]
+        if show_dots:
+            pan_l_items.append(Dot(beam_l + DOWN * pan_drop, radius=0.085, color=left_color))
+            pan_r_items.append(Dot(beam_r + DOWN * pan_drop, radius=0.072, color=right_color))
+        pan_l = VGroup(*pan_l_items)
+        pan_r = VGroup(*pan_r_items)
+        arm_grp = VGroup(beam, pan_l, pan_r)
+
+    scale_mob = VGroup(base, pillar, arm_grp, pivot)
+    scale_mob.beam = arm_grp
+    scale_mob.pivot = pivot
+    scale_mob.pan_l = pan_l
+    scale_mob.pan_r = pan_r
+    return mark_lint_ignore(scale_mob) if lint_ignore else scale_mob
+
+
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR",
     "SAFE_X", "SAFE_Y", "SAFE_Y_BOTTOM",
@@ -1021,5 +1156,5 @@ __all__ = [
     "mark_lint_ignore", "divider", "mini_meter", "counter_num",
     "animate_bar_chart_growth",
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line", "takeaway_strip",
-    "orbital_telemetry_ring",
+    "orbital_telemetry_ring", "flow_conduit", "balance_scale",
 ]

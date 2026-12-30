@@ -63,6 +63,7 @@ from pipeline.common import (
     TTML_1_0_NAMESPACE,
     TTML_1_0_VERSION,
     WCAG_BG_HEADROOM_DB,
+    parse_loudnorm_json_stderr,
     _atomic_write_text,
     _safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
@@ -1474,22 +1475,9 @@ def _is_valid_loudnorm_stats(measured: object) -> bool:
     return all(math.isfinite(v) for v in vals)
 
 
-def _parse_loudnorm_json(stderr_text: str) -> dict | None:
-    """Extract FFmpeg `loudnorm=print_format=json` measurements from stderr."""
-    err = stderr_text or ""
-    j_start = err.rfind("{")
-    j_end = err.rfind("}")
-    if j_start == -1 or j_end <= j_start:
-        return None
-    try:
-        return json.loads(err[j_start:j_end + 1])
-    except json.JSONDecodeError:
-        return None
-
-
 def _am_extract_valid_loudnorm(stderr_text: str) -> dict[str, object] | None:
     """Parse Pass-1 loudnorm JSON from FFmpeg stderr and return it only if all fields are finite."""
-    cand = _parse_loudnorm_json(stderr_text)
+    cand = parse_loudnorm_json_stderr(stderr_text)
     return cand if _is_valid_loudnorm_stats(cand) else None
 
 
@@ -4842,7 +4830,6 @@ def wrap_gemini_tts_pcm_to_wav(
 
     # If already a RIFF/WAVE container, validate PCM parameters and extract frames
     if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WAVE":
-        import io
         with wave.open(io.BytesIO(raw), "rb") as wf_in:
             if wf_in.getcomptype() != "NONE":
                 raise ValueError(f"Expected uncompressed PCM WAV, got comptype={wf_in.getcomptype()!r}")
@@ -5158,7 +5145,7 @@ def _measure_loudnorm_pass1(
         on_error="raise",
         timeout=timeout,
     )
-    cand = _parse_loudnorm_json(proc.stderr or "")
+    cand = parse_loudnorm_json_stderr(proc.stderr or "")
     return cand if _is_valid_loudnorm_stats(cand) else None
 
 

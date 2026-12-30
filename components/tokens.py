@@ -415,6 +415,13 @@ C = SimpleNamespace(
     SURFACE_BADGE="#26104D",
     SURFACE_DEEP="#160836",
     SURFACE_CARD="#110428",
+    PANEL_DARK="#160C2E",
+    PANEL_SURFACE="#1E113D",
+    NAVY_SURFACE="#141C38",
+    INDIGO_MAP="#3730A3",
+    CRIMSON_SURFACE="#351632",
+    TEAL_SURFACE="#12313F",
+    AMBER_SURFACE="#2D220A",
     DIAL_FACE="#150833",
     BODY_DARK="#220C48",
     SHADOW="#0B0120",
@@ -434,19 +441,28 @@ C = SimpleNamespace(
     # Semantic accents (Okabe-Ito tuned for BOTH WCAG 2.2 AA >= 4.5:1 AND APCA |Lc| >= 60 on BG/SURFACE/INDIGO)
     ACCENT="#80C7EE",
     SKY_LIGHT="#7DD3FC",
+    SKY_TINT="#B8E6FF",      # WCAG >= 14.9:1 & APCA |Lc| >= 87 on BG
     WARN="#ECB63C",
     GOLD="#F0B429",
     GOLD_LIGHT="#FFD166",
+    GOLD_TINT="#FBE08B",     # WCAG >= 15.2:1 & APCA |Lc| >= 88 on BG
+    GOLD_PALE="#FFF3C4",     # WCAG >= 17.8:1 & APCA |Lc| >= 99 on BG
+    GOLD_WARM="#B8861A",     # WCAG >= 6.1:1 on BG (UI accent)
     GOLD_DEEP="#8A5A00",
     AMBER_DARK="#3A2A12",
     GOOD="#63D1B3",        # Okabe-Ito bluish green (WCAG >= 4.5:1 & APCA |Lc| >= 60 on BG, SURFACE & INDIGO)
     GREEN="#4ADE80",
+    GREEN_TINT="#86EFAC",    # WCAG >= 14.1:1 & APCA |Lc| >= 84 on BG
     TEAL="#2DD4BF",
     TEAL_LIGHT="#7CF7E3",
+    TEAL_TINT="#8DF9EA",     # WCAG >= 15.9:1 & APCA |Lc| >= 92 on BG
     TEAL_DEEP="#0B4F4A",
     BAD="#F7AE7B",         # Okabe-Ito vermillion (WCAG >= 4.5:1 & APCA |Lc| >= 60 on BG, SURFACE & INDIGO)
     CORAL="#FDA7B3",
     CORAL_LIGHT="#FFB3C6",
+    CORAL_TINT="#FFD6DE",    # WCAG >= 15.0:1 & APCA |Lc| >= 88 on BG
+    CORAL_SOFT="#FFC8D4",    # WCAG >= 13.6:1 & APCA |Lc| >= 81 on BG
+    CORAL_ROSE="#FF8FA3",    # WCAG >= 9.2:1 & APCA |Lc| >= 60 on BG
     CRIMSON_DARK="#240618",
     DANGER="#C82333",        # WCAG 2.2 AA + APCA danger surface (>= 4.5:1 & |Lc| >= 76 with TEXT & CREAM)
     DANGER_LIGHT="#FFA6B0",  # WCAG 2.2 AA + APCA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1 & |Lc| >= 60)
@@ -454,10 +470,19 @@ C = SimpleNamespace(
     DANGER_FILL="#C62828",   # WCAG 2.2 AA + APCA danger fill (>= 4.5:1 & |Lc| >= 76 for TEXT/CREAM on top; >= 3.0:1 UI)
     DANGER_DEEP="#922A2A",
     VIOLET="#C6B4FC",
+    VIOLET_TINT="#E2D9FF",   # WCAG >= 14.7:1 & APCA |Lc| >= 86 on BG
     CLAY="#D08C60",
     NAVY_DEEP="#0D1B2E",
     SLATE="#46506B",
     SLATE_LIGHT="#8FA3C8",
+    SLATE_MUTED="#6777A8",   # WCAG >= 4.5:1 on BG
+    # APCA-verified partner/platform brand accents on dark BG
+    BRAND_SHOPIFY="#95BF47",
+    BRAND_STRIPE="#A5A0FF",
+    BRAND_PAYPAL="#38B6FF",
+    BRAND_META="#4A9BFF",
+    BRAND_TIKTOK="#25F4EE",
+    BRAND_IG="#FF6B9D",
     DATA=["#ECB63C", "#80C7EE", "#63D1B3", "#F0E442", "#88C3FF", "#F7AE7B", "#E9B0D1"],
 )
 

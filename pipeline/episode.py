@@ -56,7 +56,7 @@ _MD_CHAPTER_SECTION_RE = re.compile(
     re.MULTILINE | re.DOTALL,
 )
 
-# Shared sources-export QA validation contract (decouples pipeline.qc_local from plan.sources_tool)
+# Shared sources-export QA validation contract (decouples pipeline.qc_local from pipeline.sources_tool)
 SOURCES_QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("SHA-256 hash", re.compile(r"SHA-?256", re.IGNORECASE)),
     ("script-round filename", re.compile(r"script-round\d*", re.IGNORECASE)),

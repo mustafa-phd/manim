@@ -2,13 +2,12 @@
 
 Pure-stdlib helpers (`run_subprocess`, `run`, `probe_media`, `probe`, `_safe_ffmpeg_io_path`,
 `_atomic_write_text`, `_atomic_copy_file`) load with zero eager `manim` imports so headless
-QC/tooling stays fast; Manim-backed `components.*` symbols are resolved lazily via PEP 562.
+QC/tooling stays fast.
 """
 from __future__ import annotations
 
 import ast
 import hashlib
-import importlib
 import io
 import json
 import math
@@ -23,6 +22,7 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 import zlib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
@@ -836,8 +836,6 @@ def _svg_sanitize_element_tree(root) -> None:
 
 def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> str:
     """Strictly sanitize SVG markup: reject XXE/DTD declarations and strip scripts, SMIL, and external hrefs."""
-    import xml.etree.ElementTree as ET
-
     text = _svg_preclean_text(svg_text, reject_dtd=reject_dtd)
     ET.register_namespace("", _SVG_NS)
     ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
@@ -1544,35 +1542,26 @@ def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     return dst_p
 
 
-_LAZY_EXPORTS: dict[str, str] = {
-    **{
-        k: "components.badges"
-        for k in (
-            "CORAL", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
-            "_flatten", "big", "bignum",
-            "deep_icon", "divider",
-            "label_plate", "num", "pct_mark", "pct_num",
-            "pill", "qmark",
-        )
-    },
-    "WordCuedScene": "components.sync",
-    "load_cue_times": "components.sync",
-    "load_icon": "components.icons",
-    **{
-        k: "components.layout"
-        for k in (
-            "HEADLINE_MAX_WIDTH", "LOGO_SVG", "_rasterize_logo_png",
-            "clamp_safe", "crossfade_plate", "ensure_logo",
-            "fit", "header", "reveal_text", "rtl_row", "store_shot", "transition_plate",
-        )
-    },
-    "INDIGO_RGB": "components.plates",
-    "make_photo_card": "components.plates",
-    **{
-        k: "components.three_d"
-        for k in ("frame_3d_safe", "radial_gauge_3d")
-    },
-}
+def parse_loudnorm_json_stderr(stderr_text: str) -> dict[str, object] | None:
+    """Parse FFmpeg ``loudnorm=print_format=json`` measurement block from stderr."""
+    err = stderr_text or ""
+    matches = re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", err, flags=re.DOTALL)
+    if matches:
+        try:
+            data = json.loads(matches[-1])
+            if isinstance(data, dict):
+                return data
+        except json.JSONDecodeError:
+            pass
+    j_start = err.rfind("{")
+    j_end = err.rfind("}")
+    if j_start == -1 or j_end <= j_start:
+        return None
+    try:
+        data = json.loads(err[j_start : j_end + 1])
+        return data if isinstance(data, dict) else None
+    except json.JSONDecodeError:
+        return None
 
 
 _AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
@@ -1591,15 +1580,6 @@ def parse_ast_cached(py_path: str | Path, filename: str | None = None) -> ast.AS
         _AST_PARSE_CACHE.clear()
     _AST_PARSE_CACHE[key] = tree
     return tree
-
-
-def __getattr__(name: str):
-    mod_name = _LAZY_EXPORTS.get(name)
-    if mod_name is not None:
-        val = getattr(importlib.import_module(mod_name), name)
-        globals()[name] = val
-        return val
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = sorted({
@@ -1652,6 +1632,7 @@ __all__ = sorted({
     "is_offline_mode",
     "parse_ast_cached",
     "parse_frame_rate",
+    "parse_loudnorm_json_stderr",
     "probe",
     "probe_media",
     "project_export_profile",
@@ -1670,5 +1651,4 @@ __all__ = sorted({
     "sanitize_svg_markup",
     "sha256_file",
     "validate_and_sanitize_svg_strict",
-    *_LAZY_EXPORTS,
 })

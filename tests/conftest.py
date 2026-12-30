@@ -840,12 +840,12 @@ def live_sources_payloads() -> LiveSourcesPayloads:
 
 @pytest.fixture
 def run_sources_lint(tmp_path: Path, live_sources_payloads: LiveSourcesPayloads):
-    """Run `plan.sources_tool.cmd_lint` against isolated catalog/markdown/metadata/config copies."""
+    """Run `pipeline.sources_tool.cmd_lint` against isolated catalog/markdown/metadata/config copies."""
     import argparse
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
-    import plan.sources_tool as st
+    import pipeline.sources_tool as st
 
     ep_dir = Path(REPO_ROOT) / "videos" / "iraq-digital-govt"
 

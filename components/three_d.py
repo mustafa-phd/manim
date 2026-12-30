@@ -14,13 +14,14 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import DOWN, OUT, X_AXIS, Y_AXIS, Arc, Cylinder, Prism, Surface, VGroup
+from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, X_AXIS, Y_AXIS, Arc, Cylinder, Dot, Prism, Rectangle, RoundedRectangle, Surface, VGroup
 
 from components.badges import _dark_ui_opacity, big, pct_num
 from components.layout import (
     MIN_FONT_SIZE,
     SAFE_X,
     SAFE_Y,
+    divider,
     fit as _fit_mob,
 )
 from components.tokens import (
@@ -946,6 +947,114 @@ def cabinet_3d(
     return mob
 
 
+
+def server_rack(
+    width: float = 4.8,
+    accent: str = C.TEAL,
+    *,
+    blade_count: int = 3,
+    mode: str = "2d",
+    height: float = 1.60,
+    slot_count: int = 4,
+    fill_color: str = C.NAVY_SURFACE,
+    show_rails: bool = True,
+    gold_accent: str = C.GOLD,
+) -> VGroup:
+    """Shared server rack / blade unit builder supporting ``2d``, ``blade``, ``mini``, and ``3d`` modes."""
+    col = _ui_color(accent, C.BG)
+    gold_c = _ui_color(gold_accent, C.BG)
+
+    if mode == "mini":
+        box = RoundedRectangle(
+            corner_radius=0.08, width=width, height=height,
+            fill_color=fill_color, fill_opacity=0.94, stroke_color=col, stroke_width=2.6,
+        )
+        slots = VGroup(
+            *[
+                Rectangle(width=width * 0.71, height=0.14, fill_color=col, fill_opacity=0.72, stroke_width=0)
+                for _ in range(slot_count)
+            ]
+        ).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
+        mini = VGroup(box, slots)
+        mini.blades = slots
+        return mini
+
+    if mode == "3d":
+        blades = VGroup()
+        for idx in range(blade_count):
+            blade_body = block_3d(width=width, height=0.50, depth=0.22, color=fill_color, fill_opacity=0.96, tilt_deg=None)
+            blade_rim = RoundedRectangle(
+                corner_radius=0.08, width=width, height=0.50, fill_opacity=0.0, stroke_color=col, stroke_width=1.6,
+            ).align_to(blade_body, ORIGIN)
+            leds = VGroup(
+                Dot(radius=0.055, color=col),
+                Dot(radius=0.055, color=gold_c if idx == 0 else col),
+                Dot(radius=0.055, color=_ui_color(C.TEAL, C.BG)),
+            ).arrange(RIGHT, buff=0.14).align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
+            vent = RoundedRectangle(
+                corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10,
+                fill_color=col, fill_opacity=0.45, stroke_width=0,
+            ).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
+            blades.add(VGroup(blade_body, blade_rim, leds, vent))
+        blades.arrange(DOWN, buff=0.15)
+        rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None)
+        rack_plinth.next_to(blades, DOWN, buff=0.06)
+        rack3d = VGroup(blades, rack_plinth)
+        rack3d.blades = blades
+        rack3d.plinth = rack_plinth
+        return rack3d
+
+    def _build_blade(bw: float) -> VGroup:
+        blade_h = 0.48
+        chassis = RoundedRectangle(
+            corner_radius=0.05, width=bw, height=blade_h,
+            fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8,
+        )
+        ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
+        ear_r = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
+        bays = VGroup(
+            *[
+                RoundedRectangle(
+                    corner_radius=0.02, width=0.38, height=0.14,
+                    fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.8, stroke_opacity=0.45,
+                )
+                for _ in range(4)
+            ]
+        ).arrange(RIGHT, buff=0.10)
+        leds = VGroup(
+            Dot(radius=0.052, color=col, fill_opacity=0.98),
+            Dot(radius=0.052, color=gold_c, fill_opacity=0.95),
+            Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65),
+        ).arrange(RIGHT, buff=0.10)
+        mid_gap = max(0.18, bw - ear_l.width - ear_r.width - bays.width - leds.width - 0.56)
+        center_strip = VGroup(bays, leds).arrange(RIGHT, buff=mid_gap)
+        inner = VGroup(ear_l, center_strip, ear_r).arrange(RIGHT, buff=min(0.20, bw * 0.06))
+        max_inner_w = max(0.40, bw - 0.16)
+        if inner.width > max_inner_w:
+            inner.scale_to_fit_width(max_inner_w)
+        inner.next_to(chassis, ORIGIN, buff=0)
+        blade = VGroup(chassis, inner)
+        blade.leds = leds
+        return blade
+
+    if mode == "blade":
+        return _build_blade(width)
+
+    blade_w = width - 0.24 if show_rails else width
+    blades = VGroup(*[_build_blade(blade_w) for _ in range(blade_count)]).arrange(DOWN, buff=0.16)
+    if show_rails:
+        rail_h = blades.height + 0.14
+        rail_l = divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, LEFT, buff=0.06)
+        rail_r = divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, RIGHT, buff=0.06)
+        unit = VGroup(rail_l, blades, rail_r)
+    else:
+        unit = VGroup(blades)
+    unit.blades = blades
+    unit.leds = VGroup(*[b.leds for b in blades])
+    return unit
+
+
+
 __all__ = [
     "A4_PORTRAIT_ASPECT",
     "ID1_CARD_ASPECT",
@@ -957,5 +1066,6 @@ __all__ = [
     "pedestal_3d",
     "plinth_3d",
     "radial_gauge_3d",
+    "server_rack",
     "tower_3d",
 ]

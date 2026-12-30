@@ -115,7 +115,6 @@ from pipeline.qc_core import (
     _DEFAULT_FLASH_SCREEN as _DEFAULT_FLASH_SCREEN,
     _SRGB_LIN_LUT as _SRGB_LIN_LUT,
     _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
-    _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
     _grid_block_slices as _grid_block_slices,
     _iter_episode_term_rules,
     _resolve_flash_sample_fps as _resolve_flash_sample_fps,
@@ -168,7 +167,6 @@ _SELF_REFERENTIAL_REPO_PATTERNS = (
 )
 
 _ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
-_INVERT_MASK_LUT: tuple[int, ...] = tuple(255 if i == 0 else 0 for i in range(256))
 
 
 def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
@@ -1308,154 +1306,7 @@ def _compute_visual_qc_metrics_numpy(
     return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
 
 
-def _compute_visual_qc_metrics_pil(
-    im,
-    *,
-    w,
-    h,
-    mx,
-    my,
-    cw,
-    ch,
-    bright_luma_threshold,
-    color_peak_threshold,
-    edge_threshold,
-):
-    """Compute foreground mask ratio function and interior/grid contrast metrics.
-
-    Uses vectorized NumPy arrays when available and falls back to precomputed Pillow LUTs
-    (avoiding per-cell Python lambda callbacks in `Image.point`).
-    """
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
-
-    if np is not None:
-        return _compute_visual_qc_metrics_numpy(
-            np,
-            im,
-            arr=None,
-            w=w,
-            h=h,
-            mx=mx,
-            my=my,
-            cw=cw,
-            ch=ch,
-            bright_luma_threshold=bright_luma_threshold,
-            color_peak_threshold=color_peak_threshold,
-            edge_threshold=edge_threshold,
-        )
-
-    rgb = im if im.mode == "RGB" else im.convert("RGB")
-    full_gray = rgb.convert("L")
-    fg_mask = _build_visual_qc_foreground_mask(
-        rgb,
-        luma_threshold=bright_luma_threshold,
-        color_peak_threshold=color_peak_threshold,
-        edge_threshold=edge_threshold,
-        gray=full_gray,
-    )
-
-    def _mask_ratio(box):
-        x0, y0, x1, y1 = box
-        x0 = max(0, min(w - 1, int(x0)))
-        y0 = max(0, min(h - 1, int(y0)))
-        x1 = max(x0 + 1, min(w, int(x1)))
-        y1 = max(y0 + 1, min(h, int(y1)))
-        px = max(1, (x1 - x0) * (y1 - y0))
-        fg_cnt = fg_mask.crop((x0, y0, x1, y1)).histogram()[255]
-        return round(float(fg_cnt) / float(px), 4)
-
-    def _hist_median(hist, total):
-        acc = 0
-        half = total / 2.0
-        for val, count in enumerate(hist):
-            acc += count
-            if acc >= half:
-                return float(val)
-        return 0.0
-
-    full_hist = full_gray.histogram()
-    total_px = sum(full_hist)
-    if total_px > 0:
-        s1 = sum(i * n for i, n in enumerate(full_hist))
-        s2 = sum(i * i * n for i, n in enumerate(full_hist))
-        mean_l = s1 / float(total_px)
-        tonal_std = round(math.sqrt(max(0.0, (s2 / float(total_px)) - mean_l * mean_l)), 2)
-    else:
-        tonal_std = 0.0
-
-    fg_bg_luma_delta = None
-    max_cell_fg_ratio = 0.0
-    min_cell_fg_bg_delta = None
-    inner_box = (mx, my, max(mx + 1, w - mx), max(my + 1, h - my))
-    inner_gray_im = full_gray.crop(inner_box)
-    inner_fg_im = fg_mask.crop(inner_box)
-    inner_all_hist = inner_gray_im.histogram()
-    fg_hist = inner_gray_im.histogram(mask=inner_fg_im)
-    fg_cnt = sum(fg_hist)
-    inner_total = sum(inner_all_hist)
-    bg_cnt = inner_total - fg_cnt
-    if fg_cnt > 0 and bg_cnt > 0:
-        bg_hist = [a - f for a, f in zip(inner_all_hist, fg_hist)]
-        fg_bg_luma_delta = round(
-            _hist_median(fg_hist, fg_cnt) - _hist_median(bg_hist, bg_cnt), 2
-        )
-
-    for r_idx in range(4):
-        y0_c = my + r_idx * ch
-        y1_c = min(h - my, y0_c + ch)
-        if y1_c <= y0_c:
-            continue
-        for c_idx in range(6):
-            x0_c = mx + c_idx * cw
-            x1_c = min(w - mx, x0_c + cw)
-            if x1_c <= x0_c:
-                continue
-            cbox = (x0_c, y0_c, x1_c, y1_c)
-            cell_fg = fg_mask.crop(cbox)
-            fc = cell_fg.histogram()[255]
-            cell_px = max(1, (x1_c - x0_c) * (y1_c - y0_c))
-            cr = float(fc) / float(cell_px)
-            if cr > max_cell_fg_ratio:
-                max_cell_fg_ratio = round(cr, 4)
-            if 0.08 <= cr <= 0.85:
-                cg = full_gray.crop(cbox)
-                all_h = cg.histogram()
-                fh = cg.histogram(mask=cell_fg)
-                fc_h = sum(fh)
-                bc_h = sum(all_h) - fc_h
-                if fc_h > 0 and bc_h > 0:
-                    sum_all = sum(i * n for i, n in enumerate(all_h))
-                    sum_fg = sum(i * n for i, n in enumerate(fh))
-                    cd = (sum_fg / float(fc_h)) - ((sum_all - sum_fg) / float(bc_h))
-                    if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
-                        min_cell_fg_bg_delta = round(cd, 2)
-    return _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta
-
-
 _LOGO_PALETTE_REF_CACHE: dict[tuple[str, int, int], dict | None] = {}
-
-
-def _count_logo_palette_buckets_pil(pixels_iter) -> tuple[int, int, int, int]:
-    """Count (total, blue_violet, gold, legacy_emerald) pixels via pure Python/PIL."""
-    total = blue = gold = emerald = 0
-    for px in pixels_iter:
-        if len(px) == 4:
-            r, g, b, a = px
-            if a < 128:
-                continue
-        else:
-            r, g, b = px[0], px[1], px[2]
-        total += 1
-        if b > 140 and b > r + 40 and b > g + 20:
-            blue += 1
-        elif r > 170 and g > 120 and b < 110:
-            gold += 1
-        elif g > 120 and g > r + 35 and g > b + 20:
-            emerald += 1
-    return total, blue, gold, emerald
 
 
 def _count_logo_palette_buckets_numpy(np, rgb_arr, alpha_arr=None) -> tuple[int, int, int, int]:
@@ -1500,21 +1351,15 @@ def _load_reference_logo_palette(logo_reference_path) -> dict | None:
     cache_key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
     if cache_key in _LOGO_PALETTE_REF_CACHE:
         return _LOGO_PALETTE_REF_CACHE[cache_key]
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
+    import numpy as np
+
     try:
         with safe_open_image(p) as ref_im:
             rgba = ref_im.convert("RGBA")
-            if np is not None:
-                arr = np.asarray(rgba, dtype=np.uint8)
-                total, blue, gold, emerald = _count_logo_palette_buckets_numpy(
-                    np, arr[:, :, :3], alpha_arr=arr[:, :, 3]
-                )
-            else:
-                flat = rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()
-                total, blue, gold, emerald = _count_logo_palette_buckets_pil(flat)
+            arr = np.asarray(rgba, dtype=np.uint8)
+            total, blue, gold, emerald = _count_logo_palette_buckets_numpy(
+                np, arr[:, :, :3], alpha_arr=arr[:, :, 3]
+            )
     except Exception:
         _LOGO_PALETTE_REF_CACHE[cache_key] = None
         return None
@@ -1552,18 +1397,11 @@ def _evaluate_top_left_logo_palette(
     w, h = im.size
     box_w = min(w, max(1, int(round(w * VISUAL_QC_LOGO_BOX_X_FRAC))))
     box_h = min(h, max(1, int(round(h * VISUAL_QC_LOGO_BOX_Y_FRAC))))
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
-    if np is not None:
-        rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
-        crop_arr = rgb_arr[:box_h, :box_w, :3]
-        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_numpy(np, crop_arr)
-    else:
-        crop_im = (im if im.mode == "RGB" else im.convert("RGB")).crop((0, 0, box_w, box_h))
-        flat = crop_im.get_flattened_data() if hasattr(crop_im, "get_flattened_data") else crop_im.getdata()
-        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_pil(flat)
+    import numpy as np
+
+    rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
+    crop_arr = rgb_arr[:box_h, :box_w, :3]
+    _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_numpy(np, crop_arr)
 
     scale = max(0.05, (w * h) / (1280.0 * 720.0))
     reasons: list[str] = []
@@ -1685,10 +1523,7 @@ def _evaluate_png_visual_qc(
     logo_x, logo_y = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC))), min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
     cw, ch = max(1, max(1, w - 2 * mx) // 6), max(1, max(1, h - 2 * my) // 4)
 
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
+    import numpy as np
 
     metric_kw = dict(
         w=w, h=h, mx=mx, my=my, cw=cw, ch=ch,
@@ -1698,8 +1533,6 @@ def _evaluate_png_visual_qc(
     )
     _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
         _compute_visual_qc_metrics_numpy(np, im, arr=arr, **metric_kw)
-        if np is not None
-        else _compute_visual_qc_metrics_pil(im, **metric_kw)
     )
 
     smpte_boxes = {"top": (logo_x, 0, w, my), "bottom": (0, max(0, h - my), w, h), "left": (0, logo_y, mx, h), "right": (max(0, w - mx), 0, w, h)}
@@ -6204,8 +6037,9 @@ def format_clips_audit_report(audit):
 
 
 def _laplacian_variance_pil(gray_im) -> float:
-    """Compute exact 3x3 discrete Laplacian variance on a grayscale PIL image (vectorized NumPy + Pillow fallback)."""
-    from PIL import Image, ImageFilter, ImageStat
+    """Compute exact 3x3 discrete Laplacian variance on a grayscale PIL image via vectorized NumPy."""
+    import numpy as np
+    from PIL import Image
 
     w, h = gray_im.size
     if w < 3 or h < 3:
@@ -6216,31 +6050,15 @@ def _laplacian_variance_pil(gray_im) -> float:
             (max(3, int(w * scale)), max(3, int(h * scale))),
             Image.Resampling.BILINEAR,
         )
-        w, h = gray_im.size
-    try:
-        import numpy as np
-    except ImportError:
-        np = None
-    if np is not None:
-        arr = np.asarray(gray_im, dtype=np.int32)
-        lap = (
-            arr[:-2, 1:-1]
-            + arr[2:, 1:-1]
-            + arr[1:-1, :-2]
-            + arr[1:-1, 2:]
-            - 4 * arr[1:-1, 1:-1]
-        )
-        return max(0.0, float(np.var(lap)))
-    # Pure-Pillow C-backed convolution fallback (scale=8, offset=128 prevents [-1020, 1020] clipping)
-    kernel = ImageFilter.Kernel(
-        (3, 3),
-        (0, 1, 0, 1, -4, 1, 0, 1, 0),
-        scale=8,
-        offset=128,
+    arr = np.asarray(gray_im, dtype=np.int32)
+    lap = (
+        arr[:-2, 1:-1]
+        + arr[2:, 1:-1]
+        + arr[1:-1, :-2]
+        + arr[1:-1, 2:]
+        - 4 * arr[1:-1, 1:-1]
     )
-    filtered = gray_im.filter(kernel).crop((1, 1, w - 1, h - 1))
-    var_scaled = float(ImageStat.Stat(filtered).var[0])
-    return max(0.0, var_scaled * 64.0)
+    return max(0.0, float(np.var(lap)))
 
 
 def _portrait_load_provenance_manifest(people_dir, *, require_metadata=False):
@@ -6546,104 +6364,6 @@ def _portrait_compute_metrics_numpy(small_rgb, small_gray, small_w: int, small_h
     return bg_corner_std, halo_score, max_rb_std, skin_rows
 
 
-def _portrait_compute_metrics_pillow(small_rgb, small_gray, small_w: int, small_h: int):
-    """Pure-Pillow fallback for portrait cutout-halo, backdrop R-B std, and YCbCr skin rows."""
-    from PIL import ImageStat
-
-    sgpx = small_gray.tobytes()
-    tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
-    tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
-    bg_corner_std = (tl_std + tr_std) / 2.0
-    halo_score = 0.0
-    if bg_corner_std < 22.0:
-        left_dark_rows = right_dark_rows = left_bright_rows = right_bright_rows = n_scan_rows = 0
-        for y in range(int(small_h * 0.14), int(small_h * 0.56)):
-            n_scan_rows += 1
-            row = sgpx[y * small_w : (y + 1) * small_w]
-            outer_l = sum(row[2:14]) / 12.0
-            outer_r = sum(row[small_w - 14 : small_w - 2]) / 12.0
-            inner_c = sum(row[104:152]) / 48.0
-            min_l, max_l = min(row[16:100]), max(row[16:100])
-            min_r, max_r = min(row[156:240]), max(row[156:240])
-            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
-                left_dark_rows += 1
-            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
-                right_dark_rows += 1
-            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
-                left_bright_rows += 1
-            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
-                right_bright_rows += 1
-        top_dark_cols = top_bright_cols = n_scan_cols = 0
-        y_in0, y_in1, y_band1 = int(small_h * 0.25), int(small_h * 0.38), int(small_h * 0.24)
-        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
-            n_scan_cols += 1
-            col = [sgpx[y * small_w + x] for y in range(0, int(small_h * 0.45))]
-            outer_t = sum(col[2:12]) / 10.0
-            inner_t = sum(col[y_in0:y_in1]) / float(max(1, y_in1 - y_in0))
-            min_t, max_t = min(col[14:y_band1]), max(col[14:y_band1])
-            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
-                top_dark_cols += 1
-            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
-                top_bright_cols += 1
-        dark_3side = min(
-            left_dark_rows / float(max(1, n_scan_rows)),
-            right_dark_rows / float(max(1, n_scan_rows)),
-            top_dark_cols / float(max(1, n_scan_cols)),
-        )
-        bright_3side = min(
-            left_bright_rows / float(max(1, n_scan_rows)),
-            right_bright_rows / float(max(1, n_scan_rows)),
-            top_bright_cols / float(max(1, n_scan_cols)),
-        )
-        halo_score = max(dark_3side, bright_3side)
-
-    backdrop_bands = (
-        small_rgb.crop((0, 0, small_w, int(small_h * 0.18))),
-        small_rgb.crop((0, 0, int(small_w * 0.16), int(small_h * 0.55))),
-        small_rgb.crop((int(small_w * 0.84), 0, small_w, int(small_h * 0.55))),
-    )
-    max_rb_std = 0.0
-    for band in backdrop_bands:
-        r_bytes = band.getchannel("R").tobytes()
-        b_bytes = band.getchannel("B").tobytes()
-        n_bp = len(r_bytes)
-        if n_bp > 1:
-            diffs = [rv - bv for rv, bv in zip(r_bytes, b_bytes)]
-            mean_rb = sum(diffs) / float(n_bp)
-            rb_std = math.sqrt(sum((d - mean_rb) ** 2 for d in diffs) / float(n_bp))
-            max_rb_std = max(max_rb_std, rb_std)
-
-    bg_samples = (
-        ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean,
-        ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean,
-        ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean,
-    )
-    ycbcr = small_rgb.convert("YCbCr")
-    r_b, g_b, b_b = (small_rgb.getchannel(ch).tobytes() for ch in ("R", "G", "B"))
-    y_b, cb_b, cr_b = (ycbcr.getchannel(ch).tobytes() for ch in ("Y", "Cb", "Cr"))
-    (sr0, sg0, sb0), (sr1, sg1, sb1), (sr2, sg2, sb2) = bg_samples
-    skin_rows: list[int] = []
-    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
-    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
-        cnt = 0
-        row_off = y * small_w
-        for x in range(x_c0, x_c1):
-            idx = row_off + x
-            if not (y_b[idx] > 45 and 77 <= cb_b[idx] <= 127 and 133 <= cr_b[idx] <= 173):
-                continue
-            rv, gv, bv = r_b[idx], g_b[idx], b_b[idx]
-            if (
-                abs(rv - sr0) + abs(gv - sg0) + abs(bv - sb0) < 58.0
-                or abs(rv - sr1) + abs(gv - sg1) + abs(bv - sb1) < 58.0
-                or abs(rv - sr2) + abs(gv - sg2) + abs(bv - sb2) < 58.0
-            ):
-                continue
-            cnt += 1
-        if cnt >= 12:
-            skin_rows.append(y)
-    return bg_corner_std, halo_score, max_rb_std, skin_rows
-
-
 def _portrait_audit_halo_backdrop_and_framing(
     rgb,
     fname_str,
@@ -6652,7 +6372,6 @@ def _portrait_audit_halo_backdrop_and_framing(
     max_backdrop_chroma_std,
     min_face_height_ratio,
     max_face_height_ratio,
-    use_numpy: bool | None = None,
 ):
     """Run scale-invariant 256x384 cutout-halo, backdrop chroma-streak, and face-height framing checks."""
     from PIL import Image
@@ -6662,15 +6381,9 @@ def _portrait_audit_halo_backdrop_and_framing(
     small_rgb = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
     small_gray = small_rgb.convert("L")
 
-    want_np = (importlib.util.find_spec("numpy") is not None) if use_numpy is None else bool(use_numpy)
-    if want_np:
-        bg_corner_std, halo_score, max_rb_std, skin_rows = _portrait_compute_metrics_numpy(
-            small_rgb, small_gray, small_w, small_h
-        )
-    else:
-        bg_corner_std, halo_score, max_rb_std, skin_rows = _portrait_compute_metrics_pillow(
-            small_rgb, small_gray, small_w, small_h
-        )
+    bg_corner_std, halo_score, max_rb_std, skin_rows = _portrait_compute_metrics_numpy(
+        small_rgb, small_gray, small_w, small_h
+    )
 
     if bg_corner_std < 22.0 and halo_score >= float(max_cutout_halo_score):
         violations.append(
@@ -6873,36 +6586,6 @@ def audit_portraits(
     if layout_warnings:
         res["warnings"] = layout_warnings
     return res
-
-
-def _git_last_commit_timestamp(path, repo_root, *, timeout=5.0):
-    """Return Unix timestamp of the most recent git commit touching `path`, or None if unavailable."""
-    root = Path(repo_root)
-    if not (root / ".git").exists():
-        return None
-    p = Path(path)
-    try:
-        rel = p.resolve().relative_to(root.resolve()).as_posix()
-    except ValueError:
-        rel = str(p)
-    try:
-        proc = _common_run_subprocess(
-            ["git", "log", "-1", "--format=%ct", "--", rel],
-            cwd=str(root),
-            check=False,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode != 0:
-        return None
-    raw = (proc.stdout or "").strip()
-    if not raw:
-        return None
-    try:
-        return int(raw.splitlines()[0].strip())
-    except ValueError:
-        return None
 
 
 _CLIP_NAME_CHAPTER_RE = re.compile(r"^ch(\d+)_(.+)\.png$", re.IGNORECASE)
@@ -7257,9 +6940,22 @@ def _freshness_module_stem_from_import(mod_name: str | None) -> str | None:
     return None
 
 
+def _freshness_simple_binding(stmt: ast.stmt) -> tuple[str, ast.expr] | None:
+    """Return ``(target_name, value_expr)`` for a simple top-level ``Assign`` or ``AnnAssign``, else ``None``."""
+    if isinstance(stmt, ast.Assign):
+        if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            return stmt.targets[0].id, stmt.value
+        return None
+    if isinstance(stmt, ast.AnnAssign):
+        if stmt.simple and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+            return stmt.target.id, stmt.value
+        return None
+    return None
+
+
 def _freshness_index_helper_module(tree: ast.AST) -> dict:
-    """Index a helper/component module AST into `{func_name: ast.dump}`, internal `func_refs`,
-    per-module `import_aliases`, and `other_dump`."""
+    """Index a helper/component module AST into `{symbol_name: ast.dump}`, internal `func_refs`,
+    per-module `import_aliases`, and `other_dump` (indexing top-level defs and simple Assign/AnnAssign)."""
     func_dumps: dict[str, str] = {}
     func_refs: dict[str, set[str]] = {}
     import_aliases: dict[str, dict[str, set[str]]] = {}
@@ -7268,22 +6964,31 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             func_dumps[stmt.name] = ast.dump(stmt, include_attributes=False)
             func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
-        else:
-            other_nodes.append(stmt)
-            if isinstance(stmt, ast.ImportFrom) and stmt.module:
-                stem = _freshness_module_stem_from_import(stmt.module)
-                if stem is not None:
-                    amap = import_aliases.setdefault(stem, {})
-                    for alias in stmt.names:
-                        if alias.name == "*":
-                            amap["*"] = {"*"}
-                        else:
-                            amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
-            elif isinstance(stmt, ast.Import):
+            continue
+        binding = _freshness_simple_binding(stmt)
+        if binding is not None:
+            target_name, value_expr = binding
+            if target_name in func_dumps:
+                other_nodes.append(stmt)
+            else:
+                func_dumps[target_name] = ast.dump(stmt, include_attributes=False)
+                func_refs[target_name] = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
+            continue
+        other_nodes.append(stmt)
+        if isinstance(stmt, ast.ImportFrom) and stmt.module:
+            stem = _freshness_module_stem_from_import(stmt.module)
+            if stem is not None:
+                amap = import_aliases.setdefault(stem, {})
                 for alias in stmt.names:
-                    stem = _freshness_module_stem_from_import(alias.name)
-                    if stem is not None:
-                        import_aliases.setdefault(stem, {})["*"] = {"*"}
+                    if alias.name == "*":
+                        amap["*"] = {"*"}
+                    else:
+                        amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                stem = _freshness_module_stem_from_import(alias.name)
+                if stem is not None:
+                    import_aliases.setdefault(stem, {})["*"] = {"*"}
     return {
         "func_dumps": func_dumps,
         "func_refs": func_refs,
@@ -7320,7 +7025,16 @@ def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: di
                 elif isinstance(stmt, ast.ClassDef):
                     class_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
                 elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    mod_helper_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+                    mod_helper_names.setdefault(stmt.name, set()).update(
+                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
+                    )
+                else:
+                    binding = _freshness_simple_binding(stmt)
+                    if binding is not None:
+                        target_name, value_expr = binding
+                        mod_helper_names.setdefault(target_name, set()).update(
+                            n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)
+                        )
             cur_ast_cache[ch_refs_key] = {
                 "module_aliases": module_aliases,
                 "alias_map": module_aliases.get("_helpers", {}),
@@ -9619,9 +9333,9 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     anchor_by_idx: dict[int, str] = {}
     if isinstance(anchors_raw, list):
         for item in anchors_raw:
-            if isinstance(item, (list, tuple)) and len(item) >= 4:
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
                 try:
-                    anchor_by_idx[int(item[0])] = str(item[3]).strip()
+                    anchor_by_idx[int(item[0])] = str(item[-1]).strip()
                 except (TypeError, ValueError):
                     continue
     elif isinstance(anchors_raw, dict):
@@ -9893,13 +9607,13 @@ def _resolve_episode_verification_log(episode_dir):
 
 
 def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episode_dir=None):
-    """Audit `plan/sources_tool.py export-youtube` (hard gate) and `plan/sources_tool.py lint`
-    via subprocess (or injected `sources_runner`) without importing `plan.*` directly."""
+    """Audit `pipeline/sources_tool.py export-youtube` (hard gate) and `pipeline/sources_tool.py lint`
+    via subprocess (or injected `sources_runner`)."""
     src_violations = []
     src_warnings = []
-    sources_tool_path = root / "plan" / "sources_tool.py"
+    sources_tool_path = root / "pipeline" / "sources_tool.py"
     if not sources_tool_path.is_file():
-        src_violations.append("Missing plan/sources_tool.py")
+        src_violations.append("Missing pipeline/sources_tool.py")
         return {"ok": False, "violations": src_violations}
 
     def _invoke_sources(sub_args):
@@ -9917,34 +9631,34 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
         rc, exported, err_out = _invoke_sources(["export-youtube"])
         if rc != 0:
             src_violations.append(
-                f"plan/sources_tool.py export-youtube exited {rc}: {err_out.strip()[:200]}"
+                f"pipeline/sources_tool.py export-youtube exited {rc}: {err_out.strip()[:200]}"
             )
         else:
             if not exported.strip():
-                src_violations.append("plan/sources_tool.py export-youtube produced empty output")
+                src_violations.append("pipeline/sources_tool.py export-youtube produced empty output")
             else:
                 leaks = _find_sources_qa_leaks(exported)
                 if leaks:
                     src_violations.append(
-                        f"plan/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
+                        f"pipeline/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
                     )
                 urls = _URL_RE.findall(exported)
                 if not urls:
-                    src_violations.append("plan/sources_tool.py export-youtube emitted zero URLs")
+                    src_violations.append("pipeline/sources_tool.py export-youtube emitted zero URLs")
                 else:
                     bad_urls = [u for u in urls if _is_bare_homepage_url(u)]
                     if bad_urls:
                         src_violations.append(
-                            f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
+                            f"pipeline/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
                         )
     except (FileNotFoundError, OSError) as exc:
-        src_violations.append(f"plan/sources_tool.py export-youtube unavailable: {exc}")
+        src_violations.append(f"pipeline/sources_tool.py export-youtube unavailable: {exc}")
     except subprocess.TimeoutExpired:
         src_violations.append(
-            f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+            f"pipeline/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
         )
 
-    # Wire `plan/sources_tool.py lint` (with episode `--log` when configured & present)
+    # Wire `pipeline/sources_tool.py lint` (with episode `--log` when configured & present)
     try:
         lint_args = ["lint"]
         log_path = _resolve_episode_verification_log(episode_dir)
@@ -9957,19 +9671,19 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
                 for ln in (lint_err + "\n" + lint_out).splitlines()
                 if ln.strip()
             ]
-            lint_msgs = raw_msgs or [f"plan/sources_tool.py lint exited {lint_rc}"]
+            lint_msgs = raw_msgs or [f"pipeline/sources_tool.py lint exited {lint_rc}"]
             if strict_lint:
                 src_violations.extend(lint_msgs)
             else:
                 src_warnings.extend(lint_msgs)
     except (FileNotFoundError, OSError) as exc:
-        msg = f"plan/sources_tool.py lint optional binary unavailable: {exc}"
+        msg = f"pipeline/sources_tool.py lint optional binary unavailable: {exc}"
         if strict_lint:
             src_violations.append(msg)
         else:
             src_warnings.append(msg)
     except subprocess.TimeoutExpired:
-        msg = f"plan/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s"
+        msg = f"pipeline/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s"
         if strict_lint:
             src_violations.append(msg)
         else:

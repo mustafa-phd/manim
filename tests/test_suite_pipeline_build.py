@@ -780,7 +780,7 @@ def test_evergreen_dialect_and_mobile_title_seo_parity():
 def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
     """Wave 34A: 4K+1.25 media selector gates, currency denylist, canonical loudnorm/captions, and episode JSON decoupling."""
     from pipeline import audio_master, captions, media_selector, package_delivery
-    from plan import sources_tool
+    from pipeline import sources_tool
 
     # 1. Media selector native 4K manifest floor + strict 8K constants + 1.25 aspect floor + foreign currency denylist
     assert media_selector.MIN_MANIFEST_NATIVE_WIDTH == 3840
@@ -1616,7 +1616,7 @@ def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path)
     """Headless _extract_chapter_word_cues resolves 405 cues across 14 chapters; sync_chapters_to_files repairs drift."""
     import shutil
 
-    from plan import sources_tool
+    from pipeline import sources_tool
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     drivers_path = ep_dir / "chapters" / "drivers.py"
@@ -1631,10 +1631,7 @@ def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path)
     tmp_ep.mkdir()
     for fname in ("sources_config.json", "metadata_seo.md", "localization_manifest.json"):
         shutil.copy2(ep_dir / fname, tmp_ep / fname)
-    canonical_chapters = tuple(
-        (str(item[0]), str(item[1]))
-        for item in json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"]
-    )
+    canonical_chapters = sources_tool.CANONICAL_CHAPTERS
     ch3_ts = canonical_chapters[2][0]
     (tmp_ep / "metadata_seo.md").write_text(
         (tmp_ep / "metadata_seo.md").read_text(encoding="utf-8").replace(f"\n{ch3_ts} ", "\n03:20 ", 1), encoding="utf-8"
@@ -2935,7 +2932,9 @@ def _measure_segment_lufs_and_tp(path: Path, start_s: float | None = None, end_s
     af_parts = [f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS"] if (start_s is not None and end_s is not None) else []
     af_parts.append("loudnorm=I=-14:TP=-1:LRA=11:print_format=json")
     p = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", ",".join(af_parts), "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=60)
-    parsed = audio_master._parse_loudnorm_json(p.stderr)
+    from pipeline.common import parse_loudnorm_json_stderr
+
+    parsed = parse_loudnorm_json_stderr(p.stderr)
     assert isinstance(parsed, dict), p.stderr
     return float(parsed["input_i"]), float(parsed["input_tp"])
 
@@ -4059,9 +4058,9 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
 
 def test_sources_tool_catalog_status_url_and_ab_title_parity(live_sources_payloads, run_sources_lint):
     """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
-    import plan.sources_tool as st
+    import pipeline.sources_tool as st
 
-    tool_src = (PLAN_DIR / "sources_tool.py").read_text(encoding="utf-8")
+    tool_src = (REPO_ROOT / "pipeline" / "sources_tool.py").read_text(encoding="utf-8")
     assert 'CATALOG_UPDATED_AT = "2026-12-26"' not in tool_src
     assert re.match(r"^\d{4}-\d{2}-\d{2}$", st._today_iso_date())
 

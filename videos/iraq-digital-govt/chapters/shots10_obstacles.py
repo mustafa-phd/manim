@@ -56,7 +56,7 @@ from chapters._helpers import (
     ar_paragraph,
     ar_title,
     bar_chart_rtl,
-    ch08_plate as plate,
+    chapter_plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
     progress_bar_rtl,
@@ -64,6 +64,15 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
     smartphone_mockup,
+)
+
+plate = partial(
+    chapter_plate,
+    engine=None,
+    prefix="ch08_10",
+    darken=0.5,
+    tint=0.45,
+    scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
@@ -86,15 +95,15 @@ from components.shot_helpers import (
     attach_fg_scan_line,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.three_d import bank_card_3d, block_3d, dossier_3d, frame_3d_safe, pedestal_3d
+from components.three_d import server_rack, bank_card_3d, block_3d, dossier_3d, frame_3d_safe, pedestal_3d
 from components.tokens import C, EASE, SIZE
-from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
-HAIRLINE = "#B8A6D9"
-PANEL_BG = "#160C2E"
-PANEL_ALT = "#1E113D"
+HAIRLINE = C.BORDER
+PANEL_BG = C.PANEL_DARK
+PANEL_ALT = C.PANEL_SURFACE
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -132,16 +141,8 @@ def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
 
 def _s78_disconnected_racks() -> tuple[VGroup, VGroup, DashedLine, VGroup]:
     """Build disconnected server rack pair for S78ThreeObstacles."""
-    def _mini_rack(col: str) -> VGroup:
-        box = RoundedRectangle(corner_radius=0.08, width=0.98, height=1.60, fill_color=PANEL_BG, fill_opacity=0.94, stroke_color=col, stroke_width=2.6)
-        slots = VGroup(*[
-            Rectangle(width=0.70, height=0.14, fill_color=col, fill_opacity=0.72, stroke_width=0)
-            for _ in range(4)
-        ]).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
-        return VGroup(box, slots)
-
-    rack_r = _mini_rack(SKY)
-    rack_l = _mini_rack(SKY)
+    rack_r = server_rack(width=0.98, height=1.60, accent=SKY, mode="mini", fill_color=PANEL_BG)
+    rack_l = server_rack(width=0.98, height=1.60, accent=SKY, mode="mini", fill_color=PANEL_BG)
     racks_pair = rtl_row(rack_r, rack_l, buff=1.05)
     broken_link = DashedLine(rack_r.get_left(), rack_l.get_right(), color=CORAL, stroke_width=2.4, dash_length=0.14)
     bx1 = Line(np.array([-0.14, 0.14, 0.0]), np.array([0.14, -0.14, 0.0]), color=CORAL, stroke_width=2.6).match_x(broken_link).match_y(broken_link)
@@ -217,7 +218,7 @@ class S77AppBreaksDayOne(ShotScene):
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=7.40,
             alignment="RIGHT",
             strict_single_line=True,
@@ -242,7 +243,7 @@ class S77AppBreaksDayOne(ShotScene):
             depth=0.08,
             label_size=SIZE.body,
         )
-        pbar.value_mob.set_color("#FFD6DE")
+        pbar.value_mob.set_color(C.CORAL_TINT)
         left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
         layout = rtl_row(phone_ui, left_col, buff=0.72, aligned_edge=ORIGIN)
@@ -295,11 +296,11 @@ class S78ThreeObstacles(ShotScene):
             color=CORAL,
             value_size=32,
         )
-        net_gauge.value_mob.set_color("#FFD6DE")
+        net_gauge.value_mob.set_color(C.CORAL_TINT)
         net_head = ar_title(
             "الإنترنت",
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=3.6,
             alignment="CENTER",
             strict_single_line=True,
@@ -316,7 +317,7 @@ class S78ThreeObstacles(ShotScene):
 
         # 2. CENTER: Disconnected Server Rack Cluster (الأنظمة)
         sys_visual, rack_r, broken_link, x_mark = _s78_disconnected_racks()
-        sys_head = ar_title("الأنظمة", size=SIZE.card_title, color="#B8E6FF", max_width=3.6, alignment="CENTER", strict_single_line=True)
+        sys_head = ar_title("الأنظمة", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         sys_sub = ar_title(
             "دوائر منفصلة",
             size=SIZE.body,
@@ -461,7 +462,7 @@ class S79ElectronicThenPaper(ShotScene):
         doc_pkt = RoundedRectangle(corner_radius=0.04, width=0.42, height=0.52, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.8).next_to(belt_top, UP, buff=0.08)
         belt_asm = VGroup(doc_pkt, belt_top, rollers, belt_bot)
         rev_arrow = Arrow(RIGHT * 1.65, LEFT * 1.65, color=CORAL, stroke_width=2.6)
-        rev_lbl = ar_title("تراجع للورق", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=3.2, alignment="CENTER", strict_single_line=True)
+        rev_lbl = ar_title("تراجع للورق", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.2, alignment="CENTER", strict_single_line=True)
         conveyor = VGroup(belt_asm, rev_arrow, rev_lbl).arrange(DOWN, buff=0.22)
 
         # LEFT: True 3D A4 Document Stack (~1:1.414) + Ink Stamp (يعود للورق)
@@ -478,7 +479,7 @@ class S79ElectronicThenPaper(ShotScene):
         stamp_mark.next_to(paper_dossier, DOWN, buff=-0.46).align_to(paper_dossier, LEFT)
         paper_stack_3d = Group(paper_dossier, stamp_mark)
         frame_3d_safe(paper_stack_3d)
-        l_head = ar_title("يعود للورق", size=SIZE.card_title, color="#FFD6DE", max_width=3.85, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("يعود للورق", size=SIZE.card_title, color=C.CORAL_TINT, max_width=3.85, alignment="CENTER", strict_single_line=True)
         l_sub = ar_title("ازدواجية العمل", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         left_unit = Group(paper_stack_3d, l_head, l_sub).arrange(DOWN, buff=0.16)
         left_unit.visual = paper_stack_3d
@@ -526,19 +527,19 @@ class S80GatewaysUnavailable(ShotScene):
         r_title = ar_title(
             "البوابات العالمية",
             size=SIZE.card_title,
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=4.8,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        stripe_row = _s80_blocked_brand_row("Stripe", "stripe-s", "#A5A0FF")
-        paypal_row = _s80_blocked_brand_row("PayPal", "paypal", "#38B6FF")
+        stripe_row = _s80_blocked_brand_row("Stripe", "stripe-s", C.BRAND_STRIPE)
+        paypal_row = _s80_blocked_brand_row("PayPal", "paypal", C.BRAND_PAYPAL)
         global_cards = VGroup(stripe_row, paypal_row).arrange(DOWN, buff=0.26)
         r_status = ar_title(
             "غير مدعومة بالعراق",
             size=SIZE.body,
             weight="NORMAL",
-            color="#FFD6DE",
+            color=C.CORAL_TINT,
             max_width=4.8,
             alignment="RIGHT",
             strict_single_line=True,
@@ -708,7 +709,7 @@ class S81QiGatewayFees(ShotScene):
             [
                 ("محلي · كي", 1.0, QI_LOCAL_COMMISSION_PCT, C.TEAL_LIGHT),
                 ("دولي · أدنى", 2.0, QI_INTL_COMMISSION_LOW_PCT, C.GOLD_LIGHT),
-                ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, "#FFC8D4"),
+                ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, C.CORAL_SOFT),
             ],
             max_value=3.5,
             width=4.65,
@@ -792,7 +793,7 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=64, unit_size=SIZE.body, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.16
         )
         l_top = rtl_row(l_card, l_hero, buff=0.22, aligned_edge=ORIGIN)
-        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="BOLD", color="#FFC8D4", max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="BOLD", color=C.CORAL_SOFT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_bar = rtl_row(
             block_3d(4.36, 0.16, 0.12, TEAL, fill_opacity=0.92, tilt_deg=(10, 0)),
             block_3d(0.24, 0.16, 0.16, CORAL, fill_opacity=0.98, tilt_deg=(10, 0)),
@@ -973,10 +974,10 @@ class S81dLocal(ShotScene):
         qr_scan = Line(qr_frame.get_left() + RIGHT * 0.08, qr_frame.get_right() + LEFT * 0.08, color=GOLD, stroke_width=2.8).match_x(qr_frame).match_y(qr_frame)
         qr_grp = VGroup(qr_frame, qr_sq, qr_scan)
         l_hero, _, _ = build_inline_metric_unit(
-            "500", "دينار", value_size=68, unit_size=SIZE.body, value_color="#B8E6FF", unit_color=CREAM, aligned_edge=DOWN, buff=0.18
+            "500", "دينار", value_size=68, unit_size=SIZE.body, value_color=C.SKY_TINT, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
-        l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color=C.SKY_TINT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         # Proportional 0.5% deduction bar: dimensions=[0.025, 0.20, 0.15]
         l_bar = rtl_row(
@@ -1263,7 +1264,7 @@ class S81eQiMerchantChannels(ShotScene):
 
         r1, b1 = _channel_row("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, logo_file="qi.svg", device_kind="card")
         r2, b2 = _channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg", device_kind="qr")
-        r3, b3 = _channel_row("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], "#B8E6FF", 0.92, logo_file="superqi.png", device_kind="phone", allow_latin=True)
+        r3, b3 = _channel_row("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], C.SKY_TINT, 0.92, logo_file="superqi.png", device_kind="phone", allow_latin=True)
 
         h1 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
         h2 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
@@ -1316,7 +1317,7 @@ class S82EcommerceSystem(ShotScene):
         woo_lbl = ar_title("WooCommerce", size=34, color=CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
         woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
         shop_lbl = ar_title("Shopify", size=34, color=CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
-        shop_logo = load_brand_icon("shopify", "#95BF47", bg=PANEL_BG)
+        shop_logo = load_brand_icon("shopify", C.BRAND_SHOPIFY, bg=PANEL_BG)
         shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
 
         # Mini interactive storefront product tiles & checkout bar
@@ -1339,10 +1340,10 @@ class S82EcommerceSystem(ShotScene):
 
         # LEFT (Secondary): 4 Clean Boxless Regulatory Circuit Endpoints (generous vertical spacing)
         mod_specs = [
-            ("التراخيص", "ضوابط التاجر", GREEN, "#86EFAC"),
-            ("المستهلك", "ضوابط الحماية", SKY, "#B8E6FF"),
-            ("البيانات", "ضوابط قطاعية", VIOLET, "#E2D9FF"),
-            ("الضريبة", "غير منشورة", CORAL, "#FFD1D9"),
+            ("التراخيص", "ضوابط التاجر", GREEN, C.GREEN_TINT),
+            ("المستهلك", "ضوابط الحماية", SKY, C.SKY_TINT),
+            ("البيانات", "ضوابط قطاعية", VIOLET, C.VIOLET_TINT),
+            ("الضريبة", "غير منشورة", CORAL, C.CORAL_TINT),
         ]
         reg_rows = VGroup()
         reg_colors = []
@@ -1426,7 +1427,7 @@ class S83NoDisputeMechanism(ShotScene):
         # CENTER: 3D Broken Escrow Bridge (two fractured 3D piers + bold uncircled Arabic '؟' emblem)
         pier_r = block_3d(1.05, 0.20, 0.26, GOLD, fill_opacity=0.92, tilt_deg=(12, 0))
         pier_l = block_3d(1.05, 0.20, 0.26, SKY, fill_opacity=0.92, tilt_deg=(12, 0))
-        gap_q = ar("؟", size=72, color="#FFD6DE", weight="BOLD")
+        gap_q = ar("؟", size=72, color=C.CORAL_TINT, weight="BOLD")
         gap_beacon = gap_q
         bridge_deck = rtl_row(pier_r, gap_beacon, pier_l, buff=0.24)
         rail_r = Line(pier_r.get_right(), pier_r.get_left(), color=GOLD, stroke_width=3.2, stroke_opacity=0.75).next_to(pier_r, UP, buff=0.16)
@@ -1447,7 +1448,7 @@ class S83NoDisputeMechanism(ShotScene):
             show_status_chrome=False,
         )
         l_model = Group(l_phone, l_plinth).arrange(DOWN, buff=0.06)
-        l_head = ar_title("المشتري", size=SIZE.card_title, color="#B8E6FF", max_width=3.6, alignment="CENTER", strict_single_line=True)
+        l_head = ar_title("المشتري", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         l_body = ar_title("استرجاع غامض", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.85, alignment="CENTER", strict_single_line=True)
         l_txt = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
 
@@ -1542,7 +1543,7 @@ class S84AiNeedsGround(ShotScene):
         r_bot = _pillar_tag("الكهرباء", "مستمرة؟", C.GOLD_LIGHT)
         right_col = rtl_stack(r_top, r_bot, buff=0.95, aligned_edge=RIGHT)
 
-        l_top = _pillar_tag("السحابة", "مفتوحة؟", "#B8E6FF")
+        l_top = _pillar_tag("السحابة", "مفتوحة؟", C.SKY_TINT)
         l_bot = _pillar_tag("التبريد", "صناعي؟", C.TEXT_LAVENDER)
         left_col = rtl_stack(l_top, l_bot, buff=0.95, aligned_edge=RIGHT)
 
@@ -1608,11 +1609,11 @@ class S85WhoIsResponsible(ShotScene):
             return rtl_stack(h, s, buff=0.14, aligned_edge=RIGHT)
 
         a_tr = _agency_tag("الاقتصاد", "التحول الرقمي", C.GOLD_LIGHT)
-        a_br = _agency_tag("المركزي", "المدفوعات", "#B8E6FF")
+        a_br = _agency_tag("المركزي", "المدفوعات", C.SKY_TINT)
         right_col = rtl_stack(a_tr, a_br, buff=1.18, aligned_edge=RIGHT)
 
         a_tl = _agency_tag("الاتصالات", "البنية التحتية", C.TEAL_LIGHT)
-        a_bl = _agency_tag("الإعلام", "التنظيم والرقابة", "#FFD6DE")
+        a_bl = _agency_tag("الإعلام", "التنظيم والرقابة", C.CORAL_TINT)
         left_col = rtl_stack(a_tl, a_bl, buff=1.18, aligned_edge=RIGHT)
 
         layout = rtl_row(right_col, radar, left_col, buff=0.40)

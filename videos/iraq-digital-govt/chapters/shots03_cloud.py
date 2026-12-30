@@ -11,6 +11,14 @@ Every shot enforces:
 """
 from __future__ import annotations
 
+import re
+from components.icons import load_sanitized_svg_mobject, sanitize_svg_markup, validate_and_sanitize_svg_strict
+from components.three_d import server_rack
+from components.plates import _is_valid_cached_file
+from components.shot_helpers import REAL_ROOT
+from pipeline.common import _atomic_write_text
+
+
 from functools import partial
 
 from episode_facts import NDC_LAUNCH_AR
@@ -35,10 +43,7 @@ from manim import (
 
 from chapters._helpers import (
     CH02_PLATES,
-    ch03_build_mou_column,
-    ch03_build_s18_iraq_map_stage,
-    ch03_build_server_rack_column,
-    ch03_server_rack_blade,
+    ar_title,
     chapter_plate,
     play_pill_rehook as _play_rehook_beat,
     rtl_grid,
@@ -64,10 +69,10 @@ from components.layout import (
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
 from components.tokens import C, EASE, SIZE, text_color, ui_color
-from pipeline.common import CORAL, GOLD, TEAL
+from components.badges import CORAL, GOLD, TEAL
 
 _ch03_plate = partial(chapter_plate, sat=1.12)
-_IRAQ_INDIGO_FILL = "#3730A3"
+_IRAQ_INDIGO_FILL = C.INDIGO_MAP
 
 _ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=56, alignment="RIGHT", weight=BOLD)
 _ch03_secondary_lbl = partial(_scaled_ar_label, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL)
@@ -75,6 +80,161 @@ _ch03_secondary_bullet = partial(_scaled_bullet_line, dot_radius=0.056, text_pad
 
 
 # ------------------------------------------------------------------ S18
+
+
+
+def iraq_map_mob(height: float = 3.4, fill: str = TEAL, stroke: str = GOLD):
+    """Glowing Iraq outline isolated from the licensed NordNordWest SVG map (sanitized & atomic)."""
+    src = REAL_ROOT / "extra-sources" / "s18-iraq-map-nordnordwest.svg"
+    out = CH02_PLATES.cache_dir / "iraq_only.svg"
+    if not _is_valid_cached_file(out):
+        raw_svg = src.read_text(encoding="utf-8")
+        # Strip only the exact standard W3C SVG 1.1 public DOCTYPE (no internal subset)
+        # emitted by Illustrator on the licensed NordNordWest map; any custom DTD/ENTITY
+        # remains rejected by validate_and_sanitize_svg_strict.
+        raw_svg = re.sub(
+            r'<!DOCTYPE\s+svg\s+PUBLIC\s+"-//W3C//DTD SVG 1\.1//EN"\s+"http://www\.w3\.org/Graphics/SVG/1\.1/DTD/svg11\.dtd"\s*>',
+            "",
+            raw_svg,
+            count=1,
+        )
+        validated = validate_and_sanitize_svg_strict(raw_svg)
+        svg = sanitize_svg_markup(validated, reject_dtd=True)
+        m = re.search(r'<path[^>]*fill="#FEFEE9"[^>]*d="([^"]+)"', svg, re.S)
+        if m is None:
+            m = re.search(r'<path[^>]*d="([^"]+)"[^>]*fill="#FEFEE9"', svg, re.S)
+        if m is None:
+            raise ValueError(f"Could not isolate Iraq path from SVG: {src}")
+        d = m.group(1)
+        isolated = sanitize_svg_markup(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240.172 1263.234">'
+            f'<path d="{d}" fill="{TEAL}" fill-opacity="0.85" '
+            f'stroke="{GOLD}" stroke-width="7" stroke-linejoin="round"/></svg>',
+            reject_dtd=True,
+        )
+        _atomic_write_text(out, isolated, encoding="utf-8")
+    mob = load_sanitized_svg_mobject(out)
+    mob.scale_to_fit_height(height)
+    mob.set_fill(fill, opacity=0.82)
+    mob.set_stroke(stroke, width=5, opacity=0.95)
+    return mob
+
+
+def ch03_build_server_rack_column(
+    year_txt: str,
+    subtitle_txt: str,
+    accent: str,
+    *,
+    width: float = 4.8,
+):
+    """Server rack column with year headline, Arabic subtitle, and shared 2D server_rack()."""
+    from components.three_d import server_rack
+    from components.tokens import ui_color
+    from manim import DOWN, RIGHT, VGroup
+
+    col = ui_color(accent, C.BG)
+    yr = shot_bignum(year_txt, size=56, color=col)
+    sub = ar_title(subtitle_txt, size=26, color=C.CREAM, max_width=width, alignment="RIGHT", strict_single_line=True)
+    rack = server_rack(width=width, accent=accent, blade_count=3, mode="2d")
+    col_grp = VGroup(yr, sub, rack).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+    col_grp.blades = rack.blades
+    col_grp.leds = rack.leds
+    return col_grp
+
+
+def ch03_build_mou_column(
+    title: str, subtitle: str, accent: str, *, title_color: str = C.GOLD_LIGHT, width: float = 4.75
+):
+    """LEFT (Secondary): Compact 2026 non-binding MOU portrait A4 sheet (1:1.414)."""
+    from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, RIGHT, DashedLine, Polygon, Rectangle, RoundedRectangle, VGroup
+    from components.icons import load_icon
+    from components.layout import ar_single_label, divider, scaled_ar_label
+    from components.tokens import ui_color
+
+    col = ui_color(accent, C.BG)
+    doc_ttl = ar_single_label(title, max_width=width - 0.65, color=title_color, size=40, alignment="RIGHT", weight=BOLD)
+    doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=col, height=0.44)
+    top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
+    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
+
+    doc_w, doc_h, fold = 1.34, 1.88, 0.30
+    hw, hh = doc_w / 2.0, doc_h / 2.0
+    sheet = Polygon(
+        [-hw, hh, 0], [hw - fold, hh, 0], [hw, hh - fold, 0], [hw, -hh, 0], [-hw, -hh, 0],
+        fill_color=C.PANEL_DARK, fill_opacity=0.48, stroke_color=col, stroke_width=2.2, stroke_opacity=0.88,
+    )
+    dog_ear = Polygon(
+        [hw - fold, hh, 0], [hw - fold, hh - fold, 0], [hw, hh - fold, 0],
+        fill_color=col, fill_opacity=0.30, stroke_color=col, stroke_width=1.6, stroke_opacity=0.85,
+    )
+    lines = VGroup(
+        RoundedRectangle(corner_radius=0.025, width=0.72, height=0.065, fill_color=col, fill_opacity=0.75, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.92, height=0.055, fill_color=C.CREAM, fill_opacity=0.55, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.82, height=0.055, fill_color=C.CREAM, fill_opacity=0.45, stroke_width=0),
+        RoundedRectangle(corner_radius=0.025, width=0.68, height=0.055, fill_color=C.CREAM, fill_opacity=0.40, stroke_width=0),
+    ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
+
+    sig_line = DashedLine(ORIGIN, LEFT * 0.64, color=col, stroke_width=2.0, dash_length=0.09)
+    sig_accent = RoundedRectangle(corner_radius=0.03, width=0.22, height=0.075, fill_color=col, fill_opacity=0.88, stroke_width=0)
+    sig_bar = rtl_row(sig_accent, sig_line, buff=0.08)
+    top_pad = Rectangle(width=0.10, height=0.18, fill_opacity=0, stroke_opacity=0)
+    doc_body = VGroup(top_pad, lines, sig_bar).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+    mou_sheet = VGroup(sheet, dog_ear, doc_body)
+
+    sub_lbl = scaled_ar_label(subtitle, max_width=width, color=C.CREAM, size=26, alignment="CENTER", weight=NORMAL)
+    doc = VGroup(top_row, rule, mou_sheet, sub_lbl).arrange(DOWN, buff=0.20)
+    doc.seal = sig_bar
+    return doc
+
+
+def ch03_build_s18_iraq_map_stage(indigo_fill: str = C.INDIGO_MAP):
+    """Uncropped accessible indigo Iraq map + 3 city hub beacons + incoming streams for S18."""
+    from manim import BOLD, DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, VGroup
+    from components.layout import ar_single_label
+    from components.tokens import ui_color
+
+    gold_c = ui_color(C.GOLD_LIGHT, C.BG)
+    sky_c = ui_color(C.SKY_LIGHT, C.BG)
+    violet_c = ui_color(C.VIOLET, C.BG)
+
+    iraq = iraq_map_mob(height=3.65, fill=indigo_fill, stroke=gold_c)
+    iraq.set_fill(indigo_fill, opacity=0.92)
+    iraq.set_stroke(gold_c, width=5.5, opacity=0.98)
+    iraq_glow = iraq.copy().set_fill(opacity=0).set_stroke(violet_c, width=12, opacity=0.28)
+    iraq_group = VGroup(iraq_glow, iraq)
+
+    def _pt(u: float, v: float):
+        return RIGHT * (iraq.get_left()[0] + u * iraq.width) + UP * (iraq.get_bottom()[1] + v * iraq.height)
+
+    baghdad_pt, erbil_pt, basra_pt = _pt(0.56, 0.50), _pt(0.54, 0.865), _pt(0.83, 0.19)
+    hub_core = Circle(radius=0.14, arc_center=baghdad_pt, color=C.CREAM, fill_color=gold_c, fill_opacity=1.0, stroke_width=2.4)
+    hub_ring = Circle(radius=0.32, arc_center=baghdad_pt, color=gold_c, fill_color=gold_c, fill_opacity=0.22, stroke_width=2.6)
+    baghdad_node = VGroup(hub_ring, hub_core)
+    erbil_node = VGroup(
+        Circle(radius=0.18, arc_center=erbil_pt, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0),
+        Dot(point=erbil_pt, radius=0.095, color=gold_c, fill_opacity=1.0),
+    )
+    basra_node = VGroup(
+        Circle(radius=0.18, arc_center=basra_pt, color=sky_c, fill_color=sky_c, fill_opacity=0.18, stroke_width=2.0),
+        Dot(point=basra_pt, radius=0.095, color=gold_c, fill_opacity=1.0),
+    )
+    server_nodes = VGroup(baghdad_node, erbil_node, basra_node)
+
+    s_top_l = Arrow(iraq.get_top() + LEFT * 1.55 + UP * 0.14, erbil_node.get_center(), color=gold_c, buff=0.20, stroke_width=2.4, max_tip_length_to_length_ratio=0.22)
+    s_mid_l = Arrow(iraq.get_left() + LEFT * 0.36, baghdad_node.get_center(), color=gold_c, buff=0.34, stroke_width=2.4, max_tip_length_to_length_ratio=0.18)
+    s_bot_l = Arrow(iraq.get_bottom() + LEFT * 0.45 + UP * 0.12, basra_node.get_center(), color=gold_c, buff=0.22, stroke_width=2.4, max_tip_length_to_length_ratio=0.20)
+    streams = VGroup(s_top_l, s_mid_l, s_bot_l)
+
+    map_stage = VGroup(iraq_group, streams, server_nodes)
+    inside = ar_single_label("داخل العراق", max_width=5.20, color=C.GOLD_LIGHT, size=56, alignment="CENTER", weight=BOLD)
+    map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
+    map_col.iraq_group = iraq_group
+    map_col.streams = streams
+    map_col.server_nodes = server_nodes
+    map_col.hub_ring = hub_ring
+    map_col.inside = inside
+    map_col.map_stage = map_stage
+    return map_col
 
 
 class S18CloudPromise(ShotScene):
@@ -265,9 +425,9 @@ class S19bGoogleCommerce(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
 
         items = [
-            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, "#7CF5E2", C.CREAM, True),
+            ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, C.TEAL_LIGHT, C.CREAM, True),
             ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, C.CREAM, False),
-            ("الواقع اليوم", "لا التزام من كوكل", CORAL, "#FFD6DE", "#FFD6DE", True),
+            ("الواقع اليوم", "لا التزام من كوكل", CORAL, C.CORAL_TINT, C.CORAL_TINT, True),
         ]
         row_w = 5.35
         rows, nodes, google_logos = [], [], []
@@ -307,8 +467,8 @@ class S19bGoogleCommerce(ShotScene):
         v_div = _divider(color=gold_c, height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
 
         mou_doc = dossier_3d(width=1.24, accent=GOLD, cover_color=C.SURFACE_ELEVATED, clause_lines=3, tilt_deg=(14, -18))
-        neq_sym = shot_bignum("≠", size=46, color="#FFD6DE")
-        rack_blades = VGroup(*[ch03_server_rack_blade(1.80, CORAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
+        neq_sym = shot_bignum("≠", size=46, color=C.CORAL_TINT)
+        rack_blades = VGroup(*[server_rack(1.80, CORAL, mode="blade") for _ in range(3)]).arrange(DOWN, buff=0.10)
         rack_chassis = RoundedRectangle(
             corner_radius=0.10, width=2.04, height=rack_blades.height + 0.24,
             fill_color=C.SURFACE_DEEP, fill_opacity=0.92, stroke_color=coral_c, stroke_width=2.2,
@@ -318,7 +478,7 @@ class S19bGoogleCommerce(ShotScene):
 
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
         vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER")
-        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color="#FFD6DE", size=SIZE.body, alignment="CENTER")
+        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color=C.CORAL_TINT, size=SIZE.body, alignment="CENTER")
         vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
 
         # Strict RTL Primary-on-RIGHT: hero 3D server/MOU visual on RIGHT, timeline on LEFT
@@ -386,7 +546,7 @@ class S20CloudQuestion(ShotScene):
         hdr = grid.header_zone("تكملون الموجود لو خط ثاني؟", accent=GOLD, title_size=SIZE.main_title)
         teal_c, coral_c, gold_c = ui_color(TEAL, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
-        r_blades = VGroup(*[ch03_server_rack_blade(4.12, TEAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
+        r_blades = VGroup(*[server_rack(4.12, TEAL, mode="blade") for _ in range(3)]).arrange(DOWN, buff=0.10)
         r_chassis = RoundedRectangle(
             corner_radius=0.13, width=4.48, height=r_blades.height + 0.28,
             fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=teal_c, stroke_width=2.8,
@@ -395,7 +555,7 @@ class S20CloudQuestion(ShotScene):
         sovereign_rack = VGroup(r_chassis, r_blades)
 
         def _mini_rack(accent: str) -> VGroup:
-            b = VGroup(*[ch03_server_rack_blade(1.64, accent) for _ in range(3)]).arrange(DOWN, buff=0.10)
+            b = VGroup(*[server_rack(1.64, accent, mode="blade") for _ in range(3)]).arrange(DOWN, buff=0.10)
             c = RoundedRectangle(
                 corner_radius=0.10, width=1.84, height=b.height + 0.28,
                 fill_color=C.SURFACE_DEEP, fill_opacity=0.92, stroke_color=ui_color(accent, C.BG), stroke_width=2.4,
@@ -407,7 +567,7 @@ class S20CloudQuestion(ShotScene):
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.22)
 
         shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.46)
-        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color="#7CF5E2", size=SIZE.subhead, alignment="RIGHT")
+        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT")
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.18)
         r_rule = _divider(color=teal_c, width=5.05, stroke_width=2.6, opacity=0.84)
         r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 5.05, size=SIZE.body, dot_radius=0.060)
@@ -415,7 +575,7 @@ class S20CloudQuestion(ShotScene):
         r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.46)
-        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color="#FFD6DE", size=SIZE.subhead, alignment="RIGHT")
+        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT")
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
         l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.72)
         l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)

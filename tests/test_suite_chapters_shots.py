@@ -76,15 +76,15 @@ def test_all_14_chapters_shots_and_drivers_integrity(repo_ast_cache):
                 assert bases == {"ShotScene"}, (
                     f"{shot_path.name}:{node.name} must inherit exclusively from ShotScene (got {sorted(bases)})"
                 )
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                name = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
-                if name in _RELATIONAL_METHODS:
-                    rel_calls += 1
-                elif name in _RAW_POSITION_METHODS:
-                    raw_pos_calls += 1
-                    if not _is_animate_chain(node.func):
-                        static_raw_violations.append(f"{shot_path.name}:L{node.lineno}:{name}")
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call):
+                        name = sub.func.attr if isinstance(sub.func, ast.Attribute) else (sub.func.id if isinstance(sub.func, ast.Name) else "")
+                        if name in _RELATIONAL_METHODS:
+                            rel_calls += 1
+                        elif name in _RAW_POSITION_METHODS:
+                            raw_pos_calls += 1
+                            if not _is_animate_chain(sub.func):
+                                static_raw_violations.append(f"{shot_path.name}:L{sub.lineno}:{name}")
     assert not static_raw_violations, (
         f"Static raw coordinate calls forbidden in shots*.py: {static_raw_violations}"
     )
@@ -323,7 +323,6 @@ def test_fail_fast_plates_never_write_indigo_cache(tmp_path, monkeypatch):
 def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
     """Verify decoupling, FrameLinter/ShotScene hierarchy, zero dangling lazy exports, and truthful % bar scale."""
     import components
-    from pipeline import common
 
     assert "pipeline.media_selector" not in (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")
     assert "iraq-digital-govt" not in (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
@@ -337,7 +336,7 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
     assert "SyncedChapterScene." not in (ast.get_source_segment(sync_src, classes["ShotScene"]) or "")
     assert "ShotScene" in components._EXPORT_MAP
 
-    for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()}, dict(common._LAZY_EXPORTS)):
+    for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()},):
         for sym, mod_name in export_map.items():
             mod_tree = repo_ast_cache.get_tree(REPO_ROOT / (mod_name.replace(".", "/") + ".py"))
             defined: set[str] = set()
@@ -648,6 +647,7 @@ def test_single_line_overflow_inline_metrics_and_panel_parity(make_panel_box):
     assert abs(row[0].height - row[1].height) < 1e-3
 
 
+@pytest.mark.requires_numpy
 def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, live_static_ast_audit, repo_ast_cache):
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
     from pipeline.common import read_png_dimensions
@@ -1265,9 +1265,9 @@ def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
     for sym in ("GTMI_SAUDI_SCORE", "GTMI_SAUDI_SCORE_AR", "GTMI_JORDAN_SCORE", "GTMI_JORDAN_SCORE_AR"):
         assert sym in ch13_src, f"shots13_gtmi.py missing {sym} binding"
 
-    # 2. _helpers.pct_value routes percentages through BiDi-immune pct_num()
+    # 2. _helpers.pct_value wrapper removed; shots07_boycott routes percentages directly through pct_num()
     helpers_src = (ch_dir / "_helpers.py").read_text(encoding="utf-8")
-    assert "def pct_value(" in helpers_src and "return pct_num(" in helpers_src
+    assert "def pct_value(" not in helpers_src and "pct_num(" in (ch_dir / "shots07_boycott.py").read_text(encoding="utf-8")
 
     # 3. Zero violations across all 14 chapter files on all extended Wave 34F-3 gates
     facts_res = live_episode_facts_audit

@@ -32,6 +32,7 @@ from pipeline.common import (
     _safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_frame_rate,
+    parse_loudnorm_json_stderr,
     probe,
     project_export_profile,
     resolve_export_profile,
@@ -1263,18 +1264,6 @@ def _parse_ebur128_stderr(err):
     }
 
 
-def _parse_loudnorm_json_stderr(err: str) -> dict[str, object] | None:
-    """Parse FFmpeg loudnorm `print_format=json` block from stderr if present."""
-    matches = re.findall(r"\{[^{}]*\"input_i\"[^{}]*\}", err or "", flags=re.DOTALL)
-    if not matches:
-        return None
-    try:
-        data = json.loads(matches[-1])
-        return data if isinstance(data, dict) else None
-    except json.JSONDecodeError:
-        return None
-
-
 def _parse_raw_loudness_float(raw: object) -> float | None:
     """Parse finite or non-finite (`-inf`, `nan`) float from loudnorm/ebur128 fields."""
     if raw is None:
@@ -1345,7 +1334,7 @@ def measure_loudness(
         short_term_max = parsed.get("short_term_max_lufs")
         lra_applicable = bool(parsed.get("lra_applicable", True))
     else:
-        ln_data = _parse_loudnorm_json_stderr(err)
+        ln_data = parse_loudnorm_json_stderr(err)
         if ln_data is None:
             result: dict[str, object] = {
                 "standard": standard,
@@ -1693,147 +1682,6 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
     return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
 
 
-def _analyze_rgb_frames_pure(frames, area_threshold, width=None, height=None):
-    """Streaming pure-Python RGB24 frame analyzer (O(1) RAM fallback when numpy is unavailable).
-
-    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
-    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
-    Uses identical-frame fast-skip and zero-opposing-pixel grid skip to avoid timeouts on 60fps holds.
-    """
-    lut = _SRGB_LIN_LUT
-    prev_raw = None
-    prev_lum = None
-    prev_red_val = None
-    prev_sat_red = None
-    prev_gen_dir = None
-    prev_red_dir = None
-    gen_events = []
-    red_events = []
-    gen_block_events = None
-    red_block_events = None
-    grid_spec = None
-    frame_count = 0
-
-    for raw in frames:
-        n_bytes = len(raw)
-        if n_bytes == 0 or n_bytes % 3 != 0:
-            continue
-        if prev_raw is not None and raw == prev_raw:
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-            frame_count += 1
-            continue
-
-        n_pix = n_bytes // 3
-        if grid_spec is None:
-            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
-            n_blocks = len(grid_spec[3])
-            gen_block_events = [[] for _ in range(n_blocks)]
-            red_block_events = [[] for _ in range(n_blocks)]
-        lum = [0.0] * n_pix
-        red_val = [0.0] * n_pix
-        sat_red = [False] * n_pix
-        mv = memoryview(raw)
-        for p in range(n_pix):
-            off = p * 3
-            r = lut[mv[off]]
-            g = lut[mv[off + 1]]
-            b = lut[mv[off + 2]]
-            lum[p] = 0.2126 * r + 0.7152 * g + 0.0722 * b
-            s = r + g + b
-            if s > 0.0 and (r / s) >= 0.8:
-                sat_red[p] = True
-            diff = r - g - b
-            red_val[p] = diff * 320.0 if diff > 0.0 else 0.0
-
-        if prev_lum is not None:
-            gen_opp_flags = [0] * n_pix
-            red_opp_flags = [0] * n_pix
-            gen_opp = 0
-            red_opp = 0
-            for p in range(n_pix):
-                dl = lum[p] - prev_lum[p]
-                darker = lum[p] if lum[p] < prev_lum[p] else prev_lum[p]
-                if darker < 0.80:
-                    if dl >= 0.10:
-                        if prev_gen_dir[p] == -1:
-                            gen_opp += 1
-                            gen_opp_flags[p] = 1
-                        prev_gen_dir[p] = 1
-                    elif dl <= -0.10:
-                        if prev_gen_dir[p] == 1:
-                            gen_opp += 1
-                            gen_opp_flags[p] = 1
-                        prev_gen_dir[p] = -1
-                if sat_red[p] or prev_sat_red[p]:
-                    dr = red_val[p] - prev_red_val[p]
-                    if dr >= 20.0:
-                        if prev_red_dir[p] == -1:
-                            red_opp += 1
-                            red_opp_flags[p] = 1
-                        prev_red_dir[p] = 1
-                    elif dr <= -20.0:
-                        if prev_red_dir[p] == 1:
-                            red_opp += 1
-                            red_opp_flags[p] = 1
-                        prev_red_dir[p] = -1
-            gen_events.append(1 if (gen_opp / n_pix) >= area_threshold else 0)
-            red_events.append(1 if (red_opp / n_pix) >= area_threshold else 0)
-
-            mode, gw, _gh, regions = grid_spec
-            if gen_opp == 0 and red_opp == 0:
-                for bi in range(len(regions)):
-                    gen_block_events[bi].append(0)
-                    red_block_events[bi].append(0)
-            elif mode == "2d":
-                for bi, (y0, y1, x0, x1) in enumerate(regions):
-                    b_size = (y1 - y0) * (x1 - x0)
-                    if gen_opp:
-                        b_gen = 0
-                        for row in range(y0, y1):
-                            base = row * gw
-                            b_gen += sum(gen_opp_flags[base + x0 : base + x1])
-                        gen_block_events[bi].append(1 if (b_gen / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    else:
-                        gen_block_events[bi].append(0)
-                    if red_opp:
-                        b_red = 0
-                        for row in range(y0, y1):
-                            base = row * gw
-                            b_red += sum(red_opp_flags[base + x0 : base + x1])
-                        red_block_events[bi].append(1 if (b_red / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0)
-                    else:
-                        red_block_events[bi].append(0)
-            elif mode == "1d":
-                for bi, (s0, s1) in enumerate(regions):
-                    b_size = s1 - s0
-                    gen_block_events[bi].append(
-                        1 if gen_opp and (sum(gen_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
-                    )
-                    red_block_events[bi].append(
-                        1 if red_opp and (sum(red_opp_flags[s0:s1]) / b_size) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD else 0
-                    )
-        else:
-            prev_gen_dir = [0] * n_pix
-            prev_red_dir = [0] * n_pix
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
-
-        prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
-        prev_lum = lum
-        prev_red_val = red_val
-        prev_sat_red = sat_red
-        frame_count += 1
-
-    return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count
-
-
 def analyze_rgb_frames(
     frames,
     sample_fps=DEFAULT_FLASH_SAMPLE_FPS,
@@ -1852,19 +1700,11 @@ def analyze_rgb_frames(
       OR >= 25% of any 10-degree (3x3) / quadrant block.
     - Threshold: > 3 flashes (> 6 opposing transitions) in any 1-second rolling window fails.
     """
-    try:
-        import numpy as np_mod
-    except ImportError:
-        np_mod = None
+    import numpy as np_mod
 
-    if np_mod is not None:
-        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_numpy(
-            frames, np_mod, area_threshold, width=width, height=height
-        )
-    else:
-        gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_pure(
-            frames, area_threshold, width=width, height=height
-        )
+    gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_numpy(
+        frames, np_mod, area_threshold, width=width, height=height
+    )
 
     worst_gen, worst_gen_t = _worst_1s_opposing_transitions(gen_events, sample_fps)
     worst_red, worst_red_t = _worst_1s_opposing_transitions(red_events, sample_fps)
