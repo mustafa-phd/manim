@@ -2083,7 +2083,70 @@ def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
     native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count == 89, f"Expected 89/148 verified subject-matched native 8K plates after Wave 39B cleanup, got {native_8k_count}/{len(records)}"
+    assert native_8k_count == 75, f"Expected 75/148 verified subject-matched native 8K plates after Wave 39C cleanup, got {native_8k_count}/{len(records)}"
+
+
+def test_wave39c_remaining_off_subject_legacy_plates_eliminated():
+    """Wave 39C (PR #464): 21 remaining off-subject legacy plates replaced with visually verified Iraqi/neutral plates."""
+    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+    records = json.loads(manifest_text)
+    by_path = {r["path"]: r for r in records}
+
+    banned_legacy_off_subject = (
+        "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_02.jpg",
+        "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_03.jpg",
+        "Al-Ridwani_Mosque_Mihrab_Mosul.jpg",
+        "Bakr_Efendi_Mosque_Entrance_Mosul.jpg",
+        "معرض_لمقتنيات_وأدوات_ديانة_الصابئة_المندائية_في_العراق_01.jpg",
+        "%D9%85%D8%B9%D8%B1%D8%B6_%D9%84%D9%85%D9%82%D8%AA%D9%86%D9%8A%D8%A7%D8%AA",
+        "Maura_Healey_signing_the_Affordable_Homes_Act",
+        "Kim_Driscoll_and_Lydia_Edwards_at_signing",
+        "Slemani_Cigarette_Factory_01.jpg",
+        "Slemani_Cigarette_Factory_03.jpg",
+        "Alhasun_Museum_in_Basra_02.jpg",
+        "Chibayish_Marshes_in_Iraq_01.jpg",
+        "Chibayish_Marshes_in_Iraq_02.jpg",
+        "Darwin_%28AU%29%2C_Parliament_House",
+        "Art_Installation_on_Baghdad_St.jpg",
+        "Arthur_Ortiz%2C_assembling_sets",
+        "%D8%AF%D9%88%D8%B3%DA%A9%DB%8C.jpg",
+        "Al-Saigh_School_Inscription_Mosul.jpg",
+        "Mary_McLeod_Bethune_Council_House_NHS.jpg",
+        "Android_Foldable_Smartphone.jpg",
+        "Clock%2C_mantel_%2851361135060%29.jpg",
+    )
+    for banned in banned_legacy_off_subject:
+        assert banned not in manifest_text, f"Off-subject legacy plate {banned!r} still present in media_manifest.json"
+
+    replaced_paths = (
+        "s03_pocket_baghdad_tigris.jpg",
+        "ch05_07/s36_why_ministry_born.jpg",
+        "ch05_07/s53_budget_modern_office.jpg",
+        "ch05_07/s53e_budget_dates_baghdad_view.jpg",
+        "ch08_10/dawn_baghdad.jpg",
+        "ch08_10/office_night_fix.jpg",
+        "ch08_10/phone_blank.jpg",
+        "ch08_10/s68_merged2015_science_lab.jpg",
+        "ch08_10/signing_directive_fix.jpg",
+        "ch11_14/baghdad_skyline.jpg",
+        "ch11_14/baghdad_view_crop.jpg",
+        "ch11_14/calendar.jpg",
+        "ch11_14/pexels_7968067.jpg",
+        "ch11_14/s102_gtmi_index_recall.jpg",
+        "ch11_14/s110_gtmi_benchmark_tigris.jpg",
+        "ch11_14/s114_hundred_day_plan.jpg",
+        "ch11_14/s118_transparent_savings_audit.jpg",
+        "ch11_14/s121_subscribe_january_return.jpg",
+        "ch11_14/s121a_budget_vote_postponed.jpg",
+        "ch11_14/s121b_who_pays_who_benefits.jpg",
+        "ch11_14/signing.jpg",
+    )
+    for rel in replaced_paths:
+        rec = by_path[rel]
+        assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160, f"{rel} must be >= 4K"
+        assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
+        assert rec["visual_verified"] is True and rec["screening_passed"] is True
+        assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
 
 def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
