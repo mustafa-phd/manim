@@ -195,6 +195,7 @@ def _profile_uses_aac_headroom(spec: Mapping[str, object]) -> bool:
     """Return True when an export profile encodes audio with lossy AAC-LC."""
     return str(spec.get("audio_codec") or "").strip().lower() == "aac"
 DEFAULT_TENSION_SWELL_DB = 2.5
+DEFAULT_TENSION_RISER_LEAD_S = 1.0
 DEFAULT_TENSION_SEGMENTS_PER_STAGE = 20
 MAX_INLINE_FILTER_COMPLEX_CHARS = 16384
 # Minimum duration (s) for EBU R128 400 ms momentary loudness window & 3.0 s short-term stem window
@@ -1695,7 +1696,7 @@ def _render_sfx_bus_stem(
     grouped: OrderedDict[str, list[tuple[int, float]]] = OrderedDict()
     for cue in cue_items:
         file_key = str(cue["file"])
-        delay_ms = int(round(float(cue["t"]) * 1000.0))
+        delay_ms = int(round(resolve_sfx_playback_start_s(cue) * 1000.0))
         gain_db = float(cue["gain_db"])
         grouped.setdefault(file_key, []).append((delay_ms, gain_db))
 
@@ -1753,6 +1754,33 @@ def ffmpeg_filter_script_cmd(
             tmp_script.unlink(missing_ok=True)
 
 
+def resolve_sfx_playback_start_s(
+    cue: Mapping[str, object] | None = None,
+    *,
+    t_impact: float | None = None,
+    preset: str = "",
+    file_hint: str | None = None,
+    lead_s: float = DEFAULT_TENSION_RISER_LEAD_S,
+) -> float:
+    """Resolve the FFmpeg `adelay` playback start time (seconds) for an SFX cue.
+
+    Under the canonical event-time contract, `cue["t"]` represents the target event or
+    impact timestamp (`t_impact`). Presets in `_TENSION_RISER_PRESETS` start `lead_s`
+    seconds before `t_impact` (clamped at `0.0`), while all other presets start directly
+    at `t_impact`.
+    """
+    raw_t = t_impact if t_impact is not None else (
+        cue.get("t", cue.get("time_s", 0.0)) if cue is not None else 0.0
+    )
+    impact_s = _validate_timestamp(raw_t, label="t_impact")
+    raw_preset = preset or (str(cue.get("preset") or cue.get("type") or "") if cue is not None else "")
+    raw_file = file_hint if file_hint is not None else (str(cue.get("file") or "") if cue is not None else "")
+    preset_key = _normalize_preset_key(raw_preset, file_hint=raw_file)
+    if preset_key in _TENSION_RISER_PRESETS:
+        return max(0.0, impact_s - max(0.0, float(lead_s)))
+    return impact_s
+
+
 def _has_tension_cues(tension_events: Sequence[Mapping] | None) -> bool:
     """Return True if any event in `tension_events` matches a registered tension riser or impact preset."""
     if not tension_events:
@@ -1806,7 +1834,7 @@ def build_tension_ducking_filter(
     base_db: float = WCAG_BG_HEADROOM_DB,
     swell_db: float = DEFAULT_TENSION_SWELL_DB,
     dip_db: float = -5.5,
-    swell_window_s: float = 1.0,
+    swell_window_s: float = DEFAULT_TENSION_RISER_LEAD_S,
     dip_window_s: float = 0.45,
     attack_s: float = 0.04,
     release_s: float = 0.08,
@@ -1847,7 +1875,7 @@ def build_tension_ducking_filter(
             continue
         t0 = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"tension_events[{idx}].t")
         if preset_key in _TENSION_RISER_PRESETS:
-            t_swell_start = round(max(0.0, t0 - sw_win), 3)
+            t_swell_start = round(resolve_sfx_playback_start_s(ev, t_impact=t0, preset=preset_key, lead_s=sw_win), 3)
             t_impact = round(t0, 3)
             t_dip_end = round(t_impact + dp_win, 3)
             if t_impact - t_swell_start >= 0.02:
@@ -1983,7 +2011,8 @@ def build_dynamic_ducked_mix_cmd(
         c_gain = _validate_gain_db(cue.get("gain_db", WCAG_BG_HEADROOM_DB), label=f"sounds[{idx}].gain_db")
         if per_stem_ceiling_db is not None:
             c_gain = min(c_gain, per_stem_ceiling_db)
-        delay_ms = int(round(c_t * 1000.0))
+        start_s = resolve_sfx_playback_start_s(cue, t_impact=c_t)
+        delay_ms = int(round(start_s * 1000.0))
         grouped_sfx.setdefault(str(c_file), []).append((delay_ms, c_gain))
 
     k = _am_append_deduped_sfx(cmd, graph, bg_labels, grouped_sfx, mix_fmt, start_input_idx=1, gain_fmt=".2f")
@@ -3082,7 +3111,8 @@ def build_mix_cmd(
         gain = validate_gain_db(float(s.get("gain_db", WCAG_BG_HEADROOM_DB)), label=f"sounds[{idx}].gain_db")
         if per_stem_ceiling_db is not None:
             gain = min(gain, per_stem_ceiling_db)
-        delay_ms = int(round(float(s["t"]) * 1000.0))
+        c_t = _validate_timestamp(s["t"], label=f"sounds[{idx}].t")
+        delay_ms = int(round(resolve_sfx_playback_start_s(s, t_impact=c_t) * 1000.0))
         grouped.setdefault(sf, []).append((delay_ms, gain))
 
     k = _am_append_deduped_sfx(
@@ -6051,7 +6081,7 @@ __all__ = [
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "WCAG_COMBINED_STEM_OFFSET_DB", "WCAG_BG_LIMITER_FILTER", "CANONICAL_AR_MAX_CPS",
     "PEAK_LIMITER_FILTER", "PREMIX_SAFETY_LIMITER_FILTER",
     "AAC_TRUE_PEAK_HEADROOM_DB", "AAC_PEAK_LIMITER_FILTER",
-    "DEFAULT_TENSION_SWELL_DB", "DEFAULT_TENSION_SEGMENTS_PER_STAGE", "MAX_INLINE_FILTER_COMPLEX_CHARS",
+    "DEFAULT_TENSION_SWELL_DB", "DEFAULT_TENSION_RISER_LEAD_S", "DEFAULT_TENSION_SEGMENTS_PER_STAGE", "MAX_INLINE_FILTER_COMPLEX_CHARS",
     "DUBBING_STEM_FILENAMES",
     "MIN_LOUDNORM_DURATION_S", "LOUDNORM_SHORT_CLIP_PAD_S",
     "MIN_LOUDNORM_STEM_DURATION_S", "LOUDNORM_SHORT_STEM_PAD_S",
@@ -6061,7 +6091,7 @@ __all__ = [
     "synthesize_sfx_wav", "ensure_sfx_asset", "ensure_all_sfx_assets",
     "align_voiceover_cues", "build_sfx_timeline",
     "compute_chapter_offsets", "merge_chapter_sfx_timelines",
-    "ffmpeg_filter_script_cmd", "resolve_music_headroom_db", "probe_voice_alignment_gain_db",
+    "ffmpeg_filter_script_cmd", "resolve_sfx_playback_start_s", "resolve_music_headroom_db", "probe_voice_alignment_gain_db",
     "build_tension_ducking_filter", "build_dynamic_ducked_mix_cmd",
     "script_to_word_timings", "write_vtt_ar",
     "generate_captions_for_profile",
