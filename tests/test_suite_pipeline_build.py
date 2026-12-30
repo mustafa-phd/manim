@@ -3837,6 +3837,225 @@ def test_verify_master_export_c2pa_provenance_policies_and_cli_forwarding(
     assert captured_cmds and captured_cmds[0][captured_cmds[0].index("--c2pa-policy") + 1] == "require"
 
 
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_custom_vf_bt601_to_bt709_and_preview_fps_preservation(tmp_path: Path):
+    """Custom vf preserves BT.601->BT.709 pixel conversion via auto-probe, and concat preserves 30/15 fps."""
+    src_bt601 = tmp_path / "green_bt601.mp4"
+    wav_in = tmp_path / "silence.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=0x00FF00:s=320x180:r=30:d=0.4",
+            "-vf", "scale=out_color_matrix=bt601:out_range=tv,format=yuv420p",
+            "-c:v", "libx264", "-crf", "0", "-preset", "ultrafast",
+            "-colorspace", "smpte170m", "-color_primaries", "smpte170m",
+            "-color_trc", "smpte170m", "-color_range", "tv", str(src_bt601),
+        ],
+        check=True, timeout=60,
+    )
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "0.4", str(wav_in)],
+        check=True, timeout=30,
+    )
+
+    out_ctrl = tmp_path / "ctrl_bt709.mp4"
+    out_custom = tmp_path / "custom_vf_bt709.mp4"
+    cmd_ctrl = audio_master.build_encode_cmd(src_bt601, wav_in, out_ctrl, "h264", 14, "veryfast", 0.4, fps=30)
+    cmd_custom = audio_master.build_encode_cmd(src_bt601, wav_in, out_custom, "h264", 14, "veryfast", 0.4, fps=30, vf="scale=640:360")
+    assert "out_color_matrix=bt709:out_range=tv" in cmd_custom[cmd_custom.index("-vf") + 1]
+    subprocess.run(cmd_ctrl, check=True, timeout=60)
+    subprocess.run(cmd_custom, check=True, timeout=60)
+
+    def _center_yuv(mp4: Path, w: int, h: int) -> tuple[int, int, int]:
+        raw = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-i", str(mp4), "-vframes", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"],
+            check=True, capture_output=True, timeout=30,
+        ).stdout
+        y_sz, uv_sz = w * h, (w // 2) * (h // 2)
+        return raw[y_sz // 2], raw[y_sz + uv_sz // 2], raw[y_sz + uv_sz + uv_sz // 2]
+
+    ctrl_yuv = _center_yuv(out_ctrl, 320, 180)
+    custom_yuv = _center_yuv(out_custom, 640, 360)
+    for got, expected in zip(custom_yuv, (173, 42, 26), strict=True):
+        assert abs(got - expected) <= 2, f"custom_vf YUV {custom_yuv} != BT.709 green (173,42,26) (ctrl={ctrl_yuv})"
+    v_meta = audio_master.probe_media(out_custom)["video"]
+    assert v_meta["color_space"] == "bt709" and v_meta["color_range"] == "tv"
+
+    for fps_val in (30, 15):
+        clips = [tmp_path / f"c{i}_{fps_val}.mp4" for i in (1, 2)]
+        for c in clips:
+            subprocess.run(
+                [
+                    "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", f"color=c=0x112233:s=320x180:r={fps_val}:d=0.6",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(c),
+                ],
+                check=True, timeout=60,
+            )
+        joined = tmp_path / f"joined_{fps_val}.mp4"
+        build_video.concat_chapters_crossfade(clips, joined, xfade_dur=0.2, mezzanine=False, fps=fps_val)
+        v_st = audio_master.probe_media(joined)["video"]
+        assert v_st["r_frame_rate"] == f"{fps_val}/1"
+        nb_frames = int(subprocess.run(
+            ["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(joined)],
+            check=True, capture_output=True, text=True, timeout=30,
+        ).stdout.strip())
+        assert abs(nb_frames - fps_val) <= 3, f"expected ~{fps_val} frames for 1.0s @ {fps_val}fps, got {nb_frames}"
+
+
+def test_two_pass_crf_exclusion_and_build_video_cli_handoff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Centralized two_pass/crf mutual exclusion, finalize --two-pass CLI, and build_video stage handoff."""
+    with pytest.raises(ValueError, match="crf"):
+        audio_master.export_for_profile(tmp_path / "in.mp4", tmp_path / "out.mp4", "youtube-8k60", two_pass=True, crf=18)
+    with pytest.raises(ValueError, match="crf"):
+        audio_master.finalize_master(tmp_path / "in.mp4", tmp_path / "v.wav", tmp_path / "out.mp4", codec="h264", two_pass=True, crf=18)
+
+    fin_calls: list[dict] = []
+    monkeypatch.setattr(audio_master, "finalize_master", lambda *a, **kw: fin_calls.append(dict(kw)) or Path(a[2]))
+    assert audio_master.main(["finalize", "--video", str(tmp_path / "in.mp4"), "--voice", str(tmp_path / "v.wav"), "--out", str(tmp_path / "o.mp4"), "--two-pass"]) == 0
+    assert fin_calls[-1]["two_pass"] is True and fin_calls[-1]["crf"] is None
+    with pytest.raises(SystemExit) as exc_info:
+        audio_master.main(["finalize", "--video", str(tmp_path / "in.mp4"), "--voice", str(tmp_path / "v.wav"), "--out", str(tmp_path / "o.mp4"), "--two-pass", "--crf", "18"])
+    assert exc_info.value.code == 2
+
+    parser = build_video._build_cli_parser()
+    fin_args = parser.parse_args(["--finalize", "--video", str(tmp_path / "in.mp4"), "--voice", str(tmp_path / "v.wav"), "--out", str(tmp_path / "fin.mp4"), "--two-pass"])
+    ctx_fin = {"ep_build_dir": tmp_path / "build", "ep_dist_dir": tmp_path / "dist", "ep_stem": "ep", "produced_video": None, "produced_has_audio": False, "temp_intermediates": []}
+    build_video._handle_finalize_and_stems(fin_args, parser, ctx_fin)
+    assert fin_calls[-1]["two_pass"] is True and ctx_fin["produced_video"] == tmp_path / "fin.mp4"
+
+    concat_fps: list[int] = []
+    monkeypatch.setattr(build_video, "ensure_preflight", lambda **_kw: {"status": "PASS"})
+    monkeypatch.setattr(build_video, "render_chapters_parallel", lambda *a, **kw: [tmp_path / "ch1.mp4"])
+    monkeypatch.setattr(build_video, "concat_chapters_crossfade", lambda *a, **kw: concat_fps.append(int(kw["fps"])) or Path(a[1]))
+    for flag, expected_fps in (("--preview", 30), ("--draft", 15)):
+        r_args = parser.parse_args([flag])
+        r_ctx = {"ep_chapters": [(1, "ch1", "S")], "ep_build_dir": tmp_path / "build", "ep_dist_dir": tmp_path / "dist", "ep_stem": "ep", "produced_video": None, "produced_has_audio": False, "temp_intermediates": []}
+        build_video._handle_render_stages(r_args, parser, r_ctx)
+        assert concat_fps[-1] == expected_fps
+
+    export_out = tmp_path / "exported_yt.mp4"
+    monkeypatch.setattr(build_video.audio_master, "export_for_profile", lambda _s, out, _p, **_kw: Path(out))
+    loc_calls: list[dict] = []
+    pkg_calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(build_video, "run_localization_and_publish", lambda **kw: loc_calls.append(dict(kw)) or True)
+    monkeypatch.setattr(build_video, "run_delivery_packaging", lambda out_dir, **kw: pkg_calls.append((str(out_dir), dict(kw))) or Path(out_dir))
+
+    chain_args = parser.parse_args(["--profile", "youtube-8k60", "--video", str(tmp_path / "in.mp4"), "--out", str(export_out), "--localize", "--package"])
+    chain_ctx = {"ep_dist_dir": tmp_path / "dist", "ep_stem": "ep", "produced_video": None, "produced_has_audio": False, "profile_audio_override": None, "temp_intermediates": []}
+    build_video._handle_profile_export(chain_args, parser, chain_ctx)
+    assert chain_ctx["produced_video"] == export_out and chain_ctx["produced_has_audio"] is True
+    build_video._handle_publish_stages(chain_args, parser, chain_ctx)
+    assert loc_calls[-1]["verify_master_video"] == str(export_out)
+    assert pkg_calls[-1][0] == str(tmp_path / "dist" / "release_package")
+    assert pkg_calls[-1][1]["verify_master_video"] == str(export_out)
+
+    pkg_explicit = tmp_path / "explicit_pkg"
+    explicit_args = parser.parse_args(["--profile", "youtube-8k60", "--video", str(tmp_path / "in.mp4"), "--out", str(export_out), "--package", "--package-out", str(pkg_explicit)])
+    build_video._handle_publish_stages(explicit_args, parser, chain_ctx)
+    assert pkg_calls[-1][0] == str(pkg_explicit)
+
+    standalone_pkg = tmp_path / "standalone_pkg"
+    standalone_args = parser.parse_args(["--package", "--out", str(standalone_pkg)])
+    build_video._handle_publish_stages(standalone_args, parser, {"ep_dist_dir": tmp_path / "dist", "produced_video": None})
+    assert pkg_calls[-1][0] == str(standalone_pkg)
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_safe_bg_limiter_bounds_and_strict_headroom_mixes(tmp_path: Path):
+    """Shared background limiter keeps alimiter in [0.0625, 1.0] and renders cleanly down to -32 dB."""
+    for db in (-20.0, -24.0, -24.08, -25.0, -26.0, -32.0, -40.0):
+        flt = audio_master._build_safe_bg_limiter_filter(db)
+        m = re.search(r"alimiter=limit=([0-9.]+)", flt)
+        assert m is not None and 0.0625 <= float(m.group(1)) <= 1.0
+        if db < -24.0825:
+            assert ",volume=-" in flt and flt.endswith("dB")
+
+    voice_wav = tmp_path / "voice.wav"
+    music_wav = tmp_path / "music.wav"
+    sfx_wav = tmp_path / "sfx.wav"
+    for path, freq in ((voice_wav, 220), (music_wav, 440), (sfx_wav, 880)):
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=48000:duration=1.0", "-ac", "2", str(path)],
+            check=True, timeout=30,
+        )
+    cues = [{"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0}]
+
+    for headroom_db in (-20.0, -24.0, -25.0, -26.0, -32.0):
+        dyn_out = tmp_path / f"dyn_{int(abs(headroom_db))}.wav"
+        mix_out = tmp_path / f"mix_{int(abs(headroom_db))}.wav"
+        dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+            voice_wav, dyn_out, duration=1.0, music_path=music_wav, sounds=cues,
+            wcag_headroom_db=headroom_db, base_dir=tmp_path,
+        )
+        mix_cmd = audio_master.build_mix_cmd(
+            voice_wav, cues, music_wav, None, 1.0, mix_out,
+            base_dir=tmp_path, wcag_headroom_db=headroom_db,
+        )
+        for cmd, out_f in ((dyn_cmd, dyn_out), (mix_cmd, mix_out)):
+            fc = cmd[cmd.index("-filter_complex") + 1]
+            limits = [float(x) for x in re.findall(r"alimiter=limit=([0-9.]+)", fc)]
+            assert limits and all(0.0625 <= val <= 1.0 for val in limits)
+            subprocess.run(cmd, check=True, timeout=60)
+            assert out_f.is_file() and out_f.stat().st_size > 1000
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """export_dubbing_stems enforces <= -34 LUFS / >= 20 dB WCAG separation, handles silence, and gates failures."""
+    voice_wav = tmp_path / "voice.wav"
+    hot_music_wav = tmp_path / "hot_music.wav"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=48000:duration=3.2", "-af", "volume=-12dB", "-ac", "2", str(voice_wav)],
+        check=True, timeout=30,
+    )
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.6*sin(2*PI*440*t)|0.6*sin(2*PI*440*t):s=48000:d=3.2", str(hot_music_wav)],
+        check=True, timeout=30,
+    )
+    sfx_cue = tmp_path / "hit.wav"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.8*sin(2*PI*660*t)|0.8*sin(2*PI*660*t):s=48000:d=3.0", str(sfx_cue)],
+        check=True, timeout=30,
+    )
+    cues = [{"t": 0.1, "file": str(sfx_cue), "gain_db": -20.0}]
+
+    # 1. With hot music bed + loud SFX
+    res_full = audio_master.export_dubbing_stems(
+        voice_wav, tmp_path / "stems_full", sounds=cues, music_path=hot_music_wav, duration=3.2, base_dir=tmp_path,
+    )
+    stems_full = res_full["manifest"]["stems"]
+    assert stems_full["dialogue_ar_iq"]["integrated_lufs"] is not None
+    for sid in ("sfx_bus_48khz", "me_stem_48khz"):
+        rec = stems_full[sid]
+        assert rec["codec"] == "pcm_s24le" and rec["sample_rate_hz"] == 48000 and rec["channels"] == 2
+        assert rec["integrated_lufs"] is not None and rec["integrated_lufs"] <= -34.0
+        assert rec["wcag_separation_db"] is not None and rec["wcag_separation_db"] >= 20.0
+
+    # 2. SFX-only (no music bed)
+    res_sfx = audio_master.export_dubbing_stems(
+        voice_wav, tmp_path / "stems_sfx", sounds=cues, music_path=None, duration=3.2, base_dir=tmp_path,
+    )
+    for sid in ("sfx_bus_48khz", "me_stem_48khz"):
+        assert res_sfx["manifest"]["stems"][sid]["wcag_separation_db"] >= 20.0
+
+    # 3. Digital silence background (no music, no SFX) passes cleanly without NaN/errors
+    res_silent = audio_master.export_dubbing_stems(
+        voice_wav, tmp_path / "stems_silent", sounds=[], music_path=None, duration=3.2, base_dir=tmp_path,
+    )
+    for sid in ("sfx_bus_48khz", "me_stem_48khz"):
+        assert res_silent["manifest"]["stems"][sid]["integrated_lufs"] is None
+        assert res_silent["manifest"]["stems"][sid]["wcag_separation_db"] is None
+
+    # 4. Post-export WCAG gate raises RuntimeError when separation < 20.0 dB
+    monkeypatch.setattr(audio_master, "_enforce_bg_stem_lufs_ceiling", lambda *_a, **_kw: None)
+    with pytest.raises(RuntimeError, match="WCAG 2.2 AAA SC 1.4.7"):
+        audio_master.export_dubbing_stems(
+            voice_wav, tmp_path / "stems_fail", sounds=cues, music_path=hot_music_wav, duration=3.2, base_dir=tmp_path,
+        )
+
+
+
 
 
 
