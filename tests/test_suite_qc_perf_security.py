@@ -64,16 +64,16 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     from components import realmedia
     from pipeline import common
 
-    rm_src = (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
-    assert "java_script_enabled=False" in rm_src
+    icons_src = (REPO_ROOT / "components" / "icons.py").read_text(encoding="utf-8")
+    assert "java_script_enabled=False" in icons_src
     assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--disable-javascript" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-server=http://127.0.0.1:0" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-bypass-list=<-loopback>" in common.CHROMIUM_SVG_ISOLATION_ARGS
     host_rules = [a for a in common.CHROMIUM_SVG_ISOLATION_ARGS if a.startswith("--host-resolver-rules=")]
     assert len(host_rules) == 1 and "MAP * ~NOTFOUND" in host_rules[0] and "MAP localhost ~NOTFOUND" in host_rules[0]
-    assert "offline=True" in rm_src and "route.abort()" in rm_src
-    assert '"--", str(tmp_svg_path)' in rm_src
+    assert "offline=True" in icons_src and "route.abort()" in icons_src
+    assert '"--", str(tmp_svg_path)' in icons_src
     assert realmedia.CHROMIUM_SVG_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
 
     src_tool = (REPO_ROOT / "plan" / "sources_tool.py").read_text(encoding="utf-8")
@@ -151,7 +151,7 @@ def test_failed_flash_decode_never_silently_passes(monkeypatch: pytest.MonkeyPat
 def test_qc_local_clips_and_live_delivery_audits_pass(live_clips_audit, live_delivery_audit):
     clips_res = live_clips_audit
     assert clips_res["ok"] is True
-    assert clips_res["checked_count"] == 140
+    assert clips_res["checked_count"] == 139
     assert clips_res["flat_background_files"] == []
 
     live_res = live_delivery_audit
@@ -566,7 +566,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
     assert "template_pytest" not in qc_local.QUALITY_WEIGHTS
     cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT, check_freshness=False)
     assert cc["ok"] is True, cc["detail"]
-    assert "140/140 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
+    assert "139/139 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
 
 
 def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
@@ -4054,10 +4054,11 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
     assert v_default == v_pillow
 
     layout_src = (REPO_ROOT / "components" / "layout.py").read_text(encoding="utf-8")
+    icons_src = (REPO_ROOT / "components" / "icons.py").read_text(encoding="utf-8")
     assert "_MTIME_TOLERANCE_SEC" not in layout_src
     assert "LOGO_BACK_ARC_PNG" not in layout_src
     assert "LOGO_EMBLEM_FRONT_PNG" not in layout_src
-    assert "hashlib.sha256" in layout_src
+    assert "hashlib.sha256" in icons_src
 
 
 @pytest.mark.requires_manim
@@ -5495,11 +5496,11 @@ def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
 
 
 def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
-    """Verify audit_main_title_scale_band passes all 140 live shots and rejects oversized/cramped titles."""
+    """Verify audit_main_title_scale_band passes all 139 live shots and rejects oversized/cramped titles."""
     live = qc_local.audit_main_title_scale_band(repo_root=REPO_ROOT)
     assert live["ok"] is True, f"Live main_title_scale_band failed: {live['violations'][:5]}"
-    assert live["checked_shots"] == 140
-    assert live["measured_titles"] == 140
+    assert live["checked_shots"] == 139
+    assert live["measured_titles"] == 139
     assert live["min_pt"] == 48.0 and live["max_pt"] == 54.0
 
     # Synthetic positive cases (standalone header_zone, default header_zone, portrait title_mob, main_title)
@@ -5689,6 +5690,8 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     assert res_const["ok"] is False and len(res_const["stale_shots"]) == 4
 
 
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
 def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

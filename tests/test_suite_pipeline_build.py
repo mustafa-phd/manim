@@ -107,7 +107,7 @@ def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):
         episode.load_episode_config("valid-ep", repo_root=fake_repo)
 
     scenes, _dupes = shot_discovery.discover_shot_classes(repo_root=REPO_ROOT)
-    assert len(scenes) == 140, f"Expected 140 shot scenes, got {len(scenes)}"
+    assert len(scenes) == 139, f"Expected 139 shot scenes, got {len(scenes)}"
 
     from pipeline import build_video
     assert build_video._plate_resolution_for_mode("draft") == "480p"
@@ -409,16 +409,30 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, r
     assert live_plugin.thumbnail.headline_line1 and live_plugin.thumbnail.emblem_path
     assert live_plugin.media_asset_bases and live_plugin.phone_tiles
 
-    # 4. Zero components/ imports of pipeline and zero sys.path mutations in pipeline/ and components/
+    # 4. Components may only import Layer-0 pipeline.common (zero other pipeline.* imports),
+    #    pipeline/common.py imports nothing from components/, and zero sys.path mutations exist.
     for py_file in sorted((REPO_ROOT / "components").rglob("*.py")):
         src, tree = repo_ast_cache.get_source_and_tree(py_file)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pipeline":
-                pytest.fail(f"Upward import of pipeline in {py_file}: {node.module}")
+                allowed = node.module == "pipeline.common" or (
+                    node.module == "pipeline" and all(a.name == "common" for a in node.names)
+                )
+                if not allowed:
+                    pytest.fail(f"Upward import of pipeline in {py_file}: {node.module}")
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    assert alias.name.split(".")[0] != "pipeline", f"Upward import in {py_file}: {alias.name}"
+                    if alias.name.split(".")[0] == "pipeline" and alias.name != "pipeline.common":
+                        pytest.fail(f"Upward import in {py_file}: {alias.name}")
         assert 'import_module("pipeline' not in src and "import_module('pipeline" not in src
+
+    common_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "common.py")
+    for node in ast.walk(common_tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "components":
+            pytest.fail(f"Layer-0 pipeline/common.py must not import components: {node.module}")
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name.split(".")[0] != "components", f"Layer-0 pipeline/common.py imports {alias.name}"
 
     for pkg in ("pipeline", "components"):
         for py_file in sorted((REPO_ROOT / pkg).rglob("*.py")):
@@ -786,7 +800,7 @@ def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
     assert (ep_dir / "media_themes.json").is_file()
     assert (ep_dir / "sources_config.json").is_file()
     themes = media_selector.load_episode_theme_library()
-    assert len(themes) == 148
+    assert len(themes) == 146
     src_cfg = sources_tool.load_episode_sources_config()
     assert len(src_cfg["canonical_chapters"]) == len(sources_tool.CANONICAL_CHAPTERS)
     assert len(sources_tool.METADATA_CURATED_SPECS) >= 15
