@@ -792,12 +792,12 @@ class S92NoDate(ShotScene):
 
 
 class S92bDataGovernance(ShotScene):
-    """Commanding 2:3 Ali al-Zaidi portrait (>= 4.80) on RIGHT + 3D governance node framework & date seal on LEFT."""
+    """Commanding 2:3 Ali al-Zaidi portrait (>= 4.80) on RIGHT + single-line H1, 3D governance flow & editorial context on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "s92b_data_governance_controls.jpg",
-            darken=0.42,
+            darken=0.44,
             tint=0.48,
             focus=(0.50, 0.55),
             zoom=1.12,
@@ -816,56 +816,110 @@ class S92bDataGovernance(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        chair_caption = ar_title("علي الزيدي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.40, alignment="CENTER", strict_single_line=True)
+        chair_caption = ar_title(
+            "علي الزيدي",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.GOLD_LIGHT,
+            max_width=3.40,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
+        # H1: Concise single-line bold heading (strict_single_line=True)
         title_mob = fit_arabic_text(
-            DATA_GOVERNANCE_COMMITTEE_AR,
+            "حوكمة البيانات",
             max_width=6.60,
             size=SIZE.h1,
             color=CREAM,
             bg=C.BG,
-            max_lines=2,
+            max_lines=1,
             aligned_edge=RIGHT,
-            strict_single_line=False,
+            strict_single_line=True,
             weight="Bold",
         )
 
-        # LEFT: Official Date Header + True-3D 3-Cylinder Governance Flow atop 3D Plinth + Crisp Editorial Lines
-        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.35, size=SIZE.card_title, color=C.GOLD_LIGHT)
+        # LEFT: Date anchor + True-3D 3-node governance flow + 3 color-matched single-line editorial lines
+        date_seal = _editorial_line(
+            "17 كانون الأول 2026",
+            GOLD,
+            max_width=6.80,
+            size=SIZE.subhead,
+            color=C.GOLD_LIGHT,
+        )
 
         def _gov_node_3d(col: str) -> Cylinder:
-            cyl = Cylinder(radius=0.26, height=0.20, fill_color=col, fill_opacity=0.95, stroke_width=0)
+            cyl = Cylinder(radius=0.25, height=0.20, fill_color=col, fill_opacity=0.96, stroke_width=0)
             cyl.set_shade_in_3d(False)
             _apply_tilt(cyl, (24, 0))
             _mark_lint_ignore(cyl)
             return cyl
 
-        n1 = _gov_node_3d(GOLD)
-        n2 = _gov_node_3d(SKY)
-        n3 = _gov_node_3d(CORAL)
-        l12 = _mark_lint_ignore(Line(LEFT * 0.85, RIGHT * 0.85, color=GOLD, stroke_width=3.2))
-        l23 = _mark_lint_ignore(DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14))
-        gov_pkt = _mark_lint_ignore(Dot(l12.get_center(), radius=0.08, color=CREAM))
+        n_committee = _gov_node_3d(GOLD)
+        n_framework = _gov_node_3d(SKY)
+        n_law_gap = _gov_node_3d(CORAL)
+        link_approved = _mark_lint_ignore(Line(LEFT * 0.85, RIGHT * 0.85, color=GOLD, stroke_width=3.2))
+        link_missing = _mark_lint_ignore(
+            DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
+        )
+        gov_pkt = _mark_lint_ignore(Dot(link_approved.get_center(), radius=0.08, color=CREAM))
         gov_pkt.set_stroke(GOLD, width=2.5)
-        gov_row = rtl_row(n1, VGroup(l12, gov_pkt), n2, l23, n3, buff=0.14)
+        gov_row = rtl_row(n_committee, VGroup(link_approved, gov_pkt), n_framework, link_missing, n_law_gap, buff=0.14)
         gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
         gov_diagram = _centered_stack(gov_row, gov_plinth, buff=0.10)
 
-        pt1 = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)
-        pt2 = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=6.35, size=SIZE.body, color="#FFD6DE")
-        left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.30, aligned_edge=RIGHT)
+        committee_line = _editorial_line(
+            DATA_GOVERNANCE_COMMITTEE_AR,
+            GOLD,
+            max_width=7.10,
+            size=SIZE.body,
+            color=C.GOLD_LIGHT,
+        )
+        framework_line = _editorial_line(
+            DATA_GOVERNANCE_FRAMEWORK_AR,
+            SKY,
+            max_width=7.10,
+            size=SIZE.body,
+            color=CREAM,
+        )
+        gap_line = _editorial_line(
+            "إطار إداري… بلا قانون عام",
+            CORAL,
+            max_width=7.10,
+            size=SIZE.body,
+            color="#FFD6DE",
+        )
+        editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22, aligned_edge=RIGHT)
+        left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
 
-        hdr, left_col = layout_portrait_shot(g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.52)
+        hdr, left_col = layout_portrait_shot(
+            g,
+            chair,
+            title_mob,
+            left_col,
+            accent=GOLD,
+            portrait_gap=0.52,
+            title_gap=0.46,
+        )
         _fg = [
-                ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
-                ("pulse", n3, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
-            ]
+            ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
+            ("pulse", n_law_gap, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
+        ]
         cine(
             self,
             p,
             None,
-            [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
+            [
+                (hdr, "rise"),
+                (chair_portrait, "grow"),
+                (chair_caption, "rise"),
+                (date_seal, "pop"),
+                (gov_diagram, "create"),
+                (committee_line, "rise"),
+                (framework_line, "rise"),
+                (gap_line, "rise"),
+            ],
             fg_motion=_fg,
             hold=0.0,
         )
@@ -875,7 +929,7 @@ class S92bDataGovernance(ShotScene):
             lambda: [
                 (
                     [
-                        MoveAlongPath(gov_pkt, l12),
+                        MoveAlongPath(gov_pkt, link_approved),
                         Indicate(date_seal.bar, scale_factor=1.18, color=GOLD),
                     ],
                     1.00,
@@ -883,8 +937,8 @@ class S92bDataGovernance(ShotScene):
                 ),
                 (
                     [
-                        Wiggle(n3, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
-                        ShowPassingFlash(l12.copy().set_color(CREAM), time_width=0.45),
+                        Wiggle(n_law_gap, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
+                        ShowPassingFlash(link_approved.copy().set_color(CREAM), time_width=0.45),
                     ],
                     0.90,
                     EASE.standard,
