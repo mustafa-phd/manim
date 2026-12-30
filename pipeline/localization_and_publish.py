@@ -354,14 +354,23 @@ _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
 )
 
 _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
+_UNSET_EDITORIAL_RULES: object = object()
+_SCRIPT_SEGMENTS_CACHE: dict[tuple[str, int, int], dict[str, object]] = {}
 
 
-def enforce_approved_arabic_terminology(text: str, *, episode: str | None = None) -> str:
+def enforce_approved_arabic_terminology(
+    text: str,
+    *,
+    episode: str | None = None,
+    editorial_rules: object = _UNSET_EDITORIAL_RULES,
+) -> str:
     """Enforce the unified editorial & brand policy from `pipeline.qc_core`."""
-    plugin = load_episode_plugin(episode or DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
-    hits = _qc_core.scan_editorial_policy_text(
-        text, editorial_rules=plugin.editorial_rules if plugin is not None else None
-    )
+    if editorial_rules is _UNSET_EDITORIAL_RULES:
+        plugin = load_episode_plugin(episode or DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+        resolved_rules = plugin.editorial_rules if plugin is not None else None
+    else:
+        resolved_rules = editorial_rules
+    hits = _qc_core.scan_editorial_policy_text(text, editorial_rules=resolved_rules)
     if hits:
         raise ValueError(hits[0])
     return text
@@ -485,15 +494,23 @@ def load_script_segments(
     segments_path: Path = DEFAULT_SCRIPT_SEGMENTS,
 ) -> dict[str, object]:
     """Load and validate the canonical bilingual segment manifest (``script_segments.json``)."""
-    path = Path(segments_path)
+    path = Path(segments_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Missing bilingual segment manifest: {path}")
+    st = path.stat()
+    cache_key = (str(path), st.st_mtime_ns, st.st_size)
+    cached = _SCRIPT_SEGMENTS_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"{path} root must be a JSON object.")
     segments = data.get("segments")
     if not isinstance(segments, list) or not segments:
         raise ValueError(f"{path} must contain a non-empty 'segments' list.")
+
+    plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+    resolved_rules = plugin.editorial_rules if plugin is not None else None
 
     seen_ids: set[str] = set()
     for idx, seg in enumerate(segments, start=1):
@@ -512,8 +529,8 @@ def load_script_segments(
         en_text = str(seg.get("en") or "").strip()
         if not ar_text or not en_text:
             raise ValueError(f"{path} segment {seg_id!r} missing 'ar' or 'en' text.")
-        enforce_approved_arabic_terminology(ar_text)
-        enforce_approved_arabic_terminology(en_text)
+        enforce_approved_arabic_terminology(ar_text, editorial_rules=resolved_rules)
+        enforce_approved_arabic_terminology(en_text, editorial_rules=resolved_rules)
         combined = f"{ar_text}\n{en_text}"
         for label, pat in _FIXED_FUTURE_PROMISE_PATTERNS:
             if pat.search(combined):
@@ -525,6 +542,7 @@ def load_script_segments(
                 raise ValueError(
                     f"{path} segment {seg_id!r} contains banned caption claim pattern {label!r}."
                 )
+    _SCRIPT_SEGMENTS_CACHE[cache_key] = data
     return data
 
 
@@ -1622,6 +1640,31 @@ def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
 
 
+def _compose_localized_description_en(
+    base_description: str,
+    chapters_en_text: str,
+    sources_en: str = "",
+    hashtags_en: str = "",
+) -> str:
+    """Assemble full English YouTube description with chapters, primary sources, and hashtags (<= 5,000 chars)."""
+    desc = base_description.strip()
+    chapters_block = f"Chapters\n{chapters_en_text.strip()}" if chapters_en_text.strip() else ""
+    if chapters_block and chapters_en_text.strip() not in desc:
+        marker = "Primary Institutional Sources"
+        if marker in desc:
+            head, tail = desc.split(marker, 1)
+            desc = f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
+        else:
+            desc = f"{desc}\n\n{chapters_block}" if desc else chapters_block
+    if sources_en.strip() and sources_en.strip() not in desc:
+        desc = f"{desc}\n\n{sources_en.strip()}" if desc else sources_en.strip()
+    if hashtags_en.strip() and hashtags_en.strip() not in desc:
+        desc = f"{desc}\n\n{hashtags_en.strip()}" if desc else hashtags_en.strip()
+    if len(desc) > 5000:
+        raise ValueError(f"Composed English localized_description exceeds 5000 chars ({len(desc)} chars).")
+    return desc
+
+
 def _rel_repo_str(p: Path) -> str:
     return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else str(p)
 
@@ -1739,6 +1782,13 @@ def export_en_captions(
         resolved_en_ttml=resolved_en_ttml,
         cue_count=len(en_cues),
     )
+    chapters_en_text = format_chapters_en_text(chapters)
+    localized_description = _compose_localized_description_en(
+        str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", "")),
+        chapters_en_text,
+        str(getattr(ep_cfg, "LOCALIZED_SOURCES_EN", "")),
+        str(getattr(ep_cfg, "LOCALIZED_HASHTAGS_EN", "")),
+    )
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
         "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
@@ -1750,10 +1800,10 @@ def export_en_captions(
         "master_locked": True,
         "primary_title_ar": primary_title_ar,
         "localized_title": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")),
-        "localized_description": str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", "")),
+        "localized_description": localized_description,
         "chapters": chapters,
         "chapters_en": chapters_en,
-        "chapters_en_text": format_chapters_en_text(chapters),
+        "chapters_en_text": chapters_en_text,
         "captions_sync": sync_report,
         "caption_tracks": caption_tracks,
         "mla_audio_spec": build_mla_audio_spec(),
@@ -2159,13 +2209,113 @@ def _resolve_kit_editorial_rules(
     return plugin.editorial_rules if plugin is not None else None
 
 
+def _validate_kit_metadata_seo(
+    metadata_seo_path: Path,
+    *,
+    canonical_title_ar: str,
+) -> list[str]:
+    """Validate Facebook canonical title anchoring and YouTube title/description/tag length limits."""
+    errors: list[str] = []
+    text = metadata_seo_path.read_text(encoding="utf-8")
+
+    # 1. YouTube title length <= 100
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec1:
+        m_yt_title = re.search(r"`([^`]+)`", m_sec1.group(0))
+        if m_yt_title:
+            yt_title = m_yt_title.group(1).strip()
+            if len(yt_title) > 100:
+                errors.append(
+                    f"{metadata_seo_path.name}: YouTube title length {len(yt_title)} > 100 chars."
+                )
+
+    # 2. YouTube description length <= 5000
+    m_sec3 = re.search(r"^##\s*3\..*?(?=^---\s*$|^##\s*4\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec3:
+        sec3_lines = m_sec3.group(0).splitlines()
+        sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
+        if len(sec3_body) > 5000:
+            errors.append(
+                f"{metadata_seo_path.name}: YouTube description length {len(sec3_body)} > 5000 chars."
+            )
+
+    # 3. YouTube tags length <= 500 (raw and YouTube Studio quoted length)
+    m_sec5 = re.search(r"^##\s*5\..*?(?=^---\s*$|^##\s*6\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec5:
+        m_tags = re.search(r"YouTube Tags[^`\n]*\n\s*`([^`]+)`", m_sec5.group(0))
+        if m_tags:
+            raw_tags = m_tags.group(1).strip()
+            tag_items = [t.strip() for t in re.split(r"[,،]", raw_tags) if t.strip()]
+            quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
+            yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(raw_tags)
+            if yt_quoted_len > 500:
+                errors.append(
+                    f"{metadata_seo_path.name}: YouTube tags quoted length {yt_quoted_len} > 500 chars (raw {len(raw_tags)})."
+                )
+            elif len(raw_tags) > 500:
+                errors.append(
+                    f"{metadata_seo_path.name}: YouTube tags length {len(raw_tags)} > 500 chars."
+                )
+
+    # 4. Facebook post title anchored to locked canonical Arabic title
+    m_sec6 = re.search(r"^##\s*6\..*?(?=^##\s*\d+\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+    if m_sec6:
+        m_fb = re.search(r"عنوان منشور فيسبوك[^\n`]*\n\s*`([^`]+)`", m_sec6.group(0))
+        if not m_fb:
+            errors.append(f"{metadata_seo_path.name}: Section 6 missing backticked Facebook post title.")
+        else:
+            fb_title = m_fb.group(1).strip()
+            if canonical_title_ar and canonical_title_ar not in fb_title:
+                errors.append(
+                    f"{metadata_seo_path.name}: Facebook post title ({fb_title!r}) must contain "
+                    f"the locked canonical Arabic title ({canonical_title_ar!r})."
+                )
+    return errors
+
+
+def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
+    """Validate localized_description <= 5000 chars and includes all English chapter timestamps."""
+    errors: list[str] = []
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"Invalid JSON in {manifest_path}: {exc}"]
+    if not isinstance(manifest, dict):
+        return [f"{manifest_path.name} root must be a JSON object."]
+
+    loc_desc = str(manifest.get("localized_description") or "")
+    if not loc_desc.strip():
+        errors.append(f"{manifest_path.name}: localized_description is empty.")
+    elif len(loc_desc) > 5000:
+        errors.append(
+            f"{manifest_path.name}: localized_description length {len(loc_desc)} > 5000 chars."
+        )
+
+    chapters_en_text = str(manifest.get("chapters_en_text") or "").strip()
+    if chapters_en_text:
+        missing_chapters = [
+            line.strip()
+            for line in chapters_en_text.splitlines()
+            if line.strip() and line.strip() not in loc_desc
+        ]
+        if missing_chapters:
+            errors.append(
+                f"{manifest_path.name}: localized_description missing English chapter timestamp(s): "
+                + ", ".join(missing_chapters[:5])
+            )
+    return errors
+
+
 def validate_kit(
     cadence_path: Path = DEFAULT_CADENCE_JSON,
     engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
     *,
+    metadata_seo_path: Path | None = None,
+    manifest_path: Path | None = None,
     episode_slug: str | None = None,
 ) -> dict[str, object]:
-    """Validate `videos/<episode>/analytics_cadence.json` and `videos/<episode>/engagement_kit.md`, including
+    """Validate `videos/<episode>/analytics_cadence.json`, `videos/<episode>/engagement_kit.md`,
+    `videos/<episode>/metadata_seo.md`, and `videos/<episode>/localization_manifest.json`, including
     8K60 publish-gate alignment, episode editorial rules, and the Facebook-to-YouTube cross-platform funnel."""
     errors: list[str] = []
     cadence: dict[str, object] = {}
@@ -2282,10 +2432,41 @@ def validate_kit(
     if cadence and eng_text and not funnel_report["ok"]:
         errors.extend(funnel_report["errors"])  # type: ignore[arg-type]
 
+    ep_cfg = load_episode_config(episode_slug or DEFAULT_EPISODE_SLUG, required=False)
+    canonical_title_ar = str(
+        getattr(ep_cfg, "LOCKED_CANONICAL_PRIMARY_TITLE_AR", "")
+        or getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", "")
+        or CANONICAL_PRIMARY_TITLE_AR
+    )
+
+    resolved_meta = metadata_seo_path
+    if resolved_meta is None:
+        sibling_meta = Path(cadence_path).parent / "metadata_seo.md"
+        if sibling_meta.is_file():
+            resolved_meta = sibling_meta
+    if resolved_meta is not None:
+        if not resolved_meta.is_file():
+            errors.append(f"Missing metadata SEO file: {resolved_meta}")
+        else:
+            errors.extend(_validate_kit_metadata_seo(resolved_meta, canonical_title_ar=canonical_title_ar))
+
+    resolved_manifest = manifest_path
+    if resolved_manifest is None:
+        sibling_manifest = Path(cadence_path).parent / "localization_manifest.json"
+        if sibling_manifest.is_file():
+            resolved_manifest = sibling_manifest
+    if resolved_manifest is not None:
+        if not resolved_manifest.is_file():
+            errors.append(f"Missing localization manifest file: {resolved_manifest}")
+        else:
+            errors.extend(_validate_kit_localization_manifest(resolved_manifest))
+
     return {
         "passed": len(errors) == 0,
         "cadence_path": str(cadence_path),
         "engagement_path": str(engagement_path),
+        "metadata_seo_path": str(resolved_meta) if resolved_meta is not None else None,
+        "manifest_path": str(resolved_manifest) if resolved_manifest is not None else None,
         "facebook_to_youtube_funnel": funnel_report,
         "errors": errors,
     }
@@ -2396,6 +2577,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         kit_report = validate_kit(
             cadence_path=args.cadence_json,
             engagement_path=args.engagement_md,
+            metadata_seo_path=args.metadata_seo,
+            manifest_path=args.manifest,
             episode_slug=args.episode,
         )
         results["validate_kit"] = kit_report

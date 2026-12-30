@@ -35,6 +35,21 @@ if CANONICAL_PRIMARY_TITLE_AR != LOCKED_CANONICAL_PRIMARY_TITLE_AR:
         f"(must remain {LOCKED_CANONICAL_PRIMARY_TITLE_AR!r})"
     )
 LOCALIZED_TITLE_EN: str = str(_EPISODE_META["title_en"])
+LOCALIZED_SOURCES_EN: str = (
+    "Primary Institutional Sources\n"
+    "- World Bank — GovTech Maturity Index (GTMI 2025): https://www.worldbank.org/en/programs/govtech/gtmi\n"
+    "- Ministry of Digital Economy (Official Site): https://modeg.gov.iq/ar/articles/31982b09-a7d1-493c-960b-6aa1a7731abb\n"
+    "- Iraqi News Agency (INA) — Minister Statements & Al-Thabat Forum: https://ina.iq/ar/economie/278346-.html\n"
+    "- Baidar Center — Ur Portal for E-Government Services: https://www.baidarcenter.org/en/wp-content/uploads/2025/06/124.pdf\n"
+    "- Al-Sabaah Official Newspaper — Currency Outside Banks: https://alsabaah.iq/uploads/public_files/2026-11/6526.pdf\n"
+    "- Central Bank of Iraq (CBI) — Official Exchange Rates 2026: https://cbi.iq/static/uploads/up/file-179845377962146.xlsx\n"
+    "- Al-Bayan Center — Non-Oil Revenues 2023–2025: https://www.bayancenter.org/wp-content/uploads/2026/08/%D8%AA%D8%AD%D8%AF%D9%8A-%D8%A7%D9%84%D8%AA%D9%86%D9%88%D9%8A%D8%B9-%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A-%D9%81%D9%8A-%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%82%D8%B1%D8%A7%D8%A1%D8%A9-%D9%81%D9%8A-%D9%88%D8%A7%D9%82%D8%B9-%D9%88%D9%85%D8%B3%D8%AA%D9%82%D8%A8%D9%84-%D8%A7%D9%84%D8%A5%D9%8A%D8%B1%D8%A7%D8%AF%D8%A7%D8%AA-%D8%BA%D9%8A%D8%B1-%D8%A7%D9%84%D9%86%D9%81%D8%B7%D9%8A%D8%A9-2023-2025.pdf\n"
+    "- Deloitte — Iraq Tax Highlights 2026: https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-iraqhighlights-2026.pdf\n"
+    "- Ministry of Justice — Official Gazette No. 4847 (10 Nov 2025): https://moj.gov.iq/upload/pdf/461362d071946ab0_4847.pdf\n"
+    "- Stripe — Supported Countries (Stripe Global): https://stripe.com/global\n"
+    "- Pay with Qi & Qi Wallet (SuperQi) — Unified Terms & Fee Schedule: https://www.qi.iq/arabic/terms-conditions"
+)
+LOCALIZED_HASHTAGS_EN: str = "#Iraq #DigitalEconomy #IraqPass #DigitalTransformation #AlfarqadiAliraqi"
 LOCALIZED_DESCRIPTION_EN = (
     "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
     "We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdiction clashes, and legal mandate.\n\n"
@@ -47,7 +62,9 @@ LOCALIZED_DESCRIPTION_EN = (
     "can e-commerce profit taxes realistically raise versus Iraq's 2025 actual budget and "
     "customs?), the law on the ground (the Scientific Research Authority transfer crisis and "
     "jurisdiction overlap), and a real end-to-end mobile transaction without paper — plus an "
-    "evergreen follow-up testing Ur Portal and Iraq Pass step by step."
+    "evergreen follow-up testing Ur Portal and Iraq Pass step by step.\n\n"
+    f"{LOCALIZED_SOURCES_EN}\n\n"
+    f"{LOCALIZED_HASHTAGS_EN}"
 )
 
 CHAPTER_TITLES_AR: tuple[str, ...] = tuple(
@@ -214,6 +231,8 @@ EPISODE_CONFIG: dict[str, object] = {
     "primary_title_ar": CANONICAL_PRIMARY_TITLE_AR,
     "localized_title_en": LOCALIZED_TITLE_EN,
     "localized_description_en": LOCALIZED_DESCRIPTION_EN,
+    "localized_sources_en": LOCALIZED_SOURCES_EN,
+    "localized_hashtags_en": LOCALIZED_HASHTAGS_EN,
     "chapter_titles_ar": CHAPTER_TITLES_AR,
     "chapter_titles_en": CHAPTER_TITLES_EN,
     "bilingual_entity_anchors": BILINGUAL_ENTITY_ANCHORS,
@@ -240,6 +259,8 @@ __all__ = [
     "EPISODE_SLUG",
     "FIXED_FUTURE_PROMISE_PATTERNS",
     "LOCALIZED_DESCRIPTION_EN",
+    "LOCALIZED_HASHTAGS_EN",
+    "LOCALIZED_SOURCES_EN",
     "LOCALIZED_TITLE_EN",
     "LOCKED_CANONICAL_PRIMARY_TITLE_AR",
     "PORTRAIT_REGISTRY",

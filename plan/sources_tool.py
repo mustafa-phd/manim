@@ -11,6 +11,7 @@ Commands:
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import json
 import pathlib
 import re
@@ -96,7 +97,10 @@ _CHAPTERS_SECTION_RE = re.compile(
     flags=re.MULTILINE | re.DOTALL,
 )
 
-CATALOG_UPDATED_AT = "2026-12-26"
+def _today_iso_date() -> str:
+    return date.today().isoformat()
+
+
 DEFAULT_SCHEMA_CHECK_TIMEOUT = 60
 
 UNRESOLVED_ITEM_NUMBERS: frozenset[int] = frozenset(
@@ -259,8 +263,12 @@ def is_generic_index_url(url: str | None) -> bool:
         return True
     if len(segs) == 2 and segs[0] in {"ar", "en", "arabic", "english"} and segs[1] in GENERIC_INDEX_LAST_SEGMENTS:
         return True
-    # Tag/category/search listing routes (e.g. /tag/..., /category/..., /page/2)
-    if segs[0] in {"tag", "tags", "category", "categories", "search", "page"}:
+    # Tag/category/search listing routes (e.g. /tag/..., /category/...) and numeric pagination (/page, /page/2, .../page/3)
+    if segs[0] in {"tag", "tags", "category", "categories", "search"}:
+        return True
+    if segs[0] == "page" and (len(segs) == 1 or segs[1].isdigit()):
+        return True
+    if len(segs) >= 2 and segs[-2] == "page" and segs[-1].isdigit():
         return True
     if segs[-1] in {"index.html", "index.htm", "index.php", "default.aspx"}:
         return True
@@ -896,6 +904,7 @@ def build_catalog(
             if "أضافها مصطفى بقائمة" not in rec.get("raw_usage", "") or cits:
                 v_slugs.add("digital-economy-ministry")
 
+        updated_at = _today_iso_date()
         sources.append(
             {
                 "domain": dom,
@@ -906,7 +915,7 @@ def build_catalog(
                 "status": status,
                 "primary_url": primary_url,
                 "proof_summary_ar": proof_summary_ar,
-                "updated_at": CATALOG_UPDATED_AT,
+                "updated_at": updated_at,
                 "video_slugs": sorted(v_slugs),
                 "verification_refs": sorted(ver_refs),
                 "citations": cits,
@@ -915,7 +924,7 @@ def build_catalog(
 
     catalog = {
         "schema_version": "1.0.0",
-        "updated_at": CATALOG_UPDATED_AT,
+        "updated_at": _today_iso_date(),
         "editorial_rules": EDITORIAL_RULES,
         "sources": sources,
         "unresolved_claims": UNRESOLVED_CLAIMS_DATA,
@@ -1866,18 +1875,43 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
             all_registered.add(alias)
 
         status = src.get("status")
+        purl = src.get("primary_url")
         if status == "verified":
-            purl = src.get("primary_url")
             if not isinstance(purl, str) or not HTTPS_RE.match(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
             elif is_bare_homepage_url(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a bare domain root: {purl}")
+            elif is_generic_index_url(purl):
+                errors.append(f"sources[{idx}] ({dom}): verified source primary_url is a generic index URL: {purl}")
             elif has_tracking_params(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source primary_url contains tracking query param: {purl}")
             if isinstance(purl, str) and has_unencoded_non_ascii(purl):
                 errors.append(f"sources[{idx}] ({dom}): primary_url contains unencoded non-ASCII characters: {purl}")
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
+
+        cits_list = src.get("citations", [])
+        verified_cit_urls = {
+            strip_tracking_params(c["url"].strip())
+            for c in cits_list
+            if c.get("status") == "verified" and isinstance(c.get("url"), str) and c["url"].strip()
+        }
+        unresolved_cit_urls = {
+            strip_tracking_params(c["url"].strip())
+            for c in cits_list
+            if c.get("status") != "verified" and isinstance(c.get("url"), str) and c["url"].strip()
+        }
+        has_verified_citation = any(c.get("status") == "verified" for c in cits_list)
+        if status != "verified" and has_verified_citation:
+            errors.append(
+                f"sources[{idx}] ({dom}): non-verified domain (status={status}) contains verified citation(s)"
+            )
+        if has_verified_citation and isinstance(purl, str) and purl.strip():
+            clean_purl = strip_tracking_params(purl.strip())
+            if clean_purl in unresolved_cit_urls and clean_purl not in verified_cit_urls:
+                errors.append(
+                    f"sources[{idx}] ({dom}): primary_url points to an unresolved citation while verified citation(s) exist: {purl}"
+                )
 
         errors.extend(
             _lint_text_leaks(
@@ -1923,6 +1957,8 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
                 elif is_bare_homepage_url(curl_any):
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl_any}")
+                elif is_generic_index_url(curl_any):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses generic index URL: {curl_any}")
                 if not claim_ar_any.strip():
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
                 if is_unresolved_ref(cit.get("verification_ref")):
@@ -2201,6 +2237,28 @@ def _lint_metadata_and_chapters(
                 errors.append(
                     f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim"
                 )
+
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    cfg_ab_title = ""
+    for cfg_cand in (meta_path.parent / "sources_config.json", ep_ar_srt.parent.parent / "sources_config.json"):
+        if cfg_cand.is_file():
+            try:
+                cfg_data = json.loads(cfg_cand.read_text(encoding="utf-8"))
+                if isinstance(cfg_data, dict):
+                    canon_meta = cfg_data.get("canonical_episode_metadata") or {}
+                    if isinstance(canon_meta, dict) and isinstance(canon_meta.get("title_ar_ab"), str):
+                        cfg_ab_title = canon_meta["title_ar_ab"].strip()
+                        break
+            except json.JSONDecodeError:
+                pass
+    if cfg_ab_title and m_sec1:
+        m_ab = re.search(r"A/B[^`\n]*`([^`]+)`", m_sec1.group(0))
+        meta_ab_title = m_ab.group(1).strip() if m_ab else ""
+        if meta_ab_title != cfg_ab_title:
+            errors.append(
+                f"{meta_path}: Section 1 A/B title ({meta_ab_title!r}) does not match "
+                f"sources_config.json canonical_episode_metadata.title_ar_ab ({cfg_ab_title!r})"
+            )
 
     srt_arg = getattr(args, "srt", None)
     manifest_arg = getattr(args, "manifest", None)

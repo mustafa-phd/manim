@@ -4055,6 +4055,157 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
         )
 
 
+def test_sources_tool_catalog_status_url_and_ab_title_parity(tmp_path: Path):
+    """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
+    import argparse
+    import plan.sources_tool as st
+
+    tool_src = (PLAN_DIR / "sources_tool.py").read_text(encoding="utf-8")
+    assert 'CATALOG_UPDATED_AT = "2026-12-26"' not in tool_src
+    assert re.match(r"^\d{4}-\d{2}-\d{2}$", st._today_iso_date())
+
+    assert st.is_generic_index_url("https://example.com/page/2") is True
+    assert st.is_generic_index_url("https://example.com/news/page/3") is True
+    assert st.is_generic_index_url(
+        "https://prezi.com/page/7igm3PrSxvy8trnYLaBYsh/%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9"
+    ) is False
+
+    cat = json.loads((PLAN_DIR / "sources.json").read_text(encoding="utf-8"))
+    by_dom = {s["domain"]: s for s in cat["sources"]}
+    assert by_dom["altaakhi.net"]["status"] == "verified"
+    assert by_dom["altaakhi.net"]["primary_url"] == "https://altaakhi.net/2026/12/312154/"
+    nabd_51 = [c for c in by_dom["nabdapp.com"]["citations"] if str(c.get("verification_ref", "")).endswith("#item-51")]
+    assert nabd_51 and "السبعة" in nabd_51[0]["claim_ar"] and "أربع" in nabd_51[0]["claim_ar"]
+
+    def _run_lint(mod_cat: dict, meta_text: str | None = None, cfg_override: dict | None = None) -> int:
+        cat_p = tmp_path / "sources.json"
+        md_p = tmp_path / "مصادر.md"
+        cat_p.write_text(json.dumps(mod_cat, ensure_ascii=False, indent=2), encoding="utf-8")
+        md_p.write_text(st.render_markdown(mod_cat), encoding="utf-8")
+        meta_p = tmp_path / "metadata_seo.md"
+        meta_p.write_text(meta_text if meta_text is not None else (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8"), encoding="utf-8")
+        cfg_p = tmp_path / "sources_config.json"
+        cfg_obj = cfg_override if cfg_override is not None else json.loads((EPISODE_DIR / "sources_config.json").read_text(encoding="utf-8"))
+        cfg_p.write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+        args = argparse.Namespace(
+            episode="iraq-digital-govt", schema=str(PLAN_DIR / "sources.schema.json"),
+            catalog=str(cat_p), markdown=str(md_p), metadata=str(meta_p),
+            srt=str(CAPTIONS_DIR / "captions.ar.srt"), manifest=str(EPISODE_DIR / "localization_manifest.json"), log=None,
+        )
+        return st.cmd_lint(args)
+
+    # 1. Non-verified domain holding a verified citation fails
+    bad_status = json.loads(json.dumps(cat))
+    next(s for s in bad_status["sources"] if s["domain"] == "altaakhi.net")["status"] = "unresolved_category_b"
+    assert _run_lint(bad_status) == 1
+
+    # 2. primary_url pointing to unresolved citation when verified exists fails
+    bad_purl = json.loads(json.dumps(cat))
+    next(s for s in bad_purl["sources"] if s["domain"] == "altaakhi.net")["primary_url"] = "https://altaakhi.net/2026/11/304364/"
+    assert _run_lint(bad_purl) == 1
+
+    # 3. Generic pagination URL (/page/2) in verified citation fails
+    bad_url = json.loads(json.dumps(cat))
+    prezi_src = next(s for s in bad_url["sources"] if s["domain"] == "prezi.com")
+    prezi_src["primary_url"] = "https://prezi.com/page/2"
+    prezi_src["citations"][0]["url"] = "https://prezi.com/page/2"
+    assert _run_lint(bad_url) == 1
+
+    # 4. A/B title mismatch between sources_config.json and metadata_seo.md fails
+    bad_cfg = json.loads((EPISODE_DIR / "sources_config.json").read_text(encoding="utf-8"))
+    bad_cfg["canonical_episode_metadata"]["title_ar_ab"] = "عنوان بديل مختلف لا يطابق الملف"
+    assert _run_lint(cat, cfg_override=bad_cfg) == 1
+
+
+def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path):
+    """Verify validate_kit enforces Facebook canonical title, YouTube limits, and English chapter inclusion."""
+    cadence_p = EPISODE_DIR / "analytics_cadence.json"
+    eng_p = EPISODE_DIR / "engagement_kit.md"
+    meta_p = EPISODE_DIR / "metadata_seo.md"
+    man_p = EPISODE_DIR / "localization_manifest.json"
+
+    live = lap.validate_kit(cadence_p, eng_p, metadata_seo_path=meta_p, manifest_path=man_p, episode_slug="iraq-digital-govt")
+    assert live["passed"] is True, live["errors"]
+
+    manifest_data = json.loads(man_p.read_text(encoding="utf-8"))
+    loc_desc = manifest_data["localized_description"]
+    assert len(loc_desc) <= 5000
+    assert "https://www.worldbank.org/en/programs/govtech/gtmi" in loc_desc and "#Iraq" in loc_desc
+    for ch_line in manifest_data["chapters_en_text"].splitlines():
+        assert ch_line.strip() in loc_desc
+
+    meta_raw = meta_p.read_text(encoding="utf-8")
+    assert "بثلاثة اختبارات" in meta_raw and "بثلاث اختبارات" not in meta_raw
+    assert "PayPal ،" not in meta_raw and "PayPal ،" not in eng_p.read_text(encoding="utf-8")
+
+    # 1. Facebook title drift fails
+    fb_drift = tmp_path / "meta_fb_drift.md"
+    fb_drift.write_text(meta_raw.replace(
+        "- **عنوان منشور فيسبوك:**\n  `وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية`",
+        "- **عنوان منشور فيسبوك:**\n  `عنوان فيسبوك مختلف بلا العنوان المعتمد`",
+    ), encoding="utf-8")
+    r_fb = lap.validate_kit(cadence_p, eng_p, metadata_seo_path=fb_drift, manifest_path=man_p, episode_slug="iraq-digital-govt")
+    assert r_fb["passed"] is False and any("Facebook post title" in e for e in r_fb["errors"])
+
+    # 2. Oversized YouTube title (>100), description (>5000), and quoted tags (>500) fail
+    yt_over = tmp_path / "meta_yt_over.md"
+    over_tags = ", ".join(f"tagword{i:02d} secondxx" for i in range(25))
+    yt_over_text = re.sub(r"(## 1\.[^\n]*\n\n)`[^`]+`", r"\1`" + ("أ" * 105) + "`", meta_raw, count=1)
+    yt_over_text = yt_over_text.replace("\n---\n\n## 4.", "\n" + ("وصف طويل " * 600) + "\n\n---\n\n## 4.", 1)
+    yt_over_text = re.sub(r"(YouTube Tags[^`\n]*\n\s*)`[^`]+`", rf"\1`{over_tags}`", yt_over_text, count=1)
+    yt_over.write_text(yt_over_text, encoding="utf-8")
+    r_yt = lap.validate_kit(cadence_p, eng_p, metadata_seo_path=yt_over, manifest_path=man_p, episode_slug="iraq-digital-govt")
+    assert r_yt["passed"] is False
+    assert any("YouTube title length" in e for e in r_yt["errors"])
+    assert any("YouTube description length" in e for e in r_yt["errors"])
+    assert any("YouTube tags quoted length" in e for e in r_yt["errors"])
+
+    # 3. Missing English chapters or >5000 chars in localized_description fails
+    bad_man = tmp_path / "manifest_missing_ch.json"
+    bad_man_obj = json.loads(json.dumps(manifest_data))
+    bad_man_obj["localized_description"] = "Prose only without chapters."
+    bad_man.write_text(json.dumps(bad_man_obj, ensure_ascii=False), encoding="utf-8")
+    r_man = lap.validate_kit(cadence_p, eng_p, metadata_seo_path=meta_p, manifest_path=bad_man, episode_slug="iraq-digital-govt")
+    assert r_man["passed"] is False and any("missing English chapter" in e for e in r_man["errors"])
+
+
+def test_load_script_segments_memoization_and_editorial_rules_reuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify load_script_segments memoizes by (path, mtime_ns, size) and resolves editorial_rules once per load."""
+    seg_file = tmp_path / "script_segments.json"
+    payload = {
+        "schema_version": "1.0.0",
+        "segments": [
+            {"segment_id": "s01", "kind": "narration", "ar": "مرحبا بكم في وزارة الاقتصاد الرقمي", "en": "Welcome to the Digital Economy Ministry."},
+            {"segment_id": "s02", "kind": "narration", "ar": "نختبر تطبيق عراق باس بالأرقام", "en": "We test Iraq Pass with official figures."},
+            {"segment_id": "s03", "kind": "sdh", "ar": "[موسيقى هادئة]", "en": "[Soft music]"},
+        ],
+    }
+    seg_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    plugin_calls = 0
+    real_loader = lap.load_episode_plugin
+
+    def _counting_loader(*args, **kwargs):
+        nonlocal plugin_calls
+        plugin_calls += 1
+        return real_loader(*args, **kwargs)
+
+    monkeypatch.setattr(lap, "load_episode_plugin", _counting_loader)
+    lap._SCRIPT_SEGMENTS_CACHE.clear()
+
+    first = lap.load_script_segments(seg_file)
+    assert plugin_calls == 1
+    second = lap.load_script_segments(seg_file)
+    assert second is first and plugin_calls == 1
+
+    # Modifying file content (size/mtime) invalidates cache and reloads once
+    payload["segments"].append({"segment_id": "s04", "kind": "narration", "ar": "نهاية الاختبار", "en": "End of test."})
+    seg_file.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    third = lap.load_script_segments(seg_file)
+    assert third is not first and len(third["segments"]) == 4 and plugin_calls == 2
+
+
+
 
 
 
