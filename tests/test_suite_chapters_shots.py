@@ -1757,6 +1757,62 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows():
         assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
 
 
+def test_wave51b_zero_raw_add_updater_and_zero_sub24_font_bypasses(tmp_path: Path):
+    """Verify zero raw .add_updater() calls, zero min_font_size<24 overrides, zero sub-24pt
+    chapter text calls, and that check_camera_and_hud_contracts flags 3D mobjects in hud_mobs."""
+    from pipeline import qc_local
+
+    raw_updaters: list[str] = []
+    min_font_bypasses: list[str] = []
+    for shot_path in SHOT_FILES:
+        src = shot_path.read_text(encoding="utf-8")
+        assert "_is_2d_hud" not in src, f"Legacy _is_2d_hud found in {shot_path.name}"
+        tree = ast.parse(src, filename=str(shot_path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
+                    raw_updaters.append(f"{shot_path.name}:L{node.lineno}")
+                for kw in node.keywords:
+                    if kw.arg == "min_font_size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                        if float(kw.value.value) < float(MIN_FONT_SIZE):
+                            min_font_bypasses.append(f"{shot_path.name}:L{node.lineno}:min_font_size={kw.value.value}")
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "setdefault"
+                    and len(node.args) >= 2
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == "min_font_size"
+                    and isinstance(node.args[1], ast.Constant)
+                    and isinstance(node.args[1].value, (int, float))
+                    and float(node.args[1].value) < float(MIN_FONT_SIZE)
+                ):
+                    min_font_bypasses.append(f"{shot_path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
+
+    assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
+    assert not min_font_bypasses, f"min_font_size < {MIN_FONT_SIZE} overrides remain: {min_font_bypasses}"
+
+    # Positive check on live repository
+    hud_res = qc_local.check_camera_and_hud_contracts(REPO_ROOT)
+    assert hud_res["ok"], f"check_camera_and_hud_contracts failed: {hud_res['violations']}"
+
+    # Negative fixture: passing a 3D object to lock_2d_hud / hud_mobs must be flagged
+    fake_ch = tmp_path / "chapters"
+    fake_ch.mkdir()
+    bad_shot = fake_ch / "shots99_bad.py"
+    bad_shot.write_text(
+        "class S99Bad:\n"
+        "    def construct(self):\n"
+        "        box = dossier_3d(width=1.5)\n"
+        "        chunks = [hdr, box]\n"
+        "        lock_2d_hud(self, plate, *chunks)\n"
+        "        cine(self, plate, None, chunks, hud_mobs=chunks)\n",
+        encoding="utf-8",
+    )
+    bad_viols = qc_local._audit_chapter_3d_hud_locks(fake_ch, tmp_path)
+    assert len(bad_viols) >= 2, f"Expected lock_2d_hud and hud_mobs 3D violations, got: {bad_viols}"
+
+
+
 
 
 

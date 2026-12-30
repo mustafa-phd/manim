@@ -2695,6 +2695,23 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                         f"{self.rel}:{node.lineno}: {kw.arg}={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
                         "(exact 10% safe-margin budget)"
                     )
+        for kw in node.keywords:
+            if kw.arg == "min_font_size":
+                mf_val = _extract_numeric_literal(kw.value)
+                if mf_val is not None and mf_val < float(_TOKENS_MIN_FONT_SIZE) - 1e-9:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {fn_name or 'call'}(min_font_size={mf_val:g}) < "
+                        f"{_TOKENS_MIN_FONT_SIZE}pt mobile typography floor"
+                    )
+        if fn_name == "setdefault" and len(node.args) >= 2:
+            k_arg, v_arg = node.args[0], node.args[1]
+            if isinstance(k_arg, ast.Constant) and k_arg.value == "min_font_size":
+                mf_val = _extract_numeric_literal(v_arg)
+                if mf_val is not None and mf_val < float(_TOKENS_MIN_FONT_SIZE) - 1e-9:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: setdefault('min_font_size', {mf_val:g}) < "
+                        f"{_TOKENS_MIN_FONT_SIZE}pt mobile typography floor"
+                    )
         if fn_name == "bignum":
             sz_node = next((kw.value for kw in node.keywords if kw.arg == "size"), None)
             if sz_node is None and len(node.args) >= 2:
@@ -2709,6 +2726,35 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     f"{self.rel}:{node.lineno}: bignum() size={sz_node.value:g} < {_TOKENS_MIN_FONT_SIZE}pt "
                     "mobile typography floor"
                 )
+        if self.is_chapter:
+            _non_font_size_fns = frozenset({
+                "icon_badge", "icon", "deep_icon", "safe_deep_icon", "load_icon", "load_brand_icon",
+                "Dot", "Circle", "Square", "Rectangle", "RoundedRectangle", "Star", "RegularPolygon",
+                "resize", "thumbnail",
+            })
+            if fn_name not in _non_font_size_fns:
+                for kw in node.keywords:
+                    if kw.arg in ("size", "font_size", "title_size", "sub_size", "label_size", "value_size"):
+                        sz_val = _extract_numeric_literal(kw.value)
+                        if sz_val is not None and sz_val < float(_TOKENS_MIN_FONT_SIZE) - 1e-9:
+                            self.layout_icon_violations.append(
+                                f"{self.rel}:{node.lineno}: {fn_name or 'call'}({kw.arg}={sz_val:g}) < "
+                                f"{_TOKENS_MIN_FONT_SIZE}pt mobile typography floor"
+                            )
+            if fn_name in ("editorial_list", "_editorial_list", "editorial_line", "_editorial_line"):
+                sz_kw = next((kw.value for kw in node.keywords if kw.arg == "size"), None)
+                sz_val = _extract_numeric_literal(sz_kw)
+                w_kw = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
+                w_val = w_kw.value if isinstance(w_kw, ast.Constant) and isinstance(w_kw.value, str) else None
+                if sz_val is not None and sz_val >= 42.0:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {fn_name}(size={sz_val:g}) exceeds body typography scale "
+                        "(must stay <= 2/3 heading size in Regular weight)"
+                    )
+                if fn_name in ("editorial_list", "_editorial_list") and w_val and w_val.strip().upper() == "BOLD":
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {fn_name}(weight={w_val!r}) body lists must use Regular weight"
+                    )
 
     def _check_call_smartphone_and_chapter(self, node: ast.Call, cname: str) -> None:
         if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
@@ -4664,9 +4710,136 @@ def _audit_aligned_retention_and_pacing(
     return checks_done, violations
 
 
+_THREE_D_BUILDER_NAMES = frozenset({
+    "dossier_3d", "bank_card_3d", "plinth_3d", "radial_gauge_3d",
+    "bar_chart_3d", "grouped_bar_chart_3d", "stacked_bar_chart_3d",
+    "Prism", "Cylinder", "Sphere", "Cube", "Cone", "Torus", "Surface", "ThreeDVMobject",
+})
+
+
+def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
+    """AST-audit chapter shot files to flag any 3D mobject passed into `lock_2d_hud()` or `hud_mobs=`."""
+    violations: list[str] = []
+    if not chapters_dir.is_dir():
+        return violations
+    for shot_file in sorted(chapters_dir.glob("shots*.py")):
+        src = shot_file.read_text(encoding="utf-8")
+        if "_is_2d_hud" in src:
+            violations.append(f"{shot_file.relative_to(root)}: legacy _is_2d_hud tag forbidden")
+        tree = _parse_ast_cached(shot_file, filename=str(shot_file))
+        # Identify module-level helper functions whose body builds 3D geometry
+        three_d_helpers: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                if "_3d" in node.name.lower():
+                    three_d_helpers.add(node.name)
+                    continue
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call):
+                        cname = _call_func_name(sub) or ""
+                        if cname in _THREE_D_BUILDER_NAMES or cname == "frame_3d_safe":
+                            three_d_helpers.add(node.name)
+                            break
+
+        for cls in tree.body:
+            if not isinstance(cls, ast.ClassDef):
+                continue
+            # Track 3D variables per class (including build() return tuple propagation into construct())
+            three_d_vars: set[str] = set()
+            build_3d_indices: set[int] = set()
+            build_fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "build"), None)
+            if build_fn is not None:
+                b_vars: set[str] = set()
+                for n in ast.walk(build_fn):
+                    if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
+                        cname = _call_func_name(n.value) or ""
+                        if cname in _THREE_D_BUILDER_NAMES or cname in three_d_helpers or "_3d" in cname.lower():
+                            for t in n.targets:
+                                if isinstance(t, ast.Name):
+                                    b_vars.add(t.id)
+                    elif isinstance(n, ast.Call) and (_call_func_name(n) == "frame_3d_safe") and n.args:
+                        if isinstance(n.args[0], ast.Name):
+                            b_vars.add(n.args[0].id)
+                for n in ast.walk(build_fn):
+                    if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and len(n.value.elts) >= 3:
+                        third = n.value.elts[2]
+                        if isinstance(third, ast.Tuple):
+                            for idx, elt in enumerate(third.elts):
+                                if isinstance(elt, ast.Name) and elt.id in b_vars:
+                                    build_3d_indices.add(idx)
+
+            for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
+                local_3d = set(three_d_vars)
+                list_contains_3d: dict[str, set[str]] = {}
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Assign):
+                        if isinstance(n.value, ast.Call):
+                            cname = _call_func_name(n.value) or ""
+                            if cname == "build" and build_3d_indices:
+                                for t in n.targets:
+                                    if isinstance(t, (ast.Tuple, ast.List)) and len(t.elts) >= 3:
+                                        third = t.elts[2]
+                                        if isinstance(third, (ast.Tuple, ast.List)):
+                                            for idx in build_3d_indices:
+                                                if idx < len(third.elts) and isinstance(third.elts[idx], ast.Name):
+                                                    local_3d.add(third.elts[idx].id)
+                            elif cname in _THREE_D_BUILDER_NAMES or cname in three_d_helpers or "_3d" in cname.lower():
+                                for t in n.targets:
+                                    if isinstance(t, ast.Name):
+                                        local_3d.add(t.id)
+                        elif isinstance(n.value, (ast.List, ast.Tuple)):
+                            hits = {
+                                elt.id for elt in n.value.elts
+                                if isinstance(elt, ast.Name) and elt.id in local_3d
+                            }
+                            if hits:
+                                for t in n.targets:
+                                    if isinstance(t, ast.Name):
+                                        list_contains_3d[t.id] = hits
+                    elif isinstance(n, ast.Call) and (_call_func_name(n) == "frame_3d_safe") and n.args:
+                        if isinstance(n.args[0], ast.Name):
+                            local_3d.add(n.args[0].id)
+
+                def _expr_3d_hits(expr: ast.AST) -> set[str]:
+                    if isinstance(expr, ast.Starred):
+                        return _expr_3d_hits(expr.value)
+                    if isinstance(expr, ast.Name):
+                        if expr.id in local_3d:
+                            return {expr.id}
+                        if expr.id in list_contains_3d:
+                            return set(list_contains_3d[expr.id])
+                    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+                        acc: set[str] = set()
+                        for e in expr.elts:
+                            acc.update(_expr_3d_hits(e))
+                        return acc
+                    return set()
+
+                for n in ast.walk(fn):
+                    if not isinstance(n, ast.Call):
+                        continue
+                    cname = _call_func_name(n) or ""
+                    if cname == "lock_2d_hud":
+                        for arg in n.args[1:]:
+                            hits = _expr_3d_hits(arg)
+                            if hits:
+                                violations.append(
+                                    f"{shot_file.relative_to(root)}:{n.lineno}: lock_2d_hud() passes 3D mobject(s) {sorted(hits)}"
+                                )
+                    for kw in n.keywords:
+                        if kw.arg == "hud_mobs":
+                            hits = _expr_3d_hits(kw.value)
+                            if hits:
+                                violations.append(
+                                    f"{shot_file.relative_to(root)}:{n.lineno}: {cname}(hud_mobs=...) passes 3D mobject(s) {sorted(hits)}"
+                                )
+    return violations
+
+
 def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
-    """Verify relative `prev_theta` camera push math in `components/sync.py` and
-    2D HUD protection for `radial_gauge_3d` in `components/three_d.py`."""
+    """Verify relative `prev_theta` camera push math, automatic recursive 2D/3D HUD partitioning,
+    strict 3D-exclusion in `register_fixed_hud()` / `lock_2d_hud()`, zero legacy `_is_2d_hud` tags,
+    and zero 3D mobjects passed into `lock_2d_hud()` or `hud_mobs=` across chapter shots."""
     root = Path(repo_root)
     violations: list[str] = []
 
@@ -4680,8 +4853,19 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         if "prev_theta + math.radians(" not in (exec_src or ""):
             violations.append("components/sync.py:_execute_camera_push must compute relative theta via prev_theta + math.radians(...)")
         prot_src = ast.get_source_segment(sync_src, methods["auto_protect_2d_hud_and_plates"]) if "auto_protect_2d_hud_and_plates" in methods else ""
-        if "_collect_mixed_2d_hud" not in (prot_src or "") and "_is_2d_hud" not in (prot_src or ""):
-            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must traverse mixed 3D/2D groups for _is_2d_hud descendants")
+        if "_partition_mixed_2d_hud" not in (prot_src or ""):
+            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must use automatic recursive _partition_mixed_2d_hud()")
+        if "_partition_mixed_2d_hud" not in methods:
+            violations.append("components/sync.py:SyncedChapterScene missing _partition_mixed_2d_hud() recursive partitioner")
+        else:
+            part_src = ast.get_source_segment(sync_src, methods["_partition_mixed_2d_hud"]) or ""
+            if "_is_2d_plate_or_hud" not in part_src or "THREE_D_PRIMITIVE_TYPES" not in part_src:
+                violations.append("components/sync.py:_partition_mixed_2d_hud must check _is_2d_plate_or_hud() and stop at THREE_D_PRIMITIVE_TYPES")
+        reg_src = ast.get_source_segment(sync_src, methods["register_fixed_hud"]) if "register_fixed_hud" in methods else ""
+        if "_contains_3d_geometry" not in (reg_src or "") or "THREE_D_PRIMITIVE_TYPES" not in (reg_src or ""):
+            violations.append("components/sync.py:register_fixed_hud must enforce 3D-exclusion invariant")
+        if "_is_2d_hud" in sync_src:
+            violations.append("components/sync.py must not retain legacy _is_2d_hud opt-in tagging")
     else:
         violations.append("components/sync.py not found")
 
@@ -4693,17 +4877,34 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         rg_src = ast.get_source_segment(td_src, rg_node) if rg_node else ""
         if "frame_3d_safe(ring_grp)" not in (rg_src or ""):
             violations.append("components/three_d.py:radial_gauge_3d must call frame_3d_safe(ring_grp) only (not full gauge)")
-        if "_is_2d_hud = True" not in (rg_src or ""):
-            violations.append("components/three_d.py:radial_gauge_3d must mark readout/subtitle with _is_2d_hud = True")
+        if "_is_2d_hud" in td_src:
+            violations.append("components/three_d.py must not retain legacy _is_2d_hud opt-in tagging")
     else:
         violations.append("components/three_d.py not found")
+
+    helpers_path = root / "components" / "shot_helpers.py"
+    if helpers_path.is_file():
+        sh_src = helpers_path.read_text(encoding="utf-8")
+        sh_tree = _parse_ast_cached(helpers_path, filename=str(helpers_path))
+        lock_node = next((n for n in sh_tree.body if isinstance(n, ast.FunctionDef) and n.name == "lock_2d_hud"), None)
+        lock_src = ast.get_source_segment(sh_src, lock_node) if lock_node else ""
+        if "_filter_pure_2d_hud_mobs" not in (lock_src or ""):
+            violations.append("components/shot_helpers.py:lock_2d_hud must enforce 3D-exclusion via _filter_pure_2d_hud_mobs()")
+    else:
+        violations.append("components/shot_helpers.py not found")
+
+    ep_dir = resolve_episode_dir(None, repo_root=root)
+    chapters_dir = ep_dir / "chapters"
+    if not chapters_dir.is_dir():
+        chapters_dir = root / "chapters"
+    violations.extend(_audit_chapter_3d_hud_locks(chapters_dir, root))
 
     ok = not violations
     return {
         "name": "camera_and_hud_contracts",
         "ok": ok,
         "violations": violations,
-        "detail": "Relative prev_theta math & radial_gauge_3d 2D HUD protection verified" if ok else f"{len(violations)} camera/HUD violation(s): {'; '.join(violations)}",
+        "detail": "Relative prev_theta math, recursive 2D/3D HUD partitioning & 3D-exclusion contracts verified" if ok else f"{len(violations)} camera/HUD violation(s): {'; '.join(violations)}",
     }
 
 

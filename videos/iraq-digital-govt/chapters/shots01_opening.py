@@ -688,10 +688,6 @@ class S01Hook(ShotScene):
         )
         return plate, main_title, (emblem, title_rule, subtitle, pillars, progress_bar, split)
 
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
-
     def construct(self):
         plate, main_title, (emblem, title_rule, subtitle, pillars, progress_bar, _split) = self.build()
         chunks = [emblem, main_title, title_rule, subtitle, pillars, progress_bar]
@@ -864,15 +860,15 @@ class S02NoLaw(ShotScene):
         )
         gaps_row = VGroup(gap_left, v_sep, gap_right).arrange(RIGHT, buff=0.22)
 
-        right_col = rtl_stack(
+        metrics_col = rtl_stack(
             primary_metric, bar_590, secondary_metric, bar_76, rule, gaps_row,
             buff=0.22,
             aligned_edge=RIGHT,
         )
         legal_diagram = _decree_vs_law_diagram()
         split = grid.split(
-            right_col,
             legal_diagram,
+            metrics_col,
             buff=0.32,
             header_mob=hdr,
             gap=0.16,
@@ -895,10 +891,6 @@ class S02NoLaw(ShotScene):
                 split,
             ),
         )
-
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         (
@@ -1071,10 +1063,6 @@ class S03ExpansionCost(ShotScene):
         )
         return plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, split)
 
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
-
     def construct(self):
         plate, main_title, (title_rule, speaker_name, speaker_role, points, cost_visual, portrait, _split) = (
             self.build()
@@ -1225,10 +1213,6 @@ class S04SecondAfterOil(ShotScene):
             aligned_edge=None,
         )
         return plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, split)
-
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         plate, main_title, (title_rule, speaker_name, speaker_role, tests_list, revenue_chart, portrait, _split) = (
@@ -1516,10 +1500,6 @@ class S06Title(ShotScene):
         grid.place_in_body(title_block, header_mob=None, align="CENTER", valign="BOTTOM")
         return plate, tagline, (eyebrow, horizon_rail)
 
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
-
     def construct(self):
         plate, tagline, (eyebrow, horizon_rail) = self.build()
         chunks = [eyebrow, horizon_rail, tagline]
@@ -1705,10 +1685,6 @@ class S07NameShrink(ShotScene):
             ),
         )
 
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
-
     def construct(self):
         (
             plate,
@@ -1724,6 +1700,7 @@ class S07NameShrink(ShotScene):
             ),
         ) = self.build()
         chunks = [hdr, charter, parl_col, site_col]
+        hud_chunks = [hdr, parl_col, site_col]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
@@ -1764,7 +1741,7 @@ class S07NameShrink(ShotScene):
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s07.q", cap=0.85),
             )
-            lock_2d_hud(scene, plate, *chunks)
+            lock_2d_hud(scene, plate, *hud_chunks)
             store_shot(scene, Group(plate, *chunks))
 
         cine(
@@ -1776,7 +1753,7 @@ class S07NameShrink(ShotScene):
             begin_cue="s07.plate",
             end_cue="s07.out",
             animate_fn=_animate,
-            hud_mobs=chunks,
+            hud_mobs=hud_chunks,
             fg_motion=[
                 ("float", charter, {"amp": 0.04, "freq": 1.35}),
                 ("pulse", charter.seal, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
@@ -2378,10 +2355,6 @@ class S08FourGoals(ShotScene):
 
         cols = tuple(VGroup(h, v) for h, v in zip(headers, visuals))
         return plate, hdr, (cols, headers, visuals, v_dividers, bus_grp, bus_rail, synth_strip)
-
-    def lint_frame(self, *args, **kwargs):
-        kwargs.setdefault("min_font_size", 22.0)
-        return super().lint_frame(*args, **kwargs)
 
     def construct(self):
         plate, hdr, (cols, headers, visuals, v_dividers, bus_grp, bus_rail, synth_strip) = self.build()

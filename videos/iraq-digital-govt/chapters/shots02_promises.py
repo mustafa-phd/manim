@@ -80,23 +80,12 @@ from pipeline.common import CORAL, GOLD, TEAL
 # ------------------------------------------------------------------ Shared UI & Visual Builders
 
 
-def _ch02_lint_frame(scene, *args, min_font_size: float | None = None, **kwargs):
-    """Ch02 frame linter permitting <=2/3 Regular-weight secondary typography (down to 20pt)."""
-    return super(type(scene), scene).lint_frame(
-        *args,
-        min_font_size=20.0 if min_font_size is None else min_font_size,
-        **kwargs,
-    )
-
-
 # ------------------------------------------------------------------ S09
 
 
 class S09IraqPass(ShotScene):
     """Goal 1: Tall realistic animated IraqPass smartphone mockup on RIGHT
     paired with concise RTL editorial context and external «بلا موعد» callout on LEFT."""
-
-    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate(
@@ -249,8 +238,6 @@ class S10UrExisting(ShotScene):
     """Ur Portal existing since 2021 — tall realistic smartphone on RIGHT with official Ur Portal logo,
     «بوابة أور» name underneath, and animated e-service app tiles paired with concise RTL copy on LEFT."""
 
-    lint_frame = _ch02_lint_frame
-
     def construct(self):
         plate_mob = _ch02_plate("ziggurat.jpg", darken=0.28, tint=0.32, focus=(0.45, 0.48))
         grid = rtl_grid()
@@ -323,8 +310,6 @@ class S10UrExisting(ShotScene):
 
 class S11Counting(ShotScene):
     """591 electronic vs 457 paper services on Ur Portal (April 2025 announcement)."""
-
-    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -436,8 +421,6 @@ class S12Total1048(ShotScene):
     paper-forms stack (RIGHT), illuminated digital portal tablet (CENTER), and unified
     golden services catalog emblem (LEFT) above a sleek proportional split bar and RTL KPI
     equation (457 + 591 = 1,048)."""
-
-    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.30, tint=0.30, blur=2)
@@ -694,8 +677,6 @@ class S13SameName(ShotScene):
     """Name collision: boxless RTL editorial texts leading on RIGHT (beginning in RTL)
     paired with twin realistic tall ~9:19.5 smartphones (2026 IraqPass vs 2021 MoH app)
     and animated collision beams following on LEFT."""
-
-    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
@@ -1024,8 +1005,6 @@ class S14UnifyOrRepeat(ShotScene):
     """Decision fork: boxless unified gateway (RIGHT) vs duplicated silos (LEFT)
     comparing a crisply scaled Ur Portal logo against Iraq Pass's boxless question-mark emblem."""
 
-    lint_frame = _ch02_lint_frame
-
     def construct(self):
         plate_mob = CH02_PLATES.split_rel(
             "servers_cern.jpg",
@@ -1248,8 +1227,6 @@ def _build_pos_terminal_visual() -> VGroup:
 class S15ZeroCash(ShotScene):
     """Goal 2: Zero Cash — balanced [POS (RIGHT) | Center Text | Card + 0% Meter (LEFT)] layout."""
 
-    lint_frame = _ch02_lint_frame
-
     def construct(self):
         plate_mob = _ch02_plate(
             "wallet_coins.jpg",
@@ -1319,8 +1296,6 @@ class S16DigitalDinar(ShotScene):
     """Digital Dinar authority split: commanding Mudher Mohammed Salih 2:3 portrait +
     Central Bank architecture plate + animated CBI -> Ministry technical support diagram."""
 
-    lint_frame = _ch02_lint_frame
-
     def construct(self):
         plate_mob = _ch02_plate(
             "s16_digital_dinar_bank.jpg",
@@ -1367,7 +1342,7 @@ class S16DigitalDinar(ShotScene):
             "المستشار الاقتصادي لرئيس الوزراء",
             max_width=info_w,
             color=C.GOLD_LIGHT,
-            size=23,
+            size=24,
             alignment="RIGHT",
             fit_via_scale=True,
             weight=NORMAL,
@@ -1375,14 +1350,14 @@ class S16DigitalDinar(ShotScene):
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
-        cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.94)
-        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.75, color=C.CREAM, size=22, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        cbi_bar = Line(ORIGIN, LEFT * 2.50, color=gold_c, stroke_width=2.4, stroke_opacity=0.94)
+        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.85, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.85, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
-        min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
-        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        min_bar = Line(ORIGIN, LEFT * 2.70, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
+        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.60, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.60, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
         flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=UP)
@@ -1448,8 +1423,6 @@ class S16DigitalDinar(ShotScene):
 class S17Cash94(ShotScene):
     """~94% of issued currency outside banks — 3D RTL donut gauge, sweeping share bars,
     and concrete banknote-vs-bank ratio visual."""
-
-    lint_frame = _ch02_lint_frame
 
     def construct(self):
         plate_mob = _ch02_plate(

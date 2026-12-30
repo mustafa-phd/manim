@@ -285,7 +285,6 @@ def radial_gauge_3d(
         readout._effective_font_size = float(getattr(readout, "_effective_font_size", val_pt)) * sc_h
     readout.move_to([rcx, rcy, front_z])
     readout.set_shade_in_3d(False)
-    readout._is_2d_hud = True
 
     frame_3d_safe(ring_grp)
     parts = [ring_grp, readout]
@@ -299,7 +298,6 @@ def radial_gauge_3d(
         sub_mob.set_x(rcx)
         sub_mob.set_z(front_z)
         sub_mob.set_shade_in_3d(False)
-        sub_mob._is_2d_hud = True
         parts.append(sub_mob)
 
     gauge = VGroup(*parts)

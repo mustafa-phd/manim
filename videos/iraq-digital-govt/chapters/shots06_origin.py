@@ -64,6 +64,7 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_scan_line,
+    attach_fg_updater,
 )
 from components.three_d import dossier_3d
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -102,7 +103,7 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
                     m.stretch_to_fit_height(nh)
                 return _upd
 
-            bar.add_updater(_make_upd(st))
+            attach_fg_updater(scene, bar, _make_upd(st))
     return grp
 
 
@@ -457,9 +458,6 @@ class S39Study133(ShotScene):
 class S40TwoStories(ShotScene):
     """Dual Broadcast Split-Screen: large uniform 2:3 portraits + refined RTL labels & live audio waveforms."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "greenzone.jpg",
@@ -479,19 +477,19 @@ class S40TwoStories(ShotScene):
             title_size=46,
         )
 
-        # Substantially enlarged uniform 2:3 portraits (height=3.90, width=2.60)
+        # Substantially enlarged uniform 2:3 portraits (height=3.75, width=2.50)
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.60,
-            height=3.90,
+            width=2.50,
+            height=3.75,
             border=GOLD,
             border_width=10,
         )
 
         # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
-        r_name = _ar_scaled("محمد الدراجي", size=28, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
-        r_tag = _ar_scaled("الرواية الأولى", size=24, color=C.TEAL_LIGHT, max_width=2.55, alignment="RIGHT")
-        r_text = _ar_scaled("تحضير سنة ونصف", size=24, color=CREAM, max_width=2.90, alignment="RIGHT")
+        r_name = _ar_scaled("محمد الدراجي", size=30, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
+        r_tag = _ar_scaled("الرواية الأولى", size=28, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
+        r_text = _ar_scaled("تحضير سنة ونصف", size=28, color=CREAM, max_width=2.90, alignment="RIGHT")
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
@@ -511,9 +509,9 @@ class S40TwoStories(ShotScene):
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
-        l_name = _ar_scaled("رياض التميمي", size=28, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
-        l_tag = _ar_scaled("الرواية الثانية", size=24, color=C.TEXT_LAVENDER, max_width=2.55, alignment="RIGHT")
-        l_text = _ar_scaled("حصة خدمات", size=24, color=CREAM, max_width=2.55, alignment="RIGHT")
+        l_name = _ar_scaled("رياض التميمي", size=30, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
+        l_tag = _ar_scaled("الرواية الثانية", size=28, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
+        l_text = _ar_scaled("حصة خدمات", size=28, color=CREAM, max_width=2.65, alignment="RIGHT")
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
@@ -659,9 +657,6 @@ class S41BothExplain(ShotScene):
 class S42VoteFirstMinister(ShotScene):
     """Commanding 2:3 Al-Darraji portrait on RIGHT + Parliament Confidence Hemicycle Widget on LEFT."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s42_vote_parliament_hall.jpg",
@@ -746,9 +741,6 @@ class S42VoteFirstMinister(ShotScene):
 class S43CvMinistries(ShotScene):
     """Commanding 2:3 Minister portrait on RIGHT + Connected Vertical Career-Node Spine on LEFT."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "baghdad_medical.jpg",
@@ -781,11 +773,11 @@ class S43CvMinistries(ShotScene):
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.095, color=accent)
             y_mob = bignum(year_txt, size=40, color=accent)
-            if float(y_mob.width) > 2.15:
-                y_mob.scale_to_fit_width(2.15)
+            if float(y_mob.width) > 2.45:
+                y_mob.scale_to_fit_width(2.45)
             y_pill = RoundedRectangle(
                 corner_radius=0.08,
-                width=max(2.38, float(y_mob.width) + 0.28),
+                width=max(2.65, float(y_mob.width) + 0.26),
                 height=max(0.64, float(y_mob.height) + 0.18),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
@@ -794,7 +786,7 @@ class S43CvMinistries(ShotScene):
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=4.48, alignment="RIGHT")
+            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=4.20, alignment="RIGHT")
             row = rtl_row(node_dot, y_badge, r_mob, buff=0.20)
             return row, node_dot
 
@@ -855,9 +847,6 @@ class S43CvMinistries(ShotScene):
 class S44CvVerdict(ShotScene):
     """Commanding 2:3 Al-Darraji portrait + Digital-Infrastructure Plate & Dual Readiness Meters."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s44_cv_verdict_modern_plaza.jpg",
@@ -887,15 +876,15 @@ class S44CvVerdict(ShotScene):
 
         title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
-        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي قرار تعيينه (2022)", CORAL, max_width=7.1, size=24)
-        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.1, size=24)
+        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي قرار تعيينه (2022)", CORAL, max_width=7.25, size=24)
+        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.25, size=24)
 
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
-            lbl = _ar_scaled(label, size=24, color=CREAM, max_width=2.8, alignment="RIGHT")
+            lbl = _ar_scaled(label, size=24, color=CREAM, max_width=3.00, alignment="RIGHT")
             tr = RoundedRectangle(
                 corner_radius=0.05,
-                width=3.10,
+                width=2.90,
                 height=0.18,
                 fill_color="#2A1C4E",
                 fill_opacity=0.90,
@@ -905,7 +894,7 @@ class S44CvVerdict(ShotScene):
             )
             fl = RoundedRectangle(
                 corner_radius=0.05,
-                width=max(0.28, 3.10 * frac),
+                width=max(0.28, 2.90 * frac),
                 height=0.18,
                 fill_color=col,
                 fill_opacity=0.95,

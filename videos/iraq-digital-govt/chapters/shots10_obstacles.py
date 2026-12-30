@@ -248,16 +248,16 @@ class S78ThreeObstacles(ShotScene):
         # 1. RIGHT: Bandwidth Speedometer Gauge (الإنترنت)
         net_gauge = speedometer_gauge(
             22,
-            "الإنترنت",
+            None,
             value_text="ضعيف",
             is_percent=False,
             radius=1.08,
             size="compact",
             color=CORAL,
             value_size=38,
-            label_size=SIZE.body,
         )
         net_gauge.value_mob.set_color("#FFD6DE")
+        net_head = ar_title("الإنترنت", size=SIZE.card_title, color="#FFD6DE", max_width=3.6, alignment="CENTER", strict_single_line=True)
         net_sub = ar_title(
             "اتصال متقطع",
             size=SIZE.body,
@@ -267,7 +267,6 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        col1 = Group(net_gauge, net_sub).arrange(DOWN, buff=0.18)
 
         # 2. CENTER: Disconnected Server Rack Cluster (الأنظمة)
         def _mini_rack(col: str) -> VGroup:
@@ -295,22 +294,21 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        col2 = VGroup(sys_visual, sys_head, sys_sub).arrange(DOWN, buff=0.20)
 
         # 3. LEFT: 3D Training Progress Ring (التدريب) — qualitative, zero unsourced percentage
         train_ring = gauge_rtl(
             26,
-            "التدريب",
+            None,
             max_value=100.0,
             value_text="محدود",
             is_percent=False,
             radius=1.08,
             color=GOLD,
             value_size=36,
-            label_size=SIZE.body,
             tilt_deg=14,
         )
         train_ring.value_mob.set_color(C.GOLD_LIGHT)
+        train_head = ar_title("التدريب", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         train_sub = ar_title(
             "تأهيل غير مكتمل",
             size=SIZE.body,
@@ -320,8 +318,8 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        d1 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
-        d2 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
+        d1 = divider(color=HAIRLINE, height=3.60, orientation="v", stroke_width=1.4, opacity=0.38)
+        d2 = divider(color=HAIRLINE, height=3.60, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 0.40
         # Anchor all 3 visual gauges/racks on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(sys_visual, RIGHT, buff=icon_gap)
@@ -330,18 +328,23 @@ class S78ThreeObstacles(ShotScene):
         train_ring.next_to(d2, LEFT, buff=icon_gap)
         net_gauge.match_y(sys_visual)
         train_ring.match_y(sys_visual)
-        Group(net_gauge, sys_visual, train_ring).align_to(d1, UP)
+        visuals_row = Group(net_gauge, sys_visual, train_ring)
+        visuals_row.align_to(d1, UP)
         d2.match_y(d1)
 
-        sys_head.next_to(sys_visual, DOWN, buff=0.22).match_x(sys_visual)
-        sub_anchor = Group(net_gauge, sys_head, train_ring)
-        net_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(net_gauge)
-        sys_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
-        train_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(train_ring).match_y(net_sub)
+        # Lock all 3 peer bold titles onto one horizontal baseline, and all 3 Regular subtitles below
+        net_head.next_to(visuals_row, DOWN, buff=0.22).match_x(net_gauge)
+        sys_head.next_to(visuals_row, DOWN, buff=0.22).match_x(sys_visual).match_y(net_head)
+        train_head.next_to(visuals_row, DOWN, buff=0.22).match_x(train_ring).match_y(net_head)
 
-        col1 = Group(net_gauge, net_sub)
+        heads_row = Group(net_head, sys_head, train_head)
+        net_sub.next_to(heads_row, DOWN, buff=0.18).match_x(net_gauge)
+        sys_sub.next_to(heads_row, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
+        train_sub.next_to(heads_row, DOWN, buff=0.18).match_x(train_ring).match_y(net_sub)
+
+        col1 = Group(net_gauge, net_head, net_sub)
         col2 = Group(sys_visual, sys_head, sys_sub)
-        col3 = Group(train_ring, train_sub)
+        col3 = Group(train_ring, train_head, train_sub)
         row = Group(col1, d1, col2, d2, col3)
         grid.place_in_body(row, header_mob=hdr, gap=0.50)
         self.dividers = (d1, d2)

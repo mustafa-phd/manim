@@ -2924,31 +2924,16 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
 @pytest.mark.requires_manim
 def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
     pytest.importorskip("manim")
-    from manim import VGroup
-    from components import cards, sync, three_d
+    from manim import Group, Prism
+    from components import arabic, cards, shot_helpers, sync, three_d
 
+    # 1. radial_gauge_3d has zero legacy _is_2d_hud tags and auto-protects readout/subtitle only
     gauge = three_d.radial_gauge_3d(0.64, center_label="64%", subtitle="الخدمات")
     assert getattr(gauge.ring, "_is_3d", False) is True
-    assert getattr(gauge.readout, "_is_2d_hud", False) is True
-    assert getattr(gauge.subtitle, "_is_2d_hud", False) is True
+    assert not hasattr(gauge.readout, "_is_2d_hud")
+    assert not hasattr(gauge.subtitle, "_is_2d_hud")
 
-    parent = VGroup(gauge)
-    fixed_seen: list[object] = []
-
-    class _MockHudScene(sync.SyncedChapterScene):
-        def __init__(self):
-            self.mobjects = [parent]
-            self._fixed_hud_mobjects = set()
-
-        def add_fixed_in_frame_mobjects(self, *mobs):
-            fixed_seen.extend(mobs)
-
-    sc = _MockHudScene()
-    sc.auto_protect_2d_hud_and_plates()
-    assert gauge.readout in fixed_seen
-    assert gauge.subtitle in fixed_seen
-    assert gauge.ring not in fixed_seen
-
+    # 2. Mixed 3D/2D containers modeled on S91AppWithoutLaw, S54NotFromZero, and S111ThreeTests
     phone = cards.smartphone_mockup(
         icon_name="wifi-off",
         title_text="توقّف الرفع",
@@ -2956,6 +2941,208 @@ def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
         show_status_chrome=True,
     )
     assert getattr(phone.status_chrome, "offline", False) is True
+    phone_plinth = three_d.plinth_3d(2.6, "#FFD166")
+    s91_right = Group(phone, phone_plinth)
+
+    statute_doc = three_d.dossier_3d(width=1.6)
+    s91_lbl = arabic.ar("قانون غائب", size=28)
+    s91_left = Group(statute_doc, s91_lbl)
+
+    s54_prism = Prism(dimensions=[1.2, 0.8, 0.6])
+    s54_lbl = arabic.ar("من الصفر", size=28)
+    s54_panel = Group(s54_prism, s54_lbl)
+
+    s111_plinth = three_d.plinth_3d(2.2, "#4CC9F0")
+    s111_lbl = arabic.ar("اختبار أول", size=28)
+    s111_col = Group(s111_plinth, s111_lbl)
+
+    parent = Group(gauge, s91_right, s91_left, s54_panel, s111_col)
+    fixed_seen: list[object] = []
+
+    class _MockHudScene(sync.SyncedChapterScene):
+        def __init__(self):
+            self.animate_mode = True
+            self.mobjects = [parent]
+            self._fixed_hud_mobjects = []
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            fixed_seen.extend(mobs)
+
+    sc = _MockHudScene()
+    sc.auto_protect_2d_hud_and_plates()
+    for expected_2d in (gauge.readout, gauge.subtitle, phone, s91_lbl, s54_lbl, s111_lbl):
+        assert expected_2d in fixed_seen, f"Pure-2D HUD {expected_2d} was not auto-protected"
+    for forbidden_3d in (gauge.ring, phone_plinth, statute_doc, s54_prism, s111_plinth):
+        assert forbidden_3d not in fixed_seen, f"3D geometry {forbidden_3d} must never be locked as HUD"
+
+    # 3. Strict 3D-exclusion invariant in register_fixed_hud() and lock_2d_hud()
+    fixed_seen.clear()
+    sc._fixed_hud_mobjects.clear()
+    shot_helpers.lock_2d_hud(sc, phone_plinth, statute_doc, s91_right, s54_prism)
+    assert phone in fixed_seen
+    assert phone_plinth not in fixed_seen
+    assert statute_doc not in fixed_seen
+    assert s54_prism not in fixed_seen
+    assert all(not sc._contains_3d_geometry(m) for m in fixed_seen)
+
+
+@pytest.mark.requires_manim
+def test_shot_motion_controller_scoped_teardown_and_beat_suspension():
+    pytest.importorskip("manim")
+    import types
+    from manim import Circle, Indicate, LEFT, Line, RIGHT, Rectangle, VGroup
+    from components import shot_helpers
+
+    plate = Rectangle(width=14.22, height=8.0)
+    rail = Line(LEFT * 2.0, RIGHT * 2.0)
+    orb = Circle(radius=0.45)
+    inner = Circle(radius=0.20)
+    hero = VGroup(orb, inner)
+    other = Circle(radius=0.35)
+
+    active_during_beat1: dict[str, int] = {}
+    active_during_beat2: dict[str, int] = {}
+    beat_idx = {"n": 0}
+
+    class _BeatScene:
+        def __init__(self):
+            self.animate_mode = True
+            self.camera = types.SimpleNamespace(background_color=None)
+            self._logo_mob = Circle(radius=0.1)
+            self._logo_mob._is_brand_logo = True
+            self.mobjects = [plate]
+
+        def bring_to_front(self, *_mobs):
+            pass
+
+        def add(self, *mobs):
+            for m in mobs:
+                if m not in self.mobjects:
+                    self.mobjects.append(m)
+
+        def remove(self, *mobs):
+            for m in mobs:
+                if m in self.mobjects:
+                    self.mobjects.remove(m)
+
+        def play(self, *anims, **_kw):
+            beat_idx["n"] += 1
+            if beat_idx["n"] == 1:
+                active_during_beat1["orb"] = len(orb.updaters)
+                active_during_beat1["other"] = len(other.updaters)
+                active_during_beat1["pkts"] = sum(len(p.updaters) for p in pkts)
+            elif beat_idx["n"] == 2:
+                active_during_beat2["orb"] = len(orb.updaters)
+                active_during_beat2["other"] = len(other.updaters)
+                active_during_beat2["pkts"] = sum(len(p.updaters) for p in pkts)
+
+        def wait(self, *_a, **_kw):
+            pass
+
+    sc = _BeatScene()
+    pkts = shot_helpers.attach_fg_flow_packets(sc, rail, count=2)
+    assert all(len(p.updaters) == 1 for p in pkts)
+
+    # hold=0.0 cine() must preserve pre-attached flow packets while clearing cine's own scope
+    _fg = [("float", hero, {"amp": 0.03, "freq": 1.4}), ("float", other, {"amp": 0.03, "freq": 1.4})]
+    shot_helpers.cine(sc, plate, None, [(hero, "pop"), (other, "pop"), (pkts, "fade")], mode="linear", hold=0.0, fg_motion=_fg)
+    assert all(len(p.updaters) == 1 for p in pkts), "Pre-attached flow packets must survive cine(hold=0.0)"
+    assert len(orb.updaters) == 0, "cine(hold=0.0) should clear its own cine_scope before play_live_beats"
+
+    beat_idx["n"] = 0
+    shot_helpers.play_live_beats(
+        sc,
+        plate,
+        lambda: [
+            ([Indicate(inner, scale_factor=1.12)], 0.5, None),
+            ([Indicate(other, scale_factor=1.12)], 0.5, None),
+        ],
+        fg_motion=_fg,
+    )
+    # Beat 1 targeted `inner` (child of `hero` / sibling of `orb`? `orb` is separate from `inner` unless `hero` holds updater)
+    # Verify non-conflicting flow packets stayed alive through both beats
+    assert active_during_beat1["pkts"] == 2
+    assert active_during_beat2["pkts"] == 2
+    # Beat 2 targeted `other`, so `other`'s updater was suspended during Beat 2 and alive during Beat 1
+    assert active_during_beat1["other"] == 1
+    assert active_during_beat2["other"] == 0
+    # Everything cleaned up once after play_live_beats
+    assert all(len(p.updaters) == 0 for p in pkts)
+    assert len(orb.updaters) == 0 and len(other.updaters) == 0
+
+
+@pytest.mark.requires_manim
+def test_play_rehook_beat_pill_disjoint_and_full_arabic_question():
+    pytest.importorskip("manim")
+    from components import shot_helpers
+
+    played: list[tuple] = []
+
+    class _RehookScene:
+        def __init__(self):
+            self.animate_mode = True
+            self.cue_times = {"rehook.q": 1.0}
+            self.now = 1.0
+
+        def dur(self, _k, cap=0.75):
+            return min(0.6, cap)
+
+        def at(self, _k):
+            pass
+
+        def play(self, *anims, **kw):
+            played.append((anims, kw))
+
+        def register_fixed_hud(self, *_mobs):
+            pass
+
+    sc = _RehookScene()
+    badge = shot_helpers.play_rehook_beat(
+        sc,
+        "rehook.q",
+        "بس هل كوكل فعلاً وقّعت؟",
+        style="pill",
+        word_timestamps=[(0.0, 0.2), (0.2, 0.4), (0.4, 0.6)],
+    )
+    assert badge is not None and len(played) == 1
+    anims = played[0][0]
+    assert len(anims) == 3, f"Expected 3 disjoint animations (frame, icon, full label), got {len(anims)}"
+    # Disjointness: badge itself must NOT be animated as a whole while its children are animated
+    animated_mobs = [getattr(a, "mobject", None) for a in anims]
+    assert badge not in animated_mobs
+    assert badge[0] in animated_mobs
+    # Full VGroup from shot_big (both '؟' and main text) must be animated, not truncated to label[0]
+    label_mob = animated_mobs[2]
+    assert len(getattr(label_mob, "submobjects", ())) == 2
+
+
+@pytest.mark.requires_manim
+def test_lint_frame_hard_24pt_floor_and_editorial_line_regular_default():
+    pytest.importorskip("manim")
+    from components import arabic, cards, sync
+    from components.tokens import MIN_FONT_SIZE
+
+    row_42 = cards.editorial_line("نص تجريبي للقراءة", size=42)
+    assert getattr(row_42.text_mob, "weight", "NORMAL") in ("NORMAL", "Regular", "REGULAR")
+
+    tiny_txt = arabic.ar("صغير", size=20)
+    tiny_txt._font_size = 20.0
+    tiny_txt._effective_font_size = 20.0
+
+    class _LintScene(sync.ShotScene):
+        camera = None
+        now = 0.0
+
+        def __init__(self):
+            self.mobjects = [tiny_txt]
+            self._layout_violations = []
+            self._late_cues = []
+            self._fixed_hud_mobjects = []
+
+    sc = _LintScene()
+    viols = sc.lint_frame(min_font_size=18.0, require_logo=False, check_contrast=False, check_overlap=False, check_element_collisions=False, check_caption_zone=False, check_logo_clearance=False, strict=False)
+    font_viols = [v for v in viols if "font" in str(v.get("kind", "")).lower() or "font" in str(v.get("detail", "")).lower()]
+    assert font_viols, f"lint_frame(min_font_size=18.0) must clamp to {MIN_FONT_SIZE}pt and flag 20pt text"
 
 
 @pytest.mark.requires_manim

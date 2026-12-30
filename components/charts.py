@@ -674,22 +674,24 @@ def gauge_rtl(
         val_mob._effective_font_size = float(getattr(val_mob, "_effective_font_size", val_pt)) * sc_h
     val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
 
-    eff_lbl_max_w = float(label_max_width) if label_max_width is not None else max(2.6, outer_r * 2.4)
-    lbl_mob = _render_chart_label(
-        str(label),
-        max_width=eff_lbl_max_w,
-        size=lbl_pt,
-        color=eff_lbl_color,
-        weight=eff_label_weight,
-        bg=bg,
-        max_lines=2,
-        strict_single_line=False,
-    )
-    lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
-    lbl_mob.set_x(float(ring_grp.get_center()[0]))
-    lbl_mob.set_z(front_z)
+    lbl_mob = None
+    if label is not None and str(label).strip():
+        eff_lbl_max_w = float(label_max_width) if label_max_width is not None else max(2.6, outer_r * 2.4)
+        lbl_mob = _render_chart_label(
+            str(label),
+            max_width=eff_lbl_max_w,
+            size=lbl_pt,
+            color=eff_lbl_color,
+            weight=eff_label_weight,
+            bg=bg,
+            max_lines=2,
+            strict_single_line=False,
+        )
+        lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
+        lbl_mob.set_x(float(ring_grp.get_center()[0]))
+        lbl_mob.set_z(front_z)
 
-    gauge = Group(ring_grp, val_mob, lbl_mob)
+    gauge = Group(ring_grp, val_mob, lbl_mob) if lbl_mob is not None else Group(ring_grp, val_mob)
     gauge._is_3d = True
     gauge.ring = ring_grp
     gauge.arc = g3d.arc

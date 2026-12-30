@@ -73,7 +73,7 @@ from components.layout import (
     split_columns,
     takeaway_strip as _takeaway_strip,
 )
-from components.shot_helpers import attach_fg_flow_packets
+from components.shot_helpers import attach_fg_flow_packets, attach_fg_updater
 from components.three_d import radial_gauge_3d
 from components.tokens import C
 from pipeline.common import CORAL, GOLD, SKY, TEAL
@@ -95,7 +95,7 @@ def _attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, phase:
         m.rotate(a - state["prev_a"])
         state["prev_a"] = a
 
-    mob.add_updater(_upd)
+    attach_fg_updater(scene, mob, _upd)
 
 
 
@@ -563,7 +563,7 @@ class S33bHalfOilDay(ShotScene):
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         if getattr(self, "animate_mode", False):
-            hand.add_updater(lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
+            attach_fg_updater(self, hand, lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
 
         def go(scene):
             scene.play(

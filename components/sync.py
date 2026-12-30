@@ -1558,7 +1558,8 @@ class FrameLinter:
         now = round(self.now, 3)
         violations: list[dict] = list(self.lint_frame_bounds(bounds=bounds))
 
-        eff_min_pt = float(min_font_size) if min_font_size is not None else float(MIN_FONT_SIZE_LANDSCAPE)
+        raw_min_pt = float(min_font_size) if min_font_size is not None else float(MIN_FONT_SIZE_LANDSCAPE)
+        eff_min_pt = max(float(MIN_FONT_SIZE), raw_min_pt)
         targets = self._collect_lint_targets()
         raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
         base_bg = _to_hex(raw_bg) or C.BG
@@ -2288,27 +2289,44 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
     # ------------------------------------------------------------------
 
     def register_fixed_hud(self, *mobs):
-        """Register 2D HUD overlays and the persistent top-left logo so they stay
-        locked in frame during 3D camera focus pushes / orbital framing."""
+        """Register pure-2D HUD overlays and the persistent top-left logo so they stay
+        locked in frame during 3D camera focus pushes / orbital framing.
+
+        Enforces a strict 3D-exclusion invariant: atomic 3D mobjects (`_is_3d` or
+        `THREE_D_PRIMITIVE_TYPES`) are never locked, and mixed 3D/2D containers lock
+        only their pure-2D HUD descendant subtrees.
+        """
         self._ensure_sync_state()
         to_lock = []
         logo = getattr(self, "_logo_mob", None)
-        if logo is not None:
+        if logo is not None and not self._contains_3d_geometry(logo):
             to_lock.append(logo)
         for m in mobs:
-            if m is not None:
+            if m is None:
+                continue
+            if getattr(m, "_is_3d", False) or isinstance(m, THREE_D_PRIMITIVE_TYPES):
+                continue
+            if self._contains_3d_geometry(m):
+                self._partition_mixed_2d_hud(m, out=to_lock)
+            else:
                 to_lock.append(m)
 
-        new_fixed = []
+        if not isinstance(getattr(self, "_fixed_hud_mobjects", None), list):
+            self._fixed_hud_mobjects = list(getattr(self, "_fixed_hud_mobjects", ()))
         existing_ids = {id(m) for m in self._fixed_hud_mobjects}
+        deduped_lock = []
+        seen_lock_ids: set[int] = set()
         for m in to_lock:
-            if id(m) not in existing_ids:
+            mid = id(m)
+            if mid not in seen_lock_ids:
+                deduped_lock.append(m)
+                seen_lock_ids.add(mid)
+            if mid not in existing_ids:
                 self._fixed_hud_mobjects.append(m)
-                existing_ids.add(id(m))
-                new_fixed.append(m)
+                existing_ids.add(mid)
 
-        if to_lock and hasattr(self, "add_fixed_in_frame_mobjects"):
-            self.add_fixed_in_frame_mobjects(*to_lock)
+        if deduped_lock and hasattr(self, "add_fixed_in_frame_mobjects"):
+            self.add_fixed_in_frame_mobjects(*deduped_lock)
         return list(self._fixed_hud_mobjects)
 
     def _contains_3d_geometry(self, mob) -> bool:
@@ -2323,48 +2341,58 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         return False
 
     def _is_2d_plate_or_hud(self, mob, exclude=None) -> bool:
-        """Return True if `mob` is a 2D background plate or non-3D Arabic/HUD text overlay
-        that must stay fixed-in-frame during 3D camera moves."""
+        """Return True if `mob` is a pure-2D background plate, Arabic/HUD text overlay,
+        UI mockup, image, or icon that must stay fixed-in-frame during 3D camera moves."""
         if mob is None or (exclude is not None and mob is exclude):
             return False
         if self._contains_3d_geometry(mob):
             return False
         if getattr(mob, "_is_2d_plate", False) or getattr(mob, "z_index", 0) < 0:
             return True
-        if isinstance(mob, ImageMobject):
+        if isinstance(mob, (ImageMobject, SVGMobject)) or getattr(mob, "_is_icon", False):
             return True
         if _is_text_mobject(mob) or hasattr(mob, "source_text"):
             return True
-        # Groups containing Arabic/HUD text or background plates (and zero 3D primitives)
+        # Groups containing Arabic/HUD text, icons, images, or background plates (and zero 3D primitives)
         for child, is_text in _walk_mobjects(getattr(mob, "submobjects", ())):
-            if is_text or isinstance(child, ImageMobject) or getattr(child, "_is_2d_plate", False):
+            if (
+                is_text
+                or isinstance(child, (ImageMobject, SVGMobject))
+                or getattr(child, "_is_icon", False)
+                or getattr(child, "_is_2d_plate", False)
+            ):
                 return True
         return False
 
-    def _collect_mixed_2d_hud(self, mob, exclude=None, out: list | None = None) -> list:
-        """Traverse mixed 3D/2D groups and collect descendants tagged `_is_2d_hud`."""
+    def _partition_mixed_2d_hud(self, mob, exclude=None, out: list | None = None) -> list:
+        """Recursively partition a mixed 3D/2D container and collect every pure-2D descendant
+        subtree qualifying under `_is_2d_plate_or_hud()` at its highest pure-2D root, stopping
+        at atomic 3D boundaries (`_is_3d == True` or `THREE_D_PRIMITIVE_TYPES`)."""
         result = [] if out is None else out
         if mob is None or (exclude is not None and mob is exclude):
             return result
-        if getattr(mob, "_is_2d_hud", False) and not self._contains_3d_geometry(mob):
+        if getattr(mob, "_is_3d", False) or isinstance(mob, THREE_D_PRIMITIVE_TYPES):
+            return result
+        if self._is_2d_plate_or_hud(mob, exclude=exclude):
             result.append(mob)
             return result
-        for child in getattr(mob, "submobjects", ()):
-            self._collect_mixed_2d_hud(child, exclude=exclude, out=result)
+        if self._contains_3d_geometry(mob):
+            for child in getattr(mob, "submobjects", ()):
+                self._partition_mixed_2d_hud(child, exclude=exclude, out=result)
         return result
 
     def auto_protect_2d_hud_and_plates(self, exclude=None) -> list:
         """Automatically register all active 2D background plates, persistent logo,
-        and non-3D Arabic HUD text overlays (including `_is_2d_hud` descendants inside
-        mixed 3D/2D groups such as `radial_gauge_3d`) via `register_fixed_hud` so they
-        NEVER tilt or skew during 3D camera moves."""
+        and pure-2D Arabic HUD text/UI/icon subtrees (including inside mixed 3D/2D
+        containers) via `register_fixed_hud` so they NEVER tilt or skew during 3D
+        camera moves while every 3D object remains unlocked."""
         self._ensure_sync_state()
         protected = []
         for mob in list(getattr(self, "mobjects", ())):
             if self._is_2d_plate_or_hud(mob, exclude=exclude):
                 protected.append(mob)
             elif self._contains_3d_geometry(mob):
-                self._collect_mixed_2d_hud(mob, exclude=exclude, out=protected)
+                self._partition_mixed_2d_hud(mob, exclude=exclude, out=protected)
         return self.register_fixed_hud(*protected)
 
     def _remaining_cue_budget(self, *, next_shot_end: float | None = None) -> float | None:

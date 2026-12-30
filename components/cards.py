@@ -1352,8 +1352,8 @@ def editorial_line(
     """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
     from components.badges import fit_arabic_text, icon_text_row
 
-    eff_weight = weight if weight is not None else ("Bold" if int(size) >= 42 else "Regular")
-    eff_min_pt = min(MIN_FONT_SIZE, int(size))
+    eff_weight = weight if weight is not None else "Regular"
+    eff_min_pt = MIN_FONT_SIZE
     if icon_name:
         txt_w = max(2.0, float(max_width) - 0.85)
         txt = fit_arabic_text(
