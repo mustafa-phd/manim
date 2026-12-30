@@ -1337,6 +1337,35 @@ def _count_logo_palette_buckets_numpy(np, rgb_arr, alpha_arr=None) -> tuple[int,
     )
 
 
+def _count_logo_palette_buckets_pil(im, alpha_band=None) -> tuple[int, int, int, int]:
+    """Pure-PIL fallback matching `_count_logo_palette_buckets_numpy` RGB thresholds identically."""
+    rgb_im = im if im.mode == "RGB" else im.convert("RGB")
+    rgb_bytes = rgb_im.tobytes()
+    total_px = len(rgb_bytes) // 3
+    if total_px == 0:
+        return 0, 0, 0, 0
+    alpha_bytes = alpha_band.tobytes() if alpha_band is not None else None
+    total = 0
+    blue = 0
+    gold = 0
+    emerald = 0
+    for idx in range(total_px):
+        if alpha_bytes is not None and alpha_bytes[idx] < 128:
+            continue
+        total += 1
+        off = idx * 3
+        r = rgb_bytes[off]
+        g = rgb_bytes[off + 1]
+        b = rgb_bytes[off + 2]
+        if b > 140 and b > r + 40 and b > g + 20:
+            blue += 1
+        elif r > 170 and g > 120 and b < 110:
+            gold += 1
+        elif g > 120 and g > r + 35 and g > b + 20:
+            emerald += 1
+    return total, blue, gold, emerald
+
+
 def _load_reference_logo_palette(logo_reference_path) -> dict | None:
     """Load and cache normalized palette ratios from ``assets/brand/logo_nobg.png``."""
     if logo_reference_path is None:
@@ -1351,15 +1380,24 @@ def _load_reference_logo_palette(logo_reference_path) -> dict | None:
     cache_key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
     if cache_key in _LOGO_PALETTE_REF_CACHE:
         return _LOGO_PALETTE_REF_CACHE[cache_key]
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
 
     try:
         with safe_open_image(p) as ref_im:
             rgba = ref_im.convert("RGBA")
-            arr = np.asarray(rgba, dtype=np.uint8)
-            total, blue, gold, emerald = _count_logo_palette_buckets_numpy(
-                np, arr[:, :, :3], alpha_arr=arr[:, :, 3]
-            )
+            if np is not None:
+                arr = np.asarray(rgba, dtype=np.uint8)
+                total, blue, gold, emerald = _count_logo_palette_buckets_numpy(
+                    np, arr[:, :, :3], alpha_arr=arr[:, :, 3]
+                )
+            else:
+                alpha_band = rgba.getchannel("A")
+                total, blue, gold, emerald = _count_logo_palette_buckets_pil(
+                    rgba.convert("RGB"), alpha_band=alpha_band
+                )
     except Exception:
         _LOGO_PALETTE_REF_CACHE[cache_key] = None
         return None
@@ -1397,11 +1435,18 @@ def _evaluate_top_left_logo_palette(
     w, h = im.size
     box_w = min(w, max(1, int(round(w * VISUAL_QC_LOGO_BOX_X_FRAC))))
     box_h = min(h, max(1, int(round(h * VISUAL_QC_LOGO_BOX_Y_FRAC))))
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
 
-    rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
-    crop_arr = rgb_arr[:box_h, :box_w, :3]
-    _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_numpy(np, crop_arr)
+    if np is not None:
+        rgb_arr = arr if arr is not None else np.asarray(im if im.mode == "RGB" else im.convert("RGB"), dtype=np.uint8)
+        crop_arr = rgb_arr[:box_h, :box_w, :3]
+        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_numpy(np, crop_arr)
+    else:
+        crop_im = (im if im.mode == "RGB" else im.convert("RGB")).crop((0, 0, box_w, box_h))
+        _tot, clip_blue, clip_gold, clip_emerald = _count_logo_palette_buckets_pil(crop_im)
 
     scale = max(0.05, (w * h) / (1280.0 * 720.0))
     reasons: list[str] = []
@@ -1965,11 +2010,29 @@ def _audit_heading_weight_call(node: ast.Call, rel: str, cname: str) -> list[str
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
         sz_val = _resolve_typography_size_expr(sz_expr)
         w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
-        if w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
+        if cname == "ar_title" and (
+            (sz_val is not None and sz_val <= _TOKENS_SIZE_MAP["body"])
+            or w_tok in _TITLE_LIGHT_WEIGHTS
+        ):
+            sz_desc = f"size={sz_val:g}" if sz_val is not None else "size=default"
+            w_desc = f", weight={w_tok!r}" if w_tok is not None else ""
+            hits.append(
+                f"{rel}:{node.lineno}: ar_title({sz_desc}{w_desc}) used for body/light copy; "
+                "use ar_body_line() for body text and reserve ar_title() for bold headings"
+            )
+        elif w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
             sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
             hits.append(
                 f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) strips BOLD from a title/heading; "
                 "main and section-dividing titles must use BOLD/SEMIBOLD"
+            )
+    elif cname == "header_zone":
+        ts_expr = next((kw.value for kw in node.keywords if kw.arg == "title_size"), None)
+        ts_val = _resolve_typography_size_expr(ts_expr)
+        if ts_val is not None and abs(ts_val - float(MAIN_TITLE_DEFAULT_PT)) > 1e-3:
+            hits.append(
+                f"{rel}:{node.lineno}: header_zone(title_size={ts_val:g}) drifts from locked "
+                f"SIZE.main_title ({MAIN_TITLE_DEFAULT_PT}pt); omit title_size or pass SIZE.main_title"
             )
     elif cname in _SCALED_AR_HEADING_CALLS or cname.endswith(("_ar_scaled", "_scaled_lbl", "_scaled_ar_label")):
         sz_expr = next(

@@ -2044,3 +2044,22 @@ def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
             if not has_fg:
                 errors.append(f"{path.name}:{scope.name}: missing fg_motion / attach_fg_* updater")
     assert not errors, "AST choreography/typography lint violations:\n" + "\n".join(errors)
+
+
+def test_ch03_server_rack_column_4_element_contract():
+    """Regression test: ch03_build_server_rack_column must return 4-element VGroup(top_row, rule, rack, sub_lbl)
+    matching ch03_build_mou_column while preserving .blades and .leds (prevents S19CloudExists IndexError)."""
+    ep_root = str(CHAPTERS_DIR.parent)
+    if ep_root not in sys.path:
+        sys.path.insert(0, ep_root)
+    from components.tokens import C
+    from chapters.shots03_cloud import ch03_build_mou_column, ch03_build_server_rack_column
+
+    rack_col = ch03_build_server_rack_column("2023", "سحابة سيادية", C.TEAL)
+    mou_col = ch03_build_mou_column("2026", "مذكرة تفاهم", C.GOLD)
+    assert len(rack_col) == 4, f"Expected 4 top-level elements in rack_col, got {len(rack_col)}"
+    assert len(mou_col) == 4, f"Expected 4 top-level elements in mou_col, got {len(mou_col)}"
+    assert hasattr(rack_col, "blades") and len(rack_col.blades) == 3
+    assert hasattr(rack_col, "leds") and len(rack_col.leds) == 3
+    # S19CloudExists unpacks rack_col[2] as rack visual and rack_col[3] as caption
+    assert rack_col[2] is not None and rack_col[3] is not None

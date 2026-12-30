@@ -47,7 +47,6 @@ from manim import (
 )
 
 from chapters._helpers import (
-    ar_title,
     bar_chart_rtl,
     CH02_PLATES,
     chapter_plate,
@@ -64,7 +63,7 @@ from chapters._helpers import (
     show_cued as show,
 )
 from components import ShotScene
-from components.arabic import ar_numeric_expr
+from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import pct_num
 from components.cards import layout_portrait_shot
 from components.icons import load_brand_icon, load_icon
@@ -202,7 +201,7 @@ def ch04_build_s21b_currency_pipeline(
         col = ui_color(accent, C.BG)
         ico = visual_mob.scale_to_fit_height(icon_height)
         hero = shot_bignum(hero_str, size=66, color=num_color)
-        unit = ar_title(unit_str, size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=3.30, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+        unit = ar_body_line(unit_str, size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=3.30, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
         plinth_w = max(2.45, min(3.15, max(float(hero.width), float(unit.width)) * 0.96))
         plinth = plinth_3d(width=plinth_w, color=col, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
         grp = VGroup(ico, hero, unit, plinth).arrange(DOWN, buff=0.22)
@@ -254,7 +253,7 @@ def ch04_build_s25_settlement_chain():
 
     card_3d = bank_card_3d(width=2.16, card_color=C.SURFACE, accent=GOLD, chip_color=C.GOLD_LIGHT, stripe_color=CORAL, tilt_deg=(14, -18))
     s1_num = shot_bignum("1", size=54, color=C.GOLD_LIGHT)
-    s1_lbl = ar_title("رسم على الطلب", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s1_lbl = ar_body_line("رسم على الطلب", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
     s1_plinth = plinth_3d(width=2.45, color=gold_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s1 = VGroup(card_3d, s1_num, s1_lbl, s1_plinth).arrange(DOWN, buff=0.18)
 
@@ -262,7 +261,7 @@ def ch04_build_s25_settlement_chain():
 
     s2_ico = load_icon("truck", pack="bootstrap", color=coral_c, height=0.84)
     s2_num = shot_bignum("2", size=54, color=C.CORAL_TINT)
-    s2_lbl = ar_title("شحن وتوصيل أغلى", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s2_lbl = ar_body_line("شحن وتوصيل أغلى", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
     s2_plinth = plinth_3d(width=2.45, color=coral_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s2 = VGroup(s2_ico, s2_num, s2_lbl, s2_plinth).arrange(DOWN, buff=0.22)
 
@@ -270,7 +269,7 @@ def ch04_build_s25_settlement_chain():
 
     s3_ico = load_icon("wallet2", pack="bootstrap", color=teal_c, height=0.84)
     s3_num = shot_bignum("3", size=54, color=C.TEAL_LIGHT)
-    s3_lbl = ar_title("جيب المواطن", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
+    s3_lbl = ar_body_line("جيب المواطن", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
     s3_plinth = plinth_3d(width=2.45, color=teal_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
     s3 = VGroup(s3_ico, s3_num, s3_lbl, s3_plinth).arrange(DOWN, buff=0.22)
 
@@ -486,7 +485,7 @@ class S21bDinarConversion(ShotScene):
             scrims=(("top", 0.90, 0.46), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("الدينار خطأ وحدة بالنقل", accent=CORAL, title_size=48)
+        hdr = grid.header_zone("الدينار خطأ وحدة بالنقل", accent=CORAL, title_size=SIZE.main_title)
         coral_c, teal_c, gold_c = ui_color(CORAL, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
 
         pipe, flow_rail, verdict, c_iqd, op_div, c_rate, op_eq, c_usd = ch04_build_s21b_currency_pipeline(
@@ -548,7 +547,7 @@ class S22OutsideTax(ShotScene):
             scrims=(("bottom", 0.90, 0.52), ("top", 0.88, 0.44)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("تشتغل من خارج البلاد", accent=CORAL, title_size=48)
+        hdr = grid.header_zone("تشتغل من خارج البلاد", accent=CORAL, title_size=SIZE.main_title)
         sky_c, coral_c, gold_c = ui_color(SKY, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
         _rack3d = server_rack(width=3.85, accent=sky_c, mode="3d", fill_color=C.NAVY_SURFACE, gold_accent=gold_c)
@@ -629,7 +628,7 @@ class S23AppTaxLaw(ShotScene):
             crop=(0.02, 0.16, 0.894, 0.814),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("لا ضريبة ولا رسم إلا بقانون", accent=CORAL, title_size=48)
+        hdr = grid.header_zone("لا ضريبة ولا رسم إلا بقانون", accent=CORAL, title_size=SIZE.main_title)
         gold_c, coral_c = ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         r_phone = smartphone_mockup(
@@ -826,7 +825,7 @@ class S25WhoPays(ShotScene):
             scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("رسم على كل طلب: منو يدفع؟", accent=CORAL, title_size=48)
+        hdr = grid.header_zone("رسم على كل طلب: منو يدفع؟", accent=CORAL, title_size=SIZE.main_title)
         gold_c, coral_c = ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         chain, note_strip, card_3d, s1, arr1, s2, arr2, s3, s1_plinth, s2_plinth, s3_plinth, s3_ico = ch04_build_s25_settlement_chain()
@@ -1224,7 +1223,7 @@ class S29bImpossible840(ShotScene):
         pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
         shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
         coral_c = ui_color(CORAL, C.BG)
-        hdr = grid.header_zone(f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", accent=CORAL, title_size=48)
+        hdr = grid.header_zone(f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", accent=CORAL, title_size=SIZE.main_title)
 
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,

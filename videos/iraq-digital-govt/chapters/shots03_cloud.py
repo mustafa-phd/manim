@@ -43,7 +43,6 @@ from manim import (
 
 from chapters._helpers import (
     CH02_PLATES,
-    ar_title,
     chapter_plate,
     play_pill_rehook as _play_rehook_beat,
     rtl_grid,
@@ -127,16 +126,21 @@ def ch03_build_server_rack_column(
     *,
     width: float = 4.8,
 ):
-    """Server rack column with year headline, Arabic subtitle, and shared 2D server_rack()."""
+    """Server rack column returning 4-element VGroup(top_row, rule, rack, sub_lbl) matching ch03_build_mou_column."""
+    from components.icons import load_icon
+    from components.layout import ar_single_label, divider, scaled_ar_label
     from components.three_d import server_rack
     from components.tokens import ui_color
-    from manim import DOWN, RIGHT, VGroup
+    from manim import BOLD, DOWN, NORMAL, VGroup
 
     col = ui_color(accent, C.BG)
-    yr = shot_bignum(year_txt, size=56, color=col)
-    sub = ar_title(subtitle_txt, size=26, color=C.CREAM, max_width=width, alignment="RIGHT", strict_single_line=True)
+    yr_ttl = ar_single_label(year_txt, max_width=width - 0.65, color=col, size=40, alignment="RIGHT", weight=BOLD)
+    srv_ic = load_icon("hdd-rack-fill", pack="bootstrap", color=col, height=0.44)
+    top_row = rtl_row(srv_ic, yr_ttl, buff=0.18)
+    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
     rack = server_rack(width=width, accent=accent, blade_count=3, mode="2d")
-    col_grp = VGroup(yr, sub, rack).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+    sub_lbl = scaled_ar_label(subtitle_txt, max_width=width, color=C.CREAM, size=26, alignment="CENTER", weight=NORMAL)
+    col_grp = VGroup(top_row, rule, rack, sub_lbl).arrange(DOWN, buff=0.20)
     col_grp.blades = rack.blades
     col_grp.leds = rack.leds
     return col_grp
@@ -249,7 +253,7 @@ class S18CloudPromise(ShotScene):
             focus=(0.45, 0.50),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("توطين البيانات", accent=C.VIOLET, title_size=50)
+        hdr = grid.header_zone("توطين البيانات", accent=C.VIOLET, title_size=SIZE.main_title)
         teal_c = ui_color(TEAL, C.BG)
         gold_c = ui_color(C.GOLD_LIGHT, C.BG)
         coral_c = ui_color(CORAL, C.BG)
@@ -364,6 +368,10 @@ class S19CloudExists(ShotScene):
             symmetric=True,
         )
         align_rtl_columns([r_col_grp, l_col_grp])
+        icon_gap = 0.85
+        r_icon.next_to(v_div, RIGHT, buff=icon_gap, coor_mask=[1, 0, 0])
+        l_icon.next_to(v_div, LEFT, buff=icon_gap, coor_mask=[1, 0, 0])
+        r_icon.match_y(l_icon)
         r_rule.align_to(l_rule, DOWN)
         r_sub_lbl.match_x(r_icon)
         l_sub_lbl.match_x(l_icon)
@@ -596,6 +604,10 @@ class S20CloudQuestion(ShotScene):
         r_col, l_col = pair.columns[0], pair.columns[1]
         r_col.title_mob, l_col.title_mob = r_ttl, l_ttl
         align_rtl_columns([r_col, l_col])
+        icon_gap = 0.68
+        sovereign_rack.next_to(v_div, RIGHT, buff=icon_gap, coor_mask=[1, 0, 0])
+        dup_racks.next_to(v_div, LEFT, buff=icon_gap, coor_mask=[1, 0, 0])
+        sovereign_rack.match_y(dup_racks)
         l_rule.align_to(r_rule, DOWN)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
         self.divider, self.right_icon, self.left_icon = v_div, sovereign_rack, dup_racks

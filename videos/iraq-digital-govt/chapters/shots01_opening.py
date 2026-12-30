@@ -973,7 +973,7 @@ class S02NoLaw(ShotScene):
     def build(self):
         plate = _plate(S02NoLaw.PRIMARY_PLATE, darken=0.20, tint=0.35)
         grid = rtl_grid()
-        hdr = grid.header_zone("شنو سند الوزارة القانوني؟", accent=GOLD, title_size=54)
+        hdr = grid.header_zone("شنو سند الوزارة القانوني؟", accent=GOLD, title_size=SIZE.main_title)
 
         bar_w = 7.75
         primary_metric, _v1, _u1 = build_inline_metric_unit(
@@ -1371,7 +1371,7 @@ class S07NameShrink(ShotScene):
     def build(self):
         plate = _plate("ziggurat_first.jpg", darken=0.20, tint=0.36)
         grid = rtl_grid()
-        hdr = grid.header_zone("ليش اختصروا اسم الوزارة؟", accent=CORAL, title_size=50)
+        hdr = grid.header_zone("ليش اختصروا اسم الوزارة؟", accent=CORAL, title_size=SIZE.main_title)
         charter = ch01_institutional_charter_3d()
 
         col_w = 6.95
@@ -1429,7 +1429,7 @@ class S08FourGoals(ShotScene):
     def build(self):
         plate = _plate("ch08_10/archive_shelves.jpg", darken=0.22, tint=0.38)
         grid = rtl_grid()
-        hdr = grid.header_zone("أهداف الوزارة الأربعة", accent=GOLD, title_size=54)
+        hdr = grid.header_zone("أهداف الوزارة الأربعة", accent=GOLD, title_size=SIZE.main_title)
         colonnade = ch01_build_four_goals_colonnade(grid, hdr)
         return plate, hdr, colonnade
 

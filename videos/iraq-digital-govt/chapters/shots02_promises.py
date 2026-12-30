@@ -403,7 +403,7 @@ class S09IraqPass(ShotScene):
             "s09_iraq_pass_microchip.jpg", darken=0.26, tint=0.22, focus=(0.50, 0.50),
         ).scale(1.65)
         grid = rtl_grid()
-        hdr = grid.header_zone("عراق باس", accent=TEAL, title_size=54)
+        hdr = grid.header_zone("عراق باس", accent=TEAL, title_size=SIZE.main_title)
         phone = iraq_pass_phone(
             width=2.54, height=5.12, accent=TEAL, status_color=TEAL,
             title_text="عراق باس", title_size=34, sub_text=None, emblem_text="؟",
@@ -459,7 +459,7 @@ class S10UrExisting(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("ziggurat.jpg", darken=0.28, tint=0.32, focus=(0.45, 0.48))
         grid = rtl_grid()
-        hdr = grid.header_zone("الوزارة ما تبدي من الصفر", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("الوزارة ما تبدي من الصفر", accent=GOLD, title_size=SIZE.main_title)
         phone = ch02_build_ur_portal_phone()
         context = _editorial_context(
             "البنية القائمة",
@@ -498,7 +498,7 @@ class S11Counting(ShotScene):
         plate_mob.shade_in_3d = True
         plate_mob.get_z_index_reference_point = lambda: IN * 1000
         grid = rtl_grid()
-        hdr = grid.header_zone("ورقية على بوابة إلكترونية؟", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("ورقية على بوابة إلكترونية؟", accent=GOLD, title_size=SIZE.main_title)
         chart = bar_chart_rtl(
             [("خدمات إلكترونية", 591, "591", C.TEAL_LIGHT), ("خدمات ورقية", 457, "457", C.CORAL_TINT)],
             max_value=1048.0, width=7.10, bar_height=0.12, depth=0.08, row_buff=0.36,
@@ -542,7 +542,7 @@ class S12Total1048(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("s12_ur_portal_1048.jpg", darken=0.30, tint=0.30, blur=2)
         grid = rtl_grid()
-        hdr = grid.header_zone("خدمات بوابة أور المعلنة", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("خدمات بوابة أور المعلنة", accent=GOLD, title_size=SIZE.main_title)
         coral_c, teal_c, gold_c = ui_color(CORAL, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
 
         body, paper_obj, elec_obj, total_obj, meter, k_pa, plus_op, k_el, eq_op, k_tot, caveat_bar = ch02_build_s12_total_1048()
@@ -583,7 +583,7 @@ class S13SameName(ShotScene):
             scrims=(("top", 0.86, 0.44), ("bottom", 0.90, 0.50)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("تطبيقان بنفس الاسم", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("تطبيقان بنفس الاسم", accent=GOLD, title_size=SIZE.main_title)
 
         # Preserve PR #506 2021 iraqpass_2021.svg logo on phone_2021 & uncircled Arabic ؟ on phone_2026
         health_emblem = load_product_logo("iraqpass_2021.svg", height=0.72)
@@ -650,7 +650,7 @@ class S14UnifyOrRepeat(ShotScene):
             scrims=(("top", 0.86, 0.44), ("bottom", 0.90, 0.48)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("يوحّد بوابة أور… لو يكررها؟", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("يوحّد بوابة أور… لو يكررها؟", accent=GOLD, title_size=SIZE.main_title)
         diagram = ch02_build_merge_vs_silo_diagram()
         grid.place_in_body(diagram, header_mob=hdr, gap=0.24)
         self.divider = diagram.divider
@@ -685,7 +685,7 @@ class S15ZeroCash(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("wallet_coins.jpg", darken=0.36, tint=0.28, focus=(0.48, 0.48))
         grid = rtl_grid()
-        hdr = grid.header_zone("صفر نقد؟", accent=GOLD, title_size=50)
+        hdr = grid.header_zone("صفر نقد؟", accent=GOLD, title_size=SIZE.main_title)
         pos_vis = ch02_build_pos_terminal_visual()
         context = _editorial_context(
             "شروط الطريق",
@@ -782,7 +782,7 @@ class S17Cash94(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("piggy.jpg", darken=0.26, tint=0.34, focus=(0.48, 0.56))
         grid = rtl_grid()
-        hdr = grid.header_zone(f"{CASH_OUTSIDE_BANKS_PERCENT}% من العملة خارج المصارف", accent=CORAL, title_size=48)
+        hdr = grid.header_zone(f"{CASH_OUTSIDE_BANKS_PERCENT}% من العملة خارج المصارف", accent=CORAL, title_size=SIZE.main_title)
         gauge = radial_gauge_3d(
             CASH_OUTSIDE_BANKS_PERCENT / 100.0,
             outer_radius=1.74,

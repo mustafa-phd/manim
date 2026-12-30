@@ -58,6 +58,8 @@ from components.tokens import (
     C,
     EASE,
     FONT,
+    MAIN_TITLE_DEFAULT_PT,
+    SCALE_HIERARCHY,
     SFX_MAX_GAIN_DB,
     SFX_PRESETS,
     _atomic_write_text,
@@ -1008,6 +1010,8 @@ class FrameLinter:
                     required_font=CANONICAL_FONT,
                 )
 
+            self._lint_typography_hierarchy(m, label, eff_fs, record)
+
             fg_hex, alpha = _extract_fill(m)
             if fg_hex is not None and alpha < float(min_opacity) - 1e-6:
                 record(
@@ -1069,6 +1073,50 @@ class FrameLinter:
                         error_type=type(exc).__name__,
                     )
         return caption_flagged_roots
+
+    def _lint_typography_hierarchy(self, m, label: str, eff_fs: float | None, record) -> None:
+        """Enforce 52pt bold main-title lock and <=2/3 Regular/Light body hierarchy."""
+        if eff_fs is None:
+            return
+        kufi_w = str(getattr(m, "_kufi_weight", "") or "").strip()
+        if getattr(m, "_is_main_title", False):
+            req_main = float(MAIN_TITLE_DEFAULT_PT)
+            if eff_fs < req_main - 2.0 or eff_fs > req_main + 2.0:
+                record(
+                    "main_title_scale_drift",
+                    m,
+                    label,
+                    f"Main title {label!r} rendered at {eff_fs:.1f}pt (locked to {req_main:.0f}pt)",
+                    font_size=round(eff_fs, 2),
+                    required_font_size=req_main,
+                )
+            if kufi_w and kufi_w not in ("Bold", "ExtraBold", "Black", "SemiBold"):
+                record(
+                    "main_title_weight_drift",
+                    m,
+                    label,
+                    f"Main title {label!r} uses light weight {kufi_w!r} (must be Bold)",
+                    weight=kufi_w,
+                )
+        if getattr(m, "_is_body_text", False):
+            max_sec = float(MAIN_TITLE_DEFAULT_PT) * float(SCALE_HIERARCHY.max_secondary_ratio) + 1.0
+            if eff_fs > max_sec:
+                record(
+                    "secondary_ratio_exceeded",
+                    m,
+                    label,
+                    f"Body text {label!r} ({eff_fs:.1f}pt) exceeds <= 2/3 of {MAIN_TITLE_DEFAULT_PT}pt main title",
+                    font_size=round(eff_fs, 2),
+                    max_secondary_size=round(max_sec, 2),
+                )
+            if kufi_w and kufi_w in ("Bold", "ExtraBold", "Black", "SemiBold", "Medium"):
+                record(
+                    "body_weight_too_heavy",
+                    m,
+                    label,
+                    f"Body text {label!r} uses heavy weight {kufi_w!r} (must be Regular/Light)",
+                    weight=kufi_w,
+                )
 
     def _lint_caption_obstacles(
         self,

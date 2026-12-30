@@ -5468,12 +5468,12 @@ def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
 
 
 def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
-    """Verify audit_main_title_scale_band passes all 139 live shots and rejects oversized/cramped titles."""
+    """Verify audit_main_title_scale_band passes all 139 live shots at locked 52pt and rejects drift."""
     live = qc_local.audit_main_title_scale_band(repo_root=REPO_ROOT)
     assert live["ok"] is True, f"Live main_title_scale_band failed: {live['violations'][:5]}"
     assert live["checked_shots"] == 139
     assert live["measured_titles"] == 139
-    assert live["min_pt"] == 48.0 and live["max_pt"] == 54.0
+    assert live["min_pt"] == 52.0 and live["max_pt"] == 52.0
 
     # Synthetic positive cases (standalone header_zone, default header_zone, portrait title_mob, main_title)
     good_ch = tmp_path / "good" / "videos" / "demo" / "chapters"
@@ -5481,16 +5481,16 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     (good_ch / "shots01_good.py").write_text(
         "class S01Good:\n"
         "    def build(self):\n"
-        "        main_title = scaled_ar_label('عنوان متوازن', size=50, max_width=6.6)\n"
+        "        main_title = scaled_ar_label('عنوان متوازن', size=52, max_width=6.6)\n"
         "class S02Good:\n"
         "    def build(self):\n"
-        "        hdr = grid.header_zone('عنوان قياسي', title_size=54)\n"
+        "        hdr = grid.header_zone('عنوان قياسي', title_size=52)\n"
         "class S03GoodDefault:\n"
         "    def build(self):\n"
         "        hdr = grid.header_zone('عنوان افتراضي')\n"
         "class S04GoodPortrait:\n"
         "    def build(self):\n"
-        "        title_mob = ar_title('عنوان بجانب صورة', size=48, max_width=6.6)\n",
+        "        title_mob = ar_title('عنوان بجانب صورة', size=52, max_width=6.6)\n",
         encoding="utf-8",
     )
     good_res = qc_local.audit_main_title_scale_band(episode_dir=good_ch.parent, repo_root=tmp_path / "good")
@@ -5512,7 +5512,7 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
         "        title_mob = scaled_ar_label('عنوان صغير', size=38, max_width=5.4)\n"
         "class S04CrampedHeader:\n"
         "    def build(self):\n"
-        "        hdr = grid.header_zone('عنوان مضغوط', title_size=44)\n"
+        "        hdr = grid.header_zone('عنوان مضغوط', title_size=48)\n"
         "class S05MissingTitle:\n"
         "    def build(self):\n"
         "        pass\n",
@@ -5525,8 +5525,63 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     assert "S01HugeHeader" in joined and "oversized" in joined
     assert "S02HugePortrait" in joined and "64pt" in joined
     assert "S03TinyPortrait" in joined and "too small/cramped" in joined
-    assert "S04CrampedHeader" in joined and "44pt" in joined
+    assert "S04CrampedHeader" in joined and "48pt" in joined
     assert "S05MissingTitle" in joined and "no main shot title size detected" in joined
+
+
+def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Verify _load_reference_logo_palette and _evaluate_top_left_logo_palette work without numpy."""
+    from PIL import Image
+
+    ref_logo = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
+    qc_local._LOGO_PALETTE_REF_CACHE.clear()
+    ref_with_np = qc_local._load_reference_logo_palette(ref_logo)
+    assert ref_with_np is not None and ref_with_np["blue_ratio"] >= 0.0
+
+    # Build a synthetic 320x180 PNG with gold/blue pixels in the top-left logo box
+    img = Image.new("RGBA", (320, 180), (14, 17, 26, 255))
+    for y in range(6, 28):
+        for x in range(6, 28):
+            img.putpixel((x, y), (226, 178, 72, 255))  # gold
+        for x in range(28, 42):
+            img.putpixel((x, y), (56, 130, 224, 255))  # blue
+    with_np_eval = qc_local._evaluate_top_left_logo_palette(img, logo_reference_path=ref_logo)
+    assert with_np_eval is not None
+
+    # Now block numpy import and clear cache so the pure-PIL path executes
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    qc_local._LOGO_PALETTE_REF_CACHE.clear()
+    try:
+        ref_pil = qc_local._load_reference_logo_palette(ref_logo)
+        assert ref_pil is not None
+        assert abs(ref_pil["gold_ratio"] - ref_with_np["gold_ratio"]) < 0.02
+        assert abs(ref_pil["blue_ratio"] - ref_with_np["blue_ratio"]) < 0.02
+        pil_eval = qc_local._evaluate_top_left_logo_palette(img, logo_reference_path=ref_logo)
+        assert pil_eval is not None
+        assert pil_eval["ok"] == with_np_eval["ok"]
+        assert pil_eval.get("reasons") == with_np_eval.get("reasons")
+    finally:
+        qc_local._LOGO_PALETTE_REF_CACHE.clear()
+
+
+def test_typography_ast_guards_reject_body_ar_title_and_header_drift(tmp_path: Path):
+    """Verify AST guards reject ar_title for body copy and header_zone title_size != 52."""
+    ep_dir = tmp_path / "videos" / "demo"
+    ch_dir = ep_dir / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_typo.py").write_text(
+        "from components import ShotScene\n"
+        "class S01BadTypo(ShotScene):\n"
+        "    def construct(self):\n"
+        "        hdr = g.header_zone('عنوان', title_size=48)\n"
+        "        sub = ar_title('نص ثانوي', size=SIZE.body, weight='NORMAL')\n",
+        encoding="utf-8",
+    )
+    res = qc_local.audit_static_scene_and_rtl_ast(ep_dir)
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False
+    assert "header_zone(title_size=48)" in joined
+    assert "ar_body_line()" in joined
 
 
 def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

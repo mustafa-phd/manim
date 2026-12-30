@@ -38,7 +38,6 @@ from manim import (
 from chapters._helpers import (
     CH11_PLATES,
     ar,
-    ar_title,
     cine_linear_hud as cine,
     framed_portrait_clean,
     progress_bar_rtl,
@@ -47,7 +46,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import ar_date_range
+from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum, fit_arabic_text, icon_text_row, safe_deep_icon
 from components.cards import (
     bottom_strip as _bottom_strip,
@@ -134,7 +133,7 @@ def _node_pillar(
 
 def _build_vacant_chair_3d(accent: str = SKY) -> Group:
     """Extruded true-3D vacant ministerial cabinet chair on a stepped institutional pedestal."""
-    plinth = pedestal_3d(width=1.95, height=0.18, depth=1.35, color=C.SURFACE_DEEP, top_color=GOLD, tilt_deg=(16, -22))
+    plinth = pedestal_3d(width=1.95, height=0.18, depth=1.35, color=C.SURFACE_ELEVATED, top_color=GOLD, tilt_deg=(16, -22))
     pedestal = block_3d(width=0.26, height=0.46, depth=0.26, color=GOLD, tilt_deg=(16, -22))
     seat = block_3d(width=1.12, height=0.18, depth=0.96, color=accent, tilt_deg=(16, -22))
     backrest = block_3d(width=1.12, height=0.96, depth=0.18, color=accent, accent=GOLD, tilt_deg=(16, -22))
@@ -154,8 +153,8 @@ def _build_vacant_chair_3d(accent: str = SKY) -> Group:
 
 def _build_broken_link_3d(accent: str = CORAL) -> Group:
     """Extruded true-3D disconnected ministry server cabinets with live sparking cable break."""
-    blk_r = cabinet_3d(width=0.72, height=1.08, depth=0.52, color=C.SURFACE_DEEP, accent=TEAL, bays=3, tilt_deg=(14, -18))
-    blk_l = cabinet_3d(width=0.72, height=1.08, depth=0.52, color=C.SURFACE_DEEP, accent=SKY, bays=3, tilt_deg=(14, 18))
+    blk_r = cabinet_3d(width=0.72, height=1.08, depth=0.52, color=C.SURFACE_ELEVATED, accent=TEAL, bays=3, tilt_deg=(14, -18))
+    blk_l = cabinet_3d(width=0.72, height=1.08, depth=0.52, color=C.SURFACE_ELEVATED, accent=SKY, bays=3, tilt_deg=(14, 18))
 
     cab_r = _divider(color=accent, width=0.68, orientation="h", stroke_width=2.6, opacity=0.95)
     cab_l = _divider(color=accent, width=0.68, orientation="h", stroke_width=2.6, opacity=0.95)
@@ -174,8 +173,8 @@ def _build_broken_link_3d(accent: str = CORAL) -> Group:
 
 def _build_agency_tower_3d(accent: str, height: float = 1.02) -> Group:
     """Extruded true-3D agency node tower atop a level institutional pedestal (zero stroke)."""
-    plinth = pedestal_3d(width=1.26, height=0.14, depth=0.72, color=C.SURFACE_DEEP, top_color=accent, tilt_deg=(16, 0))
-    tower = tower_3d(width=0.84, height=max(0.70, float(height)), depth=0.50, color=C.SURFACE_DEEP, accent=accent, floors=3, tilt_deg=(16, 0))
+    plinth = pedestal_3d(width=1.26, height=0.14, depth=0.72, color=C.SURFACE_ELEVATED, top_color=accent, tilt_deg=(16, 0))
+    tower = tower_3d(width=0.84, height=max(0.70, float(height)), depth=0.50, color=C.SURFACE_ELEVATED, accent=accent, floors=3, tilt_deg=(16, 0))
     tower.next_to(plinth, UP, buff=-0.02)
     node = Group(plinth, tower)
     frame_3d_safe(node)
@@ -255,7 +254,7 @@ class S93ScatteredFields(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=54)
+        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=SIZE.main_title)
 
         t1 = _build_agency_tower_3d(TEAL, height=0.92)
         t2 = _build_agency_tower_3d(VIOLET, height=1.12)
@@ -400,13 +399,13 @@ class S93bAhmedKazem(ShotScene):
             strict_single_line=True,
         )
         pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=SIZE.subhead, color=CREAM)
-        sub1 = ar_title("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
 
         sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.45)
 
         pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=SIZE.subhead, color=C.GOLD_LIGHT)
-        sub2 = ar_title("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
 
         left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, buff=0.26, aligned_edge=RIGHT)
@@ -499,7 +498,7 @@ class S94NoMinisterNoBudget(ShotScene):
 
         d1 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
-        icon_gap = 0.44
+        icon_gap = 0.62
         # Anchor all 3 icons on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(budget_dial, RIGHT, buff=icon_gap)
         chair_3d.next_to(d1, RIGHT, buff=icon_gap)
@@ -604,14 +603,14 @@ class S95MinisterSolved(ShotScene):
         )
         score_kpi = bignum("1 / 3", size=48, color=C.GOLD_LIGHT, bg=C.BG)
         hdr_row = rtl_row(status_hdr, score_kpi, buff=0.36, aligned_edge=ORIGIN)
-        hdr_rule = _divider(color=GOLD, width=6.00, orientation="h", stroke_width=1.6, opacity=0.55)
+        hdr_rule = _divider(color=GOLD, width=6.60, orientation="h", stroke_width=1.6, opacity=0.55)
 
-        b1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=5.80, size=SIZE.body, color=C.TEAL_LIGHT)
-        b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=5.80, size=SIZE.body, color=CREAM)
-        b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=5.80, size=SIZE.body, color=C.CORAL_SOFT)
+        b1 = _editorial_line("صار إلها وزير يمثلها", TEAL, max_width=6.60, size=SIZE.body, color=C.TEAL_LIGHT)
+        b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.60, size=SIZE.body, color=CREAM)
+        b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.60, size=SIZE.body, color=C.CORAL_SOFT)
 
         left_block = rtl_stack(hdr_row, hdr_rule, b1, b2, b3, buff=0.30, aligned_edge=RIGHT)
-        hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.52, title_gap=0.52, full_width_header=True)
+        hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.56, title_gap=0.52, full_width_header=True)
         _fg = [
             ("float", minister, {"amp": 0.025, "freq": 1.35}),
             ("pulse", b1.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 0.0}),
@@ -668,7 +667,7 @@ class S96DedicatedMinistry(ShotScene):
             "ربط البيانات", max_width=4.70, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        r_body = ar_title(
+        r_body = ar_body_line(
             "تكامل المنصات",
             size=SIZE.body,
             weight="NORMAL",
@@ -696,7 +695,7 @@ class S96DedicatedMinistry(ShotScene):
             "التشريعات", max_width=4.70, size=SIZE.card_title, color=C.VIOLET_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        l_body = ar_title(
+        l_body = ar_body_line(
             "تحديث القوانين",
             size=SIZE.body,
             weight="NORMAL",
@@ -717,6 +716,8 @@ class S96DedicatedMinistry(ShotScene):
             pair_buff=0.30,
         )
         right_col, left_col = cols.columns
+        bridge_viz.next_to(divider, RIGHT, buff=0.95, coor_mask=[1, 0, 0])
+        bp_viz.next_to(divider, LEFT, buff=0.95, coor_mask=[1, 0, 0])
         g.place_in_body(cols, header_mob=hdr, gap=0.40, fill_safe_width=True)
         self.divider = divider
         self.right_icon = bridge_viz
@@ -901,7 +902,7 @@ class S98Instructions2025(ShotScene):
             "الوقائع العراقية", max_width=4.85, size=SIZE.card_title, color=C.GOLD_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        gazette_num = ar_title(
+        gazette_num = ar_body_line(
             "رقم 1 لسنة 2025",
             size=SIZE.body,
             weight="NORMAL",
@@ -910,7 +911,7 @@ class S98Instructions2025(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        r_cap = ar_title(
+        r_cap = ar_body_line(
             "تعليمات · أيار 2025",
             size=SIZE.body,
             weight="NORMAL",
@@ -929,7 +930,7 @@ class S98Instructions2025(ShotScene):
             "الوزارة الجديدة", max_width=4.85, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
-        l_status = ar_title(
+        l_status = ar_body_line(
             "غير موجودة آنذاك",
             size=SIZE.body,
             weight="NORMAL",
@@ -1059,6 +1060,8 @@ class S99MarketActivation(ShotScene):
             pair_buff=0.22,
         )
         right_col, left_col = cols.columns
+        leg_3d.next_to(divider, RIGHT, buff=1.05, coor_mask=[1, 0, 0])
+        chart_viz.next_to(divider, LEFT, buff=1.05, coor_mask=[1, 0, 0])
         g.place_in_body(cols, header_mob=hdr, gap=0.34)
         self.divider = divider
         self.right_icon = leg_3d
@@ -1126,7 +1129,7 @@ class S100CompetitorNotUnifier(ShotScene):
                 max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
             )
             sep_bar = _mark_lint_ignore(Rectangle(width=0.06, height=0.44, fill_color=col, fill_opacity=0.90, stroke_width=0))
-            sub = ar_title(
+            sub = ar_body_line(
                 role,
                 size=SIZE.body,
                 weight="NORMAL",
@@ -1186,9 +1189,9 @@ class S101PowersUnsettled(ShotScene):
         hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=52)
 
         # Concrete 3D institutional visual objects aligned directly over each column
-        obj_telecom = tower_3d(width=0.92, height=1.55, depth=0.64, color=C.SURFACE_DEEP, accent=SKY, floors=3, tilt_deg=(16, -16))
-        obj_bank = cabinet_3d(width=1.22, height=1.55, depth=0.66, color=C.SURFACE_DEEP, accent=TEAL, bays=3, tilt_deg=(16, -16))
-        obj_draft = dossier_3d(width=1.12, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG)
+        obj_telecom = tower_3d(width=0.92, height=1.55, depth=0.64, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(16, -16))
+        obj_bank = cabinet_3d(width=1.22, height=1.55, depth=0.66, color=C.SURFACE_ELEVATED, accent=TEAL, bays=3, tilt_deg=(16, -16))
+        obj_draft = dossier_3d(width=1.12, cover_color=C.SURFACE_ELEVATED, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG)
         _mark_lint_ignore(obj_draft)
 
         c1_txt = _node_pillar(None, "الاتصالات", "الشبكات", C.SKY_TINT, max_width=3.15, title_size=SIZE.card_title)

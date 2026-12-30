@@ -408,8 +408,10 @@ def layout_portrait_shot(
 
         if full_width_header:
             logo_safe_title_w = max(4.0, safe_x - grid.LOGO_CLEAR_LEFT_X)
-            if float(title_mob.width) > logo_safe_title_w:
+            if float(title_mob.width) > logo_safe_title_w + 1e-4:
                 title_mob.scale_to_fit_width(logo_safe_title_w)
+            title_mob._is_header_text = True
+            title_mob._is_main_title = True
             title_accent = divider(
                 color=accent,
                 width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
@@ -609,8 +611,11 @@ class RTLGrid:
     ):
         """Build a right-aligned single-line RTL shot header flush to `safe_x`, clearing the top-left logo."""
         max_header_w = max(4.0, self.safe_x - self.LOGO_CLEAR_LEFT_X)
-        title_pt, sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=8)
-        title_pt, kicker_pt = enforce_typography_hierarchy(title_pt, kicker_size, min_step=8)
+        # Lock all main shot headers to MAIN_TITLE_DEFAULT_PT (52pt bold) — no 48-54pt range drift.
+        locked_title_pt = int(MAIN_TITLE_DEFAULT_PT)
+        title_pt, sub_pt = enforce_typography_hierarchy(locked_title_pt, sub_size, min_step=8)
+        title_pt, kicker_pt = enforce_typography_hierarchy(locked_title_pt, kicker_size, min_step=8)
+        title_pt = locked_title_pt
         parts = []
         source_chunks = []
         kicker_mob = None
@@ -641,6 +646,7 @@ class RTLGrid:
             strict_single_line=bool(int(max_title_lines) == 1),
         )
         title_mob._is_header_text = True
+        title_mob._is_main_title = True
         if not getattr(title_mob, "source_text", None):
             title_mob.source_text = title_str
         parts.append(title_mob)
@@ -1051,15 +1057,20 @@ def _phone_emblem_header(
                 max_width=inner_max_w * 0.65, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
             )
         mark_lint_ignore(icon_mob)
-    else:
+    elif icon_name is not None:
         ic_h = ring_r * 1.18
         icon_mob = safe_deep_icon(icon_name, accent, C.BG_DEEP, height=ic_h, max_width=ic_h)
-    if show_scan_arc:
+    else:
+        icon_mob = None
+    if icon_mob is None:
+        scan_arc.set_stroke(opacity=0.0)
+        bio_ring = Group(scan_arc)
+    elif show_scan_arc:
         bio_ring = Group(scan_arc, icon_mob)
     else:
         scan_arc.set_stroke(opacity=0.0)
         bio_ring = Group(icon_mob)
-    if show_bio_header:
+    if show_bio_header and icon_mob is not None:
         sections.append(bio_ring)
     return sections, chip_grp, verified, scan_arc, icon_mob, bio_ring
 
