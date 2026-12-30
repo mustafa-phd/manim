@@ -5580,7 +5580,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
     plate_h = int(rec.get("plate_height") or DEFAULT_H)
     screening_method = str(rec.get("screening_method") or "").strip()
     raw_vv = bool(rec.get("visual_verified", False))
-    if screening_method.lower().startswith("automated_"):
+    if not screening_method or screening_method.lower().startswith("automated_"):
         raw_vv = False
     clean_source_url = _strip_tracking_query_params(str(rec.get("source_url") or ""))
     normalized = {
@@ -6553,6 +6553,477 @@ def _fetch_live_manifest_metadata(
     return results
 
 
+_WIKIMEDIA_CAMERA_PREFIX_RE = re.compile(
+    r"[\s_-]+(?:(?:dscf|dscn|mvimg|cimg|dsc|img|pxl|dji|sam|p)[\s_-]*)?\d{1,8}(?:[\s_-]+\d{1,8})*$",
+    re.IGNORECASE,
+)
+_SCREENING_NOTE_DIM_RE = re.compile(r"\b(\d{3,5})\s*[x×]\s*(\d{3,5})\b", re.IGNORECASE)
+_SCREENING_NOTE_8K_RE = re.compile(r"\bnative\s+8k\b", re.IGNORECASE)
+_NON_REMOTE_SOURCE_TYPES = frozenset(
+    {"indigo_backdrop", "deep_indigo", "ai_4k_plate", "procedural_4k_plate", "transparent_fg"}
+)
+
+
+def normalize_wikimedia_series_stem(src_url: str) -> str:
+    """Extract a normalized Wikimedia Commons series stem by stripping trailing parentheticals,
+    common camera prefixes (P, DSC, DSCF, DSCN, IMG, PXL, DJI, SAM, CIMG, MVIMG), and sequence digits."""
+    if not src_url:
+        return ""
+    parsed = urlparse(src_url)
+    if (parsed.hostname or "").lower() != "upload.wikimedia.org":
+        return ""
+    fname = unquote(parsed.path.rsplit("/", 1)[-1])
+    stem = Path(fname).stem.lower()
+    stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+    stem = _WIKIMEDIA_CAMERA_PREFIX_RE.sub("", stem)
+    stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
+    return stem if len(stem) >= 8 else ""
+
+
+def _is_remote_or_real_photo_record(rec: dict, *, is_transparent: bool = False) -> bool:
+    """Return True when a manifest record represents a remote or real-photo asset requiring a source_url."""
+    if is_transparent:
+        return False
+    src_type = str(rec.get("source_type") or "").strip().lower()
+    src_cat = str(rec.get("source_category") or "").strip().lower()
+    src_domain = str(rec.get("source_domain") or "").strip().lower()
+    if src_type in _NON_REMOTE_SOURCE_TYPES or src_cat in _NON_REMOTE_SOURCE_TYPES:
+        return False
+    if src_domain.startswith(("backdrop://", "local://", "ai://")):
+        return False
+    if src_type in ("remote", "real_photo") or src_cat == "real_photo":
+        return True
+    return not src_type and not src_cat
+
+
+def _audit_manifest_provenance_notes(
+    rec: dict,
+    *,
+    require_non_empty_on_verified: bool = True,
+) -> list[str]:
+    """Validate `screening_notes` against verified `source_width`/`source_height`, `is_8k`, and non-emptiness."""
+    issues: list[str] = []
+    notes = str(rec.get("screening_notes") or "").strip()
+    sw = int(rec.get("source_width") or rec.get("width") or 0)
+    sh = int(rec.get("source_height") or rec.get("height") or 0)
+    actual_8k = _is_native_8k(sw, sh)
+    declared_8k = rec.get("is_8k")
+    is_8k_eff = actual_8k if declared_8k is None else (bool(declared_8k) and actual_8k)
+
+    if rec.get("visual_verified") is True and require_non_empty_on_verified and not notes:
+        issues.append("empty screening_notes on visual_verified=true record")
+
+    if notes:
+        if sw > 0 and sh > 0:
+            for m in _SCREENING_NOTE_DIM_RE.finditer(notes):
+                nw, nh = int(m.group(1)), int(m.group(2))
+                if nw >= 320 and nh >= 240 and (nw, nh) != (sw, sh):
+                    issues.append(
+                        f"screening_notes dimension mismatch ({nw}x{nh} != source {sw}x{sh})"
+                    )
+                    break
+        if _SCREENING_NOTE_8K_RE.search(notes) and not is_8k_eff:
+            issues.append(
+                f"screening_notes claims 'native 8K' when is_8k=False (source {sw}x{sh})"
+            )
+    return issues
+
+
+def _audit_manifest_entry_relevance(
+    rec: dict,
+    *,
+    theme_entry: dict | None = None,
+    score_tolerance: float = 0.02,
+) -> dict:
+    """Evaluate a remote/real-photo manifest record via `score_candidate_relevance`."""
+    rel = str(rec.get("path") or "").strip()
+    _q, _ar, default_motif, _acc, is_transparent = _theme_for(rel) if rel else ("", "", "", (0, 0, 0), False)
+    if not _is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
+        return {
+            "evaluated": False,
+            "computed_score": None,
+            "domain_mismatch": False,
+            "weak_overlap": False,
+            "score_drift": False,
+            "rejection_reasons": [],
+        }
+    query = str((theme_entry or {}).get("query") or rec.get("query") or "").strip()
+    if not query:
+        return {
+            "evaluated": False,
+            "computed_score": None,
+            "domain_mismatch": False,
+            "weak_overlap": False,
+            "score_drift": False,
+            "rejection_reasons": [],
+        }
+    context_ar = str((theme_entry or {}).get("context_ar") or rec.get("context_ar") or "").strip()
+    motif = str((theme_entry or {}).get("motif") or default_motif or "").strip()
+    sw = int(rec.get("source_width") or rec.get("width") or 0)
+    sh = int(rec.get("source_height") or rec.get("height") or 0)
+    cand = {
+        "title": str(rec.get("attribution") or ""),
+        "description": "",
+        "license": str(rec.get("license") or ""),
+        "url": str(rec.get("source_url") or ""),
+        "width": sw,
+        "height": sh,
+    }
+    ev = score_candidate_relevance(query, cand, context_ar=context_ar, motif=motif)
+    reasons = list(ev.get("rejection_reasons") or [])
+    computed = float(ev.get("score") or 0.0)
+    score_drift = False
+    if "semantic_score" in rec and rec.get("semantic_score") is not None:
+        try:
+            declared = float(rec.get("semantic_score"))
+            if abs(declared - computed) > score_tolerance:
+                score_drift = True
+        except (TypeError, ValueError):
+            score_drift = True
+    return {
+        "evaluated": True,
+        "computed_score": computed,
+        "domain_mismatch": "semantic_domain_mismatch" in reasons,
+        "weak_overlap": "weak_semantic_overlap" in reasons,
+        "score_drift": score_drift,
+        "rejection_reasons": reasons,
+    }
+
+
+def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
+    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` manifest entries."""
+    stem_groups: dict[str, list[str]] = {}
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        label = str(rec.get("path") or f"entry[{idx}]").strip()
+        stem = normalize_wikimedia_series_stem(str(rec.get("source_url") or "").strip())
+        if stem:
+            stem_groups.setdefault(stem, []).append(label)
+    violations: list[str] = []
+    for stem, labels in sorted(stem_groups.items()):
+        if len(labels) > max_series_reuse:
+            violations.append(
+                f"same-series reuse limit exceeded ({len(labels)} > {max_series_reuse}) for stem {stem!r}: "
+                + ", ".join(labels[:5])
+            )
+    return violations
+
+
+def _resolve_episode_themes_path(root: Path, episode: str | None) -> tuple[Path | None, dict]:
+    """Resolve `videos/<episode>/media_themes.json` (defaulting to active episode at repo root)."""
+    ep_slug = str(episode).strip() if episode else ""
+    if not ep_slug:
+        try:
+            ep_dir = resolve_episode_dir(None, repo_root=root)
+        except Exception:
+            return None, {}
+    else:
+        ep_dir = root / "videos" / ep_slug
+    if not ep_dir.is_dir():
+        return None, {}
+    themes_path = ep_dir / "media_themes.json"
+    if not themes_path.is_file():
+        return ep_dir, {}
+    try:
+        data = json.loads(themes_path.read_text(encoding="utf-8"))
+        return ep_dir, data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError) as exc:
+        return ep_dir, {"__json_error__": str(exc)}
+
+
+def _audit_manifest_themes_parity(
+    records: list[dict],
+    *,
+    root: Path = REPO_ROOT,
+    episode: str | None = None,
+) -> dict:
+    """Audit manifest stem, `query`, and `context_ar` parity against `videos/<episode>/media_themes.json`."""
+    ep_dir, themes_data = _resolve_episode_themes_path(root, episode)
+    violations: list[str] = []
+    theme_drift_paths: list[str] = []
+    if ep_dir is None or not themes_data:
+        return {"ep_dir": ep_dir, "themes_data": {}, "violations": violations, "theme_drift_paths": theme_drift_paths}
+    if "__json_error__" in themes_data:
+        violations.append(f"media_themes.json invalid JSON: {themes_data['__json_error__']}")
+        return {"ep_dir": ep_dir, "themes_data": {}, "violations": violations, "theme_drift_paths": theme_drift_paths}
+
+    manifest_paths = {
+        str(e.get("path") or "").strip()
+        for e in records
+        if isinstance(e, dict) and str(e.get("path") or "").strip()
+    }
+    manifest_stems = {Path(p).stem for p in manifest_paths}
+    theme_keys = set(themes_data.keys())
+    orphaned = sorted(theme_keys - manifest_stems)
+    missing = sorted(manifest_stems - theme_keys)
+    if orphaned:
+        violations.append(
+            f"media_themes.json has {len(orphaned)} orphaned key(s) absent from media_manifest.json: "
+            + ", ".join(orphaned[:5])
+        )
+    if missing:
+        violations.append(
+            f"media_themes.json missing {len(missing)} active manifest stem(s): "
+            + ", ".join(missing[:5])
+        )
+    drifted_queries: list[str] = []
+    drifted_context_ar: list[str] = []
+    for e in records:
+        if not isinstance(e, dict):
+            continue
+        p_str = str(e.get("path") or "").strip()
+        if not p_str:
+            continue
+        stem = Path(p_str).stem
+        t_val = themes_data.get(stem)
+        if not isinstance(t_val, dict):
+            continue
+        if "query" in t_val:
+            if str(e.get("query") or "").strip() != str(t_val.get("query") or "").strip():
+                drifted_queries.append(stem)
+                if p_str not in theme_drift_paths:
+                    theme_drift_paths.append(p_str)
+        if "context_ar" in t_val:
+            if str(e.get("context_ar") or "").strip() != str(t_val.get("context_ar") or "").strip():
+                drifted_context_ar.append(stem)
+                if p_str not in theme_drift_paths:
+                    theme_drift_paths.append(p_str)
+    if drifted_queries:
+        violations.append(
+            f"media_themes.json query drift on {len(drifted_queries)} stem(s): "
+            + ", ".join(sorted(drifted_queries)[:5])
+        )
+    if drifted_context_ar:
+        violations.append(
+            f"media_themes.json context_ar drift on {len(drifted_context_ar)} stem(s): "
+            + ", ".join(sorted(drifted_context_ar)[:5])
+        )
+    return {
+        "ep_dir": ep_dir,
+        "themes_data": themes_data,
+        "violations": violations,
+        "theme_drift_paths": theme_drift_paths,
+    }
+
+
+def validate_canonical_manifest(
+    records: list[dict],
+    *,
+    root: Path = REPO_ROOT,
+    episode: str | None = None,
+    check_schema: bool = True,
+    check_themes: bool = True,
+    check_notes: bool = True,
+    check_relevance: bool = True,
+    check_series: bool = True,
+    require_non_empty_notes_on_verified: bool = True,
+    max_series_reuse: int = 2,
+) -> dict:
+    """Shared canonical manifest validation engine invoked by both `preflight_media_manifest`
+    and `qc_local.check_media_manifest_native_resolution`."""
+    schema_audit = _audit_manifest_schema(records) if check_schema else {
+        "schema_uniform": bool(records),
+        "legacy_field_paths": [],
+        "schema_drift_paths": [],
+    }
+    themes_audit = (
+        _audit_manifest_themes_parity(records, root=root, episode=episode)
+        if check_themes
+        else {"ep_dir": None, "themes_data": {}, "violations": [], "theme_drift_paths": []}
+    )
+    themes_map = themes_audit["themes_data"]
+    series_violations = (
+        _audit_manifest_series_reuse_entries(records, max_series_reuse=max_series_reuse)
+        if check_series
+        else []
+    )
+
+    invalid_note_paths: list[str] = []
+    note_violations: list[str] = []
+    domain_mismatch_paths: list[str] = []
+    semantic_score_drift_paths: list[str] = []
+    weak_semantic_overlap_paths: list[str] = []
+    relevance_violations: list[str] = []
+
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        rel = str(rec.get("path") or f"entry[{idx}]").strip()
+        if check_notes:
+            req_non_empty = require_non_empty_notes_on_verified and (
+                "screening_notes" in rec or check_schema
+            )
+            note_issues = _audit_manifest_provenance_notes(
+                rec, require_non_empty_on_verified=req_non_empty
+            )
+            if note_issues:
+                invalid_note_paths.append(rel)
+                for issue in note_issues:
+                    note_violations.append(f"{rel}: {issue}")
+        if check_relevance:
+            stem = Path(rel).stem
+            t_entry = themes_map.get(stem) if isinstance(themes_map.get(stem), dict) else None
+            rel_ev = _audit_manifest_entry_relevance(rec, theme_entry=t_entry)
+            if rel_ev["domain_mismatch"]:
+                domain_mismatch_paths.append(rel)
+                relevance_violations.append(
+                    f"{rel}: semantic_domain_mismatch ({', '.join(rel_ev['rejection_reasons'])})"
+                )
+            if rel_ev["score_drift"]:
+                semantic_score_drift_paths.append(rel)
+                relevance_violations.append(
+                    f"{rel}: semantic_score drift (manifest={rec.get('semantic_score')!r}, "
+                    f"computed={rel_ev['computed_score']:.4f})"
+                )
+            if rel_ev["weak_overlap"]:
+                weak_semantic_overlap_paths.append(rel)
+
+    schema_violations: list[str] = []
+    if check_schema:
+        if schema_audit["legacy_field_paths"]:
+            schema_violations.append(
+                f"legacy manifest fields (width/height/is_4k) on {len(schema_audit['legacy_field_paths'])} entry(s): "
+                + ", ".join(schema_audit["legacy_field_paths"][:5])
+            )
+        if schema_audit["schema_drift_paths"]:
+            schema_violations.append(
+                f"manifest schema drift vs CANONICAL_MANIFEST_KEYS on {len(schema_audit['schema_drift_paths'])} entry(s): "
+                + ", ".join(schema_audit["schema_drift_paths"][:5])
+            )
+
+    violations = (
+        schema_violations
+        + note_violations
+        + relevance_violations
+        + series_violations
+        + themes_audit["violations"]
+    )
+    warnings: list[str] = []
+    if weak_semantic_overlap_paths:
+        warnings.append(
+            f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) "
+            f"(first: {', '.join(weak_semantic_overlap_paths[:5])})"
+        )
+    return {
+        "schema_audit": schema_audit,
+        "themes_audit": themes_audit,
+        "invalid_note_paths": invalid_note_paths,
+        "series_reuse_violations": series_violations,
+        "theme_drift_paths": themes_audit["theme_drift_paths"],
+        "domain_mismatch_paths": domain_mismatch_paths,
+        "semantic_score_drift_paths": semantic_score_drift_paths,
+        "weak_semantic_overlap_paths": weak_semantic_overlap_paths,
+        "weak_semantic_overlap_count": len(weak_semantic_overlap_paths),
+        "violations": violations,
+        "warnings": warnings,
+    }
+
+
+def _build_preflight_report(
+    *,
+    manifest_exists: bool,
+    chapter: str | None = None,
+    total_assets: int = 0,
+    state: dict | None = None,
+    hydration: dict | None = None,
+    schema_audit: dict | None = None,
+    canonical_audit: dict | None = None,
+    diversity_audit: dict | None = None,
+    diversity_passed: bool = False,
+    verify_live: bool = False,
+    strict_8k: bool = False,
+    strict_8k_passed: bool = False,
+    metadata_valid: bool = False,
+    manifest_4k_ready: bool = False,
+    manifest_8k_ready: bool = False,
+    manifest_only: bool = False,
+) -> dict:
+    """Single canonical report builder shared by `_empty_preflight_report` and `preflight_media_manifest`."""
+    st = state or {
+        "real_photo_count": 0,
+        "procedural_fallback_count": 0,
+        "indigo_fallback_count": 0,
+        "transparent_fg_count": 0,
+        "native_4k_count": 0,
+        "native_8k_count": 0,
+        "sub_4k_paths": [],
+        "sub_8k_paths": [],
+        "false_4k_paths": [],
+        "false_8k_paths": [],
+        "flag_contradiction_paths": [],
+        "cap_violation_paths": [],
+        "denylist_violation_paths": [],
+        "invalid_provenance_paths": [],
+        "duplicate_url_paths": [],
+        "thumb_url_paths": [],
+        "invalid_url_paths": [],
+        "path_containment_violation_paths": [],
+        "unused_paths": [],
+        "dimension_drift_paths": [],
+        "live_error_paths": [],
+        "source_domains": {},
+        "missing_files": [],
+        "fallback_paths": [],
+    }
+    hyd = hydration or {
+        "manifest_only": bool(manifest_only),
+        "local_assets_dir_exists": False,
+        "local_hydrated": False,
+        "local_hydrated_count": 0,
+        "missing_files_count": 0,
+        "hydration_status": "skipped_manifest_only" if manifest_only else "unhydrated",
+    }
+    sch = schema_audit or {
+        "schema_uniform": False,
+        "legacy_field_paths": [],
+        "schema_drift_paths": [],
+    }
+    can = canonical_audit or {
+        "invalid_note_paths": [],
+        "series_reuse_violations": [],
+        "theme_drift_paths": [],
+        "domain_mismatch_paths": [],
+        "semantic_score_drift_paths": [],
+        "weak_semantic_overlap_paths": [],
+        "weak_semantic_overlap_count": 0,
+    }
+    return {
+        "manifest_exists": bool(manifest_exists),
+        "chapter": chapter or "",
+        "total_assets": int(total_assets),
+        **st,
+        **hyd,
+        "sub_4k_count": len(st["sub_4k_paths"]),
+        "sub_8k_count": len(st["sub_8k_paths"]),
+        "domain_diversity_count": len(st["source_domains"]),
+        "schema_uniform": bool(sch["schema_uniform"]),
+        "legacy_field_paths": list(sch["legacy_field_paths"]),
+        "schema_drift_paths": list(sch["schema_drift_paths"]),
+        "invalid_note_paths": list(can["invalid_note_paths"]),
+        "series_reuse_violations": list(can["series_reuse_violations"]),
+        "theme_drift_paths": list(can["theme_drift_paths"]),
+        "domain_mismatch_paths": list(can["domain_mismatch_paths"]),
+        "semantic_score_drift_paths": list(can["semantic_score_drift_paths"]),
+        "weak_semantic_overlap_paths": list(can["weak_semantic_overlap_paths"]),
+        "weak_semantic_overlap_count": int(can["weak_semantic_overlap_count"]),
+        "photo_diversity": diversity_audit,
+        "diversity_passed": bool(diversity_passed),
+        "verify_live": bool(verify_live),
+        "strict_8k": bool(strict_8k),
+        "strict_8k_passed": bool(strict_8k_passed),
+        "metadata_valid": bool(metadata_valid),
+        "manifest_4k_ready": bool(manifest_4k_ready),
+        "manifest_8k_ready": bool(manifest_8k_ready),
+        "ready_for_real_4k": (
+            manifest_4k_ready if manifest_only else (manifest_4k_ready and not st["missing_files"])
+        ),
+        "ready_for_native_8k": (
+            manifest_8k_ready if manifest_only else (manifest_8k_ready and not st["missing_files"])
+        ),
+    }
+
+
 def _empty_preflight_report(
     *,
     verify_live: bool = False,
@@ -6561,54 +7032,13 @@ def _empty_preflight_report(
     manifest_only: bool = False,
 ) -> dict:
     """Return a canonical empty preflight report when the manifest file is missing."""
-    return {
-        "manifest_exists": False,
-        "chapter": chapter or "",
-        "total_assets": 0,
-        "real_photo_count": 0,
-        "procedural_fallback_count": 0,
-        "indigo_fallback_count": 0,
-        "transparent_fg_count": 0,
-        "native_4k_count": 0,
-        "native_8k_count": 0,
-        "sub_4k_count": 0,
-        "sub_4k_paths": [],
-        "sub_8k_count": 0,
-        "sub_8k_paths": [],
-        "false_4k_paths": [],
-        "false_8k_paths": [],
-        "flag_contradiction_paths": [],
-        "cap_violation_paths": [],
-        "denylist_violation_paths": [],
-        "duplicate_url_paths": [],
-        "thumb_url_paths": [],
-        "invalid_url_paths": [],
-        "path_containment_violation_paths": [],
-        "unused_paths": [],
-        "dimension_drift_paths": [],
-        "live_error_paths": [],
-        "legacy_field_paths": [],
-        "schema_drift_paths": [],
-        "schema_uniform": False,
-        "source_domains": {},
-        "domain_diversity_count": 0,
-        "missing_files": [],
-        "missing_files_count": 0,
-        "fallback_paths": [],
-        "manifest_only": bool(manifest_only),
-        "local_assets_dir_exists": False,
-        "local_hydrated": False,
-        "local_hydrated_count": 0,
-        "hydration_status": "skipped_manifest_only" if manifest_only else "unhydrated",
-        "verify_live": bool(verify_live),
-        "strict_8k": bool(strict_8k),
-        "strict_8k_passed": False,
-        "metadata_valid": False,
-        "manifest_4k_ready": False,
-        "manifest_8k_ready": False,
-        "ready_for_real_4k": False,
-        "ready_for_native_8k": False,
-    }
+    return _build_preflight_report(
+        manifest_exists=False,
+        chapter=chapter,
+        verify_live=verify_live,
+        strict_8k=strict_8k,
+        manifest_only=manifest_only,
+    )
 
 
 def _summarize_hydration_status(
@@ -6647,25 +7077,20 @@ def _summarize_hydration_status(
 
 
 def _audit_manifest_schema(records: list[dict]) -> dict:
-    """Check manifest records for legacy 4K fields (`width`, `height`, `is_4k`) and key-set drift."""
+    """Enforce exact key equality against `CANONICAL_MANIFEST_KEYS` and reject legacy or unknown keys."""
+    canonical_set = frozenset(CANONICAL_MANIFEST_KEYS)
     legacy_field_paths: list[str] = []
-    key_counts: dict[tuple[str, ...], int] = {}
-    record_keys: list[tuple[str, tuple[str, ...]]] = []
+    schema_drift_paths: list[str] = []
 
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
             continue
         rel = str(rec.get("path") or f"entry[{idx}]").strip()
-        if any(k in rec for k in LEGACY_MANIFEST_FIELDS):
+        rec_keys = set(rec.keys())
+        if rec_keys & LEGACY_MANIFEST_FIELDS:
             legacy_field_paths.append(rel)
-        ks = tuple(sorted(rec.keys()))
-        key_counts[ks] = key_counts.get(ks, 0) + 1
-        record_keys.append((rel, ks))
-
-    schema_drift_paths: list[str] = []
-    if len(key_counts) > 1:
-        dominant_ks = max(key_counts.items(), key=lambda kv: kv[1])[0]
-        schema_drift_paths = [rel for rel, ks in record_keys if ks != dominant_ks]
+        if (rec_keys - LEGACY_MANIFEST_FIELDS) != canonical_set:
+            schema_drift_paths.append(rel)
 
     return {
         "schema_uniform": bool(records) and not legacy_field_paths and not schema_drift_paths,
@@ -6718,6 +7143,8 @@ def _audit_single_manifest_record(
             seen_urls[src_url] = rel
         if "/thumb/" in src_url.lower():
             state["thumb_url_paths"].append(rel)
+    elif _is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
+        state["invalid_url_paths"].append(rel)
 
     legacy_w = int(rec.get("width") or 0)
     legacy_h = int(rec.get("height") or 0)
@@ -6810,15 +7237,9 @@ def preflight_media_manifest(
     manifest_only: bool = False,
     check_diversity: bool | None = None,
     min_diversity_ratio: float = 0.90,
+    episode: str | None = None,
 ) -> dict:
-    """Honest preflight audit of `assets/media_manifest.json` against schema, disk files, caps, denylist, and 4K/8K truthfulness.
-
-    Distinguishes manifest-level schema/provenance/dimension validation (`metadata_valid`,
-    `manifest_4k_ready`, `manifest_8k_ready`) from local `assets/real/` disk hydration
-    (`hydration_status`, `local_hydrated`, `missing_files`). Pass `manifest_only=True`
-    on unhydrated CI/clean checkouts to validate manifest integrity without requiring
-    gitignored local plate downloads.
-    """
+    """Honest preflight audit of `assets/media_manifest.json` using the shared canonical manifest validation engine."""
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
 
@@ -6831,60 +7252,43 @@ def preflight_media_manifest(
     all_records = _normalize_manifest_records(raw)
     records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
     allowed_domains = load_allowed_domains()
-    schema_audit = _audit_manifest_schema(records)
+    is_repo_manifest = (manifest_path is None or mpath.resolve() == MANIFEST_JSON.resolve()) and not chapter
+    canonical_audit = validate_canonical_manifest(
+        records,
+        root=REPO_ROOT,
+        episode=episode,
+        check_schema=True,
+        check_themes=bool(episode) or is_repo_manifest,
+        check_notes=True,
+        check_relevance=True,
+        check_series=True,
+    )
+    schema_audit = canonical_audit["schema_audit"]
 
     live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
     referenced_paths: set[str] = set(discover_referenced_assets().keys()) if check_unused else set()
 
     state: dict = {
-        "real_photo_count": 0,
-        "procedural_fallback_count": 0,
-        "indigo_fallback_count": 0,
-        "transparent_fg_count": 0,
-        "native_4k_count": 0,
-        "native_8k_count": 0,
-        "sub_4k_paths": [],
-        "sub_8k_paths": [],
-        "false_4k_paths": [],
-        "false_8k_paths": [],
-        "flag_contradiction_paths": [],
-        "cap_violation_paths": [],
-        "denylist_violation_paths": [],
-        "invalid_provenance_paths": [],
-        "duplicate_url_paths": [],
-        "thumb_url_paths": [],
-        "invalid_url_paths": [],
-        "path_containment_violation_paths": [],
-        "unused_paths": [],
-        "dimension_drift_paths": [],
-        "live_error_paths": [],
-        "source_domains": {},
-        "missing_files": [],
-        "fallback_paths": [],
+        "real_photo_count": 0, "procedural_fallback_count": 0, "indigo_fallback_count": 0,
+        "transparent_fg_count": 0, "native_4k_count": 0, "native_8k_count": 0,
+        "sub_4k_paths": [], "sub_8k_paths": [], "false_4k_paths": [], "false_8k_paths": [],
+        "flag_contradiction_paths": [], "cap_violation_paths": [], "denylist_violation_paths": [],
+        "invalid_provenance_paths": [], "duplicate_url_paths": [], "thumb_url_paths": [],
+        "invalid_url_paths": [], "path_containment_violation_paths": [], "unused_paths": [],
+        "dimension_drift_paths": [], "live_error_paths": [], "source_domains": {},
+        "missing_files": [], "fallback_paths": [],
     }
     seen_urls: dict[str, str] = {}
-
     for rec in records:
         if isinstance(rec, dict):
             _audit_single_manifest_record(
-                rec,
-                rdir=rdir,
-                allowed_domains=allowed_domains,
-                live_meta=live_meta,
-                verify_live=verify_live,
-                check_unused=check_unused,
-                referenced_paths=referenced_paths,
-                seen_urls=seen_urls,
-                state=state,
-                manifest_only=manifest_only,
+                rec, rdir=rdir, allowed_domains=allowed_domains, live_meta=live_meta,
+                verify_live=verify_live, check_unused=check_unused, referenced_paths=referenced_paths,
+                seen_urls=seen_urls, state=state, manifest_only=manifest_only,
             )
 
     eff_check_diversity = bool(check_unused and manifest_path is None and not chapter) if check_diversity is None else bool(check_diversity)
-    diversity_audit = (
-        audit_shot_photo_diversity(min_diversity_ratio=min_diversity_ratio)
-        if eff_check_diversity
-        else None
-    )
+    diversity_audit = audit_shot_photo_diversity(min_diversity_ratio=min_diversity_ratio) if eff_check_diversity else None
     diversity_passed = True if diversity_audit is None else bool(diversity_audit.get("passed"))
 
     metadata_valid = (
@@ -6903,42 +7307,20 @@ def preflight_media_manifest(
         and not state["unused_paths"]
         and not state["dimension_drift_paths"]
         and not state["live_error_paths"]
+        and not canonical_audit["violations"]
         and diversity_passed
     )
-    manifest_4k_ready = (
-        metadata_valid
-        and not state["fallback_paths"]
-        and not state["sub_4k_paths"]
-        and state["real_photo_count"] > 0
-    )
+    manifest_4k_ready = metadata_valid and not state["fallback_paths"] and not state["sub_4k_paths"] and state["real_photo_count"] > 0
     strict_8k_passed = metadata_valid and not state["sub_8k_paths"] and not state["false_8k_paths"]
     manifest_8k_ready = strict_8k_passed and not state["fallback_paths"] and state["real_photo_count"] > 0
-    hydration = _summarize_hydration_status(
-        rdir, len(records), len(state["missing_files"]), manifest_only=manifest_only
+    hydration = _summarize_hydration_status(rdir, len(records), len(state["missing_files"]), manifest_only=manifest_only)
+    return _build_preflight_report(
+        manifest_exists=True, chapter=chapter, total_assets=len(records), state=state,
+        hydration=hydration, schema_audit=schema_audit, canonical_audit=canonical_audit,
+        diversity_audit=diversity_audit, diversity_passed=diversity_passed, verify_live=verify_live,
+        strict_8k=strict_8k, strict_8k_passed=strict_8k_passed, metadata_valid=metadata_valid,
+        manifest_4k_ready=manifest_4k_ready, manifest_8k_ready=manifest_8k_ready, manifest_only=manifest_only,
     )
-    return {
-        "manifest_exists": True,
-        "chapter": chapter or "",
-        "total_assets": len(records),
-        **state,
-        **hydration,
-        "sub_4k_count": len(state["sub_4k_paths"]),
-        "sub_8k_count": len(state["sub_8k_paths"]),
-        "domain_diversity_count": len(state["source_domains"]),
-        "schema_uniform": schema_audit["schema_uniform"],
-        "legacy_field_paths": schema_audit["legacy_field_paths"],
-        "schema_drift_paths": schema_audit["schema_drift_paths"],
-        "photo_diversity": diversity_audit,
-        "diversity_passed": diversity_passed,
-        "verify_live": bool(verify_live),
-        "strict_8k": bool(strict_8k),
-        "strict_8k_passed": strict_8k_passed,
-        "metadata_valid": metadata_valid,
-        "manifest_4k_ready": manifest_4k_ready,
-        "manifest_8k_ready": manifest_8k_ready,
-        "ready_for_real_4k": manifest_4k_ready if manifest_only else (manifest_4k_ready and not state["missing_files"]),
-        "ready_for_native_8k": manifest_8k_ready if manifest_only else (manifest_8k_ready and not state["missing_files"]),
-    }
 
 
 def _hydrate_single_entry(
@@ -7197,7 +7579,7 @@ def upgrade_chapter_to_8k(
 
             os.replace(tmp_dest, dest)
             file_size, content_sha256 = _compute_file_sha256_and_size(dest)
-            updated = normalize_manifest_entry({
+            merged_rec = {
                 **rec,
                 **meta,
                 "path": norm_rel,
@@ -7212,8 +7594,13 @@ def upgrade_chapter_to_8k(
                 "file_size": file_size,
                 "content_sha256": content_sha256,
                 "screening_schema_version": SCREENING_SCHEMA_VERSION,
+                "screening_notes": str(meta.get("screening_notes") or f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."),
                 "visual_verified": False,
-            })
+            }
+            rel_ev = _audit_manifest_entry_relevance(merged_rec)
+            if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
+                merged_rec["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
+            updated = normalize_manifest_entry(merged_rec)
             records[idx] = updated
             manifest_dirty = True
             upgraded_paths.append(norm_rel)

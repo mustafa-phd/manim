@@ -5265,4 +5265,82 @@ def test_wave44c_security_caching_ast_editorial_and_8k_plates(tmp_path: Path, mo
     assert abs((pw / ph) - (1.0 / 0.25)) < 0.01
 
 
+def test_canonical_manifest_qc_series_camera_prefixes_themes_notes_and_relevance(tmp_path: Path):
+    """Verify Wikimedia camera-prefix series normalization, empty remote source_url rejection,
+    context_ar drift + active-episode defaulting, provenance note checks, and relevance integration."""
+    import json
+    from pipeline import media_selector
+
+    # 1. Camera-prefix series stem collapses TSUBAME4.0_P5160972/975/979/995 and all camera prefixes
+    tsub_urls = [
+        f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/TSUBAME4.0_P5160{num}.jpg"
+        for i, num in enumerate(("972", "975", "979", "995"))
+    ]
+    stems = {qc_local._normalize_wikimedia_series_stem(u) for u in tsub_urls}
+    assert stems == {"tsubame4.0"}, stems
+    for prefix in ("P", "DSC", "DSCF", "DSCN", "IMG", "PXL", "DJI", "SAM", "CIMG", "MVIMG"):
+        u = f"https://upload.wikimedia.org/wikipedia/commons/b/b1/Baghdad_Bridge_{prefix}04219.jpg"
+        assert qc_local._normalize_wikimedia_series_stem(u) == "baghdad_bridge", prefix
+
+    # 2. _qc_check_manifest_entry_allowlist_and_8k rejects empty source_url on remote/real-photo records
+    url_viols: list[str] = []
+    qc_local._qc_check_manifest_entry_allowlist_and_8k(
+        {"source_type": "remote", "source_category": "real_photo", "source_url": ""},
+        "ch02/empty.jpg",
+        {"upload.wikimedia.org"},
+        url_viols,
+    )
+    assert any("empty source_url" in v for v in url_viols), url_viols
+
+    # 3. _audit_manifest_coverage_and_themes detects context_ar drift and defaults episode at repo root
+    ep_dir = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "media_themes.json").write_text(
+        json.dumps({"p1": {"query": "Baghdad skyline", "context_ar": "سياق بغداد الرسمي"}}),
+        encoding="utf-8",
+    )
+    theme_viols: list[str] = []
+    qc_local._audit_manifest_coverage_and_themes(
+        [{"path": "ch01/p1.jpg", "query": "Baghdad skyline", "context_ar": "سياق مختلف"}],
+        root=tmp_path,
+        episode=None,
+        discover_referenced_assets_fn=lambda _ep: {},
+        violations=theme_viols,
+    )
+    assert any("context_ar drift" in v for v in theme_viols), theme_viols
+
+    # 4. check_media_manifest_native_resolution flags stale notes, false native 8K, empty notes, and domain mismatch
+    mpath = tmp_path / "assets" / "media_manifest.json"
+    mpath.parent.mkdir(parents=True, exist_ok=True)
+    entries = [
+        {
+            "path": "ch01/p1.jpg",
+            "query": "Baghdad skyline",
+            "context_ar": "سياق بغداد الرسمي",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Intel_Server_Room.jpg",
+            "attribution": "Wikimedia Commons (Intel_Server_Room.jpg)",
+            "license": "CC BY-SA 4.0",
+            "source_width": 4096,
+            "source_height": 2304,
+            "is_8k": False,
+            "visual_verified": True,
+            "screening_method": "visual_inspection_test",
+            "screening_notes": "Native 8K plate (8192x5464)",
+            "semantic_score": 0.99,
+        }
+    ]
+    mpath.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+    res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False
+    assert "dimension mismatch" in joined
+    assert "native 8K" in joined
+    assert "semantic_domain_mismatch" in joined
+    assert "semantic_score drift" in joined
+    assert media_selector._audit_manifest_provenance_notes({"visual_verified": True, "screening_notes": ""})
+
+
+
 

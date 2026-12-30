@@ -7007,40 +7007,21 @@ def _audit_manifest_visual_verification(entry, label, *, require_provenance, vio
 
 
 def _normalize_wikimedia_series_stem(src_url: str) -> str:
-    """Extract a normalized Wikimedia Commons series stem by stripping trailing sequence numbers/parentheticals."""
-    from urllib.parse import unquote, urlparse
-
-    if not src_url:
-        return ""
-    parsed = urlparse(src_url)
-    if (parsed.hostname or "").lower() != "upload.wikimedia.org":
-        return ""
-    fname = unquote(parsed.path.rsplit("/", 1)[-1])
-    stem = Path(fname).stem.lower()
-    # Strip trailing parentheticals like _(54259098217), _(2), _(03), and trailing _01 / -02 / _2025
-    stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
-    stem = re.sub(r"[\s_-]+(?:img[\s_-]*)?\d{1,6}(?:[\s_-]+\d{1,6})*$", "", stem)
-    stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
-    return stem if len(stem) >= 8 else ""
+    """Delegate to canonical `media_selector.normalize_wikimedia_series_stem`."""
+    try:
+        import pipeline.media_selector as _ms_stem
+    except ImportError:
+        import media_selector as _ms_stem  # type: ignore[no-redef]
+    return _ms_stem.normalize_wikimedia_series_stem(src_url)
 
 
 def _audit_manifest_series_reuse(entries, violations, *, max_series_reuse: int = 2):
     """Flag Wikimedia filename stems recycled across more than `max_series_reuse` unrelated manifest entries."""
-    stem_groups: dict[str, list[str]] = {}
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            continue
-        label = str(entry.get("path") or f"entry[{idx}]")
-        src_url = str(entry.get("source_url") or "").strip()
-        stem = _normalize_wikimedia_series_stem(src_url)
-        if stem:
-            stem_groups.setdefault(stem, []).append(label)
-    for stem, labels in sorted(stem_groups.items()):
-        if len(labels) > max_series_reuse:
-            violations.append(
-                f"same-series reuse limit exceeded ({len(labels)} > {max_series_reuse}) for stem {stem!r}: "
-                + ", ".join(labels[:5])
-            )
+    try:
+        import pipeline.media_selector as _ms_ser
+    except ImportError:
+        import media_selector as _ms_ser  # type: ignore[no-redef]
+    violations.extend(_ms_ser._audit_manifest_series_reuse_entries(entries, max_series_reuse=max_series_reuse))
 
 
 def _validate_manifest_entry_sha256_and_disk_ocr(
@@ -7319,10 +7300,21 @@ def _audit_manifest_coverage_and_themes(
     discover_referenced_assets_fn,
     violations: list[str],
 ) -> None:
-    """Audit manifest-vs-code asset coverage and `videos/<episode>/media_themes.json` stem parity."""
-    if not episode:
+    """Audit manifest-vs-code asset coverage and `videos/<episode>/media_themes.json` stem, `query`, and `context_ar` parity.
+
+    Defaults to the active episode (`DEFAULT_EPISODE_SLUG`) when `episode` is omitted at repo root.
+    """
+    try:
+        import pipeline.media_selector as _ms_cov
+    except ImportError:
+        import media_selector as _ms_cov  # type: ignore[no-redef]
+
+    eff_episode = str(episode).strip() if episode else ""
+    if not eff_episode and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir():
+        eff_episode = DEFAULT_EPISODE_SLUG
+    if not eff_episode:
         return
-    ep_dir = root / "videos" / str(episode).strip()
+    ep_dir = root / "videos" / eff_episode
     if not ep_dir.is_dir():
         return
     manifest_paths = {
@@ -7330,12 +7322,11 @@ def _audit_manifest_coverage_and_themes(
         for e in entries
         if isinstance(e, dict) and str(e.get("path") or "").strip()
     }
-    manifest_stems = {Path(p).stem for p in manifest_paths}
 
     # Manifest-vs-code coverage (only when episode chapters exist under this repo_root)
     if (ep_dir / "chapters").is_dir() and root.resolve() == REPO_ROOT.resolve():
         try:
-            code_refs = set(discover_referenced_assets_fn(episode))
+            code_refs = set(discover_referenced_assets_fn(eff_episode))
         except Exception:
             code_refs = set()
         unmanifested = sorted(code_refs - manifest_paths)
@@ -7344,46 +7335,8 @@ def _audit_manifest_coverage_and_themes(
                 f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
             )
 
-    themes_path = ep_dir / "media_themes.json"
-    if themes_path.is_file():
-        try:
-            themes_data = json.loads(themes_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            violations.append(f"media_themes.json invalid JSON: {exc}")
-            return
-        if isinstance(themes_data, dict):
-            theme_keys = set(themes_data.keys())
-            orphaned = sorted(theme_keys - manifest_stems)
-            missing = sorted(manifest_stems - theme_keys)
-            if orphaned:
-                violations.append(
-                    f"media_themes.json has {len(orphaned)} orphaned key(s) absent from media_manifest.json: "
-                    + ", ".join(orphaned[:5])
-                )
-            if missing:
-                violations.append(
-                    f"media_themes.json missing {len(missing)} active manifest stem(s): "
-                    + ", ".join(missing[:5])
-                )
-            drifted_queries: list[str] = []
-            for e in entries:
-                if not isinstance(e, dict):
-                    continue
-                p_str = str(e.get("path") or "").strip()
-                if not p_str:
-                    continue
-                stem = Path(p_str).stem
-                t_val = themes_data.get(stem)
-                if isinstance(t_val, dict) and "query" in t_val:
-                    mq = str(e.get("query") or "").strip()
-                    tq = str(t_val.get("query") or "").strip()
-                    if mq != tq:
-                        drifted_queries.append(stem)
-            if drifted_queries:
-                violations.append(
-                    f"media_themes.json query drift on {len(drifted_queries)} stem(s): "
-                    + ", ".join(sorted(drifted_queries)[:5])
-                )
+    themes_audit = _ms_cov._audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
+    violations.extend(themes_audit["violations"])
 
 
 def _load_media_manifest_entries(mpath: Path):
@@ -7415,16 +7368,18 @@ def _load_media_manifest_entries(mpath: Path):
 
 
 def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations) -> bool:
-    """Validate manifest entry URL via canonical ``media_selector.is_url_allowed`` (HTTPS-only,
-    allowlist + wildcards, rejects userinfo/credentials, non-443 ports, backslashes, control chars,
-    and literal IPs) and return True if native 8K."""
+    """Validate manifest entry URL via canonical ``media_selector.is_url_allowed`` (rejecting empty
+    source_url on remote/real-photo records) and return True if native 8K."""
     try:
         from pipeline import media_selector as _ms
     except ImportError:
         import media_selector as _ms  # type: ignore[no-redef]
 
     src_url = str(entry.get("source_url") or "").strip()
-    if src_url and allowed_domains:
+    if not src_url:
+        if _ms._is_remote_or_real_photo_record(entry):
+            violations.append(f"{label}: missing/empty source_url on remote/real-photo record")
+    elif allowed_domains:
         if not _ms.is_url_allowed(src_url, allowed_domains=allowed_domains):
             violations.append(
                 f"{label}: source_url {src_url!r} rejected by strict HTTPS allowlist/security guard "
@@ -7456,11 +7411,9 @@ def check_media_manifest_native_resolution(
     check_disk_ocr=True,
     require_hydrated=False,
     episode=None,
+    require_canonical_schema=None,
 ):
-    """Validate `assets/media_manifest.json` native resolutions, 4K/8K flags, pixel/byte caps,
-    hydration state, HTTPS domain allowlist, manifest-vs-code and `media_themes.json` parity,
-    URL hygiene, provenance (`visual_verified`, `content_sha256`, `subject_tag`),
-    Arabic spelling, editorial denylist, progressive native-8K coverage, and `PORTRAIT_REGISTRY` file coverage."""
+    """Validate `assets/media_manifest.json` using the shared canonical manifest validation engine."""
     try:
         import pipeline.media_selector as _ms
     except ImportError:
@@ -7483,9 +7436,7 @@ def check_media_manifest_native_resolution(
 
     violations: list[str] = []
     warnings: list[str] = []
-    native_dims_count = 0
-    native_8k_count = 0
-    hydrated_count = 0
+    native_dims_count, native_8k_count, hydrated_count = 0, 0, 0
     missing_local_files: list[str] = []
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
@@ -7500,42 +7451,24 @@ def check_media_manifest_native_resolution(
                 hydrated_count += 1
             else:
                 missing_local_files.append(rel_path_raw)
-
         if _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
             native_8k_count += 1
-
         if _validate_manifest_entry_resolution_and_caps(
-            entry,
-            label,
-            root=root,
-            root_resolved=root_resolved,
-            min_source_width=min_source_width,
-            min_source_height=min_source_height,
-            min_aspect_ratio=min_aspect_ratio,
-            require_source_dims=require_source_dims,
-            max_image_pixels=_ms.MAX_IMAGE_PIXELS,
-            max_image_bytes=_ms.MAX_IMAGE_BYTES,
-            byte_fields=byte_fields,
-            violations=violations,
-            warn_min_aspect_ratio=warn_min_aspect_ratio,
-            warnings_out=warnings,
+            entry, label, root=root, root_resolved=root_resolved,
+            min_source_width=min_source_width, min_source_height=min_source_height,
+            min_aspect_ratio=min_aspect_ratio, require_source_dims=require_source_dims,
+            max_image_pixels=_ms.MAX_IMAGE_PIXELS, max_image_bytes=_ms.MAX_IMAGE_BYTES,
+            byte_fields=byte_fields, violations=violations,
+            warn_min_aspect_ratio=warn_min_aspect_ratio, warnings_out=warnings,
         ):
             native_dims_count += 1
         _validate_manifest_entry_provenance_and_editorial(
-            entry,
-            label,
-            root=root,
-            root_resolved=root_resolved,
-            seen_urls=seen_urls,
-            require_provenance=require_provenance,
-            require_screening_passed=require_screening_passed,
-            blocked_military_domains=_ms.BLOCKED_MILITARY_DOMAINS,
-            editorial_fields=editorial_fields,
+            entry, label, root=root, root_resolved=root_resolved, seen_urls=seen_urls,
+            require_provenance=require_provenance, require_screening_passed=require_screening_passed,
+            blocked_military_domains=_ms.BLOCKED_MILITARY_DOMAINS, editorial_fields=editorial_fields,
             editorial_denylist_substrings=_ms.EDITORIAL_DENYLIST_SUBSTRINGS,
-            editorial_denylist_regexes=_ms.EDITORIAL_DENYLIST_REGEXES,
-            violations=violations,
-            check_disk_ocr=check_disk_ocr,
-            screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
+            editorial_denylist_regexes=_ms.EDITORIAL_DENYLIST_REGEXES, violations=violations,
+            check_disk_ocr=check_disk_ocr, screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
         )
 
     native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
@@ -7544,38 +7477,36 @@ def check_media_manifest_native_resolution(
             f"manifest native 8K coverage {native_8k_count}/{len(entries)} "
             f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(min_native_8k_ratio):.1%})"
         )
-
     missing_local_count = len(missing_local_files)
-    hydration_status = (
-        "hydrated" if (missing_local_count == 0 and hydrated_count > 0)
-        else ("unhydrated" if hydrated_count == 0 else "partial")
-    )
+    hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
     if require_hydrated and missing_local_count > 0:
         violations.append(
             f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ "
             f"(first: {', '.join(missing_local_files[:5])})"
         )
 
-    _audit_manifest_series_reuse(entries, violations, max_series_reuse=2)
-    _audit_manifest_coverage_and_themes(
-        entries,
-        root=root,
-        episode=episode,
-        discover_referenced_assets_fn=_ms.discover_referenced_assets,
-        violations=violations,
+    is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
+    eff_schema = (is_root_manifest and root_resolved == REPO_ROOT.resolve()) if require_canonical_schema is None else bool(require_canonical_schema)
+    canonical_audit = _ms.validate_canonical_manifest(
+        entries, root=root, episode=episode, check_schema=eff_schema,
+        check_themes=False, check_notes=True, check_relevance=True, check_series=True,
     )
+    violations.extend(canonical_audit["violations"])
+    warnings.extend(canonical_audit["warnings"])
+    if episode is not None or is_root_manifest:
+        _audit_manifest_coverage_and_themes(
+            entries, root=root, episode=episode,
+            discover_referenced_assets_fn=_ms.discover_referenced_assets, violations=violations,
+        )
     _check_portrait_registry_files(root, episode, violations)
     res = {
         "ok": not violations,
         "status": "FAIL" if violations else ("WARN" if warnings else "PASS"),
-        "checked_count": len(entries),
-        "native_dims_count": native_dims_count,
-        "native_8k_count": native_8k_count,
-        "native_8k_ratio": round(native_8k_ratio, 4),
-        "hydrated_count": hydrated_count,
-        "missing_local_count": missing_local_count,
-        "hydration_status": hydration_status,
-        "violations": violations,
+        "checked_count": len(entries), "native_dims_count": native_dims_count,
+        "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4),
+        "hydrated_count": hydrated_count, "missing_local_count": missing_local_count,
+        "hydration_status": hydration_status, "violations": violations,
+        "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
     }
     if warnings:
         res["warnings"] = warnings

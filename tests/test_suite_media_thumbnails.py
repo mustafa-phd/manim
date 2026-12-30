@@ -672,7 +672,7 @@ def _make_canonical_entry(
     content_sha256: str = "",
     file_size: int = 1024,
 ) -> dict:
-    return media_selector.normalize_manifest_entry({
+    raw = {
         "path": path,
         "query": "baghdad skyline sunset",
         "context_ar": "بغداد",
@@ -690,8 +690,13 @@ def _make_canonical_entry(
         "content_sha256": content_sha256,
         "visual_verified": True,
         "screening_method": "visual_inspection_test",
+        "screening_notes": f"Visually verified test plate ({source_width}x{source_height})",
         "subject_tag": "baghdad",
-    })
+    }
+    rel_ev = media_selector._audit_manifest_entry_relevance(raw)
+    if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
+        raw["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
+    return media_selector.normalize_manifest_entry(raw)
 
 
 def test_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
@@ -2395,6 +2400,54 @@ def test_license_negation_ai_plate_manifest_fail_closed_and_ranking(tmp_path: Pa
     }
     law_verdict = media_selector.score_candidate_relevance("legal document law", law_cand, context_ar="مشروع قانون جديد")
     assert law_verdict["accepted"] is True and "geographic_mismatch" not in law_verdict["rejection_reasons"]
+
+
+def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp_path: Path):
+    """Verify exact CANONICAL_MANIFEST_KEYS schema gate, normalizer visual_verified reset,
+    empty-vs-live preflight report key parity, empty remote URL rejection, note checks, and relevance integration."""
+    base = _make_canonical_entry(
+        "ch02_04/clean.jpg",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_skyline_sunset.jpg",
+        source_width=4096,
+        source_height=2732,
+        content_sha256="a" * 64,
+    )
+
+    # 1. _audit_manifest_schema rejects uniform unknown keys even when all records share them
+    unknown_recs = [dict(base, custom_extra="x"), dict(base, path="ch02_04/clean2.jpg", custom_extra="y")]
+    sch = media_selector._audit_manifest_schema(unknown_recs)
+    assert sch["schema_uniform"] is False
+    assert set(sch["schema_drift_paths"]) == {"ch02_04/clean.jpg", "ch02_04/clean2.jpg"}
+
+    # 2. normalize_manifest_entry clears visual_verified on empty or automated_* screening_method
+    norm_empty = media_selector.normalize_manifest_entry(dict(base, visual_verified=True, screening_method=""))
+    norm_auto = media_selector.normalize_manifest_entry(dict(base, visual_verified=True, screening_method="automated_v1"))
+    assert norm_empty["visual_verified"] is False and norm_auto["visual_verified"] is False
+
+    # 3. _empty_preflight_report key set matches live preflight_media_manifest exactly
+    mpath = tmp_path / "media_manifest.json"
+    mpath.write_text(json.dumps([base]), encoding="utf-8")
+    live_rep = media_selector.preflight_media_manifest(manifest_path=mpath, real_dir=tmp_path / "r", check_unused=False, manifest_only=True)
+    empty_rep = media_selector._empty_preflight_report(manifest_only=True)
+    assert set(empty_rep.keys()) == set(live_rep.keys())
+    for k in ("diversity_passed", "invalid_provenance_paths", "photo_diversity"):
+        assert k in empty_rep
+
+    # 4. Empty source_url on remote/real_photo, stale dims, false native 8K, empty notes, domain mismatch, score drift
+    bad_entries = [
+        dict(base, path="ch02_04/empty_url.jpg", source_url=""),
+        dict(base, path="ch02_04/stale_dim.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_2.jpg", screening_notes="Verified native 8K (8192x5464)"),
+        dict(base, path="ch02_04/empty_note.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_3.jpg", screening_notes=""),
+        dict(base, path="ch02_04/brand_bad.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Intel_Core_CPU.jpg", query="server rack datacenter", semantic_score=0.99),
+    ]
+    mpath.write_text(json.dumps(bad_entries), encoding="utf-8")
+    bad_rep = media_selector.preflight_media_manifest(manifest_path=mpath, real_dir=tmp_path / "r", check_unused=False, manifest_only=True)
+    assert bad_rep["metadata_valid"] is False
+    assert "ch02_04/empty_url.jpg" in bad_rep["invalid_url_paths"]
+    assert {"ch02_04/stale_dim.jpg", "ch02_04/empty_note.jpg"}.issubset(set(bad_rep["invalid_note_paths"]))
+    assert "ch02_04/brand_bad.jpg" in bad_rep["domain_mismatch_paths"]
+    assert "ch02_04/brand_bad.jpg" in bad_rep["semantic_score_drift_paths"]
+
 
 
 
