@@ -2301,6 +2301,7 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
     assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
     assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1"
+    assert qc_local.SDR_VMAF_PHONE_MODEL == "vmaf_v0.6.1"
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
@@ -2318,15 +2319,24 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_vmaf_run)
     sdr_ok = qc_local.measure_video_vmaf(dist_sdr, ref_sdr)
     assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(captured_vmaf_cmds) == 1
-    assert "libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:" in captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
+    lavfi_0 = captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
+    assert lavfi_0.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:")
 
-    sdr_4k = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
-    assert sdr_4k["models"] == ["vmaf_4k_v0.6.1"] and sdr_4k["phone_model"] is True
-    assert "libvmaf=model=version=vmaf_4k_v0.6.1:enable_transform=true:log_fmt=json:" in captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+    with pytest.raises(ValueError, match="phone"):
+        qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
+    with pytest.raises(ValueError, match="phone"):
+        qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="vmaf_4k_v0.6.1", phone_model=True)
+
+    sdr_phone = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="auto", width=3840, height=2160, phone_model=True)
+    assert sdr_phone["models"] == ["vmaf_v0.6.1"] and sdr_phone["phone_model"] is True
+    lavfi_1 = captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
+    assert ":enable_transform=true" not in lavfi_1
+    assert lavfi_1.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1|enable_transform=true:log_fmt=json:")
 
     custom_model_path = str(tmp_path / "custom_vmaf.json")
-    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path)
-    assert "libvmaf=model=path=" in captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
+    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path, phone_model=True)
+    lavfi_2 = captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
+    assert "[dist][ref]libvmaf=model=path=" in lavfi_2 and "|enable_transform=true:log_fmt=json:" in lavfi_2
     assert qc_local.parse_args(["--vmaf-phone-model"]).vmaf_phone_model is True
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
@@ -2341,6 +2351,8 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True and xpsnr_ok["score"] == 44.12
     xpsnr_inputs = [captured_xpsnr_cmds[0][i + 1] for i, tok in enumerate(captured_xpsnr_cmds[0]) if tok == "-i"]
     assert xpsnr_inputs == [str(ref_sdr), str(dist_sdr)]
+    xpsnr_lavfi = captured_xpsnr_cmds[0][captured_xpsnr_cmds[0].index("-lavfi") + 1]
+    assert xpsnr_lavfi == "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr"
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
     assert qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)["skipped"] is True
 
@@ -4951,7 +4963,13 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
     assert qc_local._resolve_vmaf_models("auto", width=1920, height=1080) == ["vmaf_v0.6.1neg"]
     assert qc_local._resolve_vmaf_models("auto", width=3840, height=2160) == ["vmaf_4k_v0.6.1"]
     assert qc_local._resolve_vmaf_models("auto", width=7680, height=4320) == ["vmaf_4k_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("auto", width=3840, height=2160, phone_model=True) == ["vmaf_v0.6.1"]
+    assert qc_local._resolve_vmaf_models("auto", width=7680, height=4320, phone_model=True) == ["vmaf_v0.6.1"]
     assert qc_local._resolve_vmaf_models("sdr_hd", width=7680, height=4320) == ["vmaf_v0.6.1neg"]
+    with pytest.raises(ValueError, match="phone"):
+        qc_local._resolve_vmaf_models("sdr_4k", phone_model=True)
+    with pytest.raises(ValueError, match="phone"):
+        qc_local._resolve_vmaf_models("vmaf_4k_v0.6.1", phone_model=True)
 
     dist_v, ref_v = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
     dist_v.write_bytes(b"mp4")
@@ -4960,7 +4978,18 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
 
     def _spy_vmaf(_d, _r, **kw):
         captured_dims.update(kw)
-        return {"available": False, "skipped": True, "ok": True, "score": None, "models": qc_local._resolve_vmaf_models(kw.get("model"), width=kw.get("width"), height=kw.get("height"))}
+        return {
+            "available": False,
+            "skipped": True,
+            "ok": True,
+            "score": None,
+            "models": qc_local._resolve_vmaf_models(
+                kw.get("model"),
+                width=kw.get("width"),
+                height=kw.get("height"),
+                phone_model=bool(kw.get("phone_model", False)),
+            ),
+        }
 
     monkeypatch.setattr(qc_local, "_probe_export_streams", lambda *_a, **_kw: {
         "streams": [{"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}],
@@ -5665,6 +5694,285 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     _git("commit", "-m", "edit const", ts="1700003000 +0000")
     res_const = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
     assert res_const["ok"] is False and len(res_const["stale_shots"]) == 4
+
+
+def test_wave55b_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pil_image,
+    pil_draw,
+):
+    """Wave 55B regression: plugin fast-path cache, single logo-palette load, SAT _mask_ratio parity, batched git cat-file freshness, and main() precomputed audit forwarding."""
+    import builtins
+    import json
+    import subprocess
+    from pipeline import episode as ep_mod
+
+    # 1. load_episode_plugin warm string-slug cache hit performs 0 Path.resolve calls while rejecting traversal
+    ep_root = tmp_path / "ep_cache_repo"
+    ep_dir = ep_root / "videos" / "fast-slug"
+    ep_dir.mkdir(parents=True)
+    (ep_dir / "episode.json").write_text(
+        json.dumps({"slug": "fast-slug", "title_ar": "حلقة اختبار سريعة"}),
+        encoding="utf-8",
+    )
+    resolved_ep_root = ep_root.resolve()
+    try:
+        loaded = ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root)
+        assert loaded is not None and loaded.slug == "fast-slug"
+
+        resolve_calls = 0
+        orig_resolve = Path.resolve
+
+        def _counting_resolve(self, *a, **kw):
+            nonlocal resolve_calls
+            resolve_calls += 1
+            return orig_resolve(self, *a, **kw)
+
+        monkeypatch.setattr(Path, "resolve", _counting_resolve)
+        hit_path_root = ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root)
+        hit_str_root = ep_mod.load_episode_plugin("fast-slug", repo_root=str(resolved_ep_root))
+        assert hit_path_root is loaded and hit_str_root is loaded
+        assert resolve_calls == 0
+
+        with pytest.raises(ValueError):
+            ep_mod.load_episode_plugin("../outside", repo_root=resolved_ep_root)
+        with pytest.raises(ValueError):
+            ep_mod.load_episode_plugin("fast-slug/../../outside", repo_root=resolved_ep_root)
+        assert resolve_calls > 0
+        monkeypatch.setattr(Path, "resolve", orig_resolve)
+    finally:
+        ep_mod._EPISODE_PLUGIN_CACHE.pop((str(resolved_ep_root), "fast-slug"), None)
+
+    # 2. audit_clips_directory loads _load_reference_logo_palette at most once across multiple PNGs
+    pal_repo = tmp_path / "pal_repo"
+    pal_ep = pal_repo / "videos" / "pal-ep"
+    (pal_ep / "clips").mkdir(parents=True)
+    (pal_ep / "chapters").mkdir(parents=True)
+    (pal_repo / "assets" / "brand").mkdir(parents=True)
+    (pal_ep / "chapters" / "shots01_demo.py").write_text(
+        "class S01A:\n    pass\nclass S02B:\n    pass\nclass S03C:\n    pass\n",
+        encoding="utf-8",
+    )
+    ref_logo = pil_image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    ref_draw = pil_draw.Draw(ref_logo)
+    ref_draw.rectangle((4, 4, 44, 44), fill=(55, 70, 220, 255))
+    ref_draw.rectangle((44, 4, 60, 44), fill=(220, 170, 40, 255))
+    ref_logo.save(pal_repo / "assets" / "brand" / "logo_nobg.png")
+
+    for cname in ("ch01_S01A.png", "ch01_S02B.png", "ch01_S03C.png"):
+        im = pil_image.new("RGB", (128, 72), (18, 0, 43))
+        d = pil_draw.Draw(im)
+        d.rectangle((2, 2, 10, 10), fill=(55, 70, 220))
+        d.rectangle((10, 2, 14, 10), fill=(220, 170, 40))
+        d.rectangle((32, 20, 96, 52), fill=(240, 240, 245))
+        im.save(pal_ep / "clips" / cname)
+
+    palette_load_calls = 0
+    orig_load_palette = qc_local._load_reference_logo_palette
+
+    def _counting_load_palette(path):
+        nonlocal palette_load_calls
+        palette_load_calls += 1
+        return orig_load_palette(path)
+
+    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", _counting_load_palette)
+    clips_res = qc_local.audit_clips_directory(
+        episode_dir=pal_ep,
+        repo_root=pal_repo,
+        expected_size=(128, 72),
+        check_flat_background=False,
+        include_visual_qc=True,
+        check_cicp=False,
+        check_logo_palette=True,
+        max_workers=1,
+    )
+    assert palette_load_calls == 1
+    assert len((clips_res.get("visual_qc") or {}).get("logo_palettes") or {}) == 3
+
+    # 3. Summed-area table _mask_ratio parity in both NumPy and pure-PIL fallback paths
+    test_im = pil_image.new("RGB", (128, 72), (18, 0, 43))
+    td = pil_draw.Draw(test_im)
+    td.rectangle((20, 12, 108, 60), fill=(235, 235, 240))
+    td.rectangle((0, 68, 40, 72), fill=(250, 200, 80))
+    td.rectangle((112, 0, 128, 30), fill=(240, 60, 200))
+    boxes = [
+        (18, 0, 128, 7),
+        (0, 65, 128, 72),
+        (0, 13, 12, 72),
+        (116, 0, 128, 72),
+        (0, 70, 128, 72),
+        (12, 64, 116, 72),
+        (12, 7, 116, 65),
+        (14, 0, 17, 13),
+        (0, 13, 14, 16),
+    ]
+    import numpy as np
+
+    np_mask_ratio, *_ = qc_local._compute_visual_qc_metrics_numpy(
+        np,
+        test_im,
+        arr=None,
+        w=128,
+        h=72,
+        mx=12,
+        my=7,
+        cw=17,
+        ch=14,
+        bright_luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
+        color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD,
+        edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
+    )
+    rgb_arr = np.asarray(test_im, dtype=np.uint8)
+    gray = rgb_arr[:, :, 0].astype(np.float32) * 0.299 + rgb_arr[:, :, 1].astype(np.float32) * 0.587 + rgb_arr[:, :, 2].astype(np.float32) * 0.114
+    edge = np.zeros_like(gray)
+    edge[1:-1, 1:-1] = (
+        8.0 * gray[1:-1, 1:-1]
+        - gray[:-2, :-2] - gray[:-2, 1:-1] - gray[:-2, 2:]
+        - gray[1:-1, :-2] - gray[1:-1, 2:]
+        - gray[2:, :-2] - gray[2:, 1:-1] - gray[2:, 2:]
+    )
+    fg_ref = (gray >= float(qc_local.VISUAL_QC_LUMA_THRESHOLD)) | (
+        (np.maximum(np.maximum(rgb_arr[:, :, 0], rgb_arr[:, :, 1]), rgb_arr[:, :, 2]) >= int(qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD))
+        & (np.clip(edge, 0.0, 255.0) >= float(qc_local.VISUAL_QC_EDGE_THRESHOLD))
+    )
+    for box in boxes:
+        x0, y0, x1, y1 = box
+        expected_np = round(float(np.count_nonzero(fg_ref[y0:y1, x0:x1])) / float((y1 - y0) * (x1 - x0)), 4)
+        assert np_mask_ratio(box) == expected_np
+
+    orig_import = builtins.__import__
+
+    def _no_numpy_import(name, *a, **kw):
+        if name == "numpy":
+            raise ImportError("forced PIL fallback")
+        return orig_import(name, *a, **kw)
+
+    monkeypatch.setattr(builtins, "__import__", _no_numpy_import)
+    pil_mask_ratio, *_ = qc_local._compute_visual_qc_metrics_pil(
+        test_im,
+        w=128,
+        h=72,
+        mx=12,
+        my=7,
+        cw=17,
+        ch=14,
+        bright_luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
+        color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD,
+        edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
+    )
+    monkeypatch.setattr(builtins, "__import__", orig_import)
+    pil_fg_ref = qc_local._build_visual_qc_foreground_mask(
+        test_im,
+        luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
+        color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD,
+        edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
+    )
+    for box in boxes:
+        strip = pil_fg_ref.crop(box)
+        expected_pil = round(float(strip.histogram()[255]) / float(max(1, strip.width * strip.height)), 4)
+        assert pil_mask_ratio(box) == expected_pil
+
+    # 4. check_clip_freshness uses <= 3 git subprocesses (git log, git status, git cat-file --batch) and 0 git show calls
+    git_repo = tmp_path / "batched_fresh_repo"
+    git_ep = git_repo / "videos" / "demo-ep"
+    for d in (git_ep / "chapters", git_ep / "clips", git_repo / "components", git_repo / "assets" / "people"):
+        d.mkdir(parents=True)
+    (git_repo / "assets" / "people" / "أحمد كاظم.png").write_bytes(b"PNG0")
+    (git_repo / "components" / "cards.py").write_text("def fn_a():\n    return 1\n\ndef fn_b():\n    return 2\n", encoding="utf-8")
+    (git_ep / "chapters" / "shots01_intro.py").write_text(
+        "from components.cards import fn_a, fn_b\n"
+        "class S01Changed:\n    def build(self):\n        return fn_a()\n"
+        "class S02Manifest:\n    def build(self):\n        return fn_b()\n"
+        "class S03Clean:\n    def build(self):\n        return fn_b()\n",
+        encoding="utf-8",
+    )
+    (git_ep / "chapters" / "shots02_other.py").write_text(
+        "class S04Other:\n    def build(self):\n        return 0\n",
+        encoding="utf-8",
+    )
+    (git_repo / "assets" / "media_manifest.json").write_text(
+        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "111"}]),
+        encoding="utf-8",
+    )
+    for cname in ("ch01_S01Changed.png", "ch01_S02Manifest.png", "ch01_S03Clean.png", "ch02_S04Other.png"):
+        (git_ep / "clips" / cname).write_bytes(b"PNG")
+
+    def _run_git(*args: str, ts: str) -> None:
+        env = {"GIT_AUTHOR_DATE": ts, "GIT_COMMITTER_DATE": ts, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", *args], cwd=str(git_repo), check=True, capture_output=True, env=env)
+
+    _run_git("init", ts="1700000000 +0000")
+    _run_git("add", ".", ts="1700000000 +0000")
+    _run_git("commit", "-m", "init", ts="1700000000 +0000")
+
+    (git_repo / "components" / "cards.py").write_text("def fn_a():\n    return 99\n\ndef fn_b():\n    return 2\n", encoding="utf-8")
+    (git_ep / "chapters" / "shots01_intro.py").write_text(
+        "from components.cards import fn_a, fn_b\n"
+        "class S01Changed:\n    def build(self):\n        return fn_a() + 1\n"
+        "class S02Manifest:\n    def build(self):\n        return fn_b()\n"
+        "class S03Clean:\n    def build(self):\n        return fn_b()\n",
+        encoding="utf-8",
+    )
+    (git_repo / "assets" / "media_manifest.json").write_text(
+        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "222"}]),
+        encoding="utf-8",
+    )
+    _run_git("add", "components/cards.py", "videos/demo-ep/chapters/shots01_intro.py", "assets/media_manifest.json", ts="1700002000 +0000")
+    _run_git("commit", "-m", "update deps", ts="1700002000 +0000")
+
+    git_cmds: list[list[str]] = []
+    orig_run_sub = qc_local._common_run_subprocess
+
+    def _spy_run_sub(cmd, *a, **kw):
+        if cmd and str(cmd[0]) == "git":
+            git_cmds.append([str(x) for x in cmd])
+        return orig_run_sub(cmd, *a, **kw)
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _spy_run_sub)
+    fresh_res = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True, mtime_slack_s=60.0)
+    assert fresh_res["ok"] is False
+    assert sorted(fresh_res["stale_shots"]) == ["ch01_S01Changed.png", "ch01_S02Manifest.png"]
+    assert len(git_cmds) <= 3
+    assert not any(len(c) >= 2 and c[1] == "show" for c in git_cmds)
+    assert sum(1 for c in git_cmds if len(c) >= 3 and c[1] == "cat-file" and c[2] == "--batch") == 1
+
+    # 5. main() forwards precomputed static_ast, portraits, and episode_facts into check_live_delivery_readiness
+    sentinel_ast = {"ok": True, "violations": [], "sentinel": "ast"}
+    sentinel_portraits = {"ok": True, "violations": [], "sentinel": "portraits"}
+    sentinel_facts = {"ok": True, "violations": [], "sentinel": "facts"}
+    captured_live_kwargs: dict[str, object] = {}
+
+    monkeypatch.setattr(
+        qc_local,
+        "evaluate_quality_gate",
+        lambda **_kw: {
+            "score": 100,
+            "passed": True,
+            "checks": [],
+            "standards_readiness": {"ok": True},
+            "editorial_bidi_hygiene": {"ok": True},
+            "_clips_audit": {"ok": True, "violations": []},
+            "_freshness_audit": {"ok": True, "violations": []},
+            "_camera_hud_contracts": {"ok": True, "violations": []},
+            "_static_ast": sentinel_ast,
+            "_portraits_audit": sentinel_portraits,
+            "_episode_facts_audit": sentinel_facts,
+        },
+    )
+    monkeypatch.setattr(qc_local, "format_quality_score_report", lambda _r: "")
+    monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _r: "")
+
+    def _spy_live_delivery(**kw):
+        captured_live_kwargs.update(kw)
+        return {"ok": True, "violations": []}
+
+    monkeypatch.setattr(qc_local, "check_live_delivery_readiness", _spy_live_delivery)
+    qc_local.main([])
+    assert captured_live_kwargs["precomputed_static_ast"] is sentinel_ast
+    assert captured_live_kwargs["precomputed_portraits_audit"] is sentinel_portraits
+    assert captured_live_kwargs["precomputed_episode_facts_audit"] is sentinel_facts
+
 
 
 

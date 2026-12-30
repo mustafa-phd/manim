@@ -213,6 +213,7 @@ THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
 SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1neg"
+SDR_VMAF_PHONE_MODEL = "vmaf_v0.6.1"
 DEFAULT_XPSNR_MIN_DB = 40.0
 DEFAULT_SSIMULACRA2_MIN_SCORE = 80.0
 APCA_FLUENT_BODY_MIN_LC = _TOKENS_APCA_LC_FLUENT_BODY
@@ -529,11 +530,13 @@ def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     return _common_ffmpeg_has_feature(["-filters"], r"\blibvmaf\b", timeout=timeout)
 
 
-def _resolve_vmaf_models(model, *, width=None, height=None):
+def _resolve_vmaf_models(model, *, width=None, height=None, phone_model=False):
     """Resolve requested SDR VMAF model preset/identifier/path into a concrete model list."""
     req = str(model or "auto").strip()
     req_lower = req.lower()
     if req_lower == "auto":
+        if phone_model:
+            return [SDR_VMAF_PHONE_MODEL]
         w = _safe_int(width)
         h = _safe_int(height)
         if (w is not None and w >= 3840) or (h is not None and h >= 2160):
@@ -542,7 +545,17 @@ def _resolve_vmaf_models(model, *, width=None, height=None):
     if req_lower in ("sdr_hd", "sdr"):
         return [SDR_VMAF_HD_MODEL]
     if req_lower == "sdr_4k":
+        if phone_model:
+            raise ValueError(
+                f"VMAF phone viewing transform (phone_model=True) cannot be paired with 4K TV model {SDR_VMAF_4K_MODEL!r}; "
+                f"use model='auto' or an HD model such as {SDR_VMAF_PHONE_MODEL!r}."
+            )
         return [SDR_VMAF_4K_MODEL]
+    if phone_model and req_lower == SDR_VMAF_4K_MODEL.lower():
+        raise ValueError(
+            f"VMAF phone viewing transform (phone_model=True) cannot be paired with 4K TV model {SDR_VMAF_4K_MODEL!r}; "
+            f"use model='auto' or an HD model such as {SDR_VMAF_PHONE_MODEL!r}."
+        )
     return [req]
 
 
@@ -581,7 +594,7 @@ def measure_video_vmaf(
     if not r_path.is_file():
         raise FileNotFoundError(f"Reference video not found for VMAF check: {r_path}")
 
-    selected_models = _resolve_vmaf_models(model, width=width, height=height)
+    selected_models = _resolve_vmaf_models(model, width=width, height=height, phone_model=phone_model)
 
     if not ffmpeg_supports_libvmaf():
         return {
@@ -606,8 +619,12 @@ def measure_video_vmaf(
             else:
                 model_opt = f"path={escape_ffmpeg_filter_path(model_name)}"
             if phone_model:
-                model_opt = f"{model_opt}:enable_transform=true"
-            lavfi = f"libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}"
+                model_opt = f"{model_opt}|enable_transform=true"
+            lavfi = (
+                "[0:v]setpts=PTS-STARTPTS[dist];"
+                "[1:v]setpts=PTS-STARTPTS[ref];"
+                f"[dist][ref]libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}"
+            )
             cmd = [
                 "ffmpeg",
                 "-hide_banner",
@@ -715,7 +732,7 @@ def measure_video_xpsnr(
         "-i",
         _safe_ffmpeg_io_path(d_path),
         "-lavfi",
-        "xpsnr",
+        "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr",
         "-f",
         "null",
         "-",
@@ -1230,6 +1247,9 @@ def _compute_visual_qc_metrics_numpy(
     else:
         edge_mask = np.zeros((h, w), dtype=bool)
     fg_arr = bright_mask | (peak_mask & edge_mask)
+    sat = np.zeros((h + 1, w + 1), dtype=np.int64)
+    np.cumsum(fg_arr, axis=0, dtype=np.int64, out=sat[1:, 1:])
+    np.cumsum(sat[1:, 1:], axis=1, out=sat[1:, 1:])
 
     def _mask_ratio(box):
         x0, y0, x1, y1 = box
@@ -1237,8 +1257,9 @@ def _compute_visual_qc_metrics_numpy(
         y0 = max(0, min(h - 1, int(y0)))
         x1 = max(x0 + 1, min(w, int(x1)))
         y1 = max(y0 + 1, min(h, int(y1)))
-        region = fg_arr[y0:y1, x0:x1]
-        return round(float(np.count_nonzero(region)) / float(max(1, region.size)), 4)
+        cnt = int(sat[y1, x1] - sat[y0, x1] - sat[y1, x0] + sat[y0, x0])
+        px = max(1, (x1 - x0) * (y1 - y0))
+        return round(float(cnt) / float(px), 4)
 
     fg_bg_luma_delta = None
     max_cell_fg_ratio = 0.0
@@ -1260,11 +1281,13 @@ def _compute_visual_qc_metrics_numpy(
             x1_c = min(w - mx, x0_c + cw)
             if x1_c <= x0_c:
                 continue
-            cfg = fg_arr[y0_c:y1_c, x0_c:x1_c]
-            cr = float(np.count_nonzero(cfg)) / float(max(1, cfg.size))
+            cell_px = max(1, (y1_c - y0_c) * (x1_c - x0_c))
+            cfg_cnt = int(sat[y1_c, x1_c] - sat[y0_c, x1_c] - sat[y1_c, x0_c] + sat[y0_c, x0_c])
+            cr = float(cfg_cnt) / float(cell_px)
             if cr > max_cell_fg_ratio:
                 max_cell_fg_ratio = round(cr, 4)
             if 0.08 <= cr <= 0.85:
+                cfg = fg_arr[y0_c:y1_c, x0_c:x1_c]
                 cg = gray[y0_c:y1_c, x0_c:x1_c]
                 cd = float(np.mean(cg[cfg]) - np.mean(cg[~cfg]))
                 if min_cell_fg_bg_delta is None or cd < min_cell_fg_bg_delta:
@@ -1311,6 +1334,9 @@ def _compute_visual_qc_metrics_pil(
             edge_threshold=edge_threshold,
         )
 
+    from array import array
+    from itertools import accumulate
+    import operator
     from PIL import ImageStat as _PILImageStat
 
     fg_mask = _build_visual_qc_foreground_mask(
@@ -1321,15 +1347,28 @@ def _compute_visual_qc_metrics_pil(
     )
     inv_fg_mask = fg_mask.point(_INVERT_MASK_LUT)
 
+    # Single summed-area table over the binary (0/255) foreground mask so all region queries run in O(1)
+    raw_mask = fg_mask.tobytes()
+    zero_row = array("Q", [0]) * (w + 1)
+    sat_rows = [zero_row]
+    prev_row = zero_row
+    for y in range(h):
+        row_bytes = raw_mask[y * w : (y + 1) * w]
+        cur_row = array("Q", map(operator.add, prev_row, accumulate(row_bytes, initial=0)))
+        sat_rows.append(cur_row)
+        prev_row = cur_row
+
+    def _mask_count(x0, y0, x1, y1):
+        return (sat_rows[y1][x1] - sat_rows[y0][x1] - sat_rows[y1][x0] + sat_rows[y0][x0]) // 255
+
     def _mask_ratio(box):
         x0, y0, x1, y1 = box
         x0 = max(0, min(w - 1, int(x0)))
         y0 = max(0, min(h - 1, int(y0)))
         x1 = max(x0 + 1, min(w, int(x1)))
         y1 = max(y0 + 1, min(h, int(y1)))
-        strip = fg_mask.crop((x0, y0, x1, y1))
-        px = max(1, strip.width * strip.height)
-        return round(float(strip.histogram()[255]) / float(px), 4)
+        px = max(1, (x1 - x0) * (y1 - y0))
+        return round(float(_mask_count(x0, y0, x1, y1)) / float(px), 4)
 
     fg_bg_luma_delta = None
     max_cell_fg_ratio = 0.0
@@ -1367,12 +1406,12 @@ def _compute_visual_qc_metrics_pil(
             x1_c = min(w - mx, x0_c + cw)
             if x1_c <= x0_c:
                 continue
-            cbox = (x0_c, y0_c, x1_c, y1_c)
-            cell_fg = fg_mask.crop(cbox)
-            cr = float(cell_fg.histogram()[255]) / float(max(1, cell_fg.width * cell_fg.height))
+            cr = float(_mask_count(x0_c, y0_c, x1_c, y1_c)) / float(max(1, (x1_c - x0_c) * (y1_c - y0_c)))
             if cr > max_cell_fg_ratio:
                 max_cell_fg_ratio = round(cr, 4)
             if 0.08 <= cr <= 0.85:
+                cbox = (x0_c, y0_c, x1_c, y1_c)
+                cell_fg = fg_mask.crop(cbox)
                 cg = full_gray.crop(cbox)
                 fh = cg.histogram(mask=cell_fg)
                 bh = cg.histogram(mask=inv_fg_mask.crop(cbox))
@@ -1484,9 +1523,20 @@ def _load_reference_logo_palette(logo_reference_path) -> dict | None:
     return fingerprint
 
 
-def _evaluate_top_left_logo_palette(im, *, arr=None, logo_reference_path=None) -> dict | None:
+def _evaluate_top_left_logo_palette(
+    im,
+    *,
+    arr=None,
+    logo_reference_path=None,
+    logo_reference_palette=None,
+) -> dict | None:
     """Compare top-left clip watermark pixels against ``assets/brand/logo_nobg.png`` (NumPy + PIL fallback)."""
-    ref = _load_reference_logo_palette(logo_reference_path)
+    if logo_reference_palette is not None:
+        ref = logo_reference_palette
+    elif logo_reference_path is not None:
+        ref = _load_reference_logo_palette(logo_reference_path)
+    else:
+        return None
     if ref is None:
         return None
     w, h = im.size
@@ -1617,6 +1667,7 @@ def _evaluate_png_visual_qc(
     edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
     check_logo_palette=False,
     logo_reference_path=None,
+    logo_reference_palette=None,
 ):
     """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, bottom-10% caption band, and optional logo palette parity."""
     smpte_limit = float(
@@ -1700,7 +1751,12 @@ def _evaluate_png_visual_qc(
     logo_clearance_ratio = max(logo_right_ratio, logo_bottom_ratio)
 
     logo_palette = (
-        _evaluate_top_left_logo_palette(im, arr=arr, logo_reference_path=logo_reference_path)
+        _evaluate_top_left_logo_palette(
+            im,
+            arr=arr,
+            logo_reference_path=logo_reference_path,
+            logo_reference_palette=logo_reference_palette,
+        )
         if check_logo_palette
         else None
     )
@@ -5762,6 +5818,7 @@ def _inspect_clip_png_single_pass(
     check_cicp=True,
     check_logo_palette=False,
     logo_reference_path=None,
+    logo_reference_palette=None,
 ):
     """Decode a clip PNG once to inspect dimensions, sRGB cICP chunk, flat-background gradient, and optional visual QC."""
     p = Path(png_path)
@@ -5822,6 +5879,7 @@ def _inspect_clip_png_single_pass(
                     arr=arr,
                     check_logo_palette=check_logo_palette,
                     logo_reference_path=logo_reference_path,
+                    logo_reference_palette=logo_reference_palette,
                 )
     return rec
 
@@ -5835,6 +5893,7 @@ def _scan_clips_pngs_parallel(
     check_cicp=True,
     check_logo_palette=False,
     logo_reference_path=None,
+    logo_reference_palette=None,
     max_workers=None,
 ):
     """Inspect a batch of clip PNGs in parallel (or serially when workers==1)."""
@@ -5856,6 +5915,7 @@ def _scan_clips_pngs_parallel(
                         check_cicp=check_cicp,
                         check_logo_palette=check_logo_palette,
                         logo_reference_path=logo_reference_path,
+                        logo_reference_palette=logo_reference_palette,
                     ),
                     None,
                 )
@@ -5874,6 +5934,7 @@ def _scan_clips_pngs_parallel(
                 check_cicp=check_cicp,
                 check_logo_palette=check_logo_palette,
                 logo_reference_path=logo_reference_path,
+                logo_reference_palette=logo_reference_palette,
             ): p
             for p in pngs
         }
@@ -5941,6 +6002,11 @@ def audit_clips_directory(
                 f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}"
             )
     else:
+        logo_ref_palette = (
+            _load_reference_logo_palette(logo_ref_path)
+            if eff_check_logo_palette
+            else None
+        )
         scanned = _scan_clips_pngs_parallel(
             pngs,
             expected_size=(exp_w, exp_h),
@@ -5948,7 +6014,8 @@ def audit_clips_directory(
             include_visual_qc=include_visual_qc,
             check_cicp=check_cicp,
             check_logo_palette=eff_check_logo_palette,
-            logo_reference_path=logo_ref_path if eff_check_logo_palette else None,
+            logo_reference_path=None,
+            logo_reference_palette=logo_ref_palette,
             max_workers=max_workers,
         )
         for p in pngs:
@@ -6818,7 +6885,7 @@ def _git_batch_commit_timestamps(target_dirs, repo_root, *, timeout=15.0):
         return {}, {}
     try:
         proc = _common_run_subprocess(
-            ["git", "log", "--root", "--format=COMMIT:%ct %H", "--name-only", "--", *rel_dirs],
+            ["git", "-c", "core.quotepath=false", "log", "--root", "--format=COMMIT:%ct %H", "--name-only", "--", *rel_dirs],
             cwd=str(root),
             check=False,
             timeout=timeout,
@@ -6869,7 +6936,7 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
         return set()
     try:
         proc = _common_run_subprocess(
-            ["git", "status", "--porcelain", "--untracked-files=all", "--", *rel_dirs],
+            ["git", "-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all", "--", *rel_dirs],
             cwd=str(root),
             check=False,
             timeout=timeout,
@@ -6968,6 +7035,91 @@ def _freshness_split_chapter_ast(src_text: str) -> dict | None:
     return _freshness_index_chapter_tree(tree)
 
 
+def _git_batch_cat_file(
+    specs: list[tuple[str, str]],
+    repo_root: Path,
+    *,
+    timeout: float = 15.0,
+) -> dict[tuple[str, str], str | None]:
+    """Read multiple historical git blobs in a single ``git cat-file --batch`` subprocess."""
+    results: dict[tuple[str, str], str | None] = {}
+    if not specs:
+        return results
+    unique_specs = list(dict.fromkeys(specs))
+    payload = "".join(f"{sha}:{rel}\n" for sha, rel in unique_specs).encode("utf-8")
+    try:
+        proc = _common_run_subprocess(
+            ["git", "cat-file", "--batch"],
+            cwd=str(repo_root),
+            check=False,
+            text=False,
+            input=payload,
+            timeout=timeout,
+        )
+    except (FileNotFoundError, OSError, subprocess.SubprocessError):
+        return {spec: None for spec in unique_specs}
+    if proc.returncode != 0 or not isinstance(proc.stdout, (bytes, bytearray)):
+        return {spec: None for spec in unique_specs}
+
+    raw = bytes(proc.stdout)
+    pos = 0
+    n = len(raw)
+    for spec in unique_specs:
+        nl = raw.find(b"\n", pos)
+        if nl == -1:
+            results[spec] = None
+            break
+        header = raw[pos:nl].decode("utf-8", errors="replace").strip()
+        pos = nl + 1
+        parts = header.split()
+        if len(parts) < 3 or parts[-1] in ("missing", "ambiguous"):
+            results[spec] = None
+            continue
+        try:
+            size = int(parts[2])
+        except ValueError:
+            results[spec] = None
+            continue
+        obj_type = parts[1]
+        if size < 0 or pos + size > n:
+            results[spec] = None
+            break
+        blob = raw[pos : pos + size]
+        pos += size
+        if pos < n and raw[pos : pos + 1] == b"\n":
+            pos += 1
+        results[spec] = blob.decode("utf-8", errors="replace") if obj_type == "blob" else None
+    for spec in unique_specs:
+        results.setdefault(spec, None)
+    return results
+
+
+def _freshness_read_hist_blob(
+    clip_sha: str,
+    rel_path: str,
+    *,
+    root: Path,
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
+) -> str | None:
+    """Return historical UTF-8 file text from ``hist_blob_cache`` or fallback ``git show``."""
+    spec = (clip_sha, rel_path)
+    if hist_blob_cache is not None and spec in hist_blob_cache:
+        return hist_blob_cache[spec]
+    try:
+        proc = _common_run_subprocess(
+            ["git", "show", f"{clip_sha}:{rel_path}"],
+            cwd=str(root),
+            check=False,
+            timeout=10.0,
+        )
+        text = proc.stdout if proc.returncode == 0 else None
+    except Exception:
+        text = None
+    if hist_blob_cache is not None:
+        hist_blob_cache[spec] = text
+    return text
+
+
 def _freshness_shot_class_unchanged(
     own_rel: str,
     own_path: Path,
@@ -6980,24 +7132,12 @@ def _freshness_shot_class_unchanged(
     clip_sha_cache: dict[str, str | None],
     cur_ast_cache: dict[str, dict | None],
     hist_ast_cache: dict[tuple[str, str], dict | None],
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
     """Return True if `shot_name`'s AST and module-level code are unchanged since `clip_rel`'s last commit."""
     if not use_git or clip_rel in dirty_paths:
         return False
-    if clip_rel not in clip_sha_cache:
-        try:
-            proc = _common_run_subprocess(
-                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
-                cwd=str(root),
-                check=False,
-                timeout=10.0,
-            )
-            clip_sha_cache[clip_rel] = (
-                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
-            )
-        except Exception:
-            clip_sha_cache[clip_rel] = None
-    clip_sha = clip_sha_cache[clip_rel]
+    clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
         return False
     if own_rel not in cur_ast_cache:
@@ -7010,16 +7150,8 @@ def _freshness_shot_class_unchanged(
         return False
     hkey = (clip_sha, own_rel)
     if hkey not in hist_ast_cache:
-        try:
-            proc = _common_run_subprocess(
-                ["git", "show", f"{clip_sha}:{own_rel}"],
-                cwd=str(root),
-                check=False,
-                timeout=10.0,
-            )
-            hist_ast_cache[hkey] = _freshness_split_chapter_ast(proc.stdout) if proc.returncode == 0 else None
-        except Exception:
-            hist_ast_cache[hkey] = None
+        hist_text = _freshness_read_hist_blob(clip_sha, own_rel, root=root, hist_blob_cache=hist_blob_cache)
+        hist_ast_cache[hkey] = _freshness_split_chapter_ast(hist_text) if hist_text is not None else None
     hist_parsed = hist_ast_cache[hkey]
     if hist_parsed is None or shot_name not in hist_parsed["class_nodes"]:
         return False
@@ -7256,6 +7388,19 @@ def _freshness_tainted_chapter_locals(
     return local_changed
 
 
+def _freshness_is_narrowable_helper_dep(dep_rel: str) -> bool:
+    """Return True when ``dep_rel`` is ``chapters/_helpers.py`` or a strict ``components/*.py`` module."""
+    if dep_rel.endswith("/chapters/_helpers.py"):
+        return True
+    dep_name = Path(dep_rel).name
+    return (
+        dep_rel.startswith("components/")
+        and dep_rel.endswith(".py")
+        and dep_name not in _NON_RENDER_COMPONENT_FILES
+        and dep_name not in _ADVISORY_COMPONENT_FILES
+    )
+
+
 def _freshness_helper_dep_unused_by_shot(
     dep_rel: str,
     own_rel: str | None,
@@ -7269,19 +7414,12 @@ def _freshness_helper_dep_unused_by_shot(
     clip_sha_cache: dict[str, str | None],
     cur_ast_cache: dict[str, dict | None],
     hist_ast_cache: dict[tuple[str, str], dict | None],
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
     """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed functions unused by `shot_name`."""
     if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
         return False
-    is_chapter_helpers = dep_rel.endswith("/chapters/_helpers.py")
-    dep_name = Path(dep_rel).name
-    is_strict_component = (
-        dep_rel.startswith("components/")
-        and dep_rel.endswith(".py")
-        and dep_name not in _NON_RENDER_COMPONENT_FILES
-        and dep_name not in _ADVISORY_COMPONENT_FILES
-    )
-    if not (is_chapter_helpers or is_strict_component):
+    if not _freshness_is_narrowable_helper_dep(dep_rel):
         return False
     clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
@@ -7301,16 +7439,11 @@ def _freshness_helper_dep_unused_by_shot(
 
     hkey = (clip_sha, cur_key)
     if hkey not in hist_ast_cache:
+        hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
         try:
-            proc = _common_run_subprocess(
-                ["git", "show", f"{clip_sha}:{dep_rel}"],
-                cwd=str(root),
-                check=False,
-                timeout=10.0,
-            )
             hist_ast_cache[hkey] = (
-                _freshness_index_helper_module(ast.parse(proc.stdout))
-                if proc.returncode == 0
+                _freshness_index_helper_module(ast.parse(hist_text))
+                if hist_text is not None
                 else None
             )
         except Exception:
@@ -7399,6 +7532,7 @@ def _freshness_manifest_dep_unchanged_for_shot(
     clip_sha_cache: dict[str, str | None],
     cur_ast_cache: dict[str, dict | None],
     hist_ast_cache: dict[tuple[str, str], dict | None],
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
     """Return True if `assets/media_manifest.json` visual entries for `shot_name` are unchanged since clip commit."""
     if dep_rel != "assets/media_manifest.json" or not use_git or clip_rel in dirty_paths:
@@ -7421,20 +7555,12 @@ def _freshness_manifest_dep_unchanged_for_shot(
 
     hkey = (clip_sha, cur_key)
     if hkey not in hist_ast_cache:
-        try:
-            proc = _common_run_subprocess(
-                ["git", "show", f"{clip_sha}:{dep_rel}"],
-                cwd=str(root),
-                check=False,
-                timeout=10.0,
-            )
-            hist_ast_cache[hkey] = (
-                _freshness_index_manifest_by_shot(proc.stdout)
-                if proc.returncode == 0
-                else None
-            )
-        except Exception:
-            hist_ast_cache[hkey] = None
+        hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
+        hist_ast_cache[hkey] = (
+            _freshness_index_manifest_by_shot(hist_text)
+            if hist_text is not None
+            else None
+        )
     hist_by_shot = hist_ast_cache[hkey]
     if hist_by_shot is None:
         return False
@@ -7585,8 +7711,6 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         rel = rel_posix(p)
         if use_git and rel not in dirty_paths:
             gts = git_ts_map.get(rel) if git_ts_map is not None else None
-            if gts is None:
-                gts = _git_last_commit_timestamp(p, root)
             if gts is not None:
                 return float(gts), True
         try:
@@ -7665,9 +7789,12 @@ def _freshness_evaluate_single_clip(
     hist_ast_cache: dict,
     clip_sha_cache: dict,
     precomputed_logo_palettes: dict | None = None,
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
+    check_palette_dict: dict | None = None,
+    precomputed_clip_ts: tuple[float | None, bool] | None = None,
 ) -> tuple[str, list[str]] | None:
     """Evaluate freshness, strict dependency timestamps, logo palette drift, and advisory notices for one clip."""
-    clip_ts, _clip_from_git = deps["effective_ts"](png)
+    clip_ts, _clip_from_git = precomputed_clip_ts if precomputed_clip_ts is not None else deps["effective_ts"](png)
     if clip_ts is None:
         return None
     m = _CLIP_NAME_CHAPTER_RE.match(png.name)
@@ -7695,6 +7822,7 @@ def _freshness_evaluate_single_clip(
                     clip_sha_cache=clip_sha_cache,
                     cur_ast_cache=cur_ast_cache,
                     hist_ast_cache=hist_ast_cache,
+                    hist_blob_cache=hist_blob_cache,
                 )
             ):
                 kind = "git commit" if own_git else "mtime"
@@ -7721,6 +7849,7 @@ def _freshness_evaluate_single_clip(
                 clip_sha_cache=clip_sha_cache,
                 cur_ast_cache=cur_ast_cache,
                 hist_ast_cache=hist_ast_cache,
+                hist_blob_cache=hist_blob_cache,
             ) or _freshness_manifest_dep_unchanged_for_shot(
                 dep_rel,
                 rel_posix(png),
@@ -7731,12 +7860,13 @@ def _freshness_evaluate_single_clip(
                 clip_sha_cache=clip_sha_cache,
                 cur_ast_cache=cur_ast_cache,
                 hist_ast_cache=hist_ast_cache,
+                hist_blob_cache=hist_blob_cache,
             ):
                 continue
             kind = "git commit" if dep_git else "mtime"
             reasons.append(f"{dep_rel} {kind} is newer than {png.name} by {int(delta)}s")
 
-    if check_palette_ref is not None:
+    if check_palette_ref is not None or check_palette_dict is not None:
         if precomputed_logo_palettes is not None and png.name in precomputed_logo_palettes:
             pal = precomputed_logo_palettes[png.name]
             if pal is not None and not pal["ok"]:
@@ -7746,7 +7876,11 @@ def _freshness_evaluate_single_clip(
         else:
             try:
                 with safe_open_image(png) as clip_im:
-                    pal = _evaluate_top_left_logo_palette(clip_im, logo_reference_path=check_palette_ref)
+                    pal = _evaluate_top_left_logo_palette(
+                        clip_im,
+                        logo_reference_path=None if check_palette_dict is not None else check_palette_ref,
+                        logo_reference_palette=check_palette_dict,
+                    )
                 if pal is not None and not pal["ok"]:
                     reasons.append(
                         f"top-left logo palette drift vs assets/brand/logo_nobg.png ({'; '.join(pal['reasons'])})"
@@ -7761,6 +7895,61 @@ def _freshness_evaluate_single_clip(
             advisory_newer_counts[adv_rel] = (prev_cnt + 1, kind)
 
     return shot_name, reasons
+
+
+def _freshness_prefetch_hist_blobs(
+    pngs: list[Path],
+    *,
+    deps: dict,
+    root: Path,
+    rel_posix,
+    slack: float,
+    clip_sha_cache: dict[str, str | None],
+) -> tuple[dict[Path, tuple[float | None, bool]], dict[tuple[str, str], str | None]]:
+    """Pre-compute clip timestamps and fetch all needed historical blobs in one ``git cat-file --batch`` call."""
+    clip_ts_map: dict[Path, tuple[float | None, bool]] = {}
+    needed_hist_specs: list[tuple[str, str]] = []
+    use_git = bool(deps["use_git"])
+    dirty_paths = deps["dirty_paths"]
+    chapter_ts_cache = deps["chapter_ts_cache"]
+    chapter_map = deps["chapter_map"]
+    strict_deps_ts = deps.get("strict_deps_ts")
+    if strict_deps_ts is None:
+        newest_comp = deps.get("newest_comp")
+        strict_deps_ts = [newest_comp] if newest_comp is not None else []
+
+    for png in pngs:
+        ts_pair = deps["effective_ts"](png)
+        clip_ts_map[png] = ts_pair
+        clip_ts = ts_pair[0]
+        if clip_ts is None or not use_git:
+            continue
+        clip_rel = rel_posix(png)
+        if clip_rel in dirty_paths:
+            continue
+        clip_sha = clip_sha_cache.get(clip_rel)
+        if not clip_sha:
+            continue
+        m = _CLIP_NAME_CHAPTER_RE.match(png.name)
+        ch_key = m.group(1).zfill(2) if m else None
+        owning = chapter_ts_cache.get(ch_key) if ch_key is not None else deps["newest_any_chapter"]
+        own_path = chapter_map.get(ch_key) if ch_key is not None else None
+        if owning is not None and own_path is not None and (owning[1] - clip_ts) > slack:
+            needed_hist_specs.append((clip_sha, owning[0]))
+        own_rel_for_dep = owning[0] if owning is not None else None
+        for dep_rel, dep_ts, _dep_git in strict_deps_ts:
+            if (dep_ts - clip_ts) > slack:
+                if dep_rel == "assets/media_manifest.json":
+                    needed_hist_specs.append((clip_sha, dep_rel))
+                elif (
+                    own_rel_for_dep is not None
+                    and own_path is not None
+                    and _freshness_is_narrowable_helper_dep(dep_rel)
+                ):
+                    needed_hist_specs.append((clip_sha, dep_rel))
+
+    hist_blob_cache = _git_batch_cat_file(needed_hist_specs, root) if needed_hist_specs else {}
+    return clip_ts_map, hist_blob_cache
 
 
 def check_clip_freshness(
@@ -7823,11 +8012,12 @@ def check_clip_freshness(
     deps = _freshness_collect_dependency_timestamps(ep_dir, root, pngs, _rel_posix)
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
     has_pil = importlib.util.find_spec("PIL") is not None
-    check_palette_ref = (
-        logo_ref_path
-        if (has_pil and logo_ref_path.is_file() and _load_reference_logo_palette(logo_ref_path) is not None)
+    check_palette_dict = (
+        _load_reference_logo_palette(logo_ref_path)
+        if (has_pil and logo_ref_path.is_file())
         else None
     )
+    check_palette_ref = logo_ref_path if check_palette_dict is not None else None
 
     slack = float(mtime_slack_s)
     stale_msgs: list[str] = []
@@ -7838,6 +8028,15 @@ def check_clip_freshness(
     cur_ast_cache: dict[str, dict | None] = {}
     hist_ast_cache: dict[tuple[str, str], dict | None] = {}
     clip_sha_cache: dict[str, str | None] = dict(deps.get("git_sha_map") or {})
+
+    clip_ts_map, hist_blob_cache = _freshness_prefetch_hist_blobs(
+        pngs,
+        deps=deps,
+        root=root,
+        rel_posix=_rel_posix,
+        slack=slack,
+        clip_sha_cache=clip_sha_cache,
+    )
 
     for png in pngs:
         evaluated = _freshness_evaluate_single_clip(
@@ -7852,6 +8051,9 @@ def check_clip_freshness(
             hist_ast_cache=hist_ast_cache,
             clip_sha_cache=clip_sha_cache,
             precomputed_logo_palettes=precomputed_logo_palettes,
+            hist_blob_cache=hist_blob_cache,
+            check_palette_dict=check_palette_dict,
+            precomputed_clip_ts=clip_ts_map.get(png),
         )
         if evaluated is None:
             continue
@@ -11617,6 +11819,9 @@ def main(argv=None):
     cached_clips_audit = report.pop("_clips_audit", None)
     cached_freshness_audit = report.pop("_freshness_audit", None)
     cached_camera_hud = report.pop("_camera_hud_contracts", None)
+    cached_static_ast = report.pop("_static_ast", None)
+    cached_portraits_audit = report.pop("_portraits_audit", None)
+    cached_episode_facts_audit = report.pop("_episode_facts_audit", None)
 
     print(format_quality_score_report(report))
 
@@ -11628,6 +11833,17 @@ def main(argv=None):
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),
         precomputed_editorial_bidi_hygiene=report.get("editorial_bidi_hygiene"),
+        precomputed_static_ast=(
+            cached_static_ast if cached_static_ast is not None else report.get("static_ast")
+        ),
+        precomputed_portraits_audit=(
+            cached_portraits_audit if cached_portraits_audit is not None else report.get("portraits_audit")
+        ),
+        precomputed_episode_facts_audit=(
+            cached_episode_facts_audit
+            if cached_episode_facts_audit is not None
+            else report.get("episode_facts_audit")
+        ),
         precomputed_camera_hud_contracts=cached_camera_hud,
     )
     print(format_live_delivery_report(live_audit))

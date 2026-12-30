@@ -550,6 +550,20 @@ def load_episode_plugin(
     required: bool = True,
 ) -> EpisodePlugin | None:
     """Load and validate ``videos/<slug>/episode.json`` into a typed ``EpisodePlugin``."""
+    fast_slug: str | None = None
+    if episode is None:
+        fast_slug = DEFAULT_EPISODE_SLUG
+    elif isinstance(episode, str):
+        stripped = episode.strip()
+        if not stripped:
+            fast_slug = DEFAULT_EPISODE_SLUG
+        elif _EPISODE_SLUG_RE.match(stripped):
+            fast_slug = stripped
+    if fast_slug is not None:
+        cached = _EPISODE_PLUGIN_CACHE.get((str(repo_root), fast_slug))
+        if cached is not None:
+            return cached
+
     root = Path(repo_root).resolve()
     ep_dir = resolve_episode_dir(episode, repo_root=root)
     slug = ep_dir.name
