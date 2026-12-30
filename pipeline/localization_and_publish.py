@@ -27,11 +27,46 @@ from collections.abc import Mapping, Sequence
 import json
 from pathlib import Path
 import re
-import site
 import subprocess
 
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+try:
+    from pipeline.common import (
+        CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
+        WCAG_BG_HEADROOM_DB,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
+        project_export_profile,
+        resolve_export_profile,
+        resolve_export_profile_name,
+        run_subprocess,
+    )
+except ImportError:
+    from common import (  # type: ignore[no-redef]
+        CANONICAL_EXPORT_PROFILES,
+        DEFAULT_FFPROBE_TIMEOUT,
+        DEFAULT_QC_FFMPEG_TIMEOUT,
+        DUBBING_SFX_GAIN_BOUNDS_DB,
+        MAX_CAPTION_DUR_S,
+        MIN_CAPTION_DUR_S,
+        MIN_CAPTION_GAP_S,
+        WCAG_BG_HEADROOM_DB,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
+        project_export_profile,
+        resolve_export_profile,
+        resolve_export_profile_name,
+        run_subprocess,
+    )
+
+_bootstrap_cli_package(__package__, __file__)
 
 try:
     from pipeline.episode import (
@@ -47,25 +82,9 @@ try:
     from pipeline import captions as _canonical_captions
     from pipeline import qc_core as _qc_core
     from pipeline.audio_master import EXPORT_PROFILES
-    from pipeline.captions import SubtitleCue, format_srt, parse_srt
-    from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        MAX_CAPTION_DUR_S,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        project_export_profile,
-        resolve_export_profile,
-        resolve_export_profile_name,
-        run_subprocess,
-    )
+    from pipeline.captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt
 except ImportError:
-    from episode import (
+    from episode import (  # type: ignore[no-redef]
         DEFAULT_EPISODE_SLUG,
         DIST_DIR,
         REPO_ROOT,
@@ -75,26 +94,10 @@ except ImportError:
         parse_chapters_from_markdown,
         resolve_episode_script_path,
     )
-    import captions as _canonical_captions
+    import captions as _canonical_captions  # type: ignore[no-redef]
     import qc_core as _qc_core  # type: ignore[no-redef]
     from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
-    from captions import SubtitleCue, format_srt, parse_srt  # type: ignore[no-redef]
-    from common import (
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        MAX_CAPTION_DUR_S,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        project_export_profile,
-        resolve_export_profile,
-        resolve_export_profile_name,
-        run_subprocess,
-    )
+    from captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt  # type: ignore[no-redef]
 
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
@@ -161,37 +164,7 @@ CHAPTER_TITLES_EN: tuple[str, ...] = tuple(
 )
 
 
-# Canonical SubtitleCue, parse_srt, and format_srt are imported from pipeline.captions above.
-
-
-def format_vtt(
-    cues: Sequence[SubtitleCue],
-    language: str = "en",
-    kind: str = "captions",
-    *,
-    include_style: bool = True,
-    cue_settings: str = _canonical_captions.WEBVTT_CUE_SETTINGS,
-) -> str:
-    """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
-    if not cues:
-        raise ValueError("Cannot format empty cue list to WebVTT.")
-    out: list[str] = [
-        "WEBVTT",
-        f"Kind: {kind}",
-        f"Language: {language}",
-        "",
-    ]
-    if include_style:
-        out.append(_canonical_captions.webvtt_style_block(language).rstrip("\n"))
-        out.append("")
-    settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
-    for cue in cues:
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{settings_suffix}")
-        out.append(cue.text.strip())
-        out.append("")
-    return "\n".join(out)
-
-
+# Canonical SubtitleCue, parse_srt, format_srt, and format_vtt are imported from pipeline.captions above.
 validate_vtt_headers = _canonical_captions.validate_vtt_headers
 
 
@@ -955,6 +928,85 @@ def compile_bilingual_captions_from_segments(
     return ar_sub_cues, en_sub_cues, ar_cap_cues
 
 
+def _compile_ar_cues_from_plain_script(
+    script_path: Path,
+    *,
+    target_cues: int,
+    total_duration_s: float,
+    max_cpl: int,
+    max_cps: float,
+    gap_s: float,
+    apply_replacements: bool,
+) -> list[SubtitleCue]:
+    cap_mod = _canonical_captions
+    text = Path(script_path).read_text(encoding="utf-8")
+    enforce_approved_arabic_terminology(text)
+    if apply_replacements:
+        for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
+            text = text.replace(old, new)
+    words = text.split()
+    if len(words) < target_cues:
+        raise ValueError(f"Script has only {len(words)} words, fewer than target_cues={target_cues}.")
+    _ranges, cue_lines_list = cap_mod._dp_wrap(words, target_cues=target_cues, max_cpl=max_cpl)
+    char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
+    active_s = total_duration_s - gap_s * (target_cues - 1)
+    mins = [max(0.90, ch / (max_cps - 0.15)) for ch in char_counts]
+    maxs = [6.95 for _ in char_counts]
+    total_chars = sum(char_counts)
+    durs = [active_s * ch / total_chars for ch in char_counts]
+    for _ in range(25):
+        durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
+        diff = active_s - sum(durs)
+        if abs(diff) < 1e-6:
+            break
+        free = [
+            idx
+            for idx in range(target_cues)
+            if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
+            or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
+        ]
+        if not free:
+            break
+        share = diff / len(free)
+        for idx in free:
+            durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
+    ms_gap = int(round(gap_s * 1000))
+    ms_durs = [int(round(d * 1000)) for d in durs]
+    ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
+    ms_diff = ms_target_active - sum(ms_durs)
+    order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
+    for k in range(abs(ms_diff)):
+        idx = order[k % target_cues]
+        ms_durs[idx] += 1 if ms_diff > 0 else -1
+    sub_cues: list[SubtitleCue] = []
+    cap_cues = []
+    t_ms = 0
+    for idx in range(target_cues):
+        start_s = t_ms / 1000.0
+        end_s = (t_ms + ms_durs[idx]) / 1000.0
+        rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in cue_lines_list[idx]]
+        sub_cues.append(
+            SubtitleCue(
+                index=idx + 1,
+                start_srt=format_srt_timestamp(start_s),
+                end_srt=format_srt_timestamp(end_s),
+                text="\n".join(rtl_lines),
+            )
+        )
+        cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
+        t_ms += ms_durs[idx] + ms_gap
+    problems = cap_mod.validate(
+        cap_cues,
+        max_cpl=max_cpl,
+        max_cps=max_cps,
+        require_rtl_marks=True,
+        check_line_end=True,
+    )
+    if problems:
+        raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
+    return sub_cues
+
+
 def compile_ar_captions_from_script(
     script_path: Path = DEFAULT_CANONICAL_SCRIPT,
     ar_srt_path: Path = DEFAULT_AR_SRT,
@@ -994,7 +1046,6 @@ def compile_ar_captions_from_script(
         compiled_script = compile_script_from_segments(manifest)
         if write_script:
             _atomic_write_text(script_path, compiled_script, encoding="utf-8")
-
         sub_cues, _en_cues, _cap_cues = compile_bilingual_captions_from_segments(
             manifest,
             max_cpl=max_cpl,
@@ -1006,71 +1057,15 @@ def compile_ar_captions_from_script(
             1 for seg in manifest["segments"] if isinstance(seg, Mapping) and seg.get("kind") == "sdh"  # type: ignore[index]
         )
     else:
-        text = Path(script_path).read_text(encoding="utf-8")
-        enforce_approved_arabic_terminology(text)
-        if apply_replacements:
-            for old, new in CANONICAL_AR_SCRIPT_REPLACEMENTS:
-                text = text.replace(old, new)
-        words = text.split()
-        if len(words) < target_cues:
-            raise ValueError(f"Script has only {len(words)} words, fewer than target_cues={target_cues}.")
-        _ranges, cue_lines_list = cap_mod._dp_wrap(words, target_cues=target_cues, max_cpl=max_cpl)
-        char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
-        active_s = total_duration_s - gap_s * (target_cues - 1)
-        mins = [max(0.90, ch / (max_cps - 0.15)) for ch in char_counts]
-        maxs = [6.95 for _ in char_counts]
-        total_chars = sum(char_counts)
-        durs = [active_s * ch / total_chars for ch in char_counts]
-        for _ in range(25):
-            durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
-            diff = active_s - sum(durs)
-            if abs(diff) < 1e-6:
-                break
-            free = [
-                idx
-                for idx in range(target_cues)
-                if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
-                or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
-            ]
-            if not free:
-                break
-            share = diff / len(free)
-            for idx in free:
-                durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
-        ms_gap = int(round(gap_s * 1000))
-        ms_durs = [int(round(d * 1000)) for d in durs]
-        ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
-        ms_diff = ms_target_active - sum(ms_durs)
-        order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
-        for k in range(abs(ms_diff)):
-            idx = order[k % target_cues]
-            ms_durs[idx] += 1 if ms_diff > 0 else -1
-        sub_cues = []
-        cap_cues = []
-        t_ms = 0
-        for idx in range(target_cues):
-            start_s = t_ms / 1000.0
-            end_s = (t_ms + ms_durs[idx]) / 1000.0
-            rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in cue_lines_list[idx]]
-            sub_cues.append(
-                SubtitleCue(
-                    index=idx + 1,
-                    start_srt=format_srt_timestamp(start_s),
-                    end_srt=format_srt_timestamp(end_s),
-                    text="\n".join(rtl_lines),
-                )
-            )
-            cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
-            t_ms += ms_durs[idx] + ms_gap
-        problems = cap_mod.validate(
-            cap_cues,
+        sub_cues = _compile_ar_cues_from_plain_script(
+            script_path,
+            target_cues=target_cues,
+            total_duration_s=total_duration_s,
             max_cpl=max_cpl,
             max_cps=max_cps,
-            require_rtl_marks=True,
-            check_line_end=True,
+            gap_s=gap_s,
+            apply_replacements=apply_replacements,
         )
-        if problems:
-            raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
         sdh_count = 0
 
     srt_content = format_srt(sub_cues)
@@ -1085,8 +1080,8 @@ def compile_ar_captions_from_script(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
     ar_ttml_cues = [
         {
-            "start": _srt_ts_to_seconds(c.start_srt),
-            "end": _srt_ts_to_seconds(c.end_srt),
+            "start": cap_mod.parse_srt_timestamp_seconds(c.start_srt),
+            "end": cap_mod.parse_srt_timestamp_seconds(c.end_srt),
             "lines": c.text.splitlines(),
         }
         for c in sub_cues
@@ -1229,11 +1224,6 @@ def build_mla_audio_spec() -> dict[str, object]:
 _TRACKING_PARAM_RE = re.compile(r"(?:[?&]|\b)(?:utm_[a-z0-9_]+|fbclid|gclid)=", re.IGNORECASE)
 
 
-def _srt_ts_to_seconds(ts_str: str) -> float:
-    """Parse an SRT/TTML timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) via canonical captions helper."""
-    return _canonical_captions.parse_srt_timestamp_seconds(ts_str)
-
-
 def validate_ttml_track(
     ttml_path: Path,
     *,
@@ -1290,6 +1280,167 @@ def _resolve_manifest_track_path(raw_path: object, manifest_path: Path) -> Path:
     return manifest_path.parent / p
 
 
+def _verify_mla_audio_spec(manifest: Mapping[str, object], errors: list[str]) -> bool:
+    mla = manifest.get("mla_audio_spec") if isinstance(manifest, Mapping) else None
+    if not isinstance(mla, Mapping):
+        errors.append("localization_manifest.json missing 'mla_audio_spec'.")
+        return False
+    ok = True
+    if str(mla.get("codec") or "").lower() != "aac":
+        errors.append(f"MLA codec must be 'aac', got {mla.get('codec')!r}.")
+        ok = False
+    if str(mla.get("audio_profile") or "").lower() != "aac_low":
+        errors.append(f"MLA audio_profile must be 'aac_low', got {mla.get('audio_profile')!r}.")
+        ok = False
+    if int(mla.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
+        errors.append(f"MLA sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}, got {mla.get('sample_rate_hz')!r}.")
+        ok = False
+    if int(mla.get("channels") or 0) != 2:
+        errors.append(f"MLA channels must be 2, got {mla.get('channels')!r}.")
+        ok = False
+    if float(mla.get("loudness_target_lufs") or 0.0) != TARGET_LUFS:
+        errors.append(f"MLA loudness_target_lufs must be {TARGET_LUFS}, got {mla.get('loudness_target_lufs')!r}.")
+        ok = False
+    if float(mla.get("true_peak_max_dbtp") or 0.0) > MAX_TRUE_PEAK_DBTP:
+        errors.append(f"MLA true_peak_max_dbtp must be <= {MAX_TRUE_PEAK_DBTP}, got {mla.get('true_peak_max_dbtp')!r}.")
+        ok = False
+    if mla.get("two_pass_loudnorm") is not True:
+        errors.append("MLA spec must enable two_pass_loudnorm=True.")
+        ok = False
+    return ok
+
+
+def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str]) -> bool:
+    me_spec = manifest.get("dubbing_me_stem_spec") if isinstance(manifest, Mapping) else None
+    if not isinstance(me_spec, Mapping):
+        errors.append("localization_manifest.json missing 'dubbing_me_stem_spec'.")
+        return False
+    ok = True
+    if int(me_spec.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
+        errors.append(f"Dubbing stem sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}.")
+        ok = False
+    stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
+    by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
+    me_stem = by_id.get("me_stem_48khz")
+    sfx_stem = by_id.get("sfx_bus_48khz")
+    if not isinstance(me_stem, Mapping):
+        errors.append("dubbing_me_stem_spec missing 'me_stem_48khz'.")
+        ok = False
+    else:
+        hd = me_stem.get("ducking_headroom_db")
+        if not isinstance(hd, (int, float)) or float(hd) > WCAG_BG_HEADROOM_DB:
+            errors.append(
+                f"me_stem_48khz ducking_headroom_db={hd!r} violates WCAG 2.2 SC 1.4.7 (<= {WCAG_BG_HEADROOM_DB} dB)."
+            )
+            ok = False
+    if not isinstance(sfx_stem, Mapping):
+        errors.append("dubbing_me_stem_spec missing 'sfx_bus_48khz'.")
+        ok = False
+    else:
+        bounds = sfx_stem.get("gain_bounds_db")
+        if (
+            not isinstance(bounds, list)
+            or len(bounds) != 2
+            or not all(isinstance(v, (int, float)) for v in bounds)
+            or float(bounds[1]) > WCAG_BG_HEADROOM_DB
+        ):
+            errors.append(
+                f"sfx_bus_48khz gain_bounds_db={bounds!r} violates WCAG 2.2 SC 1.4.7 (upper bound <= {WCAG_BG_HEADROOM_DB} dB)."
+            )
+            ok = False
+    return ok
+
+
+def _verify_cadence_tts_profiles(cadence_path: Path, errors: list[str]) -> bool:
+    if not cadence_path.is_file():
+        errors.append(f"Missing cadence file for TTS/8K60 check: {cadence_path}")
+        return False
+    try:
+        cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors.append(f"Invalid JSON in {cadence_path}: {exc}")
+        return False
+    if not isinstance(cadence, Mapping):
+        return True
+    pub = cadence.get("publishing_cadence") or {}
+    lf = pub.get("long_form") if isinstance(pub, Mapping) else {}
+    profiles = lf.get("export_profiles") if isinstance(lf, Mapping) else {}
+    if not isinstance(profiles, Mapping):
+        errors.append("analytics_cadence.json missing publishing_cadence.long_form.export_profiles.")
+        return False
+    expected_profile_specs = {
+        "youtube-8k60": {"resolution": "7680x4320", "video_codec": "libx265", "video_profile": "main", "pix_fmt": "yuv420p", "color_token": "BT.709"},
+        "facebook-1080p60": {"resolution": "1920x1080", "video_codec": "libx264", "video_profile": "high", "pix_fmt": "yuv420p", "color_token": "BT.709"},
+    }
+    ok = True
+    for prof_key, exp in expected_profile_specs.items():
+        prof = profiles.get(prof_key)
+        if not isinstance(prof, Mapping):
+            errors.append(f"analytics_cadence.json missing export profile {prof_key!r}.")
+            ok = False
+            continue
+        if str(prof.get("resolution") or "") != exp["resolution"]:
+            errors.append(f"Export profile {prof_key!r} resolution must be {exp['resolution']}, got {prof.get('resolution')!r}.")
+            ok = False
+        for k in ("video_codec", "video_profile", "pix_fmt"):
+            if str(prof.get(k) or "").lower() != exp[k]:
+                errors.append(f"Export profile {prof_key!r} {k} must be {exp[k]!r}, got {prof.get(k)!r}.")
+                ok = False
+        if exp["color_token"].upper() not in str(prof.get("color") or "").upper():
+            errors.append(f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}.")
+            ok = False
+        buf_errs = _validate_cadence_profile_bufsize({prof_key: prof})
+        if buf_errs:
+            errors.extend(buf_errs)
+            ok = False
+        tts_cfg = prof.get("tts_mastering")
+        if not isinstance(tts_cfg, Mapping):
+            errors.append(f"Export profile {prof_key!r} missing 'tts_mastering' configuration.")
+            ok = False
+        else:
+            if str(tts_cfg.get("source_model") or "") != "gemini-3.8-flash-tts":
+                errors.append(f"{prof_key} tts_mastering.source_model must be 'gemini-3.8-flash-tts'.")
+                ok = False
+            if "soxr" not in str(tts_cfg.get("resample") or "").lower():
+                errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
+                ok = False
+            if "aac" not in str(tts_cfg.get("delivery") or "").lower():
+                errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
+                ok = False
+    return ok
+
+
+def _verify_manifest_ttml_tracks(
+    caption_tracks: Mapping[str, object],
+    manifest_path: Path,
+    errors: list[str],
+) -> bool:
+    ok = True
+    for ttml_key, srt_key, exp_lang, exp_dir in (
+        ("ar_ttml", "ar_srt", "ar", "rtl"),
+        ("en_ttml", "en_srt", "en", "ltr"),
+    ):
+        raw_ttml = caption_tracks.get(ttml_key)
+        if not raw_ttml:
+            errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
+            ok = False
+            continue
+        ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
+        ref_cues: list[SubtitleCue] | None = None
+        raw_srt = caption_tracks.get(srt_key)
+        if raw_srt:
+            srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
+            if srt_file.is_file():
+                ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
+        ttml_errs = validate_ttml_track(
+            ttml_file, expected_language=exp_lang, expected_direction=exp_dir, reference_cues=ref_cues
+        )
+        if ttml_errs:
+            errors.extend(ttml_errs)
+            ok = False
+    return ok
+
+
 def verify_mla_packaging(
     manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST,
     cadence_path: Path = DEFAULT_CADENCE_JSON,
@@ -1310,203 +1461,21 @@ def verify_mla_packaging(
             errors.append(f"Invalid JSON in {manifest_path}: {exc}")
             manifest = {}
 
-    mla = manifest.get("mla_audio_spec") if isinstance(manifest, Mapping) else None
-    mla_ok = True
-    if not isinstance(mla, Mapping):
-        errors.append("localization_manifest.json missing 'mla_audio_spec'.")
-        mla_ok = False
-    else:
-        if str(mla.get("codec") or "").lower() != "aac":
-            errors.append(f"MLA codec must be 'aac', got {mla.get('codec')!r}.")
-            mla_ok = False
-        if str(mla.get("audio_profile") or "").lower() != "aac_low":
-            errors.append(f"MLA audio_profile must be 'aac_low', got {mla.get('audio_profile')!r}.")
-            mla_ok = False
-        if int(mla.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
-            errors.append(f"MLA sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}, got {mla.get('sample_rate_hz')!r}.")
-            mla_ok = False
-        if int(mla.get("channels") or 0) != 2:
-            errors.append(f"MLA channels must be 2, got {mla.get('channels')!r}.")
-            mla_ok = False
-        if float(mla.get("loudness_target_lufs") or 0.0) != TARGET_LUFS:
-            errors.append(f"MLA loudness_target_lufs must be {TARGET_LUFS}, got {mla.get('loudness_target_lufs')!r}.")
-            mla_ok = False
-        if float(mla.get("true_peak_max_dbtp") or 0.0) > MAX_TRUE_PEAK_DBTP:
-            errors.append(f"MLA true_peak_max_dbtp must be <= {MAX_TRUE_PEAK_DBTP}, got {mla.get('true_peak_max_dbtp')!r}.")
-            mla_ok = False
-        if mla.get("two_pass_loudnorm") is not True:
-            errors.append("MLA spec must enable two_pass_loudnorm=True.")
-            mla_ok = False
-    checks["mla_audio_spec"] = mla_ok
-
-    me_spec = manifest.get("dubbing_me_stem_spec") if isinstance(manifest, Mapping) else None
-    wcag_ok = True
-    if not isinstance(me_spec, Mapping):
-        errors.append("localization_manifest.json missing 'dubbing_me_stem_spec'.")
-        wcag_ok = False
-    else:
-        if int(me_spec.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
-            errors.append(f"Dubbing stem sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}.")
-            wcag_ok = False
-        stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
-        by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
-        me_stem = by_id.get("me_stem_48khz")
-        sfx_stem = by_id.get("sfx_bus_48khz")
-        if not isinstance(me_stem, Mapping):
-            errors.append("dubbing_me_stem_spec missing 'me_stem_48khz'.")
-            wcag_ok = False
-        else:
-            hd = me_stem.get("ducking_headroom_db")
-            if not isinstance(hd, (int, float)) or float(hd) > WCAG_BG_HEADROOM_DB:
-                errors.append(
-                    f"me_stem_48khz ducking_headroom_db={hd!r} violates WCAG 2.2 SC 1.4.7 (<= {WCAG_BG_HEADROOM_DB} dB)."
-                )
-                wcag_ok = False
-        if not isinstance(sfx_stem, Mapping):
-            errors.append("dubbing_me_stem_spec missing 'sfx_bus_48khz'.")
-            wcag_ok = False
-        else:
-            bounds = sfx_stem.get("gain_bounds_db")
-            if (
-                not isinstance(bounds, list)
-                or len(bounds) != 2
-                or not all(isinstance(v, (int, float)) for v in bounds)
-                or float(bounds[1]) > WCAG_BG_HEADROOM_DB
-            ):
-                errors.append(
-                    f"sfx_bus_48khz gain_bounds_db={bounds!r} violates WCAG 2.2 SC 1.4.7 (upper bound <= {WCAG_BG_HEADROOM_DB} dB)."
-                )
-                wcag_ok = False
-    checks["dubbing_wcag_20db"] = wcag_ok
-
-    tts_ok = True
-    if not cadence_path.is_file():
-        errors.append(f"Missing cadence file for TTS/8K60 check: {cadence_path}")
-        tts_ok = False
-    else:
-        try:
-            cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"Invalid JSON in {cadence_path}: {exc}")
-            cadence = {}
-            tts_ok = False
-        if isinstance(cadence, Mapping):
-            pub = cadence.get("publishing_cadence") or {}
-            lf = pub.get("long_form") if isinstance(pub, Mapping) else {}
-            profiles = lf.get("export_profiles") if isinstance(lf, Mapping) else {}
-            if not isinstance(profiles, Mapping):
-                errors.append("analytics_cadence.json missing publishing_cadence.long_form.export_profiles.")
-                tts_ok = False
-            else:
-                expected_profile_specs = {
-                    "youtube-8k60": {
-                        "resolution": "7680x4320",
-                        "video_codec": "libx265",
-                        "video_profile": "main",
-                        "pix_fmt": "yuv420p",
-                        "color_token": "BT.709",
-                    },
-                    "facebook-1080p60": {
-                        "resolution": "1920x1080",
-                        "video_codec": "libx264",
-                        "video_profile": "high",
-                        "pix_fmt": "yuv420p",
-                        "color_token": "BT.709",
-                    },
-                }
-                for prof_key, exp in expected_profile_specs.items():
-                    prof = profiles.get(prof_key)
-                    if not isinstance(prof, Mapping):
-                        errors.append(f"analytics_cadence.json missing export profile {prof_key!r}.")
-                        tts_ok = False
-                        continue
-                    if str(prof.get("resolution") or "") != exp["resolution"]:
-                        errors.append(
-                            f"Export profile {prof_key!r} resolution must be {exp['resolution']}, got {prof.get('resolution')!r}."
-                        )
-                        tts_ok = False
-                    if str(prof.get("video_codec") or "").lower() != exp["video_codec"]:
-                        errors.append(
-                            f"Export profile {prof_key!r} video_codec must be {exp['video_codec']!r}, got {prof.get('video_codec')!r}."
-                        )
-                        tts_ok = False
-                    if str(prof.get("video_profile") or "").lower() != exp["video_profile"]:
-                        errors.append(
-                            f"Export profile {prof_key!r} video_profile must be {exp['video_profile']!r}, got {prof.get('video_profile')!r}."
-                        )
-                        tts_ok = False
-                    if str(prof.get("pix_fmt") or "").lower() != exp["pix_fmt"]:
-                        errors.append(
-                            f"Export profile {prof_key!r} pix_fmt must be {exp['pix_fmt']!r}, got {prof.get('pix_fmt')!r}."
-                        )
-                        tts_ok = False
-                    if exp["color_token"].upper() not in str(prof.get("color") or "").upper():
-                        errors.append(
-                            f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}."
-                        )
-                        tts_ok = False
-                    buf_errs = _validate_cadence_profile_bufsize({prof_key: prof})
-                    if buf_errs:
-                        errors.extend(buf_errs)
-                        tts_ok = False
-                    tts_cfg = prof.get("tts_mastering")
-                    if not isinstance(tts_cfg, Mapping):
-                        errors.append(f"Export profile {prof_key!r} missing 'tts_mastering' configuration.")
-                        tts_ok = False
-                    else:
-                        if str(tts_cfg.get("source_model") or "") != "gemini-3.8-flash-tts":
-                            errors.append(
-                                f"{prof_key} tts_mastering.source_model must be 'gemini-3.8-flash-tts'."
-                            )
-                            tts_ok = False
-                        if "soxr" not in str(tts_cfg.get("resample") or "").lower():
-                            errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
-                            tts_ok = False
-                        if "aac" not in str(tts_cfg.get("delivery") or "").lower():
-                            errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
-                            tts_ok = False
-    checks["tts_mastering_8k60_wired"] = tts_ok
+    checks["mla_audio_spec"] = _verify_mla_audio_spec(manifest, errors)
+    checks["dubbing_wcag_20db"] = _verify_dubbing_wcag_spec(manifest, errors)
+    checks["tts_mastering_8k60_wired"] = _verify_cadence_tts_profiles(cadence_path, errors)
 
     if stems_dir is not None:
         stems_ok = True
-        required_wavs = ("dialogue_ar_iq.wav", "sfx_bus_48khz.wav", "me_stem_48khz.wav")
-        for wav_name in required_wavs:
+        for wav_name in ("dialogue_ar_iq.wav", "sfx_bus_48khz.wav", "me_stem_48khz.wav"):
             if not (stems_dir / wav_name).is_file():
                 errors.append(f"Missing required dubbing stem WAV: {stems_dir / wav_name}")
                 stems_ok = False
         checks["stems_dir_files"] = stems_ok
 
     caption_tracks = manifest.get("caption_tracks") if isinstance(manifest, Mapping) else None
-    if isinstance(caption_tracks, Mapping) and (
-        caption_tracks.get("ar_ttml") or caption_tracks.get("en_ttml")
-    ):
-        ttml_ok = True
-        for ttml_key, srt_key, exp_lang, exp_dir in (
-            ("ar_ttml", "ar_srt", "ar", "rtl"),
-            ("en_ttml", "en_srt", "en", "ltr"),
-        ):
-            raw_ttml = caption_tracks.get(ttml_key)
-            if not raw_ttml:
-                errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
-                ttml_ok = False
-                continue
-            ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
-            ref_cues: list[SubtitleCue] | None = None
-            raw_srt = caption_tracks.get(srt_key)
-            if raw_srt:
-                srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
-                if srt_file.is_file():
-                    ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
-            ttml_errs = validate_ttml_track(
-                ttml_file,
-                expected_language=exp_lang,
-                expected_direction=exp_dir,
-                reference_cues=ref_cues,
-            )
-            if ttml_errs:
-                errors.extend(ttml_errs)
-                ttml_ok = False
-        checks["ttml_1_0_parity"] = ttml_ok
+    if isinstance(caption_tracks, Mapping) and (caption_tracks.get("ar_ttml") or caption_tracks.get("en_ttml")):
+        checks["ttml_1_0_parity"] = _verify_manifest_ttml_tracks(caption_tracks, manifest_path, errors)
 
     return {
         "passed": len(errors) == 0,
@@ -1616,6 +1585,36 @@ def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
 
 
+def _rel_repo_str(p: Path) -> str:
+    return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else str(p)
+
+
+def _build_caption_tracks_manifest(
+    *,
+    ar_srt_path: Path,
+    ar_vtt_path: Path,
+    resolved_ar_ttml: Path,
+    en_srt_path: Path,
+    en_vtt_path: Path,
+    resolved_en_ttml: Path,
+    cue_count: int,
+) -> dict[str, object]:
+    caption_tracks: dict[str, object] = {
+        "ar_srt": _rel_repo_str(ar_srt_path),
+        "ar_vtt": _rel_repo_str(ar_vtt_path),
+    }
+    if resolved_ar_ttml.is_file():
+        caption_tracks["ar_ttml"] = _rel_repo_str(resolved_ar_ttml)
+    caption_tracks["ar_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: ar"]
+    caption_tracks["en_srt"] = _rel_repo_str(en_srt_path)
+    caption_tracks["en_vtt"] = _rel_repo_str(en_vtt_path)
+    if resolved_en_ttml.is_file():
+        caption_tracks["en_ttml"] = _rel_repo_str(resolved_en_ttml)
+    caption_tracks["en_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: en"]
+    caption_tracks["cue_count"] = cue_count
+    return caption_tracks
+
+
 def export_en_captions(
     ar_srt_path: Path = DEFAULT_AR_SRT,
     en_srt_path: Path = DEFAULT_EN_SRT,
@@ -1639,11 +1638,9 @@ def export_en_captions(
 
     ar_cues = parse_srt(ar_srt_path.read_text(encoding="utf-8"))
     seg_list: list[Mapping[str, object]] | None = None
-    ep_cue_map: dict[str, str]
     if resolved_segments is not None and resolved_segments.is_file():
         seg_manifest = load_script_segments(resolved_segments)
-        raw_segs = seg_manifest["segments"]
-        seg_list = [s for s in raw_segs if isinstance(s, Mapping)]  # type: ignore[union-attr]
+        seg_list = [s for s in seg_manifest["segments"] if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
         ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
@@ -1657,18 +1654,12 @@ def export_en_captions(
         cue_map=ep_cue_map,
         segments=seg_list if (seg_list is not None and len(seg_list) == len(ar_cues)) else None,
     )
-
     sync_report = verify_caption_sync(ar_cues, en_cues)
     if not sync_report["ok"]:
-        raise ValueError(
-            "English caption sync validation failed: " + "; ".join(sync_report["errors"])  # type: ignore[arg-type]
-        )
-
+        raise ValueError("English caption sync validation failed: " + "; ".join(sync_report["errors"]))  # type: ignore[arg-type]
     en_quality_errors = validate_en_captions(en_cues)
     if en_quality_errors:
-        raise ValueError(
-            "English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10])
-        )
+        raise ValueError("English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10]))
 
     srt_content = format_srt(en_cues)
     vtt_content = format_vtt(en_cues, language="en", kind="captions")
@@ -1684,35 +1675,25 @@ def export_en_captions(
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
         ttml_cue_dicts = [
             {
-                "start": _srt_ts_to_seconds(c.start_srt),
-                "end": _srt_ts_to_seconds(c.end_srt),
+                "start": _canonical_captions.parse_srt_timestamp_seconds(c.start_srt),
+                "end": _canonical_captions.parse_srt_timestamp_seconds(c.end_srt),
                 "lines": c.text.splitlines(),
             }
             for c in en_cues
         ]
         _canonical_captions.write_ttml(
-            ttml_cue_dicts,
-            resolved_en_ttml,
-            language="en",
-            direction="ltr",
-            apply_rtl=False,
+            ttml_cue_dicts, resolved_en_ttml, language="en", direction="ltr", apply_rtl=False
         )
 
     chapters = (
         parse_chapters_from_metadata_seo(
-            metadata_seo_path,
-            chapter_titles_en=tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ())),
+            metadata_seo_path, chapter_titles_en=tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ()))
         )
         if metadata_seo_path.is_file()
         else []
     )
     chapters_en = [
-        {
-            "index": c["index"],
-            "timestamp": c["timestamp"],
-            "start_seconds": c["start_seconds"],
-            "title": c["title_en"],
-        }
+        {"index": c["index"], "timestamp": c["timestamp"], "start_seconds": c["start_seconds"], "title": c["title_en"]}
         for c in chapters
     ]
     primary_title_ar = (
@@ -1720,41 +1701,15 @@ def export_en_captions(
         if metadata_seo_path.is_file()
         else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
     )
-
-    caption_tracks: dict[str, object] = {
-        "ar_srt": str(ar_srt_path.relative_to(REPO_ROOT))
-        if ar_srt_path.is_relative_to(REPO_ROOT)
-        else str(ar_srt_path),
-        "ar_vtt": str(ar_vtt_path.relative_to(REPO_ROOT))
-        if ar_vtt_path.is_relative_to(REPO_ROOT)
-        else str(ar_vtt_path),
-    }
-    if resolved_ar_ttml.is_file():
-        caption_tracks["ar_ttml"] = (
-            str(resolved_ar_ttml.relative_to(REPO_ROOT))
-            if resolved_ar_ttml.is_relative_to(REPO_ROOT)
-            else str(resolved_ar_ttml)
-        )
-    caption_tracks["ar_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: ar"]
-    caption_tracks["en_srt"] = (
-        str(en_srt_path.relative_to(REPO_ROOT))
-        if en_srt_path.is_relative_to(REPO_ROOT)
-        else str(en_srt_path)
+    caption_tracks = _build_caption_tracks_manifest(
+        ar_srt_path=ar_srt_path,
+        ar_vtt_path=ar_vtt_path,
+        resolved_ar_ttml=resolved_ar_ttml,
+        en_srt_path=en_srt_path,
+        en_vtt_path=en_vtt_path,
+        resolved_en_ttml=resolved_en_ttml,
+        cue_count=len(en_cues),
     )
-    caption_tracks["en_vtt"] = (
-        str(en_vtt_path.relative_to(REPO_ROOT))
-        if en_vtt_path.is_relative_to(REPO_ROOT)
-        else str(en_vtt_path)
-    )
-    if resolved_en_ttml.is_file():
-        caption_tracks["en_ttml"] = (
-            str(resolved_en_ttml.relative_to(REPO_ROOT))
-            if resolved_en_ttml.is_relative_to(REPO_ROOT)
-            else str(resolved_en_ttml)
-        )
-    caption_tracks["en_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: en"]
-    caption_tracks["cue_count"] = len(en_cues)
-
     manifest: dict[str, object] = {
         "schema_version": "1.0.0",
         "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
@@ -1775,11 +1730,7 @@ def export_en_captions(
         "mla_audio_spec": build_mla_audio_spec(),
         "dubbing_me_stem_spec": build_dubbing_me_stem_spec(),
     }
-    _atomic_write_text(
-        manifest_path,
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -1827,6 +1778,81 @@ def _measure_audio_loudness_ffmpeg(
     }, None
 
 
+def _collect_master_loudness_info(
+    path: Path,
+    audio_stream: Mapping[str, object] | None,
+    fmt_tags: Mapping[str, object],
+    *,
+    measure_loudness: bool,
+    errors: list[str],
+    fixes: list[str],
+) -> tuple[dict[str, object] | None, float | None, float | None, float | None, float | None, bool]:
+    lufs = true_peak = lra = short_term_max = None
+    lra_applicable = True
+    if audio_stream is None:
+        return None, lufs, true_peak, lra, short_term_max, lra_applicable
+    combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}  # type: ignore[arg-type]
+    lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
+    true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
+    lra = _extract_numeric_tag(combined_tags, ("lra_lu", "loudness_range_lu", "lra", "loudness_range"))
+    short_term_max = _extract_numeric_tag(combined_tags, ("short_term_max_lufs", "short_term_max", "max_short_term_lufs"))
+    measurement_attempted_error: str | None = None
+    if measure_loudness and (lufs is None or true_peak is None or lra is None or short_term_max is None):
+        measured, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
+        if m_err or measured is None:
+            measurement_attempted_error = m_err or "Unable to measure audio loudness"
+            errors.append(f"Audio loudness measurement failed: {measurement_attempted_error}")
+            fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
+        else:
+            lufs = float(measured["lufs"]) if lufs is None else lufs  # type: ignore[arg-type]
+            true_peak = float(measured["true_peak"]) if true_peak is None else true_peak  # type: ignore[arg-type]
+            if lra is None and measured.get("lra") is not None:
+                lra = float(measured["lra"])  # type: ignore[arg-type]
+            if short_term_max is None and measured.get("short_term_max_lufs") is not None:
+                short_term_max = float(measured["short_term_max_lufs"])  # type: ignore[arg-type]
+            lra_applicable = bool(measured.get("lra_applicable", True))
+    loudness_info: dict[str, object] | None = None
+    if lufs is not None and true_peak is not None:
+        loudness_info = {"lufs": lufs, "true_peak": true_peak, "lra_applicable": lra_applicable}
+        if lra is not None:
+            loudness_info["lra"] = lra
+        if short_term_max is not None:
+            loudness_info["short_term_max_lufs"] = short_term_max
+    elif measurement_attempted_error is None:
+        errors.append(
+            "Audio loudness unverified: missing complete integrated LUFS and true peak measurement "
+            "(enable loudness measurement or omit --skip-loudness)."
+        )
+        fixes.append(
+            "Run `--verify-master` without `--skip-loudness` so FFmpeg measures ITU-R BS.1770 loudness, "
+            "true peak, LRA, and 3-second short-term ceiling."
+        )
+    return loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable
+
+
+_EXPORT_VIOLATION_FIX_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("audio_loudness",), "Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`)."),
+    (("audio_stream",), "Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container."),
+    (("color_bt709", "color_range"), "Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`."),
+    (("container_colr_bt709",), "Remux or re-encode with SDR BT.709 limited-range `colr/nclx` signaling (`1/1/1`, `full_range_flag=0`)."),
+    (("container_fast_start",), "Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`."),
+    (("container_no_edit_list",), "Remux with `-use_editlist 0` to eliminate MP4 `elst` edit lists."),
+    (("container_clean_metadata",), "Remux with `-map_metadata -1` to strip leaked MP4 container metadata tags."),
+    (("container_track_languages",), "Remux with `-metadata:s:v:0 language=ara -metadata:s:a:0 language=ara` to set Arabic ISO 639-2 track language tags."),
+    (("gop_interval",), "Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop`)."),
+    (("pix_fmt",), "Encode 8-bit SDR BT.709 with `-pix_fmt yuv420p`."),
+    (("field_order",), "Ensure progressive scan (`-flags +cgop-ildct-ilme`) with no interlacing."),
+    (("av_duration_parity",), "Align audio and video stream durations (`apad`/`atrim` + `-shortest`) within 50 ms."),
+)
+
+
+def _fix_hint_for_export_violation(v_msg: str, resolved_profile: str) -> str:
+    for prefixes, hint in _EXPORT_VIOLATION_FIX_HINTS:
+        if v_msg.startswith(prefixes):
+            return hint
+    return f"Re-encode master to match canonical {resolved_profile} specification."
+
+
 def verify_master_export(
     video_path: Path | str,
     *,
@@ -1868,7 +1894,6 @@ def verify_master_export(
             "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.",
             prof=norm_profile,
         )
-
     try:
         safe_path = _safe_ffmpeg_io_path(path, label="video_path")
     except ValueError as exc:
@@ -1895,72 +1920,21 @@ def verify_master_export(
     resolved_profile = norm_profile if norm_profile != "auto" else "youtube-8k60"
     if video_stream is not None:
         resolved_spec = resolve_export_profile(
-            norm_profile,
-            width=int(video_stream.get("width") or 0),
-            height=int(video_stream.get("height") or 0),
-            view="pre_upload",
-            allowed_profiles=PRE_UPLOAD_PROFILES,
-            default_on_auto_miss="youtube-8k60",
+            norm_profile, width=int(video_stream.get("width") or 0), height=int(video_stream.get("height") or 0),
+            view="pre_upload", allowed_profiles=PRE_UPLOAD_PROFILES, default_on_auto_miss="youtube-8k60",
         )
         if resolved_spec is not None:
             resolved_profile = str(resolved_spec["name"])
 
-    loudness_info: dict[str, object] | None = None
     errors: list[str] = []
     fixes: list[str] = []
-    lufs: float | None = None
-    true_peak: float | None = None
-    lra: float | None = None
-    short_term_max: float | None = None
-    lra_applicable: bool = True
-    if audio_stream is not None:
-        combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}
-        lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
-        true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
-        lra = _extract_numeric_tag(combined_tags, ("lra_lu", "loudness_range_lu", "lra", "loudness_range"))
-        short_term_max = _extract_numeric_tag(
-            combined_tags, ("short_term_max_lufs", "short_term_max", "max_short_term_lufs")
-        )
-        measurement_attempted_error: str | None = None
-        if measure_loudness and (lufs is None or true_peak is None or lra is None or short_term_max is None):
-            measured, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
-            if m_err or measured is None:
-                measurement_attempted_error = m_err or "Unable to measure audio loudness"
-                errors.append(f"Audio loudness measurement failed: {measurement_attempted_error}")
-                fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
-            else:
-                lufs = float(measured["lufs"]) if lufs is None else lufs  # type: ignore[arg-type]
-                true_peak = float(measured["true_peak"]) if true_peak is None else true_peak  # type: ignore[arg-type]
-                if lra is None and measured.get("lra") is not None:
-                    lra = float(measured["lra"])  # type: ignore[arg-type]
-                if short_term_max is None and measured.get("short_term_max_lufs") is not None:
-                    short_term_max = float(measured["short_term_max_lufs"])  # type: ignore[arg-type]
-                lra_applicable = bool(measured.get("lra_applicable", True))
-        if lufs is not None and true_peak is not None:
-            loudness_info = {
-                "lufs": lufs,
-                "true_peak": true_peak,
-                "lra_applicable": lra_applicable,
-            }
-            if lra is not None:
-                loudness_info["lra"] = lra
-            if short_term_max is not None:
-                loudness_info["short_term_max_lufs"] = short_term_max
-        elif measurement_attempted_error is None:
-            errors.append(
-                "Audio loudness unverified: missing complete integrated LUFS and true peak measurement "
-                "(enable loudness measurement or omit --skip-loudness)."
-            )
-            fixes.append(
-                "Run `--verify-master` without `--skip-loudness` so FFmpeg measures ITU-R BS.1770 loudness, "
-                "true peak, LRA, and 3-second short-term ceiling."
-            )
-
+    loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable = _collect_master_loudness_info(
+        path, audio_stream, fmt_tags, measure_loudness=measure_loudness, errors=errors, fixes=fixes
+    )
     try:
         mp4_info: dict[str, object] = _qc_core.inspect_mp4(path)
     except OSError:
         mp4_info = {"fast_start": False, "edit_list": False}
-
     try:
         keyframe_info: dict[str, object] = _qc_core.probe_keyframes(path, timeout=timeout)
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError, RuntimeError):
@@ -1970,22 +1944,11 @@ def verify_master_export(
     prof_target_lufs = float(prof_bounds.get("loudness_lufs", TARGET_LUFS))
     prof_lufs_tol = float(prof_bounds.get("loudness_tolerance_lu", LUFS_TOLERANCE))
     prof_max_tp = float(prof_bounds.get("true_peak_dbtp", MAX_TRUE_PEAK_DBTP))
-
     _, core_report = _qc_core.evaluate_export_encoding(
-        probe_data,
-        profile=resolved_profile,
-        mp4_info=mp4_info,
-        keyframe_info=keyframe_info,
-        loudness_info=loudness_info,
-        check_bitrate=True,
-        require_level=True,
-        require_field_order=True,
-        require_pix_fmt=True,
-        require_video_profile=True,
-        require_av_parity=True,
-        loudness_target_lufs=prof_target_lufs,
-        loudness_tolerance_lu=prof_lufs_tol,
-        true_peak_max_dbtp=prof_max_tp,
+        probe_data, profile=resolved_profile, mp4_info=mp4_info, keyframe_info=keyframe_info,
+        loudness_info=loudness_info, check_bitrate=True, require_level=True, require_field_order=True,
+        require_pix_fmt=True, require_video_profile=True, require_av_parity=True,
+        loudness_target_lufs=prof_target_lufs, loudness_tolerance_lu=prof_lufs_tol, true_peak_max_dbtp=prof_max_tp,
     )
     core_checks = core_report["checks"]
     checks: dict[str, object] = dict(core_checks)
@@ -1993,10 +1956,7 @@ def verify_master_export(
         checks["resolution"] = core_checks["video_resolution"]
     if "video_fps" in core_checks:
         checks["frame_rate"] = core_checks["video_fps"]
-    color_ok = bool(
-        core_checks.get("color_bt709", {}).get("ok", True)
-        and core_checks.get("color_range", {}).get("ok", True)
-    )
+    color_ok = bool(core_checks.get("color_bt709", {}).get("ok", True) and core_checks.get("color_range", {}).get("ok", True))
     v_color_range = str(video_stream.get("color_range") or "").lower() if video_stream is not None else ""
     checks["color_bt709"] = {
         **dict(checks.get("color_bt709") or {}),
@@ -2012,44 +1972,15 @@ def verify_master_export(
         else (audio_stream is None)
     )
     checks["audio_loudness_peak"] = {
-        "integrated_lufs": lufs, "target_lufs": prof_target_lufs,
-        "loudness_tolerance_lu": prof_lufs_tol,
-        "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp,
-        "lra_lu": lra, "max_lra_lu": _qc_core.DEFAULT_MAX_SPEECH_LRA_LU,
-        "lra_applicable": lra_applicable,
-        "short_term_max_lufs": short_term_max,
-        "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS,
+        "integrated_lufs": lufs, "target_lufs": prof_target_lufs, "loudness_tolerance_lu": prof_lufs_tol,
+        "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp, "lra_lu": lra,
+        "max_lra_lu": _qc_core.DEFAULT_MAX_SPEECH_LRA_LU, "lra_applicable": lra_applicable,
+        "short_term_max_lufs": short_term_max, "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS,
         "ok": loudness_ok,
     }
-
     for v_msg in core_report["violations"]:
         errors.append(v_msg)
-        if v_msg.startswith("audio_loudness"):
-            fixes.append("Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).")
-        elif v_msg.startswith("audio_stream"):
-            fixes.append("Mux the 48 kHz AAC-LC mastered audio track (`-ar 48000`) into the container.")
-        elif v_msg.startswith(("color_bt709", "color_range")):
-            fixes.append("Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`.")
-        elif v_msg.startswith("container_colr_bt709"):
-            fixes.append("Remux or re-encode with SDR BT.709 limited-range `colr/nclx` signaling (`1/1/1`, `full_range_flag=0`).")
-        elif v_msg.startswith("container_fast_start"):
-            fixes.append("Remux with `-movflags +faststart+negative_cts_offsets` so the `moov` atom precedes `mdat`.")
-        elif v_msg.startswith("container_no_edit_list"):
-            fixes.append("Remux with `-use_editlist 0` to eliminate MP4 `elst` edit lists.")
-        elif v_msg.startswith("container_clean_metadata"):
-            fixes.append("Remux with `-map_metadata -1` to strip leaked MP4 container metadata tags.")
-        elif v_msg.startswith("container_track_languages"):
-            fixes.append("Remux with `-metadata:s:v:0 language=ara -metadata:s:a:0 language=ara` to set Arabic ISO 639-2 track language tags.")
-        elif v_msg.startswith("gop_interval"):
-            fixes.append("Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop`).")
-        elif v_msg.startswith("pix_fmt"):
-            fixes.append("Encode 8-bit SDR BT.709 with `-pix_fmt yuv420p`.")
-        elif v_msg.startswith("field_order"):
-            fixes.append("Ensure progressive scan (`-flags +cgop-ildct-ilme`) with no interlacing.")
-        elif v_msg.startswith("av_duration_parity"):
-            fixes.append("Align audio and video stream durations (`apad`/`atrim` + `-shortest`) within 50 ms.")
-        else:
-            fixes.append(f"Re-encode master to match canonical {resolved_profile} specification.")
+        fixes.append(_fix_hint_for_export_violation(v_msg, resolved_profile))
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 

@@ -6,7 +6,6 @@ PEP 562 lazy package initializer so importing ``pipeline`` never eagerly loads `
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
 
 from pipeline.episode import (
     DEFAULT_EPISODE as DEFAULT_EPISODE,
@@ -18,12 +17,6 @@ from pipeline.episode import (
     VIDEOS_DIR as VIDEOS_DIR,
     resolve_episode_dir as resolve_episode_dir,
 )
-
-
-def ensure_episode_on_sys_path(episode_dir: Path | str = EPISODE_DIR) -> Path:
-    """Return the resolved episode directory (no-op on ``sys.path``; episode modules load via importlib)."""
-    return Path(episode_dir).resolve()
-
 
 _SUBMODULES = frozenset({
     "align",
@@ -52,7 +45,6 @@ __all__ = sorted(
         "EPISODE_DIR",
         "REPO_ROOT",
         "VIDEOS_DIR",
-        "ensure_episode_on_sys_path",
         "resolve_episode_dir",
     }
 )

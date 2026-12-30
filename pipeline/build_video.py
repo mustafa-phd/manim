@@ -33,7 +33,6 @@ import logging
 import os
 import re
 import shutil
-import site
 import subprocess
 import sys
 import tempfile
@@ -44,26 +43,50 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+try:
+    from pipeline.common import (
+        DEFAULT_PACKAGE_TIMEOUT,
+        PNG_CICP_SRGB_PAYLOAD,
+        _atomic_copy_file,
+        _atomic_write_bytes,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
+        inject_png_cicp_bytes,
+        parse_ast_cached,
+        read_png_cicp,
+        run_subprocess,
+        safe_open_image,
+    )
+except ImportError:
+    from common import (  # type: ignore[no-redef]
+        DEFAULT_PACKAGE_TIMEOUT,
+        PNG_CICP_SRGB_PAYLOAD,
+        _atomic_copy_file,
+        _atomic_write_bytes,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
+        inject_png_cicp_bytes,
+        parse_ast_cached,
+        read_png_cicp,
+        run_subprocess,
+        safe_open_image,
+    )
 
-from pipeline.common import (
-    PNG_CICP_SRGB_PAYLOAD,
-    _atomic_copy_file,
-    _atomic_write_bytes,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
-    inject_png_cicp_bytes,
-    parse_ast_cached,
-    read_png_cicp,
-    run_subprocess,
-    safe_open_image,
-)
+_bootstrap_cli_package(__package__, __file__)
+
 from pipeline.episode import (
+    BUILD_DIR,
+    DEFAULT_DUBBING_STEMS_DIR as DEFAULT_DUBBING_STEMS_DIR,
     DEFAULT_EPISODE_SLUG,
     DEFAULT_FFMPEG_TIMEOUT,
     DEFAULT_FFPROBE_TIMEOUT,
+    DELIVER_DIR,
+    DIST_DIR as DIST_DIR,
+    EPISODE_DIR as EPISODE_DIR,
     REPO_ROOT,
+    SCRIPT_PATH,
     episode_slug as _episode_slug,
     is_default_episode as _is_default_episode,
     resolve_episode_build_dir,
@@ -77,8 +100,6 @@ from pipeline.shot_discovery import (
 )
 
 EPISODE_REL = f"videos/{DEFAULT_EPISODE_SLUG}"
-EPISODE_DIR = REPO_ROOT / "videos" / DEFAULT_EPISODE_SLUG
-SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
 
 
 def _episode_build_dir(
@@ -361,9 +382,8 @@ def resolve_incremental_watch_targets(
     if changed_shots and not changed_chapters:
         return {"scope": "shots", "shots": changed_shots, "chapters": []}
     return {"scope": "mixed", "shots": changed_shots, "chapters": sorted(changed_chapters)}
-BUILD_DIR = REPO_ROOT / "build"
-DIST_DIR = resolve_episode_dist_dir(None, repo_root=REPO_ROOT)
-DELIVER_DIR = DIST_DIR
+
+
 DEFAULT_STATE_PATH = BUILD_DIR / "chapter_build_state.json"
 
 CANONICAL_FONT = "Noto Kufi Arabic"
@@ -383,7 +403,6 @@ DEFAULT_PREFLIGHT_TIMEOUT = 15
 # Timeouts re-exported from pipeline.episode (DEFAULT_FFPROBE_TIMEOUT, DEFAULT_FFMPEG_TIMEOUT)
 DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
-DEFAULT_PACKAGE_TIMEOUT = 300
 
 def _load_default_episode_tables() -> tuple[
     list[tuple[str, str, str]],
@@ -3029,9 +3048,6 @@ def run_localization_and_publish(
     print(f"[build_video] running localization/publish: {' '.join(cmd)}")
     run_subprocess(cmd, cwd=str(root), check=True, capture_output=False, on_error="raise", timeout=timeout)
     return True
-
-
-DEFAULT_DUBBING_STEMS_DIR = DELIVER_DIR / "dubbing_stems"
 
 
 def _load_profile_mix_sounds(

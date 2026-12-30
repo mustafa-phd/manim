@@ -12,18 +12,16 @@ import argparse
 import difflib
 import json
 import re
-import site
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
-
 try:
-    from pipeline.common import _atomic_write_text
+    from pipeline.common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package
 except ImportError:
-    from common import _atomic_write_text  # type: ignore[no-redef]
+    from common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package  # type: ignore[no-redef]
+
+_bootstrap_cli_package(__package__, __file__)
 
 _PUNCT_AND_UNDERSCORE = re.compile(r"[^\w\s]|_", re.UNICODE)
 _STRIP_CHARS = (

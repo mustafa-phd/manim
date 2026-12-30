@@ -9,7 +9,6 @@ import argparse
 import importlib.util
 import json
 import re
-import site
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -17,32 +16,39 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
-
-from components.tokens import _atomic_write_text
-
 try:
     from pipeline.common import (
         DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
+        DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+        bootstrap_cli_package as _bootstrap_cli_package,
     )
 except ImportError:
     from common import (  # type: ignore[no-redef]
         DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
         DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
+        DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+        bootstrap_cli_package as _bootstrap_cli_package,
     )
 
+_bootstrap_cli_package(__package__, __file__)
+
+from components.tokens import _atomic_write_text
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
+BUILD_DIR = REPO_ROOT / "build"
 VIDEOS_DIR = REPO_ROOT / "videos"
 DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
 DEFAULT_EPISODE = DEFAULT_EPISODE_SLUG
 EPISODE_DIR = VIDEOS_DIR / DEFAULT_EPISODE_SLUG
 DIST_DIR = EPISODE_DIR
+DELIVER_DIR = DIST_DIR
+DEFAULT_DUBBING_STEMS_DIR = DIST_DIR / "dubbing_stems"
+SCRIPT_PATH = EPISODE_DIR / "script.txt"
 
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _EPISODE_CONFIG_CACHE: dict[tuple[str, str], ModuleType] = {}
@@ -358,6 +364,92 @@ def _validate_slug(name: str) -> str:
     return cleaned
 
 
+def _parse_plugin_chapters(
+    raw_chapters: Any,
+    *,
+    slug: str,
+    ep_base: Path | None,
+) -> tuple[EpisodeChapterSpec, ...]:
+    chapters: list[EpisodeChapterSpec] = []
+    for item in (raw_chapters or ()):
+        if not isinstance(item, Mapping):
+            raise ValueError(f"episode.json for {slug!r} has non-object chapter entry")
+        driver = _validate_plugin_relpath(item["driver"], label="chapter.driver", base_dir=ep_base)
+        shot_deps = tuple(
+            _validate_plugin_relpath(d, label="chapter.shot_deps", base_dir=ep_base)
+            for d in (item.get("shot_deps") or ())
+            if str(d).strip()
+        )
+        chapters.append(
+            EpisodeChapterSpec(
+                index=int(item["index"]),
+                driver=driver,
+                scene=str(item["scene"]).strip(),
+                title_ar=str(item.get("title_ar") or "").strip(),
+                title_en=str(item.get("title_en") or "").strip(),
+                shot_deps=shot_deps,
+            )
+        )
+    return tuple(chapters)
+
+
+def _parse_plugin_thumbnail(raw_thumb: Any, *, repo_base: Path | None) -> EpisodeThumbnailSpec:
+    thumb = raw_thumb if isinstance(raw_thumb, Mapping) else {}
+    return EpisodeThumbnailSpec(
+        headline_line1=str(thumb.get("headline_line1") or "").strip(),
+        headline_line2=str(thumb.get("headline_line2") or "").strip(),
+        subtitle_pillars=tuple(
+            str(p).strip() for p in (thumb.get("subtitle_pillars") or ()) if str(p).strip()
+        ),
+        emblem_path=_validate_plugin_relpath(
+            thumb.get("emblem_path") or "",
+            label="thumbnail.emblem_path",
+            base_dir=repo_base,
+            allow_empty=True,
+        ),
+        banner_path=_validate_plugin_relpath(
+            thumb.get("banner_path") or "",
+            label="thumbnail.banner_path",
+            base_dir=repo_base,
+            allow_empty=True,
+        ),
+        hero_render_mode=str(thumb.get("hero_render_mode") or "editorial_indigo").strip(),
+        font_family=str(thumb.get("font_family") or "").strip(),
+    )
+
+
+def _parse_plugin_media_bases(raw_bases: Any, *, repo_base: Path | None) -> dict[str, str]:
+    media_bases: dict[str, str] = {}
+    if not isinstance(raw_bases, Mapping):
+        return media_bases
+    assets_real_base = (repo_base / "assets" / "real") if repo_base is not None else None
+    for k, v in raw_bases.items():
+        if not str(k).strip():
+            continue
+        clean_k = _validate_plugin_relpath(k, label="media_asset_bases.key", allow_slash=False)
+        clean_v = _validate_plugin_relpath(
+            v,
+            label=f"media_asset_bases[{clean_k!r}]",
+            base_dir=assets_real_base,
+            allow_empty=True,
+        )
+        media_bases[clean_k] = clean_v
+    return media_bases
+
+
+def _parse_plugin_term_rules(items: Any) -> tuple[EpisodeForbiddenTermRule, ...]:
+    parsed: list[EpisodeForbiddenTermRule] = []
+    for entry in (items or ()):
+        if not isinstance(entry, Mapping):
+            continue
+        pat = str(entry.get("pattern") or "").strip()
+        lbl = str(entry.get("label") or "").strip()
+        repl = str(entry.get("replacement") or "").strip()
+        if pat and lbl:
+            parsed.append(EpisodeForbiddenTermRule(pattern=pat, label=lbl, replacement=repl))
+    return tuple(parsed)
+
+
 def _parse_episode_plugin_dict(
     data: Mapping[str, Any],
     *,
@@ -378,96 +470,22 @@ def _parse_episode_plugin_dict(
 
     ep_base = Path(episode_dir).resolve() if episode_dir is not None else None
     repo_base = Path(repo_root).resolve() if repo_root is not None else None
-
-    raw_chapters = data.get("chapters") or ()
-    chapters: list[EpisodeChapterSpec] = []
-    for item in raw_chapters:
-        if not isinstance(item, Mapping):
-            raise ValueError(f"episode.json for {slug!r} has non-object chapter entry")
-        driver = _validate_plugin_relpath(item["driver"], label="chapter.driver", base_dir=ep_base)
-        shot_deps = tuple(
-            _validate_plugin_relpath(d, label="chapter.shot_deps", base_dir=ep_base)
-            for d in (item.get("shot_deps") or ())
-            if str(d).strip()
-        )
-        chapters.append(
-            EpisodeChapterSpec(
-                index=int(item["index"]),
-                driver=driver,
-                scene=str(item["scene"]).strip(),
-                title_ar=str(item.get("title_ar") or "").strip(),
-                title_en=str(item.get("title_en") or "").strip(),
-                shot_deps=shot_deps,
-            )
-        )
-
-    raw_smoke = data.get("smoke_targets") or ()
+    chapters = _parse_plugin_chapters(data.get("chapters"), slug=slug, ep_base=ep_base)
     smoke_targets = tuple(
         (
             _validate_plugin_relpath(t[0], label="smoke_targets.source", base_dir=ep_base),
             str(t[1]).strip(),
             _validate_plugin_relpath(t[2], label="smoke_targets.png", allow_slash=False),
         )
-        for t in raw_smoke
+        for t in (data.get("smoke_targets") or ())
         if isinstance(t, (list, tuple)) and len(t) == 3
     )
-
-    raw_thumb = data.get("thumbnail") if isinstance(data.get("thumbnail"), Mapping) else {}
-    thumbnail = EpisodeThumbnailSpec(
-        headline_line1=str(raw_thumb.get("headline_line1") or "").strip(),
-        headline_line2=str(raw_thumb.get("headline_line2") or "").strip(),
-        subtitle_pillars=tuple(
-            str(p).strip() for p in (raw_thumb.get("subtitle_pillars") or ()) if str(p).strip()
-        ),
-        emblem_path=_validate_plugin_relpath(
-            raw_thumb.get("emblem_path") or "",
-            label="thumbnail.emblem_path",
-            base_dir=repo_base,
-            allow_empty=True,
-        ),
-        banner_path=_validate_plugin_relpath(
-            raw_thumb.get("banner_path") or "",
-            label="thumbnail.banner_path",
-            base_dir=repo_base,
-            allow_empty=True,
-        ),
-        hero_render_mode=str(raw_thumb.get("hero_render_mode") or "editorial_indigo").strip(),
-        font_family=str(raw_thumb.get("font_family") or "").strip(),
-    )
-
-    raw_bases = data.get("media_asset_bases")
-    media_bases: dict[str, str] = {}
-    if isinstance(raw_bases, Mapping):
-        assets_real_base = (repo_base / "assets" / "real") if repo_base is not None else None
-        for k, v in raw_bases.items():
-            if not str(k).strip():
-                continue
-            clean_k = _validate_plugin_relpath(k, label="media_asset_bases.key", allow_slash=False)
-            clean_v = _validate_plugin_relpath(
-                v,
-                label=f"media_asset_bases[{clean_k!r}]",
-                base_dir=assets_real_base,
-                allow_empty=True,
-            )
-            media_bases[clean_k] = clean_v
-
+    thumbnail = _parse_plugin_thumbnail(data.get("thumbnail"), repo_base=repo_base)
+    media_bases = _parse_plugin_media_bases(data.get("media_asset_bases"), repo_base=repo_base)
     raw_editorial = data.get("editorial_rules") if isinstance(data.get("editorial_rules"), Mapping) else {}
-
-    def _parse_term_rules(items: Any) -> tuple[EpisodeForbiddenTermRule, ...]:
-        parsed: list[EpisodeForbiddenTermRule] = []
-        for entry in (items or ()):
-            if not isinstance(entry, Mapping):
-                continue
-            pat = str(entry.get("pattern") or "").strip()
-            lbl = str(entry.get("label") or "").strip()
-            repl = str(entry.get("replacement") or "").strip()
-            if pat and lbl:
-                parsed.append(EpisodeForbiddenTermRule(pattern=pat, label=lbl, replacement=repl))
-        return tuple(parsed)
-
     editorial_rules = EpisodeEditorialRules(
-        forbidden_terms=_parse_term_rules(raw_editorial.get("forbidden_terms")),
-        metadata_opening_forbidden_terms=_parse_term_rules(
+        forbidden_terms=_parse_plugin_term_rules(raw_editorial.get("forbidden_terms")),
+        metadata_opening_forbidden_terms=_parse_plugin_term_rules(
             raw_editorial.get("metadata_opening_forbidden_terms")
         ),
     )
@@ -516,7 +534,7 @@ def _parse_episode_plugin_dict(
             if str(x).strip()
         ),
         smoke_targets=smoke_targets,
-        chapters=tuple(chapters),
+        chapters=chapters,
         thumbnail=thumbnail,
         media_asset_bases=media_bases,
         phone_tiles=tuple(str(x).strip() for x in (data.get("phone_tiles") or ()) if str(x).strip()),

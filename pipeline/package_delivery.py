@@ -14,25 +14,35 @@ import argparse
 import json
 import os
 import shutil
-import site
 import struct
 import subprocess
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
-
 try:
-    from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
     from pipeline.common import (
         _atomic_write_bytes,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
         run_subprocess,
         sha256_file,
     )
+except ImportError:
+    from common import (  # type: ignore[no-redef]
+        _atomic_write_bytes,
+        _atomic_write_text,
+        _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
+        run_subprocess,
+        sha256_file,
+    )
+
+_bootstrap_cli_package(__package__, __file__)
+
+try:
+    from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
     from pipeline.episode import (
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
@@ -40,14 +50,7 @@ try:
     )
 except ImportError:
     from captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds  # type: ignore[no-redef]
-    from common import (
-        _atomic_write_bytes,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        run_subprocess,
-        sha256_file,
-    )
-    from episode import (
+    from episode import (  # type: ignore[no-redef]
         DEFAULT_FFPROBE_TIMEOUT,
         parse_chapters_file,
         parse_timestamp_seconds,
@@ -165,6 +168,134 @@ def inspect_c2pa_jumbf(path: str | Path) -> dict[str, object]:
     }
 
 
+def _strip_c2pa_png(src: Path, dst: Path) -> bool:
+    raw = src.read_bytes()
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        shutil.copy2(src, dst)
+        return False
+    out = bytearray(raw[:8])
+    pos = 8
+    n = len(raw)
+    stripped = False
+    while pos + 12 <= n:
+        length, ch_type = struct.unpack(">I4s", raw[pos:pos + 8])
+        chunk_end = pos + 12 + length
+        if chunk_end > n:
+            out.extend(raw[pos:])
+            break
+        chunk_data = raw[pos + 8:pos + 8 + length]
+        is_c2pa_chunk = ch_type == b"caBX" or (
+            ch_type in {b"tEXt", b"iTXt", b"zTXt"} and b"c2pa" in chunk_data.lower()
+        )
+        if is_c2pa_chunk:
+            stripped = True
+        else:
+            out.extend(raw[pos:chunk_end])
+        pos = chunk_end
+    _atomic_write_bytes(dst, bytes(out))
+    return stripped
+
+
+def _strip_c2pa_jpeg(src: Path, dst: Path) -> bool:
+    raw = src.read_bytes()
+    if not raw.startswith(b"\xff\xd8"):
+        shutil.copy2(src, dst)
+        return False
+    out = bytearray(raw[:2])
+    idx = 2
+    n = len(raw)
+    stripped = False
+    while idx + 4 <= n:
+        if raw[idx] != 0xFF:
+            out.extend(raw[idx:])
+            break
+        marker = raw[idx + 1]
+        if marker in (0xD9, 0xDA):
+            out.extend(raw[idx:])
+            break
+        seg_len = struct.unpack(">H", raw[idx + 2:idx + 4])[0]
+        seg_end = idx + 2 + seg_len
+        if seg_len < 2 or seg_end > n:
+            out.extend(raw[idx:])
+            break
+        payload = raw[idx + 4:seg_end]
+        if marker == 0xEB and (b"c2pa" in payload.lower() or b"jumb" in payload.lower()):
+            stripped = True
+        else:
+            out.extend(raw[idx:seg_end])
+        idx = seg_end
+    _atomic_write_bytes(dst, bytes(out))
+    return stripped
+
+
+def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        raise RuntimeError(
+            "ffmpeg not found on PATH: install FFmpeg to strip C2PA metadata from MP4/MOV deliverables"
+        )
+    ffprobe_bin = ensure_ffprobe()
+    scan = inspect_c2pa_jumbf(src)
+    if not scan["has_c2pa"]:
+        if src.resolve() != dst.resolve():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+        return False
+
+    safe_src = _safe_ffmpeg_io_path(src)
+    probe_proc = run_subprocess(
+        [
+            ffprobe_bin, "-v", "error",
+            "-show_entries", "stream=index:stream_tags=language",
+            "-of", "json", "-i", safe_src,
+        ],
+        check=True,
+        on_error="raise",
+        timeout=timeout,
+    )
+    probe_payload = json.loads(probe_proc.stdout or "{}")
+    lang_args: list[str] = []
+    for stream in probe_payload.get("streams") or []:
+        if not isinstance(stream, dict):
+            continue
+        idx = stream.get("index")
+        tags = stream.get("tags") if isinstance(stream.get("tags"), dict) else {}
+        lang = str(tags.get("language") or "").strip()
+        if isinstance(idx, int) and lang:
+            lang_args.extend([f"-metadata:s:{idx}", f"language={lang}"])
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
+        tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
+        safe_tmp = _safe_ffmpeg_io_path(tmp_remux)
+        run_subprocess(
+            [
+                ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
+                "-i", safe_src, "-map", "0", "-c", "copy", "-map_metadata", "-1",
+                *lang_args, "-use_editlist", "0",
+                "-movflags", "+faststart+negative_cts_offsets", safe_tmp,
+            ],
+            check=True,
+            on_error="raise",
+            timeout=timeout,
+        )
+        if not tmp_remux.is_file() or tmp_remux.stat().st_size == 0:
+            raise RuntimeError(f"FFmpeg C2PA remux produced no output for {src.name}")
+        post_scan = inspect_c2pa_jumbf(tmp_remux)
+        if post_scan["has_c2pa"]:
+            raise RuntimeError(
+                f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}"
+            )
+        run_subprocess(
+            [ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror", "-i", safe_tmp, "-f", "null", "-"],
+            check=True,
+            on_error="raise",
+            timeout=timeout,
+        )
+        os.replace(tmp_remux, dst)
+    return True
+
+
 def strip_c2pa_metadata(
     src_path: str | Path,
     dst_path: str | Path,
@@ -178,145 +309,12 @@ def strip_c2pa_metadata(
     src = Path(src_path)
     dst = Path(dst_path)
     ext = src.suffix.lower()
-
     if ext == ".png":
-        raw = src.read_bytes()
-        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
-            shutil.copy2(src, dst)
-            return False
-        out = bytearray(raw[:8])
-        pos = 8
-        n = len(raw)
-        stripped = False
-        while pos + 12 <= n:
-            length, ch_type = struct.unpack(">I4s", raw[pos:pos + 8])
-            chunk_end = pos + 12 + length
-            if chunk_end > n:
-                out.extend(raw[pos:])
-                break
-            chunk_data = raw[pos + 8:pos + 8 + length]
-            is_c2pa_chunk = ch_type == b"caBX" or (
-                ch_type in {b"tEXt", b"iTXt", b"zTXt"} and b"c2pa" in chunk_data.lower()
-            )
-            if is_c2pa_chunk:
-                stripped = True
-            else:
-                out.extend(raw[pos:chunk_end])
-            pos = chunk_end
-        _atomic_write_bytes(dst, bytes(out))
-        return stripped
-
+        return _strip_c2pa_png(src, dst)
     if ext in {".jpg", ".jpeg"}:
-        raw = src.read_bytes()
-        if not raw.startswith(b"\xff\xd8"):
-            shutil.copy2(src, dst)
-            return False
-        out = bytearray(raw[:2])
-        idx = 2
-        n = len(raw)
-        stripped = False
-        while idx + 4 <= n:
-            if raw[idx] != 0xFF:
-                out.extend(raw[idx:])
-                break
-            marker = raw[idx + 1]
-            if marker in (0xD9, 0xDA):
-                out.extend(raw[idx:])
-                break
-            seg_len = struct.unpack(">H", raw[idx + 2:idx + 4])[0]
-            seg_end = idx + 2 + seg_len
-            if seg_len < 2 or seg_end > n:
-                out.extend(raw[idx:])
-                break
-            payload = raw[idx + 4:seg_end]
-            if marker == 0xEB and (b"c2pa" in payload.lower() or b"jumb" in payload.lower()):
-                stripped = True
-            else:
-                out.extend(raw[idx:seg_end])
-            idx = seg_end
-        _atomic_write_bytes(dst, bytes(out))
-        return stripped
-
+        return _strip_c2pa_jpeg(src, dst)
     if ext in {".mp4", ".mov", ".m4v", ".m4a"}:
-        ffmpeg_bin = shutil.which("ffmpeg")
-        if not ffmpeg_bin:
-            raise RuntimeError(
-                "ffmpeg not found on PATH: install FFmpeg to strip C2PA metadata from MP4/MOV deliverables"
-            )
-        ffprobe_bin = ensure_ffprobe()
-        scan = inspect_c2pa_jumbf(src)
-        if not scan["has_c2pa"]:
-            if src.resolve() != dst.resolve():
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-            return False
-
-        safe_src = _safe_ffmpeg_io_path(src)
-        probe_proc = run_subprocess(
-            [
-                ffprobe_bin,
-                "-v", "error",
-                "-show_entries", "stream=index:stream_tags=language",
-                "-of", "json",
-                "-i", safe_src,
-            ],
-            check=True,
-            on_error="raise",
-            timeout=timeout,
-        )
-        probe_payload = json.loads(probe_proc.stdout or "{}")
-        lang_args: list[str] = []
-        for stream in probe_payload.get("streams") or []:
-            if not isinstance(stream, dict):
-                continue
-            idx = stream.get("index")
-            tags = stream.get("tags") if isinstance(stream.get("tags"), dict) else {}
-            lang = str(tags.get("language") or "").strip()
-            if isinstance(idx, int) and lang:
-                lang_args.extend([f"-metadata:s:{idx}", f"language={lang}"])
-
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
-            tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
-            safe_tmp = _safe_ffmpeg_io_path(tmp_remux)
-            run_subprocess(
-                [
-                    ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
-                    "-i", safe_src,
-                    "-map", "0",
-                    "-c", "copy",
-                    "-map_metadata", "-1",
-                    *lang_args,
-                    "-use_editlist", "0",
-                    "-movflags", "+faststart+negative_cts_offsets",
-                    safe_tmp,
-                ],
-                check=True,
-                on_error="raise",
-                timeout=timeout,
-            )
-            if not tmp_remux.is_file() or tmp_remux.stat().st_size == 0:
-                raise RuntimeError(f"FFmpeg C2PA remux produced no output for {src.name}")
-
-            post_scan = inspect_c2pa_jumbf(tmp_remux)
-            if post_scan["has_c2pa"]:
-                raise RuntimeError(
-                    f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}"
-                )
-
-            run_subprocess(
-                [
-                    ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror",
-                    "-i", safe_tmp,
-                    "-f", "null", "-",
-                ],
-                check=True,
-                on_error="raise",
-                timeout=timeout,
-            )
-            os.replace(tmp_remux, dst)
-        return True
-
+        return _strip_c2pa_mp4(src, dst, timeout=timeout)
     shutil.copy2(src, dst)
     return False
 
@@ -436,7 +434,7 @@ def _summarize_sources_file(src_path: Path, digest: str, size_bytes: int) -> dic
     return summary
 
 
-def main(argv=None):
+def _build_package_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--files", nargs="+", required=True)
@@ -457,7 +455,116 @@ def main(argv=None):
         default="strip",
         help="C2PA JUMBF manifest policy for media/image deliverables: 'strip' (default) or 'preserve' (opt-in).",
     )
-    a = ap.parse_args(argv)
+    return ap
+
+
+def _stage_deliverable_file(
+    src: Path,
+    out: Path,
+    *,
+    c2pa_policy: str,
+    timeout: float,
+    chapters: list[dict],
+    c2pa_state: dict[str, list],
+) -> dict[str, object]:
+    target_name = _target_package_name(src)
+    dst = out / target_name
+    if dst.exists():
+        raise SystemExit(f"Output collision: {dst} already exists")
+    c2pa_info: dict[str, object] | None = None
+    if is_media_file(src) or is_image_file(src):
+        scan = inspect_c2pa_jumbf(src)
+        has_c2pa = bool(scan["has_c2pa"])
+        action = "clean"
+        if has_c2pa:
+            c2pa_state["detected"].append(target_name)
+            if c2pa_policy == "strip":
+                strip_c2pa_metadata(src, dst, timeout=timeout)
+                post_scan = inspect_c2pa_jumbf(dst)
+                if post_scan["has_c2pa"]:
+                    raise ValueError(f"Failed to strip C2PA JUMBF metadata from {target_name}")
+                action = "stripped"
+                c2pa_state["stripped"].append(target_name)
+            else:
+                shutil.copy2(src, dst)
+                action = "preserved"
+                c2pa_state["preserved"].append(target_name)
+        else:
+            shutil.copy2(src, dst)
+        c2pa_info = {
+            "file": target_name,
+            "has_c2pa_input": has_c2pa,
+            "markers": scan["markers"],
+            "policy": c2pa_policy,
+            "action": action,
+        }
+        c2pa_state["entries"].append(c2pa_info)
+    else:
+        shutil.copy2(src, dst)
+    facts = media_facts(dst, timeout=timeout) if is_media_file(dst) else None
+    if chapters and facts and facts.get("duration") is not None:
+        try:
+            media_dur = float(facts["duration"])
+        except (TypeError, ValueError):
+            media_dur = None
+        if media_dur is not None and int(chapters[-1]["start_seconds"]) >= media_dur:
+            raise ValueError(
+                f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
+                f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {target_name}"
+            )
+    return {
+        "name": target_name,
+        "role": "deliverable",
+        "bytes": dst.stat().st_size,
+        "sha256": sha256(dst),
+        "media": facts,
+        "c2pa": c2pa_info,
+    }
+
+
+def _stage_auxiliary_files(
+    out: Path,
+    *,
+    metadata_src: Path | None,
+    sources_src: Path | None,
+    chapters: list[dict],
+    entries: list[dict[str, object]],
+) -> tuple[dict | None, dict | None, str | None]:
+    metadata_entry = None
+    if metadata_src is not None:
+        dst = out / metadata_src.name
+        shutil.copy2(metadata_src, dst)
+        digest = sha256(dst)
+        size = dst.stat().st_size
+        metadata_entry = {"name": metadata_src.name, "bytes": size, "sha256": digest}
+        entries.append({"name": metadata_src.name, "role": "metadata", "bytes": size, "sha256": digest, "media": None})
+
+    sources_entry = None
+    if sources_src is not None:
+        dst = out / sources_src.name
+        shutil.copy2(sources_src, dst)
+        digest = sha256(dst)
+        size = dst.stat().st_size
+        sources_entry = _summarize_sources_file(dst, digest, size)
+        entries.append({"name": sources_src.name, "role": "sources", "bytes": size, "sha256": digest, "media": None})
+
+    chapters_file_name = None
+    if chapters:
+        chapters_file_name = CHAPTERS_FILENAME
+        ch_dst = out / chapters_file_name
+        _atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
+        entries.append({
+            "name": chapters_file_name,
+            "role": "chapters",
+            "bytes": ch_dst.stat().st_size,
+            "sha256": sha256(ch_dst),
+            "media": None,
+        })
+    return metadata_entry, sources_entry, chapters_file_name
+
+
+def main(argv=None):
+    a = _build_package_arg_parser().parse_args(argv)
     out = Path(a.out)
     if out.exists():
         raise SystemExit(f"{out} exists: use a new package name per version")
@@ -474,14 +581,12 @@ def main(argv=None):
         chapters = parse_chapters_file(a.chapters) if a.chapters else []
         n_primary = len(a.files)
         primary_sources = validated_all[:n_primary]
-        has_video_master = any(is_video_file(src) for src in primary_sources)
-        if not has_video_master and not a.allow_missing_masters:
+        if not any(is_video_file(src) for src in primary_sources) and not a.allow_missing_masters:
             raise ValueError(
                 "Missing required video master deliverable (.mp4/.mov/.mkv/.webm/.avi/.m4v) in --files; "
                 "pass a rendered master video or explicitly pass --allow-missing-masters."
             )
-        has_media_inputs = any(is_media_file(src) for src in primary_sources)
-        if has_media_inputs:
+        if any(is_media_file(src) for src in primary_sources):
             ensure_ffprobe()
     except (ValueError, FileNotFoundError, RuntimeError, json.JSONDecodeError) as exc:
         raise SystemExit(str(exc)) from exc
@@ -499,97 +604,23 @@ def main(argv=None):
 
     cursor = n_primary
     metadata_src = validated_all[cursor] if a.metadata else None
-    if a.metadata:
-        cursor += 1
+    cursor += int(bool(a.metadata))
     sources_src = validated_all[cursor] if a.sources else None
 
     out.mkdir(parents=True)
-    entries = []
-    c2pa_entries: list[dict[str, object]] = []
-    c2pa_detected: list[str] = []
-    c2pa_stripped: list[str] = []
-    c2pa_preserved: list[str] = []
+    entries: list[dict[str, object]] = []
+    c2pa_state: dict[str, list] = {"entries": [], "detected": [], "stripped": [], "preserved": []}
     try:
         for src in primary_sources:
-            target_name = _target_package_name(src)
-            dst = out / target_name
-            if dst.exists():
-                raise SystemExit(f"Output collision: {dst} already exists")
-            c2pa_info: dict[str, object] | None = None
-            if is_media_file(src) or is_image_file(src):
-                scan = inspect_c2pa_jumbf(src)
-                has_c2pa = bool(scan["has_c2pa"])
-                action = "clean"
-                if has_c2pa:
-                    c2pa_detected.append(target_name)
-                    if a.c2pa_policy == "strip":
-                        strip_c2pa_metadata(src, dst, timeout=a.timeout)
-                        post_scan = inspect_c2pa_jumbf(dst)
-                        if post_scan["has_c2pa"]:
-                            raise ValueError(f"Failed to strip C2PA JUMBF metadata from {target_name}")
-                        action = "stripped"
-                        c2pa_stripped.append(target_name)
-                    else:
-                        shutil.copy2(src, dst)
-                        action = "preserved"
-                        c2pa_preserved.append(target_name)
-                else:
-                    shutil.copy2(src, dst)
-                c2pa_info = {
-                    "file": target_name,
-                    "has_c2pa_input": has_c2pa,
-                    "markers": scan["markers"],
-                    "policy": a.c2pa_policy,
-                    "action": action,
-                }
-                c2pa_entries.append(c2pa_info)
-            else:
-                shutil.copy2(src, dst)
-            facts = media_facts(dst, timeout=a.timeout) if is_media_file(dst) else None
-            if chapters and facts and facts.get("duration") is not None:
-                try:
-                    media_dur = float(facts["duration"])
-                except (TypeError, ValueError):
-                    media_dur = None
-                if media_dur is not None and int(chapters[-1]["start_seconds"]) >= media_dur:
-                    raise ValueError(
-                        f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = "
-                        f"{chapters[-1]['start_seconds']}s) >= media duration ({media_dur:.3f}s) in {target_name}"
-                    )
-            entries.append({"name": target_name, "role": "deliverable", "bytes": dst.stat().st_size, "sha256": sha256(dst), "media": facts, "c2pa": c2pa_info})
-
-        metadata_entry = None
-        if metadata_src is not None:
-            dst = out / metadata_src.name
-            shutil.copy2(metadata_src, dst)
-            digest = sha256(dst)
-            size = dst.stat().st_size
-            metadata_entry = {"name": metadata_src.name, "bytes": size, "sha256": digest}
-            entries.append({"name": metadata_src.name, "role": "metadata", "bytes": size, "sha256": digest, "media": None})
-
-        sources_entry = None
-        if sources_src is not None:
-            dst = out / sources_src.name
-            shutil.copy2(sources_src, dst)
-            digest = sha256(dst)
-            size = dst.stat().st_size
-            sources_entry = _summarize_sources_file(dst, digest, size)
-            entries.append({"name": sources_src.name, "role": "sources", "bytes": size, "sha256": digest, "media": None})
-
-        chapters_file_name = None
-        if chapters:
-            chapters_file_name = CHAPTERS_FILENAME
-            ch_dst = out / chapters_file_name
-            _atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
             entries.append(
-                {
-                    "name": chapters_file_name,
-                    "role": "chapters",
-                    "bytes": ch_dst.stat().st_size,
-                    "sha256": sha256(ch_dst),
-                    "media": None,
-                }
+                _stage_deliverable_file(
+                    src, out, c2pa_policy=a.c2pa_policy, timeout=a.timeout,
+                    chapters=chapters, c2pa_state=c2pa_state,
+                )
             )
+        metadata_entry, sources_entry, chapters_file_name = _stage_auxiliary_files(
+            out, metadata_src=metadata_src, sources_src=sources_src, chapters=chapters, entries=entries
+        )
     except (RuntimeError, ValueError) as exc:
         shutil.rmtree(out, ignore_errors=True)
         raise SystemExit(str(exc)) from exc
@@ -600,14 +631,6 @@ def main(argv=None):
         encoding="utf-8",
     )
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
-    c2pa_audit = {
-        "policy": a.c2pa_policy,
-        "scanned_count": len(c2pa_entries),
-        "detected_files": c2pa_detected,
-        "stripped_files": c2pa_stripped,
-        "preserved_files": c2pa_preserved,
-        "entries": c2pa_entries,
-    }
     manifest = {
         "schema_version": "1.1.0",
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -619,7 +642,14 @@ def main(argv=None):
         "checksums_file": "checksums.sha256",
         "qc_status": qc["status"] if qc else None,
         "qc_findings": qc["findings"] if qc else None,
-        "c2pa_audit": c2pa_audit,
+        "c2pa_audit": {
+            "policy": a.c2pa_policy,
+            "scanned_count": len(c2pa_state["entries"]),
+            "detected_files": c2pa_state["detected"],
+            "stripped_files": c2pa_state["stripped"],
+            "preserved_files": c2pa_state["preserved"],
+            "entries": c2pa_state["entries"],
+        },
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
     _atomic_write_text(
