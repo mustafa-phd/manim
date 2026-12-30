@@ -1356,11 +1356,11 @@ class S16DigitalDinar(ShotScene):
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
-        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=28, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.75, color=C.CREAM, size=28, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.75, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
-        flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=UP)
+        flow_row = rtl_row(cbi_node, min_node, buff=0.58, aligned_edge=UP)
         arrow_y = float(cbi_t1.get_center()[1])
         ledger_arrow = Arrow(
             [float(cbi_node.get_left()[0]), arrow_y, 0.0],

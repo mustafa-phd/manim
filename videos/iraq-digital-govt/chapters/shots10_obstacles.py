@@ -342,9 +342,10 @@ class S78ThreeObstacles(ShotScene):
         Group(net_gauge, sys_visual, train_ring).align_to(d1, UP)
         d2.match_y(d1)
 
-        sys_head.next_to(sys_visual, DOWN, buff=0.22).match_x(sys_visual)
-        net_head.next_to(net_gauge, DOWN, buff=0.22).match_x(net_gauge).match_y(sys_head)
-        train_head.next_to(train_ring, DOWN, buff=0.22).match_x(train_ring).match_y(sys_head)
+        visuals_anchor = Group(net_gauge, sys_visual, train_ring)
+        sys_head.next_to(visuals_anchor, DOWN, buff=0.26).match_x(sys_visual)
+        net_head.next_to(visuals_anchor, DOWN, buff=0.26).match_x(net_gauge).match_y(sys_head)
+        train_head.next_to(visuals_anchor, DOWN, buff=0.26).match_x(train_ring).match_y(sys_head)
         sub_anchor = Group(net_head, sys_head, train_head)
         net_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(net_gauge)
         sys_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)

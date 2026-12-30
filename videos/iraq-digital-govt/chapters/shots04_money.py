@@ -759,7 +759,7 @@ class S24SocialAds(ShotScene):
 
         secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.22, aligned_edge=RIGHT)
         left_col = rtl_stack(title_block, secondary_block, buff=0.52, aligned_edge=RIGHT)
-        composition = rtl_row(portrait, left_col, buff=0.52)
+        composition = rtl_row(portrait, left_col, buff=0.40)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
         def _s24_motion(scene):
@@ -1126,7 +1126,7 @@ class S27SavingClaim(ShotScene):
         info_w = 7.05
         title_mob = _ch04_scaled_lbl(
             f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟",
-            max_width=6.80,
+            max_width=6.30,
             color=C.TEXT,
             size=50,
             alignment="RIGHT",
@@ -1191,7 +1191,7 @@ class S27SavingClaim(ShotScene):
 
         secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
-        composition = rtl_row(portrait, left_col, buff=0.52)
+        composition = rtl_row(portrait, left_col, buff=0.40)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
         def _s27_motion(scene):
