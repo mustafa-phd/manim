@@ -5529,9 +5529,9 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     assert "S05MissingTitle" in joined and "no main shot title size detected" in joined
 
 
-def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image):
     """Verify _load_reference_logo_palette and _evaluate_top_left_logo_palette work without numpy."""
-    from PIL import Image
+    Image = pil_image
 
     ref_logo = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
     qc_local._LOGO_PALETTE_REF_CACHE.clear()
@@ -5680,9 +5680,8 @@ def _setup_freshness_git_repo(tmp_path: Path):
         env = {"GIT_AUTHOR_DATE": ts, "GIT_COMMITTER_DATE": ts, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, env=env)
 
-    _git("init")
-    _git("add", ".")
-    _git("commit", "-m", "init", ts="1700000000 +0000")
+    base_env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    _init_freshness_git_repo(repo, base_env, "1700000000")
     return repo, ep, _git
 
 
@@ -6490,3 +6489,231 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     mod_helpers = ch_info["mod_helper_names"]
     assert "MY_CONST" in mod_helpers and "MY_PARTIAL" in mod_helpers
     assert "base_fn" in mod_helpers["MY_PARTIAL"]
+
+
+def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image, pil_draw
+):
+    """Verify PIL-only visual QC, Laplacian sharpness, portrait metrics, versioned cache, and diacritics hygiene."""
+    monkeypatch.setitem(sys.modules, "numpy", None)
+
+    # 1. Pure-PIL visual QC on a synthetic 320x180 frame with clean spaced interior graphics
+    img = pil_image.new("RGB", (320, 180), (14, 17, 26))
+    draw = pil_draw.Draw(img)
+    for y in range(44, 136, 16):
+        draw.rectangle([72, y, 248, y + 6], fill=(235, 225, 210))
+    vis_res = qc_local._evaluate_png_visual_qc(img, tmp_path / "sample.png")
+    assert vis_res["ok"] is True
+    assert vis_res["interior_fg_ratio"] > 0.1
+    assert vis_res["tonal_std"] > 10.0
+
+    # 2. Pure-PIL Laplacian variance & portrait metrics
+    gray_sharp = pil_image.new("L", (40, 40), 20)
+    gdraw = pil_draw.Draw(gray_sharp)
+    for y in range(4, 36, 4):
+        gdraw.line([(4, y), (36, y)], fill=230, width=1)
+    assert qc_local._laplacian_variance_pil(gray_sharp) > 50.0
+
+    portrait_im = pil_image.new("RGB", (256, 384), (24, 30, 46))
+    pdraw = pil_draw.Draw(portrait_im)
+    pdraw.ellipse([86, 54, 170, 194], fill=(208, 158, 132))
+    bg_std, halo, rb_std, skin_rows = qc_local._portrait_compute_metrics_pil(
+        portrait_im, portrait_im.convert("L"), 256, 384
+    )
+    assert bg_std < 5.0 and halo == 0.0 and rb_std >= 0.0 and len(skin_rows) > 30
+
+    # 3. Versioned portrait cache verification (hit on matching version, invalidation on stale version)
+    cache_file = tmp_path / "portrait_cache.json"
+    qc_local._save_portrait_audit_cache(cache_file, {"p.png": {"sig": "abc", "size": 1, "mtime_ns": 2}})
+    loaded, valid = qc_local._load_portrait_audit_cache(cache_file)
+    assert valid is True and "p.png" in loaded
+    cache_file.write_text('{"version": 999, "entries": {"p.png": {}}}', encoding="utf-8")
+    loaded_stale, valid_stale = qc_local._load_portrait_audit_cache(cache_file)
+    assert valid_stale is False and loaded_stale == {}
+
+    # 4. Arabic diacritics hygiene
+    assert qc_local._check_arabic_diacritics_hygiene("وزارة الاقتصاد الرقمي", "shot:1", check_tatweel=True) == []
+    assert any("duplicate Arabic diacritics" in h for h in qc_local._check_arabic_diacritics_hygiene("وََزارة", "shot:2"))
+    assert any("orphaned Arabic diacritic" in h for h in qc_local._check_arabic_diacritics_hygiene(" \u064eاختبار", "shot:3"))
+    assert any("tatweel" in h for h in qc_local._check_arabic_diacritics_hygiene("الـعراق", "shot:4", check_tatweel=True))
+
+
+def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Reject filtergraph metacharacters in built-in VMAF model names and enforce -protocol_whitelist file,pipe."""
+    d_mp4 = tmp_path / "dist.mp4"
+    r_mp4 = tmp_path / "ref.mp4"
+    d_mp4.write_bytes(b"mp4")
+    r_mp4.write_bytes(b"mp4")
+
+    for payload in (
+        "vmaf_v0.6.1:log_path=/tmp/pwn.json",
+        "vmaf_v0.6.1';drawtext=text=x",
+        "vmaf_v0.6.1;[0:v]null",
+        "vmaf v0.6.1",
+    ):
+        with pytest.raises(ValueError, match="Invalid built-in VMAF model identifier"):
+            qc_local.measure_video_vmaf(d_mp4, r_mp4, model=payload)
+
+    captured_cmds: list[list[str]] = []
+
+    def _fake_run(cmd, **kwargs):
+        captured_cmds.append(list(cmd))
+        # Write fake VMAF JSON log when libvmaf is invoked
+        for token in cmd:
+            if "log_path=" in token:
+                lp = token.split("log_path=", 1)[1].replace("\\:", ":")
+                Path(lp).write_text('{"pooled_metrics":{"vmaf":{"mean":97.5}}}', encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="XPSNR  y: 48.00  u: 50.00  v: 50.00  (minimum: 48.00)")
+
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda: True)
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda: True)
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_run)
+
+    v_res = qc_local.measure_video_vmaf(d_mp4, r_mp4, model="vmaf_v0.6.1neg")
+    x_res = qc_local.measure_video_xpsnr(d_mp4, r_mp4)
+    assert v_res["ok"] is True and x_res["ok"] is True
+    assert len(captured_cmds) == 2
+    for cmd in captured_cmds:
+        assert "-protocol_whitelist" in cmd and "file,pipe" in cmd
+
+
+def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Verify single-pass chapter AST snapshot caching, freshness ast.dump caching, and delivery audit reuse."""
+    ch = tmp_path / "shots01_demo.py"
+    ch.write_text("from episode_facts import X\nclass S01Demo:\n    def build(self): return 'ok'\n", encoding="utf-8")
+    qc_local._CHAPTER_AST_WALK_CACHE.clear()
+    snap1 = qc_local._get_chapter_ast_snapshot(ch)
+    snap2 = qc_local._get_chapter_ast_snapshot(ch)
+    assert snap1 is snap2 and snap1["imports_facts"] is True and len(snap1["classes"]) == 1
+
+    # ast.dump caching in freshness helper
+    qc_local._FRESHNESS_AST_DUMP_CACHE.clear()
+    d1 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
+    d2 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
+    assert d1 == d2 and (id(snap1["classes"][0]), False) in qc_local._FRESHNESS_AST_DUMP_CACHE
+
+    # Precomputed reuse in check_live_delivery_readiness
+    ep = tmp_path / "videos" / "demo"
+    ep.mkdir(parents=True)
+    sentinel_title = {"ok": True, "violations": [], "sentinel": "reused_title"}
+    sentinel_manifest = {"ok": True, "status": "PASS", "violations": [], "sentinel": "reused_manifest"}
+    monkeypatch.setattr(qc_local, "audit_main_title_scale_band", lambda **kw: (_ for _ in ()).throw(AssertionError("should reuse")))
+    monkeypatch.setattr(qc_local, "check_media_manifest_native_resolution", lambda **kw: (_ for _ in ()).throw(AssertionError("should reuse")))
+    res = qc_local.check_live_delivery_readiness(
+        root_dir=tmp_path,
+        episode_dir=ep,
+        precomputed_main_title_scale_band=sentinel_title,
+        precomputed_media_manifest=sentinel_manifest,
+        precomputed_clips_audit={"ok": True, "checked_count": 0, "violations": [], "non_hd_files": []},
+        precomputed_freshness_audit={"ok": True, "violations": []},
+        precomputed_standards_readiness={"ok": True, "violations": []},
+        precomputed_editorial_bidi_hygiene={"ok": True, "violations": []},
+        precomputed_static_ast={"ok": True, "violations": []},
+        precomputed_portraits_audit={"ok": True, "violations": []},
+        precomputed_episode_facts_audit={"ok": True, "violations": []},
+        precomputed_camera_hud_contracts={"ok": True, "violations": []},
+    )
+    assert res["checks"]["main_title_scale_band"].get("sentinel") == "reused_title"
+    assert res["checks"]["media_manifest_native"].get("sentinel") == "reused_manifest"
+
+
+def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp_path: Path):
+    """Verify 5 newer 3D builders, hero bypass audit, end-of-shot pacing, driver QC, and localized_description parity."""
+    ep = tmp_path / "videos" / "demo"
+    ch_dir = ep / "chapters"
+    ch_dir.mkdir(parents=True)
+
+    # 1. All 5 newer 3D builders flagged when passed to lock_2d_hud + hero FrameLinter bypass flagged
+    (ch_dir / "shots01_3d.py").write_text(
+        "class S01New3D:\n"
+        "    def construct(self):\n"
+        "        a = block_3d()\n"
+        "        b = cabinet_3d()\n"
+        "        c = pedestal_3d()\n"
+        "        d = server_rack()\n"
+        "        e = tower_3d()\n"
+        "        lock_2d_hud(self, a, b, c, d, e)\n"
+        "        _mark_lint_ignore(a)\n"
+        "class S02Orphan:\n"
+        "    def construct(self): pass\n",
+        encoding="utf-8",
+    )
+    hud_hits = qc_local._audit_chapter_3d_hud_locks(ch_dir, tmp_path)
+    hud_joined = "\n".join(hud_hits)
+    assert hud_hits and all(v in hud_joined for v in ("'a'", "'b'", "'c'", "'d'", "'e'"))
+    bypass_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path, strict=True)
+    assert any("FrameLinter _mark_lint_ignore(a) bypass on hero assembly" in v for v in bypass_viols)
+
+    # 2. Driver QC: unknown cue key + orphan scene class + sub-2.5s micro-shot
+    (ep / "script.txt").write_text("كلمة اولى ثانية ثالثة رابعة خامسة سادسة سابعة ثامنة تاسعة عاشرة\n", encoding="utf-8")
+    (ep / "script_segments.json").write_text(
+        '{"timeline_duration_s": 50.0, "gap_s": 0.0, "segments": ['
+        '{"chapter": 1, "kind": "narration", "ar": "كلمة اولى ثانية ثالثة رابعة خامسة سادسة سابعة ثامنة تاسعة عاشرة"}'
+        ']}',
+        encoding="utf-8",
+    )
+    (ep / "captions").mkdir(parents=True)
+    (ep / "captions" / "captions.ar.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:10,000\nكلمة اولى ثانية ثالثة رابعة خامسة سادسة سابعة ثامنة تاسعة عاشرة\n",
+        encoding="utf-8",
+    )
+    (ch_dir / "drivers.py").write_text(
+        'CH01_WORD_CUES = [("s01.a", "كلمة اولى", 0.0), ("s02.a", "ثانية ثالثة", 1.5)]\n'
+        "class Chapter01:\n"
+        "    SHOTS = (S01New3D,)\n"
+        '    RETENTION_BEATS = [("s01.missing_key", "hook", "hook")]\n'
+        '    CAMERA_FOCUS_PUSHES = {"S01New3D": focus(10, -5, 1.05, 0.5, extra_cues=("s01.bad_extra",))}\n',
+        encoding="utf-8",
+    )
+    drv_res = qc_local._audit_driver_word_cues(ep, "videos/demo", strict_orphans=True, strict_micro_shots=True)
+    joined_drv = "\n".join(drv_res["violations"])
+    assert "unknown cue key 's01.missing_key'" in joined_drv
+    assert "unknown extra_cue 's01.bad_extra'" in joined_drv
+    assert "orphan scene class 'S02Orphan'" in joined_drv
+    assert "micro-shot 's1'->'s2'" in joined_drv
+
+    # 3. End-of-shot pacing models max(ts) rather than optimistic midpoint
+    _, pace_viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, ep, max_focus_desert=35.0, strict_end_of_shot=True)
+    assert any("aligned focus-push desert" in v for v in pace_viols)
+
+    # 4. localization_manifest.json localized_description parity
+    good_loc = {
+        "localized_description": "Summary text.\n\nChapters\n00:00 Intro\n02:00 Goals\n",
+        "chapters_en": [{"timestamp": "00:00"}, {"timestamp": "02:00"}],
+    }
+    assert qc_local._audit_localized_description_parity(good_loc, "videos/demo") == []
+    bad_loc = {
+        "localized_description": "### Raw Heading\n00:00 Intro\n09:99 Wrong\n",
+        "chapters_en": [{"timestamp": "00:00"}, {"timestamp": "02:00"}],
+    }
+    bad_hits = "\n".join(qc_local._audit_localized_description_parity(bad_loc, "videos/demo"))
+    assert "raw Markdown formatting" in bad_hits and "chapter timestamps" in bad_hits
+
+
+def test_manifest_query_stuffing_and_metadata_section_extractor():
+    """Verify manifest query-stuffing/boilerplate detector and deduplicated metadata section extractor."""
+    viols: list[str] = []
+    entries = [
+        {"path": "a.jpg", "source_url": "https://ex.com/1", "query": " ".join(f"w{i}" for i in range(20))},
+        {"path": "b.jpg", "source_url": "https://ex.com/2", "query": "iraq, baghdad, tech, cloud, digital, ministry"},
+        {"path": "c.jpg", "source_url": "https://ex.com/3", "query": "baghdad iraq baghdad iraq skyline"},
+        {"path": "d1.jpg", "source_url": "https://ex.com/4", "query": "baghdad modern skyline"},
+        {"path": "d2.jpg", "source_url": "https://ex.com/5", "query": "baghdad modern skyline"},
+        {"path": "d3.jpg", "source_url": "https://ex.com/6", "query": "baghdad modern skyline"},
+        {"path": "d4.jpg", "source_url": "https://ex.com/7", "query": "baghdad modern skyline"},
+    ]
+    qc_local._audit_manifest_query_stuffing(entries, viols)
+    joined = "\n".join(viols)
+    assert "a.jpg: query-stuffing detected" in joined
+    assert "b.jpg: query-stuffing detected (comma-delimited" in joined
+    assert "c.jpg: query-stuffing detected (repeated duplicate" in joined
+    assert "repeated boilerplate manifest query across 4 unrelated entries" in joined
+
+    sample_md = "## 3. Description\nLine A\n## 4. Pinned\nLine B\n## 5. Tags\nLine C\n"
+    assert "Line A" in qc_local._extract_metadata_seo_section(sample_md, 3)
+    assert "Line B" in qc_local._extract_metadata_seo_section(sample_md, 4)
+    assert "Line C" in qc_local._extract_metadata_seo_section(sample_md, 5)
