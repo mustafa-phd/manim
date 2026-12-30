@@ -495,9 +495,46 @@ def _is_non_canonical_ipv4(host: str) -> bool:
     return True
 
 
+_UNICODE_HOSTNAME_DOTS = ".\u3002\uff0e\uff61"
+
+
+def _normalize_host_idna(host: str) -> str:
+    """Normalize a hostname to canonical lowercase IDNA ASCII, rejecting malformed labels.
+
+    Trims whitespace, preserves literal IPv6 addresses (which contain ':'), strips trailing
+    ASCII and Unicode dots, and encodes non-IPv6 hosts via IDNA to lowercase ASCII.
+    Raises ValueError on empty, whitespace-containing, or invalid IDNA hostnames.
+    """
+    if not isinstance(host, str):
+        raise ValueError(f"Hostname must be a string: {host!r}")
+    raw = host.strip()
+    if not raw:
+        raise ValueError(f"Empty hostname: {host!r}")
+    unbracketed = raw[1:-1] if (raw.startswith("[") and raw.endswith("]")) else raw
+    if ":" in unbracketed:
+        candidate = unbracketed.strip().lower()
+        if not candidate:
+            raise ValueError(f"Empty IPv6 hostname: {host!r}")
+        return candidate
+    stripped = raw.rstrip(_UNICODE_HOSTNAME_DOTS)
+    if not stripped or any(ch.isspace() for ch in stripped):
+        raise ValueError(f"Invalid hostname: {host!r}")
+    try:
+        ascii_host = stripped.encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError(f"Invalid IDNA hostname {host!r}: {exc}") from exc
+    if not ascii_host or any(not lbl for lbl in ascii_host.split(".")):
+        raise ValueError(f"Malformed hostname {host!r}")
+    return ascii_host
+
+
 def _is_literal_ip(host):
     """Return True if host is a literal IPv4, non-canonical IPv4, or IPv6 address."""
-    stripped = host.strip("[]")
+    try:
+        stripped = _normalize_host_idna(str(host))
+    except ValueError:
+        return False
+    stripped = stripped.strip("[]")
     try:
         ipaddress.ip_address(stripped)
         return True
@@ -507,7 +544,10 @@ def _is_literal_ip(host):
 
 def _is_internal_or_private_host(host: str) -> bool:
     """Return True if hostname targets localhost, single-label intranet, or reserved internal TLDs."""
-    norm = host.rstrip(".").lower()
+    try:
+        norm = _normalize_host_idna(host)
+    except ValueError:
+        return True
     if not norm or "." not in norm:
         return True
     if norm in _INTERNAL_HOST_EXACT:
@@ -539,8 +579,11 @@ def is_url_allowed(url, allowed_domains=None):
         return False
     if port is not None and port != 443:
         return False
-    host = parsed.hostname.rstrip(".").lower()
-    if not host or ".." in host or _is_literal_ip(host) or _is_internal_or_private_host(host):
+    try:
+        host = _normalize_host_idna(parsed.hostname)
+    except ValueError:
+        return False
+    if _is_literal_ip(host) or _is_internal_or_private_host(host):
         return False
     low_url = raw.lower()
     if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):
@@ -549,12 +592,20 @@ def is_url_allowed(url, allowed_domains=None):
     exact_hosts = set()
     wildcard_suffixes = []
     for entry in allowed:
-        norm = str(entry).strip().rstrip(".").lower()
-        if not norm:
+        raw_entry = str(entry).strip()
+        if not raw_entry:
             continue
-        if norm.startswith("*.") and len(norm) > 2:
-            wildcard_suffixes.append(norm[2:])
+        if raw_entry.startswith("*.") and len(raw_entry) > 2:
+            try:
+                norm_suf = _normalize_host_idna(raw_entry[2:])
+            except ValueError:
+                continue
+            wildcard_suffixes.append(norm_suf)
         else:
+            try:
+                norm = _normalize_host_idna(raw_entry)
+            except ValueError:
+                continue
             exact_hosts.add(norm)
     if host in exact_hosts:
         return True
@@ -634,7 +685,7 @@ def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True,
         raise ValueError(f"Blocked blacklisted branded photo URL: {url}")
     clean_url = url.strip()
     parsed = urlparse(clean_url)
-    host = parsed.hostname.rstrip(".").lower()
+    host = _normalize_host_idna(parsed.hostname)
     validated_ips = []
     pinned_addrinfo = []
     if resolve_dns:
@@ -683,7 +734,10 @@ def _addrinfo_to_pinned_addrs(pinned_addrinfo, default_port=443):
 
 def _get_host_semaphore(host: str) -> threading.BoundedSemaphore:
     """Return a per-host BoundedSemaphore capping concurrent in-flight requests per API host."""
-    norm = str(host or "").rstrip(".").lower()
+    try:
+        norm = _normalize_host_idna(str(host or ""))
+    except ValueError:
+        norm = str(host or "").rstrip(".").lower()
     sem = _HOST_SEMAPHORES.get(norm)
     if sem is not None:
         return sem
@@ -764,7 +818,7 @@ def _make_pinned_https_pool_class(target_host: str, target_port: int, pinned_add
     from urllib3.connectionpool import HTTPSConnectionPool
     from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
-    norm_target = target_host.rstrip(".").lower()
+    norm_target = _normalize_host_idna(target_host)
     pinned_tuple = tuple(pinned_addrs)
 
     class _PinnedHTTPSConnection(HTTPSConnection):
@@ -773,13 +827,14 @@ def _make_pinned_https_pool_class(target_host: str, target_port: int, pinned_add
         _pinned_addrs = pinned_tuple
 
         def _new_conn(self):
-            conn_host = str(self.host).rstrip(".").lower()
-            conn_port = int(self.port) if self.port is not None else 443
-            if (
-                self._pinned_addrs
-                and conn_host == self._pinned_target_host
-                and conn_port == self._pinned_target_port
-            ):
+            if self._pinned_addrs:
+                conn_host = _normalize_host_idna(str(self.host))
+                conn_port = int(self.port) if self.port is not None else 443
+                if conn_host != self._pinned_target_host or conn_port != self._pinned_target_port:
+                    raise ValueError(
+                        f"DNS pinning mismatch: connection target ({conn_host!r}, {conn_port}) "
+                        f"does not match pinned ({self._pinned_target_host!r}, {self._pinned_target_port})"
+                    )
                 try:
                     return _connect_pinned_socket(
                         self._pinned_addrs,
@@ -842,7 +897,8 @@ def _get_thread_pinned_session(host: str, port: int, pinned_addrs):
         sessions = {}
         _THREAD_LOCAL_HTTP.sessions = sessions
 
-    key = (host.rstrip(".").lower(), int(port), tuple(pinned_addrs))
+    norm_host = _normalize_host_idna(host)
+    key = (norm_host, int(port), tuple(pinned_addrs))
     sess = sessions.get(key)
     if sess is not None:
         return sess
@@ -860,7 +916,7 @@ def _get_thread_pinned_session(host: str, port: int, pinned_addrs):
     # cannot bypass DNS pinning or SSRF IP validation.
     sess.trust_env = False
     sess.proxies = {}
-    adapter = _make_pinned_http_adapter(host, port, pinned_addrs, pool_connections=8, pool_maxsize=8)
+    adapter = _make_pinned_http_adapter(norm_host, port, pinned_addrs, pool_connections=8, pool_maxsize=8)
     sess.mount("https://", adapter)
     sessions[key] = sess
     return sess
@@ -870,12 +926,17 @@ def _thread_local_getaddrinfo_dispatch(h, p, family=0, type=0, proto=0, flags=0)
     stack = getattr(_TLS_DNS_STATE, "getaddrinfo_stack", None)
     if stack:
         norm_host, target_port, pinned_addrinfo = stack[-1]
-        if isinstance(h, str) and h.rstrip(".").lower() == norm_host and (p is None or int(p) == target_port):
-            filtered = [
-                rec for rec in pinned_addrinfo
-                if (family in (0, rec[0])) and (type in (0, rec[1]))
-            ]
-            return filtered or list(pinned_addrinfo)
+        if isinstance(h, str):
+            try:
+                lookup_host = _normalize_host_idna(h)
+            except ValueError:
+                lookup_host = None
+            if lookup_host == norm_host and (p is None or int(p) == target_port):
+                filtered = [
+                    rec for rec in pinned_addrinfo
+                    if (family in (0, rec[0])) and (type in (0, rec[1]))
+                ]
+                return filtered or list(pinned_addrinfo)
     return _GETADDRINFO_ORIG(h, p, family, type, proto, flags)
 
 
@@ -887,7 +948,7 @@ def _pin_dns_resolution(host, port, pinned_addrinfo):
         yield
         return
 
-    norm_host = host.rstrip(".").lower()
+    norm_host = _normalize_host_idna(host)
     target_port = int(port)
     stack = getattr(_TLS_DNS_STATE, "getaddrinfo_stack", None)
     if stack is None:
@@ -926,7 +987,11 @@ def _url_origin(url: str) -> tuple[str, str, int]:
     """Return canonical `(scheme, host, port)` origin tuple for redirect comparison."""
     parsed = urlparse(str(url or "").strip())
     scheme = (parsed.scheme or "").lower()
-    host = (parsed.hostname or "").rstrip(".").lower()
+    raw_host = parsed.hostname or ""
+    try:
+        host = _normalize_host_idna(raw_host) if raw_host else ""
+    except ValueError:
+        host = raw_host.rstrip(".").lower()
     port = parsed.port or (443 if scheme == "https" else 80)
     return (scheme, host, port)
 
@@ -1039,13 +1104,13 @@ def resolve_and_validate_ai_url(url, *, resolve_dns=True, use_dns_cache=True):
         raise ValueError(f"Invalid port in AI endpoint URL: {url!r}") from exc
     if port is not None and port != 443:
         raise ValueError(f"Blocked non-443 port in AI endpoint URL: {url!r}")
-    host = parsed.hostname.rstrip(".").lower()
-    if (
-        not host
-        or ".." in host
-        or _is_literal_ip(host)
-        or _is_internal_or_private_host(host)
-    ):
+    try:
+        host = _normalize_host_idna(parsed.hostname)
+    except ValueError as exc:
+        raise ValueError(
+            f"SSRF blocked: invalid or malformed AI endpoint host {parsed.hostname!r}"
+        ) from exc
+    if _is_literal_ip(host) or _is_internal_or_private_host(host):
         raise ValueError(f"SSRF blocked: unsafe or internal/literal-IP AI endpoint host {host!r}")
 
     validated_ips: list[str] = []
@@ -1161,7 +1226,10 @@ def _safe_ai_http_request(
                 and _is_fn_patched(m)
                 and socket.getaddrinfo is _ORIG_SOCKET_GETADDRINFO
             ):
-                host = (urlparse(target_url.strip()).hostname or "").rstrip(".").lower()
+                try:
+                    host = _normalize_host_idna(urlparse(target_url.strip()).hostname or "")
+                except ValueError:
+                    host = ""
                 if host.endswith((".test", ".invalid", ".example")):
                     return resolve_and_validate_ai_url(target_url, resolve_dns=False)
             raise
@@ -1173,7 +1241,7 @@ def _safe_ai_http_request(
 
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
-        host = parsed.hostname.rstrip(".").lower()
+        host = _normalize_host_idna(parsed.hostname)
         port = parsed.port or 443
         pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
 
@@ -1453,7 +1521,7 @@ def _safe_http_get(
 
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
-        host = parsed.hostname.rstrip(".").lower()
+        host = _normalize_host_idna(parsed.hostname)
         port = parsed.port or 443
         pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
         host_sem = _get_host_semaphore(host)
@@ -1553,7 +1621,7 @@ def _safe_http_head(
 
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
-        host = parsed.hostname.rstrip(".").lower()
+        host = _normalize_host_idna(parsed.hostname)
         port = parsed.port or 443
         pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
         host_sem = _get_host_semaphore(host)
