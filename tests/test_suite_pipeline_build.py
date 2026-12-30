@@ -3759,6 +3759,84 @@ def test_arabic_captions_bidi_phrase_isolation_and_ttml_parity(tmp_path: Path):
     assert read_rep["ok"] is True, f"Readability violations: {read_rep['violations']}"
 
 
+def test_verify_master_export_c2pa_provenance_policies_and_cli_forwarding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box
+):
+    """verify_master_export enforces C2PA JUMBF policies via qc_core and forwards --c2pa-policy."""
+    from types import SimpleNamespace
+    from pipeline import localization_and_publish as lp, package_delivery, qc_core
+
+    assert qc_core.C2PA_JUMBF_UUID == package_delivery.C2PA_JUMBF_UUID
+    assert qc_core.inspect_c2pa_jumbf is package_delivery.inspect_c2pa_jumbf
+
+    colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr)))))))
+    base_bytes = make_mp4_box(b"ftyp") + moov + make_mp4_box(b"mdat")
+    clean_mp4 = tmp_path / "clean_master.mp4"
+    clean_mp4.write_bytes(base_bytes)
+    uuid_mp4 = tmp_path / "c2pa_uuid_master.mp4"
+    uuid_mp4.write_bytes(base_bytes + make_mp4_box(b"uuid", qc_core.C2PA_JUMBF_UUID + b"jumb\x00\x00\x00\x10c2pa.manifest"))
+    jumb_mp4 = tmp_path / "c2pa_jumb_master.mp4"
+    jumb_mp4.write_bytes(base_bytes + make_mp4_box(b"jumb", b"\x00\x00\x00\x10c2pa.assertions"))
+
+    probe_json = json.dumps({
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "12.0"},
+        ],
+        "format": {"duration": "12.0", "bit_rate": "10256000", "tags": {}},
+    })
+    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=probe_json, stderr=""))
+    monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
+    monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, **_kw: {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.0, "short_term_max_lufs": -10.0, "lra_applicable": True, "parsed": True})
+
+    # 1. Clean MP4 passes under default forbid, fails under require
+    rep_clean = lp.verify_master_export(clean_mp4, profile="facebook-1080p60")
+    assert rep_clean["passed"] is True
+    assert rep_clean["checks"]["c2pa_provenance"] == {
+        "ok": True, "policy": "forbid", "has_c2pa": False, "markers": [], "triggers_youtube_ai_label": False,
+    }
+    rep_clean_req = lp.verify_master_export(clean_mp4, profile="facebook-1080p60", c2pa_policy="require")
+    assert rep_clean_req["passed"] is False and rep_clean_req["checks"]["c2pa_provenance"]["ok"] is False
+
+    # 2. C2PA uuid box fails default forbid with remediation hint, passes under allow/require
+    rep_uuid_forbid = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60")
+    assert rep_uuid_forbid["passed"] is False
+    assert rep_uuid_forbid["checks"]["c2pa_provenance"] == {
+        "ok": False, "policy": "forbid", "has_c2pa": True,
+        "markers": ["isobmff:uuid:c2pa_jumbf"], "triggers_youtube_ai_label": True,
+    }
+    assert any("package_delivery.py --c2pa-policy strip" in fix for fix in rep_uuid_forbid["actionable_fixes"])
+    rep_uuid_allow = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60", c2pa_policy="allow")
+    assert rep_uuid_allow["passed"] is True and rep_uuid_allow["checks"]["c2pa_provenance"]["has_c2pa"] is True
+    assert rep_uuid_allow["checks"]["c2pa_provenance"]["markers"] == ["isobmff:uuid:c2pa_jumbf"]
+    rep_uuid_req = lp.verify_master_export(uuid_mp4, profile="facebook-1080p60", c2pa_policy="require")
+    assert rep_uuid_req["passed"] is True and rep_uuid_req["checks"]["c2pa_provenance"]["ok"] is True
+
+    # 3. C2PA jumb box fails forbid and passes allow; invalid policy returns structured failure
+    rep_jumb_forbid = lp.verify_master_export(jumb_mp4, profile="facebook-1080p60")
+    assert rep_jumb_forbid["passed"] is False and rep_jumb_forbid["checks"]["c2pa_provenance"]["markers"] == ["isobmff:jumb:c2pa"]
+    assert lp.verify_master_export(jumb_mp4, profile="facebook-1080p60", c2pa_policy="allow")["passed"] is True
+    rep_bad_pol = lp.verify_master_export(clean_mp4, profile="facebook-1080p60", c2pa_policy="invalid")
+    assert rep_bad_pol["passed"] is False and rep_bad_pol["checks"]["c2pa_provenance"]["ok"] is False
+
+    # 4. CLI main() and build_video localization helpers forward --c2pa-policy
+    seen_policies: list[str] = []
+    monkeypatch.setattr(lp, "verify_master_export", lambda **kw: seen_policies.append(str(kw["c2pa_policy"])) or {"passed": True})
+    assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60"]) == 0
+    assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60", "--c2pa-policy", "allow"]) == 0
+    assert lp.main(["--verify-master", str(clean_mp4), "--profile", "facebook-1080p60", "--c2pa-policy", "require"]) == 0
+    assert seen_policies == ["forbid", "allow", "require"]
+
+    assert "--c2pa-policy" not in build_video.build_localization_cmd(verify_master_video=clean_mp4)
+    cmd_allow = build_video.build_localization_cmd(verify_master_video=clean_mp4, c2pa_policy="allow")
+    assert cmd_allow[cmd_allow.index("--c2pa-policy") + 1] == "allow"
+    captured_cmds: list[list[str]] = []
+    monkeypatch.setattr(build_video, "run_subprocess", lambda cmd, **_kw: captured_cmds.append(list(cmd)))
+    assert build_video.run_localization_and_publish(verify_master_video=clean_mp4, c2pa_policy="require") is True
+    assert captured_cmds and captured_cmds[0][captured_cmds[0].index("--c2pa-policy") + 1] == "require"
+
+
 
 
 
