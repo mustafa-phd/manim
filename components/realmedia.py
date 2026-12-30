@@ -31,7 +31,6 @@ from components.plates import (
     PLATE_CACHE_VER,
     _is_valid_cached_file,
     _remote_photo_fetch_enabled,
-    assemble_rgba as _assemble,
     atomic_save_image as _atomic_save,
     cache_key as _cache_key,
     finish_plate_image as _finish_plate,
@@ -74,8 +73,6 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 REAL = _REPO_ROOT / "assets" / "real"
 PEOPLE_DIR = _REPO_ROOT / "assets" / "people"
 GRADED = REAL / "graded"
-_DEFAULT_REAL = REAL
-_DEFAULT_GRADED = GRADED
 
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
@@ -693,6 +690,24 @@ def bg(
     return _plate_mobject(render_bg_plate(name, darken=darken, tint=tint, scrims=scrims, target_size=target_size))
 
 
+def _assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur, alpha=255, tilt=0, rim=None):
+    """Composite an RGBA foreground body over its drop shadow with optional rim and tilt."""
+    canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
+    canvas.alpha_composite(
+        _shadow_layer(body.width, body.height, radius, blur, alpha),
+        (pos[0], pos[1] + shadow_dy),
+    )
+    canvas.alpha_composite(body, pos)
+    if rim is not None:
+        ImageDraw.Draw(canvas).rounded_rectangle(
+            [pos[0], pos[1], pos[0] + body.width, pos[1] + body.height],
+            radius, outline=rim, width=6,
+        )
+    if tilt:
+        canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
+    return canvas
+
+
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
          rim=(240, 180, 41), tilt=0, target_size=None):
     """Foreground photo card: rounded mask, gold rim, soft drop shadow scaled to target resolution."""
@@ -716,8 +731,8 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
                      "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
         photo.putalpha(_rounded_mask(w, h, scaled_radius))
-        out_img = _assemble(photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
-                            tilt=tilt, rim=rim + (235,))
+        out_img = _assemble_rgba(photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
+                                 tilt=tilt, rim=rim + (235,))
         _atomic_save(out_img, out)
     return _plate_mobject(out, width)
 

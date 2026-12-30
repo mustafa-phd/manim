@@ -95,10 +95,11 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import _ar_single_line, pop_in
-from components.badges import build_inline_metric_unit, divider
+from components.arabic import pop_in
+from components.badges import build_inline_metric_unit
+from components.cards import editorial_list
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.layout import rel_offset, rel_offset as _rel_offset, reveal_text
+from components.layout import divider, reveal_text, scaled_ar_label
 from components.shot_helpers import (
     attach_fg_float,
     attach_fg_flow_packets,
@@ -106,77 +107,11 @@ from components.shot_helpers import (
     cine,
     kb_wait,
 )
-from components.tokens import C, safe_open_image, SAFE_CONTENT_WIDTH, text_color as _text_color, ui_color as _ui_color
+from components.tokens import C, safe_open_image, SAFE_CONTENT_WIDTH, ui_color as _ui_color
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, ensure_logo, store_shot
 
 _plate = partial(chapter_plate, engine=None)
 _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
-
-
-def _portrait_ar_line(
-    text: str,
-    *,
-    size: float,
-    color: str = C.CREAM,
-    max_width: float = 6.90,
-    bg: str = C.BG,
-    weight: str = NORMAL,
-):
-    """Render a crisp, strict single-line RTL Arabic line at an exact editorial
-    hierarchy point size and weight (defaults to NORMAL/Regular for secondary text)."""
-    raw = " ".join(str(text).split()).strip()
-    if not raw or "\n" in raw:
-        raise ValueError(f"Expected single-line Arabic text, got {text!r}")
-    fg = _text_color(color, bg)
-    mob = _ar_single_line(
-        raw,
-        float(size),
-        fg,
-        allow_latin=raw.isascii(),
-        keep_diacritics=False,
-        kw={"weight": weight},
-    )
-    if max_width > 0 and float(mob.width) > float(max_width):
-        scale = float(max_width) / float(mob.width)
-        mob.scale(scale)
-        mob._effective_font_size = float(size) * scale
-    return mob
-
-
-def _portrait_points(
-    items: list[str],
-    *,
-    size: float = 24,
-    color: str = C.CREAM,
-    accent_color: str = GOLD,
-    max_width: float = 6.90,
-    buff: float = 0.20,
-    item_buff: float = 0.22,
-    bg: str = C.BG,
-    weight: str = NORMAL,
-):
-    """Clean typographic RTL list for secondary bullet items (crisp vertical accent bar,
-    zero circle badges, strict single-line, lighter Regular weight by default)."""
-    marker_col = _ui_color(accent_color, bg)
-    avail_w = max(2.0, float(max_width) - 0.14 - float(buff))
-    rows = []
-    for item in items:
-        txt = _portrait_ar_line(item, size=size, color=color, max_width=avail_w, bg=bg, weight=weight)
-        bar = RoundedRectangle(
-            width=0.065,
-            height=max(0.24, float(txt.height) * 0.72),
-            corner_radius=0.03,
-            fill_color=marker_col,
-            fill_opacity=0.95,
-            stroke_width=0,
-        )
-        row = VGroup(txt, bar).arrange(RIGHT, buff=buff)
-        row.marker = bar
-        row.text_mob = txt
-        rows.append(row)
-    lst = VGroup(*rows).arrange(DOWN, buff=item_buff, aligned_edge=RIGHT)
-    lst.rows = rows
-    return lst
 
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -225,65 +160,22 @@ def _ministry_emblem(height: float = 4.45) -> ImageMobject:
     return emblem
 
 
-def _digital_progress_bar(width: float = 6.90):
-    """Concrete animated visual progress gauge highlighting digital citizen services (TEAL, RIGHT)
-    and national digital economy growth (GREEN, LEFT) around a crisp vertical gold fulcrum."""
-    half_w = (width - 0.32) / 2.0
-    right_track = RoundedRectangle(
-        width=half_w, height=0.16, corner_radius=0.08,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5,
-    )
-    right_fill = RoundedRectangle(
-        width=half_w * 0.82, height=0.12, corner_radius=0.06,
-        fill_color=TEAL, fill_opacity=0.94, stroke_width=0,
-    ).align_to(right_track, LEFT)
-    right_seg = VGroup(right_track, right_fill)
-
-    fulcrum = RoundedRectangle(
-        width=0.06,
-        height=0.28,
-        corner_radius=0.025,
-        fill_color=GOLD,
-        fill_opacity=1.0,
-        stroke_width=0,
-    )
-
-    left_track = RoundedRectangle(
-        width=half_w, height=0.16, corner_radius=0.08,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5,
-    )
-    left_fill = RoundedRectangle(
-        width=half_w * 0.78, height=0.12, corner_radius=0.06,
-        fill_color=GREEN, fill_opacity=0.94, stroke_width=0,
-    ).align_to(left_track, RIGHT)
-    left_seg = VGroup(left_track, left_fill)
-
-    bar = VGroup(left_seg, fulcrum, right_seg).arrange(RIGHT, buff=0.10)
-    bar.right_fill = right_fill
-    bar.left_fill = left_fill
-    bar.fulcrum = fulcrum
-    return bar
-
-
 def _decree_vs_law_diagram():
     """Concrete animated visual diagram for S02NoLaw:
     layered ministerial decree folio with embossed wax seal & ribbon tails (top),
     tilting executive-heavy balance beam on brass fulcrum (middle), and dashed hollow
     missing statute-book silhouette with warning cross (bottom)."""
     # Top: Realistic ministerial decree dossier with stacked paper edges + embossed seal
-    folio_shadow = rel_offset(
-        RoundedRectangle(
+    folio_shadow = RoundedRectangle(
             width=2.16,
             height=1.12,
             corner_radius=0.07,
             fill_color="#05030B",
             fill_opacity=0.65,
             stroke_width=0,
-        ),
-        RIGHT * 0.08 + DOWN * 0.08,
-    )
-    page_edge_2 = rel_offset(
-        RoundedRectangle(
+        )
+    folio_shadow.next_to(folio_shadow.get_center() + (RIGHT * 0.08 + DOWN * 0.08), ORIGIN, buff=0)
+    page_edge_2 = RoundedRectangle(
             width=2.10,
             height=1.06,
             corner_radius=0.06,
@@ -291,11 +183,9 @@ def _decree_vs_law_diagram():
             fill_opacity=0.92,
             stroke_color=C.BORDER,
             stroke_width=1.4,
-        ),
-        RIGHT * 0.05 + DOWN * 0.05,
-    )
-    page_edge_1 = rel_offset(
-        RoundedRectangle(
+        )
+    page_edge_2.next_to(page_edge_2.get_center() + (RIGHT * 0.05 + DOWN * 0.05), ORIGIN, buff=0)
+    page_edge_1 = RoundedRectangle(
             width=2.10,
             height=1.06,
             corner_radius=0.06,
@@ -303,9 +193,8 @@ def _decree_vs_law_diagram():
             fill_opacity=0.95,
             stroke_color=C.BORDER,
             stroke_width=1.5,
-        ),
-        RIGHT * 0.025 + DOWN * 0.025,
-    )
+        )
+    page_edge_1.next_to(page_edge_1.get_center() + (RIGHT * 0.025 + DOWN * 0.025), ORIGIN, buff=0)
     cover = RoundedRectangle(
         width=2.12,
         height=1.08,
@@ -315,17 +204,15 @@ def _decree_vs_law_diagram():
         stroke_color=GOLD,
         stroke_width=2.4,
     )
-    spine = rel_offset(
-        RoundedRectangle(
+    spine = RoundedRectangle(
             width=0.18,
             height=1.06,
             corner_radius=0.03,
             fill_color=GOLD,
             fill_opacity=0.88,
             stroke_width=0,
-        ).align_to(cover, RIGHT),
-        LEFT * 0.02,
-    )
+        ).align_to(cover, RIGHT)
+    spine.next_to(spine.get_center() + (LEFT * 0.02), ORIGIN, buff=0)
     header_bar = RoundedRectangle(
         width=1.24,
         height=0.08,
@@ -628,7 +515,8 @@ def _institutional_charter_3d() -> VGroup:
         stroke_width=0,
     )
     cornice.set_shade_in_3d(False)
-    _rel_offset(cornice.align_to(tablet_face, UP), DOWN * 0.28)
+    cornice.align_to(tablet_face, UP)
+    cornice.next_to(cornice.get_center() + DOWN * 0.28, ORIGIN, buff=0)
 
     # Subtle engraved header lines below cornice
     hdr_lines = VGroup(
@@ -694,7 +582,8 @@ def _institutional_charter_3d() -> VGroup:
     )
     seal_core = Dot(radius=0.075, color=teal_c)
     seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
-    _rel_offset(seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT), UP * 0.28 + RIGHT * 0.12)
+    seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT)
+    seal_grp.next_to(seal_grp.get_center() + UP * 0.28 + RIGHT * 0.12, ORIGIN, buff=0)
 
     # Lower signature line to the right of the seal
     sig_line = Line(ORIGIN, LEFT * 1.15, color=C.TEXT_SOFT, stroke_width=2.0, stroke_opacity=0.72)
@@ -735,7 +624,7 @@ class S01Hook(ShotScene):
         emblem = _ministry_emblem(height=4.45)
 
         col_w = 6.35
-        main_title = _portrait_ar_line(
+        main_title = scaled_ar_label(
             "وزارة الاقتصاد الرقمي",
             size=50,
             color=C.CREAM,
@@ -743,28 +632,44 @@ class S01Hook(ShotScene):
             weight=BOLD,
         )
         title_rule = divider(color=GOLD, width=float(main_title.width), stroke_width=2.8, opacity=0.90)
-        subtitle = _portrait_ar_line(
+        subtitle = scaled_ar_label(
             "خطوة نحو دولة رقمية حديثة",
             size=30,
             color=C.GOLD_LIGHT,
             max_width=col_w,
             weight=NORMAL,
         )
-        pillars = _portrait_points(
-            [
+        pillars = editorial_list(
+            [(s, TEAL) for s in [
                 "خدمات حكومية أسرع للمواطن",
                 "ركائز متكاملة للاقتصاد الرقمي",
                 "فرصة لمستقبل اقتصادي واعد",
-            ],
-            size=26,
-            color=C.CREAM,
-            accent_color=TEAL,
+            ]],
             max_width=col_w,
-            buff=0.22,
+            size=26,
             item_buff=0.26,
             weight=NORMAL,
         )
-        progress_bar = _digital_progress_bar(width=float(main_title.width))
+        pb_half_w = (float(main_title.width) - 0.32) / 2.0
+        pb_r_track = RoundedRectangle(
+            width=pb_half_w, height=0.16, corner_radius=0.08,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5,
+        )
+        pb_r_fill = RoundedRectangle(
+            width=pb_half_w * 0.82, height=0.12, corner_radius=0.06,
+            fill_color=TEAL, fill_opacity=0.94, stroke_width=0,
+        ).align_to(pb_r_track, LEFT)
+        pb_fulcrum = divider(color=GOLD, width=0.06, height=0.28, orientation="v", style="bar", opacity=1.0)
+        pb_l_track = RoundedRectangle(
+            width=pb_half_w, height=0.16, corner_radius=0.08,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5,
+        )
+        pb_l_fill = RoundedRectangle(
+            width=pb_half_w * 0.78, height=0.12, corner_radius=0.06,
+            fill_color=GREEN, fill_opacity=0.94, stroke_width=0,
+        ).align_to(pb_l_track, RIGHT)
+        progress_bar = VGroup(VGroup(pb_l_track, pb_l_fill), pb_fulcrum, VGroup(pb_r_track, pb_r_fill)).arrange(RIGHT, buff=0.10)
+        progress_bar.right_fill, progress_bar.left_fill, progress_bar.fulcrum = pb_r_fill, pb_l_fill, pb_fulcrum
 
         title_rule.next_to(main_title, DOWN, buff=0.24, aligned_edge=RIGHT)
         subtitle.next_to(title_rule, DOWN, buff=0.34, aligned_edge=RIGHT)
@@ -932,7 +837,7 @@ class S02NoLaw(ShotScene):
 
         rule = divider(color=GOLD, width=6.80, stroke_width=2.0, opacity=0.85)
 
-        gap_right = _portrait_ar_line(
+        gap_right = scaled_ar_label(
             "بلا قانون خاص",
             size=32,
             color=C.GOLD_LIGHT,
@@ -940,8 +845,8 @@ class S02NoLaw(ShotScene):
             bg=C.BG,
             weight=NORMAL,
         )
-        v_sep = Line(UP * 0.32, DOWN * 0.32, color=C.BORDER, stroke_width=2.5, stroke_opacity=0.80)
-        gap_left = _portrait_ar_line(
+        v_sep = divider(color=C.BORDER, height=0.64, orientation="v", stroke_width=2.5, opacity=0.80)
+        gap_left = scaled_ar_label(
             "بلا كلفة معلنة",
             size=32,
             color=C.GOLD_LIGHT,
@@ -1102,7 +1007,7 @@ class S03ExpansionCost(ShotScene):
         col_w = 7.20
         col_right = grid.safe_x - float(portrait.width) - 0.54
         logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
-        main_title = _portrait_ar_line(
+        main_title = scaled_ar_label(
             "كلفة التأسيس والتوسع الإداري",
             size=40,
             color=C.CREAM,
@@ -1111,14 +1016,14 @@ class S03ExpansionCost(ShotScene):
         )
         title_rule = divider(color=CORAL, width=min(6.90, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
 
-        speaker_name = _portrait_ar_line(
+        speaker_name = scaled_ar_label(
             "هيام الياسري",
             size=28,
             color=C.CREAM,
             max_width=col_w,
             weight=NORMAL,
         )
-        speaker_role = _portrait_ar_line(
+        speaker_role = scaled_ar_label(
             "نائبة ووزيرة اتصالات سابقة",
             size=24,
             color=C.GOLD_LIGHT,
@@ -1127,17 +1032,16 @@ class S03ExpansionCost(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
-        points = _portrait_points(
-            [
+        points = editorial_list(
+            [(s, CORAL) for s in [
                 "تأسيس أقسام ومناصب إدارية جديدة",
                 "أثر الرسوم المقترحة على كلفة التوصيل",
                 "موازنة الكلفة التشغيلية مع العائد",
-            ],
-            size=24,
-            color=C.CREAM,
-            accent_color=CORAL,
+            ]],
             max_width=col_w,
+            size=24,
             item_buff=0.22,
+            weight=NORMAL,
         )
         cost_visual = _cost_vs_service_visual(width=6.70)
 
@@ -1258,7 +1162,7 @@ class S04SecondAfterOil(ShotScene):
         col_w = 6.95
         col_right = grid.safe_x - float(portrait.width) - 0.56
         logo_safe_title_w = max(3.5, col_right - (grid.LOGO_CLEAR_LEFT_X + 0.55))
-        main_title = _portrait_ar_line(
+        main_title = scaled_ar_label(
             "هل تكون الثانية بعد النفط؟",
             size=38,
             color=C.CREAM,
@@ -1267,14 +1171,14 @@ class S04SecondAfterOil(ShotScene):
         )
         title_rule = divider(color=GOLD, width=min(6.40, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
 
-        speaker_name = _portrait_ar_line(
+        speaker_name = scaled_ar_label(
             "محمد صاحب الدراجي",
             size=28,
             color=C.CREAM,
             max_width=col_w,
             weight=NORMAL,
         )
-        speaker_role = _portrait_ar_line(
+        speaker_role = scaled_ar_label(
             "وزير الاقتصاد الرقمي",
             size=24,
             color=C.GOLD_LIGHT,
@@ -1283,17 +1187,16 @@ class S04SecondAfterOil(ShotScene):
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
-        tests_list = _portrait_points(
-            [
+        tests_list = editorial_list(
+            [(s, GOLD) for s in [
                 "مقارنة العائد المعلن بحجم الموازنة",
                 "التحقق من السند القانوني للوزارة",
                 "قياس الأثر الفعلي في خدمات المواطن",
-            ],
-            size=24,
-            color=C.CREAM,
-            accent_color=GOLD,
+            ]],
             max_width=col_w,
+            size=24,
             item_buff=0.22,
+            weight=NORMAL,
         )
         revenue_chart = _revenue_transition_chart(width=6.70)
 
@@ -1455,7 +1358,7 @@ class S05Gtmi(ShotScene):
         peer_v_gap = max(0.32, (body_h - float(saudi_gauge.height) - float(jordan_gauge.height)) / 3.0)
         gauges_col = Group(saudi_gauge, jordan_gauge).arrange(DOWN, buff=peer_v_gap)
 
-        saudi_lbl = _portrait_ar_line(
+        saudi_lbl = scaled_ar_label(
             "السعودية",
             size=38,
             color=C.CREAM,
@@ -1463,7 +1366,7 @@ class S05Gtmi(ShotScene):
             bg=C.BG,
             weight=BOLD,
         )
-        jordan_lbl = _portrait_ar_line(
+        jordan_lbl = scaled_ar_label(
             "الأردن",
             size=38,
             color=C.CREAM,
@@ -1578,7 +1481,7 @@ class S06Title(ShotScene):
         grid = rtl_grid()
 
         # Boxless editorial lower-third anchor — strictly zero icons or decorative boxes
-        eyebrow = _portrait_ar_line(
+        eyebrow = scaled_ar_label(
             "وزارة الاقتصاد الرقمي",
             size=30,
             color=C.GOLD_LIGHT,
@@ -1706,7 +1609,7 @@ class S07NameShrink(ShotScene):
             weight=BOLD,
         )
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
-        parl_l1 = _portrait_ar_line(
+        parl_l1 = scaled_ar_label(
             "اقتصاد رقمي وحوكمة إلكترونية",
             size=28,
             color=C.CREAM,
@@ -1714,7 +1617,7 @@ class S07NameShrink(ShotScene):
             bg=C.BG,
             weight=NORMAL,
         )
-        parl_l2 = _portrait_ar_line(
+        parl_l2 = scaled_ar_label(
             "علوم وتكنولوجيا",
             size=28,
             color=C.TEAL_LIGHT,
@@ -1743,7 +1646,7 @@ class S07NameShrink(ShotScene):
             weight=BOLD,
         )
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
-        site_l1 = _portrait_ar_line(
+        site_l1 = scaled_ar_label(
             "اقتصاد رقمي وحوكمة فقط",
             size=28,
             color=C.CREAM,
@@ -1751,7 +1654,7 @@ class S07NameShrink(ShotScene):
             bg=C.BG,
             weight=NORMAL,
         )
-        site_l2 = _portrait_ar_line(
+        site_l2 = scaled_ar_label(
             "حذف «العلوم والتكنولوجيا» من الاسم",
             size=28,
             color=C.GOLD_LIGHT,
@@ -1897,8 +1800,7 @@ class S08FourGoals(ShotScene):
         gold_c = _ui_color(GOLD, C.BG)
 
         # Exact ISO/IEC 7810 ID-1 proportion (2.16 x 1.36 -> 1.588:1) with subtle 3D depth rim
-        card_depth = rel_offset(
-            RoundedRectangle(
+        card_depth = RoundedRectangle(
                 width=2.16,
                 height=1.36,
                 corner_radius=0.11,
@@ -1907,9 +1809,8 @@ class S08FourGoals(ShotScene):
                 stroke_color=teal_c,
                 stroke_width=1.0,
                 stroke_opacity=0.40,
-            ),
-            RIGHT * 0.06 + DOWN * 0.06,
-        )
+            )
+        card_depth.next_to(card_depth.get_center() + (RIGHT * 0.06 + DOWN * 0.06), ORIGIN, buff=0)
         card = RoundedRectangle(
             width=2.16,
             height=1.36,
@@ -2233,8 +2134,8 @@ class S08FourGoals(ShotScene):
 
         # Subtle vertical rack bus rails flanking the 3 server blades
         rail_h = float(blades.height) + 0.04
-        rail_l = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=sky_c, stroke_width=1.6, stroke_opacity=0.50)
-        rail_r = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=sky_c, stroke_width=1.6, stroke_opacity=0.50)
+        rail_l = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50)
+        rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50)
         rail_l.next_to(blades, LEFT, buff=0.07).match_y(blades)
         rail_r.next_to(blades, RIGHT, buff=0.07).match_y(blades)
         rack = VGroup(rail_l, blades, rail_r)
@@ -2288,7 +2189,7 @@ class S08FourGoals(ShotScene):
     ) -> VGroup:
         """Boxless RTL editorial column header: bold numeral + horizontal accent hairline,
         single-line Bold primary heading, and <=2/3 Regular-weight secondary descriptor."""
-        num = _portrait_ar_line(
+        num = scaled_ar_label(
             num_str,
             size=48,
             color=title_color,
@@ -2307,7 +2208,7 @@ class S08FourGoals(ShotScene):
         rule.lint_ignore = True
         top_row = rtl_row(num, rule, buff=0.18)
 
-        ttl = _portrait_ar_line(
+        ttl = scaled_ar_label(
             title,
             size=38,
             color=title_color,
@@ -2315,7 +2216,7 @@ class S08FourGoals(ShotScene):
             bg=C.BG,
             weight=BOLD,
         )
-        sub = _portrait_ar_line(
+        sub = scaled_ar_label(
             subtitle,
             size=26,
             color=C.CREAM,
@@ -2438,7 +2339,7 @@ class S08FourGoals(ShotScene):
         bus_grp = VGroup(bus_rail, bus_nodes)
 
         # Bottom boxless RTL synthesis strip
-        synth_txt = _portrait_ar_line(
+        synth_txt = scaled_ar_label(
             "أربع ركائز متكاملة لبناء الدولة الرقمية الحديثة",
             size=24,
             color=C.GOLD_LIGHT,

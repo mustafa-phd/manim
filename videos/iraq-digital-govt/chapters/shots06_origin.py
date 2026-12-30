@@ -52,18 +52,18 @@ from chapters._helpers import (
 from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum
+from components.cards import layout_portrait_shot as _layout_portrait_shot
 from components.layout import (
-    accent_rail as _ch06_accent_rail,
-    attach_flow_packets as _ch06_attach_flow_packets,
-    attach_pulse_glow as _ch06_attach_pulse_glow,
-    attach_scan_line as _ch06_attach_scan_line,
     bullet_line as _ch06_bullet_line,
-    hairline as _ch06_hairline,
-    layout_portrait_shot as _layout_portrait_shot,
-    rel_offset as _ch06_offset,
+    divider,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _bullet_scaled,
     takeaway_strip as _ch06_takeaway_strip,
+)
+from components.shot_helpers import (
+    attach_fg_flow_packets,
+    attach_fg_pulse,
+    attach_fg_scan_line,
 )
 from components.three_d import dossier_3d
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -279,13 +279,13 @@ class S38Overlap(ShotScene):
         ov_mid = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
         ov_unit = ar_title("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        callout = rtl_row(_ch06_accent_rail(0.92, GOLD, width=0.045), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
-        callout_wrap = VGroup(_ch06_hairline(11.10, GOLD, 0.40), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        callout = rtl_row(divider(color=GOLD, width=0.045, height=0.92, orientation="v", style="bar", opacity=0.95), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
+        callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.40, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         body = VGroup(VGroup(ov_band, ov_ticks, tracks, scan_beam), callout_wrap).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
-        _ch06_attach_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
+        attach_fg_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
 
         def go(scene):
             scene.play(
@@ -368,8 +368,8 @@ class S39Study133(ShotScene):
             max_lines=1,
             strict_single_line=True,
         )
-        stamp = rtl_row(_ch06_accent_rail(0.44, CORAL, width=0.045), stamp_txt, buff=0.14)
-        r_text = rtl_stack(r_hero, _ch06_hairline(2.90, GOLD, 0.50), r_b1, r_b2, stamp, buff=0.24, aligned_edge=RIGHT)
+        stamp = rtl_row(divider(color=CORAL, width=0.045, height=0.44, orientation="v", style="bar", opacity=0.95), stamp_txt, buff=0.14)
+        r_text = rtl_stack(r_hero, divider(color=GOLD, width=2.90, opacity=0.50, stroke_width=1.6), r_b1, r_b2, stamp, buff=0.24, aligned_edge=RIGHT)
         dossier_prop = rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         # LEFT (Secondary): Portrait-ratio (1:1.414) Folder with right-aligned top tab + boxless RTL metadata
@@ -408,7 +408,7 @@ class S39Study133(ShotScene):
         l_hero = ar_title("دراسة 2026", size=38, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=28)
         l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=28)
-        f_content = rtl_stack(l_hero, _ch06_hairline(2.75, TEAL, 0.50), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
+        f_content = rtl_stack(l_hero, divider(color=TEAL, width=2.75, opacity=0.50, stroke_width=1.6), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
         folder_prop = rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=ORIGIN)
 
         split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=ORIGIN)
@@ -495,7 +495,7 @@ class S40TwoStories(ShotScene):
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
-            _ch06_hairline(2.25, TEAL, 0.55),
+            divider(color=TEAL, width=2.25, opacity=0.55, stroke_width=1.6),
             r_tag,
             r_text,
             r_wave,
@@ -505,9 +505,9 @@ class S40TwoStories(ShotScene):
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
         # Central Arabic conflict divider (clean uncircled typography between vertical rails)
-        sep_top = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep_top = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
         vs_txt = ar_title("مقابل", size=28, color=C.GOLD_LIGHT, max_width=1.45, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
-        sep_bot = _ch06_accent_rail(1.40, GOLD, width=0.035).set_fill(opacity=0.55)
+        sep_bot = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
@@ -517,7 +517,7 @@ class S40TwoStories(ShotScene):
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
-            _ch06_hairline(2.25, VIOLET, 0.55),
+            divider(color=VIOLET, width=2.25, opacity=0.55, stroke_width=1.6),
             l_tag,
             l_text,
             l_wave,
@@ -536,7 +536,7 @@ class S40TwoStories(ShotScene):
             split.scale_to_fit_height(avail_h)
         split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
 
-        _ch06_attach_pulse_glow(self, vs_txt, base_op=0.84, amp=0.14, freq=2.4)
+        attach_fg_pulse(self, vs_txt, base_opacity=0.84, amp=0.14, freq=2.4)
 
         def go(scene):
             scene.play(
@@ -598,8 +598,8 @@ class S41BothExplain(ShotScene):
         )
 
         # Concrete Visual Object in Center: Overlapping Glowing Venn Convergence Rings
-        ring_r = _ch06_offset(Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0), RIGHT * 0.48)
-        ring_l = _ch06_offset(Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0), LEFT * 0.48)
+        ring_r = Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0).next_to(RIGHT * 0.48, ORIGIN, buff=0)
+        ring_l = Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0).next_to(LEFT * 0.48, ORIGIN, buff=0)
         core_dot = Dot(radius=0.12, color=CREAM)
         core_halo = Circle(radius=0.26, stroke_color=GOLD, stroke_width=2.2, stroke_opacity=0.72, fill_color=GOLD, fill_opacity=0.22)
         venn_prop = VGroup(ring_r, ring_l, core_halo, core_dot)
@@ -608,15 +608,15 @@ class S41BothExplain(ShotScene):
         r_head = ar_title("تحضير مسبق", size=42, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_b1 = _ch06_bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=38)
         r_b2 = _ch06_bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=38)
-        r_stack = rtl_stack(r_head, _ch06_hairline(3.6, TEAL, 0.5), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
-        right_col = rtl_row(_ch06_accent_rail(float(r_stack.height) + 0.16, TEAL, width=0.10), r_stack, buff=0.18)
+        r_stack = rtl_stack(r_head, divider(color=TEAL, width=3.6, opacity=0.5, stroke_width=1.6), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
+        right_col = rtl_row(divider(color=TEAL, width=0.10, height=float(r_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), r_stack, buff=0.18)
 
         # Secondary LEFT (GOLD)
         l_head = ar_title("حصة سياسية", size=42, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=38)
         l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=38)
-        l_stack = rtl_stack(l_head, _ch06_hairline(3.6, GOLD, 0.5), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
-        left_col = rtl_row(_ch06_accent_rail(float(l_stack.height) + 0.16, GOLD, width=0.09), l_stack, buff=0.18)
+        l_stack = rtl_stack(l_head, divider(color=GOLD, width=3.6, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
+        left_col = rtl_row(divider(color=GOLD, width=0.09, height=float(l_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), l_stack, buff=0.18)
 
         split = rtl_row(right_col, venn_prop, left_col, buff=0.18)
         bottom = _ch06_takeaway_strip("الفيصل: نشر دراسة الجدوى كاملة", GOLD, width=11.10)
@@ -694,7 +694,7 @@ class S42VoteFirstMinister(ShotScene):
         )
 
         date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
-        date_row = rtl_row(_ch06_accent_rail(0.42, TEAL, width=0.045), date_title, buff=0.16)
+        date_row = rtl_row(divider(color=TEAL, width=0.045, height=0.42, orientation="v", style="bar", opacity=0.95), date_title, buff=0.16)
 
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
@@ -703,12 +703,12 @@ class S42VoteFirstMinister(ShotScene):
         conf_track = RoundedRectangle(corner_radius=0.04, width=6.6, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         conf_fill = RoundedRectangle(corner_radius=0.04, width=5.20, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
-        conf_pkts = _ch06_attach_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
+        conf_pkts = attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
         col = rtl_stack(
             speaker_lbl,
-            _ch06_hairline(6.8, GOLD, 0.45),
+            divider(color=GOLD, width=6.8, opacity=0.45, stroke_width=1.6),
             date_row,
             p1,
             p2,
@@ -805,7 +805,7 @@ class S43CvMinistries(ShotScene):
         rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
         col = rtl_stack(
             speaker_name,
-            _ch06_hairline(7.24, GOLD, 0.50),
+            divider(color=GOLD, width=7.24, opacity=0.50, stroke_width=1.6),
             rows_stack,
             buff=0.34,
             aligned_edge=RIGHT,
@@ -814,7 +814,7 @@ class S43CvMinistries(ShotScene):
 
         # Connected vertical spine linking the 3 career nodes with glowing progression pulses
         spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
-        spine_pkts = _ch06_attach_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
+        spine_pkts = attach_fg_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
         def go(scene):
             scene.play(
@@ -919,8 +919,8 @@ class S44CvVerdict(ShotScene):
         m_dig, dig_tag, m_dig_bar = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
         meters = rtl_stack(m_exp, m_dig, buff=0.24, aligned_edge=RIGHT)
 
-        hl_top = _ch06_hairline(6.8, GOLD, 0.45)
-        hl_mid = _ch06_hairline(6.8, CORAL, 0.40)
+        hl_top = divider(color=GOLD, width=6.8, opacity=0.45, stroke_width=1.6)
+        hl_mid = divider(color=CORAL, width=6.8, opacity=0.40, stroke_width=1.6)
         col = rtl_stack(
             speaker_name,
             hl_top,
@@ -933,7 +933,7 @@ class S44CvVerdict(ShotScene):
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
-        _ch06_attach_pulse_glow(self, dig_tag, base_op=0.80, amp=0.18, freq=2.8)
+        attach_fg_pulse(self, dig_tag, base_opacity=0.80, amp=0.18, freq=2.8)
 
         def go(scene):
             scene.play(

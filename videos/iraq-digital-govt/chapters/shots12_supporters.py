@@ -16,6 +16,7 @@ from episode_facts import ESIGN_LAW_GAP_YEARS_AR, ESIGN_LAW_SPAN_AR
 from manim import (
     DOWN,
     LEFT,
+    ORIGIN,
     RIGHT,
     UP,
     Arc,
@@ -49,23 +50,22 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import fit_arabic_text
-from components.layout import (
-    accent_rule as _accent_rule,
+from components.badges import fit_arabic_text, icon_text_row, safe_deep_icon
+from components.cards import (
     bottom_strip as _bottom_strip,
-    centered_stack,
-    direct_icon as _direct_icon,
     editorial_line as _editorial_line,
-    icon_text_inline as _icon_text_inline,
     layout_portrait_shot,
+)
+from components.layout import (
+    centered_stack,
+    divider as _divider,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
-    play_live_beats as _play_live_beats,
-    v_divider as _v_divider,
 )
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
+    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import _apply_tilt, dossier_3d, frame_3d_safe, plinth_3d, radial_gauge_3d
@@ -94,7 +94,7 @@ def _node_pillar(
     title_size: int = SIZE.card_title,
 ) -> Group:
     """Institutional pillar column with crisp accent rule, optional inline 1.33x direct icon, title & subtitle."""
-    rule = _accent_rule(min(1.6, max_width * 0.48), accent)
+    rule = _divider(color=accent, width=min(1.6, max_width * 0.48), height=0.055, orientation="h", style="bar", opacity=0.92)
     ttl_w = max(1.8, max_width - 0.80) if icon_name else max_width
     ttl = fit_arabic_text(
         title,
@@ -106,7 +106,7 @@ def _node_pillar(
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
-    head = _icon_text_inline(icon_name, ttl, accent, buff=0.18, bg=C.BG) if icon_name else ttl
+    head = icon_text_row(icon_name, ttl, accent, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN) if icon_name else ttl
     sub = fit_arabic_text(
         subtitle,
         max_width=max_width,
@@ -316,7 +316,7 @@ class S93ScatteredFields(ShotScene):
         c_lines = VGroup()
         pkts = VGroup()
         for col_mob, col in ((n1, TEAL), (n2, VIOLET), (n3, SKY)):
-            v_ln = Line(UP * 0.24, DOWN * 0.24, color=col, stroke_width=3.4, stroke_opacity=0.88)
+            v_ln = _divider(color=col, height=0.48, orientation="v", stroke_width=3.4, opacity=0.88)
             v_ln.next_to(nodes, DOWN, buff=0.24).match_x(col_mob)
             pk = Dot(v_ln.get_center(), radius=0.085, color=CREAM)
             pk.set_stroke(col, width=3.0)
@@ -519,8 +519,8 @@ class S94NoMinisterNoBudget(ShotScene):
         )
         c3_txt = centered_stack(c3_ttl, c3_sub, buff=0.18)
 
-        d1 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=3.6, color=C.BORDER, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        d2 = _divider(color=C.BORDER, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         icon_gap = 0.44
         # Anchor all 3 icons on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(budget_dial, RIGHT, buff=icon_gap)
@@ -690,8 +690,8 @@ class S96DedicatedMinistry(ShotScene):
         hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=62)
 
         # RIGHT: Animated Ministry Data-Bridge Diagram (direct unboxed glyphs + flowing packets)
-        min_a = _direct_icon("building-fill", TEAL, height=0.68, bg=C.BG)
-        min_b = _direct_icon("hdd-network-fill", SKY, height=0.68, bg=C.BG)
+        min_a = safe_deep_icon("building-fill", TEAL, C.BG, height=0.68, max_width=0.68)
+        min_b = safe_deep_icon("hdd-network-fill", SKY, C.BG, height=0.68, max_width=0.68)
         bridge_line = _mark_lint_ignore(Line(LEFT * 1.15, RIGHT * 1.15, color=TEAL, stroke_width=2.6))
         bridge_arc = _mark_lint_ignore(Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6))
         bridge_arc.next_to(bridge_line, UP, buff=-0.12)
@@ -714,7 +714,7 @@ class S96DedicatedMinistry(ShotScene):
             strict_single_line=True,
         )
         r_text = rtl_stack(r_ttl, r_body, buff=0.24, aligned_edge=RIGHT)
-        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT: Shared 1:1.414 Portrait 3D Legislative Dossier + Clear Hierarchy
         bp_viz = dossier_3d(
@@ -852,7 +852,7 @@ class S97SignatureLaw2012(ShotScene):
         dial_col = Group(elapsed_dial, dial_unit).arrange(DOWN, buff=0.14)
         right_visual = rtl_row(ledger, dial_col, buff=0.56, aligned_edge=DOWN)
 
-        divider = _v_divider(height=2.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Clear Primary heading + compact secondary copy
         n_ttl = fit_arabic_text(
@@ -867,7 +867,7 @@ class S97SignatureLaw2012(ShotScene):
         )
         n_sub = _editorial_line("أُقر عام 2012", GOLD, max_width=4.65, size=SIZE.body, color=CREAM)
         n_sub2 = _editorial_line("بلا تعليمات نافذة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        note_col = rtl_stack(n_ttl, _accent_rule(1.5, CORAL), n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
+        note_col = rtl_stack(n_ttl, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), n_sub, n_sub2, buff=0.20, aligned_edge=RIGHT)
         top_split = rtl_row(right_visual, divider, note_col, buff=0.36)
 
         span_start, span_end = [
@@ -975,7 +975,7 @@ class S98Instructions2025(ShotScene):
         gazette_meta = rtl_stack(gazette_ttl, gazette_num, r_cap, buff=0.22, aligned_edge=RIGHT)
         right_col = rtl_row(gazette, gazette_meta, buff=0.28)
 
-        divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
+        divider = _divider(color=TEAL, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Boxless Documentary Absence Layout (zero ghost_box)
         l_ttl = fit_arabic_text(
@@ -1063,7 +1063,7 @@ class S99MarketActivation(ShotScene):
         r_pt2 = _editorial_line("تعليمات 2025", SKY, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
         r_text = rtl_stack(r_ttl, r_meter, r_pt1, r_pt2, buff=0.20, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=4.15, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=4.15, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Market Adoption Curve Diagram on 3D axis plinth + live flow packets
         axis_h = _mark_lint_ignore(Line(LEFT * 2.05, RIGHT * 2.05, color=C.BORDER, stroke_width=2.6))
@@ -1177,7 +1177,7 @@ class S100CompetitorNotUnifier(ShotScene):
         )
         right_col = Group(collision_ring, ring_cap).arrange(DOWN, buff=0.18)
 
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): 3 crisp hierarchical agency lines (Primary title + compact secondary role)
         def _agency_row(title: str, role: str, col: str) -> Group:
@@ -1200,7 +1200,7 @@ class S100CompetitorNotUnifier(ShotScene):
         a1 = _agency_row("الاتصالات", "البنية التحتية", "#B8E6FF")
         a2 = _agency_row("الإعلام", "التنظيم", "#E2D9FF")
         a3 = _agency_row("المركزي", "المدفوعات", C.TEAL_LIGHT)
-        verdict_rule = _accent_rule(2.4, GOLD)
+        verdict_rule = _divider(color=GOLD, width=2.4, height=0.055, orientation="h", style="bar", opacity=0.92)
         verdict = _editorial_line("التنافس يضعف الحجة", GOLD, max_width=5.75, size=SIZE.body, color=C.GOLD_LIGHT)
         left_col = rtl_stack(a1, a2, a3, verdict_rule, verdict, buff=0.28, aligned_edge=RIGHT)
 

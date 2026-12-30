@@ -283,11 +283,11 @@ def _make_dummy_plate():
 
 @pytest.mark.requires_manim
 def test_background_plates_stay_unfrozen_across_animation_helpers():
-    """reveal_text, _cine_graph, _cine_linear, and _cine_custom keep background plates drifting."""
+    """reveal_text and cine graph/linear/custom modes keep background plates drifting."""
     from manim import Rectangle, VGroup
     from components.badges import big
     from components.layout import reveal_text
-    from components.shot_helpers import _cine_custom, _cine_graph, _cine_linear
+    from components.shot_helpers import cine
     plate1 = _make_dummy_plate()
     s1 = _DummyPlateScene(plate1)
     w0 = plate1.width
@@ -299,25 +299,26 @@ def test_background_plates_stay_unfrozen_across_animation_helpers():
     w0 = plate2.width
     n1 = Rectangle(width=1.2, height=0.8)
     n2 = Rectangle(width=1.2, height=0.8).shift([2.0, 0, 0])
-    _cine_graph(s2, plate2, big("مخطط", size=48), chunks=[n1, n2])
-    assert plate2.width > w0 + 1e-4, "Plate froze during _cine_graph"
+    cine(s2, plate2, big("مخطط", size=48), [n1, n2], mode="graph")
+    assert plate2.width > w0 + 1e-4, "Plate froze during cine(mode='graph')"
 
     plate3 = _make_dummy_plate()
     s3 = _DummyPlateScene(plate3)
     w0 = plate3.width
-    _cine_linear(s3, plate3, big("مسار", size=48), steps=[(Rectangle(width=1.0, height=0.6), "pop")])
-    assert plate3.width > w0 + 1e-4, "Plate froze during _cine_linear"
+    cine(s3, plate3, big("مسار", size=48), [(Rectangle(width=1.0, height=0.6), "pop")], mode="linear")
+    assert plate3.width > w0 + 1e-4, "Plate froze during cine(mode='linear')"
 
     plate4 = _make_dummy_plate()
     s4 = _DummyPlateScene(plate4)
     w0 = plate4.width
     hero = VGroup(Rectangle(width=1.4, height=0.9))
-    _cine_custom(
+    cine(
         s4,
         plate4,
         big("مخصص", size=48),
-        chunks=[hero],
+        [hero],
         animate_fn=lambda sc, _hd: sc.wait(0.6),
+        mode="custom",
     )
     assert plate4.width > w0 + 1e-4, "Plate froze during _cine_custom"
 
@@ -424,12 +425,11 @@ def test_single_speaker_portrait_defaults_to_right():
     """Directive 4: single-speaker portrait split places portrait on RIGHT and content on LEFT by default."""
     from manim import Rectangle
     from components.arabic import ar_paragraph
-    from components.cards import speaker_portrait_split
-    from components.layout import RTLGrid
+    from components.cards import RTLGrid, layout_portrait_shot
 
     portrait = Rectangle(width=2.4, height=3.6)
     quote_mob = ar_paragraph("العمل مستمر لتطوير الخدمات الرقمية", max_width=6.4, size=38)
-    split = speaker_portrait_split(portrait, quote_mob)
+    split = layout_portrait_shot(portrait, quote_mob)
     assert split.portrait_side == "RIGHT"
     assert portrait.get_center()[0] > quote_mob.get_center()[0]
     assert split.width <= SAFE_CONTENT_WIDTH + 0.05
@@ -489,9 +489,8 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
     from manim import Rectangle
     from components.arabic import ar_paragraph
     from components.badges import build_inline_metric_unit
-    from components.cards import speaker_portrait_split
+    from components.cards import RTLGrid, layout_portrait_shot
     from components.charts import progress_bar_rtl, speedometer_gauge
-    from components.layout import RTLGrid
     from components.sync import effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
 
@@ -517,7 +516,7 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
 
     small_portrait = Rectangle(width=1.5, height=2.25)
     bio_mob = ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38)
-    p_split = speaker_portrait_split(small_portrait, bio_mob)
+    p_split = layout_portrait_shot(small_portrait, bio_mob)
     assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0]
     assert p_split.portrait_mob.height >= p_split.content_mob.height
 
@@ -808,19 +807,13 @@ def test_shared_boxless_editorial_helpers_and_pruned_exports():
         assert sym not in components._EXPORT_MAP
 
     from manim import Rectangle
-    from components.layout import (
-        accent_rule,
-        bottom_strip,
-        editorial_line,
-        h_divider,
-        mark_lint_ignore,
-        v_divider,
-    )
+    from components.cards import bottom_strip, editorial_line
+    from components.layout import divider, mark_lint_ignore
     from components.badges import icon_text_row
 
-    vd = v_divider(height=3.0)
-    hd = h_divider(width=10.4)
-    ar_rule = accent_rule(width=1.8, color=C.GOLD)
+    vd = divider(height=3.0, orientation="v")
+    hd = divider(width=10.4, orientation="h")
+    ar_rule = divider(width=1.8, color=C.GOLD, style="rule")
     assert getattr(vd, "lint_ignore", False) is True
     assert getattr(hd, "lint_ignore", False) is True
     assert getattr(ar_rule, "lint_ignore", False) is True
@@ -845,28 +838,20 @@ def test_shared_boxless_editorial_helpers_and_pruned_exports():
 
 @pytest.mark.requires_manim
 def test_consolidated_editorial_and_label_helpers():
-    """Shared Ch02-Ch10 editorial, hairline, and scaled-label helpers in components.layout."""
-    from manim import UP, Rectangle
+    """Shared Ch02-Ch10 editorial, unified divider, and scaled-label helpers in components.layout."""
     from components.layout import (
-        accent_rail,
         ar_single_label,
         bullet_line,
-        hairline,
+        divider,
         orbital_telemetry_ring,
-        rel_offset,
         scaled_ar_label,
         scaled_bullet_line,
         takeaway_strip,
-        v_hairline,
     )
 
-    assert abs(accent_rail(1.2, C.GOLD).height - 1.2) < 0.02
-    assert abs(hairline(6.0).width - 6.0) < 0.02
-    assert abs(v_hairline(2.8).height - 2.8) < 0.02
-
-    box = Rectangle(width=1.0, height=1.0)
-    rel_offset(box, UP * 0.5)
-    assert abs(box.get_center()[1] - 0.5) < 1e-4
+    assert abs(divider(color=C.GOLD, width=0.045, height=1.2, orientation="v", style="bar").height - 1.2) < 0.02
+    assert abs(divider(width=6.0).width - 6.0) < 0.02
+    assert abs(divider(height=2.8, orientation="v").height - 2.8) < 0.02
 
     assert ar_single_label("التحول الرقمي", max_width=5.0, size=38).width <= 5.05
     assert scaled_ar_label("تفاصيل ثانوية", max_width=4.0, size=24).width <= 4.05
@@ -879,35 +864,36 @@ def test_consolidated_editorial_and_label_helpers():
 
 @pytest.mark.requires_manim
 def test_consolidated_motion_updaters_and_portrait_layout():
-    """Shared Ch02-Ch10 motion updaters and layout_portrait_shot safe-zone placement."""
+    """Shared tracked fg motion updaters and layout_portrait_shot safe-zone placement."""
     from types import SimpleNamespace
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
-    from components.layout import (
-        ar_single_label,
-        attach_float,
-        attach_flow_packets,
-        attach_pulse_glow,
-        attach_scan_line,
-        attach_spin,
-        layout_portrait_shot,
-        rtl_grid,
-        scaled_bullet_line,
+    from components.cards import layout_portrait_shot, rtl_grid
+    from components.layout import ar_single_label, scaled_bullet_line
+    from components.shot_helpers import (
+        attach_fg_float,
+        attach_fg_flow_packets,
+        attach_fg_pulse,
+        attach_fg_scan_line,
+        attach_fg_spin,
+        clear_fg_motion,
     )
 
     static_scene, anim_scene = SimpleNamespace(animate_mode=False), SimpleNamespace(animate_mode=True)
     c1 = Circle(radius=0.5)
-    attach_float(static_scene, c1)
+    attach_fg_float(static_scene, c1)
     assert len(c1.updaters) == 0
-    attach_float(anim_scene, c1)
-    attach_pulse_glow(anim_scene, c1)
-    attach_spin(anim_scene, c1)
+    attach_fg_float(anim_scene, c1)
+    attach_fg_pulse(anim_scene, c1)
+    attach_fg_spin(anim_scene, c1)
     assert len(c1.updaters) == 3
 
-    pkts = attach_flow_packets(anim_scene, Line(LEFT * 2.0, RIGHT * 2.0), count=3)
+    pkts = attach_fg_flow_packets(anim_scene, Line(LEFT * 2.0, RIGHT * 2.0), count=3)
     assert len(pkts) == 3 and all(len(p.updaters) == 1 for p in pkts)
     beam = Line(LEFT * 1.0, RIGHT * 1.0)
-    attach_scan_line(anim_scene, beam, axis="y", span=1.2)
+    attach_fg_scan_line(anim_scene, beam, axis="y", span=1.2)
     assert len(beam.updaters) == 1
+    clear_fg_motion(anim_scene, c1, pkts, beam)
+    assert len(c1.updaters) == 0 and len(beam.updaters) == 0 and all(len(p.updaters) == 0 for p in pkts)
 
     grid = rtl_grid()
     portrait = Rectangle(width=2.6, height=3.9)
@@ -931,8 +917,9 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
     from components.shot_helpers import (
         attach_fg_flow_packets,
         attach_fg_float,
-        attach_fg_orbit,
         attach_fg_pulse,
+        attach_fg_scan_line,
+        attach_fg_spin,
         cine,
         clear_fg_motion,
     )
@@ -941,18 +928,20 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
     c_mob, txt_mob, ln_mob = Circle(radius=0.4), ar("نص عربي ثابت", size=40), Line(LEFT * 1.5, RIGHT * 1.5)
 
     assert attach_fg_float(static_scene, c_mob) is None
-    assert attach_fg_orbit(static_scene, c_mob) is None
+    assert attach_fg_spin(static_scene, c_mob) is None
     assert attach_fg_pulse(static_scene, c_mob) is None
+    assert attach_fg_scan_line(static_scene, c_mob) is None
     static_pkts = attach_fg_flow_packets(static_scene, ln_mob, count=2)
     assert len(static_pkts) == 2 and all(len(p.updaters) == 0 for p in static_pkts)
 
     assert attach_fg_float(anim_scene, txt_mob) is None
-    assert attach_fg_orbit(anim_scene, txt_mob) is None
+    assert attach_fg_spin(anim_scene, txt_mob) is None
     assert attach_fg_pulse(anim_scene, txt_mob) is None
+    assert attach_fg_scan_line(anim_scene, txt_mob) is None
     assert len(txt_mob.updaters) == 0
 
     assert attach_fg_float(anim_scene, c_mob) is not None
-    assert attach_fg_orbit(anim_scene, c_mob, oscillate_amp=0.12) is not None
+    assert attach_fg_spin(anim_scene, c_mob, rate=0.45) is not None
     assert attach_fg_pulse(anim_scene, c_mob, scale_amp=0.02) is not None
     live_pkts = attach_fg_flow_packets(anim_scene, ln_mob, count=2)
     assert len(c_mob.updaters) == 3 and all(len(p.updaters) == 1 for p in live_pkts)
@@ -966,7 +955,7 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
 
     plate2, orb2 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_show = _DummyPlateScene(plate2)
-    cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("orbit", orb2)])
+    cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("spin", orb2)])
     assert len(orb2.updaters) == 0 and not getattr(sc_show, "_fg_motion_entries", [])
 
 
@@ -1009,8 +998,8 @@ def test_smartphone_mockup_and_panel_contracts(make_panel_box):
 
     from components import cards as _cards_mod
     from components.arabic import ar_title
-    from components.cards import _build_card_shell, card_row
-    from components.layout import centered_stack, rtl_grid, smartphone_mockup
+    from components.cards import _build_card_shell, card_row, rtl_grid, smartphone_mockup
+    from components.layout import centered_stack
 
     assert not hasattr(_cards_mod, "panel")
     # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
@@ -1113,15 +1102,36 @@ def test_zero_dead_exports_in_components():
     }
 
     deleted = (
-        ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo")),
-        ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge")),
-        ("arabic", ("ar_role", "ar_numbered_list", "ar_stat", "ar_text", "ar_bullets")),
-        ("charts", ("kpi_row_rtl",)),
-        ("layout", ("effective_font_size", "iraq_pass_phone")),
-        ("plates", ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info")),
-        ("realmedia", ("render_phone_plate", "phone", "glow", "split")),
-        ("shot_helpers", ("pulse", "mobile_portrait_card", "container", "chair")),
-        ("tokens", ("_get_frame_dimensions", "size")),
+        ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo", "speaker_portrait_split")),
+        ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge", "labeled_icon")),
+        ("arabic", ("ar_role", "ar_numbered_list", "ar_stat", "ar_text", "ar_bullets", "_ROLE_SPECS")),
+        ("charts", ("kpi_row_rtl", "rtl_timeline_3d")),
+        (
+            "layout",
+            (
+                "effective_font_size",
+                "iraq_pass_phone",
+                "uniform_fit",
+                "v_divider",
+                "h_divider",
+                "accent_rule",
+                "accent_rail",
+                "hairline",
+                "v_hairline",
+                "rel_offset",
+                "direct_icon",
+                "icon_text_inline",
+                "attach_float",
+                "attach_pulse_glow",
+                "attach_spin",
+                "attach_flow_packets",
+                "attach_scan_line",
+            ),
+        ),
+        ("plates", ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info", "assemble_rgba", "REAL_PHOTO_DEFAULT_SCRIM_STRENGTH")),
+        ("realmedia", ("render_phone_plate", "phone", "glow", "split", "_DEFAULT_REAL", "_DEFAULT_GRADED")),
+        ("shot_helpers", ("pulse", "mobile_portrait_card", "container", "chair", "attach_fg_orbit")),
+        ("tokens", ("_get_frame_dimensions", "size", "SMPTE_SAFE_MAX_X", "SMPTE_SAFE_MAX_Y")),
     )
     for mod_name, names in deleted:
         defined = module_names[mod_name]
@@ -1131,9 +1141,9 @@ def test_zero_dead_exports_in_components():
 
     for sym in ("framed_portrait", "framed_portrait_pair", "enforce_uniform_portrait_dimensions"):
         assert sym in module_names["realmedia"], f"Runtime-live symbol components.realmedia.{sym} missing"
-    for sym in ("rounded_mask", "shadow_layer", "assemble_rgba"):
+    for sym in ("rounded_mask", "shadow_layer"):
         assert sym in module_names["plates"], f"Runtime-live symbol components.plates.{sym} missing"
-    assert "uniform_fit" in module_names["layout"], "Runtime-live symbol components.layout.uniform_fit missing"
+    assert "divider" in module_names["layout"], "Runtime-live symbol components.layout.divider missing"
 
 
 def test_zero_dead_exports_in_chapter_helpers():
@@ -1309,7 +1319,8 @@ def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch, make_stub_scene):
     from manim import Circle, Line, Rectangle, VGroup
     from components import layout as layout_mod
     from components.arabic import ar_title
-    from components.layout import RTLGrid, accent_rail, reveal_text, rtl_row
+    from components.cards import RTLGrid
+    from components.layout import divider, reveal_text, rtl_row
 
     grid = RTLGrid()
     hdr = grid.header_zone("التحول الرقمي", subtitle="خطة وطنية", kicker="الفصل الأول")
@@ -1342,7 +1353,7 @@ def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch, make_stub_scene):
 
     events.clear()
     sc2 = make_stub_scene(True)
-    accent_hdr = rtl_row(accent_rail(0.65, C.GOLD), ar_title("عنوان بفاصل", size=44, max_width=7.5), buff=0.22)
+    accent_hdr = rtl_row(divider(color=C.GOLD, width=0.045, height=0.65, orientation="v", style="bar"), ar_title("عنوان بفاصل", size=44, max_width=7.5), buff=0.22)
     reveal_text(sc2, accent_hdr, run_time=0.8, plate_mob=plate)
     kinds = [k for k, _ in events]
     assert "write_rtl" in kinds and "pop_in" in kinds
@@ -1627,8 +1638,8 @@ def test_promoted_brand_icons_product_logos_and_lockup():
 def test_smartphone_mockup_custom_height_extra_content_and_bars():
     """Verify smartphone_mockup supports target_height, extra_content, and custom_bars."""
     from components.arabic import ar_title
+    from components.cards import smartphone_mockup
     from components.icons import load_product_logo
-    from components.layout import smartphone_mockup
     from manim import RoundedRectangle, VGroup
 
     tall = smartphone_mockup(
@@ -1664,8 +1675,8 @@ def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     from components.shot_helpers import (
         _apply_fg_motion_specs,
         attach_fg_float,
-        attach_fg_orbit,
         attach_fg_pulse,
+        attach_fg_spin,
         clear_fg_motion,
     )
 
@@ -1685,7 +1696,7 @@ def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     clear_fg_motion(scene, composite)
     assert len(shell.updaters) == 0 and len(badge_ring.updaters) == 0
 
-    assert attach_fg_orbit(scene, composite, rate=0.4) is not None
+    assert attach_fg_spin(scene, composite, rate=0.4) is not None
     assert len(lbl.updaters) == 0 and len(logo.updaters) == 0
     clear_fg_motion(scene, composite)
 
@@ -1705,11 +1716,11 @@ def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     import json
     import types
     from components.arabic import active_word_timestamps, write_rtl
-    from components.shot_helpers import _cine_graph, cue_word_timestamps
+    from components.shot_helpers import _reveal_graph_body, cue_word_timestamps
     from components.sync import SyncedChapterScene
 
-    # 1. _cine_graph contains no invisible Dot(radius=0.01) placeholder
-    graph_src = inspect.getsource(_cine_graph)
+    # 1. _reveal_graph_body contains no invisible Dot(radius=0.01) placeholder
+    graph_src = inspect.getsource(_reveal_graph_body)
     assert "Dot(radius=0.01)" not in graph_src
 
     # 2. cue_word_timestamps prefers real active ASR windows over synthetic char weights
@@ -1818,9 +1829,9 @@ def test_bidi_charts_3d_episode_facts_and_brand_copy():
     assert "clamped = max(0.0, min(1.0, float(frac)))" in charts_src
     assert "if clamped <= 1e-4:" in charts_src
 
-    layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
-    sm_fn = next(n for n in ast.parse(layout_src).body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
-    assert "outer_ring" not in (ast.get_source_segment(layout_src, sm_fn) or "")
+    cards_src = (repo_root / "components" / "cards.py").read_text(encoding="utf-8")
+    sm_fn = next(n for n in ast.parse(cards_src).body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
+    assert "outer_ring" not in (ast.get_source_segment(cards_src, sm_fn) or "")
 
     td_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
     td_defs = {n.name for n in ast.parse(td_src).body if isinstance(n, ast.FunctionDef)}
@@ -2069,9 +2080,9 @@ def test_auto_centering_horizontal_helpers():
     """Verify automatic X-axis (horizontal) centering across shared stack/visual/gauge helpers."""
     from manim import Rectangle
     from components.arabic import ar_title
-    from components.badges import labeled_icon
+    from components.cards import smartphone_mockup
     from components.charts import gauge_rtl, speedometer_gauge
-    from components.layout import centered_stack, labeled_visual, smartphone_mockup
+    from components.layout import centered_stack, labeled_visual
     from components.three_d import radial_gauge_3d
 
     cs = centered_stack(Rectangle(width=1.4, height=2.2), ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0), buff=0.22)
@@ -2088,9 +2099,6 @@ def test_auto_centering_horizontal_helpers():
     phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
     assert phone.caption_mob is not None and abs(float(phone.bezel.get_center()[0]) - float(phone.caption_mob.get_center()[0])) < 1e-3
 
-    li = labeled_icon("shield-fill", ar_title("حماية البيانات", size=36, max_width=5.6), C.GOLD)
-    assert abs(float(li.icon_mob.get_center()[0]) - float(li.label_mob.get_center()[0])) < 1e-3
-
     g_rtl = gauge_rtl(42, "مؤشر الجاهزية الرقمية الوطني", radius=1.05, color=C.TEAL)
     assert abs(float(g_rtl.ring.get_center()[0]) - float(g_rtl.label_mob.get_center()[0])) < 1e-3
 
@@ -2104,12 +2112,12 @@ def test_auto_centering_horizontal_helpers():
 @pytest.mark.requires_manim
 def test_auto_centering_vertical_helpers():
     """Verify automatic Y-axis (vertical) centering across row/column/split/icon helpers."""
-    from manim import Line, Rectangle
+    from manim import ORIGIN, Line, Rectangle
     from components.arabic import ar_title
     from components.badges import big, icon_text_row
-    from components.cards import card_row
+    from components.cards import card_row, rtl_grid
     from components.icons import paired_icon_height
-    from components.layout import icon_text_inline, rtl_grid, rtl_row, split_columns
+    from components.layout import rtl_row, split_columns
 
     row = rtl_row(Rectangle(width=2.4, height=3.8), Rectangle(width=2.2, height=1.2), buff=0.5)
     assert abs(float(row[0].get_center()[1]) - float(row[1].get_center()[1])) < 1e-3
@@ -2137,7 +2145,7 @@ def test_auto_centering_vertical_helpers():
     card_row([cr1, cr2])
     assert abs(float(cr1.get_center()[1]) - float(cr2.get_center()[1])) < 1e-3
 
-    ic_inline = icon_text_inline("shield-fill", ar_title("نص سطري", size=38, max_width=4.0), C.TEAL)
+    ic_inline = icon_text_row("shield-fill", ar_title("نص سطري", size=38, max_width=4.0), C.TEAL, circle=False, with_badge=False, aligned_edge=ORIGIN)
     assert abs(float(ic_inline[0].get_center()[1]) - float(ic_inline[1].get_center()[1])) < 1e-3
 
     itr = icon_text_row("shield-fill", big("هوية رقمية موحدة", size=40), C.GOLD)
@@ -2188,41 +2196,38 @@ def test_components_asr_budget_and_sfx_contracts():
 
     repo_root = Path(__file__).resolve().parents[1]
 
-    # 1. components/layout.py: reveal_text preserves/slices word_timestamps; play_live_beats derives budget
+    # 1. components/layout.py: reveal_text preserves/slices word_timestamps
     layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
     layout_tree = ast.parse(layout_src)
     layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
-    assert "reveal_text" in layout_fns and "play_live_beats" in layout_fns and "_derive_live_beats_budget" in layout_fns
+    assert "reveal_text" in layout_fns
     reveal_src = ast.get_source_segment(layout_src, layout_fns["reveal_text"]) or ""
     assert "child_ts = None" not in reveal_src, "Multi-part reveal_text must not null out child_ts"
     assert "word_timestamps" in reveal_src
-    beats_src = ast.get_source_segment(layout_src, layout_fns["play_live_beats"]) or ""
-    assert "max_budget" in beats_src and "_derive_live_beats_budget" in beats_src
 
-    # 2. components/shot_helpers.py: _play_cine_step, _cine_cued, and all 5 choreographers budget-guarded
+    # 2. components/shot_helpers.py: unified _cine_engine, play_live_beats, and mode helpers budget-guarded
     sh_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
     sh_tree = ast.parse(sh_src)
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     for req_fn in (
         "_play_cine_step",
-        "_cine_show",
-        "_cine_cued",
-        "_cine_graph",
-        "_cine_linear",
-        "_cine_custom",
+        "_cine_engine",
+        "_reveal_cued_group",
         "_play_fg_micro_beat",
         "_run_budgeted_micro_beats",
         "_bounded_kinetic_hold",
+        "play_live_beats",
+        "_derive_live_beats_budget",
     ):
         assert req_fn in sh_fns, f"Missing {req_fn} in components/shot_helpers.py"
+    beats_src = ast.get_source_segment(sh_src, sh_fns["play_live_beats"]) or ""
+    assert "max_budget" in beats_src and "_derive_live_beats_budget" in beats_src
     step_src = ast.get_source_segment(sh_src, sh_fns["_play_cine_step"]) or ""
     assert "reveal_text" in step_src and "cue_word_timestamps" in step_src
-    cued_src = ast.get_source_segment(sh_src, sh_fns["_cine_cued"]) or ""
+    cued_src = ast.get_source_segment(sh_src, sh_fns["_reveal_cued_group"]) or ""
     assert "reveal_text" in cued_src and "write_rtl" in cued_src
-    for choreo in ("_cine_show", "_cine_cued", "_cine_graph", "_cine_linear", "_cine_custom"):
-        c_src = ast.get_source_segment(sh_src, sh_fns[choreo]) or ""
-        assert "_run_budgeted_micro_beats" in c_src or "_play_fg_micro_beat" in c_src
-        assert "_bounded_kinetic_hold" in c_src
+    eng_src = ast.get_source_segment(sh_src, sh_fns["_cine_engine"]) or ""
+    assert "_run_budgeted_micro_beats" in eng_src and "_bounded_kinetic_hold" in eng_src
 
     # 3. components/sync.py: cue_sound records local_t/global_t and export_sfx_timeline normalizes coordinates
     sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
@@ -2295,7 +2300,7 @@ def test_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch, make_stub_scen
     # play_live_beats respects tight max_budget without overrun
     sc2 = _timed_scene()
     beats = [(("A",), 0.6, None), (("B",), 0.6, None), (("C",), 0.6, None)]
-    layout_mod.play_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
+    sh_mod.play_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
     assert sc2.now - 10.0 <= 0.9 + 1e-6
 
     # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
@@ -2310,8 +2315,8 @@ def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass(
     import sys
 
     from components.arabic import ar_title
-    from components.charts import bar_chart_rtl, gauge_rtl, progress_bar_rtl, rtl_timeline_3d, speedometer_gauge
-    from components.layout import bottom_strip, editorial_line
+    from components.cards import bottom_strip, editorial_line
+    from components.charts import bar_chart_rtl, gauge_rtl, progress_bar_rtl, speedometer_gauge, timeline_nodes_rtl
 
     def _weights(mob) -> list[str]:
         return [str(getattr(m, "weight")).upper() for m in mob.get_family() if getattr(m, "weight", None)]
@@ -2335,8 +2340,8 @@ def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass(
     assert math.hypot(float(g.value_mob.width) / 2.0, float(g.value_mob.height) / 2.0) < inner_r * 0.96
     assert _weights(g.label_mob) == ["NORMAL"]
 
-    # 4. Compact rtl_timeline_3d keeps nodes cleanly offset above/below rail centerline
-    tl = rtl_timeline_3d([("2023", "بداية"), ("2025", "توسع"), ("2026", "إطلاق")], width=9.0, pillar_height=0.0)
+    # 4. Compact horizontal timeline_nodes_rtl keeps nodes cleanly offset above/below rail centerline
+    tl = timeline_nodes_rtl([("2023", "بداية"), ("2025", "توسع"), ("2026", "إطلاق")], orientation="horizontal", width=9.0)
     rail_y = float(tl.rail.get_center()[1])
     assert all(abs(float(n.get_center()[1]) - rail_y) >= 0.25 for n in tl.nodes)
 
@@ -2759,10 +2764,34 @@ def test_in_shot_camera_push_architecture_contracts():
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     hold_src = ast.get_source_segment(sh_src, sh_fns["_bounded_kinetic_hold"]) or ""
     assert "_run_in_shot_camera_focus_push" in hold_src
-    custom_src = ast.get_source_segment(sh_src, sh_fns["_cine_custom"]) or ""
-    assert "_run_in_shot_camera_focus_push" in custom_src
-    assert custom_src.index("_run_in_shot_camera_focus_push") < custom_src.index("clear_fg_motion")
-    assert custom_src.index("clear_fg_motion") < custom_src.index("store_shot")
+    eng_src = ast.get_source_segment(sh_src, sh_fns["_cine_engine"]) or ""
+    assert "_bounded_kinetic_hold" in eng_src
+    assert eng_src.index("_bounded_kinetic_hold") < eng_src.index("clear_fg_motion")
+    assert eng_src.index("clear_fg_motion") < eng_src.index("store_shot")
+
+
+def test_component_architecture_zero_cycles_and_function_size_bounds():
+    """Verify zero circular imports in layout.py, <=14 component modules, and zero functions >150 LOC."""
+    import ast
+
+    comp_dir = Path(__file__).resolve().parents[1] / "components"
+    py_files = sorted(comp_dir.glob("*.py"))
+    assert len(py_files) <= 14, f"Expected <= 14 component modules, found {len(py_files)}"
+
+    layout_tree = ast.parse((comp_dir / "layout.py").read_text(encoding="utf-8"), filename="components/layout.py")
+    for node in ast.walk(layout_tree):
+        if isinstance(node, ast.ImportFrom) and node.module in ("components.cards", "components.shot_helpers"):
+            raise AssertionError(f"Circular import in components/layout.py:L{node.lineno}: {node.module}")
+
+    oversized: list[tuple[str, str, int]] = []
+    for p in py_files:
+        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                loc = (node.end_lineno or node.lineno) - node.lineno + 1
+                if loc > 150:
+                    oversized.append((p.name, node.name, loc))
+    assert not oversized, f"Functions exceeding 150 LOC in components/: {oversized}"
 
 
 def test_arabic_asr_headline_sync_paraphrase_and_orthography():

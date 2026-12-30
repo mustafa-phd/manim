@@ -1,22 +1,59 @@
-"""Lean opt-in panel container and sibling layout/equalization helpers.
+"""Lean opt-in panel container, RTL grid, smartphone mockup, and editorial layout helpers.
 
 Preserves boxless-by-default editorial layouts while offering one standardized
-opt-in `panel()` primitive with mobile-readable fill opacity, corner radius,
-stroke, and padding, alongside `equalize_card_heights`, `card_row`, and
-`speaker_portrait_split`.
+opt-in `panel()` primitive alongside `RTLGrid`/`rtl_grid`, `equalize_card_heights`,
+`card_row`, `layout_portrait_shot`, `smartphone_mockup`, and editorial callout/column helpers.
 """
 from __future__ import annotations
 
-from manim import DOWN, LEFT, ORIGIN, OUT, RIGHT, Group, Prism, RoundedRectangle, VGroup
+from manim import (
+    DOWN,
+    LEFT,
+    ORIGIN,
+    OUT,
+    RIGHT,
+    UP,
+    Arc,
+    Circle,
+    Dot,
+    Group,
+    Line,
+    Prism,
+    Rectangle,
+    RoundedRectangle,
+    VGroup,
+    VMobject,
+)
 
-from components.layout import fit as _fit_mob
+from components.layout import (
+    LayoutOverflowError,
+    SAFE_X,
+    SAFE_Y,
+    SAFE_Y_BOTTOM,
+    _align_opposite_y,
+    _text_descendants,
+    ar_single_label,
+    centered_stack,
+    divider,
+    fit as _fit_mob,
+    mark_lint_ignore,
+    mini_meter,
+    place_rtl,
+    register_card_compactor,
+    rtl_row,
+    rtl_stack,
+    scaled_ar_label,
+    scaled_bullet_line,
+)
 from components.tokens import (
     C,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
+    SCALE_HIERARCHY,
     WCAG_AA_LARGE,
     alpha_composite_hex,
     contrast_ratio,
+    enforce_typography_hierarchy,
     safe_ui_opacity as _safe_ui_opacity,
     ui_color as _ui_color,
 )
@@ -315,22 +352,74 @@ def card_row(
     return row
 
 
-def speaker_portrait_split(
-    portrait_mob,
-    content_mob,
+def layout_portrait_shot(
+    first,
+    second,
+    title_mob=None,
+    secondary_block=None,
     *,
+    accent: str = C.GOLD,
+    portrait_gap: float = 0.50,
+    title_gap: float = 0.64,
     portrait_side: str = "RIGHT",
     buff: float = 0.45,
     max_width: float | None = SAFE_CONTENT_WIDTH,
     aligned_edge=ORIGIN,
     enforce_hierarchy: bool = True,
 ):
-    """Single-speaker RTL split placing the person's portrait on the RIGHT by default
-    and accompanying quote/bio/panels on the LEFT within the 80% active content width.
-
-    When `enforce_hierarchy=True` (default), guarantees the speaker portrait is never
-    dwarfed vertically below its supporting text panel.
+    """Unified RTL portrait layout primitive supporting both:
+    - 4-arg grid mode: `(grid, portrait, title_mob, secondary_block, ...)` placing a full-height
+      2:3 portrait on RIGHT with title + wide gap + secondary block on LEFT -> `(title_group, secondary_block)`.
+    - 2-arg split mode: `(portrait_mob, content_mob, ...)` placing portrait on `portrait_side`
+      and accompanying quote/bio/panels on the opposite side -> `row`.
     """
+    if title_mob is not None and secondary_block is not None:
+        grid, portrait = first, second
+        safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
+        y_mid = (safe_top + safe_bot) / 2.0
+
+        portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
+        if portrait.get_top()[1] > safe_top:
+            portrait.shift(DOWN * (portrait.get_top()[1] - safe_top))
+        if portrait.get_bottom()[1] < safe_bot:
+            portrait.shift(UP * (safe_bot - portrait.get_bottom()[1]))
+
+        col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+        col_left = -safe_x
+        col_w = max(2.0, col_right - col_left)
+
+        logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
+        if title_mob.width > logo_safe_title_w:
+            title_mob.scale_to_fit_width(logo_safe_title_w)
+        title_accent = divider(
+            color=accent,
+            width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
+            height=0.055,
+            style="bar",
+            opacity=0.92,
+        )
+        title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+        title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
+        title_group.next_to([col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0], ORIGIN, buff=0)
+
+        sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
+        sec_avail_h = max(1.0, sec_top_limit - safe_bot)
+        if secondary_block.width > col_w:
+            secondary_block.scale_to_fit_width(col_w)
+        if secondary_block.height > sec_avail_h:
+            secondary_block.scale_to_fit_height(sec_avail_h)
+        secondary_block.next_to(
+            [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
+            ORIGIN,
+            buff=0,
+        )
+        if secondary_block.get_bottom()[1] < safe_bot:
+            secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
+        if secondary_block.get_left()[0] < col_left:
+            secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
+        return title_group, secondary_block
+
+    portrait_mob, content_mob = first, second
     side = str(portrait_side or "RIGHT").strip().upper()
     if side not in ("RIGHT", "LEFT"):
         raise ValueError(f"portrait_side must be 'RIGHT' or 'LEFT', got {portrait_side!r}")
@@ -430,12 +519,1023 @@ def _compact_card_padding(mob, min_pad_y=0.56):
     return changed
 
 
+register_card_compactor(_compact_card_padding)
+
+
+class RTLGrid:
+    """Clean, mobile-first 16:9 RTL composition grid bounded by exact 10% SMPTE safe margins
+    (`x in [-5.69, +5.69]`, `y in [-3.20, +3.20]`).
+    """
+
+    LOGO_CLEAR_LEFT_X = -3.85
+    DEFAULT_PRIMARY_RATIO = SCALE_HIERARCHY.primary_ratio
+
+    def __init__(
+        self,
+        *,
+        safe_x: float = SAFE_X,
+        safe_y_top: float = SAFE_Y,
+        bottom_floor: float = SAFE_Y_BOTTOM,
+    ):
+        self.safe_x = float(safe_x)
+        self.safe_y_top = float(safe_y_top)
+        self.bottom_floor = float(bottom_floor)
+
+    @property
+    def width(self) -> float:
+        return 2.0 * self.safe_x
+
+    @property
+    def height(self) -> float:
+        return self.safe_y_top - self.bottom_floor
+
+    def header_zone(
+        self,
+        title: str,
+        *,
+        subtitle: str | None = None,
+        kicker: str | None = None,
+        accent: str = C.GOLD,
+        title_size: int = 56,
+        sub_size: int = 38,
+        kicker_size: int = 38,
+        max_title_lines: int = 1,
+        bg: str = C.BG,
+    ):
+        """Build a right-aligned single-line RTL shot header flush to `safe_x`, clearing the top-left logo."""
+        from components.arabic import ar_paragraph, ar_title
+        from components.tokens import text_color as _text_color
+
+        max_header_w = max(4.0, self.safe_x - self.LOGO_CLEAR_LEFT_X)
+        title_pt, sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=8)
+        title_pt, kicker_pt = enforce_typography_hierarchy(title_pt, kicker_size, min_step=8)
+        parts = []
+        source_chunks = []
+        kicker_mob = None
+        if kicker:
+            kicker_str = str(kicker).strip()
+            kicker_mob = ar_paragraph(
+                kicker_str,
+                max_width=max_header_w,
+                size=kicker_pt,
+                color=_ui_color(accent, bg),
+                alignment="RIGHT",
+                max_lines=1,
+                strict_single_line=True,
+            )
+            kicker_mob._is_header_text = True
+            if not getattr(kicker_mob, "source_text", None):
+                kicker_mob.source_text = kicker_str
+            parts.append(kicker_mob)
+            source_chunks.append(kicker_str)
+        title_str = str(title).strip()
+        title_mob = ar_title(
+            title_str,
+            size=title_pt,
+            color=_text_color(C.TEXT, bg),
+            max_width=max_header_w,
+            alignment="RIGHT",
+            max_lines=int(max_title_lines),
+            strict_single_line=bool(int(max_title_lines) == 1),
+        )
+        title_mob._is_header_text = True
+        if not getattr(title_mob, "source_text", None):
+            title_mob.source_text = title_str
+        parts.append(title_mob)
+        source_chunks.append(title_str)
+        sub_mob = None
+        if subtitle:
+            sub_str = str(subtitle).strip()
+            sub_mob = ar_paragraph(
+                sub_str,
+                max_width=max_header_w,
+                size=sub_pt,
+                color=_text_color(C.TEXT_SOFT, bg),
+                alignment="RIGHT",
+                max_lines=2,
+            )
+            sub_mob._is_header_text = True
+            if not getattr(sub_mob, "source_text", None):
+                sub_mob.source_text = sub_str
+            parts.append(sub_mob)
+            source_chunks.append(sub_str)
+        hdr = rtl_stack(*parts, buff=0.10, aligned_edge=RIGHT)
+        place_rtl(
+            hdr,
+            x_right=self.safe_x,
+            top_y=self.safe_y_top,
+            bottom_floor=self.bottom_floor,
+            max_width=max_header_w,
+        )
+        hdr.title_mob = title_mob
+        hdr.subtitle_mob = sub_mob
+        hdr.kicker_mob = kicker_mob
+        hdr.source_text = " ".join(c for c in source_chunks if c)
+        return hdr
+
+    def body_bounds(self, header_mob=None, gap: float = 0.28) -> tuple[float, float, float, float]:
+        """Return `(x_left, x_right, y_bottom, y_top)` for the safe body canvas."""
+        y_top = (
+            min(self.safe_y_top, float(header_mob.get_bottom()[1]) - float(gap))
+            if header_mob is not None
+            else self.safe_y_top
+        )
+        return (-self.safe_x, self.safe_x, self.bottom_floor, y_top)
+
+    def place_in_body(
+        self,
+        mob,
+        *,
+        header_mob=None,
+        gap: float = 0.28,
+        align: str = "CENTER",
+        valign: str = "CENTER",
+        strict: bool = True,
+    ):
+        """Fit and position ``mob`` strictly inside the safe body zone."""
+        x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
+        avail_w = max(1.0, x1 - x0)
+        avail_h = max(0.8, y1 - y0)
+
+        if mob.width > avail_w and mob.width > 0:
+            _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
+        if mob.height > avail_h and mob.height > 0 and mob.width > 0:
+            _fit_mob(mob, max_width=mob.width * (avail_h / mob.height), min_font_size=MIN_FONT_SIZE)
+
+        y1_eff = y1
+        avail_h_eff = avail_h
+        if mob.height > avail_h_eff + 1e-4:
+            if header_mob is not None and float(gap) > 0.12:
+                _, _, _, y1_eff = self.body_bounds(header_mob=header_mob, gap=0.12)
+                avail_h_eff = max(0.8, y1_eff - y0)
+                if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                    _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+
+            if mob.height > avail_h_eff + 1e-4:
+                if _compact_card_padding(mob, min_pad_y=0.22):
+                    if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                        _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+
+        if mob.width > avail_w + 1e-4 and strict:
+            raise LayoutOverflowError(
+                f"Body content width ({mob.width:.2f}) exceeds safe body span "
+                f"({avail_w:.2f}, x=[{x0:.2f}, {x1:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
+                "pass a narrower card width or reduce copy."
+            )
+
+        if mob.height > avail_h_eff + 1e-4 and strict:
+            raise LayoutOverflowError(
+                f"Body content height ({mob.height:.2f}) exceeds safe body span "
+                f"({avail_h_eff:.2f}, y=[{y0:.2f}, {y1_eff:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
+                "pass a tighter height_budget/max_height or reduce copy."
+            )
+
+        if align.upper() == "RIGHT":
+            cx = x1 - mob.width / 2.0
+        elif align.upper() == "LEFT":
+            cx = x0 + mob.width / 2.0
+        else:
+            cx = (x0 + x1) / 2.0
+        if valign.upper() == "TOP":
+            cy = y1_eff - mob.height / 2.0
+        elif valign.upper() == "BOTTOM":
+            cy = y0 + mob.height / 2.0
+        else:
+            cy = (y0 + y1_eff) / 2.0
+        mob.move_to([cx, cy, 0.0])
+
+        if mob.get_right()[0] > x1:
+            mob.shift(LEFT * (mob.get_right()[0] - x1))
+        if mob.get_left()[0] < x0:
+            mob.shift(RIGHT * (x0 - mob.get_left()[0]))
+        if mob.get_top()[1] > y1_eff:
+            mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
+        if mob.get_bottom()[1] < y0:
+            mob.shift(UP * (y0 - mob.get_bottom()[1]))
+
+        if strict and (
+            float(mob.get_left()[0]) < x0 - 1e-3
+            or float(mob.get_right()[0]) > x1 + 1e-3
+            or float(mob.get_bottom()[1]) < y0 - 1e-3
+            or float(mob.get_top()[1]) > y1_eff + 1e-3
+        ):
+            raise LayoutOverflowError(
+                f"Body content bbox ([{mob.get_left()[0]:.2f}, {mob.get_right()[0]:.2f}] x "
+                f"[{mob.get_bottom()[1]:.2f}, {mob.get_top()[1]:.2f}]) breaches safe body bounds "
+                f"([{x0:.2f}, {x1:.2f}] x [{y0:.2f}, {y1_eff:.2f}])."
+            )
+        return mob
+
+    def columns(
+        self,
+        *items,
+        buff: float = 0.45,
+        header_mob=None,
+        gap: float = 0.28,
+        aligned_edge=ORIGIN,
+        equalize_heights: bool = True,
+        max_height: float | None = None,
+        strict: bool = True,
+    ):
+        """Arrange items right-to-left (index 0 rightmost) cleanly inside the body zone."""
+        seq = list(items)
+        if equalize_heights and len(seq) >= 2:
+            row = card_row(seq, buff=buff, aligned_edge=aligned_edge, target_height=max_height, rtl=True)
+        else:
+            row = rtl_row(*seq, buff=buff, aligned_edge=aligned_edge)
+        return self.place_in_body(
+            row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER", strict=strict
+        )
+
+    def grid_2x2(
+        self,
+        items,
+        *,
+        h_buff: float = 0.42,
+        v_buff: float = 0.24,
+        header_mob=None,
+        gap: float = 0.24,
+        equalize_heights: bool = True,
+        strict: bool = True,
+    ):
+        """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left)."""
+        seq = list(items)
+        if not seq:
+            raise ValueError("grid_2x2 requires at least one item")
+        top_items = seq[:2]
+        bot_items = seq[2:4]
+        if equalize_heights and len(seq) >= 2:
+            _unify_sibling_card_icons(seq)
+            equalize_card_heights(seq)
+            shared_h = max(float(c.height) for c in seq)
+            top_row = card_row(top_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
+            if not bot_items:
+                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
+            bot_row = card_row(bot_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
+        else:
+            top_row = rtl_row(*top_items, buff=h_buff, aligned_edge=UP)
+            if not bot_items:
+                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
+            bot_row = rtl_row(*bot_items, buff=h_buff, aligned_edge=UP)
+        cls = VGroup if (isinstance(top_row, VMobject) and isinstance(bot_row, VMobject)) else Group
+        grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
+        return self.place_in_body(grid, header_mob=header_mob, gap=gap, strict=strict)
+
+    def split_widths(
+        self,
+        *,
+        buff: float = 0.50,
+        primary_ratio: float | None = None,
+    ) -> tuple[float, float]:
+        """Return `(primary_right_width, secondary_left_width)` inside `self.width` with Primary > Secondary."""
+        ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        ratio = max(0.52, min(0.75, ratio))
+        usable_w = max(2.0, self.width - float(buff))
+        pri_w = round(usable_w * ratio, 2)
+        sec_w = round(usable_w - pri_w, 2)
+        return pri_w, sec_w
+
+    def split(
+        self,
+        right_mob,
+        left_mob,
+        *,
+        buff: float = 0.50,
+        header_mob=None,
+        gap: float = 0.34,
+        aligned_edge=ORIGIN,
+        equalize_heights: bool = True,
+        primary_ratio: float | None = None,
+        enforce_hierarchy: bool = True,
+        strict: bool = True,
+        align_y_target=None,
+    ):
+        """Asymmetric RTL 2-zone split (primary `right_mob` on RIGHT, secondary `left_mob` on LEFT)."""
+        x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
+        avail_w = max(2.0, x1 - x0)
+        avail_h = max(1.0, y1 - y0)
+        pri_ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        pri_ratio = max(0.52, min(0.75, pri_ratio))
+        usable_w = max(2.0, avail_w - float(buff))
+        pri_budget = usable_w * pri_ratio
+        sec_budget = usable_w * (1.0 - pri_ratio)
+        both_cards = _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None
+
+        if enforce_hierarchy:
+            r_w, l_w = float(right_mob.width), float(left_mob.width)
+            if l_w > sec_budget + 1e-4 and (l_w > r_w + 1e-4 or (r_w + l_w) > usable_w + 1e-4):
+                _tighten_card_width(left_mob, sec_budget)
+                if float(left_mob.width) > sec_budget + 1e-4:
+                    _fit_mob(left_mob, max_width=sec_budget, min_font_size=MIN_FONT_SIZE)
+                l_w = float(left_mob.width)
+            if not both_cards and r_w > 1e-4 and r_w < l_w - 1e-4:
+                r_h = max(1e-4, float(right_mob.height))
+                target_w = min(pri_budget, max(l_w * 1.10, usable_w - l_w))
+                target_up = min(target_w / r_w, (avail_h * 0.96) / r_h, 2.20)
+                if target_up > 1.02:
+                    text_items = _text_descendants(right_mob)
+                    right_mob.scale(target_up)
+                    for m, fs in text_items:
+                        m._effective_font_size = fs * target_up
+                    r_w = float(right_mob.width)
+            if r_w > 1e-4 and l_w > r_w + 1e-4:
+                cap_sec = max(2.0, min(sec_budget, r_w * 0.88))
+                _tighten_card_width(left_mob, cap_sec)
+                if float(left_mob.width) > cap_sec + 1e-4:
+                    _fit_mob(left_mob, max_width=cap_sec, min_font_size=MIN_FONT_SIZE)
+
+        if equalize_heights:
+            if both_cards:
+                row = card_row(
+                    [right_mob, left_mob],
+                    buff=buff,
+                    aligned_edge=UP if aligned_edge is None else aligned_edge,
+                    rtl=True,
+                )
+                placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+                placed.primary_mob = right_mob
+                placed.secondary_mob = left_mob
+                placed.primary_ratio = pri_ratio
+                return placed
+            equalize_card_heights([right_mob, left_mob])
+        row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
+        if align_y_target is not None:
+            _align_opposite_y(right_mob, left_mob, align_y_target)
+        placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+        placed.primary_mob = right_mob
+        placed.secondary_mob = left_mob
+        placed.primary_ratio = pri_ratio
+        return placed
+
+    def speaker_split(
+        self,
+        portrait_mob,
+        content_mob,
+        *,
+        portrait_side: str = "RIGHT",
+        buff: float = 0.45,
+        header_mob=None,
+        gap: float = 0.30,
+        aligned_edge=ORIGIN,
+        strict: bool = True,
+    ):
+        """Single-speaker RTL split placing the person's portrait on the RIGHT by default."""
+        row = layout_portrait_shot(
+            portrait_mob,
+            content_mob,
+            portrait_side=portrait_side,
+            buff=buff,
+            max_width=self.width,
+            aligned_edge=aligned_edge,
+        )
+        return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
+
+
+def rtl_grid(
+    *,
+    safe_x: float = SAFE_X,
+    safe_y_top: float = SAFE_Y,
+    bottom_floor: float = SAFE_Y_BOTTOM,
+) -> RTLGrid:
+    """Factory returning a configured SMPTE/caption-safe `RTLGrid`."""
+    return RTLGrid(safe_x=safe_x, safe_y_top=safe_y_top, bottom_floor=bottom_floor)
+
+
+def _phone_status_chrome(eff_w: float, screen, island, show_status_chrome: bool):
+    """Build optional smartphone top status-bar chrome (signal, wifi, battery icons)."""
+    from components.badges import safe_deep_icon
+
+    status_chrome = Group()
+    if not show_status_chrome:
+        return status_chrome
+    st_h = max(0.068, min(0.092, eff_w * 0.038))
+    side_gap = max(0.18, float(screen.get_right()[0] - island.get_right()[0]) - 0.14)
+    sig_ic = safe_deep_icon("reception-4", C.TEXT_SOFT, C.BG_DEEP, height=st_h, max_width=st_h)
+    wifi_ic = safe_deep_icon("wifi", C.TEXT_SOFT, C.BG_DEEP, height=st_h * 0.96, max_width=st_h * 0.96)
+    batt_ic = safe_deep_icon("battery-full", C.TEAL_LIGHT, C.BG_DEEP, height=st_h * 1.08, max_width=st_h * 1.08)
+    right_chrome = Group(wifi_ic, sig_ic).arrange(RIGHT, buff=0.04)
+    if float(right_chrome.width) > side_gap:
+        right_chrome.scale_to_fit_width(side_gap)
+    if float(batt_ic.width) > side_gap * 0.72:
+        batt_ic.scale_to_fit_width(side_gap * 0.72)
+    right_chrome.move_to([
+        (float(island.get_right()[0]) + float(screen.get_right()[0])) / 2.0 - 0.01,
+        float(island.get_center()[1]),
+        0.0,
+    ])
+    batt_ic.move_to([
+        (float(screen.get_left()[0]) + float(island.get_left()[0])) / 2.0 + 0.01,
+        float(island.get_center()[1]),
+        0.0,
+    ])
+    status_chrome.add(batt_ic, right_chrome)
+    return status_chrome
+
+
+def _phone_emblem_header(
+    inner_max_w: float,
+    accent: str,
+    eff_status: str,
+    icon_name: str,
+    emblem_text: str | None,
+    emblem_mob,
+    *,
+    show_chip: bool,
+    show_app_grid: bool,
+    show_scan_arc: bool,
+    show_bio_header: bool,
+):
+    """Build smartphone optional SIM chip/verified bar and central biometric/emblem header."""
+    from components.badges import qmark, safe_deep_icon
+
+    sections: list = []
+    verified = None
+    chip_grp = None
+    if show_chip:
+        chip = RoundedRectangle(
+            corner_radius=0.05, width=0.38, height=0.26,
+            fill_color=C.GOLD, fill_opacity=0.92, stroke_color=C.CREAM, stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * 0.14, RIGHT * 0.14, color=C.BG_DEEP, stroke_width=1.4)
+        chip_v = Line(UP * 0.09, DOWN * 0.09, color=C.BG_DEEP, stroke_width=1.4)
+        chip_grp = VGroup(chip, chip_h, chip_v)
+        verified = safe_deep_icon("patch-check-fill", eff_status, C.BG_DEEP, height=0.28, max_width=0.28)
+        top_bar = rtl_row(chip_grp, verified, buff=max(0.24, inner_max_w - chip_grp.width - verified.width - 0.12))
+        sections.append(top_bar)
+
+    ring_r = min(0.32 if show_app_grid else 0.42, inner_max_w * (0.18 if show_app_grid else 0.24))
+    scan_arc = Arc(radius=ring_r, start_angle=0.3, angle=2.2, color=C.GOLD, stroke_width=3.6 if show_app_grid else 3.8)
+    if emblem_mob is not None:
+        icon_mob = emblem_mob
+        if float(icon_mob.width) > inner_max_w * 0.88 and float(icon_mob.width) > 1e-6:
+            icon_mob.scale_to_fit_width(inner_max_w * 0.88)
+        mark_lint_ignore(icon_mob)
+    elif emblem_text is not None:
+        if emblem_text in ("؟", "arabic-question"):
+            icon_mob = qmark(size=120, color=accent, bg=C.BG_DEEP)
+            icon_mob.scale_to_fit_height(ring_r * 1.62)
+        else:
+            icon_mob = scaled_ar_label(
+                str(emblem_text), size=44, color=accent,
+                max_width=inner_max_w * 0.65, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
+            )
+        mark_lint_ignore(icon_mob)
+    else:
+        ic_h = ring_r * 1.18
+        icon_mob = safe_deep_icon(icon_name, accent, C.BG_DEEP, height=ic_h, max_width=ic_h)
+    if show_scan_arc:
+        bio_ring = Group(scan_arc, icon_mob)
+    else:
+        scan_arc.set_stroke(opacity=0.0)
+        bio_ring = Group(icon_mob)
+    if show_bio_header:
+        sections.append(bio_ring)
+    return sections, chip_grp, verified, scan_arc, icon_mob, bio_ring
+
+
+def _phone_app_grid(inner_max_w: float, accent: str, app_icons):
+    """Build smartphone 3xN app tile grid with page indicator dots."""
+    from components.badges import safe_deep_icon
+
+    default_apps: tuple[tuple[str, str], ...] = (
+        ("grid-fill", C.TEAL),
+        ("passport-fill", C.SKY_LIGHT),
+        ("wallet2", C.GOLD),
+        ("heart-pulse-fill", C.CORAL),
+        ("person-vcard-fill", C.TEAL_LIGHT),
+        ("file-earmark-text-fill", C.GOLD_LIGHT),
+        ("building-fill", C.SKY_LIGHT),
+        ("qr-code-scan", C.TEAL),
+        ("gear-fill", C.CREAM),
+    )
+    tile_specs = app_icons if app_icons is not None else default_apps
+    cols = 3
+    rows = max(1, (len(tile_specs) + cols - 1) // cols)
+    tile_buff = min(0.13, inner_max_w * 0.068)
+    tile_sz = min(0.54, (inner_max_w - tile_buff * (cols - 1)) / float(cols))
+    tiles = []
+    for ic_name, ic_col in tile_specs:
+        t_col = _ui_color(ic_col, C.SURFACE_ELEVATED)
+        tile_bg = RoundedRectangle(
+            corner_radius=tile_sz * 0.24, width=tile_sz, height=tile_sz,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.94,
+            stroke_color=t_col, stroke_width=1.6, stroke_opacity=0.88,
+        )
+        t_h = tile_sz * 0.54
+        tile_ic = safe_deep_icon(ic_name, t_col, C.SURFACE_ELEVATED, height=t_h, max_width=t_h)
+        tiles.append(Group(tile_bg, tile_ic))
+    app_tiles_grp = Group(*tiles).arrange_in_grid(rows=rows, cols=cols, buff=tile_buff)
+    page_dots = VGroup(
+        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+        Dot(radius=0.032, color=_ui_color(accent, C.BG_DEEP), fill_opacity=0.98),
+        Dot(radius=0.026, color=C.BORDER, fill_opacity=0.75),
+    ).arrange(RIGHT, buff=0.08)
+    return app_tiles_grp, Group(app_tiles_grp, page_dots).arrange(DOWN, buff=0.11)
+
+
+def _phone_qr_and_bars(inner_max_w: float, accent: str, show_qr: bool, show_bars: bool, bar_values, custom_bars):
+    """Build smartphone QR matrix and telemetry mini-meters."""
+    qr_grp = VGroup()
+    if show_qr:
+        qr_cells = VGroup()
+        pattern = ((1, 1, 0, 1), (1, 0, 1, 0), (0, 1, 1, 1), (1, 0, 1, 1))
+        cell_sz = min(0.10, inner_max_w * 0.055)
+        for row_vals in pattern:
+            for val in row_vals:
+                qr_cells.add(Rectangle(
+                    width=cell_sz, height=cell_sz,
+                    fill_color=C.CREAM if val else C.SURFACE_ELEVATED,
+                    fill_opacity=0.95 if val else 0.40, stroke_width=0,
+                ))
+        qr_cells.arrange_in_grid(rows=4, cols=4, buff=0.024)
+        qr_frame = RoundedRectangle(
+            corner_radius=0.05, width=qr_cells.width + 0.10, height=qr_cells.height + 0.10,
+            fill_color=C.SURFACE, fill_opacity=0.90, stroke_color=accent, stroke_width=1.4,
+        )
+        qr_grp = VGroup(qr_frame, qr_cells)
+
+    bars = VGroup()
+    if custom_bars is not None:
+        bars = custom_bars
+    elif show_bars:
+        specs = bar_values if bar_values is not None else ((0.86, accent), (0.62, C.GOLD), (0.45, C.SKY_LIGHT))
+        bar_w = max(0.68, inner_max_w - (float(qr_grp.width) + 0.16 if show_qr else 0.12))
+        bars = VGroup(*[mini_meter(frac, col, width=bar_w, height=0.085) for frac, col in specs]).arrange(
+            DOWN, buff=0.08, aligned_edge=RIGHT
+        )
+
+    has_bars = custom_bars is not None or show_bars
+    section = None
+    if show_qr and has_bars:
+        section = rtl_row(qr_grp, bars, buff=0.12)
+    elif show_qr:
+        section = qr_grp
+    elif has_bars:
+        section = bars
+    return qr_grp, bars, section
+
+
+def _phone_dock(inner_max_w: float, accent: str, home_bar, dock_icons):
+    """Build smartphone bottom navigation dock anchored above the home bar."""
+    from components.badges import safe_deep_icon
+
+    default_dock: tuple[tuple[str, str], ...] = (
+        ("house-door-fill", accent),
+        ("search", C.TEXT_SOFT),
+        ("bell-fill", C.GOLD),
+        ("shield-check", C.TEAL_LIGHT),
+    )
+    d_specs = dock_icons if dock_icons is not None else default_dock
+    dock_h = min(0.48, inner_max_w * 0.25)
+    dock_bg = RoundedRectangle(
+        corner_radius=dock_h * 0.34, width=inner_max_w, height=dock_h,
+        fill_color=C.SURFACE, fill_opacity=0.92, stroke_color=C.BORDER, stroke_width=1.2,
+    )
+    d_ic_h = dock_h * 0.50
+    d_items = [
+        safe_deep_icon(ic_name, _ui_color(ic_col, C.SURFACE), C.SURFACE, height=d_ic_h, max_width=d_ic_h)
+        for ic_name, ic_col in d_specs
+    ]
+    d_row = Group(*d_items).arrange(
+        RIGHT, buff=max(0.14, (inner_max_w - len(d_items) * d_ic_h - 0.36) / max(1, len(d_items) - 1))
+    )
+    if float(d_row.width) > inner_max_w - 0.24:
+        d_row.scale_to_fit_width(inner_max_w - 0.24)
+    dock_grp = Group(dock_bg, d_row)
+    dock_grp.move_to([0.0, float(home_bar.get_top()[1]) + 0.08 + float(dock_grp.height) / 2.0, 0.0])
+    return dock_grp
+
+
+def _phone_text_sections(
+    inner_max_w: float,
+    accent: str,
+    badge_text: str | None,
+    title_text: str | None,
+    sub_text: str | None,
+    *,
+    badge_size: int,
+    title_size: int,
+    sub_size: int,
+):
+    """Build optional smartphone badge, title, and subtitle mobjects."""
+    from components.badges import bignum
+
+    sections: list = []
+    badge_mob = title_mob = sub_mob = None
+    if badge_text:
+        badge_mob = bignum(str(badge_text), size=int(badge_size), color=accent, bg=C.BG_DEEP)
+        if float(badge_mob.width) > inner_max_w:
+            badge_mob.scale_to_fit_width(inner_max_w)
+        sections.append(badge_mob)
+    if title_text:
+        title_str = str(title_text)
+        title_mob = scaled_ar_label(
+            title_str, size=int(title_size), color=C.CREAM if badge_text else accent,
+            max_width=inner_max_w, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
+            weight="Bold", allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in title_str),
+        )
+        sections.append(title_mob)
+    if sub_text:
+        sub_str = str(sub_text)
+        sub_mob = scaled_ar_label(
+            sub_str, size=int(sub_size), color=C.TEXT_SOFT,
+            max_width=inner_max_w, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
+            weight="NORMAL", allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in sub_str),
+        )
+        sections.append(sub_mob)
+    return sections, badge_mob, title_mob, sub_mob
+
+
+def smartphone_mockup(
+    *,
+    width: float = 2.08,
+    height: float = 4.20,
+    target_height: float | None = None,
+    accent: str = C.TEAL,
+    status_color: str | None = None,
+    title_text: str | None = None,
+    sub_text: str | None = None,
+    badge_text: str | None = None,
+    icon_name: str = "grid-fill",
+    emblem_text: str | None = None,
+    emblem_mob=None,
+    extra_content=None,
+    show_qr: bool = True,
+    show_chip: bool = True,
+    show_bars: bool = True,
+    show_app_grid: bool = False,
+    app_icons: tuple[tuple[str, str], ...] | None = None,
+    show_dock: bool = False,
+    dock_icons: tuple[tuple[str, str], ...] | None = None,
+    show_status_chrome: bool = False,
+    show_bio_header: bool = True,
+    show_scan_arc: bool = True,
+    bar_values: tuple[tuple[float, str], ...] | None = None,
+    custom_bars=None,
+    title_size: int = 28,
+    sub_size: int = 22,
+    badge_size: int = 34,
+    caption_text: str | None = None,
+    caption_color: str | None = None,
+    caption_size: int = 42,
+    caption_max_width: float = 3.80,
+    caption_buff: float = 0.22,
+    lint_ignore_text: bool = True,
+):
+    """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`)."""
+    from components.badges import fit_arabic_text
+
+    eff_h = max(2.8, float(height))
+    eff_w = min(float(width), eff_h / 1.85)
+    eff_status = accent if status_color is None else status_color
+
+    bezel_r = min(0.30, eff_w * 0.145)
+    bezel = RoundedRectangle(
+        corner_radius=bezel_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=accent, stroke_width=3.4,
+    )
+    scr_w, scr_h = eff_w - 0.18, eff_h - 0.22
+    screen = RoundedRectangle(
+        corner_radius=max(0.14, bezel_r - 0.08), width=scr_w, height=scr_h,
+        fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.BORDER, stroke_width=1.4,
+    )
+    island = RoundedRectangle(
+        corner_radius=0.055, width=eff_w * 0.34, height=0.10,
+        fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_color=C.BORDER, stroke_width=1.0,
+    ).move_to([0.0, screen.get_top()[1] - 0.13, 0.0])
+    cam_dot = Circle(radius=0.024, fill_color=C.SKY_LIGHT, fill_opacity=0.75, stroke_width=0).move_to(
+        [island.get_right()[0] - 0.08, island.get_center()[1], 0.0]
+    )
+    status_chrome = _phone_status_chrome(eff_w, screen, island, show_status_chrome)
+    status_pill = Group(island, cam_dot, status_chrome) if show_status_chrome else VGroup(island, cam_dot)
+    home_bar = RoundedRectangle(
+        corner_radius=0.025, width=eff_w * 0.38, height=0.05,
+        fill_color=C.BORDER, fill_opacity=0.85, stroke_width=0,
+    ).move_to([0.0, screen.get_bottom()[1] + 0.11, 0.0])
+
+    inner_max_w = max(1.1, scr_w - 0.24)
+    inner_top_y = float(island.get_bottom()[1]) - 0.12
+    inner_bot_y = float(home_bar.get_top()[1]) + 0.12
+
+    ui_sections, chip_grp, verified, scan_arc, icon_mob, bio_ring = _phone_emblem_header(
+        inner_max_w, accent, eff_status, icon_name, emblem_text, emblem_mob,
+        show_chip=show_chip, show_app_grid=show_app_grid,
+        show_scan_arc=show_scan_arc, show_bio_header=show_bio_header,
+    )
+    text_secs, badge_mob, title_mob, sub_mob = _phone_text_sections(
+        inner_max_w, accent, badge_text, title_text, sub_text,
+        badge_size=badge_size, title_size=title_size, sub_size=sub_size,
+    )
+    ui_sections.extend(text_secs)
+
+    app_tiles_grp = Group()
+    if show_app_grid:
+        app_tiles_grp, app_section = _phone_app_grid(inner_max_w, accent, app_icons)
+        ui_sections.append(app_section)
+
+    if extra_content is not None:
+        if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
+            extra_content.scale_to_fit_width(inner_max_w)
+        ui_sections.append(extra_content)
+
+    qr_grp, bars, qr_bar_section = _phone_qr_and_bars(inner_max_w, accent, show_qr, show_bars, bar_values, custom_bars)
+    if qr_bar_section is not None:
+        ui_sections.append(qr_bar_section)
+
+    dock_grp = Group()
+    content_bot_y = inner_bot_y
+    if show_dock:
+        dock_grp = _phone_dock(inner_max_w, accent, home_bar, dock_icons)
+        content_bot_y = float(dock_grp.get_top()[1]) + 0.14
+
+    content_avail_h = max(1.2, inner_top_y - content_bot_y)
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
+    if len(inner_stack) > 0:
+        if float(inner_stack.width) > inner_max_w:
+            inner_stack.scale_to_fit_width(inner_max_w)
+        if float(inner_stack.height) > content_avail_h:
+            inner_stack.scale_to_fit_height(content_avail_h)
+        inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
+
+    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome):
+        mark_lint_ignore(m)
+    if chip_grp is not None:
+        mark_lint_ignore(chip_grp)
+    if lint_ignore_text:
+        for tm in (title_mob, sub_mob, badge_mob):
+            if tm is not None:
+                mark_lint_ignore(tm)
+
+    phone_body = (
+        Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar)
+        if show_dock
+        else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    )
+    if target_height is not None:
+        phone_body.scale_to_fit_height(float(target_height))
+
+    caption_mob = None
+    if caption_text:
+        caption_mob = fit_arabic_text(
+            str(caption_text), max_width=float(caption_max_width), size=int(caption_size),
+            color=accent if caption_color is None else caption_color, bg=C.BG,
+            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
+        )
+        phone = centered_stack(phone_body, caption_mob, buff=float(caption_buff))
+    else:
+        phone = phone_body
+
+    phone.bezel, phone.screen, phone.scan_arc, phone.bio_ring = bezel, screen, scan_arc, bio_ring
+    phone.icon_mob, phone.qr, phone.bars, phone.verified = icon_mob, qr_grp, bars, verified
+    phone.title_mob, phone.sub_mob, phone.badge_mob, phone.caption_mob = title_mob, sub_mob, badge_mob, caption_mob
+    phone.extra_content, phone.app_tiles, phone.dock, phone.status_chrome = extra_content, app_tiles_grp, dock_grp, status_chrome
+    return phone
+
+
+def editorial_line(
+    text: str,
+    accent: str = C.GOLD,
+    *,
+    max_width: float = 6.2,
+    size: int = MIN_FONT_SIZE,
+    color: str = C.CREAM,
+    bar_height: float = 0.48,
+    icon_name: str | None = None,
+    bg: str = C.BG,
+    weight: str | None = None,
+) -> Group:
+    """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
+    from components.badges import fit_arabic_text, icon_text_row
+
+    eff_weight = weight if weight is not None else ("Bold" if int(size) >= 42 else "Regular")
+    eff_min_pt = min(MIN_FONT_SIZE, int(size))
+    if icon_name:
+        txt_w = max(2.0, float(max_width) - 0.85)
+        txt = fit_arabic_text(
+            str(text), max_width=txt_w, size=size, color=color, bg=bg,
+            max_lines=1, min_font_size=eff_min_pt, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
+        )
+        row = icon_text_row(icon_name, txt, accent, buff=0.20, bg=bg, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        row.bar = row.icon_mob
+        return row
+
+    marker = divider(color=accent, width=0.045, height=float(bar_height), orientation="v", style="bar", opacity=0.96)
+    txt_w = max(2.0, float(max_width) - 0.30)
+    txt = fit_arabic_text(
+        str(text), max_width=txt_w, size=size, color=color, bg=bg,
+        max_lines=1, min_font_size=eff_min_pt, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
+    )
+    row = rtl_row(marker, txt, buff=0.20, aligned_edge=ORIGIN)
+    row.bar = marker
+    row.text_mob = txt
+    return row
+
+
+def bottom_strip(
+    text: str,
+    accent: str = C.GOLD,
+    *,
+    width: float = 10.8,
+    size: int = MIN_FONT_SIZE,
+    bg: str = C.BG,
+    weight: str | None = "Regular",
+) -> Group:
+    """Boxless editorial bottom takeaway strip: horizontal hairline + right accent bar + single-line copy."""
+    from components.badges import fit_arabic_text
+
+    rule = divider(color=accent, width=width, opacity=0.45)
+    bar = divider(color=accent, width=0.045, height=0.46, orientation="v", style="bar", opacity=0.95)
+    txt = fit_arabic_text(
+        str(text), max_width=max(2.0, float(width) - 0.35), size=size, color=accent, bg=bg,
+        max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight=weight,
+    )
+    row = rtl_row(bar, txt, buff=0.20, aligned_edge=ORIGIN)
+    strip = rtl_stack(rule, row, buff=0.18, aligned_edge=RIGHT)
+    strip.rule = rule
+    strip.bar = bar
+    strip.text_mob = txt
+    return strip
+
+
+def editorial_list(
+    items: list[tuple[str, str] | tuple[str, str, str]],
+    *,
+    max_width: float = 6.4,
+    size: int = MIN_FONT_SIZE,
+    item_buff: float = 0.36,
+    weight: str | None = None,
+) -> Group:
+    """Right-aligned vertical stack of boxless `editorial_line` rows with exposed `.rows`."""
+    rows = []
+    for spec in items:
+        if len(spec) == 3:
+            txt, col, ic = spec
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, icon_name=ic, weight=weight))
+        else:
+            txt, col = spec
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, weight=weight))
+    col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
+    col.rows = rows
+    return col
+
+
+def editorial_context(
+    heading: str,
+    bullets: list[tuple[str, str]],
+    *,
+    accent: str,
+    width: float = 4.95,
+    heading_size: int = 44,
+    body_size: int = 28,
+) -> VGroup:
+    """Concise unboxed RTL editorial context column (Bold heading + Regular secondary bullets + right rail)."""
+    from components.badges import bignum
+
+    col = _ui_color(accent, C.BG)
+    inner_w = width - 0.34
+    if str(heading).strip().isascii():
+        head_mob = VGroup(bignum(str(heading).strip(), size=heading_size, color=C.GOLD_LIGHT))
+        if float(head_mob.width) > inner_w:
+            head_mob.scale_to_fit_width(inner_w)
+    else:
+        head_mob = ar_single_label(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
+    rule = divider(color=col, width=inner_w, stroke_width=3.0, opacity=0.82)
+    eff_body = min(int(body_size), int(heading_size * 2 // 3))
+    parts = [head_mob, rule]
+    for text, b_col in bullets:
+        parts.append(
+            scaled_bullet_line(
+                text, b_col, inner_w, size=eff_body, dot_radius=0.065, buff=0.18,
+                text_pad=0.32, use_ui_color=True, fit_via_scale=True, weight="NORMAL",
+            )
+        )
+    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
+    rail = divider(
+        color=col, width=0.085, height=max(2.0, float(content.height) + 0.14),
+        orientation="v", style="bar", opacity=0.92,
+    )
+    panel = rtl_row(rail, content, buff=0.22, aligned_edge=UP)
+    panel.content = content
+    panel.rail = rail
+    return panel
+
+
+def boxless_callout(
+    text: str,
+    accent: str,
+    *,
+    icon_name: str | None = None,
+    max_width: float = 5.60,
+    size: int = 28,
+    text_col: str | None = None,
+    underline: bool = False,
+    secondary: bool = True,
+) -> VGroup:
+    """Boxless-by-default high-contrast Arabic callout with optional direct icon and accent underline."""
+    from components.badges import safe_deep_icon
+    from components.tokens import text_color as _text_color
+
+    col = _ui_color(accent, C.BG)
+    t_col = text_col if text_col is not None else _text_color(col, C.BG)
+    lbl_max_w = max_width - (0.62 if icon_name else 0.0)
+    if secondary:
+        lbl = scaled_ar_label(
+            text, max_width=lbl_max_w, color=t_col, size=size,
+            alignment="RIGHT", fit_via_scale=True, weight="NORMAL",
+        )
+    else:
+        lbl = ar_single_label(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
+    if icon_name:
+        ic_h = max(0.32, min(0.42, float(lbl.height) * 1.12))
+        ic = safe_deep_icon(icon_name, col, C.BG, height=ic_h, max_width=ic_h)
+        row = rtl_row(ic, lbl, buff=0.18)
+    else:
+        row = VGroup(lbl)
+    if underline:
+        rule = divider(color=col, width=max(1.80, float(row.width)), stroke_width=2.8, opacity=0.88)
+        return rtl_stack(row, rule, buff=0.12, aligned_edge=RIGHT)
+    return row
+
+
+def stat_meter_col(
+    primary: str,
+    secondary: str,
+    accent: str,
+    frac: float,
+    *,
+    max_width: float = 3.4,
+    is_numeric: bool = True,
+    primary_size: int = 54,
+) -> Group:
+    """Compact RTL stat column: mini progress meter + primary KPI/heading + lighter single-line label."""
+    from components.badges import bignum, fit_arabic_text
+    from components.tokens import SIZE
+
+    meter = mini_meter(frac, accent, width=min(2.8, max_width - 0.35), height=0.14)
+    pri = (
+        bignum(primary, size=primary_size, color=accent, bg=C.BG)
+        if is_numeric
+        else fit_arabic_text(
+            primary, max_width=max_width, size=primary_size, color=accent, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+        )
+    )
+    sec = fit_arabic_text(
+        secondary, max_width=max_width, size=SIZE.body, weight="Regular",
+        color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+    )
+    return rtl_stack(meter, pri, sec, buff=0.16, aligned_edge=RIGHT)
+
+
+def instrument_col(
+    num_str: str,
+    icon_name: str,
+    title: str,
+    desc: str,
+    accent: str,
+    *,
+    title_color: str | None = None,
+    max_width: float = 3.35,
+) -> Group:
+    """Numbered test/instrument column with inline 1.33x direct icon + bold single-line title & lighter subtitle."""
+    from components.arabic import ar_title
+    from components.badges import bignum, fit_arabic_text, icon_text_row
+    from components.tokens import SIZE
+
+    num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
+    rule = divider(color=accent, width=min(1.4, max_width * 0.42), height=0.055, style="bar", opacity=0.92)
+    top = rtl_row(num, rule, buff=0.20)
+    ttl = fit_arabic_text(
+        title, max_width=max(1.8, max_width - 0.80), size=SIZE.card_title,
+        color=title_color or accent, bg=C.BG, max_lines=1, aligned_edge=RIGHT,
+        strict_single_line=True, weight="Bold",
+    )
+    ttl_row = icon_text_row(icon_name, ttl, accent, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+    sub = ar_title(
+        desc, size=SIZE.body, weight="NORMAL", color=C.CREAM,
+        max_width=max_width, alignment="RIGHT", strict_single_line=True,
+    )
+    col = rtl_stack(top, ttl_row, sub, buff=0.22, aligned_edge=RIGHT)
+    col.ic = ttl_row.icon_mob
+    return col
+
+
 __all__ = [
     "CARD_DEFAULT_PAD_Y",
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
     "CARD_MIN_TOP_PAD",
+    "RTLGrid",
+    "rtl_grid",
     "card_row",
-    "speaker_portrait_split",
+    "layout_portrait_shot",
     "equalize_card_heights",
+    "smartphone_mockup",
+    "editorial_line",
+    "editorial_list",
+    "bottom_strip",
+    "editorial_context",
+    "boxless_callout",
+    "stat_meter_col",
+    "instrument_col",
 ]
