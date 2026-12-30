@@ -24,13 +24,13 @@ except ImportError:  # pragma: no cover - optional in bare headless environments
 
 from components.icons import (
     DEFAULT_SVG_RASTER_TIMEOUT,
-    _CHROMIUM_NETWORK_ISOLATION_ARGS,
-    _DEFAULT_SVG_RASTER_SIZE,
-    _rasterize_svg_to_png,
-    _try_browser_svg_rasterizers,
-    _try_cli_svg_rasterizers,
-    _validate_and_sanitize_svg_for_raster,
-    validate_and_sanitize_svg_strict,
+    _CHROMIUM_NETWORK_ISOLATION_ARGS as _CHROMIUM_NETWORK_ISOLATION_ARGS,
+    _DEFAULT_SVG_RASTER_SIZE as _DEFAULT_SVG_RASTER_SIZE,
+    _rasterize_svg_to_png as _rasterize_svg_to_png,
+    _try_browser_svg_rasterizers as _try_browser_svg_rasterizers,
+    _try_cli_svg_rasterizers as _try_cli_svg_rasterizers,
+    _validate_and_sanitize_svg_for_raster as _validate_and_sanitize_svg_for_raster,
+    validate_and_sanitize_svg_strict as validate_and_sanitize_svg_strict,
 )
 from components.plates import (
     INDIGO_RGB as INDIGO,
@@ -44,7 +44,7 @@ from components.plates import (
     finish_plate_image as _finish_plate,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
-    make_radial_glow_image,
+    make_radial_glow_image as make_radial_glow_image,
     open_asset_rgb,
     render_glow_plate,
     resolve_contained_asset_path as _resolve_contained,
@@ -54,7 +54,7 @@ from components.plates import (
     shadow_layer as _shadow_layer,
 )
 from components.tokens import (
-    CHROMIUM_SVG_ISOLATION_ARGS,
+    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
     MAX_IMAGE_PIXELS,
     C,
     _manim,

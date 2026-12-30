@@ -4730,9 +4730,9 @@ def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
     return clusters_checked, violations
 
 
-def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=8.0):
+def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=4.0):
     """Compute aligned chapter-end cue tail holds from chapter cue tables and chapter durations,
-    failing any chapter whose tail hold exceeds `max_tail_hold` seconds (default 8.0s)."""
+    failing any chapter whose tail hold exceeds `max_tail_hold` seconds (default 4.0s)."""
     drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
     segments_path = Path(ep_dir) / "script_segments.json"
     if not drivers_path.is_file() or not segments_path.is_file():
@@ -4882,16 +4882,48 @@ def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], di
     return ch_cues, ret_beats, focus_shots
 
 
+def _extract_focus_extra_cues(tree: ast.AST) -> dict[str, list[tuple[str, str]]]:
+    """Extract optional `extra_cues=(...)` from `CAMERA_FOCUS_PUSHES` `focus(...)` calls."""
+    extra: dict[str, list[tuple[str, str]]] = {}
+    for stmt in getattr(tree, "body", ()):
+        if not isinstance(stmt, ast.ClassDef):
+            continue
+        m_cls = re.match(r"^Chapter(\d+)$", stmt.name)
+        if not m_cls:
+            continue
+        ch_id = f"ch{int(m_cls.group(1)):02d}"
+        for body_stmt in stmt.body:
+            if not isinstance(body_stmt, ast.Assign):
+                continue
+            for tgt in body_stmt.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "CAMERA_FOCUS_PUSHES" and isinstance(body_stmt.value, ast.Dict):
+                    for k_node, v_node in zip(body_stmt.value.keys, body_stmt.value.values):
+                        if not (isinstance(k_node, ast.Constant) and isinstance(k_node.value, str)):
+                            continue
+                        if isinstance(v_node, ast.Call):
+                            for kw in v_node.keywords:
+                                if kw.arg == "extra_cues":
+                                    try:
+                                        vals = ast.literal_eval(kw.value)
+                                        if isinstance(vals, (list, tuple)):
+                                            for ck in vals:
+                                                extra.setdefault(ch_id, []).append((str(k_node.value), str(ck)))
+                                    except Exception:
+                                        pass
+    return extra
+
+
 def _audit_aligned_retention_and_pacing(
     root,
     ep_dir,
     *,
-    max_inter_cue_gap: float = 8.0,
+    max_inter_cue_gap: float = 6.0,
+    max_lead_gap: float = 2.5,
     max_retention_gap: float = 180.0,
-    max_focus_desert: float = 45.0,
+    max_focus_desert: float = 35.0,
 ) -> tuple[int, list[str]]:
-    """Audit aligned RETENTION_BEATS windows/gaps/phrases, inter-cue gaps <= 8.0s,
-    and macro CAMERA_FOCUS_PUSHES intervals <= 45.0s against `script_segments.json`."""
+    """Audit aligned RETENTION_BEATS windows/gaps/phrases, initial lead gaps <= 2.5s,
+    inter-cue gaps <= 6.0s, and macro CAMERA_FOCUS_PUSHES intervals <= 35.0s against `script_segments.json`."""
     drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
     segments_path = Path(ep_dir) / "script_segments.json"
     if not drivers_path.is_file() or not segments_path.is_file():
@@ -4978,16 +5010,24 @@ def _audit_aligned_retention_and_pacing(
         if t2 - t1 > float(max_retention_gap) + 1e-6:
             violations.append(f"{drivers_path.name} aligned retention beat desert {t2 - t1:.2f}s > {float(max_retention_gap):.1f}s ({c1}:{k1} -> {c2}:{k2})")
 
-    # 2. Aligned inter-cue gaps <= 8.0s
+    # 2. Initial chapter lead gaps <= 2.5s and aligned inter-cue gaps <= 6.0s
     for ch_id in ordered_ids:
         a = aligned.get(ch_id) or {}
         items = sorted(((float(v["start"]), str(k)) for k, v in a.items() if isinstance(v, dict) and "start" in v))
         checks_done += len(items)
+        if items and ch_id in span_tuples:
+            lead_gap = items[0][0] - float(span_tuples[ch_id][0])
+            checks_done += 1
+            if lead_gap > float(max_lead_gap) + 1e-6:
+                violations.append(
+                    f"{drivers_path.name} {ch_id} aligned initial lead gap {lead_gap:.2f}s > {float(max_lead_gap):.1f}s (first cue {items[0][1]})"
+                )
         for (t1, k1), (t2, k2) in zip(items, items[1:]):
             if t2 - t1 > float(max_inter_cue_gap) + 1e-6:
                 violations.append(f"{drivers_path.name} {ch_id} aligned inter-cue gap {t2 - t1:.2f}s > {float(max_inter_cue_gap):.1f}s ({k1} -> {k2})")
 
-    # 3. Macro CAMERA_FOCUS_PUSHES deserts <= 45.0s
+    # 3. Macro CAMERA_FOCUS_PUSHES deserts <= 35.0s
+    focus_extra_cues = _extract_focus_extra_cues(tree)
     push_pts: list[tuple[float, str, str]] = []
     for ch_id in ordered_ids:
         a = aligned.get(ch_id) or {}
@@ -4997,6 +5037,10 @@ def _audit_aligned_retention_and_pacing(
             ts = [float(v["start"]) for k, v in a.items() if isinstance(k, str) and (k.startswith(p_lo) or k.startswith(p_co) or k.startswith(p_co_lo))]
             t_push = (min(ts) + max(ts)) / 2.0 if ts else span_tuples.get(ch_id, (0.0, 0.0))[0]
             push_pts.append((t_push, ch_id, sn))
+        for sn, ck in focus_extra_cues.get(ch_id, ()):
+            entry = a.get(ck)
+            if isinstance(entry, dict) and "start" in entry:
+                push_pts.append((float(entry["start"]), ch_id, f"{sn}:{ck}"))
     if push_pts:
         push_pts.sort(key=lambda x: x[0])
         checks_done += len(push_pts)
@@ -5157,8 +5201,12 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
             violations.append("components/sync.py:SyncedChapterScene missing _collect_mixed_2d_hud() recursive partitioner")
         else:
             part_src = ast.get_source_segment(sync_src, methods["_collect_mixed_2d_hud"]) or ""
-            if "_is_2d_plate_or_hud" not in part_src or ("_is_atomic_3d" not in part_src and "THREE_D_PRIMITIVE_TYPES" not in part_src):
-                violations.append("components/sync.py:_collect_mixed_2d_hud must check _is_2d_plate_or_hud() and stop at _is_atomic_3d / THREE_D_PRIMITIVE_TYPES")
+            if "_is_2d_plate_or_hud" not in part_src or (
+                "_is_world_3d_boundary" not in part_src
+                and "_is_atomic_3d" not in part_src
+                and "THREE_D_PRIMITIVE_TYPES" not in part_src
+            ):
+                violations.append("components/sync.py:_collect_mixed_2d_hud must check _is_2d_plate_or_hud() and stop at _is_world_3d_boundary() / _is_atomic_3d / THREE_D_PRIMITIVE_TYPES")
         reg_src = ast.get_source_segment(sync_src, methods["register_fixed_hud"]) if "register_fixed_hud" in methods else ""
         if "_filter_pure_2d_hud_targets" not in (reg_src or "") and "_contains_3d_geometry" not in (reg_src or ""):
             violations.append("components/sync.py:register_fixed_hud must enforce 3D-exclusion invariant")
@@ -5212,10 +5260,10 @@ def check_retention_pacing(
     strict_files=STRICT_HOLD_SHOT_FILES,
     strict_limit=STRICT_STATIC_HOLD_SECONDS,
     episode_dir=None,
-    max_tail_hold=8.0,
+    max_tail_hold=4.0,
 ):
     """Audit literal, computed, and production-helper static holds across shots*.py/anim*.py,
-    verify `.beat*` cluster ordering/overruns, audit aligned chapter-end cue tail holds <= 8.0s,
+    verify `.beat*` cluster ordering/overruns, audit aligned chapter-end cue tail holds <= 4.0s,
     and flag premature closing promises."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
@@ -10212,6 +10260,28 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
                         )
             if not ar_res.get("passed") or not en_manifest.get("captions_sync", {}).get("ok"):
                 violations.append("dry-run compiler returned non-passing status")
+
+            # Verify committed caption tracks (SRT/VTT/TTML) match deterministic compiler output byte-for-byte
+            cap_dir = ep_dir / "captions"
+            if cap_dir.is_dir():
+                tmp_ar_ttml = tmp_dir / "captions.ar.ttml"
+                tmp_en_ttml = tmp_dir / "captions.en.ttml"
+                _captions_mod.write_ttml(_captions_mod.parse_subtitles(tmp_ar_srt.read_text(encoding="utf-8")), tmp_ar_ttml, language="ar")
+                _captions_mod.write_ttml(_captions_mod.parse_subtitles(tmp_en_srt.read_text(encoding="utf-8")), tmp_en_ttml, language="en")
+                for fname, compiled_p in (
+                    ("captions.ar.srt", tmp_ar_srt),
+                    ("captions.en.srt", tmp_en_srt),
+                    ("captions.ar.vtt", tmp_ar_vtt),
+                    ("captions.en.vtt", tmp_en_vtt),
+                    ("captions.ar.ttml", tmp_ar_ttml),
+                    ("captions.en.ttml", tmp_en_ttml),
+                ):
+                    committed_p = cap_dir / fname
+                    if committed_p.is_file():
+                        if committed_p.read_text(encoding="utf-8") != compiled_p.read_text(encoding="utf-8"):
+                            violations.append(
+                                f"{deliver_label}/captions/{fname} drifted from deterministic caption compiler output"
+                            )
     except Exception as exc:
         violations.append(f"{deliver_label} caption compiler dry-run failed: {exc}")
 
@@ -10550,10 +10620,20 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                 for pref, starts in shot_token_bounds.items():
                     if len(starts) >= 2:
                         span_toks = max(starts) - min(starts)
+                        if span_toks <= 0.0:
+                            violations.append(
+                                f"{deliver_label}/chapters/drivers.py {target.id} shot 's{pref}' has zero spoken span across {len(starts)} cues"
+                            )
                         if span_toks > max_single_shot_token_span:
                             violations.append(
                                 f"{deliver_label}/chapters/drivers.py {target.id} shot 's{pref}' spans "
                                 f"{span_toks:.0f} tokens (> {max_single_shot_token_span} token cap)"
+                            )
+                if ch_num in chapter_shot_prefixes:
+                    for exp_pref in chapter_shot_prefixes[ch_num]:
+                        if exp_pref not in shot_token_bounds:
+                            violations.append(
+                                f"{deliver_label}/chapters/drivers.py {target.id} orphan shot 's{exp_pref}' has zero matched cues"
                             )
 
     return {
@@ -10872,6 +10952,21 @@ def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
                 f"{sf_name}:{cls.lineno} ({cls.name}): renders Category B 3-month draft deadline claim "
                 "without DRAFT_LAW_DEADLINE_CAVEAT_AR / 'بلا مصدر منشور'"
             )
+
+    if ("المادة 19" in joined_text or "مادة 19" in joined_text) and not (
+        "مسودة" in joined_text
+        or "مشروع" in joined_text
+        or "غير نافذ" in joined_text
+        or "BUDGET_2027_ARTICLE19_TITLE_AR" in names
+    ):
+        violations.append(
+            f"{sf_name}:{cls.lineno} ({cls.name}): references Article 19 without 'مسودة' / draft qualification"
+        )
+
+    if "موازنة 2027" in joined_text and "لحد التسجيل" in joined_text:
+        violations.append(
+            f"{sf_name}:{cls.lineno} ({cls.name}): stale 'لحد التسجيل' phrasing on 2027 budget (require date-qualified Dec 29 wording)"
+        )
     return violations
 
 

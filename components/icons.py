@@ -28,18 +28,26 @@ from pathlib import Path
 
 from components.tokens import (
     C,
-    CHROMIUM_SVG_ISOLATION_ARGS,
     WCAG_AA_LARGE,
-    _atomic_write_text,
     _manim,
     alpha_composite_hex,
     contrast_ratio,
     ensure_contrast,
     luminance,
     rtl_row,
-    safe_open_image,
     safe_ui_opacity,
     ui_color,
+)
+from pipeline.common import (
+    CHROMIUM_SVG_ISOLATION_ARGS,
+    _SVG_NS,
+    _atomic_write_text,
+    _svg_local_name as _local_name,
+    _svg_preclean_text as _preclean_svg_text,
+    _svg_sanitize_element_tree as _sanitize_svg_element,
+    safe_open_image,
+    sanitize_svg_markup as sanitize_svg_markup,
+    validate_and_sanitize_svg_strict as validate_and_sanitize_svg_strict,
 )
 
 _REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -115,96 +123,9 @@ _PACK_DEFAULT_STYLES = {
     "material": ("outlined", "rounded", "sharp"),
 }
 
-_SVG_NS = "http://www.w3.org/2000/svg"
-_SVG_DANGEROUS_TAGS = frozenset({
-    "script", "foreignobject", "iframe", "object", "embed",
-    "applet", "base", "meta", "link", "handler", "listener",
-})
-_SVG_SMIL_TAGS = frozenset({
-    "set",
-    "animate",
-    "animatemotion",
-    "animatetransform",
-    "animatecolor",
-    "discard",
-    "mpath",
-})
-_SVG_URI_ATTRS = frozenset({
-    "href", "src", "action", "formaction", "poster", "data", "codebase", "cite", "longdesc",
-    "role", "arcrole", "about", "resource", "profile", "ping",
-})
-_SVG_FORBIDDEN_ATTRS = frozenset({"base"})
 _SVG_SHAPE_TAGS = frozenset({"path", "circle", "rect", "polygon", "polyline", "ellipse"})
-
-
-class _SvgSanitizationRegexes:
-    """Lazily compiled SVG/CSS sanitization regex bundle (zero import-time compilation cost)."""
-
-    __slots__ = (
-        "dtd_check",
-        "doctype_strip",
-        "entity_strip",
-        "pi_strip",
-        "ctrl_ws",
-        "unsafe_uri",
-        "safe_fragment",
-        "css_comment",
-        "css_hex_escape",
-        "css_char_escape",
-        "css_url",
-        "css_unclosed_url",
-        "css_image_set_start",
-        "css_dangerous",
-        "style_fill",
-        "style_stroke",
-    )
-
-    def __init__(self) -> None:
-        self.dtd_check = re.compile(
-            r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
-            flags=re.IGNORECASE,
-        )
-        self.doctype_strip = re.compile(
-            r"<!\s*DOCTYPE\b[^>\[]*(?:\[[^\]]*\])?\s*>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.entity_strip = re.compile(
-            r"<!\s*(?:ENTITY|ELEMENT|ATTLIST|NOTATION)\b[^>]*>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.pi_strip = re.compile(
-            r"<\?\s*xml-stylesheet\b.*?\?>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.ctrl_ws = re.compile(r"[\x00-\x20]+")
-        self.unsafe_uri = re.compile(
-            r"""(?:javascript|vbscript|data|file)\s*:""",
-            flags=re.IGNORECASE,
-        )
-        self.safe_fragment = re.compile(r"^#[A-Za-z0-9_.:-]+$")
-        self.css_comment = re.compile(r"/\*.*?(?:\*/|$)", flags=re.DOTALL)
-        self.css_hex_escape = re.compile(r"\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?")
-        self.css_char_escape = re.compile(r"\\([^\r\n\f])")
-        self.css_url = re.compile(
-            r"""url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.css_unclosed_url = re.compile(r"url\s*\([^)]*$", flags=re.IGNORECASE | re.DOTALL)
-        self.css_image_set_start = re.compile(r"(?:-webkit-)?image-set\s*\(", flags=re.IGNORECASE)
-        self.css_dangerous = re.compile(
-            r"(?:@import\b[^;{}]*(?:;|$)|@charset\b[^;{}]*(?:;|$)|"
-            r"expression\s*\((?:[^()]*|\([^()]*\))*\)|expression\s*\([^;{}]*|"
-            r"-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.style_fill = re.compile(r"fill\s*:\s*[^;]+;?", flags=re.IGNORECASE)
-        self.style_stroke = re.compile(r"stroke(?:-[a-z]+)?\s*:\s*[^;]+;?", flags=re.IGNORECASE)
-
-
-@lru_cache(maxsize=1)
-def _svg_sanitization_regexes() -> _SvgSanitizationRegexes:
-    """Compile and cache all SVG/CSS sanitization regexes on first sanitization call."""
-    return _SvgSanitizationRegexes()
+_STYLE_FILL_RE = re.compile(r"fill\s*:\s*[^;]+;?", flags=re.IGNORECASE)
+_STYLE_STROKE_RE = re.compile(r"stroke(?:-[a-z]+)?\s*:\s*[^;]+;?", flags=re.IGNORECASE)
 
 
 @lru_cache(maxsize=1)
@@ -216,109 +137,6 @@ def _hex_color_re() -> re.Pattern[str]:
 def _et():
     """Return xml.etree.ElementTree module."""
     return ET
-
-
-def _local_name(name: str) -> str:
-    """Return lowercased local XML name, stripping both `{ns}` Clark notation and `prefix:`."""
-    s = str(name or "").strip()
-    if "}" in s:
-        s = s.split("}", 1)[-1]
-    if ":" in s:
-        s = s.split(":", 1)[-1]
-    return s.strip().lower()
-
-
-def _has_unsafe_uri(value: str) -> bool:
-    """Detect javascript:/vbscript:/data:/file: URI schemes even with embedded control/whitespace chars."""
-    rx = _svg_sanitization_regexes()
-    collapsed = rx.ctrl_ws.sub("", str(value or ""))
-    return bool(rx.unsafe_uri.search(collapsed))
-
-
-def _is_safe_fragment_ref(value: str) -> bool:
-    """Return True only for benign internal `#id` fragment references."""
-    rx = _svg_sanitization_regexes()
-    stripped = str(value or "").strip()
-    return bool(rx.safe_fragment.fullmatch(stripped)) and not _has_unsafe_uri(stripped)
-
-
-def _decode_css_escapes(css: str) -> str:
-    """Decode CSS backslash escape sequences so obfuscated directives/schemes cannot bypass filtering."""
-    rx = _svg_sanitization_regexes()
-
-    def _hex_repl(match: re.Match[str]) -> str:
-        code = int(match.group(1), 16)
-        if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
-            return " "
-        return chr(code)
-
-    decoded = rx.css_hex_escape.sub(_hex_repl, css)
-    decoded = rx.css_char_escape.sub(r"\1", decoded)
-    return decoded
-
-
-def _sanitize_css_url_match(match: re.Match[str]) -> str:
-    raw_inner = next((g for g in match.groups() if g is not None), "")
-    inner = raw_inner.strip().strip("'\"").strip()
-    if _is_safe_fragment_ref(inner):
-        return f"url({inner})"
-    return "none"
-
-
-def _strip_css_image_set(css: str) -> str:
-    """Strip all CSS `image-set(...)` and `-webkit-image-set(...)` calls (nested or unclosed)."""
-    rx = _svg_sanitization_regexes()
-    out: list[str] = []
-    pos = 0
-    n = len(css)
-    while pos < n:
-        match = rx.css_image_set_start.search(css, pos)
-        if match is None:
-            out.append(css[pos:])
-            break
-        out.append(css[pos:match.start()])
-        idx = match.end()
-        depth = 1
-        quote: str | None = None
-        while idx < n and depth > 0:
-            ch = css[idx]
-            if quote is not None:
-                if ch == "\\" and idx + 1 < n:
-                    idx += 2
-                    continue
-                if ch == quote:
-                    quote = None
-            else:
-                if ch in ("'", '"'):
-                    quote = ch
-                elif ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-            idx += 1
-        out.append("none")
-        pos = idx
-    return "".join(out)
-
-
-def _sanitize_css_text(css: str) -> str:
-    """Strip CSS escapes, comments, @import, expression(), -moz-binding, unsafe schemes, image-set(), and external url(...)."""
-    rx = _svg_sanitization_regexes()
-    cleaned = str(css or "")
-    for _ in range(6):
-        prev = cleaned
-        cleaned = rx.css_comment.sub("", cleaned)
-        cleaned = _decode_css_escapes(cleaned)
-        cleaned = rx.css_dangerous.sub("", cleaned)
-        cleaned = _strip_css_image_set(cleaned)
-        cleaned = rx.css_url.sub(_sanitize_css_url_match, cleaned)
-        cleaned = rx.css_unclosed_url.sub("none", cleaned)
-        if _has_unsafe_uri(cleaned):
-            cleaned = rx.unsafe_uri.sub("", cleaned)
-        cleaned = cleaned.replace("\\", "")
-        if cleaned == prev:
-            break
-    return cleaned
 
 
 def _validate_color(color: str | None) -> str | None:
@@ -508,80 +326,6 @@ def _strip_ns(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
 
 
-def _preclean_svg_text(svg_markup: str, *, reject_dtd: bool = True) -> str:
-    if not isinstance(svg_markup, str) or not svg_markup.strip():
-        raise ValueError("Empty or invalid SVG markup")
-    rx = _svg_sanitization_regexes()
-    text = svg_markup
-    if reject_dtd:
-        if rx.dtd_check.search(text):
-            raise ValueError("Unsafe XML DTD/ENTITY declaration in SVG")
-        return text
-    text = rx.doctype_strip.sub("", text)
-    text = rx.entity_strip.sub("", text)
-    text = rx.pi_strip.sub("", text)
-    if rx.dtd_check.search(text):
-        raise ValueError("Unsafe XML DTD/ENTITY declaration in SVG")
-    return text
-
-
-def _has_dangerous_attribute_target(el) -> bool:
-    """Return True if an element has an `attributeName` targeting href/xlink:href/on*/style/URI attrs."""
-    rx = _svg_sanitization_regexes()
-    for attr_key, attr_val in el.attrib.items():
-        if _local_name(attr_key) == "attributename":
-            target = _local_name(rx.ctrl_ws.sub("", str(attr_val or "")))
-            if target.startswith("on") or target == "style" or target in _SVG_URI_ATTRS:
-                return True
-    return False
-
-
-def _use_has_external_href(el) -> bool:
-    """Return True if a `<use>` element references an external or non-fragment `href`/`xlink:href`."""
-    for attr_key, attr_val in el.attrib.items():
-        if _local_name(attr_key) == "href":
-            if not _is_safe_fragment_ref(attr_val):
-                return True
-    return False
-
-
-def _sanitize_svg_element(root) -> None:
-    """In-place XML tree sanitizer stripping dangerous tags, SMIL vectors, event handlers, and unsafe URIs."""
-    for parent in list(root.iter()):
-        for child in list(parent):
-            ctag = _local_name(child.tag)
-            if ctag in _SVG_DANGEROUS_TAGS or ctag in _SVG_SMIL_TAGS:
-                parent.remove(child)
-                continue
-            if _has_dangerous_attribute_target(child):
-                parent.remove(child)
-                continue
-            if ctag == "use" and _use_has_external_href(child):
-                parent.remove(child)
-                continue
-        if _local_name(parent.tag) == "style":
-            raw_css = "".join(parent.itertext())
-            for style_child in list(parent):
-                parent.remove(style_child)
-            parent.text = _sanitize_css_text(raw_css) if raw_css else ""
-        for attr in list(parent.attrib):
-            local_attr = _local_name(attr)
-            val = parent.attrib[attr]
-            if local_attr.startswith("on") or local_attr in _SVG_FORBIDDEN_ATTRS:
-                del parent.attrib[attr]
-            elif local_attr in _SVG_URI_ATTRS:
-                if not _is_safe_fragment_ref(val):
-                    del parent.attrib[attr]
-            elif local_attr == "style":
-                parent.attrib[attr] = _sanitize_css_text(val)
-            elif _has_unsafe_uri(val):
-                del parent.attrib[attr]
-            elif "url" in val.lower() or "image-set" in val.lower() or "\\" in val:
-                sanitized_val = _sanitize_css_text(val)
-                if sanitized_val != val:
-                    parent.attrib[attr] = sanitized_val
-
-
 def _parse_and_sanitize_svg(svg_markup: str, *, reject_dtd: bool = True):
     """Parse and sanitize SVG markup strictly in a single XML pass, returning `(root_el, ET)`."""
     ET = _et()
@@ -596,46 +340,6 @@ def _parse_and_sanitize_svg(svg_markup: str, *, reject_dtd: bool = True):
         raise ValueError(f"Expected <svg> root element, got <{root.tag}>")
     _sanitize_svg_element(root)
     return root, ET
-
-
-def sanitize_svg_markup(svg_markup: str, *, reject_dtd: bool = True) -> str:
-    """Strictly parse and sanitize SVG markup before Manim SVGMobject loading or rasterization.
-
-    Rejects:
-    - DTD/ENTITY/ELEMENT/ATTLIST/NOTATION declarations and `<?xml-stylesheet?>` PIs (XXE/billion-laughs)
-    - Malformed/unparseable XML/SVG or non-`<svg>` root elements (never falls back to regex pass-through)
-
-    Strips:
-    - `<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<base>`, `<meta>`, `<link>`
-    - All SMIL animation elements (`<animate>`, `<set>`, `<animateTransform>`, `<animateMotion>`, `<discard>`, ...)
-      including prefixed/namespaced forms, and any `attributeName` targeting `href`/`xlink:href`/`on*`/`style`
-    - `<use>` elements with external or non-fragment `href`/`xlink:href` (preserves internal `#id` refs)
-    - All `on*` event handler attributes (case-insensitive, including namespaced variants)
-    - CSS escape sequences, comments, `@import`, `expression(...)`, `-moz-binding`, and external `url(...)`
-      inside `<style>` elements and `style="..."` attributes
-    """
-    root, ET = _parse_and_sanitize_svg(svg_markup, reject_dtd=reject_dtd)
-    return ET.tostring(root, encoding="unicode")
-
-
-def validate_and_sanitize_svg_strict(raw_markup: str) -> str:
-    """Strictly reject DTD/ENTITY, <script>, and external http/https/file URIs before sanitizing SVG."""
-    text = str(raw_markup or "")
-    if not text.strip():
-        raise ValueError("SVG markup must be a non-empty string.")
-    if re.search(r"<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b", text, flags=re.IGNORECASE):
-        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
-    if re.search(r"<\s*(?:[A-Za-z0-9_.-]+:)?script\b", text, flags=re.IGNORECASE):
-        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
-    without_xmlns = re.sub(
-        r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
-        "",
-        text,
-        flags=re.IGNORECASE,
-    )
-    if re.search(r"(?:https?|file)\s*://", without_xmlns, flags=re.IGNORECASE):
-        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
-    return sanitize_svg_markup(text, reject_dtd=True)
 
 
 @lru_cache(maxsize=512)
@@ -661,7 +365,6 @@ def _load_sanitized_svg_cached(
         raise ValueError(f"Expected <svg> root element in {svg_path_str}, got <{root_el.tag}>")
 
     if primary is not None or secondary is not None:
-        rx = _svg_sanitization_regexes()
         shapes = [el for el in root_el.iter() if _strip_ns(el.tag).lower() in _SVG_SHAPE_TAGS]
         for idx, el in enumerate(shapes):
             cls_tokens = set(el.attrib.get("class", "").split())
@@ -678,8 +381,8 @@ def _load_sanitized_svg_cached(
                     if stroke_attr in el.attrib:
                         del el.attrib[stroke_attr]
                 if "style" in el.attrib:
-                    cleaned = rx.style_fill.sub("", el.attrib["style"])
-                    cleaned = rx.style_stroke.sub("", cleaned).strip()
+                    cleaned = _STYLE_FILL_RE.sub("", el.attrib["style"])
+                    cleaned = _STYLE_STROKE_RE.sub("", cleaned).strip()
                     if cleaned:
                         el.set("style", cleaned)
                     else:

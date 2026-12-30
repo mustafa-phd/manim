@@ -441,7 +441,7 @@ class S39Study133(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s39.feasibility"),
-                (folder_prop, "right", "s39.feasibility"),
+                (folder_prop, "right", "s39.beat1"),
                 (dossier_prop, "zoom", "s39.hero"),
             ],
             motion=go,
