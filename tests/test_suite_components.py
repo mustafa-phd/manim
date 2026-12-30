@@ -1440,25 +1440,39 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 
     # When SVG rasterization is available, the logo is layered with an active orbital updater
     if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
+        import math
+        from components.icons import _LOGO_ORBIT_PERIOD_SEC
+
         pos0 = logo.satellite.get_center().copy()
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.emblem_front.z_index
+        assert logo.back_arc.z_index < logo.front_arc.z_index < logo.emblem_core.z_index < logo.satellite.z_index
+        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
 
         # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
         logo.update(1.5)
         pos1 = logo.satellite.get_center().copy()
         assert np.linalg.norm(pos1 - pos0) > 0.15
 
-        # Advance to the rear half (~3.0s total): satellite passes behind the emblem
-        logo.update(1.5)
-        assert logo._orbit_state["in_front"] is False
-        assert logo.satellite.z_index < logo.emblem_front.z_index
-        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.emblem_front]
+        def _advance_to_deg(target_deg: float) -> None:
+            target_rad = math.radians(target_deg)
+            delta = (target_rad - logo._orbit_state["theta"]) % (2.0 * math.pi)
+            if delta > 1e-9:
+                logo.update(delta * _LOGO_ORBIT_PERIOD_SEC / (2.0 * math.pi))
 
-        # Advance back to front (~6.0s total full revolution): returns cleanly to start position
-        logo.update(3.0)
+        # Rear half-orbit edge cases (185deg and 355deg): satellite must stay above front_arc and behind emblem_core
+        for rear_deg in (185.0, 270.0, 355.0):
+            _advance_to_deg(rear_deg)
+            assert logo._orbit_state["in_front"] is False
+            assert logo.satellite.z_index > logo.front_arc.z_index
+            assert logo.satellite.z_index < logo.emblem_core.z_index
+            assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.satellite, logo.emblem_core]
+
+        # Advance back to start (1 full revolution): returns cleanly to front and start position
+        remaining = _LOGO_ORBIT_PERIOD_SEC - (logo._orbit_state["t"] % _LOGO_ORBIT_PERIOD_SEC)
+        logo.update(remaining)
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.emblem_front.z_index
+        assert logo.satellite.z_index > logo.emblem_core.z_index > logo.front_arc.z_index > logo.back_arc.z_index
+        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
 
         # clear_fg_motion must never strip the persistent brand logo's orbital updater
@@ -1471,8 +1485,8 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
 def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
-    """Animated logo front layer must omit satelliteKnockoutMask, preserve orbitKnockoutMask,
-    and render an unbroken front orbit ring at the satellite start coordinate."""
+    """Animated logo front arc layer must omit satelliteKnockoutMask, emblem layer must preserve
+    orbitKnockoutMask, and the front orbit ring must render unbroken at the satellite start coordinate."""
     import xml.etree.ElementTree as ET
     from PIL import Image
     from components.icons import (
@@ -1486,23 +1500,32 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
     raw_svg = LOGO_SVG.read_text(encoding="utf-8")
     split = _split_logo_svg_layers(raw_svg)
     assert split is not None
-    _back_svg, emb_svg, _sat_svg = split
-    assert "satelliteKnockoutMask" not in emb_svg
+    _back_svg, emb_svg, front_svg, _sat_svg = split
+    assert "satelliteKnockoutMask" not in front_svg
 
     emb_root = ET.fromstring(emb_svg)
-    masks = {
+    emb_masks = {
         el.attrib.get("id")
         for el in emb_root.iter()
         if el.tag.split("}")[-1] == "mask"
     }
-    assert "satelliteKnockoutMask" not in masks
-    assert "orbitKnockoutMask" in masks
+    assert "orbitKnockoutMask" in emb_masks
+    emb_by_id = {el.attrib.get("id"): el for el in emb_root.iter() if el.attrib.get("id")}
+    assert "emblemCore" in emb_by_id
+    assert "orbitFront" not in emb_by_id
+    assert emb_by_id["emblemCore"].attrib.get("mask") == "url(#orbitKnockoutMask)"
 
-    by_id = {el.attrib.get("id"): el for el in emb_root.iter() if el.attrib.get("id")}
-    assert "orbitFront" in by_id
-    assert "mask" not in by_id["orbitFront"].attrib
-    assert "emblemCore" in by_id
-    assert by_id["emblemCore"].attrib.get("mask") == "url(#orbitKnockoutMask)"
+    front_root = ET.fromstring(front_svg)
+    front_masks = {
+        el.attrib.get("id")
+        for el in front_root.iter()
+        if el.tag.split("}")[-1] == "mask"
+    }
+    assert "satelliteKnockoutMask" not in front_masks
+    front_by_id = {el.attrib.get("id"): el for el in front_root.iter() if el.attrib.get("id")}
+    assert "orbitFront" in front_by_id
+    assert "emblemCore" not in front_by_id
+    assert "mask" not in front_by_id["orbitFront"].attrib
 
     # Guard against whitespace/quote variations in mask attribute syntax
     variant_svg = raw_svg.replace(
@@ -1511,14 +1534,15 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
     )
     variant_split = _split_logo_svg_layers(variant_svg)
     assert variant_split is not None
-    variant_root = ET.fromstring(variant_split[1])
+    variant_root = ET.fromstring(variant_split[2])
     variant_front = next(el for el in variant_root.iter() if el.attrib.get("id") == "orbitFront")
     assert "mask" not in variant_front.attrib
 
     # When SVG rasterization is available, the front orbit ring must be solid at the start node
     layers = _rasterize_logo_layers()
     if layers is not None:
-        with Image.open(layers["emblem_front"]) as im_raw:
+        assert layers["emblem_core"].is_file()
+        with Image.open(layers["front_arc"]) as im_raw:
             im = im_raw.convert("RGBA")
             x0, y0, _x1, _y1 = layers["crop_box"]
             scale_px = float(layers["render_size"]) / float(layers["svg_viewbox"])
