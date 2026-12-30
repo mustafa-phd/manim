@@ -56,8 +56,6 @@ try:
         MAX_CAPTION_DUR_S,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
-        TTML_1_0_PARAMETER_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
         WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
@@ -89,8 +87,6 @@ except ImportError:
         MAX_CAPTION_DUR_S,
         MIN_CAPTION_DUR_S,
         MIN_CAPTION_GAP_S,
-        TTML_1_0_PARAMETER_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
         WCAG_BG_HEADROOM_DB,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
@@ -103,10 +99,8 @@ except ImportError:
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
 DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
-DEFAULT_AR_TTML = DEFAULT_CAPTIONS_DIR / "captions.ar.ttml"
 DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
-DEFAULT_EN_TTML = DEFAULT_CAPTIONS_DIR / "captions.en.ttml"
 DEFAULT_CANONICAL_SCRIPT = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
 DEFAULT_SCRIPT_SEGMENTS = DIST_DIR / "script_segments.json"
 DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
@@ -115,8 +109,6 @@ DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
 DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
 
 _CANONICAL_YT_8K60 = CANONICAL_EXPORT_PROFILES["youtube-8k60"]
-MIN_FPS = 59.94
-REQUIRED_COLOR = str(_CANONICAL_YT_8K60["color_space"])
 REQUIRED_AUDIO_SAMPLE_RATE = int(_CANONICAL_YT_8K60["audio_sample_rate"])
 TARGET_LUFS = float(_CANONICAL_YT_8K60["loudness_lufs"])
 LUFS_TOLERANCE = float(_CANONICAL_YT_8K60["loudness_tolerance_lu"])
@@ -1235,16 +1227,11 @@ def build_mla_audio_spec() -> dict[str, object]:
 
 
 _TRACKING_PARAM_RE = re.compile(r"(?:[?&]|\b)(?:utm_[a-z0-9_]+|fbclid|gclid)=", re.IGNORECASE)
-_XML_LANG_ATTR = "{http://www.w3.org/XML/1998/namespace}lang"
-_TTP_TIMEBASE_ATTR = f"{{{TTML_1_0_PARAMETER_NAMESPACE}}}timeBase"
-_TTS_DIRECTION_ATTR = f"{{{TTML_1_0_STYLING_NAMESPACE}}}direction"
 
 
 def _srt_ts_to_seconds(ts_str: str) -> float:
-    """Parse an SRT/TTML timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) into seconds."""
-    norm = ts_str.strip().replace(",", ".")
-    hh, mm, ss = norm.split(":")
-    return int(hh) * 3600.0 + int(mm) * 60.0 + float(ss)
+    """Parse an SRT/TTML timestamp (`HH:MM:SS,mmm` or `HH:MM:SS.mmm`) via canonical captions helper."""
+    return _canonical_captions.parse_srt_timestamp_seconds(ts_str)
 
 
 def validate_ttml_track(

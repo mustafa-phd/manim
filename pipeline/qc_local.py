@@ -53,7 +53,6 @@ try:
         CANONICAL_EXPORT_PROFILES,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT,
-        EXPORT_PROFILE_ALIASES,
         MAX_CAPTION_DUR_S,
         MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
         MIN_CAPTION_DUR_S,
@@ -124,7 +123,6 @@ except ImportError:
         CANONICAL_EXPORT_PROFILES,
         DEFAULT_FFPROBE_TIMEOUT,
         DEFAULT_QC_FFMPEG_TIMEOUT,
-        EXPORT_PROFILE_ALIASES,
         MAX_CAPTION_DUR_S,
         MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
         MIN_CAPTION_DUR_S,
@@ -518,16 +516,10 @@ def parse_args(argv=None):
 # ---------------------------------------------------------------------------
 
 MAX_AV_DURATION_DRIFT_S = 0.05
-MAX_GOP_SECONDS = 2.0
 
 EXPORT_QC_PROFILES = {
     name: project_export_profile(name, view="qc_local")
     for name in CANONICAL_EXPORT_PROFILES
-}
-
-EXPORT_QC_PROFILE_ALIASES = {
-    **{name: name for name in CANONICAL_EXPORT_PROFILES},
-    **EXPORT_PROFILE_ALIASES,
 }
 
 
@@ -989,8 +981,8 @@ def measure_image_ssimulacra2(
 
     Skips cleanly with ``available=False, skipped=True, ok=True`` when no binary is installed.
     """
-    d_path = Path(distorted_path)
-    r_path = Path(reference_path)
+    d_path = Path(distorted_path).resolve()
+    r_path = Path(reference_path).resolve()
     if not d_path.is_file():
         raise FileNotFoundError(f"Distorted image not found for SSIMULACRA2 check: {d_path}")
     if not r_path.is_file():
@@ -2116,95 +2108,6 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def _audit_proportional_bar_clamp_ast(tree, rel: str) -> list[str]:
-    """Reject hardcoded minimum floor clamps (e.g. `max(0.08, ...)` on `fee_frac` / `ratio`)
-    in deduction and proportional percentage bars so tiny percentages (0.5%-2.75%) cannot
-    render as oversized contradictory bars."""
-    _FRAC_VAR_TOKENS = ("frac", "pct", "percent", "ratio", "fee_frac", "rate", "share")
-    _DEDUCTION_FUNC_TOKENS = ("deduction", "split_bar")
-
-    def _is_direct_fraction_expr(expr) -> bool:
-        """True when `expr` is a normalized [0, 1] fraction/ratio (not a world-unit width product/diff)."""
-        if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Mult, ast.Sub, ast.Add)):
-            return False
-        if isinstance(expr, ast.Name):
-            return any(tok in expr.id.lower() for tok in _FRAC_VAR_TOKENS)
-        if isinstance(expr, ast.Call):
-            cname = _call_func_name(expr) or ""
-            if cname in ("float", "min"):
-                return any(_is_direct_fraction_expr(a) for a in expr.args)
-        return False
-
-    violations: list[str] = []
-    seen_lines: set[int] = set()
-
-    class _ClampVisitor(ast.NodeVisitor):
-        def __init__(self) -> None:
-            self.fn_depth = 0
-            self.deduction_depth = 0
-            self.stretch_depth = 0
-
-        def _visit_func(self, node: ast.AST) -> None:
-            is_ded = any(tok in node.name.lower() for tok in _DEDUCTION_FUNC_TOKENS)  # type: ignore[attr-defined]
-            self.fn_depth += 1
-            if is_ded:
-                self.deduction_depth += 1
-            try:
-                self.generic_visit(node)
-            finally:
-                self.fn_depth -= 1
-                if is_ded:
-                    self.deduction_depth -= 1
-
-        visit_FunctionDef = _visit_func
-        visit_AsyncFunctionDef = _visit_func
-
-        def visit_Call(self, node: ast.Call) -> None:
-            is_stretch = (
-                isinstance(node.func, ast.Attribute)
-                and node.func.attr in ("stretch_to_fit_width", "stretch_to_fit_height")
-            )
-            if (
-                self.fn_depth > 0
-                and self.stretch_depth == 0
-                and isinstance(node.func, ast.Name)
-                and node.func.id == "max"
-                and len(node.args) >= 2
-                and node.lineno not in seen_lines
-            ):
-                num_floors = []
-                other_args = []
-                for arg in node.args:
-                    val = _extract_numeric_literal(arg)
-                    if val is not None:
-                        num_floors.append(val)
-                    else:
-                        other_args.append(arg)
-                if num_floors and other_args:
-                    floor_val = max(num_floors)
-                    clamps_fraction = 0.04 <= floor_val <= 0.25 and any(
-                        _is_direct_fraction_expr(a) for a in other_args
-                    )
-                    clamps_deduction_bar = self.deduction_depth > 0 and 0.06 <= floor_val <= 0.15
-                    if clamps_fraction or clamps_deduction_bar:
-                        seen_lines.add(node.lineno)
-                        violations.append(
-                            f"{rel}:{node.lineno}: proportional bar minimum-clamp floor max({floor_val}, ...) "
-                            "forbidden on percentage/fraction deduction bars"
-                        )
-            if is_stretch:
-                self.stretch_depth += 1
-                try:
-                    self.generic_visit(node)
-                finally:
-                    self.stretch_depth -= 1
-            else:
-                self.generic_visit(node)
-
-    _ClampVisitor().visit(tree)
-    return violations
-
-
 _TOKENS_SIZE_MAP: dict[str, float] = {
     "hero_kpi": 120.0,
     "stat": 96.0,
@@ -2580,139 +2483,6 @@ def _audit_circled_icons_ast(tree: ast.AST, rel: str, *, is_chapter: bool = Fals
     return hits
 
 
-def _audit_smartphone_and_typography_ast(tree: ast.AST, rel: str, *, is_chapter: bool = False) -> list[str]:
-    """Static AST guard for smartphone aspect ratio (>= 1.8x), DecimalNumber font routing,
-    bignum >= 38pt floor & BiDi range literals, headline/pill max_width <= 10.4, <= 2/3 primary-vs-secondary
-    size & weight hierarchy, short ar_paragraph rejection, omitted construct() mobjects, and circled icons."""
-    violations: list[str] = []
-
-    def _kw_num(call_node: ast.Call, names: tuple[str, ...]) -> tuple[str | None, float | None]:
-        for kw in call_node.keywords:
-            if kw.arg in names:
-                val = _extract_numeric_literal(kw.value)
-                if val is not None:
-                    return kw.arg, float(val)
-        return None, None
-
-    # Track literal local variable bindings like `phone_w, phone_h = 2.08, 4.16` per function/module scope
-    def _scan_scope(scope_node: ast.AST, in_phone_helper: bool) -> None:
-        num_env: dict[str, float] = {}
-        body = getattr(scope_node, "body", []) or []
-        for stmt in body:
-            if isinstance(stmt, ast.Assign):
-                if (
-                    len(stmt.targets) == 1
-                    and isinstance(stmt.targets[0], ast.Name)
-                ):
-                    val = _extract_numeric_literal(stmt.value)
-                    if val is not None:
-                        num_env[stmt.targets[0].id] = float(val)
-                elif (
-                    len(stmt.targets) == 1
-                    and isinstance(stmt.targets[0], ast.Tuple)
-                    and isinstance(stmt.value, ast.Tuple)
-                    and len(stmt.targets[0].elts) == len(stmt.value.elts)
-                ):
-                    for t_el, v_el in zip(stmt.targets[0].elts, stmt.value.elts, strict=True):
-                        if isinstance(t_el, ast.Name):
-                            val = _extract_numeric_literal(v_el)
-                            if val is not None:
-                                num_env[t_el.id] = float(val)
-
-        def _resolve_num(expr: ast.AST | None) -> float | None:
-            if expr is None:
-                return None
-            lit = _extract_numeric_literal(expr)
-            if lit is not None:
-                return float(lit)
-            if isinstance(expr, ast.Name) and expr.id in num_env:
-                return num_env[expr.id]
-            return None
-
-        stack: list[ast.AST] = list(body)
-        while stack:
-            node = stack.pop()
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                _scan_scope(node, in_phone_helper or ("phone" in node.name.lower()))
-                continue
-            if isinstance(node, ast.ClassDef):
-                _scan_scope(node, in_phone_helper)
-                continue
-            stack.extend(ast.iter_child_nodes(node))
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                cname = _call_func_name(node.value) or ""
-                if cname == "RoundedRectangle":
-                    target_names = [
-                        t.id.lower() for t in node.targets if isinstance(t, ast.Name)
-                    ]
-                    is_phone_frame = (
-                        any(
-                            ("phone" in tn and not any(ex in tn for ex in ("photo", "notch", "inner", "logo", "btn", "bar")))
-                            or (in_phone_helper and any(k in tn for k in ("chassis", "bezel", "shell", "frame")))
-                            for tn in target_names
-                        )
-                    )
-                    if is_phone_frame:
-                        w_expr = next((kw.value for kw in node.value.keywords if kw.arg == "width"), None)
-                        h_expr = next((kw.value for kw in node.value.keywords if kw.arg == "height"), None)
-                        w_val, h_val = _resolve_num(w_expr), _resolve_num(h_expr)
-                        if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
-                            violations.append(
-                                f"{rel}:{node.lineno}: squat smartphone frame ({w_val:.2f}x{h_val:.2f}, "
-                                f"h/w={h_val / w_val:.2f} < 1.80; use smartphone_mockup() with height >= 1.8*width)"
-                            )
-            if isinstance(node, ast.Call):
-                cname = _call_func_name(node) or ""
-                if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
-                    w_expr = next((kw.value for kw in node.keywords if kw.arg == "width"), None)
-                    h_expr = next((kw.value for kw in node.keywords if kw.arg == "height"), None)
-                    w_val, h_val = _resolve_num(w_expr), _resolve_num(h_expr)
-                    if w_val is not None and h_val is not None and w_val > 0 and h_val < 1.8 * w_val - 1e-6:
-                        violations.append(
-                            f"{rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, "
-                            f"h/w={h_val / w_val:.2f} < 1.80)"
-                        )
-                if is_chapter:
-                    if cname in ("bignum", "shot_bignum"):
-                        skw, sval = _kw_num(node, ("size", "font_size"))
-                        if sval is not None and sval < 38.0:
-                            violations.append(
-                                f"{rel}:{node.lineno}: {cname}({skw}={sval:g}) drops below 38pt mobile legibility floor"
-                            )
-                        violations.extend(_audit_bignum_range_or_sign_call(node, rel, cname))
-                    if cname in ("ar_title", "_pill_badge"):
-                        _mkw, mval = _kw_num(node, ("max_width",))
-                        if mval is not None and mval > 10.4 + 1e-6:
-                            violations.append(
-                                f"{rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)"
-                            )
-                    if cname == "ar_paragraph":
-                        violations.extend(_audit_ar_paragraph_short_literal_call(node, rel))
-                    violations.extend(_audit_typography_hierarchy_call(node, rel, cname))
-
-    _scan_scope(tree, False)
-    if is_chapter:
-        violations.extend(_audit_omitted_construct_mobjects(tree, rel))
-    violations.extend(_audit_circled_icons_ast(tree, rel, is_chapter=is_chapter))
-    return violations
-
-
-def check_safe_margin_bounds(x0, x1, y0, y1, *, label="", tol=1e-2):
-    """Enforce exact 10% EBU R95 / SMPTE safe-margin bounds:
-    `x in [-5.69, +5.69]` and `y in [-3.20, +3.20]`."""
-    violations = []
-    prefix = f"{label}: " if label else ""
-    if float(x0) < -SAFE_MARGIN_MAX_X - tol:
-        violations.append(f"{prefix}left edge x={float(x0):.2f} exceeds safe margin -{SAFE_MARGIN_MAX_X:.2f}")
-    if float(x1) > SAFE_MARGIN_MAX_X + tol:
-        violations.append(f"{prefix}right edge x={float(x1):.2f} exceeds safe margin +{SAFE_MARGIN_MAX_X:.2f}")
-    if float(y0) < SAFE_MARGIN_MIN_Y - tol:
-        violations.append(f"{prefix}bottom edge y={float(y0):.2f} exceeds safe margin {SAFE_MARGIN_MIN_Y:.2f}")
-    if float(y1) > SAFE_MARGIN_MAX_Y + tol:
-        violations.append(f"{prefix}top edge y={float(y1):.2f} exceeds safe margin +{SAFE_MARGIN_MAX_Y:.2f}")
-    return {"ok": not violations, "violations": violations}
-
-
 def _ast_check_scene_inheritance(tree, rel, filename):
     """Verify ShotScene and SyncedChapterScene inheritance rules for a chapter file."""
     total = 0
@@ -2762,9 +2532,9 @@ _RAW_IMAGE_OPEN_EXEMPT_RELS = frozenset({
     "components/tokens.py",
     "pipeline/thumbnail_gen.py",
 })
-# Line-scoped legacy exemption for shots01_opening.py pending sibling-wave migration to safe_open_image
-_RAW_IMAGE_OPEN_EXEMPT_LINES = frozenset({
-    ("videos/iraq-digital-govt/chapters/shots01_opening.py", 193),
+# Line-scoped pending-wave exemption for shots14_tests.py (owned by sibling Wave 44D)
+_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES = frozenset({
+    ("videos/iraq-digital-govt/chapters/shots14_tests.py", 1909),
 })
 
 
@@ -2992,11 +2762,11 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                                     "missing Noto Kufi Arabic font"
                                 )
         for kw in node.keywords:
-            if kw.arg == "max_width":
+            if kw.arg in ("max_width", "fit_width"):
                 mw_val = _extract_numeric_literal(kw.value)
                 if mw_val is not None and mw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-9:
                     self.layout_icon_violations.append(
-                        f"{self.rel}:{node.lineno}: max_width={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
+                        f"{self.rel}:{node.lineno}: {kw.arg}={mw_val:g} exceeds {_TOKENS_HEADLINE_MAX_WIDTH:g} "
                         "(exact 10% safe-margin budget)"
                     )
         if fn_name == "bignum":
@@ -3024,8 +2794,48 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     f"{self.rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, "
                     f"h/w={h_val / w_val:.2f} < 1.80)"
                 )
+            title_kw = next((kw.value for kw in node.keywords if kw.arg == "title_text"), None)
+            title_str = title_kw.value if isinstance(title_kw, ast.Constant) and isinstance(title_kw.value, str) else ""
+            is_iraqpass_call = cname in ("iraq_pass_phone", "_build_iraq_pass_phone") or (
+                bool(title_str) and ("عراق باس" in title_str or bool(_FORBIDDEN_ENGLISH_IRAQPASS_RE.search(title_str)))
+            )
+            if is_iraqpass_call:
+                if title_str and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(title_str):
+                    self.bidi_numeral_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(title_text={title_str!r}) English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')"
+                    )
+                icon_kw = next((kw.value for kw in node.keywords if kw.arg == "icon_name"), None)
+                if (
+                    isinstance(icon_kw, ast.Constant)
+                    and isinstance(icon_kw.value, str)
+                    and "fingerprint" in icon_kw.value.lower()
+                ):
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(icon_name={icon_kw.value!r}) fingerprint icon forbidden for عراق باس (use uncircled Arabic '؟' emblem)"
+                    )
+                scan_kw = next((kw.value for kw in node.keywords if kw.arg == "show_scan_arc"), None)
+                if isinstance(scan_kw, ast.Constant) and scan_kw.value is True:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(show_scan_arc=True) circled/scan-arc emblem forbidden for عراق باس (use uncircled Arabic '؟' emblem)"
+                    )
+                emblem_kw = next((kw.value for kw in node.keywords if kw.arg == "emblem_text"), None)
+                if isinstance(emblem_kw, ast.Constant) and isinstance(emblem_kw.value, str) and emblem_kw.value.strip() != "؟":
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(emblem_text={emblem_kw.value!r}) must use uncircled Arabic '؟' emblem for عراق باس"
+                    )
         if not self.is_chapter:
             return
+        if cname == "fit_width":
+            fw_expr = node.args[1] if len(node.args) >= 2 else next((kw.value for kw in node.keywords if kw.arg == "max_w"), None)
+            fw_val = self._resolve_num(fw_expr)
+            if (
+                fw_val is not None
+                and fw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-6
+                and (self.rel, node.lineno) not in _FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES
+            ):
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: fit_width(..., {fw_val:g}) exceeds HEADLINE_MAX_WIDTH ({_TOKENS_HEADLINE_MAX_WIDTH:g})"
+                )
         if cname in ("bignum", "shot_bignum"):
             skw, sval = self._kw_num(node, ("size", "font_size"))
             if sval is not None and sval < 38.0:
@@ -3120,7 +2930,6 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         if (
             self.check_image_open
             and _is_raw_image_open_call(node)
-            and (self.rel, node.lineno) not in _RAW_IMAGE_OPEN_EXEMPT_LINES
         ):
             self.layout_icon_violations.append(
                 f"{self.rel}:{node.lineno}: raw Image.open() bypasses {MAX_IMAGE_PIXELS // 1_000_000} MP cap "
@@ -3367,23 +3176,6 @@ def _scan_editorial_and_bidi_text(
         if _LATIN_QUESTION_ADJ_ARABIC_RE.search(no_urls):
             hits.append(f"{loc}: Latin '?' adjacent to Arabic copy forbidden (use Arabic '؟')")
     return hits
-
-
-def _episode_locks_spoken_iraqpass_ar(ep_dir: Path) -> bool:
-    """Return True if an episode's episode_config.py explicitly locks spoken Arabic 'عراق باس' anchors."""
-    cfg_path = ep_dir / "episode_config.py"
-    if not cfg_path.is_file():
-        return False
-    try:
-        txt = cfg_path.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return "WAVE9_REQUIRED_AR_PHRASES" in txt and "عراق باس" in txt
-
-
-_LEGACY_SPOKEN_IRAQPASS_CHAPTER_FILES = frozenset(
-    {"shots01_opening.py", "shots02_promises.py", "_helpers.py", "drivers.py", "episode_config.py"}
-)
 
 
 _REVERSED_PCT_RANGE_VALS_RE = re.compile(
@@ -6683,6 +6475,57 @@ def _freshness_helper_dep_unused_by_shot(
     return not bool(shot_refs & tainted)
 
 
+def _freshness_collect_icons_newest_ts(
+    icons_dir: Path,
+    root: Path,
+    *,
+    use_git: bool,
+    git_ts_map: dict[str, float] | None,
+    dirty_paths: set[str],
+    rel_posix,
+) -> tuple[str, float, bool] | None:
+    """Return a single `(rel, ts, from_git)` entry for the newest file under `assets/icons/`."""
+    if not icons_dir.is_dir():
+        return None
+    newest_icon: tuple[str, float, bool] | None = None
+    if use_git and git_ts_map is not None:
+        for grel, gts in git_ts_map.items():
+            if grel.startswith("assets/icons/") and grel not in dirty_paths:
+                ts_val = float(gts)
+                if newest_icon is None or ts_val > newest_icon[1]:
+                    newest_icon = (grel, ts_val, True)
+        for drel in dirty_paths:
+            if drel.startswith("assets/icons/"):
+                dp = root / drel
+                if dp.is_file():
+                    try:
+                        ts_val = float(dp.stat().st_mtime)
+                    except OSError:
+                        continue
+                    if newest_icon is None or ts_val > newest_icon[1]:
+                        newest_icon = (drel, ts_val, False)
+        return newest_icon
+
+    def _scan_icons_newest(d: Path) -> None:
+        nonlocal newest_icon
+        try:
+            with os.scandir(d) as it:
+                for ent in it:
+                    if ent.name.startswith("."):
+                        continue
+                    if ent.is_dir(follow_symlinks=False):
+                        _scan_icons_newest(Path(ent.path))
+                    elif ent.is_file(follow_symlinks=True):
+                        ts_val = float(ent.stat(follow_symlinks=True).st_mtime)
+                        if newest_icon is None or ts_val > newest_icon[1]:
+                            newest_icon = (rel_posix(Path(ent.path)), ts_val, False)
+        except OSError:
+            return
+
+    _scan_icons_newest(icons_dir)
+    return newest_icon
+
+
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
     """Collect effective git/mtime timestamps for chapter files, strict global dependencies, and advisory components.
 
@@ -6700,6 +6543,9 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     brand_dir = root / "assets" / "brand"
     emblems_dir = root / "assets" / "emblems"
     people_dir = root / "assets" / "people"
+    products_dir = root / "assets" / "products"
+    fonts_dir = root / "assets" / "fonts"
+    icons_dir = root / "assets" / "icons"
     media_manifest = root / "assets" / "media_manifest.json"
     chapter_helpers = chapters_dir / "_helpers.py"
     episode_config = ep_dir / "episode_config.py"
@@ -6726,14 +6572,11 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         blp = brand_dir / brand_logo_name
         if blp.is_file():
             strict_global_files.append(blp)
-    if emblems_dir.is_dir():
-        for ef in sorted(emblems_dir.rglob("*")):
-            if ef.is_file() and not ef.name.startswith("."):
-                strict_global_files.append(ef)
-    if people_dir.is_dir():
-        for pf in sorted(people_dir.rglob("*")):
-            if pf.is_file() and not pf.name.startswith("."):
-                strict_global_files.append(pf)
+    for asset_dir in (emblems_dir, people_dir, products_dir, fonts_dir):
+        if asset_dir.is_dir():
+            for af in sorted(asset_dir.rglob("*")):
+                if af.is_file() and not af.name.startswith("."):
+                    strict_global_files.append(af)
     if media_manifest.is_file():
         strict_global_files.append(media_manifest)
     if chapter_helpers.is_file():
@@ -6750,6 +6593,9 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
         brand_dir,
         emblems_dir,
         people_dir,
+        products_dir,
+        fonts_dir,
+        icons_dir,
         media_manifest,
         episode_config,
         episode_facts,
@@ -6787,6 +6633,17 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
             strict_deps_ts.append(entry)
             if df in strict_comp_files and (newest_comp is None or dts > newest_comp[1]):
                 newest_comp = entry
+
+    newest_icon = _freshness_collect_icons_newest_ts(
+        icons_dir,
+        root,
+        use_git=use_git,
+        git_ts_map=git_ts_map,
+        dirty_paths=dirty_paths,
+        rel_posix=rel_posix,
+    )
+    if newest_icon is not None:
+        strict_deps_ts.append(newest_icon)
 
     advisory_comp_ts: list[tuple[str, float, bool]] = []
     for cf in advisory_comp_files:

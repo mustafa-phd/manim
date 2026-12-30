@@ -231,3 +231,75 @@ def make_ffprobe_payload():
     return _build
 
 
+def make_mp4_box(box_type: bytes, payload: bytes = b"") -> bytes:
+    """Build a minimal ISO BMFF / MP4 box (`size + 4cc + payload`) for streaming atom tests."""
+    import struct
+
+    return struct.pack(">I4s", 8 + len(payload), box_type) + payload
+
+
+@pytest.fixture(scope="session")
+def live_static_ast_audit():
+    """Session-scoped live-repo static AST & RTL audit (avoids repeating full AST walks)."""
+    from pipeline import qc_local
+
+    return qc_local.audit_static_scene_and_rtl_ast(repo_root=Path(REPO_ROOT))
+
+
+@pytest.fixture(scope="session")
+def live_editorial_bidi_audit():
+    """Session-scoped live-repo editorial & BiDi hygiene audit."""
+    from pipeline import qc_local
+
+    return qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=Path(REPO_ROOT))
+
+
+@pytest.fixture(scope="session")
+def live_episode_facts_audit():
+    """Session-scoped live-repo episode facts & caveats audit."""
+    from pipeline import qc_local
+
+    return qc_local.check_episode_facts_caveats(repo_root=Path(REPO_ROOT))
+
+
+@pytest.fixture(scope="session")
+def live_clips_audit():
+    """Session-scoped live-repo HD clips + visual QC audit."""
+    from pipeline import qc_local
+
+    return qc_local.audit_clips_directory(
+        repo_root=Path(REPO_ROOT),
+        require_exists=True,
+        include_visual_qc=True,
+    )
+
+
+@pytest.fixture(scope="session")
+def live_portraits_audit():
+    """Session-scoped live-repo portraits provenance & visual quality audit."""
+    from pipeline import qc_local
+
+    return qc_local.audit_portraits(repo_root=Path(REPO_ROOT))
+
+
+@pytest.fixture(scope="session")
+def live_retention_pacing_audit():
+    """Session-scoped live-repo retention pacing audit."""
+    from pipeline import qc_local
+
+    return qc_local.check_retention_pacing(repo_root=Path(REPO_ROOT))
+
+
+@pytest.fixture(scope="session")
+def live_delivery_audit(live_clips_audit, live_editorial_bidi_audit):
+    """Session-scoped live-repo delivery readiness audit reusing precomputed clips & editorial audits."""
+    from pipeline import qc_local
+
+    return qc_local.check_live_delivery_readiness(
+        root_dir=Path(REPO_ROOT),
+        precomputed_clips_audit=live_clips_audit,
+        precomputed_editorial_bidi_hygiene=live_editorial_bidi_audit,
+    )
+
+
+

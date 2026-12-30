@@ -364,9 +364,6 @@ def resolve_incremental_watch_targets(
 BUILD_DIR = REPO_ROOT / "build"
 DIST_DIR = resolve_episode_dist_dir(None, repo_root=REPO_ROOT)
 DELIVER_DIR = DIST_DIR
-MEDIA_DIR = REPO_ROOT / "media"
-MANIFEST_PATH = REPO_ROOT / "assets" / "media_manifest.json"
-LOGO_PNG_PATH = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
 DEFAULT_STATE_PATH = BUILD_DIR / "chapter_build_state.json"
 
 CANONICAL_FONT = "Noto Kufi Arabic"
@@ -387,8 +384,6 @@ DEFAULT_PREFLIGHT_TIMEOUT = 15
 DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 DEFAULT_PACKAGE_TIMEOUT = 300
-
-LOCALIZATION_SCRIPT = REPO_ROOT / "pipeline" / "localization_and_publish.py"
 
 def _load_default_episode_tables() -> tuple[
     list[tuple[str, str, str]],
@@ -1139,22 +1134,81 @@ class ChapterHashContext:
     all_mapped_tokens: set[str] = field(default_factory=set)
     align_manifests_parsed: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
     align_manifests_raw: dict[Path, bytes | None] = field(default_factory=dict)
+    visual_assets_digest: bytes | None = None
+
+
+_VISUAL_ASSET_SUBDIRS: tuple[str, ...] = ("brand", "emblems", "people", "products", "fonts", "icons")
+_FILE_DIGEST_STAT_CACHE: dict[str, tuple[int, int, bytes]] = {}
+_VISUAL_ASSETS_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
+
+
+def _iter_visual_asset_entries(root: Path) -> list[tuple[str, Path, int, int]]:
+    """Fast recursive os.scandir walk over visual asset dirs returning sorted (rel, path, size, mtime_ns)."""
+    entries: list[tuple[str, Path, int, int]] = []
+    assets_root = root / "assets"
+    if not assets_root.is_dir():
+        return entries
+
+    def _walk(dir_path: Path, rel_prefix: str) -> None:
+        try:
+            with os.scandir(dir_path) as it:
+                for entry in it:
+                    if entry.name.startswith("."):
+                        continue
+                    rel = f"{rel_prefix}/{entry.name}"
+                    if entry.is_dir(follow_symlinks=False):
+                        _walk(Path(entry.path), rel)
+                    elif entry.is_file(follow_symlinks=True):
+                        st = entry.stat(follow_symlinks=True)
+                        entries.append((rel, Path(entry.path), st.st_size, st.st_mtime_ns))
+        except OSError:
+            return
+
+    for sub in _VISUAL_ASSET_SUBDIRS:
+        sub_dir = assets_root / sub
+        if sub_dir.is_dir():
+            _walk(sub_dir, f"assets/{sub}")
+    entries.sort(key=lambda item: item[0])
+    return entries
 
 
 def _visual_asset_dep_files(root: Path) -> list[Path]:
-    """Return sorted visual asset dependency files under ``assets/brand/``, ``assets/emblems/``, ``assets/people/``, and ``assets/icons/``."""
-    deps: list[Path] = []
-    for sub in ("brand", "emblems", "people", "icons"):
-        asset_dir = root / "assets" / sub
-        if asset_dir.is_dir():
-            for p in sorted(asset_dir.rglob("*")):
-                if p.is_file() and not p.name.startswith("."):
-                    deps.append(p)
-    return deps
+    """Return sorted visual asset dependency files under brand, emblems, people, products, fonts, and icons."""
+    return [p for _, p, _, _ in _iter_visual_asset_entries(root)]
 
 
-def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
-    """Return the ordered list of shared Python modules and visual assets hashed into every chapter build."""
+def _digest_file_stat_cached(path: Path, size: int, mtime_ns: int) -> bytes:
+    """Return SHA-256 digest bytes for `path`, cached by `(size, mtime_ns)`."""
+    key = str(path)
+    cached = _FILE_DIGEST_STAT_CACHE.get(key)
+    if cached is not None and cached[0] == size and cached[1] == mtime_ns:
+        return cached[2]
+    digest = hashlib.sha256(path.read_bytes()).digest()
+    _FILE_DIGEST_STAT_CACHE[key] = (size, mtime_ns, digest)
+    return digest
+
+
+def _shared_visual_assets_digest(root: Path) -> bytes:
+    """Return a single cached SHA-256 digest covering all visual asset directories under `root/assets/`."""
+    entries = _iter_visual_asset_entries(root)
+    sig = tuple((rel, size, mtime_ns) for rel, _, size, mtime_ns in entries)
+    cache_key = str(root.resolve())
+    cached = _VISUAL_ASSETS_DIGEST_CACHE.get(cache_key)
+    if cached is not None and cached[0] == sig:
+        return cached[1]
+    h = hashlib.sha256()
+    for rel, p, size, mtime_ns in entries:
+        h.update(rel.encode("utf-8"))
+        h.update(b"\x00")
+        h.update(_digest_file_stat_cached(p, size, mtime_ns))
+        h.update(b"\x00")
+    digest = h.digest()
+    _VISUAL_ASSETS_DIGEST_CACHE[cache_key] = (sig, digest)
+    return digest
+
+
+def _shared_python_dep_files(root: Path, ep_dir: Path) -> list[Path]:
+    """Return the ordered list of shared Python modules hashed into every chapter build."""
     comp_dir = root / "components"
     component_files = (
         sorted(p for p in comp_dir.glob("*.py") if p.is_file())
@@ -1168,8 +1222,12 @@ def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
         ep_dir / "episode_facts.py",
         root / "pipeline" / "common.py",
         *component_files,
-        *_visual_asset_dep_files(root),
     ]
+
+
+def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
+    """Return the ordered list of shared Python modules and visual assets tracked for chapter builds."""
+    return [*_shared_python_dep_files(root, ep_dir), *_visual_asset_dep_files(root)]
 
 
 def _digest_dep_file(dep: Path) -> bytes:
@@ -1202,7 +1260,7 @@ def build_chapter_hash_context(
     ep_build_dir = _episode_build_dir(episode, repo_root=root)
     ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
 
-    shared_deps = _shared_chapter_dep_files(root, ep_dir)
+    shared_deps = _shared_python_dep_files(root, ep_dir)
     shared_digests: dict[Path, bytes] = {}
     for dep in shared_deps:
         if dep not in shared_digests:
@@ -1249,6 +1307,7 @@ def build_chapter_hash_context(
         all_mapped_tokens=all_mapped,
         align_manifests_parsed=align_parsed,
         align_manifests_raw=align_raw,
+        visual_assets_digest=_shared_visual_assets_digest(root),
     )
 
 
@@ -1376,7 +1435,7 @@ def compute_chapter_content_hash(
         ep_slug = _episode_slug(episode, repo_root=root)
         ep_build_dir = _episode_build_dir(episode, repo_root=root)
         ep_chapters = discover_episode_chapters(ep_dir, repo_root=root)
-        shared_deps = _shared_chapter_dep_files(root, ep_dir)
+        shared_deps = _shared_python_dep_files(root, ep_dir)
 
     match = [c for c in ep_chapters if c[0] == chapter_num]
     if not match:
@@ -1465,6 +1524,11 @@ def compute_chapter_content_hash(
             h.update(dep.read_bytes())
         else:
             h.update(b"<missing>\n")
+    h.update(b"visual_assets_digest\x00")
+    if hash_context is not None and hash_context.visual_assets_digest is not None:
+        h.update(hash_context.visual_assets_digest)
+    else:
+        h.update(_shared_visual_assets_digest(root))
     return h.hexdigest()
 
 
@@ -2611,8 +2675,8 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
 
 def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
     """Return a deterministic SHA-256 hex digest of `chapter_path`, episode/chapter helpers,
-    shared `components/*.py`, visual assets (`assets/brand/*`, `assets/emblems/*`, `assets/people/*`,
-    `assets/icons/*`), and `assets/media_manifest.json`."""
+    shared `components/*.py`, visual assets (`brand`, `emblems`, `people`, `products`, `fonts`,
+    `icons`), and `assets/media_manifest.json` using cached shared asset digests."""
     root = Path(repo_root)
     h = hashlib.sha256()
 
@@ -2620,7 +2684,8 @@ def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
         if p.is_file():
             h.update(label.encode("utf-8"))
             h.update(b"\x00")
-            h.update(p.read_bytes())
+            st = p.stat()
+            h.update(_digest_file_stat_cached(p, st.st_size, st.st_mtime_ns))
             h.update(b"\x00")
 
     _hash_file(chapter_path, chapter_path.name)
@@ -2639,12 +2704,9 @@ def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
     if comp_dir.is_dir():
         for cf in sorted(comp_dir.glob("*.py")):
             _hash_file(cf, cf.name)
-    for asset_file in _visual_asset_dep_files(root):
-        try:
-            rel_lbl = asset_file.relative_to(root).as_posix()
-        except ValueError:
-            rel_lbl = asset_file.name
-        _hash_file(asset_file, rel_lbl)
+    h.update(b"visual_assets_digest\x00")
+    h.update(_shared_visual_assets_digest(root))
+    h.update(b"\x00")
     _hash_file(root / "assets" / "media_manifest.json", "assets/media_manifest.json")
     return h.hexdigest()
 

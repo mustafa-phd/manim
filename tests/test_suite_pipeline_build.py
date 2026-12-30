@@ -2662,17 +2662,14 @@ def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_p
         assert {"chapter", "raw_t", "clamped_master_t", "clamped_local_t", "reason"}.issubset(w.keys())
 
 
+@pytest.mark.requires_ffmpeg
 def test_wave38a_mp4_hygiene_ilst_inspection_mp4_facts_and_two_pass_finalize(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Wave 38A-1: Real FFmpeg MP4 hygiene, ilst metadata inspection, 12-key mp4_facts parity, and two-pass finalize."""
     import io
-    import shutil
     from pipeline import localization_and_publish as loc
     from pipeline import qc_core
-
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg Wave 38A verification")
 
     src_vid = tmp_path / "src_bt709.mp4"
     src_wav = tmp_path / "src_voice.wav"
@@ -2825,14 +2822,8 @@ def test_wave38a_mp4_hygiene_ilst_inspection_mp4_facts_and_two_pass_finalize(
     assert ver_ok["checks"]["container_clean_metadata"]["ok"] is True
 
 
-def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """Wave 38A-2: Mixed-timescale chapter concat normalization and FFmpeg-first C2PA MP4 stripping."""
-    import shutil
-    from pipeline import package_delivery, qc_core
-
-    # Verify delivery-mode command generation for YouTube 8K60 and Facebook 1080p60
+def test_concat_chapters_delivery_cmd_profiles():
+    """Pure-Python delivery-mode command generation for YouTube 8K60 and Facebook 1080p60."""
     yt_cmd = " ".join(
         audio_master.build_concat_chapters_cmd(
             ["ch1.mp4", "ch2.mp4"], "yt_out.mp4", durations=[5.0, 5.0],
@@ -2857,8 +2848,13 @@ def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
     for tok in ("libx264", "-level:v 4.2", "-map_metadata -1", "-metadata:s:v:0 language=ara", "-use_editlist 0"):
         assert tok in fb_cmd
 
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg concat and C2PA tests")
+
+@pytest.mark.requires_ffmpeg
+def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Wave 38A-2: Mixed-timescale chapter concat normalization and FFmpeg-first C2PA MP4 stripping."""
+    from pipeline import package_delivery, qc_core
 
     # 1. Mixed-timescale (1/15360 vs 1/60000) chapter crossfade succeeds with exit 0 at 60 fps
     ch1 = tmp_path / "ch_15360.mp4"
@@ -2973,12 +2969,8 @@ def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
     assert not fail_dst.exists()
 
 
-def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path: Path):
-    """Wave 38A-3: MLA speech-first loudnorm + WCAG sidechain ducking, SFX -20 dBFS limiter, M4A hygiene, empty timeline schema."""
-    import re
-    import shutil
-
-    # 1. merge_chapter_sfx_timelines([]) returns all 8 canonical schema keys
+def test_empty_sfx_timeline_canonical_schema(tmp_path: Path):
+    """Pure-Python check: merge_chapter_sfx_timelines([]) returns all 8 canonical schema keys."""
     empty_payload, empty_out = audio_master.merge_chapter_sfx_timelines(
         [], xfade_dur=0.45, sfx_dir=tmp_path / "sfx", out_path=tmp_path / "empty_sfx.json", ensure_assets=False,
     )
@@ -2995,8 +2987,11 @@ def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path
     assert empty_payload["chapters"] == []
     assert empty_payload["clamped_warnings"] == []
 
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe required for real-FFmpeg MLA and SFX WCAG tests")
+
+@pytest.mark.requires_ffmpeg
+def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path: Path):
+    """Wave 38A-3: MLA speech-first loudnorm + WCAG sidechain ducking, SFX -20 dBFS limiter, and M4A hygiene."""
+    import re
 
     # 2. _render_sfx_bus_stem caps 5 overlapping -20.0 dB cues at <= -20.0 dBFS
     cue_wav = tmp_path / "cue_0dbfs.wav"

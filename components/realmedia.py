@@ -245,6 +245,16 @@ def _compute_aspect_locked_portrait_geometry(
     return px_w, px_h, pad_x, pad_y, canvas_w, canvas_h
 
 
+def _foreground_raster_scale(manim_width: float, *, min_px: int, baseline_px: int, target_size=None) -> tuple[int, float]:
+    """Derive target pixel width and effect scale factor for foreground plates from active render resolution."""
+    plate_w, _ = _resolve_plate_resolution(target_size)
+    frame_w, _ = _get_frame_dimensions()
+    derived = round(float(manim_width) * float(plate_w) / max(1e-6, float(frame_w)))
+    px_w = max(int(min_px), int(derived))
+    scale = px_w / float(baseline_px)
+    return px_w, scale
+
+
 def render_framed_portrait_plate(
     name_or_key: str,
     width: float | None = DEFAULT_PORTRAIT_WIDTH,
@@ -255,6 +265,7 @@ def render_framed_portrait_plate(
     radius: int = 44,
     focus: tuple[float, float] = (0.5, 0.22),
     people_dir: Path | None = None,
+    target_size=None,
 ) -> Path:
     """Render a high-resolution 2:3 person portrait with a mandatory clean border and aspect-locked soft shadow."""
     if border_width <= 0:
@@ -262,12 +273,17 @@ def render_framed_portrait_plate(
     eff_w, eff_h = resolve_portrait_dimensions(width, height)
 
     src_path = resolve_portrait_path(name_or_key, people_dir=people_dir)
+    base_px_w, res_scale = _foreground_raster_scale(eff_w, min_px=1200, baseline_px=1200, target_size=target_size)
+    scaled_pad = max(42, round(42 * res_scale))
+    scaled_radius = max(8, round(int(radius) * res_scale))
+    scaled_bw = max(2, round(int(border_width) * res_scale))
+    scaled_blur = max(1, round(20 * res_scale))
     px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(
-        eff_w, eff_h
+        eff_w, eff_h, base_px_w=base_px_w, min_pad=scaled_pad,
     )
     key = _cache_key(
-        "portrait_framed_v3",
-        (src_path.name, round(eff_w, 3), round(eff_h, 3), border, int(border_width), int(radius), focus),
+        "portrait_framed_v4",
+        (src_path.name, round(eff_w, 3), round(eff_h, 3), px_w, px_h, border, scaled_bw, scaled_radius, focus),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -277,13 +293,13 @@ def render_framed_portrait_plate(
         img = ImageOps.fit(src, (px_w, px_h), Image.Resampling.LANCZOS, centering=focus)
         img = ImageEnhance.Color(img).enhance(1.04)
         img = ImageEnhance.Contrast(img).enhance(1.04)
-        img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=115, threshold=2))
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.5 * res_scale, percent=115, threshold=2))
 
         canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-        mask = _rounded_mask(px_w, px_h, radius)
-        shadow = _shadow_layer(px_w, px_h, radius, blur=20, alpha=185)
-        shadow_x = min(canvas_w - px_w, max(0, pad_x + 10))
-        shadow_y = min(canvas_h - px_h, max(0, pad_y + 16))
+        mask = _rounded_mask(px_w, px_h, scaled_radius)
+        shadow = _shadow_layer(px_w, px_h, scaled_radius, blur=scaled_blur, alpha=185)
+        shadow_x = min(canvas_w - px_w, max(0, pad_x + round(10 * res_scale)))
+        shadow_y = min(canvas_h - px_h, max(0, pad_y + round(16 * res_scale)))
         canvas.alpha_composite(shadow, (shadow_x, shadow_y))
 
         photo = img.convert("RGBA")
@@ -292,17 +308,17 @@ def render_framed_portrait_plate(
 
         border_rgb = hex_to_rgb(border) if isinstance(border, str) else tuple(border)
         draw = ImageDraw.Draw(canvas, "RGBA")
-        bw = int(border_width)
+        bw = scaled_bw
         # Subtle inner dark keyline + crisp outer institutional border
         draw.rounded_rectangle(
             [pad_x + bw, pad_y + bw, pad_x + px_w - 1 - bw, pad_y + px_h - 1 - bw],
-            radius=max(8, radius - bw),
+            radius=max(8, scaled_radius - bw),
             outline=(18, 0, 43, 180),
-            width=3,
+            width=max(2, round(3 * res_scale)),
         )
         draw.rounded_rectangle(
             [pad_x, pad_y, pad_x + px_w - 1, pad_y + px_h - 1],
-            radius=radius,
+            radius=scaled_radius,
             outline=border_rgb + (255,),
             width=bw,
         )
@@ -497,7 +513,7 @@ def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeo
     if im_bin:
         candidates.append([
             im_bin, "-background", "none", "-density", "300",
-            "--", f"svg:{tmp_svg_path}", "-resize", f"{size}x{size}", f"PNG32:{out_png}",
+            f"svg:{tmp_svg_path.resolve()}", "-resize", f"{size}x{size}", f"PNG32:{out_png.resolve()}",
         ])
     for cmd in candidates:
         try:
@@ -678,23 +694,29 @@ def bg(
 
 
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
-         rim=(240, 180, 41), tilt=0):
-    """Foreground photo card: rounded mask, gold rim, soft drop shadow."""
+         rim=(240, 180, 41), tilt=0, target_size=None):
+    """Foreground photo card: rounded mask, gold rim, soft drop shadow scaled to target resolution."""
     src_path = _ensure_src_path(name)
     norm_name = str(name).strip().replace("\\", "/")
+    w, res_scale = _foreground_raster_scale(width, min_px=1100, baseline_px=1100, target_size=target_size)
+    h = max(200, round(w * ratio))
+    scaled_radius = max(8, round(radius * res_scale))
+    pad_xy = round(160 * res_scale)
+    pos = (round(80 * res_scale), round(64 * res_scale))
+    shadow_dy = round(32 * res_scale)
+    shadow_blur = max(1, round(28 * res_scale))
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (PLATE_CACHE_VER, norm_name, 1100, ratio, radius, darken, tint, tuple(rim), tilt),
+        (PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, darken, tint, tuple(rim), tilt),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
     if not _is_valid_cached_file(out):
-        w, h = 1100, int(1100 * ratio)
         img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12),
                      "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
-        photo.putalpha(_rounded_mask(w, h, radius))
-        out_img = _assemble(photo, (w + 160, h + 160), (80, 64), 32, radius, 28,
+        photo.putalpha(_rounded_mask(w, h, scaled_radius))
+        out_img = _assemble(photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
                             tilt=tilt, rim=rim + (235,))
         _atomic_save(out_img, out)
     return _plate_mobject(out, width)
