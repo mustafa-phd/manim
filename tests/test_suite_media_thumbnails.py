@@ -2434,6 +2434,220 @@ def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path
     assert "rural riverbank" in joined
 
 
+def test_wave51a_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
+    """Wave 51A: CJK/Kanji/Kana, Cyrillic, Hebrew, unapproved Latin OCR detection + high-res tile crops."""
+    import inspect
+
+    # CJK / Kanji detection (e.g., Tokyo station signage '西新井')
+    cjk_flags = media_selector.scan_ocr_foreign_text("西新井")
+    assert any(f.startswith("ocr_foreign_cjk:") for f in cjk_flags), cjk_flags
+
+    # Cyrillic detection (e.g., Krasnoyarsk signage)
+    cyr_flags = media_selector.scan_ocr_foreign_text("Красноярск")
+    assert any(f.startswith("ocr_foreign_cyrillic:") for f in cyr_flags), cyr_flags
+
+    # Hebrew detection
+    heb_flags = media_selector.scan_ocr_foreign_text("ירושלים")
+    assert any(f.startswith("ocr_foreign_hebrew:") for f in heb_flags), heb_flags
+
+    # Approved English terms remain allowed while unapproved brand/signage Latin text is flagged
+    assert media_selector.scan_ocr_foreign_text("GTMI 2025") == []
+
+    # High-res 2x2 tile crops wired in screen_image_for_watermarks_and_logos
+    screen_src = inspect.getsource(media_selector.screen_image_for_watermarks_and_logos)
+    assert "1920" in screen_src and "crop(" in screen_src
+
+
+def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
+    """Wave 51A: NFKD diacritic folding, denylist/geo rejections, and 100% native-8K canonical manifest."""
+    # NFKD diacritic folding catches accented geo bypasses
+    assert "iran" in media_selector._extract_raw_alpha_tokens("Bazaar_de_Kerman,_Irán.jpg")
+    assert "malmo" in media_selector._extract_raw_alpha_tokens("Malmö_tingsrätt10.jpg")
+
+    for url in (
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Bazaar_de_Kerman,_Ir%C3%A1n.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Malm%C3%B6_tingsr%C3%A4tt10.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a3/Istanbul_skyline_dawn.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a4/Krasnoyarsk_gavel_court.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a5/Tokyu_station_sign.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a6/Lamar_billboard_Tulsa.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a7/US_Tax_Court_building.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a8/TPLink_router_rack.jpg",
+    ):
+        cand = {
+            "url": url,
+            "title": url.rsplit("/", 1)[-1],
+            "description": "",
+            "categories": [],
+            "license": "CC BY-SA 4.0",
+            "width": 8000,
+            "height": 5000,
+        }
+        res = media_selector.score_candidate_relevance(
+            "Baghdad Iraq government digital economy",
+            cand,
+            context_ar="بغداد العراق وزارة الاقتصاد الرقمي",
+        )
+        assert res["accepted"] is False and res["rejection_reasons"], f"Expected rejection for {url}: {res}"
+
+    # Canonical manifest: 148/148 native 8K, 0 stale shots, real descriptions persisted
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    by_path = {r["path"]: r for r in records}
+    assert len(records) == 148
+    assert all(r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320 for r in records)
+    assert "shots05_budget" not in by_path["ch05_07/container_lift.jpg"]["shots"]
+    assert "shots04_money" not in by_path["extra-sources/s27-vault-door-commons-joe-mabel.jpg"]["shots"]
+    assert sum(1 for r in records if r.get("description") or r.get("categories")) >= 140
+
+
+def test_wave51a_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch):
+    """Wave 51A: License parser, LOC/Wellcome helpers, and tiered 64 KiB -> 256 KiB header probe."""
+    assert media_selector.is_commercial_derivative_open_license("PD-not-free") is False
+    assert media_selector.is_commercial_derivative_open_license("CC BY 4.0 (No-Derivs)") is False
+    assert media_selector.is_commercial_derivative_open_license("Attribution 4.0 International") is True
+    assert media_selector.is_commercial_derivative_open_license("No known copyright restrictions.") is True
+
+    assert media_selector._is_loc_item_public_domain({"rights": ["No known copyright restrictions."]}) is True
+    assert media_selector._is_loc_item_public_domain({"rights": ["All rights reserved"]}) is False
+
+    wellcome_locations = [
+        {
+            "locationType": {"id": "iiif-image"},
+            "url": "https://iiif.wellcomecollection.org/image/V0001.jpg/info.json",
+            "license": {"id": "cc-by", "label": "Attribution 4.0 International"},
+        }
+    ]
+    img_url, _info_url, lic_label = media_selector._select_wellcome_iiif_location(wellcome_locations, {})
+    assert "iiif.wellcomecollection.org" in img_url and "Attribution 4.0" in lic_label
+
+    # Tiered JPEG header probe: SOF0 placed past 64 KiB (~90 KiB) requires 256 KiB tier
+    app1_chunk = b"\xff\xe1" + (65000).to_bytes(2, "big") + (b"\x00" * 64998)
+    app2_chunk = b"\xff\xe2" + (30000).to_bytes(2, "big") + (b"\x00" * 29998)
+    sof0 = b"\xff\xc0" + (11).to_bytes(2, "big") + b"\x08" + (5000).to_bytes(2, "big") + (8000).to_bytes(2, "big") + b"\x01\x01\x11\x00"
+    fake_jpeg = b"\xff\xd8" + app1_chunk + app2_chunk + sof0 + b"\xff\xd9"
+
+    range_headers: list[str] = []
+
+    class _Resp:
+        def __init__(self, body: bytes):
+            self.status_code = 206
+            self.headers = {"Content-Type": "image/jpeg"}
+            self.content = body
+
+        def iter_content(self, chunk_size=8192):
+            yield self.content
+
+        def close(self):
+            pass
+
+    def _fake_get(url, allowed_domains, *, headers=None, **kwargs):
+        rng = (headers or {}).get("Range", "")
+        range_headers.append(rng)
+        end = int(rng.split("-")[-1]) + 1 if "-" in rng else len(fake_jpeg)
+        return _Resp(fake_jpeg[:end])
+
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    w, h = media_selector._probe_remote_image_dimensions(
+        "https://images.pexels.com/photos/1/large.jpg",
+        {"images.pexels.com"},
+        timeout=5,
+    )
+    assert (w, h) == (8000, 5000)
+    assert len(range_headers) == 2
+    assert range_headers[0] == f"bytes=0-{media_selector.HEADER_PROBE_MAX_BYTES - 1}"
+    assert range_headers[1] == f"bytes=0-{media_selector.HEADER_PROBE_EXTENDED_MAX_BYTES - 1}"
+
+
+def test_wave51a_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
+    """Wave 51A: Opt-in --ai-provider CLI flag and removal of hardcoded 1536x1024 AI plate cap."""
+    import inspect
+
+    parser = media_selector._build_media_selector_arg_parser()
+    args_default = parser.parse_args([])
+    assert args_default.ai_provider is None
+    args_env = parser.parse_args(["--ai-provider", "env"])
+    assert args_env.ai_provider == "env"
+
+    assert media_selector.resolve_ai_4k_provider_arg(None) is None
+    assert media_selector.resolve_ai_4k_provider_arg("env") == "env"
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("AI_IMAGE_4K_ENDPOINT", raising=False)
+    assert media_selector.resolve_env_ai_4k_provider() is None
+
+    # Verify _build_openai_ai_4k_provider requests target resolution rather than hardcoded 1536x1024
+    src = inspect.getsource(media_selector._build_openai_ai_4k_provider)
+    assert "1536x1024" not in src
+
+
+def test_wave51a_arabic_concepts_normalized_score_parity_and_series_reuse():
+    """Wave 51A: Pre-normalized Arabic concepts, stable relevance denominator, and series stem/repeat rules."""
+    import inspect
+
+    assert len(media_selector.ARABIC_TO_ENGLISH_CONCEPTS) >= 60
+    for key in media_selector.ARABIC_TO_ENGLISH_CONCEPTS:
+        assert media_selector._normalize_arabic(key) == key, f"Unnormalized Arabic concept key: {key!r}"
+
+    # Series stem normalization catches unnumbered vs numbered variants and _back/_front suffixes
+    assert (
+        media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Local_shops.jpg")
+        == media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a2/Local_shops1.jpg")
+    )
+    assert (
+        media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Banknote_front.jpg")
+        == media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a2/Banknote_back.jpg")
+    )
+
+    # Consecutive-shot series repeat is rejected
+    consec_records = [
+        {
+            "path": "ch02_04/a.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Office_Hall_01.jpg",
+            "shots": ["S10UrExisting"],
+        },
+        {
+            "path": "ch02_04/b.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Office_Hall_02.jpg",
+            "shots": ["S11Counting"],
+        },
+    ]
+    series_hits = media_selector._audit_manifest_series_reuse_entries(consec_records)
+    assert any("consecutive" in h.lower() for h in series_hits), series_hits
+
+    # _try_fetch_direct_remote must NOT self-match description=query or clamp score to 0.75
+    direct_src = inspect.getsource(media_selector._try_fetch_direct_remote)
+    assert '"description": query' not in direct_src
+    assert "max(0.75," not in direct_src
+
+
+def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
+    """Wave 51A: Portrait 1024px floor, uniform metadata dims, missing height= AST check, and unhydrated skip counts."""
+    import pipeline.qc_local as qc_local
+
+    # Canonical portraits_metadata.json has verified width & height on all entries
+    pmeta = json.loads((REPO_ROOT / "assets" / "people" / "portraits_metadata.json").read_text(encoding="utf-8"))
+    portraits = pmeta["portraits"]
+    assert len(portraits) >= 12
+    for fname, rec in portraits.items():
+        assert int(rec.get("width", 0)) >= 1024 and int(rec.get("height", 0)) >= 1024, fname
+
+    # Single-speaker framed_portrait_clean missing explicit height= must trigger AST violation
+    ch_dir = tmp_path / "chapters"
+    ch_dir.mkdir(parents=True, exist_ok=True)
+    (ch_dir / "shots_demo.py").write_text(
+        "class S01Demo:\n    def construct(self):\n        return framed_portrait_clean('speaker.png', 'Title')\n",
+        encoding="utf-8",
+    )
+    layout_hits = qc_local._audit_portrait_shots_layout(tmp_path, min_single_speaker_height=4.8)
+    assert any("omits explicit height=" in h for h in layout_hits), layout_hits
+
+    # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
+    res = qc_local.check_media_manifest_native_resolution()
+    assert res["ok"] is True, res["violations"]
+    assert "sha256_skipped_unhydrated_count" in res
+    assert "ocr_skipped_unhydrated_count" in res
+
+
+
 
 
 

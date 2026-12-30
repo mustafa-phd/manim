@@ -23,8 +23,9 @@ CLI capabilities:
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -214,19 +215,28 @@ def format_srt_timestamp(seconds: float) -> str:
     return _canonical_captions.ts(max(0.0, float(seconds)), ",")
 
 
-def _best_two_line_wrap(words: Sequence[str], max_cpl: int = 42) -> list[str] | None:
+def _best_two_line_wrap(
+    words: Sequence[str],
+    max_cpl: int = 42,
+    *,
+    reject_tail: Callable[[str], bool] | None = None,
+) -> list[str] | None:
     """Return a balanced bottom-heavy 1-2 line wrap within `max_cpl`, or None if impossible."""
     if not words:
         return None
     joined = " ".join(words)
-    if len(joined) <= max_cpl:
+    if len(joined) <= max_cpl and (reject_tail is None or not reject_tail(words[-1])):
         return [joined]
+    if reject_tail is not None and reject_tail(words[-1]):
+        return None
     best: list[str] | None = None
     best_score: float | None = None
     for k in range(1, len(words)):
         l1 = " ".join(words[:k])
         l2 = " ".join(words[k:])
         if len(l1) > max_cpl or len(l2) > max_cpl:
+            continue
+        if reject_tail is not None and reject_tail(words[k - 1]):
             continue
         score = abs(len(l2) - len(l1)) * 0.2
         if len(l1) > len(l2):
@@ -292,35 +302,28 @@ def wrap_en_caption_lines(
     flat = " ".join(_strip_bidi(text).split())
     if not flat:
         return [""]
-    words = flat.split()
-    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
-        [flat] if len(flat) <= max_cpl else None
-    )
-    if wrapped is not None:
-        return wrapped
 
-    compact = _compress_en_phrases(flat)
-    words = compact.split()
-    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl) if max_lines >= 2 else (
-        [compact] if len(compact) <= max_cpl else None
-    )
-    if wrapped is not None:
-        return wrapped
+    def _try_wrap(w: Sequence[str]) -> list[str] | None:
+        if max_lines >= 2:
+            return _best_two_line_wrap(w, max_cpl=max_cpl)
+        joined = " ".join(w)
+        return [joined] if len(joined) <= max_cpl else None
+
+    for candidate_text in (flat, _compress_en_phrases(flat)):
+        words = candidate_text.split()
+        wrapped = _try_wrap(words)
+        if wrapped is not None:
+            return wrapped
 
     # Trim cleanly at word boundaries until it fits within max_lines x max_cpl
     trimmed = list(words)
     while len(trimmed) > 1:
         trimmed.pop()
-        candidate = _best_two_line_wrap(trimmed, max_cpl=max_cpl) if max_lines >= 2 else (
-            [" ".join(trimmed)] if len(" ".join(trimmed)) <= max_cpl else None
-        )
+        candidate = _try_wrap(trimmed)
         if candidate is not None:
             last = candidate[-1].rstrip(",;:-—")
-            if last and not last.endswith((".", "!", "?", "…")):
-                if len(last) + 1 <= max_cpl:
-                    candidate[-1] = f"{last}…"
-                else:
-                    candidate[-1] = last
+            if last and not last.endswith((".", "!", "?", "…")) and len(last) + 1 <= max_cpl:
+                candidate[-1] = f"{last}…"
             else:
                 candidate[-1] = last
             return candidate
@@ -562,30 +565,11 @@ def _wrap_ar_segment_lines(
             raise ValueError(f"SDH Arabic cue exceeds {max_cpl} chars: {cleaned!r}")
         return [cleaned]
 
-    words = cleaned.split()
-    if len(cleaned) <= max_cpl:
-        tail = words[-1].rstrip(_ORPHAN_AR_PUNCT)
-        if tail not in _canonical_captions.NO_LINE_END:
-            return [cleaned]
-
-    best: list[str] | None = None
-    best_score: float | None = None
-    for k in range(1, len(words)):
-        l1 = " ".join(words[:k])
-        l2 = " ".join(words[k:])
-        if len(l1) > max_cpl or len(l2) > max_cpl:
-            continue
-        t1 = words[k - 1].rstrip(_ORPHAN_AR_PUNCT)
-        t2 = words[-1].rstrip(_ORPHAN_AR_PUNCT)
-        if t1 in _canonical_captions.NO_LINE_END or t2 in _canonical_captions.NO_LINE_END:
-            continue
-        score = abs(len(l2) - len(l1)) * 0.2
-        if len(l1) > len(l2):
-            score += 30.0
-        if len(words) - k == 1 and len(words) > 3:
-            score += 15.0
-        if best_score is None or score < best_score:
-            best, best_score = [l1, l2], score
+    best = _best_two_line_wrap(
+        cleaned.split(),
+        max_cpl=max_cpl,
+        reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+    )
     if best is None:
         raise ValueError(
             f"Unable to wrap Arabic segment within {max_cpl} CPL without NO_LINE_END violation: {cleaned!r}"
@@ -785,6 +769,63 @@ CANONICAL_AR_SCRIPT_REPLACEMENTS: tuple[tuple[str, str], ...] = tuple(
 )
 
 
+def _lp_balance_ms_durations(
+    durs: list[float],
+    mins: Sequence[float],
+    maxs: Sequence[float],
+    active_indices: Sequence[int],
+    budget_s: float,
+    total_duration_s: float,
+    gap_s: float,
+    *,
+    iterations: int = 30,
+    clamp_ms_adjustable: bool = True,
+) -> tuple[list[int], int]:
+    """Iteratively water-fill `durs` within `[mins, maxs]` and distribute integer-ms rounding drift."""
+    for _ in range(iterations):
+        for i in active_indices:
+            durs[i] = max(mins[i], min(maxs[i], durs[i]))
+        diff = budget_s - sum(durs[i] for i in active_indices)
+        if abs(diff) < 1e-6:
+            break
+        free = [
+            i
+            for i in active_indices
+            if (diff > 0 and durs[i] < maxs[i] - 1e-6) or (diff < 0 and durs[i] > mins[i] + 1e-6)
+        ]
+        if not free:
+            break
+        share = diff / len(free)
+        for i in free:
+            durs[i] = max(mins[i], min(maxs[i], durs[i] + share))
+
+    ms_gap = int(round(gap_s * 1000))
+    ms_durs = [int(round(d * 1000)) for d in durs]
+    ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * max(0, len(durs) - 1)
+    ms_diff = ms_target_active - sum(ms_durs)
+    adjustable = (
+        [i for i in active_indices if (ms_diff > 0 and ms_durs[i] < 6950) or (ms_diff < 0 and ms_durs[i] > int(mins[i] * 1000) + 1)]
+        if clamp_ms_adjustable
+        else list(active_indices)
+    )
+    if adjustable and ms_diff != 0:
+        order = sorted(adjustable, key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
+        for k in range(abs(ms_diff)):
+            ms_durs[order[k % len(order)]] += 1 if ms_diff > 0 else -1
+    return ms_durs, ms_gap
+
+
+def _lp_subcues_to_ttml_dicts(cues: Sequence[SubtitleCue]) -> list[dict[str, object]]:
+    return [
+        {
+            "start": _canonical_captions.parse_srt_timestamp_seconds(c.start_srt),
+            "end": _canonical_captions.parse_srt_timestamp_seconds(c.end_srt),
+            "lines": c.text.splitlines(),
+        }
+        for c in cues
+    ]
+
+
 def compile_bilingual_captions_from_segments(
     manifest: Mapping[str, object],
     *,
@@ -861,33 +902,10 @@ def compile_bilingual_captions_from_segments(
         else:
             durs[i] = narration_budget_s * eff_chars_list[i] / total_eff_chars
 
-    for _ in range(30):
-        for i in narration_indices:
-            durs[i] = max(mins[i], min(maxs[i], durs[i]))
-        diff = narration_budget_s - sum(durs[i] for i in narration_indices)
-        if abs(diff) < 1e-6:
-            break
-        free = [
-            i
-            for i in narration_indices
-            if (diff > 0 and durs[i] < maxs[i] - 1e-6) or (diff < 0 and durs[i] > mins[i] + 1e-6)
-        ]
-        if not free:
-            break
-        share = diff / len(free)
-        for i in free:
-            durs[i] = max(mins[i], min(maxs[i], durs[i] + share))
-
-    ms_gap = int(round(eff_gap * 1000))
-    ms_durs = [int(round(d * 1000)) for d in durs]
-    ms_target_active = int(round(eff_total * 1000)) - ms_gap * max(0, n_total - 1)
-    ms_diff = ms_target_active - sum(ms_durs)
-    adjustable = [i for i in narration_indices if (ms_diff > 0 and ms_durs[i] < 6950) or (ms_diff < 0 and ms_durs[i] > int(mins[i] * 1000) + 1)]
-    if adjustable and ms_diff != 0:
-        order = sorted(adjustable, key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
-        for k in range(abs(ms_diff)):
-            idx = order[k % len(order)]
-            ms_durs[idx] += 1 if ms_diff > 0 else -1
+    ms_durs, ms_gap = _lp_balance_ms_durations(
+        durs, mins, maxs, narration_indices, narration_budget_s, eff_total, eff_gap,
+        iterations=30, clamp_ms_adjustable=True,
+    )
 
     ar_sub_cues: list[SubtitleCue] = []
     en_sub_cues: list[SubtitleCue] = []
@@ -954,30 +972,10 @@ def _compile_ar_cues_from_plain_script(
     maxs = [6.95 for _ in char_counts]
     total_chars = sum(char_counts)
     durs = [active_s * ch / total_chars for ch in char_counts]
-    for _ in range(25):
-        durs = [max(lo, min(hi, d)) for d, lo, hi in zip(durs, mins, maxs)]
-        diff = active_s - sum(durs)
-        if abs(diff) < 1e-6:
-            break
-        free = [
-            idx
-            for idx in range(target_cues)
-            if (diff > 0 and durs[idx] < maxs[idx] - 1e-6)
-            or (diff < 0 and durs[idx] > mins[idx] + 1e-6)
-        ]
-        if not free:
-            break
-        share = diff / len(free)
-        for idx in free:
-            durs[idx] = max(mins[idx], min(maxs[idx], durs[idx] + share))
-    ms_gap = int(round(gap_s * 1000))
-    ms_durs = [int(round(d * 1000)) for d in durs]
-    ms_target_active = int(round(total_duration_s * 1000)) - ms_gap * (target_cues - 1)
-    ms_diff = ms_target_active - sum(ms_durs)
-    order = sorted(range(target_cues), key=lambda idx: -ms_durs[idx] if ms_diff < 0 else ms_durs[idx])
-    for k in range(abs(ms_diff)):
-        idx = order[k % target_cues]
-        ms_durs[idx] += 1 if ms_diff > 0 else -1
+    ms_durs, ms_gap = _lp_balance_ms_durations(
+        durs, mins, maxs, list(range(target_cues)), active_s, total_duration_s, gap_s,
+        iterations=25, clamp_ms_adjustable=False,
+    )
     sub_cues: list[SubtitleCue] = []
     cap_cues = []
     t_ms = 0
@@ -1078,16 +1076,8 @@ def compile_ar_captions_from_script(
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
-    ar_ttml_cues = [
-        {
-            "start": cap_mod.parse_srt_timestamp_seconds(c.start_srt),
-            "end": cap_mod.parse_srt_timestamp_seconds(c.end_srt),
-            "lines": c.text.splitlines(),
-        }
-        for c in sub_cues
-    ]
     cap_mod.write_ttml(
-        ar_ttml_cues,
+        _lp_subcues_to_ttml_dicts(sub_cues),
         resolved_ar_ttml,
         language="ar",
         direction="rtl",
@@ -1301,28 +1291,20 @@ def _verify_mla_audio_spec(manifest: Mapping[str, object], errors: list[str]) ->
     if not isinstance(mla, Mapping):
         errors.append("localization_manifest.json missing 'mla_audio_spec'.")
         return False
+    checks = (
+        (str(mla.get("codec") or "").lower() == "aac", f"MLA codec must be 'aac', got {mla.get('codec')!r}."),
+        (str(mla.get("audio_profile") or "").lower() == "aac_low", f"MLA audio_profile must be 'aac_low', got {mla.get('audio_profile')!r}."),
+        (int(mla.get("sample_rate_hz") or 0) == REQUIRED_AUDIO_SAMPLE_RATE, f"MLA sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}, got {mla.get('sample_rate_hz')!r}."),
+        (int(mla.get("channels") or 0) == 2, f"MLA channels must be 2, got {mla.get('channels')!r}."),
+        (float(mla.get("loudness_target_lufs") or 0.0) == TARGET_LUFS, f"MLA loudness_target_lufs must be {TARGET_LUFS}, got {mla.get('loudness_target_lufs')!r}."),
+        (float(mla.get("true_peak_max_dbtp") or 0.0) <= MAX_TRUE_PEAK_DBTP, f"MLA true_peak_max_dbtp must be <= {MAX_TRUE_PEAK_DBTP}, got {mla.get('true_peak_max_dbtp')!r}."),
+        (mla.get("two_pass_loudnorm") is True, "MLA spec must enable two_pass_loudnorm=True."),
+    )
     ok = True
-    if str(mla.get("codec") or "").lower() != "aac":
-        errors.append(f"MLA codec must be 'aac', got {mla.get('codec')!r}.")
-        ok = False
-    if str(mla.get("audio_profile") or "").lower() != "aac_low":
-        errors.append(f"MLA audio_profile must be 'aac_low', got {mla.get('audio_profile')!r}.")
-        ok = False
-    if int(mla.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
-        errors.append(f"MLA sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}, got {mla.get('sample_rate_hz')!r}.")
-        ok = False
-    if int(mla.get("channels") or 0) != 2:
-        errors.append(f"MLA channels must be 2, got {mla.get('channels')!r}.")
-        ok = False
-    if float(mla.get("loudness_target_lufs") or 0.0) != TARGET_LUFS:
-        errors.append(f"MLA loudness_target_lufs must be {TARGET_LUFS}, got {mla.get('loudness_target_lufs')!r}.")
-        ok = False
-    if float(mla.get("true_peak_max_dbtp") or 0.0) > MAX_TRUE_PEAK_DBTP:
-        errors.append(f"MLA true_peak_max_dbtp must be <= {MAX_TRUE_PEAK_DBTP}, got {mla.get('true_peak_max_dbtp')!r}.")
-        ok = False
-    if mla.get("two_pass_loudnorm") is not True:
-        errors.append("MLA spec must enable two_pass_loudnorm=True.")
-        ok = False
+    for passed, msg in checks:
+        if not passed:
+            errors.append(msg)
+            ok = False
     return ok
 
 
@@ -1334,6 +1316,29 @@ def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str])
     ok = True
     if int(me_spec.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
         errors.append(f"Dubbing stem sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}.")
+        ok = False
+    tol = me_spec.get("loudness_tolerance_lu")
+    if (
+        isinstance(tol, bool)
+        or not isinstance(tol, (int, float))
+        or not math.isfinite(float(tol))
+        or float(tol) <= 0.0
+        or float(tol) > LUFS_TOLERANCE
+    ):
+        errors.append(
+            f"dubbing_me_stem_spec loudness_tolerance_lu={tol!r} must be in (0, {LUFS_TOLERANCE}] LU."
+        )
+        ok = False
+    tp = me_spec.get("true_peak_max_dbtp")
+    if (
+        isinstance(tp, bool)
+        or not isinstance(tp, (int, float))
+        or not math.isfinite(float(tp))
+        or float(tp) > MAX_TRUE_PEAK_DBTP
+    ):
+        errors.append(
+            f"dubbing_me_stem_spec true_peak_max_dbtp={tp!r} must be <= {MAX_TRUE_PEAK_DBTP} dBTP."
+        )
         ok = False
     stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
     by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
@@ -1419,6 +1424,14 @@ def _verify_cadence_tts_profiles(cadence_path: Path, errors: list[str]) -> bool:
                 ok = False
             if "soxr" not in str(tts_cfg.get("resample") or "").lower():
                 errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
+                ok = False
+            voice_chain = str(tts_cfg.get("voice_chain") or "")
+            voice_chain_lower = voice_chain.lower()
+            if "-3.0 dbfs" not in voice_chain_lower or "-1.5 dbtp" not in voice_chain_lower:
+                errors.append(
+                    f"{prof_key} tts_mastering.voice_chain must include '-3.0 dBFS' and '-1.5 dBTP' markers "
+                    f"(got {voice_chain!r})."
+                )
                 ok = False
             if "aac" not in str(tts_cfg.get("delivery") or "").lower():
                 errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
@@ -1530,20 +1543,17 @@ def check_facebook_to_youtube_funnel(
         errors.append("Cross-platform funnel requires publishing_cadence.long_form.export_profiles.")
         profiles_ok = False
     else:
-        yt = profiles.get("youtube-8k60")
-        fb = profiles.get("facebook-1080p60")
-        if not isinstance(yt, Mapping) or yt.get("resolution") != "7680x4320" or yt.get("fps") != 60:
-            errors.append("YouTube publish profile must be aligned to 8K60 (7680x4320 @ 60fps).")
-            profiles_ok = False
-        elif not isinstance(yt.get("tts_mastering"), Mapping):
-            errors.append("youtube-8k60 profile missing tts_mastering specification.")
-            profiles_ok = False
-        if not isinstance(fb, Mapping) or fb.get("resolution") != "1920x1080" or fb.get("fps") != 60:
-            errors.append("Facebook publish profile must be aligned to 1080p60 (1920x1080 @ 60fps).")
-            profiles_ok = False
-        elif not isinstance(fb.get("tts_mastering"), Mapping):
-            errors.append("facebook-1080p60 profile missing tts_mastering specification.")
-            profiles_ok = False
+        for prof_key, plat_label, exp_res, exp_tag in (
+            ("youtube-8k60", "YouTube", "7680x4320", "8K60"),
+            ("facebook-1080p60", "Facebook", "1920x1080", "1080p60"),
+        ):
+            prof = profiles.get(prof_key)
+            if not isinstance(prof, Mapping) or prof.get("resolution") != exp_res or prof.get("fps") != 60:
+                errors.append(f"{plat_label} publish profile must be aligned to {exp_tag} ({exp_res} @ 60fps).")
+                profiles_ok = False
+            elif not isinstance(prof.get("tts_mastering"), Mapping):
+                errors.append(f"{prof_key} profile missing tts_mastering specification.")
+                profiles_ok = False
     checks["platform_profiles_8k60_and_fb1080p60"] = profiles_ok
 
     # 2. Both YouTube 8K60 and Facebook 1080p60 pre-upload checklists must be present and aligned
@@ -1699,16 +1709,8 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        ttml_cue_dicts = [
-            {
-                "start": _canonical_captions.parse_srt_timestamp_seconds(c.start_srt),
-                "end": _canonical_captions.parse_srt_timestamp_seconds(c.end_srt),
-                "lines": c.text.splitlines(),
-            }
-            for c in en_cues
-        ]
         _canonical_captions.write_ttml(
-            ttml_cue_dicts, resolved_en_ttml, language="en", direction="ltr", apply_rtl=False
+            _lp_subcues_to_ttml_dicts(en_cues), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False
         )
 
     chapters = (
@@ -1903,11 +1905,7 @@ def verify_master_export(
         try:
             norm_profile = resolve_export_profile_name(raw_profile)
         except ValueError:
-            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-            return _fail(
-                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
-                f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
-            )
+            norm_profile = ""
         if norm_profile not in PRE_UPLOAD_PROFILES:
             supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
             return _fail(
@@ -2239,79 +2237,25 @@ def build_cli() -> argparse.ArgumentParser:
             "MLA/TTS packaging verifier, and Facebook-to-YouTube growth kit validator."
         )
     )
-    parser.add_argument(
-        "--compile-ar-captions",
-        action="store_true",
-        help="Compile canonical videos/<episode>/captions/captions.ar.srt and captions.ar.vtt from the selected --episode narration script.",
-    )
-    parser.add_argument(
-        "--export-en-captions",
-        action="store_true",
-        help="Generate & validate videos/<episode>/captions/captions.en.{srt,vtt} and videos/<episode>/localization_manifest.json.",
-    )
-    parser.add_argument(
-        "--sync-all",
-        action="store_true",
-        help="Run compile-ar-captions and export-en-captions in one unified pass.",
-    )
-    parser.add_argument(
-        "--verify-master",
-        metavar="VIDEO_PATH",
-        help=(
-            "Verify canonical 16:9 pre-upload master compliance via ffprobe "
-            "(YouTube 8K60 H.265 Main ITU-R BT.709 SDR or Facebook 1080p60 H.264 BT.709 SDR)."
-        ),
-    )
-    parser.add_argument(
-        "--profile",
-        default="auto",
-        choices=("auto", "youtube-8k60", "facebook-1080p60"),
-        help="Target pre-upload verification profile (default: auto).",
-    )
-    parser.add_argument(
-        "--validate-kit",
-        action="store_true",
-        help="Validate videos/<episode>/analytics_cadence.json, videos/<episode>/engagement_kit.md, and Facebook-to-YouTube funnel.",
-    )
-    parser.add_argument(
-        "--validate-mla",
-        action="store_true",
-        help="Validate MLA packaging, WCAG -20 dB dubbing stems spec, and 8K60/1080p60 TTS mastering wiring.",
-    )
-    parser.add_argument(
-        "--stems-dir",
-        type=Path,
-        default=None,
-        help="Optional dubbing stems directory to verify alongside --validate-mla.",
-    )
-    parser.add_argument(
-        "--episode",
-        default=DEFAULT_EPISODE_SLUG,
-        help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).",
-    )
-    parser.add_argument("--script", type=Path, default=None)
-    parser.add_argument("--segments", type=Path, default=None)
-    parser.add_argument("--ar-srt", type=Path, default=DEFAULT_AR_SRT)
-    parser.add_argument("--ar-vtt", type=Path, default=DEFAULT_AR_VTT)
-    parser.add_argument("--ar-ttml", type=Path, default=None)
-    parser.add_argument("--en-srt", type=Path, default=DEFAULT_EN_SRT)
-    parser.add_argument("--en-vtt", type=Path, default=DEFAULT_EN_VTT)
-    parser.add_argument("--en-ttml", type=Path, default=None)
-    parser.add_argument("--manifest", type=Path, default=DEFAULT_LOCALIZATION_MANIFEST)
-    parser.add_argument("--metadata-seo", type=Path, default=DEFAULT_METADATA_SEO)
-    parser.add_argument("--cadence-json", type=Path, default=DEFAULT_CADENCE_JSON)
-    parser.add_argument("--engagement-md", type=Path, default=DEFAULT_ENGAGEMENT_MD)
+    parser.add_argument("--compile-ar-captions", action="store_true", help="Compile canonical videos/<episode>/captions/captions.ar.srt and captions.ar.vtt from the selected --episode narration script.")
+    parser.add_argument("--export-en-captions", action="store_true", help="Generate & validate videos/<episode>/captions/captions.en.{srt,vtt} and videos/<episode>/localization_manifest.json.")
+    parser.add_argument("--sync-all", action="store_true", help="Run compile-ar-captions and export-en-captions in one unified pass.")
+    parser.add_argument("--verify-master", metavar="VIDEO_PATH", help="Verify canonical 16:9 pre-upload master compliance via ffprobe (YouTube 8K60 H.265 Main ITU-R BT.709 SDR or Facebook 1080p60 H.264 BT.709 SDR).")
+    parser.add_argument("--profile", default="auto", choices=("auto", "youtube-8k60", "facebook-1080p60"), help="Target pre-upload verification profile (default: auto).")
+    parser.add_argument("--validate-kit", action="store_true", help="Validate videos/<episode>/analytics_cadence.json, videos/<episode>/engagement_kit.md, and Facebook-to-YouTube funnel.")
+    parser.add_argument("--validate-mla", action="store_true", help="Validate MLA packaging, WCAG -20 dB dubbing stems spec, and 8K60/1080p60 TTS mastering wiring.")
+    parser.add_argument("--stems-dir", type=Path, default=None, help="Optional dubbing stems directory to verify alongside --validate-mla.")
+    parser.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).")
+    for flag, default in (
+        ("--script", None), ("--segments", None), ("--ar-srt", DEFAULT_AR_SRT), ("--ar-vtt", DEFAULT_AR_VTT),
+        ("--ar-ttml", None), ("--en-srt", DEFAULT_EN_SRT), ("--en-vtt", DEFAULT_EN_VTT), ("--en-ttml", None),
+        ("--manifest", DEFAULT_LOCALIZATION_MANIFEST), ("--metadata-seo", DEFAULT_METADATA_SEO),
+        ("--cadence-json", DEFAULT_CADENCE_JSON), ("--engagement-md", DEFAULT_ENGAGEMENT_MD),
+    ):
+        parser.add_argument(flag, type=Path, default=default)
     parser.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT)
-    parser.add_argument(
-        "--measure-loudness",
-        action="store_true",
-        help="Backward-compatible alias (FFmpeg loudness measurement is enabled by default during --verify-master).",
-    )
-    parser.add_argument(
-        "--skip-loudness",
-        action="store_true",
-        help="Opt out of FFmpeg loudness measurement during --verify-master (fails closed if complete loudness tags are absent).",
-    )
+    parser.add_argument("--measure-loudness", action="store_true", help="Backward-compatible alias (FFmpeg loudness measurement is enabled by default during --verify-master).")
+    parser.add_argument("--skip-loudness", action="store_true", help="Opt out of FFmpeg loudness measurement during --verify-master (fails closed if complete loudness tags are absent).")
     return parser
 
 

@@ -401,7 +401,7 @@ class S89WhoSeesData(ShotScene):
         if eye_diagram.height > 4.65:
             eye_diagram.scale_to_fit_height(4.65)
 
-        # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules (Regular <= 2/3 heading)
+        # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
             [
                 ("منو يطّلع على البيانات؟", GOLD),
@@ -409,9 +409,8 @@ class S89WhoSeesData(ShotScene):
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
             max_width=6.80,
-            size=SIZE.body,
+            size=34,
             item_buff=0.58,
-            weight="Regular",
         )
         divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
         body = rtl_row(eye_diagram, divider, q_list, buff=1.42)
@@ -650,6 +649,7 @@ class S91AppWithoutLaw(ShotScene):
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
+            weight="Bold",
         )
         l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")

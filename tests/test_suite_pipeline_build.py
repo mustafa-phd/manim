@@ -3523,6 +3523,127 @@ def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
         )
 
 
+def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path: Path):
+    """Verify dubbing tolerance/peak rejection (incl. bools), voice_chain parity, and .ttml chapter drift + XXE/malformed XML handling."""
+    import copy
+    import json
+    from pipeline import captions, localization_and_publish as lp, package_delivery
+
+    # 1. _verify_dubbing_wcag_spec rejects missing, boolean, and out-of-range loudness_tolerance_lu / true_peak_max_dbtp
+    manifest_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
+    base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    errs: list[str] = []
+    assert lp._verify_dubbing_wcag_spec(base_manifest, errs) is True and errs == []
+
+    for bad_tol in (None, True, False, 1.5, 0.0, -0.5, float("nan"), float("inf")):
+        mut = copy.deepcopy(base_manifest)
+        if bad_tol is None:
+            mut["dubbing_me_stem_spec"].pop("loudness_tolerance_lu", None)
+        else:
+            mut["dubbing_me_stem_spec"]["loudness_tolerance_lu"] = bad_tol
+        e: list[str] = []
+        assert lp._verify_dubbing_wcag_spec(mut, e) is False
+        assert any("loudness_tolerance_lu" in msg for msg in e), f"Expected loudness_tolerance_lu error for {bad_tol!r}"
+
+    for bad_tp in (None, True, False, -0.5, 0.0, 1.0, float("nan")):
+        mut = copy.deepcopy(base_manifest)
+        if bad_tp is None:
+            mut["dubbing_me_stem_spec"].pop("true_peak_max_dbtp", None)
+        else:
+            mut["dubbing_me_stem_spec"]["true_peak_max_dbtp"] = bad_tp
+        e = []
+        assert lp._verify_dubbing_wcag_spec(mut, e) is False
+        assert any("true_peak_max_dbtp" in msg for msg in e), f"Expected true_peak_max_dbtp error for {bad_tp!r}"
+
+    # 2. _verify_cadence_tts_profiles enforces -3.0 dBFS and -1.5 dBTP voice_chain markers on both profiles
+    cadence_src = REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json"
+    cadence_errs: list[str] = []
+    assert lp._verify_cadence_tts_profiles(cadence_src, cadence_errs) is True and cadence_errs == []
+
+    base_cadence = json.loads(cadence_src.read_text(encoding="utf-8"))
+    for prof_key in ("youtube-8k60", "facebook-1080p60"):
+        for bad_chain in (
+            "highpass=80Hz -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "highpass=80Hz -> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "highpass=80Hz -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.5 dBTP)",
+            "",
+        ):
+            mut_cadence = copy.deepcopy(base_cadence)
+            mut_cadence["publishing_cadence"]["long_form"]["export_profiles"][prof_key]["tts_mastering"]["voice_chain"] = bad_chain
+            bad_cadence_path = tmp_path / f"cadence_{prof_key}.json"
+            bad_cadence_path.write_text(json.dumps(mut_cadence), encoding="utf-8")
+            e = []
+            assert lp._verify_cadence_tts_profiles(bad_cadence_path, e) is False
+            assert any(prof_key in msg and "voice_chain" in msg for msg in e)
+
+    # 3. parse_subtitle_end_seconds supports .ttml, returns None for valid empty cue list, raises ValueError on malformed/XXE
+    valid_ttml = tmp_path / "captions.en.ttml"
+    valid_ttml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en">\n'
+        '  <body><div>\n'
+        '    <p begin="00:00:00.000" end="00:00:04.500">First cue</p>\n'
+        '    <p begin="00:00:05.000" end="00:00:12.250">Second cue</p>\n'
+        '  </div></body>\n'
+        '</tt>\n',
+        encoding="utf-8",
+    )
+    assert captions.parse_subtitle_end_seconds(valid_ttml) == pytest.approx(12.25)
+
+    empty_ttml = tmp_path / "empty.en.ttml"
+    empty_ttml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div/></body></tt>\n',
+        encoding="utf-8",
+    )
+    assert captions.parse_subtitle_end_seconds(empty_ttml) is None
+
+    malformed_ttml = tmp_path / "malformed.ttml"
+    malformed_ttml.write_text('<tt xmlns="http://www.w3.org/ns/ttml"><body><p>unclosed', encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid TTML"):
+        captions.parse_subtitle_end_seconds(malformed_ttml)
+
+    xxe_ttml = tmp_path / "xxe.ttml"
+    xxe_ttml.write_text(
+        '<!DOCTYPE tt [<!ENTITY x "y">]><tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div/></body></tt>',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="DOCTYPE/ENTITY"):
+        captions.parse_subtitle_end_seconds(xxe_ttml)
+
+    # 4. package_delivery.main() enforces chapter timeline drift and clean exit on .ttml tracks
+    chapters_drift = tmp_path / "chapters_drift.txt"
+    chapters_drift.write_text("0:00 Intro\n0:15 Finale\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="Chapter timeline drift"):
+        package_delivery.main([
+            "--out", str(tmp_path / "pkg_drift"),
+            "--files", str(valid_ttml),
+            "--chapters", str(chapters_drift),
+            "--allow-missing-masters",
+        ])
+
+    for bad_xml_path in (malformed_ttml, xxe_ttml):
+        with pytest.raises(SystemExit, match="Invalid TTML"):
+            package_delivery.main([
+                "--out", str(tmp_path / f"pkg_{bad_xml_path.stem}"),
+                "--files", str(bad_xml_path),
+                "--chapters", str(chapters_drift),
+                "--allow-missing-masters",
+            ])
+
+    chapters_ok = tmp_path / "chapters_ok.txt"
+    chapters_ok.write_text("0:00 Intro\n0:10 Finale\n", encoding="utf-8")
+    pkg_ok = tmp_path / "pkg_ok"
+    package_delivery.main([
+        "--out", str(pkg_ok),
+        "--files", str(valid_ttml),
+        "--chapters", str(chapters_ok),
+        "--allow-missing-masters",
+    ])
+    assert (pkg_ok / "manifest.json").is_file()
+
+
+
 
 
 

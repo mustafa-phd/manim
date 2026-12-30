@@ -60,7 +60,6 @@ from chapters._helpers import (
     ch08_plate as plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
-    gauge_rtl,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -70,7 +69,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
 from components.badges import build_inline_metric_unit
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge, gauge_rtl, speedometer_gauge
 from components.icons import brand_lockup, load_brand_icon, load_product_logo
 from components.layout import (
     centered_stack,
@@ -257,7 +256,14 @@ class S78ThreeObstacles(ShotScene):
             value_size=38,
         )
         net_gauge.value_mob.set_color("#FFD6DE")
-        net_head = ar_title("الإنترنت", size=SIZE.card_title, color="#FFD6DE", max_width=3.6, alignment="CENTER", strict_single_line=True)
+        net_head = ar_title(
+            "الإنترنت",
+            size=SIZE.card_title,
+            color="#FFD6DE",
+            max_width=3.6,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
         net_sub = ar_title(
             "اتصال متقطع",
             size=SIZE.body,
@@ -308,7 +314,14 @@ class S78ThreeObstacles(ShotScene):
             tilt_deg=14,
         )
         train_ring.value_mob.set_color(C.GOLD_LIGHT)
-        train_head = ar_title("التدريب", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
+        train_head = ar_title(
+            "التدريب",
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            max_width=3.6,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
         train_sub = ar_title(
             "تأهيل غير مكتمل",
             size=SIZE.body,
@@ -318,8 +331,8 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        d1 = divider(color=HAIRLINE, height=3.60, orientation="v", stroke_width=1.4, opacity=0.38)
-        d2 = divider(color=HAIRLINE, height=3.60, orientation="v", stroke_width=1.4, opacity=0.38)
+        d1 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
+        d2 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 0.40
         # Anchor all 3 visual gauges/racks on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(sys_visual, RIGHT, buff=icon_gap)
@@ -332,15 +345,13 @@ class S78ThreeObstacles(ShotScene):
         visuals_row.align_to(d1, UP)
         d2.match_y(d1)
 
-        # Lock all 3 peer bold titles onto one horizontal baseline, and all 3 Regular subtitles below
         net_head.next_to(visuals_row, DOWN, buff=0.22).match_x(net_gauge)
         sys_head.next_to(visuals_row, DOWN, buff=0.22).match_x(sys_visual).match_y(net_head)
         train_head.next_to(visuals_row, DOWN, buff=0.22).match_x(train_ring).match_y(net_head)
-
-        heads_row = Group(net_head, sys_head, train_head)
-        net_sub.next_to(heads_row, DOWN, buff=0.18).match_x(net_gauge)
-        sys_sub.next_to(heads_row, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
-        train_sub.next_to(heads_row, DOWN, buff=0.18).match_x(train_ring).match_y(net_sub)
+        sub_anchor = Group(net_head, sys_head, train_head)
+        net_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(net_gauge)
+        sys_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
+        train_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(train_ring).match_y(net_sub)
 
         col1 = Group(net_gauge, net_head, net_sub)
         col2 = Group(sys_visual, sys_head, sys_sub)

@@ -680,20 +680,20 @@ class S24SocialAds(ShotScene):
             focus=(0.50, 0.20),
         )
 
-        # Left editorial column: crisp Main Title (42pt Bold) + wide vertical gap + <=2/3 Regular secondary block
+        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
         info_w = 7.05
         title_mob = _ch04_scaled_lbl(
             "إعلانات السوشال بلا مكاتب",
             max_width=6.80,
             color=C.TEXT,
-            size=42,
+            size=38,
             alignment="RIGHT",
             weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=coral_c, stroke_width=2.4, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
-        speaker_name = _ch04_scaled_lbl("يوسف الكلابي", max_width=info_w, color=C.CREAM, size=28, alignment="RIGHT")
+        speaker_name = _ch04_scaled_lbl("يوسف الكلابي", max_width=info_w, color=C.CREAM, size=29, alignment="RIGHT")
         speaker_sub = _ch04_scaled_lbl(
             "عضو مجلس النواب — تصريح 7 كانون الأول",
             max_width=info_w,
@@ -706,8 +706,8 @@ class S24SocialAds(ShotScene):
         # Clean concrete 2-node ad-outflow diagram with ultra-HD official brand vector SVGs (NO circle wrappers)
         src_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=3.06,
-            height=1.68,
+            width=2.94,
+            height=1.60,
             fill_color="#161230",
             fill_opacity=0.95,
             stroke_color=gold_c,
@@ -718,14 +718,14 @@ class S24SocialAds(ShotScene):
             load_brand_icon("instagram", "#FF6B9D", height=0.38, bg="#161230"),
             load_brand_icon("tiktok", "#25F4EE", height=0.38, bg="#161230"),
         ).arrange(LEFT, buff=0.38)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.86, color=C.GOLD_LIGHT, size=26, alignment="CENTER", weight=BOLD)
-        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.86, color=C.CREAM, size=24, alignment="CENTER")
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=26, alignment="CENTER", weight=BOLD)
+        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER")
         src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
 
         out_arr = Arrow(
             ORIGIN,
-            LEFT * 0.64,
+            LEFT * 0.72,
             buff=0.04,
             color=coral_c,
             stroke_width=2.6,
@@ -734,16 +734,16 @@ class S24SocialAds(ShotScene):
 
         offshore_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=3.06,
-            height=1.68,
+            width=2.94,
+            height=1.60,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
             stroke_width=1.8,
         )
         offshore_ic = load_icon("globe2", pack="bootstrap", color=coral_c, height=0.38)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.86, color=C.CREAM, size=26, alignment="CENTER", weight=BOLD)
-        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.86, color=C.CREAM, size=24, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.68, color=C.CREAM, size=26, alignment="CENTER", weight=BOLD)
+        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER")
         offshore_in = VGroup(offshore_ic, offshore_t1, offshore_t2).arrange(DOWN, buff=0.12)
         offshore = VGroup(offshore_bg, offshore_in)
         ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.16)
@@ -757,9 +757,9 @@ class S24SocialAds(ShotScene):
         b2 = _ch04_scaled_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=24)
         bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
 
-        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.18, aligned_edge=RIGHT)
-        left_col = rtl_stack(title_block, secondary_block, buff=0.38, aligned_edge=RIGHT)
-        composition = rtl_row(portrait, left_col, buff=0.52)
+        secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.22, aligned_edge=RIGHT)
+        left_col = rtl_stack(title_block, secondary_block, buff=0.52, aligned_edge=RIGHT)
+        composition = rtl_row(portrait, left_col, buff=0.38)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
         def _s24_motion(scene):
@@ -794,6 +794,11 @@ class S24SocialAds(ShotScene):
             "المفاجأة اللي تغيّر الحساب",
             word_timestamps=None,
         )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S25
@@ -1117,20 +1122,20 @@ class S27SavingClaim(ShotScene):
             focus=(0.50, 0.22),
         )
 
-        # Left editorial column: crisp Main Title (42pt Bold) + wide vertical gap + <=2/3 Regular secondary block
+        # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block
         info_w = 7.05
         title_mob = _ch04_scaled_lbl(
             f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟",
             max_width=6.80,
             color=C.TEXT,
-            size=42,
+            size=38,
             alignment="RIGHT",
             weight=BOLD,
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
-        speaker_name = _ch04_scaled_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=28, alignment="RIGHT")
+        speaker_name = _ch04_scaled_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=29, alignment="RIGHT")
         speaker_sub = _ch04_scaled_lbl(
             "تصريح 10 كانون الأول",
             max_width=info_w,
@@ -1143,8 +1148,8 @@ class S27SavingClaim(ShotScene):
         # Clean animated Savings vs New Revenue architectural comparison (zero forced icons or circle rings)
         save_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.92,
-            height=1.54,
+            width=2.84,
+            height=1.48,
             fill_color="#1A1538",
             fill_opacity=0.95,
             stroke_color=gold_c,
@@ -1153,8 +1158,8 @@ class S27SavingClaim(ShotScene):
         save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=2.2, stroke_opacity=0.92)
         save_in = VGroup(
             save_bar,
-            _ch04_scaled_lbl("توفير إداري", max_width=2.68, color=C.GOLD_LIGHT, size=26, alignment="CENTER", weight=BOLD),
-            _ch04_scaled_lbl("خفض نفقات", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER"),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=28, alignment="CENTER", weight=BOLD),
+            _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=24, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
 
@@ -1162,8 +1167,8 @@ class S27SavingClaim(ShotScene):
 
         rev_bg = RoundedRectangle(
             corner_radius=0.16,
-            width=2.92,
-            height=1.54,
+            width=2.84,
+            height=1.48,
             fill_color="#241024",
             fill_opacity=0.95,
             stroke_color=coral_c,
@@ -1172,8 +1177,8 @@ class S27SavingClaim(ShotScene):
         rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=2.2, stroke_opacity=0.92)
         rev_in = VGroup(
             rev_bar,
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.68, color=C.CREAM, size=26, alignment="CENTER", weight=BOLD),
-            _ch04_scaled_lbl("دخل للخزينة", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER"),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=28, alignment="CENTER", weight=BOLD),
+            _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=24, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
 
@@ -1186,7 +1191,7 @@ class S27SavingClaim(ShotScene):
 
         secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_stack(title_block, secondary_block, buff=0.64, aligned_edge=RIGHT)
-        composition = rtl_row(portrait, left_col, buff=0.52)
+        composition = rtl_row(portrait, left_col, buff=0.38)
         grid.place_in_body(composition, header_mob=None, strict=True)
 
         def _s27_motion(scene):
@@ -1213,6 +1218,11 @@ class S27SavingClaim(ShotScene):
             head_cue="مية",
             fg_motion=_s27_motion,
         )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S28
@@ -1357,6 +1367,11 @@ class S28SalesNotProfit(ShotScene):
             head_cue="خمسة",
             fg_motion=_s28_motion,
         )
+
+    def tear_down(self):
+        super(ShotScene, self).tear_down()
+        if self.lint_enabled and self.mobjects:
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S29

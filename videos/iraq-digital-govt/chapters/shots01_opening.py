@@ -1700,7 +1700,7 @@ class S07NameShrink(ShotScene):
             ),
         ) = self.build()
         chunks = [hdr, charter, parl_col, site_col]
-        hud_chunks = [hdr, parl_col, site_col]
+        hud_2d = [hdr, parl_col, site_col]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s07.keep")
@@ -1741,7 +1741,7 @@ class S07NameShrink(ShotScene):
                 plate.animate.scale(1.04),
                 run_time=scene.dur("s07.q", cap=0.85),
             )
-            lock_2d_hud(scene, plate, *hud_chunks)
+            lock_2d_hud(scene, plate, *hud_2d)
             store_shot(scene, Group(plate, *chunks))
 
         cine(
@@ -1753,7 +1753,7 @@ class S07NameShrink(ShotScene):
             begin_cue="s07.plate",
             end_cue="s07.out",
             animate_fn=_animate,
-            hud_mobs=hud_chunks,
+            hud_mobs=hud_2d,
             fg_motion=[
                 ("float", charter, {"amp": 0.04, "freq": 1.35}),
                 ("pulse", charter.seal, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),

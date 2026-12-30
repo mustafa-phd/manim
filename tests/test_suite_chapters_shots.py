@@ -1757,25 +1757,29 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows():
         assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
 
 
-def test_wave51b_zero_raw_add_updater_and_zero_sub24_font_bypasses(tmp_path: Path):
-    """Verify zero raw .add_updater() calls, zero min_font_size<24 overrides, zero sub-24pt
-    chapter text calls, and that check_camera_and_hud_contracts flags 3D mobjects in hud_mobs."""
+def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path):
+    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, zero raw
+    .add_updater() bypasses, zero <24pt overrides/text sizes, rebuilt shot hierarchy,
+    and qc_local.check_camera_and_hud_contracts positive + negative fixtures."""
     from pipeline import qc_local
 
+    ch_dir = EPISODE_DIR / "chapters"
+
+    # 1. Zero raw .add_updater() calls and zero legacy _is_2d_hud across all chapter shot modules
     raw_updaters: list[str] = []
     min_font_bypasses: list[str] = []
-    for shot_path in SHOT_FILES:
-        src = shot_path.read_text(encoding="utf-8")
-        assert "_is_2d_hud" not in src, f"Legacy _is_2d_hud found in {shot_path.name}"
-        tree = ast.parse(src, filename=str(shot_path))
+    for path in sorted(ch_dir.glob("shots*.py")):
+        src = path.read_text(encoding="utf-8")
+        assert "_is_2d_hud" not in src, f"Legacy _is_2d_hud found in {path.name}"
+        tree = ast.parse(src, filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
-                    raw_updaters.append(f"{shot_path.name}:L{node.lineno}")
+                    raw_updaters.append(f"{path.name}:L{node.lineno}")
                 for kw in node.keywords:
                     if kw.arg == "min_font_size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
                         if float(kw.value.value) < float(MIN_FONT_SIZE):
-                            min_font_bypasses.append(f"{shot_path.name}:L{node.lineno}:min_font_size={kw.value.value}")
+                            min_font_bypasses.append(f"{path.name}:L{node.lineno}:min_font_size={kw.value.value}")
                 if (
                     isinstance(node.func, ast.Attribute)
                     and node.func.attr == "setdefault"
@@ -1786,16 +1790,56 @@ def test_wave51b_zero_raw_add_updater_and_zero_sub24_font_bypasses(tmp_path: Pat
                     and isinstance(node.args[1].value, (int, float))
                     and float(node.args[1].value) < float(MIN_FONT_SIZE)
                 ):
-                    min_font_bypasses.append(f"{shot_path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
-
+                    min_font_bypasses.append(f"{path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
     assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
     assert not min_font_bypasses, f"min_font_size < {MIN_FONT_SIZE} overrides remain: {min_font_bypasses}"
 
-    # Positive check on live repository
+    # 2. Zero min_font_size < 24 overrides or sub-24pt text sizes across Chapters 1, 2, 4, 6, 7
+    sub24_hits: list[str] = []
+    for fn in ("shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"):
+        p = ch_dir / fn
+        src = p.read_text(encoding="utf-8")
+        assert "_ch02_lint_frame" not in src
+        tree = ast.parse(src, filename=str(p))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg in ("size", "font_size", "label_size", "value_size", "subtitle_size", "sub_size", "title_size", "min_font_size"):
+                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and kw.value.value < 24:
+                            sub24_hits.append(f"{fn}:L{node.lineno}:{kw.arg}={kw.value.value}")
+    assert not sub24_hits, f"Sub-24pt font calls or overrides found: {sub24_hits}"
+
+    # 3. S07NameShrink leaves 3D charter unlocked and S02NoLaw puts legal_diagram on RIGHT
+    s01_src = (ch_dir / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_tree = ast.parse(s01_src)
+    s07_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink")
+    s07_src = ast.get_source_segment(s01_src, s07_cls) or ""
+    assert "hud_2d = [hdr, parl_col, site_col]" in s07_src
+    assert "lock_2d_hud(scene, plate, *hud_2d)" in s07_src
+    assert "hud_mobs=hud_2d" in s07_src
+
+    s02_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S02NoLaw")
+    s02_src = ast.get_source_segment(s01_src, s02_cls) or ""
+    assert "grid.split(\n            legal_diagram,\n            metrics_col," in s02_src
+
+    # 4. S78ThreeObstacles peer column titles at SIZE.card_title; S89/S91 body bullets < 42pt Regular
+    s10_src = (ch_dir / "shots10_obstacles.py").read_text(encoding="utf-8")
+    s10_tree = ast.parse(s10_src)
+    s78_cls = next(n for n in s10_tree.body if isinstance(n, ast.ClassDef) and n.name == "S78ThreeObstacles")
+    s78_src = ast.get_source_segment(s10_src, s78_cls) or ""
+    assert s78_src.count("SIZE.card_title") >= 3
+
+    s11_src = (ch_dir / "shots11_data.py").read_text(encoding="utf-8")
+    s11_tree = ast.parse(s11_src)
+    for cls_name in ("S89WhoSeesData", "S91AppWithoutLaw"):
+        cls_node = next(n for n in s11_tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
+        cls_src = ast.get_source_segment(s11_src, cls_node) or ""
+        assert "size=42" not in cls_src
+
+    # 5. Positive + negative fixture check for qc_local.check_camera_and_hud_contracts()
     hud_res = qc_local.check_camera_and_hud_contracts(REPO_ROOT)
     assert hud_res["ok"], f"check_camera_and_hud_contracts failed: {hud_res['violations']}"
 
-    # Negative fixture: passing a 3D object to lock_2d_hud / hud_mobs must be flagged
     fake_ch = tmp_path / "chapters"
     fake_ch.mkdir()
     bad_shot = fake_ch / "shots99_bad.py"

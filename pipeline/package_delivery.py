@@ -346,30 +346,19 @@ def ensure_ffprobe():
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
     safe_path = _safe_ffmpeg_io_path(path, label="ffprobe path")
+    cmd = [
+        ffprobe_bin, "-v", "error",
+        "-show_entries", "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
+        "-of", "json", "-i", safe_path,
+    ]
     try:
-        p = run_subprocess(
-            [
-                ffprobe_bin,
-                "-v",
-                "error",
-                "-show_entries",
-                "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
-                "-of",
-                "json",
-                "-i",
-                safe_path,
-            ],
-            check=False,
-            timeout=timeout,
-        )
+        p = run_subprocess(cmd, check=False, timeout=timeout)
     except FileNotFoundError as exc:
         raise RuntimeError(
             "ffprobe not found on PATH: install FFmpeg/ffprobe to inspect media deliverables (e.g. apt install ffmpeg)"
         ) from exc
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(
-            f"ffprobe timed out after {timeout}s while inspecting {path}"
-        ) from exc
+        raise RuntimeError(f"ffprobe timed out after {timeout}s while inspecting {path}") from exc
     if p.returncode:
         return None
     j = json.loads(p.stdout or "{}")
@@ -444,17 +433,8 @@ def _build_package_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--qc")
     ap.add_argument("--meta", action="append", default=[], help="key=value")
     ap.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT, help="ffprobe timeout in seconds")
-    ap.add_argument(
-        "--allow-missing-masters",
-        action="store_true",
-        help="Allow packaging deliverables without any video master (.mp4/.mov/.mkv/.webm/.avi/.m4v)",
-    )
-    ap.add_argument(
-        "--c2pa-policy",
-        choices=C2PA_POLICIES,
-        default="strip",
-        help="C2PA JUMBF manifest policy for media/image deliverables: 'strip' (default) or 'preserve' (opt-in).",
-    )
+    ap.add_argument("--allow-missing-masters", action="store_true", help="Allow packaging deliverables without any video master (.mp4/.mov/.mkv/.webm/.avi/.m4v)")
+    ap.add_argument("--c2pa-policy", choices=C2PA_POLICIES, default="strip", help="C2PA JUMBF manifest policy for media/image deliverables: 'strip' (default) or 'preserve' (opt-in).")
     return ap
 
 
@@ -522,6 +502,17 @@ def _stage_deliverable_file(
     }
 
 
+def _pkg_record_aux_file(
+    dst: Path,
+    role: str,
+    entries: list[dict[str, object]],
+) -> tuple[str, int]:
+    digest = sha256(dst)
+    size = dst.stat().st_size
+    entries.append({"name": dst.name, "role": role, "bytes": size, "sha256": digest, "media": None})
+    return digest, size
+
+
 def _stage_auxiliary_files(
     out: Path,
     *,
@@ -534,32 +525,22 @@ def _stage_auxiliary_files(
     if metadata_src is not None:
         dst = out / metadata_src.name
         shutil.copy2(metadata_src, dst)
-        digest = sha256(dst)
-        size = dst.stat().st_size
+        digest, size = _pkg_record_aux_file(dst, "metadata", entries)
         metadata_entry = {"name": metadata_src.name, "bytes": size, "sha256": digest}
-        entries.append({"name": metadata_src.name, "role": "metadata", "bytes": size, "sha256": digest, "media": None})
 
     sources_entry = None
     if sources_src is not None:
         dst = out / sources_src.name
         shutil.copy2(sources_src, dst)
-        digest = sha256(dst)
-        size = dst.stat().st_size
+        digest, size = _pkg_record_aux_file(dst, "sources", entries)
         sources_entry = _summarize_sources_file(dst, digest, size)
-        entries.append({"name": sources_src.name, "role": "sources", "bytes": size, "sha256": digest, "media": None})
 
     chapters_file_name = None
     if chapters:
         chapters_file_name = CHAPTERS_FILENAME
         ch_dst = out / chapters_file_name
         _atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
-        entries.append({
-            "name": chapters_file_name,
-            "role": "chapters",
-            "bytes": ch_dst.stat().st_size,
-            "sha256": sha256(ch_dst),
-            "media": None,
-        })
+        _pkg_record_aux_file(ch_dst, "chapters", entries)
     return metadata_entry, sources_entry, chapters_file_name
 
 
@@ -594,8 +575,11 @@ def main(argv=None):
     if chapters:
         last_ch_sec = int(chapters[-1]["start_seconds"])
         for src in validated_all:
-            if src.suffix.lower() in {".srt", ".vtt"}:
-                sub_end = parse_subtitle_end_seconds(src)
+            if src.suffix.lower() in {".srt", ".vtt", ".ttml"}:
+                try:
+                    sub_end = parse_subtitle_end_seconds(src)
+                except ValueError as exc:
+                    raise SystemExit(str(exc)) from exc
                 if sub_end is not None and last_ch_sec >= sub_end:
                     raise SystemExit(
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {last_ch_sec}s) "

@@ -75,7 +75,7 @@ _LOGO_ORBIT_CY = 540.0
 _LOGO_ORBIT_RX = 408.0
 _LOGO_ORBIT_RY = 148.0
 _LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(38.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(26.0)
 _COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
 _SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
 _LOGO_ORBIT_START_X = round(
@@ -287,7 +287,13 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
     if not back_elems or not emblem_front_elems or sat_elem is None:
         return None
 
-    def _clone_svg(children, *, viewbox: str | None = None, size: int | None = None) -> str:
+    def _clone_svg(
+        children,
+        *,
+        viewbox: str | None = None,
+        size: int | None = None,
+        strip_satellite_knockout: bool = False,
+    ) -> str:
         new_root = ET.Element(root.tag, dict(root.attrib))
         if viewbox is not None:
             new_root.attrib["viewBox"] = viewbox
@@ -295,9 +301,21 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
             new_root.attrib["width"] = str(size)
             new_root.attrib["height"] = str(size)
         for el in defs_elems:
-            new_root.append(ET.fromstring(ET.tostring(el, encoding="unicode")))
+            cloned_def = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            if strip_satellite_knockout and _local_tag(cloned_def) == "defs":
+                for sub in list(cloned_def):
+                    if _local_tag(sub) == "mask" and sub.attrib.get("id") == "satelliteKnockoutMask":
+                        cloned_def.remove(sub)
+            new_root.append(cloned_def)
         for el in children:
-            new_root.append(ET.fromstring(ET.tostring(el, encoding="unicode")))
+            cloned_child = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            if strip_satellite_knockout:
+                for node in cloned_child.iter():
+                    if node.attrib.get("id") == "orbitFront":
+                        mask_val = node.attrib.get("mask", "")
+                        if re.fullmatch(r"""\s*url\(\s*['"]?#satelliteKnockoutMask['"]?\s*\)\s*""", mask_val):
+                            del node.attrib["mask"]
+            new_root.append(cloned_child)
         return ET.tostring(new_root, encoding="unicode")
 
     sat_copy = ET.fromstring(ET.tostring(sat_elem, encoding="unicode"))
@@ -306,7 +324,7 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
 
     return (
         _clone_svg(back_elems),
-        _clone_svg(emblem_front_elems),
+        _clone_svg(emblem_front_elems, strip_satellite_knockout=True),
         _clone_svg(
             [sat_copy],
             viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
@@ -336,9 +354,10 @@ def _atomic_write_png(img: Image.Image, dst: Path) -> Path:
 def _rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
 
-    Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes
-    plus render/viewBox parameters (zero ``st_mtime`` checks), validating ``st_size > 0`` and
-    exact ``render_size`` / ``sat_render_size`` metadata before returning a cache hit.
+    Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes,
+    split layer SVGs, and render/viewBox parameters (zero ``st_mtime`` checks), validating
+    ``st_size > 0`` and exact ``render_size`` / ``sat_render_size`` metadata before returning a
+    cache hit.
 
     Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
     crop/viewBox metadata so the companion Farqad satellite beacon aligns pixel-for-pixel with
@@ -347,11 +366,26 @@ def _rasterize_logo_layers() -> dict | None:
     if not LOGO_SVG.exists():
         return None
     svg_bytes = LOGO_SVG.read_bytes()
-    cache_key = (
-        f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
-        f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
-    ).encode()
-    cache_digest = hashlib.sha256(svg_bytes + cache_key).hexdigest()[:16]
+    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
+    if layers_svg is None:
+        return None
+    back_svg, emb_svg, sat_svg = layers_svg
+
+    cache_hasher = hashlib.sha256()
+    cache_hasher.update(svg_bytes)
+    cache_hasher.update(b"|")
+    cache_hasher.update(back_svg.encode("utf-8"))
+    cache_hasher.update(b"|")
+    cache_hasher.update(emb_svg.encode("utf-8"))
+    cache_hasher.update(b"|")
+    cache_hasher.update(sat_svg.encode("utf-8"))
+    cache_hasher.update(
+        (
+            f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
+            f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
+        ).encode()
+    )
+    cache_digest = cache_hasher.hexdigest()[:16]
 
     back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
     emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
@@ -387,11 +421,6 @@ def _rasterize_logo_layers() -> dict | None:
                 }
         except (OSError, ValueError):
             pass
-
-    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
-    if layers_svg is None:
-        return None
-    back_svg, emb_svg, sat_svg = layers_svg
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     tmp_files: list[Path] = []

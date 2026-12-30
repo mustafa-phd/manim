@@ -103,7 +103,7 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
                     m.stretch_to_fit_height(nh)
                 return _upd
 
-            attach_fg_updater(scene, bar, _make_upd(st))
+            attach_fg_updater(scene, bar, _make_upd(st), kind="waveform")
     return grp
 
 
@@ -477,11 +477,11 @@ class S40TwoStories(ShotScene):
             title_size=46,
         )
 
-        # Substantially enlarged uniform 2:3 portraits (height=3.75, width=2.50)
+        # Substantially enlarged uniform 2:3 portraits (height=3.54, width=2.36)
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.50,
-            height=3.75,
+            width=2.36,
+            height=3.54,
             border=GOLD,
             border_width=10,
         )
@@ -489,7 +489,7 @@ class S40TwoStories(ShotScene):
         # Right half: Mohammed al-Darraji + smaller refined labels & live broadcast waveform
         r_name = _ar_scaled("محمد الدراجي", size=30, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
         r_tag = _ar_scaled("الرواية الأولى", size=28, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT")
-        r_text = _ar_scaled("تحضير سنة ونصف", size=28, color=CREAM, max_width=2.90, alignment="RIGHT")
+        r_text = _ar_scaled("تحضير سنة ونصف", size=29, color=CREAM, max_width=2.90, alignment="RIGHT")
         r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
@@ -511,7 +511,7 @@ class S40TwoStories(ShotScene):
         # Left half: Riyad al-Tamimi + smaller refined labels & live broadcast waveform
         l_name = _ar_scaled("رياض التميمي", size=30, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
         l_tag = _ar_scaled("الرواية الثانية", size=28, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT")
-        l_text = _ar_scaled("حصة خدمات", size=28, color=CREAM, max_width=2.65, alignment="RIGHT")
+        l_text = _ar_scaled("حصة خدمات", size=29, color=CREAM, max_width=2.65, alignment="RIGHT")
         l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
@@ -867,8 +867,8 @@ class S44CvVerdict(ShotScene):
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=3.60,
-            height=5.40,
+            width=3.48,
+            height=5.22,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),

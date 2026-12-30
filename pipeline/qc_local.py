@@ -4853,16 +4853,16 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         if "prev_theta + math.radians(" not in (exec_src or ""):
             violations.append("components/sync.py:_execute_camera_push must compute relative theta via prev_theta + math.radians(...)")
         prot_src = ast.get_source_segment(sync_src, methods["auto_protect_2d_hud_and_plates"]) if "auto_protect_2d_hud_and_plates" in methods else ""
-        if "_partition_mixed_2d_hud" not in (prot_src or ""):
-            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must use automatic recursive _partition_mixed_2d_hud()")
-        if "_partition_mixed_2d_hud" not in methods:
-            violations.append("components/sync.py:SyncedChapterScene missing _partition_mixed_2d_hud() recursive partitioner")
+        if "_collect_mixed_2d_hud" not in (prot_src or ""):
+            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must use automatic recursive _collect_mixed_2d_hud()")
+        if "_collect_mixed_2d_hud" not in methods:
+            violations.append("components/sync.py:SyncedChapterScene missing _collect_mixed_2d_hud() recursive partitioner")
         else:
-            part_src = ast.get_source_segment(sync_src, methods["_partition_mixed_2d_hud"]) or ""
-            if "_is_2d_plate_or_hud" not in part_src or "THREE_D_PRIMITIVE_TYPES" not in part_src:
-                violations.append("components/sync.py:_partition_mixed_2d_hud must check _is_2d_plate_or_hud() and stop at THREE_D_PRIMITIVE_TYPES")
+            part_src = ast.get_source_segment(sync_src, methods["_collect_mixed_2d_hud"]) or ""
+            if "_is_2d_plate_or_hud" not in part_src or ("_is_atomic_3d" not in part_src and "THREE_D_PRIMITIVE_TYPES" not in part_src):
+                violations.append("components/sync.py:_collect_mixed_2d_hud must check _is_2d_plate_or_hud() and stop at _is_atomic_3d / THREE_D_PRIMITIVE_TYPES")
         reg_src = ast.get_source_segment(sync_src, methods["register_fixed_hud"]) if "register_fixed_hud" in methods else ""
-        if "_contains_3d_geometry" not in (reg_src or "") or "THREE_D_PRIMITIVE_TYPES" not in (reg_src or ""):
+        if "_filter_pure_2d_hud_targets" not in (reg_src or "") and "_contains_3d_geometry" not in (reg_src or ""):
             violations.append("components/sync.py:register_fixed_hud must enforce 3D-exclusion invariant")
         if "_is_2d_hud" in sync_src:
             violations.append("components/sync.py must not retain legacy _is_2d_hud opt-in tagging")
@@ -4888,8 +4888,8 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         sh_tree = _parse_ast_cached(helpers_path, filename=str(helpers_path))
         lock_node = next((n for n in sh_tree.body if isinstance(n, ast.FunctionDef) and n.name == "lock_2d_hud"), None)
         lock_src = ast.get_source_segment(sh_src, lock_node) if lock_node else ""
-        if "_filter_pure_2d_hud_mobs" not in (lock_src or ""):
-            violations.append("components/shot_helpers.py:lock_2d_hud must enforce 3D-exclusion via _filter_pure_2d_hud_mobs()")
+        if "_filter_2d_hud_mobs" not in (lock_src or "") and "_filter_pure_2d_hud_mobs" not in (lock_src or ""):
+            violations.append("components/shot_helpers.py:lock_2d_hud must enforce 3D-exclusion via _filter_2d_hud_mobs()")
     else:
         violations.append("components/shot_helpers.py not found")
 
@@ -5830,8 +5830,8 @@ def _portrait_load_provenance_manifest(people_dir, *, require_metadata=False):
     return None, violations
 
 
-def _portrait_validate_provenance(ppath, fname_str, metadata_entries):
-    """Validate SHA-256, capture_type, pose, and source_url for a portrait against provenance metadata."""
+def _portrait_validate_provenance(ppath, fname_str, metadata_entries, *, require_dimensions: bool = False):
+    """Validate SHA-256, capture_type, pose, source_url, and dimensions for a portrait against provenance metadata."""
     violations: list[str] = []
     meta = metadata_entries.get(fname_str)
     if not isinstance(meta, dict):
@@ -5873,6 +5873,10 @@ def _portrait_validate_provenance(ppath, fname_str, metadata_entries):
             )
     meta_w = _common_safe_int(meta.get("width"))
     meta_h = _common_safe_int(meta.get("height"))
+    if require_dimensions and (meta_w is None or meta_h is None or meta_w <= 0 or meta_h <= 0):
+        violations.append(
+            f"assets/people/{fname_str}: missing required width/height metadata in portraits_metadata.json"
+        )
     if meta_w is not None or meta_h is not None:
         try:
             act_w, act_h = _read_png_dimensions(ppath)
@@ -6297,22 +6301,50 @@ def _audit_portrait_shots_layout(episode_dir, *, min_single_speaker_height=4.8):
                         portrait_calls.append(sub)
             if len(portrait_calls) == 1:
                 call = portrait_calls[0]
-                for kw in call.keywords:
-                    if kw.arg == "height" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
-                        h_val = float(kw.value.value)
-                        if h_val < float(min_single_speaker_height):
-                            layout_violations.append(
-                                f"{rel}:{call.lineno} ({cls.name}): single-speaker portrait height={h_val:.2f} "
-                                f"< {float(min_single_speaker_height):.2f} scene units"
-                            )
+                height_kw = next((kw for kw in call.keywords if kw.arg == "height"), None)
+                if height_kw is None:
+                    layout_violations.append(
+                        f"{rel}:{call.lineno} ({cls.name}): single-speaker framed_portrait_clean "
+                        "omits explicit height= keyword argument"
+                    )
+                elif isinstance(height_kw.value, ast.Constant) and isinstance(height_kw.value.value, (int, float)):
+                    h_val = float(height_kw.value.value)
+                    if h_val < float(min_single_speaker_height):
+                        layout_violations.append(
+                            f"{rel}:{call.lineno} ({cls.name}): single-speaker portrait height={h_val:.2f} "
+                            f"< {float(min_single_speaker_height):.2f} scene units"
+                        )
     return layout_violations
+
+
+def _portrait_check_face_ratio_consistency(face_height_ratios: dict[str, float]) -> list[str]:
+    if len(face_height_ratios) < 2:
+        return []
+    sorted_ratios = sorted(face_height_ratios.values())
+    mid = len(sorted_ratios) // 2
+    median_ratio = (
+        sorted_ratios[mid]
+        if len(sorted_ratios) % 2 == 1
+        else (sorted_ratios[mid - 1] + sorted_ratios[mid]) / 2.0
+    )
+    if median_ratio <= 0.0:
+        return []
+    hits: list[str] = []
+    for fname_str, ratio in sorted(face_height_ratios.items()):
+        rel = ratio / median_ratio
+        if rel < 0.35 or rel > 2.60:
+            hits.append(
+                f"assets/people/{fname_str}: face-height framing inconsistent with portrait registry "
+                f"(face_h_ratio={ratio:.3f} vs median={median_ratio:.3f}, ratio={rel:.2f}x)"
+            )
+    return hits
 
 
 def audit_portraits(
     episode=None,
     *,
     repo_root=REPO_ROOT,
-    min_dim=256,
+    min_dim=None,
     min_aspect=0.62,
     max_aspect=0.72,
     min_edge_std=2.0,
@@ -6324,6 +6356,7 @@ def audit_portraits(
     min_face_height_ratio=0.14,
     max_face_height_ratio=0.72,
     require_metadata=True,
+    require_metadata_dimensions=None,
     strict_shot_layout=True,
     min_single_speaker_height=4.8,
 ):
@@ -6337,6 +6370,9 @@ def audit_portraits(
     artifacts, upper/side backdrop chroma-streak variance, and face-height framing consistency.
     """
     root = Path(repo_root)
+    is_canonical_root = root.resolve() == REPO_ROOT.resolve()
+    eff_min_dim = (1024 if is_canonical_root else 256) if min_dim is None else int(min_dim)
+    eff_req_dims = is_canonical_root if require_metadata_dimensions is None else bool(require_metadata_dimensions)
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
     portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
     if not portrait_registry:
@@ -6371,15 +6407,19 @@ def audit_portraits(
             )
             continue
         if metadata_entries is not None:
-            violations.extend(_portrait_validate_provenance(ppath, fname_str, metadata_entries))
+            violations.extend(
+                _portrait_validate_provenance(
+                    ppath, fname_str, metadata_entries, require_dimensions=eff_req_dims
+                )
+            )
         try:
             w, h = _read_png_dimensions(ppath)
         except Exception as exc:
             violations.append(f"assets/people/{fname_str}: unreadable portrait dimensions ({exc})")
             continue
-        if w < int(min_dim) or h < int(min_dim):
+        if w < eff_min_dim or h < eff_min_dim:
             violations.append(
-                f"assets/people/{fname_str}: portrait resolution {w}x{h} below minimum {min_dim}x{min_dim}"
+                f"assets/people/{fname_str}: portrait resolution {w}x{h} below minimum {eff_min_dim}x{eff_min_dim}"
             )
         aspect = float(w) / float(max(1, h))
         if not (float(min_aspect) <= aspect <= float(max_aspect)):
@@ -6416,22 +6456,7 @@ def audit_portraits(
             except Exception as exc:
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
 
-    if len(face_height_ratios) >= 2:
-        sorted_ratios = sorted(face_height_ratios.values())
-        mid = len(sorted_ratios) // 2
-        median_ratio = (
-            sorted_ratios[mid]
-            if len(sorted_ratios) % 2 == 1
-            else (sorted_ratios[mid - 1] + sorted_ratios[mid]) / 2.0
-        )
-        if median_ratio > 0.0:
-            for fname_str, ratio in sorted(face_height_ratios.items()):
-                rel = ratio / median_ratio
-                if rel < 0.35 or rel > 2.60:
-                    violations.append(
-                        f"assets/people/{fname_str}: face-height framing inconsistent with portrait registry "
-                        f"(face_h_ratio={ratio:.3f} vs median={median_ratio:.3f}, ratio={rel:.2f}x)"
-                    )
+    violations.extend(_portrait_check_face_ratio_consistency(face_height_ratios))
 
     layout_warnings: list[str] = []
     ep_dir = root / "videos" / ep_slug
@@ -7740,7 +7765,10 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
     en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
     q_raw_alpha = _ms_coh._extract_raw_alpha_tokens(ctx_text)
     q_norm = re.sub(r"[_/\\-]+", " ", query_text.lower())
-    cand_raw = _unquote_coh(f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} {entry.get('title') or ''}")
+    cand_raw = _unquote_coh(
+        f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} "
+        f"{entry.get('title') or ''} {entry.get('description') or ''} {entry.get('categories') or ''}"
+    )
     cand_low = cand_raw.lower()
     cand_norm = re.sub(r"[_/\\-]+", " ", cand_low)
     cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
@@ -7777,6 +7805,15 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
     if has_iraqi_or_mena_ctx and foreign_hits:
         violations.append(
             f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
+        )
+    # Enforce geographic token matching when a location-specific MENA query is paired with
+    # an unrelated scenic landscape lacking any MENA geographic anchor.
+    query_geo_anchors = (en_q_tokens | q_raw_alpha) & _ms_coh.MENA_GEO_TOKENS
+    cand_is_scenic = bool(cand_tokens & _ms_coh.SCENIC_LANDSCAPE_TOKENS)
+    if query_geo_anchors and cand_is_scenic and not ((cand_tokens | cand_raw_alpha) & _ms_coh.MENA_GEO_TOKENS):
+        violations.append(
+            f"{label}: geographic mismatch (location-specific query {sorted(query_geo_anchors)[0]!r} "
+            "matched unrelated scenic landscape without Iraqi/MENA geographic anchor)"
         )
     is_institutional_or_skyline = bool(en_q_tokens & _INSTITUTIONAL_SKYLINE_QUERY_TOKENS) or any(
         tok in ar_ctx for tok in _INSTITUTIONAL_AR_QUERY_TOKENS
@@ -7955,6 +7992,7 @@ def _audit_manifest_coverage_and_themes(
     episode: str | None,
     discover_referenced_assets_fn,
     violations: list[str],
+    check_themes: bool = True,
 ) -> None:
     """Audit manifest-vs-code asset coverage and `videos/<episode>/media_themes.json` stem, `query`, and `context_ar` parity.
 
@@ -7991,8 +8029,9 @@ def _audit_manifest_coverage_and_themes(
                 f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
             )
 
-    themes_audit = _ms_cov._audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
-    violations.extend(themes_audit["violations"])
+    if check_themes:
+        themes_audit = _ms_cov._audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
+        violations.extend(themes_audit["violations"])
 
 
 def _load_media_manifest_entries(mpath: Path):
@@ -8052,6 +8091,9 @@ def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, vio
     )
 
 
+CANONICAL_MANIFEST_NATIVE_8K_RATIO = 1.0
+
+
 def check_media_manifest_native_resolution(
     manifest_path=None,
     *,
@@ -8068,6 +8110,7 @@ def check_media_manifest_native_resolution(
     require_hydrated=False,
     episode=None,
     require_canonical_schema=None,
+    fail_on_weak_overlap=None,
 ):
     """Validate `assets/media_manifest.json` using the shared canonical manifest validation engine."""
     try:
@@ -8083,8 +8126,8 @@ def check_media_manifest_native_resolution(
 
     editorial_fields = (
         "path", "source_url", "query", "attribution", "context_ar", "title",
-        "source_title", "description", "credit", "license", "source_category",
-        "source_domain", "caption", "notes",
+        "source_title", "description", "categories", "credit", "license",
+        "source_category", "source_domain", "caption", "notes",
     )
     byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
     domains_json_path = root / "assets" / "image-source-domains.json"
@@ -8093,6 +8136,7 @@ def check_media_manifest_native_resolution(
     violations: list[str] = []
     warnings: list[str] = []
     native_dims_count, native_8k_count, hydrated_count = 0, 0, 0
+    sha256_skipped_unhydrated_count, ocr_skipped_unhydrated_count = 0, 0
     missing_local_files: list[str] = []
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
@@ -8102,11 +8146,17 @@ def check_media_manifest_native_resolution(
             continue
         label = str(entry.get("path") or f"entry[{idx}]")
         rel_path_raw = str(entry.get("path") or "").strip()
+        is_local_hydrated = False
         if rel_path_raw:
             if _resolve_manifest_local_plate(rel_path_raw, root, root_resolved) is not None:
                 hydrated_count += 1
+                is_local_hydrated = True
             else:
                 missing_local_files.append(rel_path_raw)
+                if str(entry.get("content_sha256") or "").strip():
+                    sha256_skipped_unhydrated_count += 1
+                if check_disk_ocr:
+                    ocr_skipped_unhydrated_count += 1
         if _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
             native_8k_count += 1
         if _validate_manifest_entry_resolution_and_caps(
@@ -8124,14 +8174,22 @@ def check_media_manifest_native_resolution(
             blocked_military_domains=_ms.BLOCKED_MILITARY_DOMAINS, editorial_fields=editorial_fields,
             editorial_denylist_substrings=_ms.EDITORIAL_DENYLIST_SUBSTRINGS,
             editorial_denylist_regexes=_ms.EDITORIAL_DENYLIST_REGEXES, violations=violations,
-            check_disk_ocr=check_disk_ocr, screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
+            check_disk_ocr=(check_disk_ocr and is_local_hydrated),
+            screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
         )
 
+    is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
+    is_canonical_repo = is_root_manifest and (root_resolved == REPO_ROOT.resolve())
+    eff_min_8k_ratio = (
+        CANONICAL_MANIFEST_NATIVE_8K_RATIO
+        if (min_native_8k_ratio is None and is_canonical_repo)
+        else min_native_8k_ratio
+    )
     native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
-    if min_native_8k_ratio is not None and entries and native_8k_ratio < float(min_native_8k_ratio):
+    if eff_min_8k_ratio is not None and entries and native_8k_ratio < float(eff_min_8k_ratio):
         violations.append(
             f"manifest native 8K coverage {native_8k_count}/{len(entries)} "
-            f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(min_native_8k_ratio):.1%})"
+            f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(eff_min_8k_ratio):.1%})"
         )
     missing_local_count = len(missing_local_files)
     hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
@@ -8141,18 +8199,25 @@ def check_media_manifest_native_resolution(
             f"(first: {', '.join(missing_local_files[:5])})"
         )
 
-    is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
-    eff_schema = (is_root_manifest and root_resolved == REPO_ROOT.resolve()) if require_canonical_schema is None else bool(require_canonical_schema)
+    eff_schema = is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema)
+    eff_check_themes = bool(episode is not None or is_root_manifest)
+    eff_fail_weak = is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap)
+    eff_episode = str(episode).strip() if episode else (
+        DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None
+    )
     canonical_audit = _ms.validate_canonical_manifest(
-        entries, root=root, episode=episode, check_schema=eff_schema,
-        check_themes=False, check_notes=True, check_relevance=True, check_series=True,
+        entries, root=root, episode=eff_episode, check_schema=eff_schema,
+        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True,
+        fail_on_weak_overlap=eff_fail_weak,
     )
     violations.extend(canonical_audit["violations"])
     warnings.extend(canonical_audit["warnings"])
-    if episode is not None or is_root_manifest:
+    if eff_check_themes:
         _audit_manifest_coverage_and_themes(
-            entries, root=root, episode=episode,
-            discover_referenced_assets_fn=_ms.discover_referenced_assets, violations=violations,
+            entries, root=root, episode=eff_episode,
+            discover_referenced_assets_fn=_ms.discover_referenced_assets,
+            violations=violations,
+            check_themes=False,
         )
     _check_portrait_registry_files(root, episode, violations)
     res = {
@@ -8161,7 +8226,10 @@ def check_media_manifest_native_resolution(
         "checked_count": len(entries), "native_dims_count": native_dims_count,
         "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4),
         "hydrated_count": hydrated_count, "missing_local_count": missing_local_count,
-        "hydration_status": hydration_status, "violations": violations,
+        "hydration_status": hydration_status,
+        "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
+        "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
+        "violations": violations,
         "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
     }
     if warnings:
@@ -10459,7 +10527,11 @@ def check_live_delivery_readiness(
         min_aspect_ratio=1.25 if strict_previews else None,
         warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
-        min_native_8k_ratio=MIN_MANIFEST_NATIVE_8K_RATIO,
+        min_native_8k_ratio=(
+            CANONICAL_MANIFEST_NATIVE_8K_RATIO
+            if root.resolve() == REPO_ROOT.resolve()
+            else MIN_MANIFEST_NATIVE_8K_RATIO
+        ),
         require_hydrated=bool(require_hydrated),
     )
     portraits_res = dict(precomputed_portraits_audit) if precomputed_portraits_audit is not None else audit_portraits(episode=ep_dir.name, repo_root=root)

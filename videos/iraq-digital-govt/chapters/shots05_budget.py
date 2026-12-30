@@ -95,7 +95,7 @@ def _attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, phase:
         m.rotate(a - state["prev_a"])
         state["prev_a"] = a
 
-    attach_fg_updater(scene, mob, _upd)
+    attach_fg_updater(scene, mob, _upd, kind="sway")
 
 
 
@@ -562,8 +562,12 @@ class S33bHalfOilDay(ShotScene):
         body = rtl_stack(main_row, takeaway, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
-        if getattr(self, "animate_mode", False):
-            attach_fg_updater(self, hand, lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()))
+        attach_fg_updater(
+            self,
+            hand,
+            lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()),
+            kind="spin",
+        )
 
         def go(scene):
             scene.play(
