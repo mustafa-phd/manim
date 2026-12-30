@@ -21,7 +21,6 @@ from components.layout import (
     MIN_FONT_SIZE,
     SAFE_X,
     SAFE_Y,
-    _text_descendants,
     fit as _fit_mob,
     mark_lint_ignore,
 )
@@ -29,6 +28,7 @@ from components.tokens import (
     C,
     SIZE,
     WCAG_AA_LARGE,
+    _text_descendants,
     apca_contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,

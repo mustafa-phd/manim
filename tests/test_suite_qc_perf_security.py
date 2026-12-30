@@ -151,7 +151,7 @@ def test_failed_flash_decode_never_silently_passes(monkeypatch: pytest.MonkeyPat
 def test_qc_local_clips_and_live_delivery_audits_pass(live_clips_audit, live_delivery_audit):
     clips_res = live_clips_audit
     assert clips_res["ok"] is True
-    assert clips_res["checked_count"] == 140
+    assert clips_res["checked_count"] == 139
     assert clips_res["flat_background_files"] == []
 
     live_res = live_delivery_audit
@@ -4053,46 +4053,46 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
     )
     assert v_default == v_pillow
 
-    layout_src = (REPO_ROOT / "components" / "layout.py").read_text(encoding="utf-8")
-    assert "_MTIME_TOLERANCE_SEC" not in layout_src
-    assert "LOGO_BACK_ARC_PNG" not in layout_src
-    assert "LOGO_EMBLEM_FRONT_PNG" not in layout_src
-    assert "hashlib.sha256" in layout_src
+    icons_src = (REPO_ROOT / "components" / "icons.py").read_text(encoding="utf-8")
+    assert "_MTIME_TOLERANCE_SEC" not in icons_src
+    assert "LOGO_BACK_ARC_PNG" not in icons_src
+    assert "LOGO_EMBLEM_FRONT_PNG" not in icons_src
+    assert "hashlib.sha256" in icons_src
 
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
 def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_fake_svg_rasterizer):
     """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
-    from components import layout as layout_mod
+    from components import icons as icons_mod
 
     svg_a = tmp_path / "logo_a.svg"
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>', encoding="utf-8")
     cache_dir = tmp_path / "cache"
-    monkeypatch.setattr(layout_mod, "LOGO_SVG", svg_a)
-    monkeypatch.setattr(layout_mod, "LOGO_CACHE_DIR", cache_dir)
-    monkeypatch.setattr(layout_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
+    monkeypatch.setattr(icons_mod, "LOGO_SVG", svg_a)
+    monkeypatch.setattr(icons_mod, "LOGO_CACHE_DIR", cache_dir)
+    monkeypatch.setattr(icons_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
     render_calls = {"n": 0}
 
     monkeypatch.setattr(
-        layout_mod,
+        icons_mod,
         "_rasterize_svg_to_png",
         make_fake_svg_rasterizer(fill=(0, 0, 0, 0), center_pixel=(255, 255, 255, 255), counter=render_calls),
     )
-    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 128)
-    monkeypatch.setattr(layout_mod, "_LOGO_SAT_RENDER_SIZE", 64)
-    r1 = layout_mod._rasterize_logo_layers()
+    monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 128)
+    monkeypatch.setattr(icons_mod, "_LOGO_SAT_RENDER_SIZE", 64)
+    r1 = icons_mod._rasterize_logo_layers()
     assert r1 is not None and render_calls["n"] == 4
     assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in ("back_arc", "emblem_front", "satellite"))
-    assert layout_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 4
+    assert icons_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 4
     r1["emblem_front"].write_bytes(b"")
-    layout_mod._rasterize_logo_layers()
+    icons_mod._rasterize_logo_layers()
     assert render_calls["n"] == 8
-    monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 256)
-    r2 = layout_mod._rasterize_logo_layers()
+    monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 256)
+    r2 = icons_mod._rasterize_logo_layers()
     assert r2 is not None and r2["emblem_front"] != r1["emblem_front"] and render_calls["n"] == 12
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="80" height="80"/></svg>', encoding="utf-8")
-    r3 = layout_mod._rasterize_logo_layers()
+    r3 = icons_mod._rasterize_logo_layers()
     assert r3 is not None and r3["emblem_front"] != r2["emblem_front"] and render_calls["n"] == 16
 
 

@@ -34,7 +34,6 @@ from components.layout import (
     SAFE_Y_BOTTOM,
     _align_opposite_y,
     _resolve_primary_visual_target,
-    _text_descendants,
     ar_single_label,
     centered_stack,
     divider,
@@ -57,6 +56,7 @@ from components.tokens import (
     SCALE_HIERARCHY,
     SIZE,
     WCAG_AA_LARGE,
+    _text_descendants,
     alpha_composite_hex,
     contrast_ratio,
     enforce_typography_hierarchy,
@@ -861,7 +861,10 @@ class RTLGrid:
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
         resolved_y_target = align_y_target
         if resolved_y_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
-            resolved_y_target = _resolve_primary_visual_target(right_mob, left_mob)
+            resolved_y_target = (
+                _resolve_primary_visual_target(right_mob)
+                or _resolve_primary_visual_target(left_mob)
+            )
         if resolved_y_target is not None:
             _align_opposite_y(right_mob, left_mob, resolved_y_target)
         placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
