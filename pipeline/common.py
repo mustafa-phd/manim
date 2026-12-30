@@ -16,6 +16,7 @@ import os
 import re
 import select
 import shutil
+import site
 import struct
 import subprocess
 import sys
@@ -26,6 +27,22 @@ import zlib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
+
+
+def bootstrap_cli_package(package: str | None, module_file: str | Path | None = None) -> Path | None:
+    """Ensure the repository root is importable when a pipeline module runs directly as a CLI script."""
+    if package not in (None, ""):
+        return None
+    repo_root = (
+        Path(module_file).resolve().parent.parent
+        if module_file is not None
+        else Path(__file__).resolve().parent.parent
+    )
+    site.addsitedir(str(repo_root))
+    return repo_root
+
+
+bootstrap_cli_package(__package__, __file__)
 
 from components.tokens import (
     CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
@@ -44,6 +61,7 @@ DEFAULT_FFPROBE_TIMEOUT = 30.0
 DEFAULT_FFMPEG_TIMEOUT = 300.0
 DEFAULT_QC_FFMPEG_TIMEOUT = 120.0
 DEFAULT_MASTERING_FFMPEG_TIMEOUT = 600.0
+DEFAULT_PACKAGE_TIMEOUT = 300
 
 # Canonical caption timing, audio headroom, native media resolution & Arabic diacritic constants
 MIN_CAPTION_DUR_S = 0.833
@@ -818,6 +836,22 @@ def run_subprocess(
     return proc
 
 
+def ffmpeg_has_feature(
+    args: Sequence[str],
+    pattern: str,
+    *,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    is_regex: bool = True,
+) -> bool:
+    """Probe FFmpeg CLI output for a build flag, filter, or encoder token."""
+    try:
+        proc = run_subprocess(["ffmpeg", "-hide_banner", *args], check=False, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    return bool(re.search(pattern, combined)) if is_regex else (pattern in combined)
+
+
 def _read_exact_with_deadline(
     stream: io.BufferedIOBase | object,
     n_bytes: int,
@@ -1122,6 +1156,7 @@ __all__ = sorted({
     "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FFPROBE_TIMEOUT",
     "DEFAULT_MASTERING_FFMPEG_TIMEOUT",
+    "DEFAULT_PACKAGE_TIMEOUT",
     "DEFAULT_QC_FFMPEG_TIMEOUT",
     "DUBBING_SFX_GAIN_BOUNDS_DB",
     "EXPORT_PROFILE_ALIASES",
@@ -1148,7 +1183,9 @@ __all__ = sorted({
     "_atomic_write_bytes",
     "_atomic_write_text",
     "_safe_ffmpeg_io_path",
+    "bootstrap_cli_package",
     "enforce_pillow_pixel_cap",
+    "ffmpeg_has_feature",
     "has_srgb_cicp",
     "inject_png_cicp",
     "inject_png_cicp_bytes",

@@ -47,79 +47,53 @@ try:
 except ImportError:  # pragma: no cover
     _np = None
 
-try:
-    from pipeline.episode import (
-        DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
-        DIST_DIR,
-        REPO_ROOT,
-        load_episode_config,
-        load_episode_plugin,
-        resolve_episode_dist_dir,
-        resolve_episode_script_path,
-    )
-    from pipeline import align as align_mod
-    from pipeline import captions as cap_mod
-    from pipeline import qc_core as _qc_core
-    from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        EXPORT_PROFILE_ALIASES,
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_VERSION,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        probe_media,
-        project_export_profile,
-        require_online,
-        resolve_export_profile_name,
-        run as _run_cmd,
-        run_subprocess,
-        sha256_file,
-    )
-except ImportError:
-    from episode import (
-        DEFAULT_EPISODE_SLUG,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
-        DIST_DIR,
-        REPO_ROOT,
-        load_episode_config,
-        load_episode_plugin,
-        resolve_episode_dist_dir,
-        resolve_episode_script_path,
-    )
-    import align as align_mod
-    import captions as cap_mod
-    import qc_core as _qc_core
-    from common import (
-        CANONICAL_EXPORT_PROFILES,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        EXPORT_PROFILE_ALIASES,
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_VERSION,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        probe_media,
-        project_export_profile,
-        require_online,
-        resolve_export_profile_name,
-        run as _run_cmd,
-        run_subprocess,
-        sha256_file,
-    )
+if __package__ in (None, ""):
+    from common import bootstrap_cli_package as _bootstrap_cli_package
+
+    _bootstrap_cli_package(__package__, __file__)
+
+from pipeline import align as align_mod
+from pipeline import captions as cap_mod
+from pipeline import qc_core as _qc_core
+from pipeline.common import (
+    CANONICAL_EXPORT_PROFILES,
+    DEFAULT_PACKAGE_TIMEOUT,
+    DUBBING_SFX_GAIN_BOUNDS_DB,
+    EXPORT_PROFILE_ALIASES,
+    TTML_1_0_NAMESPACE,
+    TTML_1_0_VERSION,
+    WCAG_BG_HEADROOM_DB,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    ffmpeg_has_feature,
+    probe_media,
+    project_export_profile,
+    require_online,
+    resolve_export_profile_name,
+    run as _run_cmd,
+    run_subprocess,
+    sha256_file,
+)
+from pipeline.episode import (
+    BUILD_DIR,
+    DEFAULT_DUBBING_STEMS_DIR,
+    DEFAULT_EPISODE_SLUG,
+    DEFAULT_FFPROBE_TIMEOUT,
+    DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+    DELIVER_DIR,
+    DIST_DIR as DIST_DIR,
+    REPO_ROOT,
+    SCRIPT_PATH,
+    load_episode_config,
+    load_episode_plugin,
+    resolve_episode_dist_dir,
+    resolve_episode_script_path,
+)
 
 PIPELINE_PACKAGE_SCRIPT = REPO_ROOT / "pipeline" / "package_delivery.py"
 AUDIO_DIR = REPO_ROOT / "audio"
 SFX_DIR = AUDIO_DIR / "sfx"
-BUILD_DIR = REPO_ROOT / "build"
-DELIVER_DIR = DIST_DIR
 
-
-SCRIPT_PATH = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
 _ep_plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
 _ep_cfg = load_episode_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
 _DEFAULT_OUTPUT_STEM = (
@@ -136,7 +110,6 @@ AR_FONT = "Noto Kufi Arabic"
 
 # Explicit subprocess timeout defaults (seconds) — prevents hung FFmpeg/ffprobe stalls
 DEFAULT_FINALIZE_TIMEOUT = 1800
-DEFAULT_PACKAGE_TIMEOUT = 300
 
 # Supported lossless / mezzanine intermediate codecs to avoid double lossy H.264 re-encoding
 MEZZANINE_CODECS = ("ffv1", "prores", "h264_lossless")
@@ -202,11 +175,7 @@ WCAG_BG_LIMITER_FILTER = "alimiter=limit=0.1:attack=5:release=50:level=disabled"
 DUBBING_ME_DUCKING_HEADROOM_DB = WCAG_BG_HEADROOM_DB
 # Canonical Arabic caption CPS limit matching pipeline/qc_local.py (MAX_CAPTION_CPS = 17.0)
 CANONICAL_AR_MAX_CPS = 17.0
-# Canonical 32-bit float planar stereo mixing format (48 kHz soxr) & -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
-MIX_FORMAT_FILTER = (
-    f"aresample={DUBBING_STEM_SAMPLE_RATE}:resampler=soxr:precision=28:dither_method=triangular,"
-    "aformat=sample_fmts=fltp:channel_layouts=stereo"
-)
+# Canonical -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
 PEAK_LIMITER_FILTER = "alimiter=limit=0.8913:attack=5:release=50:level=disabled"
 # Pre-mix safety limiter (-3.0 dBFS, 10^(-3/20) ~= 0.7079) keeping voice peaks below -2.8 dBTP before loudnorm
 PREMIX_SAFETY_LIMITER_FILTER = "alimiter=limit=0.7079:attack=5:release=50:level=disabled"
@@ -238,7 +207,6 @@ DUBBING_STEM_FILENAMES = {
     "me_stem_48khz": "me_stem_48khz.wav",
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
-DEFAULT_DUBBING_STEMS_DIR = DIST_DIR / "dubbing_stems"
 
 # Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
 SFX_PRESETS = {
@@ -619,6 +587,121 @@ def _tv_lowpass_np(white, cutoff):
     return y_2d.ravel()[:n]
 
 
+def _synthesize_riser_or_swell_np(preset_key: str, sr: int, two_pi: float):
+    """Synthesize riser and tension-swell SFX presets using vectorized NumPy."""
+    if preset_key == "riser":
+        n = int(sr * 1.10)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
+        env = (0.08 + 0.92 * _np.power(u, 1.75)) * tail
+        white = _lcg_white_noise_np(n, 0x5A6B7C8D)
+        cutoff = 0.02 + 0.28 * _np.power(u, 1.5)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 110.0 * _np.power(2.0, 2.25 * u)
+        f2 = f1 * 1.5
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        tone = 0.55 * _np.sin(phase1) + 0.28 * _np.sin(phase2)
+        return (0.45 * lp + 0.55 * tone) * env
+
+    if preset_key == "loop_bridge_riser":
+        n = int(sr * 1.05)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.98, _np.minimum(1.0, (1.0 - u) / 0.02), 1.0)
+        env = (0.10 + 0.90 * _np.power(u, 1.55)) * tail
+        white = _lcg_white_noise_np(n, 0x3C4D5E6F)
+        cutoff = 0.03 + 0.24 * _np.power(u, 1.4)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 146.83 * _np.power(440.0 / 146.83, _np.power(u, 1.15))
+        f2 = f1 * 1.4983
+        f3 = f1 * 2.0
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        phase3 = _np.cumsum(two_pi * f3 / sr)
+        tone = 0.52 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.18 * _np.sin(phase3) * u
+        return (0.35 * lp + 0.65 * tone) * env
+
+    if preset_key == "tension_swell":
+        n = int(sr * 1.40)
+        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+        tail = _np.where(u > 0.97, _np.minimum(1.0, (1.0 - u) / 0.03), 1.0)
+        env = (0.06 + 0.94 * (u * u)) * tail
+        white = _lcg_white_noise_np(n, 0x7E8F9A0B)
+        cutoff = 0.015 + 0.16 * _np.power(u, 1.6)
+        lp = _tv_lowpass_np(white, cutoff)
+        f1 = 65.41 * _np.power(2.0, u)
+        f2 = f1 * 1.4983
+        f3 = f1 * 2.0 + 1.5 * _np.sin(two_pi * 3.0 * u)
+        phase1 = _np.cumsum(two_pi * f1 / sr)
+        phase2 = _np.cumsum(two_pi * f2 / sr)
+        phase3 = _np.cumsum(two_pi * f3 / sr)
+        tone = 0.50 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.20 * _np.sin(phase3)
+        return (0.32 * lp + 0.68 * tone) * env
+
+    n = int(sr * 1.25)
+    u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
+    tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
+    env = (0.07 + 0.93 * _np.power(u, 1.85)) * tail
+    white = _lcg_white_noise_np(n, 0x9B8C7D6E)
+    cutoff = 0.02 + 0.22 * _np.power(u, 1.55)
+    lp = _tv_lowpass_np(white, cutoff)
+    f1 = 73.42 * _np.power(2.0, 1.5 * u)
+    f2 = f1 * 1.4983
+    f3 = f1 * 2.0
+    phase1 = _np.cumsum(two_pi * f1 / sr)
+    phase2 = _np.cumsum(two_pi * f2 / sr)
+    phase3 = _np.cumsum(two_pi * f3 / sr)
+    tone = 0.48 * _np.sin(phase1) + 0.32 * _np.sin(phase2) + 0.20 * _np.sin(phase3) * u
+    return (0.38 * lp + 0.62 * tone) * env
+
+
+def _synthesize_accent_or_stinger_np(preset_key: str, sr: int, two_pi: float):
+    """Synthesize payoff, return-chime, sub-drop, and stinger presets using NumPy."""
+    if preset_key == "payoff_stinger":
+        n = int(sr * 0.78)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        n1_env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 6.0)
+        n1 = 0.48 * _np.sin(two_pi * 293.66 * t) + 0.18 * _np.sin(two_pi * 587.33 * t)
+        t2 = _np.maximum(0.0, t - 0.09)
+        n2_env = _np.where(t >= 0.09, _np.minimum(1.0, t2 / 0.008) * _np.exp(-t2 * 5.2), 0.0)
+        n2 = 0.50 * _np.sin(two_pi * 440.0 * t2) + 0.18 * _np.sin(two_pi * 880.0 * t2)
+        t3 = _np.maximum(0.0, t - 0.18)
+        n3_env = _np.where(t >= 0.18, _np.minimum(1.0, t3 / 0.010) * _np.exp(-t3 * 4.5), 0.0)
+        n3 = 0.56 * _np.sin(two_pi * 587.33 * t3) + 0.20 * _np.sin(two_pi * 1174.66 * t3)
+        return n1 * n1_env + n2 * n2_env + n3 * n3_env
+
+    if preset_key == "loop_seamless_return":
+        n = int(sr * 0.28)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 11.0)
+        sig = (
+            0.62 * _np.sin(two_pi * 440.0 * t)
+            + 0.30 * _np.sin(two_pi * 659.25 * t) * _np.exp(-t * 4.0)
+        )
+        return sig * env
+
+    if preset_key == "sub_drop":
+        n = int(sr * 0.65)
+        t = _np.arange(n, dtype=_np.float64) / sr
+        env = _np.minimum(1.0, t / 0.005) * _np.exp(-t * 5.2)
+        freq = 38.0 + 97.0 * _np.exp(-t * 14.0)
+        phase = _np.cumsum(two_pi * freq / sr)
+        sub = _np.sin(phase)
+        sat = _np.tanh(1.4 * sub)
+        punch = 0.22 * _np.sin(2.0 * phase) * _np.exp(-t * 18.0)
+        return (0.82 * sat + punch) * env
+
+    # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
+    n = int(sr * 0.65)
+    t = _np.arange(n, dtype=_np.float64) / sr
+    n1_env = _np.minimum(1.0, t / 0.01) * _np.exp(-t * 7.0)
+    n1 = 0.55 * _np.sin(two_pi * 293.66 * t) + 0.20 * _np.sin(two_pi * 587.33 * t)
+    t2 = _np.maximum(0.0, t - 0.12)
+    n2_env = _np.where(t >= 0.12, _np.minimum(1.0, t2 / 0.01) * _np.exp(-t2 * 5.5), 0.0)
+    n2 = 0.60 * _np.sin(two_pi * 440.0 * t2) + 0.22 * _np.sin(two_pi * 880.0 * t2)
+    return n1 * n1_env + n2 * n2_env
+
+
 def _synthesize_mono_array(preset_key: str, sample_rate: int = 48000):
     """Vectorized NumPy implementation of institutional SFX synthesis returning float64 array."""
     sr = int(sample_rate)
@@ -673,115 +756,9 @@ def _synthesize_mono_array(preset_key: str, sample_rate: int = 48000):
         )
         return sig * env
 
-    if preset_key == "riser":
-        n = int(sr * 1.10)
-        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
-        tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
-        env = (0.08 + 0.92 * _np.power(u, 1.75)) * tail
-        white = _lcg_white_noise_np(n, 0x5A6B7C8D)
-        cutoff = 0.02 + 0.28 * _np.power(u, 1.5)
-        lp = _tv_lowpass_np(white, cutoff)
-        f1 = 110.0 * _np.power(2.0, 2.25 * u)
-        f2 = f1 * 1.5
-        phase1 = _np.cumsum(two_pi * f1 / sr)
-        phase2 = _np.cumsum(two_pi * f2 / sr)
-        tone = 0.55 * _np.sin(phase1) + 0.28 * _np.sin(phase2)
-        return (0.45 * lp + 0.55 * tone) * env
-
-    if preset_key == "loop_bridge_riser":
-        n = int(sr * 1.05)
-        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
-        tail = _np.where(u > 0.98, _np.minimum(1.0, (1.0 - u) / 0.02), 1.0)
-        env = (0.10 + 0.90 * _np.power(u, 1.55)) * tail
-        white = _lcg_white_noise_np(n, 0x3C4D5E6F)
-        cutoff = 0.03 + 0.24 * _np.power(u, 1.4)
-        lp = _tv_lowpass_np(white, cutoff)
-        f1 = 146.83 * _np.power(440.0 / 146.83, _np.power(u, 1.15))
-        f2 = f1 * 1.4983
-        f3 = f1 * 2.0
-        phase1 = _np.cumsum(two_pi * f1 / sr)
-        phase2 = _np.cumsum(two_pi * f2 / sr)
-        phase3 = _np.cumsum(two_pi * f3 / sr)
-        tone = 0.52 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.18 * _np.sin(phase3) * u
-        return (0.35 * lp + 0.65 * tone) * env
-
-    if preset_key == "tension_swell":
-        n = int(sr * 1.40)
-        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
-        tail = _np.where(u > 0.97, _np.minimum(1.0, (1.0 - u) / 0.03), 1.0)
-        env = (0.06 + 0.94 * (u * u)) * tail
-        white = _lcg_white_noise_np(n, 0x7E8F9A0B)
-        cutoff = 0.015 + 0.16 * _np.power(u, 1.6)
-        lp = _tv_lowpass_np(white, cutoff)
-        f1 = 65.41 * _np.power(2.0, u)
-        f2 = f1 * 1.4983
-        f3 = f1 * 2.0 + 1.5 * _np.sin(two_pi * 3.0 * u)
-        phase1 = _np.cumsum(two_pi * f1 / sr)
-        phase2 = _np.cumsum(two_pi * f2 / sr)
-        phase3 = _np.cumsum(two_pi * f3 / sr)
-        tone = 0.50 * _np.sin(phase1) + 0.30 * _np.sin(phase2) + 0.20 * _np.sin(phase3)
-        return (0.32 * lp + 0.68 * tone) * env
-
-    if preset_key == "tension_riser":
-        n = int(sr * 1.25)
-        u = _np.arange(n, dtype=_np.float64) / max(1, n - 1)
-        tail = _np.where(u > 0.975, _np.minimum(1.0, (1.0 - u) / 0.025), 1.0)
-        env = (0.07 + 0.93 * _np.power(u, 1.85)) * tail
-        white = _lcg_white_noise_np(n, 0x9B8C7D6E)
-        cutoff = 0.02 + 0.22 * _np.power(u, 1.55)
-        lp = _tv_lowpass_np(white, cutoff)
-        f1 = 73.42 * _np.power(2.0, 1.5 * u)
-        f2 = f1 * 1.4983
-        f3 = f1 * 2.0
-        phase1 = _np.cumsum(two_pi * f1 / sr)
-        phase2 = _np.cumsum(two_pi * f2 / sr)
-        phase3 = _np.cumsum(two_pi * f3 / sr)
-        tone = 0.48 * _np.sin(phase1) + 0.32 * _np.sin(phase2) + 0.20 * _np.sin(phase3) * u
-        return (0.38 * lp + 0.62 * tone) * env
-
-    if preset_key == "payoff_stinger":
-        n = int(sr * 0.78)
-        t = _np.arange(n, dtype=_np.float64) / sr
-        n1_env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 6.0)
-        n1 = 0.48 * _np.sin(two_pi * 293.66 * t) + 0.18 * _np.sin(two_pi * 587.33 * t)
-        t2 = _np.maximum(0.0, t - 0.09)
-        n2_env = _np.where(t >= 0.09, _np.minimum(1.0, t2 / 0.008) * _np.exp(-t2 * 5.2), 0.0)
-        n2 = 0.50 * _np.sin(two_pi * 440.0 * t2) + 0.18 * _np.sin(two_pi * 880.0 * t2)
-        t3 = _np.maximum(0.0, t - 0.18)
-        n3_env = _np.where(t >= 0.18, _np.minimum(1.0, t3 / 0.010) * _np.exp(-t3 * 4.5), 0.0)
-        n3 = 0.56 * _np.sin(two_pi * 587.33 * t3) + 0.20 * _np.sin(two_pi * 1174.66 * t3)
-        return n1 * n1_env + n2 * n2_env + n3 * n3_env
-
-    if preset_key == "loop_seamless_return":
-        n = int(sr * 0.28)
-        t = _np.arange(n, dtype=_np.float64) / sr
-        env = _np.minimum(1.0, t / 0.008) * _np.exp(-t * 11.0)
-        sig = (
-            0.62 * _np.sin(two_pi * 440.0 * t)
-            + 0.30 * _np.sin(two_pi * 659.25 * t) * _np.exp(-t * 4.0)
-        )
-        return sig * env
-
-    if preset_key == "sub_drop":
-        n = int(sr * 0.65)
-        t = _np.arange(n, dtype=_np.float64) / sr
-        env = _np.minimum(1.0, t / 0.005) * _np.exp(-t * 5.2)
-        freq = 38.0 + 97.0 * _np.exp(-t * 14.0)
-        phase = _np.cumsum(two_pi * freq / sr)
-        sub = _np.sin(phase)
-        sat = _np.tanh(1.4 * sub)
-        punch = 0.22 * _np.sin(2.0 * phase) * _np.exp(-t * 18.0)
-        return (0.82 * sat + punch) * env
-
-    # "stinger" — refined 2-note institutional documentary accent (D4 -> A4)
-    n = int(sr * 0.65)
-    t = _np.arange(n, dtype=_np.float64) / sr
-    n1_env = _np.minimum(1.0, t / 0.01) * _np.exp(-t * 7.0)
-    n1 = 0.55 * _np.sin(two_pi * 293.66 * t) + 0.20 * _np.sin(two_pi * 587.33 * t)
-    t2 = _np.maximum(0.0, t - 0.12)
-    n2_env = _np.where(t >= 0.12, _np.minimum(1.0, t2 / 0.01) * _np.exp(-t2 * 5.5), 0.0)
-    n2 = 0.60 * _np.sin(two_pi * 440.0 * t2) + 0.22 * _np.sin(two_pi * 880.0 * t2)
-    return n1 * n1_env + n2 * n2_env
+    if preset_key in ("riser", "loop_bridge_riser", "tension_swell", "tension_riser"):
+        return _synthesize_riser_or_swell_np(preset_key, sr, two_pi)
+    return _synthesize_accent_or_stinger_np(preset_key, sr, two_pi)
 
 
 def _synthesize_mono_samples_stdlib(preset_key: str, sample_rate: int = 48000) -> list[float]:
@@ -3758,32 +3735,16 @@ def finalize_master(video_path, voice_path, out_path, timeout=DEFAULT_FINALIZE_T
     return Path(out_path)
 
 
-def _ffmpeg_has_feature(
-    args: Sequence[str],
-    pattern: str,
-    *,
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    is_regex: bool = True,
-) -> bool:
-    """Probe FFmpeg CLI output for a build flag, filter, or encoder token."""
-    try:
-        proc = run_subprocess(["ffmpeg", "-hide_banner", *args], check=False, timeout=timeout)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
-    return bool(re.search(pattern, combined)) if is_regex else (pattern in combined)
-
-
 @functools.lru_cache(maxsize=1)
 def ffmpeg_supports_soxr(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build was compiled with `--enable-libsoxr`."""
-    return _ffmpeg_has_feature(["-buildconf"], "--enable-libsoxr", timeout=timeout, is_regex=False)
+    return ffmpeg_has_feature(["-buildconf"], "--enable-libsoxr", timeout=timeout, is_regex=False)
 
 
 def ffmpeg_supports_libx265(timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> bool:
     """Return True if the installed FFmpeg build includes the `libx265` HEVC encoder
     for 8-bit SDR ITU-R BT.709 HEVC Main encoding."""
-    return _ffmpeg_has_feature(["-encoders"], r"\blibx265\b", timeout=timeout)
+    return ffmpeg_has_feature(["-encoders"], r"\blibx265\b", timeout=timeout)
 
 
 def detect_youtube_audio_codec_readiness(
@@ -4524,6 +4485,147 @@ def _save_gemini_tts_checkpoint_atomic(
     return dest
 
 
+def _load_gemini_tts_narration_entries(
+    *,
+    text: str | None,
+    script_segments_path: str | Path | None,
+    language: str,
+    base_dir: str | Path | None,
+) -> tuple[list[tuple[object, object, str]], int]:
+    """Load narration entries from ``script_segments_path`` or raw ``text``, skipping SDH lines."""
+    narration_entries: list[tuple[object, object, str]] = []
+    skipped_sdh = 0
+
+    if script_segments_path is not None:
+        seg_path = _validate_safe_path(script_segments_path, label="script_segments_path", base_dir=base_dir)
+        seg_payload = json.loads(seg_path.read_text(encoding="utf-8"))
+        segments = seg_payload.get("segments") if isinstance(seg_payload, Mapping) else seg_payload
+        lang_key = "en" if str(language or "ar").strip().lower().startswith("en") else "ar"
+        for seg in segments or ():
+            if not isinstance(seg, Mapping):
+                continue
+            kind = str(seg.get("kind") or "narration").strip().lower()
+            if kind == "sdh":
+                skipped_sdh += 1
+                continue
+            if kind != "narration":
+                continue
+            line = str(seg.get(lang_key) or "").strip()
+            if line:
+                narration_entries.append((seg.get("chapter"), seg.get("paragraph"), line))
+    elif text is not None and str(text).strip():
+        narration_entries.append((None, None, str(text).strip()))
+    else:
+        raise ValueError("synthesize_gemini_tts requires either non-empty text or script_segments_path")
+
+    if not narration_entries:
+        raise ValueError("No narration text found to synthesize")
+    return narration_entries, skipped_sdh
+
+
+def _synthesize_gemini_tts_chunk(
+    chunk_text: str,
+    *,
+    chunk_label: str,
+    url: str,
+    headers: Mapping[str, str],
+    voice_name: str,
+    model_slug: str,
+    language: str,
+    ckpt_path: Path | None,
+    sr_in: int,
+    ch_in: int,
+    sw_in: int,
+    frame_bytes: int,
+    timeout: float,
+    max_retries: int,
+    use_soxr: bool | None,
+    transport,
+) -> tuple[bytes, int, int, bool]:
+    """Synthesize or load a single Gemini TTS chunk and return ``(pcm, src_rate, retries, hit)``."""
+    cache_key = (
+        _gemini_tts_chunk_cache_key(
+            model=model_slug,
+            voice_name=str(voice_name),
+            language=str(language),
+            text=chunk_text,
+        )
+        if ckpt_path is not None
+        else None
+    )
+
+    if ckpt_path is not None and cache_key is not None:
+        cached_pcm = _load_gemini_tts_checkpoint(
+            ckpt_path,
+            cache_key,
+            frame_bytes=frame_bytes,
+            chunk_label=chunk_label,
+        )
+        if cached_pcm is not None:
+            return cached_pcm, sr_in, 0, True
+
+    req_payload = {
+        "contents": [{"parts": [{"text": chunk_text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": str(voice_name)},
+                }
+            },
+        },
+    }
+    resp_obj, chunk_retries = _request_gemini_tts_chunk(
+        url,
+        req_payload,
+        headers,
+        timeout=float(timeout),
+        max_retries=max_retries,
+        transport=transport,
+        chunk_label=chunk_label,
+    )
+
+    chunk_pcm_list: list[bytes] = []
+    chunk_src_rates: list[int] = []
+    for cand in (resp_obj or {}).get("candidates") or ():
+        parts = ((cand or {}).get("content") or {}).get("parts") or ()
+        for part in parts:
+            inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
+            b64_data = inline.get("data")
+            if isinstance(b64_data, str) and b64_data:
+                part_mime = inline.get("mimeType") or inline.get("mime_type")
+                try:
+                    raw_part = base64.b64decode(b64_data, validate=True)
+                except (binascii.Error, ValueError) as exc:
+                    raise ValueError(f"{chunk_label} contains invalid base64 audio data: {exc}") from exc
+                norm_pcm, src_rate = _decode_and_normalize_gemini_tts_part(
+                    raw_part,
+                    part_mime,
+                    chunk_label=chunk_label,
+                    target_rate=sr_in,
+                    target_channels=ch_in,
+                    target_sample_width=sw_in,
+                    use_soxr=use_soxr,
+                    timeout=float(timeout),
+                )
+                chunk_pcm_list.append(norm_pcm)
+                chunk_src_rates.append(src_rate)
+
+    chunk_pcm = b"".join(chunk_pcm_list)
+    if not chunk_pcm:
+        raise RuntimeError(f"{chunk_label} contained no audio inlineData PCM bytes")
+    if len(chunk_pcm) % frame_bytes != 0:
+        raise ValueError(
+            f"{chunk_label} PCM byte length ({len(chunk_pcm)}) "
+            f"is not aligned to {frame_bytes}-byte frames"
+        )
+
+    if ckpt_path is not None and cache_key is not None:
+        _save_gemini_tts_checkpoint_atomic(ckpt_path, cache_key, chunk_pcm)
+
+    return chunk_pcm, (chunk_src_rates[0] if chunk_src_rates else sr_in), chunk_retries, False
+
+
 def synthesize_gemini_tts(
     out_wav: str | Path,
     *,
@@ -4565,33 +4667,12 @@ def synthesize_gemini_tts(
     if checkpoint_dir is not None:
         ckpt_path = _validate_safe_path(checkpoint_dir, label="checkpoint_dir", base_dir=base_dir)
 
-    narration_entries: list[tuple[object, object, str]] = []
-    skipped_sdh = 0
-
-    if script_segments_path is not None:
-        seg_path = _validate_safe_path(script_segments_path, label="script_segments_path", base_dir=base_dir)
-        seg_payload = json.loads(seg_path.read_text(encoding="utf-8"))
-        segments = seg_payload.get("segments") if isinstance(seg_payload, Mapping) else seg_payload
-        lang_key = "en" if str(language or "ar").strip().lower().startswith("en") else "ar"
-        for seg in segments or ():
-            if not isinstance(seg, Mapping):
-                continue
-            kind = str(seg.get("kind") or "narration").strip().lower()
-            if kind == "sdh":
-                skipped_sdh += 1
-                continue
-            if kind != "narration":
-                continue
-            line = str(seg.get(lang_key) or "").strip()
-            if line:
-                narration_entries.append((seg.get("chapter"), seg.get("paragraph"), line))
-    elif text is not None and str(text).strip():
-        narration_entries.append((None, None, str(text).strip()))
-    else:
-        raise ValueError("synthesize_gemini_tts requires either non-empty text or script_segments_path")
-
-    if not narration_entries:
-        raise ValueError("No narration text found to synthesize")
+    narration_entries, skipped_sdh = _load_gemini_tts_narration_entries(
+        text=text,
+        script_segments_path=script_segments_path,
+        language=language,
+        base_dir=base_dir,
+    )
 
     model_slug = str(model or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model_slug):
@@ -4600,11 +4681,10 @@ def synthesize_gemini_tts(
     require_online("Gemini TTS synthesis")
 
     eff_key = api_key if api_key is not None else os.environ.get("GEMINI_API_KEY")
-    if transport is None:
-        if not eff_key:
-            raise RuntimeError(
-                "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
-            )
+    if transport is None and not eff_key:
+        raise RuntimeError(
+            "GEMINI_API_KEY environment variable is required for live Gemini 3.8 Flash TTS synthesis"
+        )
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_slug}:generateContent"
     parsed_url = urllib.parse.urlparse(url)
@@ -4627,95 +4707,28 @@ def synthesize_gemini_tts(
     checkpoint_hits = 0
 
     for chunk_idx, chunk in enumerate(chunks):
-        chunk_label = f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)}"
-        chunk_text = str(chunk["text"])
-        cache_key = (
-            _gemini_tts_chunk_cache_key(
-                model=model_slug,
-                voice_name=str(voice_name),
-                language=str(language),
-                text=chunk_text,
-            )
-            if ckpt_path is not None
-            else None
-        )
-
-        if ckpt_path is not None and cache_key is not None:
-            cached_pcm = _load_gemini_tts_checkpoint(
-                ckpt_path,
-                cache_key,
-                frame_bytes=frame_bytes,
-                chunk_label=chunk_label,
-            )
-            if cached_pcm is not None:
-                checkpoint_hits += 1
-                normalized_chunk_rates.append(sr_in)
-                pcm_parts.append(cached_pcm)
-                continue
-
-        req_payload = {
-            "contents": [{"parts": [{"text": chunk_text}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {"voiceName": str(voice_name)},
-                    }
-                },
-            },
-        }
-        resp_obj, chunk_retries = _request_gemini_tts_chunk(
-            url,
-            req_payload,
-            headers,
+        chunk_pcm, src_rate, chunk_retries, cache_hit = _synthesize_gemini_tts_chunk(
+            str(chunk["text"]),
+            chunk_label=f"Gemini TTS chunk {chunk_idx + 1}/{len(chunks)}",
+            url=url,
+            headers=headers,
+            voice_name=voice_name,
+            model_slug=model_slug,
+            language=language,
+            ckpt_path=ckpt_path,
+            sr_in=sr_in,
+            ch_in=ch_in,
+            sw_in=sw_in,
+            frame_bytes=frame_bytes,
             timeout=float(timeout),
             max_retries=max_retries,
+            use_soxr=use_soxr,
             transport=transport,
-            chunk_label=chunk_label,
         )
         total_retries += chunk_retries
-
-        chunk_pcm_list: list[bytes] = []
-        chunk_src_rates: list[int] = []
-        for cand in (resp_obj or {}).get("candidates") or ():
-            parts = ((cand or {}).get("content") or {}).get("parts") or ()
-            for part in parts:
-                inline = (part or {}).get("inlineData") or (part or {}).get("inline_data") or {}
-                b64_data = inline.get("data")
-                if isinstance(b64_data, str) and b64_data:
-                    part_mime = inline.get("mimeType") or inline.get("mime_type")
-                    try:
-                        raw_part = base64.b64decode(b64_data, validate=True)
-                    except (binascii.Error, ValueError) as exc:
-                        raise ValueError(f"{chunk_label} contains invalid base64 audio data: {exc}") from exc
-                    norm_pcm, src_rate = _decode_and_normalize_gemini_tts_part(
-                        raw_part,
-                        part_mime,
-                        chunk_label=chunk_label,
-                        target_rate=sr_in,
-                        target_channels=ch_in,
-                        target_sample_width=sw_in,
-                        use_soxr=use_soxr,
-                        timeout=float(timeout),
-                    )
-                    chunk_pcm_list.append(norm_pcm)
-                    chunk_src_rates.append(src_rate)
-
-        chunk_pcm = b"".join(chunk_pcm_list)
-        if not chunk_pcm:
-            raise RuntimeError(
-                f"{chunk_label} contained no audio inlineData PCM bytes"
-            )
-        if len(chunk_pcm) % frame_bytes != 0:
-            raise ValueError(
-                f"{chunk_label} PCM byte length ({len(chunk_pcm)}) "
-                f"is not aligned to {frame_bytes}-byte frames"
-            )
-
-        if ckpt_path is not None and cache_key is not None:
-            _save_gemini_tts_checkpoint_atomic(ckpt_path, cache_key, chunk_pcm)
-
-        normalized_chunk_rates.append(chunk_src_rates[0] if chunk_src_rates else sr_in)
+        if cache_hit:
+            checkpoint_hits += 1
+        normalized_chunk_rates.append(src_rate)
         pcm_parts.append(chunk_pcm)
 
     pcm_bytes = b"".join(pcm_parts)
@@ -4928,6 +4941,107 @@ def wrap_gemini_tts_pcm_to_wav(
     return dest
 
 
+def _run_tts_loudnorm_pass1(
+    ffmpeg_src: Path,
+    *,
+    safe_ffmpeg_src: str,
+    soxr_enabled: bool,
+    target_lufs: float,
+    eff_tp: float,
+    short_pad_s: float | None,
+    use_aac_headroom: bool,
+    timeout: float,
+) -> tuple[float, dict[str, object] | None]:
+    """Measure TTS voice alignment gain and Pass 1 EBU R128 loudness stats."""
+    voice_align_db = probe_voice_alignment_gain_db(
+        ffmpeg_src,
+        target_lufs=target_lufs,
+        use_soxr=soxr_enabled,
+        tts_mastering=True,
+        pad_duration_s=short_pad_s,
+        timeout=timeout,
+    )
+    pass1_af = build_tts_mastering_filter(
+        use_soxr=soxr_enabled,
+        voice_align_db=voice_align_db,
+        target_lufs=target_lufs,
+        true_peak_dbtp=eff_tp,
+        include_loudnorm=True,
+        print_format="json",
+        pad_duration_s=short_pad_s,
+        aac_headroom=use_aac_headroom,
+    )
+    pass1 = run_subprocess(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-i", safe_ffmpeg_src,
+            "-af", pass1_af,
+            "-f", "null", "-",
+        ],
+        check=True,
+        on_error="raise",
+        timeout=timeout,
+    )
+    cand = _parse_loudnorm_json(pass1.stderr or "")
+    measured: dict[str, object] | None = cand if _is_valid_loudnorm_stats(cand) else None
+    return voice_align_db, measured
+
+
+def _build_tts_master_encode_cmd(
+    *,
+    safe_ffmpeg_src: str,
+    safe_dest: str,
+    dest: Path,
+    pass2_af: str,
+    fmt: str,
+    resolved_profile: str | None,
+    audio_bitrate: str | None,
+    iso2: str,
+) -> tuple[list[str], str, str | None]:
+    """Build the Pass 2 FFmpeg encode command for WAV or AAC-LC TTS mastering."""
+    cmd: list[str] = [
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-i", safe_ffmpeg_src,
+        "-vn",
+        "-af", pass2_af,
+    ]
+    if fmt == "wav":
+        codec = DUBBING_STEM_CODEC
+        cmd.extend([
+            "-c:a", codec,
+            "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+            "-ac", str(DUBBING_STEM_CHANNELS),
+            safe_dest,
+        ])
+        return cmd, codec, None
+
+    codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
+    bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
+    default_br = (
+        str(bitrates[resolved_profile])
+        if (resolved_profile and isinstance(bitrates, Mapping) and resolved_profile in bitrates)
+        else "384k"
+    )
+    bitrate_used = str(audio_bitrate or default_br)
+    cmd.extend([
+        "-c:a", codec,
+        "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
+        "-b:a", bitrate_used,
+        "-ar", str(DUBBING_STEM_SAMPLE_RATE),
+        "-ac", str(DUBBING_STEM_CHANNELS),
+        "-map_metadata", "-1",
+    ])
+    # Only emit MP4/MOV muxer & stream language flags for container outputs (.m4a/.mp4/.mov), never raw ADTS .aac
+    if dest.suffix.lower() != ".aac":
+        cmd.extend([
+            "-metadata:s:a:0", f"language={iso2}",
+            "-use_editlist", "0",
+            "-movflags", "+faststart+negative_cts_offsets",
+        ])
+    cmd.append(safe_dest)
+    return cmd, codec, bitrate_used
+
+
 def master_gemini_tts_wav(
     input_wav: str | Path,
     out_path: str | Path,
@@ -4983,43 +5097,21 @@ def master_gemini_tts_wav(
         is_short_clip = clip_duration_s is not None and clip_duration_s < MIN_LOUDNORM_DURATION_S
         short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if is_short_clip else None
 
-        voice_align_db = probe_voice_alignment_gain_db(
-            ffmpeg_src,
-            target_lufs=target_lufs,
-            use_soxr=soxr_enabled,
-            tts_mastering=True,
-            pad_duration_s=short_pad_s,
-            timeout=timeout,
-        )
-        pass1_af = build_tts_mastering_filter(
-            use_soxr=soxr_enabled,
-            voice_align_db=voice_align_db,
-            target_lufs=target_lufs,
-            true_peak_dbtp=eff_tp,
-            include_loudnorm=True,
-            print_format="json",
-            pad_duration_s=short_pad_s,
-            aac_headroom=use_aac_headroom,
-        )
         safe_ffmpeg_src = _safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
         safe_dest = _safe_ffmpeg_io_path(dest, label="out_path")
-        pass1 = run_subprocess(
-            [
-                "ffmpeg", "-hide_banner", "-y", "-vn",
-                "-i", safe_ffmpeg_src,
-                "-af", pass1_af,
-                "-f", "null", "-",
-            ],
-            check=True,
-            on_error="raise",
+        voice_align_db, measured = _run_tts_loudnorm_pass1(
+            ffmpeg_src,
+            safe_ffmpeg_src=safe_ffmpeg_src,
+            soxr_enabled=soxr_enabled,
+            target_lufs=target_lufs,
+            eff_tp=eff_tp,
+            short_pad_s=short_pad_s,
+            use_aac_headroom=use_aac_headroom,
             timeout=timeout,
         )
-        cand = _parse_loudnorm_json(pass1.stderr or "")
-        measured: dict[str, object] | None = cand if _is_valid_loudnorm_stats(cand) else None
 
         # Guard against FFmpeg 6.1.1 single-pass loudnorm hangs: if Pass 1 loudness is
-        # non-finite (measured is None), fall back cleanly to voice-prep + safety limiter
-        # instead of running single-pass dynamic loudnorm.
+        # non-finite (measured is None), fall back cleanly to voice-prep + safety limiter.
         use_linear_loudnorm = measured is not None
         pass2_af = build_tts_mastering_filter(
             use_soxr=soxr_enabled,
@@ -5034,47 +5126,16 @@ def master_gemini_tts_wav(
         if is_short_clip and use_linear_loudnorm and clip_duration_s is not None:
             pass2_af = f"{pass2_af},atrim=0:{clip_duration_s:.6f},asetpts=PTS-STARTPTS"
 
-        cmd: list[str] = [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-i", safe_ffmpeg_src,
-            "-vn",
-            "-af", pass2_af,
-        ]
-        if fmt == "wav":
-            codec = DUBBING_STEM_CODEC
-            bitrate_used: str | None = None
-            cmd.extend([
-                "-c:a", codec,
-                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-                "-ac", str(DUBBING_STEM_CHANNELS),
-                safe_dest,
-            ])
-        else:
-            codec = str(GEMINI_TTS_AUDIO_SPEC["delivery_codec"])
-            bitrates = GEMINI_TTS_AUDIO_SPEC["delivery_bitrates"]
-            default_br = (
-                str(bitrates[resolved_profile])
-                if (resolved_profile and isinstance(bitrates, Mapping) and resolved_profile in bitrates)
-                else "384k"
-            )
-            bitrate_used = str(audio_bitrate or default_br)
-            cmd.extend([
-                "-c:a", codec,
-                "-profile:a", str(GEMINI_TTS_AUDIO_SPEC["delivery_profile"]),
-                "-b:a", bitrate_used,
-                "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-                "-ac", str(DUBBING_STEM_CHANNELS),
-                "-map_metadata", "-1",
-            ])
-            # Only emit MP4/MOV muxer & stream language flags for container outputs (.m4a/.mp4/.mov), never raw ADTS .aac
-            if dest.suffix.lower() != ".aac":
-                cmd.extend([
-                    "-metadata:s:a:0", f"language={iso2}",
-                    "-use_editlist", "0",
-                    "-movflags", "+faststart+negative_cts_offsets",
-                ])
-            cmd.append(safe_dest)
-
+        cmd, codec, bitrate_used = _build_tts_master_encode_cmd(
+            safe_ffmpeg_src=safe_ffmpeg_src,
+            safe_dest=safe_dest,
+            dest=dest,
+            pass2_af=pass2_af,
+            fmt=fmt,
+            resolved_profile=resolved_profile,
+            audio_bitrate=audio_bitrate,
+            iso2=iso2,
+        )
         run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
     finally:
         if tmp_pcm_dir is not None:
@@ -6253,7 +6314,7 @@ __all__ = [
     "DUBBING_STEM_SAMPLE_RATE", "DUBBING_STEM_BIT_DEPTH", "DUBBING_STEM_CHANNELS",
     "DUBBING_STEM_CODEC", "DUBBING_ME_DUCKING_HEADROOM_DB",
     "DUBBING_SFX_GAIN_BOUNDS_DB", "WCAG_BG_HEADROOM_DB", "WCAG_COMBINED_STEM_OFFSET_DB", "WCAG_BG_LIMITER_FILTER", "CANONICAL_AR_MAX_CPS",
-    "MIX_FORMAT_FILTER", "PEAK_LIMITER_FILTER", "PREMIX_SAFETY_LIMITER_FILTER",
+    "PEAK_LIMITER_FILTER", "PREMIX_SAFETY_LIMITER_FILTER",
     "AAC_TRUE_PEAK_HEADROOM_DB", "AAC_PEAK_LIMITER_FILTER",
     "DEFAULT_TENSION_SWELL_DB", "DEFAULT_TENSION_SEGMENTS_PER_STAGE", "MAX_INLINE_FILTER_COMPLEX_CHARS",
     "DUBBING_STEM_FILENAMES",

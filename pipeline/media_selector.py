@@ -31,7 +31,6 @@ import os
 import random
 import re
 import shutil
-import site
 import socket
 import sys
 import tempfile
@@ -42,14 +41,22 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlsplit, urlunsplit
 
 if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+    from common import bootstrap_cli_package as _bootstrap_cli_package
 
-try:
-    from pipeline.common import parse_ast_cached, require_online, run_subprocess, safe_open_image
-    from pipeline.episode import REPO_ROOT, resolve_episode_dir
-except ImportError:
-    from common import parse_ast_cached, require_online, run_subprocess, safe_open_image  # type: ignore[no-redef]
-    from episode import REPO_ROOT, resolve_episode_dir
+    _bootstrap_cli_package(__package__, __file__)
+
+from pipeline.common import (
+    MIN_MANIFEST_NATIVE_HEIGHT,
+    MIN_MANIFEST_NATIVE_WIDTH,
+    STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
+    STRICT_8K_NATIVE_WIDTH as STRICT_8K_NATIVE_WIDTH,
+    _ARABIC_DIACRITICS_RE,
+    parse_ast_cached,
+    require_online,
+    run_subprocess,
+    safe_open_image,
+)
+from pipeline.episode import REPO_ROOT, resolve_episode_dir
 
 try:
     import numpy as np
@@ -175,11 +182,6 @@ _APPROVED_PHRASE_RE = re.compile(
 # Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 3840
 MIN_REMOTE_HEIGHT = 2160
-# Native 4K manifest floor (matching Wave 31B authentic 4K+ manifest) & strict 8K target
-MIN_MANIFEST_NATIVE_WIDTH = 3840
-MIN_MANIFEST_NATIVE_HEIGHT = 2160
-STRICT_8K_NATIVE_WIDTH = 7680
-STRICT_8K_NATIVE_HEIGHT = 4320
 MIN_REMOTE_ASPECT = 1.25
 MAX_IMAGE_BYTES = 25 * 1024 * 1024  # 25 MiB streaming cap to prevent OOM
 MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
@@ -1716,8 +1718,7 @@ def _is_native_8k(width, height):
     return bool(int(width or 0) >= NATIVE_8K_WIDTH and int(height or 0) >= NATIVE_8K_HEIGHT)
 
 
-# Arabic diacritics / normalization regexes for bilingual semantic matching
-_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+# Arabic token regex for bilingual semantic matching (_ARABIC_DIACRITICS_RE imported from pipeline.common)
 _ARABIC_TOKEN_RE = re.compile(r"[\u0600-\u06FF]{2,}")
 
 # Bilingual Arabic -> English institutional/document/economic/tech/Baghdad concept lexicon
@@ -2014,94 +2015,24 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
     return round(1.0 + 2.5 * overlap_ratio + 0.5 * min(title_hits, 3), 4)
 
 
-def score_candidate_relevance(
-    query,
-    candidate,
+def _check_candidate_semantic_mismatch(
     *,
-    context_ar="",
-    motif="",
-    used_urls=None,
-    used_paths=None,
-    min_width=MIN_REMOTE_WIDTH,
-    min_height=MIN_REMOTE_HEIGHT,
+    query,
+    context_ar,
+    motif,
+    title,
+    description,
+    categories,
+    url,
+    aspect,
+    q_tokens,
+    en_q_tokens,
+    ar_mapped_tokens,
+    cand_all_tokens,
+    cand_title_url_tokens,
+    rejection_reasons,
 ):
-    """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score.
-
-    Combines:
-      1. Arabic & English domain keyword overlap (weight 0.45)
-      2. Resolution tier — native 4K (>= 3840x2160) bonus over 2K/1080p (weight 0.25)
-      3. 16:9 (1.778) aspect-ratio fit (weight 0.15)
-      4. Editorial cleanliness gate via `is_metadata_clean()` (weight 0.15, hard gate)
-      5. Cross-shot uniqueness penalty (penalizes / rejects reused URLs or asset paths)
-      6. Semantic mismatch rejection (paper-document / institutional / ledger / contract
-         shots reject scenic sunset / sunrise / landscape / nature photos).
-
-    Returns dict:
-      {
-        "score": float in [0.0, 1.0],
-        "accepted": bool,
-        "is_4k": bool,
-        "components": {...},
-        "rejection_reasons": list[str],
-      }
-    """
-    cand = candidate or {}
-    title = str(cand.get("title") or cand.get("attribution") or "")
-    description = str(cand.get("description") or "")
-    categories = str(cand.get("categories") or "")
-    license_name = str(cand.get("license") or "")
-    url = str(cand.get("url") or cand.get("source_url") or "")
-    cand_path = str(cand.get("path") or "")
-    width = int(cand.get("width") or 0)
-    height = int(cand.get("height") or 0)
-
-    rejection_reasons = []
-
-    # 1. Hard license & editorial safety gates
-    license_ok = is_commercial_derivative_open_license(license_name)
-    if not license_ok:
-        rejection_reasons.append("restricted_or_missing_license")
-    clean = is_metadata_clean(
-        title=title,
-        description=description,
-        license_name=None,
-        categories=categories,
-        url=url,
-    )
-    if not clean:
-        rejection_reasons.append("editorial_denylist")
-
-    # 2. Hard resolution & landscape aspect gate (>= min_width x min_height, aspect >= 1.25)
-    is_4k = _is_native_4k(width, height)
-    is_8k = _is_native_8k(width, height)
-    aspect = width / max(height, 1) if height > 0 else 0.0
-    if width < min_width or height < min_height:
-        rejection_reasons.append("below_min_resolution")
-        res_score = 0.0
-    elif is_8k:
-        res_score = 1.0
-    elif is_4k:
-        res_score = 0.90
-    else:
-        res_score = 0.75
-
-    if width <= height or aspect < MIN_REMOTE_ASPECT:
-        rejection_reasons.append("non_landscape_aspect")
-        aspect_score = 0.0
-    else:
-        aspect_delta = abs(aspect - (16.0 / 9.0))
-        aspect_score = max(0.0, 1.0 - min(1.0, aspect_delta / 0.65))
-
-    # 3. Arabic + English semantic keyword overlap
-    q_tokens = _tokenize_semantic(f"{query} {context_ar}", include_arabic=True)
-    en_q_tokens = _tokenize_semantic(query, include_arabic=False)
-    ar_mapped_tokens = _tokenize_semantic(context_ar, include_arabic=True) - _ARABIC_STOP_EMPTY
-    cand_title_tokens = _tokenize_semantic(title, include_arabic=True)
-    cand_body_tokens = _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
-    cand_all_tokens = cand_title_tokens | cand_body_tokens
-
-    # Semantic mismatch check: paper-document / institutional / ledger / contract shots
-    # must NEVER map to scenic sunset / sunrise / landscape photos.
+    """Detect domain, geographic, panorama, hardware, ISS, brand, and abstract mismatches."""
     is_doc_shot = (
         motif in DOCUMENT_MOTIFS
         or bool(en_q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
@@ -2109,7 +2040,6 @@ def score_candidate_relevance(
     )
     shot_wants_scenic = bool(en_q_tokens & SCENIC_LANDSCAPE_TOKENS)
     cand_is_scenic = bool(cand_all_tokens & SCENIC_LANDSCAPE_TOKENS)
-    cand_title_url_tokens = _tokenize_semantic(f"{title} {unquote(url)}", include_arabic=True)
     cand_has_doc_signal = bool(cand_title_url_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
 
     semantic_mismatch = bool(is_doc_shot and not shot_wants_scenic and cand_is_scenic and not cand_has_doc_signal)
@@ -2128,6 +2058,7 @@ def score_candidate_relevance(
         semantic_mismatch = True
     if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (cand_all_tokens & OPEN_WATER_TOKENS) and not (en_q_tokens & OPEN_WATER_TOKENS):
         semantic_mismatch = True
+
     cand_raw_low = f"{title} {unquote(url)}".lower()
     shot_wants_orbital = bool(en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS)
     is_equirect_pano = (
@@ -2151,6 +2082,7 @@ def score_candidate_relevance(
     if _is_orbital_iss_candidate(title=title, description=description, categories=categories, url=url) and not shot_wants_orbital:
         semantic_mismatch = True
         rejection_reasons.append("non_orbital_iss_mismatch")
+
     raw_q_toks = _extract_raw_alpha_tokens(f"{query} {context_ar}")
     raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories} {unquote(url)}")
     foreign_geo_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
@@ -2164,61 +2096,122 @@ def score_candidate_relevance(
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
-    # Reject abstract/geometric/vector/clipart non-photo patterns unless explicitly requested
     shot_wants_abstract = bool(en_q_tokens & ABSTRACT_NON_PHOTO_TOKENS)
     cand_is_abstract = bool(cand_title_url_tokens & ABSTRACT_NON_PHOTO_TOKENS)
     abstract_mismatch = bool(cand_is_abstract and not shot_wants_abstract)
     if abstract_mismatch:
         rejection_reasons.append("abstract_non_photo_candidate")
+    return semantic_mismatch, abstract_mismatch
 
-    # Compute normalized bilingual keyword overlap score
-    target_tokens = en_q_tokens | {t for t in ar_mapped_tokens if t.isascii()}
-    if not target_tokens:
-        target_tokens = q_tokens
+
+def score_candidate_relevance(
+    query,
+    candidate,
+    *,
+    context_ar="",
+    motif="",
+    used_urls=None,
+    used_paths=None,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
+):
+    """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score."""
+    cand = candidate or {}
+    title = str(cand.get("title") or cand.get("attribution") or "")
+    description = str(cand.get("description") or "")
+    categories = str(cand.get("categories") or "")
+    license_name = str(cand.get("license") or "")
+    url = str(cand.get("url") or cand.get("source_url") or "")
+    cand_path = str(cand.get("path") or "")
+    width = int(cand.get("width") or 0)
+    height = int(cand.get("height") or 0)
+    rejection_reasons = []
+
+    license_ok = is_commercial_derivative_open_license(license_name)
+    if not license_ok:
+        rejection_reasons.append("restricted_or_missing_license")
+    clean = is_metadata_clean(
+        title=title, description=description, license_name=None, categories=categories, url=url,
+    )
+    if not clean:
+        rejection_reasons.append("editorial_denylist")
+
+    is_4k = _is_native_4k(width, height)
+    is_8k = _is_native_8k(width, height)
+    aspect = width / max(height, 1) if height > 0 else 0.0
+    if width < min_width or height < min_height:
+        rejection_reasons.append("below_min_resolution")
+        res_score = 0.0
+    elif is_8k:
+        res_score = 1.0
+    elif is_4k:
+        res_score = 0.90
+    else:
+        res_score = 0.75
+
+    if width <= height or aspect < MIN_REMOTE_ASPECT:
+        rejection_reasons.append("non_landscape_aspect")
+        aspect_score = 0.0
+    else:
+        aspect_score = max(0.0, 1.0 - min(1.0, abs(aspect - (16.0 / 9.0)) / 0.65))
+
+    q_tokens = _tokenize_semantic(f"{query} {context_ar}", include_arabic=True)
+    en_q_tokens = _tokenize_semantic(query, include_arabic=False)
+    ar_mapped_tokens = _tokenize_semantic(context_ar, include_arabic=True) - _ARABIC_STOP_EMPTY
+    cand_title_tokens = _tokenize_semantic(title, include_arabic=True)
+    cand_body_tokens = _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
+    cand_all_tokens = cand_title_tokens | cand_body_tokens
+    cand_title_url_tokens = _tokenize_semantic(f"{title} {unquote(url)}", include_arabic=True)
+
+    semantic_mismatch, abstract_mismatch = _check_candidate_semantic_mismatch(
+        query=query,
+        context_ar=context_ar,
+        motif=motif,
+        title=title,
+        description=description,
+        categories=categories,
+        url=url,
+        aspect=aspect,
+        q_tokens=q_tokens,
+        en_q_tokens=en_q_tokens,
+        ar_mapped_tokens=ar_mapped_tokens,
+        cand_all_tokens=cand_all_tokens,
+        cand_title_url_tokens=cand_title_url_tokens,
+        rejection_reasons=rejection_reasons,
+    )
+
+    target_tokens = en_q_tokens | {t for t in ar_mapped_tokens if t.isascii()} or q_tokens
     if target_tokens:
         title_hits = len(target_tokens & cand_title_tokens)
         total_hits = len(target_tokens & cand_all_tokens)
         overlap_ratio = total_hits / len(target_tokens)
-        title_bonus = min(0.25, 0.12 * title_hits)
-        keyword_score = min(1.0, overlap_ratio * 0.85 + title_bonus)
+        keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
     else:
-        title_hits = 0
         total_hits = 0
         overlap_ratio = 0.0
         keyword_score = 0.0
-
     if total_hits == 0 or overlap_ratio < 0.15:
         rejection_reasons.append("weak_semantic_overlap")
 
-    # 4. Cross-shot uniqueness penalty
-    used_url_set = set(used_urls or ())
-    used_path_set = set(used_paths or ())
-    is_duplicate = (bool(url) and url in used_url_set) or (bool(cand_path) and cand_path in used_path_set)
+    is_duplicate = (bool(url) and url in set(used_urls or ())) or (bool(cand_path) and cand_path in set(used_paths or ()))
     uniqueness_penalty = 0.45 if is_duplicate else 0.0
     if is_duplicate:
         rejection_reasons.append("duplicate_cross_shot_asset")
 
-    # 5. License bonus (all accepted candidates already verified commercial & derivative safe)
     lic_clean_score = 1.0 if (clean and license_ok) else 0.0
-
-    if (
+    hard_reject = (
         not license_ok
         or not clean
         or semantic_mismatch
         or abstract_mismatch
         or "below_min_resolution" in rejection_reasons
         or "non_landscape_aspect" in rejection_reasons
-    ):
+    )
+    if hard_reject:
         final_score = 0.0
         accepted = False
     else:
-        raw_score = (
-            0.45 * keyword_score
-            + 0.25 * res_score
-            + 0.15 * aspect_score
-            + 0.15 * lic_clean_score
-            - uniqueness_penalty
-        )
+        raw_score = 0.45 * keyword_score + 0.25 * res_score + 0.15 * aspect_score + 0.15 * lic_clean_score - uniqueness_penalty
         final_score = round(max(0.0, min(1.0, raw_score)), 4)
         accepted = (not rejection_reasons) and (final_score >= 0.45)
 
@@ -2891,7 +2884,12 @@ def _resolve_discovered_asset_literal(val, base, real_root):
         or val.startswith(("brand/", "assets/brand/", "products/", "assets/products/"))
     ):
         return None
-    if any(val.startswith(p) for p in ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")):
+    top_segment = val.split("/", 1)[0] if "/" in val else ""
+    if top_segment and (
+        (real_root / top_segment).is_dir()
+        or bool(re.fullmatch(r"ch\d+(?:_\d+)?", top_segment))
+        or top_segment == "extra-sources"
+    ):
         resolved = (real_root / val).resolve()
     else:
         cand_sub = (base / val).resolve()
@@ -4479,31 +4477,8 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
     return out
 
 
-def fetch_multidomain_4k_candidates(
-    query,
-    allowed_domains=None,
-    *,
-    context_ar="",
-    motif="",
-    used_urls=None,
-    timeout=8,
-    error_sink=None,
-    include_unaccepted=False,
-    extra_providers=None,
-    min_width=MIN_REMOTE_WIDTH,
-    min_height=MIN_REMOTE_HEIGHT,
-):
-    """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker.
-
-    Queries all allowlisted API-backed open-access providers in `assets/image-source-domains.json`
-    (Wikimedia Commons, Library of Congress, NASA Images, Wellcome Collection, Internet Archive,
-    plus env-key-configured Openverse/Pixabay/Pexels/Unsplash/Smithsonian and `extra_providers`),
-    propagates `min_width`/`min_height` (e.g. 7680x4320 for 8K upgrades), scores every candidate
-    with `score_candidate_relevance()`, and deterministically sorts by
-    `(accepted, is_8k, semantic_score, is_4k, width, url)`.
-    """
-    require_online("multidomain 4K candidate search")
-    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+def _build_multidomain_providers(extra_providers=None):
+    """Return ordered list of active multi-domain media providers based on env credentials."""
     providers = [
         ("wikimedia_search", "https://commons.wikimedia.org/w/api.php", fetch_wikimedia_candidates, True),
         ("loc_search", "https://www.loc.gov/photos/", fetch_loc_candidates, False),
@@ -4524,8 +4499,28 @@ def fetch_multidomain_4k_candidates(
     if extra_providers:
         for stage_name, api_url, fetcher in extra_providers:
             providers.append((stage_name, api_url, fetcher, False))
+    return providers
 
-    def _call_fetcher(fetcher, search_query):
+
+def _query_and_score_multidomain_batch(
+    search_query,
+    *,
+    original_query,
+    providers,
+    allowed,
+    seen_urls,
+    context_ar,
+    motif,
+    used_urls,
+    timeout,
+    min_width,
+    min_height,
+    include_unaccepted,
+    error_sink,
+    record_errors,
+):
+    """Query active providers in parallel and score unique allowlisted candidates."""
+    def _call_fetcher(fetcher):
         try:
             params = inspect.signature(fetcher).parameters
         except (TypeError, ValueError):
@@ -4537,95 +4532,112 @@ def fetch_multidomain_4k_candidates(
             kwargs["min_height"] = min_height
         return fetcher(search_query, allowed, **kwargs)
 
-    def _query_and_score(search_query, seen_urls, record_errors=True):
-        active_providers = [
-            (stage_name, api_url, fetcher)
-            for stage_name, api_url, fetcher, always_invoke in providers
-            if always_invoke or is_url_allowed(api_url, allowed)
-        ]
-        raw_candidates = []
-        if len(active_providers) <= 1:
-            provider_results = []
-            for stage_name, api_url, fetcher in active_providers:
-                try:
-                    provider_results.append((stage_name, api_url, fetcher, _call_fetcher(fetcher, search_query), None))
-                except Exception as exc:
-                    provider_results.append((stage_name, api_url, fetcher, None, exc))
-        else:
-            def _invoke_provider(item):
-                stage_name, api_url, fetcher = item
-                try:
-                    return (stage_name, api_url, fetcher, _call_fetcher(fetcher, search_query), None)
-                except Exception as exc:
-                    return (stage_name, api_url, fetcher, None, exc)
+    active_providers = [
+        (stage_name, api_url, fetcher)
+        for stage_name, api_url, fetcher, always_invoke in providers
+        if always_invoke or is_url_allowed(api_url, allowed)
+    ]
 
-            pool = _get_provider_pool()
-            # Preserve exact fixed provider order while reusing persistent keep-alive worker threads
-            futures = [pool.submit(_invoke_provider, item) for item in active_providers]
-            provider_results = [fut.result() for fut in futures]
+    def _invoke_provider(item):
+        stage_name, api_url, fetcher = item
+        try:
+            return (stage_name, api_url, fetcher, _call_fetcher(fetcher), None)
+        except Exception as exc:
+            return (stage_name, api_url, fetcher, None, exc)
 
-        for stage_name, api_url, fetcher, items, exc in provider_results:
-            if exc is not None:
-                if record_errors and error_sink is not None:
-                    error_sink.append({
-                        "stage": stage_name,
-                        "url": api_url,
-                        "error_type": type(exc).__name__,
-                        "reason": str(exc),
-                    })
-                logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, search_query, exc)
-            elif items:
-                raw_candidates.extend(items)
+    if len(active_providers) <= 1:
+        provider_results = [_invoke_provider(item) for item in active_providers]
+    else:
+        pool = _get_provider_pool()
+        futures = [pool.submit(_invoke_provider, item) for item in active_providers]
+        provider_results = [fut.result() for fut in futures]
 
-        batch = []
-        for cand in raw_candidates:
-            url = str(cand.get("url") or "")
-            if not url or url in seen_urls:
-                continue
-            if not is_url_allowed(url, allowed):
-                continue
-            if not is_metadata_clean(
-                title=str(cand.get("title") or cand.get("attribution") or ""),
-                description=str(cand.get("description") or ""),
-                license_name=str(cand.get("license") or ""),
-                categories=str(cand.get("categories") or ""),
-                url=url,
-            ):
-                continue
-            seen_urls.add(url)
-            verdict = score_candidate_relevance(
-                query,
-                cand,
-                context_ar=context_ar,
-                motif=motif,
-                used_urls=used_urls,
-                min_width=min_width,
-                min_height=min_height,
-            )
-            if verdict["components"].get("semantic_mismatch"):
-                continue
-            if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
-                continue
-            if not include_unaccepted and not verdict["accepted"]:
-                continue
-            enriched = dict(cand)
-            enriched["semantic_score"] = verdict["score"]
-            # Truthful is_4k / is_8k: if API omitted dimensions, never claim native 4K/8K pre-download
-            enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
-            enriched["is_8k"] = False if cand.get("dimensions_known") is False else verdict["is_8k"]
-            enriched["relevance_components"] = verdict["components"]
-            enriched["_rel_accepted"] = verdict["accepted"]
-            batch.append(enriched)
-        return batch
+    raw_candidates = []
+    for stage_name, api_url, fetcher, items, exc in provider_results:
+        if exc is not None:
+            if record_errors and error_sink is not None:
+                error_sink.append({
+                    "stage": stage_name,
+                    "url": api_url,
+                    "error_type": type(exc).__name__,
+                    "reason": str(exc),
+                })
+            logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, search_query, exc)
+        elif items:
+            raw_candidates.extend(items)
 
+    batch = []
+    for cand in raw_candidates:
+        url = str(cand.get("url") or "")
+        if not url or url in seen_urls or not is_url_allowed(url, allowed):
+            continue
+        if not is_metadata_clean(
+            title=str(cand.get("title") or cand.get("attribution") or ""),
+            description=str(cand.get("description") or ""),
+            license_name=str(cand.get("license") or ""),
+            categories=str(cand.get("categories") or ""),
+            url=url,
+        ):
+            continue
+        seen_urls.add(url)
+        verdict = score_candidate_relevance(
+            original_query, cand, context_ar=context_ar, motif=motif,
+            used_urls=used_urls, min_width=min_width, min_height=min_height,
+        )
+        if verdict["components"].get("semantic_mismatch"):
+            continue
+        if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
+            continue
+        if not include_unaccepted and not verdict["accepted"]:
+            continue
+        enriched = dict(cand)
+        enriched["semantic_score"] = verdict["score"]
+        enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
+        enriched["is_8k"] = False if cand.get("dimensions_known") is False else verdict["is_8k"]
+        enriched["relevance_components"] = verdict["components"]
+        enriched["_rel_accepted"] = verdict["accepted"]
+        batch.append(enriched)
+    return batch
+
+
+def fetch_multidomain_4k_candidates(
+    query,
+    allowed_domains=None,
+    *,
+    context_ar="",
+    motif="",
+    used_urls=None,
+    timeout=8,
+    error_sink=None,
+    include_unaccepted=False,
+    extra_providers=None,
+    min_width=MIN_REMOTE_WIDTH,
+    min_height=MIN_REMOTE_HEIGHT,
+):
+    """Deterministic multi-domain 4K/8K real-photograph aggregator & semantic ranker."""
+    require_online("multidomain 4K candidate search")
+    allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
+    providers = _build_multidomain_providers(extra_providers)
     seen_urls = set()
-    scored = _query_and_score(query, seen_urls, record_errors=True)
+    common_kw = dict(
+        original_query=query,
+        providers=providers,
+        allowed=allowed,
+        seen_urls=seen_urls,
+        context_ar=context_ar,
+        motif=motif,
+        used_urls=used_urls,
+        timeout=timeout,
+        min_width=min_width,
+        min_height=min_height,
+        include_unaccepted=include_unaccepted,
+        error_sink=error_sink,
+    )
+    scored = _query_and_score_multidomain_batch(query, record_errors=True, **common_kw)
 
-    # Progressive concrete-subject query broadening so real photographs are found
-    # instead of falling back when a long 5-6 word query returns zero accepted hits.
     if not any(c.get("_rel_accepted") for c in scored):
         for fb_query in _build_concrete_fallback_queries(query, context_ar=context_ar, motif=motif):
-            extra = _query_and_score(fb_query, seen_urls, record_errors=False)
+            extra = _query_and_score_multidomain_batch(fb_query, record_errors=False, **common_kw)
             if extra:
                 scored.extend(extra)
                 if any(c.get("_rel_accepted") for c in scored):
@@ -4785,159 +4797,231 @@ def generate_cinematic_plate(rel_path, dest_path, width=DEFAULT_W, height=DEFAUL
     return width, height
 
 
+def _build_openai_ai_4k_provider():
+    """Build an OpenAI image-generation provider callable from environment variables."""
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        def _missing_openai_creds(**_kw):
+            raise RuntimeError("AI_IMAGE_PROVIDER=openai configured without OPENAI_API_KEY")
+        return _missing_openai_creds
+    model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1"
+    endpoint = os.environ.get("OPENAI_IMAGE_API_URL", "https://api.openai.com/v1/images/generations").strip()
+    try:
+        endpoint = validate_ai_endpoint_url(endpoint, resolve_dns=False)
+    except ValueError as exc:
+        err_msg = str(exc)
+
+        def _bad_openai_endpoint(**_kw):
+            raise ValueError(f"Invalid OPENAI_IMAGE_API_URL: {err_msg}")
+        return _bad_openai_endpoint
+
+    def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
+        import base64
+
+        max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
+        resp = _safe_ai_http_request(
+            "POST",
+            endpoint,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": PIPELINE_USER_AGENT,
+            },
+            json_body={"model": model, "prompt": prompt, "size": "1536x1024", "n": 1},
+            timeout=timeout,
+            max_bytes=max_json_bytes,
+        )
+        resp.raise_for_status()
+        data_items = resp.json().get("data") or []
+        if not data_items:
+            raise RuntimeError("OpenAI image response contained no data items")
+        first = data_items[0]
+        if first.get("b64_json"):
+            b64_str = str(first["b64_json"])
+            if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
+                raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+            raw_bytes = base64.b64decode(b64_str)
+            if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+        elif first.get("url"):
+            dl = _safe_ai_http_request(
+                "GET", str(first["url"]), headers={"User-Agent": PIPELINE_USER_AGENT},
+                timeout=timeout, max_bytes=MAX_REMOTE_IMAGE_BYTES,
+            )
+            dl.raise_for_status()
+            dl_ct = _get_header_ci(getattr(dl, "headers", None), "Content-Type")
+            if dl_ct is not None:
+                validate_image_content_type(dl_ct)
+            raw_bytes = getattr(dl, "_bounded_content", None)
+            if raw_bytes is None:
+                raw_bytes = dl.content
+        else:
+            raise RuntimeError("OpenAI image item missing both b64_json and url")
+        return decode_validated_image_bytes(raw_bytes, source=endpoint)
+
+    return _openai_provider
+
+
+def _build_http_ai_4k_provider(custom_url: str):
+    """Build a generic HTTPS JSON/image AI plate provider callable from environment variables."""
+    if not custom_url:
+        def _missing_http_url(**_kw):
+            raise RuntimeError("AI_IMAGE_PROVIDER=http configured without AI_4K_PLATE_API_URL")
+        return _missing_http_url
+    try:
+        custom_url = validate_ai_endpoint_url(custom_url, resolve_dns=False)
+    except ValueError as exc:
+        err_msg = str(exc)
+
+        def _bad_http_url(**_kw):
+            raise ValueError(f"Invalid AI_4K_PLATE_API_URL: {err_msg}")
+        return _bad_http_url
+    api_key = os.environ.get("AI_4K_PLATE_API_KEY", "").strip()
+
+    def _http_provider(*, prompt, rel_path, dest_path, width, height, timeout):
+        import base64
+
+        headers = {"Content-Type": "application/json", "User-Agent": PIPELINE_USER_AGENT}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
+        resp = _safe_ai_http_request(
+            "POST", custom_url, headers=headers,
+            json_body={"prompt": prompt, "rel_path": str(rel_path), "width": width, "height": height},
+            timeout=timeout, max_bytes=max_json_bytes,
+        )
+        resp.raise_for_status()
+        ctype = str(resp.headers.get("Content-Type") or "").lower()
+        if ctype.startswith("image/"):
+            validate_image_content_type(ctype)
+            raw_bytes = getattr(resp, "_bounded_content", None)
+            if raw_bytes is None:
+                raw_bytes = resp.content
+            if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                raise ValueError(f"AI image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+        else:
+            payload = resp.json()
+            b64 = payload.get("image_b64") or payload.get("b64_json") or ""
+            if not b64:
+                raise RuntimeError("AI HTTP provider JSON response missing image_b64/b64_json")
+            b64_str = str(b64)
+            if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
+                raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+            raw_bytes = base64.b64decode(b64_str)
+            if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
+                raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
+        return decode_validated_image_bytes(raw_bytes, source=custom_url)
+
+    return _http_provider
+
+
 def resolve_env_ai_4k_provider():
-    """Build an environment-configured AI 4K image provider callable when configured via env vars.
-
-    Reads credentials strictly from environment variables (never hardcoded secrets):
-    - `AI_IMAGE_PROVIDER`: `"openai"` or `"http"` (optional; auto-selected as `"http"` when
-      `AI_4K_PLATE_API_URL` is set).
-    - For `"openai"`: requires `OPENAI_API_KEY` (optional `OPENAI_IMAGE_MODEL`, default `gpt-image-1`).
-    - For `"http"`: requires `AI_4K_PLATE_API_URL` (HTTPS) and optional `AI_4K_PLATE_API_KEY`.
-
-    Returns `None` when no AI image provider is configured in the environment. When a provider
-    is explicitly requested via `AI_IMAGE_PROVIDER` without required credentials, returns a
-    callable that raises a clear `RuntimeError` so `generate_ai_4k_plate()` records the error
-    and falls back cleanly to a deterministic 4K plate.
-    """
+    """Build an environment-configured AI 4K image provider callable when configured via env vars."""
     provider_name = os.environ.get("AI_IMAGE_PROVIDER", "").strip().lower()
     custom_url = os.environ.get("AI_4K_PLATE_API_URL", "").strip()
     if not provider_name and custom_url:
         provider_name = "http"
     if not provider_name:
         return None
-
     if provider_name == "openai":
-        api_key = os.environ.get("OPENAI_API_KEY", "").strip()
-        if not api_key:
-            def _missing_openai_creds(**_kw):
-                raise RuntimeError("AI_IMAGE_PROVIDER=openai configured without OPENAI_API_KEY")
-            return _missing_openai_creds
-        model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1").strip() or "gpt-image-1"
-        endpoint = os.environ.get("OPENAI_IMAGE_API_URL", "https://api.openai.com/v1/images/generations").strip()
-        try:
-            endpoint = validate_ai_endpoint_url(endpoint, resolve_dns=False)
-        except ValueError as exc:
-            err_msg = str(exc)
-
-            def _bad_openai_endpoint(**_kw):
-                raise ValueError(f"Invalid OPENAI_IMAGE_API_URL: {err_msg}")
-            return _bad_openai_endpoint
-
-        def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
-            import base64
-
-            max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
-            resp = _safe_ai_http_request(
-                "POST",
-                endpoint,
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "User-Agent": PIPELINE_USER_AGENT,
-                },
-                json_body={
-                    "model": model,
-                    "prompt": prompt,
-                    "size": "1536x1024",
-                    "n": 1,
-                },
-                timeout=timeout,
-                max_bytes=max_json_bytes,
-            )
-            resp.raise_for_status()
-            data_items = resp.json().get("data") or []
-            if not data_items:
-                raise RuntimeError("OpenAI image response contained no data items")
-            first = data_items[0]
-            if first.get("b64_json"):
-                b64_str = str(first["b64_json"])
-                if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
-                    raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-                raw_bytes = base64.b64decode(b64_str)
-                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
-                    raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-            elif first.get("url"):
-                img_url = str(first["url"])
-                dl = _safe_ai_http_request(
-                    "GET",
-                    img_url,
-                    headers={"User-Agent": PIPELINE_USER_AGENT},
-                    timeout=timeout,
-                    max_bytes=MAX_REMOTE_IMAGE_BYTES,
-                )
-                dl.raise_for_status()
-                dl_ct = _get_header_ci(getattr(dl, "headers", None), "Content-Type")
-                if dl_ct is not None:
-                    validate_image_content_type(dl_ct)
-                raw_bytes = getattr(dl, "_bounded_content", None)
-                if raw_bytes is None:
-                    raw_bytes = dl.content
-            else:
-                raise RuntimeError("OpenAI image item missing both b64_json and url")
-            return decode_validated_image_bytes(raw_bytes, source=endpoint)
-
-        return _openai_provider
-
+        return _build_openai_ai_4k_provider()
     if provider_name == "http":
-        if not custom_url:
-            def _missing_http_url(**_kw):
-                raise RuntimeError("AI_IMAGE_PROVIDER=http configured without AI_4K_PLATE_API_URL")
-            return _missing_http_url
-        try:
-            custom_url = validate_ai_endpoint_url(custom_url, resolve_dns=False)
-        except ValueError as exc:
-            err_msg = str(exc)
-
-            def _bad_http_url(**_kw):
-                raise ValueError(f"Invalid AI_4K_PLATE_API_URL: {err_msg}")
-            return _bad_http_url
-        api_key = os.environ.get("AI_4K_PLATE_API_KEY", "").strip()
-
-        def _http_provider(*, prompt, rel_path, dest_path, width, height, timeout):
-            import base64
-
-            headers = {
-                "Content-Type": "application/json",
-                "User-Agent": PIPELINE_USER_AGENT,
-            }
-            if api_key:
-                headers["Authorization"] = f"Bearer {api_key}"
-            max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
-            resp = _safe_ai_http_request(
-                "POST",
-                custom_url,
-                headers=headers,
-                json_body={"prompt": prompt, "rel_path": str(rel_path), "width": width, "height": height},
-                timeout=timeout,
-                max_bytes=max_json_bytes,
-            )
-            resp.raise_for_status()
-            ctype = str(resp.headers.get("Content-Type") or "").lower()
-            if ctype.startswith("image/"):
-                validate_image_content_type(ctype)
-                raw_bytes = getattr(resp, "_bounded_content", None)
-                if raw_bytes is None:
-                    raw_bytes = resp.content
-                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
-                    raise ValueError(f"AI image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-            else:
-                payload = resp.json()
-                b64 = payload.get("image_b64") or payload.get("b64_json") or ""
-                if not b64:
-                    raise RuntimeError("AI HTTP provider JSON response missing image_b64/b64_json")
-                b64_str = str(b64)
-                if len(b64_str) > (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 64:
-                    raise ValueError(f"AI base64 image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-                raw_bytes = base64.b64decode(b64_str)
-                if len(raw_bytes) > MAX_REMOTE_IMAGE_BYTES:
-                    raise ValueError(f"AI decoded image payload exceeds max byte cap ({MAX_REMOTE_IMAGE_BYTES} bytes)")
-            return decode_validated_image_bytes(raw_bytes, source=custom_url)
-
-        return _http_provider
+        return _build_http_ai_4k_provider(custom_url)
 
     def _unsupported_provider(**_kw):
         raise ValueError(f"Unsupported AI_IMAGE_PROVIDER: {provider_name!r}")
     return _unsupported_provider
+
+
+def _run_ai_4k_provider(
+    active_provider,
+    *,
+    rel_path,
+    dest_path: Path,
+    effective_prompt: str,
+    effective_ar: str,
+    motif: str,
+    width: int,
+    height: int,
+    timeout: int,
+) -> dict:
+    """Invoke an AI 4K plate provider, validate/screen/save the output, and return manifest metadata."""
+    produced = active_provider(
+        prompt=effective_prompt,
+        rel_path=rel_path,
+        dest_path=dest_path,
+        width=width,
+        height=height,
+        timeout=timeout,
+    )
+    if isinstance(produced, Image.Image):
+        if produced.width <= 0 or produced.height <= 0 or produced.width * produced.height > MAX_IMAGE_PIXELS:
+            raise ValueError(
+                f"AI image exceeds max pixel cap ({produced.width}x{produced.height} > {MAX_IMAGE_PIXELS} px)"
+            )
+        img = produced.copy()
+    elif isinstance(produced, (str, Path)) and Path(produced).is_file():
+        p_file = Path(produced)
+        if p_file.stat().st_size > MAX_IMAGE_BYTES:
+            raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {p_file}")
+        img = decode_validated_image_bytes(p_file.read_bytes(), source=str(p_file))
+    elif dest_path.is_file() and dest_path.stat().st_size > 0:
+        if dest_path.stat().st_size > MAX_IMAGE_BYTES:
+            raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {dest_path}")
+        img = decode_validated_image_bytes(dest_path.read_bytes(), source=str(dest_path))
+    else:
+        raise ValueError("AI plate provider returned neither a PIL.Image nor a valid file path")
+
+    native_w, native_h = img.size
+    if img.size != (width, height):
+        img = img.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
+    else:
+        img = img.convert("RGB")
+
+    verdict = screen_image_for_watermarks_and_logos(img)
+    if not verdict["passed"]:
+        raise ValueError(f"AI generated plate failed watermark screening: {verdict['flags']}")
+
+    if dest_path.suffix.lower() == ".png":
+        _atomic_save_pil(img, dest_path)
+    else:
+        _atomic_save_pil(img, dest_path, quality=94)
+
+    return {
+        "path": str(rel_path),
+        "query": effective_prompt,
+        "context_ar": effective_ar,
+        "source_type": "ai_4k_plate",
+        "source_category": "ai_4k_plate",
+        "source_domain": "ai://alfarqadi-4k-plate",
+        "source_url": "",
+        "background_color": INDIGO_BG_HEX,
+        "aesthetic_tier": 2,
+        "aesthetic_harmonious": True,
+        "is_error": False,
+        "license": INTERNAL_AI_PLATE_LICENSE,
+        "attribution": f"Alfarqadi AI 4K Plate ({motif})",
+        "plate_width": width,
+        "plate_height": height,
+        "source_width": native_w,
+        "source_height": native_h,
+        "resolution": f"{width}x{height}",
+        "is_4k": _is_native_4k(native_w, native_h),
+        "is_8k": _is_native_8k(native_w, native_h),
+        "semantic_score": AI_4K_PLATE_SEMANTIC_SCORE,
+        "ai_fallback": True,
+        "provider_used": True,
+        "screening_passed": verdict["passed"],
+        "screening_score": verdict["score"],
+        "screening_flags": verdict["flags"],
+        "screening_method": "",
+        "screening_notes": "",
+        "scrim_color": REAL_PHOTO_SCRIM_HEX,
+        "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+        "fallback_used": True,
+        "fallback_reason": "ai_4k_plate_provider",
+        "fallback_errors": [],
+    }
 
 
 def generate_ai_4k_plate(
@@ -4953,24 +5037,7 @@ def generate_ai_4k_plate(
     use_env_provider=True,
 ):
     """Pluggable AI 4K (3840x2160) institutional plate generator with env-configured provider
-    hook and deterministic offline fallback.
-
-    Contract:
-      - If `provider` is provided (callable accepting keyword args
-        `prompt, rel_path, dest_path, width, height, timeout`), invokes it to synthesize
-        a 4K plate. If `provider is None` and `use_env_provider=True`, resolves an
-        environment-configured provider via `resolve_env_ai_4k_provider()` (or when
-        `provider == "env"`).
-      - The provider may return either a `PIL.Image.Image` or a path to an
-        image file on disk. Output is normalized to exact `(width, height)`, screened via
-        `screen_image_for_watermarks_and_logos()`, and atomically saved to `dest_path`.
-      - Whenever no provider is configured (offline) or the provider fails/rejects screening,
-        deterministically synthesizes an institutional 4K `3840x2160` deep-indigo (`#12002B`)
-        plate via `generate_cinematic_plate()`.
-      - Returns structured manifest-ready metadata explicitly tagged with `source_type`
-        (`"ai_4k_plate"` | `"procedural_4k_plate"`), `width`, `height`, `resolution`,
-        `semantic_score`, `is_4k`, and `ai_fallback`.
-    """
+    hook and deterministic offline fallback."""
     query, ar_desc, motif, _accent, is_transparent = _theme_for(rel_path)
     effective_prompt = (prompt or query).strip()
     effective_ar = (context_ar or ar_desc).strip()
@@ -4988,82 +5055,17 @@ def generate_ai_4k_plate(
 
     if active_provider is not None and not is_transparent:
         try:
-            produced = active_provider(
-                prompt=effective_prompt,
+            return _run_ai_4k_provider(
+                active_provider,
                 rel_path=rel_path,
                 dest_path=dest_path,
+                effective_prompt=effective_prompt,
+                effective_ar=effective_ar,
+                motif=motif,
                 width=width,
                 height=height,
                 timeout=timeout,
             )
-            if isinstance(produced, Image.Image):
-                if produced.width <= 0 or produced.height <= 0 or produced.width * produced.height > MAX_IMAGE_PIXELS:
-                    raise ValueError(
-                        f"AI image exceeds max pixel cap ({produced.width}x{produced.height} > {MAX_IMAGE_PIXELS} px)"
-                    )
-                img = produced.copy()
-            elif isinstance(produced, (str, Path)) and Path(produced).is_file():
-                p_file = Path(produced)
-                if p_file.stat().st_size > MAX_IMAGE_BYTES:
-                    raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {p_file}")
-                img = decode_validated_image_bytes(p_file.read_bytes(), source=str(p_file))
-            elif dest_path.is_file() and dest_path.stat().st_size > 0:
-                if dest_path.stat().st_size > MAX_IMAGE_BYTES:
-                    raise ValueError(f"AI provider file exceeds max byte cap ({MAX_IMAGE_BYTES} bytes): {dest_path}")
-                img = decode_validated_image_bytes(dest_path.read_bytes(), source=str(dest_path))
-            else:
-                raise ValueError("AI plate provider returned neither a PIL.Image nor a valid file path")
-
-            native_w, native_h = img.size
-            if img.size != (width, height):
-                img = img.convert("RGB").resize((width, height), Image.Resampling.LANCZOS)
-            else:
-                img = img.convert("RGB")
-
-            verdict = screen_image_for_watermarks_and_logos(img)
-            if not verdict["passed"]:
-                raise ValueError(f"AI generated plate failed watermark screening: {verdict['flags']}")
-
-            if dest_path.suffix.lower() == ".png":
-                _atomic_save_pil(img, dest_path)
-            else:
-                _atomic_save_pil(img, dest_path, quality=94)
-
-            return {
-                "path": str(rel_path),
-                "query": effective_prompt,
-                "context_ar": effective_ar,
-                "source_type": "ai_4k_plate",
-                "source_category": "ai_4k_plate",
-                "source_domain": "ai://alfarqadi-4k-plate",
-                "source_url": "",
-                "background_color": INDIGO_BG_HEX,
-                "aesthetic_tier": 2,
-                "aesthetic_harmonious": True,
-                "is_error": False,
-                "license": INTERNAL_AI_PLATE_LICENSE,
-                "attribution": f"Alfarqadi AI 4K Plate ({motif})",
-                "plate_width": width,
-                "plate_height": height,
-                "source_width": native_w,
-                "source_height": native_h,
-                "resolution": f"{width}x{height}",
-                "is_4k": _is_native_4k(native_w, native_h),
-                "is_8k": _is_native_8k(native_w, native_h),
-                "semantic_score": AI_4K_PLATE_SEMANTIC_SCORE,
-                "ai_fallback": True,
-                "provider_used": True,
-                "screening_passed": verdict["passed"],
-                "screening_score": verdict["score"],
-                "screening_flags": verdict["flags"],
-                "screening_method": "",
-                "screening_notes": "",
-                "scrim_color": REAL_PHOTO_SCRIM_HEX,
-                "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-                "fallback_used": True,
-                "fallback_reason": "ai_4k_plate_provider",
-                "fallback_errors": [],
-            }
         except Exception as exc:
             provider_error = f"{type(exc).__name__}: {exc}"
             logger.warning("AI 4K plate provider failed for %s (%s); falling back to deterministic 4K plate", rel_path, provider_error)
@@ -5277,6 +5279,93 @@ def generate_indigo_backdrop_plate(
     }
 
 
+def _try_tier1_real_photo(
+    norm_rel: str,
+    dest: Path,
+    *,
+    query: str,
+    ar_desc: str,
+    motif: str,
+    allowed,
+    used_urls,
+    timeout: int,
+    include_unaccepted: bool,
+    min_width: int,
+    min_height: int,
+    min_aspect: float,
+    check_aesthetic_harmony: bool,
+    min_harmony_score: float,
+    remote_source_type: str,
+    err_list: list,
+    aesthetic_notes: list,
+):
+    """Attempt Tier 1 multi-domain real photo download, screening, and harmony verification."""
+    candidates = fetch_multidomain_4k_candidates(
+        query, allowed, context_ar=ar_desc, motif=motif, used_urls=used_urls,
+        timeout=timeout, error_sink=err_list, include_unaccepted=include_unaccepted,
+        min_width=min_width, min_height=min_height,
+    )
+    if not candidates and not err_list:
+        err_list.append({
+            "stage": "multidomain_search",
+            "url": "https://commons.wikimedia.org/w/api.php",
+            "error_type": "NoCandidates",
+            "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
+        })
+    for cand in candidates:
+        try:
+            dl_ctx: dict = {}
+            w, h, verdict = download_verified_image(
+                cand["url"], dest, allowed, timeout=max(timeout, 12), screen=True,
+                return_verdict=True, min_width=min_width, min_height=min_height,
+                min_aspect=min_aspect, out_context=dl_ctx,
+            )
+            harmony_src = dl_ctx.get("working_image", dest)
+            harmony = (
+                evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
+                if check_aesthetic_harmony
+                else {"harmonious": True, "score": 1.0, "reasons": []}
+            )
+            if not harmony["harmonious"]:
+                aesthetic_notes.append(f"real_photo_disharmonious:{','.join(harmony['reasons'])}:{cand['url']}")
+                try:
+                    dest.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
+            actual_eval = score_candidate_relevance(
+                query, {**cand, "width": w, "height": h}, context_ar=ar_desc, motif=motif, used_urls=used_urls,
+            )
+            if used_urls is not None:
+                used_urls.add(cand["url"])
+            screening_method, screening_notes = _build_screening_telemetry(verdict)
+            return {
+                "path": norm_rel, "query": query, "context_ar": ar_desc,
+                "source_type": remote_source_type, "source_category": "real_photo",
+                "source_domain": cand["source_domain"], "source_url": cand["url"],
+                "background_color": INDIGO_BG_HEX, "aesthetic_tier": 1,
+                "aesthetic_harmonious": True, "aesthetic_score": harmony["score"],
+                "is_error": False, "license": cand["license"], "attribution": cand["attribution"],
+                "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
+                "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h),
+                "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
+                "ai_fallback": False, "screening_passed": verdict["passed"],
+                "screening_score": verdict["score"], "screening_flags": verdict["flags"],
+                "screening_method": screening_method, "screening_notes": screening_notes,
+                "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+                "fallback_used": False, "fallback_reason": "", "fallback_errors": [],
+            }
+        except Exception as exc:
+            err_list.append({
+                "stage": "candidate_download",
+                "url": cand.get("url", ""),
+                "error_type": type(exc).__name__,
+                "reason": str(exc),
+            })
+            logger.warning("Tier 1 real photo candidate failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
+    return None
+
+
 def resolve_aesthetic_background(
     rel_path,
     dest_path=None,
@@ -5299,147 +5388,31 @@ def resolve_aesthetic_background(
     allow_procedural_fallback=False,
     fallback_errors=None,
 ):
-    """3-tier real-photo-first background media resolver.
-
-    Hierarchy:
-      - Tier 1 (`source_type="real_photo"` or caller-specified `remote_source_type`):
-        Real concrete 4K/high-res photograph fetched across allowlisted domains in
-        `assets/image-source-domains.json` (Wikimedia Commons, Openverse, Library of Congress)
-        passing SSRF, editorial safety (`is_metadata_clean()`), abstract-pattern
-        rejection, watermark/OCR screening, semantic ranking, and
-        `evaluate_aesthetic_harmony()`.
-      - Tier 2 (`source_type="ai_4k_plate"`): Invoked ONLY when an explicit
-        `ai_provider` is supplied (or `allow_procedural_fallback=True` for legacy
-        callers) and verified for aesthetic harmony.
-      - Tier 3 (`source_type="indigo_backdrop"`, `background_color="#12002B"`):
-        Clean minimal dark institutional indigo (`#12002B`) scrim/backdrop whenever
-        network/real-photo fetch truly cannot produce a clean photo (or
-        `prefer_indigo=True`). Never generates abstract indigo/yellow patterns and
-        is never treated as an error.
-    """
+    """3-tier real-photo-first background media resolver."""
     norm_rel, default_dest = validate_asset_rel_path(rel_path)
     dest = Path(dest_path) if dest_path is not None else default_dest
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
 
     if prefer_indigo and not is_transparent:
         return generate_indigo_backdrop_plate(
-            norm_rel,
-            dest,
-            prompt=query,
-            context_ar=ar_desc,
-            reason="explicit_indigo_backdrop",
-            fallback_used=False,
+            norm_rel, dest, prompt=query, context_ar=ar_desc,
+            reason="explicit_indigo_backdrop", fallback_used=False,
         )
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
-    aesthetic_notes = []
+    aesthetic_notes: list[str] = []
     err_list = list(fallback_errors) if fallback_errors is not None else []
 
-    # Tier 1: Multi-domain real 4K/high-res photo fetch + semantic + editorial + aesthetic harmony
     if fetch_remote and not is_transparent:
-        candidates = fetch_multidomain_4k_candidates(
-            query,
-            allowed,
-            context_ar=ar_desc,
-            motif=motif,
-            used_urls=used_urls,
-            timeout=timeout,
-            error_sink=err_list,
-            include_unaccepted=include_unaccepted,
-            min_width=min_width,
-            min_height=min_height,
+        tier1_meta = _try_tier1_real_photo(
+            norm_rel, dest, query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
+            used_urls=used_urls, timeout=timeout, include_unaccepted=include_unaccepted,
+            min_width=min_width, min_height=min_height, min_aspect=min_aspect,
+            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
+            remote_source_type=remote_source_type, err_list=err_list, aesthetic_notes=aesthetic_notes,
         )
-        if not candidates and not err_list:
-            err_list.append({
-                "stage": "multidomain_search",
-                "url": "https://commons.wikimedia.org/w/api.php",
-                "error_type": "NoCandidates",
-                "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
-            })
-        for cand in candidates:
-            try:
-                dl_ctx: dict = {}
-                w, h, verdict = download_verified_image(
-                    cand["url"],
-                    dest,
-                    allowed,
-                    timeout=max(timeout, 12),
-                    screen=True,
-                    return_verdict=True,
-                    min_width=min_width,
-                    min_height=min_height,
-                    min_aspect=min_aspect,
-                    out_context=dl_ctx,
-                )
-                harmony_src = dl_ctx.get("working_image", dest)
-                harmony = (
-                    evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
-                    if check_aesthetic_harmony
-                    else {"harmonious": True, "score": 1.0, "reasons": []}
-                )
-                if not harmony["harmonious"]:
-                    aesthetic_notes.append(
-                        f"real_photo_disharmonious:{','.join(harmony['reasons'])}:{cand['url']}"
-                    )
-                    try:
-                        dest.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    continue
-                # Re-score with actual verified source pixel dimensions (never inflated)
-                actual_eval = score_candidate_relevance(
-                    query,
-                    {**cand, "width": w, "height": h},
-                    context_ar=ar_desc,
-                    motif=motif,
-                    used_urls=used_urls,
-                )
-                if used_urls is not None:
-                    used_urls.add(cand["url"])
-                screening_method, screening_notes = _build_screening_telemetry(verdict)
-                return {
-                    "path": norm_rel,
-                    "query": query,
-                    "context_ar": ar_desc,
-                    "source_type": remote_source_type,
-                    "source_category": "real_photo",
-                    "source_domain": cand["source_domain"],
-                    "source_url": cand["url"],
-                    "background_color": INDIGO_BG_HEX,
-                    "aesthetic_tier": 1,
-                    "aesthetic_harmonious": True,
-                    "aesthetic_score": harmony["score"],
-                    "is_error": False,
-                    "license": cand["license"],
-                    "attribution": cand["attribution"],
-                    "source_width": w,
-                    "source_height": h,
-                    "plate_width": DEFAULT_W,
-                    "plate_height": DEFAULT_H,
-                    "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
-                    "is_8k": _is_native_8k(w, h),
-                    "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
-                    "ai_fallback": False,
-                    "screening_passed": verdict["passed"],
-                    "screening_score": verdict["score"],
-                    "screening_flags": verdict["flags"],
-                    "screening_method": screening_method,
-                    "screening_notes": screening_notes,
-                    "scrim_color": REAL_PHOTO_SCRIM_HEX,
-                    "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-                    "fallback_used": False,
-                    "fallback_reason": "",
-                    "fallback_errors": [],
-                }
-            except Exception as exc:
-                err_list.append({
-                    "stage": "candidate_download",
-                    "url": cand.get("url", ""),
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                })
-                logger.warning("Tier 1 real photo candidate failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
-
+        if tier1_meta is not None:
+            return tier1_meta
         if strict:
             summary = "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list)
             raise RuntimeError(f"Strict remote fetch failed for {norm_rel}: {summary}")
@@ -5454,56 +5427,32 @@ def resolve_aesthetic_background(
     else:
         fallback_reason = "no_remote_candidates"
 
-    # Tier 2: Only invoke AI provider when explicitly supplied (or legacy procedural fallback if opted in).
-    # Otherwise skip directly to Tier 3 clean minimal dark indigo (#12002B) backdrop.
     if is_transparent or ai_provider is not None or allow_procedural_fallback:
         ai_meta = generate_ai_4k_plate(
-            norm_rel,
-            dest,
-            prompt=query,
-            context_ar=ar_desc,
-            width=DEFAULT_W,
-            height=DEFAULT_H,
-            provider=ai_provider,
-            timeout=max(timeout, 15),
+            norm_rel, dest, prompt=query, context_ar=ar_desc,
+            width=DEFAULT_W, height=DEFAULT_H, provider=ai_provider, timeout=max(timeout, 15),
         )
         if not ai_meta.get("provider_used"):
             ai_meta["source_type"] = procedural_source_type
             ai_meta["fallback_reason"] = fallback_reason
         ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
-
-        if not is_transparent:
-            if check_aesthetic_harmony:
-                harmony = evaluate_aesthetic_harmony(
-                    dest, motif=motif, min_harmony_score=min_harmony_score,
-                )
-                if harmony["harmonious"]:
-                    ai_meta["aesthetic_tier"] = 2
-                    ai_meta["aesthetic_harmonious"] = True
-                    ai_meta["aesthetic_score"] = harmony["score"]
-                    ai_meta["background_color"] = INDIGO_BG_HEX
-                    ai_meta["is_error"] = False
-                    return ai_meta
-                aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
-            else:
-                ai_meta["aesthetic_tier"] = 2
-                ai_meta["aesthetic_harmonious"] = True
-                ai_meta["background_color"] = INDIGO_BG_HEX
-                ai_meta["is_error"] = False
-                return ai_meta
-        else:
+        if is_transparent:
             return ai_meta
+        if not check_aesthetic_harmony:
+            ai_meta.update(aesthetic_tier=2, aesthetic_harmonious=True, background_color=INDIGO_BG_HEX, is_error=False)
+            return ai_meta
+        harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+        if harmony["harmonious"]:
+            ai_meta.update(
+                aesthetic_tier=2, aesthetic_harmonious=True, aesthetic_score=harmony["score"],
+                background_color=INDIGO_BG_HEX, is_error=False,
+            )
+            return ai_meta
+        aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
 
-    # Tier 3: Clean minimal dark-indigo (#12002B) scrim/backdrop — explicitly allowed, never an error
     indigo_meta = generate_indigo_backdrop_plate(
-        norm_rel,
-        dest,
-        prompt=query,
-        context_ar=ar_desc,
-        width=DEFAULT_W,
-        height=DEFAULT_H,
-        reason="; ".join(aesthetic_notes) if aesthetic_notes else fallback_reason,
-        fallback_used=True,
+        norm_rel, dest, prompt=query, context_ar=ar_desc, width=DEFAULT_W, height=DEFAULT_H,
+        reason="; ".join(aesthetic_notes) if aesthetic_notes else fallback_reason, fallback_used=True,
     )
     if err_list and not aesthetic_notes:
         indigo_meta["fallback_errors"] = err_list
@@ -7484,6 +7433,73 @@ def hydrate_local_assets(
     }
 
 
+def _upgrade_single_entry_to_8k(
+    rec: dict,
+    *,
+    rdir: Path,
+    allowed_domains,
+    used_urls: set[str],
+    timeout: int,
+    check_aesthetic_harmony: bool,
+) -> tuple[dict | None, str, str | None]:
+    """Attempt to upgrade one manifest entry to a verified native >=7680x4320 photo."""
+    rel = str(rec.get("path") or "").strip()
+    try:
+        norm_rel, dest = _resolve_contained_manifest_path(rdir, rel)
+    except ValueError as exc:
+        return None, rel, str(exc)
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dest = dest.parent / f".{dest.stem}.upgrade8k.{os.getpid()}{dest.suffix or '.jpg'}"
+    try:
+        meta = resolve_aesthetic_background(
+            norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains,
+            used_urls=used_urls, timeout=timeout, strict=False,
+            check_aesthetic_harmony=check_aesthetic_harmony,
+            min_width=NATIVE_8K_WIDTH, min_height=NATIVE_8K_HEIGHT,
+            min_aspect=MIN_REMOTE_ASPECT, remote_source_type="remote",
+            allow_procedural_fallback=False,
+        )
+        new_w = int(meta.get("source_width") or 0)
+        new_h = int(meta.get("source_height") or 0)
+        is_valid_8k = (
+            meta.get("source_type") in ("remote", "real_photo")
+            and _is_native_8k(new_w, new_h)
+            and tmp_dest.is_file()
+            and tmp_dest.stat().st_size > 0
+            and tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
+        )
+        if not is_valid_8k:
+            tmp_dest.unlink(missing_ok=True)
+            return None, norm_rel, (
+                f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found "
+                f"(got {meta.get('source_type')} {new_w}x{new_h})"
+            )
+
+        os.replace(tmp_dest, dest)
+        file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+        merged_rec = {
+            **rec, **meta,
+            "path": norm_rel,
+            "shots": rec.get("shots") or [],
+            "subject_tag": rec.get("subject_tag") or "",
+            "source_width": new_w, "source_height": new_h,
+            "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
+            "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
+            "is_8k": True, "file_size": file_size, "content_sha256": content_sha256,
+            "screening_schema_version": SCREENING_SCHEMA_VERSION,
+            "screening_notes": str(meta.get("screening_notes") or f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."),
+            "visual_verified": False,
+        }
+        rel_ev = _audit_manifest_entry_relevance(merged_rec)
+        if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
+            merged_rec["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
+        return normalize_manifest_entry(merged_rec), norm_rel, None
+    except Exception as exc:
+        tmp_dest.unlink(missing_ok=True)
+        return None, rel, f"{type(exc).__name__}: {exc}"
+
+
 def upgrade_chapter_to_8k(
     chapter: str,
     manifest_path: Path | None = None,
@@ -7525,101 +7541,33 @@ def upgrade_chapter_to_8k(
         _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
         if is_transparent:
             continue
-        sw = int(rec.get("source_width") or 0)
-        sh = int(rec.get("source_height") or 0)
-        if bool(rec.get("is_8k")) and _is_native_8k(sw, sh):
+        if bool(rec.get("is_8k")) and _is_native_8k(int(rec.get("source_width") or 0), int(rec.get("source_height") or 0)):
             already_8k_count += 1
             continue
         if dry_run:
             remaining_sub_8k_paths.append(rel)
             continue
 
-        try:
-            norm_rel, dest = _resolve_contained_manifest_path(rdir, rel)
-        except ValueError as exc:
-            remaining_sub_8k_paths.append(rel)
-            errors[rel] = str(exc)
-            continue
-
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp_dest = dest.parent / f".{dest.stem}.upgrade8k.{os.getpid()}{dest.suffix or '.jpg'}"
-        try:
-            meta = resolve_aesthetic_background(
-                norm_rel,
-                tmp_dest,
-                fetch_remote=True,
-                allowed_domains=allowed_domains,
-                used_urls=used_urls,
-                timeout=timeout,
-                strict=False,
-                check_aesthetic_harmony=check_aesthetic_harmony,
-                min_width=NATIVE_8K_WIDTH,
-                min_height=NATIVE_8K_HEIGHT,
-                min_aspect=MIN_REMOTE_ASPECT,
-                remote_source_type="remote",
-                allow_procedural_fallback=False,
-            )
-            new_w = int(meta.get("source_width") or 0)
-            new_h = int(meta.get("source_height") or 0)
-            is_valid_8k = (
-                meta.get("source_type") in ("remote", "real_photo")
-                and _is_native_8k(new_w, new_h)
-                and tmp_dest.is_file()
-                and tmp_dest.stat().st_size > 0
-                and tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
-            )
-            if not is_valid_8k:
-                tmp_dest.unlink(missing_ok=True)
-                remaining_sub_8k_paths.append(norm_rel)
-                errors[norm_rel] = (
-                    f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found "
-                    f"(got {meta.get('source_type')} {new_w}x{new_h})"
-                )
-                continue
-
-            os.replace(tmp_dest, dest)
-            file_size, content_sha256 = _compute_file_sha256_and_size(dest)
-            merged_rec = {
-                **rec,
-                **meta,
-                "path": norm_rel,
-                "shots": rec.get("shots") or [],
-                "subject_tag": rec.get("subject_tag") or "",
-                "source_width": new_w,
-                "source_height": new_h,
-                "plate_width": DEFAULT_W,
-                "plate_height": DEFAULT_H,
-                "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
-                "is_8k": True,
-                "file_size": file_size,
-                "content_sha256": content_sha256,
-                "screening_schema_version": SCREENING_SCHEMA_VERSION,
-                "screening_notes": str(meta.get("screening_notes") or f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."),
-                "visual_verified": False,
-            }
-            rel_ev = _audit_manifest_entry_relevance(merged_rec)
-            if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
-                merged_rec["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
-            updated = normalize_manifest_entry(merged_rec)
+        updated, resolved_rel, err = _upgrade_single_entry_to_8k(
+            rec, rdir=rdir, allowed_domains=allowed_domains, used_urls=used_urls,
+            timeout=timeout, check_aesthetic_harmony=check_aesthetic_harmony,
+        )
+        if updated is not None:
             records[idx] = updated
             manifest_dirty = True
-            upgraded_paths.append(norm_rel)
-        except Exception as exc:
-            tmp_dest.unlink(missing_ok=True)
-            remaining_sub_8k_paths.append(rel)
-            errors[rel] = f"{type(exc).__name__}: {exc}"
+            upgraded_paths.append(resolved_rel)
+        else:
+            remaining_sub_8k_paths.append(resolved_rel)
+            if err:
+                errors[resolved_rel] = err
 
     if manifest_dirty:
         _atomic_write_manifest(records, mpath)
 
     strict_report = (
         preflight_media_manifest(
-            manifest_path=mpath,
-            real_dir=rdir,
-            verify_live=False,
-            check_unused=False,
-            strict_8k=True,
-            chapter=chapter_prefix,
+            manifest_path=mpath, real_dir=rdir, verify_live=False,
+            check_unused=False, strict_8k=True, chapter=chapter_prefix,
         )
         if strict_8k
         else None
@@ -7694,7 +7642,8 @@ def smoke_test_media_providers(query: str = "Baghdad", timeout: int = 10) -> dic
     }
 
 
-def main():
+def _build_media_selector_arg_parser() -> argparse.ArgumentParser:
+    """Build the CLI argument parser for media_selector."""
     parser = argparse.ArgumentParser(description="Resolve and document all Manim video media assets.")
     parser.add_argument("--resolve", action="store_true", help="Resolve all referenced assets.")
     parser.add_argument("--offline", action="store_true", help="Use procedural cinematic fallback without network calls.")
@@ -7769,6 +7718,11 @@ def main():
         action="store_true",
         help="Opt-in local live-smoke check against all active API-backed media providers (never run in CI).",
     )
+    return parser
+
+
+def main():
+    parser = _build_media_selector_arg_parser()
     args = parser.parse_args()
     mpath = Path(args.manifest) if args.manifest else None
     rdir = Path(args.real_dir) if args.real_dir else None
@@ -7782,10 +7736,7 @@ def main():
 
     if args.hydrate_local:
         report = hydrate_local_assets(
-            manifest_path=mpath,
-            real_dir=rdir,
-            workers=args.workers,
-            chapter=args.chapter,
+            manifest_path=mpath, real_dir=rdir, workers=args.workers, chapter=args.chapter,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if not report.get("ok"):
@@ -7796,11 +7747,8 @@ def main():
         if not args.chapter:
             parser.error("--upgrade-8k requires --chapter <prefix>")
         report = upgrade_chapter_to_8k(
-            args.chapter,
-            manifest_path=mpath,
-            real_dir=rdir,
-            dry_run=bool(args.dry_run),
-            strict_8k=bool(args.strict_8k),
+            args.chapter, manifest_path=mpath, real_dir=rdir,
+            dry_run=bool(args.dry_run), strict_8k=bool(args.strict_8k),
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if args.strict_8k and not report.get("strict_8k_passed"):
@@ -7809,29 +7757,19 @@ def main():
 
     if args.preflight:
         report = preflight_media_manifest(
-            manifest_path=mpath,
-            real_dir=rdir,
-            verify_live=bool(args.verify_live),
-            check_unused=not bool(args.no_check_unused),
-            strict_8k=bool(args.strict_8k),
-            chapter=args.chapter,
-            manifest_only=bool(args.manifest_only),
+            manifest_path=mpath, real_dir=rdir, verify_live=bool(args.verify_live),
+            check_unused=not bool(args.no_check_unused), strict_8k=bool(args.strict_8k),
+            chapter=args.chapter, manifest_only=bool(args.manifest_only),
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if args.manifest_only:
-            failed = (
-                not report.get("manifest_exists")
-                or not report.get("metadata_valid")
-                or not report.get("manifest_4k_ready")
-            )
+            failed = not report.get("manifest_exists") or not report.get("metadata_valid") or not report.get("manifest_4k_ready")
             if args.strict_8k:
                 failed = failed or not report.get("strict_8k_passed") or not report.get("manifest_8k_ready")
         else:
             failed = (
-                not report.get("manifest_exists")
-                or bool(report.get("missing_files"))
-                or not report.get("metadata_valid")
-                or not report.get("ready_for_real_4k")
+                not report.get("manifest_exists") or bool(report.get("missing_files"))
+                or not report.get("metadata_valid") or not report.get("ready_for_real_4k")
             )
             if args.strict_8k:
                 failed = failed or not report.get("strict_8k_passed") or not report.get("ready_for_native_8k")
@@ -7841,10 +7779,8 @@ def main():
 
     if args.resolve or args.write_manifest:
         records = resolve_all_assets(
-            fetch_remote=not args.offline,
-            write_manifest=True,
-            workers=args.workers,
-            allow_curation_search=bool(args.allow_curation_search),
+            fetch_remote=not args.offline, write_manifest=True,
+            workers=args.workers, allow_curation_search=bool(args.allow_curation_search),
         )
         remote_n = sum(1 for r in records if r["source_type"] in ("remote", "real_photo"))
         proc_n = sum(1 for r in records if r["source_type"] in ("procedural-cinematic", "procedural_4k_plate", "ai_4k_plate"))

@@ -20,34 +20,36 @@ import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
 import re
-import site
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
-
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.common import (
         TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
+        TTML_1_0_VERSION,
         TTML_LTR_FONT_FAMILY,
         TTML_RTL_FONT_FAMILY,
         TTML_RTL_LANGUAGES,
         _atomic_write_text,
+        bootstrap_cli_package as _bootstrap_cli_package,
     )
 except ImportError:
     from common import (  # type: ignore[no-redef]
         TTML_1_0_NAMESPACE,
         TTML_1_0_PARAMETER_NAMESPACE,
         TTML_1_0_STYLING_NAMESPACE,
+        TTML_1_0_VERSION,
         TTML_LTR_FONT_FAMILY,
         TTML_RTL_FONT_FAMILY,
         TTML_RTL_LANGUAGES,
         _atomic_write_text,
+        bootstrap_cli_package as _bootstrap_cli_package,
     )
+
+_bootstrap_cli_package(__package__, __file__)
 
 WEBVTT_CUE_SETTINGS = "line:85% align:center"
 WEBVTT_STYLE_BLOCK = (
@@ -706,6 +708,34 @@ def format_srt(cues: Sequence[SubtitleCue]) -> str:
     return "\n".join(out)
 
 
+def format_vtt(
+    cues: Sequence[SubtitleCue],
+    language: str = "en",
+    kind: str = "captions",
+    *,
+    include_style: bool = True,
+    cue_settings: str = WEBVTT_CUE_SETTINGS,
+) -> str:
+    """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
+    if not cues:
+        raise ValueError("Cannot format empty cue list to WebVTT.")
+    out: list[str] = [
+        "WEBVTT",
+        f"Kind: {kind}",
+        f"Language: {language}",
+        "",
+    ]
+    if include_style:
+        out.append(webvtt_style_block(language).rstrip("\n"))
+        out.append("")
+    settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
+    for cue in cues:
+        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{settings_suffix}")
+        out.append(cue.text.strip())
+        out.append("")
+    return "\n".join(out)
+
+
 def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     """Return the final cue end time in seconds for an SRT or WebVTT file, or None if empty."""
     cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
@@ -869,7 +899,6 @@ def validate_ttml_styles(
 
 
 _TTML_REGION_PCT_PAIR_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%\s*$")
-TTML_1_0_VERSION = "TTML 1.0"
 
 
 def _decode_ttml_input_safe(xml_input: str | bytes | bytearray | Path) -> str:

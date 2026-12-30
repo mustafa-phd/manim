@@ -26,7 +26,6 @@ import math
 import os
 import re
 import shutil
-import site
 import statistics
 import subprocess
 import sys
@@ -34,148 +33,81 @@ import tempfile
 from pathlib import Path
 
 if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+    from common import bootstrap_cli_package as _bootstrap_cli_package
 
-try:
-    from components.tokens import (
-        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
-        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
-        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
-        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
-        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
-    )
-    from pipeline.audio_master import escape_ffmpeg_filter_path
-    from pipeline.captions import (
-        parse_subtitles as _parse_subtitles_canonical,
-        validate_vtt_headers as _validate_vtt_headers,
-    )
-    from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        MAX_CAPTION_DUR_S,
-        MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        MIN_MANIFEST_NATIVE_HEIGHT,
-        MIN_MANIFEST_NATIVE_WIDTH,
-        PNG_CICP_SRGB_PAYLOAD,
-        STRICT_8K_NATIVE_HEIGHT,
-        STRICT_8K_NATIVE_WIDTH,
-        _ARABIC_DIACRITICS_RE,
-        _atomic_write_text,
-        parse_ast_cached as _parse_ast_cached,
-        parse_frame_rate as _common_parse_frame_rate,
-        project_export_profile,
-        read_png_cicp,
-        read_png_dimensions,
-        resolve_export_profile,
-        run_subprocess as _common_run_subprocess,
-        safe_float as _common_safe_float,
-        safe_int as _common_safe_int,
-        safe_open_image,
-    )
-    from pipeline.episode import (
-        DEFAULT_EPISODE_SLUG,
-        REPO_ROOT,
-        _resolve_contained_episode_file,
-        load_episode_config,
-        load_episode_plugin,
-        load_episode_portrait_registry,
-        resolve_episode_dir,
-        resolve_episode_script_path,
-    )
-    from pipeline.qc_core import (
-        DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
-        FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
-        FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
-        _SRGB_LIN_LUT as _SRGB_LIN_LUT,
-        _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
-        _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
-        _grid_block_slices as _grid_block_slices,
-        _iter_episode_term_rules,
-        _resolve_flash_sample_fps as _resolve_flash_sample_fps,
-        _safe_ffmpeg_io_path,
-        _stream_rgb24_frames as _stream_rgb24_frames,
-        _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
-        analyze_rgb_frames as analyze_rgb_frames,
-        compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
-        evaluate_export_encoding as _core_evaluate_export_encoding,
-        flash_screen as flash_screen,
-        inspect_mp4 as _inspect_mp4,
-        measure_loudness as _core_measure_loudness,
-        scan_editorial_policy_text,
-    )
-except ImportError:
-    from components.tokens import (  # type: ignore[no-redef]
-        APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
-        APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
-        APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
-        HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
-        MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
-    )
-    from audio_master import escape_ffmpeg_filter_path  # type: ignore[no-redef]
-    from captions import (  # type: ignore[no-redef]
-        parse_subtitles as _parse_subtitles_canonical,
-        validate_vtt_headers as _validate_vtt_headers,
-    )
-    from common import (  # type: ignore[no-redef]
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        MAX_CAPTION_DUR_S,
-        MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        MIN_MANIFEST_NATIVE_HEIGHT,
-        MIN_MANIFEST_NATIVE_WIDTH,
-        PNG_CICP_SRGB_PAYLOAD,
-        STRICT_8K_NATIVE_HEIGHT,
-        STRICT_8K_NATIVE_WIDTH,
-        _ARABIC_DIACRITICS_RE,
-        _atomic_write_text,
-        parse_ast_cached as _parse_ast_cached,
-        parse_frame_rate as _common_parse_frame_rate,
-        project_export_profile,
-        read_png_cicp,
-        read_png_dimensions,
-        resolve_export_profile,
-        run_subprocess as _common_run_subprocess,
-        safe_float as _common_safe_float,
-        safe_int as _common_safe_int,
-        safe_open_image,
-    )
-    from episode import (  # type: ignore[no-redef]
-        DEFAULT_EPISODE_SLUG,
-        REPO_ROOT,
-        _resolve_contained_episode_file,
-        load_episode_config,
-        load_episode_plugin,
-        load_episode_portrait_registry,
-        resolve_episode_dir,
-        resolve_episode_script_path,
-    )
-    from qc_core import (  # type: ignore[no-redef]
-        DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
-        FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
-        FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
-        _SRGB_LIN_LUT as _SRGB_LIN_LUT,
-        _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
-        _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
-        _grid_block_slices as _grid_block_slices,
-        _iter_episode_term_rules,
-        _resolve_flash_sample_fps as _resolve_flash_sample_fps,
-        _safe_ffmpeg_io_path,
-        _stream_rgb24_frames as _stream_rgb24_frames,
-        _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
-        analyze_rgb_frames as analyze_rgb_frames,
-        compute_gop_stats_from_packets as _core_compute_gop_stats_from_packets,
-        evaluate_export_encoding as _core_evaluate_export_encoding,
-        flash_screen as flash_screen,
-        inspect_mp4 as _inspect_mp4,
-        measure_loudness as _core_measure_loudness,
-        scan_editorial_policy_text,
-    )
+    _bootstrap_cli_package(__package__, __file__)
+
+from components.tokens import (
+    APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
+    APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
+    APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
+    HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+    MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+)
+from pipeline.audio_master import escape_ffmpeg_filter_path
+from pipeline.captions import (
+    parse_subtitles as _parse_subtitles_canonical,
+    validate_vtt_headers as _validate_vtt_headers,
+)
+from pipeline.common import (
+    CANONICAL_EXPORT_PROFILES,
+    DEFAULT_FFPROBE_TIMEOUT,
+    DEFAULT_QC_FFMPEG_TIMEOUT,
+    MAX_CAPTION_DUR_S,
+    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
+    MIN_CAPTION_DUR_S,
+    MIN_CAPTION_GAP_S,
+    MIN_MANIFEST_NATIVE_HEIGHT,
+    MIN_MANIFEST_NATIVE_WIDTH,
+    PNG_CICP_SRGB_PAYLOAD,
+    STRICT_8K_NATIVE_HEIGHT,
+    STRICT_8K_NATIVE_WIDTH,
+    _ARABIC_DIACRITICS_RE,
+    _atomic_write_text,
+    ffmpeg_has_feature as _common_ffmpeg_has_feature,
+    parse_ast_cached as _parse_ast_cached,
+    parse_frame_rate as _common_parse_frame_rate,
+    project_export_profile,
+    read_png_cicp,
+    read_png_dimensions,
+    resolve_export_profile,
+    run_subprocess as _common_run_subprocess,
+    safe_float as _common_safe_float,
+    safe_int as _common_safe_int,
+    safe_open_image,
+)
+from pipeline.episode import (
+    DEFAULT_EPISODE_SLUG,
+    REPO_ROOT,
+    _resolve_contained_episode_file,
+    load_episode_config,
+    load_episode_plugin,
+    load_episode_portrait_registry,
+    resolve_episode_dir,
+    resolve_episode_script_path,
+)
+from pipeline.qc_core import (
+    DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
+    FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
+    FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
+    _DEFAULT_FLASH_SCREEN as _DEFAULT_FLASH_SCREEN,
+    _SRGB_LIN_LUT as _SRGB_LIN_LUT,
+    _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
+    _analyze_rgb_frames_pure as _analyze_rgb_frames_pure,
+    _grid_block_slices as _grid_block_slices,
+    _iter_episode_term_rules,
+    _resolve_flash_sample_fps as _resolve_flash_sample_fps,
+    _safe_ffmpeg_io_path,
+    _stream_rgb24_frames as _stream_rgb24_frames,
+    _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
+    analyze_rgb_frames as analyze_rgb_frames,
+    evaluate_export_encoding as _core_evaluate_export_encoding,
+    flash_screen as flash_screen,
+    inspect_mp4 as _inspect_mp4,
+    measure_loudness as _core_measure_loudness,
+    probe_keyframes as probe_keyframes,
+    scan_editorial_policy_text,
+)
 
 # Canonical 5 domain test suites
 ROOT_TEST_SUITES = (
@@ -550,46 +482,6 @@ def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
         raise RuntimeError(f"ffprobe stream probe failed for {video_path}: {(exc.stderr or '').strip()}") from exc
 
 
-def _probe_export_keyframes(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Run compact CSV packet-level ffprobe (no full pixel decode or JSON bloat) to measure keyframe cadence / max GOP length."""
-    try:
-        res = _common_run_subprocess(
-            [
-                "ffprobe",
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_entries",
-                "packet=pts_time,flags",
-                "-of",
-                "csv=p=0",
-                "-i",
-                _safe_ffmpeg_io_path(video_path),
-            ],
-            check=False,
-            timeout=timeout,
-        )
-    except FileNotFoundError as exc:
-        raise RuntimeError(f"ffprobe binary not found on PATH while probing keyframes for {video_path}") from exc
-    if res.returncode != 0:
-        raise RuntimeError(f"ffprobe keyframe probe failed for {video_path}: {(res.stderr or '').strip()}")
-    raw_out = res.stdout or ""
-    if raw_out.lstrip().startswith("{"):
-        payload = json.loads(raw_out)
-        return _core_compute_gop_stats_from_packets(payload.get("packets") or [])
-    csv_packets = [
-        {"flags": parts[1].strip() if len(parts) >= 2 else parts[0].strip()}
-        for raw_line in (raw_out or "").splitlines()
-        if raw_line.strip()
-        for parts in [raw_line.strip().split(",")]
-    ]
-    return _core_compute_gop_stats_from_packets(csv_packets)
-
-
-probe_keyframes = _probe_export_keyframes
-
-
 def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Delegate single-pass loudness + silence measurement to canonical `pipeline.qc_core.measure_loudness`."""
     try:
@@ -629,16 +521,7 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
 
 def ffmpeg_supports_libvmaf(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Return True if the installed FFmpeg build includes the `libvmaf` perceptual quality filter."""
-    try:
-        res = _common_run_subprocess(
-            ["ffmpeg", "-hide_banner", "-filters"],
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{res.stdout or ''}\n{res.stderr or ''}"
-    return bool(re.search(r"\blibvmaf\b", combined))
+    return _common_ffmpeg_has_feature(["-filters"], r"\blibvmaf\b", timeout=timeout)
 
 
 def _resolve_vmaf_models(model, *, width=None, height=None):
@@ -765,16 +648,7 @@ def measure_video_vmaf(
 
 def ffmpeg_supports_xpsnr(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Return True if the installed FFmpeg build includes the `xpsnr` perceptual quality filter."""
-    try:
-        res = _common_run_subprocess(
-            ["ffmpeg", "-hide_banner", "-filters"],
-            check=False,
-            timeout=timeout,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    combined = f"{res.stdout or ''}\n{res.stderr or ''}"
-    return bool(re.search(r"\bxpsnr\b", combined))
+    return _common_ffmpeg_has_feature(["-filters"], r"\bxpsnr\b", timeout=timeout)
 
 
 def _parse_xpsnr_score(stderr_text):
@@ -1141,7 +1015,6 @@ def evaluate_export_media(
 
 
 _DEFAULT_PROBE_EXPORT_STREAMS = _probe_export_streams
-_DEFAULT_FLASH_SCREEN = flash_screen
 
 
 def inspect_export_media(
@@ -1177,7 +1050,7 @@ def inspect_export_media(
     has_video = v_stream is not None
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
 
-    keyframe_info = _probe_export_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
+    keyframe_info = probe_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
 
@@ -1931,7 +1804,9 @@ def _is_line_primitive_expr(node) -> bool:
     if not isinstance(node, ast.Call):
         return False
     name = _call_func_name(node)
-    if name in ("Line", "DashedLine", "Arrow", "DoubleArrow", "divider", "_v_divider", "_ch06_hairline", "_accent_bar"):
+    if name in ("Line", "DashedLine", "Arrow", "DoubleArrow", "divider", "_v_divider", "_accent_bar") or (
+        name and name.endswith("_hairline")
+    ):
         return True
     if name in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
         return _is_line_primitive_expr(node.args[0])
@@ -1965,7 +1840,7 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
     _TEXT_CREATOR_CALLS = frozenset({
         "ar", "ar_title", "fit_arabic_text", "_node_pillar",
         "_bottom_strip", "_editorial_list", "_editorial_line",
-        "_bullet", "_bullet_line", "_ch04_lbl", "_ch06_bullet_line",
+        "_bullet", "_bullet_line",
         "rtl_stack", "rtl_row",
     })
     _TEXT_TARGET_CALLS = frozenset({
@@ -2078,7 +1953,7 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
                 scope["line_vars"].add(var_name)  # type: ignore[union-attr]
             elif isinstance(val, ast.Call):
                 cname = _call_func_name(val) or ""
-                if cname in self._TEXT_CREATOR_CALLS:
+                if cname in self._TEXT_CREATOR_CALLS or cname.endswith(("_lbl", "_bullet_line")):
                     scope["text_vars"].add(var_name)  # type: ignore[union-attr]
                 elif cname in self._SHAPE_ONLY_CALLS:
                     scope["shape_only_vars"].add(var_name)  # type: ignore[union-attr]
@@ -2233,6 +2108,10 @@ def _audit_bignum_range_or_sign_call(node: ast.Call, rel: str, cname: str) -> li
 _TITLE_LIGHT_WEIGHTS = frozenset({"THIN", "ULTRALIGHT", "EXTRALIGHT", "LIGHT", "NORMAL", "REGULAR"})
 _SECONDARY_BODY_CALLS = frozenset({"ar_paragraph", "sub", "bullet_line", "scaled_bullet_line"})
 _SECONDARY_STRIP_CALLS = frozenset({"bottom_strip", "_bottom_strip", "editorial_line", "_editorial_line"})
+_EDITORIAL_LINE_CALLS = frozenset({"editorial_line", "_editorial_line"})
+_SCALED_AR_HEADING_CALLS = frozenset({
+    "scaled_ar_label", "_scaled_ar_label", "_ar_scaled", "_ch07_ar_scaled", "_ch04_scaled_lbl",
+})
 _CHART_LABEL_CALLS = frozenset({"progress_bar_rtl", "bar_chart_rtl", "gauge_rtl", "speedometer_gauge"})
 
 
@@ -2243,6 +2122,40 @@ def _extract_weight_token(expr: ast.AST | None) -> str | None:
     if isinstance(expr, ast.Name):
         return expr.id.strip().upper()
     return None
+
+
+def _audit_heading_weight_call(node: ast.Call, rel: str, cname: str) -> list[str]:
+    """Enforce BOLD/SEMIBOLD on headline/ar_title, heading-sized editorial_line (>=42pt), and scaled_ar_label (>=34pt)."""
+    hits: list[str] = []
+    if cname in ("headline", "ar_title"):
+        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        if w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
+            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
+            hits.append(
+                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) strips BOLD from a title/heading; "
+                "main and section-dividing titles must use BOLD/SEMIBOLD"
+            )
+    elif cname in _SCALED_AR_HEADING_CALLS or cname.endswith(("_ar_scaled", "_scaled_lbl", "_scaled_ar_label")):
+        sz_expr = next(
+            (kw.value for kw in node.keywords if kw.arg in ("size", "font_size")),
+            node.args[1] if len(node.args) >= 2 else None,
+        )
+        sz_val = _resolve_typography_size_expr(sz_expr)
+        if sz_val is not None and sz_val >= 34.0:
+            w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+            if w_tok in _TITLE_LIGHT_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) strips BOLD from a heading (>= 34pt); "
+                    "pass explicit weight=BOLD/'BOLD'"
+                )
+            elif w_tok is None:
+                hits.append(
+                    f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) omits explicit weight=BOLD on a heading (>= 34pt); "
+                    "scaled_ar_label defaults to Regular/NORMAL — pass explicit weight=BOLD/'BOLD'"
+                )
+    return hits
 
 
 def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
@@ -2304,7 +2217,13 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
         sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
         sz_val = _resolve_typography_size_expr(sz_expr)
         w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
-        if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
+        if cname in _EDITORIAL_LINE_CALLS and sz_val is not None and sz_val >= 42.0:
+            if w_tok in _TITLE_LIGHT_WEIGHTS:
+                hits.append(
+                    f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) strips BOLD from a heading-sized "
+                    "editorial_line (>= 42pt); use BOLD/SEMIBOLD or omit weight"
+                )
+        elif w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
             sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
             w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
             hits.append(
@@ -2332,16 +2251,7 @@ def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> li
                 f"{rel}:{node.lineno}: {cname}(label_size={sz_val:g}) implicitly escalates chart label to "
                 f"Bold (>= {_TOKENS_SIZE_MAP['h2']:g}pt); pass explicit label_weight='Regular' and label_size <= SIZE.body"
             )
-    if cname in ("headline", "ar_title"):
-        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
-        sz_val = _resolve_typography_size_expr(sz_expr)
-        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
-        if w_tok in _TITLE_LIGHT_WEIGHTS and (cname == "headline" or sz_val is None or sz_val >= 34.0):
-            sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) strips BOLD from a title/heading; "
-                "main and section-dividing titles must use BOLD/SEMIBOLD"
-            )
+    hits.extend(_audit_heading_weight_call(node, rel, cname))
     return hits
 
 
@@ -2826,7 +2736,11 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         if not self.is_chapter:
             return
         if cname == "fit_width":
-            fw_expr = node.args[1] if len(node.args) >= 2 else next((kw.value for kw in node.keywords if kw.arg == "max_w"), None)
+            fw_expr = (
+                node.args[1]
+                if len(node.args) >= 2
+                else next((kw.value for kw in node.keywords if kw.arg in ("max_w", "max_width", "width")), None)
+            )
             fw_val = self._resolve_num(fw_expr)
             if (
                 fw_val is not None
@@ -6327,19 +6241,172 @@ def _freshness_shot_class_unchanged(
     return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
 
 
+_MANIFEST_VISUAL_FIELDS = ("path", "content_sha256", "scrim_color", "scrim_opacity", "background_color")
+
+
+def _freshness_get_clip_sha(clip_rel: str, *, root: Path, clip_sha_cache: dict[str, str | None]) -> str | None:
+    """Return the last git commit SHA touching `clip_rel`, or None when unavailable."""
+    if clip_rel not in clip_sha_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            clip_sha_cache[clip_rel] = (
+                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
+            )
+        except Exception:
+            clip_sha_cache[clip_rel] = None
+    return clip_sha_cache[clip_rel]
+
+
+def _freshness_expand_tainted(seed: set[str], func_refs: dict[str, set[str]]) -> set[str]:
+    """Transitively expand tainted function names through intra-module name references."""
+    tainted = set(seed)
+    changed = True
+    while changed:
+        changed = False
+        for fname, refs in func_refs.items():
+            if fname not in tainted and (refs & tainted):
+                tainted.add(fname)
+                changed = True
+    return tainted
+
+
 def _freshness_index_helper_module(tree: ast.AST) -> dict:
-    """Index a helper module AST into `{func_name: ast.dump}` and non-function module-level dump."""
+    """Index a helper module AST into `{func_name: ast.dump}`, internal `func_refs`, imports, and `other_dump`."""
     func_dumps: dict[str, str] = {}
+    func_refs: dict[str, set[str]] = {}
+    shot_helpers_aliases: dict[str, set[str]] = {}
     other_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             func_dumps[stmt.name] = ast.dump(stmt, include_attributes=False)
+            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         else:
             other_nodes.append(stmt)
+            if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("shot_helpers"):
+                for alias in stmt.names:
+                    if alias.name == "*":
+                        shot_helpers_aliases["*"] = {"*"}
+                    else:
+                        shot_helpers_aliases.setdefault(alias.name, set()).add(alias.asname or alias.name)
+            elif isinstance(stmt, ast.Import):
+                for alias in stmt.names:
+                    if alias.name.endswith("shot_helpers"):
+                        shot_helpers_aliases["*"] = {"*"}
     return {
         "func_dumps": func_dumps,
+        "func_refs": func_refs,
+        "shot_helpers_aliases": shot_helpers_aliases,
         "other_dump": "\n".join(ast.dump(n, include_attributes=False) for n in other_nodes),
     }
+
+
+def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: dict[str, dict | None]) -> dict | None:
+    """Parse and cache chapter import aliases (for `_helpers` and `shot_helpers`), classes, and module helpers."""
+    ch_refs_key = f"ch_refs::{own_rel}"
+    if ch_refs_key not in cur_ast_cache:
+        try:
+            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
+            helpers_alias_map: dict[str, set[str]] = {}
+            shot_helpers_alias_map: dict[str, set[str]] = {}
+            class_names: dict[str, set[str]] = {}
+            mod_helper_names: dict[str, set[str]] = {}
+            for stmt in getattr(ch_tree, "body", ()):
+                if isinstance(stmt, ast.ImportFrom) and stmt.module:
+                    target_map: dict[str, set[str]] | None = None
+                    if stmt.module == "shot_helpers" or stmt.module.endswith(".shot_helpers"):
+                        target_map = shot_helpers_alias_map
+                    elif stmt.module == "_helpers" or stmt.module.endswith("._helpers"):
+                        target_map = helpers_alias_map
+                    if target_map is not None:
+                        for alias in stmt.names:
+                            if alias.name == "*":
+                                target_map["*"] = {"*"}
+                            else:
+                                target_map.setdefault(alias.name, set()).add(alias.asname or alias.name)
+                elif isinstance(stmt, ast.Import):
+                    for alias in stmt.names:
+                        if alias.name == "shot_helpers" or alias.name.endswith(".shot_helpers"):
+                            shot_helpers_alias_map["*"] = {"*"}
+                        elif alias.name == "_helpers" or alias.name.endswith("._helpers"):
+                            helpers_alias_map["*"] = {"*"}
+                elif isinstance(stmt, ast.ClassDef):
+                    class_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    mod_helper_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+            cur_ast_cache[ch_refs_key] = {
+                "alias_map": helpers_alias_map,
+                "shot_helpers_alias_map": shot_helpers_alias_map,
+                "class_names": class_names,
+                "mod_helper_names": mod_helper_names,
+            }
+        except (OSError, SyntaxError):
+            cur_ast_cache[ch_refs_key] = None
+    return cur_ast_cache[ch_refs_key]
+
+
+def _freshness_tainted_chapter_locals(
+    *,
+    is_shot_helpers: bool,
+    changed_fns: set[str],
+    own_path: Path,
+    root: Path,
+    ch_refs: dict,
+    cur_ast_cache: dict[str, dict | None],
+) -> set[str] | None:
+    """Map changed helper function names to tainted local identifiers in the chapter module (None = fail closed)."""
+    if not is_shot_helpers:
+        alias_map = ch_refs["alias_map"]
+        if "*" in alias_map:
+            return None
+        local_changed: set[str] = set()
+        for fn in changed_fns:
+            local_changed.update(alias_map.get(fn, ()))
+        return local_changed
+
+    sh_alias_map = ch_refs["shot_helpers_alias_map"]
+    if "*" in sh_alias_map:
+        return None
+    local_changed = set()
+    for fn in changed_fns:
+        local_changed.update(sh_alias_map.get(fn, ()))
+
+    # Propagate transitive tainting from components/shot_helpers.py through sibling chapters/_helpers.py
+    ep_helpers_path = own_path.parent / "_helpers.py"
+    if ep_helpers_path.is_file():
+        try:
+            ep_helpers_rel = ep_helpers_path.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            ep_helpers_rel = str(ep_helpers_path)
+        ep_key = f"helper::{ep_helpers_rel}"
+        if ep_key not in cur_ast_cache:
+            try:
+                cur_ast_cache[ep_key] = _freshness_index_helper_module(
+                    _parse_ast_cached(ep_helpers_path, filename=ep_helpers_rel)
+                )
+            except (OSError, SyntaxError):
+                cur_ast_cache[ep_key] = None
+        ep_helper_idx = cur_ast_cache[ep_key]
+        if ep_helper_idx is None:
+            return None
+        ep_sh_aliases = ep_helper_idx["shot_helpers_aliases"]
+        if "*" in ep_sh_aliases:
+            return None
+        ep_seed: set[str] = set()
+        for fn in changed_fns:
+            ep_seed.update(ep_sh_aliases.get(fn, ()))
+        if ep_seed:
+            tainted_ep_helpers = _freshness_expand_tainted(ep_seed, ep_helper_idx["func_refs"])
+            ch_helpers_aliases = ch_refs["alias_map"]
+            if "*" in ch_helpers_aliases:
+                return None
+            for hfn in tainted_ep_helpers:
+                local_changed.update(ch_helpers_aliases.get(hfn, ()))
+    return local_changed
 
 
 def _freshness_helper_dep_unused_by_shot(
@@ -6356,25 +6423,14 @@ def _freshness_helper_dep_unused_by_shot(
     cur_ast_cache: dict[str, dict | None],
     hist_ast_cache: dict[tuple[str, str], dict | None],
 ) -> bool:
-    """Return True if `dep_rel` (`chapters/_helpers.py`) only changed functions unused by `shot_name`."""
+    """Return True if `chapters/_helpers.py` or `components/shot_helpers.py` only changed functions unused by `shot_name`."""
     if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
         return False
-    if not dep_rel.endswith("/chapters/_helpers.py"):
+    is_chapter_helpers = dep_rel.endswith("/chapters/_helpers.py")
+    is_shot_helpers = dep_rel == "components/shot_helpers.py"
+    if not (is_chapter_helpers or is_shot_helpers):
         return False
-    if clip_rel not in clip_sha_cache:
-        try:
-            proc = _common_run_subprocess(
-                ["git", "log", "-n", "1", "--format=%H", "--", clip_rel],
-                cwd=str(root),
-                check=False,
-                timeout=10.0,
-            )
-            clip_sha_cache[clip_rel] = (
-                proc.stdout.strip() if proc.returncode == 0 and proc.stdout.strip() else None
-            )
-        except Exception:
-            clip_sha_cache[clip_rel] = None
-    clip_sha = clip_sha_cache[clip_rel]
+    clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
         return False
 
@@ -6407,72 +6463,129 @@ def _freshness_helper_dep_unused_by_shot(
         except Exception:
             hist_ast_cache[hkey] = None
     hist_helper = hist_ast_cache[hkey]
-    if hist_helper is None:
-        return False
-    if cur_helper["other_dump"] != hist_helper["other_dump"]:
+    if hist_helper is None or cur_helper["other_dump"] != hist_helper["other_dump"]:
         return False
 
     all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
-    changed_fns = {
+    direct_changed = {
         fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
     }
-    if not changed_fns:
+    if not direct_changed:
         return True
+    merged_refs: dict[str, set[str]] = {
+        fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ()))
+        for fn in all_fn_names
+    }
+    changed_fns = _freshness_expand_tainted(direct_changed, merged_refs)
 
-    ch_refs_key = f"ch_refs::{own_rel}"
-    if ch_refs_key not in cur_ast_cache:
-        try:
-            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
-            alias_map: dict[str, set[str]] = {}
-            class_names: dict[str, set[str]] = {}
-            mod_helper_names: dict[str, set[str]] = {}
-            for stmt in getattr(ch_tree, "body", ()):
-                if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("_helpers"):
-                    for alias in stmt.names:
-                        if alias.name == "*":
-                            alias_map["*"] = {"*"}
-                        else:
-                            local = alias.asname or alias.name
-                            alias_map.setdefault(alias.name, set()).add(local)
-                elif isinstance(stmt, ast.ClassDef):
-                    class_names[stmt.name] = {
-                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
-                    }
-                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    mod_helper_names[stmt.name] = {
-                        n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)
-                    }
-            cur_ast_cache[ch_refs_key] = {
-                "alias_map": alias_map,
-                "class_names": class_names,
-                "mod_helper_names": mod_helper_names,
-            }
-        except (OSError, SyntaxError):
-            cur_ast_cache[ch_refs_key] = None
-    ch_refs = cur_ast_cache[ch_refs_key]
+    ch_refs = _freshness_load_chapter_refs(own_rel, own_path, cur_ast_cache)
     if ch_refs is None:
         return False
-    alias_map = ch_refs["alias_map"]
-    if "*" in alias_map:
+    local_changed = _freshness_tainted_chapter_locals(
+        is_shot_helpers=is_shot_helpers,
+        changed_fns=changed_fns,
+        own_path=own_path,
+        root=root,
+        ch_refs=ch_refs,
+        cur_ast_cache=cur_ast_cache,
+    )
+    if local_changed is None:
         return False
-    local_changed: set[str] = set()
-    for fn in changed_fns:
-        local_changed.update(alias_map.get(fn, ()))
     if not local_changed:
         return True
-    # Expand to any chapter-level helper function that calls a changed _helpers function
-    tainted = set(local_changed)
-    changed_flag = True
-    while changed_flag:
-        changed_flag = False
-        for hname, hrefs in ch_refs["mod_helper_names"].items():
-            if hname not in tainted and (hrefs & tainted):
-                tainted.add(hname)
-                changed_flag = True
+    tainted = _freshness_expand_tainted(local_changed, ch_refs["mod_helper_names"])
     shot_refs = ch_refs["class_names"].get(shot_name)
     if shot_refs is None:
         return False
     return not bool(shot_refs & tainted)
+
+
+def _freshness_index_manifest_by_shot(raw_text: str) -> dict[str, list[tuple]] | None:
+    """Index `assets/media_manifest.json` visual fields by shot name; return None on parse/schema error."""
+    try:
+        data = json.loads(raw_text)
+    except Exception:
+        return None
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict) and isinstance(data.get("entries"), list):
+        entries = data["entries"]
+    elif isinstance(data, dict) and isinstance(data.get("assets"), list):
+        entries = data["assets"]
+    else:
+        return None
+
+    by_shot: dict[str, list[tuple]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            return None
+        shots = entry.get("shots")
+        if shots is None:
+            continue
+        if not isinstance(shots, list):
+            return None
+        fp = tuple(entry.get(k) for k in _MANIFEST_VISUAL_FIELDS)
+        for s in shots:
+            if not isinstance(s, str):
+                return None
+            by_shot.setdefault(s, []).append(fp)
+    return {
+        s: sorted(fps, key=lambda t: tuple("" if x is None else str(x) for x in t))
+        for s, fps in by_shot.items()
+    }
+
+
+def _freshness_manifest_dep_unchanged_for_shot(
+    dep_rel: str,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+) -> bool:
+    """Return True if `assets/media_manifest.json` visual entries for `shot_name` are unchanged since clip commit."""
+    if dep_rel != "assets/media_manifest.json" or not use_git or clip_rel in dirty_paths:
+        return False
+    clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
+    if not clip_sha:
+        return False
+
+    cur_key = f"manifest::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_manifest_by_shot(
+                (root / dep_rel).read_text(encoding="utf-8")
+            )
+        except OSError:
+            cur_ast_cache[cur_key] = None
+    cur_by_shot = cur_ast_cache[cur_key]
+    if cur_by_shot is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        try:
+            proc = _common_run_subprocess(
+                ["git", "show", f"{clip_sha}:{dep_rel}"],
+                cwd=str(root),
+                check=False,
+                timeout=10.0,
+            )
+            hist_ast_cache[hkey] = (
+                _freshness_index_manifest_by_shot(proc.stdout)
+                if proc.returncode == 0
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_by_shot = hist_ast_cache[hkey]
+    if hist_by_shot is None:
+        return False
+    return cur_by_shot.get(shot_name, []) == hist_by_shot.get(shot_name, [])
 
 
 def _freshness_collect_icons_newest_ts(
@@ -6738,6 +6851,16 @@ def _freshness_evaluate_single_clip(
                 dep_rel,
                 own_rel_for_dep,
                 own_path_for_dep,
+                rel_posix(png),
+                shot_name,
+                root=root,
+                use_git=deps["use_git"],
+                dirty_paths=deps["dirty_paths"],
+                clip_sha_cache=clip_sha_cache,
+                cur_ast_cache=cur_ast_cache,
+                hist_ast_cache=hist_ast_cache,
+            ) or _freshness_manifest_dep_unchanged_for_shot(
+                dep_rel,
                 rel_posix(png),
                 shot_name,
                 root=root,

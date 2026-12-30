@@ -11,16 +11,12 @@ import json
 import math
 import os
 import re
-import site
 import struct
 import sys
 from collections.abc import Iterator, Mapping
 from fractions import Fraction
 from pathlib import Path
 from typing import BinaryIO
-
-if __package__ in (None, ""):
-    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 try:
     from pipeline.common import (
@@ -29,6 +25,7 @@ try:
         EXPORT_PROFILE_ALIASES,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
         parse_frame_rate,
         probe,
         project_export_profile,
@@ -40,12 +37,13 @@ try:
         stream_subprocess_chunks,
     )
 except ImportError:
-    from common import (
+    from common import (  # type: ignore[no-redef]
         CANONICAL_EXPORT_PROFILES,
         DEFAULT_QC_FFMPEG_TIMEOUT,
         EXPORT_PROFILE_ALIASES,
         _atomic_write_text,
         _safe_ffmpeg_io_path,
+        bootstrap_cli_package as _bootstrap_cli_package,
         parse_frame_rate,
         probe,
         project_export_profile,
@@ -56,6 +54,8 @@ except ImportError:
         safe_int,
         stream_subprocess_chunks,
     )
+
+_bootstrap_cli_package(__package__, __file__)
 
 
 # ---------------------------------------------------------------------------
@@ -629,29 +629,43 @@ def compute_gop_stats_from_packets(packets):
 
 
 def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Run packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
-    proc = run_subprocess(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "packet=pts_time,dts_time,flags",
-            "-of",
-            "json",
-            "-i",
-            _safe_ffmpeg_io_path(path),
-        ],
-        check=False,
-        timeout=timeout,
-    )
+    """Run compact CSV packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
+    try:
+        proc = run_subprocess(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "packet=pts_time,flags",
+                "-of",
+                "csv=p=0",
+                "-i",
+                _safe_ffmpeg_io_path(path),
+            ],
+            check=False,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffprobe binary not found on PATH while probing keyframes for {path}") from exc
     if proc.returncode != 0:
         stderr_txt = (proc.stderr or "").strip()
-        raise RuntimeError(f"ffprobe exited with code {proc.returncode}: {stderr_txt}")
-    packets = (json.loads(proc.stdout or "{}")).get("packets") or []
-    return compute_gop_stats_from_packets(packets)
+        raise RuntimeError(
+            f"ffprobe exited with code {proc.returncode} while probing keyframes for {path}: {stderr_txt}"
+        )
+    raw_out = proc.stdout or ""
+    if raw_out.lstrip().startswith("{"):
+        packets = (json.loads(raw_out)).get("packets") or []
+        return compute_gop_stats_from_packets(packets)
+    csv_packets = [
+        {"flags": parts[1].strip() if len(parts) >= 2 else parts[0].strip()}
+        for raw_line in raw_out.splitlines()
+        if raw_line.strip()
+        for parts in [raw_line.strip().split(",")]
+    ]
+    return compute_gop_stats_from_packets(csv_packets)
 
 
 _CANONICAL_QC_CORE_PROFILES = {
@@ -770,6 +784,120 @@ def _check_export_video(
     }, fps
 
 
+def _check_export_mp4_atoms(mp4_info, record):
+    fast_start = edit_list = colr_bt709_limited = None
+    colr_info = None
+    track_languages: dict[str, str] | None = None
+    has_leaked_metadata: bool | None = None
+    if mp4_info is None:
+        return fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata
+    fast_start = bool(mp4_info.get("fast_start"))
+    edit_list = bool(mp4_info.get("edit_list"))
+    colr_info = mp4_info.get("colr")
+    colr_bt709_limited = bool(mp4_info.get("colr_bt709_limited"))
+    record("container_fast_start", fast_start, "container_fast_start: moov atom is not before mdat (fast_start=False)" if not fast_start else "moov before mdat (fast_start=True)", actual=fast_start, expected=True)
+    record("container_no_edit_list", not edit_list, "container_no_edit_list: MP4 elst edit list present (edit_list=True)" if edit_list else "no MP4 elst edit list (edit_list=False)", actual=edit_list, expected=False)
+    record(
+        "container_colr_bt709",
+        colr_bt709_limited,
+        "container_colr_bt709: missing or non-BT.709-limited MP4 colr/nclx atom (expected nclx 1/1/1 full_range_flag=0)"
+        if not colr_bt709_limited
+        else "MP4 colr/nclx BT.709 limited-range (1/1/1, full_range_flag=0)",
+        actual=colr_info,
+        expected={"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0},
+    )
+    raw_langs = mp4_info.get("track_languages")
+    parsed_langs = dict(raw_langs) if isinstance(raw_langs, Mapping) else {}
+    if mp4_info.get("video_language") is not None and "vide" not in parsed_langs:
+        parsed_langs["vide"] = str(mp4_info["video_language"])
+    if mp4_info.get("audio_language") is not None and "soun" not in parsed_langs:
+        parsed_langs["soun"] = str(mp4_info["audio_language"])
+    if parsed_langs:
+        track_languages = parsed_langs
+        bad_langs = [
+            f"{trk}={lang!r}"
+            for trk, lang in parsed_langs.items()
+            if trk in ("vide", "soun") and str(lang).strip().lower() != "ara"
+        ]
+        ok_langs = not bad_langs
+        record(
+            "container_track_languages",
+            ok_langs,
+            f"container_track_languages: non-Arabic mdhd language tags ({', '.join(bad_langs)}; expected 'ara')"
+            if not ok_langs
+            else f"mdhd track languages={parsed_langs}",
+            actual=parsed_langs,
+            expected={k: "ara" for k in parsed_langs if k in ("vide", "soun")},
+        )
+    if "has_leaked_metadata" in mp4_info or "metadata_atoms" in mp4_info:
+        meta_atoms = list(mp4_info.get("metadata_atoms") or [])
+        has_leaked_metadata = bool(mp4_info.get("has_leaked_metadata")) or bool(meta_atoms)
+        record(
+            "container_clean_metadata",
+            not has_leaked_metadata,
+            f"container_clean_metadata: leaked container metadata atoms detected ({', '.join(meta_atoms) or 'udta/meta'})"
+            if has_leaked_metadata
+            else "no leaked container metadata atoms (udta/meta absent)",
+            actual=meta_atoms,
+            expected=[],
+        )
+    return fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata
+
+
+def _check_export_loudness(
+    loudness_info,
+    *,
+    standard,
+    loudness_target_lufs,
+    loudness_tolerance_lu,
+    true_peak_max_dbtp,
+    loudness_max_lra_lu,
+    loudness_max_short_term_lufs,
+    record,
+):
+    if loudness_info is None:
+        return None, None, None, None, None
+    lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
+    true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
+    lra = safe_float(loudness_info.get("lra_lu", loudness_info.get("lra")))
+    short_term_max = safe_float(loudness_info.get("short_term_max_lufs", loudness_info.get("short_term_max")))
+    lra_applicable = bool(loudness_info.get("lra_applicable", True))
+    std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
+    tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
+    tol_lu = float(std_tol if loudness_tolerance_lu is None else loudness_tolerance_lu)
+    max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
+    max_lra = float(DEFAULT_MAX_SPEECH_LRA_LU if loudness_max_lra_lu is None else loudness_max_lra_lu)
+    max_st = float(DEFAULT_MAX_SHORT_TERM_LUFS if loudness_max_short_term_lufs is None else loudness_max_short_term_lufs)
+    bad_loud = []
+    if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
+        bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
+    if true_peak is None or true_peak > max_tp:
+        bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
+    if lra is not None and lra_applicable and lra > max_lra:
+        bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
+    if short_term_max is not None and short_term_max > max_st:
+        bad_loud.append(f"3s short-term loudness {short_term_max} LUFS > ceiling {max_st} LUFS")
+    ok_detail = (
+        f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
+        + (f" / LRA {lra:.2f} LU" if lra is not None else "")
+        + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
+    )
+    record(
+        "audio_loudness",
+        not bad_loud,
+        f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else ok_detail,
+        actual={
+            "lufs": lufs, "true_peak": true_peak, "lra": lra,
+            "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
+        },
+        expected={
+            "lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}",
+            "lra": f"<= {max_lra}", "short_term_max_lufs": f"<= {max_st}",
+        },
+    )
+    return lufs, true_peak, lra, lra_applicable, short_term_max
+
+
 def _check_export_delivery(
     fmt,
     v,
@@ -821,61 +949,9 @@ def _check_export_delivery(
             ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
             record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)", actual=max_gop_frames, expected=max_gop_limit)
 
-    fast_start = edit_list = colr_bt709_limited = None
-    colr_info = None
-    track_languages: dict[str, str] | None = None
-    has_leaked_metadata: bool | None = None
-    if mp4_info is not None:
-        fast_start = bool(mp4_info.get("fast_start"))
-        edit_list = bool(mp4_info.get("edit_list"))
-        colr_info = mp4_info.get("colr")
-        colr_bt709_limited = bool(mp4_info.get("colr_bt709_limited"))
-        record("container_fast_start", fast_start, "container_fast_start: moov atom is not before mdat (fast_start=False)" if not fast_start else "moov before mdat (fast_start=True)", actual=fast_start, expected=True)
-        record("container_no_edit_list", not edit_list, "container_no_edit_list: MP4 elst edit list present (edit_list=True)" if edit_list else "no MP4 elst edit list (edit_list=False)", actual=edit_list, expected=False)
-        record(
-            "container_colr_bt709",
-            colr_bt709_limited,
-            "container_colr_bt709: missing or non-BT.709-limited MP4 colr/nclx atom (expected nclx 1/1/1 full_range_flag=0)"
-            if not colr_bt709_limited
-            else "MP4 colr/nclx BT.709 limited-range (1/1/1, full_range_flag=0)",
-            actual=colr_info,
-            expected={"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0},
-        )
-        raw_langs = mp4_info.get("track_languages")
-        parsed_langs = dict(raw_langs) if isinstance(raw_langs, Mapping) else {}
-        if mp4_info.get("video_language") is not None and "vide" not in parsed_langs:
-            parsed_langs["vide"] = str(mp4_info["video_language"])
-        if mp4_info.get("audio_language") is not None and "soun" not in parsed_langs:
-            parsed_langs["soun"] = str(mp4_info["audio_language"])
-        if parsed_langs:
-            track_languages = parsed_langs
-            bad_langs = [
-                f"{trk}={lang!r}"
-                for trk, lang in parsed_langs.items()
-                if trk in ("vide", "soun") and str(lang).strip().lower() != "ara"
-            ]
-            ok_langs = not bad_langs
-            record(
-                "container_track_languages",
-                ok_langs,
-                f"container_track_languages: non-Arabic mdhd language tags ({', '.join(bad_langs)}; expected 'ara')"
-                if not ok_langs
-                else f"mdhd track languages={parsed_langs}",
-                actual=parsed_langs,
-                expected={k: "ara" for k in parsed_langs if k in ("vide", "soun")},
-            )
-        if "has_leaked_metadata" in mp4_info or "metadata_atoms" in mp4_info:
-            meta_atoms = list(mp4_info.get("metadata_atoms") or [])
-            has_leaked_metadata = bool(mp4_info.get("has_leaked_metadata")) or bool(meta_atoms)
-            record(
-                "container_clean_metadata",
-                not has_leaked_metadata,
-                f"container_clean_metadata: leaked container metadata atoms detected ({', '.join(meta_atoms) or 'udta/meta'})"
-                if has_leaked_metadata
-                else "no leaked container metadata atoms (udta/meta absent)",
-                actual=meta_atoms,
-                expected=[],
-            )
+    fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata = (
+        _check_export_mp4_atoms(mp4_info, record)
+    )
 
     a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
     a_profile = str(au.get("profile") or "").strip() if au else ""
@@ -902,58 +978,16 @@ def _check_export_delivery(
         else:
             record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
 
-    lufs = true_peak = lra = short_term_max = None
-    lra_applicable: bool | None = None
-    if loudness_info is not None:
-        lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
-        true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
-        lra = safe_float(loudness_info.get("lra_lu", loudness_info.get("lra")))
-        short_term_max = safe_float(
-            loudness_info.get("short_term_max_lufs", loudness_info.get("short_term_max"))
-        )
-        lra_applicable = bool(loudness_info.get("lra_applicable", True))
-        std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
-        tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
-        tol_lu = float(std_tol if loudness_tolerance_lu is None else loudness_tolerance_lu)
-        max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
-        max_lra = float(DEFAULT_MAX_SPEECH_LRA_LU if loudness_max_lra_lu is None else loudness_max_lra_lu)
-        max_st = float(
-            DEFAULT_MAX_SHORT_TERM_LUFS
-            if loudness_max_short_term_lufs is None
-            else loudness_max_short_term_lufs
-        )
-        bad_loud = []
-        if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
-            bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
-        if true_peak is None or true_peak > max_tp:
-            bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
-        if lra is not None and lra_applicable and lra > max_lra:
-            bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
-        if short_term_max is not None and short_term_max > max_st:
-            bad_loud.append(f"3s short-term loudness {short_term_max} LUFS > ceiling {max_st} LUFS")
-        ok_detail = (
-            f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
-            + (f" / LRA {lra:.2f} LU" if lra is not None else "")
-            + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
-        )
-        record(
-            "audio_loudness",
-            not bad_loud,
-            f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else ok_detail,
-            actual={
-                "lufs": lufs,
-                "true_peak": true_peak,
-                "lra": lra,
-                "lra_applicable": lra_applicable,
-                "short_term_max_lufs": short_term_max,
-            },
-            expected={
-                "lufs": f"{tgt_lufs} +/- {tol_lu}",
-                "true_peak": f"<= {max_tp}",
-                "lra": f"<= {max_lra}",
-                "short_term_max_lufs": f"<= {max_st}",
-            },
-        )
+    lufs, true_peak, lra, lra_applicable, short_term_max = _check_export_loudness(
+        loudness_info,
+        standard=standard,
+        loudness_target_lufs=loudness_target_lufs,
+        loudness_tolerance_lu=loudness_tolerance_lu,
+        true_peak_max_dbtp=true_peak_max_dbtp,
+        loudness_max_lra_lu=loudness_max_lra_lu,
+        loudness_max_short_term_lufs=loudness_max_short_term_lufs,
+        record=record,
+    )
 
     return {
         "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
@@ -2073,7 +2107,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None):
     }
 
 
-def main():
+def _build_qc_core_arg_parser() -> argparse.ArgumentParser:
     a = argparse.ArgumentParser()
     a.add_argument("file")
     a.add_argument("--standard", choices=STANDARDS, default="youtube")
@@ -2094,19 +2128,72 @@ def main():
     a.add_argument("--black", type=float, default=0.5, help="min black duration (s)")
     a.add_argument("--freeze", type=float, default=6.0, help="min freeze duration to report (s)")
     a.add_argument("--silence", type=float, default=2.0, help="min silence duration to report (s)")
-    a = a.parse_args()
+    return a
 
+
+def _record_flash_findings(fl: dict, add) -> None:
+    if fl["pass"] and fl.get("frames_analyzed") != 0:
+        return
+    if fl.get("decode_error") or fl.get("frames_analyzed") == 0:
+        add("FAIL", f"flash screening: {fl.get('decode_error') or '0 frames decoded (decode failure)'}")
+        return
+    gen = fl.get("general_flash")
+    red = fl.get("red_flash")
+    if gen and not gen["pass"]:
+        add(
+            "FAIL",
+            f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
+            f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
+            f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+        )
+    if red and not red["pass"]:
+        add(
+            "FAIL",
+            f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
+            f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
+            f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
+        )
+    if not gen and not red:
+        add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
+
+
+def _write_qc_core_reports(a, facts: dict, findings: list[tuple[str, str]]) -> str:
+    status = "FAIL" if any(lv == "FAIL" for lv, _ in findings) else ("WARN" if findings else "PASS")
+    result = {
+        "file": str(a.file),
+        "standard": a.standard,
+        "status": status,
+        "facts": facts,
+        "findings": [{"level": lv, "text": t} for lv, t in findings],
+    }
+    _atomic_write_text(Path(a.json), json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
+    lines += [f"- {k}: {val}" for k, val in facts.items()]
+    lines += ["", "## Findings"] + ([f"- **{lv}** {t}" for lv, t in findings] or ["- none"])
+    lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
+    _atomic_write_text(Path(a.report), "\n".join(lines) + "\n", encoding="utf-8")
+    print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
+    return status
+
+
+def main():
+    a = _build_qc_core_arg_parser().parse_args()
     fmt, v, au = probe(a.file)
     fps = Fraction(v["r_frame_rate"]) if v else Fraction(30)
-    findings = []                       # (level, text)
+    findings: list[tuple[str, str]] = []
 
     def add(level, text):
         findings.append((level, text))
 
-    facts = {"container": fmt["format_name"], "duration_s": round(float(fmt["duration"]), 3), "size_mb": round(int(fmt["size"]) / 1e6, 1),
-             "bitrate_mbps": round(int(fmt["bit_rate"]) / 1e6, 2), "video": f'{v.get("codec_name")} {v.get("profile", "")} {v.get("pix_fmt")} {v.get("width")}x{v.get("height")} @ {float(fps):g} fps',
-             "color": f'{v.get("color_space")}/{v.get("color_primaries")}/{v.get("color_transfer")}/{v.get("color_range")}',
-             "audio": f'{au.get("codec_name")} {au.get("sample_rate")} Hz {au.get("channels")} ch' if au else "none"}
+    facts = {
+        "container": fmt["format_name"],
+        "duration_s": round(float(fmt["duration"]), 3),
+        "size_mb": round(int(fmt["size"]) / 1e6, 1),
+        "bitrate_mbps": round(int(fmt["bit_rate"]) / 1e6, 2),
+        "video": f'{v.get("codec_name")} {v.get("profile", "")} {v.get("pix_fmt")} {v.get("width")}x{v.get("height")} @ {float(fps):g} fps',
+        "color": f'{v.get("color_space")}/{v.get("color_primaries")}/{v.get("color_transfer")}/{v.get("color_range")}',
+        "audio": f'{au.get("codec_name")} {au.get("sample_rate")} Hz {au.get("channels")} ch' if au else "none",
+    }
     mp4_info = None
     if str(a.file).lower().endswith((".mp4", ".mov")):
         mp4_info = mp4_facts(a.file)
@@ -2125,23 +2212,14 @@ def main():
         and flash_screen is _DEFAULT_FLASH_SCREEN
         and (not a.frames or extract_frames is _DEFAULT_EXTRACT_FRAMES)
     )
-
     if use_single_pass:
         insp = run_video_inspection_single_pass(
-            a.file,
-            black_d=a.black,
-            freeze_d=a.freeze,
-            silence_d=a.silence,
-            total=float(fmt["duration"]),
-            has_audio=bool(au),
-            sample_fps=flash_fps,
-            include_loudness=bool(au),
-            frames_dir=a.frames,
+            a.file, black_d=a.black, freeze_d=a.freeze, silence_d=a.silence,
+            total=float(fmt["duration"]), has_audio=bool(au), sample_fps=flash_fps,
+            include_loudness=bool(au), frames_dir=a.frames,
         )
-        ld = insp.get("loudness")
-        black, freeze, silence = insp["black"], insp["freeze"], insp["silence"]
-        is_uniform = insp["opening_frame_uniform"]
-        fl = insp["flash_screen"]
+        ld, black, freeze, silence = insp.get("loudness"), insp["black"], insp["freeze"], insp["silence"]
+        is_uniform, fl = insp["opening_frame_uniform"], insp["flash_screen"]
         if a.frames:
             facts["frames_extracted"] = insp.get("frames_extracted", 0)
     else:
@@ -2151,20 +2229,12 @@ def main():
         fl = flash_screen(a.file)
         if a.frames:
             facts["frames_extracted"] = extract_frames(a.file, a.frames)
-
     if ld:
         facts["loudness"] = ld
 
     export_issues, export_report = evaluate_export_encoding(
-        fmt,
-        v,
-        au,
-        mp4_info=mp4_info,
-        keyframe_info=keyframe_info,
-        loudness_info=ld,
-        profile=a.export_profile,
-        standard=a.standard,
-        check_bitrate=bool(a.export_profile),
+        fmt, v, au, mp4_info=mp4_info, keyframe_info=keyframe_info, loudness_info=ld,
+        profile=a.export_profile, standard=a.standard, check_bitrate=bool(a.export_profile),
     )
     facts["export_encoding_ok"] = bool(export_report.get("ok"))
     for level, text in export_issues:
@@ -2175,39 +2245,14 @@ def main():
         add("FAIL" if b["start"] <= 0.1 else "WARN", f"black picture {b['start']:.2f}-{b['end']:.2f}s ({b['duration']:.2f}s)" + (" at frame 0: never open with a black frame" if b["start"] <= 0.1 else ""))
     for f in freeze:
         add("WARN", f"frozen picture from {f['start']:.2f}s for {f['duration']:.1f}s (retention risk if unintended)")
-    inner = [s for s in silence if s["start"] > 0.5 and s["start"] + s["duration"] < float(fmt["duration"]) - 0.5]
-    for s in inner:
+    for s in [s for s in silence if s["start"] > 0.5 and s["start"] + s["duration"] < float(fmt["duration"]) - 0.5]:
         add("WARN", f"silence {s['start']:.2f}s for {s['duration']:.1f}s inside the programme")
 
     facts["flash_screen"] = fl
-    if not fl["pass"] or fl.get("frames_analyzed") == 0:
-        if fl.get("decode_error") or fl.get("frames_analyzed") == 0:
-            add("FAIL", f"flash screening: {fl.get('decode_error') or '0 frames decoded (decode failure)'}")
-        else:
-            gen = fl.get("general_flash")
-            red = fl.get("red_flash")
-            if gen and not gen["pass"]:
-                add(
-                    "FAIL",
-                    f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
-                    f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
-                    f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-                )
-            if red and not red["pass"]:
-                add(
-                    "FAIL",
-                    f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
-                    f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
-                    f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-                )
-            if not gen and not red:
-                add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
-
+    _record_flash_findings(fl, add)
     if a.timeline and Path(a.timeline).exists():
-        tl = json.loads(Path(a.timeline).read_text(encoding="utf-8"))
-        for level, text in evaluate_timeline(tl):
+        for level, text in evaluate_timeline(json.loads(Path(a.timeline).read_text(encoding="utf-8"))):
             add(level, text)
-
     if a.stems_dir or a.require_stems:
         stems_res = audit_dubbing_stems(
             a.stems_dir or (Path(a.file).parent / "dubbing_stems"),
@@ -2219,18 +2264,7 @@ def main():
         for msg in stems_res["violations"]:
             add("FAIL", f"dubbing_stems: {msg}")
 
-    status = "FAIL" if any(l == "FAIL" for l, _ in findings) else ("WARN" if findings else "PASS")
-    result = {"file": str(a.file), "standard": a.standard, "status": status, "facts": facts,
-              "findings": [{"level": l, "text": t} for l, t in findings]}
-    json_out = Path(a.json)
-    _atomic_write_text(json_out, json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
-    lines += [f"- {k}: {val}" for k, val in facts.items()]
-    lines += ["", "## Findings"] + ([f"- **{l}** {t}" for l, t in findings] or ["- none"])
-    lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
-    report_out = Path(a.report)
-    _atomic_write_text(report_out, "\n".join(lines) + "\n", encoding="utf-8")
-    print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
+    status = _write_qc_core_reports(a, facts, findings)
     sys.exit(1 if status == "FAIL" else 0)
 
 
