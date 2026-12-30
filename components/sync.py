@@ -123,6 +123,12 @@ MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 APCA_LARGE_MIN_LC = APCA_LC_LARGE         # 45.0 (WCAG 3.0 APCA floor for large text >= 52pt)
 APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body text < 52pt)
+APCA_NON_TEXT_MIN_LC = 20.0               # WCAG 3.0 APCA non-text floor for UI tracks & borders
+WCAG_AA_NORMAL = 4.5                      # WCAG 2.2 AA normal text contrast floor
+WCAG_AA_LARGE = 3.0                       # WCAG 2.2 AA large text contrast floor
+WCAG_AAA_NORMAL = 7.0                     # WCAG 2.2 AAA normal text contrast floor
+WCAG_AAA_LARGE = 4.5                      # WCAG 2.2 AAA large text contrast floor
+WCAG_NON_TEXT_MIN_RATIO = WCAG_AA_LARGE   # 3.0:1 (WCAG 2.2 SC 1.4.11 non-text UI contrast floor)
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)
 # Top-left channel logo 24px HD clearance box (matches pipeline/qc_local.py VISUAL_QC_LOGO_* constants)
@@ -482,10 +488,14 @@ def _sample_photo_bg_hex(
     return sampled
 
 
-def _precompute_shape_cache(shapes: list) -> list[tuple]:
-    """Precompute `(mob, left, right, bottom, top, fill_hex, fill_opacity)` once per frame."""
+def _precompute_shape_cache(
+    shapes: list,
+    draw_order: dict[int, int] | None = None,
+) -> list[tuple]:
+    """Precompute `(z_index, draw_order, mob, left, right, bottom, top, fill_hex, fill_opacity)`
+    sorted ascending by `(z_index, draw_order)` so background compositing respects exact draw order."""
     cache = []
-    for s in shapes:
+    for idx, s in enumerate(shapes):
         try:
             alpha = float(getattr(s, "fill_opacity", 0.0) or 0.0)
             if alpha <= 0.0:
@@ -494,9 +504,12 @@ def _precompute_shape_cache(shapes: list) -> list[tuple]:
             if not plate_hex:
                 continue
             sl, sr, sb, st = _bbox(s)
-            cache.append((s, sl, sr, sb, st, plate_hex, alpha))
+            z_idx = float(getattr(s, "z_index", 0.0) or 0.0)
+            d_ord = draw_order.get(id(s), idx) if draw_order is not None else idx
+            cache.append((z_idx, d_ord, s, sl, sr, sb, st, plate_hex, alpha))
         except Exception:
             continue
+    cache.sort(key=lambda entry: (entry[0], entry[1]))
     return cache
 
 
@@ -506,13 +519,24 @@ def _effective_bg_from_cache(
     base_bg: str,
     shape_cache: list[tuple],
     exclude,
+    *,
+    target_z: float | None = None,
+    target_draw_order: int | None = None,
 ) -> tuple[str, bool]:
-    """Return `(effective_bg_hex, covered_by_opaque_shape)` using precomputed shape bboxes."""
+    """Return `(effective_bg_hex, covered_by_opaque_shape)` compositing only shapes rendered
+    strictly behind the target mobject in `(z_index, draw_order)` order."""
+    if target_z is None and exclude is not None:
+        target_z = float(getattr(exclude, "z_index", 0.0) or 0.0)
     back = base_bg
     opaque_cover = False
-    for s, sl, sr, sb, st, plate_hex, alpha in shape_cache:
+    for sz, sd, s, sl, sr, sb, st, plate_hex, alpha in shape_cache:
         if s is exclude:
             continue
+        if target_z is not None:
+            if sz > target_z:
+                continue
+            if sz == target_z and target_draw_order is not None and sd >= target_draw_order:
+                continue
         if sl <= cx <= sr and sb <= cy <= st:
             back = _blend_hex(plate_hex, back, alpha) if alpha < 1.0 else plate_hex
             if alpha >= 0.85:
@@ -729,12 +753,14 @@ class FrameLinter:
         return violations
 
     def _collect_lint_targets(self) -> dict:
-        """Collect active foreground texts, shapes, photo plates, icons, and obstacles."""
-        texts, text_records, shapes = [], [], []
+        """Collect active foreground texts, shapes, UI elements, photo plates, icons, obstacles, and draw order."""
+        texts, text_records, shapes, ui_elements = [], [], [], []
         photo_plates, foreground_images, foreground_icons, obstacle_records = [], [], [], []
         foreground_lines = []
         foreground_line_ids: set[int] = set()
         caption_root_ids: set[int] = set()
+        draw_order: dict[int, int] = {}
+        order_seq = 0
         logo = getattr(self, "_logo_mob", None)
 
         def _is_full_bleed_plate(img_mob) -> bool:
@@ -770,6 +796,9 @@ class FrameLinter:
             for m, is_text, root_id, ancestors in _walk_mobjects_with_context([top_mob]):
                 if getattr(m, "lint_ignore", False):
                     continue
+                if id(m) not in draw_order:
+                    draw_order[id(m)] = order_seq
+                    order_seq += 1
                 if isinstance(m, ImageMobject):
                     photo_plates.append(m)
                     if not _is_full_bleed_plate(m):
@@ -785,8 +814,11 @@ class FrameLinter:
                         foreground_lines.append((m, root_id, ancestors))
                         foreground_line_ids.add(id(m))
                     try:
-                        if m.has_points() and float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
-                            shapes.append(m)
+                        if m.has_points():
+                            if float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
+                                shapes.append(m)
+                            if not isinstance(m, (SVGMobject, *ATOMIC_SHAPE_TYPES)) and not getattr(m, "submobjects", None):
+                                ui_elements.append(m)
                     except Exception:
                         pass
                     if _is_obstacle_shape(m):
@@ -795,6 +827,8 @@ class FrameLinter:
             "texts": texts,
             "text_records": text_records,
             "shapes": shapes,
+            "ui_elements": ui_elements,
+            "draw_order": draw_order,
             "photo_plates": photo_plates,
             "foreground_images": foreground_images,
             "foreground_icons": foreground_icons,
@@ -814,10 +848,12 @@ class FrameLinter:
         base_bg: str,
         photo_cache: list,
         shape_cache: list,
+        draw_order: dict[int, int] | None = None,
+        require_aaa: bool = False,
         cached_bbox,
         record,
     ) -> None:
-        """Verify WCAG 2.2 AA and APCA contrast for a single text mobject."""
+        """Verify WCAG 2.2 AA/AAA and WCAG 3.0 APCA contrast for a single text mobject."""
         try:
             l, r, b, tp = cached_bbox(m)
             cx, cy = (l + r) / 2.0, (b + tp) / 2.0
@@ -830,24 +866,36 @@ class FrameLinter:
                 if sampled is not None:
                     bg_under = sampled
                     photo_backed = True
+            m_z = float(getattr(m, "z_index", 0.0) or 0.0)
+            m_ord = draw_order.get(id(m)) if draw_order is not None else None
             back_hex, opaque_cover = _effective_bg_from_cache(
-                cx, cy, bg_under, shape_cache, exclude=m
+                cx,
+                cy,
+                bg_under,
+                shape_cache,
+                exclude=m,
+                target_z=m_z,
+                target_draw_order=m_ord,
             )
             if opaque_cover:
                 photo_backed = False
             eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
             is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
             ratio = contrast_ratio(eff_fg, back_hex)
-            need = 3.0 if is_large else 4.5
-            wcag_pass = wcag_ok(eff_fg, back_hex, large=is_large)
+            aa_need = WCAG_AA_LARGE if is_large else WCAG_AA_NORMAL
+            aaa_need = WCAG_AAA_LARGE if is_large else WCAG_AAA_NORMAL
+            need = aaa_need if require_aaa else aa_need
+            wcag_pass = (ratio >= aaa_need) if require_aaa else wcag_ok(eff_fg, back_hex, large=is_large)
+            wcag_aaa_pass = ratio >= aaa_need
             lc = apca_contrast(eff_fg, back_hex)
             abs_lc = abs(lc)
             need_lc = APCA_LARGE_MIN_LC if is_large else APCA_BODY_MIN_LC
             apca_pass = abs_lc >= need_lc
             if not wcag_pass or not apca_pass:
+                tier = "AAA" if require_aaa else "AA"
                 reasons = []
                 if not wcag_pass:
-                    reasons.append(f"WCAG 2.2 AA {ratio:.2f}:1 < {need:.1f}:1")
+                    reasons.append(f"WCAG 2.2 {tier} {ratio:.2f}:1 < {need:.1f}:1")
                 if not apca_pass:
                     reasons.append(f"APCA |Lc|={abs_lc:.1f} < {need_lc:.0f}")
                 record(
@@ -862,6 +910,7 @@ class FrameLinter:
                     bg=back_hex,
                     ratio=round(ratio, 2),
                     required_ratio=need,
+                    wcag_aaa_pass=wcag_aaa_pass,
                     apca_lc=round(lc, 1),
                     required_apca_lc=need_lc,
                     photo_backed=photo_backed,
@@ -896,6 +945,8 @@ class FrameLinter:
         base_bg: str,
         photo_cache: list,
         shape_cache: list,
+        draw_order: dict[int, int] | None = None,
+        require_aaa: bool = False,
         cached_bbox,
         record,
     ) -> set[int]:
@@ -969,6 +1020,8 @@ class FrameLinter:
                     base_bg=base_bg,
                     photo_cache=photo_cache,
                     shape_cache=shape_cache,
+                    draw_order=draw_order,
+                    require_aaa=require_aaa,
                     cached_bbox=cached_bbox,
                     record=record,
                 )
@@ -1431,6 +1484,7 @@ class FrameLinter:
         *,
         base_bg: str,
         shape_cache: list,
+        draw_order: dict[int, int] | None = None,
         record,
     ) -> None:
         """Detect raw unadapted dark SVG icons with <3.0:1 contrast on dark backgrounds."""
@@ -1469,7 +1523,15 @@ class FrameLinter:
             try:
                 il, ir, ib, it = _bbox(ic_mob)
                 icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
-                ic_bg, _ = _effective_bg_from_cache(icx, icy, base_bg, shape_cache, exclude=ic_mob)
+                ic_bg, _ = _effective_bg_from_cache(
+                    icx,
+                    icy,
+                    base_bg,
+                    shape_cache,
+                    exclude=ic_mob,
+                    target_z=float(getattr(ic_mob, "z_index", 0.0) or 0.0),
+                    target_draw_order=draw_order.get(id(ic_mob)) if draw_order is not None else None,
+                )
             except Exception as exc:
                 record(
                     "lint_error",
@@ -1498,8 +1560,100 @@ class FrameLinter:
                     required_ratio=3.0,
                 )
 
+    def _lint_non_text_ui_contrast(
+        self,
+        ui_elements: list,
+        *,
+        base_bg: str,
+        photo_cache: list,
+        shape_cache: list,
+        draw_order: dict[int, int] | None = None,
+        record,
+    ) -> None:
+        """Check WCAG 2.2 SC 1.4.11 (>= 3.0:1) & WCAG 3.0 APCA (|Lc| >= 20) on non-text UI tracks and borders."""
+        for m in ui_elements:
+            try:
+                ml, mr, mb, mt = _bbox(m)
+                w, h = max(0.0, mr - ml), max(0.0, mt - mb)
+            except Exception:
+                continue
+            if w <= 1e-4 or h <= 1e-4 or w >= 12.5 or h >= 7.0:
+                continue
+            stroke_w = float(getattr(m, "stroke_width", 0.0) or 0.0)
+            stroke_op = float(
+                getattr(m, "get_stroke_opacity", lambda: getattr(m, "stroke_opacity", 0.0))() or 0.0
+            )
+            stroke_hex = _to_hex(
+                getattr(m, "get_stroke_color", lambda: getattr(m, "stroke_color", None))()
+            ) if stroke_w > 0.0 and stroke_op > 0.1 else None
+            fill_op = float(
+                getattr(m, "get_fill_opacity", lambda: getattr(m, "fill_opacity", 0.0))() or 0.0
+            )
+            fill_hex = _to_hex(
+                getattr(m, "get_fill_color", lambda: getattr(m, "fill_color", None))()
+            ) if fill_op > 0.1 else None
+
+            is_tagged_track = bool(getattr(m, "is_ui_track", False))
+            is_tagged_border = bool(getattr(m, "is_ui_border", False))
+            is_slender_track = (
+                min(w, h) <= 0.65
+                and max(w, h) >= 0.4
+                and (max(w, h) / max(min(w, h), 1e-4)) >= 2.5
+            )
+            check_stroke = stroke_hex is not None and (is_tagged_border or stroke_w >= 0.5)
+            check_fill = fill_hex is not None and (is_tagged_track or (is_slender_track and not check_stroke))
+            if not check_stroke and not check_fill:
+                continue
+
+            cx, cy = (ml + mr) / 2.0, (mb + mt) / 2.0
+            m_z = float(getattr(m, "z_index", 0.0) or 0.0)
+            m_ord = draw_order.get(id(m)) if draw_order is not None else None
+            probe_hex = stroke_hex if check_stroke else fill_hex
+            bg_under = base_bg
+            for plate, p_bbox in photo_cache:
+                sampled = _sample_photo_bg_hex(
+                    plate, ml, mr, mb, mt, probe_hex, bg_under, photo_bbox=p_bbox
+                )
+                if sampled is not None:
+                    bg_under = sampled
+            back_hex, _ = _effective_bg_from_cache(
+                cx, cy, bg_under, shape_cache, exclude=m, target_z=m_z, target_draw_order=m_ord,
+            )
+
+            checks: list[tuple[str, str, float]] = []
+            if check_stroke and stroke_hex is not None:
+                checks.append(("stroke", stroke_hex, stroke_op))
+            if check_fill and fill_hex is not None:
+                checks.append(("fill", fill_hex, fill_op))
+            for comp, raw_hex, op in checks:
+                eff_hex = _blend_hex(raw_hex, back_hex, op) if op < 1.0 else raw_hex
+                ratio = contrast_ratio(eff_hex, back_hex)
+                lc = apca_contrast(eff_hex, back_hex)
+                abs_lc = abs(lc)
+                if ratio < WCAG_NON_TEXT_MIN_RATIO or abs_lc < APCA_NON_TEXT_MIN_LC:
+                    reasons = []
+                    if ratio < WCAG_NON_TEXT_MIN_RATIO:
+                        reasons.append(f"WCAG 2.2 SC 1.4.11 {ratio:.2f}:1 < {WCAG_NON_TEXT_MIN_RATIO:.1f}:1")
+                    if abs_lc < APCA_NON_TEXT_MIN_LC:
+                        reasons.append(f"APCA |Lc|={abs_lc:.1f} < {APCA_NON_TEXT_MIN_LC:.0f}")
+                    lbl = _describe_mobject(m)
+                    record(
+                        "low_ui_contrast",
+                        m,
+                        lbl,
+                        f"Non-text UI {comp} {lbl!r} contrast {eff_hex} on {back_hex}: {'; '.join(reasons)}",
+                        fg=eff_hex,
+                        bg=back_hex,
+                        ratio=round(ratio, 2),
+                        required_ratio=WCAG_NON_TEXT_MIN_RATIO,
+                        apca_lc=round(lc, 1),
+                        required_apca_lc=APCA_NON_TEXT_MIN_LC,
+                        component=comp,
+                        wcag="WCAG 2.2 SC 1.4.11",
+                    )
+
     def _prepare_lint_caches(self, targets: dict, check_contrast: bool, record):
-        """Build cached photo plate bounds, shape backing cache, and text bbox lookup."""
+        """Build cached photo plate bounds, z-ordered shape backing cache, and text bbox lookup."""
         photo_cache: list[tuple] = []
         if check_contrast and targets["photo_plates"]:
             for plate in targets["photo_plates"]:
@@ -1512,7 +1666,11 @@ class FrameLinter:
                         _describe_mobject(plate),
                         f"Unexpected photo plate bounds error: {type(exc).__name__}: {exc}",
                     )
-        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
+        shape_cache = (
+            _precompute_shape_cache(targets["shapes"], draw_order=targets.get("draw_order"))
+            if (check_contrast and targets["shapes"])
+            else []
+        )
         text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
 
         def _cached_text_bbox(mob):
@@ -1549,6 +1707,8 @@ class FrameLinter:
         min_font_size: float | None = None,
         min_opacity: float = MIN_TEXT_OPACITY,
         check_contrast: bool = True,
+        check_ui_contrast: bool = True,
+        require_aaa: bool = False,
         require_logo: bool | None = None,
         check_overlap: bool = True,
         min_text_clearance: float = MIN_TEXT_CLEARANCE,
@@ -1592,6 +1752,7 @@ class FrameLinter:
             eff_min_pt=eff_min_pt, min_opacity=min_opacity, check_contrast=check_contrast,
             check_caption_zone=check_caption_zone, caption_zone_y=caption_zone_y,
             base_bg=base_bg, photo_cache=photo_cache, shape_cache=shape_cache,
+            draw_order=targets["draw_order"], require_aaa=require_aaa,
             cached_bbox=_cached_text_bbox, record=_record,
         )
         if (check_caption_zone or caption_zone_y is not None) and targets["obstacle_records"]:
@@ -1618,7 +1779,22 @@ class FrameLinter:
         if check_logo_clearance and (text_boxes or targets["obstacle_records"]):
             self._lint_logo_clearance(text_boxes, targets["obstacle_records"], record=_record)
         if check_contrast and targets["foreground_icons"]:
-            self._lint_raw_icons(targets["foreground_icons"], base_bg=base_bg, shape_cache=shape_cache, record=_record)
+            self._lint_raw_icons(
+                targets["foreground_icons"],
+                base_bg=base_bg,
+                shape_cache=shape_cache,
+                draw_order=targets["draw_order"],
+                record=_record,
+            )
+        if check_contrast and check_ui_contrast and targets["ui_elements"]:
+            self._lint_non_text_ui_contrast(
+                targets["ui_elements"],
+                base_bg=base_bg,
+                photo_cache=photo_cache,
+                shape_cache=shape_cache,
+                draw_order=targets["draw_order"],
+                record=_record,
+            )
 
         is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:
@@ -3010,13 +3186,31 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 # If the new shot did not consume the prior shot's crossfade group, clean it up
                 if prev_before is not None and getattr(self, "_prev_shot_group", None) is prev_before:
                     logo = getattr(self, "_logo_mob", None)
+                    self._clear_fg_motion(prev_before)
                     for m in prev_before.get_family():
-                        if m is not logo:
+                        if m is not logo and not getattr(m, "_is_brand_logo", False):
                             self.remove(m)
                     self._prev_shot_group = None
 
                 if self.lint_enabled:
                     self.lint_frame()
+
+    def _clear_fg_motion(self, *extra_mobs) -> None:
+        """Clear tracked foreground motion updaters on this scene, preserving `_is_brand_logo`."""
+        ctrl = getattr(self, "_shot_motion_controller", None)
+        if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
+            ctrl.clear_scope(None, *extra_mobs)
+            return
+        for root in extra_mobs:
+            if root is None:
+                continue
+            get_fam = getattr(root, "get_family", None)
+            family = get_fam() if callable(get_fam) else (root,)
+            for child in family:
+                if getattr(child, "_is_brand_logo", False):
+                    continue
+                if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
+                    child.clear_updaters()
 
     def construct(self):
         """Default chapter driver: load cues and run `self.SHOTS` in sequence."""
@@ -3025,8 +3219,10 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
         if self.audio_duration is not None:
             self.pad_to_audio_duration()
+        self._clear_fg_motion(getattr(self, "_prev_shot_group", None))
 
     def tear_down(self):
+        self._clear_fg_motion(getattr(self, "_prev_shot_group", None))
         super().tear_down()
         has_telemetry = bool(
             getattr(self, "_sfx_events", None)

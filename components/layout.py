@@ -91,11 +91,34 @@ def register_card_compactor(fn) -> None:
     _CARD_COMPACT_HOOK = fn
 
 
+def _clear_scene_fg_motion(scene, *extra_mobs) -> None:
+    """Clear tracked foreground motion updaters on `scene` without importing `components.shot_helpers`.
+
+    Preserves the persistent brand logo's orbital updater (`_is_brand_logo`).
+    """
+    ctrl = getattr(scene, "_shot_motion_controller", None)
+    if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
+        ctrl.clear_scope(None, *extra_mobs)
+        return
+    for root in extra_mobs:
+        if root is None:
+            continue
+        get_fam = getattr(root, "get_family", None)
+        family = get_fam() if callable(get_fam) else (root,)
+        for child in family:
+            if getattr(child, "_is_brand_logo", False):
+                continue
+            if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
+                child.clear_updaters()
+
+
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
     """Unified direct image-to-image plate dissolve (never through black, never FadeOut on text).
 
-    Automatically registers the 2D background plate as fixed-in-frame on 3D scenes
-    so 2D photo plates never tilt or skew during 3D camera focus pushes.
+    Clears the outgoing shot's tracked foreground motion updaters right before removing
+    outgoing foreground mobjects (preserving `_is_brand_logo`), and automatically registers
+    the 2D background plate as fixed-in-frame on 3D scenes so 2D photo plates never tilt
+    or skew during 3D camera focus pushes.
     """
     ensure_logo(scene)
     if plate is not None:
@@ -130,10 +153,12 @@ def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
                 keep.add(id(prev_plate))
                 for m in prev_plate.get_family():
                     keep.add(id(m))
-            for mob in list(scene.mobjects):
-                if id(mob) not in keep:
-                    scene.remove(mob)
+            stray = [mob for mob in list(scene.mobjects) if id(mob) not in keep]
+            _clear_scene_fg_motion(scene, *parts[1:], *stray)
+            for mob in stray:
+                scene.remove(mob)
         else:
+            _clear_scene_fg_motion(scene, *parts[1:])
             for m in parts[1:]:
                 scene.remove(*m.get_family())
         if hasattr(scene, "register_fixed_hud"):
