@@ -206,7 +206,8 @@ def make_ffprobe_payload():
         duration: str = "10.0",
         fps: str = "60/1",
         avg_frame_rate: str | None = None,
-        audio_channels: int | None = None,
+        audio_channels: int | None = 2,
+        audio_bitrate_bps: int | None = None,
         format_tags: dict | None = None,
         format_bitrate_bps: int | None = None,
     ) -> dict:
@@ -231,12 +232,14 @@ def make_ffprobe_payload():
             v_stream["color_range"] = color_range
         if avg_frame_rate is not None:
             v_stream["avg_frame_rate"] = avg_frame_rate
+        eff_audio_bitrate = (384000 if hevc else 256000) if audio_bitrate_bps is None else audio_bitrate_bps
         a_stream = {
             "codec_type": "audio",
             "codec_name": "aac",
             "profile": "LC",
             "sample_rate": "48000",
             "duration": duration,
+            "bit_rate": str(eff_audio_bitrate),
         }
         if audio_channels is not None:
             a_stream["channels"] = audio_channels

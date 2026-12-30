@@ -27,6 +27,7 @@ from pipeline.common import (
     DEFAULT_QC_FFMPEG_TIMEOUT,
     EXPORT_PROFILE_ALIASES,
     URL_STRIP_RE as _EDITORIAL_URL_STRIP_RE,
+    WCAG_BG_HEADROOM_DB,
     _atomic_write_text,
     _safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
@@ -1035,12 +1036,45 @@ def _check_export_delivery(
     a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
     a_profile = str(au.get("profile") or "").strip() if au else ""
     a_sr = safe_int(au.get("sample_rate")) if au else None
+    a_ch = safe_int(au.get("channels")) if au else None
+    a_br = safe_int(au.get("bit_rate")) if au else None
+    exp_a_ch = int(spec["audio_channels"]) if (spec is not None and spec.get("audio_channels") is not None) else 2
+    exp_a_sr = int(spec["audio_sample_rate"]) if (spec is not None and spec.get("audio_sample_rate") is not None) else 48000
+    exp_au = {"codec_name": "aac", "profile": "LC", "sample_rate": exp_a_sr, "channels": exp_a_ch}
     if not au:
-        record("audio_stream", False, "audio_stream: missing audio stream (expected aac LC @ 48000 Hz)", actual=None, expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000})
+        record("audio_stream", False, f"audio_stream: missing audio stream (expected stereo aac LC @ {exp_a_sr} Hz)", actual=None, expected=exp_au)
     else:
         bad_aac_lc = bool(a_profile) and a_profile.upper() != "LC"
-        ok_au = a_codec == "aac" and a_sr == 48000 and not bad_aac_lc
-        record("audio_stream", ok_au, f"audio_stream: codec={au.get('codec_name')!r}, profile={au.get('profile')!r}, sample_rate={au.get('sample_rate')!r} (expected aac LC @ 48000)" if not ok_au else "aac LC @ 48000 Hz", actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr}, expected={"codec_name": "aac", "profile": "LC", "sample_rate": 48000})
+        ok_au = a_codec == "aac" and a_sr == exp_a_sr and a_ch == exp_a_ch and not bad_aac_lc
+        record(
+            "audio_stream",
+            ok_au,
+            f"audio_stream: codec={au.get('codec_name')!r}, profile={au.get('profile')!r}, sample_rate={au.get('sample_rate')!r}, channels={au.get('channels')!r} (expected stereo aac LC @ {exp_a_sr} Hz, channels={exp_a_ch})" if not ok_au else f"aac LC @ {exp_a_sr} Hz ({exp_a_ch}ch)",
+            actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr, "channels": a_ch},
+            expected=exp_au,
+        )
+
+    if check_bitrate and spec is not None and spec.get("min_audio_bitrate_bps") is not None:
+        min_a_bps = int(spec["min_audio_bitrate_bps"])
+        target_a_br = str(spec.get("audio_bitrate") or f"{min_a_bps // 1000}k")
+        exp_a_br = f">= {min_a_bps} bps (target {target_a_br})"
+        if not au or a_br is None:
+            record(
+                "audio_bitrate_bounds",
+                False,
+                f"audio_bitrate_bounds: missing audio bit_rate for profile {spec['name']!r} (expected {exp_a_br})",
+                actual=None,
+                expected=exp_a_br,
+            )
+        else:
+            ok_abr = a_br >= min_a_bps
+            record(
+                "audio_bitrate_bounds",
+                ok_abr,
+                f"audio_bitrate_bounds: {a_br} bps < {min_a_bps} bps floor for profile {spec['name']!r} (target {target_a_br})" if not ok_abr else f"{a_br} bps >= {min_a_bps} bps (target {target_a_br})",
+                actual=a_br,
+                expected=exp_a_br,
+            )
 
     vdur = safe_float(v.get("duration"))
     if vdur is None and isinstance(fmt, Mapping):
@@ -1074,6 +1108,7 @@ def _check_export_delivery(
         "colr": colr_info, "colr_bt709_limited": colr_bt709_limited,
         "track_languages": track_languages, "has_leaked_metadata": has_leaked_metadata,
         "audio_codec": a_codec, "audio_sample_rate": a_sr,
+        "audio_channels": a_ch, "audio_bitrate_bps": a_br,
         "lufs": lufs, "true_peak": true_peak, "lra": lra,
         "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
         "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
@@ -2130,12 +2165,14 @@ _DEFAULT_FLASH_SCREEN = flash_screen
 _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
-def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None):
+def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudness_fn=None):
     """Audit dubbing WAV stems without issuing an unqualified PASS when 0 stems exist.
 
     - 0 WAV stems on disk + require_stems=False -> ok=True, status='SKIPPED_MISSING' (never 'PASS').
     - 0 WAV stems on disk + require_stems=True  -> ok=False, status='MISSING' (hard-fail).
-    - >=1 WAV stems on disk -> verify 48 kHz PCM audio stream via probe_fn (defaults to probe).
+    - >=1 WAV stems on disk -> verify 48 kHz stereo PCM WAV via probe_fn (defaults to probe),
+      dialogue loudness (-14.0 +/- 1.0 LUFS, <= -1.0 dBTP), and WCAG 2.2 AAA SC 1.4.7 separation
+      (>= 20.0 dB below dialogue) via loudness_fn (defaults to measure_loudness).
     """
     stems_path = Path(stems_dir)
     wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
@@ -2160,9 +2197,12 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None):
         }
 
     _probe = probe_fn or probe
+    _measure = loudness_fn or measure_loudness
     violations = []
     valid_pcm = {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"}
+    stems_by_name: dict[str, Path] = {}
     for wav in wav_files:
+        stems_by_name[wav.name] = wav
         try:
             _fmt, _v, au = _probe(wav)
             if not au:
@@ -2170,12 +2210,65 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None):
                 continue
             codec = str(au.get("codec_name") or "").lower()
             sr = str(au.get("sample_rate") or "")
+            ch = safe_int(au.get("channels"))
             if codec not in valid_pcm:
                 violations.append(f"{wav.name}: codec={codec!r} (expected uncompressed 48 kHz PCM WAV)")
             if sr != "48000":
                 violations.append(f"{wav.name}: sample_rate={sr!r} != '48000'")
+            if ch != 2:
+                violations.append(f"{wav.name}: channels={au.get('channels')!r} != 2 (expected stereo)")
         except Exception as exc:
             violations.append(f"{wav.name}: probe error: {exc}")
+
+    if "dialogue_ar_iq.wav" in stems_by_name:
+        dlg_wav = stems_by_name["dialogue_ar_iq.wav"]
+        dlg_lufs: float | None = None
+        dlg_silent = True
+        try:
+            dlg_res = _measure(dlg_wav) or {}
+            raw_lufs = dlg_res.get("integrated_lufs") if dlg_res.get("integrated_lufs") is not None else dlg_res.get("lufs")
+            raw_tp = dlg_res.get("true_peak_dbtp") if dlg_res.get("true_peak_dbtp") is not None else dlg_res.get("true_peak")
+            dlg_lufs = safe_float(raw_lufs)
+            dlg_tp = safe_float(raw_tp)
+            dlg_silent = bool(dlg_res.get("is_silent")) or dlg_lufs is None or not math.isfinite(dlg_lufs)
+            if dlg_silent:
+                violations.append(
+                    "dialogue_ar_iq.wav: silent or unmeasurable dialogue audio "
+                    "(expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)"
+                )
+            else:
+                if abs(dlg_lufs - (-14.0)) > 1.0 + 1e-6:
+                    violations.append(
+                        f"dialogue_ar_iq.wav: integrated loudness {dlg_lufs:.2f} LUFS outside -14.0 +/- 1.0 LUFS"
+                    )
+                if dlg_tp is None or not math.isfinite(dlg_tp) or dlg_tp > -1.0 + 1e-6:
+                    violations.append(
+                        f"dialogue_ar_iq.wav: true peak {dlg_tp!r} dBTP > -1.0 dBTP"
+                    )
+        except Exception as exc:
+            violations.append(f"dialogue_ar_iq.wav: loudness error: {exc}")
+
+        if not dlg_silent and dlg_lufs is not None:
+            min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
+            for bg_name in ("me_stem_48khz.wav", "sfx_bus_48khz.wav"):
+                bg_wav = stems_by_name.get(bg_name)
+                if bg_wav is None:
+                    continue
+                try:
+                    bg_res = _measure(bg_wav) or {}
+                    raw_bg_lufs = bg_res.get("integrated_lufs") if bg_res.get("integrated_lufs") is not None else bg_res.get("lufs")
+                    bg_lufs = safe_float(raw_bg_lufs)
+                    bg_silent = bool(bg_res.get("is_silent")) or bg_lufs is None or not math.isfinite(bg_lufs)
+                    if bg_silent:
+                        continue
+                    sep_db = dlg_lufs - bg_lufs
+                    if sep_db < min_sep_db - 1e-6:
+                        violations.append(
+                            f"{bg_name}: WCAG 2.2 AAA SC 1.4.7 separation {sep_db:.2f} dB < {min_sep_db:.1f} dB "
+                            f"({bg_lufs:.2f} LUFS vs dialogue {dlg_lufs:.2f} LUFS)"
+                        )
+                except Exception as exc:
+                    violations.append(f"{bg_name}: loudness error: {exc}")
 
     return {
         "ok": not violations,

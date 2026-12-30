@@ -476,12 +476,16 @@ def _bv_resolve_episode_chapters(
     return root, ep_dir, _episode_slug(episode, repo_root=root), discover_episode_chapters(ep_dir, repo_root=root)
 
 
-def _bv_is_resume_hit(rec: Any, content_hash: str) -> bool:
+def _bv_is_resume_hit(rec: Any, content_hash: str, *, lossless: bool = True) -> bool:
+    expected_suffix = ".mov" if lossless else ".mp4"
+    output = rec.get("output") if isinstance(rec, dict) else None
     return (
         isinstance(rec, dict)
         and rec.get("status") == "ok"
         and rec.get("hash") == content_hash
-        and is_chapter_output_valid(rec.get("output"))
+        and isinstance(output, (str, Path))
+        and Path(output).suffix.lower() == expected_suffix
+        and is_chapter_output_valid(output)
     )
 
 
@@ -1694,6 +1698,7 @@ def compute_chapter_content_hash(
     episode: str | Path | None = None,
     *,
     hash_context: ChapterHashContext | None = None,
+    lossless: bool = True,
 ) -> str:
     """Compute a deterministic SHA-256 content hash for a chapter build, including
     shared rendering modules (`episode_config.py`, `theme.py`, `arabic_text.py`,
@@ -1720,7 +1725,7 @@ def compute_chapter_content_hash(
     eff_plate_res = os.environ.get("MANIM_PLATE_RESOLUTION", "").strip() or _plate_resolution_for_mode(mode)
     h = hashlib.sha256()
     h.update(
-        f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}|plate_res={eff_plate_res}\n".encode()
+        f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}|plate_res={eff_plate_res}|lossless={int(bool(lossless))}\n".encode()
     )
 
     media_manifest_dep = root / "assets" / "media_manifest.json"
@@ -1841,9 +1846,12 @@ def _state_key(
     chapter_num: int,
     mode: str,
     episode: str | Path | None = None,
+    *,
+    lossless: bool = True,
 ) -> str:
     slug = _episode_slug(episode)
-    return f"{slug}:ch{chapter_num:02d}:{mode}"
+    fmt_tag = "lossless" if lossless else "lossy"
+    return f"{slug}:ch{chapter_num:02d}:{mode}:{fmt_tag}"
 
 
 def _record_chapter_state(
@@ -1858,6 +1866,7 @@ def _record_chapter_state(
     status: str,
     output: str | Path | None = None,
     error: str | None = None,
+    lossless: bool = True,
 ) -> dict:
     """Record a chapter build outcome (`ok` or `failed`) in build state and persist atomically."""
     if state is None:
@@ -1866,6 +1875,7 @@ def _record_chapter_state(
         "episode": ep_slug,
         "chapter": chapter_num,
         "mode": mode,
+        "lossless": bool(lossless),
         "hash": content_hash,
         "status": status,
     }
@@ -1873,7 +1883,7 @@ def _record_chapter_state(
         entry["output"] = str(output)
     if error is not None:
         entry["error"] = error
-    state["chapters"][_state_key(chapter_num, mode, episode=episode)] = entry
+    state["chapters"][_state_key(chapter_num, mode, episode=episode, lossless=lossless)] = entry
     save_build_state(state, st_path)
     return state
 
@@ -1901,20 +1911,20 @@ def render_chapter(
         raise ValueError(f"Unknown chapter number: {chapter_num} for episode {ep_slug!r}")
     _, fname, cls_name, _title = match[0]
     st_path = Path(state_path) if state_path is not None else _episode_state_path(episode, repo_root=root)
-    s_key = _state_key(chapter_num, mode, episode=episode)
+    s_key = _state_key(chapter_num, mode, episode=episode, lossless=lossless)
 
     content_hash = (
         precomputed_hash
         if precomputed_hash is not None
         else compute_chapter_content_hash(
-            chapter_num, mode=mode, alignment_path=alignment_path, repo_root=root, episode=episode,
+            chapter_num, mode=mode, alignment_path=alignment_path, repo_root=root, episode=episode, lossless=lossless,
         )
     )
 
     if resume:
         state = load_build_state(st_path)
         rec = state["chapters"].get(s_key)
-        if _bv_is_resume_hit(rec, content_hash):
+        if _bv_is_resume_hit(rec, content_hash, lossless=lossless):
             print(f"[build_video] resume: skipping up-to-date {cls_name} ({mode}) -> {rec['output']}")
             return Path(rec["output"])
 
@@ -1952,14 +1962,14 @@ def render_chapter(
         if resume or state_path is not None:
             _record_chapter_state(
                 None, st_path, ep_slug=ep_slug, chapter_num=chapter_num, mode=mode,
-                episode=episode, content_hash=content_hash, status="failed", error=str(exc),
+                episode=episode, content_hash=content_hash, status="failed", error=str(exc), lossless=lossless,
             )
         raise
 
     if resume or state_path is not None:
         _record_chapter_state(
             None, st_path, ep_slug=ep_slug, chapter_num=chapter_num, mode=mode,
-            episode=episode, content_hash=content_hash, status="ok", output=final_path,
+            episode=episode, content_hash=content_hash, status="ok", output=final_path, lossless=lossless,
         )
     return final_path
 
@@ -2031,11 +2041,12 @@ def render_chapters_parallel(
             repo_root=root,
             episode=episode,
             hash_context=hash_ctx,
+            lossless=lossless,
         )
         hashes[num] = ch_hash
-        s_key = _state_key(num, mode, episode=episode)
+        s_key = _state_key(num, mode, episode=episode, lossless=lossless)
         rec = state["chapters"].get(s_key)
-        if resume and _bv_is_resume_hit(rec, ch_hash):
+        if resume and _bv_is_resume_hit(rec, ch_hash, lossless=lossless):
             print(f"[build_video] resume: skipping up-to-date Chapter{num:02d} ({mode})")
             results[num] = Path(rec["output"])
         else:
@@ -2047,14 +2058,14 @@ def render_chapters_parallel(
         results[num] = out_path
         _record_chapter_state(
             state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
-            episode=episode, content_hash=ch_hash, status="ok", output=out_path,
+            episode=episode, content_hash=ch_hash, status="ok", output=out_path, lossless=lossless,
         )
 
     def _finish_err(num: int, exc: Exception) -> None:
         failures[num] = str(exc)
         _record_chapter_state(
             state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
-            episode=episode, content_hash=hashes[num], status="failed", error=str(exc),
+            episode=episode, content_hash=hashes[num], status="failed", error=str(exc), lossless=lossless,
         )
 
     if to_build:
