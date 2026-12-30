@@ -12,6 +12,8 @@ This module is strictly headless-safe: importing it NEVER imports `manim` or `nu
 from __future__ import annotations
 
 import math
+import os
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -646,7 +648,8 @@ SIZE = SimpleNamespace(
     display=72,
     headline=64,
     h1=60,
-    card_title=46,
+    main_title=MAIN_TITLE_DEFAULT_PT,
+    card_title=42,
     subhead=40,
     h2=39,
     body=26,
@@ -654,25 +657,13 @@ SIZE = SimpleNamespace(
     footnote=24,
     minimum=MIN_FONT_SIZE,
 )
-TYPOGRAPHY_TIERS = SimpleNamespace(
-    hero_kpi=SIZE.hero_kpi,
-    stat=SIZE.stat,
-    display=SIZE.display,
-    headline=SIZE.headline,
-    h1=SIZE.h1,
-    card_title=SIZE.card_title,
-    subhead=SIZE.subhead,
-    h2=SIZE.h2,
-    body=SIZE.body,
-    caption=SIZE.caption,
-    footnote=SIZE.footnote,
-)
 TYPOGRAPHY_WEIGHTS = SimpleNamespace(
     hero_kpi=SCALE_HIERARCHY.primary_weight,
     stat=SCALE_HIERARCHY.primary_weight,
     display=SCALE_HIERARCHY.primary_weight,
     headline=SCALE_HIERARCHY.primary_weight,
     h1=SCALE_HIERARCHY.primary_weight,
+    main_title=SCALE_HIERARCHY.primary_weight,
     card_title=SCALE_HIERARCHY.primary_weight,
     subhead=SCALE_HIERARCHY.primary_weight,
     h2=SCALE_HIERARCHY.primary_weight,
@@ -684,7 +675,7 @@ TYPOGRAPHY_WEIGHTS = SimpleNamespace(
 
 def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str, int, str, float, float]]:
     """Validate every typography tier size & weight against BOTH WCAG 3.0 APCA
-    (|Lc| >= 75 body/Regular/Medium, >= 60 large/Bold) AND WCAG 2.2 AA/AAA contrast.
+    (|Lc| >= 75 fluent body, >= 60 body, >= 45 large) AND WCAG 2.2 AA/AAA contrast.
 
     Returns a list of `(tier, fg_name, bg_name, size_pt, weight, wcag_ratio, apca_lc)` tuples.
     Raises ValueError if any token size/weight/colour combination fails WCAG 2.2 or APCA.
@@ -696,7 +687,10 @@ def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str
     results: list[tuple[str, str, str, int, str, float, float]] = []
     bad: list[str] = []
 
-    for tier in ("hero_kpi", "stat", "display", "headline", "h1", "card_title", "subhead", "h2", "body", "caption", "footnote"):
+    for tier in (
+        "hero_kpi", "stat", "display", "headline", "h1", "main_title",
+        "card_title", "subhead", "h2", "body", "caption", "footnote",
+    ):
         pt = int(getattr(SIZE, tier))
         weight = str(getattr(TYPOGRAPHY_WEIGHTS, tier))
         is_body = pt <= int(SIZE.body) or weight in ("Regular", "Medium")
@@ -874,6 +868,97 @@ def rtl_row(*items, buff=0.5, aligned_edge=None):
     edge = m.ORIGIN if aligned_edge is None else aligned_edge
     cls = m.VGroup if all(isinstance(it, m.VMobject) for it in items) else m.Group
     return cls(*reversed(items)).arrange(m.RIGHT, buff=buff, aligned_edge=edge)
+
+
+def atomic_save_image(img, dest_path, **save_kwargs) -> Path:
+    """Write a PIL image atomically via a sibling temp file + os.replace()."""
+    dest_path = Path(dest_path)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = dest_path.suffix or ".png"
+    if suffix.lower() == ".png" or str(save_kwargs.get("format", "")).upper() == "PNG":
+        save_kwargs.setdefault("compress_level", 1)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(dest_path.parent),
+        prefix=f".{dest_path.stem}.",
+        suffix=f".tmp{suffix}",
+    )
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        img.save(tmp_path, **save_kwargs)
+        if not tmp_path.is_file() or tmp_path.stat().st_size <= 0:
+            raise OSError(f"Atomic image save produced empty file: {tmp_path}")
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return dest_path
+
+
+def clear_fg_motion_updaters(*roots) -> None:
+    """Clear active updaters on `roots` and their descendants while preserving `_is_brand_logo`."""
+    for root in roots:
+        if root is None:
+            continue
+        get_fam = getattr(root, "get_family", None)
+        family = get_fam() if callable(get_fam) else (root,)
+        for child in family:
+            if getattr(child, "_is_brand_logo", False):
+                continue
+            if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
+                child.clear_updaters()
+
+
+def filter_pure_2d_hud_targets(*mobs, three_d_types=(), exclude=None) -> list:
+    """Partition `mobs` into highest pure-2D roots, strictly excluding 3D and `_world_3d` geometry."""
+    def _is_world_3d(node) -> bool:
+        return bool(
+            getattr(node, "_is_3d", False)
+            or getattr(node, "_world_3d", False)
+            or (three_d_types and isinstance(node, three_d_types))
+        )
+
+    def _has_world_3d(node) -> bool:
+        if _is_world_3d(node):
+            return True
+        return any(_has_world_3d(c) for c in (getattr(node, "submobjects", ()) or ()))
+
+    out: list = []
+
+    def _visit(node):
+        if node is None or (exclude is not None and node is exclude):
+            return
+        if _is_world_3d(node):
+            return
+        if not _has_world_3d(node):
+            out.append(node)
+            return
+        for child in getattr(node, "submobjects", ()) or ():
+            _visit(child)
+
+    for mob in mobs:
+        _visit(mob)
+    return out
+
+
+def tag_ui_contrast(
+    mob,
+    *,
+    role: str = "track",
+    check_fill: bool = False,
+    check_stroke: bool = False,
+):
+    """Attach declarative non-text UI contrast metadata inspected by `FrameLinter`."""
+    mob._ui_contrast_spec = {
+        "role": str(role),
+        "check_fill": bool(check_fill),
+        "check_stroke": bool(check_stroke),
+    }
+    return mob
+
 
 
 

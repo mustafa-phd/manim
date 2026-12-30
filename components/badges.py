@@ -52,8 +52,6 @@ def _dark_ui_opacity(fg_hex, opacity, bg=None):
         return _safe_ui_opacity(fg_hex, bg, opacity)
     return max(_safe_ui_opacity(fg_hex, surf, opacity) for surf in _DARK_SURFACES)
 
-FA = REPO_ROOT / "assets" / "icons" / "fa_pro" / "duotone"
-
 CREAM = C.CREAM
 GOLD, TEAL, CORAL = C.GOLD, C.TEAL, C.CORAL
 VIOLET, GREEN, SKY, CLAY = C.VIOLET, C.GREEN, C.ACCENT, C.CLAY
@@ -761,7 +759,7 @@ def qmark(size=120, color=GOLD, bg=C.BG):
 
 
 __all__ = [
-    "REPO_ROOT", "FA",
+    "REPO_ROOT",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
     "BRAND_MAP", "FA_MAP",
     "ensure_contrast",

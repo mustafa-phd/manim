@@ -39,7 +39,7 @@ from manim import (
 from components.arabic import ar as _ar_core, ar_numeric_markup
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import LayoutOverflowError, fit as _fit_mob
-from components.three_d import _apply_level_tilt, radial_gauge_3d
+from components.three_d import _apply_level_tilt, _faceted_prism, radial_gauge_3d
 from components.tokens import (
     C,
     EASE,
@@ -47,6 +47,7 @@ from components.tokens import (
     SIZE,
     enforce_typography_hierarchy,
     ensure_contrast,
+    tag_ui_contrast,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -320,13 +321,15 @@ def progress_bar_rtl(
     track_op = 0.96
     fill_op = 1.0 if tilt_deg else _dark_ui_opacity(safe_fill, 0.98, bg=bg)
 
-    track = Prism(
-        dimensions=[eff_w, bar_h, bar_d * 0.72],
-        fill_color=channel_color,
+    track = _faceted_prism(
+        [eff_w, bar_h, bar_d * 0.72],
+        channel_color,
         fill_opacity=track_op,
-        stroke_width=0,
+        edge_color=rim_color,
+        edge_stroke_width=1.4,
+        edge_stroke_opacity=0.96,
     )
-    track.set_shade_in_3d(False)
+    tag_ui_contrast(track, role="progress_track", check_stroke=True)
     track_rim = Rectangle(
         width=eff_w,
         height=bar_h,
@@ -336,19 +339,21 @@ def progress_bar_rtl(
         stroke_opacity=1.0,
     ).shift(OUT * (bar_d * 0.36 + 0.004))
     track_rim.set_shade_in_3d(False)
+    tag_ui_contrast(track_rim, role="progress_track_rim", check_stroke=True)
     if clamped <= 1e-4:
         fill = VGroup()
         bar_grp = VGroup(track, track_rim)
     else:
         fill_w = max(0.06, eff_w * clamped)
-        fill = Prism(
-            dimensions=[fill_w, bar_h * 0.96, bar_d],
-            fill_color=safe_fill,
+        fill = _faceted_prism(
+            [fill_w, bar_h * 0.96, bar_d],
+            safe_fill,
             fill_opacity=fill_op,
-            stroke_width=0,
+            edge_stroke_width=0.9,
+            edge_stroke_opacity=0.84,
         )
-        fill.set_shade_in_3d(False)
         fill.align_to(track, RIGHT).set_y(track.get_center()[1])
+        tag_ui_contrast(fill, role="progress_fill", check_fill=True)
         bar_grp = VGroup(track, track_rim, fill)
     _apply_level_tilt(bar_grp, tilt_deg)
 
@@ -562,7 +567,7 @@ def bar_chart_rtl(
     label_color=None,
     label_max_width=None,
     value_size=None,
-    value_weight="NORMAL",
+    value_weight="BOLD",
     is_percent=False,
     show_scale_axis=False,
     track_color=C.BORDER,
@@ -840,10 +845,7 @@ def _speedometer_build_readout_and_label(
     else:
         val_str = str(value_text)
     use_pct = is_percent or _has_percent(val_str)
-    if value_weight is None:
-        eff_val_weight = "BOLD" if (not use_pct and _is_non_numeric_arabic_readout(val_str)) else "NORMAL"
-    else:
-        eff_val_weight = value_weight
+    eff_val_weight = "BOLD" if value_weight is None else value_weight
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     else:

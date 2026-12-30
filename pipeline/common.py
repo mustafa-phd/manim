@@ -296,6 +296,8 @@ CANONICAL_EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "target_bitrate_mbps": 80.0,
         "qc_max_bitrate_mbps": 132.0,
         "audio_bitrate": "384k",
+        "audio_channels": 2,
+        "qc_min_audio_bitrate_bps": 288000,
         "audio_sample_rate": 48000,
         "loudness_standard": "ITU-R BS.1770-6",
         "loudness_lufs": -14.0,
@@ -356,6 +358,8 @@ CANONICAL_EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "target_bitrate_mbps": 10.0,
         "qc_max_bitrate_mbps": 13.2,
         "audio_bitrate": "256k",
+        "audio_channels": 2,
+        "qc_min_audio_bitrate_bps": 192000,
         "audio_sample_rate": 48000,
         "loudness_standard": "ITU-R BS.1770-6",
         "loudness_lufs": -14.0,
@@ -498,6 +502,10 @@ def project_export_profile(
             "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
             "target_bitrate_mbps": canonical["target_bitrate_mbps"],
             "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
+            "audio_channels": canonical["audio_channels"],
+            "audio_sample_rate": canonical["audio_sample_rate"],
+            "audio_bitrate": canonical["audio_bitrate"],
+            "min_audio_bitrate_bps": canonical["qc_min_audio_bitrate_bps"],
         }
     if view == "qc_local":
         prof: dict[str, object] = {
@@ -1540,7 +1548,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     **{
         k: "components.badges"
         for k in (
-            "CORAL", "FA", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
+            "CORAL", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
             "_flatten", "big", "bignum",
             "deep_icon", "divider",
             "label_plate", "num", "pct_mark", "pct_num",

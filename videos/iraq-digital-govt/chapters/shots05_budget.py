@@ -58,6 +58,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    shot_bignum,
 )
 from chapters._helpers import (
     cine_cued_hud as cine,
@@ -73,18 +74,30 @@ from components.layout import (
     divider,
     mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _orbital_telemetry_ring,
+    scaled_ar_label,
     scaled_bullet_line as _scaled_bullet_line,
     split_columns,
-    takeaway_strip as _takeaway_strip,
 )
 from components.shot_helpers import attach_fg_flow_packets, attach_fg_updater
-from components.three_d import radial_gauge_3d
-from components.tokens import C
+from components.three_d import plinth_3d, radial_gauge_3d, tower_3d
+from components.tokens import C, SIZE, ui_color
 from pipeline.common import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 _SURFACE_DARK = "#170C33"
 _SURFACE_CARD = "#211245"
+
+
+def _ch05_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
+    """Boxless editorial takeaway strip at SIZE.body (26pt Regular, <= 2/3 of main title)."""
+    lbl = ar_title(
+        text, size=SIZE.body, color=CREAM, max_width=width - 0.55,
+        alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL",
+    )
+    bar = divider(accent, width=0.07, height=max(0.50, float(lbl.height) + 0.10), orientation="v", style="bar", opacity=0.95)
+    row = rtl_row(bar, lbl, buff=0.22)
+    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
+    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 # ------------------------------------------------------------------ S31
@@ -440,7 +453,7 @@ class S34CustomsAlone(ShotScene):
             scrims=(("top", 0.84, 0.46), ("bottom", 0.88, 0.52), ("left", 0.65, 0.48), ("right", 0.65, 0.48)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("الكمارك وحدها العتبة الأولى", accent=GOLD, title_size=50)
+        hdr = grid.header_zone("الكمارك وحدها العتبة الأولى", accent=GOLD, title_size=SIZE.main_title)
 
         def _ship_container(w: float, h: float, col: str) -> VGroup:
             body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.88, stroke_color=CREAM, stroke_width=1.8, stroke_opacity=0.65)
@@ -477,7 +490,7 @@ class S34CustomsAlone(ShotScene):
         metrics_col = rtl_row(divider(color=GOLD, width=0.10, height=float(metrics_stack.height), orientation="v", style="bar", opacity=0.95), metrics_stack, buff=0.28, aligned_edge=UP)
 
         main_split = rtl_row(crane_scene, metrics_col, buff=0.44)
-        threshold_note = _takeaway_strip("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
+        threshold_note = _ch05_body_takeaway("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
         body = rtl_stack(main_split, threshold_note, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
@@ -498,7 +511,10 @@ class S34CustomsAlone(ShotScene):
                 (threshold_note, "up", "s34.quay_gold"),
             ],
             motion=go,
-            fg_motion=[("float", lifted_assembly, {"amp": 0.055, "freq": 1.6})],
+            fg_motion=[
+                ("float", lifted_assembly, {"amp": 0.055, "freq": 1.6}),
+                ("pulse", trolley, {"base_op": 0.85, "amp": 0.14, "freq": 2.2}),
+            ],
         )
 
 
@@ -521,13 +537,35 @@ class S35FarFromSecond(ShotScene):
             glow=(0.72, 0.35, (240, 180, 41), 20),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("الفجوة عن عتبة الكمارك", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("الفجوة عن عتبة الكمارك", accent=GOLD, title_size=SIZE.main_title)
+        gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
 
-        tower_stage, sep, chart, note = ch05_build_s35_customs_gap_visual(
+        t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
+        t_saving = tower_3d(height=0.38, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        t_tax = tower_3d(height=0.26, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
+        plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+
+        n_tax = shot_bignum(f"{PROFIT_TAX_LOW_MILLIONS}M", size=38, color="#B8E6FF").scale(0.78).next_to(t_tax, UP, buff=0.08)
+        n_sav = shot_bignum(f"{REPORTED_SAVINGS_MILLIONS}M", size=38, color=C.TEAL_LIGHT).scale(0.78).next_to(t_saving, UP, buff=0.08)
+        n_cus = shot_bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", size=38, color=C.GOLD_LIGHT).scale(0.80).next_to(t_customs, UP, buff=0.08)
+        gap_badge = rtl_row(
+            shot_bignum("21×", size=38, color=coral_c),
+            scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
+            buff=0.16,
+        ).next_to(plinth, DOWN, buff=0.16)
+        tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
+        tower_stage.towers = towers
+        tower_stage.t_customs = t_customs
+        tower_stage.plinth = plinth
+        tower_stage.gap_badge = gap_badge
+
+        _flat_stage, sep, chart, _flat_note = ch05_build_s35_customs_gap_visual(
             CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
             REPORTED_SAVINGS_MILLIONS,
             PROFIT_TAX_LOW_MILLIONS,
         )
+        note = _ch05_body_takeaway("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
         top_split = rtl_row(tower_stage, sep, chart, buff=0.34, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
@@ -579,7 +617,7 @@ class S36WhyMinistry(ShotScene):
             h=2160,
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("عائد مفيد.. لكنه ليس الثاني", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("عائد مفيد.. لكنه ليس الثاني", accent=GOLD, title_size=SIZE.main_title)
 
         pillar = Rectangle(width=0.14, height=2.25, fill_color=GOLD, fill_opacity=0.88, stroke_width=0)
         base = Polygon([-0.68, -1.18, 0], [0.68, -1.18, 0], [0.42, -0.96, 0], [-0.42, -0.96, 0], fill_color=GOLD, fill_opacity=0.85, stroke_width=0)
@@ -601,20 +639,20 @@ class S36WhyMinistry(ShotScene):
         beam_assembly = VGroup(beam, pan_l, pan_r)
         scale_prop = VGroup(base, pillar, beam_assembly, fulcrum)
 
-        r_head = ar_title("العائد الضريبي", size=42, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.45, size=26, weight=NORMAL, fit_via_scale=False)
-        r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.45, size=26, weight=NORMAL, fit_via_scale=False)
+        r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         r_stack = rtl_stack(r_head, divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6), r_b1, r_b2, buff=0.28, aligned_edge=RIGHT)
         right_col = rtl_row(divider(color=TEAL, width=0.10, height=float(r_stack.height), orientation="v", style="bar", opacity=0.95), r_stack, buff=0.16, aligned_edge=UP)
 
-        l_head = ar_title("ليس الثاني", size=42, color=CREAM, max_width=4.95, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.95, size=26, weight=NORMAL, fit_via_scale=False)
-        l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.95, size=26, weight=NORMAL, fit_via_scale=False)
+        l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=CREAM, max_width=4.95, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.95, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.95, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         l_stack = rtl_stack(l_head, divider(color=CORAL, width=4.55, opacity=0.55, stroke_width=1.6), l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
         left_col = rtl_row(divider(color=CORAL, width=0.09, height=float(l_stack.height), orientation="v", style="bar", opacity=0.95), l_stack, buff=0.16, aligned_edge=UP)
 
         split = rtl_row(right_col, scale_prop, left_col, buff=0.34)
-        verdict = _takeaway_strip("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
+        verdict = _ch05_body_takeaway("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
         body = rtl_stack(split, verdict, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 

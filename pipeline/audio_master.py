@@ -2955,8 +2955,11 @@ def build_concat_chapters_cmd(
             filters.append(f"[vout]{post_vf}[vout_bt709]")
             out_map = "[vout_bt709]"
         cmd.extend(["-filter_complex", ";".join(filters), "-map", out_map])
-    elif post_vf is not None:
-        cmd.extend(["-vf", post_vf])
+    else:
+        single_vf = f"fps={eff_fps},settb=1/60000,setpts=PTS-STARTPTS"
+        if post_vf is not None:
+            single_vf = f"{single_vf},{post_vf}"
+        cmd.extend(["-vf", single_vf])
 
     if delivery:
         gop_frames = int(spec["gop_frames"]) if spec is not None else max(1, int(round(float(eff_fps) * 2.0)))
@@ -5297,6 +5300,31 @@ def _default_hevc_bt709_spec(*, fps: int | None = None) -> dict[str, object]:
     }
 
 
+def _default_h264_bt709_spec(*, fps: int | None = None) -> dict[str, object]:
+    """Return explicit SDR ITU-R BT.709 H.264 High@L4.2 defaults for profile-free `codec='h264'` encodes."""
+    base = EXPORT_PROFILES["facebook-1080p60"]
+    return {
+        "video_codec": "libx264",
+        "codec_name": "h264",
+        "video_tag": str(base["video_tag"]),
+        "video_profile": str(base["video_profile"]),
+        "video_level": str(base["video_level"]),
+        "pix_fmt": str(base["pix_fmt"]),
+        "fps": int(fps) if fps else None,
+        "coder": int(base["coder"]),
+        "sc_threshold": int(base["sc_threshold"]),
+        "b_frames": int(base["b_frames"]),
+        "refs": int(base["refs"]),
+        "aq_mode": int(base["aq_mode"]),
+        "tune": str(base["tune"]),
+        "deblock": str(base["deblock"]),
+        "video_bitrate": str(base["video_bitrate"]),
+        "maxrate": str(base["maxrate"]),
+        "bufsize": str(base["bufsize"]),
+        "color_standard": BT709_STANDARD,
+    }
+
+
 def _build_video_encoder_args(
     *,
     preset: str,
@@ -5331,10 +5359,11 @@ def _build_video_encoder_args(
             pass_num=pass_num,
             passlogfile=passlogfile,
         )
+    eff_spec = spec if spec is not None else _default_h264_bt709_spec()
     return _build_x264_video_args(
         preset=preset,
         gop_frames=gop_frames,
-        spec=spec,
+        spec=eff_spec,
         crf=crf,
         pass_num=pass_num,
         passlogfile=passlogfile,
@@ -5351,53 +5380,38 @@ def _build_x264_video_args(
     passlogfile: str | Path | None = None,
 ) -> list[str]:
     """Build canonical libx264 SDR ITU-R BT.709 encoder flags shared across profile and master exports."""
-    if spec is not None:
-        refs = int(spec["refs"])
-        x264_params = (
-            f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:"
-            f"aq-mode={int(spec['aq_mode'])}:deblock={spec['deblock']}:ref={refs}:"
-            "colorprim=bt709:transfer=bt709:colormatrix=bt709"
-        )
-        rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(spec["video_bitrate"])]
-        tag_args = ["-tag:v", str(spec["video_tag"])] if spec.get("video_tag") else []
-        args = [
-            "-c:v", str(spec["video_codec"]),
-            "-profile:v", str(spec["video_profile"]),
-            "-level:v", str(spec["video_level"]),
-            "-preset", preset,
-            "-tune", str(spec["tune"]),
-            *tag_args,
-            "-coder", str(int(spec["coder"])),
-            "-flags", "+cgop-ildct-ilme",
-            "-r", str(int(spec["fps"])),
-            "-g", str(gop_frames),
-            "-keyint_min", str(gop_frames),
-            "-sc_threshold", str(int(spec["sc_threshold"])),
-            "-bf", str(int(spec["b_frames"])),
-            "-refs", str(refs),
-            "-x264-params", x264_params,
-            *rate_args,
-            "-maxrate", str(spec["maxrate"]),
-            "-bufsize", str(spec["bufsize"]),
-        ]
-    else:
-        if crf is not None and pass_num is not None:
-            raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
-        rate_args = ["-b:v", "12M"] if (pass_num is not None and crf is None) else ["-crf", str(14 if crf is None else crf)]
-        args = [
-            "-c:v", "libx264",
-            "-preset", preset,
-            *rate_args,
-            "-profile:v", "high",
-            "-tag:v", "avc1",
-            "-bf", "2",
-            "-g", str(gop_frames),
-            "-keyint_min", str(gop_frames),
-            "-sc_threshold", "0",
-            "-flags", "+cgop-ildct-ilme",
-            "-coder", "cabac",
-            "-x264-params", "open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:colorprim=bt709:transfer=bt709:colormatrix=bt709",
-        ]
+    if crf is not None and pass_num is not None:
+        raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
+    eff_spec = spec if spec is not None else _default_h264_bt709_spec()
+    refs = int(eff_spec["refs"])
+    x264_params = (
+        f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:"
+        f"aq-mode={int(eff_spec['aq_mode'])}:deblock={eff_spec['deblock']}:ref={refs}:"
+        "colorprim=bt709:transfer=bt709:colormatrix=bt709"
+    )
+    rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(eff_spec["video_bitrate"])]
+    tag_args = ["-tag:v", str(eff_spec["video_tag"])] if eff_spec.get("video_tag") else []
+    fps_args = ["-r", str(int(eff_spec["fps"]))] if eff_spec.get("fps") else []
+    args = [
+        "-c:v", str(eff_spec["video_codec"]),
+        "-profile:v", str(eff_spec["video_profile"]),
+        "-level:v", str(eff_spec["video_level"]),
+        "-preset", preset,
+        "-tune", str(eff_spec["tune"]),
+        *tag_args,
+        "-coder", str(int(eff_spec["coder"])),
+        "-flags", "+cgop-ildct-ilme",
+        *fps_args,
+        "-g", str(gop_frames),
+        "-keyint_min", str(gop_frames),
+        "-sc_threshold", str(int(eff_spec["sc_threshold"])),
+        "-bf", str(int(eff_spec["b_frames"])),
+        "-refs", str(refs),
+        "-x264-params", x264_params,
+        *rate_args,
+        "-maxrate", str(eff_spec["maxrate"]),
+        "-bufsize", str(eff_spec["bufsize"]),
+    ]
     if pass_num != 1:
         args.extend([
             "-bsf:v",
@@ -5844,22 +5858,22 @@ def export_for_profile(
     eff_apply_loudnorm = bool(apply_loudnorm)
     eff_measured = measured_loudnorm
     try:
-        if has_audio and eff_audio_path is not None:
-            a_p = Path(eff_audio_path)
-            is_raw_pcm = _is_raw_pcm_input(a_p, voice_pcm=voice_pcm)
-            if tts_mastering or is_raw_pcm:
+        if has_audio:
+            if tts_mastering:
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
-                if tts_mastering:
-                    mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
-                    master_gemini_tts_wav(
-                        a_p, mastered_wav, profile_name=str(spec["name"]),
-                        standard=str(spec.get("loudness_standard") or "youtube"),
-                        output_format="wav", use_soxr=use_soxr, voice_pcm=voice_pcm,
-                        aac_headroom=aac_headroom, timeout=timeout,
-                    )
-                    eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
-                else:
-                    eff_audio_path = _wrap_gemini_pcm_default(a_p, Path(tmp_tts_dir.name) / "tts_24k.wav")
+                mastered_wav = Path(tmp_tts_dir.name) / "tts_mastered.wav"
+                tts_src = Path(eff_audio_path) if eff_audio_path is not None else Path(video_path)
+                tts_voice_pcm = bool(voice_pcm) if eff_audio_path is not None else False
+                master_gemini_tts_wav(
+                    tts_src, mastered_wav, profile_name=str(spec["name"]),
+                    standard=str(spec.get("loudness_standard") or "youtube"),
+                    output_format="wav", use_soxr=use_soxr, voice_pcm=tts_voice_pcm,
+                    aac_headroom=aac_headroom, timeout=timeout,
+                )
+                eff_audio_path, eff_apply_loudnorm, eff_measured = mastered_wav, False, None
+            elif eff_audio_path is not None and _is_raw_pcm_input(Path(eff_audio_path), voice_pcm=voice_pcm):
+                tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
+                eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
 
         eff_video_dur = video_duration
         if eff_video_dur is None:
@@ -5892,6 +5906,8 @@ def export_for_profile(
                         break
             except TypeError:
                 eff_measured = None
+            if eff_measured is None:
+                eff_apply_loudnorm = False
 
         cmd_kwargs = dict(
             audio_path=eff_audio_path,

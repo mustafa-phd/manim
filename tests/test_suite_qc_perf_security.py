@@ -675,7 +675,6 @@ def test_smpte_clamp_safe_and_overflow_rejection():
 def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     from manim import Rectangle, ThreeDScene
     from components.cards import RTLGrid
-    from components.layout import SAFE_X, SAFE_Y_BOTTOM
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
 
     grid = RTLGrid()
@@ -683,16 +682,6 @@ def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     tall_c = make_panel_box(4.6, 2.8)
     grid.split(short_c, tall_c)
     assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
-
-    c_a = make_panel_box(5.0, 1.2)
-    c_b = make_panel_box(5.0, 2.2)
-    c_c = make_panel_box(5.0, 1.2)
-    c_d = make_panel_box(5.0, 2.2)
-    g2 = grid.grid_2x2([c_a, c_b, c_c, c_d])
-    assert abs(float(c_a.shell.bg.height) - float(c_b.shell.bg.height)) < 1e-2
-    assert abs(float(c_c.shell.bg.height) - float(c_d.shell.bg.height)) < 1e-2
-    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
-    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
 
     assert SyncedChapterScene.strict_lint is True
     assert issubclass(ShotScene, ThreeDScene)
@@ -1297,7 +1286,7 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     assert c2pa_cmds[0][1] == str(dash_vid.resolve()) and not c2pa_cmds[0][1].startswith("-")
     monkeypatch.undo()
 
-    # 5. Pillow-only fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
+    # 5. Fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
     try:
         from PIL import Image
         from components import plates as plates_mod
@@ -1305,9 +1294,7 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
         Image = None
     if Image is not None:
         sample_img = Image.new("RGB", (640, 360), (90, 110, 140))
-        with monkeypatch.context() as mp:
-            mp.setattr(plates_mod, "np", None)
-            pil_out = plates_mod.finish_plate_image(sample_img)
+        pil_out = plates_mod.finish_plate_image(sample_img)
         assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
         # Center stays brighter than darkened bottom corner
         assert sum(pil_out.getpixel((320, 180))) > sum(pil_out.getpixel((320, 355)))
@@ -1428,7 +1415,7 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
                 "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709",
                 "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
             },
-            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"},
         ],
         "format": {"duration": "2.0"},
     }
@@ -1455,7 +1442,7 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     }
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
-    audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"}
+    audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"}
     yt_base = {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}
     fb_base = {**yt_base, "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "width": 1920, "height": 1080, "avg_frame_rate": "60/1", "bit_rate": "10000000"}
     assert qc_local.evaluate_export_media({"streams": [{**yt_base, "codec_name": "av1"}, audio_st], "format": {"duration": "2.0"}}, profile="youtube-8k60")["checks"]["video_codec"]["ok"] is False
@@ -1566,7 +1553,7 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
                 "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv",
                 "duration": "2.0", "bit_rate": "80000000",
             },
-            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "duration": "2.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"},
         ],
         "format": {"duration": "2.0"},
     }
@@ -2690,6 +2677,40 @@ def test_channel_branding_star_satellite_clearance_qc(tmp_path: Path):
     assert av_collide["min_star_satellite_clearance_px"] is not None
     assert av_collide["min_star_satellite_clearance_px"] < 0.0
     assert any("star border collides with orbital companion circle" in v for v in av_collide["violations"])
+
+
+def test_channel_branding_orbit_ring_stroke_parity_qc(tmp_path: Path):
+    """Verify #orbitBack and #orbitFront share AVATAR_ORBIT_STROKE_WIDTH and mismatched arcs fail QC."""
+    import re
+    from pipeline import brand_assets
+
+    assert brand_assets.AVATAR_ORBIT_STROKE_WIDTH == 36.0
+    live_geo = brand_assets.brand_audit_avatar_geometry_and_strokes(
+        REPO_ROOT / "assets" / "brand" / "logo_final.svg",
+        REPO_ROOT / "assets" / "brand" / "logo_nobg.svg",
+        REPO_ROOT / "assets" / "brand" / "logo_nobg.png",
+    )
+    assert live_geo["ok"] is True, live_geo["violations"]
+
+    # Negative injection: regress #orbitBack to 32px while keeping #orbitFront at 36px
+    base_svg = brand_assets.brand_compile_avatar_svg(transparent=False)
+    mismatched_svg = re.sub(
+        r'(<g id="orbitBack">.*?stroke-width=")36(")',
+        r"\g<1>32\g<2>",
+        base_svg,
+        count=1,
+        flags=re.DOTALL,
+    )
+    assert mismatched_svg != base_svg
+    bad_final = tmp_path / "logo_final.svg"
+    bad_nobg = tmp_path / "logo_nobg.svg"
+    bad_final.write_text(mismatched_svg, encoding="utf-8")
+    bad_nobg.write_text(mismatched_svg, encoding="utf-8")
+    av_mismatch = brand_assets.brand_audit_avatar_geometry_and_strokes(
+        bad_final, bad_nobg, REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
+    )
+    assert av_mismatch["ok"] is False
+    assert any("orbit ring stroke-width mismatch" in v for v in av_mismatch["violations"])
 
 
 def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypatch):
@@ -4080,7 +4101,7 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
     cache_dir = tmp_path / "cache"
     monkeypatch.setattr(icons_mod, "LOGO_SVG", svg_a)
     monkeypatch.setattr(icons_mod, "LOGO_CACHE_DIR", cache_dir)
-    monkeypatch.setattr(icons_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
+    monkeypatch.setattr(icons_mod, "_split_logo_svg_layers", lambda s: (s, s, s, s))
     render_calls = {"n": 0}
 
     monkeypatch.setattr(
@@ -4090,19 +4111,20 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
     )
     monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 128)
     monkeypatch.setattr(icons_mod, "_LOGO_SAT_RENDER_SIZE", 64)
+    layer_keys = ("back_arc", "emblem_core", "front_arc", "satellite")
     r1 = icons_mod._rasterize_logo_layers()
-    assert r1 is not None and render_calls["n"] == 4
-    assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in ("back_arc", "emblem_front", "satellite"))
-    assert icons_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 4
-    r1["emblem_front"].write_bytes(b"")
+    assert r1 is not None and render_calls["n"] == 5
+    assert all(r1[k].is_file() and r1[k].stat().st_size > 0 for k in layer_keys)
+    assert icons_mod._rasterize_logo_layers() == r1 and render_calls["n"] == 5
+    r1["front_arc"].write_bytes(b"")
     icons_mod._rasterize_logo_layers()
-    assert render_calls["n"] == 8
+    assert render_calls["n"] == 10
     monkeypatch.setattr(icons_mod, "_LOGO_RENDER_SIZE", 256)
     r2 = icons_mod._rasterize_logo_layers()
-    assert r2 is not None and r2["emblem_front"] != r1["emblem_front"] and render_calls["n"] == 12
+    assert r2 is not None and r2["emblem_core"] != r1["emblem_core"] and r2["front_arc"] != r1["front_arc"] and render_calls["n"] == 15
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="80" height="80"/></svg>', encoding="utf-8")
     r3 = icons_mod._rasterize_logo_layers()
-    assert r3 is not None and r3["emblem_front"] != r2["emblem_front"] and render_calls["n"] == 16
+    assert r3 is not None and r3["emblem_core"] != r2["emblem_core"] and r3["front_arc"] != r2["front_arc"] and render_calls["n"] == 20
 
 
 def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):

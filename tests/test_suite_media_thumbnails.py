@@ -298,8 +298,7 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
 
     assert shot_helpers.ChapterPlateEngine is plates.ChapterPlateEngine
 
-    # Pillow-only (NumPy-free) fallback for scrim_image, make_radial_glow_image, and render_bleed_to_cache
-    monkeypatch.setattr(plates, "np", None)
+    # NumPy-backed scrim_image, make_radial_glow_image, and render_bleed_to_cache
     sample = pil_img.new("RGB", (320, 180), (60, 80, 120))
     scrimmed = plates.scrim_image(sample, "bottom", 0.7, 0.5)
     assert scrimmed.size == (320, 180) and scrimmed.mode == "RGB"

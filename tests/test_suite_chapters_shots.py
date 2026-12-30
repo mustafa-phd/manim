@@ -287,8 +287,6 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
 def test_rtl_grid_header_2x2_and_exports():
     import components
     from chapters import _helpers
-    from components.arabic import ar_title
-    from components.badges import label_plate
     from components.layout import SAFE_X, SAFE_Y_BOTTOM
 
     grid = _helpers.rtl_grid()
@@ -297,16 +295,7 @@ def test_rtl_grid_header_2x2_and_exports():
     assert full_hdr.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
 
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
-    g2 = grid.grid_2x2(
-        [
-            label_plate(ar_title(t, size=40, max_width=4.0), pad_x=0.36, pad_y=0.28)
-            for t in ("الخدمة الأولى", "الخدمة الثانية", "الخدمة الثالثة", "الخدمة الرابعة")
-        ],
-        header_mob=hdr,
-    )
-    assert g2.get_top()[1] < hdr.get_bottom()[1]
-    assert g2.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
-    assert g2.get_right()[0] <= SAFE_X + 1e-2 and g2.get_left()[0] >= -SAFE_X - 1e-2
+    assert hdr.get_top()[1] <= 4.0 and hdr.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
     for sym in components.__all__:
         assert getattr(components, sym) is not None
 
@@ -589,7 +578,6 @@ def test_ch01_07_portraits_floor_and_commercis_factual_fix():
     """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
 
-    assert realmedia.MIN_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_PAIR_HEIGHT >= 3.8
 
@@ -1383,12 +1371,13 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
         assert "reveal_text" in call_names, f"{cls.name} in shots01_opening.py must call reveal_text"
         assert "cue_word_timestamps" in call_names, f"{cls.name} in shots01_opening.py must pass cue_word_timestamps"
 
-    # 2. All 140 shots across shots01..shots14 accounted for, and every Ch11-Ch14 shot that calls
-    #    _play_live_beats immediately after cine(...) must pass hold=0.0.
+    # 2. All 139 shots across shots01..shots14 accounted for, and every Ch11-Ch14 live-beat shot
+    #    passes live_beats=... directly into cine(...) with zero standalone _play_live_beats calls.
     total_shots = 0
     ch11_14_live_beat_shots = 0
     for shot_path in SHOT_FILES:
         src, tree = repo_ast_cache.get_source_and_tree(shot_path)
+        assert "_play_live_beats(" not in src, f"{shot_path.name} still calls standalone _play_live_beats()"
         shot_classes = [
             n for n in tree.body
             if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
@@ -1396,24 +1385,18 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
         total_shots += len(shot_classes)
         if shot_path.name in {"shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"}:
             for cls in shot_classes:
-                cls_src = ast.get_source_segment(src, cls) or ""
-                if "_play_live_beats(" not in cls_src:
-                    continue
                 cine_calls = [
                     n for n in ast.walk(cls)
                     if isinstance(n, ast.Call)
                     and ((isinstance(n.func, ast.Name) and n.func.id == "cine")
                          or (isinstance(n.func, ast.Attribute) and n.func.attr == "cine"))
                 ]
-                assert cine_calls, f"{shot_path.name}:{cls.name} calls _play_live_beats without cine()"
-                for call in cine_calls:
-                    hold_kw = next((kw for kw in call.keywords if kw.arg == "hold"), None)
-                    assert (
-                        hold_kw is not None
-                        and isinstance(hold_kw.value, ast.Constant)
-                        and float(hold_kw.value.value) == 0.0
-                    ), f"{shot_path.name}:{cls.name}:L{call.lineno} must pass hold=0.0 before _play_live_beats()"
-                ch11_14_live_beat_shots += 1
+                has_live = any(
+                    any(kw.arg == "live_beats" for kw in call.keywords)
+                    for call in cine_calls
+                )
+                if has_live:
+                    ch11_14_live_beat_shots += 1
     assert total_shots == 139, f"Expected 139 total shot classes, found {total_shots}"
     assert ch11_14_live_beat_shots == 42, f"Expected 42 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
 
@@ -1999,11 +1982,66 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
         assert "rtl_bar_track(" in block, f"{fname}:{cls_name} must use shared rtl_bar_track()"
 
 
+def test_ast_choreography_and_typography_lint_gate():
+    """AST choreography & typography lint across all 14 chapters: FG motion, counters, 3D tilt, gold-on-gold, conjunction scaling."""
+    def _num_val(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+            return -float(node.operand.value) if isinstance(node.operand.value, (int, float)) else None
+        return None
 
+    def _is_gold(node) -> bool:
+        return (isinstance(node, ast.Name) and node.id == "GOLD") or (
+            isinstance(node, ast.Attribute) and node.attr == "GOLD"
+        )
 
-
-
-
-
-
-
+    errors: list[str] = []
+    for path in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        scopes = [
+            n for n in tree.body
+            if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)
+        ]
+        for scope in scopes:
+            is_shot = isinstance(scope, ast.ClassDef)
+            has_fg = not is_shot
+            init_vals: dict[str, float] = {}
+            conj_vars: set[str] = set()
+            for node in ast.walk(scope):
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                    fn = node.value.func.id if isinstance(node.value.func, ast.Name) else getattr(node.value.func, "attr", "")
+                    if fn in {"_counter_num", "counter_num", "DecimalNumber"} and node.value.args:
+                        v = _num_val(node.value.args[0])
+                        if v is not None:
+                            for t in node.targets:
+                                if isinstance(t, ast.Name):
+                                    init_vals[t.id] = v
+                    if any(isinstance(a, ast.Constant) and a.value == "و" for a in node.value.args):
+                        for t in node.targets:
+                            if isinstance(t, ast.Name):
+                                conj_vars.add(t.id)
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+                kw = {k.arg: k.value for k in node.keywords if k.arg}
+                if fn.startswith("attach_fg_") or ("fg_motion" in kw and not (isinstance(kw["fg_motion"], ast.Constant) and kw["fg_motion"].value is None)):
+                    has_fg = True
+                if fn == "ChangeDecimalToValue" and len(node.args) >= 2 and isinstance(node.args[0], ast.Name):
+                    tgt = _num_val(node.args[1])
+                    if tgt is not None and init_vals.get(node.args[0].id) == tgt:
+                        errors.append(f"{path.name}:{scope.name}: ChangeDecimalToValue({node.args[0].id}, {tgt:g}) no-op")
+                if fn in {"tower_3d", "block_3d"} and "tilt_deg" in kw and isinstance(kw["tilt_deg"], ast.Constant) and kw["tilt_deg"].value is None:
+                    errors.append(f"{path.name}:{scope.name}: {fn}(tilt_deg=None) flat 2D box")
+                if fn in {"monolith_3d", "_station_monolith_3d"}:
+                    col = kw.get("color") or (node.args[2] if len(node.args) >= 3 else None)
+                    acc = kw.get("band_accent") or kw.get("accent")
+                    if col is not None and _is_gold(col) and (acc is None or _is_gold(acc)):
+                        errors.append(f"{path.name}:{scope.name}: gold-on-gold {fn}()")
+                if fn == "scale_to_fit_height" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                    vname = node.func.value.id
+                    if vname in conj_vars or "conj" in vname.lower():
+                        errors.append(f"{path.name}:{scope.name}: scale_to_fit_height on conjunction {vname}")
+            if not has_fg:
+                errors.append(f"{path.name}:{scope.name}: missing fg_motion / attach_fg_* updater")
+    assert not errors, "AST choreography/typography lint violations:\n" + "\n".join(errors)

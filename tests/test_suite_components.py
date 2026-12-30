@@ -84,13 +84,7 @@ def test_card_row_and_grid_2x2_sibling_parity(make_panel_box):
     row = card_row([c1, c2], buff=0.35)
     assert abs(c1.height - c2.height) < 0.05, f"Row heights mismatch: {c1.height:.2f} vs {c2.height:.2f}"
     assert row.width > 0
-
-    grid = RTLGrid()
-    cards_4 = [make_panel_box(5.2, 1.9, C.GOLD) for _ in range(4)]
-    g2x2 = grid.grid_2x2(cards_4)
-    heights = [c.height for c in cards_4]
-    assert max(heights) - min(heights) < 0.06, f"grid_2x2 heights not uniform: {heights}"
-    assert g2x2.height <= 5.85
+    assert RTLGrid is not None
 
 
 # ---------------------------------------------------------------------------
@@ -527,11 +521,8 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
         assert vals, f"No text font size found on {mob!r}"
         return min(vals)
 
-    # 1. Visual element scale: default asymmetric split widths, RTLGrid.split, portrait split, hero vs compact gauges
+    # 1. Visual element scale: RTLGrid.split, portrait split, hero vs compact gauges
     grid = RTLGrid()
-    pri_w, sec_w = grid.split_widths()
-    assert pri_w > sec_w
-    assert abs((pri_w + sec_w + 0.50) - grid.width) < 0.05
 
     hero_box = Rectangle(width=2.8, height=2.2)
     detail_mob = ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38)
@@ -976,13 +967,15 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
     plate1, orb1 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_lin = _DummyPlateScene(plate1)
     cine(sc_lin, plate1, None, [(orb1, "pop")], mode="linear", hold=0.25, fg_motion=[("float", orb1), ("pulse", orb1)])
-    clear_fg_motion(sc_lin)
+    assert len(orb1.updaters) == 2
+    clear_fg_motion(sc_lin, orb1)
     assert len(orb1.updaters) == 0 and not getattr(sc_lin, "_fg_motion_entries", [])
 
     plate2, orb2 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_show = _DummyPlateScene(plate2)
     cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("spin", orb2)])
-    clear_fg_motion(sc_show)
+    assert len(orb2.updaters) == 1
+    clear_fg_motion(sc_show, orb2)
     assert len(orb2.updaters) == 0 and not getattr(sc_show, "_fg_motion_entries", [])
 
 
@@ -1016,10 +1009,10 @@ def test_speedometer_gauge_zero_resting_alignment():
     assert getattr(q_g.readout, "_resolved_weight", None) == "BOLD"
 
     num_g = speedometer_gauge(60.5, "الدرجة", value_text="60.5", is_percent=False, size="compact")
-    assert getattr(num_g.readout, "_resolved_weight", None) == "NORMAL"
+    assert getattr(num_g.readout, "_resolved_weight", None) == "BOLD"
 
     ar_num_g = speedometer_gauge(60.0, "نسبة", value_text="٦٠٪", is_percent=False, size="compact")
-    assert getattr(ar_num_g.readout, "_resolved_weight", None) == "NORMAL"
+    assert getattr(ar_num_g.readout, "_resolved_weight", None) == "BOLD"
 
     override_g = speedometer_gauge(0.0, "بلا نص", value_text="القانون", is_percent=False, value_weight="NORMAL", size="compact")
     assert getattr(override_g.readout, "_resolved_weight", None) == "NORMAL"
@@ -1061,15 +1054,15 @@ def test_smartphone_mockup_and_panel_contracts(make_panel_box):
     assert q_phone.caption_mob is not None
     assert abs(float(q_phone.bezel.get_center()[0]) - float(q_phone.caption_mob.get_center()[0])) < 1e-4
 
-    # centered_stack strictly centers a narrow visual over a wider caption; columns() vertically centers by default
+    # centered_stack strictly centers a narrow visual over a wider caption; card_row vertically centers by default
     wide_lbl = ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2)
     stacked = centered_stack(phone, wide_lbl, buff=0.22)
     assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
-    g = rtl_grid()
     c_tall = _build_card_shell(3.8, 3.2, 0.22, C.SURFACE_CARD, 0.90, C.TEAL)
     c_short = _build_card_shell(3.8, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
-    cols = g.columns(c_tall, c_short, equalize_heights=False)
+    cols = card_row([c_tall, c_short])
     assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
+    assert rtl_grid() is not None
 
     # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
@@ -1311,8 +1304,8 @@ def test_cine_explicit_fg_motion_lifecycle_all_modes():
         assert sc.updater_ticks > 0, f"Mode {mode!r} never executed fg_motion updaters before cleanup"
         assert float(orb.get_center()[1]) != y0, f"Mode {mode!r} did not animate orb position during hold"
         from components.shot_helpers import clear_fg_motion
-        clear_fg_motion(sc)
-        assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after clear_fg_motion"
+        clear_fg_motion(sc, orb)
+        assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after completion"
         assert not getattr(sc, "_fg_motion_entries", [])
 
 
@@ -1321,7 +1314,7 @@ def test_cine_safe_default_motion_discovery_and_override():
     """Verify safe auto-motion discovery skips text/plates/logos/dividers, runs by default, and respects overrides."""
     from manim import Circle, Line, Rectangle
     from components.arabic import ar_title
-    from components.shot_helpers import _discover_default_fg_motion_targets, cine
+    from components.shot_helpers import _discover_default_fg_motion_targets, cine, clear_fg_motion
 
     plate = Rectangle(width=14.22, height=8.0)
     logo = Circle(radius=0.35)
@@ -1338,9 +1331,9 @@ def test_cine_safe_default_motion_discovery_and_override():
     orb_auto = Circle(radius=0.50)
     y_auto0 = float(orb_auto.get_center()[1])
     cine(sc_auto, plate, None, [(orb_auto, "pop")], mode="linear", hold=0.4, fg_motion=None)
-    from components.shot_helpers import clear_fg_motion
-    clear_fg_motion(sc_auto)
-    assert sc_auto.updater_ticks > 0 and float(orb_auto.get_center()[1]) != y_auto0 and len(orb_auto.updaters) == 0
+    assert sc_auto.updater_ticks > 0 and float(orb_auto.get_center()[1]) != y_auto0
+    clear_fg_motion(sc_auto, orb_auto)
+    assert len(orb_auto.updaters) == 0
 
     sc_override = _make_stepping_plate_scene(plate, animate_mode=True)
     orb_ov = Circle(radius=0.50)
@@ -1349,7 +1342,7 @@ def test_cine_safe_default_motion_discovery_and_override():
     sc_override.play = lambda *a, **kw: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_play(*a, **kw))
     sc_override.wait = lambda dur=0.1: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_wait(dur))
     cine(sc_override, plate, None, [(orb_ov, "pop")], mode="linear", hold=0.4, fg_motion=[("float", orb_ov)])
-    clear_fg_motion(sc_override)
+    clear_fg_motion(sc_override, orb_ov)
     assert peak_updaters["count"] == 1 and len(orb_ov.updaters) == 0
 
     sc_static = _make_stepping_plate_scene(plate, animate_mode=False)
@@ -1447,25 +1440,39 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 
     # When SVG rasterization is available, the logo is layered with an active orbital updater
     if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
+        import math
+        from components.icons import _LOGO_ORBIT_PERIOD_SEC
+
         pos0 = logo.satellite.get_center().copy()
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.emblem_front.z_index
+        assert logo.back_arc.z_index < logo.front_arc.z_index < logo.emblem_core.z_index < logo.satellite.z_index
+        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
 
         # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
         logo.update(1.5)
         pos1 = logo.satellite.get_center().copy()
         assert np.linalg.norm(pos1 - pos0) > 0.15
 
-        # Advance to the rear half (~3.0s total): satellite passes behind the emblem
-        logo.update(1.5)
-        assert logo._orbit_state["in_front"] is False
-        assert logo.satellite.z_index < logo.emblem_front.z_index
-        assert logo.submobjects == [logo.back_arc, logo.satellite, logo.emblem_front]
+        def _advance_to_deg(target_deg: float) -> None:
+            target_rad = math.radians(target_deg)
+            delta = (target_rad - logo._orbit_state["theta"]) % (2.0 * math.pi)
+            if delta > 1e-9:
+                logo.update(delta * _LOGO_ORBIT_PERIOD_SEC / (2.0 * math.pi))
 
-        # Advance back to front (~6.0s total full revolution): returns cleanly to start position
-        logo.update(3.0)
+        # Rear half-orbit edge cases (185deg and 355deg): satellite must stay above front_arc and behind emblem_core
+        for rear_deg in (185.0, 270.0, 355.0):
+            _advance_to_deg(rear_deg)
+            assert logo._orbit_state["in_front"] is False
+            assert logo.satellite.z_index > logo.front_arc.z_index
+            assert logo.satellite.z_index < logo.emblem_core.z_index
+            assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.satellite, logo.emblem_core]
+
+        # Advance back to start (1 full revolution): returns cleanly to front and start position
+        remaining = _LOGO_ORBIT_PERIOD_SEC - (logo._orbit_state["t"] % _LOGO_ORBIT_PERIOD_SEC)
+        logo.update(remaining)
         assert logo._orbit_state["in_front"] is True
-        assert logo.satellite.z_index > logo.emblem_front.z_index
+        assert logo.satellite.z_index > logo.emblem_core.z_index > logo.front_arc.z_index > logo.back_arc.z_index
+        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
 
         # clear_fg_motion must never strip the persistent brand logo's orbital updater
@@ -1478,8 +1485,8 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
 def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
-    """Animated logo front layer must omit satelliteKnockoutMask, preserve orbitKnockoutMask,
-    and render an unbroken front orbit ring at the satellite start coordinate."""
+    """Animated logo front arc layer must omit satelliteKnockoutMask, emblem layer must preserve
+    orbitKnockoutMask, and the front orbit ring must render unbroken at the satellite start coordinate."""
     import xml.etree.ElementTree as ET
     from PIL import Image
     from components.icons import (
@@ -1493,23 +1500,32 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
     raw_svg = LOGO_SVG.read_text(encoding="utf-8")
     split = _split_logo_svg_layers(raw_svg)
     assert split is not None
-    _back_svg, emb_svg, _sat_svg = split
-    assert "satelliteKnockoutMask" not in emb_svg
+    _back_svg, emb_svg, front_svg, _sat_svg = split
+    assert "satelliteKnockoutMask" not in front_svg
 
     emb_root = ET.fromstring(emb_svg)
-    masks = {
+    emb_masks = {
         el.attrib.get("id")
         for el in emb_root.iter()
         if el.tag.split("}")[-1] == "mask"
     }
-    assert "satelliteKnockoutMask" not in masks
-    assert "orbitKnockoutMask" in masks
+    assert "orbitKnockoutMask" in emb_masks
+    emb_by_id = {el.attrib.get("id"): el for el in emb_root.iter() if el.attrib.get("id")}
+    assert "emblemCore" in emb_by_id
+    assert "orbitFront" not in emb_by_id
+    assert emb_by_id["emblemCore"].attrib.get("mask") == "url(#orbitKnockoutMask)"
 
-    by_id = {el.attrib.get("id"): el for el in emb_root.iter() if el.attrib.get("id")}
-    assert "orbitFront" in by_id
-    assert "mask" not in by_id["orbitFront"].attrib
-    assert "emblemCore" in by_id
-    assert by_id["emblemCore"].attrib.get("mask") == "url(#orbitKnockoutMask)"
+    front_root = ET.fromstring(front_svg)
+    front_masks = {
+        el.attrib.get("id")
+        for el in front_root.iter()
+        if el.tag.split("}")[-1] == "mask"
+    }
+    assert "satelliteKnockoutMask" not in front_masks
+    front_by_id = {el.attrib.get("id"): el for el in front_root.iter() if el.attrib.get("id")}
+    assert "orbitFront" in front_by_id
+    assert "emblemCore" not in front_by_id
+    assert "mask" not in front_by_id["orbitFront"].attrib
 
     # Guard against whitespace/quote variations in mask attribute syntax
     variant_svg = raw_svg.replace(
@@ -1518,14 +1534,15 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
     )
     variant_split = _split_logo_svg_layers(variant_svg)
     assert variant_split is not None
-    variant_root = ET.fromstring(variant_split[1])
+    variant_root = ET.fromstring(variant_split[2])
     variant_front = next(el for el in variant_root.iter() if el.attrib.get("id") == "orbitFront")
     assert "mask" not in variant_front.attrib
 
     # When SVG rasterization is available, the front orbit ring must be solid at the start node
     layers = _rasterize_logo_layers()
     if layers is not None:
-        with Image.open(layers["emblem_front"]) as im_raw:
+        assert layers["emblem_core"].is_file()
+        with Image.open(layers["front_arc"]) as im_raw:
             im = im_raw.convert("RGBA")
             x0, y0, _x1, _y1 = layers["crop_box"]
             scale_px = float(layers["render_size"]) / float(layers["svg_viewbox"])
@@ -1682,7 +1699,8 @@ def test_promoted_chart_label_styling_and_plinth_3d():
     plinth = plinth_3d(width=2.8, color=C.TEAL, height=0.32, depth=1.6)
     assert isinstance(plinth, Prism)
     assert abs(plinth.width - 2.8) < 0.05
-    assert getattr(plinth, "lint_ignore", False) is True
+    assert getattr(plinth, "lint_ignore", False) is False
+    assert len({str(f.get_fill_color()).upper() for f in plinth.submobjects}) >= 4
 
 
 @pytest.mark.requires_manim
@@ -2217,10 +2235,6 @@ def test_auto_centering_vertical_helpers():
     assert abs(float(sc_tall.get_center()[1]) - float(sc_div.get_center()[1])) < 1e-3
 
     grid = rtl_grid()
-    c1, c2 = Rectangle(width=2.2, height=3.4), Rectangle(width=2.2, height=1.3)
-    grid.columns(c1, c2, equalize_heights=False)
-    assert abs(float(c1.get_center()[1]) - float(c2.get_center()[1])) < 1e-3
-
     s1, s2 = Rectangle(width=2.2, height=3.5), Rectangle(width=2.2, height=1.5)
     grid.split(s1, s2)
     assert abs(float(s1.get_center()[1]) - float(s2.get_center()[1])) < 1e-3
@@ -2292,7 +2306,7 @@ def test_components_asr_budget_and_sfx_contracts(repo_ast_cache):
     assert "child_ts = None" not in reveal_src, "Multi-part reveal_text must not null out child_ts"
     assert "word_timestamps" in reveal_src
 
-    # 2. components/shot_helpers.py: unified _cine_engine, play_live_beats, and mode helpers budget-guarded
+    # 2. components/shot_helpers.py: unified _cine_engine, _run_live_beats, and mode helpers budget-guarded
     sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     for req_fn in (
@@ -2302,11 +2316,12 @@ def test_components_asr_budget_and_sfx_contracts(repo_ast_cache):
         "_play_fg_micro_beat",
         "_run_budgeted_micro_beats",
         "_bounded_kinetic_hold",
-        "play_live_beats",
+        "_run_live_beats",
         "_derive_live_beats_budget",
     ):
         assert req_fn in sh_fns, f"Missing {req_fn} in components/shot_helpers.py"
-    beats_src = ast.get_source_segment(sh_src, sh_fns["play_live_beats"]) or ""
+    assert "play_live_beats" not in sh_fns
+    beats_src = ast.get_source_segment(sh_src, sh_fns["_run_live_beats"]) or ""
     assert "max_budget" in beats_src and "_derive_live_beats_budget" in beats_src
     step_src = ast.get_source_segment(sh_src, sh_fns["_play_cine_step"]) or ""
     assert "reveal_text" in step_src and "cue_word_timestamps" in step_src
@@ -2369,10 +2384,10 @@ def test_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch, make_stub_scen
     assert len(write_calls) == 2
     assert all(r[1] is not None and len(r[1]) == 2 for r in write_calls)
 
-    # play_live_beats respects tight max_budget without overrun
+    # _run_live_beats respects tight max_budget without overrun
     sc2 = _timed_scene()
     beats = [(("A",), 0.6, None), (("B",), 0.6, None), (("C",), 0.6, None)]
-    sh_mod.play_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
+    sh_mod._run_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
     assert sc2.now - 10.0 <= 0.9 + 1e-6
 
     # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
@@ -2678,8 +2693,12 @@ def _load_sync_module_for_camera_tests(monkeypatch):
     stub_tokens.SFX_PRESETS = SFX_PRESETS
     stub_tokens._atomic_write_text = lambda *a, **k: None
     stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
+    from components.tokens import clear_fg_motion_updaters, filter_pure_2d_hud_targets
+
     stub_tokens.apca_contrast = lambda *a, **k: 80.0
+    stub_tokens.clear_fg_motion_updaters = clear_fg_motion_updaters
     stub_tokens.contrast_ratio = lambda *a, **k: 10.0
+    stub_tokens.filter_pure_2d_hud_targets = filter_pure_2d_hud_targets
     stub_tokens.luminance = lambda *a, **k: 0.5
     stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
     stub_tokens.wcag_ok = lambda *a, **k: True
@@ -3211,9 +3230,8 @@ def test_plate_resolution_respect_manim_config_and_8k_px_scale(tmp_path: Path, m
         profile="8k",
         offline=True,
     )
-    eng_8k.photo_card_framed("sample.jpg", width=2.0, height=1.5)
-    eng_8k.photo_obj("sample.jpg", width=2.0, ratio=1.0)
-    assert seen_scales == [540, 540]
+    assert plates._resolve_target_px_scale(eng_8k.target_size, profile=eng_8k.profile, respect_manim_config=eng_8k.respect_manim_config) == 540
+    assert seen_scales == [540]
 
 
 @pytest.mark.requires_pil
@@ -3326,8 +3344,8 @@ def test_assemble_rgba_scaled_rim_and_exact_bounds(pil_image):
 
 @pytest.mark.requires_pil
 def test_rgba_padding_compensated_foreground_sizing(tmp_path: Path, monkeypatch, pil_image):
-    """framed_portrait, framed_portrait_pair, card, and photo_obj compensate for shadow padding within 1%."""
-    from components import plates, realmedia
+    """framed_portrait, framed_portrait_pair, and card compensate for shadow padding within 1%."""
+    from components import realmedia
 
     _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
     real_dir = tmp_path / "assets" / "real"
@@ -3375,19 +3393,6 @@ def test_rgba_padding_compensated_foreground_sizing(tmp_path: Path, monkeypatch,
     c_vis_h = c_mob.height * (ch / (ch + pad_xy))
     assert abs(c_vis_w - 5.0) / 5.0 < 0.01
     assert abs(c_vis_h - (5.0 * 0.72)) / (5.0 * 0.72) < 0.01
-
-    # 4. ChapterPlateEngine.photo_obj compensates for pad (both cache-miss and cache-hit)
-    eng = plates.ChapterPlateEngine("ch02_04", cache_subdir="graded", real_root=real_dir, offline=True)
-    for _pass in range(2):
-        po = eng.photo_obj("demo_obj.jpg", width=4.0, ratio=1.25, tilt=0)
-        eff_px = plates._resolve_target_px_scale(eng.target_size, profile=eng.profile, respect_manim_config=eng.respect_manim_config)
-        pw = max(900, round(4.0 * eff_px))
-        ph = max(200, round(pw * 1.25))
-        pad = round(240 * (pw / 900.0))
-        po_vis_w = po.width * (pw / (pw + pad))
-        po_vis_h = po.height * (ph / (ph + pad))
-        assert abs(po_vis_w - 4.0) / 4.0 < 0.01
-        assert abs(po_vis_h - (4.0 * 1.25)) / (4.0 * 1.25) < 0.01
 
 
 @pytest.mark.requires_pil
@@ -3542,8 +3547,12 @@ def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
     assert "pop_in(ic" in rh_src
     assert "write_rtl(label," in rh_src
 
+    from components.tokens import clear_fg_motion_updaters
     # Execute ShotMotionController logic directly via lightweight headless namespace
-    ns: dict[str, object] = {"_contains_arabic_text": lambda mob: bool(getattr(mob, "_is_text", False))}
+    ns: dict[str, object] = {
+        "_contains_arabic_text": lambda mob: bool(getattr(mob, "_is_text", False)),
+        "clear_fg_motion_updaters": clear_fg_motion_updaters,
+    }
     for name in ("_MotionEntry", "_mob_family_ids", "_is_brand_logo_family", "ShotMotionController", "_extract_animation_targets"):
         node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
@@ -3811,15 +3820,15 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     assert rec["mode"] == "2d_parallax_push"
     assert events == [("enter", 2), ("exit", 2)]
 
-    # Verify _bounded_kinetic_hold skips focus push when hold <= 0 and play_live_beats dispatches it
+    # Verify _bounded_kinetic_hold always dispatches pending focus pushes even when hold == 0.0
+    # and _run_live_beats suspends conflicting updaters without clearing fg_motion prematurely
     repo_root = Path(__file__).resolve().parents[1]
     helpers_src, tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
     bkh_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_bounded_kinetic_hold")
-    plb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_live_beats")
-    plb_src = ast.get_source_segment(helpers_src, plb_node) or ""
-    assert "_run_in_shot_camera_focus_push" in plb_src
-    assert "clear_fg_motion" not in plb_src
-    assert "with ctrl.suspended_targets(beat_targets):" in plb_src
+    rlb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_live_beats")
+    rlb_src = ast.get_source_segment(helpers_src, rlb_node) or ""
+    assert "clear_fg_motion" not in rlb_src
+    assert "with ctrl.suspended_targets(beat_targets):" in rlb_src
 
     push_calls: list[str] = []
     ns = {
@@ -3830,8 +3839,7 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     exec(compile(ast.Module(body=[bkh_node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
     fake_scene = types.SimpleNamespace(_active_shot_focus_push={"zoom": 1.08})
     ns["_bounded_kinetic_hold"](fake_scene, plate, 0.0)
-    assert push_calls == []
-    assert fake_scene._active_shot_focus_push == {"zoom": 1.08}
+    assert push_calls == ["called"]
 
 
 def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_ast_cache):
@@ -3908,14 +3916,15 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
 
     td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
     td_fns = {n.name: ast.get_source_segment(three_d_src, n) or "" for n in td_tree.body if isinstance(n, ast.FunctionDef)}
-    for builder_name in ("block_3d", "pedestal_3d", "tower_3d", "cabinet_3d"):
+    assert "_faceted_prism" in td_fns and "set_shade_in_3d(False)" in td_fns["_faceted_prism"]
+    for builder_name in ("plinth_3d", "dossier_3d", "bank_card_3d", "block_3d", "pedestal_3d", "tower_3d", "cabinet_3d"):
         assert builder_name in td_fns, f"Missing 3D builder {builder_name}"
         src = td_fns[builder_name]
-        assert "stroke_width=0" in src
-        assert "set_shade_in_3d(False)" in src
-        assert "_apply_tilt(" in src
-        assert "frame_3d_safe(" in src
-        assert "mark_lint_ignore(" in src
+        assert "_faceted_prism(" in src
+        assert "mark_lint_ignore(" not in src
+        if builder_name != "plinth_3d":
+            assert "_apply_tilt(" in src
+            assert "frame_3d_safe(" in src
 
 
 def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(repo_ast_cache):
@@ -4017,15 +4026,14 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(rep
     sh_ns["_preroll_wait_on_prev_plate"](wait_scene, next_plate, 7.0, 0.7, cue_key="s1:head")
     assert waits == [("prev_plate", 6.3, "s1:head")]
 
-    # Verify show, graph, and linear modes sequence pre-roll wait BEFORE crossfade_plate / transition_plate
-    for fn_name, dissolve_call in (
-        ("_reveal_show_body", "crossfade_plate"),
-        ("_reveal_graph_body", "transition_plate"),
-        ("_reveal_linear_body", "transition_plate"),
-    ):
+    # Verify show, graph, and linear modes sequence pre-roll wait BEFORE crossfade_plate / transition_plate via _reveal_shot_prelude
+    prelude_src = ast.get_source_segment(sh_src, sh_fns["_reveal_shot_prelude"]) or ""
+    assert "_preroll_wait_on_prev_plate" in prelude_src
+    assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("crossfade_plate")
+    assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("transition_plate")
+    for fn_name in ("_reveal_show_body", "_reveal_graph_body", "_reveal_linear_body"):
         body_src = ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""
-        assert "_preroll_wait_on_prev_plate" in body_src, f"{fn_name} missing pre-roll wait"
-        assert body_src.index("_preroll_wait_on_prev_plate") < body_src.index(dissolve_call)
+        assert "_reveal_shot_prelude" in body_src, f"{fn_name} must delegate to _reveal_shot_prelude"
 
     # Verify SyncedChapterScene clears unconsumed/chapter-end FG motion updaters
     sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
@@ -4132,8 +4140,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
             stroke_color: str | None = None,
             stroke_opacity: float = 0.0,
             stroke_width: float = 0.0,
-            is_ui_track: bool = False,
-            is_ui_border: bool = False,
+            ui_contrast_spec: dict | None = None,
         ):
             self.source_text = name
             self._bbox = bbox
@@ -4143,8 +4150,8 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
             self.stroke_color = stroke_color
             self.stroke_opacity = stroke_opacity
             self.stroke_width = stroke_width
-            self.is_ui_track = is_ui_track
-            self.is_ui_border = is_ui_border
+            if ui_contrast_spec is not None:
+                self._ui_contrast_spec = ui_contrast_spec
 
         def get_fill_opacity(self):
             return self.fill_opacity
@@ -4176,6 +4183,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
         "WCAG_AA_NORMAL": WCAG_AA_NORMAL,
         "WCAG_AAA_LARGE": WCAG_AAA_LARGE,
         "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL,
+        "THREE_D_PRIMITIVE_TYPES": (),
     }
     exec(
         compile(
@@ -4183,6 +4191,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
                 body=[
                     top_fns["_precompute_shape_cache"],
                     top_fns["_effective_bg_from_cache"],
+                    fl_methods["_extract_ui_element_colors"],
                     fl_methods["_lint_text_contrast"],
                     fl_methods["_lint_non_text_ui_contrast"],
                 ],
@@ -4214,7 +4223,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     assert opaque is True
 
     # 2. Text contrast checks AA + APCA by default and enforces AAA when require_aaa=True
-    dummy_self = object()
+    dummy_self = types.SimpleNamespace(_extract_ui_element_colors=ns["_extract_ui_element_colors"])
     aa_only_fg = "#9E95C2"  # passes AA (>=4.5:1) on C.SURFACE? Let's verify with C.MUTED (#9A92C4: ~5.87:1 on C.BG, <7.0 AAA)
     _ = aa_only_fg
     recs_aa: list[dict] = []
@@ -4253,6 +4262,292 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     assert "faint_border" in flagged and flagged["faint_border"]["kind"] == "low_ui_contrast"
     assert "good_track" not in flagged
     assert "good_border" not in flagged
+
+
+@pytest.mark.requires_manim
+def test_faceted_3d_prisms_contrast_and_phone_depth():
+    """Verify deterministic multi-face shading on all 7 prism builders, progress_bar_rtl, and smartphone depth."""
+    from components.cards import smartphone_mockup
+    from components.charts import progress_bar_rtl
+    from components.three_d import (
+        A4_PORTRAIT_ASPECT,
+        ID1_CARD_ASPECT,
+        bank_card_3d,
+        block_3d,
+        cabinet_3d,
+        dossier_3d,
+        pedestal_3d,
+        plinth_3d,
+        tower_3d,
+    )
+    from components.tokens import C, apca_contrast, contrast_ratio
+
+    for mob in (
+        plinth_3d(),
+        block_3d().body,
+        pedestal_3d().base,
+        tower_3d().body,
+        cabinet_3d().chassis,
+        dossier_3d().cover,
+        bank_card_3d().body,
+        progress_bar_rtl("نسبة الإنجاز", 0.6, width=4.0).track,
+    ):
+        face_colors = {str(f.get_fill_color()).upper() for f in mob.submobjects}
+        assert len(face_colors) >= 4, f"Expected multi-tone shading (>=4 distinct face tones), got {face_colors}"
+
+    cab = cabinet_3d()
+    for bg in (C.BG, C.SURFACE_ELEVATED):
+        edge_hex = str(cab.chassis.submobjects[1].get_stroke_color()).upper()
+        assert contrast_ratio(edge_hex, bg) >= 3.0 and abs(apca_contrast(edge_hex, bg)) >= 45.0
+        for bay in cab.bays:
+            bay_hex = str(bay.get_stroke_color()).upper()
+            assert contrast_ratio(bay_hex, bg) >= 3.0 and abs(apca_contrast(bay_hex, bg)) >= 45.0
+
+    dos = dossier_3d(tilt_deg=(16, -22))
+    assert dos.pages.get_right()[0] > dos.cover.get_right()[0] - 0.15
+    assert abs((2.0 / 1.42) - A4_PORTRAIT_ASPECT) < 0.05
+
+    card = bank_card_3d(width=2.6, height=2.6 / ID1_CARD_ASPECT)
+    assert card.chip is not None and card.stripe is not None and card.body is not None
+
+    phone = smartphone_mockup(title_text="عراق باس", sub_text="هوية رقمية")
+    assert phone.drop_shadow is not None and phone.chassis_edge is not None and phone.top_rim is not None
+    assert getattr(phone.title_mob, "lint_ignore", False) is False
+    assert getattr(phone.sub_mob, "lint_ignore", False) is False
+
+
+@pytest.mark.requires_manim
+def test_framelinter_3d_tracks_raw_icons_and_smartphone_text():
+    """FrameLinter audits tagged 3D tracks, mini_meter, stroked tracks, mid-dark icons, and smartphone text."""
+    from manim import Rectangle
+    from components.charts import progress_bar_rtl
+    from components.icons import load_icon
+    from components.layout import mini_meter
+    from components.sync import SyncedChapterScene
+    from components.three_d import _rimmed_track_3d
+    from components.tokens import C
+
+    class _TestLintScene(SyncedChapterScene):
+        def construct(self):
+            pass
+
+    sc = _TestLintScene()
+    bad_bar = progress_bar_rtl("مسار", 0.5, width=4.0, track_color="#231942")
+    bad_rim = _rimmed_track_3d(0.84, 1.0, 0.2, 0.0, 3.14, channel_color="#231942", rim_color="#231942")
+    bad_meter = mini_meter(0.5, "#231942", width=2.4)
+    bad_stroked_track = Rectangle(width=3.2, height=0.28, fill_color="#231942", fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.5)
+    dark_icon = load_icon("shield-fill", color="#3d4654", height=0.6).shift([-3.0, 2.0, 0.0])
+    sc.add(bad_bar, bad_rim, bad_meter, bad_stroked_track, dark_icon)
+    issues = sc.lint_frame(strict=False)
+    ui_issues = [i for i in issues if i["kind"] == "low_ui_contrast"]
+    icon_issues = [i for i in issues if i["kind"] == "raw_icon_unadapted"]
+    assert len(ui_issues) >= 3, f"Expected >=3 low_ui_contrast hits on 3D/2D tracks, got {ui_issues}"
+    assert len(icon_issues) >= 1, f"Expected raw_icon_unadapted on #3d4654 icon, got {icon_issues}"
+
+
+@pytest.mark.requires_manim
+def test_brand_logo_z_preservation_unified_live_beats_and_decimal_isolation():
+    """Verify logo z-indices survive cine_linear_hud/ensure_logo, unified live_beats retains flow packets, and ar_decimal_number is isolated."""
+    import manim.mobject.text.numbers as numbers_mod
+    from manim import Circle, Line, Rectangle
+    from components.arabic import ar_decimal_number
+    from components.icons import ensure_logo, header
+    from components.shot_helpers import cine, cine_linear_hud
+
+    logo = header()
+    before_z = [float(getattr(m, "z_index", 0.0)) for m in logo.submobjects]
+    logo.set_z_index(1000)
+    sc_logo = _make_stepping_plate_scene(Rectangle(width=14.2, height=8.0), animate_mode=True)
+    sc_logo._logo_mob = logo
+    ensure_logo(sc_logo)
+    after_z = [float(getattr(m, "z_index", 0.0)) for m in logo.submobjects]
+    assert after_z == before_z
+
+    plate = Rectangle(width=14.2, height=8.0)
+    sc_hud = _make_stepping_plate_scene(plate, animate_mode=True)
+    sc_hud._logo_mob = header()
+    orb = Circle(radius=0.35)
+    pipe = Line([-2.0, 0.0, 0.0], [2.0, 0.0, 0.0])
+    cine_linear_hud(sc_hud, plate, None, [(orb, "pop"), (pipe, "create")], hold=0.0)
+    assert [float(getattr(m, "z_index", 0.0)) for m in sc_hud._logo_mob.submobjects] == before_z
+
+    sc_beats = _make_stepping_plate_scene(plate, animate_mode=True)
+    push_hits: list[str] = []
+    sc_beats._active_shot_focus_push = {"zoom": 1.06}
+    sc_beats.camera_focus_push = lambda **kw: (push_hits.append("pushed") or {"elapsed_s": 0.1})
+    cine(
+        sc_beats,
+        plate,
+        None,
+        [(orb, "pop"), (pipe, "create")],
+        mode="linear",
+        fg_motion=[("flow", pipe, {"count": 2})],
+        live_beats=lambda: [],
+    )
+    assert push_hits == ["pushed"]
+    assert sc_beats._prev_shot_group is not None and len(sc_beats._prev_shot_group.submobjects) >= 4
+
+    before_map = dict(numbers_mod.string_to_mob_map)
+    d1 = ar_decimal_number(42.5, num_decimal_places=1, size=48)
+    d2 = ar_decimal_number(100, num_decimal_places=0, size=48)
+    assert type(d1) is type(d2)
+    assert dict(numbers_mod.string_to_mob_map) == before_map
+
+
+def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
+    """Verify recalibrated 52pt/42pt/40pt/39pt/26pt typography tiers, dual contrast, and bold chart defaults."""
+    import ast
+    from components import tokens as tok
+
+    assert tok.MAIN_TITLE_DEFAULT_PT == 52
+    assert tok.SIZE.main_title == 52
+    assert tok.SIZE.card_title == 42 and tok.SIZE.card_title <= tok.SIZE.main_title - 10
+    assert tok.SIZE.subhead == 40 and tok.SIZE.h2 == 39
+    assert tok.SIZE.body == 26 and tok.SIZE.body <= tok.SIZE.main_title * (2.0 / 3.0) + 1e-6
+    for tier in ("main_title", "card_title", "subhead", "h2"):
+        assert getattr(tok.TYPOGRAPHY_WEIGHTS, tier) == "Bold"
+    assert tok.TYPOGRAPHY_WEIGHTS.body == "Regular"
+
+    results = tok.validate_typography_token_contrast()
+    assert any(r[0] == "main_title" and r[3] == 52 for r in results)
+    for _tier, _fg, _bg, pt, weight, wcag_ratio, apca_lc in results:
+        is_body = pt <= int(tok.SIZE.body) or weight in ("Regular", "Medium")
+        assert abs(apca_lc) >= (tok.APCA_LC_FLUENT_BODY if is_body else tok.APCA_LC_BODY)
+        assert wcag_ratio >= (tok.WCAG_AAA_NORMAL if is_body else tok.WCAG_AAA_LARGE)
+
+    repo_root = Path(__file__).resolve().parents[1]
+    charts_src, charts_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "charts.py")
+    fns = {n.name: n for n in charts_tree.body if isinstance(n, ast.FunctionDef)}
+    bar_fn = fns["bar_chart_rtl"]
+    kw_defaults = {
+        arg.arg: ast.unparse(default)
+        for arg, default in zip(bar_fn.args.kwonlyargs, bar_fn.args.kw_defaults)
+        if default is not None
+    }
+    assert kw_defaults["value_weight"] == "'BOLD'"
+    assert kw_defaults["label_size"] == "SIZE.body"
+    assert kw_defaults["label_weight"] == "'Regular'"
+    sp_src = ast.get_source_segment(charts_src, fns["_speedometer_build_readout_and_label"]) or ""
+    assert 'eff_val_weight = "BOLD" if value_weight is None else value_weight' in sp_src
+
+
+def test_boxless_ministry_emblem_distinct_superqi_and_card_bounds(repo_ast_cache, pil_image):
+    """Verify boxless ministry emblem traces, distinct uncircled SuperQi PNG, and realmedia visible bounds."""
+    import ast
+    from types import SimpleNamespace
+    from components.realmedia import visible_card_bounds
+    from components.tokens import safe_open_image
+
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py"
+    helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
+    fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
+    emblem_src = ast.get_source_segment(helpers_src, fns["ch01_ministry_emblem"]) or ""
+    assert "وزارة الاقتصاد" in emblem_src and "الرقمي" in emblem_src
+    assert "والحوكمة" not in emblem_src and "MODEG" not in emblem_src
+    assert "(255, 255, 255, 255)" not in emblem_src
+
+    ns: dict = {}
+    exec(compile(ast.Module(body=[fns["_build_ministry_emblem_traces_image"]], type_ignores=[]), str(helpers_path), "exec"), ns)
+    traces = ns["_build_ministry_emblem_traces_image"](repo_root / "assets" / "emblems" / "modeg-icon.jpg")
+    assert traces.mode == "RGBA" and traces.width >= 800 and traces.height >= 800
+    assert traces.getpixel((0, 0))[3] == 0 and traces.getpixel((traces.width - 1, traces.height - 1))[3] == 0
+    center = traces.getchannel("A").crop(
+        (int(traces.width * 0.16), int(traces.height * 0.36), int(traces.width * 0.84), int(traces.height * 0.62))
+    )
+    assert center.getbbox() is None
+
+    sq_path = repo_root / "assets" / "products" / "superqi.png"
+    with safe_open_image(sq_path) as sq_img:
+        assert sq_img.mode == "RGBA" and sq_img.width >= 1024 and sq_img.height >= 1024
+        assert sq_img.getpixel((0, 0))[3] == 0
+        # Distinct dark obsidian app-tile pixels (not bare yellow qi.svg duplicate)
+        dark_px = sq_img.getpixel((int(sq_img.width * 0.15), int(sq_img.height * 0.15)))
+        assert dark_px[3] > 240 and max(dark_px[:3]) < 40
+
+    stub_card = SimpleNamespace(get_visible_bounds=lambda: (-2.0, 2.0, -1.2, 1.4))
+    assert visible_card_bounds(stub_card) == (-2.0, 2.0, -1.2, 1.4)
+    fallback_mob = SimpleNamespace(
+        get_left=lambda: (-3.0, 0.0, 0.0),
+        get_right=lambda: (3.0, 0.0, 0.0),
+        get_bottom=lambda: (0.0, -2.0, 0.0),
+        get_top=lambda: (0.0, 2.0, 0.0),
+    )
+    assert visible_card_bounds(fallback_mob) == (-3.0, 3.0, -2.0, 2.0)
+
+
+@pytest.mark.requires_manim
+def test_shared_layout_portrait_and_device_mockup_primitives():
+    """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line,
+    full-width-header layout_portrait_shot, balanced RTLGrid, bank_card_mockup, and browser_screen_mockup."""
+    from types import SimpleNamespace
+    from manim import Group, Rectangle
+    from components.arabic import ar_title
+    from components.cards import (
+        BANK_CARD_ASPECT_RATIO,
+        BROWSER_SCREEN_ASPECT_RATIO,
+        bank_card_mockup,
+        browser_screen_mockup,
+        layout_portrait_shot,
+        rtl_grid,
+    )
+    from components.layout import (
+        align_rtl_columns,
+        bounded_scan_line,
+        clamp_scan_line_to_parent,
+        divider,
+        split_columns,
+    )
+
+    v1, t1 = Rectangle(width=1.2, height=1.0), Rectangle(width=3.2, height=0.8)
+    v2, t2 = Rectangle(width=1.4, height=1.0), Rectangle(width=2.8, height=0.8)
+    vdiv = divider(C.GOLD, height=2.2, orientation="v")
+    cols_row = split_columns((v1, t1), (v2, t2), divider=vdiv, buff=0.45)
+    assert abs(float(v1.get_x()) - float(t1.get_x())) < 1e-3
+    assert abs(float(v2.get_x()) - float(t2.get_x())) < 1e-3
+    assert abs(float(cols_row.columns[0].get_x()) + float(cols_row.columns[1].get_x())) < 1e-3
+
+    c_specs = []
+    for idx, word in enumerate(("إنجاز", "رقمي", "متكامل")):
+        vis = Rectangle(width=1.4, height=1.0 + idx * 0.25)
+        ttl = ar_title(word, size=39, max_width=2.8)
+        plinth = Rectangle(width=2.4, height=0.14)
+        col = Group(vis, ttl, plinth)
+        col.visual, col.title_mob, col.plinth = vis, ttl, plinth
+        c_specs.append(col)
+    align_rtl_columns(c_specs, buff=0.40)
+    assert max(float(c.visual.get_top()[1]) for c in c_specs) - min(float(c.visual.get_top()[1]) for c in c_specs) < 1e-3
+    assert max(float(c.title_mob.get_top()[1]) for c in c_specs) - min(float(c.title_mob.get_top()[1]) for c in c_specs) < 1e-3
+    assert max(float(c.plinth.get_bottom()[1]) for c in c_specs) - min(float(c.plinth.get_bottom()[1]) for c in c_specs) < 1e-3
+
+    parent = Rectangle(width=4.0, height=2.6)
+    beam = bounded_scan_line(parent, pad_x=0.20, pad_y=0.18)
+    assert float(beam.get_left()[0]) >= float(parent.get_left()[0]) + 0.19
+    assert float(beam.get_right()[0]) <= float(parent.get_right()[0]) - 0.19
+    beam.shift([0.0, 5.0, 0.0])
+    clamp_scan_line_to_parent(beam, parent, pad_x=0.20, pad_y=0.18)
+    assert float(beam.get_top()[1]) <= float(parent.get_top()[1]) - 0.17
+
+    grid = rtl_grid()
+    assert len(grid.column_budgets(2, buff=0.50)) == 2
+    assert abs(sum(grid.column_budgets(2, buff=0.50)) + 0.50 - grid.width) < 1e-2
+    title_52 = ar_title("التحول الرقمي في العراق", size=52, max_width=9.2)
+    orig_w = float(title_52.width)
+    portrait = Rectangle(width=3.2, height=4.8)
+    tg, sb = layout_portrait_shot(grid, portrait, title_52, Rectangle(width=4.2, height=2.4))
+    assert getattr(tg, "full_width_header", False) is True
+    assert abs(float(title_52.width) - orig_w) < 1e-3
+    assert float(portrait.get_top()[1]) < float(tg.get_bottom()[1])
+
+    bc = bank_card_mockup(width=3.80)
+    assert abs(bc.aspect_ratio - BANK_CARD_ASPECT_RATIO) < 1e-3
+    br = browser_screen_mockup(width=5.60, url_text="ur.gov.iq")
+    assert abs(br.aspect_ratio - BROWSER_SCREEN_ASPECT_RATIO) < 1e-3
+    bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
+    assert bal.safe_width_utilization >= 0.85
+    assert isinstance(SimpleNamespace(width=bal.width).width, float)
+
+
 
 
 

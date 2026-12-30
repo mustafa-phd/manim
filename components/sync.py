@@ -41,7 +41,6 @@ from manim import (Cube, Cylinder, DashedLine, DecimalNumber, ImageMobject,
 
 from components.arabic import (
     active_word_timestamps,
-    resolve_word_timestamps_for_text,
     set_active_word_timestamps,
 )
 
@@ -65,7 +64,9 @@ from components.tokens import (
     MIN_FONT_SIZE,
     alpha_composite_hex,
     apca_contrast,
+    clear_fg_motion_updaters,
     contrast_ratio,
+    filter_pure_2d_hud_targets,
     luminance,
     rgb_to_hex,
     wcag_ok,
@@ -224,7 +225,9 @@ def _walk_mobjects_with_context(mobjects, top_root_id=None, ancestors=()):
         root_id = id(m) if top_root_id is None else top_root_id
         if _is_text_mobject(m):
             yield m, True, root_id, ancestors
-        elif isinstance(m, ATOMIC_SHAPE_TYPES):
+        elif isinstance(m, ATOMIC_SHAPE_TYPES) or (
+            isinstance(m, Surface) and getattr(m, "_ui_contrast_spec", None) is not None
+        ):
             yield m, False, root_id, ancestors
         else:
             yield m, False, root_id, ancestors
@@ -813,12 +816,18 @@ class FrameLinter:
                     if _is_foreground_line(m) and not (set(ancestors) & foreground_line_ids):
                         foreground_lines.append((m, root_id, ancestors))
                         foreground_line_ids.add(id(m))
+                    ui_spec = getattr(m, "_ui_contrast_spec", None)
                     try:
                         if m.has_points():
                             if float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
                                 shapes.append(m)
-                            if not isinstance(m, (SVGMobject, *ATOMIC_SHAPE_TYPES)) and not getattr(m, "submobjects", None):
+                            if ui_spec is not None or (
+                                not isinstance(m, (SVGMobject, *ATOMIC_SHAPE_TYPES))
+                                and not getattr(m, "submobjects", None)
+                            ):
                                 ui_elements.append(m)
+                        elif ui_spec is not None:
+                            ui_elements.append(m)
                     except Exception:
                         pass
                     if _is_obstacle_shape(m):
@@ -1483,11 +1492,12 @@ class FrameLinter:
         foreground_icons: list,
         *,
         base_bg: str,
+        photo_cache: list = (),
         shape_cache: list,
         draw_order: dict[int, int] | None = None,
         record,
     ) -> None:
-        """Detect raw unadapted dark SVG icons with <3.0:1 contrast on dark backgrounds."""
+        """Detect low-contrast SVG icons failing WCAG 2.2 SC 1.4.11 (>= 3.0:1) or WCAG 3.0 APCA."""
         for ic_mob in foreground_icons:
             try:
                 members = ic_mob.family_members_with_points()
@@ -1523,10 +1533,18 @@ class FrameLinter:
             try:
                 il, ir, ib, it = _bbox(ic_mob)
                 icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
+                probe_hex = visible_hexes[0][0]
+                bg_under = base_bg
+                for plate, p_bbox in photo_cache:
+                    sampled = _sample_photo_bg_hex(
+                        plate, il, ir, ib, it, probe_hex, bg_under, photo_bbox=p_bbox
+                    )
+                    if sampled is not None:
+                        bg_under = sampled
                 ic_bg, _ = _effective_bg_from_cache(
                     icx,
                     icy,
-                    base_bg,
+                    bg_under,
                     shape_cache,
                     exclude=ic_mob,
                     target_z=float(getattr(ic_mob, "z_index", 0.0) or 0.0),
@@ -1540,25 +1558,68 @@ class FrameLinter:
                     f"Unexpected icon background lookup error: {type(exc).__name__}: {exc}",
                 )
                 ic_bg = base_bg
-            max_ratio = max(
-                contrast_ratio(_blend_hex(ch, ic_bg, op) if op < 1.0 else ch, ic_bg)
+            eff_hexes = [
+                _blend_hex(ch, ic_bg, op) if op < 1.0 else ch
                 for ch, op in visible_hexes
-            )
-            all_raw_dark = all(luminance(ch) < 0.05 for ch, _ in visible_hexes)
-            if all_raw_dark and max_ratio < 3.0:
+            ]
+            max_ratio = max(contrast_ratio(eh, ic_bg) for eh in eff_hexes)
+            best_lc = max((apca_contrast(eh, ic_bg) for eh in eff_hexes), key=abs)
+            max_abs_lc = abs(best_lc)
+            if max_ratio < WCAG_NON_TEXT_MIN_RATIO or max_abs_lc < APCA_NON_TEXT_MIN_LC:
+                reasons = []
+                if max_ratio < WCAG_NON_TEXT_MIN_RATIO:
+                    reasons.append(f"WCAG 2.2 SC 1.4.11 {max_ratio:.2f}:1 < {WCAG_NON_TEXT_MIN_RATIO:.1f}:1")
+                if max_abs_lc < APCA_NON_TEXT_MIN_LC:
+                    reasons.append(f"APCA |Lc|={max_abs_lc:.1f} < {APCA_NON_TEXT_MIN_LC:.0f}")
                 ic_label = _describe_mobject(ic_mob)
                 record(
                     "raw_icon_unadapted",
                     ic_mob,
                     ic_label,
                     (
-                        f"Raw unadapted dark SVG icon {ic_label!r} contrast {max_ratio:.2f}:1 "
-                        f"on {ic_bg} (< 3.0:1 WCAG SC 1.4.11); use icon_badge()/safe_deep_icon()"
+                        f"Low-contrast SVG icon {ic_label!r} on {ic_bg}: "
+                        f"{'; '.join(reasons)}; use icon_badge()/safe_deep_icon()"
                     ),
                     bg=ic_bg,
                     ratio=round(max_ratio, 2),
-                    required_ratio=3.0,
+                    required_ratio=WCAG_NON_TEXT_MIN_RATIO,
+                    apca_lc=round(best_lc, 1),
+                    required_apca_lc=APCA_NON_TEXT_MIN_LC,
                 )
+
+    @staticmethod
+    def _extract_ui_element_colors(m) -> tuple[float, float, str | None, float, str | None]:
+        """Extract `(stroke_w, stroke_op, stroke_hex, fill_op, fill_hex)` from a 2D or 3D UI primitive."""
+        def _probe(node):
+            sw = float(getattr(node, "stroke_width", 0.0) or 0.0)
+            sop = float(
+                getattr(node, "get_stroke_opacity", lambda: getattr(node, "stroke_opacity", 0.0))() or 0.0
+            )
+            shex = _to_hex(
+                getattr(node, "get_stroke_color", lambda: getattr(node, "stroke_color", None))()
+            ) if sw > 0.0 and sop > 0.1 else None
+            fop = float(
+                getattr(node, "get_fill_opacity", lambda: getattr(node, "fill_opacity", 0.0))() or 0.0
+            )
+            fhex = _to_hex(
+                getattr(node, "get_fill_color", lambda: getattr(node, "fill_color", None))()
+            ) if fop > 0.1 else None
+            return sw, sop, shex, fop, fhex
+
+        sw, sop, shex, fop, fhex = _probe(m)
+        subs = getattr(m, "submobjects", None) or ()
+        if subs and (shex is None or fhex is None):
+            # Prefer frontmost (+Z) face for 3D prisms/surfaces so directional face shading is sampled accurately
+            rep = max(
+                subs,
+                key=lambda s: float(s.get_center()[2]) if hasattr(s, "get_center") else 0.0,
+            )
+            r_sw, r_sop, r_shex, r_fop, r_fhex = _probe(rep)
+            if shex is None and r_shex is not None:
+                sw, sop, shex = r_sw, r_sop, r_shex
+            if fhex is None and r_fhex is not None:
+                fop, fhex = r_fop, r_fhex
+        return sw, sop, shex, fop, fhex
 
     def _lint_non_text_ui_contrast(
         self,
@@ -1579,29 +1640,19 @@ class FrameLinter:
                 continue
             if w <= 1e-4 or h <= 1e-4 or w >= 12.5 or h >= 7.0:
                 continue
-            stroke_w = float(getattr(m, "stroke_width", 0.0) or 0.0)
-            stroke_op = float(
-                getattr(m, "get_stroke_opacity", lambda: getattr(m, "stroke_opacity", 0.0))() or 0.0
-            )
-            stroke_hex = _to_hex(
-                getattr(m, "get_stroke_color", lambda: getattr(m, "stroke_color", None))()
-            ) if stroke_w > 0.0 and stroke_op > 0.1 else None
-            fill_op = float(
-                getattr(m, "get_fill_opacity", lambda: getattr(m, "fill_opacity", 0.0))() or 0.0
-            )
-            fill_hex = _to_hex(
-                getattr(m, "get_fill_color", lambda: getattr(m, "fill_color", None))()
-            ) if fill_op > 0.1 else None
-
-            is_tagged_track = bool(getattr(m, "is_ui_track", False))
-            is_tagged_border = bool(getattr(m, "is_ui_border", False))
-            is_slender_track = (
-                min(w, h) <= 0.65
-                and max(w, h) >= 0.4
-                and (max(w, h) / max(min(w, h), 1e-4)) >= 2.5
-            )
-            check_stroke = stroke_hex is not None and (is_tagged_border or stroke_w >= 0.5)
-            check_fill = fill_hex is not None and (is_tagged_track or (is_slender_track and not check_stroke))
+            stroke_w, stroke_op, stroke_hex, fill_op, fill_hex = self._extract_ui_element_colors(m)
+            spec = getattr(m, "_ui_contrast_spec", None)
+            if isinstance(spec, dict):
+                check_stroke = bool(spec.get("check_stroke")) and stroke_hex is not None
+                check_fill = bool(spec.get("check_fill")) and fill_hex is not None
+            else:
+                is_slender_track = (
+                    min(w, h) <= 0.65
+                    and max(w, h) >= 0.4
+                    and (max(w, h) / max(min(w, h), 1e-4)) >= 2.5
+                )
+                check_stroke = stroke_hex is not None and stroke_w >= 0.5
+                check_fill = fill_hex is not None and is_slender_track
             if not check_stroke and not check_fill:
                 continue
 
@@ -1782,6 +1833,7 @@ class FrameLinter:
             self._lint_raw_icons(
                 targets["foreground_icons"],
                 base_bg=base_bg,
+                photo_cache=photo_cache,
                 shape_cache=shape_cache,
                 draw_order=targets["draw_order"],
                 record=_record,
@@ -1873,24 +1925,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         self._init_sync_state()
 
     # ------------------------------------------------------------------
-    # Class-level canonical cue loader (eliminates per-chapter wrappers)
-    # ------------------------------------------------------------------
-
-    @classmethod
-    def load_cues(cls, build_dir=None, alignment_path=None, strict=False):
-        """Load chapter cues via the single canonical `load_cue_times()`."""
-        bdir = cls.build_dir if build_dir is None else build_dir
-        apath = cls.alignment_path if alignment_path is None else alignment_path
-        return load_cue_times(
-            cls.asr_file,
-            cls.word_cues,
-            build_dir=bdir,
-            chapter_id=cls.chapter_id or None,
-            alignment_path=apath,
-            strict=strict,
-        )
-
-    # ------------------------------------------------------------------
     # Frame-accurate timing properties & SyncedScene protocol
     # ------------------------------------------------------------------
 
@@ -1977,39 +2011,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             "breaks": breaks,
         })
         return exact_total
-
-    def sync_to(self, target_time):
-        """Hold the current frame until absolute timeline time `target_time`
-        (enforcing the <= 4.0s max static-frame hold guard with 0s drift)."""
-        self._ensure_sync_state()
-        target = float(target_time)
-        dt = self.frame
-        gap = target - self.now
-        if gap >= dt:
-            self._wait_with_static_hold_guard(gap)
-        elif gap < -dt:
-            self._late_cues.append({
-                "cue": round(target, 4),
-                "now": round(self.now, 4),
-                "late_by": round(-gap, 4),
-            })
-
-    def play_until(self, t_end, *animations, **kw):
-        """Play animations so they complete at absolute time `t_end` (min 1 frame)."""
-        self._ensure_sync_state()
-        target = float(t_end)
-        dt = self.frame
-        run_time = target - self.now
-        if run_time < dt:
-            self._late_cues.append({
-                "cue": round(target, 4),
-                "now": round(self.now, 4),
-                "late_by": round(dt - run_time, 4),
-            })
-            run_time = dt
-        else:
-            run_time = max(1, round(run_time / dt)) * dt
-        self.play(*animations, run_time=run_time, **kw)
 
     # ------------------------------------------------------------------
     # Word-cue & shot-cue dictionary protocol
@@ -2115,25 +2116,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                                     return sliced
                         return norm
         return []
-
-    def resolve_headline_timestamps(
-        self,
-        text: str | None,
-        *,
-        start_time: float | None = None,
-        window_sec: float = 14.0,
-    ) -> list[dict] | None:
-        """Resolve ASR word timestamps for an on-screen Arabic headline against active words."""
-        words = getattr(self, "_active_word_timestamps", None) or None
-        if not words:
-            return None
-        t_hint = self.now if start_time is None else float(start_time)
-        return resolve_word_timestamps_for_text(
-            text,
-            words=words,
-            start_time=t_hint,
-            window_sec=window_sec,
-        )
 
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None, alignment_path=None, strict=None):
         """Populate `self.cue_times` from verified ASR/alignment JSON if present,
@@ -2486,22 +2468,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
     def _filter_pure_2d_hud_targets(self, *mobs, exclude=None) -> list:
         """Partition `mobs` into highest pure-2D roots, strictly excluding 3D and `_world_3d` geometry."""
-        out: list = []
-
-        def _visit(node):
-            if node is None or (exclude is not None and node is exclude):
-                return
-            if self._is_world_3d_boundary(node):
-                return
-            if not self._contains_world_3d(node):
-                out.append(node)
-                return
-            for child in getattr(node, "submobjects", ()):
-                _visit(child)
-
-        for mob in mobs:
-            _visit(mob)
-        return out
+        return filter_pure_2d_hud_targets(*mobs, three_d_types=THREE_D_PRIMITIVE_TYPES, exclude=exclude)
 
     def register_fixed_hud(self, *mobs):
         """Register pure-2D HUD overlays and the persistent top-left logo so they stay
@@ -3201,16 +3168,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
             ctrl.clear_scope(None, *extra_mobs)
             return
-        for root in extra_mobs:
-            if root is None:
-                continue
-            get_fam = getattr(root, "get_family", None)
-            family = get_fam() if callable(get_fam) else (root,)
-            for child in family:
-                if getattr(child, "_is_brand_logo", False):
-                    continue
-                if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
-                    child.clear_updaters()
+        clear_fg_motion_updaters(*extra_mobs)
 
     def construct(self):
         """Default chapter driver: load cues and run `self.SHOTS` in sequence."""

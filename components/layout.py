@@ -69,9 +69,11 @@ from components.tokens import (
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
     LayoutOverflowError,
+    clear_fg_motion_updaters,
     fit,
     rtl_row,
     safe_ui_opacity as _safe_ui_opacity,
+    tag_ui_contrast,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -100,16 +102,7 @@ def _clear_scene_fg_motion(scene, *extra_mobs) -> None:
     if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
         ctrl.clear_scope(None, *extra_mobs)
         return
-    for root in extra_mobs:
-        if root is None:
-            continue
-        get_fam = getattr(root, "get_family", None)
-        family = get_fam() if callable(get_fam) else (root,)
-        for child in family:
-            if getattr(child, "_is_brand_logo", False):
-                continue
-            if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
-                child.clear_updaters()
+    clear_fg_motion_updaters(*extra_mobs)
 
 
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
@@ -433,24 +426,210 @@ def _align_opposite_y(right_mob, left_mob, align_y_target) -> None:
         mover.shift(UP * dy)
 
 
-def split_columns(*items, buff: float = 0.50, aligned_edge=ORIGIN, divider=None, align_y_target=None):
-    """Side-by-side RTL columns (index 0 rightmost) automatically vertically centered (`ORIGIN`).
+def symmetric_column_pair(visual, text_block, *, buff: float = 0.22, visual_position: str = "above"):
+    """Center a visual prop horizontally over its paired text block (never pinned to a divider)."""
+    pos = str(visual_position or "above").strip().lower()
+    if pos == "below":
+        col = centered_stack(text_block, visual, buff=float(buff))
+    else:
+        col = centered_stack(visual, text_block, buff=float(buff))
+    col.visual = visual
+    col.text_block = text_block
+    return col
 
-    Optionally inserts `divider` between consecutive columns when provided.
-    When `align_y_target` is supplied (or auto-detected from a primary visual's `.ring`/`.visual`
-    when `aligned_edge` is centered), the opposite column is centered vertically against that
-    primary visual's Y coordinate rather than the combined visual+caption block center.
+
+def _extract_column_slot(col, names: tuple[str, ...]):
+    """Resolve a named child slot from a column mobject or dict."""
+    if isinstance(col, dict):
+        for name in names:
+            if col.get(name) is not None:
+                return col[name]
+        return None
+    for name in names:
+        val = getattr(col, name, None)
+        if val is not None:
+            return val
+    return None
+
+
+def align_rtl_columns(
+    columns,
+    *,
+    buff: float | None = None,
+    rtl: bool = True,
+    visual_top_y: float | None = None,
+    title_top_y: float | None = None,
+    plinth_bottom_y: float | None = None,
+):
+    """Descender-safe multi-column baseline helper across 2 or 3 RTL columns.
+
+    Aligns:
+    - Visual tops (`get_top()[1]`) uniformly across columns.
+    - Title baselines via descender-invariant cap/ascender top (`get_top()[1]`),
+      so Arabic descenders (`ي`, `ق`, `ج`, `ر`, `ن`, `و`) never shift heading baselines.
+    - Bottom plinths (`get_bottom()[1]`) uniformly across columns.
     """
-    seq = list(items)
-    if divider is not None and len(seq) == 2:
-        seq = [seq[0], divider, seq[1]]
-    row = rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
-    if len(items) == 2:
+    cols = list(columns)
+    if not cols:
+        return cols
+    row = None
+    if buff is not None:
+        if rtl:
+            row = rtl_row(*cols, buff=float(buff), aligned_edge=UP)
+        else:
+            cls = VGroup if all(isinstance(c, VMobject) for c in cols) else Group
+            row = cls(*cols).arrange(RIGHT, buff=float(buff), aligned_edge=UP)
+
+    visuals = [v for c in cols if (v := _extract_column_slot(c, ("visual", "icon_mob", "prop"))) is not None]
+    if len(visuals) >= 2 or (visuals and visual_top_y is not None):
+        target_v_top = float(visual_top_y) if visual_top_y is not None else max(float(v.get_top()[1]) for v in visuals)
+        for v in visuals:
+            dy = target_v_top - float(v.get_top()[1])
+            if abs(dy) > 1e-6:
+                v.shift(UP * dy)
+
+    titles = [t for c in cols if (t := _extract_column_slot(c, ("title_mob", "title", "heading"))) is not None]
+    if len(titles) >= 2 or (titles and title_top_y is not None):
+        target_t_top = float(title_top_y) if title_top_y is not None else min(float(t.get_top()[1]) for t in titles)
+        for t in titles:
+            dy = target_t_top - float(t.get_top()[1])
+            if abs(dy) > 1e-6:
+                t.shift(UP * dy)
+
+    plinths = [p for c in cols if (p := _extract_column_slot(c, ("plinth", "base_plinth", "footer"))) is not None]
+    if len(plinths) >= 2 or (plinths and plinth_bottom_y is not None):
+        target_p_bot = (
+            float(plinth_bottom_y) if plinth_bottom_y is not None else min(float(p.get_bottom()[1]) for p in plinths)
+        )
+        for p in plinths:
+            dy = target_p_bot - float(p.get_bottom()[1])
+            if abs(dy) > 1e-6:
+                p.shift(UP * dy)
+
+    if row is not None:
+        row.columns = cols
+        return row
+    return cols
+
+
+def _parent_inner_bounds(parent, *, pad_x: float = 0.18, pad_y: float = 0.16) -> tuple[float, float, float, float]:
+    """Return strictly inset inner bounds `(x0, x1, y0, y1)` for a parent card or 3D stack."""
+    vis_fn = getattr(parent, "get_visible_bounds", None)
+    if callable(vis_fn):
+        x0, x1, y0, y1 = vis_fn()
+    else:
+        x0 = float(parent.get_left()[0])
+        x1 = float(parent.get_right()[0])
+        y0 = float(parent.get_bottom()[1])
+        y1 = float(parent.get_top()[1])
+    w = max(0.0, x1 - x0)
+    h = max(0.0, y1 - y0)
+    eff_px = min(max(0.0, float(pad_x)), max(0.0, w * 0.45))
+    eff_py = min(max(0.0, float(pad_y)), max(0.0, h * 0.45))
+    return (x0 + eff_px, x1 - eff_px, y0 + eff_py, y1 - eff_py)
+
+
+def bounded_scan_line(
+    parent,
+    *,
+    color: str = C.TEAL_LIGHT,
+    pad_x: float = 0.18,
+    pad_y: float = 0.16,
+    stroke_width: float = 2.2,
+    opacity: float = 0.88,
+    y_frac: float = 0.5,
+    z_offset: float = 0.04,
+):
+    """Build a horizontal scan line strictly bounded inside `parent`'s inner padding."""
+    ix0, ix1, iy0, iy1 = _parent_inner_bounds(parent, pad_x=pad_x, pad_y=pad_y)
+    frac = max(0.0, min(1.0, float(y_frac)))
+    y = iy0 + frac * (iy1 - iy0)
+    parent_z = float(parent.get_z()) if hasattr(parent, "get_z") else 0.0
+    parent_d = float(getattr(parent, "depth", 0.0) or 0.0)
+    z = parent_z + (parent_d / 2.0 + float(z_offset) if parent_d > 1e-4 else 0.0)
+    beam = Line(
+        np.array([ix0, y, z]),
+        np.array([ix1, y, z]),
+        color=color,
+        stroke_width=float(stroke_width),
+        stroke_opacity=float(opacity),
+    )
+    mark_lint_ignore(beam)
+    beam.scan_bounds = (ix0, ix1, iy0, iy1)
+    beam.scan_span = max(0.0, iy1 - iy0)
+    beam.scan_center_y = (iy0 + iy1) / 2.0
+    return beam
+
+
+def clamp_scan_line_to_parent(beam, parent, *, pad_x: float = 0.18, pad_y: float = 0.16):
+    """Constrain an existing scan line/beam strictly inside `parent`'s inner padded bounds."""
+    ix0, ix1, iy0, iy1 = _parent_inner_bounds(parent, pad_x=pad_x, pad_y=pad_y)
+    max_w = max(0.02, ix1 - ix0)
+    if float(beam.width) > max_w + 1e-6 and float(beam.width) > 1e-6:
+        beam.stretch_to_fit_width(max_w)
+    cx = (ix0 + ix1) / 2.0
+    cy = max(iy0, min(iy1, float(beam.get_center()[1])))
+    cz = float(beam.get_center()[2])
+    beam.move_to([cx, cy, cz])
+    beam.scan_bounds = (ix0, ix1, iy0, iy1)
+    beam.scan_span = max(0.0, iy1 - iy0)
+    beam.scan_center_y = (iy0 + iy1) / 2.0
+    return beam
+
+
+def split_columns(
+    *items,
+    buff: float = 0.50,
+    aligned_edge=ORIGIN,
+    divider=None,
+    align_y_target=None,
+    symmetric: bool = False,
+    pair_buff: float = 0.22,
+):
+    """Side-by-side RTL columns (index 0 rightmost) with symmetric column-pair support.
+
+    - Passing `(visual, text_block)` 2-tuples automatically builds each column via
+      `symmetric_column_pair()` so each visual prop is centered horizontally over its
+      paired text block instead of pinned to a central divider.
+    - Passing `symmetric=True` (or tuple pairs with `divider`) positions both columns
+      symmetrically around the central `divider`.
+    - Preserves `align_y_target` / `.ring` / `.visual` auto-centering for 2-column splits.
+    """
+    has_pairs = any(isinstance(it, tuple) and len(it) == 2 for it in items)
+    cols = [
+        symmetric_column_pair(it[0], it[1], buff=pair_buff)
+        if (isinstance(it, tuple) and len(it) == 2)
+        else it
+        for it in items
+    ]
+    if divider is not None and len(cols) == 2 and (symmetric or has_pairs):
+        div_w = float(getattr(divider, "width", 0.0) or 0.0)
+        slot_w = max(float(cols[0].width), float(cols[1].width))
+        offset_x = div_w / 2.0 + float(buff) + slot_w / 2.0
+        divider.move_to([0.0, 0.0, float(divider.get_z()) if hasattr(divider, "get_z") else 0.0])
+        cols[0].move_to([offset_x, 0.0, float(cols[0].get_z()) if hasattr(cols[0], "get_z") else 0.0])
+        cols[1].move_to([-offset_x, 0.0, float(cols[1].get_z()) if hasattr(cols[1], "get_z") else 0.0])
+        if aligned_edge is UP or (isinstance(aligned_edge, np.ndarray) and np.allclose(aligned_edge, UP)):
+            top_y = max(float(cols[0].get_top()[1]), float(cols[1].get_top()[1]))
+            for c in cols:
+                c.shift(UP * (top_y - float(c.get_top()[1])))
+        elif aligned_edge is DOWN or (isinstance(aligned_edge, np.ndarray) and np.allclose(aligned_edge, DOWN)):
+            bot_y = min(float(cols[0].get_bottom()[1]), float(cols[1].get_bottom()[1]))
+            for c in cols:
+                c.shift(UP * (bot_y - float(c.get_bottom()[1])))
+        cls = VGroup if all(isinstance(m, VMobject) for m in (cols[1], divider, cols[0])) else Group
+        row = cls(cols[1], divider, cols[0])
+    else:
+        seq = [cols[0], divider, cols[1]] if (divider is not None and len(cols) == 2) else cols
+        row = rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
+    if len(cols) == 2:
         eff_target = align_y_target
-        if eff_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
-            eff_target = _resolve_primary_visual_target(items[0]) or _resolve_primary_visual_target(items[1])
+        if eff_target is None and not has_pairs and (aligned_edge is None or aligned_edge is ORIGIN):
+            eff_target = _resolve_primary_visual_target(cols[0]) or _resolve_primary_visual_target(cols[1])
         if eff_target is not None:
-            _align_opposite_y(items[0], items[1], eff_target)
+            _align_opposite_y(cols[0], cols[1], eff_target)
+    row.columns = cols
+    row.divider = divider
     return row
 
 
@@ -625,8 +804,9 @@ def mini_meter(
         fill_color=C.SURFACE_ELEVATED,
         fill_opacity=0.92,
         stroke_color=C.BORDER,
-        stroke_width=1.1,
+        stroke_width=1.4,
     )
+    tag_ui_contrast(track, role="meter_track", check_stroke=True)
     fill_w = max(height, width * frac)
     fill = RoundedRectangle(
         corner_radius=height / 2.0,
@@ -637,9 +817,11 @@ def mini_meter(
         stroke_width=0,
     )
     fill.align_to(track, RIGHT)
+    tag_ui_contrast(fill, role="meter_fill", check_fill=True)
     dot = Dot(fill.get_left(), radius=height * 0.56, color=C.CREAM)
     dot.set_stroke(accent, width=1.6)
-    meter = mark_lint_ignore(VGroup(track, fill, dot))
+    mark_lint_ignore(dot)
+    meter = VGroup(track, fill, dot)
     meter.track = track
     meter.fill = fill
     meter.dot = dot
@@ -831,7 +1013,9 @@ __all__ = [
     "DEFAULT_SUBPROCESS_TIMEOUT", "sanitize_svg_markup",
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
-    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack", "labeled_visual", "split_columns", "place_rtl",
+    "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack",
+    "labeled_visual", "symmetric_column_pair", "align_rtl_columns",
+    "bounded_scan_line", "clamp_scan_line_to_parent", "split_columns", "place_rtl",
     "LayoutOverflowError", "register_card_compactor",
     "fit", "clamp_safe",
     "mark_lint_ignore", "divider", "mini_meter", "counter_num",

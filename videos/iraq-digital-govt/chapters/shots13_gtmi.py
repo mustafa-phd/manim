@@ -46,7 +46,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.badges import bignum, fit_arabic_text, icon_text_row
+from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.cards import editorial_line as _editorial_line
 from components.layout import (
@@ -59,7 +59,6 @@ from components.layout import (
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
-    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
@@ -151,7 +150,8 @@ class S102GtmiRecall(ShotScene):
             size="hero",
             color=GOLD,
             value_size=66,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -163,16 +163,19 @@ class S102GtmiRecall(ShotScene):
                 ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=4.90,
+            width=6.20,
             bar_height=0.10,
             depth=0.08,
-            row_buff=0.18,
-            label_size=38,
+            row_buff=0.20,
+            label_size=SIZE.body,
             label_weight="Regular",
         )
-        body = rtl_row(g_mob, divider, pillars, buff=0.38)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [("float", g_mob, {"amp": 0.03, "freq": 1.4})]
+        body = rtl_row(g_mob, divider, pillars, buff=0.44)
+        g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
+        _fg = [
+            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", g_mob.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -180,12 +183,7 @@ class S102GtmiRecall(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.25),
@@ -195,7 +193,6 @@ class S102GtmiRecall(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -225,7 +222,8 @@ class S102bCore60(ShotScene):
             size="hero",
             color=SKY,
             value_size=64,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         g_plinth = plinth_3d(2.45, SKY, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -243,7 +241,7 @@ class S102bCore60(ShotScene):
             bar_height=0.10,
             depth=0.08,
             row_buff=0.24,
-            label_size=38,
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         lead = fit_arabic_text(
@@ -261,8 +259,9 @@ class S102bCore60(ShotScene):
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         _fg = [
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ]
+            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -270,12 +269,7 @@ class S102bCore60(ShotScene):
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(lead, "rise"), (pt2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 60.48, start_value=0.0, run_time=1.20),
@@ -285,7 +279,6 @@ class S102bCore60(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -315,7 +308,8 @@ class S103Services64(ShotScene):
             size="hero",
             color=TEAL,
             value_size=64,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         g_plinth = plinth_3d(2.50, TEAL, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -332,13 +326,11 @@ class S103Services64(ShotScene):
             bar_height=0.10,
             depth=0.08,
             row_buff=0.24,
-            label_size=38,
+            label_size=SIZE.body,
             label_weight="Regular",
         )
-        ic1_txt = ar_title("واجهات ومنصات تعمل فعلاً", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.60, alignment="RIGHT", strict_single_line=True)
-        ic1 = icon_text_row("globe2", ic1_txt, TEAL, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-        ic2_txt = ar_title("أعلى محور بمؤشر العراق", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=5.60, alignment="RIGHT", strict_single_line=True)
-        ic2 = icon_text_row("building-check", ic2_txt, GOLD, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        ic1 = _editorial_line("واجهات ومنصات تعمل فعلاً", TEAL, max_width=6.10, size=SIZE.body, color=CREAM)
+        ic2 = _editorial_line("أعلى محور بمؤشر العراق", GOLD, max_width=6.10, size=SIZE.body, color=C.GOLD_LIGHT)
 
         left_col = rtl_stack(comp_bars, ic1, ic2, buff=0.28, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
@@ -354,12 +346,7 @@ class S103Services64(ShotScene):
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(ic1, "rise"), (ic2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 63.88, start_value=0.0, run_time=1.20),
@@ -369,7 +356,6 @@ class S103Services64(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -399,7 +385,8 @@ class S104Enablers36(ShotScene):
             size="hero",
             color=VIOLET,
             value_size=62,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         g_plinth = plinth_3d(2.45, VIOLET, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -408,7 +395,7 @@ class S104Enablers36(ShotScene):
 
         lead = fit_arabic_text(
             "خمسة ممكنات",
-            max_width=6.00,
+            max_width=6.40,
             size=SIZE.subhead,
             color="#E2D9FF",
             bg=C.BG,
@@ -417,26 +404,25 @@ class S104Enablers36(ShotScene):
             strict_single_line=True,
         )
 
-        def _enabler_item(icon_name: str, label: str, col: str) -> Group:
-            t = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.30, alignment="RIGHT", strict_single_line=True)
-            return icon_text_row(icon_name, t, col, buff=0.14, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        def _enabler_item(label: str, col: str) -> Group:
+            return _editorial_line(label, col, max_width=2.85, size=SIZE.body, color=CREAM)
 
-        e1 = _enabler_item("compass-fill", "الاستراتيجية", VIOLET)
-        e2 = _enabler_item("building-fill", "المؤسسات", SKY)
-        e3 = _enabler_item("book-fill", "القوانين", GOLD)
-        e4 = _enabler_item("mortarboard-fill", "المهارات", TEAL)
-        e5 = _enabler_item("lightbulb-fill", "الابتكار", CORAL)
+        e1 = _enabler_item("الاستراتيجية", VIOLET)
+        e2 = _enabler_item("المؤسسات", SKY)
+        e3 = _enabler_item("القوانين", GOLD)
+        e4 = _enabler_item("المهارات", TEAL)
+        e5 = _enabler_item("الابتكار", CORAL)
 
         col_r = rtl_stack(e1, e2, e3, buff=0.24, aligned_edge=RIGHT)
         col_l = rtl_stack(e4, e5, buff=0.24, aligned_edge=RIGHT)
-        enablers_grid = rtl_row(col_r, col_l, buff=0.52, aligned_edge=UP)
+        enablers_grid = rtl_row(col_r, col_l, buff=0.56, aligned_edge=UP)
 
         cal_bar = progress_bar_rtl(
             "درجة الممكنات",
             0.3631,
             value_text="36.3 / 100",
             color=VIOLET,
-            width=6.00,
+            width=6.50,
             height=0.09,
             depth=0.07,
             label_size=SIZE.body,
@@ -444,7 +430,7 @@ class S104Enablers36(ShotScene):
         )
         left_col = rtl_stack(lead, enablers_grid, cal_bar, buff=0.28, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
-        g.place_in_body(body, header_mob=hdr, gap=0.36)
+        g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
         _fg = [
             ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
             ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
@@ -456,21 +442,16 @@ class S104Enablers36(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (e1, "rise"), (e2, "rise"), (e3, "rise"), (e4, "rise"), (e5, "rise"), (cal_bar, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 36.31, start_value=0.0, run_time=1.20),
                         LaggedStart(
-                            Indicate(e1.icon_mob, scale_factor=1.15, color=VIOLET),
-                            Indicate(e2.icon_mob, scale_factor=1.15, color=SKY),
-                            Indicate(e3.icon_mob, scale_factor=1.15, color=GOLD),
-                            Indicate(e4.icon_mob, scale_factor=1.15, color=TEAL),
-                            Indicate(e5.icon_mob, scale_factor=1.15, color=CORAL),
+                            Indicate(e1.bar, scale_factor=1.15, color=VIOLET),
+                            Indicate(e2.bar, scale_factor=1.15, color=SKY),
+                            Indicate(e3.bar, scale_factor=1.15, color=GOLD),
+                            Indicate(e4.bar, scale_factor=1.15, color=TEAL),
+                            Indicate(e5.bar, scale_factor=1.15, color=CORAL),
                             lag_ratio=0.14,
                         ),
                     ],
@@ -478,7 +459,6 @@ class S104Enablers36(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -508,7 +488,8 @@ class S105Engagement25(ShotScene):
             size="hero",
             color=CORAL,
             value_size=64,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         g_plinth = plinth_3d(2.50, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -517,7 +498,7 @@ class S105Engagement25(ShotScene):
 
         lead = fit_arabic_text(
             "غياب المواطن",
-            max_width=5.80,
+            max_width=6.30,
             size=SIZE.subhead,
             color="#FFC8D4",
             bg=C.BG,
@@ -525,26 +506,23 @@ class S105Engagement25(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        t1 = ar_title("التغذية الراجعة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.10, alignment="RIGHT", strict_single_line=True)
-        p1 = icon_text_row("chat-square-dots-fill", t1, CORAL, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-        t2 = ar_title("البيانات المفتوحة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.10, alignment="RIGHT", strict_single_line=True)
-        p2 = icon_text_row("database-fill", t2, GOLD, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-        t3 = ar_title("الحكومة المفتوحة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.10, alignment="RIGHT", strict_single_line=True)
-        p3 = icon_text_row("door-open-fill", t3, SKY, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        p1 = _editorial_line("التغذية الراجعة", CORAL, max_width=6.20, size=SIZE.body, color=CREAM)
+        p2 = _editorial_line("البيانات المفتوحة", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
+        p3 = _editorial_line("الحكومة المفتوحة", SKY, max_width=6.20, size=SIZE.body, color=CREAM)
         eng_bar = progress_bar_rtl(
             "المشاركة الرقمية",
             0.2504,
             value_text="25.0 / 100",
             color=CORAL,
-            width=5.80,
+            width=6.50,
             height=0.09,
             depth=0.07,
             label_size=SIZE.body,
             label_weight="Regular",
         )
         left_col = rtl_stack(lead, p1, p2, p3, eng_bar, buff=0.24, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, left_col, buff=0.52, aligned_edge=ORIGIN)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
+        body = rtl_row(right_col, divider, left_col, buff=0.48, aligned_edge=ORIGIN)
+        g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
         _fg = [
             ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
             ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
@@ -556,22 +534,16 @@ class S105Engagement25(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise"), (eng_bar, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 25.04, start_value=0.0, run_time=1.20),
-                        Wiggle(p1.icon_mob, scale_value=1.12, rotation_angle=0.05, n_wiggles=2),
+                        Wiggle(p1.bar, scale_value=1.12, rotation_angle=0.05, n_wiggles=2),
                     ],
                     1.20,
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -601,7 +573,8 @@ class S106CoreAndTotal(ShotScene):
             size="hero",
             color=GOLD,
             value_size=62,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -613,16 +586,19 @@ class S106CoreAndTotal(ShotScene):
                 ("المشاركة", 25.04, "25.0", CORAL),
             ],
             max_value=100.0,
-            width=4.90,
+            width=6.20,
             bar_height=0.10,
             depth=0.08,
-            row_buff=0.18,
-            label_size=38,
+            row_buff=0.20,
+            label_size=SIZE.body,
             label_weight="Regular",
         )
-        body = rtl_row(g_mob, divider, chart, buff=0.38)
-        g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [("float", g_mob, {"amp": 0.03, "freq": 1.4})]
+        body = rtl_row(g_mob, divider, chart, buff=0.44)
+        g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
+        _fg = [
+            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", g_mob.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -630,12 +606,7 @@ class S106CoreAndTotal(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.20),
@@ -645,7 +616,6 @@ class S106CoreAndTotal(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -672,27 +642,27 @@ class S107RealProblem(ShotScene):
                 ("المشاركة", 25.04, "25.0", "#FECDD3"),
             ],
             max_value=100.0,
-            width=4.75,
+            width=5.40,
             bar_height=0.10,
             depth=0.08,
-            row_buff=0.18,
-            label_size=38,
+            row_buff=0.20,
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         for strong_row in (chart.rows[0], chart.rows[1]):
             for bar_part in (getattr(strong_row, "fill", None), getattr(strong_row, "track", None)):
                 if bar_part is not None:
                     for sub in bar_part.family_members_with_points():
-                        sub.set_opacity(0.38)
+                        sub.set_opacity(0.72)
             for txt_part in (getattr(strong_row, "label_mob", None), getattr(strong_row, "value_mob", None)):
                 if txt_part is not None:
                     txt_part.set_color(C.TEXT_SOFT)
-                    txt_part.set_opacity(0.94)
+                    txt_part.set_opacity(0.96)
 
-        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
         diag_title = fit_arabic_text(
             "فجوة الحوكمة",
-            max_width=5.40,
+            max_width=5.20,
             size=SIZE.subhead,
             color=C.GOLD_LIGHT,
             bg=C.BG,
@@ -700,15 +670,17 @@ class S107RealProblem(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        diag_rule = _divider(color=GOLD, width=1.8, height=0.055, orientation="h", style="bar", opacity=0.92)
-        gap_meter = progress_bar_rtl(
+        gap_gauge = speedometer_gauge(
+            30.68,
             "متوسط الركيزتين",
-            0.3068,
-            value_text="30.7 / 100",
+            max_value=100.0,
+            value_text="30.7",
+            is_percent=False,
+            radius=1.08,
+            size="compact",
             color=CORAL,
-            width=5.20,
-            height=0.10,
-            depth=0.08,
+            value_size=48,
+            value_weight="Bold",
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -717,17 +689,18 @@ class S107RealProblem(ShotScene):
             size=SIZE.body,
             weight="NORMAL",
             color=CREAM,
-            max_width=5.40,
+            max_width=5.20,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        left_diag = rtl_stack(diag_title, diag_rule, gap_meter, diag_body, buff=0.30, aligned_edge=RIGHT)
+        left_diag = centered_stack(diag_title, gap_gauge, diag_body, buff=0.22)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.40)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        body = rtl_row(chart, divider, left_diag, buff=0.46)
+        g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
         _fg = [
-                ("pulse", gap_meter.fill, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
-            ]
+            ("float", gap_gauge, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", gap_gauge.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.2}),
+        ]
         cine(
             self,
             p,
@@ -735,23 +708,16 @@ class S107RealProblem(ShotScene):
             [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
-                        Indicate(chart.rows[2], scale_factor=1.05, color=VIOLET),
-                        Indicate(chart.rows[3], scale_factor=1.05, color=CORAL),
-                        Indicate(gap_meter.fill, scale_factor=1.06, color=CORAL),
+                        _animate_bar_chart_growth(chart, run_time=1.15),
+                        animate_speedometer_gauge(gap_gauge, 30.68, start_value=0.0, run_time=1.15),
                     ],
-                    1.15,
+                    1.20,
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s107.gap")
 
@@ -814,12 +780,7 @@ class S108SaudiJordan(ShotScene):
             [(r, "rise") for r in chart.rows] + [(sep, "fade"), (saudi_gap, "pop"), (v_div, "fade"), (jordan_gap, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         _animate_bar_chart_growth(chart, run_time=1.30),
@@ -830,7 +791,6 @@ class S108SaudiJordan(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -931,12 +891,7 @@ class S109JordanOneEntity(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(hub_3d.crown, scale_factor=1.18, color=GOLD),
@@ -946,7 +901,6 @@ class S109JordanOneEntity(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -975,7 +929,8 @@ class S110Benchmark(ShotScene):
             size="hero",
             color=GOLD,
             value_size=64,
-            label_size=38,
+            value_weight="Bold",
+            label_size=SIZE.body,
             label_weight="Regular",
         )
         g_plinth = plinth_3d(2.55, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
@@ -992,18 +947,16 @@ class S110Benchmark(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        t1_lbl = ar_title("حساب شفاف", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        t1 = icon_text_row("calculator-fill", t1_lbl, GOLD, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-        t2_lbl = ar_title("قانون واضح", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        t2 = icon_text_row("book-fill", t2_lbl, TEAL, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-        t3_lbl = ar_title("معاملة بالموبايل", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
-        t3 = icon_text_row("phone-fill", t3_lbl, VIOLET, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+        t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.20, size=SIZE.body, color=CREAM)
+        t2 = _editorial_line("قانون واضح", TEAL, max_width=5.20, size=SIZE.body, color=CREAM)
+        t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.20, size=SIZE.body, color=CREAM)
         tests_col = rtl_stack(tests_hdr, _divider(color=GOLD, width=5.20, orientation="h", stroke_width=1.4, opacity=0.45), t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         _fg = [
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ]
+            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -1011,12 +964,7 @@ class S110Benchmark(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.20),
@@ -1031,5 +979,4 @@ class S110Benchmark(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )

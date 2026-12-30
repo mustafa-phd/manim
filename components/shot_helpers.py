@@ -88,7 +88,7 @@ from components.plates import (
     ChapterPlateEngine as ChapterPlateEngine,
 )
 from components.sync import THREE_D_PRIMITIVE_TYPES
-from components.tokens import C, EASE
+from components.tokens import C, EASE, clear_fg_motion_updaters, filter_pure_2d_hud_targets
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -351,16 +351,7 @@ class ShotMotionController:
         self._entries = remaining
 
         if scope_id is None:
-            for root in extra_mobs:
-                if root is None:
-                    continue
-                get_fam = getattr(root, "get_family", None)
-                family = get_fam() if callable(get_fam) else (root,)
-                for child in family:
-                    if getattr(child, "_is_brand_logo", False):
-                        continue
-                    if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
-                        child.clear_updaters()
+            clear_fg_motion_updaters(*extra_mobs)
             self.begin_scope()
 
 
@@ -643,16 +634,7 @@ def clear_fg_motion(scene, *mobs, scope_id: int | None = None) -> None:
     if isinstance(ctrl, ShotMotionController):
         ctrl.clear_scope(scope_id, *mobs)
         return
-    for root in mobs:
-        if root is None:
-            continue
-        get_fam = getattr(root, "get_family", None)
-        family = get_fam() if callable(get_fam) else (root,)
-        for child in family:
-            if getattr(child, "_is_brand_logo", False):
-                continue
-            if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
-                child.clear_updaters()
+    clear_fg_motion_updaters(*mobs)
 
 
 def _apply_fg_motion_specs(scene, fg_motion) -> list:
@@ -1279,13 +1261,7 @@ def _bounded_kinetic_hold(
     fg_mobs=None,
 ) -> None:
     """Execute any active in-shot camera focus push and remaining `kinetic_hold`
-    strictly capped to remaining time before `next_shot_end` when known.
-
-    When `hold <= 0`, skips the focus push so a subsequent `play_live_beats()` call
-    can execute `scene._active_shot_focus_push` after its live beats complete.
-    """
-    if float(hold) <= 0.0:
-        return
+    strictly capped to remaining time before `next_shot_end` when known."""
     elapsed = _run_in_shot_camera_focus_push(
         scene,
         plate_mob,
@@ -1301,6 +1277,93 @@ def _bounded_kinetic_hold(
         req = min(req, rem)
     if req > 1e-4:
         kinetic_hold(scene, plate_mob, req)
+
+
+def _reveal_shot_prelude(
+    scene,
+    plate_mob,
+    first_t: float | None,
+    lead_rt: float,
+    *,
+    cue_key=None,
+    use_crossfade: bool = False,
+    transition_rt: float | None = None,
+) -> None:
+    """Shared reveal scaffold: preroll wait on previous plate followed by direct plate transition."""
+    _preroll_wait_on_prev_plate(scene, plate_mob, first_t, lead_rt, cue_key=cue_key)
+    rt = float(lead_rt if transition_rt is None else transition_rt)
+    if use_crossfade:
+        crossfade_plate(scene, plate_mob, run_time=rt)
+    else:
+        transition_plate(scene, plate_mob, run_time=rt)
+
+
+def _reveal_headline_cued(
+    scene,
+    plate_mob,
+    head,
+    head_ck,
+    *,
+    default_rt: float = 0.9,
+    cap_rt: float = 1.1,
+    minimum: float = 0.35,
+) -> None:
+    """Shared reveal scaffold: resolve cue duration + word timestamps and reveal `head` via `reveal_text`."""
+    head_rt = _cue_run_time(scene, head_ck, default=default_rt, cap=cap_rt, minimum=minimum)
+    head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
+    reveal_text(scene, head, run_time=head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
+
+
+def _finalize_reveal_boundary(
+    scene,
+    consumed,
+    *,
+    shot_id: str | None = None,
+    shot_prefix: str | None = None,
+    shot_cues: list | None = None,
+    cue_idx: int = 0,
+    shot_prefixes: set[str] | tuple[str, ...] | None = None,
+):
+    """Shared reveal scaffold: derive shot prefixes, next boundary, and unconsumed remaining cues."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+    if shot_id is not None:
+        next_end = _next_shot_boundary(scene, consumed, shot_id=shot_id)
+        remaining: list[tuple[object, float]] = []
+        if shot_id and cue_times:
+            prefix = f"{shot_id}:"
+            for k, v in cue_times.items():
+                if k in consumed:
+                    continue
+                if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
+                    isinstance(k, str) and k.startswith(prefix)
+                ):
+                    remaining.append((k, float(v)))
+            remaining.sort(key=lambda kv: kv[1])
+        return remaining, next_end
+
+    if shot_prefixes is not None:
+        prefixes = set(shot_prefixes)
+    elif shot_prefix:
+        prefixes = {shot_prefix}
+    else:
+        prefixes = {
+            k.split(".", 1)[0] + "."
+            for k, _ in (shot_cues or ())
+            if isinstance(k, str) and "." in k
+        }
+    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=prefixes)
+    if shot_cues is not None:
+        remaining = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
+    else:
+        remaining = sorted(
+            (
+                (k, float(v))
+                for k, v in cue_times.items()
+                if isinstance(k, str) and k not in consumed and any(k.startswith(p) for p in prefixes)
+            ),
+            key=lambda kv: kv[1],
+        ) if (cue_times and prefixes) else []
+    return remaining, next_end
 
 
 def _reveal_show_body(
@@ -1340,18 +1403,17 @@ def _reveal_show_body(
         first_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
     else:
         first_cue_arg = next((c for c, m, k in steps if m is not None and k != "none"), None)
-    if first_cue_arg is not None:
-        _first_ck, first_t = _lookup_cue_time(first_cue_arg)
-        _preroll_wait_on_prev_plate(scene, plate_mob, first_t, 0.7, cue_key=f"{shot_id}:{first_cue_arg}")
-
-    crossfade_plate(scene, plate_mob, run_time=0.7)
+    first_t = _lookup_cue_time(first_cue_arg)[1] if first_cue_arg is not None else None
+    _reveal_shot_prelude(
+        scene, plate_mob, first_t, 0.7,
+        cue_key=f"{shot_id}:{first_cue_arg}" if first_cue_arg is not None else None,
+        use_crossfade=True,
+    )
     with _keep_plate_drifting(plate_mob):
         if head is not None:
             head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
             head_ck = wait_cue(head_cue_arg)
-            head_rt = _cue_run_time(scene, head_ck, default=0.8, cap=1.1, minimum=0.35)
-            head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
-            reveal_text(scene, head, run_time=head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
+            _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=0.8, cap_rt=1.1)
         for cue, mob, kind in steps:
             if mob is None or kind == "none":
                 continue
@@ -1362,18 +1424,7 @@ def _reveal_show_body(
             )
 
     mobs = [m for _, m, _ in steps if m is not None]
-    next_end = _next_shot_boundary(scene, consumed_local, shot_id=shot_id)
-    remaining: list[tuple[object, float]] = []
-    if shot_id and cue_times:
-        prefix = f"{shot_id}:"
-        for k, v in cue_times.items():
-            if k in consumed_local:
-                continue
-            if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
-                isinstance(k, str) and k.startswith(prefix)
-            ):
-                remaining.append((k, float(v)))
-        remaining.sort(key=lambda kv: kv[1])
+    remaining, next_end = _finalize_reveal_boundary(scene, consumed_local, shot_id=shot_id)
     return mobs, consumed_local, remaining, next_end
 
 
@@ -1464,13 +1515,8 @@ def _reveal_cued_body(
     plate_mob.scale(1.06)
     first_cue = items[0][2] if items else None
     cue_times = getattr(scene, "cue_times", None)
-    prev_group = getattr(scene, "_prev_shot_group", None)
-    if first_cue and cue_times and first_cue in cue_times:
-        target_pre = float(cue_times[first_cue]) - 0.6
-        if target_pre > _scene_now(scene) and prev_group is not None:
-            prev_plate = prev_group.submobjects[0] if prev_group.submobjects else plate_mob
-            _kinetic_wait_until(scene, prev_plate, target_pre, cue_key=first_cue)
-    crossfade_plate(scene, plate_mob, run_time=0.6)
+    first_t = float(cue_times[first_cue]) if (first_cue and cue_times and first_cue in cue_times) else None
+    _reveal_shot_prelude(scene, plate_mob, first_t, 0.6, cue_key=first_cue, use_crossfade=True)
     groups: list = []
     for mob, kind, cue in items:
         if groups and cue is not None and groups[-1][0] == cue:
@@ -1512,15 +1558,7 @@ def _reveal_cued_body(
             m_pref = re.match(r"^([sS]\d+(?:[a-z]\d?)?)", shot_name)
             if m_pref:
                 shot_prefixes.add(f"{m_pref.group(1).lower()}.")
-    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=shot_prefixes)
-    remaining = sorted(
-        (
-            (k, float(v))
-            for k, v in (cue_times or {}).items()
-            if isinstance(k, str) and k not in consumed and any(k.startswith(p) for p in shot_prefixes)
-        ),
-        key=lambda kv: kv[1],
-    ) if (cue_times and shot_prefixes) else []
+    remaining, next_end = _finalize_reveal_boundary(scene, consumed, shot_prefixes=shot_prefixes)
     return [it[0] for it in items], consumed, remaining, next_end
 
 
@@ -1567,8 +1605,8 @@ def _reveal_graph_body(
     consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
 
+    first_ck, first_t = None, None
     if pre_motion is None:
-        first_ck, first_t = None, None
         if head is not None:
             if head_cue and head_cue in cue_times:
                 first_ck, first_t = head_cue, float(cue_times[head_cue])
@@ -1576,9 +1614,7 @@ def _reveal_graph_body(
                 first_ck, first_t = shot_cues[0]
         elif (chunks or motion is not None) and shot_cues:
             first_ck, first_t = shot_cues[0]
-        _preroll_wait_on_prev_plate(scene, plate_mob, first_t, 0.55, cue_key=first_ck)
-
-    transition_plate(scene, plate_mob, run_time=0.55)
+    _reveal_shot_prelude(scene, plate_mob, first_t, 0.55, cue_key=first_ck, use_crossfade=False)
     if pre_motion is not None:
         with _keep_plate_drifting(plate_mob):
             pre_motion(scene)
@@ -1588,7 +1624,6 @@ def _reveal_graph_body(
             _kinetic_wait_until(scene, plate_mob, float(cue_times[head_cue]), cue_key=head_cue)
             consumed.add(head_cue)
             head_ck = head_cue
-            head_rt = min(scene.dur(head_cue, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.9
             if cue_idx < len(shot_cues) and shot_cues[cue_idx][0] == head_cue:
                 cue_idx += 1
         elif cue_idx < len(shot_cues):
@@ -1596,13 +1631,8 @@ def _reveal_graph_body(
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             head_ck = ck
-            head_rt = min(scene.dur(ck, cap=1.1), 1.1) if hasattr(scene, "dur") else 0.9
             cue_idx += 1
-        else:
-            head_rt = 0.9
-        eff_head_rt = max(0.35, head_rt)
-        head_ts = cue_word_timestamps(scene, head, head_ck, eff_head_rt)
-        reveal_text(scene, head, run_time=eff_head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
+        _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=0.9, cap_rt=1.1)
     for chunk in chunks:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
@@ -1638,11 +1668,9 @@ def _reveal_graph_body(
         with _keep_plate_drifting(plate_mob):
             motion(scene)
 
-    prefixes = {shot_prefix} if shot_prefix else {
-        k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k
-    }
-    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=prefixes)
-    remaining = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
+    remaining, next_end = _finalize_reveal_boundary(
+        scene, consumed, shot_prefix=shot_prefix, shot_cues=shot_cues, cue_idx=cue_idx,
+    )
     return list(chunks), consumed, remaining, next_end
 
 
@@ -1678,10 +1706,8 @@ def _reveal_linear_body(
             elif shot_cues:
                 first_ck, first_t = shot_cues[0]
             break
-    _preroll_wait_on_prev_plate(scene, plate_mob, first_t, lead_rt, cue_key=first_ck)
-
     plate_mob.scale(1.07)
-    transition_plate(scene, plate_mob, run_time=0.55)
+    _reveal_shot_prelude(scene, plate_mob, first_t, lead_rt, cue_key=first_ck, use_crossfade=False, transition_rt=0.55)
     if head.width > 0.1:
         scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5, rate_func=EASE.standard)
         head_ck = None
@@ -1690,13 +1716,8 @@ def _reveal_linear_body(
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             head_ck = ck
-            head_rt = min(scene.dur(ck, cap=1.2), 1.2) if hasattr(scene, "dur") else 1.1
             cue_idx += 1
-        else:
-            head_rt = 1.1
-        eff_head_rt = max(0.35, head_rt)
-        head_ts = cue_word_timestamps(scene, head, head_ck, eff_head_rt)
-        reveal_text(scene, head, run_time=eff_head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
+        _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=1.1, cap_rt=1.2)
 
     mobs: list = []
     for step in steps:
@@ -1749,11 +1770,9 @@ def _reveal_linear_body(
             scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
         )
 
-    prefixes = {shot_prefix} if shot_prefix else {
-        k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k
-    }
-    next_end = _next_shot_boundary(scene, consumed, shot_prefixes=prefixes)
-    remaining = [(ck, ct) for ck, ct in shot_cues[cue_idx:] if ck not in consumed]
+    remaining, next_end = _finalize_reveal_boundary(
+        scene, consumed, shot_prefix=shot_prefix, shot_cues=shot_cues, cue_idx=cue_idx,
+    )
     return mobs, consumed, remaining, next_end
 
 
@@ -1870,6 +1889,9 @@ def _cine_engine(
     shot_id: str = "",
     lock_hud: bool = False,
     fg_motion=None,
+    live_beats=None,
+    live_beats_max_budget: float | None = None,
+    live_beats_min_rt: float = 0.25,
     hold: float | None = None,
     head_x: float | None = None,
     head_max_width: float = HEADLINE_MAX_WIDTH,
@@ -1890,7 +1912,6 @@ def _cine_engine(
     items = list(payload) if payload is not None else []
     logo = header()
     if mode == "linear":
-        logo.set_z_index(60)
         if head is None:
             head = Dot(radius=0.01).set_opacity(0)
         else:
@@ -1926,9 +1947,7 @@ def _cine_engine(
         return
 
     if mode != "graph":
-        live_logo = ensure_logo(scene)
-        if mode == "linear":
-            live_logo.set_z_index(60)
+        ensure_logo(scene)
 
     if mode == "custom":
         _reveal_custom_body(
@@ -1956,7 +1975,7 @@ def _cine_engine(
             scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix,
             fg_motion=fg_motion, attached_ids=attached_ids,
         )
-        eff_hold = 0.85 if hold is None else hold
+        eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
     else:
         mobs, consumed, remaining, next_end = _reveal_graph_body(
             scene, plate_mob, head, items,
@@ -1969,8 +1988,17 @@ def _cine_engine(
         scene, fg_motion, mobs, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
     )
     all_mobs = [*mobs, *spawned] if spawned else list(mobs)
-    beat_candidates = mobs if mode == "linear" else all_mobs
-    _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
+    if live_beats is not None:
+        _run_live_beats(
+            scene,
+            plate_mob,
+            live_beats,
+            max_budget=live_beats_max_budget,
+            min_beat_rt=live_beats_min_rt,
+        )
+    else:
+        beat_candidates = mobs if mode == "linear" else all_mobs
+        _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
     fg_items = [*([head] if head is not None else []), *all_mobs]
     _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
     store_shot(scene, Group(plate_mob, *fg_items))
@@ -2002,7 +2030,7 @@ def show_shot(
 
 
 def _derive_live_beats_budget(scene) -> float | None:
-    """Derive remaining time budget for `play_live_beats` from `scene.cue_times` and chapter duration."""
+    """Derive remaining time budget for `_run_live_beats` from `scene.cue_times` and chapter duration."""
     now = _scene_now(scene)
     bounds: list[float] = []
     ch_end = _chapter_end_time(scene)
@@ -2019,22 +2047,20 @@ def _derive_live_beats_budget(scene) -> float | None:
     return max(0.0, min(bounds))
 
 
-def play_live_beats(
+def _run_live_beats(
     scene,
     plate_mob,
     beats,
     *,
     max_budget: float | None = None,
     min_beat_rt: float = 0.25,
-    fg_motion=None,
-):
-    """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
-    strictly respecting the remaining shot/chapter time budget, suspending conflicting
-    foreground updaters per beat, and executing any pending in-shot camera focus push.
-    Foreground motion updaters remain active until the incoming plate dissolve or chapter teardown.
+) -> None:
+    """Execute budgeted live beats inside `_cine_engine` under `ShotMotionController.suspended_targets`.
+
+    Skips only the beat loop when `beats` is empty or remaining budget is below `min_beat_rt`,
+    leaving foreground motion attachment, spawned packet ownership, camera focus pushes, and
+    `store_shot` intact in the caller.
     """
-    if not getattr(scene, "animate_mode", False):
-        return
     resolved = beats() if callable(beats) else beats
     valid_beats = []
     for anims, rt, rf in resolved:
@@ -2070,9 +2096,6 @@ def play_live_beats(
                 valid_beats = kept
 
     ctrl = get_shot_motion_controller(scene)
-    if fg_motion is not None:
-        _apply_fg_motion_specs(scene, fg_motion)
-
     for valid, rt, rf in valid_beats:
         anims_to_play = list(valid)
         if plate_mob is not None:
@@ -2080,16 +2103,6 @@ def play_live_beats(
         beat_targets = _extract_animation_targets(anims_to_play)
         with ctrl.suspended_targets(beat_targets):
             scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
-
-    rem_budget = _derive_live_beats_budget(scene)
-    push_end = (_scene_now(scene) + rem_budget) if rem_budget is not None else None
-    _run_in_shot_camera_focus_push(
-        scene,
-        plate_mob,
-        fg_mobs=None,
-        next_shot_end=push_end,
-        allow_defer=False,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -2121,33 +2134,7 @@ def _filter_2d_hud_mobs(scene, *mobs) -> list:
     scene_filter = getattr(scene, "_filter_pure_2d_hud_targets", None)
     if callable(scene_filter):
         return scene_filter(*mobs)
-
-    def _is_atomic_3d(node) -> bool:
-        return bool(
-            getattr(node, "_is_3d", False)
-            or getattr(node, "_world_3d", False)
-            or isinstance(node, THREE_D_PRIMITIVE_TYPES)
-        )
-
-    def _has_3d(node) -> bool:
-        if _is_atomic_3d(node):
-            return True
-        return any(_has_3d(c) for c in (getattr(node, "submobjects", ()) or ()))
-
-    out: list = []
-
-    def _visit(node):
-        if node is None or _is_atomic_3d(node):
-            return
-        if not _has_3d(node):
-            out.append(node)
-            return
-        for child in getattr(node, "submobjects", ()) or ():
-            _visit(child)
-
-    for mob in mobs:
-        _visit(mob)
-    return out
+    return filter_pure_2d_hud_targets(*mobs, three_d_types=THREE_D_PRIMITIVE_TYPES)
 
 
 def lock_2d_hud(scene, *mobs, replace: bool = False):
@@ -2431,13 +2418,11 @@ def play_rehook_beat(
 def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
     """Linear kinetic shot runner with guaranteed persistent top-left logo z-index registration."""
     if getattr(scene, "animate_mode", False):
-        logo = ensure_logo(scene)
-        logo.set_z_index(60)
+        ensure_logo(scene)
     res = cine(scene, plate_mob, head, steps, mode="linear", **kwargs)
     if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
         logo = scene.mobjects[-1]
-        if getattr(logo, "z_index", 0) == 60:
-            logo.set_z_index(1000)
+        if getattr(logo, "_is_brand_logo", False):
             scene._logo_mob = logo
     return res
 
@@ -2475,7 +2460,6 @@ __all__ = [
     "ShotMotionController", "get_shot_motion_controller", "attach_fg_updater",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_spin", "attach_fg_scan_line", "attach_fg_pulse", "clear_fg_motion",
     "layout_portrait_shot",
-    "play_live_beats",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "teardown_shot_hud", "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
     "show_shot",
