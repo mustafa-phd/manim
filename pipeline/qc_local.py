@@ -276,8 +276,9 @@ CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
     "wcag_contrast": 15,
+    "camera_and_hud_contracts": 5,
     "retention_pacing": 15,
-    "root_pytest": 30,
+    "root_pytest": 25,
     "episode_contract": 10,
     "core_and_smoke": 10,
     "clips_and_covers": 15,
@@ -3643,17 +3644,130 @@ except ImportError:
     from captions import validate_ttml_xml as validate_ttml_xml  # type: ignore[no-redef]
 
 
-def check_wcag_30_compliance():
+def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
+    """Audit chart/gauge non-text track boundaries (WCAG 2.2 SC 1.4.11 >= 3.0:1 & APCA |Lc| >= 45),
+    forbid legacy `_DARK_GAUGE_TRACK` / `TRACK_DARK` tokens, and flag low-contrast chapter `track_color=` overrides."""
+    from components import tokens as theme
+
+    root = Path(repo_root)
+    violations: list[str] = []
+    checked_components = 0
+    checked_overrides = 0
+    bgs = (("BG", theme.C.BG), ("SURFACE", theme.C.SURFACE), ("INDIGO", theme.C.INDIGO))
+
+    # 1. Static AST audit for forbidden legacy dark-track tokens and hardcoded chapter track_color overrides
+    scan_paths: list[Path] = []
+    for comp_name in ("tokens.py", "three_d.py", "charts.py"):
+        cp = root / "components" / comp_name
+        if cp.is_file():
+            scan_paths.append(cp)
+    videos_dir = root / "videos"
+    if videos_dir.is_dir():
+        scan_paths.extend(sorted(videos_dir.glob("*/chapters/shots*.py")))
+
+    for path in scan_paths:
+        rel = path.relative_to(root).as_posix()
+        try:
+            tree = _parse_ast_cached(path, filename=rel)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id in ("_DARK_GAUGE_TRACK", "TRACK_DARK"):
+                violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track token {node.id!r}")
+            elif isinstance(node, ast.Attribute) and node.attr in ("_DARK_GAUGE_TRACK", "TRACK_DARK"):
+                violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track attribute {node.attr!r}")
+            elif isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id in ("_DARK_GAUGE_TRACK", "TRACK_DARK"):
+                        violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track definition {tgt.id!r}")
+            elif isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg == "TRACK_DARK":
+                        violations.append(f"{rel}:{node.lineno}: forbidden legacy token keyword TRACK_DARK")
+                    elif kw.arg == "track_color" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                        val = kw.value.value.strip()
+                        if re.fullmatch(r"#[0-9A-Fa-f]{6}", val):
+                            checked_overrides += 1
+                            for bg_name, bg_hex in bgs:
+                                cr = theme.contrast_ratio(val, bg_hex)
+                                lc = abs(theme.apca_contrast(val, bg_hex))
+                                if cr < theme.WCAG_AA_LARGE or lc < theme.APCA_LC_LARGE:
+                                    violations.append(
+                                        f"{rel}:{node.lineno}: hardcoded track_color={val!r} fails on {bg_name} "
+                                        f"(WCAG={cr:.2f}:1, APCA |Lc|={lc:.1f})"
+                                    )
+
+    # 2. Runtime component audit when Manim is available
+    if importlib.util.find_spec("manim") is not None:
+        try:
+            from components.charts import bar_chart_rtl, progress_bar_rtl, speedometer_gauge
+            from components.three_d import radial_gauge_3d
+
+            samples = [
+                ("radial_gauge_3d(0%)", radial_gauge_3d(0.0), None),
+                ("radial_gauge_3d(72%)", radial_gauge_3d(0.72, color=theme.C.GOLD), None),
+                ("progress_bar_rtl", progress_bar_rtl("تقدم", 0.50, color=theme.C.GOLD), 0.90),
+                ("bar_chart_rtl", bar_chart_rtl([("عنصر", 50.0, "50%", theme.C.GOLD)]).rows[0], 0.90),
+                ("speedometer_gauge", speedometer_gauge(60.0, "اختبار", color=theme.C.GOLD), 0.90),
+            ]
+            for label, comp, min_stroke_op in samples:
+                checked_components += 1
+                rim_hex = getattr(comp, "track_rim_color", None) or getattr(comp, "track_color", None)
+                chan_hex = getattr(comp, "track_channel_color", None)
+                fill_hex = getattr(comp, "arc_color", None) or getattr(comp, "fill_color_hex", None)
+                if not rim_hex:
+                    violations.append(f"runtime {label}: missing track_rim_color/track_color attribute")
+                else:
+                    for bg_name, bg_hex in bgs:
+                        cr = theme.contrast_ratio(rim_hex, bg_hex)
+                        lc = abs(theme.apca_contrast(rim_hex, bg_hex))
+                        if cr < theme.WCAG_AA_LARGE or lc < theme.APCA_LC_LARGE:
+                            violations.append(
+                                f"runtime {label}: track rim {rim_hex} fails on {bg_name} "
+                                f"(WCAG={cr:.2f}:1, APCA |Lc|={lc:.1f})"
+                            )
+                if min_stroke_op is not None:
+                    rim_mob = getattr(comp, "track_rim", None) or getattr(comp, "track", None)
+                    if rim_mob is not None:
+                        st_op = float(rim_mob.get_stroke_opacity())
+                        st_w = float(rim_mob.get_stroke_width())
+                        if st_w <= 0.0 or st_op < min_stroke_op:
+                            violations.append(
+                                f"runtime {label}: track rim stroke too weak (width={st_w:.2f}, opacity={st_op:.2f} < {min_stroke_op:.2f})"
+                            )
+                if chan_hex and fill_hex:
+                    cr_f = theme.contrast_ratio(fill_hex, chan_hex)
+                    lc_f = abs(theme.apca_contrast(fill_hex, chan_hex))
+                    if cr_f < theme.WCAG_AA_LARGE or lc_f < theme.APCA_LC_LARGE:
+                        violations.append(
+                            f"runtime {label}: active fill {fill_hex} vs channel {chan_hex} "
+                            f"(WCAG={cr_f:.2f}:1, APCA |Lc|={lc_f:.1f})"
+                        )
+        except Exception as exc:
+            violations.append(f"runtime UI track audit failed: {exc}")
+
+    return {
+        "ok": not violations,
+        "checked_components": checked_components,
+        "checked_overrides": checked_overrides,
+        "violations": violations,
+    }
+
+
+def check_wcag_30_compliance(repo_root=REPO_ROOT):
     """Verify full W3C WCAG 3.0 (APCA) compliance enforced alongside W3C WCAG 2.2 AA/AAA:
     WCAG 2.2 relative luminance (>= 4.5:1 normal, >= 3.0:1 large/UI), APCA perceptual contrast
-    (|Lc| >= 75 fluent body / >= 60 body & headings / >= 45 large titles), Primary > Secondary
-    typography hierarchy, cognitive complexity budget, and EBU R95 10% safe zones."""
+    (|Lc| >= 75 fluent body / >= 60 body & headings / >= 45 large titles & UI tracks),
+    runtime/AST chart track boundary audit, Primary > Secondary typography hierarchy,
+    cognitive complexity budget, and EBU R95 10% safe zones."""
     from components import tokens as theme
 
     violations = []
     wcag_pairs = theme.validate_all_wcag_pairs()
     theme.validate_all_apca_pairs()
     apca_pairs = validate_apca_contrast_pairs()
+    ui_track_audit = _audit_ui_track_boundaries_and_overrides(repo_root=repo_root)
+    violations.extend(ui_track_audit["violations"])
     typography_tier_pairs = []
     if hasattr(theme, "validate_typography_token_contrast"):
         try:
@@ -3711,6 +3825,7 @@ def check_wcag_30_compliance():
         "typography_tier_pairs": len(typography_tier_pairs),
         "apca_pairs": len(apca_pairs),
         "fluent_body_pairs": fluent_checked,
+        "ui_track_audit": ui_track_audit,
         "cognitive_budget": dict(WCAG_30_COGNITIVE_BUDGET),
         "violations": violations,
         "detail": (
@@ -5316,14 +5431,31 @@ def compute_quality_score(check_results, weights=QUALITY_WEIGHTS):
             skipped_checks.append(name)
         breakdown.append(entry)
 
+    unweighted_checks = []
+    unweighted_failures = []
+    for rec in check_results:
+        cname = rec.get("name")
+        if cname and cname not in weights:
+            rec_ok = bool(rec.get("ok"))
+            u_entry = {
+                "name": cname,
+                "ok": rec_ok,
+                "detail": rec.get("detail", ""),
+            }
+            unweighted_checks.append(u_entry)
+            if not rec_ok:
+                unweighted_failures.append(u_entry)
+
     env_info = _detect_headless_environment()
     return {
         "score": total_score,
         "max_score": max_score,
-        "passed": total_score == max_score,
+        "passed": total_score == max_score and not unweighted_failures,
         "headless_mode": bool(env_info["headless"]),
         "headless_environment": env_info,
         "skipped_checks": skipped_checks,
+        "unweighted_checks": unweighted_checks,
+        "unweighted_failures": unweighted_failures,
         "breakdown": breakdown,
     }
 
@@ -5344,7 +5476,11 @@ def format_quality_score_report(report):
         else:
             tag = "FAIL"
         lines.append(
-            f"  [{tag}] {item['name']:18s} {item['points']:2d}/{item['max_points']:2d}  {item['detail']}"
+            f"  [{tag}] {item['name']:24s} {item['points']:2d}/{item['max_points']:2d}  {item['detail']}"
+        )
+    for item in report.get("unweighted_failures") or []:
+        lines.append(
+            f"  [FAIL] {item['name']:24s}  0/ 0  (unweighted) {item['detail']}"
         )
     env_info = report.get("headless_environment") or {}
     missing_bins = env_info.get("missing_binaries") or []
@@ -6926,11 +7062,31 @@ def _freshness_expand_tainted(seed: set[str], func_refs: dict[str, set[str]]) ->
     return tainted
 
 
+_FRESHNESS_VISUAL_ASSET_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".svg"})
+_FRESHNESS_FONT_ASSET_EXTS = frozenset({".ttf", ".otf", ".woff", ".woff2"})
+
+
+def _freshness_module_stem_from_import(mod_name: str | None) -> str | None:
+    """Extract canonical module stem (`_helpers` or `components.<stem>`) from an import target."""
+    if not mod_name:
+        return None
+    if mod_name == "_helpers" or mod_name.endswith("._helpers"):
+        return "_helpers"
+    if mod_name.startswith("components."):
+        parts = mod_name.split(".")
+        if len(parts) == 2 and parts[1]:
+            return parts[1]
+    if "." not in mod_name and mod_name in ("cards", "icons", "shot_helpers", "tokens"):
+        return mod_name
+    return None
+
+
 def _freshness_index_helper_module(tree: ast.AST) -> dict:
-    """Index a helper module AST into `{func_name: ast.dump}`, internal `func_refs`, imports, and `other_dump`."""
+    """Index a helper/component module AST into `{func_name: ast.dump}`, internal `func_refs`,
+    per-module `import_aliases`, and `other_dump`."""
     func_dumps: dict[str, str] = {}
     func_refs: dict[str, set[str]] = {}
-    shot_helpers_aliases: dict[str, set[str]] = {}
+    import_aliases: dict[str, dict[str, set[str]]] = {}
     other_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -6938,42 +7094,43 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
             func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         else:
             other_nodes.append(stmt)
-            if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.endswith("shot_helpers"):
-                for alias in stmt.names:
-                    if alias.name == "*":
-                        shot_helpers_aliases["*"] = {"*"}
-                    else:
-                        shot_helpers_aliases.setdefault(alias.name, set()).add(alias.asname or alias.name)
+            if isinstance(stmt, ast.ImportFrom) and stmt.module:
+                stem = _freshness_module_stem_from_import(stmt.module)
+                if stem is not None:
+                    amap = import_aliases.setdefault(stem, {})
+                    for alias in stmt.names:
+                        if alias.name == "*":
+                            amap["*"] = {"*"}
+                        else:
+                            amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
             elif isinstance(stmt, ast.Import):
                 for alias in stmt.names:
-                    if alias.name.endswith("shot_helpers"):
-                        shot_helpers_aliases["*"] = {"*"}
+                    stem = _freshness_module_stem_from_import(alias.name)
+                    if stem is not None:
+                        import_aliases.setdefault(stem, {})["*"] = {"*"}
     return {
         "func_dumps": func_dumps,
         "func_refs": func_refs,
-        "shot_helpers_aliases": shot_helpers_aliases,
+        "import_aliases": import_aliases,
+        "shot_helpers_aliases": import_aliases.get("shot_helpers", {}),
         "other_dump": "\n".join(ast.dump(n, include_attributes=False) for n in other_nodes),
     }
 
 
 def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: dict[str, dict | None]) -> dict | None:
-    """Parse and cache chapter import aliases (for `_helpers` and `shot_helpers`), classes, and module helpers."""
+    """Parse and cache chapter import aliases (for `_helpers` and all `components/*.py`), classes, and module helpers."""
     ch_refs_key = f"ch_refs::{own_rel}"
     if ch_refs_key not in cur_ast_cache:
         try:
             ch_tree = _parse_ast_cached(own_path, filename=own_rel)
-            helpers_alias_map: dict[str, set[str]] = {}
-            shot_helpers_alias_map: dict[str, set[str]] = {}
+            module_aliases: dict[str, dict[str, set[str]]] = {}
             class_names: dict[str, set[str]] = {}
             mod_helper_names: dict[str, set[str]] = {}
             for stmt in getattr(ch_tree, "body", ()):
                 if isinstance(stmt, ast.ImportFrom) and stmt.module:
-                    target_map: dict[str, set[str]] | None = None
-                    if stmt.module == "shot_helpers" or stmt.module.endswith(".shot_helpers"):
-                        target_map = shot_helpers_alias_map
-                    elif stmt.module == "_helpers" or stmt.module.endswith("._helpers"):
-                        target_map = helpers_alias_map
-                    if target_map is not None:
+                    stem = _freshness_module_stem_from_import(stmt.module)
+                    if stem is not None:
+                        target_map = module_aliases.setdefault(stem, {})
                         for alias in stmt.names:
                             if alias.name == "*":
                                 target_map["*"] = {"*"}
@@ -6981,17 +7138,17 @@ def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: di
                                 target_map.setdefault(alias.name, set()).add(alias.asname or alias.name)
                 elif isinstance(stmt, ast.Import):
                     for alias in stmt.names:
-                        if alias.name == "shot_helpers" or alias.name.endswith(".shot_helpers"):
-                            shot_helpers_alias_map["*"] = {"*"}
-                        elif alias.name == "_helpers" or alias.name.endswith("._helpers"):
-                            helpers_alias_map["*"] = {"*"}
+                        stem = _freshness_module_stem_from_import(alias.name)
+                        if stem is not None:
+                            module_aliases.setdefault(stem, {})["*"] = {"*"}
                 elif isinstance(stmt, ast.ClassDef):
                     class_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
                 elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     mod_helper_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
             cur_ast_cache[ch_refs_key] = {
-                "alias_map": helpers_alias_map,
-                "shot_helpers_alias_map": shot_helpers_alias_map,
+                "module_aliases": module_aliases,
+                "alias_map": module_aliases.get("_helpers", {}),
+                "shot_helpers_alias_map": module_aliases.get("shot_helpers", {}),
                 "class_names": class_names,
                 "mod_helper_names": mod_helper_names,
             }
@@ -7000,18 +7157,41 @@ def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: di
     return cur_ast_cache[ch_refs_key]
 
 
+def _freshness_load_cached_helper_index(
+    helper_path: Path,
+    *,
+    root: Path,
+    cur_ast_cache: dict[str, dict | None],
+) -> dict | None:
+    """Parse and cache a helper/component module AST index by relative path."""
+    try:
+        rel = helper_path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel = str(helper_path)
+    key = f"helper::{rel}"
+    if key not in cur_ast_cache:
+        try:
+            cur_ast_cache[key] = _freshness_index_helper_module(
+                _parse_ast_cached(helper_path, filename=rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[key] = None
+    return cur_ast_cache[key]
+
+
 def _freshness_tainted_chapter_locals(
     *,
-    is_shot_helpers: bool,
+    dep_rel: str,
     changed_fns: set[str],
     own_path: Path,
     root: Path,
     ch_refs: dict,
     cur_ast_cache: dict[str, dict | None],
 ) -> set[str] | None:
-    """Map changed helper function names to tainted local identifiers in the chapter module (None = fail closed)."""
-    if not is_shot_helpers:
-        alias_map = ch_refs["alias_map"]
+    """Map changed helper/component function names to tainted local identifiers in the chapter module (None = fail closed)."""
+    module_aliases = ch_refs["module_aliases"]
+    if dep_rel.endswith("/chapters/_helpers.py"):
+        alias_map = module_aliases.get("_helpers", {})
         if "*" in alias_map:
             return None
         local_changed: set[str] = set()
@@ -7019,40 +7199,56 @@ def _freshness_tainted_chapter_locals(
             local_changed.update(alias_map.get(fn, ()))
         return local_changed
 
-    sh_alias_map = ch_refs["shot_helpers_alias_map"]
-    if "*" in sh_alias_map:
+    mod_stem = Path(dep_rel).stem
+    direct_alias_map = module_aliases.get(mod_stem, {})
+    if "*" in direct_alias_map:
         return None
     local_changed = set()
     for fn in changed_fns:
-        local_changed.update(sh_alias_map.get(fn, ()))
+        local_changed.update(direct_alias_map.get(fn, ()))
 
-    # Propagate transitive tainting from components/shot_helpers.py through sibling chapters/_helpers.py
+    # Transitive hop 1: strict component -> components/shot_helpers.py -> chapter & chapters/_helpers.py
+    tainted_sh_fns: set[str] = set()
+    if mod_stem != "shot_helpers":
+        sh_path = root / "components" / "shot_helpers.py"
+        if sh_path.is_file():
+            sh_idx = _freshness_load_cached_helper_index(sh_path, root=root, cur_ast_cache=cur_ast_cache)
+            if sh_idx is None:
+                return None
+            sh_mod_aliases = sh_idx["import_aliases"].get(mod_stem, {})
+            if "*" in sh_mod_aliases:
+                return None
+            sh_seed: set[str] = set()
+            for fn in changed_fns:
+                sh_seed.update(sh_mod_aliases.get(fn, ()))
+            if sh_seed:
+                tainted_sh_fns = _freshness_expand_tainted(sh_seed, sh_idx["func_refs"])
+                ch_sh_aliases = module_aliases.get("shot_helpers", {})
+                if "*" in ch_sh_aliases:
+                    return None
+                for sfn in tainted_sh_fns:
+                    local_changed.update(ch_sh_aliases.get(sfn, ()))
+    else:
+        tainted_sh_fns = set(changed_fns)
+
+    # Transitive hop 2: strict component (and/or tainted shot_helpers) -> sibling chapters/_helpers.py -> chapter
     ep_helpers_path = own_path.parent / "_helpers.py"
     if ep_helpers_path.is_file():
-        try:
-            ep_helpers_rel = ep_helpers_path.resolve().relative_to(root.resolve()).as_posix()
-        except ValueError:
-            ep_helpers_rel = str(ep_helpers_path)
-        ep_key = f"helper::{ep_helpers_rel}"
-        if ep_key not in cur_ast_cache:
-            try:
-                cur_ast_cache[ep_key] = _freshness_index_helper_module(
-                    _parse_ast_cached(ep_helpers_path, filename=ep_helpers_rel)
-                )
-            except (OSError, SyntaxError):
-                cur_ast_cache[ep_key] = None
-        ep_helper_idx = cur_ast_cache[ep_key]
+        ep_helper_idx = _freshness_load_cached_helper_index(ep_helpers_path, root=root, cur_ast_cache=cur_ast_cache)
         if ep_helper_idx is None:
             return None
-        ep_sh_aliases = ep_helper_idx["shot_helpers_aliases"]
-        if "*" in ep_sh_aliases:
-            return None
         ep_seed: set[str] = set()
-        for fn in changed_fns:
-            ep_seed.update(ep_sh_aliases.get(fn, ()))
+        for src_stem, src_fns in ((mod_stem, changed_fns), ("shot_helpers", tainted_sh_fns)):
+            if not src_fns:
+                continue
+            ep_mod_aliases = ep_helper_idx["import_aliases"].get(src_stem, {})
+            if "*" in ep_mod_aliases:
+                return None
+            for fn in src_fns:
+                ep_seed.update(ep_mod_aliases.get(fn, ()))
         if ep_seed:
             tainted_ep_helpers = _freshness_expand_tainted(ep_seed, ep_helper_idx["func_refs"])
-            ch_helpers_aliases = ch_refs["alias_map"]
+            ch_helpers_aliases = module_aliases.get("_helpers", {})
             if "*" in ch_helpers_aliases:
                 return None
             for hfn in tainted_ep_helpers:
@@ -7074,12 +7270,18 @@ def _freshness_helper_dep_unused_by_shot(
     cur_ast_cache: dict[str, dict | None],
     hist_ast_cache: dict[tuple[str, str], dict | None],
 ) -> bool:
-    """Return True if `chapters/_helpers.py` or `components/shot_helpers.py` only changed functions unused by `shot_name`."""
+    """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed functions unused by `shot_name`."""
     if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
         return False
     is_chapter_helpers = dep_rel.endswith("/chapters/_helpers.py")
-    is_shot_helpers = dep_rel == "components/shot_helpers.py"
-    if not (is_chapter_helpers or is_shot_helpers):
+    dep_name = Path(dep_rel).name
+    is_strict_component = (
+        dep_rel.startswith("components/")
+        and dep_rel.endswith(".py")
+        and dep_name not in _NON_RENDER_COMPONENT_FILES
+        and dep_name not in _ADVISORY_COMPONENT_FILES
+    )
+    if not (is_chapter_helpers or is_strict_component):
         return False
     clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
@@ -7133,7 +7335,7 @@ def _freshness_helper_dep_unused_by_shot(
     if ch_refs is None:
         return False
     local_changed = _freshness_tainted_chapter_locals(
-        is_shot_helpers=is_shot_helpers,
+        dep_rel=dep_rel,
         changed_fns=changed_fns,
         own_path=own_path,
         root=root,
@@ -7290,6 +7492,26 @@ def _freshness_collect_icons_newest_ts(
     return newest_icon
 
 
+def _freshness_collect_strict_asset_files(brand_dir: Path, emblems_dir: Path, people_dir: Path, products_dir: Path, fonts_dir: Path) -> list[Path]:
+    """Collect strict render-input brand, visual, and font asset files (excluding non-visual metadata/licenses)."""
+    files: list[Path] = []
+    for brand_logo_name in ("logo_nobg.svg", "logo_nobg.png"):
+        blp = brand_dir / brand_logo_name
+        if blp.is_file():
+            files.append(blp)
+    for asset_dir, allowed_exts in (
+        (emblems_dir, _FRESHNESS_VISUAL_ASSET_EXTS),
+        (people_dir, _FRESHNESS_VISUAL_ASSET_EXTS),
+        (products_dir, _FRESHNESS_VISUAL_ASSET_EXTS),
+        (fonts_dir, _FRESHNESS_FONT_ASSET_EXTS),
+    ):
+        if asset_dir.is_dir():
+            for af in sorted(asset_dir.rglob("*")):
+                if af.is_file() and not af.name.startswith(".") and af.suffix.lower() in allowed_exts:
+                    files.append(af)
+    return files
+
+
 def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: list[Path], rel_posix):
     """Collect effective git/mtime timestamps for chapter files, strict global dependencies, and advisory components.
 
@@ -7332,23 +7554,12 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     advisory_comp_files = [cf for cf in all_comp_files if cf.name in _ADVISORY_COMPONENT_FILES]
 
     strict_global_files: list[Path] = list(strict_comp_files)
-    for brand_logo_name in ("logo_nobg.svg", "logo_nobg.png"):
-        blp = brand_dir / brand_logo_name
-        if blp.is_file():
-            strict_global_files.append(blp)
-    for asset_dir in (emblems_dir, people_dir, products_dir, fonts_dir):
-        if asset_dir.is_dir():
-            for af in sorted(asset_dir.rglob("*")):
-                if af.is_file() and not af.name.startswith("."):
-                    strict_global_files.append(af)
-    if media_manifest.is_file():
-        strict_global_files.append(media_manifest)
-    if chapter_helpers.is_file():
-        strict_global_files.append(chapter_helpers)
-    if episode_config.is_file():
-        strict_global_files.append(episode_config)
-    if episode_facts.is_file():
-        strict_global_files.append(episode_facts)
+    strict_global_files.extend(
+        _freshness_collect_strict_asset_files(brand_dir, emblems_dir, people_dir, products_dir, fonts_dir)
+    )
+    for extra_dep in (media_manifest, chapter_helpers, episode_config, episode_facts):
+        if extra_dep.is_file():
+            strict_global_files.append(extra_dep)
 
     git_targets = [
         clips_dir,
@@ -8591,6 +8802,18 @@ def check_captions_readability(deliver_dir):
             formatted = f"{d_dir.name}/{fname} cue {cue_idx}: validate_file: {msg}"
             if not any(f"{d_dir.name}/{fname} cue {cue_idx}:" in existing and msg in existing for existing in violations):
                 violations.append(formatted)
+
+    ar_ttml = captions_dir / "captions.ar.ttml"
+    if ar_ttml.is_file():
+        files_checked.append("captions.ar.ttml")
+        ttml_rep = cap_mod.validate_ttml_xml(
+            ar_ttml,
+            require_rtl_marks=True,
+            expected_language="ar",
+            expected_direction="rtl",
+        )
+        for msg in ttml_rep.get("violations") or []:
+            violations.append(f"{d_dir.name}/captions.ar.ttml: {msg}")
 
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
@@ -10614,6 +10837,7 @@ def check_live_delivery_readiness(
     precomputed_static_ast=None,
     precomputed_portraits_audit=None,
     precomputed_episode_facts_audit=None,
+    precomputed_camera_hud_contracts=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -10693,6 +10917,11 @@ def check_live_delivery_readiness(
         )
     )
     diversity_res = _audit_shot_photo_diversity_gate(ep_dir.name, root)
+    camera_hud_res = (
+        dict(precomputed_camera_hud_contracts)
+        if precomputed_camera_hud_contracts is not None
+        else check_camera_and_hud_contracts(repo_root=root)
+    )
 
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
@@ -10713,6 +10942,7 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
+        "camera_and_hud_contracts": {**camera_hud_res, "status": "PASS" if camera_hud_res["ok"] else "FAIL"},
         "main_title_scale_band": audit_main_title_scale_band(episode_dir=ep_dir, repo_root=root),
         "editorial_bidi_hygiene": dict(precomputed_editorial_bidi_hygiene) if precomputed_editorial_bidi_hygiene is not None else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
         "episode_facts_caveats": dict(precomputed_episode_facts_audit) if precomputed_episode_facts_audit is not None else check_episode_facts_caveats(ep_dir, repo_root=root),
@@ -11086,9 +11316,10 @@ def evaluate_quality_gate(
         c2pa_policy=c2pa_policy,
     )
 
+    camera_hud_res = check_camera_and_hud_contracts(repo_root=root)
     checks = [
         check_wcag_contrast(),
-        check_camera_and_hud_contracts(repo_root=root),
+        camera_hud_res,
         check_retention_pacing(repo_root=root, episode_dir=ep_dir),
         contract_res,
         check_core_and_smoke(
@@ -11126,7 +11357,7 @@ def evaluate_quality_gate(
         root_ok = len(root_suites) > 0 and res_all.returncode == 0
         pytest_out = str(getattr(res_all, "stdout", "") or "") + "\n" + str(getattr(res_all, "stderr", "") or "")
         n_passed, n_skipped = _parse_pytest_counts(pytest_out)
-        max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 30))
+        max_pytest_pts = int(QUALITY_WEIGHTS.get("root_pytest", 25))
         pts_override = None
         if root_ok and n_skipped > 0:
             total_cases = n_passed + n_skipped
@@ -11162,6 +11393,7 @@ def evaluate_quality_gate(
     rep["ssimulacra2_audit"] = ssimulacra2_summary
     rep["_clips_audit"] = clips_and_covers_res.get("clips_audit")
     rep["_freshness_audit"] = clips_and_covers_res.get("freshness_audit")
+    rep["_camera_hud_contracts"] = camera_hud_res
     return rep
 
 
@@ -11317,6 +11549,7 @@ def main(argv=None):
     )
     cached_clips_audit = report.pop("_clips_audit", None)
     cached_freshness_audit = report.pop("_freshness_audit", None)
+    cached_camera_hud = report.pop("_camera_hud_contracts", None)
 
     print(format_quality_score_report(report))
 
@@ -11328,6 +11561,7 @@ def main(argv=None):
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),
         precomputed_editorial_bidi_hygiene=report.get("editorial_bidi_hygiene"),
+        precomputed_camera_hud_contracts=cached_camera_hud,
     )
     print(format_live_delivery_report(live_audit))
     report["live_audit"] = live_audit

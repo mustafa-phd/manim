@@ -98,11 +98,27 @@ PDI = "\u2069"  # Pop Directional Isolate
 
 _BIDI_CONTROLS_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
-_LTR_RUN_RE = re.compile(r"(?:[$%])?[A-Za-z0-9]+(?:[A-Za-z0-9._:/%$+-]*[A-Za-z0-9%$])?")
+_UNISOLATED_LTR_TOKEN_RE = re.compile(r"(?:[+-]?[$%])?[A-Za-z0-9]+")
+_ADJACENT_LRI_SPANS_RE = re.compile(rf"{PDI}[ \t\u00a0]+{LRI}")
+_UNISOLATED_UNARY_BEFORE_LRI_RE = re.compile(rf"(?:^|[\s(\[«\"'{RLM}{RLI}])[+-]{LRI}")
+_STRAY_SPACE_BEFORE_AR_PUNCT_RE = re.compile(rf"{PDI}[ \t\u00a0]+([،؛؟])")
 _TRAILING_NEUTRAL_RE = re.compile(r"[.,!?؟،؛:…\"'»«)\]\u2069]$")
 _TS_RE = re.compile(
     r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
 )
+
+
+def _isolate_embedded_ltr(text: str) -> str:
+    """Delegate embedded LTR phrase/numeric isolation to headless-safe ``components.arabic.auto_isolate_bidi``."""
+    from components.arabic import auto_isolate_bidi
+
+    return auto_isolate_bidi(
+        text,
+        allow_latin=True,
+        normalize_digits=False,
+        normalize_percent=False,
+        bind_spaces=False,
+    )
 
 
 def strip_bidi_controls(text: str) -> str:
@@ -122,14 +138,16 @@ def contains_arabic(text: str) -> bool:
 def apply_rtl_marks(line: str) -> str:
     """Inject Unicode RTL directional isolates (RLI/PDI + RLM + nested LRI/PDI) into Arabic subtitle lines.
 
-    Idempotent: strips existing BiDi controls first, isolates embedded LTR/number runs in
-    U+2066..U+2069 so mixed punctuation/numbers do not reorder, and wraps the Arabic line in
+    Idempotent: strips existing BiDi controls first, delegates embedded LTR phrase/number/unary-sign
+    isolation to ``components.arabic.auto_isolate_bidi`` (with plain ASCII spaces preserved),
+    removes stray spaces before Arabic punctuation after an isolate, and wraps the Arabic line in
     RLI (U+2067) ... PDI (U+2069) with an internal RLM (U+200F) anchor.
     """
     clean = strip_bidi_controls(line)
     if not clean or not contains_arabic(clean):
         return clean
-    isolated = _LTR_RUN_RE.sub(lambda m: f"{LRI}{m.group(0)}{PDI}", clean)
+    isolated = _isolate_embedded_ltr(clean)
+    isolated = _STRAY_SPACE_BEFORE_AR_PUNCT_RE.sub(rf"{PDI}\1", isolated)
     inner = f"{RLM}{isolated}"
     if _TRAILING_NEUTRAL_RE.search(inner):
         inner = f"{inner}{RLM}"
@@ -137,10 +155,18 @@ def apply_rtl_marks(line: str) -> str:
 
 
 def has_valid_rtl_marks(line: str) -> bool:
-    """Return True if an Arabic line carries proper RTL base isolate/mark and balances all LTR isolates."""
+    """Return True if an Arabic line carries proper RTL base isolate/mark, balances all LTR isolates,
+    and has zero adjacent space-separated LRI..PDI spans, unisolated unary signs, or stray spaces
+    before Arabic punctuation after an isolate."""
     if not contains_arabic(line):
         return True
     if not line.startswith((RLM, RLI)):
+        return False
+    if _ADJACENT_LRI_SPANS_RE.search(line):
+        return False
+    if _UNISOLATED_UNARY_BEFORE_LRI_RE.search(line):
+        return False
+    if _STRAY_SPACE_BEFORE_AR_PUNCT_RE.search(line):
         return False
     stack: list[str] = []
     i = 0
@@ -158,7 +184,7 @@ def has_valid_rtl_marks(line: str) -> bool:
             stack.pop()
             i += 1
         elif "L" not in stack:
-            m = _LTR_RUN_RE.match(line, i)
+            m = _UNISOLATED_LTR_TOKEN_RE.match(line, i)
             if m:
                 return False
             i += 1
@@ -481,6 +507,15 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
             issues.append((i, "non-canonical brand 'Qi Online' (use 'Pay with Qi')"))
         if _HYGIENE_DOUBLE_WAW_RE.search(text):
             issues.append((i, "Arabic double-waw typo 'ووشنو' (use 'وشنو')"))
+        for raw_ln in lines:
+            ln_str = str(raw_ln)
+            if contains_arabic(ln_str):
+                if _ADJACENT_LRI_SPANS_RE.search(ln_str):
+                    issues.append((i, "adjacent space-separated LRI..PDI spans (merge multi-word LTR phrase into one isolate)"))
+                if _UNISOLATED_UNARY_BEFORE_LRI_RE.search(ln_str):
+                    issues.append((i, "unisolated unary +/- sign before LRI isolate"))
+                if _STRAY_SPACE_BEFORE_AR_PUNCT_RE.search(ln_str):
+                    issues.append((i, "stray space before Arabic punctuation after LTR isolate"))
 
         tokens = [t.lower() for t in _HYGIENE_WORD_RE.findall(text)]
         if prev_text:

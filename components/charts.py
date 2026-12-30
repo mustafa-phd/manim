@@ -16,6 +16,7 @@ import numpy as np
 from manim import (
     DOWN,
     LEFT,
+    OUT,
     RIGHT,
     UP,
     AnnularSector,
@@ -26,6 +27,7 @@ from manim import (
     Line3D,
     Polygon,
     Prism,
+    Rectangle,
     Sphere,
     UpdateFromAlphaFunc,
     ValueTracker,
@@ -36,7 +38,7 @@ from manim import (
 from components.arabic import ar as _ar_core
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import LayoutOverflowError, fit as _fit_mob
-from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, radial_gauge_3d
+from components.three_d import _apply_level_tilt, radial_gauge_3d
 from components.tokens import (
     C,
     EASE,
@@ -199,7 +201,7 @@ def progress_bar_rtl(
     value_text=None,
     is_percent=False,
     color=C.GOLD,
-    track_color=C.TRACK_DARK,
+    track_color=C.BORDER,
     width=6.8,
     height=0.10,
     label_size=SIZE.body,
@@ -228,7 +230,8 @@ def progress_bar_rtl(
     else:
         raw_val_pt = max(42, int(round(int(label_size) * 1.18))) if value_size is None else value_size
         val_pt, lbl_pt = enforce_typography_hierarchy(raw_val_pt, label_size, min_step=6)
-    safe_track = C.TRACK_DARK if str(track_color).upper() == C.TRACK.upper() else str(track_color)
+    rim_color = _ui_color(C.BORDER if track_color is None else str(track_color), bg)
+    channel_color = C.SURFACE_DEEP
     safe_fill = _ui_color(color, bg)
     eff_lbl_color = C.CREAM if label_color is None else label_color
     val_fg = _text_color(color, bg)
@@ -274,14 +277,23 @@ def progress_bar_rtl(
 
     track = Prism(
         dimensions=[eff_w, bar_h, bar_d * 0.72],
-        fill_color=safe_track,
+        fill_color=channel_color,
         fill_opacity=track_op,
         stroke_width=0,
     )
     track.set_shade_in_3d(False)
+    track_rim = Rectangle(
+        width=eff_w,
+        height=bar_h,
+        fill_opacity=0.0,
+        stroke_color=rim_color,
+        stroke_width=2.0,
+        stroke_opacity=1.0,
+    ).shift(OUT * (bar_d * 0.36 + 0.004))
+    track_rim.set_shade_in_3d(False)
     if clamped <= 1e-4:
         fill = VGroup()
-        bar_grp = VGroup(track)
+        bar_grp = VGroup(track, track_rim)
     else:
         fill_w = max(0.06, eff_w * clamped)
         fill = Prism(
@@ -292,7 +304,7 @@ def progress_bar_rtl(
         )
         fill.set_shade_in_3d(False)
         fill.align_to(track, RIGHT).set_y(track.get_center()[1])
-        bar_grp = VGroup(track, fill)
+        bar_grp = VGroup(track, track_rim, fill)
     _apply_level_tilt(bar_grp, tilt_deg)
 
     front_z = bar_grp.get_z() + bar_grp.depth / 2.0 + 0.06
@@ -311,9 +323,14 @@ def progress_bar_rtl(
     grp = Group(*parts)
     grp._is_3d = True
     grp.track = track
+    grp.track_rim = track_rim
     grp.fill = fill
     grp.label_mob = lbl
     grp.value_mob = val_mob
+    grp.track_color = rim_color
+    grp.track_rim_color = rim_color
+    grp.track_channel_color = channel_color
+    grp.fill_color_hex = safe_fill
     return grp
 
 
@@ -503,7 +520,7 @@ def bar_chart_rtl(
     value_weight="NORMAL",
     is_percent=False,
     show_scale_axis=False,
-    track_color=C.TRACK_DARK,
+    track_color=C.BORDER,
     depth=0.08,
     tilt_deg=18,
     bg=C.BG,
@@ -741,6 +758,16 @@ def _speedometer_build_ticks(
     return ticks_grp
 
 
+def _is_non_numeric_arabic_readout(text: str) -> bool:
+    """Return True when `text` contains non-digit Arabic letters or '؟' (excluding Arabic-Indic digits/percent)."""
+    for ch in text:
+        cp = ord(ch)
+        if 0x0600 <= cp <= 0x06FF or 0x0750 <= cp <= 0x077F or 0x08A0 <= cp <= 0x08FF:
+            if not (0x0660 <= cp <= 0x0669 or 0x06F0 <= cp <= 0x06F9 or cp in (0x066A, 0x066B, 0x066C)):
+                return True
+    return False
+
+
 def _speedometer_build_readout_and_label(
     value: float,
     label,
@@ -768,13 +795,17 @@ def _speedometer_build_readout_and_label(
     else:
         val_str = str(value_text)
     use_pct = is_percent or _has_percent(val_str)
-    eff_val_weight = "NORMAL" if value_weight is None else value_weight
+    if value_weight is None:
+        eff_val_weight = "BOLD" if (not use_pct and _is_non_numeric_arabic_readout(val_str)) else "NORMAL"
+    else:
+        eff_val_weight = value_weight
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     else:
         from components.arabic import ar_numeric_markup
 
         readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=eff_val_weight)
+    readout._resolved_weight = eff_val_weight
     _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
 
     overhang_rad = math.radians(max(0.0, (span_deg - 180.0) / 2.0))
@@ -831,7 +862,7 @@ def speedometer_gauge(
     size="hero",
     arc_span_deg=210.0,
     color=C.GOLD,
-    track_color=_DARK_GAUGE_TRACK,
+    track_color=C.BORDER,
     needle_color=C.CREAM,
     value_size=None,
     value_weight=None,
@@ -867,14 +898,15 @@ def speedometer_gauge(
     init_frac = 0.0 if start_at_zero else target_frac
 
     safe_arc_color = _ui_color(color or C.GOLD, bg)
-    safe_track = _DARK_GAUGE_TRACK if (track_color is None or str(track_color).upper() == C.TRACK.upper()) else str(track_color)
+    rim_color = _ui_color(C.BORDER if track_color is None else str(track_color), bg)
+    channel_color = C.SURFACE_DEEP
     safe_needle = ensure_contrast(needle_color or C.CREAM, bg, large=True)
     val_fg = _text_color(safe_arc_color, bg, large=True)
     lbl_fg = _text_color(C.CREAM, bg)
 
     track_arc = AnnularSector(
         inner_radius=inner_r, outer_radius=outer_r, angle=-span_rad, start_angle=start_rad,
-        fill_color=safe_track, fill_opacity=0.94, stroke_color=C.BORDER, stroke_width=1.1, stroke_opacity=0.55,
+        fill_color=channel_color, fill_opacity=0.96, stroke_color=rim_color, stroke_width=1.6, stroke_opacity=0.95,
     )
 
     def _build_active_arc(frac: float, center: np.ndarray, scale_f: float) -> VMobject:
@@ -953,6 +985,8 @@ def speedometer_gauge(
         return gauge
 
     gauge.track, gauge.arc, gauge.ticks = track_arc, active_arc, ticks_grp
+    gauge.track_color, gauge.track_rim_color, gauge.track_channel_color = rim_color, rim_color, channel_color
+    gauge.arc_color = safe_arc_color
     gauge.needle, gauge.hub, gauge.hub_outer = needle, hub_grp, hub_outer
     gauge.readout, gauge.value_mob, gauge.label_mob = readout, readout, lbl_mob
     gauge.tracker, gauge.arc_span_deg, gauge.start_angle_rad = tracker, span_deg, start_rad

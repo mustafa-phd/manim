@@ -371,6 +371,7 @@ def normalize_ar_cue_key(text: str) -> str:
     """Normalize an Arabic cue string into a stable, BiDi-stripped lookup key."""
     cleaned = _strip_bidi(text)
     cleaned = cleaned.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ة", "ه").replace("ى", "ي")
+    cleaned = re.sub(r"[،؛؟]", " ", cleaned)
     cleaned = _AR_NORM_PUNCT_RE.sub(" ", cleaned)
     return " ".join(cleaned.split()).strip()
 

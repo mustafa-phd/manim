@@ -14,7 +14,7 @@ also accept `tilt_deg=(rx_deg, ry_deg)` for perspective rendering in a 2D `Scene
 import math
 
 import numpy as np
-from manim import DOWN, OUT, X_AXIS, Y_AXIS, Cylinder, Prism, Surface, VGroup
+from manim import DOWN, OUT, X_AXIS, Y_AXIS, Arc, Cylinder, Prism, Surface, VGroup
 
 from components.badges import _dark_ui_opacity, big, pct_num
 from components.layout import (
@@ -91,9 +91,6 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     return mob
 
 
-_DARK_GAUGE_TRACK = "#3A2468"
-
-
 def _resolve_3d_arc_color(color, bg=C.BG):
     """Resolve a crisp dark-mode 3D arc color that resists specular washout and meets WCAG AA + APCA."""
     base_hex = _ui_color(color or C.GOLD, bg)
@@ -106,8 +103,9 @@ def _resolve_3d_arc_color(color, bg=C.BG):
         cand = rgb_to_hex((r * 0.78, g * 0.62, min(255.0, b * 0.98)))
         if (
             contrast_ratio(cand, bg) >= WCAG_AA_LARGE
-            and contrast_ratio(cand, _DARK_GAUGE_TRACK) >= WCAG_AA_LARGE
+            and contrast_ratio(cand, C.SURFACE_DEEP) >= WCAG_AA_LARGE
             and apca_contrast_ok(cand, bg, large=True)
+            and apca_contrast_ok(cand, C.SURFACE_DEEP, large=True)
         ):
             return cand
     return base_hex
@@ -164,6 +162,54 @@ def _extruded_arc_3d(
     return surf
 
 
+def _rimmed_track_3d(
+    inner_r: float,
+    outer_r: float,
+    depth: float,
+    start_angle: float,
+    angle: float,
+    *,
+    channel_color: str,
+    rim_color: str,
+    resolution=(10, 32),
+):
+    """Dual-layer 3D gauge track: recessed dark channel framed by an opaque high-contrast perimeter rim."""
+    channel = _extruded_arc_3d(
+        inner_r=inner_r,
+        outer_r=outer_r,
+        depth=depth,
+        start_angle=start_angle,
+        angle=angle,
+        color=channel_color,
+        resolution=resolution,
+        opacity=0.96,
+    )
+    rim_z = depth * 0.50 + 0.004
+    outer_rim = Arc(
+        radius=outer_r,
+        start_angle=start_angle,
+        angle=angle,
+        color=rim_color,
+        stroke_width=2.6,
+        stroke_opacity=0.98,
+    ).shift(OUT * rim_z)
+    inner_rim = Arc(
+        radius=inner_r,
+        start_angle=start_angle,
+        angle=angle,
+        color=rim_color,
+        stroke_width=2.2,
+        stroke_opacity=0.96,
+    ).shift(OUT * rim_z)
+    outer_rim.set_shade_in_3d(False)
+    inner_rim.set_shade_in_3d(False)
+    track_grp = VGroup(channel, outer_rim, inner_rim)
+    track_grp.channel = channel
+    track_grp.outer_rim = outer_rim
+    track_grp.inner_rim = inner_rim
+    return track_grp
+
+
 def _radial_gauge_3d_build_ring(
     frac: float,
     is_zero: bool,
@@ -171,31 +217,31 @@ def _radial_gauge_3d_build_ring(
     inner_radius: float,
     outer_radius: float,
     depth: float,
-    ring_track_color: str,
+    ring_rim_color: str,
+    ring_channel_color: str,
     arc_color: str,
     resolution,
     clockwise: bool,
     tilt_deg,
 ):
-    """Build the tilted 3D track, active arc, and dark core cylinder for `radial_gauge_3d`."""
-    track_op = 0.94
+    """Build the tilted 3D dual-layer rimmed track, active arc, and dark core cylinder for `radial_gauge_3d`."""
     arc_op = _dark_ui_opacity(arc_color, 0.98)
     if is_zero:
         full_sweep = -2.0 * math.pi if clockwise else 2.0 * math.pi
-        track = _extruded_arc_3d(
+        track = _rimmed_track_3d(
             inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
             start_angle=math.pi / 2.0, angle=full_sweep,
-            color=ring_track_color, resolution=resolution, opacity=track_op,
+            channel_color=ring_channel_color, rim_color=ring_rim_color, resolution=resolution,
         )
         active_arc = VGroup()
     else:
         sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
         rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
         track = (
-            _extruded_arc_3d(
+            _rimmed_track_3d(
                 inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
                 start_angle=math.pi / 2.0 + sweep, angle=rem_sweep,
-                color=ring_track_color, resolution=resolution, opacity=track_op,
+                channel_color=ring_channel_color, rim_color=ring_rim_color, resolution=resolution,
             )
             if frac < 0.995
             else VGroup()
@@ -256,15 +302,12 @@ def radial_gauge_3d(
     frac = 0.0 if is_zero else raw_frac
 
     arc_color = _resolve_3d_arc_color(color or C.GOLD, C.BG)
-    ring_track_color = (
-        _DARK_GAUGE_TRACK
-        if (track_color is None or str(track_color).upper() == C.TRACK.upper())
-        else str(track_color)
-    )
+    ring_rim_color = _ui_color(C.BORDER if track_color is None else str(track_color), C.BG)
+    ring_channel_color = C.SURFACE_DEEP
     ring_grp, track, active_arc, core, core_bg = _radial_gauge_3d_build_ring(
         frac, is_zero,
         inner_radius=inner_radius, outer_radius=outer_radius, depth=depth,
-        ring_track_color=ring_track_color, arc_color=arc_color,
+        ring_rim_color=ring_rim_color, ring_channel_color=ring_channel_color, arc_color=arc_color,
         resolution=resolution, clockwise=clockwise, tilt_deg=tilt_deg,
     )
     front_z = float(ring_grp.get_z()) + float(ring_grp.depth) / 2.0 + 0.08
@@ -302,7 +345,8 @@ def radial_gauge_3d(
 
     gauge = VGroup(*parts)
     gauge.ring, gauge.track, gauge.arc, gauge.core = ring_grp, track, active_arc, core
-    gauge.readout, gauge.subtitle, gauge.arc_color, gauge.track_color = readout, sub_mob, arc_color, ring_track_color
+    gauge.readout, gauge.subtitle, gauge.arc_color, gauge.track_color = readout, sub_mob, arc_color, ring_rim_color
+    gauge.track_rim_color, gauge.track_channel_color = ring_rim_color, ring_channel_color
     return gauge
 
 

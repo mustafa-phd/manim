@@ -2371,7 +2371,9 @@ def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: 
     import types
 
     assert "c2pa_provenance" in qc_local.QUALITY_WEIGHTS and sum(qc_local.QUALITY_WEIGHTS.values()) == 100
+    assert "camera_and_hud_contracts" in qc_local.QUALITY_WEIGHTS
     monkeypatch.setattr(qc_local, "check_wcag_contrast", lambda: {"name": "wcag_contrast", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_camera_and_hud_contracts", lambda **_kw: {"name": "camera_and_hud_contracts", "ok": True, "violations": [], "detail": "ok"})
     monkeypatch.setattr(qc_local, "check_retention_pacing", lambda **_kw: {"name": "retention_pacing", "ok": True, "detail": "ok"})
     monkeypatch.setattr(qc_local, "check_episode_contract", lambda **_kw: {"name": "episode_contract", "ok": True, "detail": "ok"})
     monkeypatch.setattr(qc_local, "check_core_and_smoke", lambda **_kw: {"name": "core_and_smoke", "ok": True, "detail": "ok"})
@@ -5504,6 +5506,140 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     assert "S03TinyPortrait" in joined and "too small/cramped" in joined
     assert "S04CrampedHeader" in joined and "44pt" in joined
     assert "S05MissingTitle" in joined and "no main shot title size detected" in joined
+
+
+def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Weighted camera_and_hud_contracts, fail-closed unweighted guard, and live delivery enforcement."""
+    assert qc_local.QUALITY_WEIGHTS.get("camera_and_hud_contracts") == 5
+    assert qc_local.QUALITY_WEIGHTS.get("root_pytest") == 25
+    assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100
+
+    # 1. Failing camera_and_hud_contracts deducts 5 points and fails gate
+    all_pass = [{"name": k, "ok": True, "detail": "ok"} for k in qc_local.QUALITY_WEIGHTS]
+    cam_fail = [
+        {"name": k, "ok": (k != "camera_and_hud_contracts"), "detail": "violation" if k == "camera_and_hud_contracts" else "ok"}
+        for k in qc_local.QUALITY_WEIGHTS
+    ]
+    rep_cam_fail = qc_local.compute_quality_score(cam_fail)
+    assert rep_cam_fail["passed"] is False and rep_cam_fail["score"] == 95
+    assert "camera_and_hud_contracts" in qc_local.format_quality_score_report(rep_cam_fail)
+
+    # 2. Unweighted failing check forces passed=False and is recorded (never silently 100/100 PASS)
+    rep_unweighted = qc_local.compute_quality_score(
+        [*all_pass, {"name": "extra_unweighted_guard", "ok": False, "detail": "broken"}]
+    )
+    assert rep_unweighted["score"] == 100
+    assert rep_unweighted["passed"] is False
+    assert len(rep_unweighted["unweighted_failures"]) == 1
+    assert rep_unweighted["unweighted_failures"][0]["name"] == "extra_unweighted_guard"
+    assert "extra_unweighted_guard" in qc_local.format_quality_score_report(rep_unweighted)
+
+    # 3. check_live_delivery_readiness enforces camera_and_hud_contracts (including precomputed failure)
+    ep_dir = tmp_path / "videos" / "demo"
+    ep_dir.mkdir(parents=True)
+    bad_cam = {"name": "camera_and_hud_contracts", "ok": False, "violations": ["synthetic 3D HUD violation"], "detail": "1 violation"}
+    audit = qc_local.check_live_delivery_readiness(
+        root_dir=tmp_path,
+        episode_dir=ep_dir,
+        precomputed_camera_hud_contracts=bad_cam,
+    )
+    assert "camera_and_hud_contracts" in audit["checks"]
+    assert audit["checks"]["camera_and_hud_contracts"]["ok"] is False
+    assert audit["ok"] is False
+    assert any("synthetic 3D HUD violation" in v for v in audit["violations"])
+
+    # 4. WCAG track audit catches dark hardcoded track_color overrides in chapter AST
+    bad_repo = tmp_path / "wcag_override_repo"
+    ch_dir = bad_repo / "videos" / "demo" / "chapters"
+    ch_dir.mkdir(parents=True)
+    (ch_dir / "shots01_bad.py").write_text(
+        "class S01:\n    def build(self):\n        return radial_gauge_3d(0.5, track_color='#3A2468')\n",
+        encoding="utf-8",
+    )
+    track_rep = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=bad_repo)
+    assert track_rep["ok"] is False
+    assert any("#3A2468" in v for v in track_rep["violations"])
+
+
+def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: Path):
+    """Non-visual asset metadata is excluded from freshness deps and strict components/*.py narrow per shot."""
+    import subprocess
+
+    repo = tmp_path / "fresh_git_repo"
+    ep = repo / "videos" / "demo"
+    (ep / "chapters").mkdir(parents=True)
+    (ep / "clips").mkdir(parents=True)
+    (repo / "components").mkdir(parents=True)
+    (repo / "assets" / "people").mkdir(parents=True)
+    (repo / "assets" / "fonts").mkdir(parents=True)
+
+    (repo / "components" / "cards.py").write_text(
+        "CONST_A = 1\n\ndef editorial_line():\n    return 1\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
+        encoding="utf-8",
+    )
+    (repo / "components" / "shot_helpers.py").write_text(
+        "from components.cards import editorial_line\n\ndef layout_card_shot():\n    return editorial_line()\n",
+        encoding="utf-8",
+    )
+    (ep / "chapters" / "_helpers.py").write_text(
+        "from components.cards import editorial_list\n\ndef ch_wrap():\n    return editorial_list()\n",
+        encoding="utf-8",
+    )
+    (ep / "chapters" / "shots01_direct.py").write_text(
+        "from components.cards import editorial_line\nfrom _helpers import ch_wrap\n"
+        "class S01Direct:\n    def build(self):\n        return editorial_line()\n"
+        "class S02Transitive:\n    def build(self):\n        return ch_wrap()\n"
+        "class S03Untouched:\n    def build(self):\n        return 0\n",
+        encoding="utf-8",
+    )
+    (ep / "chapters" / "shots02_nocards.py").write_text(
+        "class S04NoCards:\n    def build(self):\n        return 0\n",
+        encoding="utf-8",
+    )
+    (repo / "assets" / "people" / "portraits_metadata.json").write_text('{"v": 1}\n', encoding="utf-8")
+    (repo / "assets" / "people" / "person.png").write_bytes(b"PNG0")
+    (repo / "assets" / "fonts" / "Kufam-OFL.txt").write_text("OFL v1\n", encoding="utf-8")
+    (repo / "assets" / "fonts" / "Kufam.ttf").write_bytes(b"TTF0")
+    for cname in ("ch01_S01Direct.png", "ch01_S02Transitive.png", "ch01_S03Untouched.png", "ch02_S04NoCards.png"):
+        (ep / "clips" / cname).write_bytes(b"PNG")
+
+    def _git(*args: str, ts: str = "1700000000 +0000") -> None:
+        env = {"GIT_AUTHOR_DATE": ts, "GIT_COMMITTER_DATE": ts, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, env=env)
+
+    _git("init")
+    _git("add", ".")
+    _git("commit", "-m", "init", ts="1700000000 +0000")
+
+    # 1. Editing non-visual metadata & license files triggers 0 stale clips
+    (repo / "assets" / "people" / "portraits_metadata.json").write_text('{"v": 2}\n', encoding="utf-8")
+    (repo / "assets" / "fonts" / "Kufam-OFL.txt").write_text("OFL v2\n", encoding="utf-8")
+    _git("add", "assets/people/portraits_metadata.json", "assets/fonts/Kufam-OFL.txt")
+    _git("commit", "-m", "meta", ts="1700001000 +0000")
+    res_meta = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res_meta["ok"] is True and res_meta["stale_shots"] == []
+
+    # 2. Editing only editorial_line in components/cards.py flags only direct + transitive callers
+    (repo / "components" / "cards.py").write_text(
+        "CONST_A = 1\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "edit editorial_line", ts="1700002000 +0000")
+    res_narrow = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res_narrow["ok"] is False
+    assert sorted(res_narrow["stale_shots"]) == ["ch01_S01Direct.png", "ch01_S02Transitive.png"]
+
+    # 3. Editing a top-level constant in components/cards.py fails closed and flags all 4 clips
+    (repo / "components" / "cards.py").write_text(
+        "CONST_A = 2\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "edit const", ts="1700003000 +0000")
+    res_const = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res_const["ok"] is False and len(res_const["stale_shots"]) == 4
+
 
 
 
