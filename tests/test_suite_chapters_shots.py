@@ -1757,19 +1757,42 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows():
         assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
 
 
-def test_chapters_hud_motion_and_typography_floor_contracts():
+def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path):
     """Headless AST regression guard for S07NameShrink 3D HUD exclusion, zero raw
-    .add_updater() bypasses, zero <24pt overrides/text sizes, and rebuilt shot hierarchy."""
+    .add_updater() bypasses, zero <24pt overrides/text sizes, rebuilt shot hierarchy,
+    and qc_local.check_camera_and_hud_contracts positive + negative fixtures."""
+    from pipeline import qc_local
+
     ch_dir = EPISODE_DIR / "chapters"
 
-    # 1. Zero raw .add_updater() calls across all chapter shot modules
+    # 1. Zero raw .add_updater() calls and zero legacy _is_2d_hud across all chapter shot modules
     raw_updaters: list[str] = []
+    min_font_bypasses: list[str] = []
     for path in sorted(ch_dir.glob("shots*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        src = path.read_text(encoding="utf-8")
+        assert "_is_2d_hud" not in src, f"Legacy _is_2d_hud found in {path.name}"
+        tree = ast.parse(src, filename=str(path))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
-                raw_updaters.append(f"{path.name}:L{node.lineno}")
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
+                    raw_updaters.append(f"{path.name}:L{node.lineno}")
+                for kw in node.keywords:
+                    if kw.arg == "min_font_size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                        if float(kw.value.value) < float(MIN_FONT_SIZE):
+                            min_font_bypasses.append(f"{path.name}:L{node.lineno}:min_font_size={kw.value.value}")
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "setdefault"
+                    and len(node.args) >= 2
+                    and isinstance(node.args[0], ast.Constant)
+                    and node.args[0].value == "min_font_size"
+                    and isinstance(node.args[1], ast.Constant)
+                    and isinstance(node.args[1].value, (int, float))
+                    and float(node.args[1].value) < float(MIN_FONT_SIZE)
+                ):
+                    min_font_bypasses.append(f"{path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
     assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
+    assert not min_font_bypasses, f"min_font_size < {MIN_FONT_SIZE} overrides remain: {min_font_bypasses}"
 
     # 2. Zero min_font_size < 24 overrides or sub-24pt text sizes across Chapters 1, 2, 4, 6, 7
     sub24_hits: list[str] = []
@@ -1812,6 +1835,25 @@ def test_chapters_hud_motion_and_typography_floor_contracts():
         cls_node = next(n for n in s11_tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
         cls_src = ast.get_source_segment(s11_src, cls_node) or ""
         assert "size=42" not in cls_src
+
+    # 5. Positive + negative fixture check for qc_local.check_camera_and_hud_contracts()
+    hud_res = qc_local.check_camera_and_hud_contracts(REPO_ROOT)
+    assert hud_res["ok"], f"check_camera_and_hud_contracts failed: {hud_res['violations']}"
+
+    fake_ch = tmp_path / "chapters"
+    fake_ch.mkdir()
+    bad_shot = fake_ch / "shots99_bad.py"
+    bad_shot.write_text(
+        "class S99Bad:\n"
+        "    def construct(self):\n"
+        "        box = dossier_3d(width=1.5)\n"
+        "        chunks = [hdr, box]\n"
+        "        lock_2d_hud(self, plate, *chunks)\n"
+        "        cine(self, plate, None, chunks, hud_mobs=chunks)\n",
+        encoding="utf-8",
+    )
+    bad_viols = qc_local._audit_chapter_3d_hud_locks(fake_ch, tmp_path)
+    assert len(bad_viols) >= 2, f"Expected lock_2d_hud and hud_mobs 3D violations, got: {bad_viols}"
 
 
 

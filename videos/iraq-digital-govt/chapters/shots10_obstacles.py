@@ -69,7 +69,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
 from components.badges import build_inline_metric_unit
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge, gauge_rtl, speedometer_gauge
 from components.icons import brand_lockup, load_brand_icon, load_product_logo
 from components.layout import (
     centered_stack,
@@ -85,7 +85,7 @@ from components.shot_helpers import (
     attach_fg_scan_line,
     play_rehook_beat as _play_rehook_beat,
 )
-from components.three_d import _apply_level_tilt, bank_card_3d, frame_3d_safe, radial_gauge_3d
+from components.three_d import _apply_level_tilt, bank_card_3d, frame_3d_safe
 from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
@@ -302,16 +302,18 @@ class S78ThreeObstacles(ShotScene):
         )
 
         # 3. LEFT: 3D Training Progress Ring (التدريب) — qualitative, zero unsourced percentage
-        train_ring = radial_gauge_3d(
-            0.26,
-            center_label="محدود",
-            subtitle=None,
-            outer_radius=1.08,
+        train_ring = gauge_rtl(
+            26,
+            None,
+            max_value=100.0,
+            value_text="محدود",
+            is_percent=False,
+            radius=1.08,
             color=GOLD,
-            label_size=36,
-            tilt_deg=(14, 0),
+            value_size=36,
+            tilt_deg=14,
         )
-        train_ring.readout.set_color(C.GOLD_LIGHT)
+        train_ring.value_mob.set_color(C.GOLD_LIGHT)
         train_head = ar_title(
             "التدريب",
             size=SIZE.card_title,
@@ -339,12 +341,13 @@ class S78ThreeObstacles(ShotScene):
         train_ring.next_to(d2, LEFT, buff=icon_gap)
         net_gauge.match_y(sys_visual)
         train_ring.match_y(sys_visual)
-        Group(net_gauge, sys_visual, train_ring).align_to(d1, UP)
+        visuals_row = Group(net_gauge, sys_visual, train_ring)
+        visuals_row.align_to(d1, UP)
         d2.match_y(d1)
 
-        sys_head.next_to(sys_visual, DOWN, buff=0.22).match_x(sys_visual)
-        net_head.next_to(net_gauge, DOWN, buff=0.22).match_x(net_gauge).match_y(sys_head)
-        train_head.next_to(train_ring, DOWN, buff=0.22).match_x(train_ring).match_y(sys_head)
+        net_head.next_to(visuals_row, DOWN, buff=0.22).match_x(net_gauge)
+        sys_head.next_to(visuals_row, DOWN, buff=0.22).match_x(sys_visual).match_y(net_head)
+        train_head.next_to(visuals_row, DOWN, buff=0.22).match_x(train_ring).match_y(net_head)
         sub_anchor = Group(net_head, sys_head, train_head)
         net_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(net_gauge)
         sys_sub.next_to(sub_anchor, DOWN, buff=0.18).match_x(sys_visual).match_y(net_sub)
