@@ -737,8 +737,26 @@ def format_vtt(
 
 
 def parse_subtitle_end_seconds(path: str | Path) -> float | None:
-    """Return the final cue end time in seconds for an SRT or WebVTT file, or None if empty."""
-    cues = parse_subtitles(Path(path).read_text(encoding="utf-8"))
+    """Return the final cue end time in seconds for an SRT, WebVTT, or TTML file, or None if empty."""
+    p = Path(path)
+    if p.suffix.lower() == ".ttml":
+        rep = validate_ttml_xml(
+            p,
+            require_rtl_marks=False,
+            check_regions=False,
+            parse_cues=True,
+        )
+        cues = rep["cues"]
+        if not cues:
+            fatal_violations = [
+                v for v in rep["violations"]
+                if v != "TTML 1.0 document contains zero <p> cue elements"
+            ]
+            if fatal_violations:
+                raise ValueError(f"Invalid TTML file {p.name}: {'; '.join(fatal_violations)}")
+            return None
+        return max(float(c["end"]) for c in cues)
+    cues = parse_subtitles(p.read_text(encoding="utf-8"))
     if not cues:
         return None
     return max(float(c["end"]) for c in cues)

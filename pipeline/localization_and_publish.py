@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -1316,6 +1317,29 @@ def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str])
     if int(me_spec.get("sample_rate_hz") or 0) != REQUIRED_AUDIO_SAMPLE_RATE:
         errors.append(f"Dubbing stem sample_rate_hz must be {REQUIRED_AUDIO_SAMPLE_RATE}.")
         ok = False
+    tol = me_spec.get("loudness_tolerance_lu")
+    if (
+        isinstance(tol, bool)
+        or not isinstance(tol, (int, float))
+        or not math.isfinite(float(tol))
+        or float(tol) <= 0.0
+        or float(tol) > LUFS_TOLERANCE
+    ):
+        errors.append(
+            f"dubbing_me_stem_spec loudness_tolerance_lu={tol!r} must be in (0, {LUFS_TOLERANCE}] LU."
+        )
+        ok = False
+    tp = me_spec.get("true_peak_max_dbtp")
+    if (
+        isinstance(tp, bool)
+        or not isinstance(tp, (int, float))
+        or not math.isfinite(float(tp))
+        or float(tp) > MAX_TRUE_PEAK_DBTP
+    ):
+        errors.append(
+            f"dubbing_me_stem_spec true_peak_max_dbtp={tp!r} must be <= {MAX_TRUE_PEAK_DBTP} dBTP."
+        )
+        ok = False
     stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
     by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
     me_stem = by_id.get("me_stem_48khz")
@@ -1400,6 +1424,14 @@ def _verify_cadence_tts_profiles(cadence_path: Path, errors: list[str]) -> bool:
                 ok = False
             if "soxr" not in str(tts_cfg.get("resample") or "").lower():
                 errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
+                ok = False
+            voice_chain = str(tts_cfg.get("voice_chain") or "")
+            voice_chain_lower = voice_chain.lower()
+            if "-3.0 dbfs" not in voice_chain_lower or "-1.5 dbtp" not in voice_chain_lower:
+                errors.append(
+                    f"{prof_key} tts_mastering.voice_chain must include '-3.0 dBFS' and '-1.5 dBTP' markers "
+                    f"(got {voice_chain!r})."
+                )
                 ok = False
             if "aac" not in str(tts_cfg.get("delivery") or "").lower():
                 errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")

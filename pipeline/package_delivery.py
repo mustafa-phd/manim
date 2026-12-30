@@ -575,8 +575,11 @@ def main(argv=None):
     if chapters:
         last_ch_sec = int(chapters[-1]["start_seconds"])
         for src in validated_all:
-            if src.suffix.lower() in {".srt", ".vtt"}:
-                sub_end = parse_subtitle_end_seconds(src)
+            if src.suffix.lower() in {".srt", ".vtt", ".ttml"}:
+                try:
+                    sub_end = parse_subtitle_end_seconds(src)
+                except ValueError as exc:
+                    raise SystemExit(str(exc)) from exc
                 if sub_end is not None and last_ch_sec >= sub_end:
                     raise SystemExit(
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {last_ch_sec}s) "

@@ -49,7 +49,7 @@
             "source_model": "gemini-3.8-flash-tts",
             "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
             "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
-            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.5 dBTP AAC headroom) -> -1.5 dBFS AAC peak alimiter",
             "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k"
           }
         },
@@ -88,7 +88,7 @@
             "source_model": "gemini-3.8-flash-tts",
             "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
             "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
-            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.5 dBTP AAC headroom) -> -1.5 dBFS AAC peak alimiter",
             "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"
           }
         }
