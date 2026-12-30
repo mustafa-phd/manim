@@ -49,6 +49,7 @@ from manim import (
     ShowPassingFlash,
     UpdateFromAlphaFunc,
     VGroup,
+    VMobject,
 )
 
 from chapters._helpers import (

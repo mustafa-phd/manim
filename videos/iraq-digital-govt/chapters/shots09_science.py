@@ -303,8 +303,8 @@ class S68Merged2015(ShotScene):
 
         portrait = framed_portrait_clean(
             "حيدر العبادي.png",
-            width=3.12,
-            height=4.68,
+            width=3.20,
+            height=4.80,
             border=SKY,
             border_width=10,
             focus=(0.5, 0.22),
@@ -732,8 +732,8 @@ class S73PmGuarantee(ShotScene):
 
         portrait = framed_portrait_clean(
             "علي الزيدي.png",
-            width=3.04,
-            height=4.56,
+            width=3.20,
+            height=4.80,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.22),

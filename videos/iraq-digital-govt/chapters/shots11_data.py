@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from functools import partial
 
-import numpy as np
 from episode_facts import (
     DATA_CENTER_OUTAGE_TARGET_PCT,
     DATA_GOVERNANCE_COMMITTEE_AR,
@@ -73,7 +72,6 @@ from components.three_d import (
     _apply_tilt,
     cabinet_3d,
     dossier_3d,
-    frame_3d_safe,
     pedestal_3d,
     plinth_3d,
     radial_gauge_3d,

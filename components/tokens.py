@@ -12,11 +12,21 @@ This module is strictly headless-safe: importing it NEVER imports `manim` or `nu
 from __future__ import annotations
 
 import math
-import os
-import struct
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+
+from pipeline.common import (
+    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
+    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
+    OfflineModeError as OfflineModeError,
+    _atomic_write_bytes as _atomic_write_bytes,
+    _atomic_write_text as _atomic_write_text,
+    _precheck_png_pixel_cap as _precheck_png_pixel_cap,
+    enforce_pillow_pixel_cap as enforce_pillow_pixel_cap,
+    is_offline_mode as is_offline_mode,
+    require_online as require_online,
+    safe_open_image as safe_open_image,
+)
 
 _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
 _DEFAULT_FRAME_HEIGHT = 8.0
@@ -796,149 +806,6 @@ def _boxes_overlap(a, b, pad: float = 0.0) -> bool:
         and a[2] < b[3] + pad
         and a[3] > b[2] - pad
     )
-
-
-# ---------------------------------------------------------------------------
-# Canonical security, offline-mode, Pillow 120 MP cap, and atomic I/O helpers
-# (Pure-stdlib / lazy PIL so both `components/` and `pipeline/` share one
-# canonical implementation with zero upward imports and zero eager Manim load.)
-# ---------------------------------------------------------------------------
-
-MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
-
-# Strict headless Chromium flags blocking ALL network including localhost/loopback
-CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
-    "--no-sandbox",
-    "--disable-gpu",
-    "--disable-javascript",
-    "--disable-extensions",
-    "--disable-background-networking",
-    "--disable-default-apps",
-    "--disable-sync",
-    "--metrics-recording-only",
-    "--no-first-run",
-    "--proxy-server=http://127.0.0.1:0",
-    "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
-)
-
-
-class OfflineModeError(RuntimeError):
-    """Raised when an outbound network operation is attempted while MANIM_OFFLINE is enabled."""
-
-
-def is_offline_mode() -> bool:
-    """Return True when ``MANIM_OFFLINE`` is set to a truthy value (1/true/yes/on)."""
-    return os.environ.get("MANIM_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
-
-
-def require_online(operation: str = "network request") -> None:
-    """Raise ``OfflineModeError`` immediately if ``MANIM_OFFLINE`` is active."""
-    if is_offline_mode():
-        raise OfflineModeError(
-            f"Offline mode (MANIM_OFFLINE=1) blocks {operation}; no outbound network sockets allowed."
-        )
-
-
-def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
-    """Enforce the canonical 64 MP Pillow ``MAX_IMAGE_PIXELS`` cap consistently."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    if image_mod is None:
-        from PIL import Image as image_mod  # type: ignore[no-redef]
-    image_mod.MAX_IMAGE_PIXELS = cap
-    return cap
-
-
-def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
-    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
-    if not isinstance(path, (str, os.PathLike)):
-        return
-    p = Path(path)
-    if not p.is_file():
-        return
-    with p.open("rb") as fh:
-        hdr = fh.read(24)
-    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
-        w, h = struct.unpack(">II", hdr[16:24])
-        if w <= 0 or h <= 0 or (w * h) > cap:
-            raise ValueError(
-                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
-            )
-
-
-def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open a raster image via Pillow with strict 64 MP ``MAX_IMAGE_PIXELS`` cap enforcement."""
-    cap = int(max_pixels)
-    if cap <= 0:
-        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
-    _precheck_png_pixel_cap(path, cap)
-
-    from PIL import Image
-
-    enforce_pillow_pixel_cap(Image, max_pixels=cap)
-    kwargs = {"formats": list(formats)} if formats is not None else {}
-    try:
-        im = Image.open(path, **kwargs)
-    except Image.DecompressionBombError as exc:
-        raise ValueError(
-            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
-        ) from exc
-    w, h = im.size if hasattr(im, "size") else (im.width, im.height)
-    if w <= 0 or h <= 0 or (int(w) * int(h)) > cap:
-        close_fn = getattr(im, "close", None)
-        if callable(close_fn):
-            close_fn()
-        raise ValueError(
-            f"Image exceeds max pixel cap ({w}x{h} = {int(w) * int(h):,} px > {cap:,} px): {path}"
-        )
-    return im
-
-
-def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
-    """Atomically write text via same-directory temp file + fsync + ``os.replace``."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding=encoding, dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dest
-
-
-def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
-    """Atomically write binary bytes via same-directory temp file + fsync + ``os.replace``."""
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb", dir=str(dest.parent),
-            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
-        ) as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-            tmp_path = Path(fh.name)
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, dest)
-        tmp_path = None
-        return len(data)
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
 
 
 # Canonical institutional SFX presets (dB relative to voiceover; WCAG 2.2 SC 1.4.7 <= -20.0 dB).

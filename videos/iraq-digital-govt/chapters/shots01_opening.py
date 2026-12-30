@@ -270,7 +270,7 @@ class S03ExpansionCost(ShotScene):
         col_w = 7.30
         col_right = grid.safe_x - float(portrait.width) - 0.32
         logo_safe_title_w = max(5.20, col_right - grid.LOGO_CLEAR_LEFT_X)
-        main_title = scaled_ar_label("كلفة التأسيس والتوسع الإداري", size=46, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
+        main_title = scaled_ar_label("كلفة التأسيس والتوسع الإداري", size=48, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
         title_rule = divider(color=CORAL, width=min(col_w, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
         speaker_name = scaled_ar_label("هيام الياسري", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("نائبة ووزيرة اتصالات سابقة", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
@@ -333,7 +333,7 @@ class S04SecondAfterOil(ShotScene):
         col_w = 7.30
         col_right = grid.safe_x - float(portrait.width) - 0.32
         logo_safe_title_w = max(5.00, col_right - (grid.LOGO_CLEAR_LEFT_X + 0.35))
-        main_title = scaled_ar_label("هل تكون الثانية بعد النفط؟", size=46, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
+        main_title = scaled_ar_label("هل تكون الثانية بعد النفط؟", size=48, color=C.CREAM, max_width=logo_safe_title_w, weight=BOLD)
         title_rule = divider(color=GOLD, width=min(col_w, logo_safe_title_w), stroke_width=2.6, opacity=0.84)
         speaker_name = scaled_ar_label("محمد صاحب الدراجي", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("وزير الاقتصاد الرقمي", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)

@@ -302,7 +302,7 @@ def ch01_decree_vs_law_diagram():
     layered ministerial decree folio with embossed wax seal, tilting balance beam,
     and dashed hollow missing statute-book silhouette with warning cross."""
     from manim import (
-        DL, DOWN, LEFT, ORIGIN, RIGHT, UP,
+        DL, DOWN, LEFT, RIGHT, UP,
         Circle, DashedLine, DashedVMobject, Dot, Line, Polygon, RegularPolygon, RoundedRectangle, VGroup,
     )
     from components.layout import divider
@@ -412,7 +412,7 @@ def ch01_decree_vs_law_diagram():
 
 def ch01_cost_vs_service_visual(width: float = 7.05):
     """Institutional cost-vs-service balance indicator for S03ExpansionCost."""
-    from manim import DOWN, LEFT, RIGHT, Line, RoundedRectangle, VGroup
+    from manim import DOWN, RIGHT, Line, RoundedRectangle, VGroup
     from components.layout import divider
     from pipeline.common import CORAL
 
@@ -1040,7 +1040,7 @@ def ch02_build_ur_portal_phone():
 def ch02_build_s12_total_1048():
     """Build the 3 concrete visuals, proportional split bar, KPI equation row, and
     caveat bar for S12Total1048 (457 paper + 591 electronic = 1,048 total)."""
-    from manim import DOWN, LEFT, ORIGIN, RIGHT, UP, Dot, Group, RoundedRectangle, VGroup
+    from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, RoundedRectangle, VGroup
     from components.arabic import ar as _ar_core
     from components.cards import boxless_callout
     from components.icons import load_product_logo
@@ -1048,7 +1048,7 @@ def ch02_build_s12_total_1048():
     from components.tokens import text_color, ui_color
     from pipeline.common import CORAL
 
-    coral_c, teal_c, gold_c = ui_color(CORAL, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
+    coral_c, gold_c = ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
     sheet_b = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color="#231426", fill_opacity=0.90, stroke_color=coral_c, stroke_width=1.5, stroke_opacity=0.55).shift(LEFT * 0.12 + DOWN * 0.08)
     sheet_m = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color="#2B1630", fill_opacity=0.94, stroke_color=coral_c, stroke_width=1.8, stroke_opacity=0.72).shift(LEFT * 0.06 + DOWN * 0.04)
@@ -1551,7 +1551,7 @@ def ch04_build_s21b_currency_pipeline(
     ecommerce_sales_billions: float, cbi_rate_ar: str, dinar_conv_usd_ar: str, *, icon_height: float = 0.92
 ):
     """Concrete FX settlement instrument & valid LTR math equation: 5.6B IQD ÷ 1,510 = 3.7M USD."""
-    from manim import DOWN, ORIGIN, RIGHT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
+    from manim import DOWN, RIGHT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
     from components.cards import boxless_callout
     from components.three_d import plinth_3d
     from components.tokens import text_color, ui_color
@@ -1837,7 +1837,7 @@ def ch05_attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, ph
 def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int, profit_tax_low_m: int):
     """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
     + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
-    from manim import BOLD, DOWN, NORMAL, RIGHT, UP, VGroup
+    from manim import DOWN, NORMAL, RIGHT, UP, VGroup
     from components.arabic import ar_numeric_expr
     from components.layout import divider, scaled_ar_label, takeaway_strip
     from components.three_d import plinth_3d, tower_3d
@@ -1898,7 +1898,6 @@ __all__ = [
     "ChapterPlateEngine",
     "chapter_plate",
     "ch08_plate",
-    "iraq_map_mob",
     "iraq_pass_phone",
     "smartphone_mockup",
     "ar",
