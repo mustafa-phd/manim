@@ -274,7 +274,7 @@ def test_makefile_and_pyproject_standards():
 
 
 # ---------------------------------------------------------------------------
-# 4. Wave 25H: 8K Wiring, Single-Pass Finalize+Profile & Unified Scaffolder
+# 4. 8K Wiring, Single-Pass Finalize+Profile & Unified Scaffolder
 # ---------------------------------------------------------------------------
 
 def test_render_shot_propagates_plate_resolution_and_8k_cli_dry_run(
@@ -448,7 +448,7 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, r
 
 
 # ---------------------------------------------------------------------------
-# 5. Wave 30B: FFmpeg Export, Gemini TTS Audio Mastering & Build Compute
+# 5. FFmpeg Export, Gemini TTS Audio Mastering & Build Compute
 # ---------------------------------------------------------------------------
 
 def test_export_profile_qc_constrained_vbr_and_delivery_concat(make_ffprobe_payload):
@@ -778,7 +778,7 @@ def test_evergreen_dialect_and_mobile_title_seo_parity():
 
 
 def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
-    """Wave 34A: 4K+1.25 media selector gates, currency denylist, canonical loudnorm/captions, and episode JSON decoupling."""
+    """4K+1.25 media selector gates, currency denylist, canonical loudnorm/captions, and episode JSON decoupling."""
     from pipeline import audio_master, captions, media_selector, package_delivery
     from pipeline import sources_tool
 
@@ -1503,27 +1503,10 @@ def test_gemini_tts_synthesis_skips_sdh_and_masters_48k(tmp_path: Path, monkeypa
     assert tts_cli_args.command == "synthesize-tts" and tts_cli_args.master_48k is True
 
 
-class _FakeTTSHTTPResponse:
-    def __init__(self, body: bytes, final_url: str):
-        self._body, self._final_url, self.read_limits = body, final_url, []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-    def geturl(self) -> str:
-        return self._final_url
-
-    def read(self, amt: int | None = None) -> bytes:
-        self.read_limits.append(amt)
-        return self._body if amt is None else self._body[:amt]
-
-
 def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(tmp_path, monkeypatch):
     """Verify synthesize_gemini_tts enforces MANIM_OFFLINE, no-proxy/no-redirect opener, and response byte cap."""
     import urllib.request
+    from conftest import FakeHttpResponse
 
     assert audio_master.MAX_GEMINI_TTS_RESPONSE_BYTES == 32 * 1024 * 1024
     with monkeypatch.context() as mp:
@@ -1545,7 +1528,7 @@ def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(
 
         return _fake_build_opener
 
-    redirect_resp = _FakeTTSHTTPResponse(b"{}", "https://evil.example.com/v1beta/models/x:generateContent")
+    redirect_resp = FakeHttpResponse(content=b"{}", url="https://evil.example.com/v1beta/models/x:generateContent")
     monkeypatch.setattr(audio_master.urllib.request, "build_opener", _make_fake_builder(redirect_resp))
     with pytest.raises(RuntimeError, match="redirect"):
         audio_master.synthesize_gemini_tts(tmp_path / "redir.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path)
@@ -1553,7 +1536,10 @@ def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(
 
     small_cap = 256
     monkeypatch.setattr(audio_master, "MAX_GEMINI_TTS_RESPONSE_BYTES", small_cap)
-    oversized_resp = _FakeTTSHTTPResponse(b"x" * (small_cap + 64), "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent")
+    oversized_resp = FakeHttpResponse(
+        content=b"x" * (small_cap + 64),
+        url="https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
+    )
     monkeypatch.setattr(audio_master.urllib.request, "build_opener", _make_fake_builder(oversized_resp))
     with pytest.raises(RuntimeError, match="size"):
         audio_master.synthesize_gemini_tts(tmp_path / "oversize.wav", text="مرحبا", api_key="test-key", base_dir=tmp_path)
@@ -3050,8 +3036,8 @@ def _parse_tension_windows(filt: str) -> tuple[list[tuple[float, float]], list[t
 
 
 @pytest.mark.requires_manim
-def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_path: Path):
-    """Real Chapter01..Chapter14 cue_chapter_sfx exports align all 30 risers, emit 14 sub_drops, and clean up temp scripts."""
+def test_tension_ducking_drivers_sub_drop_and_staged_filters(tmp_path: Path):
+    """Real Chapter01..Chapter14 cue_chapter_sfx exports align all 30 risers and emit 14 sub_drops."""
     import importlib
     import re
 
@@ -3087,7 +3073,6 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
     voice_wav.write_bytes(b"")
     music_wav.write_bytes(b"")
 
-    # Verify Chapter14 early local riser (ch14.rehook_three_tests at t_impact = 0.75s)
     ch14_riser = next(e for e in ch14_local_cues if e.get("label") == "ch14.rehook_three_tests")
     assert ch14_riser["t"] == pytest.approx(0.75, abs=1e-3)
     ch14_local_cmd = audio_master.build_dynamic_ducked_mix_cmd(
@@ -3097,7 +3082,6 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
     assert "adelay=0:all=1" in ch14_local_fc
     assert "between(t,0.000,0.750)" in ch14_local_fc and "between(t,0.750,1.200)" in ch14_local_fc
 
-    # Merge all 14 chapter timelines and verify all 30 risers end-to-end
     merged_payload, _ = audio_master.merge_chapter_sfx_timelines(
         chapters_payload, out_path=tmp_path / "merged_sfx.json", ensure_assets=False,
     )
@@ -3105,7 +3089,6 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
     sub_drops = [e for e in merged if audio_master._normalize_preset_key(str(e["preset"])) == "sub_drop"]
     risers = [e for e in merged if audio_master._normalize_preset_key(str(e["preset"])) in audio_master._TENSION_RISER_PRESETS]
     assert len(sub_drops) == 14 and len(risers) == 30
-
     ch14_merged_riser = next(e for e in risers if e.get("label") == "ch14.rehook_three_tests")
     assert ch14_merged_riser["t"] - audio_master.resolve_sfx_playback_start_s(ch14_merged_riser) == pytest.approx(1.0, abs=1e-3)
 
@@ -3129,6 +3112,10 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
     max_mods = [float(m) for m in re.findall(r"min\(([\d.]+),1\.0", filt)]
     assert max_mods and all(m > 1.33 for m in max_mods)
 
+
+def test_ffmpeg_filter_script_cmd_temp_file_and_error_cleanup(tmp_path: Path):
+    """ffmpeg_filter_script_cmd offloads long filtergraphs to temp scripts and cleans up on exit or exception."""
+    filt = "volume='1.0':eval=frame," * 20 + "anull"
     big_cmd = ["ffmpeg", "-i", "in.wav", "-filter_complex", filt, str(tmp_path / "out.wav")]
     script_path: Path | None = None
     with audio_master.ffmpeg_filter_script_cmd(big_cmd, max_inline_chars=128) as exec_cmd:
@@ -3585,13 +3572,12 @@ def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
         )
 
 
-def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path: Path):
-    """Verify dubbing tolerance/peak rejection (incl. bools), voice_chain parity, and .ttml chapter drift + XXE/malformed XML handling."""
+def test_publish_manifest_dubbing_tolerance_and_cadence_voice_chain(tmp_path: Path):
+    """Verify dubbing tolerance/peak rejection (incl. bools) and voice_chain parity on export profiles."""
     import copy
     import json
-    from pipeline import captions, localization_and_publish as lp, package_delivery
+    from pipeline import localization_and_publish as lp
 
-    # 1. _verify_dubbing_wcag_spec rejects missing, boolean, and out-of-range loudness_tolerance_lu / true_peak_max_dbtp
     manifest_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
     base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     errs: list[str] = []
@@ -3617,7 +3603,6 @@ def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path:
         assert lp._verify_dubbing_wcag_spec(mut, e) is False
         assert any("true_peak_max_dbtp" in msg for msg in e), f"Expected true_peak_max_dbtp error for {bad_tp!r}"
 
-    # 2. _verify_cadence_tts_profiles enforces -3.0 dBFS and -1.5 dBTP voice_chain markers on both profiles
     cadence_src = REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json"
     cadence_errs: list[str] = []
     assert lp._verify_cadence_tts_profiles(cadence_src, cadence_errs) is True and cadence_errs == []
@@ -3638,7 +3623,11 @@ def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path:
             assert lp._verify_cadence_tts_profiles(bad_cadence_path, e) is False
             assert any(prof_key in msg and "voice_chain" in msg for msg in e)
 
-    # 3. parse_subtitle_end_seconds supports .ttml, returns None for valid empty cue list, raises ValueError on malformed/XXE
+
+def test_ttml_subtitle_parsing_xxe_and_package_delivery_chapter_drift(tmp_path: Path):
+    """Verify parse_subtitle_end_seconds .ttml/XXE handling and package_delivery.main chapter timeline drift."""
+    from pipeline import captions, package_delivery
+
     valid_ttml = tmp_path / "captions.en.ttml"
     valid_ttml.write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -3673,7 +3662,6 @@ def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path:
     with pytest.raises(ValueError, match="DOCTYPE/ENTITY"):
         captions.parse_subtitle_end_seconds(xxe_ttml)
 
-    # 4. package_delivery.main() enforces chapter timeline drift and clean exit on .ttml tracks
     chapters_drift = tmp_path / "chapters_drift.txt"
     chapters_drift.write_text("0:00 Intro\n0:15 Finale\n", encoding="utf-8")
     with pytest.raises(SystemExit, match="Chapter timeline drift"):
@@ -4056,10 +4044,13 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
         )
 
 
-def test_sources_tool_catalog_status_url_and_ab_title_parity(live_sources_payloads, run_sources_lint):
+def test_sources_tool_catalog_status_url_and_ab_title_parity(
+    live_sources_payloads, live_sources_lint_result, run_sources_lint
+):
     """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
     import pipeline.sources_tool as st
 
+    assert live_sources_lint_result[0] == 0, live_sources_lint_result[1]
     tool_src = (REPO_ROOT / "pipeline" / "sources_tool.py").read_text(encoding="utf-8")
     assert 'CATALOG_UPDATED_AT = "2026-12-26"' not in tool_src
     assert re.match(r"^\d{4}-\d{2}-\d{2}$", st._today_iso_date())
@@ -4076,27 +4067,24 @@ def test_sources_tool_catalog_status_url_and_ab_title_parity(live_sources_payloa
     nabd_51 = [c for c in by_dom["nabdapp.com"]["citations"] if str(c.get("verification_ref", "")).endswith("#item-51")]
     assert nabd_51 and "السبعة" in nabd_51[0]["claim_ar"] and "أربع" in nabd_51[0]["claim_ar"]
 
-    # 1. Non-verified domain holding a verified citation fails
-    bad_status = live_sources_payloads.catalog_copy()
-    next(s for s in bad_status["sources"] if s["domain"] == "altaakhi.net")["status"] = "unresolved_category_b"
-    assert run_sources_lint("bad_status", bad_status, write_default_cfg=True)[0] == 1
+    # 1. Orthogonal catalog/config failures in a single cmd_lint pass:
+    #    non-verified domain with verified citation + /page/2 pagination URL + A/B title mismatch
+    bad_combo = live_sources_payloads.catalog_copy()
+    next(s for s in bad_combo["sources"] if s["domain"] == "altaakhi.net")["status"] = "unresolved_category_b"
+    prezi_src = next(s for s in bad_combo["sources"] if s["domain"] == "prezi.com")
+    prezi_src["primary_url"] = "https://prezi.com/page/2"
+    prezi_src["citations"][0]["url"] = "https://prezi.com/page/2"
+    bad_cfg = live_sources_payloads.config_copy()
+    bad_cfg["canonical_episode_metadata"]["title_ar_ab"] = "عنوان بديل مختلف لا يطابق الملف"
+    rc_combo, out_combo = run_sources_lint("bad_combo", bad_combo, cfg_obj=bad_cfg)
+    assert rc_combo == 1
+    assert "altaakhi.net" in out_combo and "prezi.com" in out_combo and "title_ar_ab" in out_combo
 
     # 2. primary_url pointing to unresolved citation when verified exists fails
     bad_purl = live_sources_payloads.catalog_copy()
     next(s for s in bad_purl["sources"] if s["domain"] == "altaakhi.net")["primary_url"] = "https://altaakhi.net/2026/11/304364/"
-    assert run_sources_lint("bad_purl", bad_purl, write_default_cfg=True)[0] == 1
-
-    # 3. Generic pagination URL (/page/2) in verified citation fails
-    bad_url = live_sources_payloads.catalog_copy()
-    prezi_src = next(s for s in bad_url["sources"] if s["domain"] == "prezi.com")
-    prezi_src["primary_url"] = "https://prezi.com/page/2"
-    prezi_src["citations"][0]["url"] = "https://prezi.com/page/2"
-    assert run_sources_lint("bad_url", bad_url, write_default_cfg=True)[0] == 1
-
-    # 4. A/B title mismatch between sources_config.json and metadata_seo.md fails
-    bad_cfg = live_sources_payloads.config_copy()
-    bad_cfg["canonical_episode_metadata"]["title_ar_ab"] = "عنوان بديل مختلف لا يطابق الملف"
-    assert run_sources_lint("bad_cfg", live_sources_payloads.catalog_copy(), cfg_obj=bad_cfg)[0] == 1
+    rc_purl, out_purl = run_sources_lint("bad_purl", bad_purl, write_default_cfg=True)
+    assert rc_purl == 1 and "altaakhi.net" in out_purl
 
 
 def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path):
@@ -4201,23 +4189,29 @@ def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir():
     assert 'REPO_ROOT / "audio"' not in sync_src
 
 
-def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_overrides(
-    tmp_path: Path,
+def _stub_localization_handlers(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, object]]:
+    captured: dict[str, dict[str, object]] = {}
+    monkeypatch.setattr(lap, "compile_ar_captions_from_script", lambda **kw: captured.setdefault("compile", kw) and {"passed": True})
+    monkeypatch.setattr(lap, "export_en_captions", lambda **kw: captured.setdefault("export", kw) and {"caption_tracks": {"cue_count": 3}, "chapters": [{"index": 1}]})
+    monkeypatch.setattr(lap, "validate_kit", lambda **kw: captured.setdefault("kit", kw) and {"passed": True, "errors": []})
+    monkeypatch.setattr(lap, "verify_mla_packaging", lambda **kw: captured.setdefault("mla", kw) and {"passed": True, "errors": []})
+    return captured
+
+
+def test_localization_cli_episode_flag_resolves_paths_and_rejects_traversal(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ):
-    """--episode resolves all 8 episode-scoped CLI paths, rejects traversal, and honors explicit overrides."""
+    """--episode resolves all 8 episode-scoped CLI paths, fails closed on missing episodes, and rejects traversal."""
     cli_ns = lap.build_cli().parse_args([])
     for attr in ("ar_srt", "ar_vtt", "en_srt", "en_vtt", "manifest", "metadata_seo", "cadence_json", "engagement_md"):
         assert getattr(cli_ns, attr) is None
 
-    # 1. Nonexistent episode must fail closed (exit 1) against videos/nonexistent-ep/, not iraq-digital-govt
     rc = lap.main(["--episode", "nonexistent-ep", "--validate-kit", "--validate-mla"])
     out = json.loads(capsys.readouterr().out)
     assert rc == 1
     expected_nonexistent = (REPO_ROOT / "videos" / "nonexistent-ep").resolve()
-    assert out["validate_kit"]["passed"] is False
-    assert out["validate_mla"]["passed"] is False
+    assert out["validate_kit"]["passed"] is False and out["validate_mla"]["passed"] is False
     assert out["validate_kit"]["cadence_path"] == str(expected_nonexistent / "analytics_cadence.json")
     assert out["validate_kit"]["engagement_path"] == str(expected_nonexistent / "engagement_kit.md")
     assert out["validate_kit"]["metadata_seo_path"] == str(expected_nonexistent / "metadata_seo.md")
@@ -4225,37 +4219,13 @@ def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_ove
     assert out["validate_mla"]["manifest_path"] == str(expected_nonexistent / "localization_manifest.json")
     assert out["validate_mla"]["cadence_path"] == str(expected_nonexistent / "analytics_cadence.json")
 
-    # 2. Custom episode resolves all 8 paths to videos/custom-ep/ and reports resolved paths in export_en_captions
-    captured: dict[str, dict[str, object]] = {}
-
-    def _stub_compile(**kw):
-        captured["compile"] = kw
-        return {"passed": True}
-
-    def _stub_export(**kw):
-        captured["export"] = kw
-        return {"caption_tracks": {"cue_count": 3}, "chapters": [{"index": 1}]}
-
-    def _stub_validate_kit(**kw):
-        captured["kit"] = kw
-        return {"passed": True, "errors": []}
-
-    def _stub_validate_mla(**kw):
-        captured["mla"] = kw
-        return {"passed": True, "errors": []}
-
-    monkeypatch.setattr(lap, "compile_ar_captions_from_script", _stub_compile)
-    monkeypatch.setattr(lap, "export_en_captions", _stub_export)
-    monkeypatch.setattr(lap, "validate_kit", _stub_validate_kit)
-    monkeypatch.setattr(lap, "verify_mla_packaging", _stub_validate_mla)
-
+    captured = _stub_localization_handlers(monkeypatch)
     rc_custom = lap.main([
         "--episode", "custom-ep",
         "--compile-ar-captions", "--export-en-captions", "--validate-kit", "--validate-mla",
     ])
     custom_out = json.loads(capsys.readouterr().out)
     assert rc_custom == 0
-
     ep_dir = (REPO_ROOT / "videos" / "custom-ep").resolve()
     cap_dir = ep_dir / "captions"
     assert captured["compile"]["ar_srt_path"] == cap_dir / "captions.ar.srt"
@@ -4279,7 +4249,20 @@ def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_ove
     assert custom_out["export_en_captions"]["en_vtt"] == str(cap_dir / "captions.en.vtt")
     assert custom_out["export_en_captions"]["manifest"] == str(ep_dir / "localization_manifest.json")
 
-    # 3. Explicit CLI path flags still take precedence over --episode defaults
+    captured.clear()
+    for bad_ep in ("../escape", "bad slug!"):
+        with pytest.raises(ValueError):
+            lap.main(["--episode", bad_ep, "--validate-kit"])
+    assert not captured
+
+
+def test_localization_cli_explicit_path_overrides_take_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    """Explicit CLI path flags take precedence over --episode defaults."""
+    captured = _stub_localization_handlers(monkeypatch)
     overrides = {
         "ar_srt": tmp_path / "ov.ar.srt",
         "ar_vtt": tmp_path / "ov.ar.vtt",
@@ -4290,7 +4273,6 @@ def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_ove
         "cadence_json": tmp_path / "ov_cadence.json",
         "engagement_md": tmp_path / "ov_engagement.md",
     }
-    captured.clear()
     rc_ov = lap.main([
         "--episode", "custom-ep",
         "--compile-ar-captions", "--export-en-captions", "--validate-kit", "--validate-mla",
@@ -4318,13 +4300,6 @@ def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_ove
     assert ov_out["export_en_captions"]["en_srt"] == str(overrides["en_srt"])
     assert ov_out["export_en_captions"]["en_vtt"] == str(overrides["en_vtt"])
     assert ov_out["export_en_captions"]["manifest"] == str(overrides["manifest"])
-
-    # 4. Path traversal or invalid episode slugs fail early before any handler executes
-    captured.clear()
-    for bad_ep in ("../escape", "bad slug!"):
-        with pytest.raises(ValueError):
-            lap.main(["--episode", bad_ep, "--validate-kit"])
-    assert not captured
 
 
 def test_localization_manifest_specs_and_load_script_segments_episode_scoping(
@@ -4588,13 +4563,10 @@ def test_qc_core_stereo_audio_bitrate_and_wcag_dubbing_stems(tmp_path: Path, mak
     assert qc_core.audit_dubbing_stems(stems_dir, probe_fn=stereo_probe, loudness_fn=lambda p: loud_dlg[p.name])["ok"] is False
 
 
+@pytest.mark.requires_ffmpeg
 def test_ffmpeg_integration_h264_vbv_concat_tts_and_qc_audio_gates(tmp_path: Path):
     """Real FFmpeg integration for single-chapter 60fps concat, silent export_for_profile, and mono/64k QC rejection."""
-    import shutil
     from pipeline import qc_core
-
-    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        pytest.skip("ffmpeg/ffprobe unavailable in sandbox")
 
     src_30 = tmp_path / "src_30fps.mp4"
     subprocess.run(
@@ -4645,21 +4617,3 @@ def test_bv_manim_still_cmd_disables_caching(tmp_path: Path):
     assert "--disable_caching" in cmd_hi and "-s" in cmd_hi
     assert "--disable_caching" in cmd_lo and "-s" in cmd_lo
     assert "-ql" in cmd_lo and "-ql" not in cmd_hi
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
