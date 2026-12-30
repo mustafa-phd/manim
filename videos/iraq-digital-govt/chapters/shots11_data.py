@@ -30,12 +30,8 @@ from manim import (
     Group,
     Indicate,
     LaggedStart,
-    Line,
     MoveAlongPath,
-    Polygon,
-    Prism,
     ShowPassingFlash,
-    Sphere,
     VGroup,
     Wiggle,
 )
@@ -75,8 +71,10 @@ from components.shot_helpers import (
 )
 from components.three_d import (
     _apply_tilt,
+    cabinet_3d,
     dossier_3d,
     frame_3d_safe,
+    pedestal_3d,
     plinth_3d,
     radial_gauge_3d,
 )
@@ -112,23 +110,28 @@ class S87SensitiveTransfer(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=50)
 
-        # RIGHT: True-3D Extruded Data Vault (Prism chassis + gold cap + Cylinder core dial + plinth)
-        vault_plinth = plinth_3d(2.60, CORAL, height=0.08, depth=0.42, tilt_deg=(16, 0))
-        vault_chassis = Prism(dimensions=[2.12, 1.86, 0.80], fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
-        vault_rail = Prism(dimensions=[2.20, 0.14, 0.86], fill_color=GOLD, fill_opacity=0.95, stroke_width=0)
-        vault_dial = Cylinder(radius=0.50, height=0.20, fill_color=CORAL, fill_opacity=0.92, stroke_width=0)
-        vault_chassis.next_to(vault_plinth, UP, buff=0.0)
-        vault_rail.next_to(vault_chassis, UP, buff=0.0)
-        vault_dial.match_x(vault_chassis).match_y(vault_chassis)
-        vault_3d = Group(vault_plinth, vault_chassis, vault_rail, vault_dial)
-        for m in vault_3d:
-            m.set_shade_in_3d(False)
-        _apply_tilt(vault_3d, (16, -12))
-        frame_3d_safe(vault_3d)
-        _mark_lint_ignore(vault_3d)
+        # RIGHT: Concrete 3D server storage cabinet atop stepped pedestal + crisp uncircled database icon
+        vault_pedestal = pedestal_3d(
+            width=2.50,
+            height=0.18,
+            depth=0.90,
+            color=C.SURFACE_DEEP,
+            top_color=CORAL,
+            tilt_deg=(16, -12),
+        )
+        vault_cabinet = cabinet_3d(
+            width=1.96,
+            height=1.92,
+            depth=0.80,
+            color=C.SURFACE_DEEP,
+            accent=GOLD,
+            bays=4,
+            tilt_deg=(16, -12),
+        )
+        vault_cabinet.next_to(vault_pedestal, UP, buff=0.0)
+        vault_3d = Group(vault_pedestal, vault_cabinet)
 
-        vault_ic = safe_deep_icon("database-fill", CREAM, C.SURFACE_DEEP, height=0.64, max_width=0.64)
-        vault_ic.match_x(vault_dial).match_y(vault_dial)
+        vault_ic = safe_deep_icon("database-fill", GOLD, C.BG, height=0.58, max_width=0.58)
         vault_leds = _mark_lint_ignore(
             VGroup(
                 Dot(radius=0.065, color=TEAL),
@@ -136,10 +139,10 @@ class S87SensitiveTransfer(ShotScene):
                 Dot(radius=0.065, color=GOLD),
             ).arrange(RIGHT, buff=0.18)
         )
-        vault_leds.next_to(vault_plinth, DOWN, buff=0.14).match_x(vault_3d)
-        vault_core = Group(vault_3d, vault_ic, vault_leds)
+        vault_leds.next_to(vault_pedestal, DOWN, buff=0.14).match_x(vault_3d)
+        vault_core = Group(vault_3d, vault_leds)
 
-        count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL)
+        count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
         count_lbl = ar_title(
             "مسارات بوعاء واحد",
             size=SIZE.body,
@@ -149,7 +152,7 @@ class S87SensitiveTransfer(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        vault_readout = rtl_row(count_num, count_lbl, buff=0.16, aligned_edge=DOWN)
+        vault_readout = rtl_row(vault_ic, count_num, count_lbl, buff=0.16, aligned_edge=ORIGIN)
         vault_col = _centered_stack(vault_core, vault_readout, buff=0.20)
 
         # CENTER: 3 Animated Pipeline Conduits with continuous glowing data packets
@@ -157,9 +160,7 @@ class S87SensitiveTransfer(ShotScene):
         pipes = VGroup()
         packets = VGroup()
         for col in pipe_colors:
-            pipe = _mark_lint_ignore(
-                Line(LEFT * 0.92, RIGHT * 0.92, color=col, stroke_width=2.4, stroke_opacity=0.82)
-            )
+            pipe = _divider(color=col, width=1.84, orientation="h", stroke_width=2.4, opacity=0.82)
             tip = _mark_lint_ignore(
                 Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
             )
@@ -177,12 +178,12 @@ class S87SensitiveTransfer(ShotScene):
                 ("سيبرانية — حماية", SKY),
                 ("مواطنين — سجلات", GOLD),
             ],
-            max_width=6.10,
+            max_width=5.80,
             size=40,
             item_buff=0.48,
         )
 
-        body = rtl_row(vault_col, pipes_stack, streams, buff=0.46)
+        body = rtl_row(vault_col, pipes_stack, streams, buff=0.42)
         streams.match_y(vault_3d)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         fg_pkts = VGroup()
@@ -218,7 +219,7 @@ class S87SensitiveTransfer(ShotScene):
                 (
                     [
                         ChangeDecimalToValue(count_num, 3),
-                        ShowPassingFlash(vault_rail.copy().set_color(CREAM), time_width=0.5),
+                        Indicate(vault_cabinet.bays, scale_factor=1.06, color=GOLD),
                         LaggedStart(
                             *[MoveAlongPath(packets[i], pipes[i][0]) for i in range(3)],
                             lag_ratio=0.20,
@@ -335,7 +336,7 @@ class S88FearNotTransfer(ShotScene):
 
 
 class S89WhoSeesData(ShotScene):
-    """Boxless concrete 3D optical surveillance lens & 3D database tower on RIGHT + oversight questions on LEFT."""
+    """Concrete 3D server cabinet & oversight dossier with live access conduit (RIGHT) + 3 accountability questions (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -355,51 +356,53 @@ class S89WhoSeesData(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=50)
 
-        # RIGHT (Primary): Boxless Concrete 3D Optical Surveillance Lens + Scan Cone + 3D Database Cylinder Stack
-        lens_bezel = Cylinder(radius=0.54, height=0.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
-        lens_iris = Sphere(radius=0.34, fill_color=CORAL, fill_opacity=0.94, stroke_width=0, resolution=(10, 14))
-        lens_pupil = Sphere(radius=0.14, fill_color=GOLD, fill_opacity=0.98, stroke_width=0, resolution=(8, 10))
-        lens_grp = Group(lens_bezel, lens_iris, lens_pupil)
-        for m in lens_grp:
-            m.set_shade_in_3d(False)
-        _apply_tilt(lens_grp, (18, 0))
-        frame_3d_safe(lens_grp)
-        _mark_lint_ignore(lens_grp)
-
-        beam_cone = _mark_lint_ignore(
-            Polygon(
-                [0.0, 0.78, 0.0],
-                [-1.34, -0.78, 0.0],
-                [1.34, -0.78, 0.0],
-                fill_color=CORAL,
-                fill_opacity=0.22,
-                stroke_color=CORAL,
-                stroke_width=1.8,
-                stroke_opacity=0.72,
-            )
+        # RIGHT (Primary): Concrete 3D server storage cabinet + oversight dossier + uncircled eye/shield conduit
+        db_cabinet = cabinet_3d(
+            width=1.55,
+            height=2.20,
+            depth=0.76,
+            color=C.SURFACE_DEEP,
+            accent=TEAL,
+            bays=4,
+            tilt_deg=(16, -16),
         )
-        scan_line = _mark_lint_ignore(Line(UP * 0.74, DOWN * 0.74, color=GOLD, stroke_width=3.0))
-        probe_dot = _mark_lint_ignore(Dot(np.array([0.0, 0.0, 0.0]), radius=0.10, color=CREAM))
-        probe_dot.set_stroke(CORAL, width=3.0)
-        beam_mid = VGroup(beam_cone, scan_line, probe_dot)
+        law_dossier = dossier_3d(
+            width=1.22,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=CORAL,
+            clause_lines=4,
+            tilt_deg=(16, -18),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(law_dossier)
 
-        # 3-tier stacked 3D database cylinder tower atop plinth
-        db_plinth = plinth_3d(2.85, GOLD, height=0.07, depth=0.30, tilt_deg=(16, 0))
-        db_drums = Group()
-        for col in (GOLD, SKY, TEAL):
-            drum = Cylinder(radius=0.86, height=0.28, fill_color=col, fill_opacity=0.92, stroke_width=0)
-            drum.set_shade_in_3d(False)
-            _apply_tilt(drum, (22, 0))
-            db_drums.add(drum)
-        db_drums.arrange(UP, buff=0.07)
-        db_drums.next_to(db_plinth, UP, buff=0.02).match_x(db_plinth)
-        db_tower = Group(db_plinth, db_drums)
-        frame_3d_safe(db_tower)
-        _mark_lint_ignore(db_tower)
+        eye_ic = safe_deep_icon("eye-fill", GOLD, C.BG, height=0.60, max_width=0.60)
+        access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
+        probe_dot = _mark_lint_ignore(Dot(access_line.get_center(), radius=0.09, color=CREAM))
+        probe_dot.set_stroke(CORAL, width=2.8)
+        access_pkts = attach_fg_flow_packets(self, access_line, color=CORAL, count=2, radius=0.06, speed=0.52)
+        conduit_mid = _centered_stack(eye_ic, Group(access_line, probe_dot, access_pkts), buff=0.22)
 
-        eye_diagram = _centered_stack(lens_grp, beam_mid, db_tower, buff=0.12)
-        if eye_diagram.height > 4.65:
-            eye_diagram.scale_to_fit_height(4.65)
+        objs_row = rtl_row(db_cabinet, conduit_mid, law_dossier, buff=0.22, aligned_edge=ORIGIN)
+        base_plinth = pedestal_3d(
+            width=4.40,
+            height=0.16,
+            depth=0.76,
+            color=C.SURFACE_DEEP,
+            top_color=GOLD,
+            tilt_deg=(16, 0),
+        )
+        cap_lbl = ar_title(
+            "وصول بلا رقابة مستقلة",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.GOLD_LIGHT,
+            max_width=4.40,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        eye_diagram = _centered_stack(objs_row, base_plinth, cap_lbl, buff=0.16)
 
         # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
         q_list = _editorial_list(
@@ -408,14 +411,18 @@ class S89WhoSeesData(ShotScene):
                 ("ليش يطّلع عليها؟", SKY),
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
-            max_width=6.80,
+            max_width=5.80,
             size=34,
-            item_buff=0.58,
+            item_buff=0.56,
         )
         divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
-        body = rtl_row(eye_diagram, divider, q_list, buff=1.42)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
-        _fg = [("float", lens_grp, {"amp": 0.03, "freq": 1.45})]
+        body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
+        _fg = [
+            ("float", eye_ic, {"amp": 0.035, "freq": 1.6}),
+            ("float", law_dossier, {"amp": 0.03, "freq": 1.4, "phase": 1.0}),
+            ("pulse", db_cabinet.bays, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -431,16 +438,16 @@ class S89WhoSeesData(ShotScene):
             lambda: [
                 (
                     [
-                        MoveAlongPath(probe_dot, scan_line),
-                        Indicate(lens_iris, scale_factor=1.14, color=CORAL),
+                        MoveAlongPath(probe_dot, access_line),
+                        Indicate(eye_ic, scale_factor=1.16, color=GOLD),
                     ],
                     1.10,
                     EASE.expressive,
                 ),
                 (
                     [
-                        Indicate(db_drums, scale_factor=1.08, color=GOLD),
-                        Wiggle(beam_cone, scale_value=1.06, rotation_angle=0.04, n_wiggles=2),
+                        Indicate(db_cabinet.bays, scale_factor=1.08, color=TEAL),
+                        Wiggle(law_dossier.header_bar, scale_value=1.10, rotation_angle=0.04, n_wiggles=2),
                     ],
                     0.95,
                     EASE.standard,
@@ -507,7 +514,7 @@ class S90OneRoofOneApp(ShotScene):
         conduits = VGroup()
         pkts = VGroup()
         for col in stream_colors:
-            ln = _mark_lint_ignore(Line(LEFT * 0.68, RIGHT * 0.68, color=col, stroke_width=2.4, stroke_opacity=0.84))
+            ln = _divider(color=col, width=1.36, orientation="h", stroke_width=2.4, opacity=0.84)
             pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
@@ -694,7 +701,7 @@ class S91AppWithoutLaw(ShotScene):
 
 
 class S92NoDate(ShotScene):
-    """True-3D 0% legislation gauge atop 3D plinth (RIGHT) + live stalled progress track (LEFT)."""
+    """Concrete 3D unwritten legal dossier + missing-date calendar icon on pedestal (RIGHT) + live stalled 0% legislation track (LEFT)."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -709,30 +716,47 @@ class S92NoDate(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=52)
 
-        deadline_gauge = radial_gauge_3d(
-            0.0,
-            outer_radius=1.52,
-            inner_radius=1.38,
-            depth=0.14,
-            color=CORAL,
-            center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
-            subtitle="الإقرار الآن",
-            label_size=58,
-            subtitle_size=SIZE.body,
-            subtitle_weight="Regular",
+        # RIGHT (Primary): Concrete 3D unwritten legal dossier + uncircled missing-date calendar icon atop stepped pedestal
+        law_doc = dossier_3d(
+            width=1.48,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=CORAL,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(law_doc)
+        cal_ic = safe_deep_icon("calendar-x-fill", CORAL, C.BG, height=0.88, max_width=0.88)
+        doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
+        doc_pedestal = pedestal_3d(
+            width=3.65,
+            height=0.16,
+            depth=0.72,
+            color=C.SURFACE_DEEP,
+            top_color=CORAL,
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.70, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
-        right_rig = _centered_stack(deadline_gauge, gauge_plinth, buff=0.14)
+        doc_cap = ar_title(
+            "بلا تاريخ إقرار",
+            size=SIZE.body,
+            weight="NORMAL",
+            color="#FFD6DE",
+            max_width=3.65,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        right_rig = _centered_stack(doc_row, doc_pedestal, doc_cap, buff=0.16)
 
+        # LEFT (Secondary): Bold hero KPI '0' + calibrated 0% legislative progress track with animated stalled beacon
         zero_num = bignum("0", size=84, color="#FFD6DE", bg=C.BG)
         zero_unit = ar_title("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar_title("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        readout_sub = ar_title("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
             "تقدم التشريع",
             0.0,
-            value_text="0%",
+            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
             is_percent=True,
             color=CORAL,
             width=5.80,
@@ -745,19 +769,25 @@ class S92NoDate(ShotScene):
             law_bar.value_mob.set_color("#FFD6DE")
         stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
         stall_dot.set_stroke(CREAM, width=2.4)
-        law_bar_grp = Group(law_bar, stall_dot)
+        stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0)
+        stall_rail.match_x(law_bar.track).match_y(law_bar.track)
+        stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
+        law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
-        divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.45)
+        divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.48)
         body = split_columns(
             right_rig,
             left_col,
-            buff=0.44,
+            buff=0.48,
             aligned_edge=ORIGIN,
             divider=divider,
-            align_y_target=deadline_gauge.ring,
         )
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = [("float", right_rig, {"amp": 0.03, "freq": 1.4})]
+        _fg = [
+            ("float", law_doc, {"amp": 0.035, "freq": 1.4}),
+            ("float", cal_ic, {"amp": 0.035, "freq": 1.6, "phase": 1.1}),
+            ("pulse", stall_dot, {"base_opacity": 0.72, "amp": 0.25, "freq": 2.2}),
+        ]
         cine(
             self,
             p,
@@ -773,23 +803,46 @@ class S92NoDate(ShotScene):
             lambda: [
                 (
                     [
-                        Indicate(deadline_gauge.readout, scale_factor=1.14, color=CORAL),
+                        Wiggle(cal_ic, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
                         Indicate(zero_num, scale_factor=1.14, color=CORAL),
                     ],
-                    0.75,
+                    0.80,
                     EASE.enter,
                 ),
                 (
                     [
-                        Indicate(gauge_plinth, scale_factor=1.06, color=GOLD),
+                        Indicate(law_doc.header_bar, scale_factor=1.12, color=GOLD),
                         Indicate(stall_dot, scale_factor=1.35, color=GOLD),
                     ],
-                    0.75,
+                    0.80,
                     EASE.expressive,
                 ),
             ],
             fg_motion=_fg,
         )
+
+
+def _build_governance_flow_3d() -> tuple[Group, Cylinder, Dot, VGroup]:
+    """Build 3-node 3D data-governance flow diagram atop a tilted plinth for S92bDataGovernance."""
+    def _gov_node(col: str) -> Cylinder:
+        cyl = Cylinder(radius=0.25, height=0.20, fill_color=col, fill_opacity=0.96, stroke_width=0)
+        cyl.set_shade_in_3d(False)
+        _apply_tilt(cyl, (24, 0))
+        _mark_lint_ignore(cyl)
+        return cyl
+
+    n_committee = _gov_node(GOLD)
+    n_framework = _gov_node(SKY)
+    n_law_gap = _gov_node(CORAL)
+    link_approved = _divider(color=GOLD, width=1.70, orientation="h", stroke_width=3.2, opacity=0.95)
+    link_missing = _mark_lint_ignore(
+        DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
+    )
+    gov_pkt = _mark_lint_ignore(Dot(link_approved.get_center(), radius=0.08, color=CREAM))
+    gov_pkt.set_stroke(GOLD, width=2.5)
+    gov_row = rtl_row(n_committee, VGroup(link_approved, gov_pkt), n_framework, link_missing, n_law_gap, buff=0.14)
+    gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
+    return _centered_stack(gov_row, gov_plinth, buff=0.10), n_law_gap, gov_pkt, link_approved
 
 
 class S92bDataGovernance(ShotScene):
@@ -808,142 +861,47 @@ class S92bDataGovernance(ShotScene):
         )
         g = rtl_grid()
 
-        # RIGHT: Commanding 2:3 portrait of Ali al-Zaidi (height=5.04 >= 4.80, width=3.36)
         chair_portrait = framed_portrait_clean(
-            "علي الزيدي.png",
-            width=3.36,
-            height=5.04,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.22),
+            "علي الزيدي.png", width=3.36, height=5.04, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
         chair_caption = ar_title(
-            "علي الزيدي",
-            size=SIZE.body,
-            weight="NORMAL",
-            color=C.GOLD_LIGHT,
-            max_width=3.40,
-            alignment="CENTER",
-            strict_single_line=True,
+            "علي الزيدي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT,
+            max_width=3.40, alignment="CENTER", strict_single_line=True,
         )
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
-        # H1: Concise single-line bold heading (strict_single_line=True)
         title_mob = fit_arabic_text(
-            "حوكمة البيانات",
-            max_width=6.60,
-            size=52,
-            color=CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-            weight="Bold",
+            "حوكمة البيانات", max_width=6.60, size=52, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
         )
+        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT)
+        gov_diagram, n_law_gap, gov_pkt, link_approved = _build_governance_flow_3d()
 
-        # LEFT: Date anchor + True-3D 3-node governance flow + 3 color-matched single-line editorial lines
-        date_seal = _editorial_line(
-            "17 كانون الأول 2026",
-            GOLD,
-            max_width=6.80,
-            size=SIZE.subhead,
-            color=C.GOLD_LIGHT,
-        )
-
-        def _gov_node_3d(col: str) -> Cylinder:
-            cyl = Cylinder(radius=0.25, height=0.20, fill_color=col, fill_opacity=0.96, stroke_width=0)
-            cyl.set_shade_in_3d(False)
-            _apply_tilt(cyl, (24, 0))
-            _mark_lint_ignore(cyl)
-            return cyl
-
-        n_committee = _gov_node_3d(GOLD)
-        n_framework = _gov_node_3d(SKY)
-        n_law_gap = _gov_node_3d(CORAL)
-        link_approved = _mark_lint_ignore(Line(LEFT * 0.85, RIGHT * 0.85, color=GOLD, stroke_width=3.2))
-        link_missing = _mark_lint_ignore(
-            DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
-        )
-        gov_pkt = _mark_lint_ignore(Dot(link_approved.get_center(), radius=0.08, color=CREAM))
-        gov_pkt.set_stroke(GOLD, width=2.5)
-        gov_row = rtl_row(n_committee, VGroup(link_approved, gov_pkt), n_framework, link_missing, n_law_gap, buff=0.14)
-        gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
-        gov_diagram = _centered_stack(gov_row, gov_plinth, buff=0.10)
-
-        committee_line = _editorial_line(
-            DATA_GOVERNANCE_COMMITTEE_AR,
-            GOLD,
-            max_width=7.10,
-            size=SIZE.body,
-            color=C.GOLD_LIGHT,
-        )
-        framework_line = _editorial_line(
-            DATA_GOVERNANCE_FRAMEWORK_AR,
-            SKY,
-            max_width=7.10,
-            size=SIZE.body,
-            color=CREAM,
-        )
-        gap_line = _editorial_line(
-            "إطار إداري… بلا قانون عام",
-            CORAL,
-            max_width=7.10,
-            size=SIZE.body,
-            color="#FFD6DE",
-        )
+        committee_line = _editorial_line(DATA_GOVERNANCE_COMMITTEE_AR, GOLD, max_width=7.10, size=SIZE.body, color=C.GOLD_LIGHT)
+        framework_line = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=7.10, size=SIZE.body, color=CREAM)
+        gap_line = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=7.10, size=SIZE.body, color="#FFD6DE")
         editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22, aligned_edge=RIGHT)
         left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
 
         hdr, left_col = layout_portrait_shot(
-            g,
-            chair,
-            title_mob,
-            left_col,
-            accent=GOLD,
-            portrait_gap=0.52,
-            title_gap=0.46,
+            g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46,
         )
         _fg = [
             ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
             ("pulse", n_law_gap, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
         ]
         cine(
-            self,
-            p,
-            None,
-            [
-                (hdr, "rise"),
-                (chair_portrait, "grow"),
-                (chair_caption, "rise"),
-                (date_seal, "pop"),
-                (gov_diagram, "create"),
-                (committee_line, "rise"),
-                (framework_line, "rise"),
-                (gap_line, "rise"),
-            ],
-            fg_motion=_fg,
-            hold=0.0,
+            self, p, None,
+            [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"),
+             (gov_diagram, "create"), (committee_line, "rise"), (framework_line, "rise"), (gap_line, "rise")],
+            fg_motion=_fg, hold=0.0,
         )
         _play_live_beats(
-            self,
-            p,
+            self, p,
             lambda: [
-                (
-                    [
-                        MoveAlongPath(gov_pkt, link_approved),
-                        Indicate(date_seal.bar, scale_factor=1.18, color=GOLD),
-                    ],
-                    1.00,
-                    EASE.expressive,
-                ),
-                (
-                    [
-                        Wiggle(n_law_gap, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
-                        ShowPassingFlash(link_approved.copy().set_color(CREAM), time_width=0.45),
-                    ],
-                    0.90,
-                    EASE.standard,
-                ),
+                ([MoveAlongPath(gov_pkt, link_approved), Indicate(date_seal.bar, scale_factor=1.18, color=GOLD)], 1.00, EASE.expressive),
+                ([Wiggle(n_law_gap, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
+                  ShowPassingFlash(link_approved.copy().set_color(CREAM), time_width=0.45)], 0.90, EASE.standard),
             ],
             fg_motion=_fg,
         )
