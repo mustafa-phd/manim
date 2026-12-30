@@ -66,6 +66,8 @@ from components.tokens import (
 
 CARD_MIN_PAD_Y = 0.48
 CARD_DEFAULT_TOP_PAD = 0.30
+BANK_CARD_ASPECT_RATIO = 85.60 / 53.98   # ISO/IEC 7810 ID-1 (~1.586:1)
+BROWSER_SCREEN_ASPECT_RATIO = 16.0 / 10.0  # 16:10 desktop browser viewport (1.6:1)
 
 
 def _build_card_shell(
@@ -383,6 +385,8 @@ def layout_portrait_shot(
     accent: str = C.GOLD,
     portrait_gap: float = 0.50,
     title_gap: float = 0.64,
+    header_gap: float = 0.24,
+    full_width_header: bool = True,
     portrait_side: str = "RIGHT",
     buff: float = 0.45,
     max_width: float | None = SAFE_CONTENT_WIDTH,
@@ -390,16 +394,69 @@ def layout_portrait_shot(
     enforce_hierarchy: bool = True,
 ):
     """Unified RTL portrait layout primitive supporting both:
-    - 4-arg grid mode: `(grid, portrait, title_mob, secondary_block, ...)` placing a full-height
-      2:3 portrait on RIGHT with title + wide gap + secondary block on LEFT -> `(title_group, secondary_block)`.
+    - 4-arg grid mode: `(grid, portrait, title_mob, secondary_block, ...)` placing a
+      full-width top header (`[LOGO_CLEAR_LEFT_X, safe_x]`, preserving full 52pt title scale),
+      with the portrait large and commanding flush-top on the RIGHT below the header and
+      compact secondary copy on the LEFT -> `(title_group, secondary_block)`.
     - 2-arg split mode: `(portrait_mob, content_mob, ...)` placing portrait on `portrait_side`
       and accompanying quote/bio/panels on the opposite side -> `row`.
     """
     if title_mob is not None and secondary_block is not None:
         grid, portrait = first, second
         safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
-        y_mid = (safe_top + safe_bot) / 2.0
+        col_left = -safe_x
 
+        if full_width_header:
+            logo_safe_title_w = max(4.0, safe_x - grid.LOGO_CLEAR_LEFT_X)
+            if float(title_mob.width) > logo_safe_title_w:
+                title_mob.scale_to_fit_width(logo_safe_title_w)
+            title_accent = divider(
+                color=accent,
+                width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
+                height=0.055,
+                style="bar",
+                opacity=0.92,
+            )
+            title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+            title_group.next_to(
+                [safe_x - float(title_group.width) / 2.0, safe_top - float(title_group.height) / 2.0, 0.0],
+                ORIGIN,
+                buff=0,
+            )
+            if float(title_group.get_left()[0]) < grid.LOGO_CLEAR_LEFT_X:
+                title_group.shift(RIGHT * (grid.LOGO_CLEAR_LEFT_X - float(title_group.get_left()[0])))
+
+            body_top = float(title_group.get_bottom()[1]) - float(header_gap)
+            body_avail_h = max(1.0, body_top - safe_bot)
+            if float(portrait.height) > body_avail_h and float(portrait.height) > 1e-6:
+                portrait.scale_to_fit_height(body_avail_h)
+            portrait.next_to(
+                [safe_x - float(portrait.width) / 2.0, body_top - float(portrait.height) / 2.0, 0.0],
+                ORIGIN,
+                buff=0,
+            )
+            if float(portrait.get_bottom()[1]) < safe_bot:
+                portrait.shift(UP * (safe_bot - float(portrait.get_bottom()[1])))
+
+            col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+            col_w = max(2.0, col_right - col_left)
+            if float(secondary_block.width) > col_w:
+                secondary_block.scale_to_fit_width(col_w)
+            if float(secondary_block.height) > body_avail_h:
+                secondary_block.scale_to_fit_height(body_avail_h)
+            secondary_block.next_to(
+                [col_right - float(secondary_block.width) / 2.0, body_top - float(secondary_block.height) / 2.0, 0.0],
+                ORIGIN,
+                buff=0,
+            )
+            if float(secondary_block.get_bottom()[1]) < safe_bot:
+                secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
+            if float(secondary_block.get_left()[0]) < col_left:
+                secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
+            title_group.full_width_header = True
+            return title_group, secondary_block
+
+        y_mid = (safe_top + safe_bot) / 2.0
         portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
         if portrait.get_top()[1] > safe_top:
             portrait.shift(DOWN * (portrait.get_top()[1] - safe_top))
@@ -407,9 +464,7 @@ def layout_portrait_shot(
             portrait.shift(UP * (safe_bot - portrait.get_bottom()[1]))
 
         col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-        col_left = -safe_x
         col_w = max(2.0, col_right - col_left)
-
         logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
         if title_mob.width > logo_safe_title_w:
             title_mob.scale_to_fit_width(logo_safe_title_w)
@@ -439,6 +494,7 @@ def layout_portrait_shot(
             secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
         if secondary_block.get_left()[0] < col_left:
             secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
+        title_group.full_width_header = False
         return title_group, secondary_block
 
     portrait_mob, content_mob = first, second
@@ -628,6 +684,22 @@ class RTLGrid:
         )
         return (-self.safe_x, self.safe_x, self.bottom_floor, y_top)
 
+    def column_budgets(
+        self,
+        columns: int = 2,
+        *,
+        buff: float = 0.50,
+        ratios: tuple[float, ...] | None = None,
+    ) -> tuple[float, ...]:
+        """Return balanced column width budgets spanning the full 80% safe width (`2 * safe_x = 11.38`)."""
+        n = max(1, int(columns))
+        usable_w = max(1.0, self.width - float(buff) * (n - 1))
+        if ratios is not None and len(ratios) == n:
+            total = sum(max(1e-6, float(r)) for r in ratios)
+            return tuple(round(usable_w * (max(1e-6, float(r)) / total), 4) for r in ratios)
+        each = round(usable_w / float(n), 4)
+        return tuple(each for _ in range(n))
+
     def place_in_body(
         self,
         mob,
@@ -637,11 +709,26 @@ class RTLGrid:
         align: str = "CENTER",
         valign: str = "CENTER",
         strict: bool = True,
+        fill_safe_width: bool = False,
+        target_width_ratio: float | None = None,
     ):
-        """Fit and position ``mob`` strictly inside the safe body zone."""
+        """Fit and position ``mob`` strictly inside the safe body zone (`SAFE_X = 5.69`, 80% width)."""
         x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
         avail_w = max(1.0, x1 - x0)
         avail_h = max(0.8, y1 - y0)
+
+        if fill_safe_width or target_width_ratio is not None:
+            ratio = 0.96 if target_width_ratio is None else max(0.50, min(1.0, float(target_width_ratio)))
+            desired_w = avail_w * ratio
+            cur_w = float(mob.width)
+            cur_h = float(mob.height)
+            if 1e-4 < cur_w < desired_w - 1e-4 and cur_h > 1e-4:
+                scale_up = min(desired_w / cur_w, (avail_h * 0.98) / cur_h)
+                if scale_up > 1.02:
+                    text_items = _text_descendants(mob)
+                    mob.scale(scale_up)
+                    for m, fs in text_items:
+                        m._effective_font_size = fs * scale_up
 
         if mob.width > avail_w and mob.width > 0:
             _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
@@ -724,21 +811,34 @@ class RTLGrid:
         equalize_heights: bool = True,
         primary_ratio: float | None = None,
         enforce_hierarchy: bool = True,
+        balanced: bool = False,
         strict: bool = True,
         align_y_target=None,
     ):
-        """Asymmetric RTL 2-zone split (primary `right_mob` on RIGHT, secondary `left_mob` on LEFT)."""
+        """RTL 2-zone split across the 80% safe width (`SAFE_X = 5.69`, `11.38` span)."""
         x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
         avail_w = max(2.0, x1 - x0)
         avail_h = max(1.0, y1 - y0)
-        pri_ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
-        pri_ratio = max(0.52, min(0.75, pri_ratio))
+        if balanced and primary_ratio is None:
+            pri_ratio = 0.50
+        else:
+            pri_ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        pri_ratio = max(0.40, min(0.75, pri_ratio))
         usable_w = max(2.0, avail_w - float(buff))
         pri_budget = usable_w * pri_ratio
         sec_budget = usable_w * (1.0 - pri_ratio)
         both_cards = _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None
 
-        if enforce_hierarchy:
+        if balanced:
+            if float(right_mob.width) > pri_budget + 1e-4:
+                _tighten_card_width(right_mob, pri_budget)
+                if float(right_mob.width) > pri_budget + 1e-4:
+                    _fit_mob(right_mob, max_width=pri_budget, min_font_size=MIN_FONT_SIZE)
+            if float(left_mob.width) > sec_budget + 1e-4:
+                _tighten_card_width(left_mob, sec_budget)
+                if float(left_mob.width) > sec_budget + 1e-4:
+                    _fit_mob(left_mob, max_width=sec_budget, min_font_size=MIN_FONT_SIZE)
+        elif enforce_hierarchy:
             r_w, l_w = float(right_mob.width), float(left_mob.width)
             if l_w > sec_budget + 1e-4 and (l_w > r_w + 1e-4 or (r_w + l_w) > usable_w + 1e-4):
                 _tighten_card_width(left_mob, sec_budget)
@@ -761,11 +861,17 @@ class RTLGrid:
                 if float(left_mob.width) > cap_sec + 1e-4:
                     _fit_mob(left_mob, max_width=cap_sec, min_font_size=MIN_FONT_SIZE)
 
+        eff_buff = float(buff)
+        if balanced:
+            rem_w = avail_w - (float(right_mob.width) + float(left_mob.width))
+            if rem_w > eff_buff + 0.10:
+                eff_buff = min(rem_w, max(eff_buff, rem_w * 0.72))
+
         if equalize_heights:
             if both_cards:
                 row = card_row(
                     [right_mob, left_mob],
-                    buff=buff,
+                    buff=eff_buff,
                     aligned_edge=UP if aligned_edge is None else aligned_edge,
                     rtl=True,
                 )
@@ -773,9 +879,11 @@ class RTLGrid:
                 placed.primary_mob = right_mob
                 placed.secondary_mob = left_mob
                 placed.primary_ratio = pri_ratio
+                placed.column_budgets = (pri_budget, sec_budget)
+                placed.safe_width_utilization = round(float(placed.width) / avail_w, 4)
                 return placed
             equalize_card_heights([right_mob, left_mob])
-        row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
+        row = rtl_row(right_mob, left_mob, buff=eff_buff, aligned_edge=aligned_edge)
         resolved_y_target = align_y_target
         if resolved_y_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
             resolved_y_target = (
@@ -788,6 +896,8 @@ class RTLGrid:
         placed.primary_mob = right_mob
         placed.secondary_mob = left_mob
         placed.primary_ratio = pri_ratio
+        placed.column_budgets = (pri_budget, sec_budget)
+        placed.safe_width_utilization = round(float(placed.width) / avail_w, 4)
         return placed
 
     def speaker_split(
@@ -1340,6 +1450,270 @@ def smartphone_mockup(
     return phone
 
 
+def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
+    """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
+    chip_grp = None
+    if show_chip:
+        cw, ch = eff_w * 0.145, eff_h * 0.185
+        chip_rect = RoundedRectangle(
+            corner_radius=ch * 0.18, width=cw, height=ch,
+            fill_color=C.GOLD, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * (cw * 0.42), RIGHT * (cw * 0.42), color=C.BG_DEEP, stroke_width=1.2)
+        chip_v1 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(LEFT * (cw * 0.16))
+        chip_v2 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(RIGHT * (cw * 0.16))
+        chip_grp = VGroup(chip_rect, chip_h, chip_v1, chip_v2).move_to(
+            [float(body.get_right()[0]) - eff_w * 0.18, float(body.get_center()[1]) + eff_h * 0.04, 0.0]
+        )
+
+    contactless = None
+    if show_contactless:
+        contactless = VGroup(
+            *[
+                Arc(
+                    radius=eff_h * (0.055 + idx * 0.036), start_angle=-0.65, angle=1.30,
+                    color=C.TEXT_SOFT, stroke_width=1.7, stroke_opacity=0.82 - idx * 0.12,
+                )
+                for idx in range(3)
+            ]
+        ).move_to([float(body.get_left()[0]) + eff_w * 0.15, float(body.get_center()[1]) + eff_h * 0.04, 0.0])
+    return chip_grp, contactless
+
+
+def bank_card_mockup(
+    *,
+    width: float | None = 3.80,
+    height: float | None = None,
+    accent: str = C.GOLD,
+    card_color: str = C.SURFACE_ELEVATED,
+    brand_text: str | None = None,
+    holder_text: str | None = None,
+    number_text: str | None = None,
+    show_chip: bool = True,
+    show_contactless: bool = True,
+    show_stripe: bool = False,
+    bg: str = C.BG,
+):
+    """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(0.90, float(height))
+        eff_w = eff_h * BANK_CARD_ASPECT_RATIO
+    else:
+        eff_w = max(1.40, float(width if width is not None else 3.80))
+        eff_h = eff_w / BANK_CARD_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = eff_h * 0.085
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
+        fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
+    ).shift(RIGHT * 0.08 + DOWN * 0.09)
+    body = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=card_color, fill_opacity=0.96, stroke_color=safe_accent, stroke_width=2.6,
+    )
+    accent_band = RoundedRectangle(
+        corner_radius=0.02, width=eff_w * 0.90, height=eff_h * 0.045,
+        fill_color=safe_accent, fill_opacity=0.88, stroke_width=0,
+    ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
+
+    parts: list = [drop_shadow, body, accent_band]
+    chrome_mobs: list = [drop_shadow, body, accent_band]
+
+    if show_stripe:
+        stripe = Rectangle(
+            width=eff_w * 0.99, height=eff_h * 0.18,
+            fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0,
+        ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(stripe)
+        chrome_mobs.append(stripe)
+
+    chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
+    for item in (chip_grp, contactless):
+        if item is not None:
+            parts.append(item)
+            chrome_mobs.append(item)
+
+    brand_mob = number_mob = holder_mob = None
+    if brand_text:
+        brand_mob = fit_arabic_text(
+            str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(brand_mob)
+    if number_text:
+        number_mob = bignum(str(number_text), size=MIN_FONT_SIZE, color=C.TEXT, bg=card_color, weight="NORMAL")
+        if float(number_mob.width) > eff_w * 0.80:
+            number_mob.scale_to_fit_width(eff_w * 0.80)
+        number_mob.move_to([0.0, float(body.get_center()[1]) - eff_h * 0.16, 0.0])
+        parts.append(number_mob)
+    if holder_text:
+        holder_mob = fit_arabic_text(
+            str(holder_text), max_width=eff_w * 0.78, size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
+        parts.append(holder_mob)
+
+    for m in chrome_mobs:
+        mark_lint_ignore(m)
+    card = Group(*parts)
+    card.card_body, card.drop_shadow = body, drop_shadow
+    card.chip, card.contactless = chip_grp, contactless
+    card.brand_mob, card.number_mob, card.holder_mob = brand_mob, number_mob, holder_mob
+    card.card_width, card.card_height, card.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return card
+
+
+def browser_screen_mockup(
+    *,
+    width: float | None = 5.60,
+    height: float | None = None,
+    accent: str = C.TEAL,
+    url_text: str | None = None,
+    title_text: str | None = None,
+    content_mob=None,
+    show_controls: bool = True,
+    show_url_bar: bool = True,
+    bg: str = C.BG,
+):
+    """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(1.60, float(height))
+        eff_w = eff_h * BROWSER_SCREEN_ASPECT_RATIO
+    else:
+        eff_w = max(2.40, float(width if width is not None else 5.60))
+        eff_h = eff_w / BROWSER_SCREEN_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = min(0.18, eff_h * 0.045)
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02,
+        width=eff_w + 0.08,
+        height=eff_h + 0.08,
+        fill_color=C.SHADOW,
+        fill_opacity=0.46,
+        stroke_width=0,
+    ).shift(RIGHT * 0.09 + DOWN * 0.10)
+    frame = RoundedRectangle(
+        corner_radius=corner_r,
+        width=eff_w,
+        height=eff_h,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=0.98,
+        stroke_color=safe_accent,
+        stroke_width=2.6,
+    )
+    chrome_h = max(0.32, eff_h * 0.12)
+    chrome_bar = Rectangle(
+        width=eff_w - 0.06,
+        height=chrome_h,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.96,
+        stroke_width=0,
+    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
+    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
+        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+    )
+
+    parts: list = [drop_shadow, frame, chrome_bar, chrome_div]
+    chrome_mobs: list = [drop_shadow, frame, chrome_bar, chrome_div]
+
+    if show_controls:
+        dot_r = min(0.055, chrome_h * 0.16)
+        ctrl_dots = VGroup(
+            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
+        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
+            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
+        )
+        parts.append(ctrl_dots)
+        chrome_mobs.append(ctrl_dots)
+
+    url_bar = None
+    url_mob = None
+    if show_url_bar:
+        url_w = eff_w * 0.62
+        url_h = chrome_h * 0.56
+        url_bar = RoundedRectangle(
+            corner_radius=url_h / 2.0,
+            width=url_w,
+            height=url_h,
+            fill_color=C.BG_DEEP,
+            fill_opacity=0.94,
+            stroke_color=C.BORDER,
+            stroke_width=1.0,
+            stroke_opacity=0.72,
+        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
+        parts.append(url_bar)
+        chrome_mobs.append(url_bar)
+        if url_text:
+            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
+            if float(url_mob.width) > url_w * 0.86:
+                url_mob.scale_to_fit_width(url_w * 0.86)
+            if float(url_mob.height) > url_h * 0.72:
+                url_mob.scale_to_fit_height(url_h * 0.72)
+            url_mob.move_to(url_bar.get_center())
+            parts.append(url_mob)
+
+    vp_w = eff_w - 0.16
+    vp_h = max(0.80, eff_h - chrome_h - 0.18)
+    viewport = Rectangle(
+        width=vp_w,
+        height=vp_h,
+        fill_color=C.BG_DEEP,
+        fill_opacity=0.96,
+        stroke_color=C.BORDER,
+        stroke_width=0.9,
+        stroke_opacity=0.45,
+    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
+    parts.append(viewport)
+    chrome_mobs.append(viewport)
+
+    title_mob = None
+    inner_items: list = []
+    if title_text:
+        title_mob = fit_arabic_text(
+            str(title_text),
+            max_width=vp_w * 0.86,
+            size=SIZE.subhead,
+            color=C.CREAM,
+            bg=C.BG_DEEP,
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+            weight="Bold",
+        )
+        inner_items.append(title_mob)
+    if content_mob is not None:
+        inner_items.append(content_mob)
+    if inner_items:
+        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
+        if float(inner.width) > vp_w * 0.88:
+            inner.scale_to_fit_width(vp_w * 0.88)
+        if float(inner.height) > vp_h * 0.86:
+            inner.scale_to_fit_height(vp_h * 0.86)
+        inner.move_to(viewport.get_center())
+        parts.append(inner)
+
+    for m in chrome_mobs:
+        mark_lint_ignore(m)
+    browser = Group(*parts)
+    browser.frame = frame
+    browser.drop_shadow = drop_shadow
+    browser.chrome_bar = chrome_bar
+    browser.url_bar = url_bar
+    browser.viewport = viewport
+    browser.screen = viewport
+    browser.url_mob = url_mob
+    browser.title_mob = title_mob
+    browser.content_mob = content_mob
+    browser.screen_width = eff_w
+    browser.screen_height = eff_h
+    browser.aspect_ratio = eff_w / eff_h
+    return browser
+
+
 def editorial_line(
     text: str,
     accent: str = C.GOLD,
@@ -1534,12 +1908,16 @@ def instrument_col(
 __all__ = [
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
+    "BANK_CARD_ASPECT_RATIO",
+    "BROWSER_SCREEN_ASPECT_RATIO",
     "RTLGrid",
     "rtl_grid",
     "card_row",
     "layout_portrait_shot",
     "equalize_card_heights",
     "smartphone_mockup",
+    "bank_card_mockup",
+    "browser_screen_mockup",
     "editorial_line",
     "editorial_list",
     "bottom_strip",

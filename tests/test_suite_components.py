@@ -1009,10 +1009,10 @@ def test_speedometer_gauge_zero_resting_alignment():
     assert getattr(q_g.readout, "_resolved_weight", None) == "BOLD"
 
     num_g = speedometer_gauge(60.5, "الدرجة", value_text="60.5", is_percent=False, size="compact")
-    assert getattr(num_g.readout, "_resolved_weight", None) == "NORMAL"
+    assert getattr(num_g.readout, "_resolved_weight", None) == "BOLD"
 
     ar_num_g = speedometer_gauge(60.0, "نسبة", value_text="٦٠٪", is_percent=False, size="compact")
-    assert getattr(ar_num_g.readout, "_resolved_weight", None) == "NORMAL"
+    assert getattr(ar_num_g.readout, "_resolved_weight", None) == "BOLD"
 
     override_g = speedometer_gauge(0.0, "بلا نص", value_text="القانون", is_percent=False, value_weight="NORMAL", size="compact")
     assert getattr(override_g.readout, "_resolved_weight", None) == "NORMAL"
@@ -2693,8 +2693,12 @@ def _load_sync_module_for_camera_tests(monkeypatch):
     stub_tokens.SFX_PRESETS = SFX_PRESETS
     stub_tokens._atomic_write_text = lambda *a, **k: None
     stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
+    from components.tokens import clear_fg_motion_updaters, filter_pure_2d_hud_targets
+
     stub_tokens.apca_contrast = lambda *a, **k: 80.0
+    stub_tokens.clear_fg_motion_updaters = clear_fg_motion_updaters
     stub_tokens.contrast_ratio = lambda *a, **k: 10.0
+    stub_tokens.filter_pure_2d_hud_targets = filter_pure_2d_hud_targets
     stub_tokens.luminance = lambda *a, **k: 0.5
     stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
     stub_tokens.wcag_ok = lambda *a, **k: True
@@ -4388,6 +4392,161 @@ def test_brand_logo_z_preservation_unified_live_beats_and_decimal_isolation():
     d2 = ar_decimal_number(100, num_decimal_places=0, size=48)
     assert type(d1) is type(d2)
     assert dict(numbers_mod.string_to_mob_map) == before_map
+
+
+def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
+    """Verify recalibrated 52pt/42pt/40pt/39pt/26pt typography tiers, dual contrast, and bold chart defaults."""
+    import ast
+    from components import tokens as tok
+
+    assert tok.MAIN_TITLE_DEFAULT_PT == 52
+    assert tok.SIZE.main_title == 52
+    assert tok.SIZE.card_title == 42 and tok.SIZE.card_title <= tok.SIZE.main_title - 10
+    assert tok.SIZE.subhead == 40 and tok.SIZE.h2 == 39
+    assert tok.SIZE.body == 26 and tok.SIZE.body <= tok.SIZE.main_title * (2.0 / 3.0) + 1e-6
+    for tier in ("main_title", "card_title", "subhead", "h2"):
+        assert getattr(tok.TYPOGRAPHY_WEIGHTS, tier) == "Bold"
+    assert tok.TYPOGRAPHY_WEIGHTS.body == "Regular"
+
+    results = tok.validate_typography_token_contrast()
+    assert any(r[0] == "main_title" and r[3] == 52 for r in results)
+    for _tier, _fg, _bg, pt, weight, wcag_ratio, apca_lc in results:
+        is_body = pt <= int(tok.SIZE.body) or weight in ("Regular", "Medium")
+        assert abs(apca_lc) >= (tok.APCA_LC_FLUENT_BODY if is_body else tok.APCA_LC_BODY)
+        assert wcag_ratio >= (tok.WCAG_AAA_NORMAL if is_body else tok.WCAG_AAA_LARGE)
+
+    repo_root = Path(__file__).resolve().parents[1]
+    charts_src, charts_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "charts.py")
+    fns = {n.name: n for n in charts_tree.body if isinstance(n, ast.FunctionDef)}
+    bar_fn = fns["bar_chart_rtl"]
+    kw_defaults = {
+        arg.arg: ast.unparse(default)
+        for arg, default in zip(bar_fn.args.kwonlyargs, bar_fn.args.kw_defaults)
+        if default is not None
+    }
+    assert kw_defaults["value_weight"] == "'BOLD'"
+    assert kw_defaults["label_size"] == "SIZE.body"
+    assert kw_defaults["label_weight"] == "'Regular'"
+    sp_src = ast.get_source_segment(charts_src, fns["_speedometer_build_readout_and_label"]) or ""
+    assert 'eff_val_weight = "BOLD" if value_weight is None else value_weight' in sp_src
+
+
+def test_boxless_ministry_emblem_distinct_superqi_and_card_bounds(repo_ast_cache, pil_image):
+    """Verify boxless ministry emblem traces, distinct uncircled SuperQi PNG, and realmedia visible bounds."""
+    import ast
+    from types import SimpleNamespace
+    from components.realmedia import visible_card_bounds
+    from components.tokens import safe_open_image
+
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py"
+    helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
+    fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
+    emblem_src = ast.get_source_segment(helpers_src, fns["ch01_ministry_emblem"]) or ""
+    assert "وزارة الاقتصاد" in emblem_src and "الرقمي" in emblem_src
+    assert "والحوكمة" not in emblem_src and "MODEG" not in emblem_src
+    assert "(255, 255, 255, 255)" not in emblem_src
+
+    ns: dict = {}
+    exec(compile(ast.Module(body=[fns["_build_ministry_emblem_traces_image"]], type_ignores=[]), str(helpers_path), "exec"), ns)
+    traces = ns["_build_ministry_emblem_traces_image"](repo_root / "assets" / "emblems" / "modeg-icon.jpg")
+    assert traces.mode == "RGBA" and traces.width >= 800 and traces.height >= 800
+    assert traces.getpixel((0, 0))[3] == 0 and traces.getpixel((traces.width - 1, traces.height - 1))[3] == 0
+    center = traces.getchannel("A").crop(
+        (int(traces.width * 0.16), int(traces.height * 0.36), int(traces.width * 0.84), int(traces.height * 0.62))
+    )
+    assert center.getbbox() is None
+
+    sq_path = repo_root / "assets" / "products" / "superqi.png"
+    with safe_open_image(sq_path) as sq_img:
+        assert sq_img.mode == "RGBA" and sq_img.width >= 1024 and sq_img.height >= 1024
+        assert sq_img.getpixel((0, 0))[3] == 0
+        # Distinct dark obsidian app-tile pixels (not bare yellow qi.svg duplicate)
+        dark_px = sq_img.getpixel((int(sq_img.width * 0.15), int(sq_img.height * 0.15)))
+        assert dark_px[3] > 240 and max(dark_px[:3]) < 40
+
+    stub_card = SimpleNamespace(get_visible_bounds=lambda: (-2.0, 2.0, -1.2, 1.4))
+    assert visible_card_bounds(stub_card) == (-2.0, 2.0, -1.2, 1.4)
+    fallback_mob = SimpleNamespace(
+        get_left=lambda: (-3.0, 0.0, 0.0),
+        get_right=lambda: (3.0, 0.0, 0.0),
+        get_bottom=lambda: (0.0, -2.0, 0.0),
+        get_top=lambda: (0.0, 2.0, 0.0),
+    )
+    assert visible_card_bounds(fallback_mob) == (-3.0, 3.0, -2.0, 2.0)
+
+
+@pytest.mark.requires_manim
+def test_shared_layout_portrait_and_device_mockup_primitives():
+    """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line,
+    full-width-header layout_portrait_shot, balanced RTLGrid, bank_card_mockup, and browser_screen_mockup."""
+    from types import SimpleNamespace
+    from manim import Group, Rectangle
+    from components.arabic import ar_title
+    from components.cards import (
+        BANK_CARD_ASPECT_RATIO,
+        BROWSER_SCREEN_ASPECT_RATIO,
+        bank_card_mockup,
+        browser_screen_mockup,
+        layout_portrait_shot,
+        rtl_grid,
+    )
+    from components.layout import (
+        align_rtl_columns,
+        bounded_scan_line,
+        clamp_scan_line_to_parent,
+        divider,
+        split_columns,
+    )
+
+    v1, t1 = Rectangle(width=1.2, height=1.0), Rectangle(width=3.2, height=0.8)
+    v2, t2 = Rectangle(width=1.4, height=1.0), Rectangle(width=2.8, height=0.8)
+    vdiv = divider(C.GOLD, height=2.2, orientation="v")
+    cols_row = split_columns((v1, t1), (v2, t2), divider=vdiv, buff=0.45)
+    assert abs(float(v1.get_x()) - float(t1.get_x())) < 1e-3
+    assert abs(float(v2.get_x()) - float(t2.get_x())) < 1e-3
+    assert abs(float(cols_row.columns[0].get_x()) + float(cols_row.columns[1].get_x())) < 1e-3
+
+    c_specs = []
+    for idx, word in enumerate(("إنجاز", "رقمي", "متكامل")):
+        vis = Rectangle(width=1.4, height=1.0 + idx * 0.25)
+        ttl = ar_title(word, size=39, max_width=2.8)
+        plinth = Rectangle(width=2.4, height=0.14)
+        col = Group(vis, ttl, plinth)
+        col.visual, col.title_mob, col.plinth = vis, ttl, plinth
+        c_specs.append(col)
+    align_rtl_columns(c_specs, buff=0.40)
+    assert max(float(c.visual.get_top()[1]) for c in c_specs) - min(float(c.visual.get_top()[1]) for c in c_specs) < 1e-3
+    assert max(float(c.title_mob.get_top()[1]) for c in c_specs) - min(float(c.title_mob.get_top()[1]) for c in c_specs) < 1e-3
+    assert max(float(c.plinth.get_bottom()[1]) for c in c_specs) - min(float(c.plinth.get_bottom()[1]) for c in c_specs) < 1e-3
+
+    parent = Rectangle(width=4.0, height=2.6)
+    beam = bounded_scan_line(parent, pad_x=0.20, pad_y=0.18)
+    assert float(beam.get_left()[0]) >= float(parent.get_left()[0]) + 0.19
+    assert float(beam.get_right()[0]) <= float(parent.get_right()[0]) - 0.19
+    beam.shift([0.0, 5.0, 0.0])
+    clamp_scan_line_to_parent(beam, parent, pad_x=0.20, pad_y=0.18)
+    assert float(beam.get_top()[1]) <= float(parent.get_top()[1]) - 0.17
+
+    grid = rtl_grid()
+    assert len(grid.column_budgets(2, buff=0.50)) == 2
+    assert abs(sum(grid.column_budgets(2, buff=0.50)) + 0.50 - grid.width) < 1e-2
+    title_52 = ar_title("التحول الرقمي في العراق", size=52, max_width=9.2)
+    orig_w = float(title_52.width)
+    portrait = Rectangle(width=3.2, height=4.8)
+    tg, sb = layout_portrait_shot(grid, portrait, title_52, Rectangle(width=4.2, height=2.4))
+    assert getattr(tg, "full_width_header", False) is True
+    assert abs(float(title_52.width) - orig_w) < 1e-3
+    assert float(portrait.get_top()[1]) < float(tg.get_bottom()[1])
+
+    bc = bank_card_mockup(width=3.80)
+    assert abs(bc.aspect_ratio - BANK_CARD_ASPECT_RATIO) < 1e-3
+    br = browser_screen_mockup(width=5.60, url_text="ur.gov.iq")
+    assert abs(br.aspect_ratio - BROWSER_SCREEN_ASPECT_RATIO) < 1e-3
+    bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
+    assert bal.safe_width_utilization >= 0.85
+    assert isinstance(SimpleNamespace(width=bal.width).width, float)
+
 
 
 

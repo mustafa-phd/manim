@@ -648,7 +648,8 @@ SIZE = SimpleNamespace(
     display=72,
     headline=64,
     h1=60,
-    card_title=46,
+    main_title=MAIN_TITLE_DEFAULT_PT,
+    card_title=42,
     subhead=40,
     h2=39,
     body=26,
@@ -662,6 +663,7 @@ TYPOGRAPHY_WEIGHTS = SimpleNamespace(
     display=SCALE_HIERARCHY.primary_weight,
     headline=SCALE_HIERARCHY.primary_weight,
     h1=SCALE_HIERARCHY.primary_weight,
+    main_title=SCALE_HIERARCHY.primary_weight,
     card_title=SCALE_HIERARCHY.primary_weight,
     subhead=SCALE_HIERARCHY.primary_weight,
     h2=SCALE_HIERARCHY.primary_weight,
@@ -673,7 +675,7 @@ TYPOGRAPHY_WEIGHTS = SimpleNamespace(
 
 def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str, int, str, float, float]]:
     """Validate every typography tier size & weight against BOTH WCAG 3.0 APCA
-    (|Lc| >= 75 body/Regular/Medium, >= 60 large/Bold) AND WCAG 2.2 AA/AAA contrast.
+    (|Lc| >= 75 fluent body, >= 60 body, >= 45 large) AND WCAG 2.2 AA/AAA contrast.
 
     Returns a list of `(tier, fg_name, bg_name, size_pt, weight, wcag_ratio, apca_lc)` tuples.
     Raises ValueError if any token size/weight/colour combination fails WCAG 2.2 or APCA.
@@ -685,7 +687,10 @@ def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str
     results: list[tuple[str, str, str, int, str, float, float]] = []
     bad: list[str] = []
 
-    for tier in ("hero_kpi", "stat", "display", "headline", "h1", "card_title", "subhead", "h2", "body", "caption", "footnote"):
+    for tier in (
+        "hero_kpi", "stat", "display", "headline", "h1", "main_title",
+        "card_title", "subhead", "h2", "body", "caption", "footnote",
+    ):
         pt = int(getattr(SIZE, tier))
         weight = str(getattr(TYPOGRAPHY_WEIGHTS, tier))
         is_body = pt <= int(SIZE.body) or weight in ("Regular", "Medium")
