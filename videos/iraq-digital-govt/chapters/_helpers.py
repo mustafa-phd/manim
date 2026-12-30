@@ -253,47 +253,86 @@ def _mark_decorative_tree(mob):
     return mob
 
 
-def ch01_ministry_emblem(height: float = 4.45):
-    """Load the official Ministry of Digital Economy emblem (`assets/emblems/modeg-icon.jpg`)
-    as an ultra-crisp, undistorted borderless RGBA ImageMobject with balanced white padding."""
+def _build_ministry_emblem_traces_image(emblem_path=None):
+    """Extract only the authentic circuit-board traces from `modeg-icon.jpg` onto a fully
+    transparent RGBA canvas, removing the white box and non-canonical «والحوكمة / MODEG» text."""
     from pathlib import Path
-    import numpy as np
-    from PIL import Image, ImageDraw
-    from manim import ImageMobject
+    from PIL import Image, ImageChops, ImageDraw
     from components.tokens import safe_open_image
 
-    emblem_path = Path(__file__).resolve().parents[3] / "assets" / "emblems" / "modeg-icon.jpg"
-    if not emblem_path.is_file():
-        raise FileNotFoundError(f"Official ministry emblem not found: {emblem_path}")
-
-    src = safe_open_image(emblem_path).convert("RGB")
-    arr = np.asarray(src)
-    mask = np.any(arr < 245, axis=2)
-    ys, xs = np.where(mask)
-    x0, x1 = int(xs.min()), int(xs.max()) + 1
-    y0, y1 = int(ys.min()), int(ys.max()) + 1
-    cropped = src.crop((x0, y0, x1, y1))
-
-    cw, ch = cropped.size
-    pad = int(round(max(cw, ch) * 0.10))
-    canvas_w, canvas_h = cw + 2 * pad, ch + 2 * pad
-    canvas = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 255))
-    canvas.paste(cropped.convert("RGBA"), (pad, pad))
-
-    ss = 4
-    radius = int(round(min(canvas_w, canvas_h) * 0.045))
-    mask_hi = Image.new("L", (canvas_w * ss, canvas_h * ss), 0)
-    draw = ImageDraw.Draw(mask_hi)
-    draw.rounded_rectangle(
-        (0, 0, canvas_w * ss - 1, canvas_h * ss - 1),
-        radius=radius * ss,
-        fill=255,
+    src_path = (
+        Path(emblem_path)
+        if emblem_path is not None
+        else Path(__file__).resolve().parents[3] / "assets" / "emblems" / "modeg-icon.jpg"
     )
-    alpha = mask_hi.resize((canvas_w, canvas_h), Image.Resampling.LANCZOS)
-    canvas.putalpha(alpha)
+    if not src_path.is_file():
+        raise FileNotFoundError(f"Official ministry emblem not found: {src_path}")
 
-    emblem = ImageMobject(np.asarray(canvas))
-    emblem.scale_to_fit_height(float(height))
+    src = safe_open_image(src_path).convert("RGB")
+    inv = ImageChops.invert(src).convert("L")
+    bbox = inv.point(lambda p: 255 if p > 15 else 0).getbbox()
+    cropped = src.crop(bbox) if bbox is not None else src
+    r, g, b = cropped.split()
+    blue_dom = ImageChops.darker(ImageChops.subtract(b, r), ImageChops.subtract(b, g))
+    alpha = blue_dom.point(lambda d: 0 if d <= 24 else min(255, int(round((d - 24) * 255.0 / 85.0))))
+
+    w, h = cropped.size
+    ImageDraw.Draw(alpha).rectangle(
+        [int(w * 0.14), int(h * 0.34), int(w * 0.86), int(h * 0.65)],
+        fill=0,
+    )
+    rgba = Image.new("RGBA", (w, h), (125, 211, 252, 255))
+    rgba.putalpha(alpha)
+    return rgba
+
+
+def ch01_ministry_emblem(height: float = 4.45):
+    """Transparent, boxless Ministry of Digital Economy emblem (zero white box, zero
+    «والحوكمة / MODEG» text) rendering authentic circuit traces + canonical «وزارة الاقتصاد الرقمي»."""
+    import numpy as np
+    from manim import Group, ImageMobject
+    from components.tokens import SIZE
+
+    traces_img = _build_ministry_emblem_traces_image()
+    traces_mob = ImageMobject(np.asarray(traces_img))
+    traces_mob.scale_to_fit_height(float(height))
+    traces_mob.lint_ignore = True
+
+    inner_w = float(traces_mob.width) * 0.66
+    line1 = ar_title(
+        "وزارة الاقتصاد",
+        size=SIZE.h2,
+        color=C.GOLD_LIGHT,
+        max_width=inner_w,
+        alignment="CENTER",
+        max_lines=1,
+        strict_single_line=True,
+        weight="Bold",
+    )
+    line2 = ar_title(
+        "الرقمي",
+        size=SIZE.h2,
+        color=C.CREAM,
+        max_width=inner_w,
+        alignment="CENTER",
+        max_lines=1,
+        strict_single_line=True,
+        weight="Bold",
+    )
+    title_grp = centered_stack(line1, line2, buff=max(0.06, float(height) * 0.022))
+    max_title_h = float(traces_mob.height) * 0.25
+    if float(title_grp.height) > max_title_h and float(title_grp.height) > 1e-6:
+        title_grp.scale_to_fit_height(max_title_h)
+    if float(title_grp.width) > inner_w and float(title_grp.width) > 1e-6:
+        title_grp.scale_to_fit_width(inner_w)
+    title_grp.move_to(traces_mob.get_center())
+
+    emblem = Group(traces_mob, title_grp)
+    emblem.traces = traces_mob
+    emblem.title_mob = title_grp
+    emblem.is_boxless = True
+    emblem.canonical_title = "وزارة الاقتصاد الرقمي"
+    emblem.source_text = "وزارة الاقتصاد الرقمي"
     return emblem
 
 

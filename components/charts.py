@@ -567,7 +567,7 @@ def bar_chart_rtl(
     label_color=None,
     label_max_width=None,
     value_size=None,
-    value_weight="NORMAL",
+    value_weight="BOLD",
     is_percent=False,
     show_scale_axis=False,
     track_color=C.BORDER,
@@ -845,10 +845,7 @@ def _speedometer_build_readout_and_label(
     else:
         val_str = str(value_text)
     use_pct = is_percent or _has_percent(val_str)
-    if value_weight is None:
-        eff_val_weight = "BOLD" if (not use_pct and _is_non_numeric_arabic_readout(val_str)) else "NORMAL"
-    else:
-        eff_val_weight = value_weight
+    eff_val_weight = "BOLD" if value_weight is None else value_weight
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     else:
