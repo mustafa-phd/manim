@@ -53,7 +53,9 @@ from components import ShotScene
 from components.arabic import auto_isolate_bidi
 from components.icons import load_brand_icon, load_icon
 from components.layout import (
+    align_rtl_columns,
     ar_single_label as _ar_single_label,
+    centered_stack,
     divider as _divider,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _scaled_bullet_line,
@@ -61,7 +63,7 @@ from components.layout import (
 )
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
-from components.tokens import C, EASE, text_color, ui_color
+from components.tokens import C, EASE, SIZE, text_color, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
 _ch03_plate = partial(chapter_plate, sat=1.12)
@@ -177,32 +179,35 @@ class S19CloudExists(ShotScene):
             scrims=(("top", 0.90, 0.48), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("السحابة موجودة قبل الوزارة", accent=TEAL, title_size=50)
+        hdr = grid.header_zone("السحابة موجودة قبل الوزارة", accent=TEAL, title_size=SIZE.main_title)
         rack_2023 = ch03_build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=5.10)
         mou_2026 = ch03_build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.85)
         r_top_row, r_rule, r_icon, r_sub_lbl = rack_2023[0], rack_2023[1], rack_2023[2], rack_2023[3]
         l_top_row, l_rule, l_icon, l_sub_lbl = mou_2026[0], mou_2026[1], mou_2026[2], mou_2026[3]
         v_div = _divider(color=ui_color(GOLD, C.BG), height=4.15, orientation="v", stroke_width=2.2, opacity=0.45)
 
-        icon_gap, col_gap = 0.54, 0.46
-        r_icon.next_to(v_div, RIGHT, buff=icon_gap)
-        l_icon.next_to(v_div, LEFT, buff=icon_gap)
-        icon_row = Group(r_icon, l_icon)
+        r_hdr_grp = VGroup(r_top_row, r_rule).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        l_hdr_grp = VGroup(l_top_row, l_rule).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
+        r_vis_blk = centered_stack(r_icon, r_sub_lbl, buff=0.26)
+        l_vis_blk = centered_stack(l_icon, l_sub_lbl, buff=0.26)
+        r_col_grp = centered_stack(r_hdr_grp, r_vis_blk, buff=0.24)
+        l_col_grp = centered_stack(l_hdr_grp, l_vis_blk, buff=0.24)
+        r_col_grp.title_mob, r_col_grp.visual = r_hdr_grp, r_icon
+        l_col_grp.title_mob, l_col_grp.visual = l_hdr_grp, l_icon
 
-        r_hdr_grp = VGroup(r_top_row, r_rule).arrange(DOWN, buff=0.16).next_to(v_div, RIGHT, buff=col_gap)
-        l_hdr_grp = VGroup(l_top_row, l_rule).arrange(DOWN, buff=0.16).next_to(v_div, LEFT, buff=col_gap)
-        r_hdr_grp.next_to(icon_row, UP, buff=0.24, coor_mask=[0, 1, 0])
-        l_hdr_grp.next_to(icon_row, UP, buff=0.24, coor_mask=[0, 1, 0])
+        full = split_columns(
+            r_col_grp,
+            l_col_grp,
+            buff=0.46,
+            aligned_edge=UP,
+            divider=v_div,
+            symmetric=True,
+        )
+        align_rtl_columns([r_col_grp, l_col_grp])
         r_rule.align_to(l_rule, DOWN)
-        r_top_row.next_to(r_rule, UP, buff=0.16, coor_mask=[0, 1, 0])
-        l_top_row.next_to(l_rule, UP, buff=0.16, coor_mask=[0, 1, 0])
-
-        r_sub_lbl.next_to(v_div, RIGHT, buff=col_gap).next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
-        l_sub_lbl.next_to(v_div, LEFT, buff=col_gap).next_to(icon_row, DOWN, buff=0.26, coor_mask=[0, 1, 0])
-
-        r_col_grp = Group(r_hdr_grp, r_icon, r_sub_lbl)
-        l_col_grp = Group(l_hdr_grp, l_icon, l_sub_lbl)
-        full = Group(r_col_grp, v_div, l_col_grp)
+        r_sub_lbl.match_x(r_icon)
+        l_sub_lbl.match_x(l_icon)
+        l_sub_lbl.align_to(r_sub_lbl, UP)
         grid.place_in_body(full, header_mob=hdr, gap=0.22)
         self.divider = v_div
         self.right_icon = r_icon
@@ -254,7 +259,7 @@ class S19bGoogleCommerce(ShotScene):
             blur=5.0,
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("المذكرة ليست مركزاً مشتغلاً", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("المذكرة ليست مركزاً مشتغلاً", accent=GOLD, title_size=SIZE.main_title)
         teal_c = ui_color(TEAL, C.BG)
         coral_c = ui_color(CORAL, C.BG)
         gold_c = ui_color(GOLD, C.BG)
@@ -312,11 +317,12 @@ class S19bGoogleCommerce(ShotScene):
         rack_model = VGroup(rack_chassis, rack_blades)
 
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
-        vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=48, alignment="CENTER")
-        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color="#FFD6DE", size=26, alignment="CENTER")
+        vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER")
+        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color="#FFD6DE", size=SIZE.body, alignment="CENTER")
         vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
 
-        composition = rtl_row(tl, v_div, vs_col, buff=0.44, aligned_edge=ORIGIN)
+        # Strict RTL Primary-on-RIGHT: hero 3D server/MOU visual on RIGHT, timeline on LEFT
+        composition = split_columns(vs_col, tl, buff=0.44, aligned_edge=ORIGIN, divider=v_div, symmetric=True)
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         def _s19b_motion(scene):
@@ -377,7 +383,7 @@ class S20CloudQuestion(ShotScene):
             focus=(0.50, 0.50),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("تكملون الموجود لو خط ثاني؟", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("تكملون الموجود لو خط ثاني؟", accent=GOLD, title_size=SIZE.main_title)
         teal_c, coral_c, gold_c = ui_color(TEAL, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
         r_blades = VGroup(*[ch03_server_rack_blade(4.12, TEAL) for _ in range(3)]).arrange(DOWN, buff=0.10)
@@ -400,34 +406,37 @@ class S20CloudQuestion(ShotScene):
         x2_mob = shot_bignum("×2", size=42, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.22)
 
-        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.50)
-        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color="#7CF5E2", size=50, alignment="RIGHT")
+        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.46)
+        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color="#7CF5E2", size=SIZE.subhead, alignment="RIGHT")
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.18)
         r_rule = _divider(color=teal_c, width=5.05, stroke_width=2.6, opacity=0.84)
-        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 5.05, size=26, dot_radius=0.060)
-        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 5.05, size=26, dot_radius=0.060)
+        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 5.05, size=SIZE.body, dot_radius=0.060)
+        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.50)
-        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color="#FFD6DE", size=50, alignment="RIGHT")
+        dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.46)
+        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color="#FFD6DE", size=SIZE.subhead, alignment="RIGHT")
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
         l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.72)
-        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 5.05, size=26, dot_radius=0.060)
-        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 5.05, size=26, dot_radius=0.060)
+        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)
+        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         v_div = _divider(color=gold_c, height=4.65, orientation="v", stroke_width=2.2, opacity=0.45)
 
-        sovereign_rack.next_to(v_div, RIGHT, buff=0.56)
-        dup_racks.next_to(v_div, LEFT, buff=0.56)
-        icon_row = Group(sovereign_rack, dup_racks).align_to(v_div, UP)
-
-        r_text.next_to(v_div, RIGHT, buff=0.44).next_to(icon_row, DOWN, buff=0.30, coor_mask=[0, 1, 0])
-        l_text.next_to(v_div, LEFT, buff=0.44).next_to(icon_row, DOWN, buff=0.30, coor_mask=[0, 1, 0])
+        pair = split_columns(
+            (sovereign_rack, r_text),
+            (dup_racks, l_text),
+            buff=0.46,
+            aligned_edge=UP,
+            divider=v_div,
+            symmetric=True,
+            pair_buff=0.30,
+        )
+        r_col, l_col = pair.columns[0], pair.columns[1]
+        r_col.title_mob, l_col.title_mob = r_ttl, l_ttl
+        align_rtl_columns([r_col, l_col])
         l_rule.align_to(r_rule, DOWN)
-
-        r_col, l_col = Group(sovereign_rack, r_text), Group(dup_racks, l_text)
-        pair = Group(r_col, v_div, l_col)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)
         self.divider, self.right_icon, self.left_icon = v_div, sovereign_rack, dup_racks
 

@@ -54,6 +54,7 @@ from components import ShotScene
 from components.cards import (
     boxless_callout as _boxless_callout,
     editorial_context as _editorial_context,
+    layout_portrait_shot,
 )
 from components.icons import load_icon, load_product_logo
 from components.layout import (
@@ -67,7 +68,7 @@ from components.shot_helpers import (
     attach_fg_pulse,
 )
 from components.three_d import radial_gauge_3d
-from components.tokens import C, EASE, ui_color
+from components.tokens import C, EASE, SIZE, ui_color
 from pipeline.common import CORAL, GOLD, TEAL
 
 
@@ -270,14 +271,14 @@ class S13SameName(ShotScene):
         phone_2026 = smartphone_mockup(
             width=2.22, height=4.70, accent=TEAL, status_color=TEAL,
             title_text="عراق باس", title_size=42, badge_text="2026", emblem_text="؟",
-            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=True,
-            bar_values=((0.88, TEAL), (0.64, C.CREAM), (0.76, TEAL)), badge_size=42,
+            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
+            badge_size=42,
         )
         phone_2021 = smartphone_mockup(
             width=2.22, height=4.70, accent=GOLD, status_color=GOLD,
             title_text="عراق باس", title_size=42, badge_text="2021", emblem_mob=health_emblem,
-            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=True,
-            bar_values=((0.82, GOLD), (0.58, C.CREAM), (0.70, GOLD)), badge_size=42,
+            show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
+            badge_size=42,
         )
         col_c = ui_color(CORAL, C.BG)
         hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=col_c, height=0.62)
@@ -403,27 +404,26 @@ class S16DigitalDinar(ShotScene):
         portrait = framed_portrait_clean("مظهر محمد صالح", width=3.45, height=5.18, border=GOLD, border_width=10, focus=(0.50, 0.20))
 
         info_w = 6.95
-        title_mob = _ch02_lbl("من يصدر الدينار الرقمي؟", max_width=6.80, color=C.TEXT, size=50, alignment="RIGHT")
-        title_bar = _divider(color=gold_c, width=2.60, stroke_width=2.4, opacity=0.92)
-        title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
+        full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
+        title_mob = _ch02_lbl("من يصدر الدينار الرقمي؟", max_width=full_hdr_w, color=C.TEXT, size=SIZE.main_title, alignment="RIGHT")
 
         speaker_name = scaled_ar_label("مظهر محمد صالح", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
         speaker_role = scaled_ar_label(MUDHER_SALIH_TITLE_AR, max_width=info_w, color=C.GOLD_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         cbi_bar = _divider(color=gold_c, width=2.25, stroke_width=2.4, opacity=0.94)
-        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.35, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.35, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
         cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.35, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = _divider(color=teal_c, width=2.85, stroke_width=2.4, opacity=0.94)
-        min_t1 = scaled_ar_label(CANONICAL_MINISTRY_NAME_AR, max_width=3.55, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t1 = scaled_ar_label(CANONICAL_MINISTRY_NAME_AR, max_width=3.55, color=C.CREAM, size=SIZE.body, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
         min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.55, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
         flow_row = rtl_row(cbi_node, min_node, buff=0.88, aligned_edge=UP)
         arrow_y = float(cbi_t1.get_center()[1])
-        ledger_arrow = Arrow([float(cbi_node.get_left()[0]), arrow_y, 0.0], [float(min_node.get_right()[0]), arrow_y, 0.0], color=gold_c, buff=0.16, stroke_width=2.8, max_tip_length_to_length_ratio=0.28)
+        ledger_arrow = Arrow([float(cbi_node.get_left()[0]), arrow_y, 0.0], [float(min_node.get_right()[0]), arrow_y, 0.0], color=gold_c, buff=0.14, stroke_width=2.8, max_tip_length_to_length_ratio=0.24)
         flow_visual = VGroup(flow_row, ledger_arrow)
 
         takeaway_dot = Dot(radius=0.06, color=gold_c, fill_opacity=0.95)
@@ -431,9 +431,10 @@ class S16DigitalDinar(ShotScene):
         takeaway = rtl_row(takeaway_dot, takeaway_lbl, buff=0.16)
 
         secondary_block = rtl_stack(speaker_block, flow_visual, takeaway, buff=0.32, aligned_edge=RIGHT)
-        left_col = rtl_stack(title_block, secondary_block, buff=0.58, aligned_edge=RIGHT)
-        composition = rtl_row(portrait, left_col, buff=0.30)
-        grid.place_in_body(composition, header_mob=None, strict=True)
+        title_block, secondary_block = layout_portrait_shot(
+            grid, portrait, title_mob, secondary_block,
+            accent=GOLD, portrait_gap=0.45, header_gap=0.22,
+        )
 
         def _s16_motion(scene):
             attach_fg_float(scene, cbi_node, amp=0.028, freq=1.4)
