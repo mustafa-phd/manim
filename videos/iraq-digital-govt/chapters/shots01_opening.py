@@ -1009,7 +1009,7 @@ class S03ExpansionCost(ShotScene):
         logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
         main_title = scaled_ar_label(
             "كلفة التأسيس والتوسع الإداري",
-            size=40,
+            size=48,
             color=C.CREAM,
             max_width=logo_safe_title_w,
             weight=BOLD,
@@ -1160,7 +1160,7 @@ class S04SecondAfterOil(ShotScene):
         logo_safe_title_w = max(3.5, col_right - (grid.LOGO_CLEAR_LEFT_X + 0.55))
         main_title = scaled_ar_label(
             "هل تكون الثانية بعد النفط؟",
-            size=38,
+            size=48,
             color=C.CREAM,
             max_width=logo_safe_title_w,
             weight=BOLD,

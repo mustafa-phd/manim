@@ -114,7 +114,7 @@ class S21TradeJump(ShotScene):
         hdr = grid.header_zone(
             "تقديرات التجارة (مليار دولار)",
             accent=GOLD,
-            title_size=46,
+            title_size=48,
         )
         chart = bar_chart_rtl(
             [
@@ -686,7 +686,7 @@ class S24SocialAds(ShotScene):
             "إعلانات السوشال بلا مكاتب",
             max_width=6.80,
             color=C.TEXT,
-            size=38,
+            size=50,
             alignment="RIGHT",
             weight=BOLD,
         )
@@ -1128,7 +1128,7 @@ class S27SavingClaim(ShotScene):
             f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟",
             max_width=6.80,
             color=C.TEXT,
-            size=38,
+            size=50,
             alignment="RIGHT",
             weight=BOLD,
         )
@@ -1247,7 +1247,7 @@ class S28SalesNotProfit(ShotScene):
         hdr = grid.header_zone(
             f"{ECOMMERCE_SALES_AR} دولار مبيعات… مو أرباح",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
         )
         gold_c = ui_color(GOLD, C.BG)
         teal_c = ui_color(TEAL, C.BG)
@@ -1492,7 +1492,7 @@ class S29bImpossible840(ShotScene):
         hdr = grid.header_zone(
             f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
             accent=CORAL,
-            title_size=46,
+            title_size=48,
         )
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,

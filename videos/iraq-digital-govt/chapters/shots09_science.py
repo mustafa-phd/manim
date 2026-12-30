@@ -119,7 +119,7 @@ class S66NoExplanation(ShotScene):
         hdr = grid.header_zone(
             "ليش اختفى اسم العلوم؟",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Natural 1:1.414 portrait 3D Official Gazette dossier + magnifying '?' lens
@@ -224,7 +224,7 @@ class S67Founded2003(ShotScene):
         hdr = grid.header_zone(
             "قصة أقدم بهواي من 2026",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         milestones = [
@@ -316,7 +316,7 @@ class S68Merged2015(ShotScene):
 
         title_mob = ar_title(
             f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
-            size=SIZE.headline,
+            size=50,
             color=CREAM,
             max_width=6.6,
             alignment="RIGHT",
@@ -400,7 +400,7 @@ class S69NineYears(ShotScene):
         hdr = grid.header_zone(
             "نحو تسع سنين بلا قانون",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # Right Anchor: 2015 الدمج
@@ -484,7 +484,7 @@ class S70Law17(ShotScene):
         hdr = grid.header_zone(
             "قانون 17… نتيجتان",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Portrait 1:1.414 3D Legislative Statute Dossier + Official Seal + Caption
@@ -577,7 +577,7 @@ class S71FourThousand(ShotScene):
         hdr = grid.header_zone(
             "هيئة البحث لم تستقر بعد",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
@@ -600,8 +600,8 @@ class S71FourThousand(ShotScene):
         chart_unit.next_to(chart_cols, DOWN, buff=0.18).match_x(chart_cols)
         chart_grp = VGroup(chart_cols, baseline, chart_unit)
 
-        # LEFT: Methodological Note (primary headline=58pt, secondary body=38pt -> 38/58=0.655 <= 2/3)
-        l_head = ar_title("ملاحظة منهجية", size=SIZE.headline, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
+        # LEFT: Methodological Note (secondary section heading=40pt bold, body=26pt -> 26/40=0.65 <= 2/3)
+        l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
         caveat_words = RESEARCH_AUTHORITY_STAFF_CAVEAT_AR.split()
         caveat_l2 = " ".join(["مختلفتين", *caveat_words[:2]])
         caveat_l3 = " ".join(caveat_words[2:])
@@ -660,7 +660,7 @@ class S72Protests(ShotScene):
         hdr = grid.header_zone(
             "احتجاجات الكوادر بالجادرية",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Interactive Institutional Dissent Meter + 3D Layered Petition Document Stack
@@ -765,7 +765,7 @@ class S73PmGuarantee(ShotScene):
 
         title_mob = ar_title(
             "ضمانة بتوجيه… مو بقانون",
-            size=SIZE.headline,
+            size=50,
             color=CREAM,
             max_width=6.6,
             alignment="RIGHT",
@@ -849,7 +849,7 @@ class S74CourtCase(ShotScene):
         hdr = grid.header_zone(
             "الاختبار القانوني لنقل الهيئة",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # Center-top Animated Courtroom Justice Scale (wide beam + labels cleanly BELOW pan trays)
@@ -945,7 +945,7 @@ class S76ResearchFuture(ShotScene):
         hdr = grid.header_zone(
             "مصير البحث العلمي مفتوح؟",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Rising Revenue/Projects 3D Bars with trend arrow tracing cleanly ABOVE bar tops

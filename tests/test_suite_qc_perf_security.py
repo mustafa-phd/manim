@@ -5444,6 +5444,69 @@ def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
     assert "retention" in joined.lower() or "focus-push desert" in joined
 
 
+def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
+    """Verify audit_main_title_scale_band passes all 140 live shots and rejects oversized/cramped titles."""
+    live = qc_local.audit_main_title_scale_band(repo_root=REPO_ROOT)
+    assert live["ok"] is True, f"Live main_title_scale_band failed: {live['violations'][:5]}"
+    assert live["checked_shots"] == 140
+    assert live["measured_titles"] == 140
+    assert live["min_pt"] == 48.0 and live["max_pt"] == 54.0
+
+    # Synthetic positive cases (standalone header_zone, default header_zone, portrait title_mob, main_title)
+    good_ch = tmp_path / "good" / "videos" / "demo" / "chapters"
+    good_ch.mkdir(parents=True)
+    (good_ch / "shots01_good.py").write_text(
+        "class S01Good:\n"
+        "    def build(self):\n"
+        "        main_title = scaled_ar_label('عنوان متوازن', size=50, max_width=6.6)\n"
+        "class S02Good:\n"
+        "    def build(self):\n"
+        "        hdr = grid.header_zone('عنوان قياسي', title_size=54)\n"
+        "class S03GoodDefault:\n"
+        "    def build(self):\n"
+        "        hdr = grid.header_zone('عنوان افتراضي')\n"
+        "class S04GoodPortrait:\n"
+        "    def build(self):\n"
+        "        title_mob = ar_title('عنوان بجانب صورة', size=48, max_width=6.6)\n",
+        encoding="utf-8",
+    )
+    good_res = qc_local.audit_main_title_scale_band(episode_dir=good_ch.parent, repo_root=tmp_path / "good")
+    assert good_res["ok"] is True, f"Unexpected violations: {good_res['violations']}"
+    assert good_res["checked_shots"] == 4 and good_res["measured_titles"] == 4
+
+    # Synthetic negative cases (oversized standalone header, oversized SIZE.headline portrait, cramped portrait, missing)
+    bad_ch = tmp_path / "bad" / "videos" / "demo" / "chapters"
+    bad_ch.mkdir(parents=True)
+    (bad_ch / "shots01_bad.py").write_text(
+        "class S01HugeHeader:\n"
+        "    def build(self):\n"
+        "        hdr = grid.header_zone('عنوان ضخم', title_size=64)\n"
+        "class S02HugePortrait:\n"
+        "    def build(self):\n"
+        "        title_mob = fit_arabic_text('عنوان كبير', size=SIZE.headline, max_width=6.6)\n"
+        "class S03TinyPortrait:\n"
+        "    def build(self):\n"
+        "        title_mob = scaled_ar_label('عنوان صغير', size=38, max_width=5.4)\n"
+        "class S04CrampedHeader:\n"
+        "    def build(self):\n"
+        "        hdr = grid.header_zone('عنوان مضغوط', title_size=44)\n"
+        "class S05MissingTitle:\n"
+        "    def build(self):\n"
+        "        pass\n",
+        encoding="utf-8",
+    )
+    bad_res = qc_local.audit_main_title_scale_band(episode_dir=bad_ch.parent, repo_root=tmp_path / "bad")
+    joined = "\n".join(bad_res["violations"])
+    assert bad_res["ok"] is False
+    assert len(bad_res["violations"]) == 5
+    assert "S01HugeHeader" in joined and "oversized" in joined
+    assert "S02HugePortrait" in joined and "64pt" in joined
+    assert "S03TinyPortrait" in joined and "too small/cramped" in joined
+    assert "S04CrampedHeader" in joined and "44pt" in joined
+    assert "S05MissingTitle" in joined and "no main shot title size detected" in joined
+
+
+
 
 
 

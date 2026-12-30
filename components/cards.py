@@ -47,6 +47,7 @@ from components.layout import (
 )
 from components.tokens import (
     C,
+    MAIN_TITLE_DEFAULT_PT,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SCALE_HIERARCHY,
@@ -556,9 +557,9 @@ class RTLGrid:
         subtitle: str | None = None,
         kicker: str | None = None,
         accent: str = C.GOLD,
-        title_size: int = 56,
-        sub_size: int = 38,
-        kicker_size: int = 38,
+        title_size: int = MAIN_TITLE_DEFAULT_PT,
+        sub_size: int = 32,
+        kicker_size: int = 32,
         max_title_lines: int = 1,
         bg: str = C.BG,
     ):
