@@ -150,8 +150,10 @@ def test_thumbnail_spec_validation_terminology_and_word_budget():
         bad_logo.validate()
 
 
-def test_shipped_variant_b_covers_geometry_and_two_cover_rule(pil_image, np_mod):
-    """Shipped thumbnails obey strict two-cover rule, exact 4K/1080p dimensions, and balanced tricolor margins."""
+def test_shipped_covers_two_cover_rule_and_dimensions():
+    """Pure-Python: shipped thumbnails obey two-cover rule, <=2 MiB cap, and exact 4K/1080p PNG dimensions."""
+    from pipeline.common import read_png_dimensions
+
     yt_4k, yt_jpg, fb_1080, manifest_path = (
         THUMBS_DIR / "youtube_4k.png",
         THUMBS_DIR / "youtube_upload.jpg",
@@ -167,8 +169,15 @@ def test_shipped_variant_b_covers_geometry_and_two_cover_rule(pil_image, np_mod)
     assert shipped_images == {"youtube_4k.png", "facebook_1080p.png"}
     assert thumbnail_gen.build_canonical_cover_spec(profile="youtube-4k").upload_output_path is None
     assert yt_4k.stat().st_size <= min(2_097_152, thumbnail_gen.YOUTUBE_MAX_UPLOAD_BYTES)
+    assert read_png_dimensions(yt_4k) == (3840, 2160)
+    assert read_png_dimensions(fb_1080) == (1920, 1080)
 
-    for cover_path, exp_size in ((yt_4k, (3840, 2160)), (fb_1080, (1920, 1080))):
+
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
+def test_shipped_covers_emblem_tricolor_geometry(pil_image, np_mod):
+    """Pixel-level check that shipped 4K/1080p covers have balanced emblem margins above the tricolor bar."""
+    for cover_path, exp_size in ((THUMBS_DIR / "youtube_4k.png", (3840, 2160)), (THUMBS_DIR / "facebook_1080p.png", (1920, 1080))):
         with pil_image.open(cover_path) as im:
             assert im.size == exp_size
             arr = np_mod.asarray(im.convert("RGB"))
@@ -183,8 +192,8 @@ def test_shipped_variant_b_covers_geometry_and_two_cover_rule(pil_image, np_mod)
         assert abs(top_r - bot_r) <= 0.03 and bot_r <= 0.13
 
 
-def test_shipped_variant_b_manifest_and_youtube_jpeg_export(tmp_path: Path, pil_image):
-    """Cover manifest enforces Kufam font, safe badge exclusion zones, and external-only JPEG export."""
+def test_shipped_cover_manifest_schema_and_safe_zones():
+    """Pure-Python: cover manifest enforces Kufam font, backdrop provenance, and safe badge exclusion zones."""
     manifest = json.loads((THUMBS_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert manifest.get("has_tricolor_bar") is True and manifest.get("font_family") == "Kufam"
     assert "kufam" in str(manifest.get("font_file", "")).lower() and manifest.get("question_count") == 2
@@ -204,6 +213,10 @@ def test_shipped_variant_b_manifest_and_youtube_jpeg_export(tmp_path: Path, pil_
             assert not thumbnail_gen._boxes_intersect(bx, yt_badge_zone)
             assert not thumbnail_gen._boxes_intersect(bx, ts_box)
 
+
+@pytest.mark.requires_pil
+def test_youtube_upload_jpeg_export_external_only(tmp_path: Path, pil_image):
+    """export_youtube_upload_jpeg blocks writing into thumbnails/ and writes bounded JPEG externally."""
     sample = pil_image.new("RGB", (640, 360), (18, 0, 43))
     with pytest.raises(ValueError, match="thumbnails/"):
         thumbnail_gen.export_youtube_upload_jpeg(sample, THUMBS_DIR / "youtube_upload.jpg")
@@ -212,6 +225,7 @@ def test_shipped_variant_b_manifest_and_youtube_jpeg_export(tmp_path: Path, pil_
     assert out.is_file() and out.stat().st_size <= 120_000 and res["youtube_upload_bytes"] <= 120_000
 
 
+@pytest.mark.requires_pil
 @pytest.mark.parametrize("scale,width,height", [(1.0, 3840, 2160), (0.5, 1920, 1080)])
 def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: int, height: int, pil_image, pil_draw):
     pil_img = pil_image
@@ -260,22 +274,24 @@ def test_typography_engine_shared_baseline_at_4k_and_1080p(scale: float, width: 
 # 4. Official Portraits Inventory
 # ---------------------------------------------------------------------------
 
-def test_official_portraits_inventory_present_and_high_res(pil_image):
-    pil_img = pil_image
+def test_official_portraits_inventory_present_and_high_res():
+    """Pure-Python: verify all expected portrait PNGs exist and meet >=256px resolution via read_png_dimensions."""
+    from pipeline.common import read_png_dimensions
+
     for key, filename in EXPECTED_PORTRAITS.items():
         p = PEOPLE_DIR / filename
         assert p.is_file(), f"Missing portrait for {key}: {p}"
-        with pil_img.open(p) as im:
-            w, h = im.size
-            assert min(w, h) >= 256, f"Low-res portrait {filename}: {w}x{h}"
+        dims = read_png_dimensions(p)
+        assert dims is not None and min(dims) >= 256, f"Low-res portrait {filename}: {dims}"
 
 
 # ---------------------------------------------------------------------------
-# 5. Wave 25H: Canonical Plate Engine, Pillow Fallback, Resolution Floor & SVG Parity
+# 5. Canonical Plate Engine, Pillow Fallback, Resolution Floor & SVG Parity
 # ---------------------------------------------------------------------------
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
+@pytest.mark.requires_pil
 def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path: Path, monkeypatch, pil_image):
     pil_img = pil_image
     from components import plates, shot_helpers
@@ -323,6 +339,7 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
     assert plates.resolve_plate_resolution(respect_manim_config=True) == (7680, 4320)
 
 
+@pytest.mark.requires_pil
 def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch, pil_image):
     pil_img = pil_image
     tiny_rel = "ch01/tiny_thumb_wave25h.jpg"
@@ -1545,6 +1562,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
 
+@pytest.mark.requires_pil
 def test_keyless_providers_wikimedia_retry_loc_svg_archive_cdn_and_ai_provenance(
     tmp_path: Path, monkeypatch, pil_image
 ):
@@ -1905,11 +1923,10 @@ def test_commercial_derivative_open_license_gate():
     assert "restricted_or_missing_license" in verdict["rejection_reasons"]
 
 
-def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(monkeypatch):
-    """All 6 rebuilt providers enforce strict license gates, real dimensions, and non-self-blocking metadata."""
+def test_rebuilt_providers_wikimedia_openverse_and_loc(monkeypatch):
+    """Wikimedia, Openverse, and LoC providers enforce strict license gates and real IIIF dimensions."""
     allowed = media_selector.load_allowed_domains()
 
-    # 1. Wikimedia drops missing or NC/ND LicenseShortName (never fabricates open license)
     wm_pages = {
         "1": {"title": "File:Baghdad_no_lic.jpg", "imageinfo": [{"mime": "image/jpeg", "width": 4096, "height": 2304,
               "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_no_lic.jpg", "extmetadata": {}}]},
@@ -1919,7 +1936,6 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
     }
     assert media_selector._parse_wikimedia_pages(wm_pages, "Baghdad", allowed) == []
 
-    # 2. Openverse sends commercial,modification and drops missing/NC/ND licenses
     monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "tok")
     ov_params: list[dict] = []
 
@@ -1936,8 +1952,7 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
     assert ov_params[0]["license_type"] == "commercial,modification"
     assert len(ov_hits) == 1 and ov_hits[0]["license"] == "CC-BY-SA"
 
-    # 3. LoC resets IIIF fragment dims to (0,0), resolves info.json, and enforces rights/access_restricted
-    iiif_thumb = "https://tile.loc.gov/image-services/iiif/service:pnp:ppmsca:99999/full/pct:25/0/default.jpg#w=320&h=240"
+    iiif_thumb = "https://tile.loc.gov/image-services/iiif/service:pnp:ppmsca:9999/full/pct:25/0/default.jpg#w=320&h=240"
     loc_url, loc_w, loc_h = media_selector._extract_loc_image_candidate({"image_url": [iiif_thumb]}, allowed)
     assert loc_url.endswith("/full/pct:100/0/default.jpg") and (loc_w, loc_h) == (0, 0)
 
@@ -1955,7 +1970,11 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
     assert len(loc_hits) == 1 and loc_hits[0]["license"] == "Public Domain"
     assert (loc_hits[0]["width"], loc_hits[0]["height"]) == (5000, 3333)
 
-    # 4. Wellcome drops items with missing license label/id
+
+def test_rebuilt_providers_wellcome_archive_and_smithsonian(monkeypatch):
+    """Wellcome, Archive.org, and Smithsonian enforce explicit open licenses and real dimensions."""
+    allowed = media_selector.load_allowed_domains()
+
     monkeypatch.setattr(
         media_selector,
         "_fetch_api_json",
@@ -1965,7 +1984,6 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
     )
     assert media_selector.fetch_wellcome_candidates("Baghdad", allowed) == []
 
-    # 5. Archive.org adds Solr CC filter and valid attribution does NOT self-block in is_metadata_clean
     ia_params: list[dict] = []
     monkeypatch.setattr(
         media_selector,
@@ -1977,7 +1995,6 @@ def test_rebuilt_providers_wikimedia_openverse_loc_wellcome_archive_smithsonian(
     assert media_selector.is_metadata_clean("Archivist via Internet Archive (Baghdad skyline)", "", "CC-BY") is True
     assert media_selector.is_metadata_clean("Internet Archive Book Images scan", "", "Public Domain") is False
 
-    # 6. Smithsonian requires explicit CC0 and drops unknown dims (never synthetic 3840x2160)
     monkeypatch.setenv("SMITHSONIAN_API_KEY", "si-key")
     monkeypatch.setattr(
         media_selector,
@@ -2012,146 +2029,76 @@ def test_manifest_utm_stripping_and_zero_tracking_urls():
     assert len({r["source_url"] for r in records}) == len(records)
 
 
-def test_wave39_off_subject_plates_replaced_and_8k_coverage_upgraded():
-    """Wave 39B: 11 flagged shots use verified subject-matched native 8K plates and reverted off-subject URLs are banned."""
+_BANNED_OFF_SUBJECT_URLS = (
+    "Ancient_Borsippa_City.jpg", "Ziad_Zukkari_-_Baghdad_Door-_Raqa_Historical_Market.jpg",
+    "Al-Ridwani_Mosque_Prayer_Hall_Mosul.jpg", "Alhasun_Museum_in_Basra_07.jpg",
+    "Cabinet_meeting.jpg", "Basra%2CShatt-Al-Arab.jpg", "Karama%2C_Baghdad%2C_Iraq_-_panoramio.jpg",
+    "Woman_writes_in_a_notebook_while_sitting_on_a_chair.jpg", "Bazaar_in_Kirkuk%27s_city_center_01.jpg",
+    "Paying_with_a_Credit_Card_%2828886645201%29.jpg", "%D8%B3%D9%88%D9%82_%D8%A7%D9%84%D8%B5%D9%81%D8%A7%D9%81%D9%8A%D8%B1_%283%29.jpg",
+    "Control_Room_of_LIGO_at_Hanford", "Xiaomi_Redmi_Note_10_Pro.jpg", "Al_Ukhaidir_Fortress_Karbala.jpg",
+    "%D8%AA%D9%84_%D9%86%D8%A7%D8%AF%D8%B1_%D8%A7%D9%84%D8%A3%D8%AB%D8%B1%D9%8A", "Dewan_Tun_Canselor",
+    "Congressional_Plaza_Container_Store_Rockville_MD", "Haji_Shariatullah_Bazaar", "Fukuoka_Art_Museum",
+    "Wasserstadtbr%C3%BCcke_Berlin", "Karamyshevsky_bridge_and_lock_at_night", "Akademkniga_bookshop_01.jpg",
+    "Kahramanmara%C5%9F_Bazaar_2024_8217.jpg", "Signing_ceremony_for_Affordable_Homes_Act", "NASA_astronaut_Jonny_Kim",
+    "Zhivopisny_Bridge_02.jpg", "2017_Constitution_of_Thailand_Manuscript_02.jpg", "Old_Parliament_House_in_Adelaide",
+    "Person_capturing_a_sunset_on_a_smartphone.jpg", "Part_of_an_IKEA_bookshelf_with_popular_fiction_etc.jpg",
+    "Am486dx2-66", "Zamek_Prezydenta_RP", "Hol_w_Zamku_Prezydenta_RP", "Pal%C3%A1cio_da_Inconfid%C3%AAncia",
+    "IA_Financial_Group_headquarters_in_Quebec_City.jpg", "Financial_District_Oct_2026_109.jpg",
+    "Financial_District_Oct_2026_110.jpg", "Oukitel_WP6_phone.jpg", "Easton_Utilities_Fiber_Optic_Cable_Work_Demonstration",
+    "District_Server_Station%2C_Kushtia.jpg", "Regional_Server_Station%2C_Faridpur.jpg",
+    "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_02.jpg", "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_03.jpg",
+    "Al-Ridwani_Mosque_Mihrab_Mosul.jpg", "Bakr_Efendi_Mosque_Entrance_Mosul.jpg",
+    "معرض_لمقتنيات_وأدوات_ديانة_الصابئة_المندائية_في_العراق_01.jpg", "%D9%85%D8%B9%D8%B1%D8%B6_%D9%84%D9%85%D9%82%D8%AA%D9%86%D9%8A%D8%A7%D8%AA",
+    "Maura_Healey_signing_the_Affordable_Homes_Act", "Kim_Driscoll_and_Lydia_Edwards_at_signing",
+    "Slemani_Cigarette_Factory_01.jpg", "Slemani_Cigarette_Factory_03.jpg", "Alhasun_Museum_in_Basra_02.jpg",
+    "Chibayish_Marshes_in_Iraq_01.jpg", "Chibayish_Marshes_in_Iraq_02.jpg", "Darwin_%28AU%29%2C_Parliament_House",
+    "Art_Installation_on_Baghdad_St.jpg", "Arthur_Ortiz%2C_assembling_sets", "%D8%AF%D9%88%D8%B3%DA%A9%DB%8C.jpg",
+    "Al-Saigh_School_Inscription_Mosul.jpg", "Mary_McLeod_Bethune_Council_House_NHS.jpg",
+    "Android_Foldable_Smartphone.jpg", "Clock%2C_mantel_%2851361135060%29.jpg",
+)
+_VERIFIED_8K_FLAGGED_PATHS = (
+    "s04_dollar_central_bank_baghdad.jpg", "ch02_04/wallet_coins.jpg", "ch05_07/baghdad_path.jpg",
+    "ch02_04/iraqi_dinar_bundles_crop.jpg", "ch02_04/kirkuk_bazaar2.jpg", "ch11_14/s93_digital_transform_hub.jpg",
+    "ch08_10/bridge_night.jpg", "ch08_10/s62_ministry_name_shrunk.jpg", "ch08_10/phone_paper_fix.jpg",
+    "ch11_14/s92b_data_governance_controls.jpg", "ch11_14/s107_governance_real_problem.jpg",
+    "ch11_14/s124_end_bridge_science_story.jpg",
+)
+_REPLACED_LEGACY_PLATE_PATHS = (
+    "s03_pocket_baghdad_tigris.jpg", "ch05_07/s36_why_ministry_born.jpg", "ch05_07/s53_budget_modern_office.jpg",
+    "ch05_07/s53e_budget_dates_baghdad_view.jpg", "ch08_10/dawn_baghdad.jpg", "ch08_10/office_night_fix.jpg",
+    "ch08_10/phone_blank.jpg", "ch08_10/s68_merged2015_science_lab.jpg", "ch08_10/signing_directive_fix.jpg",
+    "ch11_14/baghdad_skyline.jpg", "ch11_14/baghdad_view_crop.jpg", "ch11_14/calendar.jpg",
+    "ch11_14/pexels_7968067.jpg", "ch11_14/s102_gtmi_index_recall.jpg", "ch11_14/s110_gtmi_benchmark_tigris.jpg",
+    "ch11_14/s114_hundred_day_plan.jpg", "ch11_14/s118_transparent_savings_audit.jpg",
+    "ch11_14/s121_subscribe_january_return.jpg", "ch11_14/s121a_budget_vote_postponed.jpg",
+    "ch11_14/s121b_who_pays_who_benefits.jpg", "ch11_14/signing.jpg",
+)
+
+
+def test_off_subject_plates_eliminated_and_verified_8k_coverage():
+    """All banned off-subject/legacy URLs are absent and replaced plates meet verified 4K/8K coverage."""
     manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
     records = json.loads(manifest_text)
     by_path = {r["path"]: r for r in records}
 
-    banned_off_subject_urls = (
-        # Original 11 off-subject legacy plates
-        "Ancient_Borsippa_City.jpg",
-        "Ziad_Zukkari_-_Baghdad_Door-_Raqa_Historical_Market.jpg",
-        "Al-Ridwani_Mosque_Prayer_Hall_Mosul.jpg",
-        "Alhasun_Museum_in_Basra_07.jpg",
-        "Cabinet_meeting.jpg",
-        "Basra%2CShatt-Al-Arab.jpg",
-        "Karama%2C_Baghdad%2C_Iraq_-_panoramio.jpg",
-        "Woman_writes_in_a_notebook_while_sitting_on_a_chair.jpg",
-        "Bazaar_in_Kirkuk%27s_city_center_01.jpg",
-        "Paying_with_a_Credit_Card_%2828886645201%29.jpg",
-        "%D8%B3%D9%88%D9%82_%D8%A7%D9%84%D8%B5%D9%81%D8%A7%D9%81%D9%8A%D8%B1_%283%29.jpg",
-        # PR #449 off-subject / foreign-landmark swaps reverted or replaced in Wave 39B
-        "Control_Room_of_LIGO_at_Hanford",
-        "Xiaomi_Redmi_Note_10_Pro.jpg",
-        "Al_Ukhaidir_Fortress_Karbala.jpg",
-        "%D8%AA%D9%84_%D9%86%D8%A7%D8%AF%D8%B1_%D8%A7%D9%84%D8%A3%D8%AB%D8%B1%D9%8A",
-        "Dewan_Tun_Canselor",
-        "Congressional_Plaza_Container_Store_Rockville_MD",
-        "Haji_Shariatullah_Bazaar",
-        "Fukuoka_Art_Museum",
-        "Wasserstadtbr%C3%BCcke_Berlin",
-        "Karamyshevsky_bridge_and_lock_at_night",
-        "Akademkniga_bookshop_01.jpg",
-        "Kahramanmara%C5%9F_Bazaar_2024_8217.jpg",
-        "Signing_ceremony_for_Affordable_Homes_Act",
-        "NASA_astronaut_Jonny_Kim",
-        "Zhivopisny_Bridge_02.jpg",
-        "2017_Constitution_of_Thailand_Manuscript_02.jpg",
-        "Old_Parliament_House_in_Adelaide",
-        "Person_capturing_a_sunset_on_a_smartphone.jpg",
-        "Part_of_an_IKEA_bookshelf_with_popular_fiction_etc.jpg",
-        "Am486dx2-66",
-        "Zamek_Prezydenta_RP",
-        "Hol_w_Zamku_Prezydenta_RP",
-        "Pal%C3%A1cio_da_Inconfid%C3%AAncia",
-        "IA_Financial_Group_headquarters_in_Quebec_City.jpg",
-        "Financial_District_Oct_2026_109.jpg",
-        "Financial_District_Oct_2026_110.jpg",
-        "Oukitel_WP6_phone.jpg",
-        "Easton_Utilities_Fiber_Optic_Cable_Work_Demonstration",
-        "District_Server_Station%2C_Kushtia.jpg",
-        "Regional_Server_Station%2C_Faridpur.jpg",
-    )
-    for banned in banned_off_subject_urls:
+    for banned in _BANNED_OFF_SUBJECT_URLS:
         assert banned not in manifest_text, f"Off-subject plate {banned!r} still present in media_manifest.json"
 
-    flagged_paths = (
-        "s04_dollar_central_bank_baghdad.jpg",
-        "ch02_04/wallet_coins.jpg",
-        "ch05_07/baghdad_path.jpg",
-        "ch02_04/iraqi_dinar_bundles_crop.jpg",
-        "ch02_04/kirkuk_bazaar2.jpg",
-        "ch11_14/s93_digital_transform_hub.jpg",
-        "ch08_10/bridge_night.jpg",
-        "ch08_10/s62_ministry_name_shrunk.jpg",
-        "ch08_10/phone_paper_fix.jpg",
-        "ch11_14/s92b_data_governance_controls.jpg",
-        "ch11_14/s107_governance_real_problem.jpg",
-        "ch11_14/s124_end_bridge_science_story.jpg",
-    )
-    for rel in flagged_paths:
+    for rel in _VERIFIED_8K_FLAGGED_PATHS:
         rec = by_path[rel]
-        assert rec["is_8k"] is True, f"{rel} must be native 8K"
-        assert int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
+        assert rec["is_8k"] is True and int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
         assert rec["visual_verified"] is True and rec["screening_passed"] is True
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
-    native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count == 75, f"Expected 75/148 verified subject-matched native 8K plates after Wave 39C cleanup, got {native_8k_count}/{len(records)}"
-
-
-def test_wave39c_remaining_off_subject_legacy_plates_eliminated():
-    """Wave 39C (PR #464): 21 remaining off-subject legacy plates replaced with visually verified Iraqi/neutral plates."""
-    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
-    records = json.loads(manifest_text)
-    by_path = {r["path"]: r for r in records}
-
-    banned_legacy_off_subject = (
-        "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_02.jpg",
-        "Al-Nabi_Yunus_Mosque_-_Nineveh_-_Mosul_-_Iraq_03.jpg",
-        "Al-Ridwani_Mosque_Mihrab_Mosul.jpg",
-        "Bakr_Efendi_Mosque_Entrance_Mosul.jpg",
-        "معرض_لمقتنيات_وأدوات_ديانة_الصابئة_المندائية_في_العراق_01.jpg",
-        "%D9%85%D8%B9%D8%B1%D8%B6_%D9%84%D9%85%D9%82%D8%AA%D9%86%D9%8A%D8%A7%D8%AA",
-        "Maura_Healey_signing_the_Affordable_Homes_Act",
-        "Kim_Driscoll_and_Lydia_Edwards_at_signing",
-        "Slemani_Cigarette_Factory_01.jpg",
-        "Slemani_Cigarette_Factory_03.jpg",
-        "Alhasun_Museum_in_Basra_02.jpg",
-        "Chibayish_Marshes_in_Iraq_01.jpg",
-        "Chibayish_Marshes_in_Iraq_02.jpg",
-        "Darwin_%28AU%29%2C_Parliament_House",
-        "Art_Installation_on_Baghdad_St.jpg",
-        "Arthur_Ortiz%2C_assembling_sets",
-        "%D8%AF%D9%88%D8%B3%DA%A9%DB%8C.jpg",
-        "Al-Saigh_School_Inscription_Mosul.jpg",
-        "Mary_McLeod_Bethune_Council_House_NHS.jpg",
-        "Android_Foldable_Smartphone.jpg",
-        "Clock%2C_mantel_%2851361135060%29.jpg",
-    )
-    for banned in banned_legacy_off_subject:
-        assert banned not in manifest_text, f"Off-subject legacy plate {banned!r} still present in media_manifest.json"
-
-    replaced_paths = (
-        "s03_pocket_baghdad_tigris.jpg",
-        "ch05_07/s36_why_ministry_born.jpg",
-        "ch05_07/s53_budget_modern_office.jpg",
-        "ch05_07/s53e_budget_dates_baghdad_view.jpg",
-        "ch08_10/dawn_baghdad.jpg",
-        "ch08_10/office_night_fix.jpg",
-        "ch08_10/phone_blank.jpg",
-        "ch08_10/s68_merged2015_science_lab.jpg",
-        "ch08_10/signing_directive_fix.jpg",
-        "ch11_14/baghdad_skyline.jpg",
-        "ch11_14/baghdad_view_crop.jpg",
-        "ch11_14/calendar.jpg",
-        "ch11_14/pexels_7968067.jpg",
-        "ch11_14/s102_gtmi_index_recall.jpg",
-        "ch11_14/s110_gtmi_benchmark_tigris.jpg",
-        "ch11_14/s114_hundred_day_plan.jpg",
-        "ch11_14/s118_transparent_savings_audit.jpg",
-        "ch11_14/s121_subscribe_january_return.jpg",
-        "ch11_14/s121a_budget_vote_postponed.jpg",
-        "ch11_14/s121b_who_pays_who_benefits.jpg",
-        "ch11_14/signing.jpg",
-    )
-    for rel in replaced_paths:
+    for rel in _REPLACED_LEGACY_PLATE_PATHS:
         rec = by_path[rel]
         assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160, f"{rel} must be >= 4K"
         assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
         assert rec["visual_verified"] is True and rec["screening_passed"] is True
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
+
+    native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
+    assert native_8k_count == 75, f"Expected 75 verified native 8K plates, got {native_8k_count}/{len(records)}"
 
 
 def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
@@ -2263,6 +2210,7 @@ def test_pixabay_pexels_truthful_dimension_pairing(monkeypatch):
     assert [(h["width"], h["height"]) for h in px_hits] == [(6000, 4000), (3840, 2160)]
 
 
+@pytest.mark.requires_pil
 def test_probe_remote_image_dimensions_http200_prefix_stream(monkeypatch, pil_image):
     """_probe_remote_image_dimensions reads at most 64 KiB on HTTP 200 with Content-Length > 64 KiB and closes stream."""
     import io
@@ -2308,32 +2256,57 @@ def test_probe_remote_image_dimensions_http200_prefix_stream(monkeypatch, pil_im
     assert state["closed"] is True
 
 
-def test_license_negation_ai_plate_manifest_fail_closed_and_ranking(tmp_path: Path, monkeypatch, pil_image):
-    """License gate blocks negated/hyphenated restrictions, allows internal studio AI plates, manifest fails closed, and ranking/Arabic law work."""
-    # 1. Six restricted license edge cases + unverified third-party AI label all return False
+def test_license_negation_manifest_fail_closed_and_ranking(tmp_path: Path, monkeypatch):
+    """Pure-Python: license negation, fail-closed manifest remote fetch, exact millipoint ranking, and Arabic law query."""
     for bad in (
-        "Not Public Domain",
-        "Not in Public Domain",
-        "Non-PD",
-        "CC BY No-Derivatives 4.0",
-        "CC BY-No-Derivs 4.0",
-        "CC BY 4.0 (No-Derivs)",
-        "AI Generated",
-        "AI Generated Photo",
+        "Not Public Domain", "Not in Public Domain", "Non-PD",
+        "CC BY No-Derivatives 4.0", "CC BY-No-Derivs 4.0", "CC BY 4.0 (No-Derivs)",
+        "AI Generated", "AI Generated Photo",
     ):
         assert media_selector.is_commercial_derivative_open_license(bad) is False, f"Must reject: {bad!r}"
 
-    # 2. Internal studio AI plate passes license gate and preflight_media_manifest
+    allowed = media_selector.load_allowed_domains()
+    called_direct = {"n": 0}
+    monkeypatch.setattr(media_selector, "_try_fetch_direct_remote", lambda *_a, **_kw: called_direct.__setitem__("n", called_direct["n"] + 1))
+    fb_errors: list[dict[str, str]] = []
+    res = media_selector._try_manifest_remote(
+        "ch01/missing_lic.jpg", tmp_path / "missing_lic.jpg", query="Baghdad skyline", ar_desc="بغداد", motif="skyline",
+        allowed=allowed, manifest_index={"ch01/missing_lic.jpg": {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad.jpg"}},
+        check_aesthetic_harmony=False, min_harmony_score=0.45, used_urls=set(), fallback_errors=fb_errors,
+    )
+    assert res is None and called_direct["n"] == 0 and fb_errors and fb_errors[0]["error_type"] == "InvalidManifestLicense"
+
+    c_4k = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A4k.jpg", "title": "Baghdad", "license": "CC0", "width": 3840, "height": 2160, "dimensions_known": True}
+    c_8k = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/B8k.jpg", "title": "Baghdad", "license": "CC0", "width": 7680, "height": 4320, "dimensions_known": True}
+    for fn_name in ("fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates"):
+        monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda *_a, **_kw: [c_8k, c_4k])
+    monkeypatch.setattr(
+        media_selector, "score_candidate_relevance",
+        lambda _q, cand, **_kw: {"score": 0.70 if cand["width"] == 3840 else 0.65, "accepted": True, "is_4k": cand["width"] >= 3840, "is_8k": cand["width"] >= 7680, "components": {}, "rejection_reasons": []},
+    )
+    ranked = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed)
+    assert ranked[0]["url"] == c_4k["url"] and ranked[1]["url"] == c_8k["url"]
+
+    assert "courthouse" not in media_selector.ARABIC_TO_ENGLISH_CONCEPTS["قانون"]
+    law_cand = {
+        "title": "Official legal law document and gavel on wooden desk",
+        "description": "Legislative bill signing document",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Legal_document.jpg",
+        "license": "CC BY 4.0", "width": 4096, "height": 2304,
+    }
+    law_verdict = media_selector.score_candidate_relevance("legal document law", law_cand, context_ar="مشروع قانون جديد")
+    assert law_verdict["accepted"] is True and "geographic_mismatch" not in law_verdict["rejection_reasons"]
+
+
+@pytest.mark.requires_pil
+def test_internal_ai_4k_plate_license_and_preflight(tmp_path: Path, pil_image):
+    """Internal studio AI 4K plate passes license gate, metadata hygiene, and preflight_media_manifest."""
     real_dir = tmp_path / "real"
     real_dir.mkdir()
-    ai_path = real_dir / "ch01_ai_plate.jpg"
     ai_meta = media_selector.generate_ai_4k_plate(
-        "ch01_ai_plate.jpg",
-        ai_path,
-        prompt="Baghdad civic plaza",
-        width=3840,
-        height=2160,
-        provider=lambda **_kw: pil_image.new("RGB", (3840, 2160), (24, 32, 48)),
+        "ch01_ai_plate.jpg", real_dir / "ch01_ai_plate.jpg", prompt="Baghdad civic plaza",
+        width=3840, height=2160, provider=lambda **_kw: pil_image.new("RGB", (3840, 2160), (24, 32, 48)),
     )
     assert media_selector.is_commercial_derivative_open_license(ai_meta["license"]) is True
     assert media_selector.is_metadata_clean(ai_meta["attribution"], ai_meta["query"], ai_meta["license"]) is True
@@ -2341,65 +2314,6 @@ def test_license_negation_ai_plate_manifest_fail_closed_and_ranking(tmp_path: Pa
     manifest_path.write_text(json.dumps([ai_meta]), encoding="utf-8")
     rep = media_selector.preflight_media_manifest(manifest_path=manifest_path, real_dir=real_dir, verify_live=False, check_unused=False)
     assert rep["denylist_violation_paths"] == []
-
-    # 3. _try_manifest_remote fails closed when license is omitted (never fabricates CC BY-SA 4.0)
-    allowed = media_selector.load_allowed_domains()
-    called_direct = {"n": 0}
-    monkeypatch.setattr(
-        media_selector,
-        "_try_fetch_direct_remote",
-        lambda *_a, **_kw: called_direct.__setitem__("n", called_direct["n"] + 1),
-    )
-    fb_errors: list[dict[str, str]] = []
-    res = media_selector._try_manifest_remote(
-        "ch01/missing_lic.jpg",
-        tmp_path / "missing_lic.jpg",
-        query="Baghdad skyline",
-        ar_desc="بغداد",
-        motif="skyline",
-        allowed=allowed,
-        manifest_index={"ch01/missing_lic.jpg": {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad.jpg"}},
-        check_aesthetic_harmony=False,
-        min_harmony_score=0.45,
-        used_urls=set(),
-        fallback_errors=fb_errors,
-    )
-    assert res is None and called_direct["n"] == 0
-    assert fb_errors and fb_errors[0]["error_type"] == "InvalidManifestLicense"
-
-    # 4. Exact millipoint banding: 0.70 4K (band 14) outranks 0.65 8K (band 13)
-    c_4k = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A4k.jpg", "title": "Baghdad", "license": "CC0", "width": 3840, "height": 2160, "dimensions_known": True}
-    c_8k = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/B8k.jpg", "title": "Baghdad", "license": "CC0", "width": 7680, "height": 4320, "dimensions_known": True}
-    for fn_name in ("fetch_openverse_candidates", "fetch_loc_candidates", "fetch_nasa_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates"):
-        monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
-    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda *_a, **_kw: [c_8k, c_4k])
-    monkeypatch.setattr(
-        media_selector,
-        "score_candidate_relevance",
-        lambda _q, cand, **_kw: {
-            "score": 0.70 if cand["width"] == 3840 else 0.65,
-            "accepted": True,
-            "is_4k": cand["width"] >= 3840,
-            "is_8k": cand["width"] >= 7680,
-            "components": {},
-            "rejection_reasons": [],
-        },
-    )
-    ranked = media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed)
-    assert ranked[0]["url"] == c_4k["url"] and ranked[1]["url"] == c_8k["url"]
-
-    # 5. Arabic legal query ("قانون") does not map to courthouse or trigger geographic_mismatch
-    assert "courthouse" not in media_selector.ARABIC_TO_ENGLISH_CONCEPTS["قانون"]
-    law_cand = {
-        "title": "Official legal law document and gavel on wooden desk",
-        "description": "Legislative bill signing document",
-        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Legal_document.jpg",
-        "license": "CC BY 4.0",
-        "width": 4096,
-        "height": 2304,
-    }
-    law_verdict = media_selector.score_candidate_relevance("legal document law", law_cand, context_ar="مشروع قانون جديد")
-    assert law_verdict["accepted"] is True and "geographic_mismatch" not in law_verdict["rejection_reasons"]
 
 
 def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp_path: Path):

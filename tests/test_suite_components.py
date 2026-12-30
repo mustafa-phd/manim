@@ -73,28 +73,19 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
 
 
 @pytest.mark.requires_manim
-def test_card_row_and_grid_2x2_sibling_parity():
+def test_card_row_and_grid_2x2_sibling_parity(make_panel_box):
     """card_row and RTLGrid.grid_2x2 enforce uniform heights across card containers."""
-    from manim import Group, Rectangle
-    from components.cards import _build_card_shell, card_row
+    from components.cards import card_row
     from components.layout import RTLGrid
 
-    def _box(w: float, h: float, accent=C.GOLD):
-        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
-        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
-        g = Group(sh, body)
-        g.shell, g.content = sh, body
-        g._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
-        return g
-
-    c1 = _box(5.2, 1.4)
-    c2 = _box(5.2, 2.3)
+    c1 = make_panel_box(5.2, 1.4, C.GOLD)
+    c2 = make_panel_box(5.2, 2.3, C.GOLD)
     row = card_row([c1, c2], buff=0.35)
     assert abs(c1.height - c2.height) < 0.05, f"Row heights mismatch: {c1.height:.2f} vs {c2.height:.2f}"
     assert row.width > 0
 
     grid = RTLGrid()
-    cards_4 = [_box(5.2, 1.9) for _ in range(4)]
+    cards_4 = [make_panel_box(5.2, 1.9, C.GOLD) for _ in range(4)]
     g2x2 = grid.grid_2x2(cards_4)
     heights = [c.height for c in cards_4]
     assert max(heights) - min(heights) < 0.06, f"grid_2x2 heights not uniform: {heights}"
@@ -172,17 +163,30 @@ def test_build_inline_metric_unit_keeps_value_and_unit_on_single_line():
     assert line.width <= 6.0
 
 
-def test_canonical_arabic_bidi_unary_plus_rule():
-    """ar_numeric_expr and auto_isolate_bidi enforce ONE canonical leading-+ rule and N% format."""
-    assert ar_numeric_expr("75+") == "\u2066+75\u2069"
-    assert ar_numeric_expr("+75") == "\u2066+75\u2069"
-    assert ar_numeric_expr("15%+") == "\u2066+15%\u2069"
-    assert ar_numeric_expr("+%15") == "\u2066+15%\u2069"
-    once = auto_isolate_bidi("أكثر من 75+ خدمة ونمو 15%+ سنوياً")
-    twice = auto_isolate_bidi(once)
-    assert once == twice
-    assert "\u2066+75\u2069" in once
-    assert "\u2066+15%\u2069" in once
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("75+", "\u2066+75\u2069"),
+        ("+75", "\u2066+75\u2069"),
+        ("15%+", "\u2066+15%\u2069"),
+        ("+%15", "\u2066+15%\u2069"),
+        ("10% - 20%", "\u206610%\u00a0-\u00a020%\u2069"),
+        ("10٪ - 20٪", "\u206610%\u00a0-\u00a020%\u2069"),
+        ("2% – 2.75%", "\u20662%\u00a0–\u00a02.75%\u2069"),
+    ],
+)
+def test_bidi_numeric_unary_plus_and_compound_percent_ranges(raw: str, expected: str):
+    """ar_numeric_expr and auto_isolate_bidi enforce canonical leading-+ and N% compound ranges."""
+    from components.arabic import _normalize_percent_tokens
+
+    assert ar_numeric_expr(raw) == expected
+    assert ar_numeric_expr(expected) == expected
+    assert _normalize_percent_tokens("10%") == "10%"
+    assert _normalize_percent_tokens("-15%") == "-15%"
+
+    once = auto_isolate_bidi("أكثر من 75+ خدمة ونمو 15%+ سنوياً وهامش 10% - 20% ربح")
+    assert auto_isolate_bidi(once) == once
+    assert "\u2066+75\u2069" in once and "\u2066+15%\u2069" in once and "\u206610%\u00a0-\u00a020%\u2069" in once
     binary = auto_isolate_bidi("المجموع 3 + 5 خدمات")
     assert "3" in binary and "5" in binary and "+" in binary
 
@@ -918,23 +922,6 @@ def test_consolidated_motion_updaters_and_portrait_layout():
     assert sb.get_bottom()[1] >= grid.bottom_floor - 0.05
 
 
-def test_compound_percent_ranges_bidi():
-    """Pure-Python compound percentage ranges in ar_numeric_expr preserve canonical N% order in LTR isolates."""
-    from components.arabic import _normalize_percent_tokens
-
-    assert _normalize_percent_tokens("10%") == "10%"
-    assert _normalize_percent_tokens("-15%") == "-15%"
-    r1 = ar_numeric_expr("10% - 20%")
-    assert r1 == "\u206610%\u00a0-\u00a020%\u2069"
-    assert ar_numeric_expr(r1) == r1
-    r2 = ar_numeric_expr("2% – 2.75%")
-    assert r2 == "\u20662%\u00a0–\u00a02.75%\u2069"
-    assert ar_numeric_expr(r2) == r2
-    assert ar_numeric_expr("10٪ - 20٪") == r1
-    auto_rng = auto_isolate_bidi("هامش 10% - 20% ربح")
-    assert r1 in auto_rng and auto_isolate_bidi(auto_rng) == auto_rng
-
-
 @pytest.mark.requires_manim
 def test_fg_motion_lifecycle_and_cine_cleanup():
     """Foreground motion primitives skip static scenes & Arabic text and clear cleanly in cine()."""
@@ -1016,8 +1003,8 @@ def test_speedometer_gauge_zero_resting_alignment():
 
 
 @pytest.mark.requires_manim
-def test_smartphone_mockup_and_panel_contracts():
-    """Wave 31D: unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & opt-in panel()."""
+def test_smartphone_mockup_and_panel_contracts(make_panel_box):
+    """Unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & card_row equalization."""
     import sys
 
     from components import cards as _cards_mod
@@ -1078,18 +1065,8 @@ def test_smartphone_mockup_and_panel_contracts():
     assert ip.title_mob is not None and ip.sub_mob is not None
 
     # 2. card_row equalizes sibling card heights
-    from manim import Group, Rectangle
-
-    def _box(w: float, h: float, accent):
-        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
-        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
-        grp = Group(sh, body)
-        grp.shell, grp.content = sh, body
-        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
-        return grp
-
-    p1 = _box(4.6, 1.5, C.TEAL)
-    p2 = _box(4.6, 2.2, C.GOLD)
+    p1 = make_panel_box(4.6, 1.5, C.TEAL)
+    p2 = make_panel_box(4.6, 2.2, C.GOLD)
     row = card_row([p1, p2], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-2
 
@@ -1327,7 +1304,7 @@ def test_cine_safe_default_motion_discovery_and_override():
 
 
 @pytest.mark.requires_manim
-def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch):
+def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch, make_stub_scene):
     """Verify RTLGrid.header_zone preserves .source_text and reveal_text dispatches write_rtl vs pop_in."""
     from manim import Circle, Line, Rectangle, VGroup
     from components import layout as layout_mod
@@ -1357,32 +1334,26 @@ def test_rtl_header_zone_and_reveal_text_dispatch(monkeypatch):
     monkeypatch.setattr("components.arabic.write_rtl", _fake_write_rtl)
     monkeypatch.setattr("components.arabic.pop_in", _fake_pop_in)
 
-    class _RecScene:
-        animate_mode = True
-        def __init__(self): self.played = []
-        def add(self, *_m): pass
-        def play(self, *anims, **_kw): self.played.append(anims)
-
     plate = Rectangle(width=14.22, height=8.0)
-    sc1 = _RecScene()
+    sc1 = make_stub_scene(True)
     ts_sample = [(0.0, 0.35), (0.35, 0.75)]
     reveal_text(sc1, ar_title("عنوان مفرد", size=46, max_width=8.0), run_time=0.8, plate_mob=plate, word_timestamps=ts_sample)
-    assert events == [("write_rtl", ts_sample)] and len(sc1.played) == 1 and len(sc1.played[0]) >= 2
+    assert events == [("write_rtl", ts_sample)] and len(sc1.played) == 1 and len(sc1.played[0][0]) >= 2
 
     events.clear()
-    sc2 = _RecScene()
+    sc2 = make_stub_scene(True)
     accent_hdr = rtl_row(accent_rail(0.65, C.GOLD), ar_title("عنوان بفاصل", size=44, max_width=7.5), buff=0.22)
     reveal_text(sc2, accent_hdr, run_time=0.8, plate_mob=plate)
     kinds = [k for k, _ in events]
     assert "write_rtl" in kinds and "pop_in" in kinds
 
     events.clear()
-    reveal_text(_RecScene(), VGroup(Circle(radius=0.3), Line([-1, 0, 0], [1, 0, 0])), run_time=0.5, plate_mob=plate)
+    reveal_text(make_stub_scene(True), VGroup(Circle(radius=0.3), Line([-1, 0, 0], [1, 0, 0])), run_time=0.5, plate_mob=plate)
     assert events == [("pop_in", None)]
 
 
 @pytest.mark.requires_manim
-def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
+def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch, make_stub_scene):
     """Verify cine show, graph, and linear modes forward resolved word_timestamps into reveal_text."""
     from manim import Circle, Rectangle
     from components import shot_helpers as sh_mod
@@ -1392,29 +1363,22 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
     monkeypatch.setattr(sh_mod, "reveal_text", lambda _sc, _m, run_time=0.9, plate_mob=None, word_timestamps=None: captured_ts.append((run_time, word_timestamps)))
     monkeypatch.setattr(sh_mod, "cue_word_timestamps", lambda *_a, **_kw: [("التحول", 0.0, 0.3), ("الرقمي", 0.3, 0.7)])
 
-    class _CueScene:
-        animate_mode = True
-        def __init__(self):
-            self.camera = types.SimpleNamespace(background_color=None)
-            self._logo_mob = Circle(radius=0.1)
-            self._logo_mob._is_brand_logo = True
-            self.mobjects = []
-        def bring_to_front(self, *_m): pass
-        def add(self, *_m): pass
-        def remove(self, *_m): pass
-        def play(self, *_a, **_kw): pass
-        def wait(self, *_a, **_kw): pass
-        def wait_to(self, *_a, **_kw): pass
-        def wait_remaining(self, *_a, **_kw): pass
-        def cue_time(self, cue): return 0.2 if cue == "h1" else 1.1
-        def word_timestamps_in(self, _s, _e): return [("التحول", 0.2, 0.5), ("الرقمي", 0.5, 0.9)]
-
     for mode in ("show", "graph", "linear"):
         captured_ts.clear()
         p_mob = Rectangle(width=14.22, height=8.0)
         h_mob = ar_title("التحول الرقمي", size=46, max_width=8.0)
         body_orb = Circle(radius=0.4)
-        sc = _CueScene()
+        logo_stub = Circle(radius=0.1)
+        logo_stub._is_brand_logo = True
+        sc = make_stub_scene(
+            True,
+            _logo_mob=logo_stub,
+            bring_to_front=lambda *_m: None,
+            wait_to=lambda *_a, **_kw: None,
+            wait_remaining=lambda *_a, **_kw: None,
+            cue_time=lambda cue: 0.2 if cue == "h1" else 1.1,
+            word_timestamps_in=lambda _s, _e: [("التحول", 0.2, 0.5), ("الرقمي", 0.5, 0.9)],
+        )
         if mode == "show":
             sh_mod.cine(sc, p_mob, h_mob, [("c1", body_orb, "pop")], mode="show", shot_id="S1", hold=0.1)
         elif mode == "graph":
@@ -1426,7 +1390,7 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch):
 
 
 @pytest.mark.requires_manim
-def test_channel_logo_satellite_orbits_continuously():
+def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
     """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
     along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
     stripped by clear_fg_motion()."""
@@ -1463,62 +1427,47 @@ def test_channel_logo_satellite_orbits_continuously():
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
 
         # clear_fg_motion must never strip the persistent brand logo's orbital updater
-        class _DummyScene:
-            mobjects = []
-            fixed_in_frame = []
-
-            def add(self, *m):
-                self.mobjects.extend(m)
-
-            def bring_to_front(self, *m):
-                pass
-
-            def add_fixed_in_frame_mobjects(self, *m):
-                self.fixed_in_frame.extend(m)
-
-        sc = _DummyScene()
-        sc._logo_mob = logo
+        sc = make_stub_scene(True, _logo_mob=logo, bring_to_front=lambda *_m: None)
         ensure_logo(sc)
         clear_fg_motion(sc, logo)
         assert len(logo.updaters) >= 1
 
 
 @pytest.mark.requires_manim
-def test_final_sweep_bidi_bignum_and_kufi_decimal_counter():
-    """BiDi-immune bignum ranges/signs preserve RTL reading order and ar_decimal_number uses Noto Kufi Arabic."""
-    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number
+def test_bidi_bignum_ranges_signs_floor_and_kufi_decimal_counter():
+    """BiDi-immune VGroup ranges/signs, 38pt legibility floor, and Noto Kufi DecimalNumber binding."""
+    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
     from components.badges import bignum
     from components.layout import counter_num
 
-    # 1. Numeric ranges place start visually LEFT of end (natural non-reversed order: 2.4 – 2.6, 4 – 5)
-    rng = bignum("2.4–2.6", size=60)
-    assert len(rng.submobjects) == 3
-    start_mob, _dash_mob, end_mob = rng.submobjects
-    assert start_mob.get_center()[0] < end_mob.get_center()[0]
+    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5", "10-20%", "2-6%", "10%–20%"):
+        rng = bignum(expr, size=48)
+        assert len(rng.submobjects) == 3
+        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
+        assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
 
-    rng_ascii = bignum("4-5", size=60)
-    assert len(rng_ascii.submobjects) == 3
-    assert rng_ascii.submobjects[0].get_center()[0] < rng_ascii.submobjects[2].get_center()[0]
+    for expr in ("+25", "+75", "+1.8", "-10", "<5%", ">10"):
+        sgn = bignum(expr, size=48)
+        assert len(sgn.submobjects) == 2
+        assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
+        assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
 
-    # 2. Signed numbers place '+' visually LEFT of digits (+25, never 25+)
-    signed = bignum("+25", size=48)
-    assert len(signed.submobjects) == 2
-    sign_mob, digits_mob = signed.submobjects
-    assert sign_mob.get_center()[0] < digits_mob.get_center()[0]
+    zero_pct = bignum("0%", size=48)
+    assert hasattr(zero_pct, "digits_mob") and hasattr(zero_pct, "mark_mob")
+    assert zero_pct.digits_mob.get_center()[0] < zero_pct.mark_mob.get_center()[0]
 
-    # 3. bignum enforces MIN_FONT_SIZE (38pt) floor
-    clamped = bignum("25", size=24)
-    assert clamped._effective_font_size >= MIN_FONT_SIZE
+    assert ar_numeric_markup("25", size=24)._effective_font_size >= MIN_FONT_SIZE
+    assert bignum("25", size=24)._effective_font_size >= MIN_FONT_SIZE
 
-    # 4. ar_decimal_number & counter_num bind Noto Kufi Arabic and enforce MIN_FONT_SIZE
     dn = ar_decimal_number(4000, num_decimal_places=0, group_with_commas=True, size=30)
-    assert dn.font == AR_FONT
-    assert dn._final_value == 4000
-    assert dn._effective_font_size >= MIN_FONT_SIZE
-
+    assert dn.font == AR_FONT and dn._final_value == 4000 and dn._effective_font_size >= MIN_FONT_SIZE
     cn = counter_num(9, num_decimal_places=0, size=64)
-    assert cn.font == AR_FONT
-    assert cn._final_value == 9
+    assert cn.font == AR_FONT and cn._final_value == 9
+    for num_mob in (ar_decimal_number(42, size=48), counter_num(100, size=48)):
+        assert len(num_mob.submobjects) > 0
+        assert all(getattr(m, "font", None) == AR_FONT for m in num_mob.submobjects)
+        num_mob.set_value(88)
+        assert all(getattr(m, "font", None) == AR_FONT for m in num_mob.submobjects)
 
 
 @pytest.mark.requires_manim
@@ -1551,6 +1500,7 @@ def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypat
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
+@pytest.mark.requires_pil
 def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image):
     """Verify SHA-256 content-hashed logo cache and PLATE_CACHE_VER / quality in plate cache keys."""
     import hashlib
@@ -1707,36 +1657,6 @@ def test_smartphone_mockup_custom_height_extra_content_and_bars():
 
 
 @pytest.mark.requires_manim
-def test_bidi_numeric_ranges_signs_floor_and_decimal_font():
-    """BiDi-immune VGroup ranges/signs, 38pt legibility floor, and Noto Kufi DecimalNumber binding."""
-    from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
-    from components.badges import bignum
-    from components.layout import counter_num
-
-    for expr in ("2.4–2.6", "2.4-2.6", "4–5", "4-5", "10-20%", "2-6%", "10%–20%"):
-        rng = bignum(expr, size=48)
-        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
-        assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
-
-    for expr in ("+25", "+75", "+1.8", "-10", "<5%", ">10"):
-        sgn = bignum(expr, size=48)
-        assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
-        assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
-
-    zero_pct = bignum("0%", size=48)
-    assert hasattr(zero_pct, "digits_mob") and hasattr(zero_pct, "mark_mob")
-    assert zero_pct.digits_mob.get_center()[0] < zero_pct.mark_mob.get_center()[0]
-
-    assert ar_numeric_markup("25", size=24)._effective_font_size >= MIN_FONT_SIZE
-    assert bignum("25", size=24)._effective_font_size >= MIN_FONT_SIZE
-    for dn in (ar_decimal_number(42, size=48), counter_num(100, size=48)):
-        assert len(dn.submobjects) > 0
-        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
-        dn.set_value(88)
-        assert all(getattr(m, "font", None) == AR_FONT for m in dn.submobjects)
-
-
-@pytest.mark.requires_manim
 def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     """Composite graphics animate non-text visual subtrees while text/logo stay static; zero-target fg_motion raises."""
     import types
@@ -1854,19 +1774,11 @@ def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     _ = write_rtl
 
 
-def test_typography_bidi_3d_episode_facts_and_brand_copy():
-    """Headless-safe Wave 34F-1 verification: <=2/3 typography scale, lighter body weights,
-    WCAG 3.0/2.2 contrast, BiDi order, zero-fill bar, boxless smartphone_mockup, 3D exports,
-    canonical episode facts, and Commercis copy alignment."""
-    import ast
-    import math
-    import re
-    import sys
-
+def test_typography_scale_weights_and_wcag30_contrast():
+    """Headless-safe verification: <=2/3 typography scale, lighter body weights, and WCAG 3.0/2.2 contrast."""
     from components import arabic as ar_mod
     from components import tokens as tok
 
-    # 1. Global typography scale: secondary tokens strictly <= 2/3 of paired primary headings
     for sec_name in ("body", "caption", "footnote"):
         sec_pt = getattr(tok.SIZE, sec_name)
         assert sec_pt >= tok.MIN_FONT_SIZE
@@ -1876,27 +1788,26 @@ def test_typography_bidi_3d_episode_facts_and_brand_copy():
             hier = tok.validate_wcag30_hierarchy(pri_pt, sec_pt, focal_groups=2)
             assert hier["ok"] is True, hier["violations"]
 
-    # Flat 38pt next to 46pt/52pt is rejected by validate_wcag30_hierarchy
     assert tok.validate_wcag30_hierarchy(46, 38)["ok"] is False
     assert tok.validate_wcag30_hierarchy(52, 38)["ok"] is False
-
-    # enforce_typography_hierarchy enforces <= 2/3 ratio
     pri_e, sec_e = tok.enforce_typography_hierarchy(46, 38)
     assert sec_e / pri_e <= (2.0 / 3.0) + 1e-6 and pri_e >= sec_e + tok.SCALE_HIERARCHY.min_font_step
 
-    # Lighter body weights via _kufi_weight_name
     assert ar_mod._kufi_weight_name(None, size=tok.SIZE.body) == "Regular"
     assert ar_mod._kufi_weight_name(None, size=tok.SIZE.caption) == "Regular"
     assert ar_mod._kufi_weight_name(None, size=tok.SIZE.footnote) == "Regular"
     assert ar_mod._kufi_weight_name(None, size=34) == "Medium"
     assert ar_mod._kufi_weight_name(None, size=tok.SIZE.card_title) == "Bold"
     assert ar_mod._kufi_weight_name(None, size=tok.SIZE.headline) == "Bold"
+    assert len(tok.validate_typography_token_contrast()) >= 80
 
-    # WCAG 3.0 APCA (|Lc| >= 75 body, >= 60 large) + WCAG 2.2 AA/AAA on all token tiers
-    token_checks = tok.validate_typography_token_contrast()
-    assert len(token_checks) >= 80
 
-    # 2. BiDi numeric order (0% not %0, +1.8 not 1.8+, 2.4–2.6 not 2.6–2.4) and zero-fill progress_bar_rtl
+def test_bidi_charts_3d_episode_facts_and_brand_copy():
+    """Headless-safe verification: BiDi source contracts, zero-fill bar, boxless phone, 3D exports, facts, copy."""
+    import ast
+    import re
+    import sys
+
     repo_root = Path(__file__).resolve().parents[1]
     badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
     assert "VGroup(start_mob, sep_mob, end_mob).arrange(RIGHT" in badges_src
@@ -1907,24 +1818,17 @@ def test_typography_bidi_3d_episode_facts_and_brand_copy():
     assert "clamped = max(0.0, min(1.0, float(frac)))" in charts_src
     assert "if clamped <= 1e-4:" in charts_src
 
-    # 3. smartphone_mockup has no outer_ring Circle wrapping icon_mob
     layout_src = (repo_root / "components" / "layout.py").read_text(encoding="utf-8")
-    layout_tree = ast.parse(layout_src)
-    sm_fn = next(n for n in layout_tree.body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
-    sm_src = ast.get_source_segment(layout_src, sm_fn) or ""
-    assert "outer_ring" not in sm_src
+    sm_fn = next(n for n in ast.parse(layout_src).body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
+    assert "outer_ring" not in (ast.get_source_segment(layout_src, sm_fn) or "")
 
-    # 4. Shared true-3D dossier_3d (1:1.414) & bank_card_3d (1.586:1) exports
     td_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
-    td_tree = ast.parse(td_src)
-    td_defs = {n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    td_defs = {n.name for n in ast.parse(td_src).body if isinstance(n, ast.FunctionDef)}
     assert {"dossier_3d", "bank_card_3d"}.issubset(td_defs)
     assert "A4_PORTRAIT_ASPECT = math.sqrt(2.0)" in td_src
     assert "ID1_CARD_ASPECT = 85.60 / 53.98" in td_src
-    assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
-    assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
+    assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5 and abs((85.60 / 53.98) - 1.5857725) < 1e-5
 
-    # 5. Canonical episode facts exports
     ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
     if ep_dir not in sys.path:
         sys.path.insert(0, ep_dir)
@@ -1936,212 +1840,156 @@ def test_typography_bidi_3d_episode_facts_and_brand_copy():
     assert ef.DATA_GOVERNANCE_FRAMEWORK_AR == "الإطار الوطني لحوكمة البيانات"
     assert ef.ALDARRAJI_ADVISOR_TENURE_AR == "2022–2025"
 
-    # 6. Brand terminology alignment (Commercis, zero non-standard Arabic letters, zero غوغل)
-    copy_files = (
-        repo_root / "videos" / "iraq-digital-govt" / "script-round36.txt",
-        repo_root / "videos" / "iraq-digital-govt" / "verification-round36.md",
-        repo_root / "videos" / "iraq-digital-govt" / "script_segments.json",
-        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt",
-        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.vtt",
-        repo_root / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.ttml",
-    )
-    for cf in copy_files:
-        txt = cf.read_text(encoding="utf-8")
-        assert "Commercis" in txt, f"{cf.name} missing canonical English 'Commercis'"
-        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{cf.name} still has Arabic Commercis transliteration"
-        assert not re.search(r"[پچگژڤ]", txt), f"{cf.name} contains non-standard Arabic letter"
-        assert "غوغل" not in txt, f"{cf.name} contains forbidden 'غوغل'"
+    for rel in (
+        "script-round36.txt", "verification-round36.md", "script_segments.json",
+        "captions/captions.ar.srt", "captions/captions.ar.vtt", "captions/captions.ar.ttml",
+    ):
+        txt = (repo_root / "videos" / "iraq-digital-govt" / rel).read_text(encoding="utf-8")
+        assert "Commercis" in txt, f"{rel} missing canonical English 'Commercis'"
+        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{rel} still has Arabic Commercis"
+        assert not re.search(r"[پچگژڤ]", txt), f"{rel} contains non-standard Arabic letter"
+        assert "غوغل" not in txt, f"{rel} contains forbidden 'غوغل'"
 
 
-def test_badges_bidi_numeric_parser_ranges_inequalities_signs_and_percents(monkeypatch):
-    """Headless-safe unit tests for components.badges BiDi numeric parser and visual ordering.
-
-    Covers: 10-20%, 2-6%, 10%–20%, <5%, >10, 2.4–2.6, +25, +1.8, and 0%.
-    """
+def _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject):
+    """Import components.badges using real Manim or lightweight FakeMobject/Group stubs when headless."""
     import importlib
     import sys
 
     try:
         import manim  # noqa: F401
-        has_manim = True
+        return importlib.import_module("components.badges")
     except ImportError:
-        has_manim = False
+        pass
 
-    if not has_manim:
-        class _FakeMob:
-            def __init__(self, label="", width=0.6, height=0.5):
-                self.label = label
-                self.source_text = label
-                self.width = float(width)
-                self.height = float(height)
-                self.submobjects = []
-                self._x = 0.0
-                self._y = 0.0
+    def _mk(label: str = "", width: float = 0.6, height: float = 0.5):
+        m = make_fake_mobject(width=width, height=height, label=label, source_text=label)
 
-            def get_center(self):
-                return (self._x, self._y, 0.0)
+        def _shift(vec):
+            m._x += float(vec[0])
+            m._y += float(vec[1])
+            for s in m.submobjects:
+                s.shift(vec)
+            return m
 
-            def move_to(self, pt):
-                self._x, self._y = float(pt[0]), float(pt[1])
-                return self
+        def _match_y(other):
+            dy = other.get_center()[1] - m._y
+            m._y += dy
+            for s in m.submobjects:
+                s.shift((0.0, dy, 0.0))
+            return m
 
-            def shift(self, vec):
-                self._x += float(vec[0])
-                self._y += float(vec[1])
-                for s in self.submobjects:
-                    s.shift(vec)
-                return self
+        m.shift = _shift
+        m.match_y = _match_y
+        m.align_to = lambda other, _edge: _match_y(other)
+        return m
 
-            def match_y(self, other):
-                dy = other.get_center()[1] - self._y
-                self._y += dy
-                for s in self.submobjects:
-                    s.shift((0.0, dy, 0.0))
-                return self
+    def _grp(*mobs):
+        g = _mk("", width=0.0, height=0.0)
+        g.submobjects = list(mobs)
 
-            def align_to(self, other, edge):
-                self.match_y(other)
-                return self
+        def _recompute():
+            if not g.submobjects:
+                g._w = g._h = g._x = g._y = 0.0
+                return
+            xs_l = [m.get_center()[0] - m.width / 2.0 for m in g.submobjects]
+            xs_r = [m.get_center()[0] + m.width / 2.0 for m in g.submobjects]
+            g._w, g._h = max(xs_r) - min(xs_l), max(m.height for m in g.submobjects)
+            g._x = 0.5 * (min(xs_l) + max(xs_r))
+            g._y = sum(m.get_center()[1] for m in g.submobjects) / len(g.submobjects)
 
-        class _FakeGroup(_FakeMob):
-            def __init__(self, *mobs):
-                super().__init__(label="", width=0.0, height=0.0)
-                self.submobjects = list(mobs)
-                self._recompute_bounds()
+        def _arrange(_direction, buff=0.1, **_kw):
+            cursor = 0.0
+            for m in g.submobjects:
+                m.shift(((cursor + m.width / 2.0) - m.get_center()[0], 0.0, 0.0))
+                cursor += m.width + float(buff)
+            _recompute()
+            return g
 
-            def _recompute_bounds(self):
-                if not self.submobjects:
-                    self.width = 0.0
-                    self.height = 0.0
-                    self._x = 0.0
-                    self._y = 0.0
-                    return
-                xs_l = [m.get_center()[0] - m.width / 2.0 for m in self.submobjects]
-                xs_r = [m.get_center()[0] + m.width / 2.0 for m in self.submobjects]
-                self.width = max(xs_r) - min(xs_l)
-                self.height = max(m.height for m in self.submobjects)
-                self._x = 0.5 * (min(xs_l) + max(xs_r))
-                self._y = sum(m.get_center()[1] for m in self.submobjects) / len(self.submobjects)
+        g.arrange = _arrange
+        _recompute()
+        return g
 
-            def arrange(self, direction, buff=0.1, **_kw):
-                cursor = 0.0
-                for m in self.submobjects:
-                    dx = (cursor + m.width / 2.0) - m.get_center()[0]
-                    m.shift((dx, 0.0, 0.0))
-                    cursor += m.width + float(buff)
-                self._recompute_bounds()
-                return self
+    fake_manim = types.ModuleType("manim")
+    fake_manim.UP, fake_manim.DOWN = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
+    fake_manim.LEFT, fake_manim.RIGHT, fake_manim.ORIGIN = (-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+    fake_manim.VGroup = fake_manim.Group = _grp
+    fake_manim.Circle = lambda radius=0.1, **_kw: _mk("%o", width=radius * 2, height=radius * 2)
+    fake_manim.Line = lambda start, end, **_kw: _mk("/", width=abs(end[0] - start[0]), height=abs(end[1] - start[1]))
+    fake_manim.RoundedRectangle = lambda width=1.0, height=1.0, **_kw: _mk("rect", width=width, height=height)
+    fake_manim.BOLD = "BOLD"
+    fake_manim.MarkupText = lambda text, **_kw: _mk(text, width=max(0.25, 0.22 * len(str(text))), height=0.5)
+    monkeypatch.setitem(sys.modules, "manim", fake_manim)
 
-        fake_manim = types.ModuleType("manim")
-        fake_manim.UP = (0.0, 1.0, 0.0)
-        fake_manim.DOWN = (0.0, -1.0, 0.0)
-        fake_manim.LEFT = (-1.0, 0.0, 0.0)
-        fake_manim.RIGHT = (1.0, 0.0, 0.0)
-        fake_manim.ORIGIN = (0.0, 0.0, 0.0)
-        fake_manim.VGroup = _FakeGroup
-        fake_manim.Group = _FakeGroup
-        fake_manim.Circle = lambda radius=0.1, **_kw: _FakeMob("%o", width=radius * 2, height=radius * 2)
-        fake_manim.Line = lambda start, end, **_kw: _FakeMob("/", width=abs(end[0] - start[0]), height=abs(end[1] - start[1]))
-        fake_manim.RoundedRectangle = lambda width=1.0, height=1.0, **_kw: _FakeMob("rect", width=width, height=height)
-        fake_manim.BOLD = "BOLD"
-        fake_manim.MarkupText = lambda text, **_kw: _FakeMob(text, width=max(0.25, 0.22 * len(str(text))), height=0.5)
-        monkeypatch.setitem(sys.modules, "manim", fake_manim)
+    fake_icons = types.ModuleType("components.icons")
+    fake_icons.ICONS_ROOT = Path(".")
+    fake_icons._harmonious_secondary_color = lambda c, bg: c
+    fake_icons.flatten_icon_layers = lambda m: m
+    fake_icons.load_icon = lambda *a, **kw: _mk("icon")
+    fake_icons.paired_icon_height = lambda *a, **kw: 0.5
+    fake_icons.resolve_icon_path = lambda *a, **kw: Path(".")
+    monkeypatch.setitem(sys.modules, "components.icons", fake_icons)
 
-        fake_icons = types.ModuleType("components.icons")
-        fake_icons.ICONS_ROOT = Path(".")
-        fake_icons._harmonious_secondary_color = lambda c, bg: c
-        fake_icons.flatten_icon_layers = lambda m: m
-        fake_icons.load_icon = lambda *a, **kw: _FakeMob("icon")
-        fake_icons.paired_icon_height = lambda *a, **kw: 0.5
-        fake_icons.resolve_icon_path = lambda *a, **kw: Path(".")
-        monkeypatch.setitem(sys.modules, "components.icons", fake_icons)
-
-        fake_layout = types.ModuleType("components.layout")
-        fake_layout.LayoutOverflowError = RuntimeError
-        fake_layout.fit = lambda m, **_kw: m
-        fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _FakeGroup(*items).arrange(
-            fake_manim.DOWN, buff=buff
-        )
-        monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
-
-        monkeypatch.delitem(sys.modules, "components.badges", raising=False)
+    fake_layout = types.ModuleType("components.layout")
+    fake_layout.LayoutOverflowError = RuntimeError
+    fake_layout.fit = lambda m, **_kw: m
+    fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _grp(*items).arrange(fake_manim.DOWN, buff=buff)
+    monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
+    monkeypatch.delitem(sys.modules, "components.badges", raising=False)
 
     badges = importlib.import_module("components.badges")
-    if not has_manim:
-        monkeypatch.setattr(
-            badges,
-            "ar_numeric_markup",
-            lambda text, size=24, color=None, **_kw: _FakeMob(
-                str(text), width=max(0.25, 0.22 * len(str(text))), height=0.5
-            ),
-        )
+    monkeypatch.setattr(
+        badges,
+        "ar_numeric_markup",
+        lambda text, size=24, color=None, **_kw: _mk(str(text), width=max(0.25, 0.22 * len(str(text))), height=0.5),
+    )
+    return badges
 
-    # 1. _PCT_TOKEN_RE must NOT mis-capture '-20%' / '-6%' in percentage ranges as negative tokens
+
+def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch, make_fake_mobject):
+    """Headless-safe BiDi numeric parser checks for ranges (2.4–2.6, 10-20%, 10%–20%) and percents (0%, 10%)."""
+    badges = _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject)
     assert badges._PCT_TOKEN_RE.findall("10-20%") == ["20%"]
     assert badges._PCT_TOKEN_RE.findall("2-6%") == ["6%"]
     assert badges._PCT_TOKEN_RE.findall("10%–20%") == ["10%", "20%"]
     assert badges._PCT_TOKEN_RE.findall("-20%") == ["-20%"]
     assert badges._PCT_TOKEN_RE.findall("+15%") == ["+15%"]
 
-    # 2. Standard numeric ranges: 2.4–2.6, 4–5 (start LEFT, sep center, end RIGHT)
     for expr, exp_start, exp_end in (("2.4–2.6", "2.4", "2.6"), ("4–5", "4", "5")):
         rng = badges.bignum(expr, size=48)
-        assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
-        assert rng.start_mob.source_text == exp_start
-        assert rng.sep_mob.source_text == "–"
-        assert rng.end_mob.source_text == exp_end
+        assert (rng.start_mob.source_text, rng.sep_mob.source_text, rng.end_mob.source_text) == (exp_start, "–", exp_end)
         assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
 
-    # 3. Percentage ranges: 10-20%, 2-6%, 10%–20% (non-reversed, percent mark RIGHT of digits)
-    for expr, exp_start, exp_end in (
-        ("10-20%", "10", "20%"),
-        ("2-6%", "2", "6%"),
-        ("10%–20%", "10%", "20%"),
-    ):
+    for expr, exp_start, exp_end in (("10-20%", "10", "20%"), ("2-6%", "2", "6%"), ("10%–20%", "10%", "20%")):
         for fn in (badges.num, badges.bignum, badges.pct_num):
             rng = fn(expr, size=48)
-            assert hasattr(rng, "start_mob") and hasattr(rng, "sep_mob") and hasattr(rng, "end_mob")
-            assert rng.start_mob.source_text == exp_start
-            assert rng.end_mob.source_text == exp_end
+            assert (rng.start_mob.source_text, rng.end_mob.source_text) == (exp_start, exp_end)
             assert rng.start_mob.get_center()[0] < rng.sep_mob.get_center()[0] < rng.end_mob.get_center()[0]
-            assert hasattr(rng.end_mob, "digits_mob") and hasattr(rng.end_mob, "mark_mob")
             assert rng.end_mob.digits_mob.get_center()[0] < rng.end_mob.mark_mob.get_center()[0]
             if "%" in exp_start:
-                assert hasattr(rng.start_mob, "digits_mob") and hasattr(rng.start_mob, "mark_mob")
                 assert rng.start_mob.digits_mob.get_center()[0] < rng.start_mob.mark_mob.get_center()[0]
 
-    # 4. Inequality prefixes: <5%, >10 (prefix LEFT, value RIGHT)
-    for fn in (badges.num, badges.bignum, badges.pct_num):
-        lt5 = fn("<5%", size=48)
-        assert hasattr(lt5, "sign_mob") and hasattr(lt5, "value_mob")
-        assert lt5.sign_mob.source_text == "<"
-        assert lt5.value_mob.source_text == "5%"
-        assert lt5.sign_mob.get_center()[0] < lt5.value_mob.get_center()[0]
-        assert lt5.value_mob.digits_mob.get_center()[0] < lt5.value_mob.mark_mob.get_center()[0]
-
-    for fn in (badges.num, badges.bignum):
-        gt10 = fn(">10", size=48)
-        assert hasattr(gt10, "sign_mob") and hasattr(gt10, "value_mob")
-        assert gt10.sign_mob.source_text == ">"
-        assert gt10.value_mob.source_text == "10"
-        assert gt10.sign_mob.get_center()[0] < gt10.value_mob.get_center()[0]
-
-    # 5. Signed values: +25, +1.8 (sign LEFT, digits RIGHT)
-    for expr, exp_sign, exp_val in (("+25", "+", "25"), ("+1.8", "+", "1.8")):
-        for fn in (badges.num, badges.bignum):
-            sgn = fn(expr, size=48)
-            assert hasattr(sgn, "sign_mob") and hasattr(sgn, "value_mob")
-            assert sgn.sign_mob.source_text == exp_sign
-            assert sgn.value_mob.source_text == exp_val
-            assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
-
-    # 6. Standard percentages: 0% and 10% (digits LEFT, % RIGHT — matching pct_value("10%"))
     for pct_lit in ("0%", "10%"):
         for fn in (badges.num, badges.bignum, badges.pct_num):
             pct_mob = fn(pct_lit, size=48)
-            assert hasattr(pct_mob, "digits_mob") and hasattr(pct_mob, "mark_mob")
             assert pct_mob.source_text == pct_lit
             assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
+
+
+def test_badges_bidi_numeric_parser_inequalities_and_signs(monkeypatch, make_fake_mobject):
+    """Headless-safe BiDi numeric parser checks for inequalities (<5%, >10) and signed values (+25, +1.8)."""
+    badges = _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject)
+    for fn in (badges.num, badges.bignum, badges.pct_num):
+        lt5 = fn("<5%", size=48)
+        assert (lt5.sign_mob.source_text, lt5.value_mob.source_text) == ("<", "5%")
+        assert lt5.sign_mob.get_center()[0] < lt5.value_mob.get_center()[0]
+        assert lt5.value_mob.digits_mob.get_center()[0] < lt5.value_mob.mark_mob.get_center()[0]
+
+    for expr, exp_sign, exp_val in ((">10", ">", "10"), ("+25", "+", "25"), ("+1.8", "+", "1.8")):
+        for fn in (badges.num, badges.bignum):
+            sgn = fn(expr, size=48)
+            assert (sgn.sign_mob.source_text, sgn.value_mob.source_text) == (exp_sign, exp_val)
+            assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
 
 
 def test_tokens_dual_wcag_and_three_d_natural_proportions():
@@ -2217,29 +2065,16 @@ def test_bold_titles_subheadings_and_lighter_body_weights():
 
 
 @pytest.mark.requires_manim
-def test_auto_centering_horizontal_and_vertical_helpers():
-    """Verify automatic X-axis (horizontal) and Y-axis (vertical) centering across all shared helpers."""
-    from manim import Line, Rectangle
+def test_auto_centering_horizontal_helpers():
+    """Verify automatic X-axis (horizontal) centering across shared stack/visual/gauge helpers."""
+    from manim import Rectangle
     from components.arabic import ar_title
-    from components.badges import big, icon_text_row, labeled_icon
-    from components.cards import card_row
+    from components.badges import labeled_icon
     from components.charts import gauge_rtl, speedometer_gauge
-    from components.icons import paired_icon_height
-    from components.layout import (
-        centered_stack,
-        icon_text_inline,
-        labeled_visual,
-        rtl_grid,
-        rtl_row,
-        smartphone_mockup,
-        split_columns,
-    )
+    from components.layout import centered_stack, labeled_visual, smartphone_mockup
     from components.three_d import radial_gauge_3d
 
-    # --- 1. Automatic horizontal (X-axis) centering ---
-    narrow_box = Rectangle(width=1.4, height=2.2)
-    wide_lbl = ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0)
-    cs = centered_stack(narrow_box, wide_lbl, buff=0.22)
+    cs = centered_stack(Rectangle(width=1.4, height=2.2), ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0), buff=0.22)
     assert abs(float(cs[0].get_center()[0]) - float(cs[1].get_center()[0])) < 1e-3
 
     lv_below = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أسفل الشكل", size=36, max_width=5.6), position="below")
@@ -2251,8 +2086,7 @@ def test_auto_centering_horizontal_and_vertical_helpers():
     assert lv_above.label.get_bottom()[1] > lv_above.visual.get_top()[1]
 
     phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
-    assert phone.caption_mob is not None
-    assert abs(float(phone.bezel.get_center()[0]) - float(phone.caption_mob.get_center()[0])) < 1e-3
+    assert phone.caption_mob is not None and abs(float(phone.bezel.get_center()[0]) - float(phone.caption_mob.get_center()[0])) < 1e-3
 
     li = labeled_icon("shield-fill", ar_title("حماية البيانات", size=36, max_width=5.6), C.GOLD)
     assert abs(float(li.icon_mob.get_center()[0]) - float(li.label_mob.get_center()[0])) < 1e-3
@@ -2264,20 +2098,27 @@ def test_auto_centering_horizontal_and_vertical_helpers():
     assert abs(float(sg.track.get_center()[0]) - float(sg.label_mob.get_center()[0])) < 1e-3
 
     rg3d = radial_gauge_3d(0.60, center_label="60%", subtitle="مؤشر تفصيلي أسفل الدائرة", color=C.TEAL)
-    assert rg3d.subtitle is not None
-    assert abs(float(rg3d.ring.get_center()[0]) - float(rg3d.subtitle.get_center()[0])) < 1e-3
+    assert rg3d.subtitle is not None and abs(float(rg3d.ring.get_center()[0]) - float(rg3d.subtitle.get_center()[0])) < 1e-3
 
-    # --- 2. Automatic vertical (Y-axis) centering ---
-    tall_a, short_b = Rectangle(width=2.4, height=3.8), Rectangle(width=2.2, height=1.2)
-    row = rtl_row(tall_a, short_b, buff=0.5)
+
+@pytest.mark.requires_manim
+def test_auto_centering_vertical_helpers():
+    """Verify automatic Y-axis (vertical) centering across row/column/split/icon helpers."""
+    from manim import Line, Rectangle
+    from components.arabic import ar_title
+    from components.badges import big, icon_text_row
+    from components.cards import card_row
+    from components.icons import paired_icon_height
+    from components.layout import icon_text_inline, rtl_grid, rtl_row, split_columns
+
+    row = rtl_row(Rectangle(width=2.4, height=3.8), Rectangle(width=2.2, height=1.2), buff=0.5)
     assert abs(float(row[0].get_center()[1]) - float(row[1].get_center()[1])) < 1e-3
 
-    sc_tall, sc_short = Rectangle(width=2.4, height=3.6), Rectangle(width=2.4, height=1.4)
-    sc_div = Line([0, -1.5, 0], [0, 1.5, 0])
+    sc_tall, sc_short, sc_div = Rectangle(width=2.4, height=3.6), Rectangle(width=2.4, height=1.4), Line([0, -1.5, 0], [0, 1.5, 0])
     sc_grp = split_columns(sc_tall, sc_short, divider=sc_div, buff=0.5)
+    assert len(sc_grp) == 3
     assert abs(float(sc_tall.get_center()[1]) - float(sc_short.get_center()[1])) < 1e-3
     assert abs(float(sc_tall.get_center()[1]) - float(sc_div.get_center()[1])) < 1e-3
-    assert len(sc_grp) == 3
 
     grid = rtl_grid()
     c1, c2 = Rectangle(width=2.2, height=3.4), Rectangle(width=2.2, height=1.3)
@@ -2304,8 +2145,8 @@ def test_auto_centering_horizontal_and_vertical_helpers():
     assert abs(itr.icon_mob.height - paired_icon_height(itr.text_mob)) < 0.08
 
 
-def test_wave37d_normalize_word_timestamps_no_clamping():
-    """Wave 37D: _normalize_word_timestamps preserves proportional pacing with zero (1.0, 1.0) clamping."""
+def test_normalize_word_timestamps_no_clamping():
+    """_normalize_word_timestamps preserves proportional pacing with zero (1.0, 1.0) clamping."""
     from components.arabic import _normalize_word_timestamps
 
     # 5-word phrase spanning 2.0s compressed into shorter run_times (0.7s, 0.8s, 1.1s, 1.2s)
@@ -2341,8 +2182,8 @@ def test_wave37d_normalize_word_timestamps_no_clamping():
     assert abs(norm_rel[1][1] - (0.8 / 1.2)) < 1e-6
 
 
-def test_wave37d_components_asr_budget_and_sfx_contracts():
-    """Wave 37D: verify AST/source contracts for reveal_text, shot_helpers budgets, and sync SFX coordinates."""
+def test_components_asr_budget_and_sfx_contracts():
+    """Verify AST/source contracts for reveal_text, shot_helpers budgets, and sync SFX coordinates."""
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -2397,8 +2238,8 @@ def test_wave37d_components_asr_budget_and_sfx_contracts():
 
 
 @pytest.mark.requires_manim
-def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
-    """Wave 37D runtime check (when Manim is installed) for reveal_text, _cine_cued, play_live_beats, and SFX."""
+def test_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch, make_stub_scene):
+    """Runtime check (when Manim is installed) for reveal_text, _cine_cued, play_live_beats, and SFX."""
     from manim import Rectangle, VGroup
     from components import arabic as ar_mod
     from components import layout as layout_mod
@@ -2419,22 +2260,22 @@ def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
     monkeypatch.setattr(ar_mod, "write_rtl", _fake_write_rtl)
     monkeypatch.setattr(ar_mod, "pop_in", _fake_pop_in)
 
-    class _MockScene:
-        animate_mode = True
-        def __init__(self):
-            self.played = []
-            self.now = 10.0
-            self.cue_times = {"s1.h": 10.0, "s2.h": 11.2}
-        def add(self, *_m): pass
-        def play(self, *anims, **kw):
+    def _timed_scene():
+        sc = make_stub_scene(True, now=10.0, cue_times={"s1.h": 10.0, "s2.h": 11.2})
+
+        def _play(*anims, **kw):
             rt = float(kw.get("run_time", 0.3))
-            self.now += rt
-            self.played.append((anims, rt))
-        def wait(self, dt=0.0):
-            self.now += float(dt)
+            sc.now += rt
+            sc.played.append((anims, rt))
+
+        def _wait(dt=0.0):
+            sc.now += float(dt)
+
+        sc.play, sc.wait = _play, _wait
+        return sc
 
     # Multi-part reveal_text slices caller word_timestamps across parts
-    sc = _MockScene()
+    sc = _timed_scene()
     plate = Rectangle(width=14.22, height=8.0)
     multi = VGroup(
         ar_mod.ar_title("التحول الرقمي", size=44, max_width=7.0),
@@ -2452,13 +2293,13 @@ def test_wave37d_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch):
     assert all(r[1] is not None and len(r[1]) == 2 for r in write_calls)
 
     # play_live_beats respects tight max_budget without overrun
-    sc2 = _MockScene()
+    sc2 = _timed_scene()
     beats = [(("A",), 0.6, None), (("B",), 0.6, None), (("C",), 0.6, None)]
     layout_mod.play_live_beats(sc2, plate, beats, max_budget=0.9, min_beat_rt=0.25)
     assert sc2.now - 10.0 <= 0.9 + 1e-6
 
     # _play_fg_micro_beat respects max_budget=0.0 by skipping cleanly
-    sc3 = _MockScene()
+    sc3 = _timed_scene()
     assert sh_mod._play_fg_micro_beat(sc3, [plate], plate, beat_idx=0, max_budget=0.0) is False
 
 
@@ -2774,15 +2615,10 @@ def _load_sync_module_for_camera_tests(monkeypatch):
     return sync_mod, types.SimpleNamespace(Mob=_StubMob, Prism=_StubPrism, Text=_StubText, Image=_StubImage)
 
 
-def test_wave43a_camera_focus_push_2d_parallax_3d_dispatch_and_smpte_clamping(monkeypatch):
-    """Wave 43A: verify 2D parallax push, 3D move_camera dispatch, SMPTE 10% safe-margin
-    clamping, and strict shot-local cue budget clamping."""
+def _build_camera_focus_harness(monkeypatch):
+    """Build a SyncedChapterScene harness and mobject factory for camera focus push tests."""
     sync_mod, stubs = _load_sync_module_for_camera_tests(monkeypatch)
     SyncedChapterScene = sync_mod.SyncedChapterScene
-    min_x, max_x, min_y, max_y = sync_mod.SMPTE_SAFE_BOUNDS
-
-    def _dist(a, b) -> float:
-        return math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))
 
     class _HarnessScene(SyncedChapterScene):
         def __init__(self):
@@ -2802,8 +2638,7 @@ def test_wave43a_camera_focus_push_2d_parallax_3d_dispatch_and_smpte_clamping(mo
             self.played.append((list(anims), rt))
 
         def move_camera(self, **kw):
-            rt = float(kw.get("run_time", 0.0))
-            self.time += rt
+            self.time += float(kw.get("run_time", 0.0))
             self.move_calls.append(dict(kw))
 
         def set_camera_orientation(self, **kw):
@@ -2831,135 +2666,72 @@ def test_wave43a_camera_focus_push_2d_parallax_3d_dispatch_and_smpte_clamping(mo
         m.set_z_index(z_index)
         return m
 
-    # 1. 2D-only shot: dispatches 2d_parallax_push, skips move_camera, distinct depth ratios,
-    #    leaves _logo_mob stationary, and restores cleanly to 1.0x.
+    return sync_mod, _HarnessScene, _make_mob
+
+
+def test_camera_focus_push_2d_parallax_and_smpte_clamping(monkeypatch):
+    """Verify 2D parallax push, logo immunity, clean restore, and SMPTE 10% safe-margin clamping."""
+    sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
+    min_x, max_x, min_y, max_y = sync_mod.SMPTE_SAFE_BOUNDS
+    _dist = lambda a, b: math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))  # noqa: E731
+
     sc2d = _HarnessScene()
-    plate = _make_mob(14.222, 8.0, z_index=-10)
-    plate._is_2d_plate = True
-    fg = _make_mob(6.0, 3.0, center=(0.5, 0.0, 0.0), z_index=10)
-    logo = _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
-    logo._is_brand_logo = True
-    sc2d._logo_mob = logo
-    sc2d.mobjects = [plate, fg, logo]
-    fg_w0, fg_c0 = float(fg.width), fg.get_center().copy()
-    plate_w0 = float(plate.width)
+    plate, fg, logo = _make_mob(14.222, 8.0, z_index=-10), _make_mob(6.0, 3.0, center=(0.5, 0.0, 0.0), z_index=10), _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
+    plate._is_2d_plate, logo._is_brand_logo = True, True
+    sc2d._logo_mob, sc2d.mobjects = logo, [plate, fg, logo]
+    fg_w0, fg_c0, plate_w0 = float(fg.width), fg.get_center().copy(), float(plate.width)
     logo_c0, logo_w0 = logo.get_center().copy(), float(logo.width)
 
-    rec2d = sc2d.camera_focus_push(
-        zoom=1.08,
-        phi_deg=18.0,
-        theta_deg=-12.0,
-        run_time=0.65,
-        restore=True,
-        label="S2dTest",
-        next_shot_end=5.0,
-        plate_mob=plate,
-        fg_mobs=[fg],
-    )
-    assert rec2d["mode"] == "2d_parallax_push"
-    assert sc2d.move_calls == []
-    assert rec2d["bg_scale"] > rec2d["fg_scale"] > 1.0
-    assert len(sc2d.played) == 2  # push + smooth restore
-    assert abs(float(plate.width) - plate_w0) < 1e-3
-    assert abs(float(fg.width) - fg_w0) < 1e-3
-    assert _dist(fg.get_center(), fg_c0) < 1e-3
-    assert _dist(logo.get_center(), logo_c0) < 1e-6
-    assert abs(float(logo.width) - logo_w0) < 1e-6
+    rec2d = sc2d.camera_focus_push(zoom=1.08, phi_deg=18.0, theta_deg=-12.0, run_time=0.65, restore=True, label="S2dTest", next_shot_end=5.0, plate_mob=plate, fg_mobs=[fg])
+    assert rec2d["mode"] == "2d_parallax_push" and sc2d.move_calls == []
+    assert rec2d["bg_scale"] > rec2d["fg_scale"] > 1.0 and len(sc2d.played) == 2
+    assert abs(float(plate.width) - plate_w0) < 1e-3 and abs(float(fg.width) - fg_w0) < 1e-3
+    assert _dist(fg.get_center(), fg_c0) < 1e-3 and _dist(logo.get_center(), logo_c0) < 1e-6 and abs(float(logo.width) - logo_w0) < 1e-6
 
-    # 2. SMPTE 10% safe-margin clamping on 2D parallax push (no restore so peak state is inspected)
     sc_edge = _HarnessScene()
     edge_plate = _make_mob(14.222, 8.0, z_index=-10)
     edge_plate._is_2d_plate = True
     edge_fg = _make_mob((max_x - min_x) - 0.08, (max_y - min_y) - 0.08, center=(0.0, 0.0, 0.0), z_index=10)
     sc_edge.mobjects = [edge_plate, edge_fg]
-    rec_edge = sc_edge.camera_focus_push(
-        zoom=1.18,
-        phi_deg=20.0,
-        theta_deg=15.0,
-        run_time=0.5,
-        restore=False,
-        label="SEdge",
-        next_shot_end=5.0,
-        plate_mob=edge_plate,
-        fg_mobs=[edge_fg],
-    )
-    assert rec_edge["mode"] == "2d_parallax_push"
-    assert rec_edge["smpte_clamped"] is True
-    assert float(edge_fg.get_left()[0]) >= min_x - 1e-4
-    assert float(edge_fg.get_right()[0]) <= max_x + 1e-4
-    assert float(edge_fg.get_bottom()[1]) >= min_y - 1e-4
-    assert float(edge_fg.get_top()[1]) <= max_y + 1e-4
+    rec_edge = sc_edge.camera_focus_push(zoom=1.18, phi_deg=20.0, theta_deg=15.0, run_time=0.5, restore=False, label="SEdge", next_shot_end=5.0, plate_mob=edge_plate, fg_mobs=[edge_fg])
+    assert rec_edge["mode"] == "2d_parallax_push" and rec_edge["smpte_clamped"] is True
+    assert float(edge_fg.get_left()[0]) >= min_x - 1e-4 and float(edge_fg.get_right()[0]) <= max_x + 1e-4
+    assert float(edge_fg.get_bottom()[1]) >= min_y - 1e-4 and float(edge_fg.get_top()[1]) <= max_y + 1e-4
 
-    # 3. 3D shot dispatch: locks 2D plates/HUD/logo and runs move_camera push + smooth restore
+
+def test_camera_focus_push_3d_dispatch_and_shot_budget_clamping(monkeypatch):
+    """Verify 3D move_camera dispatch with HUD protection and strict shot-local cue budget clamping."""
+    _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
+
     sc3d = _HarnessScene()
-    p3 = _make_mob(14.222, 8.0, z_index=-10)
-    p3._is_2d_plate = True
-    hud3 = _make_mob(4.0, 0.8, center=(0.0, 2.5, 0.0), z_index=20, kind="text")
-    prism3 = _make_mob(2.0, 2.0, center=(0.0, 0.0, 0.0), z_index=5, kind="prism")
-    logo3 = _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
-    logo3._is_brand_logo = True
-    sc3d._logo_mob = logo3
-    sc3d.mobjects = [p3, hud3, prism3, logo3]
-    rec3d = sc3d.camera_focus_push(
-        zoom=1.08,
-        phi_deg=20.0,
-        theta_deg=12.0,
-        run_time=0.65,
-        restore=True,
-        label="S3dTest",
-        next_shot_end=5.0,
-        plate_mob=p3,
-        fg_mobs=[hud3, prism3],
-    )
-    assert rec3d["mode"] == "three_d_camera"
-    assert len(sc3d.move_calls) == 2
-    assert sc3d.move_calls[1]["zoom"] == 1.0
+    p3, hud3 = _make_mob(14.222, 8.0, z_index=-10), _make_mob(4.0, 0.8, center=(0.0, 2.5, 0.0), z_index=20, kind="text")
+    prism3, logo3 = _make_mob(2.0, 2.0, center=(0.0, 0.0, 0.0), z_index=5, kind="prism"), _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
+    p3._is_2d_plate, logo3._is_brand_logo = True, True
+    sc3d._logo_mob, sc3d.mobjects = logo3, [p3, hud3, prism3, logo3]
+    rec3d = sc3d.camera_focus_push(zoom=1.08, phi_deg=20.0, theta_deg=12.0, run_time=0.65, restore=True, label="S3dTest", next_shot_end=5.0, plate_mob=p3, fg_mobs=[hud3, prism3])
+    assert rec3d["mode"] == "three_d_camera" and len(sc3d.move_calls) == 2 and sc3d.move_calls[1]["zoom"] == 1.0
     assert not hasattr(sc3d, "_camera_dirty")
     fixed_ids = {id(m) for m in sc3d._fixed_hud_mobjects}
-    assert id(p3) in fixed_ids and id(hud3) in fixed_ids and id(logo3) in fixed_ids
-    assert id(prism3) not in fixed_ids
+    assert {id(p3), id(hud3), id(logo3)}.issubset(fixed_ids) and id(prism3) not in fixed_ids
 
-    # 4. Shot-local cue budget clamping via next_shot_end (zero theft + clean budget_skipped)
     sc_budget = _HarnessScene()
-    sc_budget.time = 5.0
-    sc_budget._ordered = [("s1.end", 5.0), ("s2.start", 8.0)]
-    b_plate = _make_mob(14.222, 8.0, z_index=-10)
+    sc_budget.time, sc_budget._ordered = 5.0, [("s1.end", 5.0), ("s2.start", 8.0)]
+    b_plate, b_fg = _make_mob(14.222, 8.0, z_index=-10), _make_mob(4.0, 2.0, z_index=10)
     b_plate._is_2d_plate = True
-    b_fg = _make_mob(4.0, 2.0, z_index=10)
     sc_budget.mobjects = [b_plate, b_fg]
 
     assert abs(sc_budget._remaining_cue_budget(next_shot_end=5.40) - 0.40) < 1e-6
-    rec_tight = sc_budget.camera_focus_push(
-        zoom=1.08,
-        run_time=0.65,
-        restore=True,
-        next_shot_end=5.40,
-        plate_mob=b_plate,
-        fg_mobs=[b_fg],
-    )
-    assert rec_tight["mode"] == "2d_parallax_push"
-    assert rec_tight["budget_clamped"] is True
-    assert rec_tight["elapsed_s"] <= 0.40 + 1e-6
-    assert sc_budget.now <= 5.40 + 1e-6
+    rec_tight = sc_budget.camera_focus_push(zoom=1.08, run_time=0.65, restore=True, next_shot_end=5.40, plate_mob=b_plate, fg_mobs=[b_fg])
+    assert rec_tight["mode"] == "2d_parallax_push" and rec_tight["budget_clamped"] is True
+    assert rec_tight["elapsed_s"] <= 0.40 + 1e-6 and sc_budget.now <= 5.40 + 1e-6
 
-    # < 2 frames left with restore=True -> clean budget_skipped with zero zero-frame orient snaps
     sc_budget.time = 5.38
-    rec_skip = sc_budget.camera_focus_push(
-        zoom=1.08,
-        run_time=0.65,
-        restore=True,
-        next_shot_end=5.40,
-        plate_mob=b_plate,
-        fg_mobs=[b_fg],
-    )
-    assert rec_skip["mode"] == "budget_skipped"
-    assert rec_skip["elapsed_s"] == 0.0
-    assert sc_budget.orient_calls == []
+    rec_skip = sc_budget.camera_focus_push(zoom=1.08, run_time=0.65, restore=True, next_shot_end=5.40, plate_mob=b_plate, fg_mobs=[b_fg])
+    assert rec_skip["mode"] == "budget_skipped" and rec_skip["elapsed_s"] == 0.0 and sc_budget.orient_calls == []
 
 
-def test_wave43a_in_shot_camera_push_architecture_contracts():
-    """Wave 43A AST contract: zero post-shot pushes, zero _camera_dirty resets, zero dead
-    fallback modes, and in-shot cine hold wiring before clear_fg_motion and store_shot."""
+def test_in_shot_camera_push_architecture_contracts():
+    """AST contract: zero post-shot pushes, zero _camera_dirty resets, zero dead fallback modes, and in-shot cine hold wiring."""
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]

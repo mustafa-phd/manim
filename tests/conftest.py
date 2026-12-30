@@ -104,12 +104,6 @@ def np_mod():
     return pytest.importorskip("numpy")
 
 
-@pytest.fixture(scope="session")
-def manim_mod():
-    """Return manim module or skip cleanly when Manim is unavailable."""
-    return pytest.importorskip("manim")
-
-
 @pytest.fixture(autouse=True)
 def _restore_manim_frame_config():
     """Ensure global Manim frame_width/frame_height stay at canonical 16:9 across tests."""
@@ -231,11 +225,223 @@ def make_ffprobe_payload():
     return _build
 
 
-def make_mp4_box(box_type: bytes, payload: bytes = b"") -> bytes:
+def _pack_mp4_box(box_type: bytes, payload: bytes = b"") -> bytes:
     """Build a minimal ISO BMFF / MP4 box (`size + 4cc + payload`) for streaming atom tests."""
     import struct
 
     return struct.pack(">I4s", 8 + len(payload), box_type) + payload
+
+
+@pytest.fixture
+def make_mp4_box():
+    """Return a shared ISO BMFF / MP4 box builder (`(box_type, payload=b'') -> bytes`)."""
+    return _pack_mp4_box
+
+
+@pytest.fixture
+def make_panel_box():
+    """Return a shared Manim card/panel bounding-box stub factory (lazy-imports Manim)."""
+
+    def _build(
+        w: float,
+        h: float,
+        accent=None,
+        *,
+        is_right: bool = False,
+        content_align: str = "top",
+    ):
+        from manim import Group, Rectangle
+
+        from components.cards import _build_card_shell
+        from components.tokens import C
+
+        acc = C.GOLD if accent is None else accent
+        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, acc)
+        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
+        grp = Group(sh, body)
+        grp.shell, grp.content = sh, body
+        grp._panel_spec = {
+            "width": w,
+            "height": h,
+            "radius": 0.22,
+            "fill": C.SURFACE_CARD,
+            "opacity": 0.90,
+            "accent": acc,
+            "accent_bar": True,
+            "content_align": content_align,
+            "is_right": is_right,
+            "right_pad": 0.36,
+        }
+        return grp
+
+    return _build
+
+
+class StubScene:
+    """Lightweight headless Manim Scene stub recording add/play/wait/fixed calls."""
+
+    def __init__(self, animate_mode: bool = True, **attrs):
+        self.animate_mode = animate_mode
+        self.added: list = []
+        self.mobjects: list = []
+        self.waited: list[float] = []
+        self.fixed: list = []
+        self.played: list = []
+        self.camera = type("_StubCam", (), {"background_color": None})()
+        for k, v in attrs.items():
+            setattr(self, k, v)
+
+    def add(self, *mobs):
+        self.added.extend(mobs)
+        for m in mobs:
+            if m not in self.mobjects:
+                self.mobjects.append(m)
+        return self
+
+    def remove(self, *mobs):
+        for m in mobs:
+            if m in self.mobjects:
+                self.mobjects.remove(m)
+        return self
+
+    def add_fixed_in_frame_mobjects(self, *mobs):
+        self.fixed.extend(mobs)
+        return self
+
+    def play(self, *args, **kwargs):
+        self.played.append((args, kwargs))
+        return self
+
+    def wait(self, duration: float = 0.0):
+        self.waited.append(float(duration))
+        return self
+
+
+@pytest.fixture
+def make_stub_scene():
+    """Return a factory creating lightweight headless StubScene instances."""
+
+    def _build(animate_mode: bool = True, **attrs) -> StubScene:
+        return StubScene(animate_mode=animate_mode, **attrs)
+
+    return _build
+
+
+class FakeMobject:
+    """Lightweight headless Mobject geometry/text stub (no Manim or NumPy required)."""
+
+    def __init__(
+        self,
+        *,
+        width: float = 1.0,
+        height: float = 0.5,
+        x: float = 0.0,
+        y: float = 0.0,
+        z: float = 0.0,
+        text: str = "",
+        font_size: float = 36.0,
+        **attrs,
+    ):
+        self._w = float(width)
+        self._h = float(height)
+        self._x = float(x)
+        self._y = float(y)
+        self._z = float(z)
+        self.text = text
+        self.font_size = float(font_size)
+        self.submobjects: list = []
+        for k, v in attrs.items():
+            setattr(self, k, v)
+
+    @property
+    def width(self) -> float:
+        return self._w
+
+    @property
+    def height(self) -> float:
+        return self._h
+
+    def get_width(self) -> float:
+        return self._w
+
+    def get_height(self) -> float:
+        return self._h
+
+    def get_center(self) -> tuple[float, float, float]:
+        return (self._x, self._y, self._z)
+
+    def get_x(self) -> float:
+        return self._x
+
+    def get_y(self) -> float:
+        return self._y
+
+    def get_left(self) -> tuple[float, float, float]:
+        return (self._x - self._w / 2.0, self._y, self._z)
+
+    def get_right(self) -> tuple[float, float, float]:
+        return (self._x + self._w / 2.0, self._y, self._z)
+
+    def get_top(self) -> tuple[float, float, float]:
+        return (self._x, self._y + self._h / 2.0, self._z)
+
+    def get_bottom(self) -> tuple[float, float, float]:
+        return (self._x, self._y - self._h / 2.0, self._z)
+
+    def move_to(self, point):
+        self._x, self._y = float(point[0]), float(point[1])
+        if len(point) > 2:
+            self._z = float(point[2])
+        return self
+
+    def shift(self, vec):
+        self._x += float(vec[0])
+        self._y += float(vec[1])
+        if len(vec) > 2:
+            self._z += float(vec[2])
+        return self
+
+    def scale(self, factor: float):
+        self._w *= float(factor)
+        self._h *= float(factor)
+        return self
+
+    def set_opacity(self, _opacity: float):
+        return self
+
+
+@pytest.fixture
+def make_fake_mobject():
+    """Return a factory creating headless FakeMobject geometry stubs."""
+
+    def _build(**kwargs) -> FakeMobject:
+        return FakeMobject(**kwargs)
+
+    return _build
+
+
+@pytest.fixture(scope="session")
+def live_wcag_contrast_audit():
+    """Session-scoped live-repo WCAG 2.2 + APCA contrast audit."""
+    from pipeline import qc_local
+
+    return qc_local.check_wcag_contrast()
+
+
+@pytest.fixture(scope="session")
+def live_wcag_30_audit():
+    """Session-scoped live-repo WCAG 3.0 APCA compliance audit."""
+    from pipeline import qc_local
+
+    return qc_local.check_wcag_30_compliance()
+
+
+@pytest.fixture(scope="session")
+def live_channel_branding_audit():
+    """Session-scoped live-repo channel branding QC audit."""
+    from pipeline import qc_local
+
+    return qc_local.check_channel_branding(repo_root=Path(REPO_ROOT))
 
 
 @pytest.fixture(scope="session")

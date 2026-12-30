@@ -495,14 +495,14 @@ def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
 
 
 @pytest.mark.requires_manim
-def test_manim_gauge_icons_typography_cards_and_frame_linter():
+def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     """Verify 3D gauge WCAG, adapted icons, typography hierarchy, card_row alignment, and FrameLinter."""
     import numpy as np
     from manim import Group, ImageMobject, SVGMobject
 
     from components.arabic import ar_paragraph, ar_title
     from components.badges import fit_arabic_text, icon_badge
-    from components.cards import _build_card_shell, card_row
+    from components.cards import card_row
     from components.icons import load_icon, resolve_icon_path
     from components.sync import ShotScene, effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
@@ -529,18 +529,8 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter():
     wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
     assert effective_font_size_for_mobject(wrapped_title) >= 46.0
 
-    from manim import Rectangle
-
-    def _box(w: float, h: float, accent):
-        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, accent)
-        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
-        grp = Group(sh, body)
-        grp.shell, grp.content = sh, body
-        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": accent, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
-        return grp
-
-    c_short = _box(5.2, 1.4, C.TEAL)
-    c_tall = _box(5.2, 2.4, C.GOLD)
+    c_short = make_panel_box(5.2, 1.4, C.TEAL)
+    c_tall = make_panel_box(5.2, 2.4, C.GOLD)
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
 
@@ -637,12 +627,12 @@ def test_all_chapters_bind_episode_facts_and_qi_arabic_copy():
 
 
 @pytest.mark.requires_manim
-def test_single_line_overflow_inline_metrics_and_panel_parity():
+def test_single_line_overflow_inline_metrics_and_panel_parity(make_panel_box):
     """Single-line fail-fast LayoutOverflowError, inline RTL value+unit baseline, and equalized panel row."""
     from components import badges as _badges_mod, cards as _cards_mod
     from components.arabic import ar_title
     from components.badges import build_inline_metric_unit
-    from components.cards import _build_card_shell, card_row
+    from components.cards import card_row
     from components.charts import bar_chart_rtl, progress_bar_rtl
     from components.layout import LayoutOverflowError, RTLGrid
     from components.tokens import C
@@ -668,18 +658,8 @@ def test_single_line_overflow_inline_metrics_and_panel_parity():
     assert val_mob.get_center()[0] > unit_mob.get_center()[0]
     assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.20
 
-    from manim import Group, Rectangle
-
-    def _box(w: float, h: float):
-        sh = _build_card_shell(w, h, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
-        body = Rectangle(width=w - 0.8, height=max(0.4, h - 0.6)).move_to(sh.get_center())
-        grp = Group(sh, body)
-        grp.shell, grp.content = sh, body
-        grp._panel_spec = {"width": w, "height": h, "radius": 0.22, "fill": C.SURFACE_CARD, "opacity": 0.90, "accent": C.GOLD, "accent_bar": True, "content_align": "top", "is_right": False, "right_pad": 0.36}
-        return grp
-
-    c1 = _box(4.2, 1.4)
-    c2 = _box(4.2, 2.2)
+    c1 = make_panel_box(4.2, 1.4, C.GOLD)
+    c2 = make_panel_box(4.2, 2.2, C.GOLD)
     row = card_row([c1, c2], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
 
@@ -805,28 +785,10 @@ def test_opening_timing_and_ch10_pre_motion_ast():
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
-def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch):
+def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch, make_stub_scene):
     """_cine_cued / cine(mode='cued') executes motion callback only when animate_mode=True."""
     from manim import Mobject
     from components import shot_helpers
-
-    class _StubScene:
-        def __init__(self, animate_mode: bool):
-            self.animate_mode = animate_mode
-            self.added, self.mobjects, self.waited, self.fixed = [], [], [], []
-            self.camera = type("_Cam", (), {"background_color": None})()
-
-        def add(self, *mobs):
-            self.added.extend(mobs)
-
-        def add_fixed_in_frame_mobjects(self, *mobs):
-            self.fixed.extend(mobs)
-
-        def play(self, *args, **kwargs):
-            pass
-
-        def wait(self, duration=0.0):
-            self.waited.append(duration)
 
     for attr, fn in (
         ("store_shot", lambda *a, **k: None),
@@ -839,8 +801,8 @@ def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch):
 
     called_static: list[str] = []
     called_anim: list[str] = []
-    shot_helpers.cine(_StubScene(False), Mobject(), [], mode="cued", motion=lambda sc: called_static.append("ran"))
-    shot_helpers.cine(_StubScene(True), Mobject(), [], mode="cued", motion=lambda sc: called_anim.append("ran"))
+    shot_helpers.cine(make_stub_scene(False), Mobject(), [], mode="cued", motion=lambda sc: called_static.append("ran"))
+    shot_helpers.cine(make_stub_scene(True), Mobject(), [], mode="cued", motion=lambda sc: called_anim.append("ran"))
     assert called_static == [] and called_anim == ["ran"]
 
 
@@ -1098,16 +1060,26 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast():
         assert m is not None and float(m.group(2)) / float(m.group(1)) >= 1.85
 
 
-@pytest.mark.requires_pil
-def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
-    """Verify structural shot contracts and that rebuilt HD clips pass 1280x720 visual QC + 24px logo clearance."""
-    from pipeline.qc_local import VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO, _evaluate_png_visual_qc
+_REBUILT_VISUAL_QC_CLIPS = (
+    "ch01_S03ExpansionCost.png",
+    "ch01_S04SecondAfterOil.png",
+    "ch01_S06Title.png",
+    "ch02_S09IraqPass.png",
+    "ch07_S53DTax20CancelledVs10.png",
+    "ch09_S71FourThousand.png",
+    "ch12_S96DedicatedMinistry.png",
+    "ch13_S107RealProblem.png",
+)
+
+
+def test_rebuilt_hd_clips_structural_and_dimensions():
+    """Pure-Python: verify structural shot AST, media manifest, and 1280x720 PNG dimensions via read_png_dimensions."""
+    import json
+
+    from pipeline.common import read_png_dimensions
 
     ch01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
     assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2
-    import ast
-    import json
-
     ch01_tree = ast.parse(ch01_src, filename="shots01_opening.py")
     s06_node = next(n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S06Title")
     s06_src = ast.get_source_segment(ch01_src, s06_node) or ""
@@ -1123,32 +1095,27 @@ def test_rebuilt_hd_clips_structural_and_logo_clearance(pil_image):
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
         assert "ar_paragraph(" not in (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
 
-    for clip_name in (
+    dim_only_clips = (
         "ch08_S54NotFromZero.png",
         "ch09_S68Merged2015.png",
         "ch09_S69NineYears.png",
         "ch10_S81dLocal.png",
         "ch13_S110Benchmark.png",
-    ):
+    )
+    for clip_name in dim_only_clips + _REBUILT_VISUAL_QC_CLIPS:
         clip_path = CLIPS_DIR / clip_name
-        assert clip_path.is_file()
-        with pil_image.open(clip_path) as im:
-            assert im.size == (1280, 720)
+        assert clip_path.is_file(), f"Missing rebuilt HD clip: {clip_name}"
+        assert read_png_dimensions(clip_path) == (1280, 720)
 
-    for clip_name in (
-        "ch01_S03ExpansionCost.png",
-        "ch01_S04SecondAfterOil.png",
-        "ch01_S06Title.png",
-        "ch02_S09IraqPass.png",
-        "ch07_S53DTax20CancelledVs10.png",
-        "ch09_S71FourThousand.png",
-        "ch12_S96DedicatedMinistry.png",
-        "ch13_S107RealProblem.png",
-    ):
+
+@pytest.mark.requires_pil
+def test_rebuilt_hd_clips_visual_qc_and_logo_clearance(pil_image):
+    """Verify rebuilt HD clips pass PIL pixel-level visual QC and 24px logo clearance."""
+    from pipeline.qc_local import VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO, _evaluate_png_visual_qc
+
+    for clip_name in _REBUILT_VISUAL_QC_CLIPS:
         clip_path = CLIPS_DIR / clip_name
-        assert clip_path.is_file()
         with pil_image.open(clip_path) as im:
-            assert im.size == (1280, 720)
             qc = _evaluate_png_visual_qc(im, clip_path)
             assert qc["ok"], f"{clip_name} failed visual QC: {qc['violations']}"
             assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
@@ -1417,8 +1384,8 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
     assert "('s07.drop1', 'والعلوم'" in drivers_src
 
 
-def test_wave37d_all_140_shots_use_write_rtl_and_no_redundant_hold():
-    """Wave 37D: enforce 140/140 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass hold=0.0."""
+def test_all_140_shots_use_write_rtl_and_no_redundant_hold():
+    """Enforce 140/140 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass hold=0.0."""
     # 1. All 8 opening shots in shots01_opening.py must call reveal_text with cue_word_timestamps
     ch01_path = CHAPTERS_DIR / "shots01_opening.py"
     ch01_tree = ast.parse(ch01_path.read_text(encoding="utf-8"), filename=str(ch01_path))
@@ -1469,8 +1436,8 @@ def test_wave37d_all_140_shots_use_write_rtl_and_no_redundant_hold():
     assert ch11_14_live_beat_shots == 43, f"Expected 43 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
 
 
-def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
-    """Wave 37D: verify drivers.py beat clusters are monotonic/non-overrunning and all 14 chapter tail holds <= 8.0s."""
+def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_pacing_audit):
+    """Verify drivers.py beat clusters are monotonic/non-overrunning and all 14 chapter tail holds <= 8.0s."""
     from pipeline import qc_local
 
     # 1. Pure-AST check of CH01_WORD_CUES..CH14_WORD_CUES beat clusters in drivers.py
@@ -1512,8 +1479,8 @@ def test_wave37d_drivers_beat_clusters_monotonic_and_tail_holds_bounded():
                     beat_violations.append(f"{ch}:{prefix} spacing < 0.40s: {prev_k}({prev_t}) -> {cur_k}({cur_t})")
     assert not beat_violations, f"Beat cluster violations: {beat_violations}"
 
-    # 2. Full qc_local pacing + driver word-cue alignment checks
-    pacing = qc_local.check_retention_pacing()
+    # 2. Full qc_local pacing (session-cached) + driver word-cue alignment checks
+    pacing = live_retention_pacing_audit
     assert pacing["ok"] is True, f"check_retention_pacing failed: {pacing.get('violations')}"
     tail_holds = pacing.get("chapter_tail_holds") or {}
     assert len(tail_holds) == 14
@@ -1574,41 +1541,44 @@ def test_rebuilt_chapter_drivers_semantic_order_and_keys():
     assert dict((k, p) for k, p, _ in cues[14])["s120.comments"] == "بالتعليقات"
 
 
+_TWO_COL_DIVIDER_SHOTS = (
+    ("chapters.shots02_promises", "S14UnifyOrRepeat"),
+    ("chapters.shots03_cloud", "S19CloudExists"),
+    ("chapters.shots03_cloud", "S20CloudQuestion"),
+    ("chapters.shots07_boycott", "S51CountingUnits"),
+    ("chapters.shots08_structure", "S62NameShrunk"),
+    ("chapters.shots08_structure", "S65NotCosmetic"),
+    ("chapters.shots09_science", "S76ResearchFuture"),
+    ("chapters.shots10_obstacles", "S80GatewaysUnavailable"),
+    ("chapters.shots10_obstacles", "S81dLocal"),
+    ("chapters.shots10_obstacles", "S83NoDisputeMechanism"),
+    ("chapters.shots11_data", "S91AppWithoutLaw"),
+    ("chapters.shots12_supporters", "S96DedicatedMinistry"),
+    ("chapters.shots12_supporters", "S99MarketActivation"),
+    ("chapters.shots14_tests", "S112FeasibilityStudy"),
+    ("chapters.shots14_tests", "S117PrepareNotPublish"),
+)
+_THREE_COL_DIVIDER_SHOTS = (
+    ("chapters.shots10_obstacles", "S78ThreeObstacles"),
+    ("chapters.shots12_supporters", "S94NoMinisterNoBudget"),
+    ("chapters.shots14_tests", "S121DocumentedFollowUp"),
+    ("chapters.shots14_tests", "S122Verdict"),
+)
+
+
 @pytest.mark.requires_manim
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     """Verify all 19 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
+    import importlib
+
     import manim
     from PIL import Image
 
-    from chapters.shots02_promises import S14UnifyOrRepeat
-    from chapters.shots03_cloud import S19CloudExists, S20CloudQuestion
-    from chapters.shots07_boycott import S51CountingUnits
-    from chapters.shots08_structure import S62NameShrunk, S65NotCosmetic
-    from chapters.shots09_science import S76ResearchFuture
-    from chapters.shots10_obstacles import (
-        S78ThreeObstacles,
-        S80GatewaysUnavailable,
-        S81dLocal,
-        S83NoDisputeMechanism,
-    )
-    from chapters.shots11_data import S91AppWithoutLaw
-    from chapters.shots12_supporters import (
-        S94NoMinisterNoBudget,
-        S96DedicatedMinistry,
-        S99MarketActivation,
-    )
-    from chapters.shots14_tests import (
-        S112FeasibilityStudy,
-        S117PrepareNotPublish,
-        S121DocumentedFollowUp,
-        S122Verdict,
-    )
     from components import plates as _plates, realmedia as _realmedia
 
     dummy_png = tmp_path / "dummy_plate.png"
     Image.new("RGB", (640, 360), (14, 18, 38)).save(dummy_png)
-    real_open = _plates.open_asset_rgb
-    real_bg = _realmedia.render_bg_plate
+    real_open, real_bg = _plates.open_asset_rgb, _realmedia.render_bg_plate
 
     def _safe_open(rel_path, *args, **kwargs):
         try:
@@ -1624,73 +1594,30 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
 
     monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
     monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
-
-    two_col_shots = (
-        S14UnifyOrRepeat,
-        S19CloudExists,
-        S20CloudQuestion,
-        S51CountingUnits,
-        S62NameShrunk,
-        S65NotCosmetic,
-        S76ResearchFuture,
-        S80GatewaysUnavailable,
-        S81dLocal,
-        S83NoDisputeMechanism,
-        S91AppWithoutLaw,
-        S96DedicatedMinistry,
-        S99MarketActivation,
-        S112FeasibilityStudy,
-        S117PrepareNotPublish,
-    )
-    three_col_shots = (
-        S78ThreeObstacles,
-        S94NoMinisterNoBudget,
-        S121DocumentedFollowUp,
-        S122Verdict,
-    )
-    cfg = {
-        "dry_run": True,
-        "write_to_movie": False,
-        "save_last_frame": False,
-        "disable_caching": True,
-        "verbosity": "ERROR",
-    }
+    cfg = {"dry_run": True, "write_to_movie": False, "save_last_frame": False, "disable_caching": True, "verbosity": "ERROR"}
     with manim.tempconfig(cfg):
-        for cls in two_col_shots:
-            sc = cls()
+        for mod_name, cls_name in _TWO_COL_DIVIDER_SHOTS:
+            sc = getattr(importlib.import_module(mod_name), cls_name)()
             sc.construct()
             div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
-            assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls.__name__} icon Y mismatch"
-            gap_r = r_ic.get_left()[0] - div.get_right()[0]
-            gap_l = div.get_left()[0] - l_ic.get_right()[0]
-            assert abs(gap_r - gap_l) < 1e-3, f"{cls.__name__} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
-        for cls in three_col_shots:
-            sc = cls()
+            assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls_name} icon Y mismatch"
+            gap_r, gap_l = r_ic.get_left()[0] - div.get_right()[0], div.get_left()[0] - l_ic.get_right()[0]
+            assert abs(gap_r - gap_l) < 1e-3, f"{cls_name} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
+        for mod_name, cls_name in _THREE_COL_DIVIDER_SHOTS:
+            sc = getattr(importlib.import_module(mod_name), cls_name)()
             sc.construct()
             d1, d2 = sc.dividers
             i1, i2, i3 = sc.row_icons
-            assert abs(i1.get_y() - i2.get_y()) < 1e-3 and abs(i2.get_y() - i3.get_y()) < 1e-3, f"{cls.__name__} Y"
+            assert abs(i1.get_y() - i2.get_y()) < 1e-3 and abs(i2.get_y() - i3.get_y()) < 1e-3, f"{cls_name} Y"
             g1r, g1l = i1.get_left()[0] - d1.get_right()[0], d1.get_left()[0] - i2.get_right()[0]
             g2r, g2l = i2.get_left()[0] - d2.get_right()[0], d2.get_left()[0] - i3.get_right()[0]
-            assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls.__name__} gaps"
+            assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls_name} gaps"
 
 
-def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulation():
-    """Wave 43A: verify simplified outro_focus_kwargs tail clamping and zero cue-budget theft
-    across all 14 chapter drivers and all 63 CAMERA_FOCUS_PUSHES entries."""
-    import math
-
+def _parse_driver_chapters_and_cues() -> tuple[str, ast.Module, dict[int, list[tuple[str, str, float]]], dict[int, dict]]:
+    """Parse drivers.py AST once to extract CH*_WORD_CUES, SHOTS, and CAMERA_FOCUS_PUSHES for all 14 chapters."""
     src = DRIVERS_FILE.read_text(encoding="utf-8")
     tree = ast.parse(src, filename=str(DRIVERS_FILE))
-
-    # 1. Verify outro_focus_kwargs binds chapter tail via next_shot_end (no budget-disable fallback on tight tails)
-    base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
-    outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
-    outro_src = ast.get_source_segment(src, outro_fn) or ""
-    assert 'cfg["next_shot_end"]' in outro_src
-    assert 'cfg["max_budget"]' not in outro_src
-
-    # 2. Extract all 14 chapters' SHOTS, CAMERA_FOCUS_PUSHES, and WORD_CUES
     word_cues: dict[int, list[tuple[str, str, float]]] = {}
     chapters: dict[int, dict] = {}
     for node in tree.body:
@@ -1703,21 +1630,16 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
             m = re.match(r"^Chapter(\d+)$", node.name)
             if not m:
                 continue
-            ch_num = int(m.group(1))
             ch_info: dict = {"shots": [], "pushes": {}}
             for stmt in node.body:
                 if not isinstance(stmt, ast.Assign):
                     continue
                 for t in stmt.targets:
                     if isinstance(t, ast.Name) and t.id == "SHOTS":
-                        ch_info["shots"] = [
-                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
-                        ]
+                        ch_info["shots"] = [e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts]
                     elif isinstance(t, ast.Name) and t.id == "CAMERA_FOCUS_PUSHES":
                         for k_node, v_node in zip(stmt.value.keys, stmt.value.values):
-                            sname = k_node.value
-                            rt = 0.65
-                            restore = True
+                            rt, restore = 0.65, True
                             if isinstance(v_node, ast.Call):
                                 if len(v_node.args) >= 4 and isinstance(v_node.args[3], ast.Constant):
                                     rt = float(v_node.args[3].value)
@@ -1726,14 +1648,23 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
                                         rt = float(kw.value.value)
                                     elif kw.arg == "restore" and isinstance(kw.value, ast.Constant):
                                         restore = bool(kw.value.value)
-                            ch_info["pushes"][sname] = {"run_time": rt, "restore": restore}
-            chapters[ch_num] = ch_info
+                            ch_info["pushes"][k_node.value] = {"run_time": rt, "restore": restore}
+            chapters[int(m.group(1))] = ch_info
+    return src, tree, word_cues, chapters
+
+
+def test_drivers_outro_focus_kwargs_and_push_targets():
+    """Verify outro_focus_kwargs tail clamping and that all 63 CAMERA_FOCUS_PUSHES route through cine()."""
+    src, tree, _word_cues, chapters = _parse_driver_chapters_and_cues()
+    base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
+    outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
+    outro_src = ast.get_source_segment(src, outro_fn) or ""
+    assert 'cfg["next_shot_end"]' in outro_src
+    assert 'cfg["max_budget"]' not in outro_src
 
     assert len(chapters) == 14
-    total_pushes = sum(len(info["pushes"]) for info in chapters.values())
-    assert total_pushes == 63
+    assert sum(len(info["pushes"]) for info in chapters.values()) == 63
 
-    # 3. Verify every configured push shot routes through cine() and stays strictly within shot boundaries
     shot_sources: dict[str, str] = {}
     for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
         s_text = p.read_text(encoding="utf-8")
@@ -1741,16 +1672,24 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
             if isinstance(n, ast.ClassDef):
                 shot_sources[n.name] = ast.get_source_segment(s_text, n) or ""
 
-    dt = 1.0 / 30.0
     cine_tokens = ("cine(", "show_cued(", "show(", "cine_graph_hud(", "cine_linear(", "show_shot(", "cine_cued(", "cine_graph(")
     for ch_num, info in sorted(chapters.items()):
-        cues = sorted(((k, float(t)) for k, _p, t in word_cues[ch_num]), key=lambda kv: kv[1])
-        for sname, spec in info["pushes"].items():
+        for sname in info["pushes"]:
             assert sname in info["shots"], f"Ch{ch_num:02d}: push shot {sname} missing from SHOTS"
             assert any(tok in shot_sources.get(sname, "") for tok in cine_tokens), (
                 f"Ch{ch_num:02d}: push shot {sname} does not route through cine()"
             )
-            # Simulate shot-local budget resolution against the next shot's cue boundary
+
+
+def test_chapter_camera_push_budget_simulation():
+    """Simulate shot-local camera push budget across all 14 chapters to verify zero cue-budget theft."""
+    import math
+
+    _src, _tree, word_cues, chapters = _parse_driver_chapters_and_cues()
+    dt = 1.0 / 30.0
+    for ch_num, info in sorted(chapters.items()):
+        cues = sorted(((k, float(t)) for k, _p, t in word_cues[ch_num]), key=lambda kv: kv[1])
+        for sname, spec in info["pushes"].items():
             m_pref = re.match(r"^([sS]\d+[a-z]?)", sname)
             assert m_pref is not None
             pref = m_pref.group(1).lower()
@@ -1762,8 +1701,7 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
             if not next_shot_cues:
                 continue
             next_shot_end = min(next_shot_cues)
-            avail = max(0.0, next_shot_end - shot_last_t)
-            budget_frames = int(math.floor((avail + 1e-9) / dt))
+            budget_frames = int(math.floor((max(0.0, next_shot_end - shot_last_t) + 1e-9) / dt))
             req_rt = max(dt, float(spec["run_time"]))
             req_rest = max(dt, req_rt * 0.75) if spec["restore"] else 0.0
             req_total = req_rt + req_rest
@@ -1772,8 +1710,7 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
             elif req_total > budget_frames * dt + 1e-9:
                 if spec["restore"]:
                     pf = max(1, min(budget_frames - 1, int(math.floor(budget_frames * (req_rt / req_total)))))
-                    rf = budget_frames - pf
-                    elapsed = (pf + rf) * dt
+                    elapsed = budget_frames * dt if (pf + (budget_frames - pf)) == budget_frames else 0.0
                 else:
                     elapsed = budget_frames * dt
             else:

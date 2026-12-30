@@ -951,7 +951,7 @@ def test_bt709_color_range_conversion_in_chapter_concat(tmp_path: Path, monkeypa
     assert any("in_range=full:out_color_matrix=bt709:out_range=tv" in str(a) for a in captured_cmd)
 
 
-def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
     """Both qc_local.evaluate_export_media and verify_master_export enforce tv-only color_range."""
     from pipeline import localization_and_publish as loc
     from pipeline import qc_local
@@ -987,23 +987,20 @@ def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Pat
     ok_fb = qc_local.evaluate_export_media(_mk_probe("tv", hevc=False), profile="facebook-1080p60")
     assert ok_fb["ok"] is True and ok_fb["checks"]["color_range"]["ok"] is True and ok_fb["checks"]["color_bt709"]["ok"] is True
 
-    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
-    _valid_colr = _mk_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
-    _valid_moov = _mk_box(
+    _valid_colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    _valid_moov = make_mp4_box(
         b"moov",
-        _mk_box(
+        make_mp4_box(
             b"trak",
-            _mk_box(
+            make_mp4_box(
                 b"mdia",
-                _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12)
-                + _mk_box(b"minf", _mk_box(b"stbl", _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"hvc1", b"\x00" * 78 + _valid_colr)))),
+                make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12)
+                + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"hvc1", b"\x00" * 78 + _valid_colr)))),
             ),
         ),
     )
     dummy_mp4 = tmp_path / "master_8k.mp4"
-    dummy_mp4.write_bytes(_mk_box(b"ftyp") + _valid_moov + _mk_box(b"mdat"))
+    dummy_mp4.write_bytes(make_mp4_box(b"ftyp") + _valid_moov + make_mp4_box(b"mdat"))
     _valid_kf_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
 
     def _mock_ffprobe_for(probe_dict):
@@ -1234,27 +1231,24 @@ def test_nextgen_mastering_stack_and_hevc_defaults_headless(tmp_path, monkeypatc
     assert captured_codecs == [(None, "hevc"), ("facebook-1080p60", "h264")]
 
 
-def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkeypatch):
+def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkeypatch, make_mp4_box):
     """verify_master_export accepts HEVC Main 8K60 SDR, rejects AV1, and audio/TTML readiness hold."""
     from pipeline import captions, qc_local
 
-    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
-    _colr = _mk_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
-    _moov = _mk_box(
+    _colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    _moov = make_mp4_box(
         b"moov",
-        _mk_box(
+        make_mp4_box(
             b"trak",
-            _mk_box(
+            make_mp4_box(
                 b"mdia",
-                _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12)
-                + _mk_box(b"minf", _mk_box(b"stbl", _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"hvc1", b"\x00" * 78 + _colr)))),
+                make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12)
+                + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"hvc1", b"\x00" * 78 + _colr)))),
             ),
         ),
     )
     dummy_media = tmp_path / "master.mp4"
-    dummy_media.write_bytes(_mk_box(b"ftyp") + _moov + _mk_box(b"mdat"))
+    dummy_media.write_bytes(make_mp4_box(b"ftyp") + _moov + make_mp4_box(b"mdat"))
     _kf_ok_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
 
     def _mk_probe(codec: str, tag: str):
@@ -1720,24 +1714,21 @@ def test_raw_pcm_ingest_codec_profile_validation_and_alias_resolution(tmp_path: 
         assert captured_profiles == [(expected_prof, expected_codec)]
 
 
-def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
     """Strict verify_master_export gating (MP4 atoms, GOP, SDR BT.709) and CANONICAL_EXPORT_PROFILES parity."""
     from pipeline import common, localization_and_publish as loc
 
-    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
     def _mk_colr_moov(colr_payload: bytes | None = None, *, extra_trak_child: bytes = b"") -> bytes:
-        v_children = _mk_box(b"colr", colr_payload) if colr_payload is not None else b""
-        stsd = _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"hvc1", b"\x00" * 78 + v_children))
-        mdia = _mk_box(b"mdia", _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _mk_box(b"minf", _mk_box(b"stbl", stsd)))
-        return _mk_box(b"moov", _mk_box(b"trak", extra_trak_child + mdia))
+        v_children = make_mp4_box(b"colr", colr_payload) if colr_payload is not None else b""
+        stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"hvc1", b"\x00" * 78 + v_children))
+        mdia = make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", stsd)))
+        return make_mp4_box(b"moov", make_mp4_box(b"trak", extra_trak_child + mdia))
 
     ok_nclx = b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0)
     faststart_mp4, no_faststart_mp4, elst_mp4 = tmp_path / "strict_ok.mp4", tmp_path / "no_faststart.mp4", tmp_path / "has_elst.mp4"
-    faststart_mp4.write_bytes(_mk_box(b"ftyp") + _mk_colr_moov(ok_nclx) + _mk_box(b"mdat"))
-    no_faststart_mp4.write_bytes(_mk_box(b"ftyp") + _mk_box(b"mdat") + _mk_colr_moov(ok_nclx))
-    elst_mp4.write_bytes(_mk_box(b"ftyp") + _mk_colr_moov(ok_nclx, extra_trak_child=_mk_box(b"edts", _mk_box(b"elst", b"\x00" * 16))) + _mk_box(b"mdat"))
+    faststart_mp4.write_bytes(make_mp4_box(b"ftyp") + _mk_colr_moov(ok_nclx) + make_mp4_box(b"mdat"))
+    no_faststart_mp4.write_bytes(make_mp4_box(b"ftyp") + make_mp4_box(b"mdat") + _mk_colr_moov(ok_nclx))
+    elst_mp4.write_bytes(make_mp4_box(b"ftyp") + _mk_colr_moov(ok_nclx, extra_trak_child=make_mp4_box(b"edts", make_mp4_box(b"elst", b"\x00" * 16))) + make_mp4_box(b"mdat"))
 
     def _base_sdr_probe(*, is_yt: bool = True, **overrides):
         v_st = {
@@ -2274,19 +2265,29 @@ def test_caption_hygiene_and_ttml10_safe_margin_guards():
     assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 
-def test_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image):
-    """Verify W3C PNG cICP stdlib helpers, brand_assets deduplication, build_video clip saves, and QC enforcement."""
-    import struct
+def _make_minimal_png_bytes(width: int = 64, height: int = 36) -> bytes:
+    """Build a valid minimal RGB PNG using stdlib only (no Pillow required)."""
     import zlib
-    from pipeline import brand_assets, build_video, common
 
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    raw_scanlines = (b"\x00" + b"\x12\x00\x2b" * width) * height
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw_scanlines)) + _chunk(b"IEND", b"")
+
+
+def test_png_cicp_helpers_and_headless_clip_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Pure-Python: W3C PNG cICP stdlib helpers, brand_assets delegation, and headless untagged clip rejection."""
+    import importlib.util
+    import zlib
+    from pipeline import brand_assets, common
+
+    raw_bytes = _make_minimal_png_bytes(64, 36)
     raw_png = tmp_path / "raw.png"
-    pil_image.new("RGB", (64, 36), (18, 0, 43)).save(raw_png)
-    raw_bytes = raw_png.read_bytes()
-    assert common.read_png_cicp_bytes(raw_bytes) is None
-    assert common.has_srgb_cicp(raw_png) is False
+    raw_png.write_bytes(raw_bytes)
+    assert common.read_png_cicp_bytes(raw_bytes) is None and common.has_srgb_cicp(raw_png) is False
 
-    # 1. Inject sRGB cICP immediately after IHDR with valid CRC32
     tagged_bytes = common.inject_png_cicp_bytes(raw_bytes)
     assert common.read_png_cicp_bytes(tagged_bytes) == common.PNG_CICP_SRGB_PAYLOAD
     ihdr_len = struct.unpack(">I", tagged_bytes[8:12])[0]
@@ -2298,29 +2299,47 @@ def test_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch:
     assert chunk_type == b"cICP" and chunk_len == 4 and chunk_data == common.PNG_CICP_SRGB_PAYLOAD
     assert chunk_crc == (zlib.crc32(chunk_type + chunk_data) & 0xFFFFFFFF)
 
-    # 2. Idempotent replacement of existing non-sRGB cICP payload
     hdr_payload = b"\x09\x10\x00\x01"
     hdr_bytes = common.inject_png_cicp_bytes(tagged_bytes, cicp_payload=hdr_payload)
     assert common.read_png_cicp_bytes(hdr_bytes) == hdr_payload
     replaced = common.inject_png_cicp_bytes(hdr_bytes)
-    assert common.read_png_cicp_bytes(replaced) == common.PNG_CICP_SRGB_PAYLOAD
-    assert replaced.count(b"cICP") == 1
+    assert common.read_png_cicp_bytes(replaced) == common.PNG_CICP_SRGB_PAYLOAD and replaced.count(b"cICP") == 1
 
-    # 3. Fail-closed on malformed/truncated PNGs
     for bad in (b"not a png", b"\x89PNG\r\n\x1a\n\x00\x00\x00", tagged_bytes[:20]):
         with pytest.raises(ValueError):
             common.inject_png_cicp_bytes(bad)
 
-    # 4. brand_assets delegates to pipeline.common
     assert brand_assets.BRAND_PNG_CICP_SRGB == common.PNG_CICP_SRGB_PAYLOAD
     brand_test_png = tmp_path / "brand_test.png"
     brand_test_png.write_bytes(raw_bytes)
     brand_assets._brand_inject_png_cicp(brand_test_png)
     assert brand_assets._brand_read_png_cicp(brand_test_png) == common.PNG_CICP_SRGB_PAYLOAD
 
-    # 5. _atomic_save_exact_hd_png (fast-copy + PIL-resize) and _atomic_save_png_resized always emit sRGB cICP
+    ep_dir = tmp_path / "videos" / "ep"
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    untagged_clip = clips_dir / "ch01_S01Untagged.png"
+    untagged_clip.write_bytes(_make_minimal_png_bytes(1280, 720))
+
+    res_clips = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert res_clips["ok"] is False and [f["file"] for f in res_clips["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
+
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **kw: None if (name == "PIL" or name.startswith("PIL.")) else real_find_spec(name, *a, **kw))
+    res_headless = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
+    assert res_headless["ok"] is False and [f["file"] for f in res_headless["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
+
+
+@pytest.mark.requires_pil
+def test_build_video_atomic_hd_png_save_emits_srgb_cicp(tmp_path: Path, pil_image):
+    """_atomic_save_exact_hd_png, _atomic_save_png_resized, and audit_rendered_pngs cICP enforcement."""
+    from pipeline import build_video, common
+
     src_hd = tmp_path / "src_hd.png"
     pil_image.new("RGB", (1280, 720), (22, 8, 44)).save(src_hd)
+    res_tagged_req = qc_local.audit_rendered_pngs([src_hd], require_cicp=True)
+    assert res_tagged_req["ok"] is False and any("cICP" in v for v in res_tagged_req["violations"])
+
     dst_fast = tmp_path / "dst_fast.png"
     build_video._atomic_save_exact_hd_png(src_hd, dst_fast, (1280, 720))
     assert common.has_srgb_cicp(dst_fast) is True
@@ -2337,37 +2356,8 @@ def test_png_cicp_helpers_and_build_video_clip_save(tmp_path: Path, monkeypatch:
     build_video._atomic_save_png_resized(src_small, dst_direct, (1280, 720))
     assert common.has_srgb_cicp(dst_direct) is True
 
-    # 6. audit_clips_directory & audit_rendered_pngs reject untagged clip PNGs (even without PIL)
-    ep_dir = tmp_path / "videos" / "ep"
-    clips_dir = ep_dir / "clips"
-    clips_dir.mkdir(parents=True)
-    untagged_clip = clips_dir / "ch01_S01Untagged.png"
-    pil_image.new("RGB", (1280, 720), (22, 8, 44)).save(untagged_clip)
 
-    res_tagged_req = qc_local.audit_rendered_pngs([untagged_clip], require_cicp=True)
-    assert res_tagged_req["ok"] is False
-    assert any("cICP" in v for v in res_tagged_req["violations"])
-
-    res_clips = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
-    assert res_clips["ok"] is False
-    assert [f["file"] for f in res_clips["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
-
-    import importlib.util
-
-    real_find_spec = importlib.util.find_spec
-
-    def _no_pil_spec(name, *args, **kwargs):
-        if name == "PIL" or name.startswith("PIL."):
-            return None
-        return real_find_spec(name, *args, **kwargs)
-
-    monkeypatch.setattr(importlib.util, "find_spec", _no_pil_spec)
-    res_headless = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
-    assert res_headless["ok"] is False
-    assert [f["file"] for f in res_headless["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
-
-
-def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: Path):
+def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: Path, make_mp4_box):
     """Verify HEVC pass-1 null muxer, H.265 VUI/HRD/SAR, H.264 8x8dct=1, metadata hygiene, and MP4 mdhd/udta QC."""
     import io
     import os
@@ -2406,25 +2396,22 @@ def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: P
         s = " ".join(cmd)
         assert "-map_metadata -1" in s and "-metadata:s:v:0 language=ara" in s and "-metadata:s:a:0 language=ara" in s
 
-    def _box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
     def _pack_lang(code: str) -> bytes:
         v = ((ord(code[0]) - 0x60) << 10) | ((ord(code[1]) - 0x60) << 5) | (ord(code[2]) - 0x60)
         return struct.pack(">H", v)
 
     def _mk_mp4(v_lang: str, a_lang: str, *, extra_moov: bytes = b"") -> bytes:
-        colr = _box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
-        stsd = _box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _box(b"hvc1", b"\x00" * 78 + colr))
-        v_mdhd = _box(b"mdhd", b"\x00" * 20 + _pack_lang(v_lang) + b"\x00\x00")
-        a_mdhd = _box(b"mdhd", b"\x01" + b"\x00" * 31 + _pack_lang(a_lang) + b"\x00\x00")
-        v_trak = _box(b"trak", _box(b"mdia", v_mdhd + _box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _box(b"minf", _box(b"stbl", stsd))))
-        a_trak = _box(b"trak", _box(b"mdia", a_mdhd + _box(b"hdlr", b"\x00" * 8 + b"soun" + b"\x00" * 12)))
-        return _box(b"ftyp") + _box(b"moov", v_trak + a_trak + extra_moov) + _box(b"mdat", b"\x00" * 16)
+        colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+        stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"hvc1", b"\x00" * 78 + colr))
+        v_mdhd = make_mp4_box(b"mdhd", b"\x00" * 20 + _pack_lang(v_lang) + b"\x00\x00")
+        a_mdhd = make_mp4_box(b"mdhd", b"\x01" + b"\x00" * 31 + _pack_lang(a_lang) + b"\x00\x00")
+        v_trak = make_mp4_box(b"trak", make_mp4_box(b"mdia", v_mdhd + make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", stsd))))
+        a_trak = make_mp4_box(b"trak", make_mp4_box(b"mdia", a_mdhd + make_mp4_box(b"hdlr", b"\x00" * 8 + b"soun" + b"\x00" * 12)))
+        return make_mp4_box(b"ftyp") + make_mp4_box(b"moov", v_trak + a_trak + extra_moov) + make_mp4_box(b"mdat", b"\x00" * 16)
 
     clean = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4("ara", "ara")))
     assert clean["track_languages"] == {"vide": "ara", "soun": "ara"} and clean["has_leaked_metadata"] is False
-    dirty = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4("und", "eng", extra_moov=_box(b"udta", b"\x00" * 8))))
+    dirty = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4("und", "eng", extra_moov=make_mp4_box(b"udta", b"\x00" * 8))))
     assert dirty["track_languages"] == {"vide": "und", "soun": "eng"} and dirty["has_leaked_metadata"] is True
 
     probe = {
@@ -2616,8 +2603,8 @@ def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(t
     assert cli_ns.ar_ttml is None and cli_ns.en_ttml is None
 
 
-def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_path: Path):
-    """Wave 37D: merge_chapter_sfx_timelines handles mixed local/global and boundary-overrunning SFX across all 14 chapters."""
+def test_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_path: Path):
+    """merge_chapter_sfx_timelines handles mixed local/global and boundary-overrunning SFX across all 14 chapters."""
     from pipeline import audio_master
 
     sfx_dir = tmp_path / "sfx"
@@ -2665,17 +2652,28 @@ def test_wave37d_merge_chapter_sfx_timelines_all_14_chapters_clamps_safely(tmp_p
         assert {"chapter", "raw_t", "clamped_master_t", "clamped_local_t", "reason"}.issubset(w.keys())
 
 
-@pytest.mark.requires_ffmpeg
-def test_wave38a_mp4_hygiene_ilst_inspection_mp4_facts_and_two_pass_finalize(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """Wave 38A-1: Real FFmpeg MP4 hygiene, ilst metadata inspection, 12-key mp4_facts parity, and two-pass finalize."""
+def test_mp4_stream_udta_and_top_level_meta_edge_cases(make_mp4_box):
+    """Pure-Python O(1) MP4 stream edge cases: empty moov/udta allowed; trak/udta and top-level meta flagged."""
     import io
-    from pipeline import localization_and_publish as loc
     from pipeline import qc_core
 
-    src_vid = tmp_path / "src_bt709.mp4"
-    src_wav = tmp_path / "src_voice.wav"
+    empty_udta_mp4 = make_mp4_box(b"ftyp") + make_mp4_box(b"moov", make_mp4_box(b"udta", b"")) + make_mp4_box(b"mdat", b"\x00" * 8)
+    assert qc_core.inspect_mp4_stream(io.BytesIO(empty_udta_mp4))["has_leaked_metadata"] is False
+    trak_udta_mp4 = make_mp4_box(b"ftyp") + make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"udta", b"leak"))) + make_mp4_box(b"mdat", b"\x00" * 8)
+    assert qc_core.inspect_mp4_stream(io.BytesIO(trak_udta_mp4))["has_leaked_metadata"] is True
+    top_meta_mp4 = (
+        make_mp4_box(b"ftyp")
+        + make_mp4_box(b"moov", b"")
+        + make_mp4_box(b"meta", b"\x00\x00\x00\x00" + make_mp4_box(b"ilst", make_mp4_box(b"\xa9nam", b"x")))
+        + make_mp4_box(b"mdat", b"\x00" * 8)
+    )
+    top_res = qc_core.inspect_mp4_stream(io.BytesIO(top_meta_mp4))
+    assert top_res["has_leaked_metadata"] is True and any("©nam" in a for a in top_res["metadata_atoms"])
+
+
+def _make_ffmpeg_bt709_video_and_wav(tmp_path: Path) -> tuple[Path, Path]:
+    """Generate a 1s 1080p60 BT.709 MP4 and 48 kHz stereo WAV for FFmpeg integration tests."""
+    src_vid, src_wav = tmp_path / "src_bt709.mp4", tmp_path / "src_voice.wav"
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
@@ -2685,144 +2683,96 @@ def test_wave38a_mp4_hygiene_ilst_inspection_mp4_facts_and_two_pass_finalize(
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             str(src_vid),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
             "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1.0",
             "-af", "volume=-16dB,aformat=channel_layouts=stereo",
-            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-            str(src_wav),
+            "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", str(src_wav),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
+    return src_vid, src_wav
 
-    # 1. Real FFmpeg encodes via build_export_profile_cmd and build_encode_cmd pass inspect_mp4 cleanly
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_mp4_hygiene_ilst_inspection_and_mp4_facts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Real FFmpeg MP4 hygiene, leaked ilst metadata detection, 12-key mp4_facts parity, and qc_core CLI gate."""
+    from pipeline import localization_and_publish as loc, qc_core
+
+    src_vid, src_wav = _make_ffmpeg_bt709_video_and_wav(tmp_path)
     out_prof = tmp_path / "out_prof_fb.mp4"
     prof_cmd = audio_master.build_export_profile_cmd(
-        src_vid, out_prof, "facebook-1080p60",
-        audio_path=src_wav, preset="ultrafast",
-        input_color_space="bt709", input_color_range="tv",
-        video_duration=1.0, audio_duration=1.0,
+        src_vid, out_prof, "facebook-1080p60", audio_path=src_wav, preset="ultrafast",
+        input_color_space="bt709", input_color_range="tv", video_duration=1.0, audio_duration=1.0,
     )
     subprocess.run(prof_cmd, check=True, timeout=120)
     prof_atoms = qc_core.inspect_mp4(out_prof)
-    assert prof_atoms["edit_list"] is False
-    assert prof_atoms["fast_start"] is True
-    assert prof_atoms["colr_bt709_limited"] is True
-    assert prof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
-    assert prof_atoms["has_leaked_metadata"] is False
-    assert prof_atoms["metadata_atoms"] == []
+    assert prof_atoms["edit_list"] is False and prof_atoms["fast_start"] is True and prof_atoms["colr_bt709_limited"] is True
+    assert prof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"} and prof_atoms["has_leaked_metadata"] is False and prof_atoms["metadata_atoms"] == []
 
     out_enc = tmp_path / "out_enc_fb.mp4"
     enc_cmd = audio_master.build_encode_cmd(
         src_vid, src_wav, out_enc, "h264", None, "ultrafast", 1.0,
-        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"},
-        profile="facebook-1080p60",
+        video_info={"r_frame_rate": "60/1", "color_space": "bt709", "color_range": "tv"}, profile="facebook-1080p60",
     )
     subprocess.run(enc_cmd, check=True, timeout=120)
     enc_atoms = qc_core.inspect_mp4(out_enc)
-    assert enc_atoms["edit_list"] is False
-    assert enc_atoms["fast_start"] is True
-    assert enc_atoms["colr_bt709_limited"] is True
-    assert enc_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
-    assert enc_atoms["has_leaked_metadata"] is False
+    assert enc_atoms["edit_list"] is False and enc_atoms["fast_start"] is True and enc_atoms["colr_bt709_limited"] is True
+    assert enc_atoms["track_languages"] == {"vide": "ara", "soun": "ara"} and enc_atoms["has_leaked_metadata"] is False
 
-    # 2. Real FFmpeg encode with explicit metadata tags fails container_clean_metadata with exact ilst keys
     tagged_mp4 = tmp_path / "tagged_leak.mp4"
     subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-i", str(out_prof), "-c", "copy",
-            "-metadata", "title=Leak",
-            "-metadata", "comment=Secret",
-            "-metadata:s:v:0", "language=eng",
-            "-metadata:s:a:0", "language=eng",
-            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets",
-            str(tagged_mp4),
+            "ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(out_prof), "-c", "copy",
+            "-metadata", "title=Leak", "-metadata", "comment=Secret",
+            "-metadata:s:v:0", "language=eng", "-metadata:s:a:0", "language=eng",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", str(tagged_mp4),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
     tagged_atoms = qc_core.inspect_mp4(tagged_mp4)
     assert tagged_atoms["has_leaked_metadata"] is True
-    assert any("©nam" in atom for atom in tagged_atoms["metadata_atoms"])
-    assert any("©cmt" in atom for atom in tagged_atoms["metadata_atoms"])
+    assert any("©nam" in atom for atom in tagged_atoms["metadata_atoms"]) and any("©cmt" in atom for atom in tagged_atoms["metadata_atoms"])
 
     ver_bad = loc.verify_master_export(tagged_mp4, profile="facebook-1080p60", measure_loudness=False)
-    assert ver_bad["passed"] is False
-    assert ver_bad["checks"]["container_clean_metadata"]["ok"] is False
-    assert ver_bad["checks"]["container_track_languages"]["ok"] is False
-    assert any("-map_metadata -1" in fix for fix in ver_bad["actionable_fixes"])
-    assert any("language=ara" in fix for fix in ver_bad["actionable_fixes"])
+    assert ver_bad["passed"] is False and ver_bad["checks"]["container_clean_metadata"]["ok"] is False and ver_bad["checks"]["container_track_languages"]["ok"] is False
+    assert any("-map_metadata -1" in fix for fix in ver_bad["actionable_fixes"]) and any("language=ara" in fix for fix in ver_bad["actionable_fixes"])
 
-    # Synthetic O(1) edge cases: empty moov/udta allowed; non-empty trak/udta and top-level meta flagged
-    def _box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
-    empty_udta_mp4 = _box(b"ftyp") + _box(b"moov", _box(b"udta", b"")) + _box(b"mdat", b"\x00" * 8)
-    assert qc_core.inspect_mp4_stream(io.BytesIO(empty_udta_mp4))["has_leaked_metadata"] is False
-    trak_udta_mp4 = _box(b"ftyp") + _box(b"moov", _box(b"trak", _box(b"udta", b"leak"))) + _box(b"mdat", b"\x00" * 8)
-    assert qc_core.inspect_mp4_stream(io.BytesIO(trak_udta_mp4))["has_leaked_metadata"] is True
-    top_meta_mp4 = (
-        _box(b"ftyp")
-        + _box(b"moov", b"")
-        + _box(b"meta", b"\x00\x00\x00\x00" + _box(b"ilst", _box(b"\xa9nam", b"x")))
-        + _box(b"mdat", b"\x00" * 8)
-    )
-    top_res = qc_core.inspect_mp4_stream(io.BytesIO(top_meta_mp4))
-    assert top_res["has_leaked_metadata"] is True and any("©nam" in a for a in top_res["metadata_atoms"])
-
-    # 3. mp4_facts returns all 12 keys and qc_core.main() enforces metadata & language checks
     facts_full = qc_core.mp4_facts(out_prof)
-    assert len(facts_full) == 12
-    assert set(facts_full.keys()) == set(prof_atoms.keys())
+    assert len(facts_full) == 12 and set(facts_full.keys()) == set(prof_atoms.keys())
 
-    qc_json = tmp_path / "qc_tagged.json"
-    qc_md = tmp_path / "qc_tagged.md"
+    qc_json, qc_md = tmp_path / "qc_tagged.json", tmp_path / "qc_tagged.md"
     monkeypatch.setattr(sys, "argv", ["qc_core.py", str(tagged_mp4), "--json", str(qc_json), "--report", str(qc_md)])
     with pytest.raises(SystemExit) as exc_info:
         qc_core.main()
     assert exc_info.value.code == 1
-    qc_report = json.loads(qc_json.read_text(encoding="utf-8"))
-    fail_texts = [f["text"] for f in qc_report["findings"] if f.get("level") == "FAIL"]
-    assert any("container_clean_metadata" in t for t in fail_texts)
-    assert any("container_track_languages" in t for t in fail_texts)
+    fail_texts = [f["text"] for f in json.loads(qc_json.read_text(encoding="utf-8"))["findings"] if f.get("level") == "FAIL"]
+    assert any("container_clean_metadata" in t for t in fail_texts) and any("container_track_languages" in t for t in fail_texts)
 
-    # 4. finalize_master two_pass=True executes both passes, cleans passlogs, and rejects prores/crf
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_finalize_master_two_pass_and_guardrails(tmp_path: Path):
+    """finalize_master two_pass=True executes both passes, cleans passlogs, and rejects prores/crf."""
+    from pipeline import localization_and_publish as loc, qc_core
+
+    src_vid, src_wav = _make_ffmpeg_bt709_video_and_wav(tmp_path)
     with pytest.raises(ValueError, match="two_pass"):
-        audio_master.finalize_master(
-            src_vid, src_wav, tmp_path / "bad_prores.mov",
-            codec="prores", two_pass=True, auto_discover_timeline=False, tension_ducking=False,
-        )
+        audio_master.finalize_master(src_vid, src_wav, tmp_path / "bad_prores.mov", codec="prores", two_pass=True, auto_discover_timeline=False, tension_ducking=False)
     with pytest.raises(ValueError, match="crf"):
-        audio_master.finalize_master(
-            src_vid, src_wav, tmp_path / "bad_crf.mp4",
-            codec="h264", crf=18, two_pass=True, auto_discover_timeline=False, tension_ducking=False,
-        )
+        audio_master.finalize_master(src_vid, src_wav, tmp_path / "bad_crf.mp4", codec="h264", crf=18, two_pass=True, auto_discover_timeline=False, tension_ducking=False)
 
     out_2pass = tmp_path / "final_2pass_fb.mp4"
-    audio_master.finalize_master(
-        src_vid, src_wav, out_2pass,
-        profile="facebook-1080p60", preset="ultrafast", two_pass=True,
-        auto_discover_timeline=False, tension_ducking=False,
-    )
-    assert out_2pass.is_file() and out_2pass.stat().st_size > 0
-    assert not list(tmp_path.glob("*ffmpeg2pass*"))
+    audio_master.finalize_master(src_vid, src_wav, out_2pass, profile="facebook-1080p60", preset="ultrafast", two_pass=True, auto_discover_timeline=False, tension_ducking=False)
+    assert out_2pass.is_file() and out_2pass.stat().st_size > 0 and not list(tmp_path.glob("*ffmpeg2pass*"))
     atoms_2p = qc_core.inspect_mp4(out_2pass)
-    assert atoms_2p["edit_list"] is False and atoms_2p["fast_start"] is True
-    assert atoms_2p["colr_bt709_limited"] is True
-    assert atoms_2p["track_languages"] == {"vide": "ara", "soun": "ara"}
-    assert atoms_2p["has_leaked_metadata"] is False
+    assert atoms_2p["edit_list"] is False and atoms_2p["fast_start"] is True and atoms_2p["colr_bt709_limited"] is True
+    assert atoms_2p["track_languages"] == {"vide": "ara", "soun": "ara"} and atoms_2p["has_leaked_metadata"] is False
     ver_ok = loc.verify_master_export(out_2pass, profile="facebook-1080p60", measure_loudness=True)
-    assert ver_ok["checks"]["container_no_edit_list"]["ok"] is True
-    assert ver_ok["checks"]["container_fast_start"]["ok"] is True
-    assert ver_ok["checks"]["container_colr_bt709"]["ok"] is True
-    assert ver_ok["checks"]["container_track_languages"]["ok"] is True
-    assert ver_ok["checks"]["container_clean_metadata"]["ok"] is True
+    for key in ("container_no_edit_list", "container_fast_start", "container_colr_bt709", "container_track_languages", "container_clean_metadata"):
+        assert ver_ok["checks"][key]["ok"] is True
 
 
 def test_concat_chapters_delivery_cmd_profiles():
@@ -2852,16 +2802,33 @@ def test_concat_chapters_delivery_cmd_profiles():
         assert tok in fb_cmd
 
 
-@pytest.mark.requires_ffmpeg
-def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """Wave 38A-2: Mixed-timescale chapter concat normalization and FFmpeg-first C2PA MP4 stripping."""
-    from pipeline import package_delivery, qc_core
+def _shift_stco_in_bytes(buf: bytearray, delta: int) -> None:
+    """Shift 32-bit stco chunk offsets inside moov when injecting a box before mdat."""
+    containers = {b"moov", b"trak", b"mdia", b"minf", b"stbl"}
 
-    # 1. Mixed-timescale (1/15360 vs 1/60000) chapter crossfade succeeds with exit 0 at 60 fps
-    ch1 = tmp_path / "ch_15360.mp4"
-    ch2 = tmp_path / "ch_60000.mp4"
+    def _walk(s: int, e: int) -> None:
+        p = s
+        while p + 8 <= e:
+            sz, btype = struct.unpack(">I4s", buf[p : p + 8])
+            if sz < 8 or p + sz > e:
+                break
+            if btype in containers:
+                _walk(p + 8, p + sz)
+            elif btype == b"stco" and sz >= 16:
+                count = struct.unpack(">I", buf[p + 12 : p + 16])[0]
+                for i in range(count):
+                    off_pos = p + 16 + i * 4
+                    if off_pos + 4 <= p + sz:
+                        struct.pack_into(">I", buf, off_pos, struct.unpack(">I", buf[off_pos : off_pos + 4])[0] + delta)
+            p += sz
+
+    _walk(0, len(buf))
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_concat_mixed_timescales_normalizes_60fps(tmp_path: Path):
+    """Mixed-timescale (1/15360 vs 1/60000) chapter crossfade succeeds with exit 0 at 60 fps."""
+    ch1, ch2 = tmp_path / "ch_15360.mp4", tmp_path / "ch_60000.mp4"
     for dest, timescale, color in ((ch1, 15360, "0x102030"), (ch2, 60000, "0x302010")):
         subprocess.run(
             [
@@ -2869,101 +2836,56 @@ def test_wave38a_concat_mixed_timescales_and_ffmpeg_first_c2pa_stripping(
                 "-f", "lavfi", "-i", f"color=c={color}:s=320x180:r=60:d=1.2",
                 "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-                "-video_track_timescale", str(timescale),
-                str(dest),
+                "-video_track_timescale", str(timescale), str(dest),
             ],
-            check=True,
-            timeout=60,
+            check=True, timeout=60,
         )
     concat_out = tmp_path / "concat_mixed.mp4"
-    audio_master.concat_chapters_mezzanine(
-        [ch1, ch2], concat_out, xfade_dur=0.25, mezzanine_codec="h264_lossless", delivery=False,
-    )
+    audio_master.concat_chapters_mezzanine([ch1, ch2], concat_out, xfade_dur=0.25, mezzanine_codec="h264_lossless", delivery=False)
     assert concat_out.is_file() and concat_out.stat().st_size > 0
-    probe_concat = audio_master.probe_media(concat_out)
-    assert probe_concat["video"]["r_frame_rate"] == "60/1"
+    assert audio_master.probe_media(concat_out)["video"]["r_frame_rate"] == "60/1"
 
-    # 2. Build clean compliant MP4 with edit_list=False and ara video+audio languages
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_c2pa_stripping_front_eof_and_atomicity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+    """FFmpeg-first C2PA stripping handles front-placed and EOF-placed JUMBF boxes and fails atomically."""
+    from pipeline import package_delivery, qc_core
+
     clean_mp4 = tmp_path / "clean_ara.mp4"
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1.0",
-            "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1.0",
+            "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=1.0", "-f", "lavfi", "-i", "sine=f=440:r=48000:d=1.0",
             "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-            "-c:a", "aac", "-ar", "48000", "-ac", "2",
-            "-map_metadata", "-1",
-            "-metadata:s:v:0", "language=ara",
-            "-metadata:s:a:0", "language=ara",
-            "-use_editlist", "0",
-            "-movflags", "+faststart+negative_cts_offsets",
-            "-shortest",
-            str(clean_mp4),
+            "-c:a", "aac", "-ar", "48000", "-ac", "2", "-map_metadata", "-1",
+            "-metadata:s:v:0", "language=ara", "-metadata:s:a:0", "language=ara",
+            "-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets", "-shortest", str(clean_mp4),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
     raw_clean = bytearray(clean_mp4.read_bytes())
-    c2pa_payload = package_delivery.C2PA_JUMBF_UUID + b"jumb\x00\x00\x00\x10c2pa.manifest"
-    c2pa_box = struct.pack(">I4s", 8 + len(c2pa_payload), b"uuid") + c2pa_payload
+    c2pa_box = make_mp4_box(b"uuid", package_delivery.C2PA_JUMBF_UUID + b"jumb\x00\x00\x00\x10c2pa.manifest")
 
-    # Helper to shift 32-bit stco chunk offsets inside moov when injecting a box before mdat
-    def _shift_stco_in_bytes(buf: bytearray, delta: int) -> None:
-        pos = 0
-        end = len(buf)
-        containers = {b"moov", b"trak", b"mdia", b"minf", b"stbl"}
-
-        def _walk(s: int, e: int) -> None:
-            p = s
-            while p + 8 <= e:
-                sz, btype = struct.unpack(">I4s", buf[p:p + 8])
-                if sz < 8 or p + sz > e:
-                    break
-                if btype in containers:
-                    _walk(p + 8, p + sz)
-                elif btype == b"stco" and sz >= 16:
-                    count = struct.unpack(">I", buf[p + 12:p + 16])[0]
-                    for i in range(count):
-                        off_pos = p + 16 + i * 4
-                        if off_pos + 4 <= p + sz:
-                            old_off = struct.unpack(">I", buf[off_pos:off_pos + 4])[0]
-                            struct.pack_into(">I", buf, off_pos, old_off + delta)
-                p += sz
-
-        _walk(pos, end)
-
-    # Front-placed C2PA MP4 (uuid box immediately after ftyp, before moov & mdat)
     ftyp_sz = struct.unpack(">I", raw_clean[:4])[0]
     front_bytes = bytearray(raw_clean[:ftyp_sz] + c2pa_box + raw_clean[ftyp_sz:])
     _shift_stco_in_bytes(front_bytes, len(c2pa_box))
-    front_c2pa = tmp_path / "front_c2pa.mp4"
+    front_c2pa, front_stripped = tmp_path / "front_c2pa.mp4", tmp_path / "front_stripped.mp4"
     front_c2pa.write_bytes(bytes(front_bytes))
     assert package_delivery.inspect_c2pa_jumbf(front_c2pa)["has_c2pa"] is True
-
-    front_stripped = tmp_path / "front_stripped.mp4"
     assert package_delivery.strip_c2pa_metadata(front_c2pa, front_stripped) is True
     assert package_delivery.inspect_c2pa_jumbf(front_stripped)["has_c2pa"] is False
-    dec = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(front_stripped), "-f", "null", "-"],
-        capture_output=True, text=True, timeout=60,
-    )
+    dec = subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-xerror", "-i", str(front_stripped), "-f", "null", "-"], capture_output=True, text=True, timeout=60)
     assert dec.returncode == 0, dec.stderr
 
-    # EOF-placed C2PA MP4 preserves edit_list=False and ara languages
-    eof_c2pa = tmp_path / "eof_c2pa.mp4"
+    eof_c2pa, eof_stripped = tmp_path / "eof_c2pa.mp4", tmp_path / "eof_stripped.mp4"
     eof_c2pa.write_bytes(bytes(raw_clean) + c2pa_box)
     assert package_delivery.inspect_c2pa_jumbf(eof_c2pa)["has_c2pa"] is True
-
-    eof_stripped = tmp_path / "eof_stripped.mp4"
     assert package_delivery.strip_c2pa_metadata(eof_c2pa, eof_stripped) is True
     assert package_delivery.inspect_c2pa_jumbf(eof_stripped)["has_c2pa"] is False
     eof_atoms = qc_core.inspect_mp4(eof_stripped)
-    assert eof_atoms["edit_list"] is False
-    assert eof_atoms["fast_start"] is True
-    assert eof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
+    assert eof_atoms["edit_list"] is False and eof_atoms["fast_start"] is True and eof_atoms["track_languages"] == {"vide": "ara", "soun": "ara"}
 
-    # Failure atomicity: missing ffmpeg or failed remux raises and leaves no corrupt file at dst_path
     fail_dst = tmp_path / "should_not_exist.mp4"
     with monkeypatch.context() as mp:
         mp.setattr(package_delivery.shutil, "which", lambda _name: None)
@@ -2983,204 +2905,136 @@ def test_empty_sfx_timeline_canonical_schema(tmp_path: Path):
         "chapters", "layout_issues", "late_cues", "clamped_warnings",
     }
     assert expected_keys.issubset(empty_payload.keys())
-    assert empty_payload["sounds"] == []
-    assert empty_payload["timestamp_mode"] == "global"
-    assert empty_payload["xfade_dur"] == 0.45
-    assert empty_payload["total_duration"] == 0.0
-    assert empty_payload["chapters"] == []
-    assert empty_payload["clamped_warnings"] == []
+    assert empty_payload["sounds"] == [] and empty_payload["timestamp_mode"] == "global"
+    assert empty_payload["xfade_dur"] == 0.45 and empty_payload["total_duration"] == 0.0
+    assert empty_payload["chapters"] == [] and empty_payload["clamped_warnings"] == []
 
 
 @pytest.mark.requires_ffmpeg
-def test_wave38a_mla_wcag_separation_sfx_bus_limiter_and_empty_timeline(tmp_path: Path):
-    """Wave 38A-3: MLA speech-first loudnorm + WCAG sidechain ducking, SFX -20 dBFS limiter, and M4A hygiene."""
+def test_ffmpeg_sfx_bus_limiter_caps_overlapping_cues(tmp_path: Path):
+    """_render_sfx_bus_stem caps 5 overlapping -20.0 dB cues at <= -20.0 dBFS."""
     import re
 
-    # 2. _render_sfx_bus_stem caps 5 overlapping -20.0 dB cues at <= -20.0 dBFS
     cue_wav = tmp_path / "cue_0dbfs.wav"
     subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "sine=f=1000:r=48000:d=0.6",
-            "-af", "aformat=channel_layouts=stereo",
-            "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2",
-            str(cue_wav),
+            "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=1000:r=48000:d=0.6",
+            "-af", "aformat=channel_layouts=stereo", "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2", str(cue_wav),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
     sfx_bus_wav = tmp_path / "sfx_bus_overlap.wav"
-    overlapping_cues = [{"t": 0.2, "file": str(cue_wav), "gain_db": -20.0} for _ in range(5)]
-    audio_master._render_sfx_bus_stem(overlapping_cues, sfx_bus_wav, duration=1.5, timeout=60.0)
-    vol_proc = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", str(sfx_bus_wav), "-af", "volumedetect", "-f", "null", "-"],
-        capture_output=True, text=True, check=True, timeout=60,
-    )
+    audio_master._render_sfx_bus_stem([{"t": 0.2, "file": str(cue_wav), "gain_db": -20.0} for _ in range(5)], sfx_bus_wav, duration=1.5, timeout=60.0)
+    vol_proc = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(sfx_bus_wav), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=60)
     m_max = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?)\s*dB", vol_proc.stderr)
-    assert m_max is not None, vol_proc.stderr
-    max_vol_db = float(m_max.group(1))
-    assert max_vol_db <= -19.8, f"Expected overlapping SFX bus <= -20.0 dBFS, got {max_vol_db} dBFS"
+    assert m_max is not None and float(m_max.group(1)) <= -19.8, vol_proc.stderr
 
-    # 3. Real FFmpeg MLA export: 6s -26.9 LUFS M&E + 6s dub (3s speech + 3s pause) at -23 LUFS & -41 LUFS
+
+def _measure_segment_lufs_and_tp(path: Path, start_s: float | None = None, end_s: float | None = None) -> tuple[float, float]:
+    af_parts = [f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS"] if (start_s is not None and end_s is not None) else []
+    af_parts.append("loudnorm=I=-14:TP=-1:LRA=11:print_format=json")
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", ",".join(af_parts), "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=60)
+    parsed = audio_master._parse_loudnorm_json(p.stderr)
+    assert isinstance(parsed, dict), p.stderr
+    return float(parsed["input_i"]), float(parsed["input_tp"])
+
+
+def _measure_band_lufs(path: Path, freq_hz: float, start_s: float, end_s: float) -> float:
+    af = f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS,bandpass=f={freq_hz}:w=40,ebur128=framelog=quiet"
+    p = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", af, "-f", "null", "-"], capture_output=True, text=True, check=True, timeout=60)
+    val = audio_master._parse_ebur128_integrated_lufs(p.stderr)
+    assert val is not None, p.stderr
+    return val
+
+
+@pytest.mark.requires_ffmpeg
+@pytest.mark.parametrize(("label", "dub_vol_db"), [("normal_23", -20.0), ("quiet_41", -38.0)])
+def test_ffmpeg_mla_speech_first_loudnorm_and_wcag_separation(tmp_path: Path, label: str, dub_vol_db: float):
+    """Real FFmpeg MLA export enforces -14 LUFS, <=-1 dBTP, >=20 dB WCAG separation, and clean M4A tags."""
+    from pipeline import qc_core
+
     me_wav = tmp_path / "me_stem_48khz.wav"
     subprocess.run(
         [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "sine=f=220:r=48000:d=6.0",
-            "-af", "volume=-24dB,aformat=channel_layouts=stereo",
-            "-metadata", "title=LeakedME",
-            "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2",
-            str(me_wav),
+            "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:r=48000:d=6.0",
+            "-af", "volume=-24dB,aformat=channel_layouts=stereo", "-metadata", "title=LeakedME",
+            "-c:a", "pcm_s24le", "-ar", "48000", "-ac", "2", str(me_wav),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
     )
-
-    def _measure_segment_lufs_and_tp(path: Path, start_s: float | None = None, end_s: float | None = None) -> tuple[float, float]:
-        af_parts = []
-        if start_s is not None and end_s is not None:
-            af_parts.append(f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS")
-        af_parts.append("loudnorm=I=-14:TP=-1:LRA=11:print_format=json")
-        p = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", ",".join(af_parts), "-f", "null", "-"],
-            capture_output=True, text=True, check=True, timeout=60,
-        )
-        parsed = audio_master._parse_loudnorm_json(p.stderr)
-        assert isinstance(parsed, dict), p.stderr
-        return float(parsed["input_i"]), float(parsed["input_tp"])
-
-    from pipeline import qc_core
-
-    def _measure_band_lufs(path: Path, freq_hz: float, start_s: float, end_s: float) -> float:
-        af = f"atrim={start_s}:{end_s},asetpts=PTS-STARTPTS,bandpass=f={freq_hz}:w=40,ebur128=framelog=quiet"
-        p = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-i", str(path), "-vn", "-af", af, "-f", "null", "-"],
-            capture_output=True, text=True, check=True, timeout=60,
-        )
-        val = audio_master._parse_ebur128_integrated_lufs(p.stderr)
-        assert val is not None, p.stderr
-        return val
-
-    for label, dub_vol_db in (("normal_23", -20.0), ("quiet_41", -38.0)):
-        dub_wav = tmp_path / f"dub_{label}.wav"
-        subprocess.run(
-            [
-                "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                "-f", "lavfi", "-i", "sine=f=500:r=24000:d=3.0",
-                "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=3.0",
-                "-filter_complex", f"[0:a]volume={dub_vol_db:.1f}dB[sp];[sp][1:a]concat=n=2:v=0:a=1[out]",
-                "-map", "[out]",
-                "-metadata", "title=LeakedDub", "-metadata", "artist=SecretActor",
-                "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
-                str(dub_wav),
-            ],
-            check=True,
-            timeout=60,
-        )
-        mla_out = tmp_path / f"mla_{label}.m4a"
-        rep = audio_master.export_mla_audio_track(
-            dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
-        )
-        assert rep["two_pass_loudnorm"] is True and mla_out.is_file()
-        assert rep["iso_639_2"] == "eng"
-
-        full_lufs, full_tp = _measure_segment_lufs_and_tp(mla_out)
-        speech_band_lufs = _measure_band_lufs(mla_out, 500.0, 0.3, 2.7)
-        ducked_me_band_lufs = _measure_band_lufs(mla_out, 220.0, 0.3, 2.7)
-        wcag_sep_db = speech_band_lufs - ducked_me_band_lufs
-        assert -15.0 <= full_lufs <= -13.0, f"{label}: full_lufs={full_lufs}"
-        assert full_tp <= -1.0, f"{label}: full_tp={full_tp}"
-        assert wcag_sep_db >= 20.0, (
-            f"{label}: wcag_sep_db={wcag_sep_db:.2f} (speech={speech_band_lufs:.2f}, ducked_me={ducked_me_band_lufs:.2f})"
-        )
-
-        # Verify zero MP4 edit lists, faststart, explicit ISO 639-2 language tag, and zero leaked metadata
-        mla_facts = qc_core.mp4_facts(mla_out)
-        assert mla_facts["edit_list"] is False, f"{label}: {mla_facts}"
-        assert mla_facts["fast_start"] is True, f"{label}: {mla_facts}"
-        assert mla_facts["audio_language"] == "eng", f"{label}: {mla_facts}"
-
-        mla_p1 = " ".join(
-            audio_master.build_mla_standalone_export_cmd(
-                dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
-                voice_align_db=float(rep["voice_align_db"]), pass1_only=True,
-            )
-        )
-        mla_cmd_str = " ".join(
-            audio_master.build_mla_standalone_export_cmd(
-                dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True,
-                voice_align_db=float(rep["voice_align_db"]),
-            )
-        )
-        assert "[mixed]" in mla_p1 and "sidechaincompress" in mla_p1 and audio_master.WCAG_BG_LIMITER_FILTER in mla_p1
-        assert "[mixed]" in mla_cmd_str and mla_cmd_str.count("loudnorm=") == 1
-        assert "-use_editlist 0" in mla_cmd_str
-        assert "-map_metadata -1" in mla_cmd_str
-        assert "-metadata:s:a:0 language=eng" in mla_cmd_str
-        assert "-metadata:s:a:0 title=Dub (en)" in mla_cmd_str
-        pr = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(mla_out)],
-            capture_output=True, text=True, check=True, timeout=30,
-        )
-        meta_j = json.loads(pr.stdout)
-        fmt_tags = meta_j.get("format", {}).get("tags") or {}
-        assert "title" not in fmt_tags and "artist" not in fmt_tags and "comment" not in fmt_tags
-        st_tags = (meta_j.get("streams") or [{}])[0].get("tags") or {}
-        assert st_tags.get("language") == "eng"
-
-    # 4. master_gemini_tts_wav AAC M4A output: zero edit lists, faststart, explicit language tag, zero leaked metadata
-    tagged_tts = tmp_path / "tagged_tts.wav"
+    dub_wav = tmp_path / f"dub_{label}.wav"
     subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "sine=f=440:r=24000:d=1.0",
-            "-metadata", "title=LeakedTTS", "-metadata", "comment=InternalPrompt",
-            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
-            str(tagged_tts),
+            "-f", "lavfi", "-i", "sine=f=500:r=24000:d=3.0", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=3.0",
+            "-filter_complex", f"[0:a]volume={dub_vol_db:.1f}dB[sp];[sp][1:a]concat=n=2:v=0:a=1[out]",
+            "-map", "[out]", "-metadata", "title=LeakedDub", "-metadata", "artist=SecretActor",
+            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(dub_wav),
         ],
-        check=True,
-        timeout=60,
+        check=True, timeout=60,
+    )
+    mla_out = tmp_path / f"mla_{label}.m4a"
+    rep = audio_master.export_mla_audio_track(dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True)
+    assert rep["two_pass_loudnorm"] is True and mla_out.is_file() and rep["iso_639_2"] == "eng"
+
+    full_lufs, full_tp = _measure_segment_lufs_and_tp(mla_out)
+    wcag_sep_db = _measure_band_lufs(mla_out, 500.0, 0.3, 2.7) - _measure_band_lufs(mla_out, 220.0, 0.3, 2.7)
+    assert -15.0 <= full_lufs <= -13.0 and full_tp <= -1.0 and wcag_sep_db >= 20.0
+
+    mla_facts = qc_core.mp4_facts(mla_out)
+    assert mla_facts["edit_list"] is False and mla_facts["fast_start"] is True and mla_facts["audio_language"] == "eng"
+
+    mla_p1 = " ".join(audio_master.build_mla_standalone_export_cmd(dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True, voice_align_db=float(rep["voice_align_db"]), pass1_only=True))
+    mla_cmd = " ".join(audio_master.build_mla_standalone_export_cmd(dub_wav, mla_out, dub_lang="en", me_stem_path=me_wav, tts_mastering=True, voice_align_db=float(rep["voice_align_db"])))
+    assert "[mixed]" in mla_p1 and "sidechaincompress" in mla_p1 and audio_master.WCAG_BG_LIMITER_FILTER in mla_p1
+    assert "[mixed]" in mla_cmd and mla_cmd.count("loudnorm=") == 1
+    for flag in ("-use_editlist 0", "-map_metadata -1", "-metadata:s:a:0 language=eng", "-metadata:s:a:0 title=Dub (en)"):
+        assert flag in mla_cmd
+
+    pr = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(mla_out)], capture_output=True, text=True, check=True, timeout=30)
+    meta_j = json.loads(pr.stdout)
+    fmt_tags = meta_j.get("format", {}).get("tags") or {}
+    assert "title" not in fmt_tags and "artist" not in fmt_tags and "comment" not in fmt_tags
+    assert ((meta_j.get("streams") or [{}])[0].get("tags") or {}).get("language") == "eng"
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_gemini_tts_m4a_hygiene_and_silent_dub_alignment(tmp_path: Path):
+    """master_gemini_tts_wav M4A/ADTS outputs enforce clean tags/language, and silent dub aligns at 0.0 dB."""
+    from pipeline import qc_core
+
+    tagged_tts = tmp_path / "tagged_tts.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:r=24000:d=1.0",
+            "-metadata", "title=LeakedTTS", "-metadata", "comment=InternalPrompt",
+            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(tagged_tts),
+        ],
+        check=True, timeout=60,
     )
     tts_m4a = tmp_path / "mastered_tts.m4a"
-    tts_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_m4a, output_format="aac")
-    assert tts_rep["iso_639_2"] == "ara"
+    assert audio_master.master_gemini_tts_wav(tagged_tts, tts_m4a, output_format="aac")["iso_639_2"] == "ara"
     tts_facts = qc_core.mp4_facts(tts_m4a)
-    assert tts_facts["edit_list"] is False
-    assert tts_facts["fast_start"] is True
-    assert tts_facts["audio_language"] == "ara"
-    pr_tts = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(tts_m4a)],
-        capture_output=True, text=True, check=True, timeout=30,
-    )
+    assert tts_facts["edit_list"] is False and tts_facts["fast_start"] is True and tts_facts["audio_language"] == "ara"
+    pr_tts = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags:stream_tags", "-of", "json", str(tts_m4a)], capture_output=True, text=True, check=True, timeout=30)
     tts_meta_j = json.loads(pr_tts.stdout)
     tts_fmt_tags = tts_meta_j.get("format", {}).get("tags") or {}
     assert "title" not in tts_fmt_tags and "comment" not in tts_fmt_tags
     assert ((tts_meta_j.get("streams") or [{}])[0].get("tags") or {}).get("language") == "ara"
 
-    # Custom language tag on master_gemini_tts_wav M4A output
     tts_fr_m4a = tmp_path / "mastered_tts_fr.m4a"
-    tts_fr_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_fr_m4a, output_format="aac", language="fr")
-    assert tts_fr_rep["iso_639_2"] == "fra"
+    assert audio_master.master_gemini_tts_wav(tagged_tts, tts_fr_m4a, output_format="aac", language="fr")["iso_639_2"] == "fra"
     tts_fr_facts = qc_core.mp4_facts(tts_fr_m4a)
-    assert tts_fr_facts["edit_list"] is False and tts_fr_facts["fast_start"] is True
-    assert tts_fr_facts["audio_language"] == "fra"
+    assert tts_fr_facts["edit_list"] is False and tts_fr_facts["fast_start"] is True and tts_fr_facts["audio_language"] == "fra"
 
-    # Raw ADTS .aac output from master_gemini_tts_wav succeeds without MP4 muxer flags
     tts_raw_aac = tmp_path / "mastered_tts_raw.aac"
-    tts_raw_rep = audio_master.master_gemini_tts_wav(tagged_tts, tts_raw_aac, output_format="aac", language="en")
-    assert tts_raw_rep["iso_639_2"] == "eng" and tts_raw_aac.is_file() and tts_raw_aac.stat().st_size > 0
+    assert audio_master.master_gemini_tts_wav(tagged_tts, tts_raw_aac, output_format="aac", language="en")["iso_639_2"] == "eng"
+    assert tts_raw_aac.is_file() and tts_raw_aac.stat().st_size > 0
 
-    # Silent dub voice returns 0.0 dB pre-mix alignment gain (never +36 dB)
     silent_dub = tmp_path / "silent_dub.wav"
     subprocess.run(
-        [
-            "ffmpeg", "-hide_banner", "-v", "error", "-y",
-            "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=1.0",
-            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1",
-            str(silent_dub),
-        ],
-        check=True,
-        timeout=60,
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono:d=1.0", "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(silent_dub)],
+        check=True, timeout=60,
     )
     assert audio_master.probe_voice_alignment_gain_db(silent_dub, target_lufs=-14.0) == 0.0
 
@@ -3369,18 +3223,15 @@ def test_voice_gain_staging_aac_true_peak_and_quiet_wcag_separation(tmp_path: Pa
     assert qc_core.measure_loudness(fin_mp4)["within_tp"] is True
 
 
-def test_verify_master_export_default_loudness_fail_closed_and_short_term_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_verify_master_export_default_loudness_fail_closed_and_short_term_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
     """verify_master_export enforces default-on loudness, rejects partial/missing tags fail-closed, and propagates short_term_max_lufs/lra_applicable."""
     from types import SimpleNamespace
     from pipeline import localization_and_publish as lp
 
-    def _mk_box(tag: bytes, payload: bytes = b"") -> bytes:
-        return struct.pack(">I4s", 8 + len(payload), tag) + payload
-
-    colr = _mk_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
-    moov = _mk_box(b"moov", _mk_box(b"trak", _mk_box(b"mdia", _mk_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _mk_box(b"minf", _mk_box(b"stbl", _mk_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _mk_box(b"avc1", b"\x00" * 78 + colr)))))))
+    colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr)))))))
     mp4 = tmp_path / "fb_master.mp4"
-    mp4.write_bytes(_mk_box(b"ftyp") + moov + _mk_box(b"mdat"))
+    mp4.write_bytes(make_mp4_box(b"ftyp") + moov + make_mp4_box(b"mdat"))
     kf_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
 
     def _probe_with_tags(tags: dict[str, str]) -> str:
