@@ -17,6 +17,8 @@ import math
 from episode_facts import (
     DRAFT_LAW_DEADLINE_CAVEAT_AR,
     FEASIBILITY_STUDY_PAGES_AR,
+    HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR,
+    HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR,
     HUNDRED_DAY_PLAN_AR,
     REPORTED_SAVINGS_AR,
     RESEARCH_AUTHORITY_STAFF_2015_AR,
@@ -531,7 +533,7 @@ class S113DraftDeadline(ShotScene):
 
 
 class S114HundredDayPlan(ShotScene):
-    """P0 Rebuild: 3D 100-day milestone track & spacious 3-column timeline strictly inside 10% safe margins."""
+    """Clean rebuild: 3D 100-day milestone track anchored to the 18 Nov 2026 announcement inside 10% safe margins."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -553,7 +555,7 @@ class S114HundredDayPlan(ShotScene):
                 aligned_edge=RIGHT,
             )
 
-        s1 = _mile_lbl("15 تشرين الأول 2026", "قرار البرلمان", C.GOLD_LIGHT, 4.90)
+        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR, C.GOLD_LIGHT, 4.90)
         s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
         s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15)
         d1 = _divider(color=GOLD, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
@@ -607,10 +609,10 @@ class S114HundredDayPlan(ShotScene):
         body = Group(track_grp, labels, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         _fg = [
-                ("pulse", n1, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 0.0}),
-                ("pulse", n2, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 1.0}),
-                ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
-            ]
+            ("pulse", n1, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 0.0}),
+            ("pulse", n2, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 1.0}),
+            ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
+        ]
         cine(
             self,
             p,

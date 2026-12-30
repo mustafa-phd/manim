@@ -15,6 +15,9 @@ from episode_facts import (
     GTMI_JORDAN_SCORE_AR,
     GTMI_SAUDI_SCORE,
     GTMI_SAUDI_SCORE_AR,
+    GTMI_SCALE_LABEL_AR,
+    JORDAN_CURRENT_MINISTRY_NAME_AR,
+    JORDAN_FORMER_MINISTRY_NAME_AR,
 )
 from manim import (
     DOWN,
@@ -140,7 +143,7 @@ class S102GtmiRecall(ShotScene):
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "من 100 · 197 اقتصادا",
+            GTMI_SCALE_LABEL_AR,
             max_value=100.0,
             value_text=GTMI_2DP,
             is_percent=False,
@@ -590,7 +593,7 @@ class S106CoreAndTotal(ShotScene):
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
-            "من 100 · 197 اقتصادا",
+            GTMI_SCALE_LABEL_AR,
             max_value=100.0,
             value_text=GTMI_2DP,
             is_percent=False,
@@ -852,7 +855,7 @@ class S109JordanOneEntity(ShotScene):
         hub_3d = _build_unified_ministry_hub_3d(self)
         hub_cap = fit_arabic_text(
             "وزارة واحدة · 2019",
-            max_width=4.85,
+            max_width=4.45,
             size=SIZE.card_title,
             color=C.GOLD_LIGHT,
             bg=C.BG,
@@ -864,10 +867,10 @@ class S109JordanOneEntity(ShotScene):
 
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
-        # LEFT (Secondary): Clean hierarchical transformation comparison
+        # LEFT (Secondary): Clean hierarchical transformation comparison (Jordan canonical names)
         old_ttl = fit_arabic_text(
             "سابقاً",
-            max_width=5.40,
+            max_width=6.35,
             size=SIZE.card_title,
             color="#B8E6FF",
             bg=C.BG,
@@ -875,11 +878,17 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        old_sub = _editorial_line("تحويل الاتصالات", SKY, max_width=5.75, size=SIZE.body, color=CREAM)
+        old_sub = _editorial_line(
+            JORDAN_FORMER_MINISTRY_NAME_AR,
+            SKY,
+            max_width=6.35,
+            size=SIZE.body,
+            color=CREAM,
+        )
 
         new_ttl = fit_arabic_text(
             "اليوم",
-            max_width=5.40,
+            max_width=6.35,
             size=SIZE.card_title,
             color=C.GOLD_LIGHT,
             bg=C.BG,
@@ -887,10 +896,16 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        new_sub = _editorial_line("وزارة الاقتصاد الرقمي", GOLD, max_width=5.95, size=SIZE.body, color=CREAM)
-        new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=5.95, size=SIZE.body, color=CREAM)
+        new_sub = _editorial_line(
+            JORDAN_CURRENT_MINISTRY_NAME_AR,
+            GOLD,
+            max_width=6.35,
+            size=SIZE.body,
+            color=CREAM,
+        )
+        new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=CREAM)
 
-        mid_sep = _divider(color=C.BORDER, width=5.00, orientation="h", stroke_width=1.4, opacity=0.45)
+        mid_sep = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
             old_sub,
@@ -902,7 +917,7 @@ class S109JordanOneEntity(ShotScene):
             aligned_edge=RIGHT,
         )
 
-        row = rtl_row(right_col, divider, left_col, buff=0.36, aligned_edge=ORIGIN)
+        row = rtl_row(right_col, divider, left_col, buff=0.32, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         _fg = [
                 ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),

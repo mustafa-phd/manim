@@ -8,7 +8,11 @@ layers and strict 10% safe margins.
 """
 from __future__ import annotations
 
-from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
+from episode_facts import (
+    CANONICAL_MINISTRY_NAME_AR,
+    CASH_OUTSIDE_BANKS_PERCENT,
+    MUDHER_SALIH_TITLE_AR,
+)
 from manim import (
     BOLD,
     DOWN,
@@ -404,7 +408,7 @@ class S16DigitalDinar(ShotScene):
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
         speaker_name = scaled_ar_label("مظهر محمد صالح", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        speaker_role = scaled_ar_label("المستشار الاقتصادي لرئيس الوزراء", max_width=info_w, color=C.GOLD_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        speaker_role = scaled_ar_label(MUDHER_SALIH_TITLE_AR, max_width=info_w, color=C.GOLD_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         cbi_bar = _divider(color=gold_c, width=2.35, stroke_width=2.4, opacity=0.94)
@@ -413,7 +417,7 @@ class S16DigitalDinar(ShotScene):
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = _divider(color=teal_c, width=2.85, stroke_width=2.4, opacity=0.94)
-        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.80, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t1 = scaled_ar_label(CANONICAL_MINISTRY_NAME_AR, max_width=3.80, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
         min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.80, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 

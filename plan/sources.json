@@ -5291,6 +5291,33 @@
       "citations": []
     },
     {
+      "domain": "swiftpayiq.com",
+      "aliases": [],
+      "institution_name": "SwiftPay Iraq",
+      "beat": "tech-fintech",
+      "reliability_tier": "tier_3_secondary_media",
+      "status": "verified",
+      "primary_url": "https://swiftpayiq.com/en/gateways/",
+      "proof_summary_ar": "مقارنة رسوم بوابات الدفع الإلكتروني المرخصة في العراق (areeba وDafa وغيرها) بما فيها العمولة والرسم الثابت ورسوم التأسيس والاشتراك الشهري",
+      "updated_at": "2026-12-30",
+      "video_slugs": [
+        "digital-economy-ministry"
+      ],
+      "verification_refs": [
+        "videos/iraq-digital-govt/verification-round36.md#item-65"
+      ],
+      "citations": [
+        {
+          "claim_ar": "رسوم بوابات الدفع المرخصة في العراق تصل 3% + رسم ثابت وبعضها بفرض رسوم تأسيس واشتراك شهري",
+          "url": "https://swiftpayiq.com/en/gateways/",
+          "status": "verified",
+          "video_slug": "digital-economy-ministry",
+          "verification_ref": "videos/iraq-digital-govt/verification-round36.md#item-65",
+          "verified_at": "2026-12-17"
+        }
+      ]
+    },
+    {
       "domain": "symplysis.com",
       "aliases": [],
       "institution_name": "Symplysis",

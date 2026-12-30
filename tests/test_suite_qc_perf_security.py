@@ -6143,6 +6143,114 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
     assert f"stale {stale_token!r} in comment" in bad_violations
 
 
+def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(tmp_path: Path):
+    """Scene-fact parity & non-paragraph newline gates pass live repo and fail on all 6 contradiction patterns."""
+    live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
+    assert qc_local.check_episode_facts_caveats(live_ep, repo_root=REPO_ROOT)["ok"] is True
+    assert qc_local.audit_episode_editorial_and_bidi_hygiene(live_ep, repo_root=REPO_ROOT)["ok"] is True
+
+    demo = tmp_path / "videos" / "parity_demo"
+    (demo / "chapters").mkdir(parents=True)
+    bad_shot = (
+        "from episode_facts import HUNDRED_DAY_PLAN_AR\n"
+        "class S114HundredDayPlan:\n"
+        "    def construct(self):\n"
+        '        a = "15 تشرين الأول 2026"\n'
+        '        b = "أساس الحساب يختلف كلياً بين النسبتين"\n'
+        '        c = ("مظهر محمد صالح", "المستشار الاقتصادي لرئيس الوزراء")\n'
+        '        d = "من 100 · 197 اقتصادا"\n'
+        "class S109JordanOneEntity:\n"
+        "    def construct(self):\n"
+        '        a = "تحويل الاتصالات"\n'
+        '        b = "وزارة الاقتصاد الرقمي"\n'
+        "class S42VoteFirstMinister:\n"
+        "    def construct(self):\n"
+        '        lbl = _ar_scaled("محمد الدراجي\\nأول وزير للاقتصاد الرقمي", size=30)\n'
+        '        para = ar_paragraph("سطر أول\\nسطر ثاني")\n'
+    )
+    (demo / "chapters" / "shots01_bad.py").write_text(bad_shot, encoding="utf-8")
+    facts_res = qc_local.check_episode_facts_caveats(demo, repo_root=tmp_path)
+    facts_str = "\n".join(facts_res["violations"])
+    assert facts_res["ok"] is False
+    for tok in ("mismatched 100-day plan", "يختلف كلياً", "المستشار الاقتصادي", "Jordan former", "Jordan current", "missing tanween"):
+        assert tok in facts_str, f"Expected {tok!r} in {facts_str}"
+
+    bidi_res = qc_local.audit_episode_editorial_and_bidi_hygiene(demo, repo_root=tmp_path)
+    bidi_str = "\n".join(bidi_res["violations"])
+    assert bidi_res["ok"] is False and "_ar_scaled" in bidi_str and "ar_paragraph" not in bidi_str
+
+
+def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
+    """_audit_driver_word_cues enforces provisional-to-SRT drift bounds and minimum inter-shot token span floor."""
+    import json
+
+    ep = tmp_path / "videos" / "drift_demo"
+    (ep / "chapters").mkdir(parents=True)
+    (ep / "captions").mkdir(parents=True)
+    vocab = [
+        "بغداد", "البصرة", "الموصل", "أربيل", "النجف", "كربلاء", "الأنبار", "ديالى",
+        "بابل", "واسط", "ميسان", "ذي", "قار", "المثنى", "القادسية", "كركوك",
+        "نينوى", "صلاح", "الدين", "السليمانية",
+    ]
+    text = " ".join(vocab)
+    (ep / "script.txt").write_text(text + "\n", encoding="utf-8")
+    (ep / "script_segments.json").write_text(
+        json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (ep / "captions" / "captions.ar.srt").write_text(f"1\n00:00:00,000 --> 00:00:20,000\n{text}\n", encoding="utf-8")
+
+    # Good: >= 5 token inter-shot span and provisional timestamps matching SRT
+    (ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [("s01.a", "بغداد", 0.0), ("s02.a", "ميسان", 10.0)]\n'
+        "class Chapter01:\n    SHOTS = (_s01.S01A, _s01.S02B)\n",
+        encoding="utf-8",
+    )
+    assert qc_local._audit_driver_word_cues(ep, "videos/drift_demo")["ok"] is True
+
+    # Bad: provisional timestamp drifts > 3.0s from SRT AND inter-shot span is only 3 tokens (< 5 floor)
+    (ep / "chapters" / "drivers.py").write_text(
+        'CH01_WORD_CUES = [("s01.a", "بغداد", 0.0), ("s02.a", "أربيل", 12.0)]\n'
+        "class Chapter01:\n    SHOTS = (_s01.S01A, _s01.S02B)\n",
+        encoding="utf-8",
+    )
+    bad = qc_local._audit_driver_word_cues(ep, "videos/drift_demo")
+    bad_str = "\n".join(bad["violations"])
+    assert bad["ok"] is False and "drifts" in bad_str and "token floor" in bad_str
+
+
+def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Path):
+    """_audit_sources_export passes --episode and --log when configured log exists, and skips --log when absent."""
+    import json
+
+    (tmp_path / "plan").mkdir(parents=True)
+    (tmp_path / "plan" / "sources_tool.py").write_text("# stub\n", encoding="utf-8")
+    ep = tmp_path / "videos" / "demo-ep"
+    ep.mkdir(parents=True)
+    log_file = ep / "verification-demo.md"
+    log_file.write_text("# log\n", encoding="utf-8")
+    (ep / "episode.json").write_text(json.dumps({"verification": {"log_filename": log_file.name}}), encoding="utf-8")
+
+    calls: list[list[str]] = []
+
+    def _runner(sub_args, *, root, tool_path):
+        calls.append(list(sub_args))
+        if sub_args and sub_args[0] == "export-youtube":
+            return 0, "https://example.org/deep/article\n", ""
+        return 0, "OK\n", ""
+
+    res_with_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
+    assert res_with_log["ok"] is True
+    assert ["lint", "--episode", "demo-ep", "--log", str(log_file)] in calls
+
+    calls.clear()
+    log_file.unlink()
+    res_no_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
+    assert res_no_log["ok"] is True
+    assert ["lint"] in calls
+
+
+
 
 
 

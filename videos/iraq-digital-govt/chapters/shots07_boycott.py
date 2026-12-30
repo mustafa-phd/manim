@@ -27,6 +27,7 @@ from episode_facts import (
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+    TAX_BASIS_HEDGED_STRIP_AR,
     YASIRI_DEPARTMENTS_MIN_AR,
     YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
 )
@@ -1534,7 +1535,7 @@ class S53DTax20CancelledVs10(ShotScene):
         pkts_r = attach_fg_flow_packets(self, cal_r, color=TEAL, count=2, radius=0.045, speed=0.55)
         caliper_grp = VGroup(caliper, cap_l, cap_r, pkts_l, pkts_r)
 
-        basis = _ch07_takeaway_strip("أساس الحساب يختلف كلياً بين النسبتين", GOLD, width=11.10)
+        basis = _ch07_takeaway_strip(TAX_BASIS_HEDGED_STRIP_AR, GOLD, width=11.10)
         body = rtl_stack(stamps_row, bars, caliper_grp, basis, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
 

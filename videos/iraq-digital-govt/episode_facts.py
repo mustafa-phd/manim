@@ -45,6 +45,18 @@ class EpisodeFacts:
     gtmi_saudi_score_ar: str = "99.64"
     gtmi_jordan_score: float = 91.40
     gtmi_jordan_score_ar: str = "91.40"
+    gtmi_economies_count_ar: str = "197 اقتصاداً"
+    gtmi_scale_label_ar: str = "من 100 · 197 اقتصاداً"
+
+    # Jordan's former & current ministry names (used strictly for Jordan in S109JordanOneEntity)
+    jordan_former_ministry_name_ar: str = "وزارة الاتصالات وتكنولوجيا المعلومات"
+    jordan_current_ministry_name_ar: str = "وزارة الاقتصاد الرقمي والريادة"
+
+    # Mudher Mohammed Salih canonical official title
+    mudher_salih_title_ar: str = "المستشار المالي لرئيس الوزراء"
+
+    # Hedged tax basis comparison strip (script-round36.txt:L45)
+    tax_basis_hedged_strip_ar: str = "أساس الحساب ممكن يختلف بين النسبتين"
 
     # Data Governance committee & approved framework (Dec 17, 2026)
     data_governance_committee_ar: str = "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي"
@@ -161,6 +173,8 @@ class EpisodeFacts:
     esign_law_gap_years_ar: str = "13 سنة"
     esign_law_span_ar: str = "2012 – 2025"
     hundred_day_plan_ar: str = "100 يوم"
+    hundred_day_plan_announced_date_ar: str = "18 تشرين الثاني 2026"
+    hundred_day_plan_announced_label_ar: str = "إعلان الخطة"
 
 
 EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
@@ -191,6 +205,12 @@ GTMI_SAUDI_SCORE: float = EPISODE_FACTS.gtmi_saudi_score
 GTMI_SAUDI_SCORE_AR: str = EPISODE_FACTS.gtmi_saudi_score_ar
 GTMI_JORDAN_SCORE: float = EPISODE_FACTS.gtmi_jordan_score
 GTMI_JORDAN_SCORE_AR: str = EPISODE_FACTS.gtmi_jordan_score_ar
+GTMI_ECONOMIES_COUNT_AR: str = EPISODE_FACTS.gtmi_economies_count_ar
+GTMI_SCALE_LABEL_AR: str = EPISODE_FACTS.gtmi_scale_label_ar
+JORDAN_FORMER_MINISTRY_NAME_AR: str = EPISODE_FACTS.jordan_former_ministry_name_ar
+JORDAN_CURRENT_MINISTRY_NAME_AR: str = EPISODE_FACTS.jordan_current_ministry_name_ar
+MUDHER_SALIH_TITLE_AR: str = EPISODE_FACTS.mudher_salih_title_ar
+TAX_BASIS_HEDGED_STRIP_AR: str = EPISODE_FACTS.tax_basis_hedged_strip_ar
 DATA_GOVERNANCE_COMMITTEE_AR: str = EPISODE_FACTS.data_governance_committee_ar
 DATA_GOVERNANCE_FRAMEWORK_AR: str = EPISODE_FACTS.data_governance_framework_ar
 ALDARRAJI_ADVISOR_START_YEAR: int = EPISODE_FACTS.aldarraji_advisor_start_year
@@ -280,6 +300,8 @@ DATA_CENTER_OUTAGE_TARGET_PCT: str = EPISODE_FACTS.data_center_outage_target_pct
 ESIGN_LAW_GAP_YEARS_AR: str = EPISODE_FACTS.esign_law_gap_years_ar
 ESIGN_LAW_SPAN_AR: str = EPISODE_FACTS.esign_law_span_ar
 HUNDRED_DAY_PLAN_AR: str = EPISODE_FACTS.hundred_day_plan_ar
+HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR: str = EPISODE_FACTS.hundred_day_plan_announced_date_ar
+HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR: str = EPISODE_FACTS.hundred_day_plan_announced_label_ar
 
 # Pre-Round-36 stale figures strictly forbidden across chapters, captions, and thumbnails
 STALE_FIGURES_FORBIDDEN: tuple[str, ...] = (
@@ -346,14 +368,20 @@ __all__ = [
     "FEASIBILITY_STUDY_PAGES",
     "FEASIBILITY_STUDY_PAGES_AR",
     "FEASIBILITY_STUDY_PAGES_CAVEATED_AR",
+    "GTMI_ECONOMIES_COUNT_AR",
     "GTMI_IRAQ_SCORE",
     "GTMI_JORDAN_SCORE",
     "GTMI_JORDAN_SCORE_AR",
     "GTMI_SAUDI_SCORE",
     "GTMI_SAUDI_SCORE_AR",
+    "GTMI_SCALE_LABEL_AR",
+    "HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR",
+    "HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR",
     "HUNDRED_DAY_PLAN_AR",
     "IMPOSSIBLE_TAX_CEILING_AR",
     "IMPOSSIBLE_TAX_CEILING_MILLIONS",
+    "JORDAN_CURRENT_MINISTRY_NAME_AR",
+    "JORDAN_FORMER_MINISTRY_NAME_AR",
     "MERGED_ENTITIES_CAVEAT_AR",
     "MERGED_ENTITIES_COUNT",
     "MERGED_ENTITIES_COUNT_AR",
@@ -364,6 +392,7 @@ __all__ = [
     "MINISTRY_STAFF_GROWTH_TARGET",
     "MINISTRY_STAFF_START_AR",
     "MINISTRY_STAFF_START_TARGET",
+    "MUDHER_SALIH_TITLE_AR",
     "NDC_LAUNCH_AR",
     "NON_OIL_REVENUE_IQD_AR",
     "NON_OIL_REVENUE_IQD_TRILLIONS",
@@ -397,6 +426,7 @@ __all__ = [
     "SCIENCE_NO_LAW_YEARS",
     "SCIENCE_NO_LAW_YEARS_AR",
     "STALE_FIGURES_FORBIDDEN",
+    "TAX_BASIS_HEDGED_STRIP_AR",
     "YASIRI_DEPARTMENTS_CAVEATED_AR",
     "YASIRI_DEPARTMENTS_MIN",
     "YASIRI_DEPARTMENTS_MIN_AR",
