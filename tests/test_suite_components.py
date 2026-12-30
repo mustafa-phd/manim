@@ -77,8 +77,7 @@ def test_ar_paragraph_full_width_and_no_stranded_percent_token():
 @pytest.mark.requires_manim
 def test_card_row_and_grid_2x2_sibling_parity(make_panel_box):
     """card_row and RTLGrid.grid_2x2 enforce uniform heights across card containers."""
-    from components.cards import card_row
-    from components.layout import RTLGrid
+    from components.cards import RTLGrid, card_row
 
     c1 = make_panel_box(5.2, 1.4, C.GOLD)
     c2 = make_panel_box(5.2, 2.3, C.GOLD)
@@ -472,7 +471,7 @@ def test_single_speaker_portrait_defaults_to_right():
 def test_80_percent_safe_width_and_body_placement():
     """Directive 5: 10% side margins / 80% active width (11.38)."""
     from manim import Rectangle
-    from components.layout import RTLGrid
+    from components.cards import RTLGrid
 
     assert abs(SAFE_CONTENT_WIDTH - 11.38) < 0.02
     assert abs(SIDE_MARGIN - 1.42) < 0.02
@@ -608,8 +607,8 @@ def test_apca_wcag_contrast_and_safe_zone_tokens():
 def test_rendered_components_apca_and_safe_zone_width():
     """Rendered metric, speedometer, 3D gauge foregrounds meet APCA + WCAG 2.2 AA and RTLGrid matches SAFE_ZONES."""
     from components.badges import build_inline_metric_unit
+    from components.cards import RTLGrid
     from components.charts import speedometer_gauge
-    from components.layout import RTLGrid
     from components.three_d import radial_gauge_3d
 
     ml, _v, _u = build_inline_metric_unit("590", "قرار وزاري", value_color=C.ACCENT, bg=C.SURFACE_BADGE)
@@ -2032,6 +2031,7 @@ def _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject):
     monkeypatch.setitem(sys.modules, "manim", fake_manim)
 
     fake_icons = types.ModuleType("components.icons")
+    fake_icons.DEFAULT_ICON_SECONDARY_FALLBACKS = {}
     fake_icons.ICONS_ROOT = Path(".")
     fake_icons._harmonious_secondary_color = lambda c, bg: c
     fake_icons.flatten_icon_layers = lambda m: m
@@ -2464,8 +2464,9 @@ def test_split_align_y_target_centers_indicators_on_gauge_ring():
     """Verify RTLGrid.split and split_columns align_y_target centers opposite indicators on gauge.ring.get_y()."""
     from manim import DOWN, Group, Rectangle
 
+    from components.cards import RTLGrid
     from components.charts import bar_chart_rtl, gauge_rtl
-    from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, RTLGrid, split_columns
+    from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, split_columns
 
     # 1. RTLGrid.split with gauge + caption + extra bottom chip on RIGHT, 2 bars on LEFT
     grid = RTLGrid()
@@ -2684,6 +2685,7 @@ def _load_sync_module_for_camera_tests(monkeypatch):
 
     stub_arabic = types.ModuleType("components.arabic")
     stub_arabic.active_word_timestamps = lambda *a, **k: None
+    stub_arabic.resolve_word_timestamps_for_text = lambda *a, **k: None
     stub_arabic.set_active_word_timestamps = lambda *a, **k: None
 
     stub_layout = types.ModuleType("components.layout")
@@ -3647,6 +3649,302 @@ def test_bidi_phrase_isolation_and_unary_signs_headless():
     assert f"{LRI}Google\u00a0Cloud{PDI}" in p2
     p3 = prepare_arabic_text("عبر Pay with Qi في العراق", allow_latin=True)
     assert f"{LRI}Pay\u00a0with\u00a0Qi{PDI}" in p3
+
+
+def test_components_import_graph_acyclic_and_clean_exports():
+    """components/ stays <= 14 modules with an acyclic top-level DAG, clean hoisted imports, and removed dead exports."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    comp_dir = repo_root / "components"
+    py_files = sorted(comp_dir.glob("*.py"))
+    assert len(py_files) <= 14
+
+    edges: dict[str, set[str]] = {}
+    allowed_lazy_prefixes = ("manim", "PIL", "playwright", "cairosvg")
+    unexpected_lazy: list[tuple[str, str, int, str]] = []
+
+    for path in py_files:
+        mod = "components" if path.stem == "__init__" else f"components.{path.stem}"
+        src = path.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(path))
+        edges[mod] = set()
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith("components."):
+                        edges[mod].add(alias.name)
+            elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("components"):
+                edges[mod].add(node.module)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for sub in ast.walk(node):
+                    if isinstance(sub, (ast.Import, ast.ImportFrom)):
+                        target = sub.module if isinstance(sub, ast.ImportFrom) else ",".join(a.name for a in sub.names)
+                        if not any((target or "").startswith(pfx) for pfx in allowed_lazy_prefixes):
+                            unexpected_lazy.append((path.name, node.name, sub.lineno, str(target)))
+
+    visited: set[str] = set()
+    active: set[str] = set()
+    cycles: list[list[str]] = []
+
+    def _dfs(u: str, trail: list[str]) -> None:
+        visited.add(u)
+        active.add(u)
+        for v in sorted(edges.get(u, ())):
+            if v in active:
+                cycles.append(trail[trail.index(v):] + [v])
+            elif v not in visited:
+                _dfs(v, trail + [v])
+        active.remove(u)
+
+    for mod in sorted(edges):
+        if mod not in visited:
+            _dfs(mod, [mod])
+
+    assert cycles == [], f"Top-level import cycles detected: {cycles}"
+    assert unexpected_lazy == [], f"Unexpected function-scoped imports: {unexpected_lazy}"
+
+    # Verify dead wrappers & unused constants are removed and _reveal_show_body uses _keep_plate_drifting
+    removed_symbols = {
+        "cards.py": ("CARD_DEFAULT_PAD_Y", "CARD_MIN_TOP_PAD"),
+        "badges.py": ("ICONS", "BRANDS", "SECONDARY"),
+        "layout.py": ("LOGO", "SAFE_Y_TOP"),
+        "plates.py": ("SHADOW_HEX",),
+        "realmedia.py": ("MIN_PORTRAIT_WIDTH", "rasterize_svg_to_png"),
+        "sync.py": ("OVERLAP_AREA_THRESHOLD",),
+        "charts.py": ("_enable_tracker_updater",),
+        "shot_helpers.py": ("SMPTE_SIDE_BUFF", "SMPTE_SAFE_HEIGHT", "cine_cued", "cine_graph", "cine_linear"),
+    }
+    for fname, symbols in removed_symbols.items():
+        text = (comp_dir / fname).read_text(encoding="utf-8")
+        tree = ast.parse(text, filename=fname)
+        defined = {
+            n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))
+        }
+        for n in tree.body:
+            if isinstance(n, ast.Assign):
+                for tgt in n.targets:
+                    if isinstance(tgt, ast.Name):
+                        defined.add(tgt.id)
+        for sym in symbols:
+            assert sym not in defined, f"Dead symbol {sym!r} still defined in components/{fname}"
+
+    helpers_src = (comp_dir / "shot_helpers.py").read_text(encoding="utf-8")
+    helpers_tree = ast.parse(helpers_src)
+    show_fn = next(n for n in helpers_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_reveal_show_body")
+    show_src = ast.get_source_segment(helpers_src, show_fn) or ""
+    assert "with _keep_plate_drifting(plate_mob):" in show_src
+    assert "plate_mob.clear_updaters()" not in show_src
+
+
+@pytest.mark.requires_pil
+def test_shadow_layer_padding_prevents_hard_edge_clipping(tmp_path: Path, monkeypatch):
+    """shadow_layer pads by 3*blur+2 so blurred RGBA shadow alpha reaches 0 at all 4 canvas edges."""
+    from PIL import Image
+    from components import plates, realmedia
+
+    sh = plates.shadow_layer(400, 400, radius=44, blur=20, alpha=185)
+    pad = plates._shadow_blur_pad(20)
+    assert sh.size == (400 + 2 * pad, 400 + 2 * pad)
+    alpha_band = sh.getchannel("A")
+    w, h = sh.size
+    assert alpha_band.getpixel((w // 2, h // 2)) == 185
+    # Every pixel on all 4 outer edges must be fully transparent (zero hard-edge clipping)
+    assert max(alpha_band.getpixel((x, 0)) for x in range(w)) == 0
+    assert max(alpha_band.getpixel((x, h - 1)) for x in range(w)) == 0
+    assert max(alpha_band.getpixel((0, y)) for y in range(h)) == 0
+    assert max(alpha_band.getpixel((w - 1, y)) for y in range(h)) == 0
+
+    # Verify framed portrait plate and realmedia.card outer edges are also unclipped
+    _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
+    real_dir = tmp_path / "assets" / "real"
+    graded_dir = real_dir / "graded"
+    people_dir = tmp_path / "assets" / "people"
+    real_dir.mkdir(parents=True, exist_ok=True)
+    people_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (600, 900), (45, 70, 105)).save(people_dir / "speaker.png")
+    Image.new("RGB", (800, 600), (50, 80, 110)).save(real_dir / "card_demo.jpg")
+    monkeypatch.setattr(realmedia, "REAL", real_dir)
+    monkeypatch.setattr(realmedia, "GRADED", graded_dir)
+
+    portrait_path = realmedia.render_framed_portrait_plate("speaker.png", width=3.6, height=5.4, people_dir=people_dir)
+    with Image.open(portrait_path) as im:
+        pa = im.getchannel("A")
+        pw, ph = im.size
+        assert max(pa.getpixel((x, 0)) for x in range(pw)) == 0
+        assert max(pa.getpixel((x, ph - 1)) for x in range(pw)) == 0
+        assert max(pa.getpixel((0, y)) for y in range(ph)) == 0
+        assert max(pa.getpixel((pw - 1, y)) for y in range(ph)) == 0
+
+
+def test_auto_protect_2d_hud_and_world_3d_boundary(monkeypatch):
+    """auto_protect_2d_hud_and_plates locks pure-2D vector art while respecting _world_3d and true-3D boundaries."""
+    _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
+    scene = _HarnessScene()
+
+    pure_2d_vector = _make_mob(2.0, 1.0, center=(0.0, 0.0, 0.0), kind="rect")
+    world_3d_line = _make_mob(2.0, 0.2, center=(0.0, 0.0, 0.0), kind="rect")
+    world_3d_line._world_3d = True
+    true_3d_prism = _make_mob(1.5, 1.5, center=(0.0, 0.0, 0.0), kind="prism")
+    mixed_child_2d = _make_mob(1.0, 0.5, center=(1.0, 1.0, 0.0), kind="rect")
+    mixed_group = _make_mob(3.0, 2.0, center=(0.0, 0.0, 0.0), kind="rect")
+    mixed_group.submobjects = [mixed_child_2d, world_3d_line]
+
+    # _contains_3d_geometry remains strictly scoped to true-3D primitives; _contains_world_3d includes _world_3d
+    assert scene._contains_3d_geometry(true_3d_prism) is True
+    assert scene._contains_3d_geometry(world_3d_line) is False
+    assert scene._contains_world_3d(world_3d_line) is True
+
+    # Pure 2D vector art is protected; _world_3d and true-3D are excluded
+    assert scene._is_2d_plate_or_hud(pure_2d_vector) is True
+    assert scene._is_2d_plate_or_hud(world_3d_line) is False
+    assert scene._is_2d_plate_or_hud(true_3d_prism) is False
+
+    scene.mobjects = [pure_2d_vector, true_3d_prism, mixed_group]
+    locked = scene.auto_protect_2d_hud_and_plates()
+    locked_ids = {id(m) for m in locked}
+    assert id(pure_2d_vector) in locked_ids
+    assert id(mixed_child_2d) in locked_ids
+    assert id(world_3d_line) not in locked_ids
+    assert id(true_3d_prism) not in locked_ids
+
+
+def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypatch):
+    """2D camera push suspends active ShotMotionController updaters, and hold=0 defers focus push to play_live_beats."""
+    import ast
+    from contextlib import contextmanager
+
+    _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
+    scene = _HarnessScene()
+    plate = _make_mob(14.22, 8.0, center=(0.0, 0.0, 0.0), z_index=-10, kind="rect")
+    plate._is_2d_plate = True
+    fg = _make_mob(4.0, 2.0, center=(0.0, 0.0, 0.0), z_index=10, kind="text")
+    scene.mobjects = [plate, fg]
+
+    events: list[tuple[str, int]] = []
+
+    class _FakeMotionCtrl:
+        @contextmanager
+        def suspended_targets(self, mobs):
+            events.append(("enter", len(list(mobs))))
+            try:
+                yield
+            finally:
+                events.append(("exit", len(list(mobs))))
+
+    scene._shot_motion_controller = _FakeMotionCtrl()
+    rec = scene.camera_focus_push(zoom=1.08, run_time=0.5, restore=True, plate_mob=plate, fg_mobs=[fg])
+    assert rec["mode"] == "2d_parallax_push"
+    assert events == [("enter", 2), ("exit", 2)]
+
+    # Verify _bounded_kinetic_hold skips focus push when hold <= 0 and play_live_beats dispatches it
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+    tree = ast.parse(helpers_src)
+    bkh_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_bounded_kinetic_hold")
+    plb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_live_beats")
+    plb_src = ast.get_source_segment(helpers_src, plb_node) or ""
+    assert "_run_in_shot_camera_focus_push" in plb_src
+    assert "clear_fg_motion(scene)" in plb_src
+    assert "with ctrl.suspended_targets(beat_targets):" in plb_src
+
+    push_calls: list[str] = []
+    ns = {
+        "_run_in_shot_camera_focus_push": lambda *a, **k: (push_calls.append("called") or 0.0),
+        "_scene_now": lambda _s: 0.0,
+        "kinetic_hold": lambda *a, **k: None,
+    }
+    exec(compile(ast.Module(body=[bkh_node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    fake_scene = types.SimpleNamespace(_active_shot_focus_push={"zoom": 1.08})
+    ns["_bounded_kinetic_hold"](fake_scene, plate, 0.0)
+    assert push_calls == []
+    assert fake_scene._active_shot_focus_push == {"zoom": 1.08}
+
+
+def test_typography_roles_opacity_preservation_and_3d_builders_contracts():
+    """Verify explicit Kufi role weights, PopIn leaf opacity preservation, BOLD KPI defaults, and 3D builders."""
+    import ast
+    from components import arabic
+
+    # 1. Explicit Kufi role weights
+    assert arabic._default_kufi_weight(38, role="heading") == "Bold"
+    assert arabic._default_kufi_weight(42, role="title") == "Bold"
+    assert arabic._default_kufi_weight(64, role="body") == "Regular"
+    assert arabic._default_kufi_weight(64, role="subtitle") == "Regular"
+
+    # 2. Family/leaf opacity snapshot/restore preserves pre-dimmed VMobject and ImageMobject opacities
+    class _FakeVMob:
+        def __init__(self, fill_op: float, stroke_op: float):
+            self._fill_op = fill_op
+            self._stroke_op = stroke_op
+            self.submobjects = []
+
+        def get_family(self):
+            return [self]
+
+        def get_fill_opacity(self):
+            return self._fill_op
+
+        def get_stroke_opacity(self):
+            return self._stroke_op
+
+        def set_fill(self, opacity=None, family=False):
+            if opacity is not None:
+                self._fill_op = opacity
+
+        def set_stroke(self, opacity=None, family=False):
+            if opacity is not None:
+                self._stroke_op = opacity
+
+    class _FakeImg:
+        def __init__(self, opacity: float):
+            self.opacity = opacity
+            self.pixel_array = [255, 255, 255, int(round(255 * opacity))]
+            self.submobjects = []
+
+        def get_family(self):
+            return [self]
+
+        def set_opacity(self, alpha):
+            self.opacity = alpha
+            self.pixel_array = [255, 255, 255, int(round(255 * alpha))]
+
+    dim_mob = _FakeVMob(0.38, 0.42)
+    snap = arabic._snapshot_family_opacity(dim_mob)
+    arabic._restore_family_opacity(snap, shown=False)
+    assert dim_mob.get_fill_opacity() == 0 and dim_mob.get_stroke_opacity() == 0
+    arabic._restore_family_opacity(snap, shown=True)
+    assert abs(dim_mob.get_fill_opacity() - 0.38) < 1e-6
+    assert abs(dim_mob.get_stroke_opacity() - 0.42) < 1e-6
+
+    dim_img = _FakeImg(0.38)
+    img_snap = arabic._snapshot_family_opacity(dim_img)
+    arabic._restore_family_opacity(img_snap, shown=False)
+    assert dim_img.opacity == 0
+    arabic._restore_family_opacity(img_snap, shown=True)
+    assert abs(dim_img.opacity - 0.38) < 1e-6
+    assert dim_img.pixel_array[-1] == int(round(255 * 0.38))
+
+    # 3. BOLD numeric defaults & parameterized 3D primitive builders
+    repo_root = Path(__file__).resolve().parents[1]
+    badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
+    three_d_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    assert 'weight="BOLD"' in badges_src
+    assert 'value_weight="BOLD"' in badges_src
+    assert 'value_weight="BOLD"' in three_d_src
+
+    td_tree = ast.parse(three_d_src)
+    td_fns = {n.name: ast.get_source_segment(three_d_src, n) or "" for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    for builder_name in ("block_3d", "pedestal_3d", "tower_3d", "cabinet_3d"):
+        assert builder_name in td_fns, f"Missing 3D builder {builder_name}"
+        src = td_fns[builder_name]
+        assert "stroke_width=0" in src
+        assert "set_shade_in_3d(False)" in src
+        assert "_apply_tilt(" in src
+        assert "frame_3d_safe(" in src
+        assert "mark_lint_ignore(" in src
+
 
 
 

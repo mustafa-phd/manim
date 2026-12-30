@@ -35,7 +35,7 @@ from manim import (
     VMobject,
 )
 
-from components.arabic import ar as _ar_core
+from components.arabic import ar as _ar_core, ar_numeric_markup
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import LayoutOverflowError, fit as _fit_mob
 from components.three_d import _apply_level_tilt, radial_gauge_3d
@@ -802,8 +802,6 @@ def _speedometer_build_readout_and_label(
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
     else:
-        from components.arabic import ar_numeric_markup
-
         readout = ar_numeric_markup(val_str, size=val_pt, color=val_fg, enforce_min_size=False, weight=eff_val_weight)
     readout._resolved_weight = eff_val_weight
     _fit_mob(readout, max_width=outer_r * 1.65, min_font_size=max(MIN_FONT_SIZE, lbl_pt + 4))
@@ -977,13 +975,6 @@ def speedometer_gauge(
         gauge.needle_angle_rad = start_rad - clamped * span_rad
         return gauge
 
-    def _enable_tracker_updater():
-        def _upd(_mob):
-            _set_fraction(tracker.get_value())
-        gauge.add_updater(_upd)
-        gauge._tracker_updater = _upd
-        return gauge
-
     gauge.track, gauge.arc, gauge.ticks = track_arc, active_arc, ticks_grp
     gauge.track_color, gauge.track_rim_color, gauge.track_channel_color = rim_color, rim_color, channel_color
     gauge.arc_color = safe_arc_color
@@ -995,7 +986,6 @@ def speedometer_gauge(
     gauge.needle_angle_rad, gauge.size_preset = start_rad - init_frac * span_rad, preset
     gauge.set_fraction = _set_fraction
     gauge.set_value = lambda val: _set_fraction(float(val) / max_v)
-    gauge.enable_tracker_updater = _enable_tracker_updater
     return gauge
 
 

@@ -960,4 +960,59 @@ SFX_PRESETS: dict[str, dict[str, str | float]] = {
 }
 
 
+class LayoutOverflowError(ValueError):
+    """Raised when body content cannot fit between header and bottom caption floor at MIN_FONT_SIZE."""
+
+
+def _text_descendants(mob):
+    """Return mobjects in mob's family that carry a positive font_size attribute."""
+    out = []
+    for m in mob.get_family():
+        fs = getattr(m, "_effective_font_size", None)
+        if fs is None:
+            fs = getattr(m, "_font_size", None)
+        if fs is None:
+            fs = getattr(m, "font_size", None)
+        if isinstance(fs, (int, float)) and fs > 0:
+            out.append((m, float(fs)))
+    return out
+
+
+def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
+    """Scale mob down proportionally only if it exceeds max_width, enforcing the
+    38pt minimum typography floor so text is never silently shrunk below min_font_size."""
+    if max_width is None or max_width <= 0 or mob.width <= 0 or mob.width <= max_width:
+        mob._fit_clamped = False
+        return mob
+    desired = max_width / mob.width
+    text_items = _text_descendants(mob)
+    scale_factor = desired
+    clamped = False
+    if text_items and min_font_size is not None and min_font_size > 0:
+        min_pt = min(fs for _, fs in text_items)
+        if min_pt * desired < min_font_size:
+            floor_scale = min(1.0, float(min_font_size) / min_pt)
+            scale_factor = max(desired, floor_scale)
+            clamped = bool(scale_factor > desired + 1e-12)
+    if scale_factor < 1.0:
+        mob.scale(scale_factor)
+        for m, fs in text_items:
+            m._effective_font_size = fs * scale_factor
+    mob._fit_clamped = clamped
+    return mob
+
+
+def rtl_row(*items, buff=0.5, aligned_edge=None):
+    """Row read right-to-left: first item lands rightmost.
+
+    Defaults to automatic vertical centering (`aligned_edge=ORIGIN`) so shorter
+    elements/columns automatically center vertically against taller siblings.
+    """
+    m = _manim()
+    edge = m.ORIGIN if aligned_edge is None else aligned_edge
+    cls = m.VGroup if all(isinstance(it, m.VMobject) for it in items) else m.Group
+    return cls(*reversed(items)).arrange(m.RIGHT, buff=buff, aligned_edge=edge)
+
+
+
 

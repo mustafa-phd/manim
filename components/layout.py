@@ -4,23 +4,77 @@ Owns the persistent top-left logo rasterizer (`assets/brand/logo_nobg.svg`),
 direct image-to-image crossfade transitions (never through black), and
 EBU R95 / SMPTE ST 2046-1 title-safe bounds clamping (10% side margins, 80% safe width).
 """
-import hashlib
-import json
+import importlib
 import math
-import os
-import re
-import tempfile
-import xml.etree.ElementTree as ET
-from pathlib import Path
 
 import numpy as np
-from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, FadeIn, Group, ImageMobject,
-                   Line, Rectangle, SVGMobject, VGroup)
-from PIL import Image
+from manim import (
+    DOWN,
+    LEFT,
+    ORIGIN,
+    RIGHT,
+    UP,
+    Arc,
+    Circle,
+    Dot,
+    FadeIn,
+    Group,
+    ImageMobject,
+    LaggedStart,
+    Line,
+    MarkupText,
+    Rectangle,
+    RoundedRectangle,
+    SVGMobject,
+    Text,
+    UpdateFromAlphaFunc,
+    VGroup,
+    VMobject,
+)
 
-from components.arabic import pop_in, write_rtl
-from components.icons import sanitize_svg_markup as sanitize_svg_markup
-from components.realmedia import _rasterize_svg_to_png
+from components.arabic import (
+    _default_kufi_weight,
+    ar,
+    ar_decimal_number,
+    ar_title,
+    get_active_word_timestamps,
+    pop_in,
+    resolve_word_timestamps_for_text,
+    write_rtl,
+)
+from components.icons import (
+    DEFAULT_SUBPROCESS_TIMEOUT,
+    LOGO_BUNDLED_PNG,
+    LOGO_CACHE_DIR,
+    LOGO_SVG,
+    _LOGO_ORBIT_CX,
+    _LOGO_ORBIT_CY,
+    _LOGO_ORBIT_PERIOD_SEC,
+    _LOGO_ORBIT_ROT_RAD,
+    _LOGO_ORBIT_RX,
+    _LOGO_ORBIT_RY,
+    _LOGO_ORBIT_START_THETA_RAD,
+    _LOGO_ORBIT_START_X,
+    _LOGO_ORBIT_START_Y,
+    _LOGO_ORBIT_THETA0,
+    _LOGO_RENDER_SIZE,
+    _LOGO_SAT_RENDER_SIZE,
+    _LOGO_SAT_VIEWBOX,
+    _LOGO_SVG_VIEWBOX,
+    _attach_logo_satellite_orbit,
+    _atomic_write_png,
+    _load_flat_logo_svg,
+    _logo_svg_to_local_norm,
+    _rasterize_logo_layers,
+    _rasterize_logo_png,
+    _rasterize_svg_to_png,
+    _split_logo_svg_layers,
+    _strip_svg_gradients,
+    _trim_transparent_png,
+    ensure_logo,
+    header,
+    sanitize_svg_markup as sanitize_svg_markup,
+)
 from components.tokens import (
     C,
     EASE,
@@ -36,22 +90,19 @@ from components.tokens import (
     SIDE_MARGIN,
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
-    _atomic_write_text,
-    safe_open_image,
+    LayoutOverflowError,
+    _text_descendants,
+    fit,
+    rtl_row,
     safe_ui_opacity as _safe_ui_opacity,
+    text_color as _text_color,
     ui_color as _ui_color,
 )
-
-LOGO_SVG = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
-LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
-LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
-LOGO = LOGO_CACHE_DIR / "logo_nobg_trimmed.png"
 
 # 80% EBU R95 / SMPTE ST 2046-1 title-safe bounds on 16:9 frame (14.2222 x 8.0 -> ±5.69, ±3.20;
 # exact 10% margins on all four sides: 1.42 left/right, 0.80 top/bottom -> 80% safe width 11.38)
 SAFE_X = SAFE_X_DEFAULT
 SAFE_Y = SAFE_Y_DEFAULT
-SAFE_Y_TOP = SAFE_Y
 SAFE_Y_BOTTOM = -SAFE_Y
 
 _CARD_COMPACT_HOOK = None
@@ -61,586 +112,6 @@ def register_card_compactor(fn) -> None:
     """Register card-padding compaction hook from `components.cards` without circular imports."""
     global _CARD_COMPACT_HOOK
     _CARD_COMPACT_HOOK = fn
-
-_LOGO_RENDER_SIZE = 1440
-DEFAULT_SUBPROCESS_TIMEOUT = 30
-
-# Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
-# (viewBox 0 0 1080 1080, ascending blue ellipse centered at (540, 540), rx=408, ry=148, tilted -24°).
-_LOGO_SVG_VIEWBOX = 1080.0
-_LOGO_SAT_VIEWBOX = 200.0
-_LOGO_SAT_RENDER_SIZE = 256
-_LOGO_ORBIT_CX = 540.0
-_LOGO_ORBIT_CY = 540.0
-_LOGO_ORBIT_RX = 408.0
-_LOGO_ORBIT_RY = 148.0
-_LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
-_LOGO_ORBIT_START_THETA_RAD = math.radians(26.0)
-_COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
-_SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
-_LOGO_ORBIT_START_X = round(
-    _LOGO_ORBIT_CX
-    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT
-    - _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT,
-    2,
-)
-_LOGO_ORBIT_START_Y = round(
-    _LOGO_ORBIT_CY
-    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT
-    + _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT,
-    2,
-)
-_LOGO_ORBIT_PERIOD_SEC = 6.0
-
-_DX0 = _LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
-_DY0 = _LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
-_LOGO_ORBIT_THETA0 = math.atan2(
-    (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
-    (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
-)
-
-
-class LayoutOverflowError(ValueError):
-    """Raised when body content cannot fit between header and bottom caption floor at MIN_FONT_SIZE."""
-
-
-def _trim_transparent_png(src_png, dst_png, pad=12):
-    """Crop transparent margins around non-transparent pixels and write atomically."""
-    dst = Path(dst_png)
-    with safe_open_image(src_png) as opened:
-        img = opened.convert("RGBA")
-    bbox = img.getbbox()
-    if bbox:
-        x0 = max(0, bbox[0] - pad)
-        y0 = max(0, bbox[1] - pad)
-        x1 = min(img.width, bbox[2] + pad)
-        y1 = min(img.height, bbox[3] + pad)
-        img = img.crop((x0, y0, x1, y1))
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
-        ) as tmp_f:
-            tmp_path = Path(tmp_f.name)
-        img.save(tmp_path)
-        os.replace(tmp_path, dst)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dst
-
-
-def _strip_svg_gradients(svg_text):
-    """Replace url(#gradId) gradient references with primary <stop> solid hex colors.
-
-    Manim's SVGMobject cannot evaluate SVG <linearGradient>/<radialGradient> paints
-    and silently falls back to solid black. Extracting each gradient's primary
-    non-transparent <stop stop-color="..."> ensures fallback vector rendering keeps
-    the brand's purple, blue, and green palette.
-    """
-    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
-    grad_colors = {}
-    try:
-        root = ET.fromstring(svg_text)
-        for elem in root.iter():
-            tag = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
-            if tag not in ("linearGradient", "radialGradient"):
-                continue
-            grad_id = elem.attrib.get("id")
-            if not grad_id:
-                continue
-            primary_color = None
-            for child in elem:
-                ctag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
-                if ctag != "stop":
-                    continue
-                color = child.attrib.get("stop-color")
-                opacity = child.attrib.get("stop-opacity", "1")
-                if not color and "style" in child.attrib:
-                    m_col = re.search(r"stop-color\s*:\s*([^;]+)", child.attrib["style"])
-                    if m_col:
-                        color = m_col.group(1).strip()
-                    m_op = re.search(r"stop-opacity\s*:\s*([^;]+)", child.attrib["style"])
-                    if m_op:
-                        opacity = m_op.group(1).strip()
-                if not color:
-                    continue
-                try:
-                    op_val = float(opacity)
-                except ValueError:
-                    op_val = 1.0
-                if op_val > 0:
-                    primary_color = color.strip()
-                    break
-                if primary_color is None:
-                    primary_color = color.strip()
-            if primary_color:
-                grad_colors[grad_id] = primary_color
-    except ET.ParseError:
-        pass
-
-    def _replace_url(match):
-        gid = match.group(1)
-        return grad_colors.get(gid, C.VIOLET)
-
-    flattened = re.sub(
-        r"""url\(\s*['"]?#([^)'"]+)['"]?\s*\)""",
-        _replace_url,
-        svg_text,
-    )
-    flattened = re.sub(r"<defs\b[^>]*>.*?</defs>", "", flattened, flags=re.DOTALL)
-    return flattened
-
-
-def _load_flat_logo_svg(svg_path=None):
-    """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors.
-
-    Deterministically caches the flattened SVG keyed by SHA-256 of the source SVG bytes
-    to avoid unconditional rewrites and stale hits across git checkouts.
-    """
-    src = Path(svg_path) if svg_path is not None else LOGO_SVG
-    raw_bytes = src.read_bytes()
-    digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
-    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    flat_svg = LOGO_CACHE_DIR / f"_logo_nobg_flat_{digest}.svg"
-    if not (flat_svg.is_file() and flat_svg.stat().st_size > 0):
-        svg_text = sanitize_svg_markup(raw_bytes.decode("utf-8"), reject_dtd=True)
-        flat_text = _strip_svg_gradients(svg_text)
-        _atomic_write_text(flat_svg, flat_text, encoding="utf-8")
-    return SVGMobject(str(flat_svg))
-
-
-def _rasterize_logo_png():
-    """Return a crisp 4K-ready trimmed transparent PNG for assets/brand/logo_nobg.svg.
-
-    Deterministically keys the rasterized cache file on SHA-256(SVG bytes) + `_LOGO_RENDER_SIZE`
-    (zero `st_mtime` checks), falling back to `LOGO_BUNDLED_PNG` only when the SVG is absent
-    or no rasterizer backend is available.
-    """
-    svg_exists = LOGO_SVG.exists()
-    bundled_ok = LOGO_BUNDLED_PNG.exists() and LOGO_BUNDLED_PNG.stat().st_size > 0
-    if not svg_exists:
-        return LOGO_BUNDLED_PNG if bundled_ok else None
-
-    svg_bytes = LOGO_SVG.read_bytes()
-    cache_digest = hashlib.sha256(svg_bytes + f"|{_LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
-    cached_png = LOGO_CACHE_DIR / f"logo_nobg_trimmed_{cache_digest}.png"
-    if cached_png.is_file() and cached_png.stat().st_size > 0:
-        return cached_png
-
-    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    raw_png: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=LOGO_CACHE_DIR, prefix="._logo_nobg_raw.", suffix=".tmp.png", delete=False
-        ) as tmp_f:
-            raw_png = Path(tmp_f.name)
-        rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
-        if not rendered:
-            return LOGO_BUNDLED_PNG if bundled_ok else None
-        _trim_transparent_png(raw_png, cached_png, pad=12)
-        return cached_png
-    finally:
-        if raw_png is not None:
-            raw_png.unlink(missing_ok=True)
-
-
-def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
-    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks:
-    1) back_arc_svg (rear orbit arc behind the upper compass-diamond frame)
-    2) emblem_front_svg (2D flat compass-diamond emblem + primary Farqad star + front orbit arc)
-    3) satellite_svg (companion Farqad satellite beacon centered in a 200x200 viewBox).
-    """
-    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
-    ET.register_namespace("", "http://www.w3.org/2000/svg")
-    try:
-        root = ET.fromstring(svg_text)
-    except ET.ParseError:
-        return None
-
-    def _local_tag(elem) -> str:
-        return elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
-
-    defs_elems = []
-    back_elems = []
-    emblem_front_elems = []
-    sat_elem = None
-
-    for child in list(root):
-        tag = _local_tag(child)
-        if tag in ("title", "desc", "defs"):
-            defs_elems.append(child)
-            continue
-        if tag == "g":
-            tr = child.attrib.get("transform", "")
-            has_circle = any(_local_tag(sub) == "circle" for sub in child)
-            if (child.attrib.get("id") == "satelliteNode" or ("translate(" in tr and has_circle)) and sat_elem is None:
-                sat_elem = child
-                continue
-            if not back_elems and child.attrib.get("id") == "orbitBack":
-                back_elems.append(child)
-                continue
-        emblem_front_elems.append(child)
-
-    if not back_elems or not emblem_front_elems or sat_elem is None:
-        return None
-
-    def _clone_svg(
-        children,
-        *,
-        viewbox: str | None = None,
-        size: int | None = None,
-        strip_satellite_knockout: bool = False,
-    ) -> str:
-        new_root = ET.Element(root.tag, dict(root.attrib))
-        if viewbox is not None:
-            new_root.attrib["viewBox"] = viewbox
-        if size is not None:
-            new_root.attrib["width"] = str(size)
-            new_root.attrib["height"] = str(size)
-        for el in defs_elems:
-            cloned_def = ET.fromstring(ET.tostring(el, encoding="unicode"))
-            if strip_satellite_knockout and _local_tag(cloned_def) == "defs":
-                for sub in list(cloned_def):
-                    if _local_tag(sub) == "mask" and sub.attrib.get("id") == "satelliteKnockoutMask":
-                        cloned_def.remove(sub)
-            new_root.append(cloned_def)
-        for el in children:
-            cloned_child = ET.fromstring(ET.tostring(el, encoding="unicode"))
-            if strip_satellite_knockout:
-                for node in cloned_child.iter():
-                    if node.attrib.get("id") == "orbitFront":
-                        mask_val = node.attrib.get("mask", "")
-                        if re.fullmatch(r"""\s*url\(\s*['"]?#satelliteKnockoutMask['"]?\s*\)\s*""", mask_val):
-                            del node.attrib["mask"]
-            new_root.append(cloned_child)
-        return ET.tostring(new_root, encoding="unicode")
-
-    sat_copy = ET.fromstring(ET.tostring(sat_elem, encoding="unicode"))
-    half_sat = _LOGO_SAT_VIEWBOX / 2.0
-    sat_copy.attrib["transform"] = f"translate({half_sat:.1f}, {half_sat:.1f})"
-
-    return (
-        _clone_svg(back_elems),
-        _clone_svg(emblem_front_elems, strip_satellite_knockout=True),
-        _clone_svg(
-            [sat_copy],
-            viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
-            size=int(_LOGO_SAT_VIEWBOX),
-        ),
-    )
-
-
-def _atomic_write_png(img: Image.Image, dst: Path) -> Path:
-    """Save a PIL Image to dst atomically."""
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
-        ) as tmp_f:
-            tmp_path = Path(tmp_f.name)
-        img.save(tmp_path)
-        os.replace(tmp_path, dst)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dst
-
-
-def _rasterize_logo_layers() -> dict | None:
-    """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg.
-
-    Deterministically keys all 3 layer PNGs and metadata JSON on SHA-256 of the source SVG bytes,
-    split layer SVGs, and render/viewBox parameters (zero ``st_mtime`` checks), validating
-    ``st_size > 0`` and exact ``render_size`` / ``sat_render_size`` metadata before returning a
-    cache hit.
-
-    Returns a dict with paths (`back_arc`, `emblem_front`, `satellite`) and exact
-    crop/viewBox metadata so the companion Farqad satellite beacon aligns pixel-for-pixel with
-    the orbital ring, or None if SVG layer rasterization is unavailable.
-    """
-    if not LOGO_SVG.exists():
-        return None
-    svg_bytes = LOGO_SVG.read_bytes()
-    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
-    if layers_svg is None:
-        return None
-    back_svg, emb_svg, sat_svg = layers_svg
-
-    cache_hasher = hashlib.sha256()
-    cache_hasher.update(svg_bytes)
-    cache_hasher.update(b"|")
-    cache_hasher.update(back_svg.encode("utf-8"))
-    cache_hasher.update(b"|")
-    cache_hasher.update(emb_svg.encode("utf-8"))
-    cache_hasher.update(b"|")
-    cache_hasher.update(sat_svg.encode("utf-8"))
-    cache_hasher.update(
-        (
-            f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
-            f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
-        ).encode()
-    )
-    cache_digest = cache_hasher.hexdigest()[:16]
-
-    back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
-    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
-    sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
-    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
-
-    if (
-        back_arc_png.is_file()
-        and back_arc_png.stat().st_size > 0
-        and emb_front_png.is_file()
-        and emb_front_png.stat().st_size > 0
-        and sat_png.is_file()
-        and sat_png.stat().st_size > 0
-        and layers_meta.is_file()
-        and layers_meta.stat().st_size > 0
-    ):
-        try:
-            meta = json.loads(layers_meta.read_text(encoding="utf-8"))
-            crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
-            if (
-                isinstance(meta, dict)
-                and isinstance(crop_box, list)
-                and len(crop_box) == 4
-                and all(isinstance(v, (int, float)) for v in crop_box)
-                and meta.get("render_size") == _LOGO_RENDER_SIZE
-                and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
-            ):
-                return {
-                    "back_arc": back_arc_png,
-                    "emblem_front": emb_front_png,
-                    "satellite": sat_png,
-                    **meta,
-                }
-        except (OSError, ValueError):
-            pass
-
-    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp_files: list[Path] = []
-    try:
-        def _tmp_file(prefix: str, suffix: str) -> Path:
-            with tempfile.NamedTemporaryFile(
-                dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False
-            ) as f:
-                p = Path(f.name)
-            tmp_files.append(p)
-            return p
-
-        full_raw = _tmp_file("._logo_full_raw.", ".png")
-        back_svg_p = _tmp_file("._logo_back.", ".svg")
-        emb_svg_p = _tmp_file("._logo_emb.", ".svg")
-        sat_svg_p = _tmp_file("._logo_sat.", ".svg")
-        back_raw = _tmp_file("._logo_back_raw.", ".png")
-        emb_raw = _tmp_file("._logo_emb_raw.", ".png")
-        sat_raw = _tmp_file("._logo_sat_raw.", ".png")
-
-        back_svg_p.write_text(back_svg, encoding="utf-8")
-        emb_svg_p.write_text(emb_svg, encoding="utf-8")
-        sat_svg_p.write_text(sat_svg, encoding="utf-8")
-
-        if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(emb_svg_p, emb_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
-            return None
-
-        with safe_open_image(full_raw) as im_full:
-            full_rgba = im_full.convert("RGBA")
-            bbox = full_rgba.getbbox()
-            if not bbox:
-                return None
-            pad = 12
-            x0 = max(0, bbox[0] - pad)
-            y0 = max(0, bbox[1] - pad)
-            x1 = min(full_rgba.width, bbox[2] + pad)
-            y1 = min(full_rgba.height, bbox[3] + pad)
-            render_w = full_rgba.width
-
-        with safe_open_image(back_raw) as im_b:
-            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
-        with safe_open_image(emb_raw) as im_e:
-            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
-        with safe_open_image(sat_raw) as im_s:
-            _atomic_write_png(im_s.convert("RGBA"), sat_png)
-
-        meta = {
-            "crop_box": [x0, y0, x1, y1],
-            "render_size": render_w,
-            "sat_render_size": _LOGO_SAT_RENDER_SIZE,
-            "svg_viewbox": _LOGO_SVG_VIEWBOX,
-            "sat_viewbox": _LOGO_SAT_VIEWBOX,
-        }
-        meta_tmp = _tmp_file("._logo_meta.", ".json")
-        meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
-        os.replace(meta_tmp, layers_meta)
-        tmp_files.remove(meta_tmp)
-
-        return {
-            "back_arc": back_arc_png,
-            "emblem_front": emb_front_png,
-            "satellite": sat_png,
-            **meta,
-        }
-    except Exception:
-        return None
-    finally:
-        for p in tmp_files:
-            p.unlink(missing_ok=True)
-
-
-def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_size: float, svg_viewbox: float):
-    """Map an SVG point (sx, sy) into normalized [-0.5, 0.5] offsets relative to cropped base center."""
-    x0, y0, x1, y1 = crop_box
-    crop_w = max(1.0, float(x1 - x0))
-    crop_h = max(1.0, float(y1 - y0))
-    cx_px = 0.5 * (x0 + x1)
-    cy_px = 0.5 * (y0 + y1)
-    scale_px = float(render_size) / float(svg_viewbox)
-    px = sx * scale_px
-    py = sy * scale_px
-    return (px - cx_px) / crop_w, -(py - cy_px) / crop_h
-
-
-def _attach_logo_satellite_orbit(
-    logo: Group,
-    back_arc: ImageMobject,
-    emblem_front: ImageMobject,
-    sat: ImageMobject,
-    meta: dict,
-    *,
-    period: float = _LOGO_ORBIT_PERIOD_SEC,
-):
-    """Attach a continuous occluded elliptical orbital updater to the channel logo's companion Farqad beacon."""
-    crop_box = meta["crop_box"]
-    render_size = float(meta["render_size"])
-    svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
-    omega = (2.0 * math.pi) / max(0.5, float(period))
-    state = {"t": 0.0, "theta": _LOGO_ORBIT_THETA0, "prev_scale": 1.0, "in_front": True}
-    logo._orbit_state = state
-
-    def _place(theta: float):
-        u = _LOGO_ORBIT_RX * math.cos(theta)
-        v = _LOGO_ORBIT_RY * math.sin(theta)
-        sx = _LOGO_ORBIT_CX + u * _COS_ROT - v * _SIN_ROT
-        sy = _LOGO_ORBIT_CY + u * _SIN_ROT + v * _COS_ROT
-        nx, ny = _logo_svg_to_local_norm(sx, sy, crop_box, render_size, svg_viewbox)
-        base_c = emblem_front.get_center()
-        base_w = float(emblem_front.width)
-        base_h = float(emblem_front.height)
-        target = base_c + RIGHT * (nx * base_w) + UP * (ny * base_h)
-        sat.move_to(target)
-
-        s = math.sin(theta)
-        in_front = s >= 0.0
-        target_scale = (1.0 + 0.05 * s) if in_front else (1.0 + 0.12 * s)
-        ratio = target_scale / state["prev_scale"]
-        if abs(ratio - 1.0) > 1e-6:
-            sat.scale(ratio)
-            state["prev_scale"] = target_scale
-
-        sat.set_z_index(1003 if in_front else 1001)
-        desired_order = [back_arc, emblem_front, sat] if in_front else [back_arc, sat, emblem_front]
-        if logo.submobjects != desired_order:
-            logo.submobjects = desired_order
-        state["in_front"] = in_front
-        state["theta"] = theta
-
-    _place(_LOGO_ORBIT_THETA0)
-
-    def _upd(_mob, dt):
-        if dt <= 0.0:
-            return
-        state["t"] += float(dt)
-        _place(_LOGO_ORBIT_THETA0 + omega * state["t"])
-
-    logo.add_updater(_upd)
-    logo._orbit_updater = _upd
-    return _upd
-
-
-def header(chip_text=None, *, animated: bool = True):
-    """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg.
-
-    Renders the 2D flat Compass-Diamond emblem with a continuously orbiting gold companion
-    Farqad beacon along its tilted violet elliptical ring (passing in front on the front arc and
-    behind the upper compass frame on the back arc). Never placed on thumbnails; `chip_text`
-    is accepted and ignored for compatibility.
-    """
-    layers = _rasterize_logo_layers() if animated else None
-    if layers is not None:
-        back_arc = ImageMobject(str(layers["back_arc"]))
-        emblem_front = ImageMobject(str(layers["emblem_front"]))
-        sat = ImageMobject(str(layers["satellite"]))
-
-        back_arc.scale_to_fit_width(1.32)
-        emblem_front.scale_to_fit_width(1.32)
-        emblem_front.move_to(back_arc.get_center())
-
-        x0, _y0, x1, _y1 = layers["crop_box"]
-        crop_w = max(1.0, float(x1 - x0))
-        sat_w_in_base = float(layers["sat_viewbox"]) * float(layers["render_size"]) / float(layers["svg_viewbox"])
-        sat.scale_to_fit_width(1.32 * (sat_w_in_base / crop_w))
-
-        back_arc.set_z_index(1000)
-        emblem_front.set_z_index(1002)
-        sat.set_z_index(1003)
-
-        logo = Group(back_arc, emblem_front, sat)
-        logo.to_corner(UP + LEFT, buff=0.28)
-        # Re-anchor back_arc & emblem_front alignment and attach orbital motion
-        emblem_front.move_to(back_arc.get_center())
-        _attach_logo_satellite_orbit(logo, back_arc, emblem_front, sat, layers)
-
-        logo.set_z_index(1000)
-        back_arc.set_z_index(1000)
-        emblem_front.set_z_index(1002)
-        sat.set_z_index(1003)
-        logo.back_arc = back_arc
-        logo.emblem_front = emblem_front
-        logo.satellite = sat
-        logo._is_brand_logo = True
-        logo.lint_ignore = True
-        for child in (back_arc, emblem_front, sat):
-            child._is_brand_logo = True
-            child.lint_ignore = True
-        return logo
-
-    png_path = _rasterize_logo_png()
-    if png_path is not None and png_path.exists():
-        logo = ImageMobject(str(png_path))
-    else:
-        logo = _load_flat_logo_svg(LOGO_SVG)
-    logo.scale_to_fit_width(1.32).to_corner(UP + LEFT, buff=0.28)
-    logo.set_z_index(1000)
-    logo._is_brand_logo = True
-    logo.lint_ignore = True
-    return logo
-
-
-def ensure_logo(scene):
-    """One persistent logo, always frontmost, fixed in frame for 3D scenes, never faded."""
-    logo = getattr(scene, "_logo_mob", None)
-    if logo is None:
-        logo = header()
-        scene._logo_mob, scene._logo_on = logo, True
-        scene.add(logo)
-    else:
-        if logo not in scene.mobjects:
-            scene.add(logo)
-        scene.bring_to_front(logo)
-    if hasattr(scene, "add_fixed_in_frame_mobjects"):
-        scene.add_fixed_in_frame_mobjects(logo)
-    return logo
 
 
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
@@ -725,8 +196,6 @@ def store_shot(scene, group):
 
 def _is_leaf_text_mobject(mob) -> bool:
     """Return True if `mob` is an atomic text block that `write_rtl()` animates directly."""
-    from manim import MarkupText, Text
-
     if mob is None:
         return False
     if isinstance(mob, (Text, MarkupText)):
@@ -738,8 +207,6 @@ def _is_leaf_text_mobject(mob) -> bool:
 
 def _collect_reveal_parts(mob) -> tuple[list, list]:
     """Classify children of `mob` into `(text_children, accent_children)` for semantic reveal."""
-    from manim import Group
-
     if mob is None:
         return [], []
     if _is_leaf_text_mobject(mob):
@@ -800,8 +267,6 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
             text_parts.sort(key=lambda m: -float(m.get_x()))
         else:
             text_parts.sort(key=lambda m: -float(m.get_y()))
-
-    from components.arabic import get_active_word_timestamps, resolve_word_timestamps_for_text
 
     def _entry_bounds(entry):
         if isinstance(entry, dict):
@@ -912,23 +377,8 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         _play_with_drift(*anims, rt=child_rt)
 
 
-def rtl_row(*items, buff=0.5, aligned_edge=ORIGIN):
-    """Row read right-to-left: first item lands rightmost.
-
-    Defaults to automatic vertical centering (`aligned_edge=ORIGIN`) so shorter
-    elements/columns automatically center vertically against taller siblings.
-    """
-    from manim import Group, VMobject
-
-    edge = ORIGIN if aligned_edge is None else aligned_edge
-    cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
-    return cls(*reversed(items)).arrange(RIGHT, buff=buff, aligned_edge=edge)
-
-
 def rtl_stack(*items, buff=0.24, aligned_edge=RIGHT):
     """Vertical Arabic stack right-aligned (`aligned_edge=RIGHT`) by default."""
-    from manim import Group, VMobject
-
     cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
     return cls(*items).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
 
@@ -939,8 +389,6 @@ def centered_stack(*items, buff=0.22):
     Ideal for stacking a visual (e.g., `smartphone_mockup`, badge, or emblem) directly
     above a wider caption so the visual is always centered over the caption.
     """
-    from manim import Group, VMobject
-
     cls = VGroup if all(isinstance(it, VMobject) for it in items) else Group
     return cls(*items).arrange(DOWN, buff=buff, aligned_edge=ORIGIN)
 
@@ -961,6 +409,17 @@ def labeled_visual(visual, label, *, buff: float = 0.22, position: str = "below"
     return grp
 
 
+def _resolve_primary_visual_target(mob):
+    """Return a primary visual sub-target (e.g. `gauge.ring` or `labeled_visual.visual`) if distinct."""
+    if mob is None:
+        return None
+    for attr in ("ring", "visual"):
+        cand = getattr(mob, attr, None)
+        if cand is not None and cand is not mob and hasattr(cand, "get_y"):
+            return cand
+    return None
+
+
 def _align_opposite_y(right_mob, left_mob, align_y_target) -> None:
     """Vertically center the opposite column to `align_y_target.get_y()`."""
     if align_y_target is None:
@@ -976,16 +435,20 @@ def split_columns(*items, buff: float = 0.50, aligned_edge=ORIGIN, divider=None,
     """Side-by-side RTL columns (index 0 rightmost) automatically vertically centered (`ORIGIN`).
 
     Optionally inserts `divider` between consecutive columns when provided.
-    When `align_y_target` is supplied for a 2-column split (e.g., `gauge.ring`),
-    the opposite column is centered vertically against `align_y_target.get_y()`
-    rather than the combined visual+caption block center.
+    When `align_y_target` is supplied (or auto-detected from a primary visual's `.ring`/`.visual`
+    when `aligned_edge` is centered), the opposite column is centered vertically against that
+    primary visual's Y coordinate rather than the combined visual+caption block center.
     """
     seq = list(items)
     if divider is not None and len(seq) == 2:
         seq = [seq[0], divider, seq[1]]
     row = rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
-    if align_y_target is not None and len(items) == 2:
-        _align_opposite_y(items[0], items[1], align_y_target)
+    if len(items) == 2:
+        eff_target = align_y_target
+        if eff_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
+            eff_target = _resolve_primary_visual_target(items[0]) or _resolve_primary_visual_target(items[1])
+        if eff_target is not None:
+            _align_opposite_y(items[0], items[1], eff_target)
     return row
 
 
@@ -1019,44 +482,6 @@ def place_rtl(
         mob.shift(DOWN * (mob.get_top()[1] - SAFE_Y))
     if mob.get_bottom()[1] < float(bottom_floor):
         mob.shift(UP * (float(bottom_floor) - mob.get_bottom()[1]))
-    return mob
-
-
-def _text_descendants(mob):
-    """Return mobjects in mob's family that carry a positive font_size attribute."""
-    out = []
-    for m in mob.get_family():
-        fs = getattr(m, "_effective_font_size", None)
-        if fs is None:
-            fs = getattr(m, "_font_size", None)
-        if fs is None:
-            fs = getattr(m, "font_size", None)
-        if isinstance(fs, (int, float)) and fs > 0:
-            out.append((m, float(fs)))
-    return out
-
-
-def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
-    """Scale mob down proportionally only if it exceeds max_width, enforcing the
-    38pt minimum typography floor so text is never silently shrunk below min_font_size."""
-    if max_width is None or max_width <= 0 or mob.width <= 0 or mob.width <= max_width:
-        mob._fit_clamped = False
-        return mob
-    desired = max_width / mob.width
-    text_items = _text_descendants(mob)
-    scale_factor = desired
-    clamped = False
-    if text_items and min_font_size is not None and min_font_size > 0:
-        min_pt = min(fs for _, fs in text_items)
-        if min_pt * desired < min_font_size:
-            floor_scale = min(1.0, float(min_font_size) / min_pt)
-            scale_factor = max(desired, floor_scale)
-            clamped = bool(scale_factor > desired + 1e-12)
-    if scale_factor < 1.0:
-        mob.scale(scale_factor)
-        for m, fs in text_items:
-            m._effective_font_size = fs * scale_factor
-    mob._fit_clamped = clamped
     return mob
 
 
@@ -1190,8 +615,6 @@ def mini_meter(
     height: float = 0.09,
 ):
     """Compact horizontal RTL fill meter with track, glowing fill, and terminal dot."""
-    from manim import Dot, RoundedRectangle
-
     frac = max(0.04, min(1.0, float(fraction)))
     track = RoundedRectangle(
         corner_radius=height / 2.0,
@@ -1232,8 +655,6 @@ def counter_num(
     weight: str | None = "NORMAL",
 ):
     """LaTeX-free DecimalNumber backed by Noto Kufi Arabic `Text` for live animated counters."""
-    from components.arabic import ar_decimal_number
-
     return ar_decimal_number(
         value,
         num_decimal_places=num_decimal_places,
@@ -1246,8 +667,6 @@ def counter_num(
 
 def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
     """Return a LaggedStart animation growing every 3D RTL bar fill from right to left."""
-    from manim import LaggedStart, UpdateFromAlphaFunc
-
     anims = []
     for row in getattr(chart, "rows", ()):
         fill = getattr(row, "fill", None)
@@ -1265,29 +684,6 @@ def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
     return LaggedStart(*anims, lag_ratio=0.16)
 
 
-def ar_single_label(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 38,
-    alignment: str = "RIGHT",
-    bg: str = C.BG,
-    weight: str | None = None,
-    allow_latin: bool = False,
-) -> VGroup:
-    """Strict >=38pt single-line RTL Arabic label guaranteed to pass mobile layout-lint."""
-    from components.arabic import ar_title
-    from components.tokens import text_color as _text_color
-
-    kw = {"weight": weight} if weight is not None else {}
-    return ar_title(
-        text, size=max(MIN_FONT_SIZE, int(size)), color=_text_color(color, bg),
-        max_width=max_width, alignment=alignment, max_lines=1, strict_single_line=True,
-        allow_latin=allow_latin, **kw,
-    )
-
-
 def scaled_ar_label(
     text: str,
     *,
@@ -1298,30 +694,31 @@ def scaled_ar_label(
     bg: str = C.BG,
     fit_via_scale: bool = False,
     weight: str | None = None,
+    role: str | None = None,
     allow_latin: bool = False,
+    enforce_min_floor: bool = False,
 ) -> VGroup:
-    """Single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
-    from components.arabic import _default_kufi_weight, ar, ar_title
-    from components.tokens import text_color as _text_color
-
-    eff_weight = weight if weight is not None else _default_kufi_weight(size)
+    """Canonical single-line RTL Arabic label scaled cleanly for primary/secondary hierarchy."""
+    eff_size = max(MIN_FONT_SIZE, int(size)) if enforce_min_floor else int(size)
+    eff_weight = weight if weight is not None else _default_kufi_weight(eff_size, role=role)
+    safe_col = _text_color(color, bg)
     if fit_via_scale:
-        base_pt = max(MIN_FONT_SIZE, int(size))
+        base_pt = max(MIN_FONT_SIZE, eff_size)
         mob = ar(
-            text, size=base_pt, color=_text_color(color, bg),
+            text, size=base_pt, color=safe_col,
             allow_latin=allow_latin, weight=eff_weight,
         )
-        if float(size) < float(base_pt):
-            mob.scale(float(size) / float(base_pt))
+        if float(eff_size) < float(base_pt):
+            mob.scale(float(eff_size) / float(base_pt))
         if mob.width > max_width and mob.width > 0:
             mob.scale_to_fit_width(max_width)
         return VGroup(mob)
 
-    target = max(18, int(size))
+    target = max(18, eff_size)
     base = max(MIN_FONT_SIZE, target)
     scale_ratio = target / float(base)
     lbl = ar_title(
-        text, size=base, color=_text_color(color, bg), max_width=max_width / scale_ratio,
+        text, size=base, color=safe_col, max_width=max_width / scale_ratio,
         alignment=alignment, max_lines=1, strict_single_line=True,
         allow_latin=allow_latin, weight=eff_weight,
     )
@@ -1330,37 +727,24 @@ def scaled_ar_label(
     return lbl
 
 
-def bullet_line(
+def ar_single_label(
     text: str,
-    accent: str,
-    max_width: float,
-    size: int = MIN_FONT_SIZE,
     *,
-    dot_radius: float = 0.075,
-    text_pad: float = 0.34,
-    use_ui_color: bool = False,
+    max_width: float,
+    color: str = C.CREAM,
+    size: int = 38,
+    alignment: str = "RIGHT",
     bg: str = C.BG,
     weight: str | None = None,
+    role: str | None = None,
+    allow_latin: bool = False,
 ) -> VGroup:
-    """Strictly single-line RTL editorial bullet with crisp color dot (lighter Regular weight by default)."""
-    from manim import Dot
-    from components.arabic import ar_title
-    from components.tokens import text_color as _text_color, ui_color as _ui_color
-
-    col = _ui_color(accent, bg) if use_ui_color else accent
-    dot = Dot(radius=dot_radius, color=col, fill_opacity=0.95)
-    eff_weight = weight if weight is not None else "NORMAL"
-    lbl = ar_title(
-        text,
-        size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
-        color=_text_color(C.CREAM, bg) if use_ui_color else C.CREAM,
-        max_width=max_width - text_pad,
-        alignment="RIGHT",
-        max_lines=1,
-        strict_single_line=True,
-        weight=eff_weight,
+    """Strict >=38pt single-line RTL Arabic label guaranteed to pass mobile layout-lint."""
+    return scaled_ar_label(
+        text, max_width=max_width, color=color, size=max(MIN_FONT_SIZE, int(size)),
+        alignment=alignment, bg=bg, fit_via_scale=False, weight=weight, role=role,
+        allow_latin=allow_latin, enforce_min_floor=True,
     )
-    return rtl_row(dot, lbl, buff=0.18)
 
 
 def scaled_bullet_line(
@@ -1377,24 +761,41 @@ def scaled_bullet_line(
     bg: str = C.BG,
     color: str = C.CREAM,
     weight: str | None = None,
+    role: str | None = "body",
 ) -> VGroup:
-    """Refined single-line RTL editorial bullet with proportional dot marker (lighter Regular weight by default)."""
-    from manim import Dot
-    from components.tokens import ui_color as _ui_color
-
+    """Canonical single-line RTL editorial bullet with proportional dot marker."""
     dot = Dot(radius=dot_radius, color=_ui_color(accent, bg) if use_ui_color else accent, fill_opacity=0.95)
-    eff_weight = weight if weight is not None else "NORMAL"
+    eff_weight = weight if weight is not None else _default_kufi_weight(size, role=role)
     lbl = scaled_ar_label(
         text, size=size, color=color, max_width=max_width - text_pad,
-        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=eff_weight,
+        alignment="RIGHT", bg=bg, fit_via_scale=fit_via_scale, weight=eff_weight, role=role,
     )
     return rtl_row(dot, lbl, buff=buff)
 
 
+def bullet_line(
+    text: str,
+    accent: str,
+    max_width: float,
+    size: int = MIN_FONT_SIZE,
+    *,
+    dot_radius: float = 0.075,
+    text_pad: float = 0.34,
+    use_ui_color: bool = False,
+    bg: str = C.BG,
+    weight: str | None = None,
+) -> VGroup:
+    """Strictly single-line RTL editorial bullet with crisp color dot (Regular weight by default)."""
+    return scaled_bullet_line(
+        text, accent, max_width, size=max(MIN_FONT_SIZE, int(size)) if use_ui_color else size,
+        dot_radius=dot_radius, buff=0.18, text_pad=text_pad,
+        use_ui_color=use_ui_color, fit_via_scale=False, bg=bg, color=C.CREAM,
+        weight=weight if weight is not None else "NORMAL", role="body",
+    )
+
+
 def takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
     """Full-width bottom editorial takeaway anchored by a crisp right accent bar."""
-    from components.arabic import ar_title
-
     lbl = ar_title(
         text, size=40, color=C.CREAM, max_width=width - 0.55,
         alignment="RIGHT", max_lines=1, strict_single_line=True,
@@ -1407,8 +808,6 @@ def takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
 
 def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
     """Crisp segmented orbital dial ring with glowing ticks for 3D gauges and emblems."""
-    from manim import Arc, Circle
-
     outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.42, fill_opacity=0.0)
     arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.88)
     arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.82)
@@ -1423,15 +822,13 @@ def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.T
 
 def __getattr__(name: str):
     if name == "RTLGrid":
-        import importlib
-
         return getattr(importlib.import_module("components.cards"), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
-    "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
-    "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
+    "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR",
+    "SAFE_X", "SAFE_Y", "SAFE_Y_BOTTOM",
     "SAFE_CONTENT_WIDTH", "SIDE_MARGIN", "SAFE_ZONES",
     "EBU_R95_TITLE_SAFE_RATIO", "EBU_R95_SIDE_MARGIN_RATIO", "SMPTE_ST_2046_1_ACTION_SAFE",
     "HEADLINE_MAX_WIDTH", "MIN_FONT_SIZE", "SMPTE_SAFE_RATIO",

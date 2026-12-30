@@ -42,6 +42,8 @@ from manim import (
 from manim.animation.numbers import ChangeDecimalToValue
 
 from components.arabic import (
+    _restore_family_opacity,
+    _snapshot_family_opacity,
     ar,
     get_active_word_timestamps,
     pop_in,
@@ -85,6 +87,7 @@ from components.plates import (
     PLATE_CACHE_VER as VER,
     ChapterPlateEngine as ChapterPlateEngine,
 )
+from components.sync import THREE_D_PRIMITIVE_TYPES
 from components.tokens import C, EASE
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
@@ -92,9 +95,7 @@ W, H = DEFAULT_W, DEFAULT_H
 
 # EBU R95 / SMPTE ST 2046-1 10% title-safe margins on 16:9 Manim frame (14.2222 x 8.0 -> 80% safe width 11.38)
 SMPTE_TOP_BUFF = round(4.0 - SAFE_Y, 2)        # 0.80 (10% of 8.0 frame height)
-SMPTE_SIDE_BUFF = round((16.0 * 8.0 / 9.0) / 2.0 - SAFE_X, 2)  # 1.42 (10% of 14.22 width)
 SMPTE_SAFE_WIDTH = round(SAFE_X * 2.0, 2)      # 11.38 (80% EBU R95 / SMPTE ST 2046-1 safe width)
-SMPTE_SAFE_HEIGHT = round(SAFE_Y * 2.0, 2)     # 6.40 (80% title-safe height)
 CAPTION_SAFE_BOTTOM_BUFF = round(4.0 - float(SAFE_Y), 2)  # 0.80 -> y >= -3.20 (exact 10% bottom margin)
 
 
@@ -322,6 +323,21 @@ class ShotMotionController:
                 entry.mob.add_updater(entry.updater)
                 entry.active = True
 
+    def suspended_targets(self, animated_mobs):
+        """Return a context manager suspending tracked updaters intersecting `animated_mobs`."""
+        ctrl = self
+
+        class _SuspendedCtx:
+            def __enter__(self_ctx):
+                self_ctx._suspended = ctrl.suspend_for_targets(animated_mobs)
+                return self_ctx._suspended
+
+            def __exit__(self_ctx, exc_type, exc, tb):
+                ctrl.resume(self_ctx._suspended)
+                return False
+
+        return _SuspendedCtx()
+
     def clear_scope(self, scope_id: int | None = None, *extra_mobs) -> None:
         """Detach tracked updaters for `scope_id` (or all scopes if None), preserving brand logo."""
         remaining: list[_MotionEntry] = []
@@ -432,6 +448,19 @@ def attach_fg_float(
     return updaters[0] if len(updaters) == 1 else updaters
 
 
+def _is_world_3d_mob(mob) -> bool:
+    """Return True if `mob` or any descendant is true-3D geometry or flagged `_world_3d`."""
+    if mob is None:
+        return False
+    if (
+        getattr(mob, "_is_3d", False)
+        or getattr(mob, "_world_3d", False)
+        or isinstance(mob, THREE_D_PRIMITIVE_TYPES)
+    ):
+        return True
+    return any(_is_world_3d_mob(c) for c in (getattr(mob, "submobjects", ()) or ()))
+
+
 def attach_fg_flow_packets(
     scene,
     path_mob,
@@ -445,6 +474,8 @@ def attach_fg_flow_packets(
     """Create glowing data packets that flow continuously along `path_mob` in `animate_mode=True`.
 
     In static `animate_mode=False`, places clean resting packets along `path_mob` with zero updaters.
+    Flags `packets._world_3d = True` when `path_mob` is 3D/world-3D; otherwise locks `packets` to
+    the 2D HUD when the scene already has fixed HUD targets so packets stay synced with 2D paths.
     """
     packets = VGroup()
     n = max(1, int(count))
@@ -476,6 +507,11 @@ def attach_fg_flow_packets(
                 return _upd
 
             _register_fg_updater(scene, pkt, _make_upd(st, path_mob, reverse), kind="flow")
+
+    if _is_world_3d_mob(path_mob):
+        packets._world_3d = True
+    elif getattr(scene, "_fixed_hud_mobjects", None) or getattr(scene, "_shot_fixed_hud", None):
+        lock_2d_hud(scene, packets)
     return packets
 
 
@@ -1128,7 +1164,9 @@ def _play_fg_micro_beat(
     if plate_mob is not None and not getattr(plate_mob, "updaters", None):
         anims.append(plate_mob.animate.scale(1.0 + 0.005 * rt))
     if anims:
-        scene.play(*anims, run_time=rt, rate_func=EASE.expressive)
+        ctrl = get_shot_motion_controller(scene)
+        with ctrl.suspended_targets(_extract_animation_targets(anims)):
+            scene.play(*anims, run_time=rt, rate_func=EASE.expressive)
         return True
     return False
 
@@ -1223,7 +1261,13 @@ def _bounded_kinetic_hold(
     fg_mobs=None,
 ) -> None:
     """Execute any active in-shot camera focus push and remaining `kinetic_hold`
-    strictly capped to remaining time before `next_shot_end` when known."""
+    strictly capped to remaining time before `next_shot_end` when known.
+
+    When `hold <= 0`, skips the focus push so a subsequent `play_live_beats()` call
+    can execute `scene._active_shot_focus_push` after its live beats complete.
+    """
+    if float(hold) <= 0.0:
+        return
     elapsed = _run_in_shot_camera_focus_push(
         scene,
         plate_mob,
@@ -1275,22 +1319,21 @@ def _reveal_show_body(
         return ck
 
     crossfade_plate(scene, plate_mob, run_time=0.7)
-    plate_mob.add_updater(lambda m, dt: m.scale(1 + 0.006 * dt))
-    if head is not None:
-        head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
-        head_ck = wait_cue(head_cue_arg)
-        head_rt = _cue_run_time(scene, head_ck, default=0.8, cap=1.1, minimum=0.35)
-        head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
-        reveal_text(scene, head, run_time=head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
-    for cue, mob, kind in steps:
-        if mob is None or kind == "none":
-            continue
-        step_ck = wait_cue(cue)
-        _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
-        _attach_progressive_fg_motion(
-            scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
-        )
-    plate_mob.clear_updaters()
+    with _keep_plate_drifting(plate_mob):
+        if head is not None:
+            head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
+            head_ck = wait_cue(head_cue_arg)
+            head_rt = _cue_run_time(scene, head_ck, default=0.8, cap=1.1, minimum=0.35)
+            head_ts = cue_word_timestamps(scene, head, head_ck, head_rt)
+            reveal_text(scene, head, run_time=head_rt, plate_mob=plate_mob, word_timestamps=head_ts)
+        for cue, mob, kind in steps:
+            if mob is None or kind == "none":
+                continue
+            step_ck = wait_cue(cue)
+            _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
+            _attach_progressive_fg_motion(
+                scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+            )
 
     mobs = [m for _, m, _ in steps if m is not None]
     next_end = _next_shot_boundary(scene, consumed_local, shot_id=shot_id)
@@ -1626,6 +1669,9 @@ def _reveal_linear_body(
             default_rt = 1.15 if kind in ("sweep", "count") else (0.9 if kind == "create" else (0.45 if kind == "pop" else 0.6))
             step_rt = _cue_run_time(scene, step_cue, default_rt)
             drift_anim = plate_mob.animate.scale(1.0 + 0.006 * max(0.3, step_rt))
+            opacity_snap = (
+                None if kind in ("sweep", "count") else _snapshot_family_opacity(mob)
+            )
             if kind == "rise":
                 scene.play(pop_in(mob, shift=UP * 0.28), drift_anim, run_time=step_rt, rate_func=EASE.enter)
             elif kind == "create":
@@ -1642,6 +1688,8 @@ def _reveal_linear_body(
                 scene.play(ChangeDecimalToValue(mob, mob._final_value), drift_anim, run_time=step_rt, rate_func=EASE.standard)
             else:
                 scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
+            if opacity_snap:
+                _restore_family_opacity(opacity_snap, True)
         mobs.append(mob)
         _attach_progressive_fg_motion(
             scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
@@ -1902,58 +1950,6 @@ def show_shot(
     )
 
 
-def cine_cued(scene, plate_mob, items: list, *, motion=None, motion_cue: str | None = None, fg_motion=None):
-    """Grouped word-cued shot runner (Chapters 5-7); thin wrapper over `_cine_engine(mode='cued')`."""
-    return _cine_engine(
-        scene, plate_mob, mode="cued", payload=items,
-        motion=motion, motion_cue=motion_cue, fg_motion=fg_motion,
-    )
-
-
-def cine_graph(
-    scene,
-    plate_mob,
-    head,
-    chunks: list,
-    motion=None,
-    cues=None,
-    shot_prefix: str | None = None,
-    pre_motion=None,
-    fg_motion=None,
-    head_x: float = 0.55,
-    head_max_width: float = HEADLINE_MAX_WIDTH,
-    place_head: bool = True,
-    head_cue: str | None = None,
-):
-    """Diagram/network shot runner (Chapters 8-10); thin wrapper over `_cine_engine(mode='graph')`."""
-    return _cine_engine(
-        scene, plate_mob, mode="graph", head=head, payload=chunks,
-        motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion,
-        fg_motion=fg_motion, head_x=head_x, head_max_width=head_max_width,
-        place_head=place_head, head_cue=head_cue,
-    )
-
-
-def cine_linear(
-    scene,
-    plate_mob,
-    head,
-    steps: list,
-    hold: float = 0.85,
-    head_x: float = 0.45,
-    head_max_width: float = HEADLINE_MAX_WIDTH,
-    cues=None,
-    shot_prefix: str | None = None,
-    fg_motion=None,
-):
-    """Linear kinetic shot runner (Chapters 11-14); thin wrapper over `_cine_engine(mode='linear')`."""
-    return _cine_engine(
-        scene, plate_mob, mode="linear", head=head, payload=steps,
-        hold=hold, head_x=head_x, head_max_width=head_max_width,
-        cues=cues, shot_prefix=shot_prefix, fg_motion=fg_motion,
-    )
-
-
 def _derive_live_beats_budget(scene) -> float | None:
     """Derive remaining time budget for `play_live_beats` from `scene.cue_times` and chapter duration."""
     now = _scene_now(scene)
@@ -1982,59 +1978,68 @@ def play_live_beats(
     fg_motion=None,
 ):
     """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
-    strictly respecting the remaining shot/chapter time budget.
+    strictly respecting the remaining shot/chapter time budget, suspending conflicting
+    foreground updaters per beat, executing any pending in-shot camera focus push, and
+    always cleaning up foreground motion in a `finally` block.
     """
     if not getattr(scene, "animate_mode", False):
         return
-    resolved = beats() if callable(beats) else beats
-    valid_beats = []
-    for anims, rt, rf in resolved:
-        valid = [a for a in anims if a is not None]
-        if valid:
-            valid_beats.append((valid, max(0.05, float(rt)), rf))
-    if not valid_beats:
-        return
-
-    budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
-    if budget is not None:
-        floor_rt = max(0.05, float(min_beat_rt))
-        if budget < floor_rt:
-            return
-        total_req = sum(rt for _, rt, _ in valid_beats)
-        if total_req > budget + 1e-6:
-            scale = budget / total_req
-            if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
-                valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
-            else:
-                kept = list(valid_beats)
-                while len(kept) > 1:
-                    kept.pop()
-                    kept_req = sum(rt for _, rt, _ in kept)
-                    if kept_req <= budget + 1e-6:
-                        break
-                    k_scale = budget / kept_req
-                    if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
-                        kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
-                        break
-                if len(kept) == 1 and kept[0][1] > budget:
-                    kept = [(kept[0][0], budget, kept[0][2])]
-                valid_beats = kept
-
-    ctrl = get_shot_motion_controller(scene)
-    if fg_motion is not None:
-        _apply_fg_motion_specs(scene, fg_motion)
-
     try:
+        resolved = beats() if callable(beats) else beats
+        valid_beats = []
+        for anims, rt, rf in resolved:
+            valid = [a for a in anims if a is not None]
+            if valid:
+                valid_beats.append((valid, max(0.05, float(rt)), rf))
+        if not valid_beats:
+            return
+
+        budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
+        if budget is not None:
+            floor_rt = max(0.05, float(min_beat_rt))
+            if budget < floor_rt:
+                return
+            total_req = sum(rt for _, rt, _ in valid_beats)
+            if total_req > budget + 1e-6:
+                scale = budget / total_req
+                if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
+                    valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
+                else:
+                    kept = list(valid_beats)
+                    while len(kept) > 1:
+                        kept.pop()
+                        kept_req = sum(rt for _, rt, _ in kept)
+                        if kept_req <= budget + 1e-6:
+                            break
+                        k_scale = budget / kept_req
+                        if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
+                            kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
+                            break
+                    if len(kept) == 1 and kept[0][1] > budget:
+                        kept = [(kept[0][0], budget, kept[0][2])]
+                    valid_beats = kept
+
+        ctrl = get_shot_motion_controller(scene)
+        if fg_motion is not None:
+            _apply_fg_motion_specs(scene, fg_motion)
+
         for valid, rt, rf in valid_beats:
             anims_to_play = list(valid)
             if plate_mob is not None:
                 anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
             beat_targets = _extract_animation_targets(anims_to_play)
-            suspended = ctrl.suspend_for_targets(beat_targets)
-            try:
+            with ctrl.suspended_targets(beat_targets):
                 scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
-            finally:
-                ctrl.resume(suspended)
+
+        rem_budget = _derive_live_beats_budget(scene)
+        push_end = (_scene_now(scene) + rem_budget) if rem_budget is not None else None
+        _run_in_shot_camera_focus_push(
+            scene,
+            plate_mob,
+            fg_mobs=None,
+            next_shot_end=push_end,
+            allow_defer=False,
+        )
     finally:
         clear_fg_motion(scene)
 
@@ -2064,15 +2069,17 @@ def teardown_shot_hud(scene, *, keep_mobs=()):
 
 def _filter_2d_hud_mobs(scene, *mobs) -> list:
     """Enforce the 3D-exclusion invariant for `lock_2d_hud`: extract only pure-2D roots
-    and never pass `_is_3d` or 3D primitive geometry to fixed-in-frame HUD registration."""
+    and never pass `_is_3d`, `_world_3d`, or 3D primitive geometry to fixed-in-frame HUD registration."""
     scene_filter = getattr(scene, "_filter_pure_2d_hud_targets", None)
     if callable(scene_filter):
         return scene_filter(*mobs)
 
-    from components.sync import THREE_D_PRIMITIVE_TYPES
-
     def _is_atomic_3d(node) -> bool:
-        return bool(getattr(node, "_is_3d", False) or isinstance(node, THREE_D_PRIMITIVE_TYPES))
+        return bool(
+            getattr(node, "_is_3d", False)
+            or getattr(node, "_world_3d", False)
+            or isinstance(node, THREE_D_PRIMITIVE_TYPES)
+        )
 
     def _has_3d(node) -> bool:
         if _is_atomic_3d(node):
@@ -2410,7 +2417,7 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
     "SAFE_X", "SAFE_Y", "SAFE_Y_BOTTOM",
-    "SMPTE_TOP_BUFF", "SMPTE_SIDE_BUFF", "SMPTE_SAFE_WIDTH", "SMPTE_SAFE_HEIGHT",
+    "SMPTE_TOP_BUFF", "SMPTE_SAFE_WIDTH",
     "CAPTION_SAFE_BOTTOM_BUFF",
     "place_headline",
     "centered_stack", "labeled_visual", "split_columns",
@@ -2423,5 +2430,5 @@ __all__ = [
     "play_live_beats",
     "MAX_KINETIC_SEGMENT_SEC", "kinetic_hold", "kb_wait",
     "teardown_shot_hud", "lock_2d_hud", "cue_word_timestamps", "cine", "cine_linear_hud", "play_rehook_beat",
-    "show_shot", "cine_cued", "cine_graph", "cine_linear",
+    "show_shot",
 ]

@@ -274,7 +274,7 @@ def radial_gauge_3d(
     label_size=None,
     subtitle_size=SIZE.body,
     subtitle_weight="Regular",
-    value_weight="NORMAL",
+    value_weight="BOLD",
     resolution=(10, 32),
     clockwise=True,
     tilt_deg=None,
@@ -315,7 +315,7 @@ def radial_gauge_3d(
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
-    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight="NORMAL" if value_weight is None else value_weight)
+    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight="BOLD" if value_weight is None else value_weight)
     max_inner_w, max_inner_h = inner_radius * 1.38, inner_radius * 0.85
     _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
     if float(readout.width) > max_inner_w and float(readout.width) > 1e-6:
@@ -596,12 +596,218 @@ def bank_card_3d(
     return card
 
 
+def block_3d(
+    width: float = 1.60,
+    height: float = 1.00,
+    depth: float = 0.60,
+    color: str = C.SURFACE_ELEVATED,
+    *,
+    accent: str | None = None,
+    fill_opacity: float = 0.96,
+    tilt_deg=(16, -20),
+    bg: str = C.BG,
+):
+    """Parameterized unstroked matte 3D block with optional top accent cap."""
+    w, h, d = max(0.10, float(width)), max(0.10, float(height)), max(0.06, float(depth))
+    body = Prism(
+        dimensions=[w, h, d],
+        fill_color=color,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    body.set_shade_in_3d(False)
+    parts = [body]
+    cap = None
+    if accent is not None:
+        cap_h = max(0.03, min(0.09, h * 0.10))
+        cap = Prism(
+            dimensions=[w * 1.01, cap_h, d * 1.01],
+            fill_color=_ui_color(accent, bg),
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        cap.set_shade_in_3d(False)
+        cap.move_to([0.0, h / 2.0 + cap_h / 2.0 - 0.005, 0.0])
+        parts.append(cap)
+    mob = VGroup(*parts)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mark_lint_ignore(mob)
+    mob.body = body
+    mob.cap = cap
+    return mob
+
+
+def pedestal_3d(
+    width: float = 2.60,
+    height: float = 0.28,
+    depth: float = 0.85,
+    color: str = C.SURFACE_ELEVATED,
+    *,
+    top_color: str = C.GOLD,
+    top_height: float = 0.055,
+    fill_opacity: float = 0.96,
+    tilt_deg=(16, -20),
+    bg: str = C.BG,
+):
+    """Parameterized unstroked matte 3D pedestal with stepped top deck."""
+    w, h, d = max(0.40, float(width)), max(0.08, float(height)), max(0.12, float(depth))
+    th = max(0.025, float(top_height))
+    base = Prism(
+        dimensions=[w, h, d],
+        fill_color=color,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    base.set_shade_in_3d(False)
+    deck = Prism(
+        dimensions=[w * 0.94, th, d * 0.94],
+        fill_color=_ui_color(top_color, bg),
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    deck.set_shade_in_3d(False)
+    deck.move_to([0.0, h / 2.0 + th / 2.0 - 0.004, 0.0])
+    mob = VGroup(base, deck)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mark_lint_ignore(mob)
+    mob.base = base
+    mob.deck = deck
+    return mob
+
+
+def tower_3d(
+    width: float = 0.95,
+    height: float = 2.40,
+    depth: float = 0.75,
+    color: str = C.SURFACE_ELEVATED,
+    *,
+    accent: str = C.GOLD,
+    floors: int = 4,
+    fill_opacity: float = 0.96,
+    tilt_deg=(16, -20),
+    bg: str = C.BG,
+):
+    """Parameterized unstroked matte 3D architectural tower with front-face floor bands."""
+    w, h, d = max(0.30, float(width)), max(0.60, float(height)), max(0.20, float(depth))
+    safe_accent = _ui_color(accent, bg)
+    body = Prism(
+        dimensions=[w, h, d],
+        fill_color=color,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    body.set_shade_in_3d(False)
+    crown_h = max(0.04, min(0.10, h * 0.05))
+    crown = Prism(
+        dimensions=[w * 1.03, crown_h, d * 1.03],
+        fill_color=safe_accent,
+        fill_opacity=0.98,
+        stroke_width=0,
+    )
+    crown.set_shade_in_3d(False)
+    crown.move_to([0.0, h / 2.0 + crown_h / 2.0 - 0.004, 0.0])
+
+    bands = VGroup()
+    n_floors = max(0, int(floors))
+    if n_floors > 0:
+        front_z = d / 2.0 + 0.010
+        band_h = max(0.03, min(0.10, (h * 0.62) / (n_floors * 2.0)))
+        top_y = h * 0.34
+        bot_y = -h * 0.34
+        step_y = (top_y - bot_y) / max(1, n_floors - 1) if n_floors > 1 else 0.0
+        for idx in range(n_floors):
+            cy = top_y - idx * step_y if n_floors > 1 else 0.0
+            band = Prism(
+                dimensions=[w * 0.74, band_h, 0.016],
+                fill_color=safe_accent,
+                fill_opacity=0.88,
+                stroke_width=0,
+            )
+            band.set_shade_in_3d(False)
+            band.move_to([0.0, cy, front_z])
+            bands.add(band)
+
+    mob = VGroup(body, crown, bands)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mark_lint_ignore(mob)
+    mob.body = body
+    mob.crown = crown
+    mob.bands = bands
+    return mob
+
+
+def cabinet_3d(
+    width: float = 1.45,
+    height: float = 2.20,
+    depth: float = 0.80,
+    color: str = C.SURFACE_ELEVATED,
+    *,
+    accent: str = C.TEAL,
+    bays: int = 4,
+    fill_opacity: float = 0.96,
+    tilt_deg=(16, -20),
+    bg: str = C.BG,
+):
+    """Parameterized unstroked matte 3D server/storage cabinet with recessed bay slots."""
+    w, h, d = max(0.45, float(width)), max(0.70, float(height)), max(0.25, float(depth))
+    safe_accent = _ui_color(accent, bg)
+    chassis = Prism(
+        dimensions=[w, h, d],
+        fill_color=color,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    chassis.set_shade_in_3d(False)
+    front_z = d / 2.0 + 0.010
+
+    bays_grp = VGroup()
+    n_bays = max(1, int(bays))
+    usable_h = h * 0.78
+    bay_gap = max(0.03, usable_h * 0.06)
+    bay_h = max(0.06, (usable_h - bay_gap * (n_bays - 1)) / n_bays)
+    top_y = usable_h / 2.0 - bay_h / 2.0
+    for idx in range(n_bays):
+        cy = top_y - idx * (bay_h + bay_gap)
+        slot = Prism(
+            dimensions=[w * 0.82, bay_h, 0.018],
+            fill_color=C.SURFACE_DEEP,
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        slot.set_shade_in_3d(False)
+        slot.move_to([0.0, cy, front_z])
+        led = Prism(
+            dimensions=[max(0.04, w * 0.07), max(0.024, bay_h * 0.24), 0.022],
+            fill_color=safe_accent,
+            fill_opacity=0.98,
+            stroke_width=0,
+        )
+        led.set_shade_in_3d(False)
+        led.move_to([w * 0.31, cy, front_z + 0.008])
+        bays_grp.add(VGroup(slot, led))
+
+    mob = VGroup(chassis, bays_grp)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mark_lint_ignore(mob)
+    mob.chassis = chassis
+    mob.bays = bays_grp
+    return mob
+
+
 __all__ = [
     "A4_PORTRAIT_ASPECT",
     "ID1_CARD_ASPECT",
     "bank_card_3d",
+    "block_3d",
+    "cabinet_3d",
     "dossier_3d",
     "frame_3d_safe",
+    "pedestal_3d",
     "plinth_3d",
     "radial_gauge_3d",
+    "tower_3d",
 ]

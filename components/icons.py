@@ -14,19 +14,88 @@ Features:
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 import os
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-if TYPE_CHECKING:
-    import re
-    from pathlib import Path
+from components.tokens import (
+    C,
+    CHROMIUM_SVG_ISOLATION_ARGS,
+    WCAG_AA_LARGE,
+    _atomic_write_text,
+    _manim,
+    alpha_composite_hex,
+    contrast_ratio,
+    ensure_contrast,
+    luminance,
+    rtl_row,
+    safe_open_image,
+    safe_ui_opacity,
+    ui_color,
+)
 
 _REPO_ROOT_STR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 _ICONS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "icons")
 _PRODUCTS_ROOT_STR = os.path.join(_REPO_ROOT_STR, "assets", "products")
+REPO_ROOT = Path(_REPO_ROOT_STR)
+ICONS_ROOT = Path(_ICONS_ROOT_STR)
+DEFAULT_ICON_SECONDARY_FALLBACKS: tuple[str, ...] = (
+    C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM,
+)
+_DEFAULT_ICON_SECONDARY_FALLBACKS = DEFAULT_ICON_SECONDARY_FALLBACKS
 SUPPORTED_PACKS = ("bootstrap", "fa_pro", "material")
 PAIRED_ICON_SCALE = 4.0 / 3.0
+
+DEFAULT_SVG_RASTER_TIMEOUT = 60
+_DEFAULT_SVG_RASTER_SIZE = 1440
+_CHROMIUM_NETWORK_ISOLATION_ARGS = CHROMIUM_SVG_ISOLATION_ARGS
+
+LOGO_SVG = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
+LOGO_BUNDLED_PNG = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
+LOGO_CACHE_DIR = REPO_ROOT / "assets" / "real" / "graded"
+_LOGO_RENDER_SIZE = 1440
+DEFAULT_SUBPROCESS_TIMEOUT = 30
+
+# Exact orbital geometry of the companion Farqad satellite node in assets/brand/logo_nobg.svg
+# (viewBox 0 0 1080 1080, ascending blue ellipse centered at (540, 540), rx=408, ry=148, tilted -24°).
+_LOGO_SVG_VIEWBOX = 1080.0
+_LOGO_SAT_VIEWBOX = 200.0
+_LOGO_SAT_RENDER_SIZE = 256
+_LOGO_ORBIT_CX = 540.0
+_LOGO_ORBIT_CY = 540.0
+_LOGO_ORBIT_RX = 408.0
+_LOGO_ORBIT_RY = 148.0
+_LOGO_ORBIT_ROT_RAD = math.radians(-24.0)
+_LOGO_ORBIT_START_THETA_RAD = math.radians(26.0)
+_COS_ROT = math.cos(_LOGO_ORBIT_ROT_RAD)
+_SIN_ROT = math.sin(_LOGO_ORBIT_ROT_RAD)
+_LOGO_ORBIT_START_X = round(
+    _LOGO_ORBIT_CX
+    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT
+    - _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT,
+    2,
+)
+_LOGO_ORBIT_START_Y = round(
+    _LOGO_ORBIT_CY
+    + _LOGO_ORBIT_RX * math.cos(_LOGO_ORBIT_START_THETA_RAD) * _SIN_ROT
+    + _LOGO_ORBIT_RY * math.sin(_LOGO_ORBIT_START_THETA_RAD) * _COS_ROT,
+    2,
+)
+_LOGO_ORBIT_PERIOD_SEC = 6.0
+_DX0 = _LOGO_ORBIT_START_X - _LOGO_ORBIT_CX
+_DY0 = _LOGO_ORBIT_START_Y - _LOGO_ORBIT_CY
+_LOGO_ORBIT_THETA0 = math.atan2(
+    (-_DX0 * _SIN_ROT + _DY0 * _COS_ROT) / _LOGO_ORBIT_RY,
+    (_DX0 * _COS_ROT + _DY0 * _SIN_ROT) / _LOGO_ORBIT_RX,
+)
 
 _PACK_DEFAULT_STYLES = {
     "bootstrap": ("",),
@@ -91,8 +160,6 @@ class _SvgSanitizationRegexes:
     )
 
     def __init__(self) -> None:
-        import re
-
         self.dtd_check = re.compile(
             r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
             flags=re.IGNORECASE,
@@ -143,14 +210,11 @@ def _svg_sanitization_regexes() -> _SvgSanitizationRegexes:
 @lru_cache(maxsize=1)
 def _hex_color_re() -> re.Pattern[str]:
     """Lazily compile the hex color validator regex on first color validation call."""
-    import re
-
     return re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
 def _et():
-    """Lazily import xml.etree.ElementTree only when XML sanitization/parsing is needed."""
-    import xml.etree.ElementTree as ET
+    """Return xml.etree.ElementTree module."""
     return ET
 
 
@@ -296,8 +360,6 @@ def _assert_contained_str(path_str: str, root_resolved: str) -> str:
 
 
 def _assert_contained(path: Path | str, icons_root: Path | str) -> Path:
-    from pathlib import Path
-
     root_resolved = os.path.realpath(os.fspath(icons_root))
     resolved = _assert_contained_str(os.fspath(path), root_resolved)
     return Path(resolved)
@@ -378,8 +440,6 @@ def resolve_icon_path(
       - Pack + style: `resolve_icon_path("home", pack="material", style="outlined")`
       - Explicit relative path inside assets/icons/: `resolve_icon_path("fa_pro/duotone/landmark")`
     """
-    from pathlib import Path
-
     norm = _validate_token(name, label="icon name")
     if norm.lower().endswith(".svg"):
         norm = norm[:-4]
@@ -560,8 +620,6 @@ def sanitize_svg_markup(svg_markup: str, *, reject_dtd: bool = True) -> str:
 
 def validate_and_sanitize_svg_strict(raw_markup: str) -> str:
     """Strictly reject DTD/ENTITY, <script>, and external http/https/file URIs before sanitizing SVG."""
-    import re
-
     text = str(raw_markup or "")
     if not text.strip():
         raise ValueError("SVG markup must be a non-empty string.")
@@ -646,12 +704,24 @@ def load_icon_svg_text(
     return _load_sanitized_svg_cached(str(svg_path), st.st_size, st.st_mtime_ns, primary, secondary)
 
 
+def _svg_text_to_mobject(svg_text: str):
+    """Canonical temp-file loader turning sanitized SVG markup into a Manim `SVGMobject`."""
+    m = _manim()
+    tmp_svg_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".svg", encoding="utf-8", delete=False,
+        ) as tmp_f:
+            tmp_f.write(svg_text)
+            tmp_svg_path = Path(tmp_f.name)
+        return m.SVGMobject(str(tmp_svg_path))
+    finally:
+        if tmp_svg_path is not None:
+            tmp_svg_path.unlink(missing_ok=True)
+
+
 def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | str | None = None):
     """Load an SVG file into a Manim SVGMobject after containment check & XML sanitization."""
-    import tempfile
-    from pathlib import Path
-    from manim import SVGMobject
-
     path = Path(svg_path)
     if icons_root is not None:
         path = _assert_contained(path, icons_root)
@@ -659,15 +729,11 @@ def load_sanitized_svg_mobject(svg_path: Path | str, *, icons_root: Path | str |
         raise FileNotFoundError(f"SVG file not found: {path}")
     st = path.stat()
     sanitized = _load_sanitized_svg_cached(str(path), st.st_size, st.st_mtime_ns, None, None)
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=True) as tmp:
-        tmp.write(sanitized)
-        tmp.flush()
-        return SVGMobject(tmp.name)
+    return _svg_text_to_mobject(sanitized)
 
 
 def _default_icon_secondary_fallbacks() -> tuple[str, ...]:
-    from components.tokens import C
-    return (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
+    return DEFAULT_ICON_SECONDARY_FALLBACKS
 
 
 def flatten_icon_layers(mob):
@@ -689,19 +755,11 @@ def _harmonious_secondary_color(primary_hex: str, bg_hex: str) -> str:
     Avoids clashing hue pairs (e.g. coral + muddy brown or teal + blinding cream) while
     giving duotone icons crisp depth on dark glass/badge surfaces.
     """
-    from components.tokens import (
-        C,
-        WCAG_AA_LARGE,
-        alpha_composite_hex,
-        contrast_ratio,
-        ensure_contrast,
-    )
-
     for blend_bg, weight in ((bg_hex, 0.72), (bg_hex, 0.82), (C.CREAM, 0.72), (C.TEXT, 0.65)):
         cand = alpha_composite_hex(primary_hex, blend_bg, weight)
         if contrast_ratio(cand, bg_hex) >= WCAG_AA_LARGE:
             return cand
-    return ensure_contrast(primary_hex, bg_hex, large=True, fallbacks=_default_icon_secondary_fallbacks())
+    return ensure_contrast(primary_hex, bg_hex, large=True, fallbacks=DEFAULT_ICON_SECONDARY_FALLBACKS)
 
 
 def load_icon(
@@ -727,22 +785,8 @@ def load_icon(
     fill colors (never rendering raw black `#000` on dark frames), supports harmonious
     tonal duotone secondary shading, and normalizes the icon bounding box to `(height, max_width)`.
     """
-    import tempfile
-    from pathlib import Path
-    from manim import SVGMobject
-    from components.tokens import (
-        C,
-        WCAG_AA_LARGE,
-        alpha_composite_hex,
-        contrast_ratio,
-        ensure_contrast,
-        luminance,
-        safe_ui_opacity,
-        ui_color,
-    )
-
     eff_color = C.TEXT if color is None else color
-    eff_fallbacks = _default_icon_secondary_fallbacks() if secondary_fallbacks is None else secondary_fallbacks
+    eff_fallbacks = DEFAULT_ICON_SECONDARY_FALLBACKS if secondary_fallbacks is None else secondary_fallbacks
     eff_root = _ICONS_ROOT_STR if icons_root is None else icons_root
 
     # Guard against raw black / near-black unmodified SVG colors on dark frames
@@ -788,10 +832,7 @@ def load_icon(
             icons_root=eff_root,
         )
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=True) as tmp:
-        tmp.write(svg_text)
-        tmp.flush()
-        mob = SVGMobject(tmp.name)
+    mob = _svg_text_to_mobject(svg_text)
 
     layers = flatten_icon_layers(mob)
     for idx, layer in enumerate(layers):
@@ -930,11 +971,6 @@ def load_product_logo(
     products_dir: Path | str | None = None,
 ):
     """Load a contained, sanitized official product logo (SVG or raster) from `assets/products/`."""
-    import tempfile
-    from pathlib import Path
-    from manim import ImageMobject, SVGMobject
-    from components.tokens import safe_open_image
-
     root = _PRODUCTS_ROOT_STR if products_dir is None else os.path.realpath(os.fspath(products_dir))
     norm = _validate_token(filename, label="product logo filename")
     candidate = os.path.join(root, *norm.split("/"))
@@ -947,21 +983,11 @@ def load_product_logo(
         raw_svg = path.read_text(encoding="utf-8")
         validated = validate_and_sanitize_svg_strict(raw_svg)
         sanitized = sanitize_svg_markup(validated, reject_dtd=True)
-        tmp_svg_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                mode="w", suffix=".svg", encoding="utf-8", delete=False,
-            ) as tmp_f:
-                tmp_f.write(sanitized)
-                tmp_svg_path = Path(tmp_f.name)
-            mob = SVGMobject(str(tmp_svg_path))
-        finally:
-            if tmp_svg_path is not None:
-                tmp_svg_path.unlink(missing_ok=True)
+        mob = _svg_text_to_mobject(sanitized)
     else:
         with safe_open_image(path):
             pass
-        mob = ImageMobject(str(path))
+        mob = _manim().ImageMobject(str(path))
     mob.scale_to_fit_height(float(height))
     mob._is_adapted_icon = True
     return mob
@@ -977,48 +1003,680 @@ def brand_lockup(
     min_height: float = 0.42,
 ):
     """Align an uncircled product/brand logo at `~1.33x` label height on the exact horizontal centerline."""
-    from manim import ORIGIN, RIGHT, Group, SVGMobject, VGroup
-    from components.layout import rtl_row
-
+    m = _manim()
     target_h = max(float(min_height), float(label.height) * float(scale_ratio))
     logo.scale_to_fit_height(target_h)
     if rtl:
-        return rtl_row(logo, label, buff=buff, aligned_edge=ORIGIN)
-    cls = VGroup if isinstance(logo, SVGMobject) else Group
-    return cls(logo, label).arrange(RIGHT, buff=buff, aligned_edge=ORIGIN)
+        return rtl_row(logo, label, buff=buff, aligned_edge=m.ORIGIN)
+    cls = m.VGroup if isinstance(logo, m.SVGMobject) else m.Group
+    return cls(logo, label).arrange(m.RIGHT, buff=buff, aligned_edge=m.ORIGIN)
 
 
-def __getattr__(name: str):
-    if name == "REPO_ROOT":
-        from pathlib import Path
-        val = Path(_REPO_ROOT_STR)
-        globals()["REPO_ROOT"] = val
-        return val
-    if name == "ICONS_ROOT":
-        from pathlib import Path
-        val = Path(_ICONS_ROOT_STR)
-        globals()["ICONS_ROOT"] = val
-        return val
-    if name == "_DEFAULT_ICON_SECONDARY_FALLBACKS":
-        val = _default_icon_secondary_fallbacks()
-        globals()["_DEFAULT_ICON_SECONDARY_FALLBACKS"] = val
-        return val
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# ---------------------------------------------------------------------------
+# SVG Rasterization & Persistent Brand-Logo Pipeline (relocated from layout.py)
+# ---------------------------------------------------------------------------
+
+def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
+    """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
+    return validate_and_sanitize_svg_strict(raw_markup)
+
+
+def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
+    """Attempt native CLI SVG rasterizers (rsvg-convert, resvg, inkscape, ImageMagick)."""
+    candidates: list[list[str]] = []
+    if shutil.which("rsvg-convert"):
+        candidates.append(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), "--", str(tmp_svg_path)])
+    if shutil.which("resvg"):
+        candidates.append(["resvg", "-w", str(size), "-h", str(size), "--", str(tmp_svg_path), str(out_png)])
+    if shutil.which("inkscape"):
+        candidates.append([
+            "inkscape", "--export-type=png", f"--export-filename={out_png}",
+            f"--export-width={size}", f"--export-height={size}",
+            "--export-background-opacity=0", "--", str(tmp_svg_path),
+        ])
+    im_bin = shutil.which("magick") or shutil.which("convert")
+    if im_bin:
+        candidates.append([
+            im_bin, "-background", "none", "-density", "300",
+            f"svg:{tmp_svg_path.resolve()}", "-resize", f"{size}x{size}", f"PNG32:{out_png.resolve()}",
+        ])
+    for cmd in candidates:
+        try:
+            res = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
+            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+                return True
+        except subprocess.TimeoutExpired:
+            pass
+        out_png.unlink(missing_ok=True)
+    return False
+
+
+def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int, timeout: int) -> bool:
+    """Attempt network-isolated headless Chromium (Playwright or Chrome CLI) SVG rasterization."""
+    html_doc = (
+        "<!doctype html><html><head><meta charset='utf-8'><style>"
+        "html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}"
+        f"svg{{display:block;width:100%;height:100%;}}</style></head><body>{sanitized_markup}</body></html>"
+    )
+    try:
+        from playwright.sync_api import sync_playwright
+        timeout_ms = int(timeout * 1000)
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=list(CHROMIUM_SVG_ISOLATION_ARGS))
+            try:
+                context = browser.new_context(
+                    viewport={"width": size, "height": size}, java_script_enabled=False, offline=True,
+                )
+                page = context.new_page()
+                page.route("**/*", lambda route: route.abort())
+                page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
+                page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
+            finally:
+                browser.close()
+        if out_png.exists() and out_png.stat().st_size > 0:
+            return True
+    except Exception:
+        out_png.unlink(missing_ok=True)
+
+    chrome_bin = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome_bin:
+        return False
+    tmp_html_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".html", encoding="utf-8", delete=False) as tmp_html:
+            tmp_html.write(html_doc)
+            tmp_html_path = Path(tmp_html.name).resolve()
+        res = subprocess.run(
+            [
+                chrome_bin, "--headless", *CHROMIUM_SVG_ISOLATION_ARGS,
+                "--default-background-color=00000000",
+                f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
+            ],
+            capture_output=True, check=False, timeout=timeout,
+        )
+        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
+            return True
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        if tmp_html_path is not None:
+            tmp_html_path.unlink(missing_ok=True)
+    out_png.unlink(missing_ok=True)
+    return False
+
+
+def _rasterize_svg_to_png(
+    svg_path: Path | str,
+    out_png: Path | str,
+    size: int = _DEFAULT_SVG_RASTER_SIZE,
+    timeout: int = DEFAULT_SVG_RASTER_TIMEOUT,
+) -> bool:
+    """Validate/sanitize SVG markup and atomically rasterize to RGBA PNG via sibling temp file + os.replace()."""
+    svg_path = Path(svg_path)
+    out_png = Path(out_png).resolve()
+    if not svg_path.is_file():
+        return False
+
+    sanitized_markup = _validate_and_sanitize_svg_for_raster(svg_path.read_text(encoding="utf-8"))
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+
+    tmp_svg_path: Path | None = None
+    tmp_png_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=False) as tmp_svg:
+            tmp_svg.write(sanitized_markup)
+            tmp_svg_path = Path(tmp_svg.name).resolve()
+
+        with tempfile.NamedTemporaryFile(
+            dir=out_png.parent,
+            prefix=f".{out_png.stem}.",
+            suffix=".tmp.png",
+            delete=False,
+        ) as tmp_png:
+            tmp_png_path = Path(tmp_png.name).resolve()
+
+        rendered = False
+        try:
+            import cairosvg
+            cairosvg.svg2png(
+                bytestring=sanitized_markup.encode("utf-8"),
+                write_to=str(tmp_png_path), output_width=size, output_height=size,
+            )
+            rendered = tmp_png_path.exists() and tmp_png_path.stat().st_size > 0
+        except Exception:
+            tmp_png_path.unlink(missing_ok=True)
+
+        if not rendered:
+            rendered = _try_cli_svg_rasterizers(tmp_svg_path, tmp_png_path, size, timeout)
+        if not rendered:
+            rendered = _try_browser_svg_rasterizers(sanitized_markup, tmp_png_path, size, timeout)
+
+        if rendered and tmp_png_path.exists() and tmp_png_path.stat().st_size > 0:
+            os.replace(tmp_png_path, out_png)
+            tmp_png_path = None
+            return True
+        return False
+    finally:
+        if tmp_svg_path is not None:
+            tmp_svg_path.unlink(missing_ok=True)
+        if tmp_png_path is not None:
+            tmp_png_path.unlink(missing_ok=True)
+
+
+def _atomic_write_png(img, dst: Path) -> Path:
+    """Save a PIL Image to dst atomically."""
+    dst = Path(dst)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=dst.parent, prefix=f".{dst.stem}.", suffix=".tmp.png", delete=False
+        ) as tmp_f:
+            tmp_path = Path(tmp_f.name)
+        img.save(tmp_path)
+        os.replace(tmp_path, dst)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dst
+
+
+def _trim_transparent_png(src_png, dst_png, pad=12):
+    """Crop transparent margins around non-transparent pixels and write atomically."""
+    dst = Path(dst_png)
+    with safe_open_image(src_png) as opened:
+        img = opened.convert("RGBA")
+    bbox = img.getbbox()
+    if bbox:
+        x0 = max(0, bbox[0] - pad)
+        y0 = max(0, bbox[1] - pad)
+        x1 = min(img.width, bbox[2] + pad)
+        y1 = min(img.height, bbox[3] + pad)
+        img = img.crop((x0, y0, x1, y1))
+    return _atomic_write_png(img, dst)
+
+
+def _strip_svg_gradients(svg_text):
+    """Replace url(#gradId) gradient references with primary <stop> solid hex colors."""
+    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
+    grad_colors = {}
+    try:
+        root = ET.fromstring(svg_text)
+        for elem in root.iter():
+            tag = elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+            if tag not in ("linearGradient", "radialGradient"):
+                continue
+            grad_id = elem.attrib.get("id")
+            if not grad_id:
+                continue
+            primary_color = None
+            for child in elem:
+                ctag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
+                if ctag != "stop":
+                    continue
+                color = child.attrib.get("stop-color")
+                opacity = child.attrib.get("stop-opacity", "1")
+                if not color and "style" in child.attrib:
+                    m_col = re.search(r"stop-color\s*:\s*([^;]+)", child.attrib["style"])
+                    if m_col:
+                        color = m_col.group(1).strip()
+                    m_op = re.search(r"stop-opacity\s*:\s*([^;]+)", child.attrib["style"])
+                    if m_op:
+                        opacity = m_op.group(1).strip()
+                if not color:
+                    continue
+                try:
+                    op_val = float(opacity)
+                except ValueError:
+                    op_val = 1.0
+                if op_val > 0:
+                    primary_color = color.strip()
+                    break
+                if primary_color is None:
+                    primary_color = color.strip()
+            if primary_color:
+                grad_colors[grad_id] = primary_color
+    except ET.ParseError:
+        pass
+
+    def _replace_url(match):
+        gid = match.group(1)
+        return grad_colors.get(gid, C.VIOLET)
+
+    flattened = re.sub(
+        r"""url\(\s*['"]?#([^)'"]+)['"]?\s*\)""",
+        _replace_url,
+        svg_text,
+    )
+    flattened = re.sub(r"<defs\b[^>]*>.*?</defs>", "", flattened, flags=re.DOTALL)
+    return flattened
+
+
+def _load_flat_logo_svg(svg_path=None):
+    """Load LOGO_SVG as a hardened SVGMobject with all gradients flattened to stop hex colors."""
+    src = Path(svg_path) if svg_path is not None else LOGO_SVG
+    raw_bytes = src.read_bytes()
+    digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    flat_svg = LOGO_CACHE_DIR / f"_logo_nobg_flat_{digest}.svg"
+    if not (flat_svg.is_file() and flat_svg.stat().st_size > 0):
+        svg_text = sanitize_svg_markup(raw_bytes.decode("utf-8"), reject_dtd=True)
+        flat_text = _strip_svg_gradients(svg_text)
+        _atomic_write_text(flat_svg, flat_text, encoding="utf-8")
+    return _manim().SVGMobject(str(flat_svg))
+
+
+def _rasterize_logo_png():
+    """Return a crisp 4K-ready trimmed transparent PNG for assets/brand/logo_nobg.svg."""
+    svg_exists = LOGO_SVG.exists()
+    bundled_ok = LOGO_BUNDLED_PNG.exists() and LOGO_BUNDLED_PNG.stat().st_size > 0
+    if not svg_exists:
+        return LOGO_BUNDLED_PNG if bundled_ok else None
+
+    svg_bytes = LOGO_SVG.read_bytes()
+    cache_digest = hashlib.sha256(svg_bytes + f"|{_LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
+    cached_png = LOGO_CACHE_DIR / f"logo_nobg_trimmed_{cache_digest}.png"
+    if cached_png.is_file() and cached_png.stat().st_size > 0:
+        return cached_png
+
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    raw_png: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=LOGO_CACHE_DIR, prefix="._logo_nobg_raw.", suffix=".tmp.png", delete=False
+        ) as tmp_f:
+            raw_png = Path(tmp_f.name)
+        rendered = _rasterize_svg_to_png(LOGO_SVG, raw_png, size=_LOGO_RENDER_SIZE)
+        if not rendered:
+            return LOGO_BUNDLED_PNG if bundled_ok else None
+        _trim_transparent_png(raw_png, cached_png, pad=12)
+        return cached_png
+    finally:
+        if raw_png is not None:
+            raw_png.unlink(missing_ok=True)
+
+
+def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str] | None:
+    """Split assets/brand/logo_nobg.svg into 3 standalone SVGs preserving all masks."""
+    svg_text = sanitize_svg_markup(svg_text, reject_dtd=True)
+    ET.register_namespace("", "http://www.w3.org/2000/svg")
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError:
+        return None
+
+    def _local_tag(elem) -> str:
+        return elem.tag.split("}")[-1] if "}" in elem.tag else elem.tag
+
+    defs_elems = []
+    back_elems = []
+    emblem_front_elems = []
+    sat_elem = None
+
+    for child in list(root):
+        tag = _local_tag(child)
+        if tag in ("title", "desc", "defs"):
+            defs_elems.append(child)
+            continue
+        if tag == "g":
+            tr = child.attrib.get("transform", "")
+            has_circle = any(_local_tag(sub) == "circle" for sub in child)
+            if (child.attrib.get("id") == "satelliteNode" or ("translate(" in tr and has_circle)) and sat_elem is None:
+                sat_elem = child
+                continue
+            if not back_elems and child.attrib.get("id") == "orbitBack":
+                back_elems.append(child)
+                continue
+        emblem_front_elems.append(child)
+
+    if not back_elems or not emblem_front_elems or sat_elem is None:
+        return None
+
+    def _clone_svg(
+        children,
+        *,
+        viewbox: str | None = None,
+        size: int | None = None,
+        strip_satellite_knockout: bool = False,
+    ) -> str:
+        new_root = ET.Element(root.tag, dict(root.attrib))
+        if viewbox is not None:
+            new_root.attrib["viewBox"] = viewbox
+        if size is not None:
+            new_root.attrib["width"] = str(size)
+            new_root.attrib["height"] = str(size)
+        for el in defs_elems:
+            cloned_def = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            if strip_satellite_knockout and _local_tag(cloned_def) == "defs":
+                for sub in list(cloned_def):
+                    if _local_tag(sub) == "mask" and sub.attrib.get("id") == "satelliteKnockoutMask":
+                        cloned_def.remove(sub)
+            new_root.append(cloned_def)
+        for el in children:
+            cloned_child = ET.fromstring(ET.tostring(el, encoding="unicode"))
+            if strip_satellite_knockout:
+                for node in cloned_child.iter():
+                    if node.attrib.get("id") == "orbitFront":
+                        mask_val = node.attrib.get("mask", "")
+                        if re.fullmatch(r"""\s*url\(\s*['"]?#satelliteKnockoutMask['"]?\s*\)\s*""", mask_val):
+                            del node.attrib["mask"]
+            new_root.append(cloned_child)
+        return ET.tostring(new_root, encoding="unicode")
+
+    sat_copy = ET.fromstring(ET.tostring(sat_elem, encoding="unicode"))
+    half_sat = _LOGO_SAT_VIEWBOX / 2.0
+    sat_copy.attrib["transform"] = f"translate({half_sat:.1f}, {half_sat:.1f})"
+
+    return (
+        _clone_svg(back_elems),
+        _clone_svg(emblem_front_elems, strip_satellite_knockout=True),
+        _clone_svg(
+            [sat_copy],
+            viewbox=f"0 0 {int(_LOGO_SAT_VIEWBOX)} {int(_LOGO_SAT_VIEWBOX)}",
+            size=int(_LOGO_SAT_VIEWBOX),
+        ),
+    )
+
+
+def _rasterize_logo_layers() -> dict | None:
+    """Rasterize and cache the 3 aligned transparent PNG layers of assets/brand/logo_nobg.svg."""
+    if not LOGO_SVG.exists():
+        return None
+    svg_bytes = LOGO_SVG.read_bytes()
+    layers_svg = _split_logo_svg_layers(svg_bytes.decode("utf-8"))
+    if layers_svg is None:
+        return None
+    back_svg, emb_svg, sat_svg = layers_svg
+
+    cache_hasher = hashlib.sha256()
+    cache_hasher.update(svg_bytes)
+    cache_hasher.update(b"|")
+    cache_hasher.update(back_svg.encode("utf-8"))
+    cache_hasher.update(b"|")
+    cache_hasher.update(emb_svg.encode("utf-8"))
+    cache_hasher.update(b"|")
+    cache_hasher.update(sat_svg.encode("utf-8"))
+    cache_hasher.update(
+        (
+            f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
+            f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
+        ).encode()
+    )
+    cache_digest = cache_hasher.hexdigest()[:16]
+
+    back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
+    emb_front_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_front_{cache_digest}.png"
+    sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
+    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
+
+    if (
+        back_arc_png.is_file()
+        and back_arc_png.stat().st_size > 0
+        and emb_front_png.is_file()
+        and emb_front_png.stat().st_size > 0
+        and sat_png.is_file()
+        and sat_png.stat().st_size > 0
+        and layers_meta.is_file()
+        and layers_meta.stat().st_size > 0
+    ):
+        try:
+            meta = json.loads(layers_meta.read_text(encoding="utf-8"))
+            crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
+            if (
+                isinstance(meta, dict)
+                and isinstance(crop_box, list)
+                and len(crop_box) == 4
+                and all(isinstance(v, (int, float)) for v in crop_box)
+                and meta.get("render_size") == _LOGO_RENDER_SIZE
+                and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
+            ):
+                return {
+                    "back_arc": back_arc_png,
+                    "emblem_front": emb_front_png,
+                    "satellite": sat_png,
+                    **meta,
+                }
+        except (OSError, ValueError):
+            pass
+
+    LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp_files: list[Path] = []
+    try:
+        def _tmp_file(prefix: str, suffix: str) -> Path:
+            with tempfile.NamedTemporaryFile(
+                dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False
+            ) as f:
+                p = Path(f.name)
+            tmp_files.append(p)
+            return p
+
+        full_raw = _tmp_file("._logo_full_raw.", ".png")
+        back_svg_p = _tmp_file("._logo_back.", ".svg")
+        emb_svg_p = _tmp_file("._logo_emb.", ".svg")
+        sat_svg_p = _tmp_file("._logo_sat.", ".svg")
+        back_raw = _tmp_file("._logo_back_raw.", ".png")
+        emb_raw = _tmp_file("._logo_emb_raw.", ".png")
+        sat_raw = _tmp_file("._logo_sat_raw.", ".png")
+
+        back_svg_p.write_text(back_svg, encoding="utf-8")
+        emb_svg_p.write_text(emb_svg, encoding="utf-8")
+        sat_svg_p.write_text(sat_svg, encoding="utf-8")
+
+        if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(emb_svg_p, emb_raw, size=_LOGO_RENDER_SIZE):
+            return None
+        if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
+            return None
+
+        with safe_open_image(full_raw) as im_full:
+            full_rgba = im_full.convert("RGBA")
+            bbox = full_rgba.getbbox()
+            if not bbox:
+                return None
+            pad = 12
+            x0 = max(0, bbox[0] - pad)
+            y0 = max(0, bbox[1] - pad)
+            x1 = min(full_rgba.width, bbox[2] + pad)
+            y1 = min(full_rgba.height, bbox[3] + pad)
+            render_w = full_rgba.width
+
+        with safe_open_image(back_raw) as im_b:
+            _atomic_write_png(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
+        with safe_open_image(emb_raw) as im_e:
+            _atomic_write_png(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emb_front_png)
+        with safe_open_image(sat_raw) as im_s:
+            _atomic_write_png(im_s.convert("RGBA"), sat_png)
+
+        meta = {
+            "crop_box": [x0, y0, x1, y1],
+            "render_size": render_w,
+            "sat_render_size": _LOGO_SAT_RENDER_SIZE,
+            "svg_viewbox": _LOGO_SVG_VIEWBOX,
+            "sat_viewbox": _LOGO_SAT_VIEWBOX,
+        }
+        meta_tmp = _tmp_file("._logo_meta.", ".json")
+        meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
+        os.replace(meta_tmp, layers_meta)
+        tmp_files.remove(meta_tmp)
+
+        return {
+            "back_arc": back_arc_png,
+            "emblem_front": emb_front_png,
+            "satellite": sat_png,
+            **meta,
+        }
+    except Exception:
+        return None
+    finally:
+        for p in tmp_files:
+            p.unlink(missing_ok=True)
+
+
+def _logo_svg_to_local_norm(sx: float, sy: float, crop_box: list[int], render_size: float, svg_viewbox: float):
+    """Map an SVG point (sx, sy) into normalized [-0.5, 0.5] offsets relative to cropped base center."""
+    x0, y0, x1, y1 = crop_box
+    crop_w = max(1.0, float(x1 - x0))
+    crop_h = max(1.0, float(y1 - y0))
+    cx_px = 0.5 * (x0 + x1)
+    cy_px = 0.5 * (y0 + y1)
+    scale_px = float(render_size) / float(svg_viewbox)
+    px = sx * scale_px
+    py = sy * scale_px
+    return (px - cx_px) / crop_w, -(py - cy_px) / crop_h
+
+
+def _attach_logo_satellite_orbit(
+    logo,
+    back_arc,
+    emblem_front,
+    sat,
+    meta: dict,
+    *,
+    period: float = _LOGO_ORBIT_PERIOD_SEC,
+):
+    """Attach a continuous occluded elliptical orbital updater to the channel logo's companion Farqad beacon."""
+    m = _manim()
+    crop_box = meta["crop_box"]
+    render_size = float(meta["render_size"])
+    svg_viewbox = float(meta.get("svg_viewbox", _LOGO_SVG_VIEWBOX))
+    omega = (2.0 * math.pi) / max(0.5, float(period))
+    state = {"t": 0.0, "theta": _LOGO_ORBIT_THETA0, "prev_scale": 1.0, "in_front": True}
+    logo._orbit_state = state
+
+    def _place(theta: float):
+        u = _LOGO_ORBIT_RX * math.cos(theta)
+        v = _LOGO_ORBIT_RY * math.sin(theta)
+        sx = _LOGO_ORBIT_CX + u * _COS_ROT - v * _SIN_ROT
+        sy = _LOGO_ORBIT_CY + u * _SIN_ROT + v * _COS_ROT
+        nx, ny = _logo_svg_to_local_norm(sx, sy, crop_box, render_size, svg_viewbox)
+        base_c = emblem_front.get_center()
+        base_w = float(emblem_front.width)
+        base_h = float(emblem_front.height)
+        target = base_c + m.RIGHT * (nx * base_w) + m.UP * (ny * base_h)
+        sat.move_to(target)
+
+        s = math.sin(theta)
+        in_front = s >= 0.0
+        target_scale = (1.0 + 0.05 * s) if in_front else (1.0 + 0.12 * s)
+        ratio = target_scale / state["prev_scale"]
+        if abs(ratio - 1.0) > 1e-6:
+            sat.scale(ratio)
+            state["prev_scale"] = target_scale
+
+        sat.set_z_index(1003 if in_front else 1001)
+        desired_order = [back_arc, emblem_front, sat] if in_front else [back_arc, sat, emblem_front]
+        if logo.submobjects != desired_order:
+            logo.submobjects = desired_order
+        state["in_front"] = in_front
+        state["theta"] = theta
+
+    _place(_LOGO_ORBIT_THETA0)
+
+    def _upd(_mob, dt):
+        if dt <= 0.0:
+            return
+        state["t"] += float(dt)
+        _place(_LOGO_ORBIT_THETA0 + omega * state["t"])
+
+    logo.add_updater(_upd)
+    logo._orbit_updater = _upd
+    return _upd
+
+
+def header(chip_text=None, *, animated: bool = True):
+    """Persistent top-left channel logo (width 1.32, z_index 1000) from assets/brand/logo_nobg.svg."""
+    m = _manim()
+    layers = _rasterize_logo_layers() if animated else None
+    if layers is not None:
+        back_arc = m.ImageMobject(str(layers["back_arc"]))
+        emblem_front = m.ImageMobject(str(layers["emblem_front"]))
+        sat = m.ImageMobject(str(layers["satellite"]))
+
+        back_arc.scale_to_fit_width(1.32)
+        emblem_front.scale_to_fit_width(1.32)
+        emblem_front.move_to(back_arc.get_center())
+
+        x0, _y0, x1, _y1 = layers["crop_box"]
+        crop_w = max(1.0, float(x1 - x0))
+        sat_w_in_base = float(layers["sat_viewbox"]) * float(layers["render_size"]) / float(layers["svg_viewbox"])
+        sat.scale_to_fit_width(1.32 * (sat_w_in_base / crop_w))
+
+        back_arc.set_z_index(1000)
+        emblem_front.set_z_index(1002)
+        sat.set_z_index(1003)
+
+        logo = m.Group(back_arc, emblem_front, sat)
+        logo.to_corner(m.UP + m.LEFT, buff=0.28)
+        emblem_front.move_to(back_arc.get_center())
+        _attach_logo_satellite_orbit(logo, back_arc, emblem_front, sat, layers)
+
+        logo.set_z_index(1000)
+        back_arc.set_z_index(1000)
+        emblem_front.set_z_index(1002)
+        sat.set_z_index(1003)
+        logo.back_arc = back_arc
+        logo.emblem_front = emblem_front
+        logo.satellite = sat
+        logo._is_brand_logo = True
+        logo.lint_ignore = True
+        for child in (back_arc, emblem_front, sat):
+            child._is_brand_logo = True
+            child.lint_ignore = True
+        return logo
+
+    png_path = _rasterize_logo_png()
+    if png_path is not None and png_path.exists():
+        logo = m.ImageMobject(str(png_path))
+    else:
+        logo = _load_flat_logo_svg(LOGO_SVG)
+    logo.scale_to_fit_width(1.32).to_corner(m.UP + m.LEFT, buff=0.28)
+    logo.set_z_index(1000)
+    logo._is_brand_logo = True
+    logo.lint_ignore = True
+    return logo
+
+
+def ensure_logo(scene):
+    """One persistent logo, always frontmost, fixed in frame for 3D scenes, never faded."""
+    logo = getattr(scene, "_logo_mob", None)
+    if logo is None:
+        logo = header()
+        scene._logo_mob, scene._logo_on = logo, True
+        scene.add(logo)
+    else:
+        if logo not in scene.mobjects:
+            scene.add(logo)
+        scene.bring_to_front(logo)
+    if hasattr(scene, "add_fixed_in_frame_mobjects"):
+        scene.add_fixed_in_frame_mobjects(logo)
+    return logo
 
 
 __all__ = [
+    "DEFAULT_ICON_SECONDARY_FALLBACKS",
+    "DEFAULT_SVG_RASTER_TIMEOUT",
     "ICONS_ROOT",
-    "SUPPORTED_PACKS",
+    "LOGO_BUNDLED_PNG",
+    "LOGO_CACHE_DIR",
+    "LOGO_SVG",
     "PAIRED_ICON_SCALE",
+    "REPO_ROOT",
+    "SUPPORTED_PACKS",
+    "brand_lockup",
+    "ensure_logo",
+    "flatten_icon_layers",
+    "header",
+    "load_brand_icon",
+    "load_icon",
+    "load_icon_svg_text",
+    "load_product_logo",
+    "load_sanitized_svg_mobject",
     "paired_icon_height",
     "resolve_icon_path",
     "sanitize_svg_markup",
     "validate_and_sanitize_svg_strict",
-    "flatten_icon_layers",
-    "load_sanitized_svg_mobject",
-    "load_icon_svg_text",
-    "load_icon",
-    "load_brand_icon",
-    "load_product_logo",
-    "brand_lockup",
 ]

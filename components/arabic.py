@@ -29,6 +29,9 @@ from components.tokens import (
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SIZE,
+    LayoutOverflowError,
+    _boxes_overlap,
+    fit as _fit_mob,
 )
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
@@ -612,8 +615,6 @@ def _has_nestled_cluster_companion(side, cluster_boxes, nestled_boxes, em):
 
 def _nest_marks(mob, size):
     """Nest hamza/madda + anomalous dots toward the letter body without collapsing multi-dot clusters."""
-    from components.tokens import _boxes_overlap
-
     em, nested = size / 72.0, {}
     for gi, glyph in enumerate(mob.submobjects):
         boxes = _subpath_boxes(glyph)
@@ -1003,8 +1004,6 @@ def ar_lines(
     ]
     grp = VGroup(*mobs).arrange(DOWN, buff=buff, aligned_edge=edge)
     if max_width is not None and grp.width > max_width:
-        from components.layout import fit as _fit_mob
-
         _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
     grp._is_ar_multiline = True
     grp.source_text = "\n".join(clean)
@@ -1149,9 +1148,22 @@ _KUFI_TO_MANIM_WEIGHT = {
 }
 
 
-def _default_kufi_weight(size: float | int | None) -> str:
-    """Resolve canonical Noto Kufi Arabic weight from font size so body/secondary text uses
-    lighter Regular/Medium weights rather than Bold parity with headings."""
+_HEADING_ROLES = frozenset({"heading", "title", "h1", "h2", "header", "hero"})
+_BODY_ROLES = frozenset({"body", "caption", "subtitle", "label", "bullet"})
+
+
+def _default_kufi_weight(size: float | int | None, *, role: str | None = None) -> str:
+    """Resolve canonical Noto Kufi Arabic weight from explicit role or font size.
+
+    Explicit heading roles always resolve to ``"Bold"`` and explicit body roles to
+    ``"Regular"``; otherwise body/secondary sizes use lighter Regular/Medium weights.
+    """
+    if role is not None:
+        norm_role = str(role).strip().lower()
+        if norm_role in _HEADING_ROLES:
+            return "Bold"
+        if norm_role in _BODY_ROLES:
+            return "Regular"
     if size is None:
         return "Bold"
     pt = float(size)
@@ -1251,8 +1263,6 @@ def _ar_paragraph_assemble_multiline(
 
 def _ar_paragraph_fit_multiline(grp, max_width: float):
     """Fit a multiline Arabic VGroup to max_width and refresh its cached line height."""
-    from components.layout import fit as _fit_mob
-
     if grp.width <= float(max_width) + 1e-6:
         return grp
     fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
@@ -1334,8 +1344,6 @@ def ar_paragraph(
     wrapped percentages from stranding on line 2, and records `_is_ar_multiline` +
     `_line_height` for paired icon sizing.
     """
-    from components.layout import LayoutOverflowError, fit as _fit_mob
-
     effective_size = max(float(size), float(MIN_FONT_SIZE))
     edge = _resolve_alignment_edge(aligned_edge if aligned_edge is not None else alignment)
     raw = str(text).strip()
@@ -1858,15 +1866,11 @@ def _partition_glyphs_into_words(ordered, num_words, source_text=None):
 _ANIMATION_CLASSES_CACHE: dict[str, type] = {}
 
 
-def _get_animation_classes():
-    """Lazily define `WriteRTL` and `PopIn` subclasses of `manim.Animation`."""
-    if _ANIMATION_CLASSES_CACHE:
-        return _ANIMATION_CLASSES_CACHE["WriteRTL"], _ANIMATION_CLASSES_CACHE["PopIn"]
-
-    from manim import Animation, ImageMobject, VMobject
+def _build_write_rtl_class(Animation):
+    """Construct the `WriteRTL` Manim Animation subclass."""
 
     class WriteRTL(Animation):
-        """Gradual RTL reveal at FULL brightness (no black/dim phase)."""
+        """Gradual RTL reveal at configured brightness (no black/dim flash)."""
 
         def __init__(self, mob, word_timestamps=None, total_duration=None, **kw):
             self._src = mob
@@ -1949,26 +1953,80 @@ def _get_animation_classes():
             if self._src not in scene.mobjects:
                 scene.add(self._src)
 
+    return WriteRTL
+
+
+def _snapshot_leaf_opacity(leaf, ImageMobject=None, VMobject=None):
+    """Capture original fill/stroke/image opacity (and pixel alpha array for images) before hiding."""
+    is_img = (ImageMobject is not None and isinstance(leaf, ImageMobject)) or hasattr(leaf, "pixel_array")
+    if is_img:
+        pa = getattr(leaf, "pixel_array", None)
+        pa_copy = pa.copy() if (pa is not None and hasattr(pa, "copy")) else None
+        op = getattr(leaf, "opacity", None)
+        if op is None:
+            op = getattr(leaf, "fill_opacity", None)
+        if op is None:
+            op = getattr(leaf, "stroke_opacity", 1.0)
+        return ("img", float(op), pa_copy)
+    is_vm = (VMobject is not None and isinstance(leaf, VMobject)) or (
+        hasattr(leaf, "get_fill_opacity") and hasattr(leaf, "get_stroke_opacity")
+    )
+    if is_vm:
+        return ("vm", float(leaf.get_fill_opacity()), float(leaf.get_stroke_opacity()))
+    return ("other",)
+
+
+def _restore_leaf_opacity(leaf, orig, shown: bool) -> None:
+    """Toggle a leaf between hidden (0 opacity) and its exact configured pre-reveal opacity."""
+    kind = orig[0]
+    if kind == "img":
+        orig_op, orig_pa = orig[1], orig[2]
+        if shown:
+            if orig_pa is not None:
+                leaf.pixel_array = orig_pa.copy()
+                if hasattr(leaf, "opacity"):
+                    leaf.opacity = orig_op
+                if hasattr(leaf, "stroke_opacity"):
+                    leaf.stroke_opacity = orig_op
+            else:
+                leaf.set_opacity(orig_op)
+        else:
+            leaf.set_opacity(0)
+    elif kind == "vm":
+        leaf.set_fill(opacity=orig[1] if shown else 0)
+        leaf.set_stroke(opacity=orig[2] if shown else 0)
+
+
+def _snapshot_family_opacity(mob, ImageMobject=None, VMobject=None) -> list[tuple]:
+    """Snapshot configured opacities across all leaf mobjects in `mob`."""
+    get_fam = getattr(mob, "get_family", None)
+    family = get_fam() if callable(get_fam) else (mob,)
+    leaves = [m for m in family if not getattr(m, "submobjects", ())]
+    return [(leaf, _snapshot_leaf_opacity(leaf, ImageMobject, VMobject)) for leaf in leaves]
+
+
+def _restore_family_opacity(snapshot: list[tuple], shown: bool = True) -> None:
+    """Restore configured opacities across a previously captured leaf snapshot."""
+    for leaf, orig in snapshot:
+        _restore_leaf_opacity(leaf, orig, shown)
+
+
+def _build_pop_in_class(Animation, ImageMobject, VMobject):
+    """Construct the `PopIn` Manim Animation subclass preserving pre-dimmed leaf opacities."""
+
     class PopIn(Animation):
-        """Appear at full opacity (never FadeIn for words)."""
+        """Appear at configured opacity (preserving pre-dimmed fill/stroke/image opacities)."""
 
         def __init__(self, mob, shift=None, scale=None, **kw):
             self._shift, self._scale, self._prev, self._shown = shift, scale, 0.0, False
             self._leaves = [m for m in mob.get_family() if not m.submobjects]
-            self._orig = [("img", leaf.stroke_opacity) if isinstance(leaf, ImageMobject)
-                          else ("vm", leaf.get_fill_opacity(), leaf.get_stroke_opacity())
-                          if isinstance(leaf, VMobject) else ("other",)
-                          for leaf in self._leaves]
+            self._orig = [_snapshot_leaf_opacity(leaf, ImageMobject, VMobject) for leaf in self._leaves]
             super().__init__(mob, **kw)
 
         def _set_shown(self, shown):
             self._shown = shown
             for leaf, orig in zip(self._leaves, self._orig):
-                if orig[0] == "img":
-                    leaf.set_opacity(orig[1] if shown else 0)
-                elif orig[0] == "vm":
-                    leaf.set_fill(opacity=orig[1] if shown else 0)
-                    leaf.set_stroke(opacity=orig[2] if shown else 0)
+                _restore_leaf_opacity(leaf, orig, shown)
 
         def begin(self):
             super().begin()
@@ -2003,6 +2061,18 @@ def _get_animation_classes():
             if self.mobject not in scene.mobjects:
                 scene.add(self.mobject)
 
+    return PopIn
+
+
+def _get_animation_classes():
+    """Lazily define `WriteRTL` and `PopIn` subclasses of `manim.Animation`."""
+    if _ANIMATION_CLASSES_CACHE:
+        return _ANIMATION_CLASSES_CACHE["WriteRTL"], _ANIMATION_CLASSES_CACHE["PopIn"]
+
+    from manim import Animation, ImageMobject, VMobject
+
+    WriteRTL = _build_write_rtl_class(Animation)
+    PopIn = _build_pop_in_class(Animation, ImageMobject, VMobject)
     _ANIMATION_CLASSES_CACHE["WriteRTL"] = WriteRTL
     _ANIMATION_CLASSES_CACHE["PopIn"] = PopIn
     return WriteRTL, PopIn
