@@ -2923,22 +2923,29 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
 
 @pytest.mark.requires_manim
 def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
-    pytest.importorskip("manim")
-    from manim import VGroup
-    from components import cards, sync, three_d
+    from manim import Prism, Text, VGroup
+    from components import cards, shot_helpers, sync, three_d
 
     gauge = three_d.radial_gauge_3d(0.64, center_label="64%", subtitle="الخدمات")
     assert getattr(gauge.ring, "_is_3d", False) is True
-    assert getattr(gauge.readout, "_is_2d_hud", False) is True
-    assert getattr(gauge.subtitle, "_is_2d_hud", False) is True
+    assert not hasattr(gauge.readout, "_is_2d_hud")
+    assert not hasattr(gauge.subtitle, "_is_2d_hud")
 
-    parent = VGroup(gauge)
+    # Mixed 3D/2D groups modeled on S91AppWithoutLaw / S54NotFromZero / S111ThreeTests
+    plinth = three_d.plinth_3d(2.4)
+    dossier = three_d.dossier_3d(width=1.6)
+    pedestal = Prism(dimensions=[1.2, 0.2, 0.3])
+    lbl_a = Text("عراق باس")
+    lbl_b = Text("قانون غائب")
+    mixed_col = VGroup(plinth, dossier, pedestal, VGroup(lbl_a, lbl_b))
+
     fixed_seen: list[object] = []
 
     class _MockHudScene(sync.SyncedChapterScene):
         def __init__(self):
-            self.mobjects = [parent]
-            self._fixed_hud_mobjects = set()
+            self.animate_mode = True
+            self.mobjects = [VGroup(gauge), mixed_col]
+            self._fixed_hud_mobjects = []
 
         def add_fixed_in_frame_mobjects(self, *mobs):
             fixed_seen.extend(mobs)
@@ -2948,6 +2955,18 @@ def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
     assert gauge.readout in fixed_seen
     assert gauge.subtitle in fixed_seen
     assert gauge.ring not in fixed_seen
+    assert plinth not in fixed_seen
+    assert dossier not in fixed_seen
+    assert pedestal not in fixed_seen
+    assert any(m is lbl_a or lbl_a in m.get_family() for m in fixed_seen)
+
+    # 3D exclusion invariant in lock_2d_hud()
+    fixed_seen.clear()
+    shot_helpers.lock_2d_hud(sc, mixed_col, dossier, replace=True)
+    assert dossier not in fixed_seen
+    assert plinth not in fixed_seen
+    assert pedestal not in fixed_seen
+    assert all(not sc._contains_3d_geometry(m) for m in fixed_seen)
 
     phone = cards.smartphone_mockup(
         icon_name="wifi-off",
@@ -2974,6 +2993,538 @@ def test_progressive_fg_motion_attached_across_cine_modes():
     assert n1 == 1 and len(d1.get_updaters()) >= 1 and len(d2.get_updaters()) == 0
     n2 = shot_helpers._attach_progressive_fg_motion(sc, [d2], fg_motion=None, attached_ids=attached)
     assert n2 == 1 and len(d2.get_updaters()) >= 1
+
+
+# ---------------------------------------------------------------------------
+# 11. Wave 51B — Plate Scaling, Filter Parity, Padding Compensation & Tone-Mapping
+# ---------------------------------------------------------------------------
+
+
+def _install_fake_manim_for_plate_tests(monkeypatch, *, pixel_w: int = 1280, pixel_h: int = 720):
+    """Install a lightweight headless Manim stub with real PNG aspect-preserving ImageMobject."""
+    import sys
+
+    from PIL import Image
+
+    class _StubImageMob:
+        def __init__(self, path):
+            self.path = str(path)
+            with Image.open(path) as im:
+                pw, ph = im.size
+            self._px_w, self._px_h = pw, ph
+            self._w = float(pw) / 100.0
+            self._h = float(ph) / 100.0
+            self.z_index = 0
+
+        @property
+        def width(self):
+            return self._w
+
+        @property
+        def height(self):
+            return self._h
+
+        def scale_to_fit_width(self, target_w):
+            ratio = float(target_w) / max(1e-9, self._w)
+            self._w *= ratio
+            self._h *= ratio
+            return self
+
+        def scale_to_fit_height(self, target_h):
+            ratio = float(target_h) / max(1e-9, self._h)
+            self._w *= ratio
+            self._h *= ratio
+            return self
+
+        def stretch_to_fit_width(self, target_w):
+            self._w = float(target_w)
+            return self
+
+        def stretch_to_fit_height(self, target_h):
+            self._h = float(target_h)
+            return self
+
+        def shift(self, _vec):
+            return self
+
+        def set_z_index(self, z):
+            self.z_index = z
+            return self
+
+    class _StubRect:
+        def __init__(self, width=1.0, height=1.0, **_kw):
+            self.width = float(width)
+            self.height = float(height)
+
+        def shift(self, _vec):
+            return self
+
+    class _StubGroup:
+        def __init__(self, *items):
+            self.submobjects = list(items)
+
+    fake_manim = types.ModuleType("manim")
+    fake_manim.config = types.SimpleNamespace(
+        pixel_width=pixel_w,
+        pixel_height=pixel_h,
+        frame_width=16.0 * 8.0 / 9.0,
+        frame_height=8.0,
+    )
+    fake_manim.ImageMobject = _StubImageMob
+    fake_manim.Rectangle = _StubRect
+    fake_manim.RoundedRectangle = _StubRect
+    fake_manim.Group = _StubGroup
+    monkeypatch.setitem(sys.modules, "manim", fake_manim)
+    return fake_manim
+
+
+def test_wave51b_plate_resolution_respect_manim_config_and_8k_px_scale(tmp_path: Path, monkeypatch):
+    """respect_manim_config=False returns 8K under 720p config, and profile='8k' resolves px_scale=540."""
+    Image = pytest.importorskip("PIL.Image")
+    from components import plates
+
+    _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
+
+    # 1. respect_manim_config=False returns native 8K even under 720p Manim config
+    assert plates.resolve_plate_resolution(respect_manim_config=True) == (1280, 720)
+    assert plates.resolve_plate_resolution(respect_manim_config=False) == (7680, 4320)
+    assert plates.plate_resolution_for_frame(respect_manim_config=False) == (7680, 4320)
+    assert plates.plate_resolution_for_frame(8.0, 14.222, respect_manim_config=False) == (4320, 7680)
+    assert plates.ChapterPlateEngine("ch02_04", respect_manim_config=False).plate_size() == (7680, 4320)
+
+    # Verify _manim_config_pixel_size is never called when respect_manim_config=False
+    monkeypatch.setattr(
+        plates,
+        "_manim_config_pixel_size",
+        lambda: (_ for _ in ()).throw(AssertionError("_manim_config_pixel_size must not be read")),
+    )
+    assert plates.plate_resolution_for_frame(respect_manim_config=False) == (7680, 4320)
+    assert plates.resolve_plate_resolution(respect_manim_config=False) == (7680, 4320)
+
+    # Restore _manim_config_pixel_size for 720p config checks with profile='8k'
+    monkeypatch.undo()
+    _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
+
+    # 2. _resolve_target_px_scale forwards profile and respect_manim_config -> 540 at 8K
+    assert plates._resolve_target_px_scale(profile="8k") == 540
+    assert plates._resolve_target_px_scale(respect_manim_config=False) == 540
+    assert plates._resolve_target_px_scale(respect_manim_config=True) == 220
+
+    # 3. photo_card_framed and photo_obj on profile='8k' engine resolve px_scale=540
+    src_dir = tmp_path / "assets" / "ch02_04"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (640, 480), (45, 70, 110)).save(src_dir / "sample.jpg")
+
+    seen_scales: list[int] = []
+    orig_resolve_px = plates._resolve_target_px_scale
+
+    def _spy_px(*args, **kwargs):
+        val = orig_resolve_px(*args, **kwargs)
+        seen_scales.append(val)
+        return val
+
+    monkeypatch.setattr(plates, "_resolve_target_px_scale", _spy_px)
+    eng_8k = plates.ChapterPlateEngine(
+        "ch02_04",
+        cache_subdir="graded",
+        real_root=tmp_path / "assets",
+        profile="8k",
+        offline=True,
+    )
+    eng_8k.photo_card_framed("sample.jpg", width=2.0, height=1.5)
+    eng_8k.photo_obj("sample.jpg", width=2.0, ratio=1.0)
+    assert seen_scales == [540, 540]
+
+
+def test_wave51b_filter_radii_scale_proportionally_720p_4k_8k(tmp_path: Path, monkeypatch):
+    """UnsharpMask, bleed seam blur, and caller blur radii scale in exact 1:3:6 ratio across 720p, 4K, 8K."""
+    Image = pytest.importorskip("PIL.Image")
+    ImageFilter = pytest.importorskip("PIL.ImageFilter")
+    from components import plates
+
+    # 1. Pure scale_filter_radius proportionality
+    r_720 = plates.scale_filter_radius(3.0, 1280)
+    r_4k = plates.scale_filter_radius(3.0, 3840)
+    r_8k = plates.scale_filter_radius(3.0, 7680)
+    assert math.isclose(r_4k / r_720, 3.0, rel_tol=1e-6)
+    assert math.isclose(r_8k / r_720, 6.0, rel_tol=1e-6)
+
+    # 2. UnsharpMask in grade_image scales with image width
+    usm_radii: list[float] = []
+    orig_usm = ImageFilter.UnsharpMask
+
+    def _spy_usm(radius=2, percent=150, threshold=3):
+        usm_radii.append(float(radius))
+        return orig_usm(radius=radius, percent=percent, threshold=threshold)
+
+    monkeypatch.setattr(ImageFilter, "UnsharpMask", _spy_usm)
+    for w in (1280, 3840, 7680):
+        plates.grade_image(Image.new("RGB", (w, 16), (90, 100, 110)), sharpen=True)
+    assert len(usm_radii) == 3
+    assert math.isclose(usm_radii[1] / usm_radii[0], 3.0, rel_tol=1e-4)
+    assert math.isclose(usm_radii[2] / usm_radii[0], 6.0, rel_tol=1e-4)
+
+    # 3. Caller blur in render_plate_to_cache, render_bleed_to_cache, render_split_to_cache, _prep_image, plate2
+    src_dir = tmp_path / "assets" / "ch01"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (320, 180), (60, 80, 120)).save(src_dir / "a.jpg")
+    Image.new("RGB", (320, 180), (120, 80, 60)).save(src_dir / "b.jpg")
+    _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
+
+    blur_radii: list[float] = []
+    orig_fast_blur = plates.fast_gaussian_blur
+
+    def _spy_fast_blur(im, radius, **kw):
+        blur_radii.append(float(radius))
+        return orig_fast_blur(im, radius, **kw)
+
+    monkeypatch.setattr(plates, "fast_gaussian_blur", _spy_fast_blur)
+    eng = plates.ChapterPlateEngine("ch01", cache_subdir="graded", real_root=tmp_path / "assets", offline=True)
+
+    # Compare 640px vs 1920px (exact 3x width ratio, fast in headless tests)
+    blur_radii.clear()
+    eng.render_plate_to_cache("a.jpg", blur=3.0, target_size=(640, 360))
+    eng.render_plate_to_cache("a.jpg", blur=3.0, target_size=(1920, 1080))
+    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
+
+    blur_radii.clear()
+    eng.render_split_to_cache("a.jpg", "b.jpg", rblur=3.0, lblur=0.0, target_size=(640, 360))
+    eng.render_split_to_cache("a.jpg", "b.jpg", rblur=3.0, lblur=0.0, target_size=(1920, 1080))
+    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
+
+    blur_radii.clear()
+    eng._prep_image("a.jpg", blur=3.0, target_size=(640, 360))
+    eng._prep_image("a.jpg", blur=3.0, target_size=(1920, 1080))
+    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
+
+    blur_radii.clear()
+    eng.plate2("a.jpg", blur=3.0, target_size=(640, 360))
+    eng.plate2("a.jpg", blur=3.0, target_size=(1920, 1080))
+    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
+
+    # 4. Bleed seam GaussianBlur(24) scales with plate width
+    gblur_radii: list[float] = []
+    orig_gb = ImageFilter.GaussianBlur
+
+    def _spy_gb(radius=2):
+        gblur_radii.append(float(radius))
+        return orig_gb(radius=radius)
+
+    monkeypatch.setattr(ImageFilter, "GaussianBlur", _spy_gb)
+    gblur_radii.clear()
+    eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(640, 360))
+    r_small = gblur_radii[0]
+    gblur_radii.clear()
+    eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(1920, 1080))
+    r_large = gblur_radii[0]
+    assert math.isclose(r_large / r_small, 3.0, rel_tol=1e-6)
+
+
+def test_wave51b_assemble_rgba_scaled_rim_and_exact_bounds():
+    """_assemble_rgba honors scaled rim_width and draws strictly within [pos, pos + size - 1]."""
+    Image = pytest.importorskip("PIL.Image")
+    from components.realmedia import _assemble_rgba
+
+    body = Image.new("RGBA", (100, 80), (30, 60, 90, 255))
+    pos = (20, 15)
+    thin = _assemble_rgba(body, (160, 140), pos, shadow_dy=0, radius=4, blur=0, alpha=0, rim=(255, 0, 0, 255), rim_width=3)
+    thick = _assemble_rgba(body, (160, 140), pos, shadow_dy=0, radius=4, blur=0, alpha=0, rim=(255, 0, 0, 255), rim_width=10)
+
+    # Off-by-one guard: pixels at pos + body.width / body.height must stay transparent
+    assert thin.getpixel((pos[0] + body.width, pos[1] + 40))[3] == 0
+    assert thin.getpixel((pos[0] + 50, pos[1] + body.height))[3] == 0
+    assert thick.getpixel((pos[0] + body.width, pos[1] + 40))[3] == 0
+    assert thick.getpixel((pos[0] + 50, pos[1] + body.height))[3] == 0
+
+    # Inner boundary pixels at pos + size - 1 must have the rim color
+    assert thin.getpixel((pos[0] + body.width - 1, pos[1] + 40))[:3] == (255, 0, 0)
+    assert thin.getpixel((pos[0] + 50, pos[1] + body.height - 1))[:3] == (255, 0, 0)
+
+    # Scaled rim_width=10 extends further inward than rim_width=3
+    assert thin.getpixel((pos[0] + 6, pos[1] + 40))[:3] == (30, 60, 90)
+    assert thick.getpixel((pos[0] + 6, pos[1] + 40))[:3] == (255, 0, 0)
+
+
+def test_wave51b_rgba_padding_compensated_foreground_sizing(tmp_path: Path, monkeypatch):
+    """framed_portrait, framed_portrait_pair, card, and photo_obj compensate for shadow padding within 1%."""
+    Image = pytest.importorskip("PIL.Image")
+    from components import plates, realmedia
+
+    _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
+    real_dir = tmp_path / "assets" / "real"
+    graded_dir = real_dir / "graded"
+    people_dir = tmp_path / "assets" / "people"
+    (real_dir / "ch02_04").mkdir(parents=True, exist_ok=True)
+    people_dir.mkdir(parents=True, exist_ok=True)
+
+    portrait_src = people_dir / "speaker.png"
+    Image.new("RGB", (600, 900), (40, 60, 90)).save(portrait_src)
+    card_src = real_dir / "demo_card.jpg"
+    Image.new("RGB", (800, 600), (50, 80, 110)).save(card_src)
+    obj_src = real_dir / "ch02_04" / "demo_obj.jpg"
+    Image.new("RGB", (800, 1000), (60, 75, 105)).save(obj_src)
+
+    monkeypatch.setattr(realmedia, "REAL", real_dir)
+    monkeypatch.setattr(realmedia, "GRADED", graded_dir)
+
+    # 1. framed_portrait: visible portrait matches requested (3.6, 5.4) within 1% and exact 2:3 ratio
+    p_mob = realmedia.framed_portrait("speaker.png", width=3.6, height=5.4, people_dir=people_dir)
+    _rs, px_w, px_h, _px, _py, canvas_w, canvas_h = realmedia._portrait_plate_layout(3.6, 5.4)
+    vis_w = p_mob.width * (px_w / canvas_w)
+    vis_h = p_mob.height * (px_h / canvas_h)
+    assert abs(vis_w - 3.6) / 3.6 < 0.01
+    assert abs(vis_h - 5.4) / 5.4 < 0.01
+    assert abs((vis_w / vis_h) - (2.0 / 3.0)) < 0.005
+    assert abs((p_mob.width / p_mob.height) - (2.0 / 3.0)) < 0.005
+
+    # 2. framed_portrait_pair preserves padding compensation and uniform dimensions
+    pair = realmedia.framed_portrait_pair(["speaker.png", "speaker.png"], width=3.2, height=4.8, people_dir=people_dir)
+    _rs2, px_w2, px_h2, _px2, _py2, cw2, ch2 = realmedia._portrait_plate_layout(3.2, 4.8)
+    for pm in pair:
+        vw = pm.width * (px_w2 / cw2)
+        vh = pm.height * (px_h2 / ch2)
+        assert abs(vw - 3.2) / 3.2 < 0.01
+        assert abs(vh - 4.8) / 4.8 < 0.01
+        assert abs((vw / vh) - (2.0 / 3.0)) < 0.005
+
+    # 3. realmedia.card compensates for pad_xy (both cached and uncached)
+    c_mob = realmedia.card("demo_card.jpg", width=5.0, ratio=0.72, tilt=0)
+    cw, res_scale = realmedia._foreground_raster_scale(5.0, min_px=1100, baseline_px=1100)
+    ch = max(200, round(cw * 0.72))
+    pad_xy = round(160 * res_scale)
+    c_vis_w = c_mob.width * (cw / (cw + pad_xy))
+    c_vis_h = c_mob.height * (ch / (ch + pad_xy))
+    assert abs(c_vis_w - 5.0) / 5.0 < 0.01
+    assert abs(c_vis_h - (5.0 * 0.72)) / (5.0 * 0.72) < 0.01
+
+    # 4. ChapterPlateEngine.photo_obj compensates for pad (both cache-miss and cache-hit)
+    eng = plates.ChapterPlateEngine("ch02_04", cache_subdir="graded", real_root=real_dir, offline=True)
+    for _pass in range(2):
+        po = eng.photo_obj("demo_obj.jpg", width=4.0, ratio=1.25, tilt=0)
+        eff_px = plates._resolve_target_px_scale(eng.target_size, profile=eng.profile, respect_manim_config=eng.respect_manim_config)
+        pw = max(900, round(4.0 * eff_px))
+        ph = max(200, round(pw * 1.25))
+        pad = round(240 * (pw / 900.0))
+        po_vis_w = po.width * (pw / (pw + pad))
+        po_vis_h = po.height * (ph / (ph + pad))
+        assert abs(po_vis_w - 4.0) / 4.0 < 0.01
+        assert abs(po_vis_h - (4.0 * 1.25)) / (4.0 * 1.25) < 0.01
+
+
+def test_wave51b_bt709_smooth_tonemap_and_cache_hygiene():
+    """grade_image is smooth & monotonic around darken=0.85, restores dark detail, keeps WCAG/APCA compliance."""
+    Image = pytest.importorskip("PIL.Image")
+    from components import plates
+    from components.tokens import rgb_to_hex
+
+    def _luma(rgb):
+        r, g, b = rgb
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    # 1. Smooth, monotonic response across darken values spanning 0.85 (no step discontinuity)
+    darkens = [0.50, 0.70, 0.80, 0.82, 0.84, 0.849, 0.85, 0.851, 0.86, 0.88, 0.92, 0.96]
+    bright_patch = Image.new("RGB", (16, 16), (220, 220, 220))
+    lumas = [
+        _luma(plates.grade_image(bright_patch, darken=d, tint=0.0, sat=1.0, con=1.0).getpixel((8, 8)))
+        for d in darkens
+    ]
+    for i in range(1, len(lumas)):
+        assert lumas[i] >= lumas[i - 1] - 1.0, f"Non-monotonic luminance at darken={darkens[i]}: {lumas}"
+    # No step cliff at darken = 0.85 (previously jumped by ~148 sRGB levels)
+    idx_849 = darkens.index(0.849)
+    idx_851 = darkens.index(0.851)
+    assert abs(lumas[idx_851] - lumas[idx_849]) < 8.0, (
+        f"Discontinuity across darken=0.85: {lumas[idx_849]:.1f} -> {lumas[idx_851]:.1f}"
+    )
+
+    # 2. Restores dark-plate highlight texture above old hard 52/255 cap without flat-clipping
+    mid_bright = plates.grade_image(Image.new("RGB", (16, 16), (170, 170, 170)), darken=0.55, tint=0.15, sat=1.0, con=1.0).getpixel((8, 8))
+    pure_white = plates.grade_image(Image.new("RGB", (16, 16), (255, 255, 255)), darken=0.55, tint=0.15, sat=1.0, con=1.0).getpixel((8, 8))
+    assert _luma(mid_bright) > 52.0, f"Mid-bright plate still crushed <= 52: {mid_bright}"
+    assert _luma(pure_white) > _luma(mid_bright), f"Highlights flat-clipped: {mid_bright} vs {pure_white}"
+
+    # 3. Preserves WCAG 2.2 AA/AAA and WCAG 3.0 APCA contrast even on a graded pure-white sky
+    sky_hex = rgb_to_hex(pure_white)
+    assert contrast_ratio("#FFFFFF", sky_hex) >= 7.0
+    assert abs(apca_contrast("#FFFFFF", sky_hex)) >= APCA_LC_FLUENT_BODY
+    assert contrast_ratio(C.CREAM, sky_hex) >= 7.0
+    assert abs(apca_contrast(C.CREAM, sky_hex)) >= APCA_LC_FLUENT_BODY
+
+    # 4. Cache version bumped & stale 4K prefix/docstrings removed
+    assert plates.PLATE_CACHE_VER != "mustafa-dec29-8k-clarity1"
+    repo_root = Path(__file__).resolve().parents[1]
+    rm_src = (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "bg4k_" not in rm_src
+    assert "4K (3840x2160)" not in (plates.ChapterPlateEngine.__doc__ or "")
+
+
+def test_wave51b_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch):
+    """Zero-dependency headless verification of Wave 51B resolution, px_scale, filter, padding, and tone-map math."""
+    import sys
+
+    from components import plates
+
+    fake_manim = types.ModuleType("manim")
+    fake_manim.config = types.SimpleNamespace(
+        pixel_width=1280,
+        pixel_height=720,
+        frame_width=16.0 * 8.0 / 9.0,
+        frame_height=8.0,
+    )
+    monkeypatch.setitem(sys.modules, "manim", fake_manim)
+    monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
+    monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
+
+    # 1. Resolution and px_scale
+    assert plates.ChapterPlateEngine("ch02_04", respect_manim_config=False).plate_size() == (7680, 4320)
+    assert plates.resolve_plate_resolution(respect_manim_config=False) == (7680, 4320)
+    assert plates.resolve_plate_resolution(respect_manim_config=True) == (1280, 720)
+    assert plates._resolve_target_px_scale(profile="8k") == 540
+    assert plates._resolve_target_px_scale(respect_manim_config=False) == 540
+
+    # 2. Filter radius proportionality (720p : 4K : 8K = 1 : 3 : 6)
+    assert math.isclose(plates.scale_filter_radius(24.0, 1280), 8.0, rel_tol=1e-6)
+    assert math.isclose(plates.scale_filter_radius(24.0, 3840), 24.0, rel_tol=1e-6)
+    assert math.isclose(plates.scale_filter_radius(24.0, 7680), 48.0, rel_tol=1e-6)
+
+    # 3. Padding compensation exactness
+    comp = plates._compensated_canvas_width(4.0, 900, 1140)
+    assert math.isclose(comp * (900.0 / 1140.0), 4.0, rel_tol=1e-9)
+
+    # 4. Smooth C1 tone-map shoulder monotonicity across darken=0.85
+    darkens = [0.50, 0.70, 0.80, 0.84, 0.849, 0.85, 0.851, 0.86, 0.90, 0.95, 1.00]
+    mapped = []
+    for d in darkens:
+        w = plates._bg_plate_tonemap_weight(d)
+        eff = d * (1.0 + (plates.BG_PLATE_DARKEN_LIFT - 1.0) * w)
+        mapped.append(plates._tone_map_shoulder_luma(220.0 * eff, w))
+    for i in range(1, len(mapped)):
+        assert mapped[i] >= mapped[i - 1] - 1e-9
+    assert abs(mapped[darkens.index(0.851)] - mapped[darkens.index(0.849)]) < 2.0
+
+    # 5. Cache version & stale 4K cleanup
+    assert plates.PLATE_CACHE_VER != "mustafa-dec29-8k-clarity1"
+    repo_root = Path(__file__).resolve().parents[1]
+    assert "bg4k_" not in (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
+    assert "4K (3840x2160)" not in (plates.ChapterPlateEngine.__doc__ or "")
+
+
+def test_hud_partitioning_and_font_floor_contracts_headless():
+    """Headless AST verification for automatic 2D/3D HUD partitioning, 3D exclusion,
+    24pt lint_frame floor, and Regular default weight in editorial_line."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
+    three_d_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    cards_src = (repo_root / "components" / "cards.py").read_text(encoding="utf-8")
+    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+
+    # 1. Zero legacy _is_2d_hud opt-in tags remain in sync.py or three_d.py
+    assert "_is_2d_hud" not in three_d_src
+    assert "_is_2d_hud" not in sync_src
+
+    # 2. Automatic recursive partitioning & 3D exclusion in sync.py and shot_helpers.py
+    assert "_is_atomic_3d" in sync_src
+    assert "_filter_pure_2d_hud_targets" in sync_src
+    assert "_filter_2d_hud_mobs" in helpers_src
+
+    # 3. Hard MIN_FONT_SIZE (24pt) floor in lint_frame and Regular default in editorial_line
+    assert "max(\n            float(MIN_FONT_SIZE)," in sync_src
+    cards_tree = ast.parse(cards_src)
+    ed_fn = next(n for n in cards_tree.body if isinstance(n, ast.FunctionDef) and n.name == "editorial_line")
+    ed_src = ast.get_source_segment(cards_src, ed_fn) or ""
+    assert 'weight if weight is not None else "Regular"' in ed_src
+    assert ">= 42" not in ed_src
+    assert "min_font_size=MIN_FONT_SIZE" in ed_src
+
+
+def test_shot_motion_controller_and_unified_rehook_headless():
+    """Headless behavioral & AST check for ShotMotionController scoped lifecycle,
+    per-beat updater suspension/resume, brand-logo preservation, and disjoint pill rehook."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+
+    assert "_fg_motion_entries" not in helpers_src
+    assert "class ShotMotionController" in helpers_src
+    assert "def attach_fg_updater(" in helpers_src
+    assert "if float(eff_hold) > 0.0:" in helpers_src
+    assert "suspend_for_targets" in helpers_src
+
+    # Verify play_rehook_beat uses one disjoint assembly on full label VGroup (no label[0] truncation)
+    tree = ast.parse(helpers_src)
+    rh_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_rehook_beat")
+    rh_src = ast.get_source_segment(helpers_src, rh_fn) or ""
+    assert "write_rtl(label[0]" not in rh_src
+    assert "pop_in(badge," not in rh_src
+    assert "pop_in(badge[0]" in rh_src
+    assert "pop_in(ic" in rh_src
+    assert "write_rtl(label," in rh_src
+
+    # Execute ShotMotionController logic directly via lightweight headless namespace
+    ns: dict[str, object] = {"_contains_arabic_text": lambda mob: bool(getattr(mob, "_is_text", False))}
+    for name in ("_MotionEntry", "_mob_family_ids", "_is_brand_logo_family", "ShotMotionController", "_extract_animation_targets"):
+        node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+
+    class _Mob:
+        def __init__(self, children=(), *, text=False, logo=False):
+            self.submobjects = list(children)
+            self.updaters = []
+            self._is_text = text
+            self._is_brand_logo = logo
+
+        def get_family(self):
+            out = [self]
+            for c in self.submobjects:
+                out.extend(c.get_family())
+            return out
+
+        def add_updater(self, u):
+            self.updaters.append(u)
+
+        def remove_updater(self, u):
+            if u in self.updaters:
+                self.updaters.remove(u)
+
+        def clear_updaters(self):
+            self.updaters.clear()
+
+    ctrl = ns["ShotMotionController"]()
+    child = _Mob()
+    parent = _Mob([child])
+    pkt = _Mob()
+    ar_txt = _Mob(text=True)
+    logo = _Mob(logo=True)
+    u_parent, u_pkt, u_logo = (lambda m, dt: None), (lambda m, dt: None), (lambda m, dt: None)
+    logo.add_updater(u_logo)
+
+    assert ctrl.register(ar_txt, lambda m, dt: None, kind="float") is None
+    assert ctrl.register(logo, lambda m, dt: None, kind="pulse") is None
+    assert ctrl.register(parent, u_parent, kind="float") is not None
+    assert ctrl.register(pkt, u_pkt, kind="flow") is not None
+
+    # Beat animating `child` must suspend `parent`'s float updater while keeping `pkt` flow alive
+    anim = types.SimpleNamespace(animations=[types.SimpleNamespace(mobject=child)])
+    targets = ns["_extract_animation_targets"]([anim])
+    suspended = ctrl.suspend_for_targets(targets)
+    assert u_parent not in parent.updaters
+    assert u_pkt in pkt.updaters
+    ctrl.resume(suspended)
+    assert u_parent in parent.updaters
+
+    # Scope teardown removes tracked updaters while preserving brand logo updater
+    ctrl.clear_scope(None, parent, pkt, logo)
+    assert not parent.updaters and not pkt.updaters
+    assert u_logo in logo.updaters
+
+
 
 
 

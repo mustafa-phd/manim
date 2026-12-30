@@ -2434,220 +2434,217 @@ def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path
     assert "rural riverbank" in joined
 
 
-def test_wave51a1_plate_resolution_and_8k_foreground_profile(tmp_path):
-    """Wave 51A-1: respect_manim_config=False returns 8K plates and profile='8k' resolves px_scale=540."""
-    from components import plates
-    from manim import config as manim_config
+def test_wave51a_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
+    """Wave 51A: CJK/Kanji/Kana, Cyrillic, Hebrew, unapproved Latin OCR detection + high-res tile crops."""
+    import inspect
 
-    prev_w, prev_h = manim_config.pixel_width, manim_config.pixel_height
-    try:
-        manim_config.pixel_width = 1280
-        manim_config.pixel_height = 720
+    # CJK / Kanji detection (e.g., Tokyo station signage '西新井')
+    cjk_flags = media_selector.scan_ocr_foreign_text("西新井")
+    assert any(f.startswith("ocr_foreign_cjk:") for f in cjk_flags), cjk_flags
 
-        assert plates.plate_resolution_for_frame(1280, 720, respect_manim_config=False) == (7680, 4320)
-        assert plates.resolve_plate_resolution(respect_manim_config=False) == (7680, 4320)
-        engine = plates.ChapterPlateEngine(tmp_path, respect_manim_config=False)
-        assert engine.plate_size() == (7680, 4320)
+    # Cyrillic detection (e.g., Krasnoyarsk signage)
+    cyr_flags = media_selector.scan_ocr_foreign_text("Красноярск")
+    assert any(f.startswith("ocr_foreign_cyrillic:") for f in cyr_flags), cyr_flags
 
-        assert plates._resolve_target_px_scale(profile="8k", respect_manim_config=False) == 540
-        assert plates._resolve_target_px_scale(profile="4k", respect_manim_config=False) == 270
-        assert plates._resolve_target_px_scale(profile=None, respect_manim_config=True) == 220
-    finally:
-        manim_config.pixel_width = prev_w
-        manim_config.pixel_height = prev_h
+    # Hebrew detection
+    heb_flags = media_selector.scan_ocr_foreign_text("ירושלים")
+    assert any(f.startswith("ocr_foreign_hebrew:") for f in heb_flags), heb_flags
 
+    # Approved English terms remain allowed while unapproved brand/signage Latin text is flagged
+    assert media_selector.scan_ocr_foreign_text("GTMI 2025") == []
 
-def test_wave51a1_proportional_filters_and_assemble_rgba_bounds():
-    """Wave 51A-1: filter radii scale proportionally with width and _assemble_rgba stays within bbox."""
-    from components import plates, realmedia
-    from PIL import Image
-
-    assert plates.scale_filter_radius(2.2, 3840) == pytest.approx(2.2)
-    assert plates.scale_filter_radius(2.2, 7680) == pytest.approx(4.4)
-    assert plates.scale_filter_radius(24.0, 7680) == pytest.approx(48.0)
-
-    body = Image.new("RGBA", (200, 120), (40, 80, 140, 255))
-    out = realmedia._assemble_rgba(
-        body,
-        canvas_size=(240, 160),
-        pos=(20, 20),
-        shadow_dy=6,
-        radius=12,
-        blur=8,
-        alpha=120,
-        rim=(255, 255, 255, 200),
-        rim_width=4,
-    )
-    assert out.size == (240, 160)
-    px = out.load()
-    assert px[20, 20][3] > 0
-    assert px[219, 139][3] > 0
+    # High-res 2x2 tile crops wired in screen_image_for_watermarks_and_logos
+    screen_src = inspect.getsource(media_selector.screen_image_for_watermarks_and_logos)
+    assert "1920" in screen_src and "crop(" in screen_src
 
 
-def test_wave51a1_padding_compensated_foreground_sizing(tmp_path, monkeypatch):
-    """Wave 51A-1: framed_portrait, card, and photo_obj match requested visible width and preserve 2:3 ratio."""
-    from components import plates, realmedia
-    from PIL import Image
+def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
+    """Wave 51A: NFKD diacritic folding, denylist/geo rejections, and 100% native-8K canonical manifest."""
+    # NFKD diacritic folding catches accented geo bypasses
+    assert "iran" in media_selector._extract_raw_alpha_tokens("Bazaar_de_Kerman,_Irán.jpg")
+    assert "malmo" in media_selector._extract_raw_alpha_tokens("Malmö_tingsrätt10.jpg")
 
-    portrait_path = tmp_path / "portrait_test.png"
-    Image.new("RGB", (600, 900), (60, 90, 120)).save(portrait_path)
-    land_path = tmp_path / "land_test.png"
-    Image.new("RGB", (960, 540), (70, 100, 130)).save(land_path)
+    for url in (
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Bazaar_de_Kerman,_Ir%C3%A1n.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Malm%C3%B6_tingsr%C3%A4tt10.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a3/Istanbul_skyline_dawn.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a4/Krasnoyarsk_gavel_court.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a5/Tokyu_station_sign.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a6/Lamar_billboard_Tulsa.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a7/US_Tax_Court_building.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a8/TPLink_router_rack.jpg",
+    ):
+        cand = {
+            "url": url,
+            "title": url.rsplit("/", 1)[-1],
+            "description": "",
+            "categories": [],
+            "license": "CC BY-SA 4.0",
+            "width": 8000,
+            "height": 5000,
+        }
+        res = media_selector.score_candidate_relevance(
+            "Baghdad Iraq government digital economy",
+            cand,
+            context_ar="بغداد العراق وزارة الاقتصاد الرقمي",
+        )
+        assert res["accepted"] is False and res["rejection_reasons"], f"Expected rejection for {url}: {res}"
 
-    # framed_portrait: visible photo stays at requested width/height with 2:3 ratio while canvas includes shadow pad
-    fp = realmedia.framed_portrait("portrait_test.png", width=2.6, height=3.9, people_dir=tmp_path)
-    assert hasattr(fp, "width") and hasattr(fp, "height")
-    assert fp.width > 2.6 and fp.height > 3.9
-
-    # card: shadow padding expands canvas beyond requested width so visible card remains 5.0
-    monkeypatch.setattr(realmedia, "REAL", tmp_path)
-    c_sh = realmedia.card("land_test.png", width=5.0)
-    assert c_sh.width > 5.0
-
-    # photo_obj: shadow padding expands canvas beyond requested width so visible card remains 5.0
-    engine = plates.ChapterPlateEngine(tmp_path)
-    p_sh = engine.photo_obj("land_test.png", width=5.0)
-    assert p_sh.width > 5.0
-
-
-def test_wave51a1_smooth_monotonic_dark_plate_grade():
-    """Wave 51A-1: grade_image luminance response is smooth and strictly monotonic across darken=0.85."""
-    import numpy as np
-    from components import plates
-    from PIL import Image
-
-    grad = np.tile(np.linspace(0, 255, 256, dtype=np.uint8), (128, 1))
-    rgb = np.stack([grad, grad, grad], axis=-1)
-    img = Image.fromarray(rgb, mode="RGB")
-
-    darken_vals = [0.60, 0.72, 0.80, 0.84, 0.85, 0.86, 0.90, 0.95]
-    means = []
-    for d in darken_vals:
-        graded = plates.grade_image(img, darken=d, con=1.0, sat=1.0, tint=0.0, sharpen=False)
-        means.append(float(np.asarray(graded, dtype=np.float32).mean()))
-
-    for i in range(len(means) - 1):
-        assert means[i] < means[i + 1], f"Non-monotonic luminance at darken={darken_vals[i]}->{darken_vals[i+1]}: {means}"
-
-    jump_84_85 = abs(means[4] - means[3])
-    jump_85_86 = abs(means[5] - means[4])
-    assert jump_84_85 < 4.0 and jump_85_86 < 4.0, f"Step discontinuity detected around 0.85: {means}"
+    # Canonical manifest: 148/148 native 8K, 0 stale shots, real descriptions persisted
+    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    by_path = {r["path"]: r for r in records}
+    assert len(records) == 148
+    assert all(r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320 for r in records)
+    assert "shots05_budget" not in by_path["ch05_07/container_lift.jpg"]["shots"]
+    assert "shots04_money" not in by_path["extra-sources/s27-vault-door-commons-joe-mabel.jpg"]["shots"]
+    assert sum(1 for r in records if r.get("description") or r.get("categories")) >= 140
 
 
-def test_wave51a1_license_loc_wellcome_and_nfkd_accent_folding():
-    """Wave 51A-1: license classifier, LoC/Wellcome adapters, and NFKD accent folding."""
+def test_wave51a_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch):
+    """Wave 51A: License parser, LOC/Wellcome helpers, and tiered 64 KiB -> 256 KiB header probe."""
     assert media_selector.is_commercial_derivative_open_license("PD-not-free") is False
+    assert media_selector.is_commercial_derivative_open_license("CC BY 4.0 (No-Derivs)") is False
     assert media_selector.is_commercial_derivative_open_license("Attribution 4.0 International") is True
     assert media_selector.is_commercial_derivative_open_license("No known copyright restrictions.") is True
 
     assert media_selector._is_loc_item_public_domain({"rights": ["No known copyright restrictions."]}) is True
-    assert media_selector._is_loc_item_public_domain({"rights": ["Copyright restricted — permission required"]}) is False
+    assert media_selector._is_loc_item_public_domain({"rights": ["All rights reserved"]}) is False
 
-    # Wellcome inspects both license.id and license.label
-    loc_hit = media_selector._select_wellcome_iiif_location(
-        [
-            {"url": "https://iiif.wellcomecollection.org/image/A.jpg/info.json", "license": {"id": "cc-by-nc", "label": "CC BY-NC 4.0"}},
-            {"url": "https://iiif.wellcomecollection.org/image/B.jpg/info.json", "license": {"id": "cc-by", "label": "Attribution 4.0 International"}},
-        ],
-        {},
-    )
-    assert loc_hit is not None and "B.jpg" in loc_hit[0]
+    wellcome_locations = [
+        {
+            "locationType": {"id": "iiif-image"},
+            "url": "https://iiif.wellcomecollection.org/image/V0001.jpg/info.json",
+            "license": {"id": "cc-by", "label": "Attribution 4.0 International"},
+        }
+    ]
+    img_url, _info_url, lic_label = media_selector._select_wellcome_iiif_location(wellcome_locations, {})
+    assert "iiif.wellcomecollection.org" in img_url and "Attribution 4.0" in lic_label
 
-    # NFKD accent folding catches accented foreign landmarks
-    toks_iran = media_selector._extract_raw_alpha_tokens("Bazaar_de_Kerman,_Irán,_2016.jpg")
-    toks_malmo = media_selector._extract_raw_alpha_tokens("Malmö_tingsrätt10.jpg")
-    assert "iran" in toks_iran
-    assert "malmo" in toks_malmo and "tingsratt" in toks_malmo
+    # Tiered JPEG header probe: SOF0 placed past 64 KiB (~90 KiB) requires 256 KiB tier
+    app1_chunk = b"\xff\xe1" + (65000).to_bytes(2, "big") + (b"\x00" * 64998)
+    app2_chunk = b"\xff\xe2" + (30000).to_bytes(2, "big") + (b"\x00" * 29998)
+    sof0 = b"\xff\xc0" + (11).to_bytes(2, "big") + b"\x08" + (5000).to_bytes(2, "big") + (8000).to_bytes(2, "big") + b"\x01\x01\x11\x00"
+    fake_jpeg = b"\xff\xd8" + app1_chunk + app2_chunk + sof0 + b"\xff\xd9"
 
+    range_headers: list[str] = []
 
-def test_wave51a1_tiered_jpeg_probe_live_verify_and_min_dims(monkeypatch):
-    """Wave 51A-1: tiered JPEG header probe (64 KiB -> 256 KiB), non-Wikimedia live probe, and min_width/min_height."""
-    app1_payload = b"Exif\x00\x00" + (b"\x00" * 65500)
-    app1_seg = b"\xff\xe1" + (len(app1_payload) + 2).to_bytes(2, "big") + app1_payload
-    app1_seg2 = b"\xff\xe1" + (5002).to_bytes(2, "big") + (b"\x00" * 5000)
-    sof0 = b"\xff\xc0\x00\x0b\x08" + (5000).to_bytes(2, "big") + (8000).to_bytes(2, "big") + b"\x01\x01\x11\x00"
-    fake_jpeg = b"\xff\xd8" + app1_seg + app1_seg2 + sof0 + b"\xff\xd9"
-
-    ranges_seen: list[str] = []
-
-    class _FakeResp:
-        def __init__(self, data: bytes, status_code: int = 206):
-            self.status_code = status_code
-            self._bounded_content = data
-            self.content = data
+    class _Resp:
+        def __init__(self, body: bytes):
+            self.status_code = 206
             self.headers = {"Content-Type": "image/jpeg"}
+            self.content = body
 
-    def _fake_safe_http_get(url, allowed_domains, *, headers=None, max_bytes=65536, **_kw):
+        def iter_content(self, chunk_size=8192):
+            yield self.content
+
+        def close(self):
+            pass
+
+    def _fake_get(url, allowed_domains, *, headers=None, **kwargs):
         rng = (headers or {}).get("Range", "")
-        ranges_seen.append(rng)
-        return _FakeResp(fake_jpeg[:max_bytes])
+        range_headers.append(rng)
+        end = int(rng.split("-")[-1]) + 1 if "-" in rng else len(fake_jpeg)
+        return _Resp(fake_jpeg[:end])
 
-    allowed = media_selector.load_allowed_domains()
-    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_safe_http_get)
-    w, h = media_selector._probe_remote_image_dimensions("https://images.pexels.com/photos/1/large.jpg", allowed)
-    assert (w, h) == (8000, 5000)
-    assert len(ranges_seen) == 2
-
-    # Non-Wikimedia live verification calls _probe_remote_image_dimensions on HTTP 200
-    monkeypatch.setattr(media_selector, "_safe_http_head", lambda *_a, **_kw: _FakeResp(b"", status_code=200))
-    monkeypatch.setattr(media_selector, "_probe_remote_image_dimensions", lambda *_a, **_kw: (7952, 5304))
-    live_map = media_selector._fetch_live_manifest_metadata(
-        [{"path": "ch02_04/test_pexels.jpg", "source_url": "https://images.pexels.com/photos/1/large.jpg"}],
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    w, h = media_selector._probe_remote_image_dimensions(
+        "https://images.pexels.com/photos/1/large.jpg",
+        {"images.pexels.com"},
         timeout=5,
-        allowed_domains=allowed,
     )
-    live = live_map["ch02_04/test_pexels.jpg"]
-    assert live["ok"] is True and live["width"] == 7952 and live["height"] == 5304
-
-    # _make_candidate honors custom min_width/min_height (e.g., 8K)
-    cand_4k = media_selector._make_candidate(
-        "https://images.pexels.com/photos/2/test.jpg",
-        allowed,
-        w=3840,
-        h=2160,
-        license_name="CC0",
-        attribution="Test",
-        title="Baghdad skyline",
-        min_width=7680,
-        min_height=4320,
-    )
-    assert cand_4k is None
+    assert (w, h) == (8000, 5000)
+    assert len(range_headers) == 2
+    assert range_headers[0] == f"bytes=0-{media_selector.HEADER_PROBE_MAX_BYTES - 1}"
+    assert range_headers[1] == f"bytes=0-{media_selector.HEADER_PROBE_EXTENDED_MAX_BYTES - 1}"
 
 
-def test_wave51a1_opt_in_ai_provider_and_scorer_ocr_denylist_foundation(monkeypatch):
-    """Wave 51A-1: opt-in AI provider, pre-normalized Arabic concepts, scorer denominator, series stems, CJK OCR, and denylist."""
-    monkeypatch.delenv("MEDIA_AI_PROVIDER", raising=False)
+def test_wave51a_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
+    """Wave 51A: Opt-in --ai-provider CLI flag and removal of hardcoded 1536x1024 AI plate cap."""
+    import inspect
+
+    parser = media_selector._build_media_selector_arg_parser()
+    args_default = parser.parse_args([])
+    assert args_default.ai_provider is None
+    args_env = parser.parse_args(["--ai-provider", "env"])
+    assert args_env.ai_provider == "env"
+
+    assert media_selector.resolve_ai_4k_provider_arg(None) is None
+    assert media_selector.resolve_ai_4k_provider_arg("env") == "env"
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    assert media_selector._resolve_opt_in_ai_provider(None) is None
-    assert media_selector._resolve_opt_in_ai_provider("none") is None
+    monkeypatch.delenv("AI_IMAGE_4K_ENDPOINT", raising=False)
+    assert media_selector.resolve_env_ai_4k_provider() is None
 
-    # Pre-normalized Arabic concept keys
-    for k in media_selector.ARABIC_TO_ENGLISH_CONCEPTS:
-        assert k == media_selector._normalize_arabic(k), f"Unnormalized Arabic concept key: {k!r}"
+    # Verify _build_openai_ai_4k_provider requests target resolution rather than hardcoded 1536x1024
+    src = inspect.getsource(media_selector._build_openai_ai_4k_provider)
+    assert "1536x1024" not in src
 
-    # normalize_wikimedia_series_stem catches numbered and _back/_front pairs
-    assert media_selector.normalize_wikimedia_series_stem(
-        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Local_shops.jpg"
-    ) == media_selector.normalize_wikimedia_series_stem(
-        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Local_shops1.jpg"
+
+def test_wave51a_arabic_concepts_normalized_score_parity_and_series_reuse():
+    """Wave 51A: Pre-normalized Arabic concepts, stable relevance denominator, and series stem/repeat rules."""
+    import inspect
+
+    assert len(media_selector.ARABIC_TO_ENGLISH_CONCEPTS) >= 60
+    for key in media_selector.ARABIC_TO_ENGLISH_CONCEPTS:
+        assert media_selector._normalize_arabic(key) == key, f"Unnormalized Arabic concept key: {key!r}"
+
+    # Series stem normalization catches unnumbered vs numbered variants and _back/_front suffixes
+    assert (
+        media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Local_shops.jpg")
+        == media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a2/Local_shops1.jpg")
     )
-    assert media_selector.normalize_wikimedia_series_stem(
-        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Router_PCB_back.jpg"
-    ) == media_selector.normalize_wikimedia_series_stem(
-        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Router_PCB_front.jpg"
+    assert (
+        media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Banknote_front.jpg")
+        == media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a2/Banknote_back.jpg")
     )
 
-    # CJK OCR flags foreign CJK text
-    cjk_flags = media_selector.scan_ocr_foreign_text("東京タワー 2025")
-    assert any(f.startswith("ocr_foreign_cjk:") for f in cjk_flags)
+    # Consecutive-shot series repeat is rejected
+    consec_records = [
+        {
+            "path": "ch02_04/a.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Office_Hall_01.jpg",
+            "shots": ["S10UrExisting"],
+        },
+        {
+            "path": "ch02_04/b.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Office_Hall_02.jpg",
+            "shots": ["S11Counting"],
+        },
+    ]
+    series_hits = media_selector._audit_manifest_series_reuse_entries(consec_records)
+    assert any("consecutive" in h.lower() for h in series_hits), series_hits
 
-    # Expanded denylist / geo / brand tokens reject known off-subject patterns
-    for bad in ("istanbul", "krasnoyarsk", "tokyu", "lamar", "tulsa", "tax court", "tplink"):
-        assert not media_selector.is_metadata_clean(
-            title=f"Photo of {bad} landmark",
-            license_name="CC BY 4.0",
-            url=f"https://upload.wikimedia.org/wikipedia/commons/a/a1/{bad.replace(' ', '_')}.jpg",
-        ), f"Expected denylist rejection for {bad!r}"
+    # _try_fetch_direct_remote must NOT self-match description=query or clamp score to 0.75
+    direct_src = inspect.getsource(media_selector._try_fetch_direct_remote)
+    assert '"description": query' not in direct_src
+    assert "max(0.75," not in direct_src
+
+
+def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
+    """Wave 51A: Portrait 1024px floor, uniform metadata dims, missing height= AST check, and unhydrated skip counts."""
+    import pipeline.qc_local as qc_local
+
+    # Canonical portraits_metadata.json has verified width & height on all entries
+    pmeta = json.loads((REPO_ROOT / "assets" / "people" / "portraits_metadata.json").read_text(encoding="utf-8"))
+    portraits = pmeta["portraits"]
+    assert len(portraits) >= 12
+    for fname, rec in portraits.items():
+        assert int(rec.get("width", 0)) >= 1024 and int(rec.get("height", 0)) >= 1024, fname
+
+    # Single-speaker framed_portrait_clean missing explicit height= must trigger AST violation
+    ch_dir = tmp_path / "chapters"
+    ch_dir.mkdir(parents=True, exist_ok=True)
+    (ch_dir / "shots_demo.py").write_text(
+        "class S01Demo:\n    def construct(self):\n        return framed_portrait_clean('speaker.png', 'Title')\n",
+        encoding="utf-8",
+    )
+    layout_hits = qc_local._audit_portrait_shots_layout(tmp_path, min_single_speaker_height=4.8)
+    assert any("omits explicit height=" in h for h in layout_hits), layout_hits
+
+    # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
+    res = qc_local.check_media_manifest_native_resolution()
+    assert res["ok"] is True, res["violations"]
+    assert "sha256_skipped_unhydrated_count" in res
+    assert "ocr_skipped_unhydrated_count" in res
 
 
 

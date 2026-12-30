@@ -152,7 +152,7 @@ AVATAR_ORBIT_CY = 540.0
 AVATAR_ORBIT_RX = 408.0
 AVATAR_ORBIT_RY = 148.0
 AVATAR_ORBIT_ROT_DEG = -24.0
-AVATAR_ORBIT_START_THETA_DEG = 38.0
+AVATAR_ORBIT_START_THETA_DEG = 26.0
 
 BRAND_PNG_SPECS: tuple[tuple[str, str, int, int, bool], ...] = (
     ("logo_final.svg", "logo_avatar_1080.png", 1080, 1080, False),
@@ -1699,14 +1699,93 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
     }
 
 
+def _brand_point_to_segment_dist(
+    px: float,
+    py: float,
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+) -> float:
+    """Return exact Euclidean distance from point ``(px, py)`` to line segment ``(ax, ay)-(bx, by)``."""
+    dx = bx - ax
+    dy = by - ay
+    seg_len2 = dx * dx + dy * dy
+    if seg_len2 <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _brand_point_in_polygon(px: float, py: float, verts: list[tuple[float, float]]) -> bool:
+    """Return True when ``(px, py)`` lies strictly inside the simple polygon ``verts``."""
+    inside = False
+    n = len(verts)
+    for i in range(n):
+        x1, y1 = verts[i]
+        x2, y2 = verts[(i + 1) % n]
+        if (y1 > py) != (y2 > py):
+            x_int = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px < x_int:
+                inside = not inside
+    return inside
+
+
+def _brand_star_satellite_clearance_px(root: ET.Element) -> float | None:
+    """Compute signed clearance (px) between #fivePointStarOuter's outer stroke and #satelliteNode's circle.
+
+    Returns ``None`` when either element is absent (e.g. synthetic minimal SVGs).
+    Positive values indicate clean visible separation; ``<= 0.0`` indicates touching or collision.
+    """
+    by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
+    star_el = by_id.get("fivePointStarOuter")
+    sat_grp = by_id.get("satelliteNode")
+    if star_el is None or sat_grp is None:
+        return None
+
+    nums = [float(tok) for tok in re.findall(r"[-+]?\d*\.?\d+", star_el.attrib.get("points", ""))]
+    if len(nums) < 6 or len(nums) % 2 != 0:
+        return None
+    verts = [(nums[i], nums[i + 1]) for i in range(0, len(nums), 2)]
+
+    sw_raw = star_el.attrib.get("stroke-width", "0")
+    half_stroke = float(str(sw_raw).strip().rstrip("px")) / 2.0
+
+    sat_circle = next((el for el in sat_grp.iter() if _brand_local_tag(el.tag) == "circle"), None)
+    if sat_circle is None:
+        return None
+    tr = sat_grp.attrib.get("transform", "")
+    m_tr = re.search(r"translate\(\s*([-+]?\d*\.?\d+)(?:[\s,]+([-+]?\d*\.?\d+))?\s*\)", tr)
+    tx = float(m_tr.group(1)) if m_tr else 0.0
+    ty = float(m_tr.group(2)) if (m_tr and m_tr.group(2) is not None) else 0.0
+    sat_cx = tx + float(sat_circle.attrib.get("cx", "0"))
+    sat_cy = ty + float(sat_circle.attrib.get("cy", "0"))
+    sat_r = float(sat_circle.attrib.get("r", "0"))
+
+    min_edge_dist = min(
+        _brand_point_to_segment_dist(
+            sat_cx,
+            sat_cy,
+            verts[i][0],
+            verts[i][1],
+            verts[(i + 1) % len(verts)][0],
+            verts[(i + 1) % len(verts)][1],
+        )
+        for i in range(len(verts))
+    )
+    signed_dist = -min_edge_dist if _brand_point_in_polygon(sat_cx, sat_cy, verts) else min_edge_dist
+    return round(signed_dist - half_stroke - sat_r, 2)
+
+
 def brand_audit_avatar_geometry_and_strokes(
     logo_final_svg: Path,
     logo_nobg_svg: Path,
     logo_nobg_png: Path,
 ) -> dict[str, Any]:
-    """Validate avatar stroke widths (>= 24px), circular-crop radial occupancy (<= 85%), and vertical offset (<= 3%)."""
+    """Validate avatar stroke widths (>= 30px), star-to-satellite clearance (> 0px), occupancy (<= 85%), and vertical offset (<= 3%)."""
     violations: list[str] = []
     min_stroke_seen = float("inf")
+    min_clearance_seen = float("inf")
 
     for svg_path in (logo_final_svg, logo_nobg_svg):
         if not svg_path.is_file():
@@ -1729,6 +1808,14 @@ def brand_audit_avatar_geometry_and_strokes(
                         f"{svg_path.name}: stroke-width={sw}px < {AVATAR_MIN_STROKE_PX}px "
                         f"({sw * 48.0 / 1080.0:.2f}px at 48x48)"
                     )
+        clearance_px = _brand_star_satellite_clearance_px(root)
+        if clearance_px is not None:
+            min_clearance_seen = min(min_clearance_seen, clearance_px)
+            if clearance_px <= 0.0:
+                violations.append(
+                    f"{svg_path.name}: star border collides with orbital companion circle "
+                    f"(clearance={clearance_px:.2f}px <= 0.00px)"
+                )
 
     radial_occupancy_pct = 0.0
     vertical_offset_pct = 0.0
@@ -1778,6 +1865,7 @@ def brand_audit_avatar_geometry_and_strokes(
     return {
         "ok": len(violations) == 0,
         "min_stroke_px": None if not math.isfinite(min_stroke_seen) else min_stroke_seen,
+        "min_star_satellite_clearance_px": None if not math.isfinite(min_clearance_seen) else min_clearance_seen,
         "radial_occupancy_pct": radial_occupancy_pct,
         "vertical_offset_pct": vertical_offset_pct,
         "raster_checks_skipped_no_pil": not has_pil,

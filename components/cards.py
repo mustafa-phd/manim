@@ -1352,13 +1352,13 @@ def editorial_line(
     """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
     from components.badges import fit_arabic_text, icon_text_row
 
-    eff_weight = weight if weight is not None else ("Bold" if int(size) >= 42 else "Regular")
-    eff_min_pt = min(MIN_FONT_SIZE, int(size))
+    eff_weight = weight if weight is not None else "Regular"
+    eff_size = max(MIN_FONT_SIZE, int(size))
     if icon_name:
         txt_w = max(2.0, float(max_width) - 0.85)
         txt = fit_arabic_text(
-            str(text), max_width=txt_w, size=size, color=color, bg=bg,
-            max_lines=1, min_font_size=eff_min_pt, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
+            str(text), max_width=txt_w, size=eff_size, color=color, bg=bg,
+            max_lines=1, min_font_size=MIN_FONT_SIZE, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
         )
         row = icon_text_row(icon_name, txt, accent, buff=0.20, bg=bg, circle=False, with_badge=False, aligned_edge=ORIGIN)
         row.bar = row.icon_mob
@@ -1367,8 +1367,8 @@ def editorial_line(
     marker = divider(color=accent, width=0.045, height=float(bar_height), orientation="v", style="bar", opacity=0.96)
     txt_w = max(2.0, float(max_width) - 0.30)
     txt = fit_arabic_text(
-        str(text), max_width=txt_w, size=size, color=color, bg=bg,
-        max_lines=1, min_font_size=eff_min_pt, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
+        str(text), max_width=txt_w, size=eff_size, color=color, bg=bg,
+        max_lines=1, min_font_size=MIN_FONT_SIZE, aligned_edge=RIGHT, strict_single_line=True, weight=eff_weight,
     )
     row = rtl_row(marker, txt, buff=0.20, aligned_edge=ORIGIN)
     row.bar = marker

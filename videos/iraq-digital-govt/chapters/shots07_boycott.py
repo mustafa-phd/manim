@@ -594,9 +594,6 @@ class S49QuotaFear(ShotScene):
 class S50YasiriWarning(ShotScene):
     """Commanding 2:3 Yasiri portrait on RIGHT + Branching Ministry Org-Chart Pyramid on LEFT."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s50_yasiri_25_departments.jpg",
@@ -1099,9 +1096,6 @@ class S53PostsBeforeBudget(ShotScene):
 class S53BBudgetTax10(ShotScene):
     """Commanding 2:3 Marsoumi portrait on RIGHT + Crisp Native Manim Smartphone Screen & 10% tax."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "filecabinets.jpg",
@@ -1143,8 +1137,8 @@ class S53BBudgetTax10(ShotScene):
             show_qr=False,
             show_chip=False,
             show_bars=False,
-            title_size=24,
-            sub_size=22,
+            title_size=28,
+            sub_size=24,
             badge_size=38,
         )
 
@@ -1154,8 +1148,8 @@ class S53BBudgetTax10(ShotScene):
             _ch07_ar_scaled("نقال وإنترنت", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
         )
-        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=23, weight="NORMAL")
-        b2 = _ch07_bullet_scaled("هل تفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=23, weight="NORMAL")
+        b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=24, weight="NORMAL")
+        b2 = _ch07_bullet_scaled("هل تفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=24, weight="NORMAL")
         text_col = rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
         lower_split = rtl_row(phone, text_col, buff=0.44)
@@ -1280,9 +1274,6 @@ class S53FCelebrityAdFees(ShotScene):
     """Commanding 2:3 Marsoumi portrait on RIGHT + Crisp Native Manim Smartphone Screen showing
     sponsored ad fee audit ('بلا نسبة')."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s53f_celebrity_ad_fees.jpg",
@@ -1324,8 +1315,8 @@ class S53FCelebrityAdFees(ShotScene):
             show_qr=False,
             show_chip=False,
             show_bars=False,
-            title_size=24,
-            sub_size=22,
+            title_size=28,
+            sub_size=24,
             badge_size=32,
         )
 
@@ -1334,8 +1325,8 @@ class S53FCelebrityAdFees(ShotScene):
             _ch07_ar_scaled("بلا نسبة منشورة", size=30, color="#FFD6DE", max_width=4.55, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
-        l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=23, weight="NORMAL")
-        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=23, weight="NORMAL")
+        l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=24, weight="NORMAL")
+        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=24, weight="NORMAL")
         text_col = rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
 
         lower_split = rtl_row(phone, text_col, buff=0.44)

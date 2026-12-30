@@ -698,7 +698,7 @@ class S24SocialAds(ShotScene):
             "عضو مجلس النواب — تصريح 7 كانون الأول",
             max_width=info_w,
             color=C.GOLD_LIGHT,
-            size=22,
+            size=24,
             alignment="RIGHT",
         )
         speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
@@ -718,8 +718,8 @@ class S24SocialAds(ShotScene):
             load_brand_icon("instagram", "#FF6B9D", height=0.38, bg="#161230"),
             load_brand_icon("tiktok", "#25F4EE", height=0.38, bg="#161230"),
         ).arrange(LEFT, buff=0.38)
-        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=23, alignment="CENTER", weight=BOLD)
-        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        src_t1 = _ch04_scaled_lbl("إعلانات المنصات", max_width=2.68, color=C.GOLD_LIGHT, size=26, alignment="CENTER", weight=BOLD)
+        src_t2 = _ch04_scaled_lbl("تمويل داخل العراق", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER")
         src_in = VGroup(brand_logos, src_t1, src_t2).arrange(DOWN, buff=0.12)
         src_node = VGroup(src_bg, src_in)
 
@@ -742,8 +742,8 @@ class S24SocialAds(ShotScene):
             stroke_width=1.8,
         )
         offshore_ic = load_icon("globe2", pack="bootstrap", color=coral_c, height=0.38)
-        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.68, color=C.CREAM, size=23, alignment="CENTER", weight=BOLD)
-        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.68, color=C.CREAM, size=20, alignment="CENTER")
+        offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.68, color=C.CREAM, size=26, alignment="CENTER", weight=BOLD)
+        offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.68, color=C.CREAM, size=24, alignment="CENTER")
         offshore_in = VGroup(offshore_ic, offshore_t1, offshore_t2).arrange(DOWN, buff=0.12)
         offshore = VGroup(offshore_bg, offshore_in)
         ad_strip = rtl_row(src_node, out_arr, offshore, buff=0.16)
@@ -798,7 +798,7 @@ class S24SocialAds(ShotScene):
     def tear_down(self):
         super(ShotScene, self).tear_down()
         if self.lint_enabled and self.mobjects:
-            self.lint_frame(min_font_size=20)
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S25
@@ -1140,7 +1140,7 @@ class S27SavingClaim(ShotScene):
             "تصريح 10 كانون الأول",
             max_width=info_w,
             color=C.GOLD_LIGHT,
-            size=23,
+            size=24,
             alignment="RIGHT",
         )
         speaker_block = rtl_stack(speaker_name, speaker_sub, buff=0.12, aligned_edge=RIGHT)
@@ -1158,8 +1158,8 @@ class S27SavingClaim(ShotScene):
         save_bar = Line(ORIGIN, LEFT * 1.25, color=gold_c, stroke_width=2.2, stroke_opacity=0.92)
         save_in = VGroup(
             save_bar,
-            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=25, alignment="CENTER", weight=BOLD),
-            _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
+            _ch04_scaled_lbl("توفير إداري", max_width=2.56, color=C.GOLD_LIGHT, size=28, alignment="CENTER", weight=BOLD),
+            _ch04_scaled_lbl("خفض نفقات", max_width=2.56, color=C.CREAM, size=24, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
 
@@ -1177,8 +1177,8 @@ class S27SavingClaim(ShotScene):
         rev_bar = Line(ORIGIN, LEFT * 1.25, color=coral_c, stroke_width=2.2, stroke_opacity=0.92)
         rev_in = VGroup(
             rev_bar,
-            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=25, alignment="CENTER", weight=BOLD),
-            _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=21, alignment="CENTER"),
+            _ch04_scaled_lbl("إيراد جديد", max_width=2.56, color=C.CREAM, size=28, alignment="CENTER", weight=BOLD),
+            _ch04_scaled_lbl("دخل للخزينة", max_width=2.56, color=C.CREAM, size=24, alignment="CENTER"),
         ).arrange(DOWN, buff=0.14)
         rev_chip = VGroup(rev_bg, rev_in)
 
@@ -1222,7 +1222,7 @@ class S27SavingClaim(ShotScene):
     def tear_down(self):
         super(ShotScene, self).tear_down()
         if self.lint_enabled and self.mobjects:
-            self.lint_frame(min_font_size=20)
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S28
@@ -1371,7 +1371,7 @@ class S28SalesNotProfit(ShotScene):
     def tear_down(self):
         super(ShotScene, self).tear_down()
         if self.lint_enabled and self.mobjects:
-            self.lint_frame(min_font_size=20)
+            self.lint_frame()
 
 
 # ------------------------------------------------------------------ S29

@@ -744,30 +744,25 @@ def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     return max(float(c["end"]) for c in cues)
 
 
-_TTML_1_0_NS = "http://www.w3.org/ns/ttml"
-_TTML_1_0_TTP_NS = "http://www.w3.org/ns/ttml#parameter"
-_TTML_1_0_TTS_NS = "http://www.w3.org/ns/ttml#styling"
+_TTML_1_0_NS = TTML_1_0_NAMESPACE
+_TTML_1_0_TTP_NS = TTML_1_0_PARAMETER_NAMESPACE
+_TTML_1_0_TTS_NS = TTML_1_0_STYLING_NAMESPACE
 _XML_NS = "http://www.w3.org/XML/1998/namespace"
+_TTML_BOM_ENCODINGS: tuple[tuple[tuple[bytes, ...], str], ...] = (
+    ((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff"), "utf-32"),
+    ((b"\xff\xfe", b"\xfe\xff"), "utf-16"),
+    ((b"\xef\xbb\xbf",), "utf-8-sig"),
+    ((b"\x00\x00\x00<",), "utf-32-be"),
+    ((b"<\x00\x00\x00",), "utf-32-le"),
+    ((b"\x00<",), "utf-16-be"),
+    ((b"<\x00",), "utf-16-le"),
+)
 
 
 def _decode_ttml_bytes_safe(raw: bytes) -> str:
     """Decode TTML bytes with BOM-aware UTF-8/UTF-16/UTF-32 handling, rejecting invalid encodings or NULs."""
-    if raw.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
-        text = raw.decode("utf-32")
-    elif raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        text = raw.decode("utf-16")
-    elif raw.startswith(b"\xef\xbb\xbf"):
-        text = raw.decode("utf-8-sig")
-    elif len(raw) >= 4 and raw[0:4] == b"\x00\x00\x00<":
-        text = raw.decode("utf-32-be")
-    elif len(raw) >= 4 and raw[0:4] == b"<\x00\x00\x00":
-        text = raw.decode("utf-32-le")
-    elif len(raw) >= 2 and raw[0:2] == b"\x00<":
-        text = raw.decode("utf-16-be")
-    elif len(raw) >= 2 and raw[0:2] == b"<\x00":
-        text = raw.decode("utf-16-le")
-    else:
-        text = raw.decode("utf-8")
+    encoding = next((enc for prefixes, enc in _TTML_BOM_ENCODINGS if raw.startswith(prefixes)), "utf-8")
+    text = raw.decode(encoding)
     if "\x00" in text:
         raise ValueError("TTML payload contains embedded NUL bytes")
     return text
@@ -819,16 +814,12 @@ def is_valid_ttml_color(value: str) -> bool:
     text = str(value or "").strip()
     if not text:
         return False
-    if text.lower() in _TTML_1_0_NAMED_COLORS:
+    if text.lower() in _TTML_1_0_NAMED_COLORS or _TTML_HEX_COLOR_RE.match(text):
         return True
-    if _TTML_HEX_COLOR_RE.match(text):
-        return True
-    m_rgb = _TTML_RGB_COLOR_RE.match(text)
-    if m_rgb:
-        return all(0 <= int(ch) <= 255 for ch in m_rgb.groups())
-    m_rgba = _TTML_RGBA_COLOR_RE.match(text)
-    if m_rgba:
-        return all(0 <= int(ch) <= 255 for ch in m_rgba.groups())
+    for pat in (_TTML_RGB_COLOR_RE, _TTML_RGBA_COLOR_RE):
+        m = pat.match(text)
+        if m:
+            return all(0 <= int(ch) <= 255 for ch in m.groups())
     return False
 
 
@@ -1039,17 +1030,7 @@ def validate_ttml_xml(
     }
 
 
-def _validate_ttml_file(
-    path: Path,
-    *,
-    max_cpl=42,
-    max_cps=20.0,
-    min_dur=5 / 6,
-    max_dur=7.0,
-    gap=0.083,
-    require_rtl_marks=True,
-    check_line_end=True,
-):
+def _validate_ttml_file(path: Path, **validate_kwargs):
     """Safely parse and validate a W3C TTML 1.0 XML caption file via canonical ``validate_ttml_xml``."""
     rep = validate_ttml_xml(
         path,
@@ -1060,21 +1041,8 @@ def _validate_ttml_file(
     )
     problems: list[tuple[int, str]] = [(0, v) for v in rep["violations"]]
     cues: list[dict] = rep["cues"]
-    if not cues:
-        return cues, problems
-
-    problems.extend(
-        validate(
-            cues,
-            max_cpl=max_cpl,
-            max_cps=max_cps,
-            min_dur=min_dur,
-            max_dur=max_dur,
-            gap=gap,
-            require_rtl_marks=require_rtl_marks,
-            check_line_end=check_line_end,
-        )
-    )
+    if cues:
+        problems.extend(validate(cues, **validate_kwargs))
     return cues, problems
 
 
@@ -1090,28 +1058,14 @@ def validate_file(
 ):
     """Parse and validate an existing SRT, WebVTT, or TTML 1.0 file against caption rules."""
     p = Path(path)
-    if p.suffix.lower() == ".ttml":
-        return _validate_ttml_file(
-            p,
-            max_cpl=max_cpl,
-            max_cps=max_cps,
-            min_dur=min_dur,
-            max_dur=max_dur,
-            gap=gap,
-            require_rtl_marks=require_rtl_marks,
-            check_line_end=check_line_end,
-        )
-    cues = parse_subtitles(p.read_text(encoding="utf-8"))
-    return cues, validate(
-        cues,
-        max_cpl=max_cpl,
-        max_cps=max_cps,
-        min_dur=min_dur,
-        max_dur=max_dur,
-        gap=gap,
-        require_rtl_marks=require_rtl_marks,
-        check_line_end=check_line_end,
+    kw = dict(
+        max_cpl=max_cpl, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur,
+        gap=gap, require_rtl_marks=require_rtl_marks, check_line_end=check_line_end,
     )
+    if p.suffix.lower() == ".ttml":
+        return _validate_ttml_file(p, **kw)
+    cues = parse_subtitles(p.read_text(encoding="utf-8"))
+    return cues, validate(cues, **kw)
 
 
 def ts(t, sep):
