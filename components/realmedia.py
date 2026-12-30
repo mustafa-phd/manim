@@ -88,7 +88,6 @@ _PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 # Official 2:3 (1024x1536) speaker portrait aspect ratio and default Manim dimensions
 PORTRAIT_ASPECT_RATIO = 2.0 / 3.0
-MIN_PORTRAIT_HEIGHT = 3.8
 DEFAULT_PORTRAIT_WIDTH = 3.6
 DEFAULT_PORTRAIT_HEIGHT = 5.4
 DEFAULT_PORTRAIT_PAIR_WIDTH = 3.2
@@ -675,7 +674,6 @@ __all__ = [
     "GRADED",
     "INDIGO",
     "MAX_IMAGE_PIXELS",
-    "MIN_PORTRAIT_HEIGHT",
     "PEOPLE_DIR",
     "PORTRAIT_ASPECT_RATIO",
     "PORTRAIT_REGISTRY",

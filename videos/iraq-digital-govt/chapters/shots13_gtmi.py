@@ -59,7 +59,6 @@ from components.layout import (
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
-    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
@@ -180,12 +179,7 @@ class S102GtmiRecall(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.25),
@@ -195,7 +189,6 @@ class S102GtmiRecall(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -270,12 +263,7 @@ class S102bCore60(ShotScene):
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(lead, "rise"), (pt2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 60.48, start_value=0.0, run_time=1.20),
@@ -285,7 +273,6 @@ class S102bCore60(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -354,12 +341,7 @@ class S103Services64(ShotScene):
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(ic1, "rise"), (ic2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 63.88, start_value=0.0, run_time=1.20),
@@ -369,7 +351,6 @@ class S103Services64(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -456,12 +437,7 @@ class S104Enablers36(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (e1, "rise"), (e2, "rise"), (e3, "rise"), (e4, "rise"), (e5, "rise"), (cal_bar, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 36.31, start_value=0.0, run_time=1.20),
@@ -478,7 +454,6 @@ class S104Enablers36(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -556,12 +531,7 @@ class S105Engagement25(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise"), (eng_bar, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, 25.04, start_value=0.0, run_time=1.20),
@@ -571,7 +541,6 @@ class S105Engagement25(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -630,12 +599,7 @@ class S106CoreAndTotal(ShotScene):
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.20),
@@ -645,7 +609,6 @@ class S106CoreAndTotal(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -735,12 +698,7 @@ class S107RealProblem(ShotScene):
             [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(chart.rows[2], scale_factor=1.05, color=VIOLET),
@@ -751,7 +709,6 @@ class S107RealProblem(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s107.gap")
 
@@ -814,12 +771,7 @@ class S108SaudiJordan(ShotScene):
             [(r, "rise") for r in chart.rows] + [(sep, "fade"), (saudi_gap, "pop"), (v_div, "fade"), (jordan_gap, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         _animate_bar_chart_growth(chart, run_time=1.30),
@@ -830,7 +782,6 @@ class S108SaudiJordan(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -931,12 +882,7 @@ class S109JordanOneEntity(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(hub_3d.crown, scale_factor=1.18, color=GOLD),
@@ -946,7 +892,6 @@ class S109JordanOneEntity(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1011,12 +956,7 @@ class S110Benchmark(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.20),
@@ -1031,5 +971,4 @@ class S110Benchmark(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )

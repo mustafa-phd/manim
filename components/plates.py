@@ -12,28 +12,28 @@ import math
 import os
 import re
 import sys
-import tempfile
 from functools import lru_cache
 from pathlib import Path
+
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - headless pytest collection guard
+    np = None
 
 from components.tokens import (
     C,
     REPO_ROOT,
     _manim,
+    atomic_save_image,
     hex_to_rgb,
     is_offline_mode,
     safe_open_image,
 )
 
 try:
-    import numpy as np
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
-    np = None
-
-try:
-    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
-except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
-    Image = ImageChops = ImageDraw = ImageEnhance = ImageFilter = None
+    Image = ImageDraw = ImageEnhance = ImageFilter = None
 
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
@@ -360,34 +360,6 @@ def fast_gaussian_blur(img, radius: float, *, scale_threshold: int = 1600, scale
     return img.filter(ImageFilter.GaussianBlur(float(radius)))
 
 
-def atomic_save_image(img, dest_path, **save_kwargs):
-    """Write a PIL image atomically via a sibling temp file + os.replace()."""
-    dest_path = Path(dest_path)
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    suffix = dest_path.suffix or ".png"
-    if suffix.lower() == ".png" or str(save_kwargs.get("format", "")).upper() == "PNG":
-        save_kwargs.setdefault("compress_level", 1)
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(dest_path.parent),
-        prefix=f".{dest_path.stem}.",
-        suffix=f".tmp{suffix}",
-    )
-    os.close(fd)
-    tmp_path = Path(tmp_name)
-    try:
-        img.save(tmp_path, **save_kwargs)
-        if not tmp_path.is_file() or tmp_path.stat().st_size <= 0:
-            raise OSError(f"Atomic image save produced empty file: {tmp_path}")
-        os.replace(tmp_path, dest_path)
-    except Exception:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
-    return dest_path
-
-
 CANONICAL_ASSET_PREFIXES = ("ch02_04/", "ch05_07/", "ch08_10/", "ch11_14/", "extra-sources/")
 
 
@@ -581,29 +553,18 @@ def _apply_bt709_tonemap_shoulder(img, weight: float):
     if weight <= 1e-6:
         return img
     wr, wg, wb = BT709_LUMA_WEIGHTS
-    if np is not None:
-        arr = np.asarray(img, dtype=np.float32)
-        luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
-        above = luma > BG_PLATE_TONEMAP_KNEE
-        if not np.any(above):
-            return img
-        headroom = float(BG_PLATE_TONEMAP_CEIL - BG_PLATE_TONEMAP_KNEE)
-        d = np.maximum(0.0, luma - BG_PLATE_TONEMAP_KNEE)
-        mapped = BG_PLATE_TONEMAP_KNEE + headroom * (d / (d + headroom))
-        target = np.where(above, (1.0 - weight) * luma + weight * mapped, luma)
-        scale = np.where(luma > 1e-6, target / np.maximum(luma, 1e-6), 1.0)
-        out = np.clip(arr * scale[:, :, None] + 0.5, 0.0, 255.0).astype(np.uint8)
-        return Image.fromarray(out, mode="RGB")
-
-    # Pillow-only C-level fallback: compute BT.709 luma via matrix convert, then multiply RGB by ratio LUT
-    luma_mat = (wr, wg, wb, 0.0, wr, wg, wb, 0.0, wr, wg, wb, 0.0)
-    luma_ch = img.convert("RGB", luma_mat).getchannel(0)
-    ratio_lut = [255] + [
-        max(0, min(255, int(round(255.0 * (_tone_map_shoulder_luma(float(v), weight) / float(v))))))
-        for v in range(1, 256)
-    ]
-    scale_ch = luma_ch.point(ratio_lut)
-    return ImageChops.multiply(img, Image.merge("RGB", (scale_ch, scale_ch, scale_ch)))
+    arr = np.asarray(img, dtype=np.float32)
+    luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
+    above = luma > BG_PLATE_TONEMAP_KNEE
+    if not np.any(above):
+        return img
+    headroom = float(BG_PLATE_TONEMAP_CEIL - BG_PLATE_TONEMAP_KNEE)
+    d = np.maximum(0.0, luma - BG_PLATE_TONEMAP_KNEE)
+    mapped = BG_PLATE_TONEMAP_KNEE + headroom * (d / (d + headroom))
+    target = np.where(above, (1.0 - weight) * luma + weight * mapped, luma)
+    scale = np.where(luma > 1e-6, target / np.maximum(luma, 1e-6), 1.0)
+    out = np.clip(arr * scale[:, :, None] + 0.5, 0.0, 255.0).astype(np.uint8)
+    return Image.fromarray(out, mode="RGB")
 
 
 def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
@@ -718,47 +679,28 @@ def vignette_image(img, strength=0.5, blur_div=8):
 
 
 def scrim_image(img, side, strength, frac):
-    """Vectorized (with Pillow-only fallback) quadratic edge scrim (top/bottom/left/right)."""
+    """Vectorized quadratic edge scrim (top/bottom/left/right)."""
     w, h = img.size
     if frac <= 0 or strength <= 0:
         return img.copy()
-    if np is not None:
-        if side in ("left", "right"):
-            t = np.arange(w, dtype=np.float32) / float(w)
-            a = np.clip(
-                (frac - t) / frac if side == "left" else (t - (1.0 - frac)) / frac,
-                0.0,
-                1.0,
-            )
-            alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
-            grad = Image.fromarray(alpha_1d[None, :], mode="L").resize((w, h), Image.Resampling.NEAREST)
-        else:
-            t = np.arange(h, dtype=np.float32) / float(h)
-            a = np.clip(
-                (t - (1.0 - frac)) / frac if side == "bottom" else (frac - t) / frac,
-                0.0,
-                1.0,
-            )
-            alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
-            grad = Image.fromarray(alpha_1d[:, None], mode="L").resize((w, h), Image.Resampling.NEAREST)
+    if side in ("left", "right"):
+        t = np.arange(w, dtype=np.float32) / float(w)
+        a = np.clip(
+            (frac - t) / frac if side == "left" else (t - (1.0 - frac)) / frac,
+            0.0,
+            1.0,
+        )
+        alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
+        grad = Image.fromarray(alpha_1d[None, :], mode="L").resize((w, h), Image.Resampling.NEAREST)
     else:
-        n = w if side in ("left", "right") else h
-        vals = bytearray(n)
-        inv_n = 1.0 / float(max(1, n))
-        for i in range(n):
-            t = i * inv_n
-            if side in ("left", "top"):
-                a = (frac - t) / frac
-            else:
-                a = (t - (1.0 - frac)) / frac
-            if a <= 0.0:
-                vals[i] = 0
-            elif a >= 1.0:
-                vals[i] = min(255, int(255.0 * strength))
-            else:
-                vals[i] = min(255, max(0, int(255.0 * strength * a * a)))
-        strip_size = (w, 1) if side in ("left", "right") else (1, h)
-        grad = Image.frombytes("L", strip_size, bytes(vals)).resize((w, h), Image.Resampling.NEAREST)
+        t = np.arange(h, dtype=np.float32) / float(h)
+        a = np.clip(
+            (t - (1.0 - frac)) / frac if side == "bottom" else (frac - t) / frac,
+            0.0,
+            1.0,
+        )
+        alpha_1d = np.clip(255.0 * strength * (a * a), 0.0, 255.0).astype(np.uint8)
+        grad = Image.fromarray(alpha_1d[:, None], mode="L").resize((w, h), Image.Resampling.NEAREST)
     fill = SCRIM_RGB + (255,) if img.mode == "RGBA" else SCRIM_RGB
     return Image.composite(Image.new(img.mode, (w, h), fill), img, grad)
 
@@ -781,56 +723,27 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
     scale = 8 if max_dim >= 1600 else (4 if max_dim >= 640 else 1)
     mw, mh = max(16, w // scale), max(16, h // scale)
 
-    if np is None:
-        keep_im = Image.new("L", (mw, mh), 255)
-        if vig_s > 0:
-            vig_mask = Image.new("L", (mw, mh), 0)
-            ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
-            vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
-            vig_lut = [
-                max(0, min(255, int(round(255.0 * (1.0 - vig_s * (1.0 - v / 255.0))))))
-                for v in range(256)
-            ]
-            keep_im = ImageChops.multiply(keep_im, vig_mask.point(vig_lut))
-        for side, s, f in active_scrims:
-            n = mw if side in ("left", "right") else mh
-            vals = bytearray(n)
-            inv_n = 1.0 / float(max(1, n))
-            for i in range(n):
-                t = i * inv_n
-                a = (f - t) / f if side in ("left", "top") else (t - (1.0 - f)) / f
-                if a <= 0.0:
-                    vals[i] = 255
-                elif a >= 1.0:
-                    vals[i] = max(0, min(255, int(round(255.0 * (1.0 - s)))))
-                else:
-                    vals[i] = max(0, min(255, int(round(255.0 * (1.0 - min(1.0, s * a * a))))))
-            strip_size = (mw, 1) if side in ("left", "right") else (1, mh)
-            strip_im = Image.frombytes("L", strip_size, bytes(vals)).resize((mw, mh), Image.Resampling.NEAREST)
-            keep_im = ImageChops.multiply(keep_im, strip_im)
-        fused_mask = ImageChops.invert(keep_im)
-    else:
-        keep = np.ones((mh, mw), dtype=np.float32)
+    keep = np.ones((mh, mw), dtype=np.float32)
 
-        if vig_s > 0:
-            vig_mask = Image.new("L", (mw, mh), 0)
-            ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
-            vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
-            vig_arr = np.asarray(vig_mask, dtype=np.float32) * (1.0 / 255.0)
-            keep *= (1.0 - vig_s * (1.0 - vig_arr))
+    if vig_s > 0:
+        vig_mask = Image.new("L", (mw, mh), 0)
+        ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
+        vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
+        vig_arr = np.asarray(vig_mask, dtype=np.float32) * (1.0 / 255.0)
+        keep *= (1.0 - vig_s * (1.0 - vig_arr))
 
-        for side, s, f in active_scrims:
-            if side in ("left", "right"):
-                t = np.arange(mw, dtype=np.float32) / float(mw)
-                a = np.clip((f - t) / f if side == "left" else (t - (1.0 - f)) / f, 0.0, 1.0)
-                keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[None, :]
-            else:
-                t = np.arange(mh, dtype=np.float32) / float(mh)
-                a = np.clip((t - (1.0 - f)) / f if side == "bottom" else (f - t) / f, 0.0, 1.0)
-                keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[:, None]
+    for side, s, f in active_scrims:
+        if side in ("left", "right"):
+            t = np.arange(mw, dtype=np.float32) / float(mw)
+            a = np.clip((f - t) / f if side == "left" else (t - (1.0 - f)) / f, 0.0, 1.0)
+            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[None, :]
+        else:
+            t = np.arange(mh, dtype=np.float32) / float(mh)
+            a = np.clip((t - (1.0 - f)) / f if side == "bottom" else (f - t) / f, 0.0, 1.0)
+            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[:, None]
 
-        alpha_u8 = np.clip((1.0 - keep) * 255.0, 0.0, 255.0).astype(np.uint8)
-        fused_mask = Image.fromarray(alpha_u8, mode="L")
+    alpha_u8 = np.clip((1.0 - keep) * 255.0, 0.0, 255.0).astype(np.uint8)
+    fused_mask = Image.fromarray(alpha_u8, mode="L")
 
     if scale > 1:
         fused_mask = fused_mask.resize((w, h), Image.Resampling.BILINEAR)
@@ -1034,39 +947,18 @@ def composite_radial_glow(
 
 
 def make_radial_glow_image(color=(240, 180, 41), alpha: int = 110, size: int = 900, blur: int = 40):
-    """Canonical vectorized (with Pillow-only fallback) PIL RGBA radial glow generator."""
-    if np is not None:
-        half = size / 2.0
-        yy, xx = np.ogrid[:size, :size]
-        dist = np.hypot(xx - half, yy - half) / half
-        falloff = np.clip(1.0 - dist, 0.0, 1.0)
-        a_arr = np.clip(alpha * (falloff * falloff), 0.0, 255.0).astype(np.uint8)
-        rgba = np.empty((size, size, 4), dtype=np.uint8)
-        rgba[:, :, 0] = color[0]
-        rgba[:, :, 1] = color[1]
-        rgba[:, :, 2] = color[2]
-        rgba[:, :, 3] = a_arr
-        return Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(blur))
-
-    # Pillow-only fallback (no NumPy required)
-    small = max(32, min(size, 128))
-    half = small / 2.0
-    a_bytes = bytearray(small * small)
-    for y in range(small):
-        dy = (y - half) / half
-        dy2 = dy * dy
-        row_off = y * small
-        for x in range(small):
-            dx = (x - half) / half
-            dist = math.hypot(dx, dy) if (dx * dx + dy2) < 1.0 else 1.0
-            falloff = max(0.0, 1.0 - dist)
-            a_bytes[row_off + x] = min(255, max(0, int(alpha * falloff * falloff)))
-    mask = Image.frombytes("L", (small, small), bytes(a_bytes))
-    if small != size:
-        mask = mask.resize((size, size), Image.Resampling.BILINEAR)
-    img = Image.new("RGBA", (size, size), (int(color[0]), int(color[1]), int(color[2]), 255))
-    img.putalpha(mask)
-    return img.filter(ImageFilter.GaussianBlur(blur))
+    """Canonical vectorized PIL RGBA radial glow generator."""
+    half = size / 2.0
+    yy, xx = np.ogrid[:size, :size]
+    dist = np.hypot(xx - half, yy - half) / half
+    falloff = np.clip(1.0 - dist, 0.0, 1.0)
+    a_arr = np.clip(alpha * (falloff * falloff), 0.0, 255.0).astype(np.uint8)
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[:, :, 0] = color[0]
+    rgba[:, :, 1] = color[1]
+    rgba[:, :, 2] = color[2]
+    rgba[:, :, 3] = a_arr
+    return Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(blur))
 
 
 class ChapterPlateEngine:
@@ -1210,26 +1102,6 @@ class ChapterPlateEngine:
     ) -> Image.Image:
         return cover_crop(img, w, h, focus=focus, zoom=zoom, center_mode=self.center_mode)
 
-    def grade_real_photo(
-        self,
-        img: Image.Image,
-        darken: float = REAL_PHOTO_DEFAULT_DARKEN,
-        tint: float = REAL_PHOTO_DEFAULT_TINT,
-        sat: float = 1.08,
-        con: float = 1.07,
-        sharpen: bool = False,
-    ) -> Image.Image:
-        """Grade a real concrete 8K photograph with a subtle neutral dark scrim (WCAG 2.2 AA)."""
-        return photo_scrim_grade(
-            img,
-            darken=darken,
-            tint=tint,
-            sat=sat,
-            con=con,
-            tint_rgb=NEUTRAL_SCRIM_RGB,
-            sharpen=sharpen,
-        )
-
     def grade(
         self,
         img: Image.Image,
@@ -1243,12 +1115,6 @@ class ChapterPlateEngine:
             img, darken=darken, tint=tint, sat=sat, con=con,
             tint_rgb=INDIGO_RGB, sharpen=sharpen,
         )
-
-    def vignette(self, img: Image.Image, strength: float = 0.5, blur_div: int = 8) -> Image.Image:
-        return vignette_image(img, strength=strength, blur_div=blur_div)
-
-    def scrim(self, img: Image.Image, side: str, strength: float, frac: float) -> Image.Image:
-        return scrim_image(img, side, strength, frac)
 
     def finish(
         self,
@@ -1270,33 +1136,6 @@ class ChapterPlateEngine:
         return build_plate_mob(
             img, self.cache_dir / key, width=width, height=height,
             quality=quality, z_index=z_index,
-        )
-
-    def obj_mob(self, img: Image.Image | None, key: str, width: float):
-        out = self.cache_dir / key
-        if not _is_valid_cached_file(out) and img is not None:
-            built = img() if callable(img) else img
-            if built is not None:
-                atomic_save_image(built, out)
-        mob = _manim().ImageMobject(str(out))
-        mob.scale_to_fit_width(width)
-        return mob
-
-    def glow_at(
-        self,
-        img: Image.Image,
-        cx: int,
-        cy: int,
-        r: int,
-        color: tuple[int, int, int],
-        alpha: int = 110,
-    ) -> Image.Image:
-        return composite_radial_glow(
-            img,
-            (cx - r, cy - r, cx + r, cy + r),
-            color,
-            alpha=alpha,
-            blur_radius=max(1, r // 2),
         )
 
     def render_plate_to_cache(
@@ -1382,50 +1221,26 @@ class ChapterPlateEngine:
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return out
-        if np is not None:
-            t_bg = np.arange(w, dtype=np.float32) / float(w)
-            bg_row = np.stack([
-                np.clip(13.0 + 20.0 * t_bg, 0, 255).astype(np.uint8),
-                np.clip(1.0 + 7.0 * t_bg, 0, 255).astype(np.uint8),
-                np.clip(34.0 + 30.0 * t_bg, 0, 255).astype(np.uint8),
-            ], axis=-1)
-            base_img = Image.fromarray(bg_row[None, :, :], mode="RGB").resize(
-                (w, h), Image.Resampling.NEAREST
-            )
-        else:
-            bg_bytes = bytearray(w * 3)
-            inv_w = 1.0 / float(max(1, w))
-            for i in range(w):
-                t = i * inv_w
-                bg_bytes[3 * i] = min(255, int(13.0 + 20.0 * t))
-                bg_bytes[3 * i + 1] = min(255, int(1.0 + 7.0 * t))
-                bg_bytes[3 * i + 2] = min(255, int(34.0 + 30.0 * t))
-            base_img = Image.frombytes("RGB", (w, 1), bytes(bg_bytes)).resize(
-                (w, h), Image.Resampling.NEAREST
-            )
+        t_bg = np.arange(w, dtype=np.float32) / float(w)
+        bg_row = np.stack([
+            np.clip(13.0 + 20.0 * t_bg, 0, 255).astype(np.uint8),
+            np.clip(1.0 + 7.0 * t_bg, 0, 255).astype(np.uint8),
+            np.clip(34.0 + 30.0 * t_bg, 0, 255).astype(np.uint8),
+        ], axis=-1)
+        base_img = Image.fromarray(bg_row[None, :, :], mode="RGB").resize(
+            (w, h), Image.Resampling.NEAREST
+        )
         pw = int(w * frac)
         ph = self.grade(self.cover(self.open(name), pw, h, focus, zoom), darken, tint, sat=1.18)
         if blur:
             ph = fast_gaussian_blur(ph, scale_filter_radius(blur, w))
         seam_blur = scale_filter_radius(24.0, w, min_radius=1.0)
-        if np is not None:
-            t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
-            a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
-            mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
-            mask = Image.fromarray(mask_row[None, :], mode="L").filter(
-                ImageFilter.GaussianBlur(seam_blur)
-            ).resize((pw, h), Image.Resampling.NEAREST)
-        else:
-            m_bytes = bytearray(pw)
-            inv_pw = 1.0 / float(max(pw, 1))
-            for i in range(pw):
-                t = i * inv_pw
-                a = t / 0.36 if side == "right" else (1.0 - t) / 0.36
-                a = 0.0 if a < 0.0 else (1.0 if a > 1.0 else a)
-                m_bytes[i] = min(255, max(0, int(255.0 * a * a)))
-            mask = Image.frombytes("L", (pw, 1), bytes(m_bytes)).filter(
-                ImageFilter.GaussianBlur(seam_blur)
-            ).resize((pw, h), Image.Resampling.NEAREST)
+        t_m = np.arange(pw, dtype=np.float32) / float(max(pw, 1))
+        a = np.clip(t_m / 0.36 if side == "right" else (1.0 - t_m) / 0.36, 0.0, 1.0)
+        mask_row = np.clip(255.0 * (a * a), 0, 255).astype(np.uint8)
+        mask = Image.fromarray(mask_row[None, :], mode="L").filter(
+            ImageFilter.GaussianBlur(seam_blur)
+        ).resize((pw, h), Image.Resampling.NEAREST)
         base_img.paste(ph, (w - pw if side == "right" else 0, 0), mask)
         finished = self.finish(base_img, (("bottom", 0.7, 0.4), ("top", 0.5, 0.32)))
         return atomic_save_image(finished, out, quality=quality)
@@ -1697,135 +1512,6 @@ class ChapterPlateEngine:
         mob._is_ambient_glow = True
         if z_index is not None:
             mob.set_z_index(z_index)
-        return mob
-
-    def photo_card_framed(
-        self,
-        name: str,
-        width: float,
-        height: float,
-        focal: tuple[float, float] = (0.5, 0.5),
-        darken: float = 0.92,
-        tint: float = 0.12,
-        border: str = C.CREAM,
-        sat: float = 1.18,
-    ):
-        src_path = self.resolve_source_path(name)
-        eff_px_scale = _resolve_target_px_scale(
-            self.target_size,
-            profile=self.profile,
-            respect_manim_config=self.respect_manim_config,
-        )
-        key = cache_key(
-            f"card_{Path(name).stem}",
-            (PLATE_CACHE_VER, self.crop_mode, name, width, height, eff_px_scale, focal, darken, tint, border, sat),
-            source_path=src_path,
-        )
-        out = self.cache_dir / f"{key}.jpg"
-        return make_photo_card(
-            None if _is_valid_cached_file(out) else self.open(name),
-            out,
-            width,
-            height,
-            focus=focal,
-            darken=darken,
-            tint=tint,
-            sat=sat,
-            con=1.08,
-            border=border,
-            border_width=3,
-            rounded=False,
-            shadow_color=C.SHADOW,
-            shadow_opacity=0.55,
-            shadow_offset=(0.09, -0.09),
-            px_scale=eff_px_scale,
-            sharpen=False,
-            center_mode=True,
-        )
-
-    def photo_obj(
-        self,
-        rel: str,
-        width: float = 4.0,
-        ratio: float = 1.25,
-        radius: int = 44,
-        rim: str | tuple[int, int, int] = (240, 180, 41),
-        tilt: float = 0,
-        focus: tuple[float, float] = (0.5, 0.5),
-        zoom: float = 1.0,
-        darken: float = 0.96,
-        sat: float = 1.14,
-        bottom_shade: float = 0.55,
-    ):
-        rim_rgb = _rgb_tuple(rim)
-        src_path = self.resolve_source_path(rel)
-        eff_px_scale = _resolve_target_px_scale(
-            self.target_size,
-            profile=self.profile,
-            respect_manim_config=self.respect_manim_config,
-        )
-        w = max(900, round(float(width) * eff_px_scale))
-        h = max(200, round(w * ratio))
-        res_scale = w / 900.0
-        scaled_radius = max(8, round(radius * res_scale))
-        pad = round(240 * res_scale)
-        glow_in = round(70 * res_scale)
-        glow_out = round(170 * res_scale)
-        glow_rad = scaled_radius + round(30 * res_scale)
-        glow_blur = max(1, round(46 * res_scale))
-        sh_blur = max(1, round(30 * res_scale))
-        sh_pad = _shadow_blur_pad(sh_blur)
-        ox = round(120 * res_scale)
-        oy = round(104 * res_scale)
-        sh_oy = oy + round(28 * res_scale)
-        rim_w = max(2, round(7 * res_scale))
-        key = cache_key(
-            "po_" + rel.replace("/", "_"),
-            (PLATE_CACHE_VER, self.crop_mode, rel, w, h, ratio, scaled_radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
-            source_path=src_path,
-        ) + ".png"
-        out = self.cache_dir / key
-        if _is_valid_cached_file(out):
-            if tilt:
-                with safe_open_image(out) as _im:
-                    canvas_w = _im.size[0]
-            else:
-                canvas_w = w + pad
-            mob = self.obj_mob(None, key, _compensated_canvas_width(width, w, canvas_w))
-            mob.visible_width = float(width)
-            mob.visible_height = float(width) * (float(h) / float(w))
-            return mob
-        img = grade_image(
-            self.cover(self.open(rel), w, h, focus, zoom),
-            darken=darken,
-            tint=0.0,
-            sat=sat,
-            con=1.08,
-        )
-        if bottom_shade:
-            img = self.scrim(img, "bottom", bottom_shade, 0.42)
-        canvas = Image.new("RGBA", (w + pad, h + pad), (0, 0, 0, 0))
-        glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(glow_im).rounded_rectangle([glow_in, glow_in, w + glow_out, h + glow_out], glow_rad, fill=rim_rgb + (70,))
-        canvas.alpha_composite(fast_gaussian_blur(glow_im, glow_blur), (0, 0))
-        shadow = shadow_layer(w, h, scaled_radius, sh_blur, alpha=215)
-        canvas.alpha_composite(shadow, (ox - sh_pad, sh_oy - sh_pad))
-        mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
-        photo = img.convert("RGBA")
-        photo.putalpha(mask)
-        canvas.alpha_composite(photo, (ox, oy))
-        d = ImageDraw.Draw(canvas, "RGBA")
-        d.rounded_rectangle([ox, oy, ox + w - 1, oy + h - 1], scaled_radius, outline=rim_rgb + (240,), width=rim_w)
-        sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        ImageDraw.Draw(sheen).polygon([(0, 0), (w * 0.55, 0), (w * 0.18, h), (0, h)], fill=(255, 255, 255, 26))
-        sheen.putalpha(Image.composite(sheen.split()[3], Image.new("L", (w, h), 0), mask))
-        canvas.alpha_composite(sheen, (ox, oy))
-        if tilt:
-            canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
-        mob = self.obj_mob(canvas, key, _compensated_canvas_width(width, w, canvas.width))
-        mob.visible_width = float(width)
-        mob.visible_height = float(width) * (float(h) / float(w))
         return mob
 
 

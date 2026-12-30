@@ -22,7 +22,6 @@ from components.layout import (
     SAFE_X,
     SAFE_Y,
     fit as _fit_mob,
-    mark_lint_ignore,
 )
 from components.tokens import (
     C,
@@ -34,7 +33,9 @@ from components.tokens import (
     enforce_typography_hierarchy,
     ensure_contrast,
     hex_to_rgb,
+    luminance,
     rgb_to_hex,
+    tag_ui_contrast,
     ui_color as _ui_color,
 )
 
@@ -203,6 +204,8 @@ def _rimmed_track_3d(
     ).shift(OUT * rim_z)
     outer_rim.set_shade_in_3d(False)
     inner_rim.set_shade_in_3d(False)
+    tag_ui_contrast(outer_rim, role="gauge_track_rim", check_stroke=True)
+    tag_ui_contrast(inner_rim, role="gauge_track_rim", check_stroke=True)
     track_grp = VGroup(channel, outer_rim, inner_rim)
     track_grp.channel = channel
     track_grp.outer_rim = outer_rim
@@ -251,6 +254,7 @@ def _radial_gauge_3d_build_ring(
             start_angle=math.pi / 2.0, angle=sweep,
             color=arc_color, resolution=resolution, opacity=arc_op,
         )
+        tag_ui_contrast(active_arc, role="gauge_arc", check_fill=True)
     core_bg = C.BG_DEEP
     core = Cylinder(
         radius=inner_radius * 0.92, height=depth * 0.40, direction=OUT, resolution=(1, 24),
@@ -350,25 +354,110 @@ def radial_gauge_3d(
     return gauge
 
 
+def _shade_hex_tone(base_hex: str, delta: float) -> str:
+    """Deterministically shift `base_hex` toward highlight (`delta > 0`) or deep shadow (`delta < 0`)."""
+    try:
+        r, g, b = hex_to_rgb(base_hex)
+    except ValueError:
+        return str(base_hex)
+    if delta >= 0.0:
+        t = min(1.0, float(delta))
+        hr, hg, hb = hex_to_rgb(C.CREAM)
+        return rgb_to_hex((r + (hr - r) * t, g + (hg - g) * t, b + (hb - b) * t))
+    t = min(1.0, abs(float(delta)))
+    sr, sg, sb = hex_to_rgb(C.BG_DEEP)
+    return rgb_to_hex((r + (sr - r) * t, g + (sg - g) * t, b + (sb - b) * t))
+
+
+def _resolve_high_contrast_rim(preferred: str, *backgrounds: str) -> str:
+    """Resolve a structural rim/bevel hex meeting BOTH WCAG 2.2 AA (>= 3.0:1) and APCA (|Lc| >= 45)."""
+    bgs = backgrounds or (C.BG,)
+    for cand in (_ui_color(preferred, bgs[0]), C.BORDER, C.ACCENT, C.GOLD, C.CREAM):
+        if all(
+            contrast_ratio(cand, bg) >= WCAG_AA_LARGE and apca_contrast_ok(cand, bg, large=True)
+            for bg in bgs
+        ):
+            return cand
+    return C.CREAM
+
+
+def _faceted_prism(
+    dimensions,
+    fill_color: str,
+    *,
+    fill_opacity: float = 0.96,
+    edge_color: str | None = None,
+    edge_stroke_width: float = 0.9,
+    edge_stroke_opacity: float = 0.78,
+    top_lift: float = 0.24,
+    front_shift: float = 0.0,
+    left_shade: float = -0.14,
+    right_shade: float = -0.32,
+    bottom_shade: float = -0.46,
+    back_shade: float = -0.40,
+):
+    """Build a deterministic multi-tone faceted 3D `Prism` with distinct directional face shading
+    and crisp hairline edge highlights (zero camera-driven specular washout)."""
+    dims = [float(dimensions[0]), float(dimensions[1]), float(dimensions[2])]
+    base_hex = str(fill_color)
+    is_dark_surface = luminance(base_hex) < 0.08 if base_hex.startswith("#") else False
+    eff_top_lift = min(0.55, top_lift + (0.14 if is_dark_surface else 0.0))
+    eff_front = front_shift + (0.04 if is_dark_surface else 0.0)
+    eff_edge = edge_color if edge_color is not None else _shade_hex_tone(base_hex, 0.42 if is_dark_surface else 0.30)
+
+    prism = Prism(
+        dimensions=dims,
+        fill_color=base_hex,
+        fill_opacity=float(fill_opacity),
+        stroke_width=0,
+    )
+    prism.set_shade_in_3d(False)
+    center = prism.get_center()
+    face_tones: dict[str, str] = {}
+    for face in prism.submobjects:
+        delta = face.get_center() - center
+        ax = int(np.argmax(np.abs(delta)))
+        sign = 1 if delta[ax] >= 0 else -1
+        if ax == 1 and sign > 0:
+            key, shift = "top", eff_top_lift
+        elif ax == 1 and sign < 0:
+            key, shift = "bottom", bottom_shade
+        elif ax == 2 and sign > 0:
+            key, shift = "front", eff_front
+        elif ax == 2 and sign < 0:
+            key, shift = "back", back_shade
+        elif ax == 0 and sign < 0:
+            key, shift = "left", left_shade
+        else:
+            key, shift = "right", right_shade
+        tone = _shade_hex_tone(base_hex, shift)
+        face_tones[key] = tone
+        face.set_fill(tone, opacity=float(fill_opacity))
+        face.set_stroke(eff_edge, width=float(edge_stroke_width), opacity=float(edge_stroke_opacity))
+        face.set_shade_in_3d(False)
+    prism._faceted_face_colors = face_tones
+    prism._edge_color = eff_edge
+    return prism
+
+
 def plinth_3d(
     width: float = 2.65,
     color: str = C.GOLD,
     *,
     height: float = 0.07,
     depth: float = 0.22,
-    fill_opacity: float = 0.90,
+    fill_opacity: float = 0.94,
     tilt_deg=(18, 0),
 ):
-    """Extruded flat-shaded true-3D pedestal plinth (zero wireframe stroke, lint-ignored)."""
-    plinth = Prism(
-        dimensions=[float(width), float(height), float(depth)],
-        fill_color=color,
+    """Extruded faceted true-3D pedestal plinth with directional face shading and hairline rim."""
+    plinth = _faceted_prism(
+        [float(width), float(height), float(depth)],
+        color,
         fill_opacity=float(fill_opacity),
-        stroke_width=0,
+        edge_stroke_width=0.95,
+        edge_stroke_opacity=0.82,
     )
-    plinth.set_shade_in_3d(False)
     _apply_tilt(plinth, tilt_deg)
-    mark_lint_ignore(plinth)
     return plinth
 
 
@@ -391,9 +480,9 @@ def dossier_3d(
 ):
     """True-3D portrait document / dossier enforcing natural ISO 216 A4 (`1:1.414`) proportions.
 
-    Clause lines and header bar are mounted directly on the front cover plane and grouped with
-    the cover, spine, and page block **before** `_apply_tilt` so lines stay strictly contained
-    within the cover boundaries at every 3D tilt angle (never protruding past the left cover edge).
+    The cream page block extends visibly along the exposed fore-edge opposite the spine under
+    default `tilt_deg=(16, -22)` as well as positive/negative yaw angles. Clause lines and
+    header bar stay strictly contained within the front cover plane before `_apply_tilt`.
     """
     if height is not None:
         doc_h = max(0.80, float(height))
@@ -405,35 +494,44 @@ def dossier_3d(
 
     safe_accent = _ui_color(accent, bg)
     safe_line = _ui_color(C.TEXT_SOFT, cover_color)
+    cover_edge = _resolve_high_contrast_rim(C.BORDER, cover_color, bg)
 
     page_d = doc_d * 0.72
     cover_d = doc_d * 0.28
-    pages = Prism(
-        dimensions=[doc_w * 0.95, doc_h * 0.97, page_d],
-        fill_color=page_color,
-        fill_opacity=0.96,
-        stroke_width=0,
-    )
-    pages.set_shade_in_3d(False)
-    pages.move_to([-doc_w * 0.015, 0.0, -cover_d * 0.50])
-
-    cover = Prism(
-        dimensions=[doc_w, doc_h, cover_d],
-        fill_color=cover_color,
+    # Project cream page fore-edge cleanly past the cover left edge even under -22 deg yaw
+    fore_edge_ext = max(0.08, doc_w * 0.055, doc_d * 0.52)
+    pages_w = doc_w * 0.94 + fore_edge_ext
+    pages = _faceted_prism(
+        [pages_w, doc_h * 0.96, page_d],
+        page_color,
         fill_opacity=0.98,
-        stroke_width=0,
+        edge_color=_shade_hex_tone(page_color, -0.22),
+        edge_stroke_width=0.85,
+        edge_stroke_opacity=0.82,
+        top_lift=0.14,
+        left_shade=-0.08,
+        right_shade=-0.20,
     )
-    cover.set_shade_in_3d(False)
+    pages.move_to([-(doc_w * 0.06 + fore_edge_ext) / 2.0 - fore_edge_ext * 0.45, 0.0, -cover_d * 0.45])
+
+    cover = _faceted_prism(
+        [doc_w, doc_h, cover_d],
+        cover_color,
+        fill_opacity=0.98,
+        edge_color=cover_edge,
+        edge_stroke_width=1.05,
+        edge_stroke_opacity=0.84,
+    )
     cover.move_to([0.0, 0.0, page_d * 0.50])
 
     spine_w = max(0.08, doc_w * 0.075)
-    spine = Prism(
-        dimensions=[spine_w, doc_h, doc_d * 1.04],
-        fill_color=safe_accent,
+    spine = _faceted_prism(
+        [spine_w, doc_h, doc_d * 1.04],
+        safe_accent,
         fill_opacity=0.98,
-        stroke_width=0,
+        edge_stroke_width=0.9,
+        edge_stroke_opacity=0.85,
     )
-    spine.set_shade_in_3d(False)
     spine.move_to([doc_w / 2.0 - spine_w / 2.0, 0.0, 0.0])
 
     # Mount header accent bar & clause lines strictly inside the cover plane BEFORE _apply_tilt
@@ -444,13 +542,13 @@ def dossier_3d(
     inner_right = doc_w / 2.0 - pad_right
     usable_w = max(0.20, inner_right - inner_left)
 
-    header_bar = Prism(
-        dimensions=[usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018],
-        fill_color=safe_accent,
+    header_bar = _faceted_prism(
+        [usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018],
+        safe_accent,
         fill_opacity=0.96,
-        stroke_width=0,
+        edge_stroke_width=0.65,
+        edge_stroke_opacity=0.72,
     )
-    header_bar.set_shade_in_3d(False)
     header_bar.move_to([inner_right - (usable_w * 0.72) / 2.0, doc_h * 0.27, front_z])
 
     if clause_widths is not None:
@@ -470,13 +568,13 @@ def dossier_3d(
         for idx, rel in enumerate(rel_widths):
             lw = usable_w * rel
             cy = top_y - idx * step_y if n_cl > 1 else (top_y + bot_y) / 2.0
-            ln = Prism(
-                dimensions=[lw, line_h, 0.014],
-                fill_color=safe_line,
-                fill_opacity=0.88,
-                stroke_width=0,
+            ln = _faceted_prism(
+                [lw, line_h, 0.014],
+                safe_line,
+                fill_opacity=0.90,
+                edge_stroke_width=0.45,
+                edge_stroke_opacity=0.55,
             )
-            ln.set_shade_in_3d(False)
             # Right-aligned (Arabic RTL) and strictly clamped within [inner_left, inner_right]
             ln.move_to([inner_right - lw / 2.0, cy, front_z])
             clauses_grp.add(ln)
@@ -510,41 +608,53 @@ def bank_card_3d(
     tilt_deg=(14, -20),
     bg: str = C.BG,
 ):
-    """True-3D payment / bank card enforcing natural ISO/IEC 7810 ID-1 (`1.586:1`) proportions.
-
-    All front-face details (accent stripe, EMV chip, raised digit-group bars) are grouped into
-    the card plane **before** `_apply_tilt` so nothing protrudes outside the card edges.
-    """
+    """True-3D payment / bank card enforcing natural ISO/IEC 7810 ID-1 (`1.586:1`) proportions
+    with faceted edge thickness, recessed stripe channel, and raised metallic chip bevel."""
     if height is not None and width is None:
         card_h = max(0.60, float(height))
         card_w = card_h * ID1_CARD_ASPECT
     else:
         card_w = max(1.00, float(width if width is not None else 3.172))
         card_h = card_w / ID1_CARD_ASPECT
-    card_d = max(0.04, float(depth))
+    card_d = max(0.055, float(depth))
 
     safe_accent = _ui_color(accent, bg)
     safe_chip = _ui_color(chip_color, card_color)
     safe_stripe = _ui_color(stripe_color, card_color)
     safe_digits = _ui_color(C.TEXT_SOFT, card_color)
+    card_edge = _resolve_high_contrast_rim(C.BORDER, card_color, bg)
 
-    body = Prism(
-        dimensions=[card_w, card_h, card_d],
-        fill_color=card_color,
+    body = _faceted_prism(
+        [card_w, card_h, card_d],
+        card_color,
         fill_opacity=0.98,
-        stroke_width=0,
+        edge_color=card_edge,
+        edge_stroke_width=1.15,
+        edge_stroke_opacity=0.86,
+        top_lift=0.28,
+        left_shade=-0.12,
+        right_shade=-0.34,
     )
-    body.set_shade_in_3d(False)
 
-    front_z = card_d / 2.0 + 0.010
-    stripe = Prism(
-        dimensions=[card_w * 0.90, card_h * 0.09, 0.012],
-        fill_color=safe_stripe,
-        fill_opacity=0.92,
-        stroke_width=0,
+    front_z = card_d / 2.0 + 0.008
+    stripe_channel = _faceted_prism(
+        [card_w * 0.92, card_h * 0.115, 0.010],
+        C.SURFACE_DEEP,
+        fill_opacity=0.98,
+        edge_color=card_edge,
+        edge_stroke_width=0.75,
+        edge_stroke_opacity=0.78,
     )
-    stripe.set_shade_in_3d(False)
-    stripe.move_to([0.0, card_h * 0.32, front_z])
+    stripe_channel.move_to([0.0, card_h * 0.32, front_z])
+    stripe_band = _faceted_prism(
+        [card_w * 0.89, card_h * 0.075, 0.012],
+        safe_stripe,
+        fill_opacity=0.96,
+        edge_stroke_width=0.65,
+        edge_stroke_opacity=0.78,
+    )
+    stripe_band.move_to([0.0, card_h * 0.32, front_z + 0.005])
+    stripe = VGroup(stripe_channel, stripe_band)
 
     parts = [body, stripe]
 
@@ -552,14 +662,26 @@ def bank_card_3d(
     if show_chip:
         chip_w = card_w * 0.155
         chip_h = card_h * 0.215
-        chip = Prism(
-            dimensions=[chip_w, chip_h, 0.018],
-            fill_color=safe_chip,
+        chip_bevel = _faceted_prism(
+            [chip_w * 1.09, chip_h * 1.09, 0.016],
+            _shade_hex_tone(safe_chip, -0.32),
             fill_opacity=0.98,
-            stroke_width=0,
+            edge_color=C.CREAM,
+            edge_stroke_width=0.85,
+            edge_stroke_opacity=0.85,
         )
-        chip.set_shade_in_3d(False)
-        chip.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004])
+        chip_bevel.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004])
+        chip_top = _faceted_prism(
+            [chip_w, chip_h, 0.018],
+            safe_chip,
+            fill_opacity=0.99,
+            edge_color=C.CREAM,
+            edge_stroke_width=0.95,
+            edge_stroke_opacity=0.92,
+            top_lift=0.30,
+        )
+        chip_top.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.012])
+        chip = VGroup(chip_bevel, chip_top)
         parts.append(chip)
 
     digits_bars = VGroup()
@@ -571,14 +693,14 @@ def bank_card_3d(
         bar_h = max(0.032, card_h * 0.055)
         start_x = -span_w / 2.0 + grp_w / 2.0
         for idx in range(n_groups):
-            bar = Prism(
-                dimensions=[grp_w, bar_h, 0.014],
-                fill_color=safe_digits if idx < n_groups - 1 else safe_accent,
-                fill_opacity=0.90,
-                stroke_width=0,
+            bar = _faceted_prism(
+                [grp_w, bar_h, 0.014],
+                safe_digits if idx < n_groups - 1 else safe_accent,
+                fill_opacity=0.92,
+                edge_stroke_width=0.55,
+                edge_stroke_opacity=0.68,
             )
-            bar.set_shade_in_3d(False)
-            bar.move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z])
+            bar.move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z + 0.002])
             digits_bars.add(bar)
         parts.append(digits_bars)
 
@@ -607,32 +729,33 @@ def block_3d(
     tilt_deg=(16, -20),
     bg: str = C.BG,
 ):
-    """Parameterized unstroked matte 3D block with optional top accent cap."""
+    """Parameterized faceted 3D block with directional face shading and optional top accent cap."""
     w, h, d = max(0.10, float(width)), max(0.10, float(height)), max(0.06, float(depth))
-    body = Prism(
-        dimensions=[w, h, d],
-        fill_color=color,
+    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
+    body = _faceted_prism(
+        [w, h, d],
+        color,
         fill_opacity=float(fill_opacity),
-        stroke_width=0,
+        edge_color=edge_col,
+        edge_stroke_width=1.0,
+        edge_stroke_opacity=0.80,
     )
-    body.set_shade_in_3d(False)
     parts = [body]
     cap = None
     if accent is not None:
         cap_h = max(0.03, min(0.09, h * 0.10))
-        cap = Prism(
-            dimensions=[w * 1.01, cap_h, d * 1.01],
-            fill_color=_ui_color(accent, bg),
+        cap = _faceted_prism(
+            [w * 1.01, cap_h, d * 1.01],
+            _ui_color(accent, bg),
             fill_opacity=0.98,
-            stroke_width=0,
+            edge_stroke_width=0.9,
+            edge_stroke_opacity=0.84,
         )
-        cap.set_shade_in_3d(False)
         cap.move_to([0.0, h / 2.0 + cap_h / 2.0 - 0.005, 0.0])
         parts.append(cap)
     mob = VGroup(*parts)
     _apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
-    mark_lint_ignore(mob)
     mob.body = body
     mob.cap = cap
     return mob
@@ -650,28 +773,29 @@ def pedestal_3d(
     tilt_deg=(16, -20),
     bg: str = C.BG,
 ):
-    """Parameterized unstroked matte 3D pedestal with stepped top deck."""
+    """Parameterized faceted 3D pedestal with directional shading and stepped top deck."""
     w, h, d = max(0.40, float(width)), max(0.08, float(height)), max(0.12, float(depth))
     th = max(0.025, float(top_height))
-    base = Prism(
-        dimensions=[w, h, d],
-        fill_color=color,
+    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
+    base = _faceted_prism(
+        [w, h, d],
+        color,
         fill_opacity=float(fill_opacity),
-        stroke_width=0,
+        edge_color=edge_col,
+        edge_stroke_width=1.0,
+        edge_stroke_opacity=0.80,
     )
-    base.set_shade_in_3d(False)
-    deck = Prism(
-        dimensions=[w * 0.94, th, d * 0.94],
-        fill_color=_ui_color(top_color, bg),
+    deck = _faceted_prism(
+        [w * 0.94, th, d * 0.94],
+        _ui_color(top_color, bg),
         fill_opacity=0.98,
-        stroke_width=0,
+        edge_stroke_width=0.9,
+        edge_stroke_opacity=0.86,
     )
-    deck.set_shade_in_3d(False)
     deck.move_to([0.0, h / 2.0 + th / 2.0 - 0.004, 0.0])
     mob = VGroup(base, deck)
     _apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
-    mark_lint_ignore(mob)
     mob.base = base
     mob.deck = deck
     return mob
@@ -689,24 +813,26 @@ def tower_3d(
     tilt_deg=(16, -20),
     bg: str = C.BG,
 ):
-    """Parameterized unstroked matte 3D architectural tower with front-face floor bands."""
+    """Parameterized faceted 3D architectural tower with directional shading and front-face floor bands."""
     w, h, d = max(0.30, float(width)), max(0.60, float(height)), max(0.20, float(depth))
     safe_accent = _ui_color(accent, bg)
-    body = Prism(
-        dimensions=[w, h, d],
-        fill_color=color,
+    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
+    body = _faceted_prism(
+        [w, h, d],
+        color,
         fill_opacity=float(fill_opacity),
-        stroke_width=0,
+        edge_color=edge_col,
+        edge_stroke_width=1.0,
+        edge_stroke_opacity=0.82,
     )
-    body.set_shade_in_3d(False)
     crown_h = max(0.04, min(0.10, h * 0.05))
-    crown = Prism(
-        dimensions=[w * 1.03, crown_h, d * 1.03],
-        fill_color=safe_accent,
+    crown = _faceted_prism(
+        [w * 1.03, crown_h, d * 1.03],
+        safe_accent,
         fill_opacity=0.98,
-        stroke_width=0,
+        edge_stroke_width=0.9,
+        edge_stroke_opacity=0.86,
     )
-    crown.set_shade_in_3d(False)
     crown.move_to([0.0, h / 2.0 + crown_h / 2.0 - 0.004, 0.0])
 
     bands = VGroup()
@@ -719,20 +845,19 @@ def tower_3d(
         step_y = (top_y - bot_y) / max(1, n_floors - 1) if n_floors > 1 else 0.0
         for idx in range(n_floors):
             cy = top_y - idx * step_y if n_floors > 1 else 0.0
-            band = Prism(
-                dimensions=[w * 0.74, band_h, 0.016],
-                fill_color=safe_accent,
-                fill_opacity=0.88,
-                stroke_width=0,
+            band = _faceted_prism(
+                [w * 0.74, band_h, 0.016],
+                safe_accent,
+                fill_opacity=0.92,
+                edge_stroke_width=0.65,
+                edge_stroke_opacity=0.75,
             )
-            band.set_shade_in_3d(False)
             band.move_to([0.0, cy, front_z])
             bands.add(band)
 
     mob = VGroup(body, crown, bands)
     _apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
-    mark_lint_ignore(mob)
     mob.body = body
     mob.crown = crown
     mob.bands = bands
@@ -751,16 +876,23 @@ def cabinet_3d(
     tilt_deg=(16, -20),
     bg: str = C.BG,
 ):
-    """Parameterized unstroked matte 3D server/storage cabinet with recessed bay slots."""
+    """Parameterized faceted 3D server/storage cabinet with high-contrast framed bay channels."""
     w, h, d = max(0.45, float(width)), max(0.70, float(height)), max(0.25, float(depth))
     safe_accent = _ui_color(accent, bg)
-    chassis = Prism(
-        dimensions=[w, h, d],
-        fill_color=color,
+    chassis_edge = _resolve_high_contrast_rim(C.BORDER, color, C.SURFACE_ELEVATED, bg, C.BG)
+    bay_rim_color = _resolve_high_contrast_rim(C.BORDER, color, C.SURFACE_ELEVATED, bg, C.BG)
+
+    chassis = _faceted_prism(
+        [w, h, d],
+        color,
         fill_opacity=float(fill_opacity),
-        stroke_width=0,
+        edge_color=chassis_edge,
+        edge_stroke_width=1.25,
+        edge_stroke_opacity=0.90,
+        top_lift=0.30,
+        left_shade=-0.12,
+        right_shade=-0.34,
     )
-    chassis.set_shade_in_3d(False)
     front_z = d / 2.0 + 0.010
 
     bays_grp = VGroup()
@@ -771,30 +903,46 @@ def cabinet_3d(
     top_y = usable_h / 2.0 - bay_h / 2.0
     for idx in range(n_bays):
         cy = top_y - idx * (bay_h + bay_gap)
-        slot = Prism(
-            dimensions=[w * 0.82, bay_h, 0.018],
-            fill_color=C.SURFACE_DEEP,
-            fill_opacity=0.98,
-            stroke_width=0,
+        bay_frame = _faceted_prism(
+            [w * 0.85, bay_h * 1.04, 0.014],
+            bay_rim_color,
+            fill_opacity=0.96,
+            edge_color=bay_rim_color,
+            edge_stroke_width=1.2,
+            edge_stroke_opacity=0.96,
+            top_lift=0.16,
         )
-        slot.set_shade_in_3d(False)
-        slot.move_to([0.0, cy, front_z])
-        led = Prism(
-            dimensions=[max(0.04, w * 0.07), max(0.024, bay_h * 0.24), 0.022],
-            fill_color=safe_accent,
+        bay_frame.move_to([0.0, cy, front_z])
+        slot = _faceted_prism(
+            [w * 0.79, bay_h * 0.82, 0.018],
+            C.SURFACE_DEEP,
             fill_opacity=0.98,
-            stroke_width=0,
+            edge_color=bay_rim_color,
+            edge_stroke_width=1.05,
+            edge_stroke_opacity=0.94,
         )
-        led.set_shade_in_3d(False)
-        led.move_to([w * 0.31, cy, front_z + 0.008])
-        bays_grp.add(VGroup(slot, led))
+        slot.move_to([0.0, cy, front_z + 0.005])
+        led = _faceted_prism(
+            [max(0.04, w * 0.07), max(0.024, bay_h * 0.24), 0.022],
+            safe_accent,
+            fill_opacity=0.98,
+            edge_stroke_width=0.65,
+            edge_stroke_opacity=0.85,
+        )
+        led.move_to([w * 0.30, cy, front_z + 0.012])
+        bay_entry = VGroup(bay_frame, slot, led)
+        bay_entry.frame = bay_frame
+        bay_entry.slot = slot
+        bay_entry.led = led
+        bays_grp.add(bay_entry)
 
     mob = VGroup(chassis, bays_grp)
     _apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
-    mark_lint_ignore(mob)
     mob.chassis = chassis
     mob.bays = bays_grp
+    mob.chassis_edge_color = chassis_edge
+    mob.bay_rim_color = bay_rim_color
     return mob
 
 

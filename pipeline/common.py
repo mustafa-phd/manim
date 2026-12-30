@@ -1545,7 +1545,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     **{
         k: "components.badges"
         for k in (
-            "CORAL", "FA", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
+            "CORAL", "GOLD", "GREEN", "SKY", "TEAL", "VIOLET",
             "_flatten", "big", "bignum",
             "deep_icon", "divider",
             "label_plate", "num", "pct_mark", "pct_num",

@@ -65,7 +65,6 @@ from components.layout import (
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
-    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
@@ -208,12 +207,7 @@ class S87SensitiveTransfer(ShotScene):
             [(vault_col, "pop"), (pipes_stack, "create"), (fg_pkts, "fade")] + [(r, "rise") for r in streams.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         ChangeDecimalToValue(count_num, 3),
@@ -239,7 +233,6 @@ class S87SensitiveTransfer(ShotScene):
                     EASE.standard,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -309,12 +302,7 @@ class S88FearNotTransfer(ShotScene):
             [(right_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(law_gauge.readout, scale_factor=1.14, color=CORAL),
@@ -332,7 +320,6 @@ class S88FearNotTransfer(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -431,12 +418,7 @@ class S89WhoSeesData(ShotScene):
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         MoveAlongPath(probe_dot, access_line),
@@ -454,7 +436,6 @@ class S89WhoSeesData(ShotScene):
                     EASE.standard,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -558,12 +539,7 @@ class S90OneRoofOneApp(ShotScene):
             [(phone_rig, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
@@ -580,7 +556,6 @@ class S90OneRoofOneApp(ShotScene):
                     EASE.standard,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -681,12 +656,7 @@ class S91AppWithoutLaw(ShotScene):
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
@@ -696,7 +666,6 @@ class S91AppWithoutLaw(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s91.no_law")
 
@@ -796,12 +765,7 @@ class S92NoDate(ShotScene):
             [(right_rig, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Wiggle(cal_ic, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
@@ -819,7 +783,6 @@ class S92NoDate(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -895,14 +858,9 @@ class S92bDataGovernance(ShotScene):
             self, p, None,
             [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"),
              (gov_diagram, "create"), (committee_line, "rise"), (framework_line, "rise"), (gap_line, "rise")],
-            fg_motion=_fg, hold=0.0,
-        )
-        _play_live_beats(
-            self, p,
-            lambda: [
+            fg_motion=_fg, live_beats=lambda: [
                 ([MoveAlongPath(gov_pkt, link_approved), Indicate(date_seal.bar, scale_factor=1.18, color=GOLD)], 1.00, EASE.expressive),
                 ([Wiggle(n_law_gap, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
                   ShowPassingFlash(link_approved.copy().set_color(CREAM), time_width=0.45)], 0.90, EASE.standard),
             ],
-            fg_motion=_fg,
         )

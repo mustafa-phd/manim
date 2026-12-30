@@ -515,7 +515,7 @@ def _bv_manim_still_cmd(
     media_dir: str | Path | None = None,
     low_quality: bool = False,
 ) -> list[str]:
-    cmd = [sys.executable, "-m", "manim", "render", "-s"]
+    cmd = [sys.executable, "-m", "manim", "render", "-s", "--disable_caching"]
     if low_quality:
         cmd.append("-ql")
     else:

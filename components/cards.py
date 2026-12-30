@@ -22,7 +22,6 @@ from manim import (
     Rectangle,
     RoundedRectangle,
     VGroup,
-    VMobject,
 )
 
 from components.arabic import _default_kufi_weight, ar_paragraph, ar_title
@@ -151,6 +150,59 @@ def _get_card_spec(card):
     return None
 
 
+def _rebuild_card_shell_in_place(
+    card,
+    spec: dict,
+    content,
+    *,
+    width: float,
+    height: float,
+    anchor_top: bool = False,
+) -> None:
+    """Rebuild a card's shell geometry in-place at `(width, height)` while preserving its screen anchor."""
+    prev_cx = float(card.get_center()[0])
+    prev_cy = float(card.get_center()[1])
+    prev_top = float(card.get_top()[1])
+    right_pad = float(spec.get("right_pad", 0.34))
+    new_shell = _build_card_shell(
+        width,
+        height,
+        spec["radius"],
+        spec["fill"],
+        spec["opacity"],
+        spec["accent"],
+        bevel=False,
+        depth_3d=spec.get("depth_3d", False),
+        accent_bar=spec["accent_bar"],
+        stroke_color=spec.get("stroke_color", C.BORDER),
+        stroke_width=spec.get("stroke_width", 1.6),
+        stroke_opacity=spec.get("stroke_opacity", spec.get("border_op", 0.55)),
+    )
+    shell_rect = getattr(new_shell, "bg", new_shell)
+    z_content = 0.04 if spec.get("depth_3d", False) else 0.0
+    cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if spec["is_right"] else 0.0
+    if spec.get("content_align") == "top":
+        top_pad = max(
+            0.24,
+            min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (float(height) - float(content.height)) / 2.0),
+        )
+        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
+    else:
+        cy = 0.0
+    content.move_to([cx, cy, z_content])
+
+    card.submobjects = [new_shell, content]
+    card.shell = new_shell
+    card.bg = shell_rect
+    card.content = content
+    spec["width"] = float(width)
+    spec["height"] = float(height)
+    if anchor_top and spec.get("content_align") == "top":
+        card.shift([prev_cx - float(card.get_center()[0]), prev_top - float(card.get_top()[1]), 0.0])
+    else:
+        card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+
+
 def _resize_card_height(card, target_h, *, min_pad_y=None):
     """Rebuild a `panel` or `kpi_badge` shell IN-PLACE to `target_h`."""
     spec = _get_card_spec(card)
@@ -167,7 +219,6 @@ def _resize_card_height(card, target_h, *, min_pad_y=None):
         return card
 
     prev_cx = float(card.get_center()[0])
-    prev_top = float(card.get_top()[1])
     prev_cy = float(card.get_center()[1])
 
     if spec.get("kind") == "kpi":
@@ -203,39 +254,7 @@ def _resize_card_height(card, target_h, *, min_pad_y=None):
         card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
         return card
 
-    new_shell = _build_card_shell(
-        spec["width"],
-        eff_h,
-        spec["radius"],
-        spec["fill"],
-        spec["opacity"],
-        spec["accent"],
-        bevel=False,
-        depth_3d=spec.get("depth_3d", False),
-        accent_bar=spec["accent_bar"],
-        stroke_color=spec.get("stroke_color", C.BORDER),
-        stroke_width=spec.get("stroke_width", 1.6),
-        stroke_opacity=spec.get("stroke_opacity", spec.get("border_op", 0.55)),
-    )
-    shell_rect = getattr(new_shell, "bg", new_shell)
-    z_content = 0.04 if spec.get("depth_3d", False) else 0.0
-    cx = (shell_rect.get_right()[0] - spec["right_pad"] - content.width / 2.0) if spec["is_right"] else 0.0
-    if spec.get("content_align") == "top":
-        top_pad = max(0.24, min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (eff_h - float(content.height)) / 2.0))
-        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
-    else:
-        cy = 0.0
-    content.move_to([cx, cy, z_content])
-
-    card.submobjects = [new_shell, content]
-    card.shell = new_shell
-    card.bg = shell_rect
-    card.content = content
-    spec["height"] = eff_h
-    if spec.get("content_align") == "top":
-        card.shift([prev_cx - float(card.get_center()[0]), prev_top - float(card.get_top()[1]), 0.0])
-    else:
-        card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+    _rebuild_card_shell_in_place(card, spec, content, width=spec["width"], height=eff_h, anchor_top=True)
     return card
 
 
@@ -461,40 +480,7 @@ def _tighten_card_width(card, target_w):
     if eff_w >= float(spec["width"]) - 0.04:
         return False
 
-    prev_cx = float(card.get_center()[0])
-    prev_cy = float(card.get_center()[1])
-    new_shell = _build_card_shell(
-        eff_w,
-        spec["height"],
-        spec["radius"],
-        spec["fill"],
-        spec["opacity"],
-        spec["accent"],
-        bevel=False,
-        depth_3d=spec.get("depth_3d", False),
-        accent_bar=spec["accent_bar"],
-        stroke_color=spec.get("stroke_color", C.BORDER),
-        stroke_width=spec.get("stroke_width", 1.6),
-        stroke_opacity=spec.get("stroke_opacity", spec.get("border_op", 0.55)),
-    )
-    shell_rect = getattr(new_shell, "bg", new_shell)
-    z_content = 0.04 if spec.get("depth_3d", False) else 0.0
-    cx = (shell_rect.get_right()[0] - right_pad - content.width / 2.0) if spec["is_right"] else 0.0
-    if spec.get("content_align") == "top":
-        top_pad = max(
-            0.24,
-            min(float(spec.get("top_pad", CARD_DEFAULT_TOP_PAD)), (float(spec["height"]) - float(content.height)) / 2.0),
-        )
-        cy = shell_rect.get_top()[1] - top_pad - content.height / 2.0
-    else:
-        cy = 0.0
-    content.move_to([cx, cy, z_content])
-    card.submobjects = [new_shell, content]
-    card.shell = new_shell
-    card.bg = shell_rect
-    card.content = content
-    spec["width"] = eff_w
-    card.shift([prev_cx - float(card.get_center()[0]), prev_cy - float(card.get_center()[1]), 0.0])
+    _rebuild_card_shell_in_place(card, spec, content, width=eff_w, height=spec["height"], anchor_top=False)
     return True
 
 
@@ -725,75 +711,6 @@ class RTLGrid:
                 f"([{x0:.2f}, {x1:.2f}] x [{y0:.2f}, {y1_eff:.2f}])."
             )
         return mob
-
-    def columns(
-        self,
-        *items,
-        buff: float = 0.45,
-        header_mob=None,
-        gap: float = 0.28,
-        aligned_edge=ORIGIN,
-        equalize_heights: bool = True,
-        max_height: float | None = None,
-        strict: bool = True,
-    ):
-        """Arrange items right-to-left (index 0 rightmost) cleanly inside the body zone."""
-        seq = list(items)
-        if equalize_heights and len(seq) >= 2:
-            row = card_row(seq, buff=buff, aligned_edge=aligned_edge, target_height=max_height, rtl=True)
-        else:
-            row = rtl_row(*seq, buff=buff, aligned_edge=aligned_edge)
-        return self.place_in_body(
-            row, header_mob=header_mob, gap=gap, align="CENTER", valign="CENTER", strict=strict
-        )
-
-    def grid_2x2(
-        self,
-        items,
-        *,
-        h_buff: float = 0.42,
-        v_buff: float = 0.24,
-        header_mob=None,
-        gap: float = 0.24,
-        equalize_heights: bool = True,
-        strict: bool = True,
-    ):
-        """Arrange up to 4 items in a clean 2x2 RTL grid (0=top-right, 1=top-left, 2=bot-right, 3=bot-left)."""
-        seq = list(items)
-        if not seq:
-            raise ValueError("grid_2x2 requires at least one item")
-        top_items = seq[:2]
-        bot_items = seq[2:4]
-        if equalize_heights and len(seq) >= 2:
-            _unify_sibling_card_icons(seq)
-            equalize_card_heights(seq)
-            shared_h = max(float(c.height) for c in seq)
-            top_row = card_row(top_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
-            if not bot_items:
-                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
-            bot_row = card_row(bot_items, buff=h_buff, aligned_edge=UP, target_height=shared_h, rtl=True)
-        else:
-            top_row = rtl_row(*top_items, buff=h_buff, aligned_edge=UP)
-            if not bot_items:
-                return self.place_in_body(top_row, header_mob=header_mob, gap=gap, strict=strict)
-            bot_row = rtl_row(*bot_items, buff=h_buff, aligned_edge=UP)
-        cls = VGroup if (isinstance(top_row, VMobject) and isinstance(bot_row, VMobject)) else Group
-        grid = cls(top_row, bot_row).arrange(DOWN, buff=v_buff, aligned_edge=RIGHT)
-        return self.place_in_body(grid, header_mob=header_mob, gap=gap, strict=strict)
-
-    def split_widths(
-        self,
-        *,
-        buff: float = 0.50,
-        primary_ratio: float | None = None,
-    ) -> tuple[float, float]:
-        """Return `(primary_right_width, secondary_left_width)` inside `self.width` with Primary > Secondary."""
-        ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
-        ratio = max(0.52, min(0.75, ratio))
-        usable_w = max(2.0, self.width - float(buff))
-        pri_w = round(usable_w * ratio, 2)
-        sec_w = round(usable_w - pri_w, 2)
-        return pri_w, sec_w
 
     def split(
         self,
@@ -1157,28 +1074,57 @@ def _phone_text_sections(
     title_size: int,
     sub_size: int,
 ):
-    """Build optional smartphone badge, title, and subtitle mobjects."""
+    """Build optional smartphone badge, title, and subtitle mobjects enforcing the 38pt floor."""
     sections: list = []
     badge_mob = title_mob = sub_mob = None
+    eff_badge_size = max(MIN_FONT_SIZE, int(badge_size))
+    eff_title_size = max(MIN_FONT_SIZE, int(title_size))
+    eff_sub_size = max(MIN_FONT_SIZE, int(sub_size))
     if badge_text:
-        badge_mob = bignum(str(badge_text), size=int(badge_size), color=accent, bg=C.BG_DEEP)
-        if float(badge_mob.width) > inner_max_w:
-            badge_mob.scale_to_fit_width(inner_max_w)
+        badge_str = str(badge_text)
+        if " " in badge_str.strip():
+            badge_mob = fit_arabic_text(
+                badge_str,
+                max_width=inner_max_w,
+                size=eff_badge_size,
+                color=accent,
+                bg=C.BG_DEEP,
+                max_lines=2,
+                min_font_size=MIN_FONT_SIZE,
+                aligned_edge=ORIGIN,
+                weight="Bold",
+            )
+        else:
+            badge_mob = bignum(badge_str, size=eff_badge_size, color=accent, bg=C.BG_DEEP)
+            if float(badge_mob.width) > inner_max_w:
+                badge_mob.scale_to_fit_width(inner_max_w)
         sections.append(badge_mob)
     if title_text:
         title_str = str(title_text)
-        title_mob = scaled_ar_label(
-            title_str, size=int(title_size), color=C.CREAM if badge_text else accent,
-            max_width=inner_max_w, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
-            weight="Bold", allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in title_str),
+        title_mob = fit_arabic_text(
+            title_str,
+            max_width=inner_max_w,
+            size=eff_title_size,
+            color=C.CREAM if badge_text else accent,
+            bg=C.BG_DEEP,
+            max_lines=2,
+            min_font_size=MIN_FONT_SIZE,
+            aligned_edge=ORIGIN,
+            weight="Bold",
         )
         sections.append(title_mob)
     if sub_text:
         sub_str = str(sub_text)
-        sub_mob = scaled_ar_label(
-            sub_str, size=int(sub_size), color=C.TEXT_SOFT,
-            max_width=inner_max_w, alignment="CENTER", bg=C.BG_DEEP, fit_via_scale=True,
-            weight="NORMAL", allow_latin=any("A" <= ch <= "Z" or "a" <= ch <= "z" for ch in sub_str),
+        sub_mob = fit_arabic_text(
+            sub_str,
+            max_width=inner_max_w,
+            size=eff_sub_size,
+            color=C.TEXT_SOFT,
+            bg=C.BG_DEEP,
+            max_lines=2,
+            min_font_size=MIN_FONT_SIZE,
+            aligned_edge=ORIGIN,
+            weight="NORMAL",
         )
         sections.append(sub_mob)
     return sections, badge_mob, title_mob, sub_mob
@@ -1191,12 +1137,34 @@ def _phone_shell_and_chrome(
     icon_name: str,
     show_status_chrome: bool,
 ):
-    """Build smartphone outer bezel, screen, dynamic island, status chrome, and home bar."""
+    """Build smartphone drop shadow, chassis depth, outer bezel, specular top rim, screen, and chrome."""
     bezel_r = min(0.30, eff_w * 0.145)
+    drop_shadow = RoundedRectangle(
+        corner_radius=bezel_r + 0.03, width=eff_w + 0.08, height=eff_h + 0.08,
+        fill_color=C.SHADOW, fill_opacity=0.48, stroke_width=0,
+    ).shift(RIGHT * 0.10 + DOWN * 0.12)
+    chassis_edge = RoundedRectangle(
+        corner_radius=bezel_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.94,
+        stroke_color=C.BORDER, stroke_width=1.4, stroke_opacity=0.72,
+    ).shift(RIGHT * 0.055 + DOWN * 0.05)
     bezel = RoundedRectangle(
         corner_radius=bezel_r, width=eff_w, height=eff_h,
         fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=accent, stroke_width=3.4,
     )
+    top_rim = Line(
+        LEFT * (eff_w * 0.34),
+        RIGHT * (eff_w * 0.34),
+        color=C.CREAM,
+        stroke_width=2.0,
+        stroke_opacity=0.84,
+    ).move_to([0.0, float(bezel.get_top()[1]) - 0.02, 0.0])
+    shell = VGroup(drop_shadow, chassis_edge, bezel, top_rim)
+    shell.drop_shadow = drop_shadow
+    shell.chassis_edge = chassis_edge
+    shell.outer_bezel = bezel
+    shell.top_rim = top_rim
+
     scr_w, scr_h = eff_w - 0.18, eff_h - 0.22
     screen = RoundedRectangle(
         corner_radius=max(0.14, bezel_r - 0.08), width=scr_w, height=scr_h,
@@ -1221,7 +1189,7 @@ def _phone_shell_and_chrome(
         corner_radius=0.025, width=eff_w * 0.38, height=0.05,
         fill_color=C.BORDER, fill_opacity=0.85, stroke_width=0,
     ).move_to([0.0, screen.get_bottom()[1] + 0.11, 0.0])
-    return bezel, screen, scr_w, island, status_chrome, status_pill, home_bar
+    return shell, screen, scr_w, island, status_chrome, status_pill, home_bar
 
 
 def _phone_assemble_body(
@@ -1287,15 +1255,14 @@ def smartphone_mockup(
     show_scan_arc: bool = True,
     bar_values: tuple[tuple[float, str], ...] | None = None,
     custom_bars=None,
-    title_size: int = 28,
-    sub_size: int = 22,
-    badge_size: int = 34,
+    title_size: int = 44,
+    sub_size: int = 38,
+    badge_size: int = 48,
     caption_text: str | None = None,
     caption_color: str | None = None,
     caption_size: int = 42,
     caption_max_width: float = 3.80,
     caption_buff: float = 0.22,
-    lint_ignore_text: bool = True,
 ):
     """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`)."""
     eff_h = max(2.8, float(height))
@@ -1354,10 +1321,6 @@ def smartphone_mockup(
         mark_lint_ignore(m)
     if chip_grp is not None:
         mark_lint_ignore(chip_grp)
-    if lint_ignore_text:
-        for tm in (title_mob, sub_mob, badge_mob):
-            if tm is not None:
-                mark_lint_ignore(tm)
 
     phone, caption_mob = _phone_assemble_body(
         bezel, screen, status_pill, inner_stack, dock_grp, home_bar,
@@ -1368,6 +1331,9 @@ def smartphone_mockup(
     )
 
     phone.bezel, phone.screen, phone.scan_arc, phone.bio_ring = bezel, screen, scan_arc, bio_ring
+    phone.drop_shadow = bezel.drop_shadow
+    phone.chassis_edge = bezel.chassis_edge
+    phone.top_rim = bezel.top_rim
     phone.icon_mob, phone.qr, phone.bars, phone.verified = icon_mob, qr_grp, bars, verified
     phone.title_mob, phone.sub_mob, phone.badge_mob, phone.caption_mob = title_mob, sub_mob, badge_mob, caption_mob
     phone.extra_content, phone.app_tiles, phone.dock, phone.status_chrome = extra_content, app_tiles_grp, dock_grp, status_chrome
@@ -1536,33 +1502,6 @@ def boxless_callout(
     return row
 
 
-def stat_meter_col(
-    primary: str,
-    secondary: str,
-    accent: str,
-    frac: float,
-    *,
-    max_width: float = 3.4,
-    is_numeric: bool = True,
-    primary_size: int = 54,
-) -> Group:
-    """Compact RTL stat column: mini progress meter + primary KPI/heading + lighter single-line label."""
-    meter = mini_meter(frac, accent, width=min(2.8, max_width - 0.35), height=0.14)
-    pri = (
-        bignum(primary, size=primary_size, color=accent, bg=C.BG)
-        if is_numeric
-        else fit_arabic_text(
-            primary, max_width=max_width, size=primary_size, color=accent, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
-        )
-    )
-    sec = fit_arabic_text(
-        secondary, max_width=max_width, size=SIZE.body, weight="Regular",
-        color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-    )
-    return rtl_stack(meter, pri, sec, buff=0.16, aligned_edge=RIGHT)
-
-
 def instrument_col(
     num_str: str,
     icon_name: str,
@@ -1606,6 +1545,5 @@ __all__ = [
     "bottom_strip",
     "editorial_context",
     "boxless_callout",
-    "stat_meter_col",
     "instrument_col",
 ]

@@ -86,7 +86,6 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     clear_fg_motion,
     kb_wait,
-    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
     shot_big as big,
 )
@@ -292,12 +291,7 @@ class S111ThreeTests(ShotScene):
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         LaggedStart(
@@ -311,7 +305,6 @@ class S111ThreeTests(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -407,12 +400,7 @@ class S112FeasibilityStudy(ShotScene):
             [(right_col, "rise"), (divider, "fade"), (left_col, "rise"), (bottom, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(r_doc.header_bar, scale_factor=1.12, color=TEAL),
@@ -422,7 +410,6 @@ class S112FeasibilityStudy(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -513,12 +500,7 @@ class S113DraftDeadline(ShotScene):
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Rotate(clock_hand, angle=-math.pi * 0.75, about_point=clock_pivot.get_center()),
@@ -528,7 +510,6 @@ class S113DraftDeadline(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -620,12 +601,7 @@ class S114HundredDayPlan(ShotScene):
             [(track_grp, "create"), (labels, "rise"), (bottom, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         LaggedStart(
@@ -639,7 +615,6 @@ class S114HundredDayPlan(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -735,12 +710,7 @@ class S115DraftMustSettle(ShotScene):
             [(center_hub, "grow"), (right_agencies, "pop"), (link_r, "create"), (left_agencies, "pop"), (link_l, "create"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(law_folio.header_bar, scale_factor=1.14, color=GOLD),
@@ -751,7 +721,6 @@ class S115DraftMustSettle(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -815,12 +784,7 @@ class S116DataAndResearchers(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (sec_hdr, "rise"), (i1, "rise"), (i2, "rise"), (i3, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(vault_rig.dial, scale_factor=1.18, color=GOLD),
@@ -830,7 +794,6 @@ class S116DataAndResearchers(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -930,12 +893,7 @@ class S117PrepareNotPublish(ShotScene):
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(r_dossier.header_bar, scale_factor=1.14, color=TEAL),
@@ -945,7 +903,6 @@ class S117PrepareNotPublish(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s117.transparency")
 
@@ -1006,12 +963,7 @@ class S117bHundredDayRequirements(ShotScene):
             [(rail_grp, "create"), (st1, "pop"), (a1, "fade"), (st2, "pop"), (a2, "fade"), (st3, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         LaggedStart(
@@ -1025,7 +977,6 @@ class S117bHundredDayRequirements(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1138,12 +1089,7 @@ class S118TransparentAccount(ShotScene):
             [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (qd1, "fade"), (q2, "rise"), (qd2, "fade"), (q3, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(savings_metric, scale_factor=1.08, color=GOLD),
@@ -1153,7 +1099,6 @@ class S118TransparentAccount(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1229,12 +1174,7 @@ class S119RealTransaction(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (r1, "rise"), (r2, "rise"), (r3, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(phone.bio_ring, scale_factor=1.12, color=GOLD),
@@ -1249,7 +1189,6 @@ class S119RealTransaction(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1363,12 +1302,7 @@ class S120CommentsQuestion(ShotScene):
             [(thread_mockup, "grow"), (divider, "fade"), (primary_q, "pop"), (cta1, "rise"), (cta2, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(cm1.highlight, scale_factor=1.04, color=GOLD),
@@ -1378,7 +1312,6 @@ class S120CommentsQuestion(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1471,12 +1404,7 @@ class S121DocumentedFollowUp(ShotScene):
             [(m1, "pop"), (d1, "fade"), (m2, "pop"), (d2, "fade"), (m3, "pop"), (conduit_grp, "create"), (return_strip, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         LaggedStart(
@@ -1490,7 +1418,6 @@ class S121DocumentedFollowUp(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1546,12 +1473,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
             [(scale_rig, "grow"), (right_col, "rise"), (divider, "fade"), (left_col, "rise"), (condition_strip, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [Rotate(scale_mob.beam, angle=0.16, about_point=scale_mob.pivot.get_center())],
                     0.65,
@@ -1563,7 +1485,6 @@ class S121bWhoPaysWhoBenefits(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1656,12 +1577,7 @@ class S122Verdict(ShotScene):
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (verdict_strip, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(c1.gauge, 18.0, start_value=0.0, run_time=0.55),
@@ -1681,7 +1597,6 @@ class S122Verdict(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1746,13 +1661,7 @@ class S123Year2015(ShotScene):
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (gap_grp, "rise")],
             **_hdr_kw(g, hdr),
-            hold=0.0,
-            fg_motion=_fg,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(c2, scale_factor=1.06, color=GOLD),

@@ -1028,7 +1028,7 @@ def ch02_build_ur_portal_phone():
             ("car-front-fill", C.SKY_LIGHT),
             ("shield-fill-check", C.TEAL_LIGHT),
         ),
-        title_size=28,
+        title_size=40,
     )
     phone.shell_group = phone
     phone.apps_group = phone.app_tiles

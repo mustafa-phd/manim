@@ -62,7 +62,6 @@ from components.layout import (
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
-    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
@@ -327,12 +326,7 @@ class S93ScatteredFields(ShotScene):
             [(n1, "pop"), (n2, "pop"), (n3, "pop"), (c_lines, "create"), (h_bus, "create"), (pkts, "fade"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         LaggedStart(*[MoveAlongPath(pkts[i], c_lines[i]) for i in range(3)], lag_ratio=0.18),
@@ -350,7 +344,6 @@ class S93ScatteredFields(ShotScene):
                     EASE.standard,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -440,12 +433,7 @@ class S93bAhmedKazem(ShotScene):
             None,
             [(hdr, "rise"), (portrait, "grow"), (caption, "rise"), (role_sub, "rise"), (blk1, "rise"), (sep_mid, "fade"), (blk2, "pop")],
             fg_motion=_fg,
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(pt1.icon_mob, scale_factor=1.16, color=TEAL),
@@ -455,7 +443,6 @@ class S93bAhmedKazem(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -565,12 +552,7 @@ class S94NoMinisterNoBudget(ShotScene):
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Wiggle(chair_3d, scale_value=1.06, rotation_angle=0.04, n_wiggles=2),
@@ -581,7 +563,6 @@ class S94NoMinisterNoBudget(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -656,12 +637,7 @@ class S95MinisterSolved(ShotScene):
             None,
             [(hdr, "rise"), (minister_portrait, "grow"), (minister_caption, "rise"), (hdr_row, "rise"), (hdr_rule, "fade"), (b1, "rise"), (b2, "rise"), (b3, "pop")],
             fg_motion=_fg,
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(score_kpi, scale_factor=1.14, color=GOLD),
@@ -672,7 +648,6 @@ class S95MinisterSolved(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -776,12 +751,7 @@ class S96DedicatedMinistry(ShotScene):
             [(right_col, "rise"), (divider, "fade"), (left_col, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         MoveAlongPath(bridge_pkt, bridge_line),
@@ -792,7 +762,6 @@ class S96DedicatedMinistry(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -907,12 +876,7 @@ class S97SignatureLaw2012(ShotScene):
             [(right_visual, "pop"), (divider, "fade"), (note_col, "rise"), (timeline_grp, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(elapsed_dial.readout, scale_factor=1.14, color=GOLD),
@@ -922,7 +886,6 @@ class S97SignatureLaw2012(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s97.thirteen_years")
 
@@ -1010,12 +973,7 @@ class S98Instructions2025(ShotScene):
             [(right_col, "pop"), (divider, "fade"), (left_col, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(gazette_num, scale_factor=1.10, color=GOLD),
@@ -1025,7 +983,6 @@ class S98Instructions2025(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1142,12 +1099,7 @@ class S99MarketActivation(ShotScene):
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Indicate(r_status.fill, scale_factor=1.05, color=TEAL),
@@ -1157,7 +1109,6 @@ class S99MarketActivation(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1232,12 +1183,7 @@ class S100CompetitorNotUnifier(ShotScene):
             [(right_col, "grow"), (divider, "fade"), (a1, "rise"), (a2, "rise"), (a3, "rise"), (verdict_rule, "create"), (verdict, "pop")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         ShowPassingFlash(collision_ring.arcs.copy().set_color(GOLD), time_width=0.5),
@@ -1247,7 +1193,6 @@ class S100CompetitorNotUnifier(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
 
 
@@ -1309,12 +1254,7 @@ class S101PowersUnsettled(ShotScene):
             [(col1, "pop"), (d1, "fade"), (col2, "pop"), (d2, "fade"), (col3, "pop"), (bottom, "rise")],
             fg_motion=_fg,
             **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
+            live_beats=lambda: [
                 (
                     [
                         Wiggle(warn1, scale_value=1.18, rotation_angle=0.08, n_wiggles=3),
@@ -1325,5 +1265,4 @@ class S101PowersUnsettled(ShotScene):
                     EASE.expressive,
                 ),
             ],
-            fg_motion=_fg,
         )
