@@ -173,7 +173,29 @@ DUBBING_STEM_CODEC = "pcm_s24le"
 # Extra attenuation per stem when combining music + SFX so their sum stays <= -20 dB (not -17 dB)
 WCAG_COMBINED_STEM_OFFSET_DB = -3.5
 WCAG_BG_LIMITER_FILTER = "alimiter=limit=0.1:attack=5:release=50:level=disabled"
+_ALIMITER_MIN_LIMIT = 0.0625
+_ALIMITER_MIN_DB = 20.0 * math.log10(_ALIMITER_MIN_LIMIT)  # ~= -24.0824 dBFS
 DUBBING_ME_DUCKING_HEADROOM_DB = WCAG_BG_HEADROOM_DB
+
+
+def _build_safe_bg_limiter_filter(ceiling_db: float) -> str:
+    """Build a crash-free FFmpeg background-bus limiter filter keeping ``alimiter`` ``limit`` in ``[0.0625, 1.0]``.
+
+    When ``ceiling_db < -24.08 dB`` (FFmpeg ``alimiter`` lower bound ``0.0625``), applies
+    excess attenuation via a ``volume`` stage after ``alimiter=limit=0.0625``.
+    """
+    val = float(ceiling_db)
+    if not math.isfinite(val):
+        raise ValueError(f"ceiling_db must be finite, got {ceiling_db!r}")
+    eff_db = min(0.0, val)
+    if eff_db < _ALIMITER_MIN_DB:
+        excess_db = eff_db - _ALIMITER_MIN_DB
+        return (
+            f"alimiter=limit={_ALIMITER_MIN_LIMIT:.4f}:attack=5:release=50:level=disabled,"
+            f"volume={excess_db:.2f}dB"
+        )
+    bg_limit_lin = max(_ALIMITER_MIN_LIMIT, min(1.0, 10.0 ** (eff_db / 20.0)))
+    return f"alimiter=limit={bg_limit_lin:.4f}:attack=5:release=50:level=disabled"
 # Canonical Arabic caption CPS limit matching pipeline/qc_local.py (MAX_CAPTION_CPS = 17.0)
 CANONICAL_AR_MAX_CPS = 17.0
 # Canonical -1.0 dBFS peak limiter (10^(-1/20) ~= 0.8913)
@@ -2033,10 +2055,7 @@ def build_dynamic_ducked_mix_cmd(
 
     post = f"apad=whole_dur={dur:.6f},atrim=0:{dur:.6f},{PEAK_LIMITER_FILTER}"
     if bg_labels:
-        bg_post = ""
-        if ceiling_db is not None:
-            bg_limit_lin = max(0.001, min(1.0, 10.0 ** (ceiling_db / 20.0)))
-            bg_post = f"alimiter=limit={bg_limit_lin:.4f}:attack=5:release=50:level=disabled"
+        bg_post = _build_safe_bg_limiter_filter(ceiling_db) if ceiling_db is not None else ""
         _append_hierarchical_amix(graph, bg_labels, "[bg]", post_filter=bg_post)
         _append_hierarchical_amix(graph, ["[v]", "[bg]"], "[m]", post_filter=post)
     else:
@@ -2299,14 +2318,59 @@ def _resolve_dubbing_stem_cues(
     return validated_cues
 
 
+def _measure_wav_integrated_lufs(wav_path: Path, *, timeout: float = DEFAULT_FFMPEG_TIMEOUT) -> float | None:
+    """Measure integrated loudness (LUFS) of a WAV file via FFmpeg ``ebur128``."""
+    proc = run_subprocess(
+        [
+            "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
+            "-af", "ebur128=framelog=quiet",
+            "-f", "null", "-",
+        ],
+        check=True,
+        on_error="raise",
+        timeout=timeout,
+    )
+    return _parse_ebur128_integrated_lufs(proc.stderr or "")
+
+
+def _enforce_bg_stem_lufs_ceiling(
+    wav_path: Path,
+    *,
+    max_lufs: float,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    safety_margin_db: float = 0.2,
+) -> float | None:
+    """Measure integrated LUFS of a background stem and atomically attenuate if above ``max_lufs``."""
+    measured_lufs = _measure_wav_integrated_lufs(wav_path, timeout=timeout)
+    if measured_lufs is None or measured_lufs <= max_lufs:
+        return measured_lufs
+    gain_db = (max_lufs - measured_lufs) - float(safety_margin_db)
+    tmp_wav = wav_path.with_name(f".{wav_path.stem}_lufs_att.wav")
+    try:
+        cmd = [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
+            "-vn",
+            "-af", f"volume={gain_db:.4f}dB",
+            *_am_dubbing_wav_out_args(_safe_ffmpeg_io_path(tmp_wav, label="tmp_wav")),
+        ]
+        run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
+        tmp_wav.replace(wav_path)
+    finally:
+        tmp_wav.unlink(missing_ok=True)
+    return _measure_wav_integrated_lufs(wav_path, timeout=timeout)
+
+
 def _verify_and_hash_dubbing_stem(
     pair: tuple[str, Path],
     *,
     target_dur: float,
     duration_tolerance_s: float,
     probe_timeout: float,
+    measure_timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> tuple[str, dict[str, object]]:
-    """Verify an exported dubbing stem WAV via ffprobe and compute its SHA-256 record."""
+    """Verify an exported dubbing stem WAV via ffprobe, measure integrated LUFS, and compute SHA-256."""
     stem_id, wav_path = pair
     info = probe_audio_stream(wav_path, timeout=probe_timeout)
     errors: list[str] = []
@@ -2326,6 +2390,7 @@ def _verify_and_hash_dubbing_stem(
         raise RuntimeError(
             f"Exported stem {stem_id} ({wav_path}) failed ffprobe verification: {'; '.join(errors)}"
         )
+    integrated_lufs = _measure_wav_integrated_lufs(wav_path, timeout=measure_timeout)
     return stem_id, {
         "stem_id": stem_id,
         "filename": wav_path.name,
@@ -2336,6 +2401,7 @@ def _verify_and_hash_dubbing_stem(
         "bit_depth": info["bit_depth"] or DUBBING_STEM_BIT_DEPTH,
         "duration_s": round(float(info["duration"]), 4),
         "size_bytes": wav_path.stat().st_size,
+        "integrated_lufs": round(integrated_lufs, 2) if integrated_lufs is not None else None,
     }
 
 
@@ -2400,13 +2466,18 @@ def _export_dubbing_stems_impl(
         "tts_mastering": tts_mastering,
     }
 
+    target_lufs = float(target_spec["lufs"])
+    bg_target_ceiling_lufs = target_lufs + float(WCAG_BG_HEADROOM_DB)
+
     def _render_sfx_and_me() -> None:
         _render_sfx_bus_stem(validated_cues, sfx_wav, duration=target_dur, timeout=timeout)
+        _enforce_bg_stem_lufs_ceiling(sfx_wav, max_lufs=bg_target_ceiling_lufs, timeout=timeout)
         _render_me_stem(
             sfx_wav, me_wav, music_path=m_path, music_db=eff_me_music_db,
             duration=target_dur, timeout=timeout,
             tension_events=validated_cues if m_path is not None else None,
         )
+        _enforce_bg_stem_lufs_ceiling(me_wav, max_lufs=bg_target_ceiling_lufs, timeout=timeout)
 
     exported_pairs: list[tuple[str, Path]] = [
         ("dialogue_ar_iq", dialogue_wav),
@@ -2432,14 +2503,42 @@ def _export_dubbing_stems_impl(
         for fut in [pool.submit(fn, *fn_args, **fn_kwargs) for fn, fn_args, fn_kwargs in render_tasks]:
             fut.result()
 
+    # Align background stems to the stricter of target_lufs - 20.0 and measured dialogue_lufs - 20.0
+    measured_dialogue_lufs = _measure_wav_integrated_lufs(dialogue_wav, timeout=timeout)
+    if measured_dialogue_lufs is not None:
+        eff_bg_ceiling_lufs = min(bg_target_ceiling_lufs, measured_dialogue_lufs + float(WCAG_BG_HEADROOM_DB))
+        if eff_bg_ceiling_lufs < bg_target_ceiling_lufs:
+            _enforce_bg_stem_lufs_ceiling(sfx_wav, max_lufs=eff_bg_ceiling_lufs, timeout=timeout)
+            _enforce_bg_stem_lufs_ceiling(me_wav, max_lufs=eff_bg_ceiling_lufs, timeout=timeout)
+
     verify_fn = functools.partial(
         _verify_and_hash_dubbing_stem,
         target_dur=target_dur,
         duration_tolerance_s=duration_tolerance_s,
         probe_timeout=probe_timeout,
+        measure_timeout=timeout,
     )
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, len(exported_pairs)))) as pool:
         stem_records: dict[str, dict[str, object]] = dict(pool.map(verify_fn, exported_pairs))
+
+    # Post-export WCAG 2.2 AAA SC 1.4.7 verification gate (>= 20.0 dB speech-to-background separation)
+    min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
+    dialogue_ref_raw = stem_records["dialogue_ar_iq"].get("integrated_lufs")
+    ref_speech_lufs = float(dialogue_ref_raw) if isinstance(dialogue_ref_raw, (int, float)) else target_lufs
+    for bg_stem_id in ("sfx_bus_48khz", "me_stem_48khz"):
+        bg_lufs_raw = stem_records[bg_stem_id].get("integrated_lufs")
+        if bg_lufs_raw is None:
+            stem_records[bg_stem_id]["wcag_separation_db"] = None
+            continue
+        bg_lufs_val = float(bg_lufs_raw)
+        sep_db = round(ref_speech_lufs - bg_lufs_val, 2)
+        stem_records[bg_stem_id]["wcag_separation_db"] = sep_db
+        if (ref_speech_lufs - bg_lufs_val) < min_sep_db - 1e-6:
+            raise RuntimeError(
+                f"WCAG 2.2 AAA SC 1.4.7 separation gate failed for {bg_stem_id}: "
+                f"measured {bg_lufs_val:.2f} LUFS vs dialogue {ref_speech_lufs:.2f} LUFS "
+                f"(separation {sep_db:.2f} dB < {min_sep_db:.1f} dB)"
+            )
 
     manifest = {
         "schema_version": "1.0.0",
@@ -2912,6 +3011,7 @@ def concat_chapters_mezzanine(
     probe_timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     profile: str | None = None,
     codec: str | None = None,
+    fps: int = 60,
 ) -> Path:
     """Concatenate chapter renders into a lossless mezzanine (or single-pass delivery) with timeouts."""
     out_file = Path(out_path)
@@ -2948,6 +3048,7 @@ def concat_chapters_mezzanine(
         xfade_dur=xfade_dur,
         mezzanine_codec=mezzanine_codec,
         delivery=delivery,
+        fps=fps,
         input_color_space=in_color_space,
         input_color_range=in_color_range,
         profile=profile,
@@ -3003,9 +3104,10 @@ def _am_validate_positive_float(value: object, name: str) -> float:
 
 
 def _am_validate_two_pass_args(
-    pass_num: int | None,
-    passlogfile: str | Path | None,
+    pass_num: int | None = None,
+    passlogfile: str | Path | None = None,
     *,
+    two_pass: bool = False,
     crf: object = None,
     check_crf: bool = False,
 ) -> None:
@@ -3013,8 +3115,8 @@ def _am_validate_two_pass_args(
         raise ValueError(f"pass_num must be 1, 2, or None, got {pass_num!r}")
     if pass_num is not None and passlogfile is None:
         raise ValueError("passlogfile is required when pass_num is 1 or 2")
-    if check_crf and crf is not None and pass_num is not None:
-        raise ValueError("crf cannot be combined with 2-pass bitrate encoding (pass_num)")
+    if crf is not None and (two_pass or (check_crf and pass_num is not None)):
+        raise ValueError("two_pass/pass_num cannot be combined with explicit crf; use profile/bitrate VBR instead")
 
 
 def _am_validate_finalize_two_pass(two_pass: bool, codec: str, crf: object) -> None:
@@ -3022,8 +3124,7 @@ def _am_validate_finalize_two_pass(two_pass: bool, codec: str, crf: object) -> N
         return
     if codec not in ("h264", "hevc"):
         raise ValueError(f"two_pass=True is only supported for 'h264' and 'hevc' codecs, got {codec!r}")
-    if crf is not None:
-        raise ValueError("two_pass=True cannot be combined with explicit crf; use profile/bitrate VBR instead")
+    _am_validate_two_pass_args(two_pass=True, crf=crf, check_crf=True)
 
 
 def validate_contained_path(path: str | Path, base_dir: str | Path, label: str = "path") -> Path:
@@ -3129,10 +3230,7 @@ def build_mix_cmd(
 
     post = f"apad=whole_dur={dur},atrim=0:{dur},{PEAK_LIMITER_FILTER}"
     if bg_labels:
-        bg_post = ""
-        if ceiling_db is not None:
-            bg_limit_lin = max(0.001, min(1.0, 10.0 ** (ceiling_db / 20.0)))
-            bg_post = f",alimiter=limit={bg_limit_lin:.4f}:attack=5:release=50:level=disabled"
+        bg_post = f",{_build_safe_bg_limiter_filter(ceiling_db)}" if ceiling_db is not None else ""
         if len(bg_labels) == 1:
             graph.append(f"{bg_labels[0]}anull{bg_post}[bg]")
         else:
@@ -5094,9 +5192,7 @@ def _build_video_filter_chain(
     in_range = _resolve_input_color_range(input_color_range)
     vf_parts: list[str] = [p for p in (custom_vf, "yadif=mode=0:parity=auto:deint=1" if input_interlaced else None) if p]
     if width is not None and height is not None:
-        if custom_vf:
-            vf_parts.append(f"scale={width}:{height}:flags=lanczos:in_range={in_range}:out_range=tv")
-        elif cs == "bt709":
+        if cs == "bt709":
             vf_parts.append(
                 f"scale={width}:{height}:flags=lanczos:in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv"
                 if in_range == "full"
@@ -5108,10 +5204,7 @@ def _build_video_filter_chain(
                 "format=gbrp",
                 "scale=out_color_matrix=bt709:out_range=tv",
             ])
-        vf_parts.append("setsar=1")
-        if fps is not None:
-            vf_parts.append(f"fps={fps}")
-    elif not custom_vf:
+    else:
         if cs == "bt709":
             if in_range == "full":
                 vf_parts.append("scale=in_color_matrix=bt709:in_range=full:out_color_matrix=bt709:out_range=tv")
@@ -5121,7 +5214,9 @@ def _build_video_filter_chain(
                 "format=gbrp",
                 "scale=out_color_matrix=bt709:out_range=tv",
             ])
-        vf_parts.append("setsar=1")
+    vf_parts.append("setsar=1")
+    if fps is not None:
+        vf_parts.append(f"fps={fps}")
     vf_parts.extend([
         "setparams=field_mode=prog:color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
         f"format={pix_fmt}",
@@ -5552,9 +5647,7 @@ def build_encode_cmd(
         if req_codec != expected_codec:
             raise ValueError(f"--profile {spec['name']!r} requires --codec {expected_codec!r}, got {codec!r}")
 
-    v_meta = video_info if video_info is not None else (
-        {} if (fps is not None or spec is not None) and vf is not None else (probe_media(video).get("video") or {})
-    )
+    v_meta = video_info if video_info is not None else (probe_media(video).get("video") or {})
     eff_fps = (
         Fraction(int(spec["fps"]))
         if spec is not None
@@ -5742,6 +5835,7 @@ def export_for_profile(
     loudnorm (`-14 LUFS`, `-1.0 dBTP`), exact video-stream duration parity (`-shortest` +
     `apad`/`atrim`), clean silent mezzanine handling (`-an`), optional true 2-pass VBR
     (`two_pass=True`), or capped CRF-VBV."""
+    _am_validate_two_pass_args(two_pass=bool(two_pass), crf=crf, check_crf=True)
     spec = get_export_profile(profile_name)
     _validate_profile_ffmpeg_capabilities(spec, probe_timeout=probe_timeout)
     video_path = _validate_safe_path(video_path, label="video_path").resolve()
@@ -5951,7 +6045,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_fin.add_argument("--music-db", type=float, default=-26.0, help="Music bed level in dB")
     p_fin.add_argument("--standard", choices=sorted(LOUDNESS_TARGETS), default="youtube")
     p_fin.add_argument("--codec", choices=("h264", "hevc", "prores"), default=None, help="Output video codec (default: profile codec, or hevc when no profile is specified)")
-    p_fin.add_argument("--crf", type=int, default=16, help="H.264/HEVC CRF quality target (default: 16)")
+    p_fin.add_argument("--crf", type=int, default=None, help="H.264/HEVC CRF quality target (default: 16; omitted with --two-pass)")
+    p_fin.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding (h264/hevc only; mutually exclusive with --crf)")
     p_fin.add_argument("--preset", type=str, default="slow", help="x264/x265 encoder preset (default: slow)")
     p_fin.add_argument("--tolerance-frames", type=int, default=14, help="A/V duration parity tolerance in frames")
     p_fin.add_argument("--base-dir", type=Path, default=None, help="Optional strict containment root for all paths")
@@ -6052,12 +6147,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0 if report["within_target"] else 1
 
     if args.command == "finalize":
+        if args.two_pass and args.crf is not None:
+            parser.error("--two-pass cannot be combined with --crf")
         out = finalize_master(
             args.video, args.voice, args.out, timeline_path=args.timeline, music_path=args.music,
             music_db=args.music_db, standard=args.standard, codec=args.codec, crf=args.crf,
             preset=args.preset, base_dir=args.base_dir, export_stems_dir=args.export_stems_dir,
             voice_pcm=bool(args.voice_pcm), tts_mastering=bool(args.tts_mastering),
             profile=args.profile, tolerance_frames=args.tolerance_frames,
+            two_pass=bool(args.two_pass),
         )
         print(json.dumps({"out": str(out)}, indent=2))
         return 0
