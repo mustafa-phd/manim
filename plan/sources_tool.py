@@ -1804,30 +1804,46 @@ def cmd_export_youtube(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_lint(args: argparse.Namespace) -> int:
-    schema_path = pathlib.Path(args.schema).resolve()
-    catalog_path = pathlib.Path(args.catalog).resolve()
-    md_path = pathlib.Path(args.markdown)
-    errors: list[str] = []
-
-    # 1. Run check-jsonschema if available
+def _lint_jsonschema(schema_path: pathlib.Path, catalog_path: pathlib.Path, errors: list[str]) -> None:
     check_bin = shutil.which("check-jsonschema")
-    if check_bin:
-        proc = subprocess.run(
-            [check_bin, "--schemafile", str(schema_path), "--", str(catalog_path)],
-            capture_output=True,
-            text=True,
-            timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
-        )
-        if proc.returncode != 0:
-            errors.append(f"check-jsonschema failed:\n{proc.stdout}\n{proc.stderr}")
-    else:
+    if not check_bin:
         errors.append("check-jsonschema binary not found in PATH")
+        return
+    proc = subprocess.run(
+        [check_bin, "--schemafile", str(schema_path), "--", str(catalog_path)],
+        capture_output=True,
+        text=True,
+        timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
+    )
+    if proc.returncode != 0:
+        errors.append(f"check-jsonschema failed:\n{proc.stdout}\n{proc.stderr}")
 
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    sources = catalog.get("sources", [])
 
-    # 2. Check uniqueness, normalization, www., HTTPS URLs
+def _lint_text_leaks(
+    text: str,
+    *,
+    is_verified: bool,
+    verified_prefix: str,
+    other_prefix: str,
+    allow_negative_verdict: bool = False,
+) -> list[str]:
+    out: list[str] = []
+    if is_verified:
+        leaks = find_export_audit_leaks(text)
+        if leaks:
+            out.append(f"{verified_prefix} leaks audit/Category B notes ({', '.join(leaks)}): {text[:90]}")
+        elif has_forbidden_cat_b_assertion(text):
+            out.append(f"{verified_prefix} asserts unresolved Category B claim: {text[:90]}")
+    else:
+        leaks = find_qa_leaks(text)
+        if allow_negative_verdict:
+            leaks = [lk for lk in leaks if lk != "negative/missing-source verdict"]
+        if leaks:
+            out.append(f"{other_prefix} leaks internal QA notes ({', '.join(leaks)}): {text[:90]}")
+    return out
+
+
+def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> set[str]:
     seen_domains: set[str] = set()
     all_registered: set[str] = set()
 
@@ -1849,7 +1865,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 errors.append(f"sources[{idx}]: alias collides with existing domain/alias: {alias}")
             all_registered.add(alias)
 
-        if src.get("status") == "verified":
+        status = src.get("status")
+        if status == "verified":
             purl = src.get("primary_url")
             if not isinstance(purl, str) or not HTTPS_RE.match(purl):
                 errors.append(f"sources[{idx}] ({dom}): verified source missing valid https:// primary_url")
@@ -1862,79 +1879,50 @@ def cmd_lint(args: argparse.Namespace) -> int:
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
 
-        ps_text = src.get("proof_summary_ar", "")
-        if src.get("status") == "verified":
-            ps_leaks = find_export_audit_leaks(ps_text)
-            if ps_leaks:
-                errors.append(
-                    f"sources[{idx}] ({dom}): verified proof_summary_ar leaks audit/Category B notes "
-                    f"({', '.join(ps_leaks)}): {ps_text[:90]}"
-                )
-            elif has_forbidden_cat_b_assertion(ps_text):
-                errors.append(
-                    f"sources[{idx}] ({dom}): verified proof_summary_ar asserts unresolved Category B claim: "
-                    f"{ps_text[:90]}"
-                )
-        else:
-            ps_leaks = find_qa_leaks(ps_text)
-            if ps_leaks:
-                errors.append(
-                    f"sources[{idx}] ({dom}): proof_summary_ar leaks internal QA notes ({', '.join(ps_leaks)}): "
-                    f"{ps_text[:90]}"
-                )
+        errors.extend(
+            _lint_text_leaks(
+                src.get("proof_summary_ar", ""),
+                is_verified=(status == "verified"),
+                verified_prefix=f"sources[{idx}] ({dom}): verified proof_summary_ar",
+                other_prefix=f"sources[{idx}] ({dom}): proof_summary_ar",
+            )
+        )
 
-        if src.get("status") == "discovery_domain" and src.get("verification_refs") and not src.get("citations"):
+        if status == "discovery_domain" and src.get("verification_refs") and not src.get("citations"):
             errors.append(
                 f"sources[{idx}] ({dom}): discovery_domain carries verification_refs ({len(src['verification_refs'])}) "
                 "with empty citations[]"
             )
 
         for c_idx, cit in enumerate(src.get("citations", [])):
-            if src.get("status") in {"verified", "unresolved_category_b"} and cit.get("status") == "discovery_domain":
+            c_status = cit.get("status")
+            if status in {"verified", "unresolved_category_b"} and c_status == "discovery_domain":
                 errors.append(
-                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation inside {src.get('status')} domain "
+                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation inside {status} domain "
                     "cannot carry status == 'discovery_domain'"
                 )
             curl_any = cit.get("url")
-            if isinstance(curl_any, str) and has_tracking_params(curl_any):
-                errors.append(
-                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains tracking query param: {curl_any}"
-                )
-            if isinstance(curl_any, str) and has_unencoded_non_ascii(curl_any):
-                errors.append(
-                    f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains unencoded non-ASCII characters: {curl_any}"
-                )
+            if isinstance(curl_any, str):
+                if has_tracking_params(curl_any):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains tracking query param: {curl_any}")
+                if has_unencoded_non_ascii(curl_any):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains unencoded non-ASCII characters: {curl_any}")
             claim_ar_any = str(cit.get("claim_ar") or "")
             if claim_ar_any.strip():
-                if cit.get("status") == "verified":
-                    c_leaks = find_export_audit_leaks(claim_ar_any)
-                    if c_leaks:
-                        errors.append(
-                            f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): "
-                            f"citation leaks audit/Category B notes ({', '.join(c_leaks)}): {claim_ar_any[:90]}"
-                        )
-                    elif has_forbidden_cat_b_assertion(claim_ar_any):
-                        errors.append(
-                            f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): "
-                            f"citation asserts unresolved Category B claim: {claim_ar_any[:90]}"
-                        )
-                else:
-                    c_leaks_any = find_qa_leaks(claim_ar_any)
-                    if cit.get("status") == "unresolved_category_b":
-                        c_leaks_any = [lk for lk in c_leaks_any if lk != "negative/missing-source verdict"]
-                    if c_leaks_any:
-                        errors.append(
-                            f"sources[{idx}].citations[{c_idx}] ({dom}, status={cit.get('status')}): "
-                            f"citation leaks internal QA notes ({', '.join(c_leaks_any)}): {claim_ar_any[:90]}"
-                        )
-            if cit.get("status") == "verified":
-                curl = cit.get("url")
-                if not isinstance(curl, str) or not HTTPS_RE.match(curl):
-                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
-                elif is_bare_homepage_url(curl):
-                    errors.append(
-                        f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl}"
+                errors.extend(
+                    _lint_text_leaks(
+                        claim_ar_any,
+                        is_verified=(c_status == "verified"),
+                        verified_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): citation",
+                        other_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status={c_status}): citation",
+                        allow_negative_verdict=(c_status == "unresolved_category_b"),
                     )
+                )
+            if c_status == "verified":
+                if not isinstance(curl_any, str) or not HTTPS_RE.match(curl_any):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
+                elif is_bare_homepage_url(curl_any):
+                    errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl_any}")
                 if not claim_ar_any.strip():
                     errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
                 if is_unresolved_ref(cit.get("verification_ref")):
@@ -1942,58 +1930,62 @@ def cmd_lint(args: argparse.Namespace) -> int:
                         f"sources[{idx}].citations[{c_idx}] ({dom}): unresolved Category B/pending ref "
                         f"marked as verified: {cit.get('verification_ref')}"
                     )
+    return all_registered
 
-    # 3. Check markdown sync and zero leaked QA/audit/Category B lines in مصادر.md
-    actual_md_urls: set[str] = set()
-    if md_path.exists():
-        expected_md = render_markdown(catalog)
-        actual_md = md_path.read_text(encoding="utf-8")
-        actual_md_urls = {u.rstrip("`.,;:)") for u in URL_RE.findall(actual_md)}
-        if actual_md != expected_md:
-            errors.append(
-                f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown"
-            )
-        # Check main catalog body (before governance tables) for QA, export-audit, and Category B leaks
-        catalog_body, _, governance_tail = actual_md.partition("## البنود غير المحسومة")
-        body_lines = catalog_body.splitlines()
-        for lineno, line in enumerate(body_lines, 1):
-            if line.startswith("| `"):
-                cols = [c.strip() for c in re.split(r"(?<!\\)\|", line)]
-                proof_col = cols[6] if len(cols) >= 7 else line
-                status_col = cols[4] if len(cols) >= 5 else ""
-                leaks = find_export_audit_leaks(proof_col)
-                qa_line_leaks = [lk for lk in find_qa_leaks(line) if lk not in leaks]
-                leaks.extend(qa_line_leaks)
-                if leaks:
-                    errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
-                elif status_col == STATUS_LABELS_AR["verified"] and has_forbidden_cat_b_assertion(proof_col):
-                    errors.append(f"{md_path}:{lineno}: verified row asserts unresolved Category B claim: {line[:90]}")
-            else:
-                sanitized = line
-                if line.startswith("- معيار شهرة للنشر:") or line.startswith("| بنود غير محسومة أو قيد التحقق"):
-                    sanitized = sanitized.replace("الفئة ب", "")
-                leaks = find_export_audit_leaks(sanitized)
-                if leaks:
-                    errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
-        if governance_tail:
-            for offset, line in enumerate(governance_tail.splitlines(), len(body_lines) + 1):
-                tail_leaks = [lk for lk in find_qa_leaks(line) if lk == "audit-run log phrase"]
-                if tail_leaks:
-                    errors.append(
-                        f"{md_path}:{offset}: leaked internal QA note ({', '.join(tail_leaks)}): {line[:90]}"
-                    )
-    else:
+
+def _lint_markdown_sync(
+    md_path: pathlib.Path,
+    catalog_path: pathlib.Path,
+    catalog: dict[str, Any],
+    errors: list[str],
+) -> set[str]:
+    if not md_path.exists():
         errors.append(f"Markdown file not found: {md_path}")
+        return set()
+    expected_md = render_markdown(catalog)
+    actual_md = md_path.read_text(encoding="utf-8")
+    actual_md_urls = {u.rstrip("`.,;:)") for u in URL_RE.findall(actual_md)}
+    if actual_md != expected_md:
+        errors.append(f"{md_path} is out of sync with {catalog_path}. Run: python3 plan/sources_tool.py generate-markdown")
 
-    # 3b. Validate episode sources_config.json invariants (no stale/URL-bearing urlless_domain_notes,
-    # no unencoded apostrophes in URLs, curated URL parity in مصادر.md)
-    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
-    ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
-    ep_meta = ep_dir / "metadata_seo.md"
-    ep_ar_srt = ep_dir / "captions" / "captions.ar.srt"
-    ep_loc_manifest = ep_dir / "localization_manifest.json"
-    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else ep_meta
+    catalog_body, _, governance_tail = actual_md.partition("## البنود غير المحسومة")
+    body_lines = catalog_body.splitlines()
+    for lineno, line in enumerate(body_lines, 1):
+        if line.startswith("| `"):
+            cols = [c.strip() for c in re.split(r"(?<!\\)\|", line)]
+            proof_col = cols[6] if len(cols) >= 7 else line
+            status_col = cols[4] if len(cols) >= 5 else ""
+            leaks = find_export_audit_leaks(proof_col)
+            leaks.extend(lk for lk in find_qa_leaks(line) if lk not in leaks)
+            if leaks:
+                errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
+            elif status_col == STATUS_LABELS_AR["verified"] and has_forbidden_cat_b_assertion(proof_col):
+                errors.append(f"{md_path}:{lineno}: verified row asserts unresolved Category B claim: {line[:90]}")
+        else:
+            sanitized = (
+                line.replace("الفئة ب", "")
+                if line.startswith(("- معيار شهرة للنشر:", "| بنود غير محسومة أو قيد التحقق"))
+                else line
+            )
+            leaks = find_export_audit_leaks(sanitized)
+            if leaks:
+                errors.append(f"{md_path}:{lineno}: leaked internal QA/audit note ({', '.join(leaks)}): {line[:90]}")
+    if governance_tail:
+        for offset, line in enumerate(governance_tail.splitlines(), len(body_lines) + 1):
+            tail_leaks = [lk for lk in find_qa_leaks(line) if lk == "audit-run log phrase"]
+            if tail_leaks:
+                errors.append(f"{md_path}:{offset}: leaked internal QA note ({', '.join(tail_leaks)}): {line[:90]}")
+    return actual_md_urls
 
+
+def _lint_episode_sources_config(
+    meta_path: pathlib.Path,
+    ep_dir: pathlib.Path,
+    md_path: pathlib.Path,
+    sources: list[dict[str, Any]],
+    actual_md_urls: set[str],
+    errors: list[str],
+) -> tuple[tuple[Any, ...], ...]:
     ep_cfg_obj: dict[str, Any] = {}
     for cfg_candidate in (meta_path.parent / "sources_config.json", ep_dir / "sources_config.json"):
         if cfg_candidate.is_file():
@@ -2021,9 +2013,7 @@ def cmd_lint(args: argparse.Namespace) -> int:
         if not src_obj:
             continue
         if src_obj.get("status") == "verified":
-            errors.append(
-                f"sources_config.json: stale urlless_domain_notes entry for already-verified domain: {note_dom}"
-            )
+            errors.append(f"sources_config.json: stale urlless_domain_notes entry for already-verified domain: {note_dom}")
         else:
             has_primary = isinstance(src_obj.get("primary_url"), str) and bool(src_obj["primary_url"].strip())
             has_cit_url = any(
@@ -2031,13 +2021,11 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 for cit in src_obj.get("citations", [])
             )
             if has_primary or has_cit_url:
-                errors.append(
-                    f"sources_config.json: stale urlless_domain_notes entry for URL-bearing domain: {note_dom}"
-                )
+                errors.append(f"sources_config.json: stale urlless_domain_notes entry for URL-bearing domain: {note_dom}")
 
     def _check_config_urls(node: Any) -> None:
         if isinstance(node, str):
-            if (node.startswith("http://") or node.startswith("https://")) and "'" in node:
+            if node.startswith(("http://", "https://")) and "'" in node:
                 errors.append(f"sources_config.json: URL contains unencoded apostrophe: {node}")
         elif isinstance(node, list):
             for item in node:
@@ -2053,192 +2041,217 @@ def cmd_lint(args: argparse.Namespace) -> int:
                 spec_url = strip_tracking_params(str(spec[1]).strip())
                 if spec_url and spec_url not in actual_md_urls:
                     errors.append(f"{md_path}: curated source URL missing from مصادر.md: {spec_url}")
+    return curated_specs_for_ep
 
-    # 4. Validate metadata_seo.md verified sources (deep URLs, zero QA leaks, zero Category B facts)
-    if meta_path.exists():
-        meta_text = meta_path.read_text(encoding="utf-8")
-        m_leaks = find_export_audit_leaks(meta_text)
-        if m_leaks:
-            errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
-        for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
-            if pat.search(meta_text):
-                errors.append(f"{meta_path}: unresolved Category B claim stated as fact ({label})")
-        for promise_hit in find_unproduced_date_promises(meta_text):
-            errors.append(f"{meta_path}: {promise_hit}")
-        engagement_path = meta_path.parent / "engagement_kit.md"
-        if engagement_path.exists():
-            eng_text = engagement_path.read_text(encoding="utf-8")
-            for promise_hit in find_unproduced_date_promises(eng_text):
-                errors.append(f"{engagement_path}: {promise_hit}")
-        loc_manifest_path = (
-            pathlib.Path(getattr(args, "manifest", None))
-            if getattr(args, "manifest", None)
-            else meta_path.parent / "localization_manifest.json"
+
+def _lint_metadata_urls(
+    urls: list[str],
+    *,
+    meta_path: pathlib.Path,
+    block_label: str,
+    registry_label: str,
+    catalog_verified_urls: set[str],
+    published_source_urls: set[str],
+    errors: list[str],
+) -> None:
+    for u in urls:
+        clean_u = u.rstrip("`.,;:)")
+        published_source_urls.add(clean_u)
+        if is_bare_homepage_url(clean_u):
+            errors.append(f"{meta_path}: bare domain-root URL in {block_label}: {clean_u}")
+        elif is_generic_index_url(clean_u):
+            errors.append(f"{meta_path}: generic bare index URL in {block_label}: {clean_u}")
+        if has_tracking_params(clean_u):
+            errors.append(f"{meta_path}: referral tracking parameter in {block_label}: {clean_u}")
+        if has_unencoded_non_ascii(clean_u):
+            errors.append(f"{meta_path}: unencoded non-ASCII URL in {block_label}: {clean_u}")
+        if clean_u not in catalog_verified_urls:
+            errors.append(f"{meta_path}: {registry_label} is not registered as a verified citation in plan/sources.json: {clean_u}")
+
+
+_YT_PASTE_CHECKS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (_YT_BACKTICK_TS_RE, "contains backticked chapter timestamp (must be plain MM:SS Title)"),
+    (_YT_BULLET_CHAPTER_RE, "contains legacy bulleted chapter line (must start directly with MM:SS)"),
+    (_YT_BACKTICK_URL_RE, "contains backticked URL (breaks YouTube Studio auto-linking)"),
+    (_YT_MD_HEADING_RE, "contains raw Markdown heading (###) inside YouTube copy block"),
+    (_YT_BOLD_RE, "contains raw Markdown **bold** marker inside YouTube copy block"),
+    (_YT_BLOCKQUOTE_RE, "contains leading '>' blockquote inside YouTube copy block"),
+)
+
+
+def _lint_yt_paste_block(label: str, body_text: str, errors: list[str]) -> None:
+    for pat, msg in _YT_PASTE_CHECKS:
+        if pat.search(body_text):
+            errors.append(f"{label}: {msg}")
+
+
+def _lint_metadata_and_chapters(
+    meta_path: pathlib.Path,
+    catalog: dict[str, Any],
+    curated_specs_for_ep: tuple[tuple[Any, ...], ...],
+    args: argparse.Namespace,
+    ep_ar_srt: pathlib.Path,
+    ep_loc_manifest: pathlib.Path,
+    errors: list[str],
+) -> None:
+    if not meta_path.exists():
+        return
+    meta_text = meta_path.read_text(encoding="utf-8")
+    m_leaks = find_export_audit_leaks(meta_text)
+    if m_leaks:
+        errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
+    for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
+        if pat.search(meta_text):
+            errors.append(f"{meta_path}: unresolved Category B claim stated as fact ({label})")
+
+    engagement_path = meta_path.parent / "engagement_kit.md"
+    eng_text = engagement_path.read_text(encoding="utf-8") if engagement_path.exists() else ""
+    loc_manifest_path = (
+        pathlib.Path(getattr(args, "manifest", None))
+        if getattr(args, "manifest", None)
+        else meta_path.parent / "localization_manifest.json"
+    )
+    for p_file, p_text in (
+        (meta_path, meta_text),
+        (engagement_path, eng_text),
+        (loc_manifest_path, loc_manifest_path.read_text(encoding="utf-8") if loc_manifest_path.exists() else ""),
+    ):
+        if p_text:
+            errors.extend(f"{p_file}: {hit}" for hit in find_unproduced_date_promises(p_text))
+
+    catalog_verified_urls = {
+        strip_tracking_params(cit["url"].strip())
+        for src in catalog.get("sources", [])
+        if src.get("status") == "verified"
+        for cit in src.get("citations", [])
+        if cit.get("status") == "verified" and isinstance(cit.get("url"), str)
+    }
+
+    published_source_urls: set[str] = set()
+    m_sec = VERIFIED_SOURCES_SECTION_RE.search(meta_text)
+    if not m_sec:
+        errors.append(f"{meta_path}: missing verified sources section")
+    else:
+        sec_urls = URL_RE.findall(m_sec.group(1))
+        if not sec_urls:
+            errors.append(f"{meta_path}: verified sources section contains no HTTPS URLs")
+        _lint_metadata_urls(
+            sec_urls,
+            meta_path=meta_path,
+            block_label="verified sources",
+            registry_label="Section 3 URL",
+            catalog_verified_urls=catalog_verified_urls,
+            published_source_urls=published_source_urls,
+            errors=errors,
         )
-        if loc_manifest_path.exists():
-            loc_text = loc_manifest_path.read_text(encoding="utf-8")
-            for promise_hit in find_unproduced_date_promises(loc_text):
-                errors.append(f"{loc_manifest_path}: {promise_hit}")
-        catalog_verified_urls: set[str] = set()
-        for src in catalog.get("sources", []):
-            if src.get("status") != "verified":
-                continue
-            for cit in src.get("citations", []):
-                if cit.get("status") == "verified" and isinstance(cit.get("url"), str):
-                    catalog_verified_urls.add(strip_tracking_params(cit["url"].strip()))
 
-        published_source_urls: set[str] = set()
-        m_sec = VERIFIED_SOURCES_SECTION_RE.search(meta_text)
-        if not m_sec:
-            errors.append(f"{meta_path}: missing verified sources section")
-        else:
-            sec_urls = URL_RE.findall(m_sec.group(1))
-            if not sec_urls:
-                errors.append(f"{meta_path}: verified sources section contains no HTTPS URLs")
-            for u in sec_urls:
-                clean_u = u.rstrip("`.,;:)")
-                published_source_urls.add(clean_u)
-                if is_bare_homepage_url(clean_u):
-                    errors.append(f"{meta_path}: bare domain-root URL in verified sources: {clean_u}")
-                elif is_generic_index_url(clean_u):
-                    errors.append(f"{meta_path}: generic bare index URL in verified sources: {clean_u}")
-                if has_tracking_params(clean_u):
-                    errors.append(f"{meta_path}: referral tracking parameter in verified sources: {clean_u}")
-                if has_unencoded_non_ascii(clean_u):
-                    errors.append(f"{meta_path}: unencoded non-ASCII URL in verified sources: {clean_u}")
-                if clean_u not in catalog_verified_urls:
-                    errors.append(
-                        f"{meta_path}: Section 3 URL is not registered as a verified citation in plan/sources.json: {clean_u}"
-                    )
+    m_sec4 = _SECTION4_RE.search(meta_text)
+    if m_sec4:
+        _lint_metadata_urls(
+            URL_RE.findall(m_sec4.group(0)),
+            meta_path=meta_path,
+            block_label="Section 4 pinned comment",
+            registry_label="Section 4 pinned comment URL",
+            catalog_verified_urls=catalog_verified_urls,
+            published_source_urls=published_source_urls,
+            errors=errors,
+        )
 
-        m_sec4 = _SECTION4_RE.search(meta_text)
-        if m_sec4:
-            for u in URL_RE.findall(m_sec4.group(0)):
-                clean_u = u.rstrip("`.,;:)")
-                published_source_urls.add(clean_u)
-                if is_bare_homepage_url(clean_u):
-                    errors.append(f"{meta_path}: bare domain-root URL in Section 4 pinned comment: {clean_u}")
-                elif is_generic_index_url(clean_u):
-                    errors.append(f"{meta_path}: generic bare index URL in Section 4 pinned comment: {clean_u}")
-                if has_tracking_params(clean_u):
-                    errors.append(f"{meta_path}: referral tracking parameter in Section 4 pinned comment: {clean_u}")
-                if has_unencoded_non_ascii(clean_u):
-                    errors.append(f"{meta_path}: unencoded non-ASCII URL in Section 4 pinned comment: {clean_u}")
-                if clean_u not in catalog_verified_urls:
-                    errors.append(
-                        f"{meta_path}: Section 4 pinned comment URL is not registered as a verified citation in plan/sources.json: {clean_u}"
-                    )
+    for spec in curated_specs_for_ep:
+        if len(spec) >= 2:
+            spec_url = strip_tracking_params(str(spec[1]).strip())
+            if spec_url and spec_url not in published_source_urls:
+                errors.append(f"{meta_path}: curated source URL missing from Section 3 and Section 4: {spec_url}")
 
-        for spec in curated_specs_for_ep:
-            if len(spec) >= 2:
-                spec_url = strip_tracking_params(str(spec[1]).strip())
-                if spec_url and spec_url not in published_source_urls:
-                    errors.append(
-                        f"{meta_path}: curated source URL missing from Section 3 and Section 4: {spec_url}"
-                    )
+    sec3_raw = extract_section3_youtube_description(meta_text)
+    sec3_stripped = strip_markdown_for_youtube(sec3_raw)
+    if len(sec3_raw) > MAX_YOUTUBE_DESCRIPTION_CHARS:
+        errors.append(f"{meta_path}: Section 3 raw length ({len(sec3_raw)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
+    if len(sec3_stripped) > MAX_YOUTUBE_DESCRIPTION_CHARS:
+        errors.append(f"{meta_path}: Section 3 stripped length ({len(sec3_stripped)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
 
-        sec3_raw = extract_section3_youtube_description(meta_text)
-        sec3_stripped = strip_markdown_for_youtube(sec3_raw)
-        if len(sec3_raw) > MAX_YOUTUBE_DESCRIPTION_CHARS:
-            errors.append(
-                f"{meta_path}: Section 3 raw length ({len(sec3_raw)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit"
-            )
-        if len(sec3_stripped) > MAX_YOUTUBE_DESCRIPTION_CHARS:
-            errors.append(
-                f"{meta_path}: Section 3 stripped length ({len(sec3_stripped)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit"
-            )
+    def _yt_body(sec_text: str) -> str:
+        s_lines = sec_text.splitlines()
+        return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
 
-        # 4a. Strict YouTube paste-readiness guard (Section 3, Section 4, engagement_kit.md pinned comment)
-        def _yt_body(sec_text: str) -> str:
-            s_lines = sec_text.splitlines()
-            return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
+    sec3_body = _yt_body(sec3_raw)
+    if sec3_body:
+        _lint_yt_paste_block(f"{meta_path} (Section 3)", sec3_body, errors)
+        sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
+        m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+        m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0)) if m_sec5 else None
+        required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
+        if required_hashtags:
+            missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
+            if missing_ht:
+                errors.append(f"{meta_path}: Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}")
+        elif len(sec3_hashtags) < 5:
+            errors.append(f"{meta_path}: Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})")
 
-        def _check_yt_paste_block(label: str, body_text: str) -> None:
-            if _YT_BACKTICK_TS_RE.search(body_text):
-                errors.append(f"{label}: contains backticked chapter timestamp (must be plain MM:SS Title)")
-            if _YT_BULLET_CHAPTER_RE.search(body_text):
-                errors.append(f"{label}: contains legacy bulleted chapter line (must start directly with MM:SS)")
-            if _YT_BACKTICK_URL_RE.search(body_text):
-                errors.append(f"{label}: contains backticked URL (breaks YouTube Studio auto-linking)")
-            if _YT_MD_HEADING_RE.search(body_text):
-                errors.append(f"{label}: contains raw Markdown heading (###) inside YouTube copy block")
-            if _YT_BOLD_RE.search(body_text):
-                errors.append(f"{label}: contains raw Markdown **bold** marker inside YouTube copy block")
-            if _YT_BLOCKQUOTE_RE.search(body_text):
-                errors.append(f"{label}: contains leading '>' blockquote inside YouTube copy block")
+    sec4_body = _yt_body(m_sec4.group(0)) if m_sec4 else ""
+    if sec4_body:
+        _lint_yt_paste_block(f"{meta_path} (Section 4)", sec4_body, errors)
 
-        sec3_body = _yt_body(sec3_raw)
-        if sec3_body:
-            _check_yt_paste_block(f"{meta_path} (Section 3)", sec3_body)
-            sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
-            m_sec5 = re.search(
-                r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)",
-                meta_text,
-                flags=re.MULTILINE | re.DOTALL,
-            )
-            required_hashtags: list[str] = []
-            if m_sec5:
-                m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0))
-                if m_yt_ht:
-                    required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1))
-            if required_hashtags:
-                missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
-                if missing_ht:
-                    errors.append(
-                        f"{meta_path}: Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
-                    )
-            elif len(sec3_hashtags) < 5:
+    if eng_text:
+        m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+        if m_eng_pin:
+            eng_pin_body = m_eng_pin.group(1).strip()
+            _lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
+            if sec4_body and eng_pin_body != sec4_body:
                 errors.append(
-                    f"{meta_path}: Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
+                    f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim"
                 )
 
-        sec4_body = _yt_body(m_sec4.group(0)) if m_sec4 else ""
-        if sec4_body:
-            _check_yt_paste_block(f"{meta_path} (Section 4)", sec4_body)
+    srt_arg = getattr(args, "srt", None)
+    manifest_arg = getattr(args, "manifest", None)
+    srt_path = pathlib.Path(srt_arg) if srt_arg else (ep_ar_srt if ep_ar_srt.exists() else None)
+    manifest_path = (
+        pathlib.Path(manifest_arg)
+        if manifest_arg
+        else (ep_loc_manifest if ep_loc_manifest.exists() else None)
+    )
+    errors.extend(validate_chapter_sync(meta_path=meta_path, srt_path=srt_path, manifest_path=manifest_path))
 
-        if engagement_path.exists():
-            m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
-            if m_eng_pin:
-                eng_pin_body = m_eng_pin.group(1).strip()
-                _check_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body)
-                if sec4_body and eng_pin_body != sec4_body:
-                    errors.append(
-                        f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim"
-                    )
 
-        # 4b. Validate chapter-timestamp sync with canonical chapters, SRT timeline, and localization manifest
-        srt_arg = getattr(args, "srt", None)
-        manifest_arg = getattr(args, "manifest", None)
-        srt_path = pathlib.Path(srt_arg) if srt_arg else (ep_ar_srt if ep_ar_srt.exists() else None)
-        manifest_path = (
-            pathlib.Path(manifest_arg)
-            if manifest_arg
-            else (ep_loc_manifest if ep_loc_manifest.exists() else None)
-        )
-        errors.extend(
-            validate_chapter_sync(
-                meta_path=meta_path,
-                srt_path=srt_path,
-                manifest_path=manifest_path,
-            )
-        )
+def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors: list[str]) -> None:
+    if not log_arg:
+        return
+    log_path = pathlib.Path(log_arg)
+    if not log_path.exists():
+        errors.append(f"Log file not found: {log_path}")
+        return
+    missing = [h for h in sorted(scan_log_domains(log_path)) if not is_domain_covered(h, all_registered)]
+    if missing:
+        errors.append(f"Unregistered domains in {log_path} ({len(missing)}): " + ", ".join(missing))
 
-    # 4. Scan verification log if provided
-    missing_log_domains: list[str] = []
-    if args.log:
-        log_path = pathlib.Path(args.log)
-        if not log_path.exists():
-            errors.append(f"Log file not found: {log_path}")
-        else:
-            log_domains = scan_log_domains(log_path)
-            for h in sorted(log_domains):
-                if not is_domain_covered(h, all_registered):
-                    missing_log_domains.append(h)
-            if missing_log_domains:
-                errors.append(
-                    f"Unregistered domains in {log_path} ({len(missing_log_domains)}): "
-                    + ", ".join(missing_log_domains)
-                )
+
+def cmd_lint(args: argparse.Namespace) -> int:
+    schema_path = pathlib.Path(args.schema).resolve()
+    catalog_path = pathlib.Path(args.catalog).resolve()
+    md_path = pathlib.Path(args.markdown)
+    errors: list[str] = []
+
+    _lint_jsonschema(schema_path, catalog_path, errors)
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    sources = catalog.get("sources", [])
+
+    all_registered = _lint_catalog_sources(sources, errors)
+    actual_md_urls = _lint_markdown_sync(md_path, catalog_path, catalog, errors)
+
+    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+    ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
+    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else ep_dir / "metadata_seo.md"
+    curated_specs_for_ep = _lint_episode_sources_config(meta_path, ep_dir, md_path, sources, actual_md_urls, errors)
+    _lint_metadata_and_chapters(
+        meta_path,
+        catalog,
+        curated_specs_for_ep,
+        args,
+        ep_dir / "captions" / "captions.ar.srt",
+        ep_dir / "localization_manifest.json",
+        errors,
+    )
+    _lint_verification_log(args.log, all_registered, errors)
 
     if errors:
         for e in errors:
