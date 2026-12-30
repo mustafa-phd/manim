@@ -1486,16 +1486,162 @@ def _lines(mob):
 _ACTIVE_WORD_TIMESTAMPS: list[dict] | None = None
 _ACTIVE_WORD_CLOCK_FN = None
 _AR_NORM_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
-_AR_NORM_PUNCT_RE = re.compile(r"[^\u0621-\u064AA-Za-z0-9]+")
+_AR_NORM_BIDI_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
+_AR_NORM_SPLIT_RE = re.compile(r"[^\u0621-\u064AA-Za-z0-9]+")
+_AR_DIGIT_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_AR_STOPWORDS = frozenset({
+    "في", "من", "علي", "عن", "الي", "و", "او", "لو", "ما", "لا", "بلا", "مو",
+    "بس", "هو", "هي", "هاي", "هذا", "هذه", "مع", "ويا", "ان", "كل", "بعد",
+    "قبل", "بين", "عند", "حتي", "ليش", "شنو", "شكد", "منو", "شلون", "اللي",
+    "انها", "انه", "كان", "كانت", "جان", "جانت", "صار", "صارت", "اكو", "هنا",
+})
+_AR_PROCLITICS = ("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ك", "ل")
+_AR_SUFFIXES = ("ها", "هم", "هن", "كم", "نا", "ون", "ين", "ات", "ه", "ي")
 
 
 def _norm_ar_match_token(token: str) -> str:
-    t = _AR_NORM_DIACRITICS_RE.sub("", str(token or ""))
+    t = _AR_NORM_BIDI_RE.sub("", str(token or ""))
+    t = _AR_NORM_DIACRITICS_RE.sub("", t).translate(_AR_DIGIT_TRANS)
     t = (
-        t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
-        .replace("ى", "ي").replace("ة", "ه").replace("گ", "ك")
+        t.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+        .replace("ى", "ي").replace("ة", "ه")
+        .replace("ؤ", "و").replace("ئ", "ي")
+        .replace("گ", "ك").replace("چ", "ج").replace("پ", "ب").replace("ڤ", "ف")
     )
-    return _AR_NORM_PUNCT_RE.sub("", t).strip().lower()
+    return _AR_NORM_SPLIT_RE.sub("", t).strip().lower()
+
+
+def _tokenize_ar_match(text: str) -> list[str]:
+    """Split an Arabic/bilingual headline on whitespace and punctuation, normalizing each token."""
+    cleaned = _AR_NORM_BIDI_RE.sub("", str(text or ""))
+    cleaned = _AR_NORM_DIACRITICS_RE.sub("", cleaned).translate(_AR_DIGIT_TRANS)
+    cleaned = (
+        cleaned.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+        .replace("ى", "ي").replace("ة", "ه")
+        .replace("ؤ", "و").replace("ئ", "ي")
+        .replace("گ", "ك").replace("چ", "ج").replace("پ", "ب").replace("ڤ", "ف")
+    )
+    return [tok.lower() for tok in _AR_NORM_SPLIT_RE.split(cleaned) if tok]
+
+
+def _ar_match_stem(tok: str) -> str:
+    """Light Arabic clitic/suffix stemmer preserving stems of length >= 3."""
+    s = tok
+    for pref in _AR_PROCLITICS:
+        if s.startswith(pref) and len(s) - len(pref) >= 3:
+            s = s[len(pref):]
+            break
+    for suf in _AR_SUFFIXES:
+        if s.endswith(suf) and len(s) - len(suf) >= 3:
+            s = s[:-len(suf)]
+            break
+    return s
+
+
+def _ar_token_match_score(tok: str, cand_norm: str) -> float:
+    """Return pairwise match quality (> 0 if matched) between normalized headline token and ASR word."""
+    if not tok or not cand_norm:
+        return 0.0
+    is_content = tok not in _AR_STOPWORDS and len(tok) >= 3
+    bonus = 0.8 if is_content else 0.0
+    if tok == cand_norm:
+        return 3.0 + bonus
+    s_tok = _ar_match_stem(tok)
+    s_cand = _ar_match_stem(cand_norm)
+    if len(s_tok) >= 3 and s_tok == s_cand:
+        return 2.3 + bonus
+    if len(tok) >= 3 and len(cand_norm) >= 3 and (tok in cand_norm or cand_norm in tok):
+        return 1.9 + bonus
+    if len(s_tok) >= 3 and len(s_cand) >= 3 and (s_tok in s_cand or s_cand in s_tok):
+        return 1.6 + bonus
+    return 0.0
+
+
+def _match_tokens_in_candidates(
+    tokens: list[str],
+    candidates: list[dict],
+    start_time: float | None = None,
+) -> list[dict] | None:
+    """Match headline tokens to ordered ASR candidates using exact-span priority + monotonic DP."""
+    m, n = len(tokens), len(candidates)
+    if m == 0 or n == 0:
+        return None
+
+    # Tier 1: exact or near-exact contiguous span match (preserves exact matches verbatim)
+    best_contig: tuple[float, int] | None = None
+    if n >= m:
+        for i in range(n - m + 1):
+            total = 0.0
+            ok = True
+            for k in range(m):
+                sc = _ar_token_match_score(tokens[k], candidates[i + k]["norm"])
+                if sc <= 0.0:
+                    ok = False
+                    break
+                total += sc
+            if ok:
+                prox = 0.0
+                if start_time is not None:
+                    prox = -0.02 * min(20.0, abs(candidates[i]["start"] - start_time))
+                cand_score = total + prox
+                if best_contig is None or cand_score > best_contig[0]:
+                    best_contig = (cand_score, i)
+    if best_contig is not None:
+        i0 = best_contig[1]
+        return candidates[i0 : i0 + m]
+
+    # Tier 2: monotonic best-score subsequence DP (immune to greedy-cursor jumps on stopwords)
+    # State at token ti matching candidate ci: (score, matched_count, content_count, first_ci, prev_pair)
+    content_flags = [tok not in _AR_STOPWORDS and len(tok) >= 3 for tok in tokens]
+    total_content = sum(content_flags)
+    # dp[ti] maps candidate index ci -> (best_score, match_cnt, content_cnt, first_ci, prev_ti, prev_ci)
+    dp: list[dict[int, tuple[float, int, int, int, int, int]]] = [{} for _ in range(m)]
+    best_end: tuple[float, int, int, int, int] | None = None  # (score, match_cnt, content_cnt, ti, ci)
+
+    for ti, tok in enumerate(tokens):
+        is_c = 1 if content_flags[ti] else 0
+        for ci, cand in enumerate(candidates):
+            w_sc = _ar_token_match_score(tok, cand["norm"])
+            if w_sc <= 0.0:
+                continue
+            prox = -0.015 * min(20.0, abs(cand["start"] - start_time)) if start_time is not None else 0.0
+            best_state = (w_sc + prox, 1, is_c, ci, -1, -1)
+            for p_ti in range(ti):
+                for p_ci, p_st in dp[p_ti].items():
+                    if p_ci >= ci:
+                        continue
+                    gap_words = ci - p_ci - 1
+                    span_words = ci - p_st[3]
+                    if span_words > max(24, m * 6):
+                        continue
+                    # Mild penalty for wide gaps so matches stay clustered in one spoken sentence
+                    cand_sc = p_st[0] + w_sc - 0.06 * min(gap_words, 12)
+                    cand_cnt = p_st[1] + 1
+                    cand_ccnt = p_st[2] + is_c
+                    if cand_sc > best_state[0]:
+                        best_state = (cand_sc, cand_cnt, cand_ccnt, p_st[3], p_ti, p_ci)
+            dp[ti][ci] = best_state
+            key = (best_state[0], best_state[1], best_state[2], ti, ci)
+            if best_end is None or key[0] > best_end[0]:
+                best_end = key
+
+    if best_end is None:
+        return None
+    _sc, match_cnt, content_cnt, cur_ti, cur_ci = best_end
+    min_all = max(1, (m + 1) // 2)
+    min_content = max(1, (total_content + 1) // 2) if total_content > 0 else min_all
+    if match_cnt < min_all and (total_content == 0 or content_cnt < min_content):
+        return None
+    if total_content >= 2 and content_cnt == 0:
+        return None
+
+    picked_indices: list[int] = []
+    while cur_ti >= 0 and cur_ci >= 0:
+        picked_indices.append(cur_ci)
+        st = dp[cur_ti][cur_ci]
+        cur_ti, cur_ci = st[4], st[5]
+    picked_indices.reverse()
+    return [candidates[idx] for idx in picked_indices]
 
 
 def set_active_word_timestamps(words, clock_fn=None):
@@ -1544,7 +1690,7 @@ def resolve_word_timestamps_for_text(
     words=None,
     *,
     start_time: float | None = None,
-    window_sec: float = 12.0,
+    window_sec: float = 14.0,
 ) -> list[dict] | None:
     """Match an Arabic phrase's tokens against active word timestamps to return
     ordered `[{"word", "start", "end"}, ...]` for `WriteRTL` synchronization."""
@@ -1553,62 +1699,41 @@ def resolve_word_timestamps_for_text(
     pool = words if words is not None else _ACTIVE_WORD_TIMESTAMPS
     if not pool:
         return None
-    tokens = [_norm_ar_match_token(tok) for tok in str(text).split()]
-    tokens = [t for t in tokens if t]
+    tokens = _tokenize_ar_match(str(text))
     if not tokens:
         return None
 
-    # Filter to candidate window around current scene time if available
+    # Resolve current scene time if available
     if start_time is None and callable(_ACTIVE_WORD_CLOCK_FN):
         try:
             start_time = float(_ACTIVE_WORD_CLOCK_FN())
         except Exception:
             start_time = None
 
-    candidates = []
-    for entry in pool:
-        if not isinstance(entry, dict) or "start" not in entry:
-            continue
-        s = float(entry["start"])
-        if start_time is not None and (s < start_time - 1.5 or s > start_time + float(window_sec)):
-            continue
-        candidates.append({
-            "word": str(entry.get("word") or entry.get("text") or ""),
-            "norm": entry.get("norm") or _norm_ar_match_token(entry.get("word") or entry.get("text") or ""),
-            "start": s,
-            "end": max(s, float(entry.get("end", s + 0.25))),
-        })
-    if not candidates:
-        # Fallback to full pool if narrow time window missed
-        candidates = [
-            {
-                "word": str(e.get("word") or e.get("text") or ""),
-                "norm": e.get("norm") or _norm_ar_match_token(e.get("word") or e.get("text") or ""),
-                "start": float(e["start"]),
-                "end": max(float(e["start"]), float(e.get("end", float(e["start"]) + 0.25))),
-            }
-            for e in pool
-            if isinstance(e, dict) and "start" in e
-        ]
-    if not candidates:
+    all_candidates = [
+        {
+            "word": str(e.get("word") or e.get("text") or ""),
+            "norm": _norm_ar_match_token(e.get("word") or e.get("text") or "") or str(e.get("norm") or ""),
+            "start": float(e["start"]),
+            "end": max(float(e["start"]), float(e.get("end", float(e["start"]) + 0.25))),
+        }
+        for e in pool
+        if isinstance(e, dict) and "start" in e
+    ]
+    if not all_candidates:
         return None
 
-    # Contiguous/subsequence greedy match in chronological order
-    matched: list[dict] = []
-    cursor = 0
-    for tok in tokens:
-        found_idx = None
-        for idx in range(cursor, len(candidates)):
-            cn = candidates[idx]["norm"]
-            if cn == tok or (len(tok) >= 3 and (tok in cn or cn in tok)):
-                found_idx = idx
-                break
-        if found_idx is not None:
-            matched.append(candidates[found_idx])
-            cursor = found_idx + 1
-    if len(matched) >= max(1, (len(tokens) + 1) // 2):
-        return matched
-    return None
+    if start_time is not None:
+        local_candidates = [
+            c for c in all_candidates
+            if (start_time - 3.5) <= c["start"] <= (start_time + float(window_sec))
+        ]
+        if local_candidates:
+            hit = _match_tokens_in_candidates(tokens, local_candidates, start_time=start_time)
+            if hit:
+                return hit
+
+    return _match_tokens_in_candidates(tokens, all_candidates, start_time=start_time)
 
 
 def _normalize_word_timestamps(word_timestamps, total_duration=None):
