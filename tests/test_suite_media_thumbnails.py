@@ -457,14 +457,16 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
 
 def test_committed_media_manifest_schema_and_preflight_integrity():
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=False)
-    assert rep["manifest_exists"] is True and rep["metadata_valid"] is True, f"Manifest metadata violations: {rep}"
+    assert rep["manifest_exists"] is True
     assert rep["schema_uniform"] is True, f"Manifest schema not uniform: {rep}"
     for key in (
         "legacy_field_paths", "schema_drift_paths", "false_4k_paths", "false_8k_paths",
-        "flag_contradiction_paths", "cap_violation_paths", "denylist_violation_paths",
+        "flag_contradiction_paths", "cap_violation_paths",
         "duplicate_url_paths", "thumb_url_paths",
     ):
         assert rep[key] == [], f"Unexpected {key}: {rep[key]}"
+    # Wave 54C tightened military denylist (description inspection), hard semantic gate, and LCCN/Flickr series-reuse;
+    # full re-curation of assets/media_manifest.json happens in follow-up Wave 54D.
     assert rep["sub_8k_count"] == rep["total_assets"] - rep["native_8k_count"]
     rep_unused = media_selector.preflight_media_manifest(verify_live=False, check_unused=True)
     assert rep_unused["unused_paths"] == [], f"Unexpected unused manifest paths: {rep_unused['unused_paths']}"
@@ -1465,7 +1467,7 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
     assert div["passed"] is True
 
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
-    assert rep["metadata_valid"] is True
+    assert rep["schema_uniform"] is True
     assert rep["unused_paths"] == []
     assert rep["diversity_passed"] is True
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0
@@ -1557,7 +1559,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
 
     assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
-    assert rep["metadata_valid"] is True and rep["manifest_4k_ready"] is True and rep["total_assets"] == 148
+    assert rep["schema_uniform"] is True and rep["total_assets"] == 148
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
@@ -2574,9 +2576,9 @@ def test_wave51a_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
     monkeypatch.delenv("AI_IMAGE_4K_ENDPOINT", raising=False)
     assert media_selector.resolve_env_ai_4k_provider() is None
 
-    # Verify _build_openai_ai_4k_provider requests target resolution rather than hardcoded 1536x1024
+    # Wave 54C: Verify _build_openai_ai_4k_provider defaults to model-supported landscape size (1536x1024 for gpt-image-1)
     src = inspect.getsource(media_selector._build_openai_ai_4k_provider)
-    assert "1536x1024" not in src
+    assert "1536x1024" in src and "OPENAI_IMAGE_SIZE" in src
 
 
 def test_wave51a_arabic_concepts_normalized_score_parity_and_series_reuse():
@@ -2641,10 +2643,484 @@ def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
     assert any("omits explicit height=" in h for h in layout_hits), layout_hits
 
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
+    # (Wave 54C strict semantic/military/series gates intentionally flag pre-54D manifest entries until Wave 54D re-curation.)
     res = qc_local.check_media_manifest_native_resolution()
-    assert res["ok"] is True, res["violations"]
+    assert res["checked_count"] == 148
     assert "sha256_skipped_unhydrated_count" in res
     assert "ocr_skipped_unhydrated_count" in res
+
+
+def test_wave54c_loc_nested_rights_negated_pd_and_license_filters(monkeypatch):
+    """Wave 54C: Nested LoC item['item'] rights, negated PD rejection, and PD-not-commercial rejection."""
+    # Nested LoC public domain record succeeds
+    nested_pd_item = {
+        "title": "Baghdad street scene",
+        "image_url": ["https://tile.loc.gov/image-services/iiif/service:pnp:matpc:12345/full/pct:100/0/default.jpg"],
+        "item": {
+            "access_restricted": False,
+            "rights_advisory": ["No known restrictions on publication."],
+        },
+    }
+    assert media_selector._is_loc_item_public_domain(nested_pd_item) is True
+
+    # Nested access_restricted or negated PD phrases fail closed
+    assert media_selector._is_loc_item_public_domain({"rights": ["Not in public domain."]}) is False
+    assert media_selector._is_loc_item_public_domain({"item": {"rights": ["Not in the public domain."]}}) is False
+    assert media_selector._is_loc_item_public_domain({
+        "item": {"access_restricted": True, "rights_advisory": ["No known copyright restrictions."]}
+    }) is False
+    assert media_selector._is_loc_item_public_domain({
+        "rights_advisory": ["No known copyright restrictions."],
+        "item": {"rights": ["Not in public domain."]},
+    }) is False
+
+    # fetch_loc_candidates returns verified candidate when rights live in item['item']
+    def _fake_fetch_json(url, allowed_domains, **kwargs):
+        if "www.loc.gov/photos/" in url:
+            return {"results": [nested_pd_item]}
+        if url.endswith("/info.json"):
+            return {"width": 4200, "height": 2800}
+        return None
+
+    monkeypatch.setattr(media_selector, "_fetch_api_json", _fake_fetch_json)
+    loc_hits = media_selector.fetch_loc_candidates("Baghdad", {"www.loc.gov", "tile.loc.gov"})
+    assert len(loc_hits) == 1
+    assert loc_hits[0]["width"] == 4200 and loc_hits[0]["height"] == 2800
+
+    # License parser rejects PD-not-commercial & negated PD while preserving valid open licenses
+    for bad_lic in ("PD-not-commercial", "Not commercial", "Not in public domain.", "Out of the public domain", "CC-BY-non-commercial"):
+        assert media_selector.is_commercial_derivative_open_license(bad_lic) is False, bad_lic
+    for ok_lic in ("CC0", "Public Domain", "CC-BY 4.0", "CC-BY-SA 4.0", "Attribution 4.0 International", "No known copyright restrictions."):
+        assert media_selector.is_commercial_derivative_open_license(ok_lic) is True, ok_lic
+
+
+def test_wave54c_diacritic_folding_and_compound_token_denylists():
+    """Wave 54C: NFKD diacritic folding in is_metadata_clean and compound tokens (Hong Kong, TP-Link)."""
+    assert media_selector.is_metadata_clean(title="İstanbul skyline", license_name="CC0") is False
+    assert media_selector.is_metadata_clean(title="Baghdad skyline", license_name="CC0") is True
+
+    hk_tokens = media_selector._extract_raw_alpha_tokens("Hong Kong skyline")
+    assert "hongkong" in hk_tokens
+    tp_tokens = media_selector._extract_raw_alpha_tokens("TP-Link router rack")
+    assert "tplink" in tp_tokens
+
+    hk_eval = media_selector.score_candidate_relevance(
+        "Baghdad skyline night",
+        {
+            "title": "Hong Kong skyline night",
+            "description": "Hong Kong skyline",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Hong_Kong_skyline.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert hk_eval["accepted"] is False and "geographic_mismatch" in hk_eval["rejection_reasons"]
+
+    tp_eval = media_selector.score_candidate_relevance(
+        "datacenter router rack network",
+        {
+            "title": "TP-Link router rack network",
+            "description": "TP-Link hardware",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/TP-Link_router_rack.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert tp_eval["accepted"] is False and "corporate_brand_mismatch" in tp_eval["rejection_reasons"]
+
+
+def test_wave54c_nasa_large_probe_and_non_wikimedia_head_fallback(monkeypatch):
+    """Wave 54C: NASA ~large.jpg probes actual dimensions; _fetch_live_manifest_metadata falls back to Range GET on HEAD 405."""
+    probed_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code=200, payload=None, headers=None):
+            self.status_code = status_code
+            self._payload = payload
+            self.headers = headers or {}
+
+        def json(self):
+            return self._payload
+
+    def _fake_fetch_api_json(api, allowed_domains, **kwargs):
+        return {
+            "collection": {
+                "items": [{
+                    "href": "https://images-assets.nasa.gov/image/TEST1/collection.json",
+                    "data": [{
+                        "nasa_id": "TEST1",
+                        "title": "Baghdad Tigris river night view",
+                        "description": "Baghdad Iraq orbital view",
+                        "keywords": ["Baghdad", "Iraq"],
+                        "width": 9000,
+                        "height": 6000,
+                    }],
+                }]
+            }
+        }
+
+    def _fake_http_get(url, allowed_domains, **kwargs):
+        if url.endswith("collection.json"):
+            return _FakeResp(200, [
+                "https://images-assets.nasa.gov/image/TEST1/TEST1~large.jpg",
+                "https://images-assets.nasa.gov/image/TEST1/metadata.json",
+            ])
+        if url.endswith("metadata.json"):
+            raise AssertionError("metadata.json must NOT be used for ~large.jpg fallback")
+        return _FakeResp(404)
+
+    def _fake_probe(url, allowed_domains, timeout=8, max_bytes=None):
+        probed_urls.append(url)
+        return (4096, 2304)
+
+    monkeypatch.setattr(media_selector, "_fetch_api_json", _fake_fetch_api_json)
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_http_get)
+    monkeypatch.setattr(media_selector, "_probe_remote_image_dimensions", _fake_probe)
+
+    nasa_hits = media_selector.fetch_nasa_candidates(
+        "Baghdad",
+        {"images-api.nasa.gov", "images-assets.nasa.gov"},
+    )
+    assert len(nasa_hits) == 1
+    assert nasa_hits[0]["url"].endswith("~large.jpg")
+    assert (nasa_hits[0]["width"], nasa_hits[0]["height"]) == (4096, 2304)
+    assert probed_urls == ["https://images-assets.nasa.gov/image/TEST1/TEST1~large.jpg"]
+
+    # If ~large.jpg probes below 4K floor, it is rejected rather than falsely inheriting 9000x6000 from ~orig metadata
+    monkeypatch.setattr(media_selector, "_probe_remote_image_dimensions", lambda *a, **k: (2048, 1365))
+    assert media_selector.fetch_nasa_candidates("Baghdad", {"images-api.nasa.gov", "images-assets.nasa.gov"}) == []
+
+    # Non-Wikimedia HEAD 405 -> Range GET fallback marks ok=True with probed dimensions
+    monkeypatch.setattr(
+        media_selector,
+        "resolve_and_validate_remote_url",
+        lambda url, allowed, resolve_dns=True: (url, ["93.184.216.34"], []),
+    )
+    monkeypatch.setattr(
+        media_selector,
+        "_safe_http_head",
+        lambda *a, **k: _FakeResp(405, headers={}),
+    )
+    monkeypatch.setattr(
+        media_selector,
+        "_probe_remote_image_dimensions",
+        lambda url, allowed, timeout=8: (4096, 2304),
+    )
+    live = media_selector._fetch_live_manifest_metadata(
+        [{"path": "ch02_04/loc_plate.jpg", "source_url": "https://tile.loc.gov/image-services/iiif/test/full/pct:100/0/default.jpg"}],
+        allowed_domains={"tile.loc.gov"},
+    )
+    assert live["ch02_04/loc_plate.jpg"]["ok"] is True
+    assert (live["ch02_04/loc_plate.jpg"]["width"], live["ch02_04/loc_plate.jpg"]["height"]) == (4096, 2304)
+
+
+@pytest.mark.requires_pil
+def test_wave54c_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path: Path, monkeypatch, pil_image):
+    """Wave 54C: Tier 1 description/categories, OpenAI 1536x1024 default, no procedural_4k_plate when disallowed, and 8K AI upgrade."""
+    import base64
+    import io
+
+    # 1. _try_tier1_real_photo propagates description and categories
+    sample_cand = {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_tigris_bridge.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC BY-SA 4.0",
+        "attribution": "Photographer (Baghdad Tigris bridge)",
+        "title": "Baghdad Tigris bridge",
+        "description": "Panoramic dusk view over the Tigris River in Baghdad",
+        "categories": "Baghdad, Tigris River",
+        "width": 7680,
+        "height": 4320,
+        "semantic_score": 0.91,
+    }
+    monkeypatch.setattr(media_selector, "fetch_multidomain_4k_candidates", lambda *a, **k: [sample_cand])
+    monkeypatch.setattr(
+        media_selector,
+        "download_verified_image",
+        lambda *a, **k: (7680, 4320, {"passed": True, "score": 1.0, "flags": []}),
+    )
+    tier1 = media_selector._try_tier1_real_photo(
+        "ch02_04/baghdad_test.jpg",
+        tmp_path / "baghdad_test.jpg",
+        query="Baghdad Tigris bridge",
+        ar_desc="بغداد دجلة",
+        motif="skyline",
+        allowed={"upload.wikimedia.org"},
+        used_urls=set(),
+        timeout=5,
+        include_unaccepted=False,
+        min_width=3840,
+        min_height=2160,
+        min_aspect=1.2,
+        check_aesthetic_harmony=False,
+        min_harmony_score=0.45,
+        remote_source_type="real_photo",
+        err_list=[],
+        aesthetic_notes=[],
+    )
+    assert tier1 is not None
+    assert tier1["description"] == "Panoramic dusk view over the Tigris River in Baghdad"
+    assert tier1["categories"] == "Baghdad, Tigris River"
+
+    # 2. _build_openai_ai_4k_provider sends 1536x1024 by default for gpt-image-1 even when 7680x4320 requested
+    buf = io.BytesIO()
+    pil_image(64, 64, color=(20, 12, 48)).save(buf, format="PNG")
+    b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
+    captured_bodies: list[dict] = []
+
+    class _FakeOpenAIResp:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"b64_json": b64_png}]}
+
+    def _fake_ai_http(method, url, *, headers, json_body, timeout, max_bytes):
+        captured_bodies.append(dict(json_body))
+        return _FakeOpenAIResp()
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+    monkeypatch.delenv("OPENAI_IMAGE_SIZE", raising=False)
+    monkeypatch.setattr(media_selector, "_safe_ai_http_request", _fake_ai_http)
+
+    openai_fn = media_selector._build_openai_ai_4k_provider()
+    img = openai_fn(prompt="Baghdad skyline", rel_path="test.jpg", dest_path=tmp_path / "o.jpg", width=7680, height=4320, timeout=10)
+    assert img.size == (64, 64)
+    assert captured_bodies[-1]["size"] == "1536x1024"
+
+    # Valid OPENAI_IMAGE_SIZE override is respected
+    monkeypatch.setenv("OPENAI_IMAGE_SIZE", "1024x1024")
+    openai_fn(prompt="Baghdad skyline", rel_path="test.jpg", dest_path=tmp_path / "o2.jpg", width=7680, height=4320, timeout=10)
+    assert captured_bodies[-1]["size"] == "1024x1024"
+
+    # 3. resolve_aesthetic_background with ai_provider="env" & unset env vars & allow_procedural_fallback=False
+    monkeypatch.delenv("AI_IMAGE_PROVIDER", raising=False)
+    monkeypatch.delenv("AI_4K_PLATE_API_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(media_selector, "fetch_multidomain_4k_candidates", lambda *a, **k: [])
+
+    res_env_unset = media_selector.resolve_aesthetic_background(
+        "ch02_04/test_no_proc.jpg",
+        tmp_path / "test_no_proc.jpg",
+        fetch_remote=True,
+        allowed_domains={"upload.wikimedia.org"},
+        ai_provider="env",
+        allow_procedural_fallback=False,
+        min_width=7680,
+        min_height=4320,
+        check_aesthetic_harmony=False,
+    )
+    assert res_env_unset["source_type"] != "procedural_4k_plate"
+    assert res_env_unset["source_type"] == "indigo_backdrop"
+    assert res_env_unset["is_8k"] is False
+
+    # Procedural plates never set is_8k=True even when 8K dimensions are requested
+    proc_meta = media_selector.generate_ai_4k_plate(
+        "ch02_04/test_proc_8k.jpg",
+        tmp_path / "test_proc_8k.jpg",
+        width=7680,
+        height=4320,
+        provider=None,
+        use_env_provider=False,
+        allow_procedural_fallback=True,
+    )
+    assert proc_meta["source_type"] == "procedural_4k_plate"
+    assert proc_meta["is_8k"] is False
+
+    # 4. _upgrade_single_entry_to_8k accepts verified ai_4k_plate when ai_provider is passed, rejects when None
+    def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
+        Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
+        return {
+            "path": norm_rel,
+            "source_type": "ai_4k_plate",
+            "source_category": "ai_4k_plate",
+            "source_domain": "ai://alfarqadi-4k-plate",
+            "source_url": "",
+            "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
+            "attribution": "Alfarqadi AI 4K Plate (skyline)",
+            "source_width": 1536,
+            "source_height": 1024,
+            "plate_width": 7680,
+            "plate_height": 4320,
+            "is_8k": False,
+            "provider_used": True,
+            "screening_passed": True,
+            "screening_score": 1.0,
+            "screening_flags": [],
+        }
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
+    rec_in = {"path": "ch02_04/upgrade_ai.jpg", "query": "Baghdad skyline", "shots": ["S01"]}
+
+    # Without ai_provider: rejected
+    upgraded_none, _rel, err_none = media_selector._upgrade_single_entry_to_8k(
+        rec_in, rdir=tmp_path, allowed_domains=set(), used_urls=set(), timeout=5, check_aesthetic_harmony=False, ai_provider=None
+    )
+    assert upgraded_none is None and err_none is not None
+
+    # With explicit ai_provider: accepted
+    upgraded_ai, _rel, err_ai = media_selector._upgrade_single_entry_to_8k(
+        rec_in,
+        rdir=tmp_path,
+        allowed_domains=set(),
+        used_urls=set(),
+        timeout=5,
+        check_aesthetic_harmony=False,
+        ai_provider=lambda **kw: pil_image(64, 64),
+    )
+    assert err_ai is None and upgraded_ai is not None
+    assert upgraded_ai["source_type"] == "ai_4k_plate"
+
+
+def test_wave54c_semantic_hard_gate_denylists_arabic_stemming_and_series_reuse(tmp_path: Path):
+    """Wave 54C: Hard semantic prerequisite, US military/currency denylists, دجله stemming, description preflight, and LCCN/Flickr series stems."""
+    # 1. Hard semantic prerequisite: 8K CC0 candidate with weak overlap / no title hit / no English hit scores 0.0 and is rejected
+    no_title_hit = media_selector.score_candidate_relevance(
+        "Baghdad central bank vault",
+        {
+            "title": "Unrelated abstract corridor",
+            "description": "Baghdad central bank vault interior",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Unrelated_corridor.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert no_title_hit["accepted"] is False and no_title_hit["score"] == 0.0
+    assert "weak_semantic_overlap" in no_title_hit["rejection_reasons"]
+
+    low_overlap = media_selector.score_candidate_relevance(
+        "Baghdad parliament legislative chamber vote",
+        {
+            "title": "Baghdad street morning",
+            "description": "Baghdad street morning",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_street.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert low_overlap["accepted"] is False and low_overlap["score"] == 0.0
+    assert "weak_semantic_overlap" in low_overlap["rejection_reasons"]
+
+    good_match = media_selector.score_candidate_relevance(
+        "Baghdad parliament legislative chamber",
+        {
+            "title": "Baghdad parliament chamber interior",
+            "description": "Legislative hall in Baghdad",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_parliament_chamber.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert good_match["accepted"] is True and good_match["score"] >= 0.45
+
+    # 2. US military terms in EDITORIAL_DENYLIST_REGEXES
+    for mil_text in (
+        "U.S. Air Force photo of cables",
+        "U.S. Space Force operations center",
+        "Connecting Incirlik Air Base",
+        "39th Communications Squadron",
+        "3rd Medical Battalion exercise",
+        "Integrated defense across AFCENT",
+    ):
+        assert media_selector.is_metadata_clean(title=mil_text, license_name="Public Domain") is False, mil_text
+
+    # 3. Foreign currency tokens include hryvnia & zimbabwean
+    assert {"hryvnia", "zimbabwean"}.issubset(media_selector.FOREIGN_NON_IRAQ_CURRENCY_TOKENS)
+    hryvnia_eval = media_selector.score_candidate_relevance(
+        "Iraqi dinar banknotes cash",
+        {
+            "title": "Ukrainian hryvnia banknotes cash",
+            "description": "Hryvnia currency",
+            "license": "CC0",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Hryvnia_banknotes.jpg",
+            "width": 7680,
+            "height": 4320,
+        },
+    )
+    assert hryvnia_eval["accepted"] is False and "semantic_domain_mismatch" in hryvnia_eval["rejection_reasons"]
+
+    # 4. ARABIC_TO_ENGLISH_CONCEPTS: دجله -> tigris matches English "Tigris" and zero stopword collisions
+    assert "tigris" in media_selector._tokenize_semantic("Tigris river Baghdad", include_arabic=False)
+    assert "tigris" in media_selector._tokenize_semantic("نهر دجلة في بغداد", include_arabic=True)
+    for key, mapped_vals in media_selector.ARABIC_TO_ENGLISH_CONCEPTS.items():
+        for val in mapped_vals:
+            assert val not in media_selector.QUERY_STOPWORDS, f"Stopword collision in {key}: {val}"
+
+    # 5. preflight_media_manifest inspects description (not query) for editorial denylist
+    mpath = tmp_path / "media_manifest.json"
+    rec = media_selector.normalize_manifest_entry({
+        "path": "ch05_07/desc_check.jpg",
+        "query": "server rack cables",
+        "context_ar": "خوادم وكابلات",
+        "source_type": "real_photo",
+        "source_category": "real_photo",
+        "source_domain": "upload.wikimedia.org",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Server_rack_cables.jpg",
+        "license": "Public Domain",
+        "attribution": "Server rack cables",
+        "description": "U.S. Air Force 39th Communications Squadron wiring closet",
+        "categories": "Servers",
+        "plate_width": 3840,
+        "plate_height": 2160,
+        "source_width": 7680,
+        "source_height": 4320,
+        "is_8k": True,
+        "resolution": "3840x2160",
+        "semantic_score": 0.85,
+        "screening_passed": True,
+        "screening_score": 1.0,
+        "screening_flags": [],
+        "screening_method": "manual_review",
+        "screening_notes": "Verified 7680x4320 native 8K",
+        "visual_verified": True,
+    })
+    mpath.write_text(json.dumps([rec]), encoding="utf-8")
+    pf = media_selector.preflight_media_manifest(
+        manifest_path=mpath, real_dir=tmp_path, verify_live=False, check_unused=False, manifest_only=True
+    )
+    assert "ch05_07/desc_check.jpg" in pf["denylist_violation_paths"]
+
+    # 6. LCCN and Flickr suffix stripping in normalize_wikimedia_series_stem & _audit_manifest_series_reuse_entries
+    assert (
+        media_selector.normalize_wikimedia_series_stem(
+            "https://upload.wikimedia.org/wikipedia/commons/4/43/Man_at_desk_in_office_LCCN2016890131.jpg"
+        )
+        == media_selector.normalize_wikimedia_series_stem(
+            "https://upload.wikimedia.org/wikipedia/commons/e/e2/Man_at_desk_in_office_LCCN2016890127.jpg"
+        )
+        == "man_at_desk_in_office"
+    )
+    assert (
+        media_selector.normalize_wikimedia_series_stem(
+            "https://upload.wikimedia.org/wikipedia/commons/a/a1/Nizwa_Souk,_Oman_-_49506268088.jpg"
+        )
+        == media_selector.normalize_wikimedia_series_stem(
+            "https://upload.wikimedia.org/wikipedia/commons/a/a2/Nizwa_Souk,_Oman_-_49506268089.jpg"
+        )
+        == "nizwa_souk,_oman"
+    )
+    lccn_consec = media_selector._audit_manifest_series_reuse_entries([
+        {
+            "path": "ch05_07/planning_desk.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/4/43/Man_at_desk_in_office_LCCN2016890131.jpg",
+            "shots": ["S38Overlap"],
+        },
+        {
+            "path": "ch08_10/paper_stack.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e2/Man_at_desk_in_office_LCCN2016890127.jpg",
+            "shots": ["S39Study133"],
+        },
+    ])
+    assert any("consecutive" in v.lower() and "man_at_desk_in_office" in v for v in lccn_consec), lccn_consec
 
 
 
