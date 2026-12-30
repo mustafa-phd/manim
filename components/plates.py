@@ -770,21 +770,40 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     return mob
 
 
+def _resolve_target_px_scale(target_size=None, *, min_scale: int = 220) -> int:
+    """Derive pixels-per-Manim-unit from active render resolution so 4K/8K photo cards stay crisp."""
+    plate_w, _ = resolve_plate_resolution(target_size)
+    frame_w, _ = get_frame_dimensions()
+    return max(int(min_scale), round(float(plate_w) / max(1e-6, float(frame_w))))
+
+
+def _aspect_locked_card_pixels(width: float, height: float, px_scale: int) -> tuple[int, int]:
+    """Compute `(px_w, px_h)` locked to exact `width / height` even when clamping minimum pixel floors."""
+    target_ratio = float(width) / max(1e-6, float(height))
+    px_w = max(400, round(float(width) * int(px_scale)))
+    px_h = round(px_w / target_ratio)
+    if px_h < 200:
+        px_h = 200
+        px_w = max(400, round(px_h * target_ratio))
+    return int(px_w), int(px_h)
+
+
 def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
                     darken=0.92, tint=0.12, sat=1.18, con=1.04,
                     border=C.CREAM, border_width=3, rounded=False,
                     corner_radius=0.09, shadow_color=C.BG_VOID,
                     shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
-                    px_scale=220, sharpen=False, center_mode=False):
+                    px_scale=None, sharpen=False, center_mode=False,
+                    target_size=None):
     """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
     cache_path = Path(cache_path)
+    eff_px_scale = int(px_scale) if px_scale is not None else _resolve_target_px_scale(target_size)
     if not _is_valid_cached_file(cache_path):
         resolved_img = src_img() if callable(src_img) else src_img
         if isinstance(resolved_img, (str, Path)):
             with safe_open_image(resolved_img) as _opened_img:
                 resolved_img = _opened_img.convert("RGB")
-        px_w = max(400, round(width * px_scale))
-        px_h = max(200, round(height * px_scale))
+        px_w, px_h = _aspect_locked_card_pixels(width, height, eff_px_scale)
         graded = grade_image(
             cover_crop(resolved_img, px_w, px_h, focus=focus, center_mode=center_mode),
             darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
@@ -792,7 +811,8 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
         atomic_save_image(graded, cache_path, quality=93)
     m = _manim()
     mob = m.ImageMobject(str(cache_path))
-    mob.scale_to_fit_width(width).scale_to_fit_height(height)
+    # Single isotropic scale: raster pixels are aspect-locked to width / height
+    mob.scale_to_fit_width(width)
     if rounded:
         frame = m.RoundedRectangle(
             corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
@@ -1339,16 +1359,20 @@ class ChapterPlateEngine:
 
         r_img = _side(right_rel, rfocus, rzoom, rsat, rblur)
         l_img = _side(left_rel, lfocus, lzoom, lsat, lblur)
+        res_scale = w / float(UHD_4K_W)
         mask_1d = Image.new("L", (w, 1), 0)
         ImageDraw.Draw(mask_1d).rectangle([int(w * seam), 0, w, 0], fill=255)
-        mask = mask_1d.filter(ImageFilter.GaussianBlur(46)).resize((w, h), Image.Resampling.NEAREST)
+        mask = mask_1d.filter(ImageFilter.GaussianBlur(max(1, round(46 * res_scale)))).resize(
+            (w, h), Image.Resampling.NEAREST
+        )
         img = Image.composite(r_img, l_img, mask)
         seam_1d = Image.new("RGBA", (w, 1), (0, 0, 0, 0))
         sx = int(w * seam)
+        seam_half = max(1, round(26 * res_scale))
         ImageDraw.Draw(seam_1d).rectangle(
-            [sx - 26, 0, sx + 26, 0], fill=(4, 0, 16, 120)
+            [sx - seam_half, 0, sx + seam_half, 0], fill=(4, 0, 16, 120)
         )
-        seam_blurred = seam_1d.filter(ImageFilter.GaussianBlur(30))
+        seam_blurred = seam_1d.filter(ImageFilter.GaussianBlur(max(1, round(30 * res_scale))))
         bbox = seam_blurred.getbbox()
         if bbox is not None:
             x0, _, x1, _ = bbox
@@ -1558,9 +1582,10 @@ class ChapterPlateEngine:
         sat: float = 1.18,
     ):
         src_path = self.resolve_source_path(name)
+        eff_px_scale = _resolve_target_px_scale(self.target_size)
         key = cache_key(
             f"card_{Path(name).stem}",
-            (PLATE_CACHE_VER, self.crop_mode, name, width, height, focal, darken, tint, border, sat),
+            (PLATE_CACHE_VER, self.crop_mode, name, width, height, eff_px_scale, focal, darken, tint, border, sat),
             source_path=src_path,
         )
         out = self.cache_dir / f"{key}.jpg"
@@ -1580,7 +1605,7 @@ class ChapterPlateEngine:
             shadow_color=C.SHADOW,
             shadow_opacity=0.55,
             shadow_offset=(0.09, -0.09),
-            px_scale=220,
+            px_scale=eff_px_scale,
             sharpen=False,
             center_mode=True,
         )
@@ -1601,15 +1626,29 @@ class ChapterPlateEngine:
     ):
         rim_rgb = _rgb_tuple(rim)
         src_path = self.resolve_source_path(rel)
+        eff_px_scale = _resolve_target_px_scale(self.target_size)
+        w = max(900, round(float(width) * eff_px_scale))
+        h = max(200, round(w * ratio))
+        res_scale = w / 900.0
+        scaled_radius = max(8, round(radius * res_scale))
+        pad = round(240 * res_scale)
+        glow_in = round(70 * res_scale)
+        glow_out = round(170 * res_scale)
+        glow_rad = scaled_radius + round(30 * res_scale)
+        glow_blur = max(1, round(46 * res_scale))
+        sh_blur = max(1, round(34 * res_scale))
+        ox = round(120 * res_scale)
+        oy = round(110 * res_scale)
+        sh_oy = round(148 * res_scale)
+        rim_w = max(2, round(7 * res_scale))
         key = cache_key(
             "po_" + rel.replace("/", "_"),
-            (PLATE_CACHE_VER, self.crop_mode, rel, ratio, radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
+            (PLATE_CACHE_VER, self.crop_mode, rel, w, h, ratio, scaled_radius, rim_rgb, tilt, focus, zoom, darken, sat, bottom_shade),
             source_path=src_path,
         ) + ".png"
         out = self.cache_dir / key
         if _is_valid_cached_file(out):
             return self.obj_mob(None, key, width)
-        w, h = 900, int(900 * ratio)
         img = grade_image(
             self.cover(self.open(rel), w, h, focus, zoom),
             darken=darken,
@@ -1619,26 +1658,26 @@ class ChapterPlateEngine:
         )
         if bottom_shade:
             img = self.scrim(img, "bottom", bottom_shade, 0.42)
-        canvas = Image.new("RGBA", (w + 240, h + 240), (0, 0, 0, 0))
+        canvas = Image.new("RGBA", (w + pad, h + pad), (0, 0, 0, 0))
         glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-        ImageDraw.Draw(glow_im).rounded_rectangle([70, 70, w + 170, h + 170], radius + 30, fill=rim_rgb + (70,))
-        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(46)), (0, 0))
+        ImageDraw.Draw(glow_im).rounded_rectangle([glow_in, glow_in, w + glow_out, h + glow_out], glow_rad, fill=rim_rgb + (70,))
+        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(glow_blur)), (0, 0))
         shadow = Image.new("RGBA", (w, h), (0, 0, 0, 215))
         sm = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], radius, fill=255)
-        shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(34)))
-        canvas.alpha_composite(shadow, (120, 148))
+        ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
+        shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(sh_blur)))
+        canvas.alpha_composite(shadow, (ox, sh_oy))
         mask = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
         photo = img.convert("RGBA")
         photo.putalpha(mask)
-        canvas.alpha_composite(photo, (120, 110))
+        canvas.alpha_composite(photo, (ox, oy))
         d = ImageDraw.Draw(canvas, "RGBA")
-        d.rounded_rectangle([120, 110, 120 + w, 110 + h], radius, outline=rim_rgb + (240,), width=7)
+        d.rounded_rectangle([ox, oy, ox + w, oy + h], scaled_radius, outline=rim_rgb + (240,), width=rim_w)
         sheen = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         ImageDraw.Draw(sheen).polygon([(0, 0), (w * 0.55, 0), (w * 0.18, h), (0, h)], fill=(255, 255, 255, 26))
         sheen.putalpha(Image.composite(sheen.split()[3], Image.new("L", (w, h), 0), mask))
-        canvas.alpha_composite(sheen, (120, 110))
+        canvas.alpha_composite(sheen, (ox, oy))
         if tilt:
             canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
         return self.obj_mob(canvas, key, width)

@@ -684,9 +684,8 @@ def test_single_line_overflow_inline_metrics_and_panel_parity():
     assert abs(row[0].height - row[1].height) < 1e-3
 
 
-def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
+def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, live_static_ast_audit):
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
-    from pipeline import qc_local
     from pipeline.common import read_png_dimensions
 
     rebuilt_clips = (
@@ -702,10 +701,10 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass():
         dims = read_png_dimensions(p)
         assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
 
-    clips_res = qc_local.audit_clips_directory(repo_root=REPO_ROOT)
+    clips_res = live_clips_audit
     assert clips_res["ok"] is True and clips_res["checked_count"] == 140
 
-    ast_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    ast_res = live_static_ast_audit
     assert ast_res["ok"] is True, f"AST violations: {ast_res['violations']}"
 
     # Structural source invariants for the 5 rebuilt ShotScene classes
@@ -1315,10 +1314,10 @@ def test_real_timeline_pacing_zero_deserts():
     assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
 
 
-def test_all_14_chapters_ast_facts_hygiene_and_pct_value():
+def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
+    live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit
+):
     """All 14 live chapters pass extended Wave 34F-3 AST, episode_facts, editorial/BiDi, and pct_value contracts."""
-    from pipeline import qc_local
-
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     ch_dir = ep_dir / "chapters"
     shot_files = sorted(ch_dir.glob("shots*.py"))
@@ -1334,11 +1333,11 @@ def test_all_14_chapters_ast_facts_hygiene_and_pct_value():
     assert "def pct_value(" in helpers_src and "return pct_num(" in helpers_src
 
     # 3. Zero violations across all 14 chapter files on all extended Wave 34F-3 gates
-    facts_res = qc_local.check_episode_facts_caveats(ep_dir, repo_root=REPO_ROOT)
+    facts_res = live_episode_facts_audit
     assert facts_res["ok"] is True and facts_res["checked_files"] == 14, facts_res["violations"]
-    ast_res = qc_local.audit_static_scene_and_rtl_ast(ep_dir, repo_root=REPO_ROOT)
+    ast_res = live_static_ast_audit
     assert ast_res["ok"] is True, ast_res["violations"]
-    ed_res = qc_local.audit_episode_editorial_and_bidi_hygiene(ep_dir, repo_root=REPO_ROOT)
+    ed_res = live_editorial_bidi_audit
     assert ed_res["ok"] is True, ed_res["violations"]
 
 

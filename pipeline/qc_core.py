@@ -103,6 +103,17 @@ def _iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_te
             yield pat, lbl, repl
 
 
+_COMPILED_TERM_PATTERN_CACHE: dict[str, re.Pattern[str]] = {}
+
+
+def _compile_editorial_pattern(pat: str) -> re.Pattern[str]:
+    compiled = _COMPILED_TERM_PATTERN_CACHE.get(pat)
+    if compiled is None:
+        compiled = re.compile(pat)
+        _COMPILED_TERM_PATTERN_CACHE[pat] = compiled
+    return compiled
+
+
 def scan_editorial_policy_text(
     text: str,
     *,
@@ -129,7 +140,7 @@ def scan_editorial_policy_text(
     if m_char:
         hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
     for pat, lbl, repl in _iter_episode_term_rules(editorial_rules, "forbidden_terms"):
-        if re.search(pat, text):
+        if _compile_editorial_pattern(pat).search(text):
             suffix = f" (use '{repl}')" if repl else ""
             hits.append(f"{prefix}{lbl}{suffix}")
     m_doom = DOOM_CLICKBAIT_RE.search(text)

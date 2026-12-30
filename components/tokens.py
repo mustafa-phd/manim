@@ -813,7 +813,6 @@ CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
     "--no-first-run",
     "--proxy-server=http://127.0.0.1:0",
     "--proxy-bypass-list=<-loopback>",
-    "--host-resolver-rules=MAP * ~NOTFOUND",
     "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
 )
 

@@ -447,17 +447,68 @@ def _is_ip_blocked(ip_val):
     )
 
 
+_INTERNAL_HOST_EXACT = frozenset({
+    "localhost",
+    "ip6-localhost",
+    "ip6-loopback",
+    "broadcasthost",
+    "metadata",
+    "metadata.google.internal",
+    "metadata.goog",
+})
+_INTERNAL_HOST_SUFFIXES = (
+    ".localhost",
+    ".local",
+    ".internal",
+    ".home.arpa",
+    ".localdomain",
+    ".lan",
+    ".intranet",
+)
+
+
+def _is_non_canonical_ipv4(host: str) -> bool:
+    """Return True if host is a non-canonical IPv4 literal (integer, hex, octal, or shorthand dotted)."""
+    if not host or any(c not in "0123456789abcdefABCDEFxX." for c in host):
+        return False
+    parts = host.split(".")
+    if not (1 <= len(parts) <= 4) or any(not p for p in parts):
+        return False
+    for p in parts:
+        try:
+            if p.lower().startswith("0x"):
+                int(p, 16)
+            elif len(p) > 1 and p.startswith("0") and all(ch in "01234567" for ch in p):
+                int(p, 8)
+            else:
+                int(p, 10)
+        except ValueError:
+            return False
+    return True
+
+
 def _is_literal_ip(host):
-    """Return True if host is a literal IPv4 or IPv6 address."""
+    """Return True if host is a literal IPv4, non-canonical IPv4, or IPv6 address."""
+    stripped = host.strip("[]")
     try:
-        ipaddress.ip_address(host.strip("[]"))
+        ipaddress.ip_address(stripped)
         return True
     except ValueError:
-        return False
+        return _is_non_canonical_ipv4(stripped)
+
+
+def _is_internal_or_private_host(host: str) -> bool:
+    """Return True if hostname targets localhost, single-label intranet, or reserved internal TLDs."""
+    norm = host.rstrip(".").lower()
+    if not norm or "." not in norm:
+        return True
+    if norm in _INTERNAL_HOST_EXACT:
+        return True
+    return any(norm.endswith(suf) for suf in _INTERNAL_HOST_SUFFIXES)
 
 
 def is_url_allowed(url, allowed_domains=None):
-    """Strict HTTPS allowlist + SSRF literal-IP rejection + watermark/logo URL validator.
+    """Strict HTTPS allowlist + SSRF literal-IP/internal-host rejection + watermark/logo URL validator.
 
     Uses exact hostname matching by default so arbitrary subdomains of broad or
     user-uploaded hosts (e.g. `archive.org`, `unsplash.com`, `pixabay.com`,
@@ -481,7 +532,7 @@ def is_url_allowed(url, allowed_domains=None):
     if port is not None and port != 443:
         return False
     host = parsed.hostname.rstrip(".").lower()
-    if not host or ".." in host or _is_literal_ip(host):
+    if not host or ".." in host or _is_literal_ip(host) or _is_internal_or_private_host(host):
         return False
     low_url = raw.lower()
     if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):

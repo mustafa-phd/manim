@@ -251,7 +251,7 @@ def strip_c2pa_metadata(
                 shutil.copy2(src, dst)
             return False
 
-        safe_src = _safe_ffprobe_path(src)
+        safe_src = _safe_ffmpeg_io_path(src)
         probe_proc = run_subprocess(
             [
                 ffprobe_bin,
@@ -278,7 +278,7 @@ def strip_c2pa_metadata(
         dst.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
             tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
-            safe_tmp = _safe_ffprobe_path(tmp_remux)
+            safe_tmp = _safe_ffmpeg_io_path(tmp_remux)
             run_subprocess(
                 [
                     ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
@@ -345,14 +345,9 @@ def ensure_ffprobe():
     return ffprobe_bin
 
 
-def _safe_ffprobe_path(path) -> str:
-    """Validate and harden an ffprobe I/O path via canonical `pipeline.common._safe_ffmpeg_io_path`."""
-    return _safe_ffmpeg_io_path(path, label="ffprobe path")
-
-
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
-    safe_path = _safe_ffprobe_path(path)
+    safe_path = _safe_ffmpeg_io_path(path, label="ffprobe path")
     try:
         p = run_subprocess(
             [

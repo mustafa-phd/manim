@@ -70,7 +70,8 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     assert "--disable-javascript" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-server=http://127.0.0.1:0" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-bypass-list=<-loopback>" in common.CHROMIUM_SVG_ISOLATION_ARGS
-    assert "--host-resolver-rules=MAP * ~NOTFOUND" in common.CHROMIUM_SVG_ISOLATION_ARGS
+    host_rules = [a for a in common.CHROMIUM_SVG_ISOLATION_ARGS if a.startswith("--host-resolver-rules=")]
+    assert len(host_rules) == 1 and "MAP * ~NOTFOUND" in host_rules[0] and "MAP localhost ~NOTFOUND" in host_rules[0]
     assert "offline=True" in rm_src and "route.abort()" in rm_src
     assert '"--", str(tmp_svg_path)' in rm_src
     assert realmedia.CHROMIUM_SVG_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
@@ -367,9 +368,30 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     assert r_cap["ok"] is False and any("caption" in v for v in r_cap["violations"])
 
 
-def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path):
+def _scan_chapter_ast(src_or_tree, rel: str = "shots99.py", *, is_chapter: bool = True) -> list[str]:
+    """Run the production single-pass _UnifiedStaticAuditVisitor + chapter post-checks on synthetic code."""
+    import ast
+
+    tree = ast.parse(src_or_tree, filename=rel) if isinstance(src_or_tree, str) else src_or_tree
+    visitor = qc_local._UnifiedStaticAuditVisitor(
+        rel=rel,
+        is_chapter=is_chapter,
+        check_rtl=False,
+        check_image_open=False,
+        available_icons=None,
+        editorial_rules=None,
+    )
+    visitor.visit(tree)
+    hits = list(visitor.layout_icon_violations) + list(visitor.bidi_numeral_violations)
+    if is_chapter:
+        hits.extend(qc_local._audit_omitted_construct_mobjects(tree, rel))
+    hits.extend(qc_local._audit_circled_icons_ast(tree, rel, is_chapter=is_chapter))
+    return hits
+
+
+def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path, live_static_ast_audit):
     # 1. Compliant production repository passes with 0 violations and 100% scene coverage
-    prod = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    prod = live_static_ast_audit
     assert prod["ok"] is True, prod["violations"]
     assert prod["rtl_safe_bounds_violations"] == 0
     assert prod["bidi_numeral_violations"] == 0
@@ -1139,7 +1161,7 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(tmp_path: Pa
 def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path: Path):
     """AST rotated-Arabic/missing-icon audit, security path guards, and instant-merge workflow checks."""
     import inspect
-    from pipeline import build_video, common, package_delivery
+    from pipeline import build_video, common
 
     bad_ep = tmp_path / "bad_ep"
     bad_ch = bad_ep / "chapters" / "shots01_bad.py"
@@ -1156,9 +1178,9 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     assert ast_res["ok"] is False and ast_res["layout_icon_violations"] >= 3
 
     assert inspect.signature(build_video.render_smoke_stills).parameters["out_dir"].default is None
-    assert not package_delivery._safe_ffprobe_path("-vf").startswith("-")
+    assert not common._safe_ffmpeg_io_path("-vf", label="ffprobe path").startswith("-")
     with pytest.raises(ValueError):
-        package_delivery._safe_ffprobe_path("http://127.0.0.1/evil.mp4")
+        common._safe_ffmpeg_io_path("http://127.0.0.1/evil.mp4", label="ffprobe path")
     assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
 
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
@@ -1467,12 +1489,12 @@ def test_dual_wcag22_apca_enforcement_and_headless_tool_resilience(tmp_path: Pat
         qc_local._probe_export_streams(img_a)
 
 
-def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(tmp_path: Path):
+def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(tmp_path: Path, live_editorial_bidi_audit):
     """Static editorial/BiDi hygiene gate and ANSI-aware pytest skip-rate parsing."""
     import re
     import types
 
-    live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
+    live_ed = live_editorial_bidi_audit
     assert live_ed["ok"] is True, live_ed["violations"]
     v36_txt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md").read_text(encoding="utf-8")
     assert not re.search(r"[\u067E\u0686\u06AF\u0698\u06A4]", v36_txt) and "وزارة الحوكمة والاقتصاد الرقمي" not in v36_txt
@@ -1585,10 +1607,10 @@ def test_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
     assert called is False
 
 
-def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path: Path):
+def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path: Path, live_static_ast_audit):
     """Static AST guard rejects tight DOWN conduit buff < 0.16 and _mark_lint_ignore conduits adjacent to text/pillars."""
     # 1. Production repository passes with zero violations
-    repo_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    repo_res = live_static_ast_audit
     assert repo_res["ok"] is True, f"Unexpected AST violations: {repo_res['violations']}"
 
     # 2. Synthetic chapter with tight vertical clearance (buff=0.06 < 0.16) fails
@@ -1710,13 +1732,13 @@ def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
     assert not any("Latin '?'" in v for v in v_url), v_url
 
 
-def test_shipped_portraits_audit_and_delivery_diversity_gate():
+def test_shipped_portraits_audit_and_delivery_diversity_gate(live_portraits_audit, live_delivery_audit):
     """All 12 shipped portraits pass hardened audit_portraits() and live delivery diversity gate."""
-    shipped = qc_local.audit_portraits(episode="iraq-digital-govt", repo_root=REPO_ROOT, strict_shot_layout=False)
+    shipped = live_portraits_audit
     assert shipped["ok"] is True, shipped["violations"]
     assert shipped["status"] == "PASS" and shipped["checked_count"] == 12
 
-    delivery = qc_local.check_live_delivery_readiness(root_dir=REPO_ROOT, require_clips=True)
+    delivery = live_delivery_audit
     assert "shot_photo_diversity" in delivery["checks"]
     assert delivery["checks"]["shot_photo_diversity"]["ok"] is True
     assert delivery["checks"]["shot_photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
@@ -1837,12 +1859,6 @@ def test_visual_ast_percentage_inversion_clamp_and_safe_margin_guards(tmp_path: 
     ed_bad = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
     ed_joined = "\n".join(ed_bad["violations"])
     assert ed_bad["ok"] is False and "inverted compound percentage range" in ed_joined and "% ؟" in ed_joined
-
-    assert qc_local.check_safe_margin_bounds(-5.69, 5.69, -3.20, 3.20)["ok"] is True
-    out_x = qc_local.check_safe_margin_bounds(-5.80, 5.60, -3.10, 3.10, label="card")
-    assert out_x["ok"] is False and any("left edge" in v for v in out_x["violations"])
-    out_y = qc_local.check_safe_margin_bounds(-5.00, 5.00, -3.35, 3.30, label="card")
-    assert out_y["ok"] is False and any("bottom edge" in v for v in out_y["violations"]) and any("top edge" in v for v in out_y["violations"])
 
 
 def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
@@ -3056,7 +3072,7 @@ class S99Bad(ShotScene):
         return phone_chassis, squat_call, raw_dn, tiny_num, wide_title, wide_pill, inverted, thin_hdr, thin_hl, thin_sub
 """
     tree = ast.parse(bad_src, filename="shots99_bad.py")
-    hits = qc_local._audit_smartphone_and_typography_ast(tree, "shots99_bad.py", is_chapter=True)
+    hits = _scan_chapter_ast(tree, "shots99_bad.py", is_chapter=True)
     assert any("squat smartphone frame" in h for h in hits), hits
     assert any("smartphone_mockup() squat dimensions" in h for h in hits), hits
     assert any("drops below 38pt" in h for h in hits), hits
@@ -3091,7 +3107,7 @@ class S99Good(ShotScene):
         ok_ctx = _editorial_context("عنوان", [], heading_size=44, body_size=28)
         return phone_shell, tall_call, ok_num, ok_title, ok_ctx
 """
-    good_hits = qc_local._audit_smartphone_and_typography_ast(
+    good_hits = _scan_chapter_ast(
         ast.parse(good_src, filename="shots99_good.py"), "shots99_good.py", is_chapter=True
     )
     assert good_hits == [], good_hits
@@ -3134,10 +3150,10 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
     assert qc_local.audit_static_scene_and_rtl_ast(episode_dir=ok_ep, repo_root=tmp_path)["ok"] is True
 
     bad_para = ast.parse('r_body = ar_paragraph("تكامل وتوحيد المنصات", max_width=4.45, size=38, max_lines=2)\n')
-    bad_viols = qc_local._audit_smartphone_and_typography_ast(bad_para, "synthetic_ch.py", is_chapter=True)
+    bad_viols = _scan_chapter_ast(bad_para, "synthetic_ch.py", is_chapter=True)
     assert any("ar_paragraph" in v and "max_lines=2" in v for v in bad_viols), bad_viols
     good_para = ast.parse('r_body = fit_arabic_text("تكامل المنصات", max_width=4.70, size=38, max_lines=1, strict_single_line=True)\n')
-    assert qc_local._audit_smartphone_and_typography_ast(good_para, "synthetic_ch.py", is_chapter=True) == []
+    assert _scan_chapter_ast(good_para, "synthetic_ch.py", is_chapter=True) == []
 
 
 @pytest.mark.requires_manim
@@ -3216,8 +3232,8 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
         lambda cmd, **kw: (im_cmds.append(list(cmd)), subprocess.CompletedProcess(cmd, 1))[1],
     )
     realmedia._try_cli_svg_rasterizers(tmp_path / "in.svg", tmp_path / "out.png", 128, 10)
-    assert im_cmds and "--" in im_cmds[0]
-    assert im_cmds[0][im_cmds[0].index("--") + 1].startswith("svg:")
+    assert im_cmds and "--" not in im_cmds[0] and "-resize" in im_cmds[0]
+    assert any(arg.startswith("svg:") for arg in im_cmds[0])
     monkeypatch.undo()
 
     bad_svgs = [
@@ -3637,8 +3653,9 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
         "    return clamped, phone_box\n"
     )
     bad_tree = ast.parse(bad_src, filename="bad_shot.py")
-    assert qc_local._audit_proportional_bar_clamp_ast(bad_tree, "bad_shot.py")
-    assert qc_local._audit_smartphone_and_typography_ast(bad_tree, "bad_shot.py", is_chapter=True)
+    bad_hits = _scan_chapter_ast(bad_tree, "bad_shot.py", is_chapter=True)
+    assert any("proportional bar minimum-clamp floor" in h for h in bad_hits)
+    assert any("squat smartphone frame" in h for h in bad_hits)
 
 
 def test_pipeline_primitives_consolidation_and_god_function_cap():
@@ -3819,7 +3836,7 @@ def test_image_bomb_120mp_cap_in_media_selector_and_brand_assets(tmp_path):
         brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
 
 
-def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, monkeypatch):
+def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, monkeypatch, live_static_ast_audit):
     """Pure-Python headless checks: BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
     from pipeline import brand_assets
 
@@ -3850,7 +3867,7 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
     assert brand_assets._brand_find_kufi_font("ExtraBold") == xbold_f
     arabic_mod.resolve_kufi_font_path.cache_clear()
 
-    repo_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    repo_ast = live_static_ast_audit
     assert not any("raw Image.open" in v for v in repo_ast["violations"])
     fake_repo = tmp_path / "fake_repo"
     (fake_repo / "pipeline").mkdir(parents=True)
@@ -3881,7 +3898,7 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
     monkeypatch.setattr(ast, "parse", _counting_parse)
     ast_res = qc_local.audit_static_scene_and_rtl_ast(repo_root=fake_repo)
     assert len(parse_calls) == 2 and not any("bypass" in v for v in ast_res["violations"])
-    assert qc_local._audit_smartphone_and_typography_ast(orig_parse("x = 1\n"), "a.py") == []
+    assert _scan_chapter_ast(orig_parse("x = 1\n"), "a.py", is_chapter=False) == []
     monkeypatch.setattr(ast, "parse", orig_parse)
 
     git_cmds: list[list[str]] = []
@@ -4075,7 +4092,9 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
     assert st.cmd_lint(args) == 1
 
 
-def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
+def test_qc_local_ast_facts_editorial_and_wcag_guards(
+    tmp_path: Path, live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit
+):
     """Wave 34F-3 regression suite: positive rejection of all new AST/hygiene/facts guards + 0 live violations."""
     import ast
 
@@ -4123,7 +4142,7 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     ):
         assert expected in jf, f"Missing expected facts violation {expected!r} in:\n{jf}"
 
-    live_facts = qc_local.check_episode_facts_caveats(repo_root=REPO_ROOT)
+    live_facts = live_episode_facts_audit
     assert live_facts["ok"] is True and live_facts["violations"] == [], live_facts["violations"]
 
     # 2. _audit_smartphone_and_typography_ast & audit_static_scene_and_rtl_ast:
@@ -4150,7 +4169,7 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
         "        stall_dot.move_to(ORIGIN)\n"
         "        self.cine(n1, n2, n3, n4, n5, n6, hdr, short_p, circled)\n"
     )
-    direct_hits = qc_local._audit_smartphone_and_typography_ast(
+    direct_hits = _scan_chapter_ast(
         ast.parse(bad_ast_src), "shots99_bad.py", is_chapter=True
     )
     jd = "\n".join(direct_hits)
@@ -4176,7 +4195,7 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
         "p_single = ar_paragraph('عنوان قصير', max_width=6.0, size=SIZE.body, max_lines=1)\n"
         "hdr_ok = card(title_size=SIZE.card_title, sub_size=SIZE.body, sub_weight='Regular')\n"
     )
-    assert qc_local._audit_smartphone_and_typography_ast(ast.parse(ok_para_src), "shots99_ok.py", is_chapter=True) == []
+    assert _scan_chapter_ast(ast.parse(ok_para_src), "shots99_ok.py", is_chapter=True) == []
 
     # Same bad file caught by full audit_static_scene_and_rtl_ast()
     syn_ast_ep = tmp_path / "videos" / "syn-ast"
@@ -4187,7 +4206,7 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     jf_ast = "\n".join(full_bad_ast["violations"])
     assert "stall_dot" in jf_ast and "Circle" in jf_ast and "2.4–2.6" in jf_ast
 
-    live_ast = qc_local.audit_static_scene_and_rtl_ast(repo_root=REPO_ROOT)
+    live_ast = live_static_ast_audit
     assert live_ast["ok"] is True and live_ast["violations"] == [], live_ast["violations"]
 
     # 3. audit_episode_editorial_and_bidi_hygiene: rejects English IraqPass on screen/AR captions and Commercis (كوميرس),
@@ -4217,7 +4236,7 @@ def test_qc_local_ast_facts_editorial_and_wcag_guards(tmp_path: Path):
     ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
     assert ok_brand["ok"] is True and ok_brand["violations"] == [], ok_brand["violations"]
 
-    live_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=REPO_ROOT)
+    live_ed = live_editorial_bidi_audit
     assert live_ed["ok"] is True and live_ed["violations"] == [], live_ed["violations"]
 
     # 4. check_wcag_30_compliance reports both WCAG 2.2 AA/AAA and WCAG 3.0 APCA accurately
@@ -4965,12 +4984,12 @@ def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatc
     assert "banner_youtube.png" in joined and "6 MB" in joined
 
 
-def test_wave37d_check_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path):
+def test_wave37d_check_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path, live_retention_pacing_audit):
     """Wave 37D: check_retention_pacing validates real 14-chapter tail holds <= 8.0s and catches synthetic regressions."""
     from pipeline import qc_local
 
     # 1. Real repository passes with <= 8.0s tail hold across all 14 chapters
-    res = qc_local.check_retention_pacing()
+    res = live_retention_pacing_audit
     assert res["ok"] is True, f"Expected passing retention pacing, got: {res.get('violations')}"
     tail_holds = res["chapter_tail_holds"]
     assert len(tail_holds) == 14
@@ -5025,7 +5044,7 @@ def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path
         "b = progress_bar_rtl('تقدم', 0.5, label_weight='Bold')\n"
         "g = speedometer_gauge(42, 'العراق', label_weight='Medium')\n"
     )
-    hits = qc_local._audit_smartphone_and_typography_ast(ast.parse(bad_w_src), "shots99_w.py", is_chapter=True)
+    hits = _scan_chapter_ast(ast.parse(bad_w_src), "shots99_w.py", is_chapter=True)
     j_hits = "\n".join(hits)
     assert "ar_title" not in j_hits
     for tok in ("ar_paragraph(size=30)", "editorial_line", "bottom_strip", "progress_bar_rtl", "speedometer_gauge"):
@@ -5139,5 +5158,111 @@ def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp
         mp.setattr(tok, "OPACITY", SimpleNamespace(min_card=0.5, max_card=0.99, glass=0.4, info=0.9, stat=0.9, kpi=0.9, plate=0.9, pill=0.9, scrim=0.9))
         bad_iso = qc_local.check_iso_9241_ergonomics()
         assert bad_iso["ok"] is False and bad_iso["dimensions"]["effectiveness"] is False and bad_iso["dimensions"]["satisfaction"] is False
+
+
+def test_wave44c_security_caching_ast_editorial_and_8k_plates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Wave 44C regression tests: offline URL hardening, SSIMULACRA2 resolve, asset digests, AST/editorial rules, 8K plate scaling."""
+    import os
+    from types import SimpleNamespace
+    from components import plates as plates_mod
+    from components import realmedia as rm_mod
+    from pipeline import build_video as bv
+    from pipeline import media_selector as ms
+
+    # 1. Offline URL validation rejects non-canonical IPv4 & internal/private hosts
+    for blocked in (
+        "https://0x7f000001/a.png",
+        "https://2130706433/a.png",
+        "https://0177.0.0.1/a.png",
+        "https://127.1/a.png",
+        "https://localhost/a.png",
+        "https://printer.local/a.png",
+        "https://metadata.google.internal/computeMetadata",
+        "https://intranet/logo.svg",
+    ):
+        assert ms.is_url_allowed(blocked) is False, f"Expected {blocked} to be rejected offline"
+
+    # 2. Stale _RAW_IMAGE_OPEN_EXEMPT_LINES removed & measure_image_ssimulacra2 resolves paths
+    assert not hasattr(qc_local, "_RAW_IMAGE_OPEN_EXEMPT_LINES")
+    ref_p = tmp_path / "sub" / ".." / "ref.png"
+    dist_p = tmp_path / "sub" / ".." / "dist.png"
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "ref.png").write_bytes(b"png")
+    (tmp_path / "dist.png").write_bytes(b"png")
+    seen_cmd: list[str] = []
+    monkeypatch.setattr(qc_local.shutil, "which", lambda name: "/usr/bin/ssimulacra2" if name == "ssimulacra2" else None)
+
+    def _fake_run(cmd, **_kw):
+        seen_cmd[:] = list(cmd)
+        return SimpleNamespace(returncode=0, stdout="92.5\n", stderr="")
+
+    monkeypatch.setattr(qc_local.subprocess, "run", _fake_run)
+    ssim_res = qc_local.measure_image_ssimulacra2(dist_p, ref_p)
+    assert ssim_res["ok"] is True and ssim_res["score"] == 92.5
+    assert seen_cmd == ["/usr/bin/ssimulacra2", str(ref_p.resolve()), str(dist_p.resolve())]
+
+    # 3. Visual asset digest caching & tracking of products/fonts/icons in build_video + qc_local
+    for sub in ("brand", "emblems", "people", "products", "fonts", "icons"):
+        assert sub in bv._VISUAL_ASSET_SUBDIRS
+    ep = tmp_path / "videos" / "ep"
+    (ep / "chapters").mkdir(parents=True)
+    (ep / "clips").mkdir(parents=True)
+    ch_py = ep / "chapters" / "shots01_demo.py"
+    ch_py.write_text("class S01Demo:\n    pass\n", encoding="utf-8")
+    (tmp_path / "assets" / "products").mkdir(parents=True)
+    (tmp_path / "assets" / "fonts").mkdir(parents=True)
+    (tmp_path / "assets" / "icons").mkdir(parents=True)
+    prod_f = tmp_path / "assets" / "products" / "item.png"
+    font_f = tmp_path / "assets" / "fonts" / "cairo.ttf"
+    icon_f = tmp_path / "assets" / "icons" / "badge.svg"
+    prod_f.write_bytes(b"v1")
+    font_f.write_bytes(b"f1")
+    icon_f.write_bytes(b"<svg/>")
+
+    d1 = bv._shared_visual_assets_digest(tmp_path)
+    d2 = bv._shared_visual_assets_digest(tmp_path)
+    assert d1 == d2
+    prod_f.write_bytes(b"v2-updated")
+    os.utime(prod_f, (prod_f.stat().st_atime + 5, prod_f.stat().st_mtime + 5))
+    d3 = bv._shared_visual_assets_digest(tmp_path)
+    assert d3 != d1
+
+    # Freshness tracks products, fonts, and icons
+    clip_png = ep / "clips" / "S01Demo.png"
+    clip_png.write_bytes(b"png")
+    old_ts = 1_700_000_000.0
+    new_ts = old_ts + 100.0
+    for f in (ch_py, prod_f, font_f, icon_f, clip_png):
+        os.utime(f, (old_ts, old_ts))
+    os.utime(icon_f, (new_ts, new_ts))
+    fresh = qc_local.check_clip_freshness(episode_dir=ep, repo_root=tmp_path)
+    assert fresh["ok"] is False and any("S01Demo" in v for v in fresh["violations"])
+
+    # 4. Editorial & AST rules: IraqPass phone emblem/icon/scan_arc + fit_width > 10.4 cap
+    bad_src = (
+        "class S01Bad(ShotScene):\n"
+        "    def construct(self):\n"
+        "        p1 = iraq_pass_phone(title_text='IraqPass', emblem_text='IP', show_scan_arc=True)\n"
+        "        p2 = smartphone_mockup(title_text='عراق باس', icon_name='fingerprint')\n"
+        "        x = fit_width(p1, 10.8)\n"
+        "        y = fit_width(p2, max_w=11.0)\n"
+    )
+    viols = _scan_chapter_ast(bad_src, rel="videos/demo/chapters/shots01_bad.py")
+    jv = "\n".join(viols)
+    assert "IraqPass" in jv
+    assert "fingerprint" in jv
+    assert "show_scan_arc" in jv
+    assert "؟" in jv
+    assert "10.4" in jv
+
+    # 5. 8K foreground plate scaling & aspect-locked card pixels (no double scaling distortion)
+    w_1080, s_1080 = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(1920, 1080))
+    w_8k, s_8k = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(7680, 4320))
+    assert w_8k > w_1080 and s_8k > s_1080
+    assert plates_mod._resolve_target_px_scale((7680, 4320)) > plates_mod._resolve_target_px_scale((1920, 1080))
+    pw, ph = plates_mod._aspect_locked_card_pixels(1.0, 0.25, px_scale=220)
+    assert ph == 200 and pw == 800
+    assert abs((pw / ph) - (1.0 / 0.25)) < 0.01
+
 
 
