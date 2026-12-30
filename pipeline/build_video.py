@@ -1029,15 +1029,68 @@ def build_chapter_alignment_manifest(
 # Captions & Chapter Rendering (Resumable + Parallel + Explicit Timeouts)
 # ---------------------------------------------------------------------------
 
-def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35):
-    """Build Arabic SRT and WebVTT captions from video/script-round36.txt
-    strictly complying with Netflix Arabic Timed Text rules (<=42 CPL, <=2 lines,
-    <=20 CPS, 0.833-7.0s duration, >=2-frame gap, no trailing function word)."""
+FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
+
+
+def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episode=None):
+    """Build canonical bilingual AR+EN SRT, WebVTT, and TTML 1.0 captions.
+
+    When ``script_segments.json`` exists alongside ``script_path`` (or for ``episode``),
+    compiles canonical Arabic and English tracks via ``pipeline.localization_and_publish``
+    preserving all SDH cues, 1:1 timestamp parity, paragraph-level TTML styles, and zero
+    Arabic line-break violations. Falls back to ``audio_master.generate_captions_for_profile``
+    for plain-text scripts without ``script_segments.json``.
+    """
     target_dir = Path(out_dir) if out_dir is not None else (DELIVER_DIR / "captions")
     target_dir.mkdir(parents=True, exist_ok=True)
+    script_p = Path(script_path)
+    seg_path = script_p.parent / "script_segments.json"
+    ep_slug = str(episode or (script_p.parent.name if seg_path.is_file() else DEFAULT_EPISODE_SLUG))
+    if not seg_path.is_file() and episode is not None:
+        cand = _episode_dist_dir(episode, repo_root=REPO_ROOT) / "script_segments.json"
+        if cand.is_file():
+            seg_path = cand
+    if seg_path.is_file():
+        from pipeline import localization_and_publish as lap
+
+        ar_srt = target_dir / "captions.ar.srt"
+        ar_vtt = target_dir / "captions.ar.vtt"
+        ar_ttml = target_dir / "captions.ar.ttml"
+        en_srt = target_dir / "captions.en.srt"
+        en_vtt = target_dir / "captions.en.vtt"
+        en_ttml = target_dir / "captions.en.ttml"
+        ar_rep = lap.compile_ar_captions_from_script(
+            script_path=script_p,
+            ar_srt_path=ar_srt,
+            ar_vtt_path=ar_vtt,
+            ar_ttml_path=ar_ttml,
+            segments_path=seg_path,
+            episode_slug=ep_slug,
+        )
+        ep_dir = seg_path.parent
+        is_episode_captions_dir = target_dir.resolve().parent == ep_dir.resolve()
+        manifest_out = (
+            ep_dir / "localization_manifest.json"
+            if is_episode_captions_dir
+            else target_dir / "localization_manifest.json"
+        )
+        lap.export_en_captions(
+            ar_srt_path=ar_srt,
+            en_srt_path=en_srt,
+            en_vtt_path=en_vtt,
+            manifest_path=manifest_out,
+            metadata_seo_path=ep_dir / "metadata_seo.md",
+            ar_vtt_path=ar_vtt,
+            ar_ttml_path=ar_ttml,
+            en_ttml_path=en_ttml,
+            episode_slug=ep_slug,
+            segments_path=seg_path,
+        )
+        return ar_srt, ar_vtt, int(ar_rep["cue_count"]), []
     return audio_master.generate_captions_for_profile(
         script_path=script_path, out_dir=target_dir, stem="captions",
         max_cpl=42, max_cps=20.0, wps=wps, max_sec=None, para_pause=0.65,
+        episode_slug=ep_slug,
     )
 
 
@@ -2807,6 +2860,7 @@ def inspect_frame(
                 vf = f"{vf},{scale_filter}"
             cmd = [
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
                 "-i", safe_src,
                 "-vf", vf,
                 "-fps_mode", "vfr",
@@ -2816,6 +2870,7 @@ def inspect_frame(
         else:
             cmd = [
                 "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
                 "-ss", f"{float(value):.3f}",
                 "-i", safe_src,
             ]
@@ -3686,9 +3741,15 @@ def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentPars
             sys.exit(1)
     if args.captions:
         ep_script = discover_episode_script(ctx["episode_dir"], repo_root=REPO_ROOT)
-        srt, vtt, n_cues, problems = generate_captions(script_path=ep_script, out_dir=ctx["ep_dist_dir"] / "captions")
+        srt, vtt, n_cues, problems = generate_captions(
+            script_path=ep_script,
+            out_dir=ctx["ep_dist_dir"] / "captions",
+            episode=ctx["ep_slug"],
+        )
         ttml = srt.with_suffix(".ttml")
-        print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name}, {ttml.name} (violations={len(problems)})")
+        en_srt = srt.with_name("captions.en.srt")
+        en_suffix = " + EN bilingual tracks" if en_srt.is_file() else ""
+        print(f"[build_video] captions: {n_cues} cues -> {srt.name}, {vtt.name}, {ttml.name}{en_suffix} (violations={len(problems)})")
         if problems:
             for idx, msg in problems[:10]:
                 print(f"  cue {idx}: {msg}")

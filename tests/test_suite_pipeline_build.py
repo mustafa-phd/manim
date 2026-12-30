@@ -4617,3 +4617,171 @@ def test_bv_manim_still_cmd_disables_caching(tmp_path: Path):
     assert "--disable_caching" in cmd_hi and "-s" in cmd_hi
     assert "--disable_caching" in cmd_lo and "-s" in cmd_lo
     assert "-ql" in cmd_lo and "-ql" not in cmd_hi
+
+
+def test_qc_core_400ms_momentary_loudness_parsing_and_enforcement():
+    """Verify ebur128 400ms momentary loudness (M:) is parsed and enforced against -6.0 LUFS ceiling."""
+    from pipeline import qc_core
+
+    stderr = (
+        "[Parsed_ebur128_0 @ 0x1] t: 0.4  TARGET:-23 LUFS  M: -14.2 S: -15.1  I: -14.0 LUFS  LRA: 4.5 LU\n"
+        "[Parsed_ebur128_0 @ 0x1] t: 0.8  TARGET:-23 LUFS  M:  -4.2 S: -11.3  I: -14.0 LUFS  LRA: 4.8 LU\n"
+        "[Parsed_ebur128_0 @ 0x1] t: 1.2  TARGET:-23 LUFS  M:  -8.1 S: -12.0  I: -14.0 LUFS  LRA: 5.0 LU\n"
+        "Summary:\n"
+        "  Integrated loudness:\n    I:         -14.0 LUFS\n    Threshold: -24.1 LUFS\n"
+        "  Loudness range:\n    LRA:         5.0 LU\n    LRA low:   -17.0 LUFS\n    LRA high:  -12.0 LUFS\n"
+        "  True peak:\n    Peak:       -1.2 dBFS\n"
+    )
+    parsed = qc_core._parse_ebur128_stderr(stderr)
+    assert parsed["momentary_max_lufs"] == pytest.approx(-4.2, abs=1e-6)
+    assert parsed["momentary_block_count"] == 3
+    assert qc_core.DEFAULT_MAX_MOMENTARY_LUFS == pytest.approx(-6.0, abs=1e-6)
+
+    def _run_check(info: dict[str, object]) -> dict[str, dict[str, object]]:
+        checks: dict[str, dict[str, object]] = {}
+
+        def _rec(name: str, ok: bool, detail: str, **_kw: object) -> None:
+            checks[name] = {"ok": ok, "detail": detail}
+
+        qc_core._check_export_loudness(
+            info, standard="youtube", loudness_target_lufs=-14.0, loudness_tolerance_lu=1.5,
+            true_peak_max_dbtp=-1.0, loudness_max_lra_lu=12.0, loudness_max_short_term_lufs=-9.0,
+            loudness_max_momentary_lufs=-6.0, record=_rec,
+        )
+        return checks
+
+    checks_fail = _run_check(parsed)
+    assert checks_fail["audio_loudness"]["ok"] is False
+    assert "momentary" in str(checks_fail["audio_loudness"]["detail"]).lower()
+    checks_ok = _run_check({**parsed, "momentary_max_lufs": -8.5})
+    assert checks_ok["audio_loudness"]["ok"] is True
+
+
+def test_ttml10_paragraph_level_default_style_ar_and_en():
+    """Verify AR and EN TTML 1.0 tracks attach style='defaultStyle' directly on every <p> cue element."""
+    import xml.etree.ElementTree as ET
+
+    from pipeline import qc_core
+
+    cap_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions"
+    for fname, direction in (("captions.ar.ttml", "rtl"), ("captions.en.ttml", "ltr")):
+        root = ET.parse(cap_dir / fname).getroot()
+        errs = qc_core.validate_ttml_paragraph_styles(root, expected_direction=direction)
+        assert errs == [], f"{fname} failed TTML paragraph style validation: {errs}"
+        p_elems = [el for el in root.iter() if el.tag.endswith("}p") or el.tag == "p"]
+        assert len(p_elems) == 403
+        assert all(el.attrib.get("style") == "defaultStyle" for el in p_elems)
+
+    ar_root = ET.parse(cap_dir / "captions.ar.ttml").getroot()
+    first_p = next(el for el in ar_root.iter() if el.tag.endswith("}p") or el.tag == "p")
+    first_p.attrib.pop("style", None)
+    mutated_errs = qc_core.validate_ttml_paragraph_styles(ar_root, expected_direction="rtl")
+    assert len(mutated_errs) >= 1
+
+
+def test_make_captions_compiles_bilingual_sdh_parity(tmp_path: Path):
+    """Verify build_video.generate_captions compiles canonical 403-cue bilingual SRT/VTT/TTML preserving 5 SDH cues."""
+    import xml.etree.ElementTree as ET
+
+    from pipeline import captions as cap_mod
+    from pipeline import qc_core
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    ar_srt, ar_vtt, n_cues, problems = build_video.generate_captions(
+        script_path=ep_dir / "script-round36.txt", out_dir=tmp_path, episode="iraq-digital-govt",
+    )
+    assert n_cues == 403 and problems == []
+    for fname in (
+        "captions.ar.srt", "captions.ar.vtt", "captions.ar.ttml",
+        "captions.en.srt", "captions.en.vtt", "captions.en.ttml",
+    ):
+        assert (tmp_path / fname).is_file(), f"missing compiled caption track: {fname}"
+
+    ar_cues = cap_mod.parse_srt(ar_srt.read_text(encoding="utf-8"))
+    en_cues = cap_mod.parse_srt((tmp_path / "captions.en.srt").read_text(encoding="utf-8"))
+    assert len(ar_cues) == 403 and len(en_cues) == 403
+    assert [(c.start_srt, c.end_srt) for c in ar_cues] == [(c.start_srt, c.end_srt) for c in en_cues]
+    sdh_count = sum(1 for c in ar_cues if "[" in c.text and "]" in c.text)
+    assert sdh_count >= 5
+    assert cap_mod.validate(
+        cap_mod.parse_subtitles(ar_srt.read_text(encoding="utf-8")), max_cpl=42, max_cps=20.0, require_rtl_marks=True
+    ) == []
+    assert qc_core.validate_ttml_paragraph_styles(
+        ET.parse(tmp_path / "captions.ar.ttml").getroot(), expected_direction="rtl"
+    ) == []
+    assert qc_core.validate_ttml_paragraph_styles(
+        ET.parse(tmp_path / "captions.en.ttml").getroot(), expected_direction="ltr"
+    ) == []
+
+
+def test_sources_tool_episode_chapter_sync_updates_localized_description(tmp_path: Path):
+    """Verify episode-scoped chapter sync updates embedded localized_description chapters and preserves SEO/sources parity."""
+    import re
+    import shutil
+
+    from pipeline import sources_tool
+
+    parser = sources_tool.build_parser()
+    assert parser.parse_args(["sync-chapters", "--episode", "iraq-digital-govt"]).episode == "iraq-digital-govt"
+    assert parser.parse_args(["sync-metadata", "--episode", "iraq-digital-govt"]).episode == "iraq-digital-govt"
+
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    tmp_ep = tmp_path / "iraq-digital-govt"
+    tmp_ep.mkdir()
+    for fname in ("episode.json", "sources_config.json", "metadata_seo.md", "localization_manifest.json"):
+        shutil.copy2(ep_dir / fname, tmp_ep / fname)
+
+    ch3_ts = sources_tool.CANONICAL_CHAPTERS[2][0]
+    man = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    man["chapters_en"][2]["timestamp"] = "03:20"
+    man["chapters_en_text"] = man["chapters_en_text"].replace(f"{ch3_ts} ", "03:20 ", 1)
+    man["localized_description"] = man["localized_description"].replace(f"\n{ch3_ts} ", "\n03:20 ", 1)
+    (tmp_ep / "localization_manifest.json").write_text(json.dumps(man, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    sources_tool.sync_chapters_to_files(
+        tmp_ep / "metadata_seo.md",
+        manifest_path=tmp_ep / "localization_manifest.json",
+        chapters=sources_tool.CANONICAL_CHAPTERS,
+        sources_config_path=tmp_ep / "sources_config.json",
+    )
+    synced = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
+    desc = synced["localized_description"]
+    assert f"\n{ch3_ts} " in desc and "\n03:20 " not in desc
+    assert desc.count("\nChapters\n") == 1
+    assert len(desc) <= 5000 and "25" in desc
+
+    meta_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    tags_match = re.search(r"## 5\.[^\n]*\n+-\s+\*\*وسوم يوتيوب[^\n]*\n\s+`([^`]+)`", meta_text)
+    assert tags_match is not None
+    tags = [t.strip() for t in tags_match.group(1).split(",") if t.strip()]
+    yt_chars = sum(len(f'"{t}"') if " " in t else len(t) for t in tags) + max(0, len(tags) - 1)
+    assert yt_chars <= 500
+    assert "الحكومة الإلكترونية" in tags and "SuperQi" in tags
+
+    catalog = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    const_src = next(s for s in catalog["sources"] if s["domain"] == "constituteproject.org")
+    assert any("/constitution/Iraq_2005" in c.get("url", "") for c in const_src.get("citations", []))
+
+
+def test_x265_passlogfile_backslash_colon_escaping_and_protocol_whitelist(tmp_path: Path):
+    """Verify x265 passlogfile escapes backslashes before colons and FFmpeg cmds enforce -protocol_whitelist file,pipe."""
+    from pipeline import qc_core
+
+    spec = audio_master.EXPORT_PROFILES["youtube-8k60"]
+    args = audio_master._build_x265_video_args(
+        preset="medium", gop_frames=120, spec=spec,
+        pass_num=1, passlogfile=r"C:\tmp\run:1\x265_2pass",
+    )
+    x265_params = args[args.index("-x265-params") + 1]
+    assert r"stats=C\:\\tmp\\run\:1\\x265_2pass.log" in x265_params
+    assert r"\\:" not in x265_params
+
+    sample_in = tmp_path / "in.mp4"
+    sample_out = tmp_path / "out.mp4"
+    concat_cmd = audio_master.build_concat_chapters_cmd([sample_in], sample_out, fps=60, delivery=True)
+    inspect_cmd = qc_core.build_single_pass_inspection_cmd(sample_in)
+    for cmd in (concat_cmd, inspect_cmd):
+        idx = cmd.index("-protocol_whitelist")
+        assert cmd[idx + 1] == "file,pipe"
+    assert qc_core.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
+    assert audio_master.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"

@@ -30,6 +30,8 @@ from pathlib import Path
 import re
 import site
 import subprocess
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape as _xml_escape
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -828,6 +830,90 @@ def _lp_subcues_to_ttml_dicts(cues: Sequence[SubtitleCue]) -> list[dict[str, obj
     ]
 
 
+def render_ttml_xml(
+    cues: Sequence[Mapping[str, object]],
+    *,
+    language: str = "ar",
+    direction: str | None = None,
+    apply_rtl: bool = True,
+) -> str:
+    """Render cues to W3C TTML 1.0 XML attaching ``style="defaultStyle"`` directly to every ``<p>``.
+
+    Per W3C TTML 1.0 Section 8.2, ``tts:unicodeBidi`` and ``tts:backgroundColor`` are
+    non-inheritable properties and therefore must be referenced on each ``<p>`` cue element
+    rather than relying solely on ``<body>``.
+    """
+    lang = str(language or "ar").strip()
+    is_rtl = (
+        direction or ("rtl" if lang.lower().startswith(_canonical_captions.TTML_RTL_LANGUAGES) else "ltr")
+    ).strip().lower()
+    text_dir = "rtl" if is_rtl == "rtl" else "ltr"
+    unicode_bidi = "embed" if text_dir == "rtl" else "normal"
+    font_family = _xml_escape(_canonical_captions.ttml_font_family_for_language(lang), {'"': "&quot;"})
+    lines_out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<tt xmlns="{_canonical_captions.TTML_1_0_NAMESPACE}"',
+        f'    xmlns:ttp="{_canonical_captions.TTML_1_0_PARAMETER_NAMESPACE}"',
+        f'    xmlns:tts="{_canonical_captions.TTML_1_0_STYLING_NAMESPACE}"',
+        f'    xml:lang="{_xml_escape(lang)}"',
+        '    ttp:timeBase="media">',
+        "  <head>",
+        "    <styling>",
+        '      <style xml:id="defaultStyle"',
+        f'             tts:fontFamily="{font_family}"',
+        '             tts:color="#F4F6FA"',
+        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
+        '             tts:textAlign="center"',
+        f'             tts:direction="{text_dir}"',
+        f'             tts:unicodeBidi="{unicode_bidi}"/>',
+        "    </styling>",
+        "    <layout>",
+        '      <region xml:id="bottomRegion"',
+        '              tts:origin="10% 75%"',
+        '              tts:extent="80% 15%"',
+        '              tts:displayAlign="after"/>',
+        "    </layout>",
+        "  </head>",
+        '  <body region="bottomRegion" style="defaultStyle">',
+        "    <div>",
+    ]
+    for c in cues:
+        begin = _canonical_captions.ts(float(c["start"]), ".")
+        end = _canonical_captions.ts(float(c["end"]), ".")
+        cue_lines = c["lines"]
+        raw_lines = [
+            _canonical_captions.apply_rtl_marks(str(ln)) if (apply_rtl and text_dir == "rtl") else str(ln)
+            for ln in cue_lines  # type: ignore[union-attr]
+        ]
+        escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
+        lines_out.append(f'      <p begin="{begin}" end="{end}" style="defaultStyle">{escaped}</p>')
+    lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
+    return "\n".join(lines_out)
+
+
+def write_ttml(
+    cues: Sequence[Mapping[str, object]],
+    path: str | Path,
+    *,
+    language: str = "ar",
+    direction: str | None = None,
+    apply_rtl: bool = True,
+) -> Path:
+    """Write W3C TTML 1.0 XML timed-text file with paragraph-level ``style="defaultStyle"``."""
+    out_p = Path(path)
+    _atomic_write_text(
+        out_p,
+        render_ttml_xml(
+            cues,
+            language=language,
+            direction=direction,
+            apply_rtl=apply_rtl,
+        ),
+        encoding="utf-8",
+    )
+    return out_p
+
+
 def compile_bilingual_captions_from_segments(
     manifest: Mapping[str, object],
     *,
@@ -1030,7 +1116,6 @@ def compile_ar_captions_from_script(
     violations, and optionally writes `script-round36.txt` deterministically from the
     same segment manifest.
     """
-    cap_mod = _canonical_captions
     resolved_segments = segments_path
     if resolved_segments is None:
         sibling = Path(script_path).parent / "script_segments.json"
@@ -1078,7 +1163,7 @@ def compile_ar_captions_from_script(
     _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
-    cap_mod.write_ttml(
+    write_ttml(
         _lp_subcues_to_ttml_dicts(sub_cues),
         resolved_ar_ttml,
         language="ar",
@@ -1246,6 +1331,18 @@ def validate_ttml_track(
     p_nodes = rep["p_elements"]
     if not p_nodes:
         return errors
+
+    try:
+        root = ET.fromstring(_canonical_captions._decode_ttml_input_safe(ttml_path))
+    except (ET.ParseError, ValueError, OSError):
+        root = None
+    if root is not None:
+        errors.extend(
+            f"{ttml_path.name}: {v}"
+            for v in _qc_core.validate_ttml_paragraph_styles(
+                root, expected_direction=expected_direction
+            )
+        )
 
     if reference_cues is not None:
         if len(p_nodes) != len(reference_cues):
@@ -1629,6 +1726,11 @@ def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
 
 
+_EN_CHAPTERS_BLOCK_RE = re.compile(
+    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
+)
+
+
 def _compose_localized_description_en(
     base_description: str,
     chapters_en_text: str,
@@ -1637,14 +1739,19 @@ def _compose_localized_description_en(
 ) -> str:
     """Assemble full English YouTube description with chapters, primary sources, and hashtags (<= 5,000 chars)."""
     desc = base_description.strip()
-    chapters_block = f"Chapters\n{chapters_en_text.strip()}" if chapters_en_text.strip() else ""
-    if chapters_block and chapters_en_text.strip() not in desc:
-        marker = "Primary Institutional Sources"
-        if marker in desc:
-            head, tail = desc.split(marker, 1)
-            desc = f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
-        else:
-            desc = f"{desc}\n\n{chapters_block}" if desc else chapters_block
+    clean_chapters = chapters_en_text.strip()
+    chapters_block = f"Chapters\n{clean_chapters}" if clean_chapters else ""
+    if chapters_block:
+        if _EN_CHAPTERS_BLOCK_RE.search(desc):
+            desc = _EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
+            desc = re.sub(r"\n{3,}", "\n\n", desc)
+        elif clean_chapters not in desc:
+            marker = "Primary Institutional Sources"
+            if marker in desc:
+                head, tail = desc.split(marker, 1)
+                desc = f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
+            else:
+                desc = f"{desc}\n\n{chapters_block}" if desc else chapters_block
     if sources_en.strip() and sources_en.strip() not in desc:
         desc = f"{desc}\n\n{sources_en.strip()}" if desc else sources_en.strip()
     if hashtags_en.strip() and hashtags_en.strip() not in desc:
@@ -1742,9 +1849,17 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        _canonical_captions.write_ttml(
+        write_ttml(
             _lp_subcues_to_ttml_dicts(en_cues), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False
         )
+        en_ttml_errors = validate_ttml_track(
+            resolved_en_ttml,
+            expected_language="en",
+            expected_direction="ltr",
+            reference_cues=en_cues,
+        )
+        if en_ttml_errors:
+            raise ValueError("Generated English TTML 1.0 invalid: " + "; ".join(en_ttml_errors))
 
     chapters = (
         parse_chapters_from_metadata_seo(
@@ -1772,8 +1887,21 @@ def export_en_captions(
         cue_count=len(en_cues),
     )
     chapters_en_text = format_chapters_en_text(chapters)
+    base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", ""))
+    if manifest_path.is_file():
+        try:
+            existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if (
+                isinstance(existing_manifest, Mapping)
+                and str(existing_manifest.get("episode_slug") or "") == str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug))
+                and isinstance(existing_manifest.get("localized_description"), str)
+                and len(existing_manifest["localized_description"]) > len(base_desc_en)
+            ):
+                base_desc_en = existing_manifest["localized_description"]
+        except (OSError, json.JSONDecodeError):
+            pass
     localized_description = _compose_localized_description_en(
-        str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", "")),
+        base_desc_en,
         chapters_en_text,
         str(getattr(ep_cfg, "LOCALIZED_SOURCES_EN", "")),
         str(getattr(ep_cfg, "LOCALIZED_HASHTAGS_EN", "")),

@@ -169,6 +169,78 @@ _VIDEO_SAMPLE_ENTRY_TYPES = frozenset({
 })
 DEFAULT_MAX_SPEECH_LRA_LU = 11.0
 DEFAULT_MAX_SHORT_TERM_LUFS = -8.5
+DEFAULT_MAX_MOMENTARY_LUFS = -6.0
+FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
+
+_TTML_NS = "http://www.w3.org/ns/ttml"
+_TTML_TTS_NS = "http://www.w3.org/ns/ttml#styling"
+_XML_NS = "http://www.w3.org/XML/1998/namespace"
+
+
+def validate_ttml_paragraph_styles(
+    root,
+    *,
+    expected_direction: str | None = None,
+) -> list[str]:
+    """Validate W3C TTML 1.0 paragraph-level attachment of non-inheritable styles.
+
+    Per W3C TTML 1.0 Section 8.2, ``tts:unicodeBidi`` and ``tts:backgroundColor`` are
+    non-inheritable properties and must be attached directly to each ``<p>`` cue element
+    (via ``style="defaultStyle"`` or inline attributes), not only on ``<body>``.
+    """
+    errors: list[str] = []
+    bg_attr = f"{{{_TTML_TTS_NS}}}backgroundColor"
+    bidi_attr = f"{{{_TTML_TTS_NS}}}unicodeBidi"
+    xml_id_attr = f"{{{_XML_NS}}}id"
+
+    styles_by_id: dict[str, dict[str, str]] = {}
+    for st in root.findall(f".//{{{_TTML_NS}}}style"):
+        sid = str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip()
+        if sid:
+            styles_by_id[sid] = dict(st.attrib)
+
+    p_elements = root.findall(f".//{{{_TTML_NS}}}p")
+    exp_dir = str(expected_direction or "").strip().lower()
+    missing_style_cues: list[int] = []
+    missing_non_inheritable: list[int] = []
+    bad_rtl_bidi: list[int] = []
+
+    for idx, p_el in enumerate(p_elements, start=1):
+        style_refs = str(p_el.attrib.get("style") or "").split()
+        merged: dict[str, str] = {}
+        for ref in style_refs:
+            if ref in styles_by_id:
+                merged.update(styles_by_id[ref])
+        merged.update(p_el.attrib)
+        has_bg = bool(str(merged.get(bg_attr) or "").strip())
+        bidi_val = str(merged.get(bidi_attr) or "").strip()
+        has_bidi = bool(bidi_val)
+        if not style_refs and not (has_bg and has_bidi):
+            missing_style_cues.append(idx)
+        elif not (has_bg and has_bidi):
+            missing_non_inheritable.append(idx)
+        elif exp_dir == "rtl" and bidi_val not in ("embed", "bidiOverride"):
+            bad_rtl_bidi.append(idx)
+
+    if missing_style_cues:
+        sample = ", ".join(str(i) for i in missing_style_cues[:5])
+        errors.append(
+            f"TTML_P_STYLE: {len(missing_style_cues)} <p> cue(s) (e.g. #{sample}) lack direct "
+            "style reference (non-inheritable tts:backgroundColor/tts:unicodeBidi cannot be inherited from <body>)"
+        )
+    if missing_non_inheritable:
+        sample = ", ".join(str(i) for i in missing_non_inheritable[:5])
+        errors.append(
+            f"TTML_P_STYLE: {len(missing_non_inheritable)} <p> cue(s) (e.g. #{sample}) missing "
+            "paragraph-level tts:backgroundColor or tts:unicodeBidi"
+        )
+    if bad_rtl_bidi:
+        sample = ", ".join(str(i) for i in bad_rtl_bidi[:5])
+        errors.append(
+            f"TTML_P_STYLE: {len(bad_rtl_bidi)} RTL <p> cue(s) (e.g. #{sample}) lack "
+            "paragraph-level tts:unicodeBidi='embed'|'bidiOverride'"
+        )
+    return errors
 
 
 def iter_boxes(fh: BinaryIO, start: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int, int]]:
@@ -717,6 +789,8 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
                 "ffprobe",
                 "-v",
                 "error",
+                "-protocol_whitelist",
+                FFMPEG_LOCAL_PROTOCOL_WHITELIST,
                 "-select_streams",
                 "v:0",
                 "-show_entries",
@@ -934,14 +1008,16 @@ def _check_export_loudness(
     true_peak_max_dbtp,
     loudness_max_lra_lu,
     loudness_max_short_term_lufs,
+    loudness_max_momentary_lufs=None,
     record,
 ):
     if loudness_info is None:
-        return None, None, None, None, None
+        return None, None, None, None, None, None
     lufs = safe_float(loudness_info.get("integrated_lufs", loudness_info.get("lufs")))
     true_peak = safe_float(loudness_info.get("true_peak_dbtp", loudness_info.get("true_peak")))
     lra = safe_float(loudness_info.get("lra_lu", loudness_info.get("lra")))
     short_term_max = safe_float(loudness_info.get("short_term_max_lufs", loudness_info.get("short_term_max")))
+    momentary_max = safe_float(loudness_info.get("momentary_max_lufs", loudness_info.get("momentary_max")))
     lra_applicable = bool(loudness_info.get("lra_applicable", True))
     std_lufs, std_tp, std_tol = STANDARDS.get(standard, STANDARDS["youtube"])
     tgt_lufs = float(std_lufs if loudness_target_lufs is None else loudness_target_lufs)
@@ -949,6 +1025,7 @@ def _check_export_loudness(
     max_tp = float(std_tp if true_peak_max_dbtp is None else true_peak_max_dbtp)
     max_lra = float(DEFAULT_MAX_SPEECH_LRA_LU if loudness_max_lra_lu is None else loudness_max_lra_lu)
     max_st = float(DEFAULT_MAX_SHORT_TERM_LUFS if loudness_max_short_term_lufs is None else loudness_max_short_term_lufs)
+    max_mom = float(DEFAULT_MAX_MOMENTARY_LUFS if loudness_max_momentary_lufs is None else loudness_max_momentary_lufs)
     bad_loud = []
     if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
         bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
@@ -958,10 +1035,13 @@ def _check_export_loudness(
         bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
     if short_term_max is not None and short_term_max > max_st:
         bad_loud.append(f"3s short-term loudness {short_term_max} LUFS > ceiling {max_st} LUFS")
+    if momentary_max is not None and momentary_max > max_mom:
+        bad_loud.append(f"400ms momentary loudness {momentary_max} LUFS > ceiling {max_mom} LUFS")
     ok_detail = (
         f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
         + (f" / LRA {lra:.2f} LU" if lra is not None else "")
         + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
+        + (f" / M_max {momentary_max:.2f} LUFS" if momentary_max is not None else "")
     )
     record(
         "audio_loudness",
@@ -970,13 +1050,15 @@ def _check_export_loudness(
         actual={
             "lufs": lufs, "true_peak": true_peak, "lra": lra,
             "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
+            "momentary_max_lufs": momentary_max,
         },
         expected={
             "lufs": f"{tgt_lufs} +/- {tol_lu}", "true_peak": f"<= {max_tp}",
             "lra": f"<= {max_lra}", "short_term_max_lufs": f"<= {max_st}",
+            "momentary_max_lufs": f"<= {max_mom}",
         },
     )
-    return lufs, true_peak, lra, lra_applicable, short_term_max
+    return lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max
 
 
 def _check_export_delivery(
@@ -998,6 +1080,7 @@ def _check_export_delivery(
     true_peak_max_dbtp,
     loudness_max_lra_lu=None,
     loudness_max_short_term_lufs=None,
+    loudness_max_momentary_lufs=None,
     record,
 ):
     """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
@@ -1092,7 +1175,7 @@ def _check_export_delivery(
         else:
             record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
 
-    lufs, true_peak, lra, lra_applicable, short_term_max = _check_export_loudness(
+    lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max = _check_export_loudness(
         loudness_info,
         standard=standard,
         loudness_target_lufs=loudness_target_lufs,
@@ -1100,6 +1183,7 @@ def _check_export_delivery(
         true_peak_max_dbtp=true_peak_max_dbtp,
         loudness_max_lra_lu=loudness_max_lra_lu,
         loudness_max_short_term_lufs=loudness_max_short_term_lufs,
+        loudness_max_momentary_lufs=loudness_max_momentary_lufs,
         record=record,
     )
 
@@ -1112,6 +1196,7 @@ def _check_export_delivery(
         "audio_channels": a_ch, "audio_bitrate_bps": a_br,
         "lufs": lufs, "true_peak": true_peak, "lra": lra,
         "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
+        "momentary_max_lufs": momentary_max,
         "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
         "video_bitrate_mbps": v_br_mbps,
     }
@@ -1135,6 +1220,7 @@ def evaluate_export_encoding(
     true_peak_max_dbtp=None,
     loudness_max_lra_lu=None,
     loudness_max_short_term_lufs=None,
+    loudness_max_momentary_lufs=None,
     require_level=True,
     require_field_order=True,
     require_pix_fmt=True,
@@ -1210,6 +1296,7 @@ def evaluate_export_encoding(
         true_peak_max_dbtp=true_peak_max_dbtp,
         loudness_max_lra_lu=loudness_max_lra_lu,
         loudness_max_short_term_lufs=loudness_max_short_term_lufs,
+        loudness_max_momentary_lufs=loudness_max_momentary_lufs,
         record=record,
     )
     report = {
@@ -1223,8 +1310,8 @@ def evaluate_export_encoding(
 
 
 def _parse_ebur128_stderr(err):
-    """Parse integrated LUFS, LRA, True Peak, 3s short-term S_max, and EBU Tech 3342 LRA
-    applicability from ffmpeg ``ebur128=peak=true`` stderr."""
+    """Parse integrated LUFS, LRA, True Peak, 3s short-term S_max, 400ms momentary M_max,
+    and EBU Tech 3342 LRA applicability from ffmpeg ``ebur128=peak=true`` stderr."""
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
     num = r"(-?[\d.]+|-?inf|nan)"
@@ -1238,9 +1325,15 @@ def _parse_ebur128_stderr(err):
         err,
         re.IGNORECASE,
     )
-    has_frames = bool(frame_matches)
+    momentary_matches = re.findall(
+        r"\bt:\s*([\d.]+)\b.*?\bM:\s*" + num + r"\b",
+        err,
+        re.IGNORECASE,
+    )
+    has_frames = bool(frame_matches or momentary_matches)
     t_vals: list[float] = []
     valid_s_vals: list[float] = []
+    valid_m_vals: list[float] = []
     for t_raw, s_raw in frame_matches:
         t_v = _parse_raw_loudness_float(t_raw)
         if t_v is not None and math.isfinite(t_v):
@@ -1248,8 +1341,16 @@ def _parse_ebur128_stderr(err):
         s_v = _parse_raw_loudness_float(s_raw)
         if s_v is not None and math.isfinite(s_v) and s_v > -70.0:
             valid_s_vals.append(s_v)
+    for t_raw, m_raw in momentary_matches:
+        t_v = _parse_raw_loudness_float(t_raw)
+        if t_v is not None and math.isfinite(t_v):
+            t_vals.append(t_v)
+        m_v = _parse_raw_loudness_float(m_raw)
+        if m_v is not None and math.isfinite(m_v) and m_v > -70.0:
+            valid_m_vals.append(m_v)
     duration_s = max(t_vals) if t_vals else None
     short_term_max = max(valid_s_vals) if valid_s_vals else None
+    momentary_max = max(valid_m_vals) if valid_m_vals else None
     lra_applicable = True if not has_frames else (
         len(valid_s_vals) >= 2 or (duration_s is not None and duration_s >= 4.0)
     )
@@ -1259,6 +1360,8 @@ def _parse_ebur128_stderr(err):
         "true_peak": float(m_tp.group(1)),
         "short_term_max_lufs": short_term_max,
         "short_term_block_count": len(valid_s_vals) if has_frames else None,
+        "momentary_max_lufs": momentary_max,
+        "momentary_block_count": len(valid_m_vals) if has_frames else None,
         "duration_s": duration_s,
         "lra_applicable": lra_applicable,
     }
@@ -1285,6 +1388,7 @@ def measure_loudness(
     tp_tolerance_db: float = 0.0,
     max_lra_lu: float = DEFAULT_MAX_SPEECH_LRA_LU,
     max_short_term_lufs: float = DEFAULT_MAX_SHORT_TERM_LUFS,
+    max_momentary_lufs: float = DEFAULT_MAX_MOMENTARY_LUFS,
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
     include_silence: bool = False,
     silence_d: float = 2.0,
@@ -1312,6 +1416,7 @@ def measure_loudness(
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-nostats", "-vn",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", safe_media,
             "-map", "0:a:0",
             "-af", af_chain,
@@ -1326,12 +1431,14 @@ def measure_loudness(
     thresh = None
     offset = None
     short_term_max: float | None = None
+    momentary_max: float | None = None
     lra_applicable = True
     if parsed is not None:
         integrated: float | None = parsed["lufs"]
         true_peak: float | None = parsed["true_peak"]
         lra: float | None = parsed["lra"]
         short_term_max = parsed.get("short_term_max_lufs")
+        momentary_max = parsed.get("momentary_max_lufs")
         lra_applicable = bool(parsed.get("lra_applicable", True))
     else:
         ln_data = parse_loudnorm_json_stderr(err)
@@ -1342,6 +1449,7 @@ def measure_loudness(
                 "true_peak_dbtp": float("-inf"),
                 "lra_lu": 0.0,
                 "short_term_max_lufs": None,
+                "momentary_max_lufs": None,
                 "lufs": float("-inf"),
                 "true_peak": float("-inf"),
                 "lra": 0.0,
@@ -1351,6 +1459,7 @@ def measure_loudness(
                 "target_tp": target_tp,
                 "max_lra_lu": float(max_lra_lu),
                 "max_short_term_lufs": float(max_short_term_lufs),
+                "max_momentary_lufs": float(max_momentary_lufs),
                 "lra_applicable": False,
                 "is_silent": True,
                 "finite": False,
@@ -1358,6 +1467,7 @@ def measure_loudness(
                 "within_tp": False,
                 "within_lra": False,
                 "within_short_term": False,
+                "within_momentary": False,
                 "within_target": False,
                 "parsed": False,
             }
@@ -1385,6 +1495,11 @@ def measure_loudness(
         if short_term_max is None
         else (math.isfinite(short_term_max) and short_term_max <= float(max_short_term_lufs))
     )
+    within_momentary = (
+        True
+        if momentary_max is None
+        else (math.isfinite(momentary_max) and momentary_max <= float(max_momentary_lufs))
+    )
 
     def _fmt(val: float | None) -> float | None:
         if val is None:
@@ -1397,6 +1512,7 @@ def measure_loudness(
         "true_peak_dbtp": _fmt(true_peak),
         "lra_lu": _fmt(lra),
         "short_term_max_lufs": _fmt(short_term_max),
+        "momentary_max_lufs": _fmt(momentary_max),
         "lufs": _fmt(integrated),
         "true_peak": _fmt(true_peak),
         "lra": _fmt(lra),
@@ -1406,6 +1522,7 @@ def measure_loudness(
         "target_tp": target_tp,
         "max_lra_lu": float(max_lra_lu),
         "max_short_term_lufs": float(max_short_term_lufs),
+        "max_momentary_lufs": float(max_momentary_lufs),
         "lra_applicable": lra_applicable,
         "is_silent": is_silent,
         "finite": finite,
@@ -1413,7 +1530,8 @@ def measure_loudness(
         "within_tp": within_tp,
         "within_lra": within_lra,
         "within_short_term": within_short_term,
-        "within_target": within_lufs and within_tp and within_lra and within_short_term,
+        "within_momentary": within_momentary,
+        "within_target": within_lufs and within_tp and within_lra and within_short_term and within_momentary,
         "parsed": True,
     }
     if include_silence:
@@ -1450,7 +1568,8 @@ def _parse_detector_stderr(err, total):
 
 
 def detectors(path, black_d, freeze_d, silence_d, total):
-    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", _safe_ffmpeg_io_path(path),
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+               "-i", _safe_ffmpeg_io_path(path),
                "-vf", f"scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,freezedetect=n=-80dB:d={freeze_d}",
                "-af", f"silencedetect=n=-50dB:d={silence_d}", "-f", "null", "-"]).stderr
     return _parse_detector_stderr(err, total)
@@ -1773,6 +1892,8 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
         "ffmpeg",
         "-v",
         "error",
+        "-protocol_whitelist",
+        FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i",
         _safe_ffmpeg_io_path(path),
         "-vf",
@@ -1852,6 +1973,7 @@ def build_single_pass_inspection_cmd(
         )
     cmd = [
         "ffmpeg", "-hide_banner", "-nostats", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", _safe_ffmpeg_io_path(path),
         "-filter_complex", fc,
         "-map", "[vdet_out]",
@@ -1957,7 +2079,8 @@ def run_video_inspection_single_pass(
 def opening_frame_uniform(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = run_subprocess(
-        ["ffmpeg", "-v", "error", "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
+        ["ffmpeg", "-v", "error", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+         "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         check=False,
         text=False,
@@ -1992,7 +2115,8 @@ def evaluate_timeline(tl):
 
 def extract_frames(path, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
-    run(["ffmpeg", "-v", "error", "-y", "-i", _safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", _safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
+    run(["ffmpeg", "-v", "error", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+         "-i", _safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", _safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
     return len(list(Path(out_dir).glob("*.jpg")))
 
 

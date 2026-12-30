@@ -1216,12 +1216,16 @@ def extract_section3_youtube_description(meta_text: str) -> str:
     return m.group(0).strip() if m else ""
 
 
-def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
+def render_metadata_sources_block(
+    catalog: dict[str, Any],
+    *,
+    curated_specs: tuple[tuple[str, str, str, str], ...] | None = None,
+) -> str:
     """Deterministically compile the two-tier verified institutional sources block for metadata_seo.md.
 
-    Validates all 24 curated specs against `plan/sources.json`, then emits a concise primary
-    institutional sources tier plus a canonical reference to the full 24-source index in
-    `plan/مصادر.md` and the pinned comment so Section 3 stays strictly <= 5,000 characters
+    Validates all curated specs against `plan/sources.json`, then emits a concise primary
+    institutional sources tier plus a canonical reference to the full source index in
+    the description and the pinned comment so Section 3 stays strictly <= 5,000 characters
     both raw and Markdown-stripped.
     """
     verified_urls: dict[str, set[str]] = {}
@@ -1232,8 +1236,9 @@ def render_metadata_sources_block(catalog: dict[str, Any]) -> str:
             if cit["status"] == "verified" and not is_bare_homepage_url(cit.get("url")):
                 verified_urls.setdefault(src["domain"], set()).add(cit["url"])
 
+    specs_to_use = METADATA_CURATED_SPECS if curated_specs is None else curated_specs
     validated_specs: list[tuple[str, str, str, str]] = []
-    for domain, url, label, desc in METADATA_CURATED_SPECS:
+    for domain, url, label, desc in specs_to_use:
         clean_url = strip_tracking_params(url)
         if is_generic_index_url(clean_url):
             raise ValueError(f"Curated metadata URL is a bare/generic index page: {clean_url}")
@@ -1511,6 +1516,11 @@ def validate_chapter_sync(
                 actual_en_text = str(manifest.get("chapters_en_text") or "").strip()
                 if expected_en_text and actual_en_text != expected_en_text:
                     errors.append(f"{manifest_path}: chapters_en_text is out of sync with chapters_en")
+                loc_desc = str(manifest.get("localized_description") or "")
+                if expected_en_text and loc_desc and expected_en_text not in loc_desc:
+                    errors.append(
+                        f"{manifest_path}: localized_description embedded Chapters block is out of sync with chapters_en_text"
+                    )
             if srt_end_str is not None:
                 cap_sync = manifest.get("captions_sync", {})
                 if isinstance(cap_sync, dict) and cap_sync.get("last_timestamp"):
@@ -1583,6 +1593,62 @@ def _verify_chapter_title_parity(
                         en_titles_by_idx[idx] = exp_en
 
 
+_EN_CHAPTERS_BLOCK_RE = re.compile(
+    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
+)
+
+
+def _update_localized_description_chapters(localized_description: str, chapters_en_text: str) -> str:
+    """Replace embedded English ``Chapters`` block inside ``localized_description`` when timestamps shift."""
+    desc = localized_description.strip()
+    clean_chapters = chapters_en_text.strip()
+    if not desc or not clean_chapters:
+        return localized_description
+    chapters_block = f"Chapters\n{clean_chapters}"
+    if _EN_CHAPTERS_BLOCK_RE.search(desc):
+        updated = _EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
+        return re.sub(r"\n{3,}", "\n\n", updated)
+    if clean_chapters in desc:
+        return localized_description
+    marker = "Primary Institutional Sources"
+    if marker in desc:
+        head, tail = desc.split(marker, 1)
+        return f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
+    return f"{desc}\n\n{chapters_block}"
+
+
+def _load_episode_sync_bundle(
+    episode: str | pathlib.Path | None = None,
+    *,
+    repo_root: pathlib.Path = REPO_ROOT,
+) -> tuple[
+    pathlib.Path,
+    tuple[tuple[str, str], ...],
+    tuple[tuple[int, str, str, str], ...],
+    tuple[tuple[str, str, str, str], ...],
+]:
+    """Dynamically load episode directory, chapters, cue anchors, and curated source specs."""
+    ep_dir = resolve_episode_dir(episode or DEFAULT_EPISODE_SLUG, repo_root=repo_root)
+    ep_manifest = load_episode_manifest(ep_dir, repo_root=repo_root)
+    ep_chapters_by_idx: dict[int, dict[str, Any]] = {
+        int(ch["index"]): ch
+        for ch in (ep_manifest.get("chapters") or ())
+        if isinstance(ch, dict) and "index" in ch
+    }
+    ep_sources_cfg = load_episode_sources_config(ep_dir, repo_root=repo_root)
+    canonical_chapters = _build_canonical_chapters(
+        ep_sources_cfg.get("canonical_chapters", ()), ep_chapters_by_idx
+    )
+    cue_anchors = _build_chapter_cue_anchors(
+        ep_sources_cfg.get("chapter_cue_anchors", ()), ep_chapters_by_idx
+    )
+    curated_specs = tuple(
+        (str(a), str(b), str(c), str(d))
+        for a, b, c, d in ep_sources_cfg.get("metadata_curated_specs", ())
+    )
+    return ep_dir, canonical_chapters, cue_anchors, curated_specs
+
+
 def sync_chapters_to_files(
     meta_path: pathlib.Path,
     srt_path: pathlib.Path | None = None,
@@ -1590,10 +1656,12 @@ def sync_chapters_to_files(
     chapters_txt_path: pathlib.Path | None = None,
     chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
     sources_config_path: pathlib.Path | None = None,
+    chapter_anchors: tuple[tuple[int, str, str, str], ...] | None = None,
 ) -> list[dict[str, Any]]:
     """Deterministically sync canonical chapters into sources_config.json, metadata_seo.md,
-    localization_manifest.json (`chapters`, `chapters_en`, `chapters_en_text`), and chapters.txt,
-    verifying 1:1 title parity against episode.json and episode_config.py."""
+    localization_manifest.json (`chapters`, `chapters_en`, `chapters_en_text`, and embedded
+    `localized_description`), and chapters.txt, verifying 1:1 title parity against episode.json
+    and episode_config.py."""
     if srt_path is not None and srt_path.exists():
         srt_end_sec, srt_end_str = parse_srt_end_seconds(srt_path)
         last_sec = parse_timestamp_mmss(chapters[-1][0])
@@ -1605,9 +1673,35 @@ def sync_chapters_to_files(
     else:
         srt_end_str = None
 
+    eff_anchors = chapter_anchors
+    if eff_anchors is None:
+        ep_dir = meta_path.parent
+        videos_root = (REPO_ROOT / "videos").resolve()
+        if ep_dir.resolve().is_relative_to(videos_root) and (
+            (ep_dir / "episode.json").is_file() or (ep_dir / "sources_config.json").is_file()
+        ):
+            _, _, loaded_anchors, _ = _load_episode_sync_bundle(ep_dir)
+            eff_anchors = loaded_anchors or CHAPTER_CUE_ANCHORS
+        elif (ep_dir / "episode.json").is_file() and (ep_dir / "sources_config.json").is_file():
+            ep_manifest = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
+            ep_chapters_by_idx = {
+                int(ch["index"]): ch
+                for ch in (ep_manifest.get("chapters") or ())
+                if isinstance(ch, dict) and "index" in ch
+            }
+            ep_sources_cfg = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))
+            eff_anchors = (
+                _build_chapter_cue_anchors(
+                    ep_sources_cfg.get("chapter_cue_anchors", ()), ep_chapters_by_idx
+                )
+                or CHAPTER_CUE_ANCHORS
+            )
+        else:
+            eff_anchors = CHAPTER_CUE_ANCHORS
+
     anchor_en_by_idx: dict[int, str] = {
         int(ch_idx): str(title_en)
-        for ch_idx, _title_ar, title_en, _pat in CHAPTER_CUE_ANCHORS
+        for ch_idx, _title_ar, title_en, _pat in eff_anchors
     }
     _verify_chapter_title_parity(meta_path, chapters, anchor_en_by_idx)
 
@@ -1667,9 +1761,15 @@ def sync_chapters_to_files(
             )
         manifest["chapters"] = synced_manifest_chapters
         manifest["chapters_en"] = synced_chapters_en
-        manifest["chapters_en_text"] = "\n".join(
+        chapters_en_text = "\n".join(
             f"{c['timestamp']} {c['title']}" for c in synced_chapters_en
         )
+        manifest["chapters_en_text"] = chapters_en_text
+        if isinstance(manifest.get("localized_description"), str) and manifest["localized_description"].strip():
+            manifest["localized_description"] = _update_localized_description_chapters(
+                manifest["localized_description"],
+                chapters_en_text,
+            )
         if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
             manifest["captions_sync"]["last_timestamp"] = srt_end_str
         _atomic_write_text(
@@ -1686,15 +1786,27 @@ def sync_chapters_to_files(
 
 
 def cmd_sync_chapters(args: argparse.Namespace) -> int:
-    meta_path = pathlib.Path(args.metadata)
-    srt_path = pathlib.Path(args.srt) if args.srt else None
-    manifest_path = pathlib.Path(args.manifest) if args.manifest else None
-    chapters_txt_path = pathlib.Path(args.chapters_txt) if args.chapters_txt else None
+    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+    ep_dir, ep_canonical_chapters, ep_cue_anchors, _ = _load_episode_sync_bundle(ep_slug)
+    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else (ep_dir / "metadata_seo.md")
+    srt_path = (
+        pathlib.Path(args.srt)
+        if getattr(args, "srt", None)
+        else (ep_dir / "captions" / "captions.ar.srt")
+    )
+    manifest_path = (
+        pathlib.Path(args.manifest)
+        if getattr(args, "manifest", None)
+        else (ep_dir / "localization_manifest.json")
+    )
+    chapters_txt_path = pathlib.Path(args.chapters_txt) if getattr(args, "chapters_txt", None) else None
     try:
+        eff_anchors = ep_cue_anchors or CHAPTER_CUE_ANCHORS
+        eff_canonical = ep_canonical_chapters or CANONICAL_CHAPTERS
         chapters_to_sync = (
-            resolve_chapters_from_srt(srt_path)
+            resolve_chapters_from_srt(srt_path, anchors=eff_anchors)
             if getattr(args, "from_srt", False) and srt_path is not None
-            else CANONICAL_CHAPTERS
+            else eff_canonical
         )
         synced = sync_chapters_to_files(
             meta_path=meta_path,
@@ -1702,6 +1814,7 @@ def cmd_sync_chapters(args: argparse.Namespace) -> int:
             manifest_path=manifest_path,
             chapters_txt_path=chapters_txt_path,
             chapters=chapters_to_sync,
+            chapter_anchors=eff_anchors,
         )
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -1715,9 +1828,13 @@ def cmd_sync_chapters(args: argparse.Namespace) -> int:
 
 
 def cmd_sync_metadata(args: argparse.Namespace) -> int:
+    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+    ep_dir, ep_canonical_chapters, _, ep_curated_specs = _load_episode_sync_bundle(ep_slug)
     catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
-    meta_path = pathlib.Path(args.metadata)
-    block = render_metadata_sources_block(catalog)
+    meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else (ep_dir / "metadata_seo.md")
+    eff_curated = ep_curated_specs or METADATA_CURATED_SPECS
+    eff_chapters = ep_canonical_chapters or CANONICAL_CHAPTERS
+    block = render_metadata_sources_block(catalog, curated_specs=eff_curated)
     text = meta_path.read_text(encoding="utf-8")
 
     if not VERIFIED_SOURCES_SECTION_RE.search(text):
@@ -1725,14 +1842,14 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
         return 1
     updated = VERIFIED_SOURCES_SECTION_RE.sub(lambda _: block, text, count=1)
 
-    if _CHAPTERS_SECTION_RE.search(updated):
-        ch_block = render_metadata_chapters_block(CANONICAL_CHAPTERS)
+    if _CHAPTERS_SECTION_RE.search(updated) and eff_chapters:
+        ch_block = render_metadata_chapters_block(eff_chapters)
         updated = _CHAPTERS_SECTION_RE.sub(lambda _: ch_block, updated, count=1)
 
     _atomic_write_text(meta_path, updated, encoding="utf-8")
     print(
-        f"Synced {len(METADATA_CURATED_SPECS)} verified deep institutional sources "
-        f"and {len(CANONICAL_CHAPTERS)} canonical chapters into {meta_path}"
+        f"Synced {len(eff_curated)} verified deep institutional sources "
+        f"and {len(eff_chapters)} canonical chapters into {meta_path}"
     )
     return 0
 
@@ -2261,17 +2378,19 @@ def build_parser() -> argparse.ArgumentParser:
         "sync-metadata",
         help="Deterministically sync verified deep institutional sources and canonical chapters into metadata_seo.md",
     )
+    p_sync.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug or path under videos/<slug>")
     p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_sync.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
+    p_sync.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
     p_sync.set_defaults(func=cmd_sync_metadata)
 
     p_ch = sub.add_parser(
         "sync-chapters",
-        help="Deterministically sync canonical 14 chapters into metadata_seo.md, localization_manifest.json, and optional chapters.txt",
+        help="Deterministically sync canonical chapters into metadata_seo.md, localization_manifest.json, and optional chapters.txt",
     )
-    p_ch.add_argument("--metadata", default=str(DEFAULT_METADATA), help="Path to videos/<episode>/metadata_seo.md")
-    p_ch.add_argument("--srt", default=str(DEFAULT_AR_SRT), help="Path to videos/<episode>/captions/captions.ar.srt for timeline validation")
-    p_ch.add_argument("--manifest", default=str(DEFAULT_LOCALIZATION_MANIFEST), help="Path to videos/<episode>/localization_manifest.json")
+    p_ch.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug or path under videos/<slug>")
+    p_ch.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
+    p_ch.add_argument("--srt", default=None, help="Path to videos/<episode>/captions/captions.ar.srt for timeline validation")
+    p_ch.add_argument("--manifest", default=None, help="Path to videos/<episode>/localization_manifest.json")
     p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
     p_ch.add_argument(
         "--from-srt",
