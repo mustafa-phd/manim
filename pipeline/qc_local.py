@@ -7982,20 +7982,77 @@ def _validate_manifest_entry_resolution_and_caps(
     return has_native_dims
 
 
+_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
+_BOILERPLATE_SCREENING_NOTE_RE = re.compile(
+    r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
+    r"(?:plate|replacement)\s*\(\s*\d+\s*[x×]\s*\d+\s*,[^)]+\)\s*,?\s*verified\s+sha-?256\s*(?:&|and)\s*zero\b",
+    re.IGNORECASE,
+)
+_SCREENING_NOTE_NORM_DIM_RE = re.compile(r"\b\d{3,5}\s*[x×]\s*\d{3,5}\b", re.IGNORECASE)
+_SCREENING_NOTE_NORM_LIC_RE = re.compile(
+    r"\b(?:cc\s*by(?:-sa)?\s*[\d.]+|cc0(?:\s*[\d.]+)?|public\s+domain|pd-[a-z0-9-]+|unsplash|pexels)\b",
+    re.IGNORECASE,
+)
+_SCREENING_NOTE_NORM_WAVE_RE = re.compile(r"\bwave\s*\d+[a-z]?\b", re.IGNORECASE)
+
+
+def _normalize_screening_note_template(note: str) -> str:
+    """Normalize a screening note by stripping dimensions, licenses, and wave tags to detect repeated boilerplate."""
+    text = str(note or "").strip().lower()
+    text = _SCREENING_NOTE_NORM_DIM_RE.sub("<dim>", text)
+    text = _SCREENING_NOTE_NORM_LIC_RE.sub("<lic>", text)
+    text = _SCREENING_NOTE_NORM_WAVE_RE.sub("<wave>", text)
+    return re.sub(r"[^a-z0-9<>]+", " ", text).strip()
+
+
 def _audit_manifest_visual_verification(entry, label, *, require_provenance, violations):
-    """Reject manifest entries claiming visual_verified=true with empty or automated_* screening_method."""
+    """Reject missing/automated/boilerplate visual verification stamps and generic screening_notes templates."""
     vv_val = entry.get("visual_verified")
     if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
         violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
-    elif require_provenance and vv_val is not True:
+        return
+    if require_provenance and vv_val is not True:
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
-    elif vv_val is True and "screening_method" in entry:
-        sm = str(entry.get("screening_method") or "").strip()
-        sm_low = sm.lower()
-        if not sm or sm_low.startswith("automated_"):
+        return
+    if vv_val is True:
+        if "screening_method" in entry:
+            sm = str(entry.get("screening_method") or "").strip()
+            sm_low = sm.lower()
+            if not sm or sm_low.startswith("automated_") or sm_low in _BOILERPLATE_SCREENING_METHODS:
+                violations.append(
+                    f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
+                    "(genuine asset-specific visual inspection provenance required)"
+                )
+        notes = str(entry.get("screening_notes") or "").strip()
+        if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
             violations.append(
-                f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
-                "(genuine human/visual inspection provenance required)"
+                f"{label}: boilerplate screening_notes template is forbidden "
+                "(distinct asset-specific visual verification note required)"
+            )
+
+
+def _audit_manifest_boilerplate_notes(entries, violations, *, max_template_reuse: int = 2):
+    """Reject repeated boilerplate screening_notes templates across unrelated manifest entries."""
+    template_groups: dict[str, list[tuple[str, str]]] = {}
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict) or entry.get("visual_verified") is not True:
+            continue
+        notes = str(entry.get("screening_notes") or "").strip()
+        if not notes:
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]").strip()
+        url = str(entry.get("source_url") or "").strip()
+        norm = _normalize_screening_note_template(notes)
+        if norm:
+            template_groups.setdefault(norm, []).append((label, url))
+
+    for _tmpl, items in template_groups.items():
+        distinct_urls = {u for _, u in items if u}
+        if len(items) > max_template_reuse and (len(distinct_urls) > max_template_reuse or not distinct_urls):
+            labels = [lbl for lbl, _ in items]
+            violations.append(
+                f"repeated boilerplate screening_notes template across {len(items)} unrelated manifest entries "
+                f"(first: {', '.join(labels[:5])})"
             )
 
 
@@ -8449,7 +8506,10 @@ def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, vio
     )
 
 
-CANONICAL_MANIFEST_NATIVE_8K_RATIO = 1.0
+# Coherence-first resolution policy: require real native 8K (7680x4320) wherever a clean
+# subject-matched plate exists (>=50% floor), and permit verified native 4K (>=3840x2160)
+# photography scaled through components/plates.py when no clean 8K photo exists.
+CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
 
 def check_media_manifest_native_resolution(
@@ -8577,10 +8637,17 @@ def check_media_manifest_native_resolution(
             violations=violations,
             check_themes=False,
         )
+    _audit_manifest_boilerplate_notes(entries, violations)
     _check_portrait_registry_files(root, episode, violations)
+    is_unhydrated = bool(entries) and (hydrated_count == 0 or missing_local_count > 0)
+    status = (
+        "FAIL"
+        if violations
+        else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
+    )
     res = {
         "ok": not violations,
-        "status": "FAIL" if violations else ("WARN" if warnings else "PASS"),
+        "status": status,
         "checked_count": len(entries), "native_dims_count": native_dims_count,
         "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4),
         "hydrated_count": hydrated_count, "missing_local_count": missing_local_count,
