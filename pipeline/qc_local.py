@@ -144,7 +144,7 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.45  # Verified authentic native-8K coverage floor (target >=45% native 8K)
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.50  # Verified authentic native-8K coverage floor (target >=50% native 8K)
 _SELF_REFERENTIAL_REPO_PATTERNS = (
     "github.com/mustafa-phd/manim",
     "raw.githubusercontent.com/mustafa-phd/manim",
@@ -7215,6 +7215,29 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
                             )
                 break
 
+_IRAQI_AR_GEO_MINISTRY_TOKENS = frozenset({
+    "العراق", "العراقي", "العراقية", "عراق", "عراقي", "بغداد", "البصرة", "كركوك",
+    "الموصل", "أربيل", "اربيل", "دجلة", "الفرات", "الناصرية", "وزارة", "الوزارة",
+    "وزارات", "الحكومة", "حكومة", "الحكومي", "الحكومية", "الوزراء", "ديوان", "مجلس",
+    "الدولة", "محافظة", "هيئة", "بوابة", "أور",
+})
+_INSTITUTIONAL_SKYLINE_QUERY_TOKENS = frozenset({
+    "ministry", "government", "institutional", "office", "corporate", "headquarters",
+    "skyline", "cityscape", "baghdad", "parliament", "building", "architecture",
+    "downtown", "district", "finance", "economic", "budget", "expansion", "company",
+    "agency", "authority", "bureau", "boardroom", "administration", "council", "tower",
+    "commercial", "business", "enterprise", "municipal", "civic", "federal", "state",
+})
+_INSTITUTIONAL_AR_QUERY_TOKENS = frozenset({
+    "وزارة", "الحكومة", "شركة", "بغداد", "مقر", "مبنى", "المؤسسات",
+})
+_OFF_SUBJECT_INSTITUTIONAL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("residential interior", ("home office", "living room", "bedroom", "homeoffice", "livingroom", "kitchen interior")),
+    ("traffic sign", ("traffic sign", "road sign", "street sign", "highway sign", "no parking", "airport street")),
+    ("rural riverbank", ("riverbank", "river bank", "shatt al", "fishing boat", "rural river")),
+)
+
+
 def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations):
     """Enforce subject & geographic coherence guards on a manifest entry."""
     try:
@@ -7224,12 +7247,17 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
     from urllib.parse import unquote as _unquote_coh
 
     query_text = str(entry.get("query") or "")
-    ctx_text = f"{query_text} {entry.get('context_ar') or ''}"
+    ar_ctx = str(entry.get("context_ar") or "")
+    ctx_text = f"{query_text} {ar_ctx}"
     q_tokens = _ms_coh._tokenize_semantic(ctx_text, include_arabic=True)
     en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
+    q_raw_alpha = _ms_coh._extract_raw_alpha_tokens(ctx_text)
+    q_norm = re.sub(r"[_/\\-]+", " ", query_text.lower())
     cand_raw = _unquote_coh(f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} {entry.get('title') or ''}")
     cand_low = cand_raw.lower()
+    cand_norm = re.sub(r"[_/\\-]+", " ", cand_low)
     cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
+    cand_raw_alpha = _ms_coh._extract_raw_alpha_tokens(cand_raw)
     sw_c = _common_safe_int(entry.get("source_width")) or 0
     sh_c = _common_safe_int(entry.get("source_height")) or 0
     ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
@@ -7250,11 +7278,29 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
         violations.append(
             f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query"
         )
-    foreign_hits = (cand_tokens & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - q_tokens
-    if (q_tokens & _ms_coh.MENA_GEO_TOKENS) and foreign_hits:
+    brand_hits = (cand_raw_alpha & _ms_coh.CORPORATE_BRAND_TOKENS) - q_raw_alpha
+    if brand_hits:
+        violations.append(
+            f"{label}: corporate brand token ({sorted(brand_hits)[0]!r}) forbidden on manifest asset"
+        )
+    foreign_hits = ((cand_tokens | cand_raw_alpha) & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
+    has_iraqi_or_mena_ctx = bool(q_tokens & _ms_coh.MENA_GEO_TOKENS) or any(
+        tok in ar_ctx for tok in _IRAQI_AR_GEO_MINISTRY_TOKENS
+    )
+    if has_iraqi_or_mena_ctx and foreign_hits:
         violations.append(
             f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
         )
+    is_institutional_or_skyline = bool(en_q_tokens & _INSTITUTIONAL_SKYLINE_QUERY_TOKENS) or any(
+        tok in ar_ctx for tok in _INSTITUTIONAL_AR_QUERY_TOKENS
+    )
+    if is_institutional_or_skyline:
+        for category, patterns in _OFF_SUBJECT_INSTITUTIONAL_PATTERNS:
+            hit = next((pat for pat in patterns if pat in cand_norm and pat not in q_norm), None)
+            if hit:
+                violations.append(
+                    f"{label}: off-subject {category} token ({hit!r}) forbidden on institutional/skyline query"
+                )
 
 def _validate_manifest_entry_editorial_and_coherence(
     entry,
