@@ -3164,20 +3164,20 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, monkeypatch):
-    """Verify _product_logo path containment and iraq_map_mob strict SVG sanitization."""
+    """Verify load_product_logo path containment and iraq_map_mob strict SVG sanitization."""
     import importlib
     import sys
+    from components.icons import load_product_logo
 
     ep_root = str(REPO_ROOT / "videos" / "iraq-digital-govt")
     if ep_root not in sys.path:
         sys.path.insert(0, ep_root)
-    shots10 = importlib.import_module("chapters.shots10_obstacles")
     ch_helpers = importlib.import_module("chapters._helpers")
 
     with pytest.raises(ValueError):
-        shots10._product_logo("../brand/logo_nobg.svg")
+        load_product_logo("../brand/logo_nobg.svg")
     with pytest.raises(ValueError):
-        shots10._product_logo("/etc/passwd")
+        load_product_logo("/etc/passwd")
 
     bad_svgs = [
         '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -3188,12 +3188,10 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
     ]
     prod_tmp = tmp_path / "products"
     prod_tmp.mkdir()
-    monkeypatch.setattr(shots10, "_PRODUCTS_DIR", prod_tmp)
     for idx, payload in enumerate(bad_svgs):
         (prod_tmp / f"bad_{idx}.svg").write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
-            shots10._product_logo(f"bad_{idx}.svg")
-    monkeypatch.undo()
+            load_product_logo(f"bad_{idx}.svg", products_dir=prod_tmp)
 
     fake_real = tmp_path / "real"
     (fake_real / "extra-sources").mkdir(parents=True)
@@ -4946,6 +4944,209 @@ def test_canonical_manifest_qc_series_camera_prefixes_themes_notes_and_relevance
     assert "semantic_domain_mismatch" in joined
     assert "semantic_score drift" in joined
     assert media_selector._audit_manifest_provenance_notes({"visual_verified": True, "screening_notes": ""})
+
+
+def _init_freshness_git_repo(repo: Path, env: dict[str, str], ts: str) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True, timeout=15)
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True, timeout=15)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"],
+        cwd=str(repo),
+        env={**env, "GIT_AUTHOR_DATE": f"{ts} +0000", "GIT_COMMITTER_DATE": f"{ts} +0000"},
+        check=True,
+        timeout=15,
+    )
+
+
+def test_clip_freshness_shot_helpers_per_function_and_transitive_narrowing(tmp_path: Path):
+    """Per-shot freshness narrows components/shot_helpers.py edits by direct and transitive callers."""
+    import os
+    import struct
+
+    repo = tmp_path / "repo"
+    ep = repo / "videos" / "demo"
+    (ep / "clips").mkdir(parents=True)
+    (ep / "chapters").mkdir(parents=True)
+    (repo / "components").mkdir(parents=True)
+    ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00"
+    for name in ("ch01_S01Direct.png", "ch01_S02Transitive.png", "ch01_S03Clean.png"):
+        (ep / "clips" / name).write_bytes(png_bytes)
+
+    sh_py = repo / "components" / "shot_helpers.py"
+    sh_py.write_text("def changed_fn():\n    return 1\n\ndef untouched_fn():\n    return 2\n", encoding="utf-8")
+    (ep / "chapters" / "_helpers.py").write_text(
+        "from components.shot_helpers import changed_fn\n\ndef wrap_changed():\n    return changed_fn()\n",
+        encoding="utf-8",
+    )
+    (ep / "chapters" / "shots01_demo.py").write_text(
+        "from components.shot_helpers import changed_fn, untouched_fn\n"
+        "from chapters._helpers import wrap_changed\n\n"
+        "class S01Direct:\n    def construct(self): return changed_fn()\n\n"
+        "class S02Transitive:\n    def construct(self): return wrap_changed()\n\n"
+        "class S03Clean:\n    def construct(self): return untouched_fn()\n",
+        encoding="utf-8",
+    )
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "QC", "GIT_AUTHOR_EMAIL": "qc@example.test",
+        "GIT_COMMITTER_NAME": "QC", "GIT_COMMITTER_EMAIL": "qc@example.test",
+    }
+    _init_freshness_git_repo(repo, git_env, "1700000000")
+    assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)["ok"] is True
+
+    sh_py.write_text("def changed_fn():\n    return 99\n\ndef untouched_fn():\n    return 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True, timeout=15)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "edit changed_fn"],
+        cwd=str(repo),
+        env={**git_env, "GIT_AUTHOR_DATE": "1700003600 +0000", "GIT_COMMITTER_DATE": "1700003600 +0000"},
+        check=True,
+        timeout=15,
+    )
+    res = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False
+    assert "ch01_S01Direct.png" in joined
+    assert "ch01_S02Transitive.png" in joined
+    assert "ch01_S03Clean.png" not in joined
+
+
+def test_clip_freshness_manifest_visual_vs_nonvisual_and_malformed_json(tmp_path: Path):
+    """Per-shot freshness ignores non-visual manifest edits, flags visual diffs per shot, and fails closed on bad JSON."""
+    import json
+    import os
+    import struct
+
+    repo = tmp_path / "repo"
+    ep = repo / "videos" / "demo"
+    (ep / "clips").mkdir(parents=True)
+    (ep / "chapters").mkdir(parents=True)
+    (repo / "assets").mkdir(parents=True)
+    ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00"
+    for name in ("ch01_S01A.png", "ch01_S02B.png"):
+        (ep / "clips" / name).write_bytes(png_bytes)
+    (ep / "chapters" / "shots01_demo.py").write_text("class S01A:\n    pass\n\nclass S02B:\n    pass\n", encoding="utf-8")
+    manifest = repo / "assets" / "media_manifest.json"
+    base_entries = [
+        {"path": "a.jpg", "shots": ["S01A"], "content_sha256": "a" * 64, "scrim_opacity": 0.6, "screening_notes": "v1"},
+        {"path": "b.jpg", "shots": ["S02B"], "content_sha256": "b" * 64, "scrim_opacity": 0.6, "screening_notes": "v1"},
+    ]
+    manifest.write_text(json.dumps(base_entries), encoding="utf-8")
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "QC", "GIT_AUTHOR_EMAIL": "qc@example.test",
+        "GIT_COMMITTER_NAME": "QC", "GIT_COMMITTER_EMAIL": "qc@example.test",
+    }
+    _init_freshness_git_repo(repo, git_env, "1700000000")
+
+    def _commit_manifest(payload: str, ts: str) -> None:
+        manifest.write_text(payload, encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=str(repo), check=True, timeout=15)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", f"manifest {ts}"],
+            cwd=str(repo),
+            env={**git_env, "GIT_AUTHOR_DATE": f"{ts} +0000", "GIT_COMMITTER_DATE": f"{ts} +0000"},
+            check=True,
+            timeout=15,
+        )
+
+    # 1. Non-visual metadata edit keeps both clips fresh
+    non_vis = [dict(base_entries[0], screening_notes="v2 note"), dict(base_entries[1])]
+    _commit_manifest(json.dumps(non_vis), "1700003600")
+    assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)["ok"] is True
+
+    # 2. Visual field edit on S01A flags only S01A, keeping S02B fresh
+    vis_a = [dict(non_vis[0], content_sha256="c" * 64), dict(non_vis[1])]
+    _commit_manifest(json.dumps(vis_a), "1700007200")
+    res_vis = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    jv = "\n".join(res_vis["violations"])
+    assert res_vis["ok"] is False and "ch01_S01A.png" in jv and "ch01_S02B.png" not in jv
+
+    # 3. Malformed JSON fails closed (flags both clips)
+    _commit_manifest("{broken json", "1700010800")
+    res_bad = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    jb = "\n".join(res_bad["violations"])
+    assert res_bad["ok"] is False and "ch01_S01A.png" in jb and "ch01_S02B.png" in jb
+
+
+def test_ast_bold_headings_and_fit_width_guards():
+    """AST rules enforce BOLD on heading editorial_line (>=42pt), scaled_ar_label (>=34pt), and fit_width <= 10.4."""
+    import ast
+
+    bad_src = (
+        "class S99Heading(ShotScene):\n"
+        "    def construct(self):\n"
+        "        h1 = editorial_line('عنوان رئيسي', size=42, weight='NORMAL')\n"
+        "        s1 = editorial_line('تسمية فرعية', size=28, weight=BOLD)\n"
+        "        h2 = scaled_ar_label('عنوان بطاقة', size=34)\n"
+        "        h3 = _ar_scaled('عنوان فرعي', 36, weight='Regular')\n"
+        "        w1 = fit_width(h1, 11.2)\n"
+        "        w2 = fit_width(h2, max_w=10.8)\n"
+        "        w3 = fit_width(h3, width=10.6)\n"
+        "        self.cine(h1, s1, h2, h3, w1, w2, w3)\n"
+    )
+    bad_hits = "\n".join(_scan_chapter_ast(ast.parse(bad_src), "shots99_heading.py", is_chapter=True))
+    assert "editorial_line(size=42, weight='NORMAL') strips BOLD" in bad_hits
+    assert "editorial_line(size=28, weight='BOLD') uses BOLD on secondary" in bad_hits
+    assert "scaled_ar_label(size=34) omits explicit weight=BOLD" in bad_hits
+    assert "_ar_scaled(size=36, weight='REGULAR') strips BOLD" in bad_hits
+    assert "fit_width(..., 11.2) exceeds HEADLINE_MAX_WIDTH" in bad_hits
+    assert "fit_width(..., 10.8) exceeds HEADLINE_MAX_WIDTH" in bad_hits
+    assert "fit_width(..., 10.6) exceeds HEADLINE_MAX_WIDTH" in bad_hits
+
+    ok_src = (
+        "class S99HeadingOk(ShotScene):\n"
+        "    def construct(self):\n"
+        "        h1 = editorial_line('عنوان رئيسي', size=42)\n"
+        "        h2 = editorial_line('عنوان ثاني', size=44, weight=BOLD)\n"
+        "        s1 = editorial_line('تسمية فرعية', size=28, weight='Regular')\n"
+        "        h3 = scaled_ar_label('عنوان بطاقة', size=34, weight=BOLD)\n"
+        "        h4 = _ar_scaled('بطاقة صغيرة', 26)\n"
+        "        w1 = fit_width(h1, 10.4)\n"
+        "        w2 = fit_width(h2, width=10.2)\n"
+        "        self.cine(h1, h2, s1, h3, h4, w1, w2)\n"
+    )
+    assert _scan_chapter_ast(ast.parse(ok_src), "shots99_ok.py", is_chapter=True) == []
+
+
+def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path):
+    """Manifest QC enforces 0.50 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and domestic/sign/riverbank plates."""
+    import json
+
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
+    mpath = tmp_path / "m.json"
+
+    # 1. Ratio floor 0.50 rejects 1/3 (33.3%) and accepts 1/2 (50.0%)
+    ratio_entries = [
+        _base_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/P1.jpg"),
+        _base_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/P2.jpg"),
+        _base_manifest_entry(path="p3.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/P3.jpg"),
+    ]
+    mpath.write_text(json.dumps(ratio_entries), encoding="utf-8")
+    low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
+    assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
+
+    mpath.write_text(json.dumps(ratio_entries[:2]), encoding="utf-8")
+    ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
+    assert ok_res["ok"] is True
+
+    # 2. Corporate brand, Iraqi Arabic ministry foreign US lab (no English MENA tokens), residential interior, traffic sign, rural riverbank
+    bad_entries = [
+        _base_manifest_entry(path="b1.jpg", query="corporate office architecture", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Kolb_home_office_interior_design_by_Zalaba.jpg"),
+        _base_manifest_entry(path="b2.jpg", query="scientific laboratory delegation", context_ar="دمج وزارة العلوم والتكنولوجيا", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Ames_National_Laboratory%2C_Iowa.jpg"),
+        _base_manifest_entry(path="b3.jpg", query="government office interior", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Modern_living_room_sofa.jpg"),
+        _base_manifest_entry(path="b4.jpg", query="Baghdad urban skyline", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/No_parking_traffic_sign.jpg"),
+        _base_manifest_entry(path="b5.jpg", query="ministry budget expansion", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a5/Shatt_al-Basra_fishing_boat.jpg"),
+    ]
+    mpath.write_text(json.dumps(bad_entries, ensure_ascii=False), encoding="utf-8")
+    bad_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
+    joined = "\n".join(bad_res["violations"])
+    assert bad_res["ok"] is False
+    for expected in ("corporate brand token ('zalaba')", "foreign city/landmark mismatch ('iowa')", "residential interior", "traffic sign", "rural riverbank"):
+        assert expected in joined, f"Missing {expected!r} in:\n{joined}"
+
 
 
 

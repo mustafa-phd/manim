@@ -2098,7 +2098,7 @@ def test_off_subject_plates_eliminated_and_verified_8k_coverage():
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
     native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count == 75, f"Expected 75 verified native 8K plates, got {native_8k_count}/{len(records)}"
+    assert native_8k_count >= 77, f"Expected >= 77 verified native 8K plates, got {native_8k_count}/{len(records)}"
 
 
 def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
@@ -2361,6 +2361,78 @@ def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp
     assert {"ch02_04/stale_dim.jpg", "ch02_04/empty_note.jpg"}.issubset(set(bad_rep["invalid_note_paths"]))
     assert "ch02_04/brand_bad.jpg" in bad_rep["domain_mismatch_paths"]
     assert "ch02_04/brand_bad.jpg" in bad_rep["semantic_score_drift_paths"]
+
+
+def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path):
+    """Verify MIN_MANIFEST_NATIVE_8K_RATIO=0.50 and rejection of brand, Iraqi-AR foreign lab, and domestic/sign/riverbank plates."""
+    import pipeline.qc_local as qc_local
+
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
+
+    def _entry(path: str, *, url: str, query: str, context_ar: str = "", sw: int = 7680, sh: int = 4320, is_8k: bool = True) -> dict:
+        return {
+            "path": path,
+            "query": query,
+            "context_ar": context_ar,
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_url": url,
+            "attribution": "Wikimedia Commons",
+            "license": "CC BY-SA 4.0",
+            "source_width": sw,
+            "source_height": sh,
+            "is_8k": is_8k,
+            "visual_verified": True,
+            "screening_method": "visual_inspection_test",
+            "screening_notes": f"Verified plate ({sw}x{sh})",
+        }
+
+    mpath = tmp_path / "media_manifest.json"
+    bad_entries = [
+        _entry(
+            "ch08_10/office_night_fix.jpg",
+            url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Kolb_home_office_interior_design_by_Zalaba.jpg",
+            query="modern corporate office architecture night",
+            context_ar="الشركة التقنية في بغداد",
+        ),
+        _entry(
+            "ch08_10/s68_merged2015_science_lab.jpg",
+            url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Ames_National_Laboratory%2C_Iowa_%28NHQ202609080014%29.jpg",
+            query="scientific research laboratory delegation",
+            context_ar="دمج وزارة العلوم والتكنولوجيا في العراق",
+        ),
+        _entry(
+            "ch11_14/baghdad_skyline.jpg",
+            url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Airport_street_in_baghdad.jpg",
+            query="Baghdad urban skyline architecture",
+            context_ar="أفق بغداد",
+            sw=5991,
+            sh=3633,
+            is_8k=False,
+        ),
+        _entry(
+            "s03_pocket_baghdad_tigris.jpg",
+            url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Shatt_al-Basra.jpg",
+            query="Baghdad government economic expansion skyline",
+            context_ar="التوسع الحكومي في بغداد",
+            sw=7500,
+            sh=5000,
+            is_8k=False,
+        ),
+    ]
+    mpath.write_text(json.dumps(bad_entries, ensure_ascii=False), encoding="utf-8")
+    res = qc_local.check_media_manifest_native_resolution(
+        manifest_path=mpath,
+        repo_root=tmp_path,
+        min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO,
+    )
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False
+    assert "zalaba" in joined and "residential interior" in joined
+    assert "iowa" in joined
+    assert "traffic sign" in joined
+    assert "rural riverbank" in joined
+
 
 
 
