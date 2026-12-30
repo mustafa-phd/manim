@@ -81,10 +81,6 @@ class ChapterDriver(SyncedChapterScene):
         """Resolve a cue timestamp from `self.cue_times` with provisional fallback."""
         return float(self.cue_times.get(key, default))
 
-    def riser_at(self, key: str, default: float, lead_s: float = 1.0) -> float:
-        """Resolve a pre-impact riser start one lead-in window before `key`, clamped at 0.0s."""
-        return max(0.0, self.cue_at(key, default) - float(lead_s))
-
     def outro_focus_kwargs(self, **overrides) -> dict[str, float | bool | str | None]:
         """Return kwargs for the chapter's closing `camera_focus_push()` call."""
         cfg: dict[str, float | bool | str | None] = {
@@ -197,13 +193,13 @@ class Chapter01(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch01.tension_opening_loop", at=self.riser_at("s01.loop", 8.90))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch01.tension_opening_loop", at=self.cue_at("s01.loop", 8.90))
         self.cue_sound("stinger", label="ch01.rehook_opening_loop", at=self.cue_at("s01.loop", 8.90))
         self.cue_sound("counter_tick", label="ch01.s05_gtmi_score", at=self.cue_at("s05.iraq.value", 23.20))
         self.cue_sound("hero_pop", label="ch01.s04_money_at_stake", at=self.cue_at("s04.hero", 45.20))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch01.sub_drop_no_law_590", at=self.cue_at("s02.hero", 55.60))
         self.cue_sound("alert", label="ch01.s02_no_law_590", at=self.cue_at("s02.hero", 55.60))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch01.tension_name_shrink", at=self.riser_at("s07.drop1", 79.40))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch01.tension_name_shrink", at=self.cue_at("s07.drop1", 79.40))
         self.cue_sound("stinger", label="ch01.s07_name_shrink", at=self.cue_at("s07.drop1", 79.40))
         self.cue_sound("transition", label="ch01.s08_four_goals_exit", at=self.cue_at("s08.door", 118.20))
 
@@ -280,7 +276,7 @@ class Chapter02(ChapterDriver):
         self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_at("S09:الاستعداد", 6.55))
         self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_at("S12:ألف", 18.85))
         self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_at("S14:يوحّد", 46.47))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch02.riser_zero_cash", at=self.riser_at("rehook.ch02_zero_cash", 54.75))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch02.riser_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 54.75))
         self.cue_sound("stinger", label="ch02.rehook_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 54.75))
         self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_at("S15:صفر", 67.96))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch02.sub_drop_cash_94", at=self.cue_at("S17:وتسعين", 90.13))
@@ -341,11 +337,12 @@ class Chapter03(ChapterDriver):
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch03.s18_data_localization", at=self.cue_at("S18:توطين", 0.78))
         self.cue_sound("transition", label="ch03.s19_national_cloud", at=self.cue_at("S19:مذكرة", 17.77))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.riser_at("rehook.ch03_google_reality", 19.37))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.cue_at("rehook.ch03_google_reality", 19.37))
         self.cue_sound("stinger", label="ch03.rehook_google_reality", at=self.cue_at("rehook.ch03_google_reality", 19.37))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.riser_at("S19b:ملزماً", 48.01))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch03.sub_drop_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
         self.cue_sound("alert", label="ch03.s19b_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
-        self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.riser_at("S20:يملك", 54.69))
+        self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.cue_at("S20:يملك", 54.69))
         self.cue_sound("stinger", label="ch03.s20_ownership_question", at=self.cue_at("S20:يملك", 54.69))
 
     def construct(self):
@@ -428,7 +425,7 @@ class Chapter04(ChapterDriver):
         self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_at("S21:وستمية", 19.55))
         self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_at("S21b:يساوي", 27.85))
         self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_at("S22:التحصيل", 50.55))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch04.riser_math_twist", at=self.riser_at("rehook.ch04_math_twist", 68.50))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch04.riser_math_twist", at=self.cue_at("rehook.ch04_math_twist", 68.50))
         self.cue_sound("stinger", label="ch04.rehook_math_twist", at=self.cue_at("rehook.ch04_math_twist", 68.50))
         self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_at("S29:الناتج", 127.11))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch04.sub_drop_impossible_840", at=self.cue_at("S29b:المستحيل", 139.54))
@@ -534,11 +531,11 @@ class Chapter05(ChapterDriver):
         self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 10.79))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch05.sub_drop_half_oil_day", at=self.cue_at("s33b.half", 37.58))
         self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 37.58))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.riser_at("rehook.ch05_customs_reality", 38.38))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 38.38))
         self.cue_sound("stinger", label="ch05.rehook_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 38.38))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.riser_at("S23:بقانون", 83.71))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.cue_at("S23:بقانون", 83.71))
         self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 83.71))
-        self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.riser_at("s35.tower", 139.75))
+        self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.cue_at("s35.tower", 139.75))
         self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 139.75))
         self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 150.25))
 
@@ -628,9 +625,9 @@ class Chapter06(ChapterDriver):
     def cue_chapter_sfx(self):
         self.cue_sound("transition", label="ch06.s37_origin_timeline", at=self.cue_at("s37.road", 0.39))
         self.cue_sound("counter_tick", label="ch06.s39_study_133_pages", at=self.cue_at("s39.hero", 93.20))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch06.tension_two_stories", at=self.riser_at("s40.vs", 118.41))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch06.tension_two_stories", at=self.cue_at("s40.vs", 118.41))
         self.cue_sound("alert", label="ch06.s40_two_stories", at=self.cue_at("s40.vs", 118.41))
-        self.cue_sound("riser", gain_db=-21.5, label="ch06.riser_budget_stakes", at=self.riser_at("rehook.ch06_budget_stakes", 136.00))
+        self.cue_sound("riser", gain_db=-21.5, label="ch06.riser_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 136.00))
         self.cue_sound("stinger", label="ch06.rehook_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 136.00))
         self.cue_sound("hero_pop", label="ch06.s42_parliament_vote", at=self.cue_at("s42.check", 143.91))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch06.sub_drop_cv_verdict", at=self.cue_at("s44.digital", 177.81))
@@ -761,12 +758,12 @@ class Chapter07(ChapterDriver):
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_at("s45.question", 0.77))
         self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_at("s47.present", 26.36))
-        self.cue_sound("riser", gain_db=-21.0, label="ch07.riser_cost_stakes", at=self.riser_at("rehook.ch07_cost_stakes", 44.50))
+        self.cue_sound("riser", gain_db=-21.0, label="ch07.riser_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 44.50))
         self.cue_sound("stinger", label="ch07.rehook_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 44.50))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch07.tension_yasiri_warning", at=self.riser_at("s50.trunk", 52.00))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch07.tension_yasiri_warning", at=self.cue_at("s50.trunk", 52.00))
         self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_at("s50.trunk", 52.00))
         self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_at("s52.cited", 77.17))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch07.riser_pocket_tax", at=self.riser_at("rehook.ch07_pocket_tax", 128.79))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch07.riser_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 128.79))
         self.cue_sound("stinger", label="ch07.rehook_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 128.79))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch07.sub_drop_article19_retain80", at=self.cue_at("s53c.eighty", 187.57))
         self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_at("s53c.eighty", 187.57))
@@ -831,7 +828,7 @@ class Chapter08(ChapterDriver):
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch08.s54_five_entities", at=self.cue_at("s54.five_entities", 9.05))
         self.cue_sound("counter_tick", label="ch08.s55_seven_fields", at=self.cue_at("s55.seven_fields", 28.92))
-        self.cue_sound("riser", gain_db=-21.5, label="ch08.riser_turning_point", at=self.riser_at("rehook.ch08_turning_point", 52.10))
+        self.cue_sound("riser", gain_db=-21.5, label="ch08.riser_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.10))
         self.cue_sound("stinger", label="ch08.rehook_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.10))
         self.cue_sound("transition", label="ch08.s56_general_company", at=self.cue_at("s56.company", 67.29))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch08.sub_drop_science_disappeared", at=self.cue_at("s62.disappeared", 88.43))
@@ -900,9 +897,10 @@ class Chapter09(ChapterDriver):
         self.cue_sound("counter_tick", label="ch09.s69_nine_years", at=self.cue_at("s69.nine_years", 15.63))
         self.cue_sound("counter_tick", label="ch09.s71_four_thousand", at=self.cue_at("s71.four_thousand", 28.85))
         self.cue_sound("hero_pop", label="ch09.s72_jadriya_protests", at=self.cue_at("s72.protests", 46.09))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch09.tension_court_challenge", at=self.riser_at("s74.court_case", 64.25))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch09.tension_court_challenge", at=self.cue_at("s74.court_case", 64.25))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch09.sub_drop_court_challenge", at=self.cue_at("s74.court_case", 64.25))
         self.cue_sound("stinger", label="ch09.s74_court_challenge", at=self.cue_at("s74.court_case", 64.25))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch09.riser_practical_wall", at=self.riser_at("rehook.ch09_practical_wall", 95.52))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch09.riser_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 95.52))
         self.cue_sound("stinger", label="ch09.rehook_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 95.52))
 
     def construct(self):
@@ -978,9 +976,9 @@ class Chapter10(ChapterDriver):
         self.cue_sound("alert", label="ch10.s77_connection_drop", at=self.cue_at("s77.disconnect", 10.33))
         self.cue_sound("hero_pop", label="ch10.s80_gateways_blocked", at=self.cue_at("s80.gateways", 31.47))
         self.cue_sound("counter_tick", label="ch10.s81b_sale_100k_fee", at=self.cue_at("s81b.sale_100k", 68.11))
-        self.cue_sound("riser", gain_db=-21.0, label="ch10.riser_real_cost", at=self.riser_at("rehook.ch10_real_cost", 88.20))
+        self.cue_sound("riser", gain_db=-21.0, label="ch10.riser_real_cost", at=self.cue_at("rehook.ch10_real_cost", 88.20))
         self.cue_sound("stinger", label="ch10.rehook_real_cost", at=self.cue_at("rehook.ch10_real_cost", 88.20))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch10.tension_payment_dispute", at=self.riser_at("s83.dispute", 157.26))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch10.tension_payment_dispute", at=self.cue_at("s83.dispute", 157.26))
         self.cue_sound("alert", label="ch10.s83_payment_dispute", at=self.cue_at("s83.dispute", 157.26))
 
     def construct(self):
@@ -1040,15 +1038,15 @@ class Chapter11(ChapterDriver):
 
     def cue_chapter_sfx(self):
         self.cue_sound("transition", label="ch11.s84_ai_ground", at=self.cue_at("s84.ai_ground", 1.54))
-        self.cue_sound("riser", gain_db=-21.5, label="ch11.riser_digital_sovereignty", at=self.riser_at("s86.sovereignty", 29.67))
+        self.cue_sound("riser", gain_db=-21.5, label="ch11.riser_digital_sovereignty", at=self.cue_at("s86.sovereignty", 29.67))
         self.cue_sound("stinger", label="ch11.s86_digital_sovereignty", at=self.cue_at("s86.sovereignty", 29.67))
         self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 39.53))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.riser_at("s90.unified_app", 43.49))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.cue_at("s90.unified_app", 43.49))
         self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 43.49))
         self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 56.16))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch11.rehook_no_privacy_law", at=self.cue_at("s91.no_law", 64.37))
         self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 64.37))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.riser_at("s89.who_sees", 71.91))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.cue_at("s89.who_sees", 71.91))
         self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 74.61))
 
     def construct(self):
@@ -1105,8 +1103,8 @@ class Chapter12(ChapterDriver):
 
     def cue_chapter_sfx(self):
         self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 9.91))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.riser_at("s93b.condition", 20.85))
-        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.riser_at("s97.thirteen_years", 46.30))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.cue_at("s93b.condition", 20.85))
+        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.cue_at("s97.thirteen_years", 46.30))
         self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 46.30))
         self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 50.08))
         self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 59.28))
@@ -1171,13 +1169,13 @@ class Chapter13(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.riser_at("s102.score", 13.86))
+        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.cue_at("s102.score", 13.86))
         self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_at("s102.score", 13.86))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch13.rehook_governance_gap", at=self.cue_at("s107.gap", 44.57))
         self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_at("s107.gap", 44.57))
         self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_at("s106.rounded", 56.33))
         self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_at("s108.saudi", 65.30))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.riser_at("s109.lesson", 87.33))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.cue_at("s109.lesson", 87.33))
         self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_at("s109.lesson", 87.33))
         self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_at("s110.benchmark", 91.82))
 
@@ -1255,15 +1253,15 @@ class Chapter14(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("riser", gain_db=-21.5, label="ch14.rehook_three_tests", at=self.riser_at("s111.three_tests", 0.77))
+        self.cue_sound("riser", gain_db=-21.5, label="ch14.rehook_three_tests", at=self.cue_at("s111.three_tests", 0.77))
         self.cue_sound("hero_pop", label="ch14.s111_three_tests", at=self.cue_at("s111.three_tests", 0.77))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch14.rehook_transparency_gap", at=self.riser_at("s117.transparency", 51.10))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch14.rehook_transparency_gap", at=self.cue_at("s117.transparency", 51.10))
         self.cue_sound("alert", label="ch14.s117_transparency_gap", at=self.cue_at("s117.transparency", 51.10))
         self.cue_sound("counter_tick", label="ch14.s114_hundred_days", at=self.cue_at("s114.hundred_days", 57.32))
         self.cue_sound("sub_drop", gain_db=-20.5, label="ch14.rehook_results_verdict", at=self.cue_at("s122.verdict", 77.07))
         self.cue_sound("stinger", label="ch14.s122_results_verdict", at=self.cue_at("s122.verdict", 77.07))
         self.cue_sound("counter_tick", label="ch14.s123_year_2015_warning", at=self.cue_at("s123.year_2015", 87.99))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch14.rehook_who_pays_payoff", at=self.riser_at("s121b.who_pays", 111.45))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch14.rehook_who_pays_payoff", at=self.cue_at("s121b.who_pays", 111.45))
         self.cue_sound("hero_pop", label="ch14.s121b_who_pays_payoff", at=self.cue_at("s121b.who_pays", 111.45))
 
     def construct(self):
