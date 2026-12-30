@@ -1286,11 +1286,38 @@ def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar"
 def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
                                   stem="captions", max_cpl=42, max_cps=CANONICAL_AR_MAX_CPS,
                                   wps=3.2, max_sec=None, para_pause=0.35,
-                                  target_duration=None):
-    """Single parameterized Arabic SRT + WebVTT generator for 16:9 long-form
-    captions (<=42 CPL) with `Language: ar` VTT header and strict RTL directional marks."""
+                                  target_duration=None, episode_slug=None):
+    """Single parameterized Arabic SRT + WebVTT + TTML 1.0 generator for 16:9 long-form
+    captions (<=42 CPL) with `Language: ar` VTT header and strict RTL directional marks.
+
+    When a canonical ``script_segments.json`` exists alongside ``script_path``, delegates
+    to ``pipeline.localization_and_publish.compile_ar_captions_from_script`` so SDH cues, 1:1 bilingual
+    timing parity, paragraph-level TTML styles, and zero line-break violations are preserved.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    srt_path = out_dir / f"{stem}.ar.srt"
+    vtt_path = out_dir / f"{stem}.ar.vtt"
+    ttml_path = out_dir / f"{stem}.ar.ttml"
+
+    script_p = Path(script_path)
+    seg_path = script_p.parent / "script_segments.json"
+    from pipeline import localization_and_publish as _lap
+
+    if seg_path.is_file() and max_sec is None and target_duration is None:
+        ep_slug = str(episode_slug or script_p.parent.name or DEFAULT_EPISODE_SLUG)
+        report = _lap.compile_ar_captions_from_script(
+            script_path=script_p,
+            ar_srt_path=srt_path,
+            ar_vtt_path=vtt_path,
+            ar_ttml_path=ttml_path,
+            max_cpl=max_cpl,
+            max_cps=max_cps,
+            segments_path=seg_path,
+            episode_slug=ep_slug,
+        )
+        return srt_path, vtt_path, int(report["cue_count"]), []
+
     words = script_to_word_timings(
         script_path=script_path, wps=wps, max_sec=max_sec,
         para_pause=para_pause, target_duration=target_duration,
@@ -1298,13 +1325,13 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
     safe_cps = max(1.0, float(max_cps) - 0.25)
     cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=safe_cps, apply_rtl=True)
     problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True)
-    srt_path = out_dir / f"{stem}.ar.srt"
-    vtt_path = out_dir / f"{stem}.ar.vtt"
-    ttml_path = out_dir / f"{stem}.ar.ttml"
     cap_mod.write_srt(cues, srt_path)
     write_vtt_ar(cues, vtt_path, language="ar")
-    cap_mod.write_ttml(cues, ttml_path, language="ar", direction="rtl", apply_rtl=True)
+    _lap.write_ttml(cues, ttml_path, language="ar", direction="rtl", apply_rtl=True)
     return srt_path, vtt_path, len(cues), problems
+
+
+FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 
 # ---------------------------------------------------------------------------
@@ -1598,6 +1625,7 @@ def _render_dialogue_stem(
     pass1 = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             *pcm_in_args,
             "-i", safe_voice,
             "-af", f"{pre_chain},{trim_stage}{pad_stage},{pass1_ln}",
@@ -1629,6 +1657,7 @@ def _render_dialogue_stem(
     run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             *pcm_in_args,
             "-i", safe_voice,
             "-vn",
@@ -1991,6 +2020,7 @@ def build_dynamic_ducked_mix_cmd(
     pcm_input_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(v_path, voice_pcm=voice_pcm) else []
     cmd = [
         "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         *pcm_input_args,
         "-i", _safe_ffmpeg_io_path(v_path, label="voice_path"),
     ]
@@ -2094,7 +2124,9 @@ def _render_me_stem(
         )
         cmd = [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-stream_loop", "-1", "-i", safe_music,
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", safe_sfx,
             "-filter_complex", graph,
             "-map", "[me]",
@@ -2103,6 +2135,7 @@ def _render_me_stem(
     else:
         cmd = [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", safe_sfx,
             "-af", f"{mix_fmt},apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},{WCAG_BG_LIMITER_FILTER}",
             *_am_dubbing_wav_out_args(safe_out),
@@ -2306,6 +2339,7 @@ def _measure_wav_integrated_lufs(wav_path: Path, *, timeout: float = DEFAULT_FFM
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
             "-af", "ebur128=framelog=quiet",
             "-f", "null", "-",
@@ -2333,6 +2367,7 @@ def _enforce_bg_stem_lufs_ceiling(
     try:
         cmd = [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
             "-vn",
             "-af", f"volume={gain_db:.4f}dB",
@@ -2624,6 +2659,7 @@ def probe_voice_alignment_gain_db(
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_p, voice_pcm=voice_pcm) else []
     cmd = [
         "ffmpeg", "-hide_banner", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         *pcm_in_args,
         "-i", _safe_ffmpeg_io_path(voice_p, label="voice_path"),
         "-vn", "-af", ",".join(af_parts),
@@ -2702,9 +2738,13 @@ def build_mla_standalone_export_cmd(
         if trim_duration_s and trim_duration_s > 0.0:
             post_parts.extend([f"atrim=0:{float(trim_duration_s):.6f}", "asetpts=PTS-STARTPTS"])
 
-    cmd: list[str] = ["ffmpeg", "-hide_banner", "-y", "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path")]
+    cmd: list[str] = [
+        "ffmpeg", "-hide_banner", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+        "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path"),
+    ]
     if me_p is not None:
-        cmd.extend(["-i", _safe_ffmpeg_io_path(me_p, label="me_stem_path")])
+        cmd.extend(["-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", _safe_ffmpeg_io_path(me_p, label="me_stem_path")])
         filt = (
             f"[0:a]{dub_chain},asplit=2[vfg][vkey_raw];"
             "[vkey_raw]apad[vkey];"
@@ -2898,7 +2938,7 @@ def build_concat_chapters_cmd(
 
     inputs: list[str] = []
     for vp in safe_inputs:
-        inputs.extend(["-i", vp])
+        inputs.extend(["-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", vp])
 
     target_pix_fmt = (
         str(spec["pix_fmt"])
@@ -3165,7 +3205,11 @@ def build_mix_cmd(
     voice_s = str(_am_resolve_safe_path(voice, eff_voice_base, label="voice"))
     resample = _resample_48k_filter(use_soxr=use_soxr)
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_s, voice_pcm=voice_pcm) else []
-    cmd: list[str] = ["ffmpeg", "-y", *pcm_in_args, "-i", _safe_ffmpeg_io_path(voice_s, label="voice")]
+    cmd: list[str] = [
+        "ffmpeg", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+        *pcm_in_args, "-i", _safe_ffmpeg_io_path(voice_s, label="voice"),
+    ]
     graph: list[str] = []
     bg_labels: list[str] = []
 
@@ -3294,6 +3338,7 @@ def build_normalise_pass2_cmd(
         stages.extend([f"atrim=0:{float(trim_duration_s):.6f}", "asetpts=PTS-STARTPTS"])
     return [
         "ffmpeg", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", _safe_ffmpeg_io_path(src, label="src"),
         "-af", ",".join(stages),
         "-c:a", "pcm_f32le",
@@ -3347,7 +3392,8 @@ def _normalise_mix_wav_in_process(
     resample = _resample_48k_filter(use_soxr=use_soxr)
     fallback_limiter = AAC_PEAK_LIMITER_FILTER if aac_headroom else PEAK_LIMITER_FILTER
     _run_cmd(
-        ["ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(src, label="src"),
+        ["ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+         "-i", _safe_ffmpeg_io_path(src, label="src"),
          "-af", f"{fallback_limiter},{resample}", "-c:a", "pcm_f32le", "-ar", "48000",
          _safe_ffmpeg_io_path(dst, label="dst")],
         timeout=timeout,
@@ -4022,6 +4068,8 @@ def _resample_pcm_to_target(
         "-hide_banner",
         "-loglevel",
         "error",
+        "-protocol_whitelist",
+        FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-f",
         "s16le",
         "-ar",
@@ -4892,6 +4940,7 @@ def _run_tts_loudnorm_pass1(
     pass1 = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", safe_ffmpeg_src,
             "-af", pass1_af,
             "-f", "null", "-",
@@ -4917,6 +4966,7 @@ def _build_tts_master_encode_cmd(
     """Build the Pass 2 FFmpeg encode command for WAV or AAC-LC TTS mastering."""
     cmd: list[str] = [
         "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", safe_ffmpeg_src,
         "-vn",
         "-af", pass2_af,
@@ -5137,6 +5187,7 @@ def _measure_loudnorm_pass1(
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
             "-i", safe_media,
             "-af", af,
             "-f", "null", "-",
@@ -5240,7 +5291,11 @@ def _build_x265_video_args(
     if deblock:
         x265_items.append(f"deblock={deblock}")
     if pass_num is not None:
-        safe_stats = _safe_ffmpeg_io_path(passlogfile, label="passlogfile").replace(":", "\\:")
+        safe_stats = (
+            _safe_ffmpeg_io_path(passlogfile, label="passlogfile")
+            .replace("\\", "\\\\")
+            .replace(":", "\\:")
+        )
         x265_items.extend([f"pass={int(pass_num)}", f"stats={safe_stats}.log"])
 
     rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(spec["video_bitrate"])]
@@ -5573,9 +5628,12 @@ def build_export_profile_cmd(
     )
     color_flags = _color_flags_for_spec(spec)
 
-    cmd: list[str] = ["ffmpeg", "-y", "-i", safe_v]
+    cmd: list[str] = ["ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_v]
     if a_path is not None:
-        cmd.extend(["-i", _safe_ffmpeg_io_path(a_path, label="audio_path"), "-map", "0:v:0", "-map", "1:a:0"])
+        cmd.extend([
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+            "-i", _safe_ffmpeg_io_path(a_path, label="audio_path"), "-map", "0:v:0", "-map", "1:a:0",
+        ])
     cmd.extend(["-vf", vf, *video_args, "-pix_fmt", pix_fmt, *color_flags])
 
     if pass_num == 1:
@@ -5666,7 +5724,8 @@ def build_encode_cmd(
         )
         if pass_num == 1:
             return [
-                "ffmpeg", "-y", "-i", _safe_ffmpeg_io_path(video, label="video"),
+                "ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+                "-i", _safe_ffmpeg_io_path(video, label="video"),
                 "-map", "0:v:0", "-vf", eff_vf, *v_args, "-pix_fmt", pix,
                 *color_flags, "-an", "-f", "null", "-",
             ]
@@ -5698,7 +5757,9 @@ def build_encode_cmd(
 
     return [
         "ffmpeg", "-y",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", _safe_ffmpeg_io_path(video, label="video"),
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", _safe_ffmpeg_io_path(audio, label="audio"),
         "-map", "0:v:0", "-map", "1:a:0",
         "-vf", eff_vf, *v_args, "-pix_fmt", pix, *color_flags,

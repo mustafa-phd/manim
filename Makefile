@@ -31,7 +31,7 @@ help:
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
-	@echo "  captions          Generate Arabic SRT + WebVTT captions (<=42 CPL, <=20 CPS) into videos/<episode>/captions/"
+	@echo "  captions          Compile canonical bilingual AR+EN SRT/WebVTT/TTML 1.0 captions (SDH + <=42 CPL, <=20 CPS) into videos/<episode>/captions/"
 	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
 	@echo "  align             Align voiceover word timestamps (WORDS=words.json [AUDIO_DURATION=s])"
