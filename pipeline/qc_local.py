@@ -42,7 +42,11 @@ from components.tokens import (
     APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
     APCA_LC_LARGE as _TOKENS_APCA_LC_LARGE,
     HEADLINE_MAX_WIDTH as _TOKENS_HEADLINE_MAX_WIDTH,
+    MAIN_TITLE_DEFAULT_PT as MAIN_TITLE_DEFAULT_PT,
+    MAIN_TITLE_MAX_PT as MAIN_TITLE_MAX_PT,
+    MAIN_TITLE_MIN_PT as MAIN_TITLE_MIN_PT,
     MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
+    SIZE as _TOKENS_SIZE,
 )
 from pipeline.audio_master import escape_ffmpeg_filter_path
 from pipeline.captions import (
@@ -3105,6 +3109,149 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     }
 
 
+_MAIN_TITLE_ASSIGN_TARGETS = frozenset({"main_title", "title_mob", "promise_main", "tagline"})
+_MAIN_TITLE_WRAPPER_FNS = frozenset({"fit", "fit_width", "VGroup", "Group"})
+_MAIN_TITLE_CONST_MAP = {
+    "MAIN_TITLE_MIN_PT": float(MAIN_TITLE_MIN_PT),
+    "MAIN_TITLE_MAX_PT": float(MAIN_TITLE_MAX_PT),
+    "MAIN_TITLE_DEFAULT_PT": float(MAIN_TITLE_DEFAULT_PT),
+}
+
+
+def _resolve_ast_font_size_pt(node) -> float | None:
+    """Resolve a numeric font-size AST expression (literal, SIZE.<tier>, or MAIN_TITLE_*_PT)."""
+    if node is None:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return float(node.value)
+    if isinstance(node, ast.Name) and node.id in _MAIN_TITLE_CONST_MAP:
+        return _MAIN_TITLE_CONST_MAP[node.id]
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "SIZE":
+        val = getattr(_TOKENS_SIZE, node.attr, None)
+        if isinstance(val, (int, float)):
+            return float(val)
+    return None
+
+
+def _extract_call_size_pt(call_node: ast.Call) -> float | None:
+    """Extract font size from a title-building call, unwrapping thin fit wrappers."""
+    cur = call_node
+    while isinstance(cur, ast.Call):
+        fn_name = cur.func.id if isinstance(cur.func, ast.Name) else (
+            cur.func.attr if isinstance(cur.func, ast.Attribute) else ""
+        )
+        if fn_name in _MAIN_TITLE_WRAPPER_FNS and cur.args and isinstance(cur.args[0], ast.Call):
+            cur = cur.args[0]
+            continue
+        for kw in cur.keywords:
+            if kw.arg in ("title_size", "size", "font_size"):
+                return _resolve_ast_font_size_pt(kw.value)
+        if len(cur.args) >= 2:
+            pos_val = _resolve_ast_font_size_pt(cur.args[1])
+            if pos_val is not None:
+                return pos_val
+        if fn_name == "header_zone":
+            return float(MAIN_TITLE_DEFAULT_PT)
+        if fn_name == "ar_title":
+            return float(_TOKENS_SIZE.headline)
+        if fn_name == "big":
+            return 84.0
+        if fn_name == "shot_big":
+            return 72.0
+        return None
+    return None
+
+
+def audit_main_title_scale_band(
+    episode_dir=None,
+    *,
+    repo_root=REPO_ROOT,
+    min_pt: float = MAIN_TITLE_MIN_PT,
+    max_pt: float = MAIN_TITLE_MAX_PT,
+):
+    """Audit all shot classes in `videos/<episode>/chapters/shots*.py` to enforce the
+    standardized main shot title scale band `[min_pt, max_pt]` (default 48..54pt),
+    preventing oversized standalone headers and tiny/cramped portrait-paired titles."""
+    root = Path(repo_root)
+    ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
+    chapters_dir = ep_dir / "chapters"
+    lo = max(float(_TOKENS_MIN_FONT_SIZE), float(min_pt))
+    hi = max(lo, float(max_pt))
+
+    violations: list[str] = []
+    checked_shots = 0
+    measured_titles = 0
+
+    if not chapters_dir.is_dir():
+        return {
+            "name": "main_title_scale_band",
+            "ok": True,
+            "min_pt": lo,
+            "max_pt": hi,
+            "checked_shots": 0,
+            "measured_titles": 0,
+            "violations": [],
+        }
+
+    for py_path in sorted(chapters_dir.glob("shots*.py")):
+        try:
+            rel = py_path.relative_to(root).as_posix()
+        except ValueError:
+            rel = py_path.as_posix()
+        try:
+            tree = _parse_ast_cached(py_path, filename=rel)
+        except SyntaxError as exc:
+            violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+            continue
+
+        for cls_node in tree.body:
+            if not isinstance(cls_node, ast.ClassDef):
+                continue
+            checked_shots += 1
+            shot_sizes: list[tuple[int, float, str]] = []
+
+            for sub in ast.walk(cls_node):
+                if isinstance(sub, ast.Call):
+                    fn_name = sub.func.id if isinstance(sub.func, ast.Name) else (
+                        sub.func.attr if isinstance(sub.func, ast.Attribute) else ""
+                    )
+                    if fn_name == "header_zone":
+                        pt = _extract_call_size_pt(sub)
+                        if pt is not None:
+                            shot_sizes.append((sub.lineno, pt, "header_zone"))
+                elif isinstance(sub, ast.Assign) and isinstance(sub.value, ast.Call):
+                    for tgt in sub.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id in _MAIN_TITLE_ASSIGN_TARGETS:
+                            pt = _extract_call_size_pt(sub.value)
+                            if pt is not None:
+                                shot_sizes.append((sub.lineno, pt, tgt.id))
+
+            if not shot_sizes:
+                violations.append(
+                    f"{rel}:{cls_node.lineno} ({cls_node.name}): no main shot title size detected"
+                )
+                continue
+
+            for lineno, pt, source in shot_sizes:
+                measured_titles += 1
+                if pt < lo - 1e-6 or pt > hi + 1e-6:
+                    reason = "too small/cramped" if pt < lo else "oversized"
+                    violations.append(
+                        f"{rel}:{lineno} ({cls_node.name} {source}): main title size={pt:g}pt is {reason} "
+                        f"(expected {lo:g}..{hi:g}pt)"
+                    )
+
+    return {
+        "name": "main_title_scale_band",
+        "ok": not violations,
+        "min_pt": lo,
+        "max_pt": hi,
+        "checked_shots": checked_shots,
+        "measured_titles": measured_titles,
+        "violations": violations,
+    }
+
+
 _FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
 _FORBIDDEN_ENGLISH_IRAQPASS_RE = re.compile(r"\bIraq\s*Pass\b", re.IGNORECASE)
 _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
@@ -4680,8 +4827,8 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         if "prev_theta + math.radians(" not in (exec_src or ""):
             violations.append("components/sync.py:_execute_camera_push must compute relative theta via prev_theta + math.radians(...)")
         prot_src = ast.get_source_segment(sync_src, methods["auto_protect_2d_hud_and_plates"]) if "auto_protect_2d_hud_and_plates" in methods else ""
-        if "_collect_mixed_2d_hud" not in (prot_src or "") and "_is_2d_hud" not in (prot_src or ""):
-            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must traverse mixed 3D/2D groups for _is_2d_hud descendants")
+        if "_collect_mixed_2d_hud" not in (prot_src or ""):
+            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must partition mixed 3D/2D groups via _collect_mixed_2d_hud")
     else:
         violations.append("components/sync.py not found")
 
@@ -4693,8 +4840,8 @@ def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
         rg_src = ast.get_source_segment(td_src, rg_node) if rg_node else ""
         if "frame_3d_safe(ring_grp)" not in (rg_src or ""):
             violations.append("components/three_d.py:radial_gauge_3d must call frame_3d_safe(ring_grp) only (not full gauge)")
-        if "_is_2d_hud = True" not in (rg_src or ""):
-            violations.append("components/three_d.py:radial_gauge_3d must mark readout/subtitle with _is_2d_hud = True")
+        if "_is_2d_hud" in (rg_src or ""):
+            violations.append("components/three_d.py:radial_gauge_3d must not use legacy _is_2d_hud tags (rely on automatic 2D/3D partitioning)")
     else:
         violations.append("components/three_d.py not found")
 
@@ -10365,6 +10512,7 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
+        "main_title_scale_band": audit_main_title_scale_band(episode_dir=ep_dir, repo_root=root),
         "editorial_bidi_hygiene": dict(precomputed_editorial_bidi_hygiene) if precomputed_editorial_bidi_hygiene is not None else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
         "episode_facts_caveats": dict(precomputed_episode_facts_audit) if precomputed_episode_facts_audit is not None else check_episode_facts_caveats(ep_dir, repo_root=root),
         "standards_readiness": dict(precomputed_standards_readiness) if precomputed_standards_readiness is not None else check_standards_readiness(episode_dir=ep_dir, repo_root=root),

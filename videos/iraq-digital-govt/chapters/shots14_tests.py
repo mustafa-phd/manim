@@ -314,7 +314,7 @@ class S111ThreeTests(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=62)
+        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=52)
 
         c1_core = _instrument_col("1", "calculator-fill", "الحساب", "كشف الكلفة", GOLD, title_color=C.GOLD_LIGHT, max_width=3.50)
         c2_core = _instrument_col("2", "book-fill", "القانون", "نشر المسودة", TEAL, title_color=C.TEAL_LIGHT, max_width=3.50)
@@ -386,7 +386,7 @@ class S112FeasibilityStudy(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=60)
+        hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
 
         # RIGHT: Shared 1:1.414 Portrait 3D 133-page study dossier + crisp single-line status
         r_doc = dossier_3d(
@@ -497,7 +497,7 @@ class S113DraftDeadline(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=62)
+        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=52)
 
         # RIGHT: Animated Countdown Clock Dial + '3 أشهر'
         clock_ring = _mark_lint_ignore(Circle(radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.0))
@@ -602,7 +602,7 @@ class S114HundredDayPlan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=62)
+        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=52)
 
         def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
             return rtl_stack(
@@ -706,7 +706,7 @@ class S115DraftMustSettle(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=62)
+        hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=52)
 
         def _agency_pillar_3d(ttl: str, sub: str, col: str) -> Group:
             blk = Prism(dimensions=[0.38, 0.88, 0.38], fill_color=col, fill_opacity=0.94, stroke_width=0)
@@ -811,7 +811,7 @@ class S116DataAndResearchers(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=62)
+        hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=52)
 
         # RIGHT (Primary): 3D Encrypted Data Vault with animated access rings & flow packets
         vault_rig = _build_encrypted_vault_3d(self, TEAL)
@@ -891,7 +891,7 @@ class S117PrepareNotPublish(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=62)
+        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): Shared 1:1.414 Portrait 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
         r_dossier = dossier_3d(
@@ -1006,7 +1006,7 @@ class S117bHundredDayRequirements(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مطلوب خطة المئة يوم", accent=SKY, title_size=62)
+        hdr = g.header_zone("مطلوب خطة المئة يوم", accent=SKY, title_size=52)
 
         # 3 stepped rising 3D monoliths (RIGHT -> LEFT: البداية -> النهاية -> النتائج)
         m1 = _station_monolith_3d(1.30, 0.85, TEAL)
@@ -1086,7 +1086,7 @@ class S118TransparentAccount(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=62)
+        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=52)
 
         # TOP BAND: Concrete 3D $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3D extruded ledger bars atop plinth)
         savings_metric = fit_arabic_text(
@@ -1211,7 +1211,7 @@ class S119RealTransaction(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=62)
+        hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=52)
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 smartphone mockup atop 3D plinth
         ur_logo_phone = load_product_logo("ur_portal.png", height=0.46)
@@ -1307,7 +1307,7 @@ class S120CommentsQuestion(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=62)
+        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): Interactive Viewer Comment Thread Mockup with live pulse highlight
         thread_shell = _mark_lint_ignore(
@@ -1436,7 +1436,7 @@ class S121DocumentedFollowUp(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=62)
+        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=52)
 
         def _dossier_parts(t: str, s: str, col: str, mw: float):
             doc = dossier_3d(
@@ -1548,7 +1548,7 @@ class S121aBudgetVotePostponed(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=60)
+        hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=52)
 
         cal_26 = _build_calendar_card("26", "كانون الأول", "السبت", CORAL)
         shift_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.65, LEFT * 0.65, buff=0, color=GOLD, stroke_width=2.8))
@@ -1608,7 +1608,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=62)
+        hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=52)
 
         scale_mob = _build_balance_scale(tilt_rad=-0.08)
         scale_plinth = plinth_3d(2.20, GOLD)
@@ -1680,7 +1680,7 @@ class S122Verdict(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=62)
+        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=52)
 
         def _verdict_parts(title: str, sub: str, col: str):
             gauge = speedometer_gauge(
@@ -1799,7 +1799,7 @@ class S123Year2015(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=62)
+        hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=52)
 
         def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True, pier_h: float = 0.72) -> Group:
             pier = _station_monolith_3d(0.76, pier_h, col)
@@ -1902,7 +1902,7 @@ class S124EndBridge(ShotScene):
         )
 
         # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20) & clearing top-left logo
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=SIZE.headline, color=CREAM), 9.50)
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=52, color=CREAM), 9.50)
         promise_main.to_edge(UP, buff=0.80)
         promise_main.align_to([5.58, 0, 0], RIGHT)
         clamp_safe(promise_main)

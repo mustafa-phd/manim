@@ -151,7 +151,7 @@ class S77AppBreaksDayOne(ShotScene):
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
             accent=CORAL,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
@@ -241,7 +241,7 @@ class S78ThreeObstacles(ShotScene):
         hdr = grid.header_zone(
             "ثلاث عقبات على الأرض",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # 1. RIGHT: Bandwidth Speedometer Gauge (الإنترنت)
@@ -391,7 +391,7 @@ class S79ElectronicThenPaper(ShotScene):
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
             accent=CORAL,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Unified tall ~9:19.5 Digital Smartphone Node (إلكتروني أولاً)
@@ -469,7 +469,7 @@ class S80GatewaysUnavailable(ShotScene):
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
             accent=CORAL,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT (Primary): Boxless Global Gateways Column with Blocked Stripe & PayPal rows
@@ -633,7 +633,7 @@ class S81QiGatewayFees(ShotScene):
         hdr = grid.header_zone(
             "عمولات بوابة الدفع الرسمية",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Boxless Official Gateway Rate Column with generous breathing room around Qi lockup & dividers
@@ -736,7 +736,7 @@ class S81bSaleEffect(ShotScene):
         hdr = grid.header_zone(
             "أثر العمولة على 100,000 دينار",
             accent=GOLD,
-            title_size=58,
+            title_size=50,
         )
 
         # RIGHT: 2,000 دينار calculator panel with strictly proportional 2% deduction split bar
@@ -798,7 +798,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         hdr = grid.header_zone(
             "سقف البوابة والتطبيق المصغّر",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Gateway Cap Meter Panel («الدفع بواسطة كي»)
@@ -873,7 +873,7 @@ class S81dLocal(ShotScene):
         hdr = grid.header_zone(
             "ثانياً: المحلي والمحفظة",
             accent=TEAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Smart Card Graphic + 1,000 دينار + explicit دينار remainder + deduction bar
@@ -989,7 +989,7 @@ class S81d2Small(ShotScene):
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
             accent=TEAL,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Glowing Zero-Fee Shield + Threshold Slider
@@ -1103,7 +1103,7 @@ class S81eQiMerchantChannels(ShotScene):
         hdr = grid.header_zone(
             "قنوات كي للتاجر",
             accent=GOLD,
-            title_size=62,
+            title_size=52,
         )
 
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
@@ -1194,7 +1194,7 @@ class S82EcommerceSystem(ShotScene):
         hdr = grid.header_zone(
             "نظام التجارة 4 لسنة 2025",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Interactive E-Commerce Storefront Browser Mockup (inset rounded chrome bar, zero corner bleed)
@@ -1327,7 +1327,7 @@ class S83NoDisputeMechanism(ShotScene):
         hdr = grid.header_zone(
             "منو يحسم نزاع الدفع؟",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): 3D Merchant Terminal Plinth + Storefront Awning + Boxless Typography
@@ -1429,7 +1429,7 @@ class S84AiNeedsGround(ShotScene):
         hdr = grid.header_zone(
             "الذكاء يحتاج أرضية فعلية",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # CENTER: 3D Isometric AI Server Rack with Spinning Cooling Fans & Cloud Uplink
@@ -1495,7 +1495,7 @@ class S85WhoIsResponsible(ShotScene):
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # CENTER: Live Governance Radar with Rotating Sweep Sector
@@ -1572,7 +1572,7 @@ class S86SameSlogan(ShotScene):
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         sanad_portrait = framed_portrait_clean(

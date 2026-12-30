@@ -1323,7 +1323,7 @@ class S16DigitalDinar(ShotScene):
             "من يصدر الدينار الرقمي؟",
             max_width=6.80,
             color=C.TEXT,
-            size=44,
+            size=50,
             alignment="RIGHT",
         )
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.92)

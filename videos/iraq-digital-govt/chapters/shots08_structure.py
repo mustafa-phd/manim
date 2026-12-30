@@ -163,7 +163,7 @@ class S54NotFromZero(ShotScene):
         hdr = grid.header_zone(
             "الوزارة ما انبنت من الصفر",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): Animated RTL Institutional Convergence Network (5 source nodes -> Ministry Hub)
@@ -286,7 +286,7 @@ class S55SevenDirectorates(ShotScene):
         hdr = grid.header_zone(
             "سبع مجالات بثلاث مجموعات",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Radial Org-Chart Wheel (3 color-coded sectors: 3/7 TEAL, 2/7 SKY, 2/7 CORAL)
@@ -389,7 +389,7 @@ class S56TheCompany(ShotScene):
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Realistic Government Portal Window wrapping HQ photo + live status bar
@@ -518,7 +518,7 @@ class S57TransferScope(ShotScene):
         hdr = grid.header_zone(
             "كم ينتقل فعلياً؟",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # Center Speedometer Gauge
@@ -622,7 +622,7 @@ class S59WhereFrom(ShotScene):
         hdr = grid.header_zone(
             "منين إجت الجهات الخمس؟",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # RIGHT (Primary): 3D Multi-Ministry Routing Hub with stacked level-tilted Prism plinths & orbital ring
@@ -801,7 +801,7 @@ class S60StandaloneOrMerged(ShotScene):
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
             accent=GOLD,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         # Center-top Interlocking Mechanical Gears Assembly
@@ -883,7 +883,7 @@ class S61ToolsExisted(ShotScene):
         hdr = grid.header_zone(
             "أدوات موجودة بسقف واحد",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # Concrete 3D Architectural Roof Truss (3D gold beam + pitched rafters)
@@ -986,7 +986,7 @@ class S62NameShrunk(ShotScene):
         hdr = grid.header_zone(
             "الاسم المختفي بالواجهة",
             accent=CORAL,
-            title_size=SIZE.headline,
+            title_size=54,
         )
 
         col_w = 4.80
@@ -1140,7 +1140,7 @@ class S65NotCosmetic(ShotScene):
         hdr = grid.header_zone(
             "اختفاء الاسم مو شكلي",
             accent=GOLD,
-            title_size=60,
+            title_size=52,
         )
 
         # RIGHT: Concrete 3D Stepped Workforce Monument + Cleanly Formatted 'حوالي 4,000 موظف وباحث'

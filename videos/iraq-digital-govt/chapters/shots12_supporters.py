@@ -276,7 +276,7 @@ class S93ScatteredFields(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=SIZE.headline)
+        hdr = g.header_zone("حجة المؤيدين: ملفات مبعثرة", accent=GOLD, title_size=54)
 
         t1 = _build_agency_tower_3d(TEAL, height=0.92)
         t2 = _build_agency_tower_3d(VIOLET, height=1.12)
@@ -392,7 +392,7 @@ class S93bAhmedKazem(ShotScene):
         title_mob = fit_arabic_text(
             "صوت المؤيدين",
             max_width=6.60,
-            size=SIZE.headline,
+            size=52,
             color=CREAM,
             bg=C.BG,
             max_lines=1,
@@ -472,7 +472,7 @@ class S94NoMinisterNoBudget(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=62)
+        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=52)
 
         # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
         chair_3d = _build_vacant_chair_3d(SKY)
@@ -600,7 +600,7 @@ class S95MinisterSolved(ShotScene):
         title_mob = fit_arabic_text(
             "شنو انحل؟ شنو بقى؟",
             max_width=6.60,
-            size=SIZE.headline,
+            size=52,
             color=CREAM,
             bg=C.BG,
             max_lines=1,
@@ -687,7 +687,7 @@ class S96DedicatedMinistry(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=62)
+        hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=52)
 
         # RIGHT: Animated Ministry Data-Bridge Diagram (direct unboxed glyphs + flowing packets)
         min_a = safe_deep_icon("building-fill", TEAL, C.BG, height=0.68, max_width=0.68)
@@ -701,7 +701,7 @@ class S96DedicatedMinistry(ShotScene):
         bridge_viz = rtl_row(min_a, VGroup(bridge_line, bridge_arc, bridge_pkt, bridge_flow), min_b, buff=0.18)
 
         r_ttl = fit_arabic_text(
-            "ربط البيانات", max_width=4.70, size=SIZE.h1, color=C.TEAL_LIGHT, bg=C.BG,
+            "ربط البيانات", max_width=4.70, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         r_body = ar_title(
@@ -729,7 +729,7 @@ class S96DedicatedMinistry(ShotScene):
         _mark_lint_ignore(bp_viz)
 
         l_ttl = fit_arabic_text(
-            "التشريعات", max_width=4.70, size=SIZE.h1, color="#E2D9FF", bg=C.BG,
+            "التشريعات", max_width=4.70, size=SIZE.card_title, color="#E2D9FF", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_body = ar_title(
@@ -806,7 +806,7 @@ class S97SignatureLaw2012(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=62)
+        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): 3D 2012 Statute Ledger + 3D 13-year elapsed dial
         ledger = _build_statute_ledger_3d(GOLD)
@@ -937,7 +937,7 @@ class S98Instructions2025(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=62)
+        hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=52)
 
         # RIGHT (Primary): Shared 1:1.414 Portrait 3D Gazette Dossier + Clean Gazette Typography
         gazette = dossier_3d(
@@ -1039,7 +1039,7 @@ class S99MarketActivation(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=60)
+        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): 3D Legislation Dossier atop plinth + single-line status facts
         leg_doc = dossier_3d(
@@ -1055,7 +1055,7 @@ class S99MarketActivation(ShotScene):
         leg_plinth = plinth_3d(2.35, TEAL, height=0.07, depth=0.22, fill_opacity=0.88)
         leg_3d = centered_stack(leg_doc, leg_plinth, buff=0.10)
         r_ttl = fit_arabic_text(
-            "التشريع", max_width=4.45, size=SIZE.h1, color=C.TEAL_LIGHT, bg=C.BG,
+            "التشريع", max_width=4.45, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         r_meter = _mini_meter(1.0, TEAL, width=4.35, height=0.09)
@@ -1091,7 +1091,7 @@ class S99MarketActivation(ShotScene):
         chart_viz = Group(chart_base, axis_h, axis_v, flat_curve, curve_flow_path, curve_pkts)
 
         l_ttl = fit_arabic_text(
-            "السوق؟", max_width=4.65, size=SIZE.h1, color="#FFC8D4", bg=C.BG,
+            "السوق؟", max_width=4.65, size=SIZE.card_title, color="#FFC8D4", bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         l_pt1 = _editorial_line("أثره غير معلوم", CORAL, max_width=4.65, size=SIZE.body, color=C.TEXT_SOFT)
@@ -1161,7 +1161,7 @@ class S100CompetitorNotUnifier(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=62)
+        hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): 3D Three-Agency Collision Ring with animated conflict arcs & packets
         collision_ring = _build_collision_ring_3d(self)
@@ -1249,7 +1249,7 @@ class S101PowersUnsettled(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=62)
+        hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=52)
 
         # Extruded 3D overlapping jurisdictional discs showing contested overlaps
         def _venn_disc(col: str, op: float = 0.26) -> Group:

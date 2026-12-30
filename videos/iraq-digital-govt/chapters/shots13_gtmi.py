@@ -148,7 +148,7 @@ class S102GtmiRecall(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=58)
+        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -222,7 +222,7 @@ class S102bCore60(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=62)
+        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=52)
 
         g_mob = speedometer_gauge(
             60.48,
@@ -312,7 +312,7 @@ class S103Services64(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=62)
+        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=52)
 
         bar = progress_bar_rtl(
             "تقديم الخدمات الرقمية",
@@ -380,7 +380,7 @@ class S104Enablers36(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=62)
+        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=52)
 
         g_mob = speedometer_gauge(
             36.31,
@@ -473,7 +473,7 @@ class S105Engagement25(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=60)
+        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
 
         g_mob = speedometer_gauge(
             25.04,
@@ -566,7 +566,7 @@ class S106CoreAndTotal(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=60)
+        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=52)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -639,7 +639,7 @@ class S107RealProblem(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=62)
+        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=52)
 
         chart = bar_chart_rtl(
             [
@@ -729,7 +729,7 @@ class S108SaudiJordan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=58)
+        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=50)
 
         chart = bar_chart_rtl(
             [
@@ -809,7 +809,7 @@ class S109JordanOneEntity(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=62)
+        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=52)
 
         # RIGHT (Primary): 3D Unified Ministry Hub Mockup with converging telecom conduits
         hub_3d = _build_unified_ministry_hub_3d(self)
@@ -911,7 +911,7 @@ class S110Benchmark(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=62)
+        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=52)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
