@@ -64,6 +64,7 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_scan_line,
+    attach_fg_updater,
 )
 from components.three_d import dossier_3d
 from pipeline.common import CORAL, GOLD, SKY, TEAL, VIOLET
@@ -102,7 +103,7 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
                     m.stretch_to_fit_height(nh)
                 return _upd
 
-            bar.add_updater(_make_upd(st))
+            attach_fg_updater(scene, bar, _make_upd(st), kind="waveform")
     return grp
 
 
@@ -457,9 +458,6 @@ class S39Study133(ShotScene):
 class S40TwoStories(ShotScene):
     """Dual Broadcast Split-Screen: large uniform 2:3 portraits + refined RTL labels & live audio waveforms."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "greenzone.jpg",
@@ -659,9 +657,6 @@ class S41BothExplain(ShotScene):
 class S42VoteFirstMinister(ShotScene):
     """Commanding 2:3 Al-Darraji portrait on RIGHT + Parliament Confidence Hemicycle Widget on LEFT."""
 
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
-
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
             "s42_vote_parliament_hall.jpg",
@@ -745,9 +740,6 @@ class S42VoteFirstMinister(ShotScene):
 
 class S43CvMinistries(ShotScene):
     """Commanding 2:3 Minister portrait on RIGHT + Connected Vertical Career-Node Spine on LEFT."""
-
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -854,9 +846,6 @@ class S43CvMinistries(ShotScene):
 
 class S44CvVerdict(ShotScene):
     """Commanding 2:3 Al-Darraji portrait + Digital-Infrastructure Plate & Dual Readiness Meters."""
-
-    def lint_frame(self, *args, min_font_size: float | None = None, **kwargs):
-        return super().lint_frame(*args, min_font_size=21.0 if min_font_size is None else min_font_size, **kwargs)
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(

@@ -212,14 +212,185 @@ def _resolve_fg_motion_targets(mob, scene=None, *, max_depth: int = 6) -> list:
     return resolved
 
 
-def _register_fg_updater(scene, mob, updater) -> None:
-    """Attach `updater` to `mob` and track it on `scene._fg_motion_entries` for guaranteed cleanup."""
-    mob.add_updater(updater)
-    entries = getattr(scene, "_fg_motion_entries", None)
-    if entries is None:
-        entries = []
-        scene._fg_motion_entries = entries
-    entries.append((mob, updater))
+class _MotionEntry:
+    """Single tracked foreground updater owned by a shot scope."""
+
+    __slots__ = ("scope_id", "mob", "updater", "kind", "active")
+
+    def __init__(self, scope_id: int, mob, updater, kind: str = "custom"):
+        self.scope_id = int(scope_id)
+        self.mob = mob
+        self.updater = updater
+        self.kind = str(kind)
+        self.active = True
+
+
+def _mob_family_ids(mob) -> set[int]:
+    """Return object IDs for `mob` and all of its descendants (headless-safe)."""
+    if mob is None:
+        return set()
+    get_fam = getattr(mob, "get_family", None)
+    if callable(get_fam):
+        return {id(m) for m in get_fam() if m is not None}
+    ids = {id(mob)}
+    for child in getattr(mob, "submobjects", ()) or ():
+        ids.update(_mob_family_ids(child))
+    return ids
+
+
+def _is_brand_logo_family(mob) -> bool:
+    """Return True if `mob` or any descendant is the persistent top-left brand logo."""
+    if mob is None:
+        return False
+    if getattr(mob, "_is_brand_logo", False):
+        return True
+    get_fam = getattr(mob, "get_family", None)
+    if callable(get_fam):
+        return any(getattr(m, "_is_brand_logo", False) for m in get_fam())
+    return any(_is_brand_logo_family(c) for c in (getattr(mob, "submobjects", ()) or ()))
+
+
+class ShotMotionController:
+    """Shot-scoped foreground motion controller tracking updater ownership by scope token
+    and target mobject family, with per-beat suspension and brand-logo preservation."""
+
+    def __init__(self):
+        self.current_scope: int = 1
+        self._entries: list[_MotionEntry] = []
+        self.register_seq: int = 0
+
+    @property
+    def entries(self) -> list[_MotionEntry]:
+        return list(self._entries)
+
+    def begin_scope(self) -> int:
+        self.current_scope += 1
+        return self.current_scope
+
+    def register(self, mob, updater, *, kind: str = "custom", scope_id: int | None = None) -> _MotionEntry | None:
+        """Attach `updater` to `mob` under `scope_id`, protecting brand logo and Arabic 2D text."""
+        if mob is None or updater is None or not hasattr(mob, "add_updater"):
+            return None
+        if _is_brand_logo_family(mob):
+            return None
+        if kind in ("float", "spin", "scan", "pulse") and _contains_arabic_text(mob):
+            return None
+
+        sid = self.current_scope if scope_id is None else int(scope_id)
+        # Deduplicate replaceable continuous kinds on the same target within the active scope
+        if kind not in ("flow", "custom"):
+            kept: list[_MotionEntry] = []
+            for entry in self._entries:
+                if entry.scope_id == sid and id(entry.mob) == id(mob) and entry.kind == kind:
+                    if entry.active and hasattr(entry.mob, "remove_updater"):
+                        entry.mob.remove_updater(entry.updater)
+                    entry.active = False
+                else:
+                    kept.append(entry)
+            self._entries = kept
+
+        mob.add_updater(updater)
+        entry = _MotionEntry(sid, mob, updater, kind=kind)
+        self._entries.append(entry)
+        self.register_seq += 1
+        return entry
+
+    def suspend_for_targets(self, animated_mobs) -> list[_MotionEntry]:
+        """Temporarily detach any active tracked updater whose target family intersects `animated_mobs`."""
+        animated_ids: set[int] = set()
+        for mob in animated_mobs:
+            animated_ids.update(_mob_family_ids(mob))
+        if not animated_ids:
+            return []
+
+        suspended: list[_MotionEntry] = []
+        for entry in self._entries:
+            if not entry.active or entry.mob is None:
+                continue
+            if _mob_family_ids(entry.mob) & animated_ids:
+                if hasattr(entry.mob, "remove_updater"):
+                    entry.mob.remove_updater(entry.updater)
+                entry.active = False
+                suspended.append(entry)
+        return suspended
+
+    def resume(self, suspended: list[_MotionEntry]) -> None:
+        """Re-attach previously suspended updaters that remain owned by this controller."""
+        live = set(self._entries)
+        for entry in suspended:
+            if entry in live and not entry.active and entry.mob is not None and hasattr(entry.mob, "add_updater"):
+                entry.mob.add_updater(entry.updater)
+                entry.active = True
+
+    def clear_scope(self, scope_id: int | None = None, *extra_mobs) -> None:
+        """Detach tracked updaters for `scope_id` (or all scopes if None), preserving brand logo."""
+        remaining: list[_MotionEntry] = []
+        for entry in self._entries:
+            if scope_id is None or entry.scope_id == int(scope_id):
+                if entry.active and entry.mob is not None and hasattr(entry.mob, "remove_updater"):
+                    entry.mob.remove_updater(entry.updater)
+                entry.active = False
+            else:
+                remaining.append(entry)
+        self._entries = remaining
+
+        if scope_id is None:
+            for root in extra_mobs:
+                if root is None:
+                    continue
+                get_fam = getattr(root, "get_family", None)
+                family = get_fam() if callable(get_fam) else (root,)
+                for child in family:
+                    if getattr(child, "_is_brand_logo", False):
+                        continue
+                    if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
+                        child.clear_updaters()
+            self.begin_scope()
+
+
+def get_shot_motion_controller(scene) -> ShotMotionController:
+    """Return (creating lazily if absent) the shot-scoped `ShotMotionController` on `scene`."""
+    ctrl = getattr(scene, "_shot_motion_controller", None)
+    if not isinstance(ctrl, ShotMotionController):
+        ctrl = ShotMotionController()
+        scene._shot_motion_controller = ctrl
+    return ctrl
+
+
+def _extract_animation_targets(anims) -> list:
+    """Recursively collect all target mobjects referenced by a beat's animation tree."""
+    targets: list = []
+
+    def _visit(obj):
+        if obj is None:
+            return
+        sub_anims = getattr(obj, "animations", None)
+        if sub_anims:
+            for child in sub_anims:
+                _visit(child)
+        mob = getattr(obj, "mobject", None)
+        if mob is not None:
+            targets.append(mob)
+
+    for anim in anims:
+        _visit(anim)
+    return targets
+
+
+def _register_fg_updater(scene, mob, updater, *, kind: str = "custom") -> None:
+    """Attach `updater` to `mob` via `scene`'s `ShotMotionController` for scoped lifecycle management."""
+    get_shot_motion_controller(scene).register(mob, updater, kind=kind)
+
+
+def attach_fg_updater(scene, mob, updater, *, kind: str = "custom"):
+    """Public tracked helper for custom continuous foreground updaters (sway, clock hands, waveforms).
+
+    Skips in static `animate_mode=False` and registers with the shot-scoped motion controller.
+    """
+    if mob is None or updater is None or not getattr(scene, "animate_mode", False):
+        return None
+    entry = get_shot_motion_controller(scene).register(mob, updater, kind=kind)
+    return updater if entry is not None else None
 
 
 def attach_fg_float(
@@ -256,7 +427,7 @@ def attach_fg_float(
             return _upd
 
         upd = _make_upd(state)
-        _register_fg_updater(scene, target, upd)
+        _register_fg_updater(scene, target, upd, kind="float")
         updaters.append(upd)
     return updaters[0] if len(updaters) == 1 else updaters
 
@@ -304,7 +475,7 @@ def attach_fg_flow_packets(
                     m.move_to(ln.point_from_proportion(p))
                 return _upd
 
-            _register_fg_updater(scene, pkt, _make_upd(st, path_mob, reverse))
+            _register_fg_updater(scene, pkt, _make_upd(st, path_mob, reverse), kind="flow")
     return packets
 
 
@@ -334,7 +505,7 @@ def attach_fg_spin(
             return _upd
 
         upd = _make_spin(pivot)
-        _register_fg_updater(scene, target, upd)
+        _register_fg_updater(scene, target, upd, kind="spin")
         updaters.append(upd)
     return updaters[0] if len(updaters) == 1 else updaters
 
@@ -350,7 +521,7 @@ def attach_fg_scan_line(
 ):
     """Attach continuous tracked harmonic audit/radar scanner sweep along X or Y axis.
 
-    Skips in static `animate_mode=False` and registers on `scene._fg_motion_entries` for cleanup.
+    Skips in static `animate_mode=False` and registers with the shot-scoped `ShotMotionController` for cleanup.
     """
     if beam_mob is None or not getattr(scene, "animate_mode", False):
         return None
@@ -374,7 +545,7 @@ def attach_fg_scan_line(
             return _upd
 
         upd = _make_scan(state)
-        _register_fg_updater(scene, target, upd)
+        _register_fg_updater(scene, target, upd, kind="scan")
         updaters.append(upd)
     return updaters[0] if len(updaters) == 1 else updaters
 
@@ -425,23 +596,23 @@ def attach_fg_pulse(
             return _upd
 
         upd = _make_upd(state)
-        _register_fg_updater(scene, target, upd)
+        _register_fg_updater(scene, target, upd, kind="pulse")
         updaters.append(upd)
     return updaters[0] if len(updaters) == 1 else updaters
 
 
-def clear_fg_motion(scene, *mobs) -> None:
-    """Cleanly remove all tracked foreground motion updaters before `store_shot`."""
-    entries = getattr(scene, "_fg_motion_entries", None)
-    if entries:
-        for mob, upd in entries:
-            if mob is not None and hasattr(mob, "remove_updater"):
-                mob.remove_updater(upd)
-        entries.clear()
+def clear_fg_motion(scene, *mobs, scope_id: int | None = None) -> None:
+    """Cleanly remove tracked foreground motion updaters for `scope_id` (or active shot) before `store_shot`."""
+    ctrl = getattr(scene, "_shot_motion_controller", None)
+    if isinstance(ctrl, ShotMotionController):
+        ctrl.clear_scope(scope_id, *mobs)
+        return
     for root in mobs:
         if root is None:
             continue
-        for child in root.get_family():
+        get_fam = getattr(root, "get_family", None)
+        family = get_fam() if callable(get_fam) else (root,)
+        for child in family:
             if getattr(child, "_is_brand_logo", False):
                 continue
             if hasattr(child, "clear_updaters") and getattr(child, "updaters", None):
@@ -456,7 +627,8 @@ def _apply_fg_motion_specs(scene, fg_motion) -> list:
     """
     if fg_motion is None or not getattr(scene, "animate_mode", False):
         return []
-    before_count = len(getattr(scene, "_fg_motion_entries", None) or ())
+    ctrl = get_shot_motion_controller(scene)
+    before_seq = ctrl.register_seq
     spawned: list = []
     if callable(fg_motion):
         res = fg_motion(scene)
@@ -486,8 +658,7 @@ def _apply_fg_motion_specs(scene, fg_motion) -> list:
                 attach_fg_pulse(scene, target, **opts)
             else:
                 raise ValueError(f"Unknown fg_motion kind {kind!r}; expected float, flow, spin, scan, or pulse")
-    after_count = len(getattr(scene, "_fg_motion_entries", None) or ())
-    if after_count <= before_count:
+    if ctrl.register_seq <= before_seq:
         shot_name = getattr(scene, "_current_shot_name", None) or type(scene).__name__
         raise ValueError(
             f"Explicit fg_motion in {shot_name} attached zero foreground updaters "
@@ -1701,7 +1872,8 @@ def _cine_engine(
     _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
     fg_items = [*([head] if head is not None else []), *all_mobs]
     _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
-    clear_fg_motion(scene, *([plate_mob, head, *all_mobs] if mode == "linear" else all_mobs))
+    if float(eff_hold) > 0.0:
+        clear_fg_motion(scene, *([plate_mob, head, *all_mobs] if mode == "linear" else all_mobs))
     store_shot(scene, Group(plate_mob, *fg_items))
     if mode == "show" and lock_hud:
         lock_2d_hud(scene, plate_mob, head)
@@ -1848,20 +2020,23 @@ def play_live_beats(
                     kept = [(kept[0][0], budget, kept[0][2])]
                 valid_beats = kept
 
-    attached_fg = False
+    ctrl = get_shot_motion_controller(scene)
     if fg_motion is not None:
         _apply_fg_motion_specs(scene, fg_motion)
-        attached_fg = True
 
     try:
         for valid, rt, rf in valid_beats:
             anims_to_play = list(valid)
             if plate_mob is not None:
                 anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-            scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
+            beat_targets = _extract_animation_targets(anims_to_play)
+            suspended = ctrl.suspend_for_targets(beat_targets)
+            try:
+                scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
+            finally:
+                ctrl.resume(suspended)
     finally:
-        if attached_fg:
-            clear_fg_motion(scene)
+        clear_fg_motion(scene)
 
 
 # ---------------------------------------------------------------------------
@@ -1887,13 +2062,50 @@ def teardown_shot_hud(scene, *, keep_mobs=()):
     scene._shot_fixed_hud = tuple(m for m in prev if m is not None and id(m) in keep_ids)
 
 
+def _filter_2d_hud_mobs(scene, *mobs) -> list:
+    """Enforce the 3D-exclusion invariant for `lock_2d_hud`: extract only pure-2D roots
+    and never pass `_is_3d` or 3D primitive geometry to fixed-in-frame HUD registration."""
+    scene_filter = getattr(scene, "_filter_pure_2d_hud_targets", None)
+    if callable(scene_filter):
+        return scene_filter(*mobs)
+
+    from components.sync import THREE_D_PRIMITIVE_TYPES
+
+    def _is_atomic_3d(node) -> bool:
+        return bool(getattr(node, "_is_3d", False) or isinstance(node, THREE_D_PRIMITIVE_TYPES))
+
+    def _has_3d(node) -> bool:
+        if _is_atomic_3d(node):
+            return True
+        return any(_has_3d(c) for c in (getattr(node, "submobjects", ()) or ()))
+
+    out: list = []
+
+    def _visit(node):
+        if node is None or _is_atomic_3d(node):
+            return
+        if not _has_3d(node):
+            out.append(node)
+            return
+        for child in getattr(node, "submobjects", ()) or ():
+            _visit(child)
+
+    for mob in mobs:
+        _visit(mob)
+    return out
+
+
 def lock_2d_hud(scene, *mobs, replace: bool = False):
-    """Keep 2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves."""
+    """Keep pure-2D background plates and Arabic HUD text flat/fixed-in-frame during 3D camera moves.
+
+    Enforces the 3D-exclusion invariant: any mixed 3D/2D or true-3D mobject is partitioned so
+    only pure-2D descendants are locked and 3D geometry is never registered as fixed-in-frame.
+    """
     if not getattr(scene, "animate_mode", False):
         return
     if replace:
         teardown_shot_hud(scene)
-    valid = [m for m in mobs if m is not None]
+    valid = _filter_2d_hud_mobs(scene, *(m for m in mobs if m is not None))
     if replace:
         scene._shot_fixed_hud = tuple(valid)
     else:
@@ -2089,60 +2301,20 @@ def play_rehook_beat(
         return None
     kb_wait(scene, plate_mob, cue_key)
 
-    if style == "pill":
+    is_pill = style == "pill"
+    if is_pill:
         resolved_icon = icon_name or "arrow-left-circle-fill"
         rt = min(0.75, float(scene.dur(cue_key, cap=0.75))) if hasattr(scene, "dur") else 0.65
         rt = max(0.35, rt)
         label = fit(shot_big(text, size=38, color=C.CREAM), 7.6)
         glyph_h = paired_icon_height(label, min_height=0.44, max_height=0.84)
-        ic = icon_badge(
-            resolved_icon,
-            accent,
-            glyph_height=glyph_h,
-            shape="rounded",
-            fill=C.SURFACE_DEEP,
-            bg=C.BG,
-            stroke_width=1.8,
-        )
-        badge = pill(
-            rtl_row(ic, label, buff=0.22),
-            accent,
-            pad_x=0.52,
-            pad_y=0.22,
-            fill=C.BG,
-            opacity=0.94,
-            stroke_width=3.0,
-        )
-        badge.to_edge(DOWN, buff=max(CAPTION_SAFE_BOTTOM_BUFF, float(bottom_buff)))
-        clamp_safe(badge)
-        badge.set_z_index(40)
-        ts = (
-            word_timestamps
-            if word_timestamps is not None
-            else cue_word_timestamps(scene, text, cue_key, rt, relative=False)
-        )
-        rehook_anims = [
-            pop_in(badge, shift=UP * 0.14),
-            write_rtl(label[0], word_timestamps=ts, total_duration=rt),
-        ]
-        if plate_mob is not None:
-            rehook_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)))
-        scene.play(
-            *rehook_anims,
-            run_time=rt,
-            rate_func=EASE.enter,
-        )
-        lock_2d_hud(scene, badge)
-        prev = getattr(scene, "_prev_shot_group", None)
-        if prev is not None:
-            prev.add(badge)
-        return badge
+    else:
+        resolved_icon = icon_name or "lightning-charge-fill"
+        rt = min(float(scene.dur(cue_key, cap=1.1)), 1.1) if hasattr(scene, "dur") else 0.85
+        rt = max(0.35, min(rt, 1.2))
+        label = fit(shot_big(text, size=42, color=C.CREAM), 5.8)
+        glyph_h = paired_icon_height(label, min_height=0.46, max_height=0.88)
 
-    resolved_icon = icon_name or "lightning-charge-fill"
-    rt = min(float(scene.dur(cue_key, cap=1.1)), 1.1) if hasattr(scene, "dur") else 0.85
-    rt = max(0.35, min(rt, 1.2))
-    lbl = fit(shot_big(text, size=42, color=C.CREAM), 5.8)
-    glyph_h = paired_icon_height(lbl, min_height=0.46, max_height=0.88)
     ic = icon_badge(
         resolved_icon,
         accent,
@@ -2152,29 +2324,40 @@ def play_rehook_beat(
         bg=C.BG,
         stroke_width=1.8,
     )
-    row = rtl_row(ic, lbl, buff=0.22)
-    badge = label_plate(
-        row,
-        accent,
-        pad_x=0.34,
-        pad_y=0.16,
-        fill=C.BG,
-        opacity=0.94,
-        radius=0.22,
-        stroke_width=3,
-    )
+    row = rtl_row(ic, label, buff=0.22)
+    if is_pill:
+        badge = pill(
+            row,
+            accent,
+            pad_x=0.52,
+            pad_y=0.22,
+            fill=C.BG,
+            opacity=0.94,
+            stroke_width=3.0,
+        )
+    else:
+        badge = label_plate(
+            row,
+            accent,
+            pad_x=0.34,
+            pad_y=0.16,
+            fill=C.BG,
+            opacity=0.94,
+            radius=0.22,
+            stroke_width=3,
+        )
     badge.to_edge(DOWN, buff=max(CAPTION_SAFE_BOTTOM_BUFF, float(bottom_buff)))
     clamp_safe(badge)
     badge.set_z_index(40)
     ts = (
         word_timestamps
         if word_timestamps is not None
-        else cue_word_timestamps(scene, text, cue_key, rt, relative=True)
+        else cue_word_timestamps(scene, text, cue_key, rt, relative=not is_pill)
     )
     rehook_anims = [
         pop_in(badge[0], shift=UP * 0.14),
         pop_in(ic, shift=UP * 0.14),
-        write_rtl(lbl, word_timestamps=ts, total_duration=rt),
+        write_rtl(label, word_timestamps=ts, total_duration=rt),
     ]
     if plate_mob is not None:
         rehook_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)))
@@ -2234,6 +2417,7 @@ __all__ = [
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
     "_pulse_seq", "_hdr_kw",
+    "ShotMotionController", "get_shot_motion_controller", "attach_fg_updater",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_spin", "attach_fg_scan_line", "attach_fg_pulse", "clear_fg_motion",
     "layout_portrait_shot",
     "play_live_beats",

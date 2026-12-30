@@ -2923,22 +2923,29 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
 
 @pytest.mark.requires_manim
 def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
-    pytest.importorskip("manim")
-    from manim import VGroup
-    from components import cards, sync, three_d
+    from manim import Prism, Text, VGroup
+    from components import cards, shot_helpers, sync, three_d
 
     gauge = three_d.radial_gauge_3d(0.64, center_label="64%", subtitle="الخدمات")
     assert getattr(gauge.ring, "_is_3d", False) is True
-    assert getattr(gauge.readout, "_is_2d_hud", False) is True
-    assert getattr(gauge.subtitle, "_is_2d_hud", False) is True
+    assert not hasattr(gauge.readout, "_is_2d_hud")
+    assert not hasattr(gauge.subtitle, "_is_2d_hud")
 
-    parent = VGroup(gauge)
+    # Mixed 3D/2D groups modeled on S91AppWithoutLaw / S54NotFromZero / S111ThreeTests
+    plinth = three_d.plinth_3d(2.4)
+    dossier = three_d.dossier_3d(width=1.6)
+    pedestal = Prism(dimensions=[1.2, 0.2, 0.3])
+    lbl_a = Text("عراق باس")
+    lbl_b = Text("قانون غائب")
+    mixed_col = VGroup(plinth, dossier, pedestal, VGroup(lbl_a, lbl_b))
+
     fixed_seen: list[object] = []
 
     class _MockHudScene(sync.SyncedChapterScene):
         def __init__(self):
-            self.mobjects = [parent]
-            self._fixed_hud_mobjects = set()
+            self.animate_mode = True
+            self.mobjects = [VGroup(gauge), mixed_col]
+            self._fixed_hud_mobjects = []
 
         def add_fixed_in_frame_mobjects(self, *mobs):
             fixed_seen.extend(mobs)
@@ -2948,6 +2955,18 @@ def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
     assert gauge.readout in fixed_seen
     assert gauge.subtitle in fixed_seen
     assert gauge.ring not in fixed_seen
+    assert plinth not in fixed_seen
+    assert dossier not in fixed_seen
+    assert pedestal not in fixed_seen
+    assert any(m is lbl_a or lbl_a in m.get_family() for m in fixed_seen)
+
+    # 3D exclusion invariant in lock_2d_hud()
+    fixed_seen.clear()
+    shot_helpers.lock_2d_hud(sc, mixed_col, dossier, replace=True)
+    assert dossier not in fixed_seen
+    assert plinth not in fixed_seen
+    assert pedestal not in fixed_seen
+    assert all(not sc._contains_3d_geometry(m) for m in fixed_seen)
 
     phone = cards.smartphone_mockup(
         icon_name="wifi-off",
@@ -3392,6 +3411,119 @@ def test_wave51b_pure_python_resolution_filter_padding_and_tonemap_math(monkeypa
     repo_root = Path(__file__).resolve().parents[1]
     assert "bg4k_" not in (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
     assert "4K (3840x2160)" not in (plates.ChapterPlateEngine.__doc__ or "")
+
+
+def test_hud_partitioning_and_font_floor_contracts_headless():
+    """Headless AST verification for automatic 2D/3D HUD partitioning, 3D exclusion,
+    24pt lint_frame floor, and Regular default weight in editorial_line."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
+    three_d_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
+    cards_src = (repo_root / "components" / "cards.py").read_text(encoding="utf-8")
+    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+
+    # 1. Zero legacy _is_2d_hud opt-in tags remain in sync.py or three_d.py
+    assert "_is_2d_hud" not in three_d_src
+    assert "_is_2d_hud" not in sync_src
+
+    # 2. Automatic recursive partitioning & 3D exclusion in sync.py and shot_helpers.py
+    assert "_is_atomic_3d" in sync_src
+    assert "_filter_pure_2d_hud_targets" in sync_src
+    assert "_filter_2d_hud_mobs" in helpers_src
+
+    # 3. Hard MIN_FONT_SIZE (24pt) floor in lint_frame and Regular default in editorial_line
+    assert "max(\n            float(MIN_FONT_SIZE)," in sync_src
+    cards_tree = ast.parse(cards_src)
+    ed_fn = next(n for n in cards_tree.body if isinstance(n, ast.FunctionDef) and n.name == "editorial_line")
+    ed_src = ast.get_source_segment(cards_src, ed_fn) or ""
+    assert 'weight if weight is not None else "Regular"' in ed_src
+    assert ">= 42" not in ed_src
+    assert "min_font_size=MIN_FONT_SIZE" in ed_src
+
+
+def test_shot_motion_controller_and_unified_rehook_headless():
+    """Headless behavioral & AST check for ShotMotionController scoped lifecycle,
+    per-beat updater suspension/resume, brand-logo preservation, and disjoint pill rehook."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+
+    assert "_fg_motion_entries" not in helpers_src
+    assert "class ShotMotionController" in helpers_src
+    assert "def attach_fg_updater(" in helpers_src
+    assert "if float(eff_hold) > 0.0:" in helpers_src
+    assert "suspend_for_targets" in helpers_src
+
+    # Verify play_rehook_beat uses one disjoint assembly on full label VGroup (no label[0] truncation)
+    tree = ast.parse(helpers_src)
+    rh_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_rehook_beat")
+    rh_src = ast.get_source_segment(helpers_src, rh_fn) or ""
+    assert "write_rtl(label[0]" not in rh_src
+    assert "pop_in(badge," not in rh_src
+    assert "pop_in(badge[0]" in rh_src
+    assert "pop_in(ic" in rh_src
+    assert "write_rtl(label," in rh_src
+
+    # Execute ShotMotionController logic directly via lightweight headless namespace
+    ns: dict[str, object] = {"_contains_arabic_text": lambda mob: bool(getattr(mob, "_is_text", False))}
+    for name in ("_MotionEntry", "_mob_family_ids", "_is_brand_logo_family", "ShotMotionController", "_extract_animation_targets"):
+        node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+
+    class _Mob:
+        def __init__(self, children=(), *, text=False, logo=False):
+            self.submobjects = list(children)
+            self.updaters = []
+            self._is_text = text
+            self._is_brand_logo = logo
+
+        def get_family(self):
+            out = [self]
+            for c in self.submobjects:
+                out.extend(c.get_family())
+            return out
+
+        def add_updater(self, u):
+            self.updaters.append(u)
+
+        def remove_updater(self, u):
+            if u in self.updaters:
+                self.updaters.remove(u)
+
+        def clear_updaters(self):
+            self.updaters.clear()
+
+    ctrl = ns["ShotMotionController"]()
+    child = _Mob()
+    parent = _Mob([child])
+    pkt = _Mob()
+    ar_txt = _Mob(text=True)
+    logo = _Mob(logo=True)
+    u_parent, u_pkt, u_logo = (lambda m, dt: None), (lambda m, dt: None), (lambda m, dt: None)
+    logo.add_updater(u_logo)
+
+    assert ctrl.register(ar_txt, lambda m, dt: None, kind="float") is None
+    assert ctrl.register(logo, lambda m, dt: None, kind="pulse") is None
+    assert ctrl.register(parent, u_parent, kind="float") is not None
+    assert ctrl.register(pkt, u_pkt, kind="flow") is not None
+
+    # Beat animating `child` must suspend `parent`'s float updater while keeping `pkt` flow alive
+    anim = types.SimpleNamespace(animations=[types.SimpleNamespace(mobject=child)])
+    targets = ns["_extract_animation_targets"]([anim])
+    suspended = ctrl.suspend_for_targets(targets)
+    assert u_parent not in parent.updaters
+    assert u_pkt in pkt.updaters
+    ctrl.resume(suspended)
+    assert u_parent in parent.updaters
+
+    # Scope teardown removes tracked updaters while preserving brand logo updater
+    ctrl.clear_scope(None, parent, pkt, logo)
+    assert not parent.updaters and not pkt.updaters
+    assert u_logo in logo.updaters
+
 
 
 

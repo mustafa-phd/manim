@@ -409,7 +409,7 @@ class S89WhoSeesData(ShotScene):
                 ("منو يتحاسب إذا تسربت؟", CORAL),
             ],
             max_width=6.80,
-            size=42,
+            size=34,
             item_buff=0.58,
         )
         divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
@@ -649,9 +649,10 @@ class S91AppWithoutLaw(ShotScene):
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
+            weight="Bold",
         )
-        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=42)
-        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=42)
+        l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
+        l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
         # CENTER: Clean contrast divider spanning the full 80% safe canvas with exact symmetric gaps
