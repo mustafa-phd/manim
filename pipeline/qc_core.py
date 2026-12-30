@@ -158,7 +158,13 @@ def scan_editorial_policy_text(
             f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
             "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
         )
-    m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
+    m_joined = re.search(
+        r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b",
+        no_urls_no_bidi,
+    ) or re.search(
+        r"\b(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)[،؛؟]",
+        no_urls,
+    )
     if m_joined:
         hits.append(
             f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "

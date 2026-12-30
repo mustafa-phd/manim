@@ -404,7 +404,6 @@ C = SimpleNamespace(
     SURFACE_DEEP="#160836",
     SURFACE_CARD="#110428",
     DIAL_FACE="#150833",
-    TRACK_DARK="#2A1254",
     BODY_DARK="#220C48",
     SHADOW="#0B0120",
     INDIGO_SOFT="#5A4A8A",
@@ -589,20 +588,24 @@ def validate_all_wcag_pairs(palette=None):
 
 
 def validate_all_apca_pairs(palette=None):
-    """Exhaustively validate all text, semantic, surface, indigo, danger-text, and data-series
-    pairs against BOTH WCAG 2.2 AA (>= 4.5:1 normal, >= 3.0:1 large) AND WCAG 3.0 APCA
-    (|Lc| >= 60 body, >= 45 large).
+    """Exhaustively validate all text, semantic, surface, indigo, danger-text, non-text UI
+    boundary (BORDER), and data-series pairs against BOTH WCAG 2.2 AA (>= 4.5:1 normal,
+    >= 3.0:1 large/UI) AND WCAG 3.0 APCA (|Lc| >= 60 body, >= 45 large/UI).
 
     Returns a list of (fg_label, bg_name, lc_value, is_large) tuples.
     Raises ValueError listing every failing pair if either WCAG 2.2 or WCAG 3.0 APCA fails.
     """
     pal = C if palette is None else palette
-    text_pairs = WCAG_PALETTE_PAIRS + INDIGO_AND_SURFACE_PAIRS + tuple(
-        pair for pair in DANGER_PAIRS if not pair[2]
+    ui_boundary_pairs = tuple(pair for pair in UI_PAIRS if pair[0] == "BORDER")
+    checked_pairs = (
+        WCAG_PALETTE_PAIRS
+        + INDIGO_AND_SURFACE_PAIRS
+        + tuple(pair for pair in DANGER_PAIRS if not pair[2])
+        + ui_boundary_pairs
     )
     results = []
     bad = []
-    for f, b, large in text_pairs:
+    for f, b, large in checked_pairs:
         if not (hasattr(pal, f) and hasattr(pal, b)):
             continue
         fg_hex = getattr(pal, f)

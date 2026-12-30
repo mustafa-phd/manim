@@ -3643,6 +3643,60 @@ def test_publish_manifest_tolerance_voice_chain_and_ttml_chapter_drift(tmp_path:
     assert (pkg_ok / "manifest.json").is_file()
 
 
+def test_arabic_captions_bidi_phrase_isolation_and_ttml_parity(tmp_path: Path):
+    """apply_rtl_marks, has_valid_rtl_marks, validate_ttml_xml, and delivered Arabic captions enforce unified BiDi isolation."""
+    from pipeline import captions, qc_local
+
+    LRI, RLI, RLM, PDI = captions.LRI, captions.RLI, captions.RLM, captions.PDI
+
+    # 1. Single LRI..PDI around multi-word Latin phrases with trailing punctuation outside
+    marked_3d = captions.apply_rtl_marks("3D Secure. فاختيار التاجر بين قنوات")
+    assert f"{LRI}3D Secure{PDI}." in marked_3d
+    assert f"{PDI} {LRI}" not in marked_3d
+    assert captions.apply_rtl_marks(marked_3d) == marked_3d
+    assert captions.has_valid_rtl_marks(marked_3d)
+
+    # 2. Leading unary signs stay inside LRI..PDI
+    marked_plus = captions.apply_rtl_marks("+75 شعبة")
+    assert f"{LRI}+75{PDI}" in marked_plus
+    assert captions.apply_rtl_marks(marked_plus) == marked_plus
+    assert captions.has_valid_rtl_marks(marked_plus)
+
+    # 3. Stray space before Arabic comma after isolate is removed
+    marked_comma = captions.apply_rtl_marks("داخل SuperQi ، تضاف عمولة")
+    assert f"{LRI}SuperQi{PDI}،" in marked_comma
+    assert captions.has_valid_rtl_marks(marked_comma)
+
+    # 4. Validators reject split isolates, unisolated unary signs, and stray spaces before ،
+    bad_split = f"{RLI}{RLM}{LRI}3D{PDI} {LRI}Secure{PDI}. فاختيار{PDI}"
+    bad_unary = f"{RLI}{RLM}+{LRI}75{PDI} شعبة{PDI}"
+    bad_comma = f"{RLI}{RLM}داخل {LRI}SuperQi{PDI} ، تضاف{PDI}"
+    for bad in (bad_split, bad_unary, bad_comma):
+        assert captions.has_valid_rtl_marks(bad) is False
+        hyg = captions.check_caption_hygiene([{"start": 0.0, "end": 2.0, "lines": [bad]}])
+        assert hyg
+
+    bad_ttml = tmp_path / "bad_split.ttml"
+    captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": [marked_3d]}], bad_ttml, language="ar")
+    bad_ttml.write_text(
+        bad_ttml.read_text(encoding="utf-8").replace(f"{LRI}3D Secure{PDI}", f"{LRI}3D{PDI} {LRI}Secure{PDI}"),
+        encoding="utf-8",
+    )
+    assert captions.validate_ttml_xml(bad_ttml, require_rtl_marks=True, expected_language="ar")["ok"] is False
+
+    # 5. Live delivered Arabic SRT/VTT/TTML pass with full parity on cue 304 and cues 294/298
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    cap_dir = ep_dir / "captions"
+    for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.ar.ttml"):
+        raw = (cap_dir / fname).read_text(encoding="utf-8")
+        assert f"{LRI}3D Secure{PDI}." in raw
+        assert f"{LRI}3D{PDI} {LRI}Secure{PDI}" not in raw
+        assert f"{LRI}SuperQi{PDI} ،" not in raw
+    read_rep = qc_local.check_captions_readability(ep_dir)
+    assert read_rep["ok"] is True, f"Readability violations: {read_rep['violations']}"
+
+
+
 
 
 

@@ -322,7 +322,7 @@ _NUM_CORE_WITH_LATIN = (
     r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*[A-Za-z]*"
     r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥]|\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z]))?"
     r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
-    r"|[A-Za-z][A-Za-z0-9._:/+-]*)"
+    r"|[A-Za-z](?:[A-Za-z0-9._:/+-]*[A-Za-z0-9%$])?)"
 )
 _NUM_ATOM_WITH_LATIN = rf"{_CMP_PREFIX}{_NUM_CORE_WITH_LATIN}"
 _BIDI_AUTO_NO_LATIN_RE = re.compile(
@@ -333,6 +333,7 @@ _BIDI_AUTO_NO_LATIN_RE = re.compile(
 _BIDI_AUTO_WITH_LATIN_RE = re.compile(
     rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
     rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:{_BIN_OP}|(?<=\s)/(?=\s))\s*{_NUM_CORE_WITH_LATIN})+)"
+    rf"|(?P<phrase>{_NUM_ATOM_WITH_LATIN}(?:[ \t]+{_NUM_CORE_WITH_LATIN})+)"
     rf"|(?P<atom>{_NUM_ATOM_WITH_LATIN})"
 )
 
@@ -486,11 +487,15 @@ def auto_isolate_bidi(
     allow_latin: bool = False,
     normalize_digits: bool = True,
     normalize_percent: bool = True,
+    bind_spaces: bool = True,
 ) -> str:
     """Automatically isolate mixed Arabic + numeric/operator/currency/date/Latin runs (idempotent).
 
     Preserves any existing UAX #9 directional isolate spans without double-wrapping while
-    unifying numerals across the full string.
+    unifying numerals across the full string. Contiguous space-separated Latin/alphanumeric
+    phrases (e.g. ``3D Secure``, ``Google Cloud``, ``Pay with Qi``) and leading unary
+    ``+``/``-`` signs (e.g. ``+75``, ``-15%``) are wrapped in a single ``LRI..PDI`` span,
+    leaving trailing sentence punctuation outside.
     """
     raw = str(text)
     if not raw:
@@ -513,14 +518,23 @@ def auto_isolate_bidi(
                 normalize_percent=normalize_percent,
                 normalize_digits=normalize_digits,
                 isolate="LTR",
-                bind_spaces=True,
+                bind_spaces=bind_spaces,
             )
+        phrase = m.groupdict().get("phrase")
+        if phrase is not None:
+            tok = _normalize_percent_tokens(phrase) if normalize_percent else phrase
+            tok = _canonicalize_unary_plus(tok)
+            if bind_spaces:
+                tok = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", tok)
+                tok = re.sub(r"[ \t]+", "\u00a0", tok)
+            return bidi_isolate(tok, direction="LTR")
         atom = m.group("atom")
         if normalize_percent:
             atom = _normalize_percent_tokens(atom)
         atom = _canonicalize_unary_plus(atom)
-        atom = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", atom)
-        atom = re.sub(r"[ \t]+", "\u00a0", atom)
+        if bind_spaces:
+            atom = _PREFIX_CMP_SPACE_RE.sub(lambda pm: f"{pm.group(1)}{pm.group(2)}\u00a0", atom)
+            atom = re.sub(r"[ \t]+", "\u00a0", atom)
         return bidi_isolate(atom, direction="LTR")
 
     out_parts: list[str] = []
@@ -534,8 +548,9 @@ def auto_isolate_bidi(
         out_parts.append(pattern.sub(_replace_match, seg))
     result = "".join(out_parts)
     if normalize_percent:
+        glue = "\u00a0" if bind_spaces else " "
         result = _ADJACENT_ISOLATED_PCT_RANGE_RE.sub(
-            lambda m: bidi_isolate(f"{m.group('first')}\u00a0{m.group('sep')}\u00a0{m.group('second')}", direction="LTR"),
+            lambda m: bidi_isolate(f"{m.group('first')}{glue}{m.group('sep')}{glue}{m.group('second')}", direction="LTR"),
             result,
         )
     return result

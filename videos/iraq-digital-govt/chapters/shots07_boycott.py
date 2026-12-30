@@ -1400,7 +1400,6 @@ class S53CArticle19Retain80(ShotScene):
             inner_radius=1.62,
             depth=0.14,
             color=GOLD,
-            track_color="#3A2468",
             center_label="80%",
             subtitle="يحتفظون بها",
             label_size=62,
