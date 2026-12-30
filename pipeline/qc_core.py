@@ -781,8 +781,97 @@ def compute_gop_stats_from_packets(packets):
     }
 
 
+_HEVC_NAL_TYPE_RE = re.compile(r"\bnal_unit_type\s+(?:[01]+\s+)?=\s*(\d+)")
+REQUIRED_DUBBING_STEMS: tuple[str, ...] = (
+    "dialogue_ar_iq.wav",
+    "me_stem_48khz.wav",
+    "sfx_bus_48khz.wav",
+)
+
+
+def _parse_hevc_trace_headers(trace_text: str) -> dict[str, object]:
+    """Parse FFmpeg `trace_headers` output for HEVC NAL unit types and closed-GOP IDR status."""
+    idr_w_radl = 0
+    idr_n_lp = 0
+    cra_count = 0
+    bla_count = 0
+    first_vcl_nal: int | None = None
+    for match in _HEVC_NAL_TYPE_RE.finditer(trace_text or ""):
+        nal_type = int(match.group(1))
+        if first_vcl_nal is None and 0 <= nal_type <= 31:
+            first_vcl_nal = nal_type
+        if nal_type == 19:
+            idr_w_radl += 1
+        elif nal_type == 20:
+            idr_n_lp += 1
+        elif nal_type == 21:
+            cra_count += 1
+        elif nal_type in (16, 17, 18):
+            bla_count += 1
+    idr_count = idr_w_radl + idr_n_lp
+    first_au_is_idr = first_vcl_nal in (19, 20)
+    closed_gop = cra_count == 0 and bla_count == 0 and idr_count > 0 and first_au_is_idr
+    return {
+        "codec_name": "hevc",
+        "idr_count": idr_count,
+        "idr_w_radl_count": idr_w_radl,
+        "idr_n_lp_count": idr_n_lp,
+        "cra_count": cra_count,
+        "bla_count": bla_count,
+        "first_au_is_idr": first_au_is_idr,
+        "closed_gop": closed_gop,
+    }
+
+
+def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
+    """Audit HEVC bitstream NAL unit types via stream-copy FFmpeg `trace_headers` without decoding."""
+    safe_path = _safe_ffmpeg_io_path(path)
+    try:
+        c_proc = run_subprocess(
+            [
+                "ffprobe", "-v", "error",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+                "-select_streams", "v:0",
+                "-show_entries", "stream=codec_name",
+                "-of", "default=nw=1:nk=1",
+                "-i", safe_path,
+            ],
+            check=False,
+            timeout=timeout,
+        )
+    except FileNotFoundError:
+        return None
+    if c_proc.returncode != 0:
+        return None
+    codec_name = (c_proc.stdout or "").strip().splitlines()[0].strip().lower() if (c_proc.stdout or "").strip() else ""
+    if codec_name not in ("hevc", "h265"):
+        return None
+    try:
+        t_proc = run_subprocess(
+            [
+                "ffmpeg", "-hide_banner", "-v", "info", "-nostats",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+                "-i", safe_path,
+                "-map", "0:v:0",
+                "-c:v", "copy", "-an",
+                "-bsf:v", "trace_headers",
+                "-f", "null", "-",
+            ],
+            check=False,
+            timeout=timeout,
+        )
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ffmpeg binary not found on PATH while auditing HEVC NAL units for {path}") from exc
+    if t_proc.returncode != 0:
+        stderr_txt = (t_proc.stderr or "").strip()
+        raise RuntimeError(
+            f"ffmpeg trace_headers exited with code {t_proc.returncode} while auditing HEVC NAL units for {path}: {stderr_txt}"
+        )
+    return _parse_hevc_trace_headers((t_proc.stderr or "") + "\n" + (t_proc.stdout or ""))
+
+
 def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Run compact CSV packet-level ffprobe to compute video keyframe indices and max GOP length (frames)."""
+    """Run compact CSV packet-level ffprobe to compute video keyframe indices, max GOP length, and HEVC NAL audit."""
     try:
         proc = run_subprocess(
             [
@@ -813,14 +902,19 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     raw_out = proc.stdout or ""
     if raw_out.lstrip().startswith("{"):
         packets = (json.loads(raw_out)).get("packets") or []
-        return compute_gop_stats_from_packets(packets)
-    csv_packets = [
-        {"flags": parts[1].strip() if len(parts) >= 2 else parts[0].strip()}
-        for raw_line in raw_out.splitlines()
-        if raw_line.strip()
-        for parts in [raw_line.strip().split(",")]
-    ]
-    return compute_gop_stats_from_packets(csv_packets)
+        stats = compute_gop_stats_from_packets(packets)
+    else:
+        csv_packets = [
+            {"flags": parts[1].strip() if len(parts) >= 2 else parts[0].strip()}
+            for raw_line in raw_out.splitlines()
+            if raw_line.strip()
+            for parts in [raw_line.strip().split(",")]
+        ]
+        stats = compute_gop_stats_from_packets(csv_packets)
+    hevc_nal = _probe_hevc_nal_units(path, timeout=timeout)
+    if hevc_nal is not None:
+        stats.update(hevc_nal)
+    return stats
 
 
 _CANONICAL_QC_CORE_PROFILES = {
@@ -1103,15 +1197,38 @@ def _check_export_delivery(
         max_gop_frames = safe_int(keyframe_info.get("max_gop_frames"))
         kf_idx = list(keyframe_info.get("keyframe_indices") or [])
         total_frames = safe_int(keyframe_info.get("total_frames"))
+        v_codec = str(v.get("codec_name") or "").strip().lower() if v else ""
+        has_hevc_nal = any(k in keyframe_info for k in ("closed_gop", "cra_count", "bla_count", "first_au_is_idr"))
+        cra_count = safe_int(keyframe_info.get("cra_count")) or 0
+        bla_count = safe_int(keyframe_info.get("bla_count")) or 0
+        idr_count = safe_int(keyframe_info.get("idr_count"))
+        first_au_is_idr = keyframe_info.get("first_au_is_idr")
+        closed_gop = keyframe_info.get("closed_gop")
+        hevc_open_gop = (v_codec == "hevc" or has_hevc_nal) and has_hevc_nal and (
+            cra_count > 0
+            or bla_count > 0
+            or closed_gop is False
+            or first_au_is_idr is False
+            or (idr_count is not None and idr_count <= 0)
+        )
         if (total_frames is not None and total_frames == 0) or not kf_idx:
             record("gop_interval", False, f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})", actual=max_gop_frames, expected=f"<= {max_gop_limit} frames")
         elif kf_idx[0] != 0:
             record("gop_interval", False, f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_idx[0]})", actual=kf_idx[0], expected=0)
+        elif hevc_open_gop:
+            record(
+                "gop_interval",
+                False,
+                f"gop_interval: open-GOP HEVC detected (CRA_NUT={cra_count}, BLA={bla_count}, IDR={idr_count}, first_au_is_idr={first_au_is_idr}); re-encode with open-gop=0 for closed-GOP IDR keyframes",
+                actual={"cra_count": cra_count, "bla_count": bla_count, "idr_count": idr_count, "first_au_is_idr": first_au_is_idr, "closed_gop": bool(closed_gop)},
+                expected={"cra_count": 0, "bla_count": 0, "first_au_is_idr": True, "closed_gop": True},
+            )
         elif max_gop_limit is None or max_gop_limit <= 0:
             record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
         else:
             ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
-            record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps)", actual=max_gop_frames, expected=max_gop_limit)
+            nal_note = f", closed_gop=True (IDR={idr_count})" if has_hevc_nal else ""
+            record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps{nal_note})", actual=max_gop_frames, expected=max_gop_limit)
 
     fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata = (
         _check_export_mp4_atoms(mp4_info, record)
@@ -1141,7 +1258,7 @@ def _check_export_delivery(
     if check_bitrate and spec is not None and spec.get("min_audio_bitrate_bps") is not None:
         min_a_bps = int(spec["min_audio_bitrate_bps"])
         target_a_br = str(spec.get("audio_bitrate") or f"{min_a_bps // 1000}k")
-        exp_a_br = f">= {min_a_bps} bps (target {target_a_br})"
+        exp_a_br = f">= {min_a_bps} bps floor (target {target_a_br})"
         if not au or a_br is None:
             record(
                 "audio_bitrate_bounds",
@@ -1155,7 +1272,7 @@ def _check_export_delivery(
             record(
                 "audio_bitrate_bounds",
                 ok_abr,
-                f"audio_bitrate_bounds: {a_br} bps < {min_a_bps} bps floor for profile {spec['name']!r} (target {target_a_br})" if not ok_abr else f"{a_br} bps >= {min_a_bps} bps (target {target_a_br})",
+                f"audio_bitrate_bounds: {a_br} bps < {min_a_bps} bps calibrated floor for profile {spec['name']!r} (target {target_a_br})" if not ok_abr else f"{a_br} bps >= {min_a_bps} bps floor (target {target_a_br})",
                 actual=a_br,
                 expected=exp_a_br,
             )
@@ -2130,13 +2247,14 @@ _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
 def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudness_fn=None):
-    """Audit dubbing WAV stems without issuing an unqualified PASS when 0 stems exist.
+    """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, loudness, and true peak.
 
     - 0 WAV stems on disk + require_stems=False -> ok=True, status='SKIPPED_MISSING' (never 'PASS').
     - 0 WAV stems on disk + require_stems=True  -> ok=False, status='MISSING' (hard-fail).
-    - >=1 WAV stems on disk -> verify 48 kHz stereo PCM WAV via probe_fn (defaults to probe),
-      dialogue loudness (-14.0 +/- 1.0 LUFS, <= -1.0 dBTP), and WCAG 2.2 AAA SC 1.4.7 separation
-      (>= 20.0 dB below dialogue) via loudness_fn (defaults to measure_loudness).
+    - >=1 WAV stems on disk -> require all three canonical stems (`dialogue_ar_iq.wav`,
+      `me_stem_48khz.wav`, `sfx_bus_48khz.wav`), strict 48 kHz 2-channel 24-bit PCM (`pcm_s24le`),
+      dialogue loudness (`-14.0 +/- 1.0 LUFS`), `<= -1.0 dBTP` true peak on every non-silent stem,
+      and WCAG 2.2 AAA SC 1.4.7 speech separation (`>= 20.0 dB`).
     """
     stems_path = Path(stems_dir)
     wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
@@ -2148,8 +2266,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
                 "checked_count": 0,
                 "stems_dir": str(stems_path),
                 "violations": [
-                    f"Missing required dubbing WAV stems in {stems_path} "
-                    "(expected dialogue_ar_iq, me_stem_48khz, sfx_bus_48khz)"
+                    f"Missing required dubbing stem: {name}" for name in REQUIRED_DUBBING_STEMS
                 ],
             }
         return {
@@ -2163,7 +2280,6 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
     _probe = probe_fn or probe
     _measure = loudness_fn or measure_loudness
     violations = []
-    valid_pcm = {"pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le"}
     stems_by_name: dict[str, Path] = {}
     for wav in wav_files:
         stems_by_name[wav.name] = wav
@@ -2175,8 +2291,8 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
             codec = str(au.get("codec_name") or "").lower()
             sr = str(au.get("sample_rate") or "")
             ch = safe_int(au.get("channels"))
-            if codec not in valid_pcm:
-                violations.append(f"{wav.name}: codec={codec!r} (expected uncompressed 48 kHz PCM WAV)")
+            if codec != "pcm_s24le":
+                violations.append(f"{wav.name}: codec={codec!r} != 'pcm_s24le' (expected strict 24-bit 48 kHz stereo PCM WAV)")
             if sr != "48000":
                 violations.append(f"{wav.name}: sample_rate={sr!r} != '48000'")
             if ch != 2:
@@ -2184,10 +2300,14 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         except Exception as exc:
             violations.append(f"{wav.name}: probe error: {exc}")
 
+    for req_name in REQUIRED_DUBBING_STEMS:
+        if req_name not in stems_by_name:
+            violations.append(f"Missing required dubbing stem: {req_name}")
+
+    dlg_lufs: float | None = None
+    dlg_silent = True
     if "dialogue_ar_iq.wav" in stems_by_name:
         dlg_wav = stems_by_name["dialogue_ar_iq.wav"]
-        dlg_lufs: float | None = None
-        dlg_silent = True
         try:
             dlg_res = _measure(dlg_wav) or {}
             raw_lufs = dlg_res.get("integrated_lufs") if dlg_res.get("integrated_lufs") is not None else dlg_res.get("lufs")
@@ -2212,27 +2332,30 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         except Exception as exc:
             violations.append(f"dialogue_ar_iq.wav: loudness error: {exc}")
 
-        if not dlg_silent and dlg_lufs is not None:
-            min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
-            for bg_name in ("me_stem_48khz.wav", "sfx_bus_48khz.wav"):
-                bg_wav = stems_by_name.get(bg_name)
-                if bg_wav is None:
-                    continue
-                try:
-                    bg_res = _measure(bg_wav) or {}
-                    raw_bg_lufs = bg_res.get("integrated_lufs") if bg_res.get("integrated_lufs") is not None else bg_res.get("lufs")
-                    bg_lufs = safe_float(raw_bg_lufs)
-                    bg_silent = bool(bg_res.get("is_silent")) or bg_lufs is None or not math.isfinite(bg_lufs)
-                    if bg_silent:
-                        continue
-                    sep_db = dlg_lufs - bg_lufs
-                    if sep_db < min_sep_db - 1e-6:
-                        violations.append(
-                            f"{bg_name}: WCAG 2.2 AAA SC 1.4.7 separation {sep_db:.2f} dB < {min_sep_db:.1f} dB "
-                            f"({bg_lufs:.2f} LUFS vs dialogue {dlg_lufs:.2f} LUFS)"
-                        )
-                except Exception as exc:
-                    violations.append(f"{bg_name}: loudness error: {exc}")
+    min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
+    for stem_name, stem_wav in sorted(stems_by_name.items()):
+        if stem_name == "dialogue_ar_iq.wav":
+            continue
+        try:
+            st_res = _measure(stem_wav) or {}
+            raw_lufs = st_res.get("integrated_lufs") if st_res.get("integrated_lufs") is not None else st_res.get("lufs")
+            raw_tp = st_res.get("true_peak_dbtp") if st_res.get("true_peak_dbtp") is not None else st_res.get("true_peak")
+            st_lufs = safe_float(raw_lufs)
+            st_tp = safe_float(raw_tp)
+            st_silent = bool(st_res.get("is_silent")) or st_lufs is None or not math.isfinite(st_lufs)
+            if st_silent:
+                continue
+            if st_tp is None or not math.isfinite(st_tp) or st_tp > -1.0 + 1e-6:
+                violations.append(f"{stem_name}: true peak {st_tp!r} dBTP > -1.0 dBTP")
+            if stem_name in ("me_stem_48khz.wav", "sfx_bus_48khz.wav") and not dlg_silent and dlg_lufs is not None:
+                sep_db = dlg_lufs - st_lufs
+                if sep_db < min_sep_db - 1e-6:
+                    violations.append(
+                        f"{stem_name}: WCAG 2.2 AAA SC 1.4.7 separation {sep_db:.2f} dB < {min_sep_db:.1f} dB "
+                        f"({st_lufs:.2f} LUFS vs dialogue {dlg_lufs:.2f} LUFS)"
+                    )
+        except Exception as exc:
+            violations.append(f"{stem_name}: loudness error: {exc}")
 
     return {
         "ok": not violations,

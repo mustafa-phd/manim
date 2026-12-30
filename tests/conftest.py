@@ -1206,7 +1206,14 @@ def load_sync_module_with_stub_manim(monkeypatch):
     stub_layout.SAFE_Y = _DEFAULT_FRAME_HEIGHT * 0.4
     stub_layout.SAFE_Y_BOTTOM = -_DEFAULT_FRAME_HEIGHT * 0.4
 
-    from components.tokens import SFX_MAX_GAIN_DB, SFX_PRESETS, clear_fg_motion_updaters, filter_pure_2d_hud_targets
+    from components.tokens import (
+        MAIN_TITLE_DEFAULT_PT,
+        SCALE_HIERARCHY,
+        SFX_MAX_GAIN_DB,
+        SFX_PRESETS,
+        clear_fg_motion_updaters,
+        filter_pure_2d_hud_targets,
+    )
 
     stub_tokens = types.ModuleType("components.tokens")
     stub_tokens.APCA_LC_BODY = 60.0
@@ -1214,8 +1221,10 @@ def load_sync_module_with_stub_manim(monkeypatch):
     stub_tokens.C = types.SimpleNamespace(BG="#0A0E1A")
     stub_tokens.EASE = types.SimpleNamespace(standard=lambda t: t, exit=lambda t: t, enter=lambda t: t)
     stub_tokens.FONT = "Noto Kufi Arabic"
+    stub_tokens.MAIN_TITLE_DEFAULT_PT = MAIN_TITLE_DEFAULT_PT
     stub_tokens.MIN_FONT_SIZE = 38
     stub_tokens.REPO_ROOT = Path(REPO_ROOT)
+    stub_tokens.SCALE_HIERARCHY = SCALE_HIERARCHY
     stub_tokens.SFX_MAX_GAIN_DB = SFX_MAX_GAIN_DB
     stub_tokens.SFX_PRESETS = SFX_PRESETS
     stub_tokens._atomic_write_text = lambda *a, **k: None

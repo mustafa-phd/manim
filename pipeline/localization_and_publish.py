@@ -1610,11 +1610,10 @@ def verify_mla_packaging(
     checks["tts_mastering_8k60_wired"] = _verify_cadence_tts_profiles(cadence_path, errors)
 
     if stems_dir is not None:
-        stems_ok = True
-        for wav_name in ("dialogue_ar_iq.wav", "sfx_bus_48khz.wav", "me_stem_48khz.wav"):
-            if not (stems_dir / wav_name).is_file():
-                errors.append(f"Missing required dubbing stem WAV: {stems_dir / wav_name}")
-                stems_ok = False
+        stem_audit = _qc_core.audit_dubbing_stems(stems_dir, require_stems=True)
+        stems_ok = bool(stem_audit.get("ok"))
+        if not stems_ok:
+            errors.extend(str(v) for v in (stem_audit.get("violations") or []))
         checks["stems_dir_files"] = stems_ok
 
     caption_tracks = manifest.get("caption_tracks") if isinstance(manifest, Mapping) else None
@@ -1930,20 +1929,6 @@ def export_en_captions(
     return manifest
 
 
-def _extract_numeric_tag(
-    tags: dict[str, object],
-    keys: Sequence[str],
-) -> float | None:
-    lowered = {str(k).lower(): v for k, v in tags.items()}
-    for key in keys:
-        if key.lower() in lowered:
-            raw = str(lowered[key.lower()]).strip()
-            m = re.search(r"-?\d+(?:\.\d+)?", raw)
-            if m:
-                return float(m.group(0))
-    return None
-
-
 def _measure_audio_loudness_ffmpeg(
     video_path: Path,
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
@@ -1977,9 +1962,7 @@ def _measure_audio_loudness_ffmpeg(
 def _collect_master_loudness_info(
     path: Path,
     audio_stream: Mapping[str, object] | None,
-    fmt_tags: Mapping[str, object],
     *,
-    measure_loudness: bool,
     errors: list[str],
     fixes: list[str],
 ) -> tuple[dict[str, object] | None, float | None, float | None, float | None, float | None, bool]:
@@ -1987,42 +1970,23 @@ def _collect_master_loudness_info(
     lra_applicable = True
     if audio_stream is None:
         return None, lufs, true_peak, lra, short_term_max, lra_applicable
-    combined_tags: dict[str, object] = {**fmt_tags, **(audio_stream.get("tags") or {})}  # type: ignore[arg-type]
-    lufs = _extract_numeric_tag(combined_tags, ("integrated_lufs", "loudness_lufs", "lufs", "r128_track_gain"))
-    true_peak = _extract_numeric_tag(combined_tags, ("true_peak_dbtp", "true_peak", "max_true_peak", "peak_dbfs"))
-    lra = _extract_numeric_tag(combined_tags, ("lra_lu", "loudness_range_lu", "lra", "loudness_range"))
-    short_term_max = _extract_numeric_tag(combined_tags, ("short_term_max_lufs", "short_term_max", "max_short_term_lufs"))
-    measurement_attempted_error: str | None = None
-    if measure_loudness and (lufs is None or true_peak is None or lra is None or short_term_max is None):
-        measured, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
-        if m_err or measured is None:
-            measurement_attempted_error = m_err or "Unable to measure audio loudness"
-            errors.append(f"Audio loudness measurement failed: {measurement_attempted_error}")
-            fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
-        else:
-            lufs = float(measured["lufs"]) if lufs is None else lufs  # type: ignore[arg-type]
-            true_peak = float(measured["true_peak"]) if true_peak is None else true_peak  # type: ignore[arg-type]
-            if lra is None and measured.get("lra") is not None:
-                lra = float(measured["lra"])  # type: ignore[arg-type]
-            if short_term_max is None and measured.get("short_term_max_lufs") is not None:
-                short_term_max = float(measured["short_term_max_lufs"])  # type: ignore[arg-type]
-            lra_applicable = bool(measured.get("lra_applicable", True))
-    loudness_info: dict[str, object] | None = None
-    if lufs is not None and true_peak is not None:
-        loudness_info = {"lufs": lufs, "true_peak": true_peak, "lra_applicable": lra_applicable}
-        if lra is not None:
-            loudness_info["lra"] = lra
-        if short_term_max is not None:
-            loudness_info["short_term_max_lufs"] = short_term_max
-    elif measurement_attempted_error is None:
-        errors.append(
-            "Audio loudness unverified: missing complete integrated LUFS and true peak measurement "
-            "(enable loudness measurement or omit --skip-loudness)."
-        )
-        fixes.append(
-            "Run `--verify-master` without `--skip-loudness` so FFmpeg measures ITU-R BS.1770 loudness, "
-            "true peak, LRA, and 3-second short-term ceiling."
-        )
+    measured, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
+    if m_err or measured is None:
+        errors.append(f"Audio loudness measurement failed: {m_err or 'Unable to measure audio loudness'}")
+        fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
+        return None, lufs, true_peak, lra, short_term_max, lra_applicable
+    lufs = float(measured["lufs"])  # type: ignore[arg-type]
+    true_peak = float(measured["true_peak"])  # type: ignore[arg-type]
+    if measured.get("lra") is not None:
+        lra = float(measured["lra"])  # type: ignore[arg-type]
+    if measured.get("short_term_max_lufs") is not None:
+        short_term_max = float(measured["short_term_max_lufs"])  # type: ignore[arg-type]
+    lra_applicable = bool(measured.get("lra_applicable", True))
+    loudness_info: dict[str, object] = {"lufs": lufs, "true_peak": true_peak, "lra_applicable": lra_applicable}
+    if lra is not None:
+        loudness_info["lra"] = lra
+    if short_term_max is not None:
+        loudness_info["short_term_max_lufs"] = short_term_max
     return loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable
 
 
@@ -2035,7 +1999,7 @@ _EXPORT_VIOLATION_FIX_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("container_no_edit_list",), "Remux with `-use_editlist 0` to eliminate MP4 `elst` edit lists."),
     (("container_clean_metadata",), "Remux with `-map_metadata -1` to strip leaked MP4 container metadata tags."),
     (("container_track_languages",), "Remux with `-metadata:s:v:0 language=ara -metadata:s:a:0 language=ara` to set Arabic ISO 639-2 track language tags."),
-    (("gop_interval",), "Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop`)."),
+    (("gop_interval",), "Encode with closed 2-second GOP (`-g 120 -keyint_min 120 -sc_threshold 0 -flags +cgop` and `open-gop=0`)."),
     (("pix_fmt",), "Encode 8-bit SDR BT.709 with `-pix_fmt yuv420p`."),
     (("field_order",), "Ensure progressive scan (`-flags +cgop-ildct-ilme`) with no interlacing."),
     (("av_duration_parity",), "Align audio and video stream durations (`apad`/`atrim` + `-shortest`) within 50 ms."),
@@ -2054,7 +2018,7 @@ VALID_C2PA_POLICIES: tuple[str, ...] = _qc_core.VALID_C2PA_POLICIES
 
 def verify_master_export(
     video_path: Path | str, *, profile: str = "auto",
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT, measure_loudness: bool = True,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     c2pa_policy: str = "forbid",
 ) -> dict[str, object]:
     """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
@@ -2106,7 +2070,6 @@ def verify_master_export(
         return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False}, prof=norm_profile)
 
     streams = probe_data.get("streams") or []
-    fmt_tags = (probe_data.get("format") or {}).get("tags") or {}
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
     resolved_profile = norm_profile if norm_profile != "auto" else "youtube-8k60"
@@ -2121,7 +2084,7 @@ def verify_master_export(
     errors: list[str] = []
     fixes: list[str] = []
     loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable = _collect_master_loudness_info(
-        path, audio_stream, fmt_tags, measure_loudness=measure_loudness, errors=errors, fixes=fixes
+        path, audio_stream, errors=errors, fixes=fixes
     )
     try:
         mp4_info: dict[str, object] = _qc_core.inspect_mp4(path)
@@ -2504,8 +2467,6 @@ def build_cli() -> argparse.ArgumentParser:
     ):
         parser.add_argument(flag, type=Path, default=None)
     parser.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT)
-    parser.add_argument("--measure-loudness", action="store_true", help="Backward-compatible alias (FFmpeg loudness measurement is enabled by default during --verify-master).")
-    parser.add_argument("--skip-loudness", action="store_true", help="Opt out of FFmpeg loudness measurement during --verify-master (fails closed if complete loudness tags are absent).")
     return parser
 
 
@@ -2587,7 +2548,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             video_path=args.verify_master,
             profile=args.profile,
             timeout=args.timeout,
-            measure_loudness=not args.skip_loudness,
             c2pa_policy=args.c2pa_policy,
         )
         results["verify_master"] = master_report
