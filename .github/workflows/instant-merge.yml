@@ -125,18 +125,19 @@ jobs:
             done
           }
 
-          state="" is_draft="" mergeable="" merge_state="" head_oid="" is_cross_repo=""
+          state="" is_draft="" mergeable="" merge_state="" head_oid="" head_ref="" is_cross_repo=""
 
           fetch_pr_state() {
             local combined
             if ! run_gh_with_retry gh pr view "$PR_URL" \
-              --json state,isDraft,mergeable,mergeStateStatus,headRefOid,isCrossRepository \
+              --json state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,isCrossRepository \
               --jq '[
                 (.state // "UNKNOWN"),
                 (.isDraft // false | tostring),
                 (.mergeable // "UNKNOWN"),
                 (.mergeStateStatus // "UNKNOWN"),
                 (if (.headRefOid // "") == "" then "NONE" else .headRefOid end),
+                (if (.headRefName // "") == "" then "NONE" else .headRefName end),
                 (.isCrossRepository // false | tostring)
               ] | @tsv'; then
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
@@ -154,9 +155,12 @@ jobs:
               exit 1
             fi
 
-            IFS=$'\t' read -r state is_draft mergeable merge_state head_oid is_cross_repo <<< "$GH_STDOUT"
+            IFS=$'\t' read -r state is_draft mergeable merge_state head_oid head_ref is_cross_repo <<< "$GH_STDOUT"
             if [ "$head_oid" = "NONE" ]; then
               head_oid=""
+            fi
+            if [ "$head_ref" = "NONE" ]; then
+              head_ref=""
             fi
 
             if [ -z "${HEAD_SHA:-}" ] && [ -n "$head_oid" ]; then
@@ -277,6 +281,28 @@ jobs:
             return 1
           }
 
+          delete_head_branch() {
+            local combined
+            if [ -z "${head_ref:-}" ] || [ "$head_ref" = "main" ] || [ "${is_cross_repo:-false}" = "true" ]; then
+              echo "Skipping fallback head branch deletion (head_ref='${head_ref:-}', is_cross_repo='${is_cross_repo:-false}')."
+              return 0
+            fi
+
+            if run_gh_with_retry gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${head_ref}"; then
+              echo "Deleted fallback head branch 'heads/${head_ref}'."
+              return 0
+            fi
+
+            combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+            if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+(404|422)|(^|[^0-9])(404|422)([^0-9]|$)|Not Found|Reference does not exist)'; then
+              echo "Fallback head branch 'heads/${head_ref}' already absent (404/422); treating as clean no-op."
+              return 0
+            fi
+
+            echo "WARNING: Failed to delete fallback head branch 'heads/${head_ref}' (exit=${GH_RC}): $(flatten_msg "$combined"); continuing without failing completed merge." >&2
+            return 0
+          }
+
           try_merge() {
             local extra_flag="${1:-}"
             local flag combined
@@ -303,6 +329,9 @@ jobs:
               if run_gh_with_retry "${cmd[@]}" --match-head-commit "$HEAD_SHA"; then
                 echo "Merge succeeded with strategy '${flag}${extra_flag:+ $extra_flag}' (without --delete-branch)."
                 [ -n "$GH_STDOUT" ] && echo "$GH_STDOUT"
+                if [ -z "$extra_flag" ]; then
+                  delete_head_branch
+                fi
                 return 0
               fi
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
@@ -328,45 +357,150 @@ jobs:
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
               if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
                 echo "No Actions caches found for '${pr_ref}' (404); treating as clean no-op."
-                return 0
+              else
+                echo "WARNING: Failed to list Actions caches for '${pr_ref}' (exit=${GH_RC}): $(flatten_msg "$combined"); continuing without failing completed merge." >&2
               fi
-              echo "WARNING: Failed to list Actions caches for '${pr_ref}' (exit=${GH_RC}): $(flatten_msg "$combined"); continuing without failing completed merge." >&2
+            else
+              caches="$GH_STDOUT"
+              if [ -z "$caches" ]; then
+                echo "No Actions caches found for '${pr_ref}'; nothing to delete."
+              else
+                while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+                  [ -z "$cache_id" ] && continue
+                  if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
+                    echo "WARNING: Skipping non-numeric cache ID '${cache_id}' for '${pr_ref}'." >&2
+                    failed_count=$(( failed_count + 1 ))
+                    continue
+                  fi
+
+                  if run_gh_with_retry gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/${cache_id}"; then
+                    echo "Deleted PR cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                    deleted_count=$(( deleted_count + 1 ))
+                    if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                      freed_bytes=$(( freed_bytes + cache_size ))
+                    fi
+                  else
+                    combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                    if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
+                      echo "PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
+                    else
+                      echo "WARNING: Failed to delete PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                      failed_count=$(( failed_count + 1 ))
+                    fi
+                  fi
+                done <<< "$caches"
+
+                freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+                echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed, warnings=${failed_count})."
+              fi
+            fi
+
+            local usage_threshold_bytes=1073741824
+            local max_sweep_deletes=25
+            local active_bytes=0 open_prs="" all_caches="" pr_num=""
+            local sweep_deleted=0 sweep_attempts=0 sweep_failed=0 sweep_freed_bytes=0 sweep_freed_mib
+            local should_delete reason
+
+            if ! run_gh_with_retry gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/cache/usage"; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "WARNING: Failed to query Actions cache usage (exit=${GH_RC}): $(flatten_msg "$combined"); skipping stale-cache sweep." >&2
               return 0
             fi
 
-            caches="$GH_STDOUT"
-            if [ -z "$caches" ]; then
-              echo "No Actions caches found for '${pr_ref}'; nothing to delete."
+            active_bytes=$(printf '%s' "$GH_STDOUT" | jq -r '.active_caches_size_in_bytes // 0')
+            if [[ ! "$active_bytes" =~ ^[0-9]+$ ]]; then
+              echo "WARNING: Unexpected active_caches_size_in_bytes='${active_bytes}'; skipping stale-cache sweep." >&2
+              return 0
+            fi
+
+            if [ "$active_bytes" -le "$usage_threshold_bytes" ]; then
+              echo "Actions cache usage (${active_bytes} bytes) is within ${usage_threshold_bytes} byte threshold; skipping stale-cache sweep."
+              return 0
+            fi
+
+            echo "Actions cache usage (${active_bytes} bytes) exceeds ${usage_threshold_bytes} bytes; running bounded stale-cache sweep (max=${max_sweep_deletes})..."
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f "state=open" \
+              -F "per_page=100" \
+              --jq '.[].number'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "WARNING: Failed to list open PRs for stale-cache sweep (exit=${GH_RC}): $(flatten_msg "$combined"); skipping sweep." >&2
+              return 0
+            fi
+            open_prs="$GH_STDOUT"
+
+            declare -A open_pr_map=()
+            if [ -n "$open_prs" ]; then
+              while IFS= read -r pr_num; do
+                [ -z "$pr_num" ] && continue
+                open_pr_map["$pr_num"]=1
+              done <<< "$open_prs"
+            fi
+
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
+              -F "per_page=100" \
+              --jq '.actions_caches[]? | [.id, (.ref // ""), (.key // ""), (.size_in_bytes // 0)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "WARNING: Failed to list repository Actions caches for stale-cache sweep (exit=${GH_RC}): $(flatten_msg "$combined"); skipping sweep." >&2
+              return 0
+            fi
+            all_caches="$GH_STDOUT"
+
+            if [ -z "$all_caches" ]; then
+              echo "No repository Actions caches returned during stale-cache sweep."
               return 0
             fi
 
             while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
               [ -z "$cache_id" ] && continue
-              if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
-                echo "WARNING: Skipping non-numeric cache ID '${cache_id}' for '${pr_ref}'." >&2
-                failed_count=$(( failed_count + 1 ))
+              if [ "$sweep_attempts" -ge "$max_sweep_deletes" ]; then
+                echo "Reached bounded stale-cache sweep limit (${max_sweep_deletes}); remaining stale caches will drain on subsequent merges."
+                break
+              fi
+
+              should_delete="false"
+              reason=""
+              if [[ "$cache_ref" =~ ^refs/pull/([0-9]+)/merge$ ]]; then
+                pr_num="${BASH_REMATCH[1]}"
+                if [ -z "${open_pr_map[$pr_num]:-}" ]; then
+                  should_delete="true"
+                  reason="closed PR #${pr_num} cache"
+                fi
+              elif [ "$cache_ref" = "refs/heads/main" ]; then
+                should_delete="true"
+                reason="stale main cache"
+              fi
+
+              if [ "$should_delete" != "true" ]; then
                 continue
               fi
 
-              if run_gh_with_retry gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/${cache_id}"; then
-                echo "Deleted PR cache id=${cache_id} ref=${cache_ref} key=${cache_key}"
-                deleted_count=$(( deleted_count + 1 ))
+              if [[ ! "$cache_id" =~ ^[0-9]+$ ]]; then
+                echo "WARNING: Skipping non-numeric stale cache ID '${cache_id}'." >&2
+                sweep_failed=$(( sweep_failed + 1 ))
+                continue
+              fi
+
+              sweep_attempts=$(( sweep_attempts + 1 ))
+              if run_gh_with_retry gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}"; then
+                echo "Swept stale cache (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                sweep_deleted=$(( sweep_deleted + 1 ))
                 if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
-                  freed_bytes=$(( freed_bytes + cache_size ))
+                  sweep_freed_bytes=$(( sweep_freed_bytes + cache_size ))
                 fi
               else
                 combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
                 if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+404|(^|[^0-9])404([^0-9]|$)|Not Found)'; then
-                  echo "PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
+                  echo "Stale cache id=${cache_id} ref=${cache_ref} key=${cache_key} already absent (404); treating as clean no-op."
                 else
-                  echo "WARNING: Failed to delete PR cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
-                  failed_count=$(( failed_count + 1 ))
+                  echo "WARNING: Failed to delete stale cache id=${cache_id} ref=${cache_ref} key=${cache_key} (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                  sweep_failed=$(( sweep_failed + 1 ))
                 fi
               fi
-            done <<< "$caches"
+            done <<< "$all_caches"
 
-            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
-            echo "Cleaned ${deleted_count} cache(s) for '${pr_ref}' (~${freed_mib} MiB freed, warnings=${failed_count})."
+            sweep_freed_mib=$(awk -v b="$sweep_freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+            echo "Bounded stale-cache sweep complete: deleted=${sweep_deleted} (~${sweep_freed_mib} MiB freed, warnings=${sweep_failed})."
             return 0
           }
 

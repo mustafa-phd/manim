@@ -1126,7 +1126,7 @@ class S27SavingClaim(ShotScene):
         info_w = 7.05
         title_mob = _ch04_scaled_lbl(
             f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟",
-            max_width=6.80,
+            max_width=6.30,
             color=C.TEXT,
             size=50,
             alignment="RIGHT",

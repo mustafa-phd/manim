@@ -75,9 +75,10 @@ STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
-# Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile:, crypto:, data:)
+# Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile,,start,0:, crypto:, data:)
+# Matches optional comma-separated protocol options before ':' without crossing '/' or '\'.
 # Ignores single-letter Windows drive prefixes like C:\ or C:/
-_FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31}):")
+_FFMPEG_PROTOCOL_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]{1,31})(,[^/\\:]*)?:")
 
 
 
@@ -710,7 +711,12 @@ def _safe_ffmpeg_io_path(
     m_proto = _FFMPEG_PROTOCOL_RE.match(raw.lstrip())
     if m_proto:
         proto = m_proto.group(1).lower()
+        proto_opts = m_proto.group(2)
         allowed = {str(p).strip().lower() for p in allowed_protocols}
+        if proto_opts is not None:
+            raise ValueError(
+                f"Unsafe {label} {raw!r}: FFmpeg protocol options {proto_opts!r} on protocol {proto!r} are forbidden"
+            )
         if proto not in allowed:
             raise ValueError(
                 f"Unsafe {label} {raw!r}: FFmpeg protocol {proto!r} is not in allowed protocols {sorted(allowed)}"

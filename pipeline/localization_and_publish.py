@@ -1882,15 +1882,20 @@ def _fix_hint_for_export_violation(v_msg: str, resolved_profile: str) -> str:
     return f"Re-encode master to match canonical {resolved_profile} specification."
 
 
+VALID_C2PA_POLICIES: tuple[str, ...] = ("forbid", "allow", "require")
+
+
 def verify_master_export(
     video_path: Path | str,
     *,
     profile: str = "auto",
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     measure_loudness: bool = True,
+    c2pa_policy: str = "forbid",
 ) -> dict[str, object]:
     """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
-    ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms and 2s closed GOP)."""
+    ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms, 2s closed GOP,
+    and pure-Python C2PA JUMBF provenance scanning)."""
     path = Path(video_path)
     raw_profile = str(profile or "auto").strip().lower()
 
@@ -1913,6 +1918,23 @@ def verify_master_export(
                 f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
                 f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
             )
+    norm_c2pa_policy = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
+    if norm_c2pa_policy not in VALID_C2PA_POLICIES:
+        supported_c2pa = ", ".join(VALID_C2PA_POLICIES)
+        return _fail(
+            f"Unsupported C2PA policy {c2pa_policy!r} (expected one of: {supported_c2pa}).",
+            f"Pass --c2pa-policy {'|'.join(VALID_C2PA_POLICIES)}.",
+            {
+                "c2pa_provenance": {
+                    "ok": False,
+                    "policy": norm_c2pa_policy,
+                    "has_c2pa": False,
+                    "markers": [],
+                    "triggers_youtube_ai_label": False,
+                }
+            },
+            prof=norm_profile,
+        )
     if not path.is_file():
         return _fail(
             f"Video file does not exist: {path}",
@@ -2006,6 +2028,44 @@ def verify_master_export(
     for v_msg in core_report["violations"]:
         errors.append(v_msg)
         fixes.append(_fix_hint_for_export_violation(v_msg, resolved_profile))
+
+    try:
+        c2pa_scan: dict[str, object] = _qc_core.inspect_c2pa_jumbf(path)
+    except OSError:
+        c2pa_scan = {"has_c2pa": False, "markers": []}
+    has_c2pa = bool(c2pa_scan.get("has_c2pa"))
+    c2pa_markers = [str(m) for m in (c2pa_scan.get("markers") or [])]
+    if norm_c2pa_policy == "forbid":
+        c2pa_ok = not has_c2pa
+    elif norm_c2pa_policy == "require":
+        c2pa_ok = has_c2pa
+    else:
+        c2pa_ok = True
+    checks["c2pa_provenance"] = {
+        "ok": c2pa_ok,
+        "policy": norm_c2pa_policy,
+        "has_c2pa": has_c2pa,
+        "markers": c2pa_markers,
+        "triggers_youtube_ai_label": has_c2pa,
+    }
+    if not c2pa_ok:
+        if norm_c2pa_policy == "forbid":
+            marker_desc = ", ".join(c2pa_markers) if c2pa_markers else "c2pa_jumbf"
+            errors.append(
+                f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': "
+                "embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label."
+            )
+            fixes.append(
+                "Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` "
+                "or remux into a clean MP4 container (or pass `--c2pa-policy allow` to audit without failing)."
+            )
+        else:
+            errors.append(
+                "Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected)."
+            )
+            fixes.append(
+                "Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|allow`."
+            )
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
@@ -2243,6 +2303,7 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--sync-all", action="store_true", help="Run compile-ar-captions and export-en-captions in one unified pass.")
     parser.add_argument("--verify-master", metavar="VIDEO_PATH", help="Verify canonical 16:9 pre-upload master compliance via ffprobe (YouTube 8K60 H.265 Main ITU-R BT.709 SDR or Facebook 1080p60 H.264 BT.709 SDR).")
     parser.add_argument("--profile", default="auto", choices=("auto", "youtube-8k60", "facebook-1080p60"), help="Target pre-upload verification profile (default: auto).")
+    parser.add_argument("--c2pa-policy", default="forbid", choices=VALID_C2PA_POLICIES, help="C2PA JUMBF provenance policy during --verify-master (default: forbid).")
     parser.add_argument("--validate-kit", action="store_true", help="Validate videos/<episode>/analytics_cadence.json, videos/<episode>/engagement_kit.md, and Facebook-to-YouTube funnel.")
     parser.add_argument("--validate-mla", action="store_true", help="Validate MLA packaging, WCAG -20 dB dubbing stems spec, and 8K60/1080p60 TTS mastering wiring.")
     parser.add_argument("--stems-dir", type=Path, default=None, help="Optional dubbing stems directory to verify alongside --validate-mla.")
@@ -2325,6 +2386,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             profile=args.profile,
             timeout=args.timeout,
             measure_loudness=not args.skip_loudness,
+            c2pa_policy=args.c2pa_policy,
         )
         results["verify_master"] = master_report
         if not master_report["passed"]:

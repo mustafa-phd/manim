@@ -2088,6 +2088,7 @@ def concat_chapters_crossfade(
     delivery: bool | None = None,
     *,
     mezzanine: bool | None = None,
+    fps: int = 60,
     timeout=DEFAULT_FFMPEG_TIMEOUT,
     probe_timeout=DEFAULT_FFPROBE_TIMEOUT,
 ):
@@ -2106,6 +2107,7 @@ def concat_chapters_crossfade(
         xfade_dur=xfade_dur,
         mezzanine_codec=mezzanine_codec,
         delivery=delivery_flag,
+        fps=fps,
         timeout=timeout,
         probe_timeout=probe_timeout,
     )
@@ -3163,6 +3165,7 @@ def build_localization_cmd(
     validate_kit: bool = True,
     validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
+    c2pa_policy: str | None = None,
 ) -> list[str]:
     """Construct the `pipeline/localization_and_publish.py` invocation command."""
     root = Path(repo_root)
@@ -3176,6 +3179,8 @@ def build_localization_cmd(
         cmd.append("--validate-mla")
     if verify_master_video is not None:
         cmd.extend(["--verify-master", str(verify_master_video)])
+    if c2pa_policy is not None:
+        cmd.extend(["--c2pa-policy", str(c2pa_policy)])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
         slug = _episode_slug(episode, repo_root=root)
         ep_dist = _episode_dist_dir(episode, repo_root=root)
@@ -3203,6 +3208,7 @@ def run_localization_and_publish(
     validate_kit: bool = True,
     validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
+    c2pa_policy: str | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
     """Run `pipeline/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
@@ -3217,6 +3223,7 @@ def run_localization_and_publish(
         validate_kit=validate_kit,
         validate_mla=validate_mla,
         verify_master_video=verify_master_video,
+        c2pa_policy=c2pa_policy,
     )
     if len(cmd) == 2:
         return False
@@ -3433,7 +3440,7 @@ def _build_cli_parser() -> argparse.ArgumentParser:
         default=None,
         help="Canonical main 16:9 SDR ITU-R BT.709 export profile (youtube-8k60 [HEVC Main] or facebook-1080p60 [H.264 High@L4.2]).",
     )
-    parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile exports.")
+    parser.add_argument("--two-pass", action="store_true", help="Enable true 2-pass Constrained VBR encoding for --profile or --finalize exports.")
     parser.add_argument(
         "--lossless-intermediates",
         action=argparse.BooleanOptionalAction,
@@ -3442,9 +3449,10 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--keep-intermediates", action="store_true", help="Keep temporary lossless mezzanine / audio mix intermediates.")
     parser.add_argument("--mezzanine-codec", choices=list(audio_master.MEZZANINE_CODECS), default="ffv1", help="Lossless mezzanine codec.")
-    parser.add_argument("--out", help="Output path for --finalize, --dubbing-stems, --frame, or --package.")
+    parser.add_argument("--out", help="Output path for --finalize, --profile, --dubbing-stems, --frame, or --package.")
     parser.add_argument("--localize", action="store_true", help="Run pipeline/localization_and_publish.py.")
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables via package_delivery.py.")
+    parser.add_argument("--package-out", help="Explicit output directory for --package (avoids colliding with --out on chained video exports).")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
     parser.add_argument("--chapters", help="Optional chapters source for --package.")
     parser.add_argument("--metadata", help="Optional metadata file for --package.")
@@ -3772,11 +3780,14 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                 [num for num, *_ in ctx["ep_chapters"]], mode=mode, workers=args.workers, resume=args.resume,
                 alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
             )
+            _, mode_fps = _manim_quality_spec(mode)
             if mode in ("master", "8k"):
                 mezz_out = resolve_mezzanine_path(
                     ctx["ep_build_dir"], ctx["ep_stem"], mode=mode, mezzanine_codec=args.mezzanine_codec,
                 )
-                concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec)
+                concat_chapters_crossfade(
+                    vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec, fps=mode_fps,
+                )
                 merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
                 print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
                 ctx["produced_video"] = mezz_out
@@ -3795,19 +3806,22 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                     print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
                 elif args.voice:
                     final_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+                    if args.out:
+                        ctx["out_used_by_video_stage"] = True
                     audio_master.finalize_master(
                         mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
                         music_path=args.music, standard=args.standard, codec=args.codec,
                         export_stems_dir=args.stems_dir if args.export_stems else None,
                         voice_pcm=bool(args.voice_pcm),
                         tts_mastering=bool(args.tts_mastering),
+                        two_pass=bool(args.two_pass),
                     )
                     ctx["produced_video"] = final_out
                     ctx["produced_has_audio"] = True
                     print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
             else:
                 out = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_{mode}.mp4"
-                concat_chapters_crossfade(vids, out, mezzanine=False)
+                concat_chapters_crossfade(vids, out, mezzanine=False, fps=mode_fps)
                 ctx["produced_video"] = out
                 print(f"[build_video] assembled {len(ctx['ep_chapters'])} chapters ({mode}): {out}")
 
@@ -3891,11 +3905,14 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
             ctx["produced_has_audio"] = False
             print(f"[build_video] routing --finalize directly into --profile {args.profile} (single video encode pass)")
         else:
+            if args.out:
+                ctx["out_used_by_video_stage"] = True
             out = audio_master.finalize_master(
                 args.video, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
                 standard=args.standard, codec=args.codec, export_stems_dir=stems_target, tension_ducking=True,
                 voice_pcm=bool(args.voice_pcm),
                 tts_mastering=bool(args.tts_mastering),
+                two_pass=bool(args.two_pass),
             )
             ctx["produced_video"] = out
             ctx["produced_has_audio"] = True
@@ -3931,6 +3948,8 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     else:
         parser.error("--profile requires --video (or --master / an existing master video)")
     export_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
+    if args.out:
+        ctx["out_used_by_video_stage"] = True
     resolved_audio = (
         None
         if ctx["produced_has_audio"]
@@ -3956,21 +3975,36 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
                     tmp_path.unlink()
             except OSError:
                 pass
+    ctx["produced_video"] = exported
+    ctx["produced_has_audio"] = True
     print(f"[build_video] exported profile ({args.profile}): {exported}")
 
 
 def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
+    verify_video = str(ctx["produced_video"]) if ctx.get("produced_video") is not None else args.video
     if args.localize:
         ran = run_localization_and_publish(
-            episode=args.episode, export_en_captions=True, validate_kit=True, verify_master_video=args.video,
+            episode=args.episode, export_en_captions=True, validate_kit=True, verify_master_video=verify_video,
         )
         print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
     if args.package:
-        pkg_out = args.out or str(ctx["ep_dist_dir"] / "release_package")
+        out_used_by_video = bool(
+            ctx.get("out_used_by_video_stage")
+            or getattr(args, "profile", None)
+            or getattr(args, "finalize", False)
+            or getattr(args, "frame", None) is not None
+            or getattr(args, "export_stems", False)
+            or ((getattr(args, "master", False) or getattr(args, "render_8k", False)) and getattr(args, "voice", None))
+        )
+        pkg_out = (
+            getattr(args, "package_out", None)
+            or (args.out if (args.out and not out_used_by_video) else None)
+            or str(ctx["ep_dist_dir"] / "release_package")
+        )
         packaged = run_delivery_packaging(
             pkg_out, files=args.package_files, chapters=args.chapters, metadata=args.metadata,
             sources=args.sources, qc_json=args.qc_json, run_localization=not args.localize,
-            verify_master_video=args.video, episode=args.episode,
+            verify_master_video=verify_video, episode=args.episode,
         )
         print(f"[build_video] packaged deliverables -> {packaged}")
 

@@ -596,6 +596,101 @@ def inspect_mp4(path: str | Path) -> dict:
         return inspect_mp4_stream(fh)
 
 
+# Official C2PA ISO BMFF UUID box identifier (C2PA Technical Specification v2.1)
+C2PA_JUMBF_UUID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
+
+
+def inspect_c2pa_jumbf(path: str | Path) -> dict[str, object]:
+    """Headless-safe C2PA JUMBF manifest detector for MP4/MOV, PNG, and JPEG deliverables.
+
+    Scans container boxes/chunks directly without external C2PA binaries so CI and
+    packaging gates detect unintended Content Credentials that would trigger irremovable
+    YouTube GenAI disclosure labels.
+    """
+    p = Path(path)
+    ext = p.suffix.lower()
+    if not p.is_file():
+        return {"path": str(p), "format": ext.lstrip("."), "has_c2pa": False, "markers": []}
+
+    markers: list[str] = []
+    if ext in {".mp4", ".mov", ".m4v", ".m4a", ".avif"}:
+        file_size = p.stat().st_size
+        with open(p, "rb") as fh:
+            pos = 0
+            while pos + 8 <= file_size:
+                fh.seek(pos)
+                hdr = fh.read(8)
+                if len(hdr) < 8:
+                    break
+                size, box_type = struct.unpack(">I4s", hdr)
+                data_start = pos + 8
+                if size == 1:
+                    ext_sz = fh.read(8)
+                    if len(ext_sz) < 8:
+                        break
+                    size = struct.unpack(">Q", ext_sz)[0]
+                    data_start = pos + 16
+                elif size == 0:
+                    size = file_size - pos
+                if size < (data_start - pos) or pos + size > file_size:
+                    break
+                if box_type == b"uuid":
+                    fh.seek(data_start)
+                    uuid_bytes = fh.read(16)
+                    if uuid_bytes == C2PA_JUMBF_UUID:
+                        markers.append("isobmff:uuid:c2pa_jumbf")
+                elif box_type == b"jumb":
+                    fh.seek(data_start)
+                    snippet = fh.read(min(256, pos + size - data_start)).lower()
+                    if b"c2pa" in snippet:
+                        markers.append("isobmff:jumb:c2pa")
+                pos += size
+    elif ext == ".png":
+        with open(p, "rb") as fh:
+            sig = fh.read(8)
+            if sig == b"\x89PNG\r\n\x1a\n":
+                while True:
+                    ch_hdr = fh.read(8)
+                    if len(ch_hdr) < 8:
+                        break
+                    length, ch_type = struct.unpack(">I4s", ch_hdr)
+                    if ch_type == b"caBX":
+                        markers.append("png:caBX")
+                    elif ch_type in {b"tEXt", b"iTXt", b"zTXt"} and length <= 65536:
+                        body = fh.read(length)
+                        fh.seek(4, 1)  # skip CRC
+                        if b"c2pa" in body.lower():
+                            markers.append(f"png:{ch_type.decode('ascii')}:c2pa")
+                        continue
+                    fh.seek(length + 4, 1)
+    elif ext in {".jpg", ".jpeg"}:
+        data = p.read_bytes()
+        if data.startswith(b"\xff\xd8"):
+            idx = 2
+            n = len(data)
+            while idx + 4 <= n:
+                if data[idx] != 0xFF:
+                    break
+                marker = data[idx + 1]
+                if marker in (0xD9, 0xDA):  # EOI or SOS
+                    break
+                seg_len = struct.unpack(">H", data[idx + 2:idx + 4])[0]
+                if seg_len < 2 or idx + 2 + seg_len > n:
+                    break
+                if marker == 0xEB:  # APP11 (JUMBF)
+                    payload = data[idx + 4:idx + 2 + seg_len]
+                    if b"c2pa" in payload.lower() or b"jumb" in payload.lower():
+                        markers.append("jpeg:APP11:c2pa_jumbf")
+                idx += 2 + seg_len
+
+    return {
+        "path": str(p),
+        "format": ext.lstrip("."),
+        "has_c2pa": bool(markers),
+        "markers": sorted(set(markers)),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Single-pass FFmpeg QC & streaming WCAG 2.2 SC 2.3.1 flash screening
 # ---------------------------------------------------------------------------
