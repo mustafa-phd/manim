@@ -3163,6 +3163,7 @@ def build_localization_cmd(
     validate_kit: bool = True,
     validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
+    c2pa_policy: str | None = None,
 ) -> list[str]:
     """Construct the `pipeline/localization_and_publish.py` invocation command."""
     root = Path(repo_root)
@@ -3176,6 +3177,8 @@ def build_localization_cmd(
         cmd.append("--validate-mla")
     if verify_master_video is not None:
         cmd.extend(["--verify-master", str(verify_master_video)])
+    if c2pa_policy is not None:
+        cmd.extend(["--c2pa-policy", str(c2pa_policy)])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
         slug = _episode_slug(episode, repo_root=root)
         ep_dist = _episode_dist_dir(episode, repo_root=root)
@@ -3203,6 +3206,7 @@ def run_localization_and_publish(
     validate_kit: bool = True,
     validate_mla: bool = True,
     verify_master_video: str | Path | None = None,
+    c2pa_policy: str | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
 ) -> bool:
     """Run `pipeline/localization_and_publish.py` if present, enforcing explicit `timeout=`."""
@@ -3217,6 +3221,7 @@ def run_localization_and_publish(
         validate_kit=validate_kit,
         validate_mla=validate_mla,
         verify_master_video=verify_master_video,
+        c2pa_policy=c2pa_policy,
     )
     if len(cmd) == 2:
         return False
