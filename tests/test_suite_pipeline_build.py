@@ -229,6 +229,9 @@ def test_metadata_seo_sources_localization_and_no_shorts():
     seo = (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8")
     assert FORBIDDEN_GOOGLE_AR not in seo
     assert "00:00" in seo
+    assert "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية" in seo
+    assert "> #العراق #الاقتصاد_الرقمي #عراق_باس #التحول_الرقمي #الفرقدي_العراقي" in seo
+    assert "> `#العراق #الاقتصاد_الرقمي #عراق_باس #التحول_الرقمي #الفرقدي_العراقي`" not in seo
 
     loc = json.loads((EPISODE_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
     assert isinstance(loc, dict) and loc

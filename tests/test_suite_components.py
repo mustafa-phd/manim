@@ -2993,6 +2993,60 @@ def test_wave43a_in_shot_camera_push_architecture_contracts():
     assert custom_src.index("clear_fg_motion") < custom_src.index("store_shot")
 
 
+def test_arabic_asr_headline_sync_paraphrase_and_orthography():
+    """Verify resolve_word_timestamps_for_text matches exact, orthographically normalized,
+    and paraphrased Arabic headlines without greedy-cursor failures while rejecting unrelated text."""
+    from components.arabic import resolve_word_timestamps_for_text
+
+    transcript = [
+        {"word": "لو", "start": 8.70, "end": 8.95},
+        {"word": "رسوم", "start": 9.10, "end": 9.50},
+        {"word": "يدعمها", "start": 9.55, "end": 9.95},
+        {"word": "وزيرها", "start": 10.00, "end": 10.40},
+        {"word": "على", "start": 10.45, "end": 10.65},
+        {"word": "التطبيقات", "start": 10.70, "end": 11.10},
+        {"word": "ترفع", "start": 11.15, "end": 11.45},
+        {"word": "كلفة", "start": 11.50, "end": 11.80},
+        {"word": "التوصيل؟", "start": 11.85, "end": 12.25},
+        {"word": "لو", "start": 12.30, "end": 12.50},
+        {"word": "تفتح", "start": 12.55, "end": 12.85},
+        {"word": "البرلمان", "start": 72.90, "end": 73.30},
+        {"word": "صوّت", "start": 73.35, "end": 73.70},
+        {"word": "عليها", "start": 73.75, "end": 74.05},
+        {"word": "باسم", "start": 74.10, "end": 74.40},
+        {"word": "والعلوم", "start": 79.00, "end": 79.45},
+        {"word": "والتكنولوجيا.", "start": 79.50, "end": 80.10},
+        {"word": "موقعها", "start": 81.00, "end": 81.45},
+        {"word": "هاي", "start": 101.00, "end": 101.30},
+        {"word": "الأهداف", "start": 101.35, "end": 101.85},
+        {"word": "ما", "start": 101.90, "end": 102.10},
+        {"word": "إجت", "start": 102.15, "end": 102.45},
+        {"word": "بقائمة", "start": 102.50, "end": 102.95},
+        {"word": "وحدة؛", "start": 103.00, "end": 103.40},
+    ]
+
+    # 1. Exact contiguous match preserved verbatim
+    exact = resolve_word_timestamps_for_text("ترفع كلفة التوصيل", words=transcript, start_time=10.5)
+    assert exact is not None and [w["word"] for w in exact] == ["ترفع", "كلفة", "التوصيل؟"]
+
+    # 2. Immune to greedy-cursor jump when an early stopword repeats later
+    no_jump = resolve_word_timestamps_for_text("لو رسوم ترفع كلفة التوصيل؟", words=transcript, start_time=10.5)
+    assert no_jump is not None and len(no_jump) >= 4
+    assert [w["word"] for w in no_jump[-3:]] == ["ترفع", "كلفة", "التوصيل؟"]
+
+    # 3. Paraphrased/condensed headline with Arabic clitics, punctuation, and diacritics
+    paraphrase = resolve_word_timestamps_for_text("أربعة أهداف — بلا قائمة موحّدة", words=transcript, start_time=101.2)
+    assert paraphrase is not None and [w["word"] for w in paraphrase] == ["الأهداف", "بقائمة", "وحدة؛"]
+
+    # 4. Proclitic/suffix normalization (العلوم <-> والعلوم, الموقع <-> موقعها)
+    clitic = resolve_word_timestamps_for_text("البرلمان صوّت — والموقع اختصر", words=transcript, start_time=74.8)
+    assert clitic is not None and [w["word"] for w in clitic] == ["البرلمان", "صوّت", "موقعها"]
+
+    # 5. Unrelated headline returns None (no false positives)
+    assert resolve_word_timestamps_for_text("كوكب المريخ والفضاء الخارجي", words=transcript, start_time=10.0) is None
+
+
+
 
 
 

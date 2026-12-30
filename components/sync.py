@@ -1961,6 +1961,27 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                         return norm
         return []
 
+    def resolve_headline_timestamps(
+        self,
+        text: str | None,
+        *,
+        start_time: float | None = None,
+        window_sec: float = 14.0,
+    ) -> list[dict] | None:
+        """Resolve ASR word timestamps for an on-screen Arabic headline against active words."""
+        from components.arabic import resolve_word_timestamps_for_text
+
+        words = getattr(self, "_active_word_timestamps", None) or None
+        if not words:
+            return None
+        t_hint = self.now if start_time is None else float(start_time)
+        return resolve_word_timestamps_for_text(
+            text,
+            words=words,
+            start_time=t_hint,
+            window_sec=window_sec,
+        )
+
     def init_cues(self, asr_filename=None, word_cues=None, build_dir=None, alignment_path=None, strict=None):
         """Populate `self.cue_times` from verified ASR/alignment JSON if present,
         else provisional `word_cues` or empty silent-preview dict."""

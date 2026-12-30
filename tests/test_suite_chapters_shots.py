@@ -1784,6 +1784,64 @@ def test_wave43a_drivers_outro_focus_kwargs_and_14_chapter_push_budget_simulatio
             )
 
 
+def test_driver_cues_animation_floor_pacing_and_rehook_windows():
+    """Verify CH01 shot 4 contiguity, >=0.75s adjacent cue floor across all 14 chapters,
+    realistic 2.0-2.6 wps pacing against script_segments.json, and mid-video re-hook windows."""
+    import json
+
+    tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
+    cues_by_ch: dict[int, list[tuple[str, str, float]]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                m = re.match(r"^CH(\d+)_WORD_CUES$", t.id) if isinstance(t, ast.Name) else None
+                if m:
+                    cues_by_ch[int(m.group(1))] = list(ast.literal_eval(node.value))
+    assert len(cues_by_ch) == 14
+
+    # 1. CH01 shot 4 (s04.*) cues are contiguous and never sit inside the opening sentence
+    ch01_s04_idx = [i for i, (k, _p, _t) in enumerate(cues_by_ch[1]) if k.startswith("s04.")]
+    assert ch01_s04_idx and ch01_s04_idx == list(range(min(ch01_s04_idx), max(ch01_s04_idx) + 1))
+    assert cues_by_ch[1][ch01_s04_idx[0]][2] > 20.0
+
+    # 2. Every adjacent cue pair across all 14 chapters respects >= 0.75s animation floor
+    tight_pairs: list[str] = []
+    for ch_num, cues in sorted(cues_by_ch.items()):
+        for i in range(len(cues) - 1):
+            dt = float(cues[i + 1][2]) - float(cues[i][2])
+            if dt < 0.75 - 1e-6:
+                tight_pairs.append(f"CH{ch_num:02d}:{cues[i][0]}->{cues[i + 1][0]} ({dt:.2f}s)")
+    assert not tight_pairs, f"Adjacent cue pairs below 0.75s floor: {tight_pairs}"
+
+    # 3. Realistic Arabic narration pacing (2.0-2.6 words/sec) and target re-hook windows
+    seg_data = json.loads((EPISODE_DIR / "script_segments.json").read_text(encoding="utf-8"))
+    words_by_ch: dict[int, int] = {}
+    for seg in seg_data["segments"]:
+        if seg.get("kind") == "narration":
+            ch_num = int(seg["chapter"])
+            words_by_ch[ch_num] = words_by_ch.get(ch_num, 0) + len(str(seg.get("ar", "")).split())
+
+    cum_t = 0.0
+    rehook_global: dict[str, float] = {}
+    for ch_num in range(1, 15):
+        cues = cues_by_ch[ch_num]
+        ch_end = max(float(t) for _k, _p, t in cues)
+        wps = words_by_ch[ch_num] / ch_end
+        assert 2.0 <= wps <= 2.60 + 1e-6, f"CH{ch_num:02d} pacing {wps:.2f} wps outside [2.0, 2.6]"
+        for k, _p, t in cues:
+            if k in ("rehook.ch02_zero_cash", "rehook.ch04_math_twist"):
+                rehook_global[k] = cum_t + float(t)
+        cum_t += ch_end
+
+    assert 150.0 <= rehook_global["rehook.ch02_zero_cash"] <= 180.0, (
+        f"rehook.ch02_zero_cash at {rehook_global['rehook.ch02_zero_cash']:.2f}s outside 2:30-3:00"
+    )
+    assert 330.0 <= rehook_global["rehook.ch04_math_twist"] <= 360.0, (
+        f"rehook.ch04_math_twist at {rehook_global['rehook.ch04_math_twist']:.2f}s outside 5:30-6:00"
+    )
+
+
+
 
 
 
