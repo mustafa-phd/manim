@@ -219,7 +219,7 @@ class S77AppBreaksDayOne(ShotScene):
         upload_ref = card(
             "ch08_10/phone_upload_crop.jpg",
             width=2.55,
-            ratio=1.65,
+            ratio=0.60,
             darken=0.88,
             tint=0.10,
             rim=(242, 159, 172),
