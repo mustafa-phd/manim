@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from urllib.parse import urlparse
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -31,6 +30,7 @@ from pipeline.common import (
     DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
     _atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
+    is_bare_homepage_url as is_bare_homepage_url,
 )
 
 _bootstrap_cli_package(__package__, __file__)
@@ -71,16 +71,6 @@ SOURCES_QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 def find_sources_qa_leaks(text: str) -> list[str]:
     """Return QA/audit-log leak labels found in exported source text."""
     return [label for label, pat in SOURCES_QA_LEAK_PATTERNS if pat.search(text)]
-
-
-def is_bare_homepage_url(url: str | None) -> bool:
-    """Return True if URL is empty, non-HTTPS, or points to a bare domain root."""
-    if not url or not isinstance(url, str):
-        return True
-    parsed = urlparse(url.strip())
-    if parsed.scheme != "https" or not parsed.netloc:
-        return True
-    return parsed.path in ("", "/")
 
 _CANONICAL_WORK_DIRS = (
     "chapters",

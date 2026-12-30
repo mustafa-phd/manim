@@ -28,6 +28,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlparse
 
 
 def bootstrap_cli_package(package: str | None, module_file: str | Path | None = None) -> Path | None:
@@ -71,6 +72,16 @@ class OfflineModeError(RuntimeError):
 def is_offline_mode() -> bool:
     """Return True when ``MANIM_OFFLINE`` is set to a truthy value (1/true/yes/on)."""
     return os.environ.get("MANIM_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def is_bare_homepage_url(url: str | None) -> bool:
+    """Return True if URL is empty, non-HTTPS, or points to a bare domain root."""
+    if not url or not isinstance(url, str):
+        return True
+    parsed = urlparse(url.strip())
+    if parsed.scheme != "https" or not parsed.netloc:
+        return True
+    return parsed.path in ("", "/")
 
 
 def require_online(operation: str = "network request") -> None:
@@ -1605,6 +1616,7 @@ __all__ = sorted({
     "has_srgb_cicp",
     "inject_png_cicp",
     "inject_png_cicp_bytes",
+    "is_bare_homepage_url",
     "is_offline_mode",
     "parse_ast_cached",
     "parse_frame_rate",

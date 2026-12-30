@@ -28,6 +28,7 @@ if str(REPO_ROOT) not in sys.path:
 
 try:
     from components.tokens import _atomic_write_text
+    from pipeline.common import is_bare_homepage_url
     from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
 except ImportError:  # pragma: no cover - standalone stdlib fallback
     DEFAULT_EPISODE_SLUG = "iraq-digital-govt"
@@ -229,16 +230,6 @@ def strip_tracking_params(url: str) -> str:
     ]
     new_query = urlencode(kept, doseq=True)
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
-
-
-def is_bare_homepage_url(url: str | None) -> bool:
-    """Return True if URL is empty or points to a bare domain root (path empty or '/')."""
-    if not url or not isinstance(url, str):
-        return True
-    parsed = urlparse(url.strip())
-    if parsed.scheme != "https" or not parsed.netloc:
-        return True
-    return parsed.path in ("", "/")
 
 
 def is_generic_index_url(url: str | None) -> bool:
@@ -770,62 +761,40 @@ def build_catalog(
 
     merged: dict[str, dict[str, Any]] = {}
     aliases_by_target: dict[str, set[str]] = {"facebook.com": {"fb.com"}}
-    duplicates_merged = 0
-    www_stripped = 0
-    aliases_moved = 0
-    split_added = 0
+    duplicates_merged = www_stripped = aliases_moved = split_added = log_added = 0
 
     for rec in raw_records:
         raw_dom = rec["raw_domain"].strip().lower()
-        if raw_dom.startswith("www."):
-            www_stripped += 1
+        www_stripped += int(raw_dom.startswith("www."))
         dom = normalize_domain(raw_dom)
         if not dom or not DOMAIN_RE.match(dom):
             continue
-        if rec["section"] == "bullet_split":
-            split_added += 1
+        split_added += int(rec["section"] == "bullet_split")
         if dom == "fb.com":
             aliases_moved += 1
             aliases_by_target.setdefault("facebook.com", set()).add("fb.com")
-            continue
-        if dom in merged:
+        elif dom in merged:
             duplicates_merged += 1
-            # Keep richer usage note if existing is generic bulk note
             if "أضافها مصطفى بقائمة" in merged[dom]["raw_usage"] and "أضافها مصطفى بقائمة" not in rec["raw_usage"]:
                 merged[dom]["raw_usage"] = rec["raw_usage"]
-            continue
-        merged[dom] = rec
+        else:
+            merged[dom] = rec
 
-    # Ensure log-discovered domains (ur.gov.iq, files.cdn-files-a.com) are registered
-    log_added = 0
     for extra_dom in ("ur.gov.iq", "files.cdn-files-a.com"):
         if extra_dom not in merged:
             log_added += 1
-            merged[extra_dom] = {
-                "raw_domain": extra_dom,
-                "paren_name": "",
-                "raw_type": "",
-                "raw_usage": "",
-                "section": "log_audit",
-                "lineno": 0,
-            }
+            merged[extra_dom] = {"raw_domain": extra_dom, "paren_name": "", "raw_type": "", "raw_usage": "", "section": "log_audit", "lineno": 0}
 
     sources: list[dict[str, Any]] = []
-    for dom in sorted(merged.keys()):
+    today = _today_iso_date()
+    for dom in sorted(merged):
         rec = merged[dom]
         beat, tier = classify_beat_and_tier(dom, rec.get("raw_type", ""))
-
-        # Determine clean institution name
-        if dom in INSTITUTION_NAMES:
-            inst_name = INSTITUTION_NAMES[dom]
-        elif rec.get("paren_name"):
-            inst_name = rec["paren_name"]
-        elif rec.get("raw_type") and rec["raw_type"] != "وسيلة إعلام عراقية":
-            inst_name = rec["raw_type"]
-        else:
-            inst_name = f"{dom} ({BEAT_LABELS_AR[beat]})"
-
-        # Collect matching citations from the episode verification log (exact host or subdomain when not a separate record)
+        inst_name = (
+            INSTITUTION_NAMES.get(dom)
+            or rec.get("paren_name")
+            or (rec["raw_type"] if rec.get("raw_type") and rec["raw_type"] != "وسيلة إعلام عراقية" else f"{dom} ({BEAT_LABELS_AR[beat]})")
+        )
         cits: list[dict[str, Any]] = []
         seen_cit_keys: set[tuple[str, str]] = set()
         for host, host_cits in domain_citations.items():
@@ -835,62 +804,35 @@ def build_catalog(
                     if key not in seen_cit_keys:
                         seen_cit_keys.add(key)
                         cits.append(dict(c))
-
-        # Special case: stripe.com verified via stripe.com/global in item 64
         if dom == "stripe.com" and not cits:
-            cits.append(
-                {
-                    "claim_ar": "قائمة البلدان المدعومة في Stripe (stripe.com/global) تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
-                    "url": "https://stripe.com/global",
-                    "status": "verified",
-                    "video_slug": "digital-economy-ministry",
-                    "verification_ref": f"{log_rel}#item-64",
-                    "verified_at": "2026-12-17",
-                }
-            )
+            cits.append({
+                "claim_ar": "قائمة البلدان المدعومة في Stripe (stripe.com/global) تؤكد أن العراق غير مدرج كبلد تاجر مدعوم.",
+                "url": "https://stripe.com/global", "status": "verified", "video_slug": "digital-economy-ministry",
+                "verification_ref": f"{log_rel}#item-64", "verified_at": "2026-12-17",
+            })
 
-        # Collect verification_refs from raw_usage + citations
-        ver_refs: set[str] = set()
-        for c in cits:
-            if c.get("verification_ref"):
-                ver_refs.add(c["verification_ref"])
+        ver_refs = {c["verification_ref"] for c in cits if c.get("verification_ref")}
         for m_item in re.finditer(r"بند(?:ا|َي)?\s+(\d+)(?:\s+و(\d+))?", rec.get("raw_usage", "")):
             ver_refs.add(f"{log_rel}#item-{m_item.group(1)}")
             if m_item.group(2):
                 ver_refs.add(f"{log_rel}#item-{m_item.group(2)}")
 
-        # Determine status, primary_url, proof_summary_ar
         verified_cits = [c for c in cits if c["status"] == "verified"]
+        raw_u = rec.get("raw_usage", "").strip()
         if dom in URLLESS_DOMAIN_NOTES and not verified_cits:
-            st, note, extra_refs = URLLESS_DOMAIN_NOTES[dom]
-            status = st
-            proof_summary_ar = note
+            status, proof_summary_ar, extra_refs = URLLESS_DOMAIN_NOTES[dom]
             ver_refs.update(extra_refs)
-            primary_url = cits[0]["url"] if cits else (f"https://{dom}" if status == "discovery_domain" else None)
-            if status == "verified" and not primary_url:
-                primary_url = f"https://{dom}"
+            primary_url = cits[0]["url"] if cits else (f"https://{dom}" if status in ("discovery_domain", "verified") else None)
         elif verified_cits:
-            status = "verified"
-            primary_url = verified_cits[0]["url"]
-            # Prefer specific legacy usage if not generic/bare pointer, else citation claim
-            raw_u = rec.get("raw_usage", "").strip()
-            if (
-                raw_u
-                and "أضافها مصطفى بقائمة" not in raw_u
-                and not raw_u.startswith("تحقق سكربت الوزارة")
-            ):
-                proof_summary_ar = raw_u
-            else:
-                proof_summary_ar = verified_cits[0]["claim_ar"]
+            status, primary_url = "verified", verified_cits[0]["url"]
+            proof_summary_ar = (
+                raw_u if (raw_u and "أضافها مصطفى بقائمة" not in raw_u and not raw_u.startswith("تحقق سكربت الوزارة"))
+                else verified_cits[0]["claim_ar"]
+            )
         elif cits:
-            # Has citations, all unresolved or single_source_pending
-            status = cits[0]["status"]
-            primary_url = cits[0]["url"]
-            proof_summary_ar = cits[0]["claim_ar"]
+            status, primary_url, proof_summary_ar = cits[0]["status"], cits[0]["url"], cits[0]["claim_ar"]
         else:
-            status = "discovery_domain"
-            primary_url = f"https://{dom}"
-            raw_u = rec.get("raw_usage", "").strip()
+            status, primary_url = "discovery_domain", f"https://{dom}"
             if raw_u and "أضافها مصطفى بقائمة" not in raw_u:
                 proof_summary_ar = raw_u
             elif rec.get("section") == "institutional":
@@ -898,52 +840,28 @@ def build_catalog(
             else:
                 proof_summary_ar = f"مصدر بحث معتمد من قائمة مصطفى (2026-11-10) ضمن فئة {BEAT_LABELS_AR[beat]}."
 
-        # Video slugs
-        v_slugs: set[str] = set(UPCOMING_VIDEO_DOMAIN_MAP.get(dom, []))
-        if cits or ver_refs or rec.get("section") in {"table", "bullet", "bullet_split"}:
-            if "أضافها مصطفى بقائمة" not in rec.get("raw_usage", "") or cits:
-                v_slugs.add("digital-economy-ministry")
+        v_slugs = set(UPCOMING_VIDEO_DOMAIN_MAP.get(dom, []))
+        if (cits or ver_refs or rec.get("section") in {"table", "bullet", "bullet_split"}) and ("أضافها مصطفى بقائمة" not in rec.get("raw_usage", "") or cits):
+            v_slugs.add("digital-economy-ministry")
 
-        updated_at = _today_iso_date()
-        sources.append(
-            {
-                "domain": dom,
-                "aliases": sorted(aliases_by_target.get(dom, set())),
-                "institution_name": inst_name,
-                "beat": beat,
-                "reliability_tier": tier,
-                "status": status,
-                "primary_url": primary_url,
-                "proof_summary_ar": proof_summary_ar,
-                "updated_at": updated_at,
-                "video_slugs": sorted(v_slugs),
-                "verification_refs": sorted(ver_refs),
-                "citations": cits,
-            }
-        )
+        sources.append({
+            "domain": dom, "aliases": sorted(aliases_by_target.get(dom, set())), "institution_name": inst_name,
+            "beat": beat, "reliability_tier": tier, "status": status, "primary_url": primary_url,
+            "proof_summary_ar": proof_summary_ar, "updated_at": today, "video_slugs": sorted(v_slugs),
+            "verification_refs": sorted(ver_refs), "citations": cits,
+        })
 
     catalog = {
-        "schema_version": "1.0.0",
-        "updated_at": _today_iso_date(),
-        "editorial_rules": EDITORIAL_RULES,
-        "sources": sources,
-        "unresolved_claims": UNRESOLVED_CLAIMS_DATA,
-        "negative_searches": NEGATIVE_SEARCHES_DATA,
+        "schema_version": "1.0.0", "updated_at": today, "editorial_rules": EDITORIAL_RULES,
+        "sources": sources, "unresolved_claims": UNRESOLVED_CLAIMS_DATA, "negative_searches": NEGATIVE_SEARCHES_DATA,
     }
-
     report = {
         "legacy_entries_before_inst": stats["legacy_entries_before_inst"],
         "institutional_reference_rows": stats["institutional_reference_rows"],
-        "duplicates_merged": duplicates_merged,
-        "www_stripped": www_stripped,
-        "aliases_moved": aliases_moved,
-        "split_rows_created": split_added,
-        "log_audit_added": log_added,
-        "final_domain_count": len(sources),
+        "duplicates_merged": duplicates_merged, "www_stripped": www_stripped, "aliases_moved": aliases_moved,
+        "split_rows_created": split_added, "log_audit_added": log_added, "final_domain_count": len(sources),
         "verified_domain_count": sum(1 for s in sources if s["status"] == "verified"),
-        "verified_citation_count": sum(
-            1 for s in sources for c in s["citations"] if c["status"] == "verified"
-        ),
+        "verified_citation_count": sum(1 for s in sources for c in s["citations"] if c["status"] == "verified"),
     }
     return catalog, report
 
@@ -2133,23 +2051,15 @@ def _lint_metadata_and_chapters(
     if not meta_path.exists():
         return
     meta_text = meta_path.read_text(encoding="utf-8")
-    m_leaks = find_export_audit_leaks(meta_text)
-    if m_leaks:
+    if (m_leaks := find_export_audit_leaks(meta_text)):
         errors.append(f"{meta_path}: leaked internal QA note(s): {', '.join(m_leaks)}")
-    for label, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS:
-        if pat.search(meta_text):
-            errors.append(f"{meta_path}: unresolved Category B claim stated as fact ({label})")
+    errors.extend(f"{meta_path}: unresolved Category B claim stated as fact ({lbl})" for lbl, pat in METADATA_FORBIDDEN_CAT_B_PATTERNS if pat.search(meta_text))
 
     engagement_path = meta_path.parent / "engagement_kit.md"
     eng_text = engagement_path.read_text(encoding="utf-8") if engagement_path.exists() else ""
-    loc_manifest_path = (
-        pathlib.Path(getattr(args, "manifest", None))
-        if getattr(args, "manifest", None)
-        else meta_path.parent / "localization_manifest.json"
-    )
+    loc_manifest_path = pathlib.Path(getattr(args, "manifest", None)) if getattr(args, "manifest", None) else meta_path.parent / "localization_manifest.json"
     for p_file, p_text in (
-        (meta_path, meta_text),
-        (engagement_path, eng_text),
+        (meta_path, meta_text), (engagement_path, eng_text),
         (loc_manifest_path, loc_manifest_path.read_text(encoding="utf-8") if loc_manifest_path.exists() else ""),
     ):
         if p_text:
@@ -2157,10 +2067,8 @@ def _lint_metadata_and_chapters(
 
     catalog_verified_urls = {
         strip_tracking_params(cit["url"].strip())
-        for src in catalog.get("sources", [])
-        if src.get("status") == "verified"
-        for cit in src.get("citations", [])
-        if cit.get("status") == "verified" and isinstance(cit.get("url"), str)
+        for src in catalog.get("sources", []) if src.get("status") == "verified"
+        for cit in src.get("citations", []) if cit.get("status") == "verified" and isinstance(cit.get("url"), str)
     }
 
     published_source_urls: set[str] = set()
@@ -2171,27 +2079,11 @@ def _lint_metadata_and_chapters(
         sec_urls = URL_RE.findall(m_sec.group(1))
         if not sec_urls:
             errors.append(f"{meta_path}: verified sources section contains no HTTPS URLs")
-        _lint_metadata_urls(
-            sec_urls,
-            meta_path=meta_path,
-            block_label="verified sources",
-            registry_label="Section 3 URL",
-            catalog_verified_urls=catalog_verified_urls,
-            published_source_urls=published_source_urls,
-            errors=errors,
-        )
+        _lint_metadata_urls(sec_urls, meta_path=meta_path, block_label="verified sources", registry_label="Section 3 URL", catalog_verified_urls=catalog_verified_urls, published_source_urls=published_source_urls, errors=errors)
 
     m_sec4 = _SECTION4_RE.search(meta_text)
     if m_sec4:
-        _lint_metadata_urls(
-            URL_RE.findall(m_sec4.group(0)),
-            meta_path=meta_path,
-            block_label="Section 4 pinned comment",
-            registry_label="Section 4 pinned comment URL",
-            catalog_verified_urls=catalog_verified_urls,
-            published_source_urls=published_source_urls,
-            errors=errors,
-        )
+        _lint_metadata_urls(URL_RE.findall(m_sec4.group(0)), meta_path=meta_path, block_label="Section 4 pinned comment", registry_label="Section 4 pinned comment URL", catalog_verified_urls=catalog_verified_urls, published_source_urls=published_source_urls, errors=errors)
 
     for spec in curated_specs_for_ep:
         if len(spec) >= 2:
@@ -2200,18 +2092,15 @@ def _lint_metadata_and_chapters(
                 errors.append(f"{meta_path}: curated source URL missing from Section 3 and Section 4: {spec_url}")
 
     sec3_raw = extract_section3_youtube_description(meta_text)
-    sec3_stripped = strip_markdown_for_youtube(sec3_raw)
-    if len(sec3_raw) > MAX_YOUTUBE_DESCRIPTION_CHARS:
-        errors.append(f"{meta_path}: Section 3 raw length ({len(sec3_raw)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
-    if len(sec3_stripped) > MAX_YOUTUBE_DESCRIPTION_CHARS:
-        errors.append(f"{meta_path}: Section 3 stripped length ({len(sec3_stripped)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
+    for label, txt in (("raw", sec3_raw), ("stripped", strip_markdown_for_youtube(sec3_raw))):
+        if len(txt) > MAX_YOUTUBE_DESCRIPTION_CHARS:
+            errors.append(f"{meta_path}: Section 3 {label} length ({len(txt)} chars) > {MAX_YOUTUBE_DESCRIPTION_CHARS} YouTube limit")
 
     def _yt_body(sec_text: str) -> str:
         s_lines = sec_text.splitlines()
         return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
 
-    sec3_body = _yt_body(sec3_raw)
-    if sec3_body:
+    if (sec3_body := _yt_body(sec3_raw)):
         _lint_yt_paste_block(f"{meta_path} (Section 3)", sec3_body, errors)
         sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
         m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
@@ -2228,15 +2117,11 @@ def _lint_metadata_and_chapters(
     if sec4_body:
         _lint_yt_paste_block(f"{meta_path} (Section 4)", sec4_body, errors)
 
-    if eng_text:
-        m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
-        if m_eng_pin:
-            eng_pin_body = m_eng_pin.group(1).strip()
-            _lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
-            if sec4_body and eng_pin_body != sec4_body:
-                errors.append(
-                    f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim"
-                )
+    if eng_text and (m_eng_pin := _YT_PINNED_ENGAGEMENT_RE.search(eng_text)):
+        eng_pin_body = m_eng_pin.group(1).strip()
+        _lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
+        if sec4_body and eng_pin_body != sec4_body:
+            errors.append(f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim")
 
     m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     cfg_ab_title = ""
@@ -2244,30 +2129,21 @@ def _lint_metadata_and_chapters(
         if cfg_cand.is_file():
             try:
                 cfg_data = json.loads(cfg_cand.read_text(encoding="utf-8"))
-                if isinstance(cfg_data, dict):
-                    canon_meta = cfg_data.get("canonical_episode_metadata") or {}
-                    if isinstance(canon_meta, dict) and isinstance(canon_meta.get("title_ar_ab"), str):
-                        cfg_ab_title = canon_meta["title_ar_ab"].strip()
-                        break
+                canon_meta = cfg_data.get("canonical_episode_metadata") if isinstance(cfg_data, dict) else None
+                if isinstance(canon_meta, dict) and isinstance(canon_meta.get("title_ar_ab"), str):
+                    cfg_ab_title = canon_meta["title_ar_ab"].strip()
+                    break
             except json.JSONDecodeError:
                 pass
     if cfg_ab_title and m_sec1:
         m_ab = re.search(r"A/B[^`\n]*`([^`]+)`", m_sec1.group(0))
         meta_ab_title = m_ab.group(1).strip() if m_ab else ""
         if meta_ab_title != cfg_ab_title:
-            errors.append(
-                f"{meta_path}: Section 1 A/B title ({meta_ab_title!r}) does not match "
-                f"sources_config.json canonical_episode_metadata.title_ar_ab ({cfg_ab_title!r})"
-            )
+            errors.append(f"{meta_path}: Section 1 A/B title ({meta_ab_title!r}) does not match sources_config.json canonical_episode_metadata.title_ar_ab ({cfg_ab_title!r})")
 
-    srt_arg = getattr(args, "srt", None)
-    manifest_arg = getattr(args, "manifest", None)
+    srt_arg, manifest_arg = getattr(args, "srt", None), getattr(args, "manifest", None)
     srt_path = pathlib.Path(srt_arg) if srt_arg else (ep_ar_srt if ep_ar_srt.exists() else None)
-    manifest_path = (
-        pathlib.Path(manifest_arg)
-        if manifest_arg
-        else (ep_loc_manifest if ep_loc_manifest.exists() else None)
-    )
+    manifest_path = pathlib.Path(manifest_arg) if manifest_arg else (ep_loc_manifest if ep_loc_manifest.exists() else None)
     errors.extend(validate_chapter_sync(meta_path=meta_path, srt_path=srt_path, manifest_path=manifest_path))
 
 

@@ -1649,92 +1649,48 @@ def _collect_visual_qc_violations(
 
 
 def _evaluate_png_visual_qc(
-    im,
-    p,
-    *,
-    arr=None,
+    im, p, *, arr=None,
     max_smpte_margin_ratio=VISUAL_QC_MAX_SMPTE_MARGIN_RATIO,
     max_bottom_clip_ratio=VISUAL_QC_MAX_BOTTOM_CLIP_RATIO,
     max_bottom_caption_ratio=VISUAL_QC_MAX_BOTTOM_CAPTION_RATIO,
-    max_edge_bright_ratio=None,
-    max_bottom_caption_bright_ratio=None,
+    max_edge_bright_ratio=None, max_bottom_caption_bright_ratio=None,
     bright_luma_threshold=VISUAL_QC_LUMA_THRESHOLD,
     color_peak_threshold=VISUAL_QC_COLOR_PEAK_THRESHOLD,
     edge_threshold=VISUAL_QC_EDGE_THRESHOLD,
-    check_logo_palette=False,
-    logo_reference_path=None,
-    logo_reference_palette=None,
+    check_logo_palette=False, logo_reference_path=None, logo_reference_palette=None,
 ):
     """Evaluate 10% SMPTE margins (4 sides), bottom-2% clipping, bottom-10% caption band, and optional logo palette parity."""
-    smpte_limit = float(
-        max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio
-    )
-    bottom_clip_limit = float(
-        max_edge_bright_ratio if max_edge_bright_ratio is not None else max_bottom_clip_ratio
-    )
-    bottom_caption_limit = float(
-        max_bottom_caption_bright_ratio
-        if max_bottom_caption_bright_ratio is not None
-        else max_bottom_caption_ratio
-    )
+    smpte_limit = float(max_edge_bright_ratio if max_edge_bright_ratio is not None else max_smpte_margin_ratio)
+    bottom_clip_limit = float(max_edge_bright_ratio if max_edge_bright_ratio is not None else max_bottom_clip_ratio)
+    bottom_caption_limit = float(max_bottom_caption_bright_ratio if max_bottom_caption_bright_ratio is not None else max_bottom_caption_ratio)
 
     w, h = im.size
-    mx = max(1, int(w * VISUAL_QC_SMPTE_MARGIN_FRAC))
-    my = max(1, int(h * VISUAL_QC_SMPTE_MARGIN_FRAC))
+    mx, my = max(1, int(w * VISUAL_QC_SMPTE_MARGIN_FRAC)), max(1, int(h * VISUAL_QC_SMPTE_MARGIN_FRAC))
     b2 = max(1, int(h * VISUAL_QC_BOTTOM_CLIP_FRAC))
     b10_top = max(0, min(h - 1, int(h * (1.0 - VISUAL_QC_BOTTOM_CAPTION_FRAC))))
-    logo_x = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC)))
-    logo_y = min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
-    cw = max(1, max(1, w - 2 * mx) // 6)
-    ch = max(1, max(1, h - 2 * my) // 4)
+    logo_x, logo_y = min(w - 1, max(0, int(w * VISUAL_QC_LOGO_EXCLUDE_X_FRAC))), min(h - 1, max(0, int(h * VISUAL_QC_LOGO_EXCLUDE_Y_FRAC)))
+    cw, ch = max(1, max(1, w - 2 * mx) // 6), max(1, max(1, h - 2 * my) // 4)
 
     try:
         import numpy as np
     except ImportError:
         np = None
 
-    if np is not None:
-        _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
-            _compute_visual_qc_metrics_numpy(
-                np,
-                im,
-                arr=arr,
-                w=w,
-                h=h,
-                mx=mx,
-                my=my,
-                cw=cw,
-                ch=ch,
-                bright_luma_threshold=bright_luma_threshold,
-                color_peak_threshold=color_peak_threshold,
-                edge_threshold=edge_threshold,
-            )
-        )
-    else:
-        _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
-            _compute_visual_qc_metrics_pil(
-                im,
-                w=w,
-                h=h,
-                mx=mx,
-                my=my,
-                cw=cw,
-                ch=ch,
-                bright_luma_threshold=bright_luma_threshold,
-                color_peak_threshold=color_peak_threshold,
-                edge_threshold=edge_threshold,
-            )
-        )
+    metric_kw = dict(
+        w=w, h=h, mx=mx, my=my, cw=cw, ch=ch,
+        bright_luma_threshold=bright_luma_threshold,
+        color_peak_threshold=color_peak_threshold,
+        edge_threshold=edge_threshold,
+    )
+    _mask_ratio, tonal_std, fg_bg_luma_delta, max_cell_fg_ratio, min_cell_fg_bg_delta = (
+        _compute_visual_qc_metrics_numpy(np, im, arr=arr, **metric_kw)
+        if np is not None
+        else _compute_visual_qc_metrics_pil(im, **metric_kw)
+    )
 
-    smpte_boxes = {
-        "top": (logo_x, 0, w, my),
-        "bottom": (0, max(0, h - my), w, h),
-        "left": (0, logo_y, mx, h),
-        "right": (max(0, w - mx), 0, w, h),
-    }
+    smpte_boxes = {"top": (logo_x, 0, w, my), "bottom": (0, max(0, h - my), w, h), "left": (0, logo_y, mx, h), "right": (max(0, w - mx), 0, w, h)}
     smpte_ratios = {side: _mask_ratio(box) for side, box in smpte_boxes.items()}
-    worst_smpte_side = max(smpte_ratios, key=smpte_ratios.get)
-    worst_smpte_ratio = smpte_ratios[worst_smpte_side]
+    worst_smpte_ratio = smpte_ratios[max(smpte_ratios, key=smpte_ratios.get)]
     bottom_clip_ratio = _mask_ratio((0, max(0, h - b2), w, h))
     bottom_caption_ratio = _mask_ratio((mx, b10_top, max(mx + 1, w - mx), h))
     interior_fg_ratio = _mask_ratio((mx, my, max(mx + 1, w - mx), max(my + 1, h - my)))
@@ -1742,60 +1698,34 @@ def _evaluate_png_visual_qc(
     logo_box_y = min(h - 1, max(0, int(round(h * VISUAL_QC_LOGO_BOX_Y_FRAC))))
     logo_buf_x = max(1, int(round(VISUAL_QC_LOGO_CLEARANCE_PX_HD * w / 1280.0)))
     logo_buf_y = max(1, int(round(VISUAL_QC_LOGO_CLEARANCE_PX_HD * h / 720.0)))
-    logo_right_ratio = _mask_ratio((logo_box_x, 0, min(w, logo_box_x + logo_buf_x), logo_box_y))
-    logo_bottom_ratio = _mask_ratio((0, logo_box_y, logo_box_x, min(h, logo_box_y + logo_buf_y)))
-    logo_clearance_ratio = max(logo_right_ratio, logo_bottom_ratio)
-
-    logo_palette = (
-        _evaluate_top_left_logo_palette(
-            im,
-            arr=arr,
-            logo_reference_path=logo_reference_path,
-            logo_reference_palette=logo_reference_palette,
-        )
-        if check_logo_palette
-        else None
+    logo_clearance_ratio = max(
+        _mask_ratio((logo_box_x, 0, min(w, logo_box_x + logo_buf_x), logo_box_y)),
+        _mask_ratio((0, logo_box_y, logo_box_x, min(h, logo_box_y + logo_buf_y))),
     )
-
+    logo_palette = (
+        _evaluate_top_left_logo_palette(im, arr=arr, logo_reference_path=logo_reference_path, logo_reference_palette=logo_reference_palette)
+        if check_logo_palette else None
+    )
     violations = _collect_visual_qc_violations(
-        p.name,
-        smpte_ratios=smpte_ratios,
-        smpte_limit=smpte_limit,
-        bottom_clip_ratio=bottom_clip_ratio,
-        bottom_clip_limit=bottom_clip_limit,
-        bottom_caption_ratio=bottom_caption_ratio,
-        bottom_caption_limit=bottom_caption_limit,
-        interior_fg_ratio=interior_fg_ratio,
-        tonal_std=tonal_std,
-        max_cell_fg_ratio=max_cell_fg_ratio,
-        fg_bg_luma_delta=fg_bg_luma_delta,
-        min_cell_fg_bg_delta=min_cell_fg_bg_delta,
-        logo_clearance_ratio=logo_clearance_ratio,
+        p.name, smpte_ratios=smpte_ratios, smpte_limit=smpte_limit,
+        bottom_clip_ratio=bottom_clip_ratio, bottom_clip_limit=bottom_clip_limit,
+        bottom_caption_ratio=bottom_caption_ratio, bottom_caption_limit=bottom_caption_limit,
+        interior_fg_ratio=interior_fg_ratio, tonal_std=tonal_std,
+        max_cell_fg_ratio=max_cell_fg_ratio, fg_bg_luma_delta=fg_bg_luma_delta,
+        min_cell_fg_bg_delta=min_cell_fg_bg_delta, logo_clearance_ratio=logo_clearance_ratio,
         logo_clearance_limit=VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO,
         logo_palette_reasons=(logo_palette["reasons"] if logo_palette and not logo_palette["ok"] else None),
     )
     return {
-        "ok": not violations,
-        "path": str(p),
-        "width": int(w),
-        "height": int(h),
-        "smpte_margin_ratios": smpte_ratios,
-        "max_smpte_margin_ratio": worst_smpte_ratio,
-        "safe_margin_standards": SAFE_MARGIN_STANDARDS,
-        "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
-        "safe_width_frac": SAFE_WIDTH_FRAC,
-        "bottom_clip_2pct_ratio": bottom_clip_ratio,
-        "bottom_caption_zone_bright_ratio": bottom_caption_ratio,
-        "logo_clearance_ratio": logo_clearance_ratio,
-        "logo_palette": logo_palette,
-        "edge_bright_ratios": smpte_ratios,
-        "max_edge_bright_ratio": worst_smpte_ratio,
-        "interior_fg_ratio": interior_fg_ratio,
-        "fg_bg_luma_delta": fg_bg_luma_delta,
-        "max_cell_fg_ratio": max_cell_fg_ratio,
-        "min_cell_fg_bg_delta": min_cell_fg_bg_delta,
-        "tonal_std": tonal_std,
-        "violations": violations,
+        "ok": not violations, "path": str(p), "width": int(w), "height": int(h),
+        "smpte_margin_ratios": smpte_ratios, "max_smpte_margin_ratio": worst_smpte_ratio,
+        "safe_margin_standards": SAFE_MARGIN_STANDARDS, "safe_margin_side_frac": SAFE_MARGIN_SIDE_FRAC,
+        "safe_width_frac": SAFE_WIDTH_FRAC, "bottom_clip_2pct_ratio": bottom_clip_ratio,
+        "bottom_caption_zone_bright_ratio": bottom_caption_ratio, "logo_clearance_ratio": logo_clearance_ratio,
+        "logo_palette": logo_palette, "edge_bright_ratios": smpte_ratios, "max_edge_bright_ratio": worst_smpte_ratio,
+        "interior_fg_ratio": interior_fg_ratio, "fg_bg_luma_delta": fg_bg_luma_delta,
+        "max_cell_fg_ratio": max_cell_fg_ratio, "min_cell_fg_bg_delta": min_cell_fg_bg_delta,
+        "tonal_std": tonal_std, "violations": violations,
     }
 
 
@@ -4242,19 +4172,10 @@ def check_wcag_contrast():
 
 
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
-    """Invoke all broadcast, accessibility, ergonomics, and provenance standards checks:
-    1. ``check_wcag_30_compliance`` (WCAG 2.2 AA/AAA + WCAG 3.0 APCA + hierarchy + EBU R95)
-    2. ``check_iso_9241_ergonomics`` (ISO 9241-11 / ISO 9241-210 usability ergonomics)
-    3. ``inspect_color_management_readiness`` (8-bit SDR ITU-R BT.709 color pipeline)
-    4. ``detect_experimental_video_codecs`` (HEVC Main libx265 / H.264)
-    5. ``inspect_experimental_image_format`` (lossless PNG enforcement on clips/ and thumbnails/)
-    6. ``inspect_audio_codec_readiness`` (AAC-LC 48 kHz + ITU-R BS.1770-6 + verified YouTube Opus & Eclipsa Audio IAMF readiness)
-    Plus C2PA Content Credentials provenance readiness and TTML 1.0 XML validation.
-    """
+    """Invoke broadcast, accessibility, ergonomics, codec, lossless PNG, C2PA, and TTML 1.0 standards checks."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
-    violations = []
-    warnings = []
+    violations, warnings = [], []
 
     wcag_res = check_wcag_30_compliance()
     iso_res = check_iso_9241_ergonomics()
@@ -4264,12 +4185,9 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
     c2pa = inspect_c2pa_provenance_readiness()
 
     for label, sub in (
-        ("WCAG 2.2 + WCAG 3.0", wcag_res),
-        ("ISO 9241-11 / ISO 9241-210 ergonomics", iso_res),
-        ("ITU-R BT.709 SDR color management", color_mgmt),
-        ("video codec readiness", video_codecs),
-        ("audio codec readiness", audio_codecs),
-        ("C2PA provenance readiness", c2pa),
+        ("WCAG 2.2 + WCAG 3.0", wcag_res), ("ISO 9241-11 / ISO 9241-210 ergonomics", iso_res),
+        ("ITU-R BT.709 SDR color management", color_mgmt), ("video codec readiness", video_codecs),
+        ("audio codec readiness", audio_codecs), ("C2PA provenance readiness", c2pa),
     ):
         sub_violations = list(sub.get("violations") or [])
         if sub_violations:
@@ -4277,34 +4195,28 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
         elif not sub.get("ok"):
             violations.append(str(sub.get("detail") or f"{label} failed"))
 
-    if not require_runtime_encoders and (
-        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
-        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
-    ):
-        warnings.append(
-            "ffmpeg binary not found on PATH; runtime HEVC (libx265) and AAC-LC (aac) encoders unverified"
-        )
+    missing_tool = video_codecs.get("status") == "SKIPPED_MISSING_TOOL" or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
+    if not require_runtime_encoders and missing_tool:
+        warnings.append("ffmpeg binary not found on PATH; runtime HEVC (libx265) and AAC-LC (aac) encoders unverified")
 
     image_checked = 0
     for sub in ("clips", "thumbnails"):
         sdir = ep_dir / sub
-        if not sdir.is_dir():
-            continue
-        for img_file in sorted(sdir.iterdir()):
-            if img_file.is_file() and img_file.suffix.lower() in (".png", ".jxl", ".avif"):
-                img_rep = inspect_experimental_image_format(img_file)
-                image_checked += 1
-                if not img_rep.get("ok"):
-                    violations.extend(img_rep.get("violations") or [f"invalid image format: {img_file.name}"])
+        if sdir.is_dir():
+            for img_file in sorted(sdir.iterdir()):
+                if img_file.is_file() and img_file.suffix.lower() in (".png", ".jxl", ".avif"):
+                    img_rep = inspect_experimental_image_format(img_file)
+                    image_checked += 1
+                    if not img_rep.get("ok"):
+                        violations.extend(img_rep.get("violations") or [f"invalid image format: {img_file.name}"])
 
     ttml_checked = 0
     captions_dir = ep_dir / "captions"
-    required_ttml_tracks = (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False))
     checked_ttml_names: set[str] = set()
     if not captions_dir.is_dir():
         violations.append("missing captions/ directory for required AR + EN TTML 1.0 tracks")
     else:
-        for lang_code, fname, req_rtl in required_ttml_tracks:
+        for lang_code, fname, req_rtl in (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False)):
             ttml_file = captions_dir / fname
             if not ttml_file.is_file():
                 violations.append(f"missing required TTML 1.0 caption track: {fname}")
@@ -4322,65 +4234,37 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
                 if srt_file.is_file():
                     srt_cues = _parse_subtitles_canonical(srt_file.read_text(encoding="utf-8"))
                     if ttml_rep.get("cue_count") != len(srt_cues):
-                        violations.append(
-                            f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != "
-                            f"{srt_file.name} cue count ({len(srt_cues)})"
-                        )
+                        violations.append(f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != {srt_file.name} cue count ({len(srt_cues)})")
         for ttml_file in sorted(captions_dir.glob("*.ttml")):
-            if ttml_file.name in checked_ttml_names:
-                continue
-            ttml_rep = validate_ttml_xml(ttml_file)
-            ttml_checked += 1
-            if not ttml_rep.get("ok"):
-                violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
+            if ttml_file.name not in checked_ttml_names:
+                ttml_rep = validate_ttml_xml(ttml_file)
+                ttml_checked += 1
+                if not ttml_rep.get("ok"):
+                    violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
     if ttml_checked == 0:
         violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
     ok = not violations
-    if video_codecs.get("status") == "PASS" and audio_codecs.get("status") == "PASS":
-        codec_summary = "HEVC/AAC-LC encoders verified"
-    elif (
-        video_codecs.get("status") == "SKIPPED_MISSING_TOOL"
-        or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
-    ):
-        codec_summary = "runtime encoders unverified (ffmpeg unavailable)"
-    else:
-        codec_summary = "runtime encoder check failed"
-
-    if c2pa.get("ok"):
-        c2pa_summary = (
-            "C2PA active (JUMBF+c2patool)"
-            if c2pa.get("tool_available")
-            else "C2PA active (pure-Python JUMBF)"
-        )
-    else:
-        c2pa_summary = "C2PA failed"
-
-    detail = (
-        f"Standards readiness passed (WCAG 2.2 AA/AAA + 3.0 APCA, ISO 9241-11/210, "
-        f"ITU-R BT.709 SDR, {codec_summary}, {image_checked} canonical PNG(s), "
-        f"{ttml_checked} TTML 1.0 track(s), {c2pa_summary})"
-        if ok
-        else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
+    codec_summary = (
+        "HEVC/AAC-LC encoders verified" if (video_codecs.get("status") == "PASS" and audio_codecs.get("status") == "PASS")
+        else ("runtime encoders unverified (ffmpeg unavailable)" if missing_tool else "runtime encoder check failed")
     )
-
+    c2pa_summary = (
+        ("C2PA active (JUMBF+c2patool)" if c2pa.get("tool_available") else "C2PA active (pure-Python JUMBF)")
+        if c2pa.get("ok") else "C2PA failed"
+    )
+    detail = (
+        f"Standards readiness passed (WCAG 2.2 AA/AAA + 3.0 APCA, ISO 9241-11/210, ITU-R BT.709 SDR, "
+        f"{codec_summary}, {image_checked} canonical PNG(s), {ttml_checked} TTML 1.0 track(s), {c2pa_summary})"
+        if ok else f"Standards readiness failed with {len(violations)} violation(s): {'; '.join(violations[:3])}"
+    )
     return {
-        "name": "standards_readiness",
-        "ok": ok,
-        "status": "PASS" if ok else "FAIL",
+        "name": "standards_readiness", "ok": ok, "status": "PASS" if ok else "FAIL",
         "require_runtime_encoders": bool(require_runtime_encoders),
-        "wcag_3_0": wcag_res,
-        "iso_9241_ergonomics": iso_res,
-        "color_management": color_mgmt,
-        "video_codecs": video_codecs,
-        "audio_codecs": audio_codecs,
-        "c2pa_provenance": c2pa,
-        "lossless_images_checked": image_checked,
-        "ttml_files_checked": ttml_checked,
-        "loudness_standards": AUDIO_LOUDNESS_STANDARDS,
-        "warnings": warnings,
-        "violations": violations,
-        "detail": detail,
+        "wcag_3_0": wcag_res, "iso_9241_ergonomics": iso_res, "color_management": color_mgmt,
+        "video_codecs": video_codecs, "audio_codecs": audio_codecs, "c2pa_provenance": c2pa,
+        "lossless_images_checked": image_checked, "ttml_files_checked": ttml_checked,
+        "loudness_standards": AUDIO_LOUDNESS_STANDARDS, "warnings": warnings, "violations": violations, "detail": detail,
     }
 
 
@@ -5969,26 +5853,15 @@ def _scan_clips_pngs_parallel(
 
 
 def audit_clips_directory(
-    episode_dir=None,
-    *,
-    repo_root=REPO_ROOT,
-    expected_size=EXPECTED_PREVIEW_SIZE,
-    require_exists=True,
-    require_full_coverage=False,
-    check_flat_background=True,
-    include_visual_qc=False,
-    check_cicp=True,
-    check_logo_palette=None,
-    max_workers=None,
+    episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
+    require_exists=True, require_full_coverage=False, check_flat_background=True,
+    include_visual_qc=False, check_cicp=True, check_logo_palette=None, max_workers=None,
 ):
-    """Verify `videos/<episode>/clips/` exists, every PNG is exact HD `1280x720`,
-    carries W3C PNG Third Edition sRGB `cICP`, has real photographic background texture,
-    and report coverage against all declared `Scene` subclasses across `chapters/shots*.py`."""
+    """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP, texture, and scene coverage."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     clips_dir = ep_dir / "clips"
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
-
     declared_scenes = _discover_declared_episode_scenes(ep_dir, repo_root=root)
     declared_set = set(declared_scenes)
     dir_exists = clips_dir.is_dir()
@@ -5998,51 +5871,28 @@ def audit_clips_directory(
     violations, visual_qc_violations, extra_files = [], [], []
     covered_scenes: set[str] = set()
     logo_palettes: dict[str, dict | None] = {}
-
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
-    eff_check_logo_palette = (
-        bool(check_logo_palette)
-        if check_logo_palette is not None
-        else (bool(include_visual_qc) and logo_ref_path.is_file())
-    )
+    eff_check_logo_palette = bool(check_logo_palette) if check_logo_palette is not None else (bool(include_visual_qc) and logo_ref_path.is_file())
 
-    legacy_images_dir = ep_dir / "images"
-    if legacy_images_dir.exists():
-        violations.append(
-            f"Legacy duplicate directory exists: {legacy_images_dir} (canonical HD previews live in clips/ only)"
-        )
+    if (legacy_images_dir := ep_dir / "images").exists():
+        violations.append(f"Legacy duplicate directory exists: {legacy_images_dir} (canonical HD previews live in clips/ only)")
 
     if not dir_exists:
         if require_exists:
-            violations.append(
-                f"Missing canonical HD clips/ directory: {clips_dir} "
-                "(run `make export-clips` or `python3 pipeline/build_video.py --export-clips`)"
-            )
+            violations.append(f"Missing canonical HD clips/ directory: {clips_dir} (run `make export-clips` or `python3 pipeline/build_video.py --export-clips`)")
     elif not pngs:
         if require_exists:
-            violations.append(
-                f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}"
-            )
+            violations.append(f"Canonical HD clips/ directory is empty (0 PNGs): {clips_dir}")
     else:
-        logo_ref_palette = (
-            _load_reference_logo_palette(logo_ref_path)
-            if eff_check_logo_palette
-            else None
-        )
+        logo_ref_palette = _load_reference_logo_palette(logo_ref_path) if eff_check_logo_palette else None
         scanned = _scan_clips_pngs_parallel(
-            pngs,
-            expected_size=(exp_w, exp_h),
-            check_flat_background=check_flat_background,
-            include_visual_qc=include_visual_qc,
-            check_cicp=check_cicp,
-            check_logo_palette=eff_check_logo_palette,
-            logo_reference_path=None,
-            logo_reference_palette=logo_ref_palette,
-            max_workers=max_workers,
+            pngs, expected_size=(exp_w, exp_h), check_flat_background=check_flat_background,
+            include_visual_qc=include_visual_qc, check_cicp=check_cicp,
+            check_logo_palette=eff_check_logo_palette, logo_reference_path=None,
+            logo_reference_palette=logo_ref_palette, max_workers=max_workers,
         )
         for p in pngs:
-            matched = _match_clip_png_to_scene(p.stem, declared_set)
-            if matched is not None:
+            if (matched := _match_clip_png_to_scene(p.stem, declared_set)) is not None:
                 covered_scenes.add(matched)
             else:
                 extra_files.append(p.name)
@@ -6054,21 +5904,12 @@ def audit_clips_directory(
             if (w, h) != (exp_w, exp_h):
                 non_hd.append({"file": p.name, "width": w, "height": h})
                 violations.append(f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}")
-            elif check_flat_background:
-                grad = rec["margin_gradient"]
-                if grad is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
-                    flat_bg_files.append({"file": p.name, "margin_gradient": grad})
-                    violations.append(
-                        f"{p.name}: flat/untextured fallback background detected "
-                        f"(outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; "
-                        "populate assets/real/ before exporting clips)"
-                    )
+            elif check_flat_background and (grad := rec["margin_gradient"]) is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
+                flat_bg_files.append({"file": p.name, "margin_gradient": grad})
+                violations.append(f"{p.name}: flat/untextured fallback background detected (outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; populate assets/real/ before exporting clips)")
             if check_cicp and not rec.get("cicp_srgb", False):
                 missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
-                violations.append(
-                    f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk "
-                    f"(expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})"
-                )
+                violations.append(f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk (expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})")
             if include_visual_qc and rec["visual_qc"] is not None:
                 visual_qc_violations.extend(rec["visual_qc"]["violations"])
                 if eff_check_logo_palette:
@@ -6078,41 +5919,21 @@ def audit_clips_directory(
     declared_count, covered_count = len(declared_scenes), len(covered_scenes)
     coverage_ratio = round(covered_count / declared_count, 4) if declared_count > 0 else 1.0
     coverage_pct = round(100.0 * covered_count / declared_count, 2) if declared_count > 0 else 100.0
-
     if require_full_coverage and declared_count > 0 and missing_scenes:
-        sample = ", ".join(missing_scenes[:8])
         suffix = f" (+{len(missing_scenes) - 8} more)" if len(missing_scenes) > 8 else ""
-        violations.append(
-            f"Incomplete clips/ coverage: {covered_count}/{declared_count} ({coverage_pct:.1f}%) "
-            f"— missing {len(missing_scenes)} scene(s): {sample}{suffix}"
-        )
+        violations.append(f"Incomplete clips/ coverage: {covered_count}/{declared_count} ({coverage_pct:.1f}%) — missing {len(missing_scenes)} scene(s): {', '.join(missing_scenes[:8])}{suffix}")
 
     status = "SKIPPED_MISSING" if (not pngs and not require_exists and not violations) else ("PASS" if not violations else "FAIL")
     result = {
-        "ok": not violations,
-        "status": status,
-        "clips_dir": str(clips_dir),
-        "exists": dir_exists,
-        "checked_count": len(pngs),
-        "expected_size": [exp_w, exp_h],
-        "non_hd_files": non_hd,
-        "flat_background_files": flat_bg_files,
-        "missing_cicp_files": missing_cicp_files,
-        "declared_scenes_count": declared_count,
-        "covered_scenes_count": covered_count,
-        "coverage_ratio": coverage_ratio,
-        "coverage_pct": coverage_pct,
-        "missing_scenes": missing_scenes,
-        "extra_files": extra_files,
-        "violations": violations,
+        "ok": not violations, "status": status, "clips_dir": str(clips_dir), "exists": dir_exists,
+        "checked_count": len(pngs), "expected_size": [exp_w, exp_h], "non_hd_files": non_hd,
+        "flat_background_files": flat_bg_files, "missing_cicp_files": missing_cicp_files,
+        "declared_scenes_count": declared_count, "covered_scenes_count": covered_count,
+        "coverage_ratio": coverage_ratio, "coverage_pct": coverage_pct,
+        "missing_scenes": missing_scenes, "extra_files": extra_files, "violations": violations,
     }
     if include_visual_qc:
-        result["visual_qc"] = {
-            "ok": not visual_qc_violations,
-            "checked": len(pngs),
-            "violations": visual_qc_violations,
-            "logo_palettes": logo_palettes,
-        }
+        result["visual_qc"] = {"ok": not visual_qc_violations, "checked": len(pngs), "violations": visual_qc_violations, "logo_palettes": logo_palettes}
     return result
 
 
@@ -6713,34 +6534,15 @@ def _portrait_check_face_ratio_consistency(face_height_ratios: dict[str, float])
 
 
 def audit_portraits(
-    episode=None,
-    *,
-    repo_root=REPO_ROOT,
-    min_dim=None,
-    min_aspect=0.62,
-    max_aspect=0.72,
-    min_edge_std=2.0,
-    min_face_roi_edge_std=9.0,
-    min_face_roi_lap_var=30.0,
-    max_top15_row_step=18.0,
-    max_cutout_halo_score=0.55,
-    max_backdrop_chroma_std=55.0,
-    min_face_height_ratio=0.14,
-    max_face_height_ratio=0.72,
-    require_metadata=True,
-    require_metadata_dimensions=None,
-    strict_shot_layout=True,
-    min_single_speaker_height=4.8,
+    episode=None, *, repo_root=REPO_ROOT, min_dim=None,
+    min_aspect=0.62, max_aspect=0.72, min_edge_std=2.0,
+    min_face_roi_edge_std=9.0, min_face_roi_lap_var=30.0, max_top15_row_step=18.0,
+    max_cutout_halo_score=0.55, max_backdrop_chroma_std=55.0,
+    min_face_height_ratio=0.14, max_face_height_ratio=0.72,
+    require_metadata=True, require_metadata_dimensions=None,
+    strict_shot_layout=True, min_single_speaker_height=4.8,
 ):
-    """Audit registered portraits in `assets/people/` for existence, 2:3 geometry, face-ROI sharpness, top-15% seams, lapel smudging, cutout halos, backdrop chroma streaks, framing consistency, and provenance metadata.
-
-    Geometry and provenance metadata checks work in headless sandboxes without Pillow via stdlib
-    PNG IHDR parsing, `json`, and `hashlib`. When Pillow is installed, also checks global and
-    upper-center face-ROI sharpness (`FIND_EDGES` stddev + Laplacian variance), top-6% vertical
-    clamp-smear, top-15% horizontal seam / mirrored-padding discontinuities, localized
-    lower-torso/lapel vertical smudge anomalies, 3-sided silhouette cutout-halo edge-gradient
-    artifacts, upper/side backdrop chroma-streak variance, and face-height framing consistency.
-    """
+    """Audit registered portraits in `assets/people/` for geometry, sharpness, seams, halos, framing, and provenance."""
     root = Path(repo_root)
     is_canonical_root = root.resolve() == REPO_ROOT.resolve()
     eff_min_dim = (1024 if is_canonical_root else 256) if min_dim is None else int(min_dim)
@@ -6748,19 +6550,11 @@ def audit_portraits(
     ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
     portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
     if not portrait_registry:
-        return {
-            "ok": True,
-            "status": "SKIPPED_MISSING",
-            "checked_count": 0,
-            "violations": [],
-        }
+        return {"ok": True, "status": "SKIPPED_MISSING", "checked_count": 0, "violations": []}
 
     people_dir = root / "assets" / "people"
     has_pil = importlib.util.find_spec("PIL") is not None
-    metadata_entries, violations = _portrait_load_provenance_manifest(
-        people_dir,
-        require_metadata=require_metadata,
-    )
+    metadata_entries, violations = _portrait_load_provenance_manifest(people_dir, require_metadata=require_metadata)
     checked: set[str] = set()
     face_height_ratios: dict[str, float] = {}
 
@@ -6774,54 +6568,33 @@ def audit_portraits(
         checked.add(fname_str)
         ppath = people_dir / fname_str
         if not ppath.is_file():
-            violations.append(
-                f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
-            )
+            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}")
             continue
         if metadata_entries is not None:
-            violations.extend(
-                _portrait_validate_provenance(
-                    ppath, fname_str, metadata_entries, require_dimensions=eff_req_dims
-                )
-            )
+            violations.extend(_portrait_validate_provenance(ppath, fname_str, metadata_entries, require_dimensions=eff_req_dims))
         try:
             w, h = _read_png_dimensions(ppath)
         except Exception as exc:
             violations.append(f"assets/people/{fname_str}: unreadable portrait dimensions ({exc})")
             continue
         if w < eff_min_dim or h < eff_min_dim:
-            violations.append(
-                f"assets/people/{fname_str}: portrait resolution {w}x{h} below minimum {eff_min_dim}x{eff_min_dim}"
-            )
+            violations.append(f"assets/people/{fname_str}: portrait resolution {w}x{h} below minimum {eff_min_dim}x{eff_min_dim}")
         aspect = float(w) / float(max(1, h))
         if not (float(min_aspect) <= aspect <= float(max_aspect)):
-            violations.append(
-                f"assets/people/{fname_str}: malformed portrait geometry {w}x{h} "
-                f"(aspect={aspect:.3f} outside 2:3 bounds [{min_aspect:.2f}, {max_aspect:.2f}])"
-            )
+            violations.append(f"assets/people/{fname_str}: malformed portrait geometry {w}x{h} (aspect={aspect:.3f} outside 2:3 bounds [{min_aspect:.2f}, {max_aspect:.2f}])")
         if has_pil:
             try:
                 with safe_open_image(ppath) as raw_im:
                     rgb = raw_im.convert("RGB")
-                    gray = rgb.convert("L")
-                    violations.extend(
-                        _portrait_audit_sharpness_and_seams(
-                            rgb,
-                            gray,
-                            fname_str,
-                            min_edge_std=min_edge_std,
-                            min_face_roi_edge_std=min_face_roi_edge_std,
-                            min_face_roi_lap_var=min_face_roi_lap_var,
-                            max_top15_row_step=max_top15_row_step,
-                        )
-                    )
+                    violations.extend(_portrait_audit_sharpness_and_seams(
+                        rgb, rgb.convert("L"), fname_str, min_edge_std=min_edge_std,
+                        min_face_roi_edge_std=min_face_roi_edge_std, min_face_roi_lap_var=min_face_roi_lap_var,
+                        max_top15_row_step=max_top15_row_step,
+                    ))
                     face_h_ratio, framing_hits = _portrait_audit_halo_backdrop_and_framing(
-                        rgb,
-                        fname_str,
-                        max_cutout_halo_score=max_cutout_halo_score,
+                        rgb, fname_str, max_cutout_halo_score=max_cutout_halo_score,
                         max_backdrop_chroma_std=max_backdrop_chroma_std,
-                        min_face_height_ratio=min_face_height_ratio,
-                        max_face_height_ratio=max_face_height_ratio,
+                        min_face_height_ratio=min_face_height_ratio, max_face_height_ratio=max_face_height_ratio,
                     )
                     face_height_ratios[fname_str] = face_h_ratio
                     violations.extend(framing_hits)
@@ -6829,25 +6602,12 @@ def audit_portraits(
                 violations.append(f"assets/people/{fname_str}: portrait pixel audit failed ({exc})")
 
     violations.extend(_portrait_check_face_ratio_consistency(face_height_ratios))
-
     layout_warnings: list[str] = []
-    ep_dir = root / "videos" / ep_slug
-    if ep_dir.is_dir():
-        layout_hits = _audit_portrait_shots_layout(
-            ep_dir,
-            min_single_speaker_height=min_single_speaker_height,
-        )
-        if strict_shot_layout:
-            violations.extend(layout_hits)
-        else:
-            layout_warnings.extend(layout_hits)
+    if (ep_dir := root / "videos" / ep_slug).is_dir():
+        layout_hits = _audit_portrait_shots_layout(ep_dir, min_single_speaker_height=min_single_speaker_height)
+        (violations if strict_shot_layout else layout_warnings).extend(layout_hits)
 
-    res = {
-        "ok": not violations,
-        "status": "PASS" if not violations else "FAIL",
-        "checked_count": len(checked),
-        "violations": violations,
-    }
+    res = {"ok": not violations, "status": "PASS" if not violations else "FAIL", "checked_count": len(checked), "violations": violations}
     if layout_warnings:
         res["warnings"] = layout_warnings
     return res
@@ -7975,28 +7735,10 @@ def _freshness_prefetch_hist_blobs(
 
 
 def check_clip_freshness(
-    episode_dir=None,
-    *,
-    repo_root=REPO_ROOT,
-    strict=True,
-    mtime_slack_s=60.0,
-    precomputed_logo_palettes=None,
+    episode_dir=None, *, repo_root=REPO_ROOT, strict=True,
+    mtime_slack_s=60.0, precomputed_logo_palettes=None,
 ):
-    """Per-clip / per-chapter freshness gate comparing EACH rendered clip PNG individually
-    against its owning `chapters/shotsXX_*.py` module and truly global visual/rendering
-    `components/*.py` files.
-
-    Non-rendering/linter/sync modules (`sync.py`, `cues.py`, `__init__.py`) are excluded so
-    linter-only edits never force 140-clip bulk rebuilds. Targeted helper/infrastructure
-    modules (`arabic.py`, `layout.py`, `plates.py`, `realmedia.py`) emit an advisory warning
-    rather than hard-failing every untouched clip, while per-chapter freshness (`shotsXX_*.py`)
-    and global visual component modules (`shot_helpers.py`, `tokens.py`, `badges.py`, `cards.py`,
-    `charts.py`, `icons.py`, `three_d.py`) remain strict hard gates.
-
-    Uses per-file git commit timestamps (`git log`) when available, overriding with working-tree
-    `mtime` for locally modified/untracked files and falling back to filesystem `mtime` when
-    git history is unavailable. Updating one clip in one chapter can never mask stale clips
-    in the same chapter or sibling chapters."""
+    """Per-clip freshness gate comparing each rendered clip PNG against its owning chapter module and global components."""
     root = Path(repo_root)
     root_res = root.resolve()
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
@@ -8004,24 +7746,15 @@ def check_clip_freshness(
     pngs = sorted(clips_dir.glob("*.png")) if clips_dir.is_dir() else []
     if not pngs:
         return {
-            "ok": True,
-            "status": "SKIPPED_MISSING",
-            "source": "none",
-            "checked_clips": 0,
-            "stale_clips": [],
-            "stale_shots": [],
-            "stale_shot_names": [],
-            "stale_files": [],
-            "rerender_cmd": "",
-            "warnings": [],
-            "violations": [],
+            "ok": True, "status": "SKIPPED_MISSING", "source": "none", "checked_clips": 0,
+            "stale_clips": [], "stale_shots": [], "stale_shot_names": [], "stale_files": [],
+            "rerender_cmd": "", "warnings": [], "violations": [],
         }
 
     rel_posix_cache: dict[Path, str] = {}
 
     def _rel_posix(p: Path) -> str:
-        cached = rel_posix_cache.get(p)
-        if cached is not None:
+        if (cached := rel_posix_cache.get(p)) is not None:
             return cached
         path_obj = p if isinstance(p, Path) else Path(p)
         try:
@@ -8033,49 +7766,26 @@ def check_clip_freshness(
 
     deps = _freshness_collect_dependency_timestamps(ep_dir, root, pngs, _rel_posix)
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
-    has_pil = importlib.util.find_spec("PIL") is not None
-    check_palette_dict = (
-        _load_reference_logo_palette(logo_ref_path)
-        if (has_pil and logo_ref_path.is_file())
-        else None
-    )
+    check_palette_dict = _load_reference_logo_palette(logo_ref_path) if (importlib.util.find_spec("PIL") is not None and logo_ref_path.is_file()) else None
     check_palette_ref = logo_ref_path if check_palette_dict is not None else None
-
     slack = float(mtime_slack_s)
-    stale_msgs: list[str] = []
-    stale_clips: list[str] = []
-    stale_shot_names: list[str] = []
+    stale_msgs, stale_clips, stale_shot_names = [], [], []
     seen_shots: set[str] = set()
     advisory_newer_counts: dict[str, tuple[int, str]] = {}
     cur_ast_cache: dict[str, dict | None] = {}
     hist_ast_cache: dict[tuple[str, str], dict | None] = {}
     clip_sha_cache: dict[str, str | None] = dict(deps.get("git_sha_map") or {})
-
     clip_ts_map, hist_blob_cache = _freshness_prefetch_hist_blobs(
-        pngs,
-        deps=deps,
-        root=root,
-        rel_posix=_rel_posix,
-        slack=slack,
-        clip_sha_cache=clip_sha_cache,
+        pngs, deps=deps, root=root, rel_posix=_rel_posix, slack=slack, clip_sha_cache=clip_sha_cache,
     )
 
     for png in pngs:
         evaluated = _freshness_evaluate_single_clip(
-            png,
-            deps=deps,
-            root=root,
-            rel_posix=_rel_posix,
-            slack=slack,
-            check_palette_ref=check_palette_ref,
-            advisory_newer_counts=advisory_newer_counts,
-            cur_ast_cache=cur_ast_cache,
-            hist_ast_cache=hist_ast_cache,
-            clip_sha_cache=clip_sha_cache,
-            precomputed_logo_palettes=precomputed_logo_palettes,
-            hist_blob_cache=hist_blob_cache,
-            check_palette_dict=check_palette_dict,
-            precomputed_clip_ts=clip_ts_map.get(png),
+            png, deps=deps, root=root, rel_posix=_rel_posix, slack=slack,
+            check_palette_ref=check_palette_ref, advisory_newer_counts=advisory_newer_counts,
+            cur_ast_cache=cur_ast_cache, hist_ast_cache=hist_ast_cache, clip_sha_cache=clip_sha_cache,
+            precomputed_logo_palettes=precomputed_logo_palettes, hist_blob_cache=hist_blob_cache,
+            check_palette_dict=check_palette_dict, precomputed_clip_ts=clip_ts_map.get(png),
         )
         if evaluated is None:
             continue
@@ -8085,31 +7795,19 @@ def check_clip_freshness(
             if shot_name not in seen_shots:
                 seen_shots.add(shot_name)
                 stale_shot_names.append(shot_name)
-            stale_msgs.append(
-                f"{png.name} ({shot_name}): {'; '.join(reasons)} (re-render with --shots {shot_name})"
-            )
+            stale_msgs.append(f"{png.name} ({shot_name}): {'; '.join(reasons)} (re-render with --shots {shot_name})")
 
     advisory_warnings = [
-        f"advisory: {adv_rel} {kind} is newer than {cnt} clip(s) "
-        "(re-render only affected shots with --shots <changed_only> if visual output changed)"
+        f"advisory: {adv_rel} {kind} is newer than {cnt} clip(s) (re-render only affected shots with --shots <changed_only> if visual output changed)"
         for adv_rel, (cnt, kind) in sorted(advisory_newer_counts.items())
     ]
-    rerender_cmd = (
-        f"python3 pipeline/build_video.py --export-clips --shots {','.join(stale_shot_names)}"
-        if stale_shot_names
-        else ""
-    )
-    freshness_source = "git_log" if deps["use_git"] else "mtime_fallback"
     return {
         "ok": (not stale_msgs) if strict else True,
         "status": "PASS" if not stale_msgs else ("FAIL" if strict else "WARN"),
-        "source": freshness_source,
-        "checked_clips": len(pngs),
-        "stale_clips": stale_clips,
-        "stale_shots": list(stale_clips),
-        "stale_shot_names": stale_shot_names,
-        "stale_files": stale_msgs,
-        "rerender_cmd": rerender_cmd,
+        "source": "git_log" if deps["use_git"] else "mtime_fallback",
+        "checked_clips": len(pngs), "stale_clips": stale_clips, "stale_shots": list(stale_clips),
+        "stale_shot_names": stale_shot_names, "stale_files": stale_msgs,
+        "rerender_cmd": f"python3 pipeline/build_video.py --export-clips --shots {','.join(stale_shot_names)}" if stale_shot_names else "",
         "warnings": advisory_warnings if strict else [*stale_msgs, *advisory_warnings],
         "violations": stale_msgs if strict else [],
     }
@@ -8707,26 +8405,15 @@ CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
 
 def check_media_manifest_native_resolution(
-    manifest_path=None,
-    *,
-    repo_root=REPO_ROOT,
-    min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
-    min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-    min_aspect_ratio=1.25,
-    warn_min_aspect_ratio=None,
-    require_source_dims=False,
-    require_provenance=False,
-    require_screening_passed=True,
-    min_native_8k_ratio=None,
-    check_disk_ocr=True,
-    require_hydrated=False,
-    episode=None,
-    require_canonical_schema=None,
-    fail_on_weak_overlap=None,
+    manifest_path=None, *, repo_root=REPO_ROOT,
+    min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+    min_aspect_ratio=1.25, warn_min_aspect_ratio=None, require_source_dims=False,
+    require_provenance=False, require_screening_passed=True, min_native_8k_ratio=None,
+    check_disk_ocr=True, require_hydrated=False, episode=None,
+    require_canonical_schema=None, fail_on_weak_overlap=None,
 ):
     """Validate `assets/media_manifest.json` using the shared canonical manifest validation engine."""
     _ms = _media_selector_mod
-
     root = Path(repo_root)
     mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
     entries, early_res = _load_media_manifest_entries(mpath)
@@ -8734,19 +8421,14 @@ def check_media_manifest_native_resolution(
         return early_res
 
     editorial_fields = (
-        "path", "source_url", "query", "attribution", "context_ar", "title",
-        "source_title", "description", "categories", "credit", "license",
-        "source_category", "source_domain", "caption", "notes",
+        "path", "source_url", "query", "attribution", "context_ar", "title", "source_title",
+        "description", "categories", "credit", "license", "source_category", "source_domain", "caption", "notes",
     )
     byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
     domains_json_path = root / "assets" / "image-source-domains.json"
     allowed_domains = _ms.load_allowed_domains(domains_json_path) if domains_json_path.is_file() else set()
-
-    violations: list[str] = []
-    warnings: list[str] = []
-    native_dims_count, native_8k_count, hydrated_count = 0, 0, 0
-    sha256_skipped_unhydrated_count, ocr_skipped_unhydrated_count = 0, 0
-    missing_local_files: list[str] = []
+    violations, warnings, missing_local_files = [], [], []
+    native_dims_count = native_8k_count = hydrated_count = sha256_skipped_unhydrated_count = ocr_skipped_unhydrated_count = 0
     seen_urls: dict[str, str] = {}
     root_resolved = root.resolve()
 
@@ -8762,10 +8444,8 @@ def check_media_manifest_native_resolution(
                 is_local_hydrated = True
             else:
                 missing_local_files.append(rel_path_raw)
-                if str(entry.get("content_sha256") or "").strip():
-                    sha256_skipped_unhydrated_count += 1
-                if check_disk_ocr:
-                    ocr_skipped_unhydrated_count += 1
+                sha256_skipped_unhydrated_count += int(bool(str(entry.get("content_sha256") or "").strip()))
+                ocr_skipped_unhydrated_count += int(bool(check_disk_ocr))
         if _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
             native_8k_count += 1
         if _validate_manifest_entry_resolution_and_caps(
@@ -8789,64 +8469,39 @@ def check_media_manifest_native_resolution(
 
     is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
     is_canonical_repo = is_root_manifest and (root_resolved == REPO_ROOT.resolve())
-    eff_min_8k_ratio = (
-        CANONICAL_MANIFEST_NATIVE_8K_RATIO
-        if (min_native_8k_ratio is None and is_canonical_repo)
-        else min_native_8k_ratio
-    )
+    eff_min_8k_ratio = CANONICAL_MANIFEST_NATIVE_8K_RATIO if (min_native_8k_ratio is None and is_canonical_repo) else min_native_8k_ratio
     native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
     if eff_min_8k_ratio is not None and entries and native_8k_ratio < float(eff_min_8k_ratio):
-        violations.append(
-            f"manifest native 8K coverage {native_8k_count}/{len(entries)} "
-            f"({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(eff_min_8k_ratio):.1%})"
-        )
+        violations.append(f"manifest native 8K coverage {native_8k_count}/{len(entries)} ({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(eff_min_8k_ratio):.1%})")
     missing_local_count = len(missing_local_files)
     hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
     if require_hydrated and missing_local_count > 0:
-        violations.append(
-            f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ "
-            f"(first: {', '.join(missing_local_files[:5])})"
-        )
+        violations.append(f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ (first: {', '.join(missing_local_files[:5])})")
 
     eff_schema = is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema)
     eff_check_themes = bool(episode is not None or is_root_manifest)
     eff_fail_weak = is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap)
-    eff_episode = str(episode).strip() if episode else (
-        DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None
-    )
+    eff_episode = str(episode).strip() if episode else (DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None)
     canonical_audit = _ms.validate_canonical_manifest(
         entries, root=root, episode=eff_episode, check_schema=eff_schema,
-        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True,
-        fail_on_weak_overlap=eff_fail_weak,
+        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True, fail_on_weak_overlap=eff_fail_weak,
     )
     violations.extend(canonical_audit["violations"])
     warnings.extend(canonical_audit["warnings"])
     if eff_check_themes:
-        _audit_manifest_coverage_and_themes(
-            entries, root=root, episode=eff_episode,
-            discover_referenced_assets_fn=_ms.discover_referenced_assets,
-            violations=violations,
-            check_themes=False,
-        )
+        _audit_manifest_coverage_and_themes(entries, root=root, episode=eff_episode, discover_referenced_assets_fn=_ms.discover_referenced_assets, violations=violations, check_themes=False)
     _audit_manifest_boilerplate_notes(entries, violations)
     _check_portrait_registry_files(root, episode, violations)
     is_unhydrated = bool(entries) and (hydrated_count == 0 or missing_local_count > 0)
-    status = (
-        "FAIL"
-        if violations
-        else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
-    )
+    status = "FAIL" if violations else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
     res = {
-        "ok": not violations,
-        "status": status,
-        "checked_count": len(entries), "native_dims_count": native_dims_count,
-        "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4),
-        "hydrated_count": hydrated_count, "missing_local_count": missing_local_count,
-        "hydration_status": hydration_status,
+        "ok": not violations, "status": status, "checked_count": len(entries),
+        "native_dims_count": native_dims_count, "native_8k_count": native_8k_count,
+        "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
+        "missing_local_count": missing_local_count, "hydration_status": hydration_status,
         "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
         "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
-        "violations": violations,
-        "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
+        "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
     }
     if warnings:
         res["warnings"] = warnings
@@ -8939,47 +8594,38 @@ def _validate_ar_webvtt(vtt_text):
 def check_captions_readability(deliver_dir):
     """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT checks."""
     cap_mod = _captions_mod
-
     d_dir = Path(deliver_dir)
     captions_dir = d_dir / "captions" if (d_dir / "captions").is_dir() else d_dir
-    violations = []
-    files_checked = []
+    violations, files_checked = [], []
+    _orphan_punct = "،.,؟?!؛:…\"'»«)]}"
 
-    caption_specs = [
-        ("captions.ar.vtt", "ar", True, True),
-        ("captions.en.vtt", "en", True, True),
-        ("captions.ar.srt", "ar", False, False),
-        ("captions.en.srt", "en", False, False),
-    ]
-
-    for fname, lang, is_vtt, strict_timing in caption_specs:
+    for fname, lang, is_vtt, strict_timing in (
+        ("captions.ar.vtt", "ar", True, True), ("captions.en.vtt", "en", True, True),
+        ("captions.ar.srt", "ar", False, False), ("captions.en.srt", "en", False, False),
+    ):
         fpath = captions_dir / fname
         if not fpath.is_file():
             continue
         files_checked.append(fname)
         raw_text = fpath.read_text(encoding="utf-8")
+        prefix = f"{d_dir.name}/{fname}"
 
         if is_vtt:
             if lang == "ar":
                 vtt_rep = _validate_ar_webvtt(raw_text)
                 if not vtt_rep.get("ok"):
-                    for err in (vtt_rep.get("errors") or [])[:5]:
-                        violations.append(f"{d_dir.name}/{fname}: {err}")
+                    violations.extend(f"{prefix}: {err}" for err in (vtt_rep.get("errors") or [])[:5])
             else:
                 head_lines = [ln.strip() for ln in raw_text.splitlines()[:5]]
                 if not head_lines or head_lines[0] != "WEBVTT":
-                    violations.append(f"{d_dir.name}/{fname}: missing WEBVTT header")
-                if "Kind: captions" not in head_lines:
-                    violations.append(f"{d_dir.name}/{fname}: missing 'Kind: captions' header")
-                if f"Language: {lang}" not in head_lines:
-                    violations.append(f"{d_dir.name}/{fname}: missing 'Language: {lang}' header")
+                    violations.append(f"{prefix}: missing WEBVTT header")
+                for hdr in ("Kind: captions", f"Language: {lang}"):
+                    if hdr not in head_lines:
+                        violations.append(f"{prefix}: missing '{hdr}' header")
 
-        cues = [
-            (float(c["start"]), float(c["end"]), list(c["lines"]))
-            for c in _parse_subtitles_canonical(Path(fpath).read_text(encoding="utf-8"))
-        ]
+        cues = [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in _parse_subtitles_canonical(raw_text)]
         if not cues:
-            violations.append(f"{d_dir.name}/{fname}: contains zero timed cues")
+            violations.append(f"{prefix}: contains zero timed cues")
             continue
 
         enforce_dur_cps = strict_timing or len(cues) > 2
@@ -8988,94 +8634,53 @@ def check_captions_readability(deliver_dir):
         prev_end = -1.0
         for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
             dur = end_s - start_s
+            cpref = f"{prefix} cue {ci}"
             if dur <= 0:
-                violations.append(f"{d_dir.name}/{fname} cue {ci}: non-positive duration ({dur:.3f}s)")
+                violations.append(f"{cpref}: non-positive duration ({dur:.3f}s)")
             if prev_end >= 0.0:
                 gap_s = start_s - prev_end
                 if gap_s < -1e-6:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)"
-                    )
+                    violations.append(f"{cpref}: overlaps previous cue ({start_s:.3f}s < {prev_end:.3f}s)")
                 elif gap_s < MIN_CAPTION_GAP_S - 1e-6:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci}: inter-cue gap {gap_s:.3f}s < min {MIN_CAPTION_GAP_S:.3f}s"
-                    )
+                    violations.append(f"{cpref}: inter-cue gap {gap_s:.3f}s < min {MIN_CAPTION_GAP_S:.3f}s")
             prev_end = end_s
-
             if not lines:
-                violations.append(f"{d_dir.name}/{fname} cue {ci}: empty cue text")
+                violations.append(f"{cpref}: empty cue text")
                 continue
             if len(lines) > MAX_CAPTION_LINES:
-                violations.append(
-                    f"{d_dir.name}/{fname} cue {ci}: {len(lines)} lines > max {MAX_CAPTION_LINES}"
-                )
+                violations.append(f"{cpref}: {len(lines)} lines > max {MAX_CAPTION_LINES}")
             visible_lines = [_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines]
-            _orphan_punct = "،.,؟?!؛:…\"'»«)]}"
             for li, vln in enumerate(visible_lines, start=1):
                 if len(vln) > max_chars:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci} line {li}: {len(vln)} chars > max {max_chars}"
-                    )
-                if lang == "ar" and vln:
-                    toks = vln.split()
-                    if toks:
-                        tail_word = toks[-1].rstrip(_orphan_punct)
-                        if tail_word in cap_mod.NO_LINE_END:
-                            violations.append(
-                                f"{d_dir.name}/{fname} cue {ci} line {li}: line ends on banned orphan word {toks[-1]!r}"
-                            )
+                    violations.append(f"{cpref} line {li}: {len(vln)} chars > max {max_chars}")
+                if lang == "ar" and vln and (toks := vln.split()) and toks[-1].rstrip(_orphan_punct) in cap_mod.NO_LINE_END:
+                    violations.append(f"{cpref} line {li}: line ends on banned orphan word {toks[-1]!r}")
             if enforce_dur_cps and dur > 0:
                 if dur < MIN_CAPTION_DUR_S - 1e-3:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s"
-                    )
+                    violations.append(f"{cpref}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s")
                 if dur > MAX_CAPTION_DUR_S + 1e-3:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s"
-                    )
-                total_chars = sum(len(vln) for vln in visible_lines)
-                cps = total_chars / dur
+                    violations.append(f"{cpref}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s")
+                cps = sum(len(vln) for vln in visible_lines) / dur
                 if cps > max_cps + 0.05:
-                    violations.append(
-                        f"{d_dir.name}/{fname} cue {ci}: reading speed {cps:.1f} CPS > max {max_cps:.1f}"
-                    )
+                    violations.append(f"{cpref}: reading speed {cps:.1f} CPS > max {max_cps:.1f}")
 
-        # Canonical pipeline.captions.validate_file() enforcement (RTL marks, line-end, gap, CPS, CPL)
         _val_cues, val_problems = cap_mod.validate_file(
-            fpath,
-            max_cpl=max_chars,
-            max_cps=max_cps,
+            fpath, max_cpl=max_chars, max_cps=max_cps,
             min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
             max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9,
-            gap=MIN_CAPTION_GAP_S,
-            require_rtl_marks=(lang == "ar"),
-            check_line_end=(lang == "ar"),
+            gap=MIN_CAPTION_GAP_S, require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"),
         )
         for cue_idx, msg in val_problems:
-            formatted = f"{d_dir.name}/{fname} cue {cue_idx}: validate_file: {msg}"
-            if not any(f"{d_dir.name}/{fname} cue {cue_idx}:" in existing and msg in existing for existing in violations):
-                violations.append(formatted)
+            if not any(f"{prefix} cue {cue_idx}:" in existing and msg in existing for existing in violations):
+                violations.append(f"{prefix} cue {cue_idx}: validate_file: {msg}")
 
-    ar_ttml = captions_dir / "captions.ar.ttml"
-    if ar_ttml.is_file():
+    if (ar_ttml := captions_dir / "captions.ar.ttml").is_file():
         files_checked.append("captions.ar.ttml")
-        ttml_rep = cap_mod.validate_ttml_xml(
-            ar_ttml,
-            require_rtl_marks=True,
-            expected_language="ar",
-            expected_direction="rtl",
-        )
-        for msg in ttml_rep.get("violations") or []:
-            violations.append(f"{d_dir.name}/captions.ar.ttml: {msg}")
-
+        ttml_rep = cap_mod.validate_ttml_xml(ar_ttml, require_rtl_marks=True, expected_language="ar", expected_direction="rtl")
+        violations.extend(f"{d_dir.name}/captions.ar.ttml: {msg}" for msg in (ttml_rep.get("violations") or []))
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
-
-    return {
-        "ok": not violations,
-        "files_checked": files_checked,
-        "violations": violations,
-    }
+    return {"ok": not violations, "files_checked": files_checked, "violations": violations}
 
 
 def _inspect_thumbnail_png(png_file, *, check_modeg=False, check_timestamp_zone=False):
@@ -11083,22 +10688,13 @@ def _audit_shot_photo_diversity_gate(episode_name, root, *, min_diversity_ratio=
 
 
 def check_live_delivery_readiness(
-    root_dir=REPO_ROOT,
-    episode_dir=None,
-    *,
-    require_stems=False,
-    strict_previews=False,
-    require_clips=False,
-    strict_sync=False,
-    require_hydrated=False,
-    precomputed_clips_audit=None,
-    precomputed_freshness_audit=None,
-    precomputed_standards_readiness=None,
-    precomputed_editorial_bidi_hygiene=None,
-    precomputed_static_ast=None,
-    precomputed_portraits_audit=None,
-    precomputed_episode_facts_audit=None,
-    precomputed_camera_hud_contracts=None,
+    root_dir=REPO_ROOT, episode_dir=None, *,
+    require_stems=False, strict_previews=False, require_clips=False,
+    strict_sync=False, require_hydrated=False,
+    precomputed_clips_audit=None, precomputed_freshness_audit=None,
+    precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
+    precomputed_static_ast=None, precomputed_portraits_audit=None,
+    precomputed_episode_facts_audit=None, precomputed_camera_hud_contracts=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     root = Path(root_dir)
@@ -11109,80 +10705,39 @@ def check_live_delivery_readiness(
         deliver_label = ep_dir.name
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
 
-    root_dist_violations = (
-        ["Forbidden root dist/ directory exists; episode deliverables must live under videos/<episode>/"]
-        if (root / "dist").exists()
-        else []
-    )
-    thumb_res, thumb_data, variant_a_questions = _audit_thumbnails_manifest(
-        root, ep_dir, deliver_label, plugin
-    )
+    root_dist_violations = ["Forbidden root dist/ directory exists; episode deliverables must live under videos/<episode>/"] if (root / "dist").exists() else []
+    thumb_res, thumb_data, variant_a_questions = _audit_thumbnails_manifest(root, ep_dir, deliver_label, plugin)
     stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
-    if precomputed_clips_audit is not None and not require_clips:
-        clips_res = dict(precomputed_clips_audit)
-    else:
-        clips_res = audit_clips_directory(
-            episode_dir=ep_dir,
-            repo_root=root,
-            require_exists=bool(require_clips),
-            require_full_coverage=bool(require_clips),
-            include_visual_qc=True,
-        )
-    vis_qc_res = clips_res.pop("visual_qc", None) or {
-        "ok": True,
-        "checked_count": clips_res.get("checked_count", 0),
-        "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")),
-        "violations": [],
-    }
+    clips_res = (
+        dict(precomputed_clips_audit) if (precomputed_clips_audit is not None and not require_clips)
+        else audit_clips_directory(episode_dir=ep_dir, repo_root=root, require_exists=bool(require_clips), require_full_coverage=bool(require_clips), include_visual_qc=True)
+    )
+    vis_qc_res = clips_res.pop("visual_qc", None) or {"ok": True, "checked_count": clips_res.get("checked_count", 0), "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")), "violations": []}
     legacy_preview_violations = [v for v in clips_res["violations"] if "Legacy duplicate directory" in v]
     preview_violations = list(legacy_preview_violations) + [
         f"{f['file']}: preview dimensions {f['width']}x{f['height']} != expected HD {EXPECTED_PREVIEW_SIZE[0]}x{EXPECTED_PREVIEW_SIZE[1]}"
         for f in clips_res.get("non_hd_files", [])
     ]
-    preview_res = {
-        "ok": not preview_violations,
-        "checked_count": clips_res.get("checked_count", 0),
-        "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")),
-        "violations": preview_violations,
-    }
-    has_legacy_imgs = bool(legacy_preview_violations)
-    static_ast_res = dict(precomputed_static_ast) if precomputed_static_ast is not None else audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
+    preview_res = {"ok": not preview_violations, "checked_count": clips_res.get("checked_count", 0), "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")), "violations": preview_violations}
+
+    def _reuse_or(pre, fn):
+        return dict(pre) if pre is not None else fn()
 
     eff_strict_sync = bool(strict_sync or strict_previews)
+    static_ast_res = _reuse_or(precomputed_static_ast, lambda: audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root))
+    camera_hud_res = _reuse_or(precomputed_camera_hud_contracts, lambda: check_camera_and_hud_contracts(repo_root=root))
     manifest_res = check_media_manifest_native_resolution(
-        repo_root=root,
-        episode=ep_dir.name,
-        require_provenance=True,
-        min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
-        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-        min_aspect_ratio=1.25 if strict_previews else None,
-        warn_min_aspect_ratio=None if strict_previews else 1.25,
+        repo_root=root, episode=ep_dir.name, require_provenance=True,
+        min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+        min_aspect_ratio=1.25 if strict_previews else None, warn_min_aspect_ratio=None if strict_previews else 1.25,
         require_screening_passed=True,
-        min_native_8k_ratio=(
-            CANONICAL_MANIFEST_NATIVE_8K_RATIO
-            if root.resolve() == REPO_ROOT.resolve()
-            else MIN_MANIFEST_NATIVE_8K_RATIO
-        ),
+        min_native_8k_ratio=CANONICAL_MANIFEST_NATIVE_8K_RATIO if root.resolve() == REPO_ROOT.resolve() else MIN_MANIFEST_NATIVE_8K_RATIO,
         require_hydrated=bool(require_hydrated),
     )
-    portraits_res = dict(precomputed_portraits_audit) if precomputed_portraits_audit is not None else audit_portraits(episode=ep_dir.name, repo_root=root)
-    freshness_res = (
-        dict(precomputed_freshness_audit)
-        if precomputed_freshness_audit is not None
-        else check_clip_freshness(
-            episode_dir=ep_dir,
-            repo_root=root,
-            strict=True,
-            precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None),
-        )
+    freshness_res = _reuse_or(
+        precomputed_freshness_audit,
+        lambda: check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True, precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None)),
     )
-    diversity_res = _audit_shot_photo_diversity_gate(ep_dir.name, root)
-    camera_hud_res = (
-        dict(precomputed_camera_hud_contracts)
-        if precomputed_camera_hud_contracts is not None
-        else check_camera_and_hud_contracts(repo_root=root)
-    )
-
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
@@ -11192,11 +10747,11 @@ def check_live_delivery_readiness(
         "stems_wav": stems_res,
         "captions_readability": check_captions_readability(ep_dir),
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
-        "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=has_legacy_imgs),
+        "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=bool(legacy_preview_violations)),
         "clips_hd": clips_res,
         "media_manifest_native": manifest_res,
-        "shot_photo_diversity": diversity_res,
-        "portraits": portraits_res,
+        "shot_photo_diversity": _audit_shot_photo_diversity_gate(ep_dir.name, root),
+        "portraits": _reuse_or(precomputed_portraits_audit, lambda: audit_portraits(episode=ep_dir.name, repo_root=root)),
         "clip_freshness": freshness_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
@@ -11204,26 +10759,20 @@ def check_live_delivery_readiness(
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
         "camera_and_hud_contracts": {**camera_hud_res, "status": "PASS" if camera_hud_res["ok"] else "FAIL"},
         "main_title_scale_band": audit_main_title_scale_band(episode_dir=ep_dir, repo_root=root),
-        "editorial_bidi_hygiene": dict(precomputed_editorial_bidi_hygiene) if precomputed_editorial_bidi_hygiene is not None else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
-        "episode_facts_caveats": dict(precomputed_episode_facts_audit) if precomputed_episode_facts_audit is not None else check_episode_facts_caveats(ep_dir, repo_root=root),
-        "standards_readiness": dict(precomputed_standards_readiness) if precomputed_standards_readiness is not None else check_standards_readiness(episode_dir=ep_dir, repo_root=root),
+        "editorial_bidi_hygiene": _reuse_or(precomputed_editorial_bidi_hygiene, lambda: audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)),
+        "episode_facts_caveats": _reuse_or(precomputed_episode_facts_audit, lambda: check_episode_facts_caveats(ep_dir, repo_root=root)),
+        "standards_readiness": _reuse_or(precomputed_standards_readiness, lambda: check_standards_readiness(episode_dir=ep_dir, repo_root=root)),
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, _loc_publish_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, _loc_publish_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
         "title_en_parity": _audit_title_en_parity(ep_dir, deliver_label),
     }
     all_violations = [v for rec in checks.values() for v in (rec.get("violations") or [])]
-    ok = len(all_violations) == 0
+    ok = not all_violations
     return {
-        "name": "live_delivery_readiness",
-        "ok": ok,
-        "detail": (
-            f"Live delivery readiness passed ({len(checks)} checks, {wav_count} WAV stem(s) audited)"
-            if ok
-            else f"Live delivery readiness failed with {len(all_violations)} violation(s)"
-        ),
-        "checks": checks,
-        "violations": all_violations,
+        "name": "live_delivery_readiness", "ok": ok,
+        "detail": f"Live delivery readiness passed ({len(checks)} checks, {wav_count} WAV stem(s) audited)" if ok else f"Live delivery readiness failed with {len(all_violations)} violation(s)",
+        "checks": checks, "violations": all_violations,
     }
 
 

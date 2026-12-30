@@ -1904,11 +1904,8 @@ VALID_C2PA_POLICIES: tuple[str, ...] = ("forbid", "allow", "require")
 
 
 def verify_master_export(
-    video_path: Path | str,
-    *,
-    profile: str = "auto",
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    measure_loudness: bool = True,
+    video_path: Path | str, *, profile: str = "auto",
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT, measure_loudness: bool = True,
     c2pa_policy: str = "forbid",
 ) -> dict[str, object]:
     """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
@@ -1918,10 +1915,7 @@ def verify_master_export(
     raw_profile = str(profile or "auto").strip().lower()
 
     def _fail(err: str, fix: str, chk: dict[str, object] | None = None, *, prof: str = raw_profile) -> dict[str, object]:
-        return {
-            "passed": False, "profile": prof, "video_path": str(path),
-            "checks": chk or {}, "errors": [err], "actionable_fixes": [fix],
-        }
+        return {"passed": False, "profile": prof, "video_path": str(path), "checks": chk or {}, "errors": [err], "actionable_fixes": [fix]}
 
     if raw_profile == "auto":
         norm_profile = "auto"
@@ -1931,34 +1925,18 @@ def verify_master_export(
         except ValueError:
             norm_profile = ""
         if norm_profile not in PRE_UPLOAD_PROFILES:
-            supported = ", ".join(sorted(PRE_UPLOAD_PROFILES))
-            return _fail(
-                f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {supported}).",
-                f"Pass --profile auto|{'|'.join(sorted(PRE_UPLOAD_PROFILES))}.",
-            )
+            supported = sorted(PRE_UPLOAD_PROFILES)
+            return _fail(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {', '.join(supported)}).", f"Pass --profile auto|{'|'.join(supported)}.")
     norm_c2pa_policy = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
     if norm_c2pa_policy not in VALID_C2PA_POLICIES:
-        supported_c2pa = ", ".join(VALID_C2PA_POLICIES)
         return _fail(
-            f"Unsupported C2PA policy {c2pa_policy!r} (expected one of: {supported_c2pa}).",
+            f"Unsupported C2PA policy {c2pa_policy!r} (expected one of: {', '.join(VALID_C2PA_POLICIES)}).",
             f"Pass --c2pa-policy {'|'.join(VALID_C2PA_POLICIES)}.",
-            {
-                "c2pa_provenance": {
-                    "ok": False,
-                    "policy": norm_c2pa_policy,
-                    "has_c2pa": False,
-                    "markers": [],
-                    "triggers_youtube_ai_label": False,
-                }
-            },
+            {"c2pa_provenance": {"ok": False, "policy": norm_c2pa_policy, "has_c2pa": False, "markers": [], "triggers_youtube_ai_label": False}},
             prof=norm_profile,
         )
     if not path.is_file():
-        return _fail(
-            f"Video file does not exist: {path}",
-            "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.",
-            prof=norm_profile,
-        )
+        return _fail(f"Video file does not exist: {path}", "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.", prof=norm_profile)
     try:
         safe_path = _safe_ffmpeg_io_path(path, label="video_path")
     except ValueError as exc:
@@ -2017,31 +1995,21 @@ def verify_master_export(
     )
     core_checks = core_report["checks"]
     checks: dict[str, object] = dict(core_checks)
-    if "video_resolution" in core_checks:
-        checks["resolution"] = core_checks["video_resolution"]
-    if "video_fps" in core_checks:
-        checks["frame_rate"] = core_checks["video_fps"]
+    for src_k, dst_k in (("video_resolution", "resolution"), ("video_fps", "frame_rate")):
+        if src_k in core_checks:
+            checks[dst_k] = core_checks[src_k]
     color_ok = bool(core_checks.get("color_bt709", {}).get("ok", True) and core_checks.get("color_range", {}).get("ok", True))
     v_color_range = str(video_stream.get("color_range") or "").lower() if video_stream is not None else ""
-    checks["color_bt709"] = {
-        **dict(checks.get("color_bt709") or {}),
-        "ok": bool((checks.get("color_bt709") or {}).get("ok", True)) and color_ok,
-        "color_range": v_color_range,
-    }
+    checks["color_bt709"] = {**dict(checks.get("color_bt709") or {}), "ok": bool((checks.get("color_bt709") or {}).get("ok", True)) and color_ok, "color_range": v_color_range}
     if "audio_stream" in core_checks:
         sr_actual = (core_checks["audio_stream"].get("actual") or {}).get("sample_rate") if isinstance(core_checks["audio_stream"].get("actual"), dict) else None
         checks["audio_sample_rate"] = {"actual_hz": sr_actual or 0, "expected_hz": REQUIRED_AUDIO_SAMPLE_RATE, "ok": sr_actual == REQUIRED_AUDIO_SAMPLE_RATE}
-    loudness_ok = (
-        bool(core_checks.get("audio_loudness", {}).get("ok", False))
-        if (audio_stream is not None and loudness_info is not None)
-        else (audio_stream is None)
-    )
+    loudness_ok = bool(core_checks.get("audio_loudness", {}).get("ok", False)) if (audio_stream is not None and loudness_info is not None) else (audio_stream is None)
     checks["audio_loudness_peak"] = {
         "integrated_lufs": lufs, "target_lufs": prof_target_lufs, "loudness_tolerance_lu": prof_lufs_tol,
         "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp, "lra_lu": lra,
         "max_lra_lu": _qc_core.DEFAULT_MAX_SPEECH_LRA_LU, "lra_applicable": lra_applicable,
-        "short_term_max_lufs": short_term_max, "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS,
-        "ok": loudness_ok,
+        "short_term_max_lufs": short_term_max, "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS, "ok": loudness_ok,
     }
     for v_msg in core_report["violations"]:
         errors.append(v_msg)
@@ -2053,37 +2021,16 @@ def verify_master_export(
         c2pa_scan = {"has_c2pa": False, "markers": []}
     has_c2pa = bool(c2pa_scan.get("has_c2pa"))
     c2pa_markers = [str(m) for m in (c2pa_scan.get("markers") or [])]
-    if norm_c2pa_policy == "forbid":
-        c2pa_ok = not has_c2pa
-    elif norm_c2pa_policy == "require":
-        c2pa_ok = has_c2pa
-    else:
-        c2pa_ok = True
-    checks["c2pa_provenance"] = {
-        "ok": c2pa_ok,
-        "policy": norm_c2pa_policy,
-        "has_c2pa": has_c2pa,
-        "markers": c2pa_markers,
-        "triggers_youtube_ai_label": has_c2pa,
-    }
+    c2pa_ok = (not has_c2pa) if norm_c2pa_policy == "forbid" else (has_c2pa if norm_c2pa_policy == "require" else True)
+    checks["c2pa_provenance"] = {"ok": c2pa_ok, "policy": norm_c2pa_policy, "has_c2pa": has_c2pa, "markers": c2pa_markers, "triggers_youtube_ai_label": has_c2pa}
     if not c2pa_ok:
         if norm_c2pa_policy == "forbid":
             marker_desc = ", ".join(c2pa_markers) if c2pa_markers else "c2pa_jumbf"
-            errors.append(
-                f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': "
-                "embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label."
-            )
-            fixes.append(
-                "Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` "
-                "or remux into a clean MP4 container (or pass `--c2pa-policy allow` to audit without failing)."
-            )
+            errors.append(f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label.")
+            fixes.append("Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` or remux into a clean MP4 container (or pass `--c2pa-policy allow` to audit without failing).")
         else:
-            errors.append(
-                "Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected)."
-            )
-            fixes.append(
-                "Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|allow`."
-            )
+            errors.append("Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected).")
+            fixes.append("Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|allow`.")
 
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
@@ -2275,11 +2222,8 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
 
 
 def validate_kit(
-    cadence_path: Path = DEFAULT_CADENCE_JSON,
-    engagement_path: Path = DEFAULT_ENGAGEMENT_MD,
-    *,
-    metadata_seo_path: Path | None = None,
-    manifest_path: Path | None = None,
+    cadence_path: Path = DEFAULT_CADENCE_JSON, engagement_path: Path = DEFAULT_ENGAGEMENT_MD, *,
+    metadata_seo_path: Path | None = None, manifest_path: Path | None = None,
     episode_slug: str | None = None,
 ) -> dict[str, object]:
     """Validate `videos/<episode>/analytics_cadence.json`, `videos/<episode>/engagement_kit.md`,
@@ -2294,13 +2238,7 @@ def validate_kit(
         errors.append(f"Missing cadence file: {cadence_path}")
     else:
         raw_cadence = cadence_path.read_text(encoding="utf-8")
-        errors.extend(
-            _scan_forbidden_strings(
-                raw_cadence,
-                cadence_path.name,
-                editorial_rules=editorial_rules,
-            )
-        )
+        errors.extend(_scan_forbidden_strings(raw_cadence, cadence_path.name, editorial_rules=editorial_rules))
         if _TRACKING_PARAM_RE.search(raw_cadence):
             errors.append(f"{cadence_path.name} contains banned tracking query parameters (utm_/fbclid/gclid).")
         try:
@@ -2313,35 +2251,26 @@ def validate_kit(
         if cadence:
             pub = cadence.get("publishing_cadence") or {}
             lf = pub.get("long_form") or {}
-
             if set(lf.get("days") or []) != {"Tuesday", "Saturday"}:
                 errors.append("Long-form cadence days must be ['Tuesday', 'Saturday'].")
-            if lf.get("publish_time_local") != "16:00":
-                errors.append("Long-form publish_time_local must be '16:00'.")
-            if lf.get("timezone") != "Asia/Baghdad":
-                errors.append("Long-form timezone must be 'Asia/Baghdad'.")
+            for k, expected in (("publish_time_local", "16:00"), ("timezone", "Asia/Baghdad")):
+                if lf.get(k) != expected:
+                    errors.append(f"Long-form {k} must be {expected!r}.")
             if "vertical_shorts" in pub:
                 errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
-            lf_profiles = lf.get("export_profiles")
-            if isinstance(lf_profiles, Mapping):
-                errors.extend(_validate_cadence_profile_bufsize(lf_profiles))
+            if isinstance(lf.get("export_profiles"), Mapping):
+                errors.extend(_validate_cadence_profile_bufsize(lf["export_profiles"]))
 
             yt_chk = cadence.get("private_upload_8k60_checklist") or {}
             if not isinstance(yt_chk, dict) or not yt_chk:
-                errors.append(
-                    "Missing canonical 8K60 checklist 'private_upload_8k60_checklist' "
-                    "(publish gate must align with 8K60, not legacy 4K60)."
-                )
+                errors.append("Missing canonical 8K60 checklist 'private_upload_8k60_checklist' (publish gate must align with 8K60, not legacy 4K60).")
             else:
                 if yt_chk.get("initial_visibility") != "Private":
                     errors.append("Private-upload checklist initial_visibility must be 'Private'.")
                 steps_blob = json.dumps(yt_chk.get("required_steps") or [], ensure_ascii=False).lower()
-                for token in ("vp09", "4320p60", "stats for nerds", "loudness", "caption"):
-                    if token not in steps_blob:
-                        errors.append(f"Private-upload 8K60 checklist missing required check for {token!r}.")
+                errors.extend(f"Private-upload 8K60 checklist missing required check for {t!r}." for t in ("vp09", "4320p60", "stats for nerds", "loudness", "caption") if t not in steps_blob)
 
-            schema = cadence.get("analytics_iteration_schema") or {}
-            windows = schema.get("review_windows") or {}
+            windows = (cadence.get("analytics_iteration_schema") or {}).get("review_windows") or {}
             for win_key in ("48h", "7d"):
                 win = windows.get(win_key)
                 if not isinstance(win, dict):
@@ -2352,91 +2281,53 @@ def validate_kit(
                     m_obj = metrics.get(m_key)
                     if not isinstance(m_obj, dict):
                         errors.append(f"Window {win_key!r} missing metric {m_key!r}.")
-                        continue
-                    for req_field in (
-                        "floor_threshold",
-                        "target_threshold",
-                        "single_variable_action_if_below_floor",
-                    ):
-                        if req_field not in m_obj:
-                            errors.append(
-                                f"Window {win_key!r} metric {m_key!r} missing {req_field!r}."
-                            )
+                    else:
+                        errors.extend(
+                            f"Window {win_key!r} metric {m_key!r} missing {rf!r}."
+                            for rf in ("floor_threshold", "target_threshold", "single_variable_action_if_below_floor")
+                            if rf not in m_obj
+                        )
 
     if not engagement_path.is_file():
         errors.append(f"Missing engagement kit file: {engagement_path}")
     else:
         eng_text = engagement_path.read_text(encoding="utf-8")
-        errors.extend(
-            _scan_forbidden_strings(
-                eng_text,
-                engagement_path.name,
-                editorial_rules=editorial_rules,
-            )
-        )
+        errors.extend(_scan_forbidden_strings(eng_text, engagement_path.name, editorial_rules=editorial_rules))
         required_markers = (
-            "Viewer Satisfaction Survey",
-            "Pinned Community Follow-Up Prompts",
-            "Comment-Reply Playbook",
-            "Technical Questions",
-            "Skeptic & Data-Source Challenges",
-            "Appreciation Replies",
-            "Next-Episode Suggestions",
+            "Viewer Satisfaction Survey", "Pinned Community Follow-Up Prompts", "Comment-Reply Playbook",
+            "Technical Questions", "Skeptic & Data-Source Challenges", "Appreciation Replies", "Next-Episode Suggestions",
         )
-        for marker in required_markers:
-            if marker not in eng_text:
-                errors.append(f"{engagement_path.name} missing required section/marker: {marker!r}.")
-        for label, pat in _FIXED_FUTURE_PROMISE_PATTERNS:
-            if pat.search(eng_text):
-                errors.append(
-                    f"{engagement_path.name} contains unproduced fixed future date promise: {label!r}."
-                )
+        errors.extend(f"{engagement_path.name} missing required section/marker: {m!r}." for m in required_markers if m not in eng_text)
+        errors.extend(f"{engagement_path.name} contains unproduced fixed future date promise: {lbl!r}." for lbl, pat in _FIXED_FUTURE_PROMISE_PATTERNS if pat.search(eng_text))
 
     funnel_report = check_facebook_to_youtube_funnel(cadence, eng_text) if (cadence and eng_text) else {
-        "ok": False,
-        "checks": {},
-        "errors": ["Skipped Facebook-to-YouTube funnel check due to missing cadence or engagement kit."],
+        "ok": False, "checks": {}, "errors": ["Skipped Facebook-to-YouTube funnel check due to missing cadence or engagement kit."],
     }
     if cadence and eng_text and not funnel_report["ok"]:
         errors.extend(funnel_report["errors"])  # type: ignore[arg-type]
 
     ep_cfg = load_episode_config(episode_slug or DEFAULT_EPISODE_SLUG, required=False)
-    canonical_title_ar = str(
-        getattr(ep_cfg, "LOCKED_CANONICAL_PRIMARY_TITLE_AR", "")
-        or getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", "")
-        or CANONICAL_PRIMARY_TITLE_AR
-    )
+    canonical_title_ar = str(getattr(ep_cfg, "LOCKED_CANONICAL_PRIMARY_TITLE_AR", "") or getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", "") or CANONICAL_PRIMARY_TITLE_AR)
 
-    resolved_meta = metadata_seo_path
-    if resolved_meta is None:
-        sibling_meta = Path(cadence_path).parent / "metadata_seo.md"
-        if sibling_meta.is_file():
-            resolved_meta = sibling_meta
-    if resolved_meta is not None:
-        if not resolved_meta.is_file():
-            errors.append(f"Missing metadata SEO file: {resolved_meta}")
-        else:
-            errors.extend(_validate_kit_metadata_seo(resolved_meta, canonical_title_ar=canonical_title_ar))
+    def _check_optional(explicit: Path | None, sibling_name: str, missing_label: str, validator) -> Path | None:
+        resolved = explicit
+        if resolved is None:
+            cand = Path(cadence_path).parent / sibling_name
+            resolved = cand if cand.is_file() else None
+        if resolved is not None:
+            if not resolved.is_file():
+                errors.append(f"Missing {missing_label}: {resolved}")
+            else:
+                errors.extend(validator(resolved))
+        return resolved
 
-    resolved_manifest = manifest_path
-    if resolved_manifest is None:
-        sibling_manifest = Path(cadence_path).parent / "localization_manifest.json"
-        if sibling_manifest.is_file():
-            resolved_manifest = sibling_manifest
-    if resolved_manifest is not None:
-        if not resolved_manifest.is_file():
-            errors.append(f"Missing localization manifest file: {resolved_manifest}")
-        else:
-            errors.extend(_validate_kit_localization_manifest(resolved_manifest))
-
+    resolved_meta = _check_optional(metadata_seo_path, "metadata_seo.md", "metadata SEO file", lambda p: _validate_kit_metadata_seo(p, canonical_title_ar=canonical_title_ar))
+    resolved_manifest = _check_optional(manifest_path, "localization_manifest.json", "localization manifest file", _validate_kit_localization_manifest)
     return {
-        "passed": len(errors) == 0,
-        "cadence_path": str(cadence_path),
-        "engagement_path": str(engagement_path),
+        "passed": not errors, "cadence_path": str(cadence_path), "engagement_path": str(engagement_path),
         "metadata_seo_path": str(resolved_meta) if resolved_meta is not None else None,
         "manifest_path": str(resolved_manifest) if resolved_manifest is not None else None,
-        "facebook_to_youtube_funnel": funnel_report,
-        "errors": errors,
+        "facebook_to_youtube_funnel": funnel_report, "errors": errors,
     }
 
 
