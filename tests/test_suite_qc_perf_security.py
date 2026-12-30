@@ -2517,6 +2517,7 @@ def test_channel_branding_png_masters_and_avatar_raster_qc(live_channel_branding
     av = report["avatar_geometry"]
     assert av["ok"] is True and av["radial_occupancy_pct"] <= 85.0 and av["vertical_offset_pct"] <= 3.0
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
+    assert av["min_star_satellite_clearance_px"] is not None and av["min_star_satellite_clearance_px"] > 0.0
 
     masters = report["png_masters"]
     assert masters["ok"] is True, masters["violations"]
@@ -2595,6 +2596,41 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
+def test_channel_branding_star_satellite_clearance_qc(tmp_path: Path):
+    """Verify star-border-to-satellite clearance passes at 26° and fails when the companion circle collides."""
+    import re
+    from pipeline import brand_assets
+
+    assert brand_assets.AVATAR_ORBIT_START_THETA_DEG == 26.0
+    live_geo = brand_assets.brand_audit_avatar_geometry_and_strokes(
+        REPO_ROOT / "assets" / "brand" / "logo_final.svg",
+        REPO_ROOT / "assets" / "brand" / "logo_nobg.svg",
+        REPO_ROOT / "assets" / "brand" / "logo_nobg.png",
+    )
+    assert live_geo["ok"] is True, live_geo["violations"]
+    assert live_geo["min_star_satellite_clearance_px"] is not None
+    assert live_geo["min_star_satellite_clearance_px"] > 0.0
+
+    # Negative injection: move #satelliteNode back to the colliding 38° coordinates (870.77, 492.47)
+    base_svg = brand_assets.brand_compile_avatar_svg(transparent=False)
+    colliding_svg = re.sub(
+        r'id="satelliteNode"\s+transform="translate\([^)]+\)"',
+        'id="satelliteNode" transform="translate(870.77, 492.47)"',
+        base_svg,
+    )
+    bad_final = tmp_path / "logo_final.svg"
+    bad_nobg = tmp_path / "logo_nobg.svg"
+    bad_final.write_text(colliding_svg, encoding="utf-8")
+    bad_nobg.write_text(colliding_svg, encoding="utf-8")
+    av_collide = brand_assets.brand_audit_avatar_geometry_and_strokes(
+        bad_final, bad_nobg, REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
+    )
+    assert av_collide["ok"] is False
+    assert av_collide["min_star_satellite_clearance_px"] is not None
+    assert av_collide["min_star_satellite_clearance_px"] < 0.0
+    assert any("star border collides with orbital companion circle" in v for v in av_collide["violations"])
+
+
 def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypatch):
     """Verify brand_run_qc and qc_local.check_channel_branding degrade gracefully without PIL and run full raster checks with PIL."""
     from pipeline import brand_assets
@@ -2608,6 +2644,8 @@ def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypa
     assert headless_report["ok"] is True, headless_report["violations"]
     assert headless_report["raster_checks_skipped_no_pil"] is True
     assert headless_report["avatar_geometry"]["ok"] is True
+    assert headless_report["avatar_geometry"]["min_star_satellite_clearance_px"] is not None
+    assert headless_report["avatar_geometry"]["min_star_satellite_clearance_px"] > 0.0
     assert headless_report["avatar_geometry"]["raster_checks_skipped_no_pil"] is True
     assert headless_report["png_masters"]["ok"] is True
     assert headless_report["png_masters"]["raster_checks_skipped_no_pil"] is True

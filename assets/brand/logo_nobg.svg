@@ -25,7 +25,7 @@
     </mask>
     <mask id="satelliteKnockoutMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080">
       <rect x="0" y="0" width="1080" height="1080" fill="#FFFFFF" />
-      <circle cx="870.77" cy="492.47" r="58" fill="#000000" />
+      <circle cx="901.39" cy="450.12" r="58" fill="#000000" />
     </mask>
   </defs>
 
@@ -65,7 +65,7 @@
   </g>
 
   <!-- 5. COMPANION ORBITAL NODE (Canonical Gold Light Sphere & Pure Blue 5-Point Star) -->
-  <g id="satelliteNode" transform="translate(870.77, 492.47)">
+  <g id="satelliteNode" transform="translate(901.39, 450.12)">
     <circle cx="0" cy="0" r="44" fill="#FFD166" />
     <polygon id="satelliteStar" points="0.00,-24.00 5.88,-8.09 22.83,-7.42 9.51,3.09 14.11,19.42 0.00,10.00 -14.11,19.42 -9.51,3.09 -22.83,-7.42 -5.88,-8.09" fill="#0000FF" />
   </g>
