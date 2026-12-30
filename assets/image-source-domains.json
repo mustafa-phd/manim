@@ -99,6 +99,38 @@
       "commercial_safe": true
     },
     {
+      "host": "live.staticflickr.com",
+      "origin": "https://live.staticflickr.com",
+      "category": "aggregator",
+      "role": "cdn",
+      "license": "CC0 / Public Domain / CC-BY / CC-BY-SA",
+      "commercial_safe": true
+    },
+    {
+      "host": "images.rawpixel.com",
+      "origin": "https://images.rawpixel.com",
+      "category": "aggregator",
+      "role": "cdn",
+      "license": "CC0 / Public Domain / CC-BY",
+      "commercial_safe": true
+    },
+    {
+      "host": "cdn.stocksnap.io",
+      "origin": "https://cdn.stocksnap.io",
+      "category": "aggregator",
+      "role": "cdn",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
+      "host": "pd.w.org",
+      "origin": "https://pd.w.org",
+      "category": "aggregator",
+      "role": "cdn",
+      "license": "CC0 Public Domain",
+      "commercial_safe": true
+    },
+    {
       "host": "www.nasa.gov",
       "origin": "https://www.nasa.gov",
       "category": "government",
