@@ -68,7 +68,7 @@ from components import ShotScene
 from components.arabic import pop_in
 from components.badges import build_inline_metric_unit
 from components.cards import editorial_list
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
 from components.layout import divider, reveal_text, scaled_ar_label
 from components.shot_helpers import (
     attach_fg_float,
@@ -192,7 +192,7 @@ class S02NoLaw(ShotScene):
             value_size=74, unit_size=44, value_color=GOLD, unit_color=C.CREAM,
             value_weight=BOLD, unit_weight=NORMAL, unit_max_width=5.80, buff=0.38, enforce_min_size=False,
         )
-        bar_590_track = RoundedRectangle(width=bar_w, height=0.14, corner_radius=0.06, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0)
+        bar_590_track = rtl_bar_track(bar_w, 0.14, corner_radius=0.06)
         bar_590_fill = RoundedRectangle(width=bar_w * 0.93, height=0.14, corner_radius=0.06, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_590_track, RIGHT)
         bar_590 = VGroup(bar_590_track, bar_590_fill)
 
@@ -201,7 +201,7 @@ class S02NoLaw(ShotScene):
             value_size=48, unit_size=32, value_color=C.TEAL_LIGHT, unit_color=C.TEXT_SOFT,
             value_weight=BOLD, unit_weight=NORMAL, unit_max_width=5.80, buff=0.34, enforce_min_size=False,
         )
-        bar_76_track = RoundedRectangle(width=bar_w, height=0.12, corner_radius=0.05, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.80, stroke_width=0)
+        bar_76_track = rtl_bar_track(bar_w, 0.12, corner_radius=0.05)
         bar_76_fill = RoundedRectangle(width=bar_w * 0.17, height=0.12, corner_radius=0.05, fill_color=SKY, fill_opacity=0.95, stroke_width=0).align_to(bar_76_track, RIGHT)
         bar_76 = VGroup(bar_76_track, bar_76_fill)
 

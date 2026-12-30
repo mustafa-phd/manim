@@ -417,12 +417,11 @@ C = SimpleNamespace(
     BODY_DARK="#220C48",
     SHADOW="#0B0120",
     INDIGO_SOFT="#5A4A8A",
-    TRACK="#8B7AA8",       # chart/gauge tracks & inactive rails (>= 3.0:1 SC 1.4.11 on BG/SURFACE/INDIGO)
-    BORDER="#B5A6D4",      # card/badge/panel borders & dividers (WCAG >= 4.5:1 & APCA |Lc| >= 50 on BG/SURFACE/INDIGO)
+    BORDER="#B5A6D4",      # card/badge/panel borders, bar tracks & dividers (WCAG >= 4.5:1 & APCA |Lc| >= 50 on BG/SURFACE/INDIGO)
     # Typography & light neutrals
     TEXT="#FFFFFF",
-    TEXT_MUTED="#D5CCEC",
-    TEXT_SOFT="#D9D0F2",
+    TEXT_MUTED="#DDD6F5",
+    TEXT_SOFT="#E2DCFA",
     TEXT_LAVENDER="#E6DEFF",
     MUTED="#9A92C4",
     CREAM="#FFF7E6",
@@ -548,11 +547,8 @@ DANGER_PAIRS = (
     ("DANGER_FILL", "SURFACE", True),
 )
 
-# Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11)
+# Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11 & APCA |Lc| >= 45)
 UI_PAIRS = (
-    ("TRACK", "BG", True),
-    ("TRACK", "SURFACE", True),
-    ("TRACK", "INDIGO", True),
     ("BORDER", "BG", True),
     ("BORDER", "SURFACE", True),
     ("BORDER", "INDIGO", True),
@@ -606,12 +602,11 @@ def validate_all_apca_pairs(palette=None):
     Raises ValueError listing every failing pair if either WCAG 2.2 or WCAG 3.0 APCA fails.
     """
     pal = C if palette is None else palette
-    ui_boundary_pairs = tuple(pair for pair in UI_PAIRS if pair[0] == "BORDER")
     checked_pairs = (
         WCAG_PALETTE_PAIRS
         + INDIGO_AND_SURFACE_PAIRS
         + tuple(pair for pair in DANGER_PAIRS if not pair[2])
-        + ui_boundary_pairs
+        + UI_PAIRS
     )
     results = []
     bad = []
@@ -697,7 +692,7 @@ def validate_typography_token_contrast(palette=None) -> list[tuple[str, str, str
     pal = C if palette is None else palette
     body_fgs = ("TEXT", "CREAM", "TEXT_LAVENDER", "TEXT_SOFT", "TEXT_MUTED")
     large_fgs = ("TEXT", "CREAM", "GOLD", "ACCENT", "TEAL", "GOOD", "BAD", "CORAL")
-    surfaces = ("BG", "SURFACE")
+    surfaces = ("BG", "SURFACE", "INDIGO", "SURFACE_ELEVATED", "SURFACE_ALT")
     results: list[tuple[str, str, str, int, str, float, float]] = []
     bad: list[str] = []
 

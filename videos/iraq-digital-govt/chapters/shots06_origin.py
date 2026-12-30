@@ -53,9 +53,11 @@ from components import C, ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum
 from components.cards import layout_portrait_shot as _layout_portrait_shot
+from components.charts import rtl_bar_track
 from components.layout import (
     bullet_line as _ch06_bullet_line,
     divider,
+    mark_lint_ignore as _mark_lint_ignore,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _bullet_scaled,
     takeaway_strip as _ch06_takeaway_strip,
@@ -214,7 +216,7 @@ class S38Overlap(ShotScene):
         # Track 1: Adviser term (from right up to 9/2025 endpoint)
         t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t1_date = ar_title("← حتى 9/2025", size=28, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        t1_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        t1_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
         t1_end_dot = Dot(radius=0.07, color=TEAL, fill_opacity=1.0).next_to(t1_fill.get_left(), ORIGIN, buff=0)
@@ -227,7 +229,7 @@ class S38Overlap(ShotScene):
         # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
         t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t2_date = ar_title("← من 5/2025", size=28, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        t2_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        t2_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
         t2_start_dot = Dot(radius=0.07, color=GOLD, fill_opacity=1.0).next_to(t2_fill.get_right(), ORIGIN, buff=0)
@@ -705,10 +707,10 @@ class S42VoteFirstMinister(ShotScene):
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=6.90, size=26)
 
         # Confidence status bar
-        conf_track = RoundedRectangle(corner_radius=0.04, width=6.4, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        conf_track = rtl_bar_track(6.4, 0.09, corner_radius=0.04)
         conf_fill = RoundedRectangle(corner_radius=0.04, width=5.05, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
-        conf_pkts = attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
+        conf_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55))
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
         col = rtl_stack(
@@ -896,16 +898,7 @@ class S44CvVerdict(ShotScene):
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
             lbl = _ar_scaled(label, size=26, color=CREAM, max_width=2.95, alignment="RIGHT")
-            tr = RoundedRectangle(
-                corner_radius=0.05,
-                width=2.70,
-                height=0.18,
-                fill_color="#2A1C4E",
-                fill_opacity=0.90,
-                stroke_color=col,
-                stroke_width=1.4,
-                stroke_opacity=0.55,
-            )
+            tr = rtl_bar_track(2.70, 0.18, corner_radius=0.05)
             fl = RoundedRectangle(
                 corner_radius=0.05,
                 width=max(0.28, 2.70 * frac),

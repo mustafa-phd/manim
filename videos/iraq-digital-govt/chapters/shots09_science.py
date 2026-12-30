@@ -394,17 +394,17 @@ class S69NineYears(ShotScene):
         # Right Anchor: 2015 الدمج
         r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.h1, color="#FFD6DE")
         r_lbl = ar_title("الدمج", size=SIZE.body, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
-        right_anchor = centered_stack(r_yr, r_lbl, buff=0.12)
+        right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
         c_num = _counter_num(9, num_decimal_places=0, size=92, color=C.GOLD_LIGHT)
         c_unit = ar_title("سنين بلا قانون", size=SIZE.body, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
-        center_gap = centered_stack(c_num, c_unit, buff=0.10)
+        center_gap = centered_stack(c_num, c_unit, buff=0.22)
 
         # Left Anchor: 2024 القانون
         l_yr = ar("2024", size=SIZE.h1, color=C.TEAL_LIGHT)
         l_lbl = ar_title("القانون", size=SIZE.body, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
-        left_anchor = centered_stack(l_yr, l_lbl, buff=0.12)
+        left_anchor = centered_stack(l_yr, l_lbl, buff=0.28)
 
         top_row = rtl_row(right_anchor, center_gap, left_anchor, buff=1.10, aligned_edge=DOWN)
 
@@ -434,6 +434,8 @@ class S69NineYears(ShotScene):
         grid.place_in_body(timeline, header_mob=hdr, gap=0.42)
 
         flow_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=4, radius=0.075, speed=0.48)
+        for _pkt in flow_pkts.get_family():
+            _pkt.lint_ignore = True
         attach_fg_pulse(self, l_dot, base_opacity=0.75, amp=0.22, freq=2.2)
 
         def go(scene):

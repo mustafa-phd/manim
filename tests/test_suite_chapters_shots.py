@@ -844,10 +844,11 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch)
     assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("source_url", "")
     assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("attribution", "")
 
-    # 2. S53PostsBeforeBudget uses Arabic '؟؟؟' and not Latin '???'
+    # 2. S53PostsBeforeBudget uses Arabic '؟؟؟ د.ع' (single space via ar()) and not Latin '???'
     ch07_src = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
-    assert "؟؟؟  د.ع" in ch07_src
+    assert "؟؟؟ د.ع" in ch07_src
     assert "???  د.ع" not in ch07_src
+    assert "؟؟؟  د.ع" not in ch07_src
 
     # 3. S81eQiMerchantChannels uses '2% إلى 6%'
     ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
@@ -1871,6 +1872,132 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal():
 
     s09 = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
     assert "إحصاءان لسنتين مختلفتين\\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}" in s09
+
+
+@pytest.mark.requires_manim
+def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch):
+    """S124EndBridge consumes s124.end_bridge, s124.followup, and s124.out in order and keeps FG motion alive until s124.out."""
+    import importlib
+
+    ep_dir = CHAPTERS_DIR.parent
+    if str(ep_dir) not in sys.path:
+        sys.path.insert(0, str(ep_dir))
+    shots14 = importlib.import_module("chapters.shots14_tests")
+
+    events: list[tuple[str, object]] = []
+
+    class _FakeScene:
+        def __init__(self):
+            self.cue_times = {
+                "s124.end_bridge": 128.89,
+                "s124.followup": 133.68,
+                "s124.out": 137.39,
+            }
+            self.now = 128.0
+            self._consumed_cues = set()
+
+        def play(self, *anims, **kw):
+            rt = float(kw.get("run_time", 0.5))
+            self.now += rt
+            events.append(("play", round(rt, 3)))
+
+    def _fake_kb_wait(scene, plate_mob, cue_key: str):
+        events.append(("kb_wait", cue_key))
+        if cue_key in scene.cue_times:
+            scene.now = max(scene.now, float(scene.cue_times[cue_key]))
+            scene._consumed_cues.add(cue_key)
+
+    def _fake_attach_fg_float(scene, mob, **kw):
+        events.append(("attach_fg_float", True))
+
+    def _fake_clear_fg_motion(scene, *mobs):
+        events.append(("clear_fg_motion", True))
+
+    monkeypatch.setattr(shots14, "kb_wait", _fake_kb_wait)
+    monkeypatch.setattr(shots14, "attach_fg_float", _fake_attach_fg_float)
+    monkeypatch.setattr(shots14, "clear_fg_motion", _fake_clear_fg_motion)
+    monkeypatch.setattr(shots14, "_lock_2d_hud", lambda *a, **k: events.append(("lock_2d_hud", True)))
+    monkeypatch.setattr(shots14.CH11_PLATES, "plate", lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0))
+
+    end_scene = shots14.S124EndBridge()
+    plate, foreground = end_scene.build()
+    fake = _FakeScene()
+    dur = shots14.S124EndBridge.play_closing_bridge_beat(fake, plate, foreground)
+
+    waits = [val for kind, val in events if kind == "kb_wait"]
+    assert waits == ["s124.end_bridge", "s124.followup", "s124.out"]
+    assert fake._consumed_cues == {"s124.end_bridge", "s124.followup", "s124.out"}
+    attach_idx = next(i for i, (k, _) in enumerate(events) if k == "attach_fg_float")
+    out_idx = next(i for i, (k, v) in enumerate(events) if k == "kb_wait" and v == "s124.out")
+    clear_idx = next(i for i, (k, _) in enumerate(events) if k == "clear_fg_motion")
+    assert attach_idx < out_idx < clear_idx, f"FG motion must remain active until after s124.out: {events}"
+    assert dur >= 6.0
+
+
+def test_arabic_typography_weight_spacing_and_single_line_fixes():
+    """Regression checks for S88FearNotTransfer, S53PostsBeforeBudget, S118TransparentAccount, S69NineYears, and S16DigitalDinar."""
+    s11 = (CHAPTERS_DIR / "shots11_data.py").read_text(encoding="utf-8")
+    s88_src = s11.split("class S88FearNotTransfer", 1)[1].split("class ", 1)[0]
+    assert 'sec_title = _editorial_line("ضوابط قطاعية"' in s88_src
+    assert 'weight="Bold"' in s88_src.split("sec_title =", 1)[1].splitlines()[0]
+    assert 'weight="Bold"' in s88_src.split("gen_title =", 1)[1].splitlines()[0]
+
+    s07 = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
+    s53_src = s07.split("class S53PostsBeforeBudget", 1)[1].split("class ", 1)[0]
+    assert 'ar("؟؟؟ د.ع", size=38, color=CREAM)' in s53_src
+    assert 'bignum("؟؟؟' not in s53_src
+
+    s14 = (CHAPTERS_DIR / "shots14_tests.py").read_text(encoding="utf-8")
+    s118_src = s14.split("class S118TransparentAccount", 1)[1].split("class ", 1)[0]
+    assert "max_lines=1," in s118_src
+    assert "strict_single_line=True," in s118_src
+    assert "max_lines=2" not in s118_src
+
+    s09 = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
+    s69_src = s09.split("class S69NineYears", 1)[1].split("class ", 1)[0]
+    assert "right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)" in s69_src
+    assert "left_anchor = centered_stack(l_yr, l_lbl, buff=0.28)" in s69_src
+
+    s02 = (CHAPTERS_DIR / "shots02_promises.py").read_text(encoding="utf-8")
+    s16_src = s02.split("class S16DigitalDinar", 1)[1].split("class ", 1)[0]
+    assert "flow_row = rtl_row(cbi_node, min_node, buff=0.88" in s16_src
+
+
+@pytest.mark.requires_manim
+def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
+    """Shared rtl_bar_track helper meets WCAG 2.2 + APCA, C.TRACK is deleted, and all 7 target shots use rtl_bar_track."""
+    from components import charts, tokens as tok
+
+    assert not hasattr(tok.C, "TRACK"), "Legacy C.TRACK must be deleted cleanly"
+    assert all(pair[0] != "TRACK" for pair in tok.UI_PAIRS)
+    assert len(tok.validate_all_apca_pairs()) > 0
+    typo_results = tok.validate_typography_token_contrast()
+    checked_surfaces = {row[2] for row in typo_results}
+    assert {"BG", "SURFACE", "INDIGO", "SURFACE_ELEVATED", "SURFACE_ALT"}.issubset(checked_surfaces)
+
+    for bg_hex in (tok.C.BG, tok.C.SURFACE, tok.C.INDIGO, "#12092B"):
+        tr = charts.rtl_bar_track(4.0, 0.12, corner_radius=0.05, bg=bg_hex)
+        stroke_hex = str(tr.get_stroke_color())
+        stroke_op = float(tr.get_stroke_opacity())
+        assert stroke_op >= 0.90
+        comp = tok.alpha_composite_hex(stroke_hex, bg_hex, stroke_op)
+        assert tok.contrast_ratio(comp, bg_hex) >= 3.0
+        assert abs(tok.apca_contrast(comp, bg_hex)) >= 45.0
+
+    for fname, cls_name in (
+        ("shots01_opening.py", "S02NoLaw"),
+        ("shots05_budget.py", "S32OilShare"),
+        ("shots06_origin.py", "S38Overlap"),
+        ("shots06_origin.py", "S42VoteFirstMinister"),
+        ("shots06_origin.py", "S44CvVerdict"),
+        ("shots07_boycott.py", "S53CArticle19Retain80"),
+        ("shots14_tests.py", "_build_endbridge_phone"),
+    ):
+        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        marker = f"def {cls_name}" if cls_name.startswith("_") else f"class {cls_name}"
+        block = src.split(marker, 1)[1].split("\nclass ", 1)[0]
+        assert "rtl_bar_track(" in block, f"{fname}:{cls_name} must use shared rtl_bar_track()"
+
 
 
 
