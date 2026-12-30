@@ -326,10 +326,11 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
-    # Military / war / weapons / graves (word-bounded to avoid false positives)
+    # Military / war / weapons / graves / US military branches & units (word-bounded to avoid false positives)
     re.compile(
         r"\b(?:grave(?:s|yard)?|battle(?:s|field)?|navy|army|military|"
-        r"soldier(?:s)?|weapon(?:s|ry)?|gun(?:s)?|tank(?:s)?)\b",
+        r"soldier(?:s)?|weapon(?:s|ry)?|gun(?:s)?|tank(?:s)?|"
+        r"air\s+force|space\s+force|air\s+base|squadron|battalion|afcent)\b",
         re.IGNORECASE,
     ),
     # Corporate wall logos / acronyms that cause false positives as substrings
@@ -1632,11 +1633,13 @@ _RESTRICTED_LICENSE_PHRASES_RE = re.compile(
     r"|all[\s_-]+rights?[\s_-]+reserved"
     r"|in[\s_-]+copyright"
     r"|no[\s_-]+deriv(?:ative)?s?"
+    r"|non[\s_-]+deriv(?:ative)?s?"
     r"|non[\s_-]+commercial"
     r"|no[\s_-]+commercial"
+    r"|not[\s_-]+(?:for[\s_-]+)?commercial"
     r"|non[\s_-]+(?:pd|pdm|public[\s_-]+domain|cc[\s_-]*0|open|free)"
     r"|not[\s_-]+(?:in[\s_-]+(?:the[\s_-]+)?)?(?:public[\s_-]+domain|pd|pdm|cc[\s_-]*0|open|free)"
-    r"|out[\s_-]+of[\s_-]+public[\s_-]+domain"
+    r"|out[\s_-]+of[\s_-]+(?:the[\s_-]+)?public[\s_-]+domain"
     r"|some[\s_-]+rights?[\s_-]+reserved"
     r"|rights?[\s_-]+managed"
     r")\b",
@@ -1700,12 +1703,14 @@ def is_metadata_clean(title="", description="", license_name=None, categories=""
     if license_name is not None and not is_commercial_derivative_open_license(license_name):
         return False
     decoded_url = unquote(url or "")
-    raw_blob = f"{title} {description} {license_name or ''} {categories} {decoded_url}".lower()
-    # Normalize underscores/hyphens/slashes to spaces so filename tokens match cleanly
-    norm_blob = re.sub(r"[_/\\|]+", " ", raw_blob)
-    if any(bad in raw_blob or bad in norm_blob for bad in FORBIDDEN_KEYWORDS):
+    combined = f"{title} {description} {license_name or ''} {categories} {decoded_url}"
+    raw_blob = combined.lower()
+    folded_blob = _fold_latin_diacritics(combined).lower()
+    # Normalize underscores/slashes/pipes to spaces so filename tokens match cleanly
+    norm_blob = re.sub(r"[_/\\|]+", " ", folded_blob)
+    if any(bad in raw_blob or bad in folded_blob or bad in norm_blob for bad in FORBIDDEN_KEYWORDS):
         return False
-    if any(bad in raw_blob or bad in norm_blob for bad in EDITORIAL_DENYLIST_SUBSTRINGS):
+    if any(bad in raw_blob or bad in folded_blob or bad in norm_blob for bad in EDITORIAL_DENYLIST_SUBSTRINGS):
         return False
     if any(rx.search(norm_blob) for rx in EDITORIAL_DENYLIST_REGEXES):
         return False
@@ -1742,7 +1747,7 @@ _ARABIC_TOKEN_RE = re.compile(r"[\u0600-\u06FF]{2,}")
 # Bilingual Arabic -> English institutional/document/economic/tech/Baghdad concept lexicon
 # Every key MUST satisfy `_normalize_arabic(key) == key` (ة->ه, ى->ي, أ/إ/آ->ا, zero diacritics).
 ARABIC_TO_ENGLISH_CONCEPTS = {
-    "بغداد": ("baghdad", "iraq", "skyline", "city"),
+    "بغداد": ("baghdad", "iraq", "skyline"),
     "دجله": ("tigris", "river", "baghdad"),
     "جسر": ("bridge", "river"),
     "جسور": ("bridge", "river"),
@@ -1751,7 +1756,7 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "معاملات": ("paper", "document", "archive", "office"),
     "ورقيه": ("paper", "document", "folder", "archive"),
     "ورق": ("paper", "document", "folder"),
-    "قرار": ("document", "decree", "stamp", "official", "law"),
+    "قرار": ("document", "decree", "stamp", "law"),
     "قانون": ("law", "legal", "document", "gavel"),
     "قوانين": ("law", "legal", "document", "legislation"),
     "مسوده": ("draft", "document", "legal", "manuscript"),
@@ -1767,7 +1772,7 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "مجلس": ("parliament", "council", "cabinet", "conference"),
     "وزراء": ("cabinet", "minister", "conference", "boardroom"),
     "وزير": ("minister", "podium", "cabinet", "office"),
-    "وزاره": ("ministry", "government", "institutional", "office"),
+    "وزاره": ("ministry", "institutional", "office"),
     "مكاتب": ("office", "desk", "workspace"),
     "صلاحيات": ("mandate", "conference", "law", "governance"),
     "سحابه": ("cloud", "server", "datacenter", "rack"),
@@ -1794,7 +1799,7 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "عراقي": ("iraqi", "iraq", "baghdad"),
     "عراقيه": ("iraqi", "iraq", "baghdad"),
     "بيروقراطيه": ("paper", "paperwork", "document", "office", "archive"),
-    "دوائر": ("office", "government", "document", "archive"),
+    "دوائر": ("office", "document", "archive"),
     "دولار": ("dollar", "banknote", "currency", "finance"),
     "ميزانيه": ("budget", "finance", "audit", "currency"),
     "موازنه": ("budget", "finance", "treasury", "audit"),
@@ -1836,7 +1841,7 @@ IRAQ_CURRENCY_TOKENS = frozenset({"dinar", "iraqi", "iqd"})
 FOREIGN_NON_IRAQ_CURRENCY_TOKENS = frozenset({
     "algeria", "algerian", "japan", "japanese", "yen", "naira", "nigeria",
     "nigerian", "euro", "peso", "rupee", "baht", "yuan", "rouble", "ruble",
-    "ringgit", "dirham", "riyal",
+    "ringgit", "dirham", "riyal", "hryvnia", "zimbabwean",
 })
 BANK_INSTITUTION_TOKENS = frozenset({"bank", "banking", "vault", "treasury", "monetary"})
 WATERWAY_TOKENS = frozenset({"river", "shatt", "canal", "lake", "stream", "waterfall"})
@@ -1914,14 +1919,28 @@ def _fold_latin_diacritics(text: str) -> str:
     if not text:
         return ""
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    folded = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return folded.replace("ı", "i").replace("İ", "I")
 
 
 def _extract_raw_alpha_tokens(text: str) -> set[str]:
-    """Extract lowercase ASCII alphabetic tokens after NFKD diacritic folding for exact geo/brand matching."""
+    """Extract lowercase ASCII alphabetic tokens after NFKD diacritic folding for exact geo/brand matching.
+
+    Evaluates both split tokens (>=3 chars) and collapsed adjacent/hyphenated compound tokens
+    so multi-word or hyphenated denylist entries (e.g. 'Hong Kong' -> 'hongkong',
+    'TP-Link' -> 'tplink') reliably match.
+    """
     folded = _fold_latin_diacritics(text or "").lower()
     norm = re.sub(r"[_/\\-]+", " ", folded)
-    return set(re.findall(r"[a-z]{3,}", norm))
+    words = re.findall(r"[a-z]{2,}", norm)
+    tokens = {w for w in words if len(w) >= 3}
+    for idx in range(len(words) - 1):
+        tokens.add(words[idx] + words[idx + 1])
+    for compound in re.findall(r"[a-z]+(?:[-_][a-z]+)+", folded):
+        collapsed = re.sub(r"[-_]+", "", compound)
+        if len(collapsed) >= 3:
+            tokens.add(collapsed)
+    return tokens
 
 
 def _is_orbital_iss_candidate(title="", description="", categories="", url="") -> bool:
@@ -1946,6 +1965,15 @@ def _normalize_arabic(text):
     return norm
 
 
+def _stem_semantic_token(tok: str) -> str:
+    """Simple plural normalization preserving singular -ss/-is/-us stems (e.g. 'tigris')."""
+    if len(tok) > 4 and tok.endswith("ies"):
+        return tok[:-3] + "y"
+    if len(tok) > 4 and tok.endswith("s") and not tok.endswith(("ss", "is", "us")):
+        return tok[:-1]
+    return tok
+
+
 def _tokenize_semantic(text, include_arabic=False):
     """Extract normalized meaningful non-stopword semantic tokens from text.
 
@@ -1959,13 +1987,7 @@ def _tokenize_semantic(text, include_arabic=False):
     for tok in re.findall(r"[a-z]{3,}", norm):
         if tok in QUERY_STOPWORDS:
             continue
-        # Simple plural normalization for robust token overlap
-        if len(tok) > 4 and tok.endswith("ies"):
-            stem = tok[:-3] + "y"
-        elif len(tok) > 4 and tok.endswith("s") and not tok.endswith("ss"):
-            stem = tok[:-1]
-        else:
-            stem = tok
+        stem = _stem_semantic_token(tok)
         if stem not in QUERY_STOPWORDS:
             tokens.add(stem)
 
@@ -1977,8 +1999,9 @@ def _tokenize_semantic(text, include_arabic=False):
             for key in (ar_tok, stripped):
                 if key in ARABIC_TO_ENGLISH_CONCEPTS:
                     for mapped in ARABIC_TO_ENGLISH_CONCEPTS[key]:
-                        if mapped not in QUERY_STOPWORDS:
-                            tokens.add(mapped)
+                        stem = _stem_semantic_token(mapped)
+                        if stem not in QUERY_STOPWORDS:
+                            tokens.add(stem)
     return tokens
 
 
@@ -2229,10 +2252,19 @@ def score_candidate_relevance(
         overlap_ratio = min(1.0, total_hits / len(denom_tokens))
         keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
     else:
+        title_hits = 0
+        en_hits = 0
         total_hits = 0
         overlap_ratio = 0.0
         keyword_score = 0.0
-    if total_hits == 0 or overlap_ratio < 0.15:
+    # Hard semantic prerequisite: require at least one English query token hit (when present),
+    # at least one title token hit, and keyword overlap >= 0.30 before non-semantic weights apply.
+    if (
+        (bool(en_q_tokens) and en_hits < 1)
+        or title_hits < 1
+        or total_hits == 0
+        or overlap_ratio < 0.30
+    ):
         rejection_reasons.append("weak_semantic_overlap")
 
     is_duplicate = (bool(url) and url in set(used_urls or ())) or (bool(cand_path) and cand_path in set(used_paths or ()))
@@ -2246,6 +2278,7 @@ def score_candidate_relevance(
         or not clean
         or semantic_mismatch
         or abstract_mismatch
+        or "weak_semantic_overlap" in rejection_reasons
         or "below_min_resolution" in rejection_reasons
         or "non_landscape_aspect" in rejection_reasons
     )
@@ -3843,8 +3876,22 @@ _LOC_OPEN_RIGHTS_RE = re.compile(
     re.IGNORECASE,
 )
 _LOC_HARD_RESTRICTED_RIGHTS_RE = re.compile(
-    r"\b(?:in\s+copyright|copyrighted|all\s+rights\s+reserved|permission\s+required|"
-    r"rights\s+assessment\s+is\s+your\s+responsibility|restricted)\b",
+    r"\b(?:"
+    r"in\s+copyright"
+    r"|copyrighted"
+    r"|all\s+rights?\s+reserved"
+    r"|permission\s+required"
+    r"|rights\s+assessment\s+is\s+your\s+responsibility"
+    r"|restricted"
+    r"|not\s+(?:in\s+(?:the\s+)?)?public\s+domain"
+    r"|out\s+of\s+(?:the\s+)?public\s+domain"
+    r"|not\s+free\s+to\s+use"
+    r"|non[\s_-]+(?:commercial|public[\s_-]+domain|pd|pdm|cc[\s_-]*0|open|free)"
+    r"|not[\s_-]+(?:for[\s_-]+)?commercial"
+    r"|no[\s_-]+(?:commercial|deriv(?:ative)?s?)"
+    r"|may\s+be\s+(?:protected\s+by\s+)?copyright"
+    r"|subject\s+to\s+copyright"
+    r")\b",
     re.IGNORECASE,
 )
 _LOC_GENERIC_COPYRIGHT_RE = re.compile(r"\bcopyright\b", re.IGNORECASE)
@@ -3853,18 +3900,23 @@ _LOC_GENERIC_COPYRIGHT_RE = re.compile(r"\bcopyright\b", re.IGNORECASE)
 def _is_loc_item_public_domain(item: dict) -> bool:
     """Return True strictly when Library of Congress item metadata confirms unrestricted public domain.
 
-    Matches verified open public-domain phrases (such as 'No known copyright restrictions.') before
-    generic 'copyright' blocks while still rejecting hard restriction notices.
+    Inspects both top-level keys and nested ``item["item"]`` keys for ``access_restricted``,
+    ``rights``, ``rights_information``, and ``rights_advisory``. Rejects hard restriction notices
+    and negated public-domain phrases before matching verified open statements.
     """
-    if item.get("access_restricted") is True:
+    if not isinstance(item, dict):
+        return False
+    nested = item.get("item") if isinstance(item.get("item"), dict) else {}
+    if item.get("access_restricted") is True or nested.get("access_restricted") is True:
         return False
     rights_parts: list[str] = []
-    for field in ("rights", "rights_information", "rights_advisory"):
-        val = item.get(field)
-        if isinstance(val, list):
-            rights_parts.extend(str(x).strip() for x in val if str(x or "").strip())
-        elif isinstance(val, str) and val.strip():
-            rights_parts.append(val.strip())
+    for source in (item, nested):
+        for field in ("rights", "rights_information", "rights_advisory"):
+            val = source.get(field)
+            if isinstance(val, list):
+                rights_parts.extend(str(x).strip() for x in val if str(x or "").strip())
+            elif isinstance(val, str) and val.strip():
+                rights_parts.append(val.strip())
     rights_blob = " ".join(rights_parts).strip()
     if not rights_blob:
         return False
@@ -4206,9 +4258,10 @@ def fetch_nasa_candidates(
         if not asset_url or not is_url_allowed(asset_url, allowed_domains):
             return None
 
-        w = _safe_positive_int(meta.get("width"))
-        h = _safe_positive_int(meta.get("height"))
-        if (w <= 0 or h <= 0) and meta_url and is_url_allowed(meta_url, allowed_domains):
+        is_orig_asset = asset_url.lower().endswith("~orig.jpg")
+        w = _safe_positive_int(meta.get("width")) if is_orig_asset else 0
+        h = _safe_positive_int(meta.get("height")) if is_orig_asset else 0
+        if is_orig_asset and (w <= 0 or h <= 0) and meta_url and is_url_allowed(meta_url, allowed_domains):
             try:
                 m_resp = _safe_http_get(meta_url, allowed_domains, headers=headers, timeout=timeout)
                 md = m_resp.json() if m_resp.status_code == 200 else None
@@ -4962,13 +5015,25 @@ def _build_openai_ai_4k_provider():
             raise ValueError(f"Invalid OPENAI_IMAGE_API_URL: {err_msg}")
         return _bad_openai_endpoint
 
+    def _default_openai_image_size(model_name: str) -> str:
+        low = (model_name or "").strip().lower()
+        if low == "dall-e-3":
+            return "1792x1024"
+        if low == "dall-e-2":
+            return "1024x1024"
+        return "1536x1024"
+
     def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
         import base64
 
         configured_size = os.environ.get("OPENAI_IMAGE_SIZE", "").strip()
-        req_size = configured_size or (
-            f"{int(width)}x{int(height)}" if int(width or 0) > 0 and int(height or 0) > 0 else "3840x2160"
-        )
+        if configured_size and (
+            configured_size.lower() == "auto"
+            or re.fullmatch(r"\d{3,5}x\d{3,5}", configured_size)
+        ):
+            req_size = configured_size
+        else:
+            req_size = _default_openai_image_size(model)
         max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
         resp = _safe_ai_http_request(
             "POST",
@@ -5207,9 +5272,10 @@ def generate_ai_4k_plate(
     provider=None,
     timeout=30,
     use_env_provider=True,
+    allow_procedural_fallback=True,
 ):
     """Pluggable AI 4K (3840x2160) institutional plate generator with env-configured provider
-    hook and deterministic offline fallback."""
+    hook and optional deterministic offline fallback."""
     query, ar_desc, motif, _accent, is_transparent = _theme_for(rel_path)
     effective_prompt = (prompt or query).strip()
     effective_ar = (context_ar or ar_desc).strip()
@@ -5240,7 +5306,12 @@ def generate_ai_4k_plate(
             )
         except Exception as exc:
             provider_error = f"{type(exc).__name__}: {exc}"
+            if not allow_procedural_fallback:
+                raise RuntimeError(provider_error) from exc
             logger.warning("AI 4K plate provider failed for %s (%s); falling back to deterministic 4K plate", rel_path, provider_error)
+
+    if not allow_procedural_fallback and not is_transparent:
+        raise RuntimeError(provider_error or "AI 4K plate provider unavailable and procedural fallback is disabled")
 
     w, h = generate_cinematic_plate(rel_path, dest_path, width=width, height=height)
     plate_w = w if is_transparent else DEFAULT_W
@@ -5264,7 +5335,7 @@ def generate_ai_4k_plate(
         "source_width": w,
         "source_height": h,
         "resolution": f"{plate_w}x{plate_h}",
-        "is_8k": _is_native_8k(w, h),
+        "is_8k": False,
         "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
         "ai_fallback": True,
         "provider_used": False,
@@ -5511,6 +5582,11 @@ def _try_tier1_real_photo(
             if used_urls is not None:
                 used_urls.add(cand["url"])
             screening_method, screening_notes = _build_screening_telemetry(verdict)
+            raw_cats = cand.get("categories")
+            if isinstance(raw_cats, (list, tuple)):
+                categories_str = ", ".join(str(c).strip() for c in raw_cats if str(c or "").strip())
+            else:
+                categories_str = str(raw_cats or "")
             return {
                 "path": norm_rel, "query": query, "context_ar": ar_desc,
                 "source_type": remote_source_type, "source_category": "real_photo",
@@ -5518,6 +5594,7 @@ def _try_tier1_real_photo(
                 "background_color": INDIGO_BG_HEX, "aesthetic_tier": 1,
                 "aesthetic_harmonious": True, "aesthetic_score": harmony["score"],
                 "is_error": False, "license": cand["license"], "attribution": cand["attribution"],
+                "description": str(cand.get("description") or ""), "categories": categories_str,
                 "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
                 "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h),
                 "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
@@ -5600,32 +5677,55 @@ def resolve_aesthetic_background(
         fallback_reason = "no_remote_candidates"
 
     resolved_ai_provider = resolve_ai_4k_provider_arg(ai_provider)
-    if is_transparent or resolved_ai_provider is not None or allow_procedural_fallback:
-        ai_meta = generate_ai_4k_plate(
-            norm_rel, dest, prompt=query, context_ar=ar_desc,
-            width=max(DEFAULT_W, int(min_width or DEFAULT_W)),
-            height=max(DEFAULT_H, int(min_height or DEFAULT_H)),
-            provider=resolved_ai_provider,
-            timeout=max(timeout, 15),
-            use_env_provider=(resolved_ai_provider == "env"),
-        )
-        if not ai_meta.get("provider_used"):
-            ai_meta["source_type"] = procedural_source_type
-            ai_meta["fallback_reason"] = fallback_reason
-        ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
-        if is_transparent:
-            return ai_meta
-        if not check_aesthetic_harmony:
-            ai_meta.update(aesthetic_tier=2, aesthetic_harmonious=True, background_color=INDIGO_BG_HEX, is_error=False)
-            return ai_meta
-        harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
-        if harmony["harmonious"]:
-            ai_meta.update(
-                aesthetic_tier=2, aesthetic_harmonious=True, aesthetic_score=harmony["score"],
-                background_color=INDIGO_BG_HEX, is_error=False,
+    effective_ai_provider = resolved_ai_provider
+    if resolved_ai_provider == "env":
+        effective_ai_provider = resolve_env_ai_4k_provider()
+        if effective_ai_provider is None:
+            err_list.append({
+                "stage": "ai_provider",
+                "url": "",
+                "error_type": "AIProviderError",
+                "reason": "RuntimeError: AI_IMAGE_PROVIDER not configured in environment",
+            })
+    if is_transparent or effective_ai_provider is not None or allow_procedural_fallback:
+        ai_meta = None
+        try:
+            ai_meta = generate_ai_4k_plate(
+                norm_rel, dest, prompt=query, context_ar=ar_desc,
+                width=max(DEFAULT_W, int(min_width or DEFAULT_W)),
+                height=max(DEFAULT_H, int(min_height or DEFAULT_H)),
+                provider=effective_ai_provider,
+                timeout=max(timeout, 15),
+                use_env_provider=False,
+                allow_procedural_fallback=allow_procedural_fallback,
             )
-            return ai_meta
-        aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
+        except Exception as exc:
+            err_list.append({
+                "stage": "ai_provider",
+                "url": "",
+                "error_type": "AIProviderError",
+                "reason": f"{type(exc).__name__}: {exc}",
+            })
+            logger.warning("Tier 2 AI plate generation failed for %s (%s); falling through to Tier 3 backdrop", norm_rel, exc)
+        if ai_meta is not None:
+            if not ai_meta.get("provider_used"):
+                ai_meta["source_type"] = procedural_source_type
+                ai_meta["fallback_reason"] = fallback_reason
+                ai_meta["is_8k"] = False
+            ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
+            if is_transparent:
+                return ai_meta
+            if not check_aesthetic_harmony:
+                ai_meta.update(aesthetic_tier=2, aesthetic_harmonious=True, background_color=INDIGO_BG_HEX, is_error=False)
+                return ai_meta
+            harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+            if harmony["harmonious"]:
+                ai_meta.update(
+                    aesthetic_tier=2, aesthetic_harmonious=True, aesthetic_score=harmony["score"],
+                    background_color=INDIGO_BG_HEX, is_error=False,
+                )
+                return ai_meta
+            aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
 
     indigo_meta = generate_indigo_backdrop_plate(
         norm_rel, dest, prompt=query, context_ar=ar_desc, width=DEFAULT_W, height=DEFAULT_H,
@@ -6680,6 +6780,9 @@ def _fetch_live_manifest_metadata(
                     results[rel] = {"ok": False, "status": None, "error": str(exc)}
 
     for rel, validated_url in other_items:
+        head_status: int | None = None
+        head_error = ""
+        size_val: int | None = None
         try:
             hr = _safe_http_head(
                 validated_url,
@@ -6687,24 +6790,45 @@ def _fetch_live_manifest_metadata(
                 headers=req_headers,
                 timeout=timeout,
             )
+            head_status = hr.status_code
             cl_raw = _get_header_ci(getattr(hr, "headers", None), "Content-Length")
             size_val = int(cl_raw) if cl_raw and cl_raw.isdigit() else None
-            probed_w: int | None = None
-            probed_h: int | None = None
-            if hr.status_code == 200:
+            if head_status == 200:
                 pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
-                if pw > 0 and ph > 0:
-                    probed_w, probed_h = pw, ph
-            results[rel] = {
-                "ok": hr.status_code == 200,
-                "status": hr.status_code,
-                "width": probed_w,
-                "height": probed_h,
-                "size": size_val,
-                "error": "" if hr.status_code == 200 else f"HTTP {hr.status_code}",
-            }
+                results[rel] = {
+                    "ok": True,
+                    "status": 200,
+                    "width": pw if (pw > 0 and ph > 0) else None,
+                    "height": ph if (pw > 0 and ph > 0) else None,
+                    "size": size_val,
+                    "error": "",
+                }
+                continue
+            head_error = f"HTTP {head_status}"
         except Exception as exc:
-            results[rel] = {"ok": False, "status": None, "width": None, "height": None, "size": None, "error": str(exc)}
+            head_error = str(exc)
+
+        # Fallback to bounded Range GET probe when HEAD fails or returns 403/405/501
+        if head_status is None or head_status in (403, 405, 501):
+            pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
+            if pw > 0 and ph > 0:
+                results[rel] = {
+                    "ok": True,
+                    "status": 200,
+                    "width": pw,
+                    "height": ph,
+                    "size": size_val,
+                    "error": "",
+                }
+                continue
+        results[rel] = {
+            "ok": False,
+            "status": head_status,
+            "width": None,
+            "height": None,
+            "size": size_val,
+            "error": head_error,
+        }
 
     return results
 
@@ -6726,10 +6850,20 @@ _WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(
 )
 
 
+_WIKIMEDIA_CATALOG_SUFFIX_RE = re.compile(
+    r"[\s_-]+(?:lccn|loc|nara)[\s_-]*\d{4,12}$",
+    re.IGNORECASE,
+)
+_WIKIMEDIA_FLICKR_ID_SUFFIX_RE = re.compile(
+    r"[\s_-]+\d{7,12}(?:[\s_-]+[a-z0-9]{1,3})?$",
+    re.IGNORECASE,
+)
+
+
 def normalize_wikimedia_series_stem(src_url: str) -> str:
     """Extract a normalized Wikimedia Commons series stem by stripping trailing parentheticals,
-    view/side suffixes (_back, _front, _crop), common camera prefixes, sequence digits,
-    and inline numeric variants (e.g. Local_shops vs Local_shops1)."""
+    LCCN/LOC/NARA catalog suffixes, Flickr numeric IDs, view/side suffixes (_back, _front, _crop),
+    common camera prefixes, sequence digits, and inline numeric variants (e.g. Local_shops vs Local_shops1)."""
     if not src_url:
         return ""
     parsed = urlparse(src_url)
@@ -6737,7 +6871,13 @@ def normalize_wikimedia_series_stem(src_url: str) -> str:
         return ""
     fname = unquote(parsed.path.rsplit("/", 1)[-1])
     stem = Path(fname).stem.lower()
-    stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+    while True:
+        stripped = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+        if stripped == stem:
+            break
+        stem = stripped
+    stem = _WIKIMEDIA_CATALOG_SUFFIX_RE.sub("", stem)
+    stem = _WIKIMEDIA_FLICKR_ID_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_CAMERA_PREFIX_RE.sub("", stem)
     # Strip short trailing sequence digits glued onto words (e.g., local_shops1_beside -> local_shops_beside)
@@ -7381,8 +7521,9 @@ def _audit_single_manifest_record(
 
     if not is_metadata_clean(
         title=str(rec.get("attribution") or ""),
-        description=str(rec.get("query") or ""),
+        description=str(rec.get("description") or ""),
         license_name=str(rec.get("license") or ""),
+        categories=str(rec.get("categories") or ""),
         url=src_url,
     ):
         state["denylist_violation_paths"].append(rel)
@@ -7720,14 +7861,28 @@ def _upgrade_single_entry_to_8k(
         )
         new_w = int(meta.get("source_width") or 0)
         new_h = int(meta.get("source_height") or 0)
-        is_valid_8k = (
-            meta.get("source_type") in ("remote", "real_photo")
-            and _is_native_8k(new_w, new_h)
-            and tmp_dest.is_file()
+        plate_w = int(meta.get("plate_width") or DEFAULT_W)
+        plate_h = int(meta.get("plate_height") or DEFAULT_H)
+        file_ok = (
+            tmp_dest.is_file()
             and tmp_dest.stat().st_size > 0
             and tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
         )
-        if not is_valid_8k:
+        has_explicit_ai = resolve_ai_4k_provider_arg(ai_provider) is not None
+        is_valid_remote_8k = (
+            meta.get("source_type") in ("remote", "real_photo")
+            and _is_native_8k(new_w, new_h)
+            and file_ok
+        )
+        is_valid_ai_8k = (
+            has_explicit_ai
+            and meta.get("source_type") == "ai_4k_plate"
+            and bool(meta.get("provider_used"))
+            and bool(meta.get("screening_passed"))
+            and (_is_native_8k(new_w, new_h) or _is_native_8k(plate_w, plate_h))
+            and file_ok
+        )
+        if not (is_valid_remote_8k or is_valid_ai_8k):
             tmp_dest.unlink(missing_ok=True)
             return None, norm_rel, (
                 f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found "
@@ -7736,17 +7891,27 @@ def _upgrade_single_entry_to_8k(
 
         os.replace(tmp_dest, dest)
         file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+        out_plate_w = plate_w if is_valid_ai_8k else DEFAULT_W
+        out_plate_h = plate_h if is_valid_ai_8k else DEFAULT_H
+        is_native_8k_flag = _is_native_8k(new_w, new_h)
         merged_rec = {
             **rec, **meta,
             "path": norm_rel,
             "shots": rec.get("shots") or [],
             "subject_tag": rec.get("subject_tag") or "",
             "source_width": new_w, "source_height": new_h,
-            "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
-            "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
-            "is_8k": True, "file_size": file_size, "content_sha256": content_sha256,
+            "plate_width": out_plate_w, "plate_height": out_plate_h,
+            "resolution": f"{out_plate_w}x{out_plate_h}",
+            "is_8k": is_native_8k_flag, "file_size": file_size, "content_sha256": content_sha256,
             "screening_schema_version": SCREENING_SCHEMA_VERSION,
-            "screening_notes": str(meta.get("screening_notes") or f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."),
+            "screening_notes": str(
+                meta.get("screening_notes")
+                or (
+                    f"Upgraded AI 8K plate ({new_w}x{new_h} -> {out_plate_w}x{out_plate_h}), pending visual verification."
+                    if is_valid_ai_8k
+                    else f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."
+                )
+            ),
             "visual_verified": False,
         }
         rel_ev = _audit_manifest_entry_relevance(merged_rec)
