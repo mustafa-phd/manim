@@ -1157,11 +1157,34 @@ class ChapterHashContext:
 
 
 _VISUAL_ASSET_SUBDIRS: tuple[str, ...] = ("brand", "emblems", "people", "products", "fonts", "icons")
+_NON_ICON_VISUAL_SUBDIRS: tuple[str, ...] = ("brand", "emblems", "people", "products", "fonts")
+_LARGE_ICONS_THRESHOLD = 256
+_ICON_TOKEN_RE = re.compile(r"""['"]([A-Za-z0-9_./-]{2,80})['"]""")
+_ICON_SEARCH_SUBDIRS: tuple[str, ...] = (
+    "",
+    "bootstrap",
+    "brands",
+    "fa_pro/duotone",
+    "fa_pro/solid",
+    "fa_pro/regular",
+    "fa_pro/brands",
+    "material/outlined",
+    "material/rounded",
+    "material/sharp",
+)
 _FILE_DIGEST_STAT_CACHE: dict[str, tuple[int, int, bytes]] = {}
 _VISUAL_ASSETS_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
+_ICONS_DIR_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], bytes]] = {}
+_EPISODE_REFERENCED_ICONS_CACHE: dict[
+    tuple[str, str], tuple[tuple[tuple[str, int, int], ...], tuple[tuple[str, Path], ...]]
+] = {}
 
 
-def _iter_visual_asset_entries(root: Path) -> list[tuple[str, Path, int, int]]:
+def _iter_visual_asset_entries(
+    root: Path,
+    *,
+    subdirs: Sequence[str] = _VISUAL_ASSET_SUBDIRS,
+) -> list[tuple[str, Path, int, int]]:
     """Fast recursive os.scandir walk over visual asset dirs returning sorted (rel, path, size, mtime_ns)."""
     entries: list[tuple[str, Path, int, int]] = []
     assets_root = root / "assets"
@@ -1183,7 +1206,7 @@ def _iter_visual_asset_entries(root: Path) -> list[tuple[str, Path, int, int]]:
         except OSError:
             return
 
-    for sub in _VISUAL_ASSET_SUBDIRS:
+    for sub in subdirs:
         sub_dir = assets_root / sub
         if sub_dir.is_dir():
             _walk(sub_dir, f"assets/{sub}")
@@ -1207,23 +1230,202 @@ def _digest_file_stat_cached(path: Path, size: int, mtime_ns: int) -> bytes:
     return digest
 
 
-def _shared_visual_assets_digest(root: Path) -> bytes:
-    """Return a single cached SHA-256 digest covering all visual asset directories under `root/assets/`."""
-    entries = _iter_visual_asset_entries(root)
-    sig = tuple((rel, size, mtime_ns) for rel, _, size, mtime_ns in entries)
-    cache_key = str(root.resolve())
-    cached = _VISUAL_ASSETS_DIGEST_CACHE.get(cache_key)
-    if cached is not None and cached[0] == sig:
+def _icons_dir_is_large(icons_dir: Path, *, limit: int = _LARGE_ICONS_THRESHOLD) -> bool:
+    """Return True if `icons_dir` contains more than `limit` files, stopping early once exceeded."""
+    count = 0
+    stack: list[Path] = [icons_dir]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    if entry.name.startswith("."):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(Path(entry.path))
+                    elif entry.is_file(follow_symlinks=True):
+                        count += 1
+                        if count > limit:
+                            return True
+        except OSError:
+            continue
+    return False
+
+
+def _dir_tree_mtime_signature(base_dir: Path, rel_prefix: str = "assets/icons") -> tuple[tuple[str, int], ...]:
+    """Return sorted `(rel_dir, st_mtime_ns)` for `base_dir` and all non-hidden subdirectories."""
+    sig: list[tuple[str, int]] = []
+    stack: list[tuple[Path, str]] = [(base_dir, rel_prefix)]
+    while stack:
+        cur, rel = stack.pop()
+        try:
+            st = cur.stat()
+            sig.append((rel, st.st_mtime_ns))
+            with os.scandir(cur) as it:
+                for entry in it:
+                    if not entry.name.startswith(".") and entry.is_dir(follow_symlinks=False):
+                        stack.append((Path(entry.path), f"{rel}/{entry.name}"))
+        except OSError:
+            continue
+    sig.sort(key=lambda item: item[0])
+    return tuple(sig)
+
+
+def _discover_episode_referenced_icon_files(root: Path, episode_dir: Path) -> tuple[tuple[str, Path], ...]:
+    """Discover icon files under `root/assets/icons/` referenced by episode chapters and shared components."""
+    icons_dir = root / "assets" / "icons"
+    if not icons_dir.is_dir():
+        return ()
+
+    source_files: list[Path] = []
+    chapters_dir = episode_dir / "chapters"
+    if chapters_dir.is_dir():
+        source_files.extend(sorted(p for p in chapters_dir.glob("*.py") if p.is_file()))
+    for extra in (episode_dir / "episode_config.py", episode_dir / "episode_facts.py"):
+        if extra.is_file():
+            source_files.append(extra)
+    comp_dir = root / "components"
+    if comp_dir.is_dir():
+        source_files.extend(sorted(p for p in comp_dir.glob("*.py") if p.is_file()))
+
+    src_sig_list: list[tuple[str, int, int]] = []
+    for sf in source_files:
+        try:
+            st = sf.stat()
+            src_sig_list.append((str(sf), st.st_size, st.st_mtime_ns))
+        except OSError:
+            continue
+    src_sig = tuple(src_sig_list)
+    cache_key = (str(root.resolve()), str(episode_dir.resolve()))
+    cached = _EPISODE_REFERENCED_ICONS_CACHE.get(cache_key)
+    if cached is not None and cached[0] == src_sig:
         return cached[1]
-    h = hashlib.sha256()
+
+    tokens: set[str] = set()
+    for sf in source_files:
+        try:
+            text = sf.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for m in _ICON_TOKEN_RE.finditer(text):
+            tok = m.group(1).strip("/")
+            if tok and ".." not in tok:
+                tokens.add(tok)
+
+    found: dict[str, Path] = {}
+    icons_root_res = icons_dir.resolve()
+    for tok in sorted(tokens):
+        candidates: list[Path] = []
+        if tok.startswith("assets/icons/"):
+            rel_tok = tok[len("assets/icons/"):]
+            candidates.append(icons_dir / rel_tok)
+        elif "/" in tok:
+            candidates.append(icons_dir / tok)
+            if not tok.endswith((".svg", ".png")):
+                candidates.append(icons_dir / f"{tok}.svg")
+                candidates.append(icons_dir / f"{tok}.png")
+        else:
+            has_ext = tok.endswith((".svg", ".png"))
+            for sub in _ICON_SEARCH_SUBDIRS:
+                base = icons_dir / sub if sub else icons_dir
+                if has_ext:
+                    candidates.append(base / tok)
+                else:
+                    candidates.append(base / f"{tok}.svg")
+                    if sub in ("", "brands"):
+                        candidates.append(base / f"{tok}.png")
+        for cand in candidates:
+            if cand.is_file():
+                try:
+                    rel = "assets/icons/" + cand.resolve().relative_to(icons_root_res).as_posix()
+                except ValueError:
+                    continue
+                found[rel] = cand
+
+    result = tuple(sorted(found.items(), key=lambda item: item[0]))
+    _EPISODE_REFERENCED_ICONS_CACHE[cache_key] = (src_sig, result)
+    return result
+
+
+def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> bytes:
+    """Return a deterministic SHA-256 digest for `root/assets/icons/` without re-walking huge libraries."""
+    icons_dir = root / "assets" / "icons"
+    if not icons_dir.is_dir():
+        return hashlib.sha256(b"icons:missing").digest()
+
+    if not _icons_dir_is_large(icons_dir):
+        entries = _iter_visual_asset_entries(root, subdirs=("icons",))
+        h = hashlib.sha256(b"icons:full\x00")
+        for rel, p, size, mtime_ns in entries:
+            h.update(rel.encode("utf-8"))
+            h.update(b"\x00")
+            h.update(_digest_file_stat_cached(p, size, mtime_ns))
+            h.update(b"\x00")
+        return h.digest()
+
+    dir_sig = _dir_tree_mtime_signature(icons_dir)
+    if episode_dir is not None:
+        h = hashlib.sha256(b"icons:scoped\x00")
+        for rel_dir, mtime_ns in dir_sig:
+            h.update(f"{rel_dir}:{mtime_ns}\x00".encode())
+        for rel, p in _discover_episode_referenced_icon_files(root, episode_dir):
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            h.update(rel.encode("utf-8"))
+            h.update(b"\x00")
+            h.update(_digest_file_stat_cached(p, st.st_size, st.st_mtime_ns))
+            h.update(b"\x00")
+        return h.digest()
+
+    cache_key = str(icons_dir.resolve())
+    cached = _ICONS_DIR_DIGEST_CACHE.get(cache_key)
+    if cached is not None and cached[0] == dir_sig:
+        return cached[1]
+
+    entries = _iter_visual_asset_entries(root, subdirs=("icons",))
+    h = hashlib.sha256(b"icons:dir_cached\x00")
     for rel, p, size, mtime_ns in entries:
         h.update(rel.encode("utf-8"))
         h.update(b"\x00")
         h.update(_digest_file_stat_cached(p, size, mtime_ns))
         h.update(b"\x00")
     digest = h.digest()
-    _VISUAL_ASSETS_DIGEST_CACHE[cache_key] = (sig, digest)
+    _ICONS_DIR_DIGEST_CACHE[cache_key] = (dir_sig, digest)
     return digest
+
+
+def _shared_visual_assets_digest(root: Path, *, episode_dir: Path | None = None) -> bytes:
+    """Return a cached SHA-256 digest covering visual asset directories under `root/assets/`.
+
+    Small directories (`brand`, `emblems`, `people`, `products`, `fonts`) are always stat-checked
+    directly. Large `assets/icons/` trees (>256 files) are scoped to episode-referenced icons plus
+    directory mtime signatures when `episode_dir` is given, or cached by directory mtime signature
+    otherwise, avoiding repeated 36,055-file walks across chapters.
+    """
+    non_icon_entries = _iter_visual_asset_entries(root, subdirs=_NON_ICON_VISUAL_SUBDIRS)
+    non_icon_sig = tuple((rel, size, mtime_ns) for rel, _, size, mtime_ns in non_icon_entries)
+    cache_key = str(root.resolve())
+    cached_non_icon = _VISUAL_ASSETS_DIGEST_CACHE.get(cache_key)
+    if cached_non_icon is not None and cached_non_icon[0] == non_icon_sig:
+        non_icon_digest = cached_non_icon[1]
+    else:
+        h_ni = hashlib.sha256()
+        for rel, p, size, mtime_ns in non_icon_entries:
+            h_ni.update(rel.encode("utf-8"))
+            h_ni.update(b"\x00")
+            h_ni.update(_digest_file_stat_cached(p, size, mtime_ns))
+            h_ni.update(b"\x00")
+        non_icon_digest = h_ni.digest()
+        _VISUAL_ASSETS_DIGEST_CACHE[cache_key] = (non_icon_sig, non_icon_digest)
+
+    icons_digest = _icons_assets_digest(root, episode_dir=episode_dir)
+    h = hashlib.sha256()
+    h.update(non_icon_digest)
+    h.update(b"\x00")
+    h.update(icons_digest)
+    return h.digest()
 
 
 def _shared_python_dep_files(root: Path, ep_dir: Path) -> list[Path]:
@@ -1326,7 +1528,7 @@ def build_chapter_hash_context(
         all_mapped_tokens=all_mapped,
         align_manifests_parsed=align_parsed,
         align_manifests_raw=align_raw,
-        visual_assets_digest=_shared_visual_assets_digest(root),
+        visual_assets_digest=_shared_visual_assets_digest(root, episode_dir=ep_dir),
     )
 
 
@@ -1547,7 +1749,7 @@ def compute_chapter_content_hash(
     if hash_context is not None and hash_context.visual_assets_digest is not None:
         h.update(hash_context.visual_assets_digest)
     else:
-        h.update(_shared_visual_assets_digest(root))
+        h.update(_shared_visual_assets_digest(root, episode_dir=ep_dir))
     return h.hexdigest()
 
 
@@ -2692,10 +2894,16 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
         return False
 
 
-def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
+def _clip_source_digest(
+    chapter_path: Path,
+    repo_root: Path,
+    *,
+    hash_context: ChapterHashContext | None = None,
+    shared_visual_digest: bytes | None = None,
+) -> str:
     """Return a deterministic SHA-256 hex digest of `chapter_path`, episode/chapter helpers,
     shared `components/*.py`, visual assets (`brand`, `emblems`, `people`, `products`, `fonts`,
-    `icons`), and `assets/media_manifest.json` using cached shared asset digests."""
+    `icons`), and `assets/media_manifest.json` using cached/scoped shared asset digests."""
     root = Path(repo_root)
     h = hashlib.sha256()
 
@@ -2723,8 +2931,14 @@ def _clip_source_digest(chapter_path: Path, repo_root: Path) -> str:
     if comp_dir.is_dir():
         for cf in sorted(comp_dir.glob("*.py")):
             _hash_file(cf, cf.name)
+    if shared_visual_digest is not None:
+        vis_digest = shared_visual_digest
+    elif hash_context is not None and hash_context.visual_assets_digest is not None:
+        vis_digest = hash_context.visual_assets_digest
+    else:
+        vis_digest = _shared_visual_assets_digest(root, episode_dir=ep_dir)
     h.update(b"visual_assets_digest\x00")
-    h.update(_shared_visual_assets_digest(root))
+    h.update(vis_digest)
     h.update(b"\x00")
     _hash_file(root / "assets" / "media_manifest.json", "assets/media_manifest.json")
     return h.hexdigest()
@@ -2840,6 +3054,8 @@ def export_episode_clips(
             src_path = root / src_path
         pending_by_file.setdefault(src_path, []).append((cls_name, dest))
 
+    shared_visual_digest = _shared_visual_assets_digest(root, episode_dir=ep_dir)
+
     def _export_chapter_batch(batch: tuple[Path, list[tuple[str, Path]]]) -> list[tuple[str, Path]]:
         src_path, shot_items = batch
         scene_names = [cls_name for cls_name, _dest in shot_items]
@@ -2852,7 +3068,7 @@ def export_episode_clips(
                 str(src_path), *scene_names,
             ]
             run_subprocess(cmd, cwd=str(root), env=base_env, check=True, capture_output=False, on_error="raise", timeout=timeout)
-            src_digest = _clip_source_digest(src_path, root)
+            src_digest = _clip_source_digest(src_path, root, shared_visual_digest=shared_visual_digest)
             saved_items: list[tuple[str, Path]] = []
             for cls_name, dest in shot_items:
                 imgs = sorted(m_dir.rglob(f"{cls_name}*.png"), key=lambda p: p.stat().st_mtime, reverse=True)

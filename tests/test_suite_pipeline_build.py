@@ -1306,6 +1306,7 @@ def _fake_ffmpeg_stems_subprocess(argv, **_kw):
     cmd = [str(x) for x in argv]
     prog = Path(cmd[0]).name if cmd else ""
     if prog == "ffprobe":
+        assert "--" not in cmd, f"ffprobe rejects '--' option separator: {cmd}"
         if "json" in cmd:
             payload = {
                 "streams": [{
@@ -1862,7 +1863,7 @@ def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path):
     en_ttml_text = (ep_dir / "captions" / "captions.en.ttml").read_text(encoding="utf-8")
     bad_ttml.write_text(en_ttml_text.replace('xml:lang="en"', 'xml:lang="fr"', 1).replace('begin="00:00:00.000"', 'begin="00:00:00.500"', 1), encoding="utf-8")
     bad_manifest = json.loads(json.dumps(manifest_data))
-    bad_manifest["caption_tracks"]["en_ttml"] = str(bad_ttml)
+    bad_manifest["caption_tracks"]["en_ttml"] = bad_ttml.name
     bad_manifest_path = tmp_path / "manifest_bad_ttml.json"
     bad_manifest_path.write_text(json.dumps(bad_manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     mla_bad = loc.verify_mla_packaging(manifest_path=bad_manifest_path, cadence_path=ep_dir / "analytics_cadence.json")

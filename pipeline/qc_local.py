@@ -768,7 +768,7 @@ def inspect_c2pa_provenance_readiness(video_path=None, *, policy="forbid", timeo
             ),
         }
 
-    p = Path(video_path)
+    p = Path(video_path).resolve()
     if not p.is_file():
         return {
             "ok": False,
@@ -2283,23 +2283,32 @@ def _is_receiver_only_mutator_stmt(stmt: ast.stmt, var_name: str) -> bool:
     return isinstance(cur, ast.Name) and cur.id == var_name
 
 
+def _receiver_only_mutator_var(stmt: ast.stmt) -> str | None:
+    """Return the receiver variable name if `stmt` only calls layout/style mutator methods on it."""
+    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+        return None
+    cur: ast.AST = stmt.value
+    while isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute):
+        if cur.func.attr not in _MOBJECT_MUTATOR_METHODS:
+            return None
+        cur = cur.func.value
+    return cur.id if isinstance(cur, ast.Name) else None
+
+
 def _audit_omitted_construct_mobjects(tree: ast.AST, rel: str) -> list[str]:
     """Detect foreground mobjects built in a chapter shot's construct() that are omitted from cine()/play()/add()."""
     hits: list[str] = []
+    builder_tokens = ("hairline", "accent_rail", "divider", "rule", "dot", "badge", "card", "icon", "label")
     for cls in getattr(tree, "body", ()):
         if not isinstance(cls, ast.ClassDef):
             continue
         for item in cls.body:
             if not (isinstance(item, ast.FunctionDef) and item.name == "construct"):
                 continue
-            has_render_call = any(
-                isinstance(sub, ast.Call) and (_call_func_name(sub) or "") in _RENDER_DISPATCH_CALLS
-                for sub in ast.walk(item)
-            )
-            if not has_render_call:
-                continue
-            assigned: dict[str, tuple[int, str, ast.stmt]] = {}
-            for stmt in item.body:
+            has_render_call = False
+            assigned: dict[str, tuple[int, str, int]] = {}
+            loaded_stmts: dict[str, set[int]] = {}
+            for stmt_idx, stmt in enumerate(item.body):
                 if (
                     isinstance(stmt, ast.Assign)
                     and len(stmt.targets) == 1
@@ -2307,25 +2316,27 @@ def _audit_omitted_construct_mobjects(tree: ast.AST, rel: str) -> list[str]:
                     and isinstance(stmt.value, ast.Call)
                 ):
                     vname = stmt.targets[0].id
-                    if vname.startswith("_"):
-                        continue
-                    fn = _call_func_name(stmt.value) or ""
-                    if fn in _MOBJECT_BUILDER_CALLS or any(
-                        tok in fn for tok in ("hairline", "accent_rail", "divider", "rule", "dot", "badge", "card", "icon", "label")
+                    if not vname.startswith("_"):
+                        fn = _call_func_name(stmt.value) or ""
+                        if fn in _MOBJECT_BUILDER_CALLS or any(tok in fn for tok in builder_tokens):
+                            assigned[vname] = (stmt.lineno, fn, stmt_idx)
+                mutator_var = _receiver_only_mutator_var(stmt)
+                for sub in ast.walk(stmt):
+                    if (
+                        not has_render_call
+                        and isinstance(sub, ast.Call)
+                        and (_call_func_name(sub) or "") in _RENDER_DISPATCH_CALLS
                     ):
-                        assigned[vname] = (stmt.lineno, fn, stmt)
-            for vname, (ln, fn, assign_stmt) in assigned.items():
-                consumed = False
-                for stmt in item.body:
-                    if stmt is assign_stmt or _is_receiver_only_mutator_stmt(stmt, vname):
-                        continue
-                    for sub in ast.walk(stmt):
-                        if isinstance(sub, ast.Name) and sub.id == vname and isinstance(sub.ctx, ast.Load):
-                            consumed = True
-                            break
-                    if consumed:
-                        break
-                if not consumed:
+                        has_render_call = True
+                    elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load):
+                        name = sub.id
+                        if name != mutator_var:
+                            loaded_stmts.setdefault(name, set()).add(stmt_idx)
+            if not has_render_call:
+                continue
+            for vname, (ln, fn, assign_idx) in assigned.items():
+                stmts_loading = loaded_stmts.get(vname)
+                if not stmts_loading or (len(stmts_loading) == 1 and assign_idx in stmts_loading):
                     hits.append(
                         f"{rel}:{ln} ({cls.name}): foreground mobject '{vname} = {fn}(...)' built in construct() "
                         "but omitted from cine()/self.play()/self.add()"
@@ -7211,11 +7222,19 @@ def check_clip_freshness(
             "violations": [],
         }
 
+    rel_posix_cache: dict[Path, str] = {}
+
     def _rel_posix(p: Path) -> str:
+        cached = rel_posix_cache.get(p)
+        if cached is not None:
+            return cached
+        path_obj = p if isinstance(p, Path) else Path(p)
         try:
-            return Path(p).resolve().relative_to(root_res).as_posix()
+            res = path_obj.resolve().relative_to(root_res).as_posix()
         except ValueError:
-            return Path(p).as_posix()
+            res = path_obj.as_posix()
+        rel_posix_cache[p] = res
+        return res
 
     deps = _freshness_collect_dependency_timestamps(ep_dir, root, pngs, _rel_posix)
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
@@ -10176,6 +10195,9 @@ def check_live_delivery_readiness(
     precomputed_freshness_audit=None,
     precomputed_standards_readiness=None,
     precomputed_editorial_bidi_hygiene=None,
+    precomputed_static_ast=None,
+    precomputed_portraits_audit=None,
+    precomputed_episode_facts_audit=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     src_mod, loc_mod = _load_delivery_modules(root_dir)
@@ -10224,7 +10246,7 @@ def check_live_delivery_readiness(
         "violations": preview_violations,
     }
     has_legacy_imgs = bool(legacy_preview_violations)
-    static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
+    static_ast_res = dict(precomputed_static_ast) if precomputed_static_ast is not None else audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
 
     eff_strict_sync = bool(strict_sync or strict_previews)
     manifest_res = check_media_manifest_native_resolution(
@@ -10239,7 +10261,7 @@ def check_live_delivery_readiness(
         min_native_8k_ratio=MIN_MANIFEST_NATIVE_8K_RATIO,
         require_hydrated=bool(require_hydrated),
     )
-    portraits_res = audit_portraits(episode=ep_dir.name, repo_root=root)
+    portraits_res = dict(precomputed_portraits_audit) if precomputed_portraits_audit is not None else audit_portraits(episode=ep_dir.name, repo_root=root)
     freshness_res = (
         dict(precomputed_freshness_audit)
         if precomputed_freshness_audit is not None
@@ -10271,17 +10293,9 @@ def check_live_delivery_readiness(
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
-        "editorial_bidi_hygiene": (
-            dict(precomputed_editorial_bidi_hygiene)
-            if precomputed_editorial_bidi_hygiene is not None
-            else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
-        ),
-        "episode_facts_caveats": check_episode_facts_caveats(ep_dir, repo_root=root),
-        "standards_readiness": (
-            dict(precomputed_standards_readiness)
-            if precomputed_standards_readiness is not None
-            else check_standards_readiness(episode_dir=ep_dir, repo_root=root)
-        ),
+        "editorial_bidi_hygiene": dict(precomputed_editorial_bidi_hygiene) if precomputed_editorial_bidi_hygiene is not None else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
+        "episode_facts_caveats": dict(precomputed_episode_facts_audit) if precomputed_episode_facts_audit is not None else check_episode_facts_caveats(ep_dir, repo_root=root),
+        "standards_readiness": dict(precomputed_standards_readiness) if precomputed_standards_readiness is not None else check_standards_readiness(episode_dir=ep_dir, repo_root=root),
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),

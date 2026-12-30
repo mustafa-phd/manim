@@ -30,9 +30,9 @@ except ImportError:  # pragma: no cover - optional in bare stdlib CLI environmen
     np = None
 
 try:
-    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+    from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 except ImportError:  # pragma: no cover - optional in bare stdlib CLI environments
-    Image = ImageDraw = ImageEnhance = ImageFilter = None
+    Image = ImageChops = ImageDraw = ImageEnhance = ImageFilter = None
 
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
@@ -701,43 +701,69 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
     if vig_s <= 0 and not active_scrims:
         return img.copy()
 
-    # Fallback to sequential path if numpy is unavailable
-    if np is None:
-        out = vignette_image(img, strength=vig_s) if vig_s > 0 else img.copy()
-        for side, s, f in active_scrims:
-            out = scrim_image(out, side, s, f)
-        return out
-
     # Fuse vignette + all directional scrims at 1/8 scale (4K/8K) or 1/4 scale (HD)
     max_dim = max(w, h)
     scale = 8 if max_dim >= 1600 else (4 if max_dim >= 640 else 1)
     mw, mh = max(16, w // scale), max(16, h // scale)
-    keep = np.ones((mh, mw), dtype=np.float32)
 
-    if vig_s > 0:
-        vig_mask = Image.new("L", (mw, mh), 0)
-        ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
-        vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
-        vig_arr = np.asarray(vig_mask, dtype=np.float32) * (1.0 / 255.0)
-        keep *= (1.0 - vig_s * (1.0 - vig_arr))
+    if np is None:
+        keep_im = Image.new("L", (mw, mh), 255)
+        if vig_s > 0:
+            vig_mask = Image.new("L", (mw, mh), 0)
+            ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
+            vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
+            vig_lut = [
+                max(0, min(255, int(round(255.0 * (1.0 - vig_s * (1.0 - v / 255.0))))))
+                for v in range(256)
+            ]
+            keep_im = ImageChops.multiply(keep_im, vig_mask.point(vig_lut))
+        for side, s, f in active_scrims:
+            n = mw if side in ("left", "right") else mh
+            vals = bytearray(n)
+            inv_n = 1.0 / float(max(1, n))
+            for i in range(n):
+                t = i * inv_n
+                a = (f - t) / f if side in ("left", "top") else (t - (1.0 - f)) / f
+                if a <= 0.0:
+                    vals[i] = 255
+                elif a >= 1.0:
+                    vals[i] = max(0, min(255, int(round(255.0 * (1.0 - s)))))
+                else:
+                    vals[i] = max(0, min(255, int(round(255.0 * (1.0 - min(1.0, s * a * a))))))
+            strip_size = (mw, 1) if side in ("left", "right") else (1, mh)
+            strip_im = Image.frombytes("L", strip_size, bytes(vals)).resize((mw, mh), Image.Resampling.NEAREST)
+            keep_im = ImageChops.multiply(keep_im, strip_im)
+        fused_mask = ImageChops.invert(keep_im)
+    else:
+        keep = np.ones((mh, mw), dtype=np.float32)
 
-    for side, s, f in active_scrims:
-        if side in ("left", "right"):
-            t = np.arange(mw, dtype=np.float32) / float(mw)
-            a = np.clip((f - t) / f if side == "left" else (t - (1.0 - f)) / f, 0.0, 1.0)
-            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[None, :]
-        else:
-            t = np.arange(mh, dtype=np.float32) / float(mh)
-            a = np.clip((t - (1.0 - f)) / f if side == "bottom" else (f - t) / f, 0.0, 1.0)
-            keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[:, None]
+        if vig_s > 0:
+            vig_mask = Image.new("L", (mw, mh), 0)
+            ImageDraw.Draw(vig_mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
+            vig_mask = vig_mask.filter(ImageFilter.GaussianBlur(max(1, mw // 8)))
+            vig_arr = np.asarray(vig_mask, dtype=np.float32) * (1.0 / 255.0)
+            keep *= (1.0 - vig_s * (1.0 - vig_arr))
 
-    alpha_u8 = np.clip((1.0 - keep) * 255.0, 0.0, 255.0).astype(np.uint8)
-    fused_mask = Image.fromarray(alpha_u8, mode="L")
+        for side, s, f in active_scrims:
+            if side in ("left", "right"):
+                t = np.arange(mw, dtype=np.float32) / float(mw)
+                a = np.clip((f - t) / f if side == "left" else (t - (1.0 - f)) / f, 0.0, 1.0)
+                keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[None, :]
+            else:
+                t = np.arange(mh, dtype=np.float32) / float(mh)
+                a = np.clip((t - (1.0 - f)) / f if side == "bottom" else (f - t) / f, 0.0, 1.0)
+                keep *= (1.0 - np.clip(s * (a * a), 0.0, 1.0))[:, None]
+
+        alpha_u8 = np.clip((1.0 - keep) * 255.0, 0.0, 255.0).astype(np.uint8)
+        fused_mask = Image.fromarray(alpha_u8, mode="L")
+
     if scale > 1:
         fused_mask = fused_mask.resize((w, h), Image.Resampling.BILINEAR)
     dark_rgb = SCRIM_RGB if active_scrims else DARK_VIGNETTE_RGB
     fill = dark_rgb + (255,) if img.mode == "RGBA" else dark_rgb
-    return Image.composite(Image.new(img.mode, (w, h), fill), img, fused_mask)
+    out = img.copy()
+    out.paste(fill, (0, 0), fused_mask)
+    return out
 
 
 def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_index=None, cover=True):
@@ -835,10 +861,10 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
 
 
 def rounded_mask(w, h, radius, blur=0):
-    """L-mode rounded rectangle alpha mask with optional Gaussian feather."""
+    """L-mode rounded rectangle alpha mask with optional fast Gaussian feather."""
     mask = Image.new("L", (w, h), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
-    return mask.filter(ImageFilter.GaussianBlur(blur)) if blur else mask
+    return fast_gaussian_blur(mask, blur) if blur else mask
 
 
 def shadow_layer(w, h, radius, blur, alpha=255):
@@ -1640,11 +1666,11 @@ class ChapterPlateEngine:
         canvas = Image.new("RGBA", (w + pad, h + pad), (0, 0, 0, 0))
         glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         ImageDraw.Draw(glow_im).rounded_rectangle([glow_in, glow_in, w + glow_out, h + glow_out], glow_rad, fill=rim_rgb + (70,))
-        canvas.alpha_composite(glow_im.filter(ImageFilter.GaussianBlur(glow_blur)), (0, 0))
+        canvas.alpha_composite(fast_gaussian_blur(glow_im, glow_blur), (0, 0))
         shadow = Image.new("RGBA", (w, h), (0, 0, 0, 215))
         sm = Image.new("L", (w, h), 0)
         ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
-        shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(sh_blur)))
+        shadow.putalpha(fast_gaussian_blur(sm, sh_blur))
         canvas.alpha_composite(shadow, (ox, sh_oy))
         mask = Image.new("L", (w, h), 0)
         ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
