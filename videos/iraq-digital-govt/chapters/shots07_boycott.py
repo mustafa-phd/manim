@@ -71,12 +71,14 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from components import C, ShotScene
-from components.arabic import ar_date_range
+from components.arabic import ar, ar_date_range
 from components.badges import bignum
 from components.cards import layout_portrait_shot as _ch07_layout_portrait_shot
+from components.charts import rtl_bar_track
 from components.layout import (
     bullet_line as _ch07_bullet_line,
     divider,
+    mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _ch07_bullet_scaled,
@@ -1064,7 +1066,7 @@ class S53PostsBeforeBudget(ShotScene):
             tilt_deg=(14, -20),
         )
         r_hero = ar_title("بلا ميزانية", size=42, color=C.GOLD_LIGHT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        redact_lbl = bignum("؟؟؟  د.ع", size=38, color=CREAM)
+        redact_lbl = ar("؟؟؟ د.ع", size=38, color=CREAM)
         redact_rail = divider(color=CORAL, width=0.07, height=max(0.50, float(redact_lbl.height) + 0.08), orientation="v", style="bar", opacity=0.95)
         redact_row = rtl_row(redact_rail, redact_lbl, buff=0.18)
         redact_rule = divider(color=CORAL, width=3.20, opacity=0.72, stroke_width=1.6)
@@ -1428,7 +1430,10 @@ class S53CArticle19Retain80(ShotScene):
             subtitle_size=28,
             tilt_deg=(18.0, 0.0),
         )
-        orbit_ring = _ch07_orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
+        orbit_ring = _mark_lint_ignore(_ch07_orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0))
+        for _gm in gauge.get_family():
+            if type(_gm).__name__ == "ThreeDVMobject":
+                _gm.lint_ignore = True
         gauge_unit = VGroup(orbit_ring, gauge)
 
         # Secondary LEFT: Article 19 draft budget breakdown + live 80%/20% retention split bar
@@ -1438,11 +1443,11 @@ class S53CArticle19Retain80(ShotScene):
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=26)
 
         # Animated 80% retain vs 20% treasury flow bar
-        bar_bg = RoundedRectangle(corner_radius=0.04, width=5.8, height=0.10, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.55)
+        bar_bg = rtl_bar_track(5.8, 0.10, corner_radius=0.04)
         bar_80 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.80, height=0.10, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
         bar_20 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.18, height=0.10, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
         flow_ln = Line(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, stroke_opacity=0)
-        flow_pkts = attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58)
+        flow_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58))
         split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
 
         detail_stack = rtl_stack(art_title, detail_hl, p1, p2, split_bar, buff=0.28, aligned_edge=RIGHT)

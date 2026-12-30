@@ -66,7 +66,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_date_range
 from components.badges import bignum, fit_arabic_text, icon_text_row, qmark, safe_deep_icon
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
 from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo
 from components.cards import (
     bottom_strip as _bottom_strip,
@@ -82,7 +82,10 @@ from components.layout import (
 )
 from components.shot_helpers import (
     _hdr_kw,
+    attach_fg_float,
     attach_fg_flow_packets,
+    clear_fg_motion,
+    kb_wait,
     play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
     shot_big as big,
@@ -120,11 +123,8 @@ play_rehook_beat = partial(
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
-    """Build per-word (start, end) windows from S124 cue alignment when available."""
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if not any(k.startswith("s124.") for k in cue_times):
-        return None
-    return _cue_word_timestamps(scene, text, None, run_time)
+    """Build per-word (start, end) windows bound directly to the `s124.end_bridge` cue."""
+    return _cue_word_timestamps(scene, text, "s124.end_bridge", run_time)
 
 
 def _station_monolith_3d(width: float, height: float, accent: str) -> Group:
@@ -1093,8 +1093,8 @@ class S118TransparentAccount(ShotScene):
         ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.52)
         ledger_sep = _divider(color=GOLD, width=11.0, orientation="h", stroke_width=1.4, opacity=0.42)
 
-        # BOTTOM BAND: 3 symmetric audit question columns filling the full 80% safe width
-        def _audit_col(num_str: str, text: str, accent: str, light_col: str) -> Group:
+        # BOTTOM BAND: 3 symmetric single-line audit question columns filling the full 80% safe width
+        def _audit_col(num_str: str, text: str, accent: str, light_col: str, *, max_width: float = 3.20) -> Group:
             badge = bignum(num_str, size=42, color=light_col, bg=C.BG)
             bar = _mark_lint_ignore(
                 RoundedRectangle(
@@ -1108,24 +1108,25 @@ class S118TransparentAccount(ShotScene):
             )
             lbl = fit_arabic_text(
                 text,
-                max_width=3.20,
+                max_width=max_width,
                 size=SIZE.body,
                 weight="Regular",
                 color=CREAM,
                 bg=C.BG,
-                max_lines=2,
+                max_lines=1,
                 aligned_edge=RIGHT,
+                strict_single_line=True,
             )
             col = rtl_stack(badge, bar, lbl, buff=0.14, aligned_edge=RIGHT)
             col.bar = bar
             return col
 
-        q1 = _audit_col("1", "ما تعريف الثانية بعد النفط؟", GOLD, C.GOLD_LIGHT)
-        q2 = _audit_col("2", "سنوي أم مرة واحدة؟", SKY, "#B8E6FF")
-        q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, "#FFD6DE")
+        q1 = _audit_col("1", "ما تعريف الثانية بعد النفط؟", GOLD, C.GOLD_LIGHT, max_width=4.05)
+        q2 = _audit_col("2", "سنوي أم مرة واحدة؟", SKY, "#B8E6FF", max_width=3.15)
+        q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, "#FFD6DE", max_width=3.05)
         qd1 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
         qd2 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
-        questions = rtl_row(q1, qd1, q2, qd2, q3, buff=0.34, aligned_edge=UP)
+        questions = rtl_row(q1, qd1, q2, qd2, q3, buff=0.26, aligned_edge=UP)
 
         body = centered_stack(ledger, ledger_sep, questions, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
@@ -1814,7 +1815,7 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
 
     def _phone_step_bar(frac: float, col: str) -> VGroup:
         dot = Dot(radius=0.05, color=col)
-        track = Rectangle(width=0.92, height=0.10, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
+        track = rtl_bar_track(0.92, 0.10, corner_radius=0.0, bg="#12092B")
         fill = Rectangle(width=max(0.16, 0.92 * frac), height=0.10, fill_color=col, fill_opacity=0.96, stroke_width=0)
         fill.align_to(track, RIGHT).match_y(track)
         return rtl_row(dot, VGroup(track, fill), buff=0.08)
@@ -1890,39 +1891,64 @@ def _build_endbridge_left_panel() -> Group:
 
 
 def _play_endbridge_ambient(scene, p, right_plaque, left_plaque, bridge_arrow) -> float:
-    """Run the 4.8s continuous ambient pulse beats for the closing bridge."""
-    ambient_beats = (
-        (1.20, lambda: scene.play(
+    """Drive cue-synchronized ambient pulse beats up to `s124.followup` and `s124.out`
+    (falling back cleanly to 4.8s continuous ambient pulses in standalone mode)."""
+    cue_times = getattr(scene, "cue_times", None) or {}
+
+    def _fit_beat_rt(target_cue: str, default_rt: float, remaining_beats: int) -> float:
+        if target_cue in cue_times and isinstance(getattr(scene, "now", None), (int, float)):
+            rem = max(0.0, float(cue_times[target_cue]) - float(scene.now))
+            if rem <= 0.10:
+                return 0.0
+            return min(default_rt, max(0.25, rem / max(1, remaining_beats)))
+        return default_rt
+
+    def _run_phase(target_cue: str, beats) -> float:
+        phase_dur = 0.0
+        total = len(beats)
+        for idx, (default_rt, beat_fn) in enumerate(beats):
+            rt = _fit_beat_rt(target_cue, default_rt, total - idx)
+            if rt > 0.0:
+                beat_fn(rt)
+                phase_dur += rt
+        t_before_wait = float(getattr(scene, "now", 0.0)) if isinstance(getattr(scene, "now", None), (int, float)) else None
+        kb_wait(scene, p, target_cue)
+        if t_before_wait is not None and isinstance(getattr(scene, "now", None), (int, float)):
+            phase_dur += max(0.0, float(scene.now) - t_before_wait)
+        return phase_dur
+
+    followup_beats = (
+        (1.20, lambda rt: scene.play(
             p.animate.scale(1.016),
             Wiggle(bridge_arrow, scale_value=1.08, rotation_angle=0.04, n_wiggles=2),
-            run_time=1.20,
+            run_time=rt,
             rate_func=EASE.standard,
         )),
-        (1.20, lambda: scene.play(
+        (1.20, lambda rt: scene.play(
             p.animate.scale(1.012),
             right_plaque.animate.scale(1.022),
-            run_time=1.20,
+            run_time=rt,
             rate_func=EASE.standard,
         )),
-        (1.20, lambda: scene.play(
+    )
+    out_beats = (
+        (1.20, lambda rt: scene.play(
             p.animate.scale(1.014),
             right_plaque.animate.scale(1 / 1.022),
             left_plaque.animate.scale(1.022),
             Wiggle(bridge_arrow, scale_value=1.06, rotation_angle=0.03, n_wiggles=2),
-            run_time=1.20,
+            run_time=rt,
             rate_func=EASE.standard,
         )),
-        (1.20, lambda: scene.play(
+        (1.20, lambda rt: scene.play(
             p.animate.scale(1 / 1.012),
             left_plaque.animate.scale(1 / 1.022),
-            run_time=1.20,
+            run_time=rt,
             rate_func=EASE.standard,
         )),
     )
-    duration = 0.0
-    for beat_rt, beat_fn in ambient_beats:
-        beat_fn()
-        duration += beat_rt
+    duration = _run_phase("s124.followup", followup_beats)
+    duration += _run_phase("s124.out", out_beats)
     return duration
 
 
@@ -1975,6 +2001,8 @@ class S124EndBridge(ShotScene):
         bridge_arrow = getattr(left_plaque, "bridge_arrow", left_plaque)
         active_duration = 0.0
 
+        kb_wait(scene, p, "s124.end_bridge")
+
         word_ts = _bridge_word_timestamps(
             scene, getattr(promise_main, "source_text", "نختبر المعاملة من الموبايل، أمامكم"), 0.75
         )
@@ -2000,8 +2028,6 @@ class S124EndBridge(ShotScene):
             rate_func=EASE.enter,
         )
         active_duration += 0.65
-
-        from components.shot_helpers import attach_fg_float, clear_fg_motion
 
         attach_fg_float(scene, right_plaque, amp=0.025, freq=1.4)
         active_duration += _play_endbridge_ambient(

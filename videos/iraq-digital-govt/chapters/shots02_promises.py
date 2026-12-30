@@ -411,19 +411,19 @@ class S16DigitalDinar(ShotScene):
         speaker_role = scaled_ar_label(MUDHER_SALIH_TITLE_AR, max_width=info_w, color=C.GOLD_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
-        cbi_bar = _divider(color=gold_c, width=2.35, stroke_width=2.4, opacity=0.94)
-        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.60, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.60, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        cbi_bar = _divider(color=gold_c, width=2.25, stroke_width=2.4, opacity=0.94)
+        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.35, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.35, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = _divider(color=teal_c, width=2.85, stroke_width=2.4, opacity=0.94)
-        min_t1 = scaled_ar_label(CANONICAL_MINISTRY_NAME_AR, max_width=3.80, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.80, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
+        min_t1 = scaled_ar_label(CANONICAL_MINISTRY_NAME_AR, max_width=3.55, color=C.CREAM, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.55, color=C.TEAL_LIGHT, size=24, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
-        flow_row = rtl_row(cbi_node, min_node, buff=0.46, aligned_edge=UP)
+        flow_row = rtl_row(cbi_node, min_node, buff=0.88, aligned_edge=UP)
         arrow_y = float(cbi_t1.get_center()[1])
-        ledger_arrow = Arrow([float(cbi_node.get_left()[0]), arrow_y, 0.0], [float(min_node.get_right()[0]), arrow_y, 0.0], color=gold_c, buff=0.12, stroke_width=2.6, max_tip_length_to_length_ratio=0.28)
+        ledger_arrow = Arrow([float(cbi_node.get_left()[0]), arrow_y, 0.0], [float(min_node.get_right()[0]), arrow_y, 0.0], color=gold_c, buff=0.16, stroke_width=2.8, max_tip_length_to_length_ratio=0.28)
         flow_visual = VGroup(flow_row, ledger_arrow)
 
         takeaway_dot = Dot(radius=0.06, color=gold_c, fill_opacity=0.95)

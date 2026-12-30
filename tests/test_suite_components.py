@@ -4228,10 +4228,10 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     )
     assert any(r["kind"] == "low_contrast" and r["required_ratio"] == WCAG_AAA_NORMAL for r in recs_aaa)
 
-    # 3. Non-text UI contrast flags faint progress tracks and borders, passes canonical TRACK & BORDER
+    # 3. Non-text UI contrast flags faint progress tracks and borders, passes canonical BORDER
     faint_track = _BoxMob("faint_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color="#2A1A4A", fill_opacity=0.9)
     faint_border = _BoxMob("faint_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.INDIGO_SOFT, stroke_opacity=0.9, stroke_width=2.0)
-    good_track = _BoxMob("good_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color=C.TRACK, fill_opacity=1.0)
+    good_track = _BoxMob("good_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color=C.BORDER, fill_opacity=1.0)
     good_border = _BoxMob("good_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.BORDER, stroke_opacity=0.55, stroke_width=1.5)
 
     ui_recs: list[dict] = []

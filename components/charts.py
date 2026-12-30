@@ -28,6 +28,7 @@ from manim import (
     Polygon,
     Prism,
     Rectangle,
+    RoundedRectangle,
     Sphere,
     UpdateFromAlphaFunc,
     ValueTracker,
@@ -192,6 +193,50 @@ def _render_chart_label(
         mob.scale(fit_scale)
         mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
     return mob
+
+
+def rtl_bar_track(
+    width: float,
+    height: float = 0.10,
+    *,
+    corner_radius: float | None = None,
+    fill_color: str = C.SURFACE_DEEP,
+    fill_opacity: float = 0.94,
+    stroke_color: str = C.BORDER,
+    stroke_width: float = 1.6,
+    stroke_opacity: float = 0.95,
+    bg: str = C.BG,
+) -> RoundedRectangle | Rectangle:
+    """Reusable 2D RTL bar track primitive with WCAG 2.2 SC 1.4.11 (>= 3.0:1)
+    and WCAG 3.0 APCA (|Lc| >= 45) compliant high-contrast rim over a deep matte channel."""
+    rim_color = _ui_color(C.BORDER if stroke_color is None else str(stroke_color), bg)
+    eff_stroke_op = max(0.90, min(1.0, float(stroke_opacity)))
+    eff_stroke_w = max(1.4, float(stroke_width))
+    w = max(0.10, float(width))
+    h = max(0.05, float(height))
+    if corner_radius is not None and float(corner_radius) > 0:
+        track: RoundedRectangle | Rectangle = RoundedRectangle(
+            corner_radius=float(corner_radius),
+            width=w,
+            height=h,
+            fill_color=fill_color,
+            fill_opacity=float(fill_opacity),
+            stroke_color=rim_color,
+            stroke_width=eff_stroke_w,
+            stroke_opacity=eff_stroke_op,
+        )
+    else:
+        track = Rectangle(
+            width=w,
+            height=h,
+            fill_color=fill_color,
+            fill_opacity=float(fill_opacity),
+            stroke_color=rim_color,
+            stroke_width=eff_stroke_w,
+            stroke_opacity=eff_stroke_op,
+        )
+    track.set_shade_in_3d(False)
+    return track
 
 
 def progress_bar_rtl(
@@ -1013,6 +1058,7 @@ def animate_speedometer_gauge(
 
 __all__ = [
     "radial_gauge_3d",
+    "rtl_bar_track",
     "progress_bar_rtl",
     "timeline_nodes_rtl",
     "bar_chart_rtl",
