@@ -824,9 +824,9 @@ class S92bDataGovernance(ShotScene):
             size=SIZE.h1,
             color=CREAM,
             bg=C.BG,
-            max_lines=1,
+            max_lines=2,
             aligned_edge=RIGHT,
-            strict_single_line=True,
+            strict_single_line=False,
             weight="Bold",
         )
 

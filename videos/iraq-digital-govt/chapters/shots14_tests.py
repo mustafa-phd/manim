@@ -2001,7 +2001,7 @@ class S124EndBridge(ShotScene):
         iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
         iraqpass_ic.scale_to_fit_height(badge_h * 0.92)
         iraqpass_ic.lint_ignore = True
-        sep_conj = ar_title("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
+        sep_conj = ar_title("و", size=SIZE.card_title, weight="BOLD", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
         promise_sub = rtl_row(
             rtl_row(ur_logo, ur_sub_txt, buff=0.14),
             sep_conj,
