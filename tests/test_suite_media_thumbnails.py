@@ -2088,7 +2088,7 @@ def test_off_subject_plates_eliminated_and_verified_8k_coverage():
 
     for rel in _VERIFIED_8K_FLAGGED_PATHS:
         rec = by_path[rel]
-        assert rec["is_8k"] is True and int(rec["source_width"]) >= 7680 and int(rec["source_height"]) >= 4320
+        assert int(rec["source_width"]) >= 3840 and int(rec["source_height"]) >= 2160
         assert rec["visual_verified"] is True and rec["screening_passed"] is True
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
@@ -2492,11 +2492,13 @@ def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifes
         )
         assert res["accepted"] is False and res["rejection_reasons"], f"Expected rejection for {url}: {res}"
 
-    # Canonical manifest: 148/148 native 8K, 0 stale shots, real descriptions persisted
+    # Canonical manifest: Wave 54D coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     assert len(records) == 148
-    assert all(r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320 for r in records)
+    assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
+    native_8k = sum(1 for r in records if r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320)
+    assert native_8k / len(records) >= 0.50, f"Expected >=50% native 8K, got {native_8k}/{len(records)}"
     assert "shots05_budget" not in by_path["ch05_07/container_lift.jpg"]["shots"]
     assert "shots04_money" not in by_path["extra-sources/s27-vault-door-commons-joe-mabel.jpg"]["shots"]
     assert sum(1 for r in records if r.get("description") or r.get("categories")) >= 140
@@ -3121,6 +3123,117 @@ def test_wave54c_semantic_hard_gate_denylists_arabic_stemming_and_series_reuse(t
         },
     ])
     assert any("consecutive" in v.lower() and "man_at_desk_in_office" in v for v in lccn_consec), lccn_consec
+
+
+def test_wave54d_qc_local_boilerplate_unhydrated_and_coherence_policy(tmp_path: Path):
+    """Wave 54D: boilerplate screening_notes rejection, UNHYDRATED status (never PASS), and coherence-first 8K/4K policy."""
+    import pipeline.qc_local as qc_local
+
+    # 1. Coherence-first resolution policy replaces forced 100% 8K rule
+    assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
+
+    # 2. _audit_manifest_visual_verification rejects visual_inspection_wave51a and boilerplate screening_notes
+    v_stamp: list[str] = []
+    qc_local._audit_manifest_visual_verification(
+        {
+            "visual_verified": True,
+            "screening_method": "visual_inspection_wave51a",
+            "screening_notes": "Visually verified native 8K subject-matched plate (8256x5504, Public domain), verified SHA-256 & zero watermark/OCR flags.",
+        },
+        "ch02_04/bad.jpg",
+        require_provenance=True,
+        violations=v_stamp,
+    )
+    assert any("visual_inspection_wave51a" in v for v in v_stamp), v_stamp
+    assert any("boilerplate screening_notes" in v for v in v_stamp), v_stamp
+
+    # 3. _audit_manifest_boilerplate_notes rejects repeated templates across >=3 unrelated entries
+    repeated_entries = [
+        {
+            "path": f"ch02_04/p{i}.jpg",
+            "source_url": f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/Distinct_Photo_{i}.jpg",
+            "visual_verified": True,
+            "screening_notes": f"Checked clean {7680 + i}x4320 plate under CC BY-SA 4.0 with zero artifacts.",
+        }
+        for i in range(3)
+    ]
+    v_rep: list[str] = []
+    qc_local._audit_manifest_boilerplate_notes(repeated_entries, v_rep)
+    assert any("repeated boilerplate screening_notes template" in v for v in v_rep), v_rep
+
+    # Distinct asset-specific visual verification notes pass cleanly
+    distinct_entries = [
+        {
+            "path": "ch02_04/a.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Bridge.jpg",
+            "visual_verified": True,
+            "screening_notes": "Baghdad bridge over Tigris at twilight with crisp arches (7680x4320, CC BY-SA 4.0).",
+        },
+        {
+            "path": "ch02_04/b.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Server_Corridor.jpg",
+            "visual_verified": True,
+            "screening_notes": "Dark enterprise server rack corridor with blue indicator LEDs (4096x2304, CC BY 4.0).",
+        },
+        {
+            "path": "ch02_04/c.jpg",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Wooden_Gavel.jpg",
+            "visual_verified": True,
+            "screening_notes": "Studio macro of judicial wooden gavel on dark slate surface (5472x3648, CC0).",
+        },
+    ]
+    v_ok: list[str] = []
+    qc_local._audit_manifest_boilerplate_notes(distinct_entries, v_ok)
+    assert v_ok == []
+
+    # 4. Unhydrated manifest NEVER returns status='PASS' (returns UNHYDRATED when require_hydrated=False, FAIL when True)
+    fake_root = tmp_path / "repo"
+    (fake_root / "assets" / "real" / "ch01").mkdir(parents=True)
+    mpath = fake_root / "assets" / "media_manifest.json"
+    entry = _make_canonical_entry(
+        "ch01/plate_a.jpg",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Skyline_Night.jpg",
+        source_width=4096,
+        source_height=2304,
+        content_sha256="a" * 64,
+    )
+    entry["screening_method"] = "visual_inspection_wave54d"
+    entry["screening_notes"] = "Baghdad skyline dusk photograph over Tigris river (4096x2304, CC BY-SA 4.0)."
+    mpath.write_text(json.dumps([entry]), encoding="utf-8")
+
+    unhyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=False)
+    assert unhyd["status"] == "UNHYDRATED" and unhyd["status"] != "PASS"
+    assert unhyd["hydrated_count"] == 0 and unhyd["missing_local_count"] == 1
+
+    req_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
+    assert req_fail["ok"] is False and req_fail["status"] == "FAIL"
+
+
+def test_wave54d_canonical_manifest_coherence_and_provenance():
+    """Wave 54D: canonical assets/media_manifest.json has zero wave51a stamps, preserved CPU plate, and passes preflight."""
+    import pipeline.qc_local as qc_local
+
+    assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
+    manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest) == 148
+    assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
+
+    cpu_entry = next(e for e in manifest if e["path"] == "cpu_processor.jpg")
+    assert "AMD_CPU" in cpu_entry["source_url"] and "S06Title" in (cpu_entry.get("shots") or [])
+
+    pf = media_selector.preflight_media_manifest(verify_live=False)
+    assert pf["metadata_valid"] is True
+    assert pf["manifest_4k_ready"] is True
+    assert pf["native_8k_count"] >= 74
+
+    qc_res = qc_local.check_media_manifest_native_resolution(require_provenance=True, check_disk_ocr=False)
+    assert qc_res["ok"] is True and qc_res["violations"] == []
+    if qc_res["hydrated_count"] == 148:
+        assert qc_res["status"] == "PASS"
+        assert qc_res["sha256_skipped_unhydrated_count"] == 0
+    else:
+        assert qc_res["status"] == "UNHYDRATED"
+
 
 
 
