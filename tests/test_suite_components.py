@@ -1475,7 +1475,7 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
     and render an unbroken front orbit ring at the satellite start coordinate."""
     import xml.etree.ElementTree as ET
     from PIL import Image
-    from components.layout import (
+    from components.icons import (
         LOGO_SVG,
         _LOGO_ORBIT_START_X,
         _LOGO_ORBIT_START_Y,
@@ -1599,24 +1599,24 @@ def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypat
 def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image, make_fake_svg_rasterizer):
     """Verify SHA-256 content-hashed logo cache and PLATE_CACHE_VER / quality in plate cache keys."""
     import hashlib
-    from components import layout, plates
+    from components import icons, plates
 
     # 1. Logo PNG cache key is SHA-256(svg_bytes + size), not mtime-based
     svg_a = tmp_path / "logo.svg"
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#fff"/></svg>', encoding="utf-8")
     cache_dir = tmp_path / "logo_cache"
-    monkeypatch.setattr(layout, "LOGO_SVG", svg_a)
-    monkeypatch.setattr(layout, "LOGO_CACHE_DIR", cache_dir)
-    monkeypatch.setattr(layout, "LOGO_BUNDLED_PNG", tmp_path / "missing_bundled.png")
+    monkeypatch.setattr(icons, "LOGO_SVG", svg_a)
+    monkeypatch.setattr(icons, "LOGO_CACHE_DIR", cache_dir)
+    monkeypatch.setattr(icons, "LOGO_BUNDLED_PNG", tmp_path / "missing_bundled.png")
 
-    monkeypatch.setattr(layout, "_rasterize_svg_to_png", make_fake_svg_rasterizer(fixed_size=32))
-    png1 = layout._rasterize_logo_png()
-    digest1 = hashlib.sha256(svg_a.read_bytes() + f"|{layout._LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
+    monkeypatch.setattr(icons, "_rasterize_svg_to_png", make_fake_svg_rasterizer(fixed_size=32))
+    png1 = icons._rasterize_logo_png()
+    digest1 = hashlib.sha256(svg_a.read_bytes() + f"|{icons._LOGO_RENDER_SIZE}".encode()).hexdigest()[:16]
     assert png1 is not None and digest1 in png1.name
 
     # Mutating SVG bytes invalidates the cache deterministically even with identical mtime
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="12" fill="#0f0"/></svg>', encoding="utf-8")
-    png2 = layout._rasterize_logo_png()
+    png2 = icons._rasterize_logo_png()
     assert png2 is not None and png2 != png1
 
     # 2. Plate cache keys include PLATE_CACHE_VER (realmedia) and quality (plates)

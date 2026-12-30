@@ -3088,15 +3088,15 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
     voice_wav.write_bytes(b"")
     music_wav.write_bytes(b"")
 
-    # Verify Chapter14 early local riser (ch14.rehook_three_tests at t_impact = 0.77s)
+    # Verify Chapter14 early local riser (ch14.rehook_three_tests at t_impact = 0.75s)
     ch14_riser = next(e for e in ch14_local_cues if e.get("label") == "ch14.rehook_three_tests")
-    assert ch14_riser["t"] == pytest.approx(0.77, abs=1e-3)
+    assert ch14_riser["t"] == pytest.approx(0.75, abs=1e-3)
     ch14_local_cmd = audio_master.build_dynamic_ducked_mix_cmd(
         voice_wav, tmp_path / "ch14_local.wav", duration=120.0, music_path=music_wav, sounds=[ch14_riser],
     )
     ch14_local_fc = ch14_local_cmd[ch14_local_cmd.index("-filter_complex") + 1]
     assert "adelay=0:all=1" in ch14_local_fc
-    assert "between(t,0.000,0.770)" in ch14_local_fc and "between(t,0.770,1.220)" in ch14_local_fc
+    assert "between(t,0.000,0.750)" in ch14_local_fc and "between(t,0.750,1.200)" in ch14_local_fc
 
     # Merge all 14 chapter timelines and verify all 30 risers end-to-end
     merged_payload, _ = audio_master.merge_chapter_sfx_timelines(
