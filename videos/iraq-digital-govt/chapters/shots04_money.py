@@ -12,6 +12,7 @@ on `RTLGrid` (strictly relational layout, >= 38pt typography).
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 
 from episode_facts import (
     CBI_OFFICIAL_RATE_AR,
@@ -37,6 +38,7 @@ from manim import (
     DashedLine,
     Dot,
     Group,
+    ImageMobject,
     Indicate,
     LaggedStartMap,
     Line,
@@ -75,7 +77,6 @@ from components.layout import (
     scaled_ar_label as _ch04_scaled_lbl,
     scaled_bullet_line as _scaled_bullet_line,
 )
-from components.realmedia import card as photo_card
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import bank_card_3d, radial_gauge_3d
 from components.tokens import EASE, C, text_color, ui_color
@@ -1002,13 +1003,21 @@ class S26MarketReality(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
         teal_c = ui_color(TEAL, C.BG)
 
-        # RIGHT (Primary): Real Iraqi Dinar Bundles Photo Card + Dominant Gold Cash Pill
-        dinar_img = photo_card(
-            "ch02_04/iraqi_dinar_bundles_crop.jpg",
-            width=4.92,
-            ratio=0.62,
-            darken=0.92,
+        # RIGHT (Primary): Verified Iraqi Dinar Banknote Photo Card + Dominant Gold Cash Pill
+        dinar_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "iraqi_dinar_banknote.jpg"
+        dinar_raw = ImageMobject(str(dinar_path))
+        dinar_raw.scale_to_fit_width(4.78)
+        dinar_frame = RoundedRectangle(
+            corner_radius=0.14,
+            width=float(dinar_raw.width) + 0.16,
+            height=float(dinar_raw.height) + 0.16,
+            fill_color="#14102C",
+            fill_opacity=0.96,
+            stroke_color=gold_c,
+            stroke_width=3.2,
         )
+        dinar_raw.match_x(dinar_frame).match_y(dinar_frame)
+        dinar_img = Group(dinar_frame, dinar_raw)
         dinar_lbl = pill(
             icon_text_row(
                 "cash-stack",
@@ -1119,7 +1128,7 @@ class S27SavingClaim(ShotScene):
             height=5.40,
             border=GOLD,
             border_width=12,
-            focus=(0.50, 0.22),
+            focus=(0.50, 0.25),
         )
 
         # Left editorial column: crisp Main Title (38pt) + wide vertical gap (>=0.62) + smaller secondary block

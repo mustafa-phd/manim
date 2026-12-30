@@ -209,13 +209,6 @@
     "accent": "SKY",
     "transparent": false
   },
-  "iraqi_dinar_bundles_crop": {
-    "query": "traditional Middle Eastern market stalls cash commerce",
-    "context_ar": "السوق اليومي وحركة البيع المباشر والدفع عند الاستلام بالكاش",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
   "s31-dollar-bundles-pexels-john-guccione": {
     "query": "Baghdad Tigris economic corridor bridge Iraq",
     "context_ar": "حسابات الدولة 2025 وكشف التوفير بالدولار",
@@ -886,13 +879,6 @@
     "context_ar": "العودة بمتابعة منتصف كانون الثاني لفحص مسودة القانون",
     "motif": "skyline",
     "accent": "TEAL",
-    "transparent": false
-  },
-  "s121a_budget_vote_postponed": {
-    "query": "Baghdad institutional complex modern architecture Iraq",
-    "context_ar": "تأجيل التصويت على الموازنة وترقّب التمويل الرسمي",
-    "motif": "skyline",
-    "accent": "SKY",
     "transparent": false
   },
   "s121b_who_pays_who_benefits": {

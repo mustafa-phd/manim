@@ -284,7 +284,7 @@ class S55SevenDirectorates(ShotScene):
         p = plate("s55_seven_directorates_org.jpg", darken=0.38, tint=0.54)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "سبع مجالات بثلاث مجموعات",
+            "سبعة مجالات بثلاث مجموعات",
             accent=GOLD,
             title_size=52,
         )
@@ -1010,7 +1010,7 @@ class S62NameShrunk(ShotScene):
             strict_single_line=True,
         )
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
-        r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_l1 = ar_title("الاقتصاد الرقمي والحوكمة", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_status_bar = divider(color=TEAL, height=0.42, orientation="v", stroke_width=2.6, opacity=0.95)
         r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
@@ -1068,7 +1068,7 @@ class S62NameShrunk(ShotScene):
             strict_single_line=True,
         )
         l_rule = divider(color=CORAL, width=col_w, stroke_width=2.2, opacity=0.65)
-        l_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        l_l1 = ar_title("وزارة الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_dropped = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color=SOFT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
 
         # Centered horizontal redaction strike-through bar across vertical midpoint of dropped phrase
@@ -1188,8 +1188,8 @@ class S65NotCosmetic(ShotScene):
         seg_l = DashedLine(LEFT * 0.05, LEFT * 0.72, color=CORAL, stroke_width=2.4)
         link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
-            f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث بالوزارة واختفى بلا تفسير",
-            max_width=4.75,
+            f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث\nبالوزارة واختفى بلا تفسير رسمي",
+            max_width=4.95,
             size=SIZE.body,
             color=CREAM,
             alignment="RIGHT",

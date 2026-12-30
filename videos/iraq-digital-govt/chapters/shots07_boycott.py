@@ -15,6 +15,8 @@ import math
 from functools import partial
 
 from episode_facts import (
+    BUDGET_2027_ARTICLE19_TITLE_AR,
+    BUDGET_2027_CABINET_SESSION_DATE_AR,
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
     MERGED_ENTITIES_CAVEAT_AR,
@@ -25,6 +27,8 @@ from episode_facts import (
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
+    YASIRI_DEPARTMENTS_MIN_AR,
+    YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
 )
 from manim import (
     DOWN,
@@ -650,9 +654,7 @@ class S50YasiriWarning(ShotScene):
 
         dept_row = rtl_row(
             divider(color=GOLD, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
-            _ch07_ar_scaled("أكثر من", size=24, color=C.TEXT_SOFT, max_width=1.45, alignment="RIGHT"),
-            bignum("25", size=38, color=GOLD),
-            _ch07_ar_scaled("قسماً بالحد الأدنى", size=24, color=CREAM, max_width=3.8, alignment="RIGHT"),
+            _ch07_ar_scaled(YASIRI_DEPARTMENTS_MIN_AR, size=26, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
         sect_row = rtl_row(
@@ -662,6 +664,13 @@ class S50YasiriWarning(ShotScene):
             _ch07_ar_scaled("شعبة إدارية جديدة", size=24, color=CREAM, max_width=3.8, alignment="RIGHT"),
             buff=0.14,
         )
+        caveat_lbl = _ch07_ar_scaled(
+            YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
+            size=24,
+            color=C.TEXT_SOFT,
+            max_width=6.6,
+            alignment="RIGHT",
+        )
 
         hl = divider(color=CORAL, width=6.8, opacity=0.45, stroke_width=1.6)
         col = rtl_stack(
@@ -670,10 +679,11 @@ class S50YasiriWarning(ShotScene):
             org_tree,
             dept_row,
             sect_row,
-            buff=0.24,
+            caveat_lbl,
+            buff=0.20,
             aligned_edge=RIGHT,
         )
-        hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.64)
+        hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.58)
 
         def go(scene):
             scene.play(
@@ -695,7 +705,7 @@ class S50YasiriWarning(ShotScene):
                 (VGroup(speaker_lbl, hl), "right", "s50.who"),
                 (org_tree, "grow", "s50.dept"),
                 (dept_row, "zoom", "s50.dept"),
-                (sect_row, "zoom", "s50.section"),
+                (VGroup(sect_row, caveat_lbl), "zoom", "s50.section"),
             ],
             motion=go,
             fg_motion=[
@@ -727,12 +737,16 @@ class S51CountingUnits(ShotScene):
             title_size=48,
         )
 
-        # Concrete Visual Object RIGHT: 5x5 = 25 GOLD Department Grid (clear Arabic phrasing: أكثر من 25)
-        r_head = rtl_row(
-            ar_title("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
-            bignum("25", size=58, color=C.GOLD_LIGHT),
-            ar_title("قسماً", size=28, color=CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
-            buff=0.14,
+        # Concrete Visual Object RIGHT: 5x5 = 25 GOLD Department Grid (clear Arabic phrasing: 25 قسماً على الأقل)
+        r_head = ar_title(
+            YASIRI_DEPARTMENTS_MIN_AR,
+            size=34,
+            color=C.GOLD_LIGHT,
+            max_width=4.4,
+            alignment="RIGHT",
+            max_lines=1,
+            strict_single_line=True,
+            weight="BOLD",
         )
         grid25 = _unit_grid(5, 5, GOLD, cell=0.28, gap=0.08)
         r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.5, size=28)
@@ -778,7 +792,15 @@ class S51CountingUnits(ShotScene):
         sep.match_y(right_col)
 
         split = VGroup(right_col, sep, left_col)
-        grid.place_in_body(split, header_mob=hdr, gap=0.22)
+        caveat_note = _ch07_ar_scaled(
+            YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
+            size=24,
+            color=C.TEXT_SOFT,
+            max_width=9.6,
+            alignment="CENTER",
+        )
+        full_body = VGroup(split, caveat_note).arrange(DOWN, buff=0.24)
+        grid.place_in_body(full_body, header_mob=hdr, gap=0.18)
         self.divider = sep
         self.right_icon = grid25
         self.left_icon = grid75
@@ -800,7 +822,7 @@ class S51CountingUnits(ShotScene):
                 (hdr, "right", "s51.unit"),
                 (right_col, "grow", "s51.departments"),
                 (sep, "create", "s51.departments"),
-                (left_col, "grow", "s51.over75"),
+                (VGroup(left_col, caveat_note), "grow", "s51.over75"),
             ],
             motion=go,
             fg_motion=[
@@ -1226,11 +1248,11 @@ class S53EBudgetSessionDates(ShotScene):
             buff=0.26,
         )
 
-        # Secondary LEFT: Boxless Draft Budget Status Column with Coral Accent Rail & Underline Stamp
-        s_head = ar_title("حالة الموازنة", size=42, color=CREAM, max_width=4.3, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        s_b1 = _ch07_bullet_line("مسودة فقط", CORAL, max_width=4.3, size=38)
-        s_b2 = _ch07_bullet_line("لم يُصوَّت عليها بعد", GOLD, max_width=4.3, size=38)
-        stamp_t = ar_title("بلا تصويت", size=38, color="#FFD6DE", max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        # Secondary LEFT: Boxless Draft Budget Status Column with Date-Qualified Dec 29, 2026 Cutoff
+        s_head = ar_title("حالة موازنة 2027", size=40, color=CREAM, max_width=4.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        s_b1 = _ch07_bullet_line("مسودة غير مصوتة", CORAL, max_width=4.6, size=34)
+        s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.6, size=30)
+        stamp_t = ar_title("بلا تصويت — 29/12", size=34, color="#FFD6DE", max_width=3.90, alignment="RIGHT", max_lines=1, strict_single_line=True)
         stamp_bg = divider(color=CORAL, width=3.40, opacity=0.85, stroke_width=1.6)
         stamp = rtl_stack(stamp_t, stamp_bg, buff=0.10, aligned_edge=RIGHT)
         doc_content = rtl_stack(s_head, divider(color=CORAL, width=4.1, opacity=0.55, stroke_width=1.6), s_b1, s_b2, stamp, buff=0.26, aligned_edge=RIGHT)
@@ -1409,8 +1431,8 @@ class S53CArticle19Retain80(ShotScene):
         orbit_ring = _ch07_orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
         gauge_unit = VGroup(orbit_ring, gauge)
 
-        # Secondary LEFT: Article 19 breakdown + live 80%/20% retention split bar (all elements enter cine())
-        art_title = ar_title("المادة 19 لسنة 2027", size=36, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        # Secondary LEFT: Article 19 draft budget breakdown + live 80%/20% retention split bar
+        art_title = ar_title(BUDGET_2027_ARTICLE19_TITLE_AR, size=34, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
         detail_hl = divider(color=GOLD, width=5.8, opacity=0.48, stroke_width=1.6)
         p1 = _ch07_bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=28)
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=28)

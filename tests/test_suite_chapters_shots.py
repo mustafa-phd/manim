@@ -137,7 +137,7 @@ def test_all_140_canonical_hd_clips_present_and_1280x720():
     assert CLIPS_DIR.is_dir()
     assert not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
-    assert len(pngs) == 140, f"Expected 140 HD clips PNGs, found {len(pngs)}"
+    assert len(pngs) == 139, f"Expected 139 HD clips PNGs, found {len(pngs)}"
 
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
         dims = read_png_dimensions(p)
@@ -680,7 +680,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
         assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
 
     clips_res = live_clips_audit
-    assert clips_res["ok"] is True and clips_res["checked_count"] == 140
+    assert clips_res["ok"] is True and clips_res["checked_count"] == 139
 
     ast_res = live_static_ast_audit
     assert ast_res["ok"] is True, f"AST violations: {ast_res['violations']}"
@@ -1358,7 +1358,8 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact():
         for node in ast.walk(s07_cls)
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
     ]
-    assert "علوم وتكنولوجيا" in s07_strings, "S07NameShrink must keep 'علوم وتكنولوجيا' on screen"
+    assert "والعلوم والتكنولوجيا" in s07_strings, "S07NameShrink must keep 'والعلوم والتكنولوجيا' on screen"
+    assert "اقتصاد رقمي وحوكمة إلكترونية" not in s07_strings, "S07NameShrink must not include extraneous 'إلكترونية'"
 
     # Main title (header_zone) and section-dividing headers (parl_head, site_head) must stay BOLD
     for node in ast.walk(s07_cls):
@@ -1424,8 +1425,8 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold():
                         and float(hold_kw.value.value) == 0.0
                     ), f"{shot_path.name}:{cls.name}:L{call.lineno} must pass hold=0.0 before _play_live_beats()"
                 ch11_14_live_beat_shots += 1
-    assert total_shots == 140, f"Expected 140 total shot classes, found {total_shots}"
-    assert ch11_14_live_beat_shots == 43, f"Expected 43 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
+    assert total_shots == 139, f"Expected 139 total shot classes, found {total_shots}"
+    assert ch11_14_live_beat_shots == 42, f"Expected 42 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
 
 
 def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_pacing_audit):
@@ -1854,6 +1855,40 @@ def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path):
     )
     bad_viols = qc_local._audit_chapter_3d_hud_locks(fake_ch, tmp_path)
     assert len(bad_viols) >= 2, f"Expected lock_2d_hud and hud_mobs 3D violations, got: {bad_viols}"
+
+
+def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal():
+    """Verify orphan S121a removal, foreground bindings, Category B caveats, grammar, and parliament quotes."""
+    s14 = (CHAPTERS_DIR / "shots14_tests.py").read_text(encoding="utf-8")
+    assert "class S121aBudgetVotePostponed" not in s14
+    assert not (CLIPS_DIR / "ch14_S121aBudgetVotePostponed.png").exists()
+
+    s02 = (CHAPTERS_DIR / "shots02_promises.py").read_text(encoding="utf-8")
+    s13_src = s02.split("class S13SameName", 1)[1].split("class S14", 1)[0]
+    assert 'load_product_logo("iraqpass_2021.svg"' in s13_src
+    assert "heart-pulse-fill" not in s13_src
+
+    s04 = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
+    assert "iraqi_dinar_banknote.jpg" in s04
+    assert "iraqi_dinar_bundles_crop.jpg" not in s04
+
+    s07 = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
+    assert "BUDGET_2027_ARTICLE19_TITLE_AR" in s07
+    assert "BUDGET_2027_CABINET_SESSION_DATE_AR" in s07
+    assert "YASIRI_DEPARTMENTS_MIN_AR" in s07
+    assert "YASIRI_SECONDARY_SOURCE_CAVEAT_AR" in s07
+    assert "قسماً بالحد الأدنى" not in s07
+
+    s08 = (CHAPTERS_DIR / "shots08_structure.py").read_text(encoding="utf-8")
+    assert "سبعة مجالات بثلاث مجموعات" in s08
+    assert "سبع مجالات بثلاث مجموعات" not in s08
+    assert "الاقتصاد الرقمي والحوكمة" in s08
+    assert "وزارة الاقتصاد الرقمي" in s08
+    assert "بالوزارة واختفى بلا تفسير رسمي" in s08
+
+    s09 = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
+    assert "إحصاءان لسنتين مختلفتين\\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}" in s09
+
 
 
 

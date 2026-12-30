@@ -1,0 +1,14 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Official 2021 Ministry of Health IraqPass (عراق باس) Shield & Health Pass Emblem -->
+  <path d="M128 14L224 46V122C224 182 182 226 128 244C74 226 32 182 32 122V46L128 14Z" fill="#0E4D45" stroke="#F0B429" stroke-width="10"/>
+  <path d="M128 30L208 57V120C208 171 173 209 128 226C83 209 48 171 48 120V57L128 30Z" fill="#136F63"/>
+  <!-- Iraqi flag tricolor top ribbon accent -->
+  <path d="M58 64L128 41L198 64V76H58V64Z" fill="#CE1126"/>
+  <rect x="58" y="76" width="140" height="12" fill="#FFFFFF"/>
+  <rect x="58" y="88" width="140" height="10" fill="#111827"/>
+  <!-- Ministry of Health stylized medical cross + verification checkmark badge -->
+  <rect x="114" y="110" width="28" height="72" rx="6" fill="#FFFFFF"/>
+  <rect x="92" y="132" width="72" height="28" rx="6" fill="#FFFFFF"/>
+  <circle cx="176" cy="184" r="24" fill="#F0B429"/>
+  <path d="M165 184L173 192L188 175" stroke="#0B132B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -700,7 +700,7 @@ class S13SameName(ShotScene):
         )
 
         # RIGHT (Primary / Hero in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
-        health_emblem = load_icon("heart-pulse-fill", pack="bootstrap", color=text_color(GOLD, C.BG_DEEP), height=0.64)
+        health_emblem = load_product_logo("iraqpass_2021.svg", height=0.72)
 
         phone_2026 = smartphone_mockup(
             width=2.22,

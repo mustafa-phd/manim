@@ -5506,7 +5506,7 @@ def generate_indigo_backdrop_plate(
         "source_width": width,
         "source_height": height,
         "resolution": f"{width}x{height}",
-        "is_8k": _is_native_8k(width, height),
+        "is_8k": False,
         "semantic_score": INDIGO_BACKDROP_SEMANTIC_SCORE,
         "ai_fallback": False,
         "screening_passed": True,
