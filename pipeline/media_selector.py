@@ -36,6 +36,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urljoin, urlparse, urlsplit, urlunsplit
@@ -172,6 +173,7 @@ BLOCKED_MILITARY_DOMAINS = frozenset({
 
 _CYRILLIC_WORD_RE = re.compile(r"[\u0400-\u04FF]{4,}")
 _HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
+_CJK_WORD_RE = re.compile(r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]{2,}")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{1,}")
 _LATIN_VOWEL_RE = re.compile(r"[aeiouyAEIOUY]")
 _APPROVED_PHRASE_RE = re.compile(
@@ -188,7 +190,9 @@ MAX_REMOTE_IMAGE_BYTES = MAX_IMAGE_BYTES
 MAX_API_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
 STREAM_CHUNK_BYTES = 65536
-HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB cap for bounded image header-bytes dimension probes
+HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB tier-1 cap for bounded image header-bytes dimension probes
+HEADER_PROBE_EXTENDED_MAX_BYTES = 262144  # 256 KiB tier-2 fallback for EXIF/ICC-heavy JPEGs
+HEADER_PROBE_TIERS = (HEADER_PROBE_MAX_BYTES, HEADER_PROBE_EXTENDED_MAX_BYTES)
 ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
     "image/jpeg",
     "image/png",
@@ -317,6 +321,8 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "lingerie", "baghdad international airport", "airport terminal",
     "alma correlator", "blue bay light", "bazar slemani",
     "views around the old bazaar", "datacenter empty floor",
+    # Wave 51A: Uncovered foreign cities, US tax/court books, Japanese transit, and hardware brands
+    "istanbul", "krasnoyarsk", "tokyu", "lamar", "tulsa", "tax court", "tplink", "tp-link",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -1621,19 +1627,24 @@ _RESTRICTED_LICENSE_TOKENS = frozenset({
 })
 
 _RESTRICTED_LICENSE_PHRASES_RE = re.compile(
-    r"\b(?:"
-    r"fair\s+use"
-    r"|all\s+rights?\s+reserved"
-    r"|in\s+copyright"
-    r"|no[\s-]+deriv(?:ative)?s?"
-    r"|non[\s-]+commercial"
-    r"|no\s+commercial"
-    r"|non[\s-]+(?:pd|pdm|public[\s-]+domain|cc[\s-]*0|open|free)"
-    r"|not\s+(?:in\s+(?:the\s+)?)?(?:public[\s-]+domain|pd|pdm|cc[\s-]*0|open|free)"
-    r"|out\s+of\s+public[\s-]+domain"
-    r"|some\s+rights?\s+reserved"
-    r"|rights?\s+managed"
+    r"(?:^|[\s_/(\[-])(?:"
+    r"fair[\s_-]+use"
+    r"|all[\s_-]+rights?[\s_-]+reserved"
+    r"|in[\s_-]+copyright"
+    r"|no[\s_-]+deriv(?:ative)?s?"
+    r"|non[\s_-]+commercial"
+    r"|no[\s_-]+commercial"
+    r"|non[\s_-]+(?:pd|pdm|public[\s_-]+domain|cc[\s_-]*0|open|free)"
+    r"|not[\s_-]+(?:in[\s_-]+(?:the[\s_-]+)?)?(?:public[\s_-]+domain|pd|pdm|cc[\s_-]*0|open|free)"
+    r"|out[\s_-]+of[\s_-]+public[\s_-]+domain"
+    r"|some[\s_-]+rights?[\s_-]+reserved"
+    r"|rights?[\s_-]+managed"
     r")\b",
+    re.IGNORECASE,
+)
+
+_OPEN_NO_KNOWN_COPYRIGHT_RE = re.compile(
+    r"\bno\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?\b",
     re.IGNORECASE,
 )
 
@@ -1644,6 +1655,8 @@ _ALLOWED_OPEN_LICENSE_RE = re.compile(
     r"|\bpdm\b"
     r"|\bpd(?:-[a-z0-9]+)*\b"
     r"|\bcc[\s-]+by(?:[\s-]+sa)?(?:\s+\d+(?:\.\d+)?)?\b"
+    r"|\battribution(?:[\s-]+sharealike)?(?:\s+\d+(?:\.\d+)?)(?:\s+(?:international|unported|generic))?\b"
+    r"|\bno\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?\b"
     r"|\b(?:pexels|pixabay|unsplash)(?:\s+license)?\b"
     r")",
     re.IGNORECASE,
@@ -1656,9 +1669,10 @@ def is_commercial_derivative_open_license(license_name) -> bool:
     """Return True strictly for verified commercial-safe & derivative-safe open licenses.
 
     Uses token-aware and negation-aware matching (never loose substring checks):
-    - Allows ONLY: CC0, Public Domain, PDM/PD, CC-BY, CC-BY-SA, Pexels, Pixabay, Unsplash.
+    - Allows ONLY: CC0, Public Domain, PDM/PD, CC-BY, CC-BY-SA, Attribution [ShareAlike]
+      X.Y [International], No known [copyright] restrictions, Pexels, Pixabay, Unsplash.
     - Rejects empty strings, NC, ND, BY-ND, CC BY-NC-SA, CC BY-ND, hyphenated No-Derivs/
-      No-Derivatives clauses, negated Public Domain / Non-PD strings, Fair use,
+      No-Derivatives clauses, negated Public Domain / Non-PD / PD-not-free strings, Fair use,
       All Rights Reserved, In Copyright, Copyrighted, and vague/unverified labels.
     """
     if not isinstance(license_name, str):
@@ -1668,8 +1682,13 @@ def is_commercial_derivative_open_license(license_name) -> bool:
         return False
     if _RESTRICTED_LICENSE_PHRASES_RE.search(text):
         return False
-    tokens = set(re.findall(r"[a-z0-9]+", text.lower()))
-    if not tokens or (tokens & _RESTRICTED_LICENSE_TOKENS):
+    # Strip verified open "no known copyright restrictions" phrase before token check so the
+    # word "copyright" inside that specific public-domain statement does not false-reject.
+    token_scan_text = _OPEN_NO_KNOWN_COPYRIGHT_RE.sub(" ", text)
+    tokens = set(re.findall(r"[a-z0-9]+", token_scan_text.lower()))
+    if tokens & _RESTRICTED_LICENSE_TOKENS:
+        return False
+    if not tokens and not _OPEN_NO_KNOWN_COPYRIGHT_RE.search(text):
         return False
     return bool(_ALLOWED_OPEN_LICENSE_RE.search(text))
 
@@ -1721,43 +1740,45 @@ def _is_native_8k(width, height):
 _ARABIC_TOKEN_RE = re.compile(r"[\u0600-\u06FF]{2,}")
 
 # Bilingual Arabic -> English institutional/document/economic/tech/Baghdad concept lexicon
+# Every key MUST satisfy `_normalize_arabic(key) == key` (ة->ه, ى->ي, أ/إ/آ->ا, zero diacritics).
 ARABIC_TO_ENGLISH_CONCEPTS = {
     "بغداد": ("baghdad", "iraq", "skyline", "city"),
-    "دجلة": ("tigris", "river", "baghdad"),
+    "دجله": ("tigris", "river", "baghdad"),
     "جسر": ("bridge", "river"),
     "جسور": ("bridge", "river"),
-    "زقورة": ("ziggurat", "sumerian", "mesopotamia"),
+    "زقوره": ("ziggurat", "sumerian", "mesopotamia"),
     "اور": ("ziggurat", "portal", "mesopotamia"),
     "معاملات": ("paper", "document", "archive", "office"),
-    "ورقية": ("paper", "document", "folder", "archive"),
+    "ورقيه": ("paper", "document", "folder", "archive"),
     "ورق": ("paper", "document", "folder"),
     "قرار": ("document", "decree", "stamp", "official", "law"),
     "قانون": ("law", "legal", "document", "gavel"),
     "قوانين": ("law", "legal", "document", "legislation"),
-    "مسودة": ("draft", "document", "legal", "manuscript"),
-    "دراسة": ("report", "document", "binder", "archive"),
-    "جدوى": ("feasibility", "report", "document", "binder"),
+    "مسوده": ("draft", "document", "legal", "manuscript"),
+    "دراسه": ("report", "document", "binder", "archive"),
+    "جدوي": ("feasibility", "report", "document", "binder"),
     "ارشيف": ("archive", "folder", "shelf", "document"),
     "وثائق": ("document", "folder", "legal", "archive"),
     "ملفات": ("folder", "binder", "archive", "document"),
     "توقيع": ("signing", "pen", "document", "contract"),
     "ختم": ("stamp", "seal", "document", "decree"),
-    "محكمة": ("gavel", "courtroom", "law", "judicial"),
+    "محكمه": ("gavel", "courtroom", "law", "judicial"),
     "نواب": ("parliament", "chamber", "legislative", "seat"),
     "مجلس": ("parliament", "council", "cabinet", "conference"),
     "وزراء": ("cabinet", "minister", "conference", "boardroom"),
     "وزير": ("minister", "podium", "cabinet", "office"),
+    "وزاره": ("ministry", "government", "institutional", "office"),
     "مكاتب": ("office", "desk", "workspace"),
     "صلاحيات": ("mandate", "conference", "law", "governance"),
-    "سحابة": ("cloud", "server", "datacenter", "rack"),
+    "سحابه": ("cloud", "server", "datacenter", "rack"),
     "خوادم": ("server", "rack", "datacenter", "corridor"),
     "بيانات": ("data", "server", "datacenter", "cybersecurity"),
-    "شبكة": ("network", "fiber", "ethernet", "cable"),
+    "شبكه": ("network", "fiber", "ethernet", "cable"),
     "كابلات": ("cable", "fiber", "ethernet", "network"),
     "اتصالات": ("telecommunication", "tower", "antenna", "network"),
     "امن": ("security", "padlock", "cybersecurity", "surveillance"),
-    "خصوصية": ("privacy", "security", "padlock", "data"),
-    "هوية": ("identity", "biometric", "fingerprint", "smartphone"),
+    "خصوصيه": ("privacy", "security", "padlock", "data"),
+    "هويه": ("identity", "biometric", "fingerprint", "smartphone"),
     "موبايل": ("smartphone", "mobile", "phone", "app"),
     "تطبيق": ("smartphone", "mobile", "app", "screen"),
     "نفط": ("oil", "refinery", "petroleum", "pumpjack", "pipeline"),
@@ -1775,17 +1796,16 @@ ARABIC_TO_ENGLISH_CONCEPTS = {
     "بيروقراطيه": ("paper", "paperwork", "document", "office", "archive"),
     "دوائر": ("office", "government", "document", "archive"),
     "دولار": ("dollar", "banknote", "currency", "finance"),
-    "ميزانية": ("budget", "finance", "audit", "currency"),
-    "موازنة": ("budget", "finance", "treasury", "audit"),
+    "ميزانيه": ("budget", "finance", "audit", "currency"),
+    "موازنه": ("budget", "finance", "treasury", "audit"),
     "مصارف": ("bank", "banking", "vault", "finance"),
     "مركزي": ("bank", "central", "monetary", "currency"),
-    "تجارة": ("commerce", "market", "bazaar", "ecommerce", "parcel"),
+    "تجاره": ("commerce", "market", "bazaar", "ecommerce", "parcel"),
     "توصيل": ("delivery", "courier", "parcel", "cardboard"),
     "سوق": ("market", "bazaar", "shop", "merchant"),
     "بحث": ("research", "laboratory", "scientist", "microscope"),
     "مختبرات": ("laboratory", "scientist", "microscope", "science"),
     "ذكاء": ("compute", "server", "robotic", "automation"),
-    "عمّان": ("amman", "jordan", "skyline"),
     "عمان": ("amman", "jordan", "skyline"),
     "الرياض": ("riyadh", "saudi", "skyline"),
 }
@@ -1871,11 +1891,14 @@ FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "hawaii", "tashkent", "uzbekistan", "hayesville", "galena", "rotterdam", "karachi",
     "finlandia", "pattaya", "kolomenskoe", "tsarskaya", "ifremer", "satigny", "kobe",
     "courthouse", "county", "aphis", "usda",
+    # Wave 51A: Foreign cities, transit, and parks observed in contaminated plates
+    "istanbul", "krasnoyarsk", "tokyu", "lamar", "tulsa",
 })
 CORPORATE_BRAND_TOKENS = frozenset({
     "microsoft", "bing", "ibm", "apple", "intel", "nvidia", "cisco", "huawei",
     "oracle", "xiaomi", "redmi", "zalaba", "zeiss", "waterman", "lindbergh",
     "dell", "lenovo", "samsung", "google", "amazon", "facebook",
+    "tplink", "tokyu",
 })
 
 _ORBITAL_ISS_ID_RE = re.compile(r"\biss\d{2,3}[_-]?e[_-]?\d+\b", re.IGNORECASE)
@@ -1886,9 +1909,18 @@ _ORBITAL_SPACE_PHRASES_RE = re.compile(
 )
 
 
+def _fold_latin_diacritics(text: str) -> str:
+    """Fold Unicode Latin diacritics to base ASCII letters via NFKD decomposition."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
 def _extract_raw_alpha_tokens(text: str) -> set[str]:
-    """Extract lowercase alphabetic tokens without plural stripping for exact geo/brand matching."""
-    norm = re.sub(r"[_/\\-]+", " ", (text or "").lower())
+    """Extract lowercase ASCII alphabetic tokens after NFKD diacritic folding for exact geo/brand matching."""
+    folded = _fold_latin_diacritics(text or "").lower()
+    norm = re.sub(r"[_/\\-]+", " ", folded)
     return set(re.findall(r"[a-z]{3,}", norm))
 
 
@@ -1922,7 +1954,7 @@ def _tokenize_semantic(text, include_arabic=False):
     semantic equivalents.
     """
     raw = text or ""
-    norm = re.sub(r"[_/\\-]+", " ", raw.lower())
+    norm = re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(raw).lower())
     tokens = set()
     for tok in re.findall(r"[a-z]{3,}", norm):
         if tok in QUERY_STOPWORDS:
@@ -2088,6 +2120,13 @@ def _check_candidate_semantic_mismatch(
     if foreign_geo_hits and not (raw_q_toks & foreign_geo_hits):
         semantic_mismatch = True
         rejection_reasons.append("geographic_mismatch")
+    # Enforce geographic token matching when a location-specific MENA city/region query
+    # is paired with an unrelated scenic landscape lacking any MENA geographic anchor.
+    query_geo_anchors = (en_q_tokens | raw_q_toks) & MENA_GEO_TOKENS
+    if query_geo_anchors and cand_is_scenic and not ((cand_all_tokens | raw_cand_toks) & MENA_GEO_TOKENS):
+        semantic_mismatch = True
+        if "geographic_mismatch" not in rejection_reasons:
+            rejection_reasons.append("geographic_mismatch")
     corporate_brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
     if corporate_brand_hits and not (raw_q_toks & corporate_brand_hits):
         semantic_mismatch = True
@@ -2179,11 +2218,15 @@ def score_candidate_relevance(
         rejection_reasons=rejection_reasons,
     )
 
-    target_tokens = en_q_tokens | {t for t in ar_mapped_tokens if t.isascii()} or q_tokens
-    if target_tokens:
+    ar_ascii_tokens = {t for t in ar_mapped_tokens if t.isascii()}
+    target_tokens = en_q_tokens | ar_ascii_tokens or q_tokens
+    denom_tokens = en_q_tokens if en_q_tokens else target_tokens
+    if denom_tokens:
         title_hits = len(target_tokens & cand_title_tokens)
-        total_hits = len(target_tokens & cand_all_tokens)
-        overlap_ratio = total_hits / len(target_tokens)
+        en_hits = len(denom_tokens & cand_all_tokens)
+        ar_bonus_hits = len((ar_ascii_tokens - denom_tokens) & cand_all_tokens)
+        total_hits = en_hits + ar_bonus_hits
+        overlap_ratio = min(1.0, total_hits / len(denom_tokens))
         keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
     else:
         total_hits = 0
@@ -2378,7 +2421,7 @@ def _get_tesseract_langs() -> str:
             timeout=5,
         )
         installed = {line.strip().lower() for line in (proc.stdout or "").splitlines() if line.strip()}
-        wanted = [code for code in ("eng", "rus", "heb") if code in installed]
+        wanted = [code for code in ("eng", "rus", "heb", "jpn", "chi_sim", "chi_tra") if code in installed]
         _TESSERACT_LANGS_CACHE = "+".join(wanted) if wanted else "eng"
     except Exception:
         _TESSERACT_LANGS_CACHE = "eng"
@@ -2392,7 +2435,7 @@ def scan_ocr_foreign_text(
     approved_phrases=None,
     max_flags: int = 8,
 ) -> list[str]:
-    """Scan OCR text for stock watermarks and unapproved Latin, Cyrillic, or Hebrew strings."""
+    """Scan OCR text for stock watermarks and unapproved Latin, Cyrillic, Hebrew, or CJK/Kana strings."""
     if not ocr_text or not ocr_text.strip():
         return []
     flags: list[str] = []
@@ -2422,6 +2465,13 @@ def scan_ocr_foreign_text(
 
     for m in _HEBREW_WORD_RE.finditer(cleaned):
         flag = f"ocr_foreign_hebrew:{m.group(0)}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    for m in _CJK_WORD_RE.finditer(cleaned):
+        flag = f"ocr_foreign_cjk:{m.group(0)}"
         if flag not in flags:
             flags.append(flag)
         if len(flags) >= max_flags:
@@ -2806,7 +2856,7 @@ def screen_image_for_watermarks_and_logos(
     ocr_text = ""
     ocr_flags: list[str] = []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
-        # Full-frame + 4 corners + top/bottom-center strips + center crop OCR
+        # Full-frame + 4 corners + top/bottom-center strips + center crop + higher-res tile crops
         w, h = work.size
         cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
         strip_h = max(56, int(h * 0.15))
@@ -2820,6 +2870,17 @@ def screen_image_for_watermarks_and_logos(
             work.crop((int(w * 0.18), h - strip_h, int(w * 0.82), h)),
             work.crop((int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70))),
         ]
+        # Add 2x2 higher-resolution tile crops (up to 1920px wide) to catch small signs, book spines & hardware logos
+        if _native_w > 960:
+            hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(_native_w, 1920))
+            hw, hh = hi_work.size
+            mid_x, mid_y = hw // 2, hh // 2
+            ocr_crops.extend([
+                hi_work.crop((0, 0, mid_x, mid_y)),
+                hi_work.crop((mid_x, 0, hw, mid_y)),
+                hi_work.crop((0, mid_y, mid_x, hh)),
+                hi_work.crop((mid_x, mid_y, hw, hh)),
+            ])
         ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
         if ocr_text:
             if check_foreign_script:
@@ -3553,61 +3614,75 @@ def _probe_remote_image_dimensions(
     allowed_domains,
     *,
     timeout=8,
-    max_bytes=HEADER_PROBE_MAX_BYTES,
+    max_bytes=None,
 ) -> tuple[int, int]:
-    """Resolve real raster image dimensions via a bounded streaming prefix probe on allowlisted domains.
+    """Resolve real raster image dimensions via tiered bounded streaming prefix probes on allowlisted domains.
 
-    Sends ``Range: bytes=0-<cap-1>`` and reads at most ``cap`` bytes (<= 64 KiB) on either
-    HTTP 206 or range-ignoring HTTP 200 responses, closing the stream cleanly even when the
-    server's declared ``Content-Length`` exceeds ``cap``.
+    By default sends ``Range: bytes=0-65535`` (64 KiB) first; if the prefix has valid image magic
+    bytes (e.g. an EXIF/ICC-heavy JPEG whose SOF marker sits past 64 KiB) and dimensions are not
+    yet resolved, falls back to a second bounded tier at 256 KiB (``HEADER_PROBE_EXTENDED_MAX_BYTES``).
+    When ``max_bytes`` is explicitly passed, probes strictly up to that single cap.
     """
     norm_url = str(url or "").strip()
     if norm_url.startswith("http://"):
         norm_url = "https://" + norm_url[len("http://"):]
     if not norm_url or not is_url_allowed(norm_url, allowed_domains):
         return 0, 0
-    cap = max(1024, min(int(max_bytes or HEADER_PROBE_MAX_BYTES), HEADER_PROBE_MAX_BYTES))
-    headers = {
-        "User-Agent": PIPELINE_USER_AGENT,
-        "Range": f"bytes=0-{cap - 1}",
-    }
-    try:
-        resp = _safe_http_get(
-            norm_url,
-            allowed_domains,
-            headers=headers,
-            timeout=timeout,
-            max_bytes=cap,
-            allowed_content_types=ALLOWED_IMAGE_CONTENT_TYPES,
-            max_retries=0,
-            read_prefix_only=True,
-        )
-        status = getattr(resp, "status_code", 0)
-        if status not in (200, 206):
-            return 0, 0
-        payload = getattr(resp, "_bounded_content", None)
-        if payload is None:
-            payload = getattr(resp, "content", b"")
-        payload = bytes(payload or b"")
-        if len(payload) < 12 or len(payload) > cap:
-            return 0, 0
-        expected_fmt = validate_image_magic_bytes(payload)
-        w, h = _parse_image_header_dimensions(payload)
-        if (w <= 0 or h <= 0) and Image is not None:
-            with safe_open_image(
-                io.BytesIO(payload),
-                max_pixels=MAX_IMAGE_PIXELS,
-                formats=list(ALLOWED_PIL_FORMATS),
-            ) as opened:
-                if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
+    if max_bytes is not None:
+        tiers = (max(1024, min(int(max_bytes), HEADER_PROBE_EXTENDED_MAX_BYTES)),)
+    else:
+        tiers = HEADER_PROBE_TIERS
+
+    for tier_idx, cap in enumerate(tiers):
+        headers = {
+            "User-Agent": PIPELINE_USER_AGENT,
+            "Range": f"bytes=0-{cap - 1}",
+        }
+        try:
+            resp = _safe_http_get(
+                norm_url,
+                allowed_domains,
+                headers=headers,
+                timeout=timeout,
+                max_bytes=cap,
+                allowed_content_types=ALLOWED_IMAGE_CONTENT_TYPES,
+                max_retries=0,
+                read_prefix_only=True,
+            )
+            status = getattr(resp, "status_code", 0)
+            if status not in (200, 206):
+                return 0, 0
+            payload = getattr(resp, "_bounded_content", None)
+            if payload is None:
+                payload = getattr(resp, "content", b"")
+            payload = bytes(payload or b"")
+            if len(payload) < 12 or len(payload) > cap:
+                return 0, 0
+            expected_fmt = validate_image_magic_bytes(payload)
+            w, h = _parse_image_header_dimensions(payload)
+            if (w <= 0 or h <= 0) and Image is not None:
+                try:
+                    with safe_open_image(
+                        io.BytesIO(payload),
+                        max_pixels=MAX_IMAGE_PIXELS,
+                        formats=list(ALLOWED_PIL_FORMATS),
+                    ) as opened:
+                        if opened.format in ALLOWED_PIL_FORMATS and opened.format == expected_fmt:
+                            w, h = int(opened.width or 0), int(opened.height or 0)
+                except Exception:
+                    w, h = 0, 0
+            if w > 0 and h > 0:
+                if w * h > MAX_IMAGE_PIXELS:
                     return 0, 0
-                w, h = int(opened.width or 0), int(opened.height or 0)
-        if w <= 0 or h <= 0 or w * h > MAX_IMAGE_PIXELS:
+                return w, h
+            # Retry with larger tier only if we received a full truncated prefix of a valid image
+            if tier_idx + 1 < len(tiers) and len(payload) >= cap:
+                continue
             return 0, 0
-        return w, h
-    except Exception as exc:
-        logger.debug("Header dimension probe failed for %s: %s", norm_url, exc)
-        return 0, 0
+        except Exception as exc:
+            logger.debug("Header dimension probe failed for %s (cap=%d): %s", norm_url, cap, exc)
+            return 0, 0
+    return 0, 0
 
 
 def _fetch_api_json(
@@ -3661,6 +3736,7 @@ def _fetch_api_json(
 def _make_candidate(
     url, allowed_domains, *, w, h, license_name, attribution, title,
     description="", categories="", allow_unknown_dims=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
 ):
     """Validate URL, landscape resolution floor, and editorial safety; return candidate dict or None."""
     url = str(url or "").strip()
@@ -3669,13 +3745,15 @@ def _make_candidate(
     if not url or not is_url_allowed(url, allowed_domains):
         return None
     w, h = int(w or 0), int(h or 0)
+    eff_min_w = max(MIN_REMOTE_WIDTH, int(min_width or MIN_REMOTE_WIDTH))
+    eff_min_h = max(MIN_REMOTE_HEIGHT, int(min_height or MIN_REMOTE_HEIGHT))
     dims_known = w > 0 and h > 0
     if dims_known:
-        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+        if w < eff_min_w or h < eff_min_h or w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
             return None
         is_4k = _is_native_4k(w, h)
     elif allow_unknown_dims:
-        w, h, is_4k = MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT, False
+        w, h, is_4k = eff_min_w, eff_min_h, False
     else:
         return None
     if not is_metadata_clean(title=title, description=description, license_name=license_name, categories=categories, url=url):
@@ -3697,7 +3775,10 @@ _OPENVERSE_SHORT_LICENSES = {
 }
 
 
-def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_openverse_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Openverse commercial+modification API (api.openverse.org) when OPENVERSE_ACCESS_TOKEN is configured."""
     require_online("Openverse candidate search")
     ov_token = os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip()
@@ -3748,6 +3829,8 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
             title=title,
             description=tags,
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
         if cand:
             out.append(cand)
@@ -3755,19 +3838,24 @@ def fetch_openverse_candidates(query, allowed_domains, timeout=8, raise_on_error
 
 
 _LOC_OPEN_RIGHTS_RE = re.compile(
-    r"\b(?:no\s+known\s+restrictions(?:\s+on\s+publication)?|"
+    r"\b(?:no\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?|"
     r"public\s+domain|free\s+to\s+use\s+and\s+reuse|cc[\s-]*0)\b",
     re.IGNORECASE,
 )
-_LOC_RESTRICTED_RIGHTS_RE = re.compile(
-    r"\b(?:copyright|restricted|permission\s+required|all\s+rights\s+reserved|"
-    r"rights\s+assessment\s+is\s+your\s+responsibility)\b",
+_LOC_HARD_RESTRICTED_RIGHTS_RE = re.compile(
+    r"\b(?:in\s+copyright|copyrighted|all\s+rights\s+reserved|permission\s+required|"
+    r"rights\s+assessment\s+is\s+your\s+responsibility|restricted)\b",
     re.IGNORECASE,
 )
+_LOC_GENERIC_COPYRIGHT_RE = re.compile(r"\bcopyright\b", re.IGNORECASE)
 
 
 def _is_loc_item_public_domain(item: dict) -> bool:
-    """Return True strictly when Library of Congress item metadata confirms unrestricted public domain."""
+    """Return True strictly when Library of Congress item metadata confirms unrestricted public domain.
+
+    Matches verified open public-domain phrases (such as 'No known copyright restrictions.') before
+    generic 'copyright' blocks while still rejecting hard restriction notices.
+    """
     if item.get("access_restricted") is True:
         return False
     rights_parts: list[str] = []
@@ -3780,9 +3868,16 @@ def _is_loc_item_public_domain(item: dict) -> bool:
     rights_blob = " ".join(rights_parts).strip()
     if not rights_blob:
         return False
-    if _LOC_RESTRICTED_RIGHTS_RE.search(rights_blob):
+    if _LOC_HARD_RESTRICTED_RIGHTS_RE.search(rights_blob):
         return False
-    return bool(_LOC_OPEN_RIGHTS_RE.search(rights_blob))
+    # Strip verified open statements first so the word "copyright" inside
+    # "No known copyright restrictions." does not trigger a false rejection.
+    if _LOC_OPEN_RIGHTS_RE.search(rights_blob):
+        remainder = _LOC_OPEN_RIGHTS_RE.sub(" ", rights_blob)
+        if _LOC_GENERIC_COPYRIGHT_RE.search(remainder):
+            return False
+        return True
+    return False
 
 
 def _extract_loc_image_candidate(item, allowed_domains):
@@ -3831,7 +3926,10 @@ def _extract_loc_image_candidate(item, allowed_domains):
     return best_url, best_w, best_h
 
 
-def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_loc_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Library of Congress Public Domain photos API (www.loc.gov) for verified raster/IIIF candidates."""
     data = _fetch_api_json(
         "https://www.loc.gov/photos/", allowed_domains, label="LoC", query=query,
@@ -3865,6 +3963,7 @@ def fetch_loc_candidates(query, allowed_domains, timeout=8, raise_on_error=False
             url, allowed_domains, w=w, h=h,
             license_name="Public Domain", attribution=f"Library of Congress ({title[:80]})",
             title=title, description=desc, allow_unknown_dims=False,
+            min_width=min_width, min_height=min_height,
         )
         if cand:
             out.append(cand)
@@ -3902,7 +4001,10 @@ def _build_concrete_fallback_queries(query, context_ar="", motif=""):
     return deduped[:2]
 
 
-def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_pixabay_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Pixabay commercial-safe photo API (pixabay.com) when PIXABAY_API_KEY is configured."""
     require_online("Pixabay candidate search")
     api_key = os.environ.get("PIXABAY_API_KEY", "").strip()
@@ -3945,13 +4047,18 @@ def fetch_pixabay_candidates(query, allowed_domains, timeout=8, raise_on_error=F
             title=tags or f"Pixabay photo {item.get('id', '')}",
             description=tags,
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
         if cand:
             out.append(cand)
     return out
 
 
-def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_pexels_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Pexels commercial-safe photo API (api.pexels.com) when PEXELS_API_KEY is configured."""
     require_online("Pexels candidate search")
     api_key = os.environ.get("PEXELS_API_KEY", "").strip()
@@ -3997,13 +4104,18 @@ def fetch_pexels_candidates(query, allowed_domains, timeout=8, raise_on_error=Fa
             title=title,
             description=alt,
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
         if cand:
             out.append(cand)
     return out
 
 
-def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_unsplash_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Unsplash commercial-safe photo API (api.unsplash.com) when UNSPLASH_ACCESS_KEY is configured."""
     require_online("Unsplash candidate search")
     access_key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
@@ -4028,13 +4140,17 @@ def fetch_unsplash_candidates(query, allowed_domains, timeout=8, raise_on_error=
             urls.get("raw") or urls.get("full"), allowed_domains, w=item.get("width"), h=item.get("height"),
             license_name="Unsplash License", attribution=f"{creator[:80]} via Unsplash ({title[:80]})",
             title=title, description=desc,
+            min_width=min_width, min_height=min_height,
         )
         if cand:
             out.append(cand)
     return out
 
 
-def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_nasa_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search NASA Image and Video Library Public Domain API (images-api.nasa.gov) for verified-dimension candidates."""
     api = "https://images-api.nasa.gov/search"
     headers = {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
@@ -4130,6 +4246,8 @@ def fetch_nasa_candidates(query, allowed_domains, timeout=8, raise_on_error=Fals
             description=f"{desc} {keywords}".strip(),
             categories=keywords,
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
 
     target_items = list(items[:6])
@@ -4219,7 +4337,10 @@ def _select_smithsonian_media_source(media: dict, allowed_domains) -> tuple[str,
     return "", 0, 0
 
 
-def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_smithsonian_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Smithsonian Open Access CC0 API (api.si.edu) when SMITHSONIAN_API_KEY / DATA_GOV_API_KEY is set."""
     require_online("Smithsonian candidate search")
     api_key = os.environ.get("SMITHSONIAN_API_KEY", "").strip() or os.environ.get("DATA_GOV_API_KEY", "").strip()
@@ -4257,6 +4378,8 @@ def fetch_smithsonian_candidates(query, allowed_domains, timeout=8, raise_on_err
                 title=title,
                 description=str(media.get("caption") or title),
                 allow_unknown_dims=False,
+                min_width=min_width,
+                min_height=min_height,
             )
             if cand:
                 out.append(cand)
@@ -4299,8 +4422,23 @@ def _select_wellcome_iiif_location(locations: list, thumb: dict) -> tuple[str, s
         lic_obj = entry.get("license") if isinstance(entry.get("license"), dict) else {}
         if not lic_obj and isinstance(thumb, dict) and isinstance(thumb.get("license"), dict):
             lic_obj = thumb["license"]
-        lic = str(lic_obj.get("label") or lic_obj.get("id") or "").strip()
-        if not lic or not is_commercial_derivative_open_license(lic):
+        lic_id = str(lic_obj.get("id") or "").strip()
+        lic_label = str(lic_obj.get("label") or "").strip()
+        # Reject immediately if either license.id or license.label carries a restricted clause
+        if (lic_id and _RESTRICTED_LICENSE_PHRASES_RE.search(lic_id)) or (
+            lic_label and _RESTRICTED_LICENSE_PHRASES_RE.search(lic_label)
+        ):
+            continue
+        if (lic_id and (set(re.findall(r"[a-z0-9]+", lic_id.lower())) & _RESTRICTED_LICENSE_TOKENS)) or (
+            lic_label and (set(re.findall(r"[a-z0-9]+", _OPEN_NO_KNOWN_COPYRIGHT_RE.sub(" ", lic_label).lower())) & _RESTRICTED_LICENSE_TOKENS)
+        ):
+            continue
+        lic = ""
+        if lic_label and is_commercial_derivative_open_license(lic_label):
+            lic = lic_label
+        elif lic_id and is_commercial_derivative_open_license(lic_id):
+            lic = lic_id
+        if not lic:
             continue
         if best is None or pri > best[0]:
             best = (pri, raw_url, info_url, lic)
@@ -4311,7 +4449,10 @@ def _select_wellcome_iiif_location(locations: list, thumb: dict) -> tuple[str, s
     return best[1], best[2], best[3]
 
 
-def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_wellcome_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Wellcome Collection open-license catalogue API -> IIIF info.json verified full-res URLs."""
     data = _fetch_api_json(
         "https://api.wellcomecollection.org/catalogue/v2/images",
@@ -4364,13 +4505,18 @@ def fetch_wellcome_candidates(query, allowed_domains, timeout=8, raise_on_error=
             title=title,
             description=desc,
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
         if cand:
             out.append(cand)
     return out
 
 
-def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_error=False):
+def fetch_archive_org_candidates(
+    query, allowed_domains, timeout=8, raise_on_error=False,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+):
     """Search Internet Archive images (archive.org) with strict commercial-safe licensing and verified dimensions."""
     data = _fetch_api_json(
         "https://archive.org/advancedsearch.php",
@@ -4470,6 +4616,8 @@ def fetch_archive_org_candidates(query, allowed_domains, timeout=8, raise_on_err
             title=title,
             description=desc.strip(),
             allow_unknown_dims=False,
+            min_width=min_width,
+            min_height=min_height,
         )
         if cand:
             out.append(cand)
@@ -4817,6 +4965,10 @@ def _build_openai_ai_4k_provider():
     def _openai_provider(*, prompt, rel_path, dest_path, width, height, timeout):
         import base64
 
+        configured_size = os.environ.get("OPENAI_IMAGE_SIZE", "").strip()
+        req_size = configured_size or (
+            f"{int(width)}x{int(height)}" if int(width or 0) > 0 and int(height or 0) > 0 else "3840x2160"
+        )
         max_json_bytes = (MAX_REMOTE_IMAGE_BYTES * 4 // 3) + 1024 * 1024
         resp = _safe_ai_http_request(
             "POST",
@@ -4826,7 +4978,7 @@ def _build_openai_ai_4k_provider():
                 "Content-Type": "application/json",
                 "User-Agent": PIPELINE_USER_AGENT,
             },
-            json_body={"model": model, "prompt": prompt, "size": "1536x1024", "n": 1},
+            json_body={"model": model, "prompt": prompt, "size": req_size, "n": 1},
             timeout=timeout,
             max_bytes=max_json_bytes,
         )
@@ -4930,6 +5082,27 @@ def resolve_env_ai_4k_provider():
     def _unsupported_provider(**_kw):
         raise ValueError(f"Unsupported AI_IMAGE_PROVIDER: {provider_name!r}")
     return _unsupported_provider
+
+
+def resolve_ai_4k_provider_arg(ai_provider):
+    """Resolve an opt-in AI provider argument (None, callable, 'env', 'openai', or 'http').
+
+    Returns None when ``ai_provider`` is None/empty so default/offline runs remain deterministic.
+    """
+    if ai_provider is None:
+        return None
+    if callable(ai_provider):
+        return ai_provider
+    name = str(ai_provider).strip().lower()
+    if not name or name in ("none", "off", "false"):
+        return None
+    if name == "env":
+        return "env"
+    if name == "openai":
+        return _build_openai_ai_4k_provider()
+    if name == "http":
+        return _build_http_ai_4k_provider(os.environ.get("AI_4K_PLATE_API_URL", "").strip())
+    raise ValueError(f"Unsupported --ai-provider value: {ai_provider!r} (expected env, openai, or http)")
 
 
 def _run_ai_4k_provider(
@@ -5426,10 +5599,15 @@ def resolve_aesthetic_background(
     else:
         fallback_reason = "no_remote_candidates"
 
-    if is_transparent or ai_provider is not None or allow_procedural_fallback:
+    resolved_ai_provider = resolve_ai_4k_provider_arg(ai_provider)
+    if is_transparent or resolved_ai_provider is not None or allow_procedural_fallback:
         ai_meta = generate_ai_4k_plate(
             norm_rel, dest, prompt=query, context_ar=ar_desc,
-            width=DEFAULT_W, height=DEFAULT_H, provider=ai_provider, timeout=max(timeout, 15),
+            width=max(DEFAULT_W, int(min_width or DEFAULT_W)),
+            height=max(DEFAULT_H, int(min_height or DEFAULT_H)),
+            provider=resolved_ai_provider,
+            timeout=max(timeout, 15),
+            use_env_provider=(resolved_ai_provider == "env"),
         )
         if not ai_meta.get("provider_used"):
             ai_meta["source_type"] = procedural_source_type
@@ -5473,6 +5651,8 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "source_url",
     "license",
     "attribution",
+    "description",
+    "categories",
     "plate_width",
     "plate_height",
     "resolution",
@@ -5541,6 +5721,8 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "source_url": clean_source_url,
         "license": str(rec.get("license") or ""),
         "attribution": str(rec.get("attribution") or ""),
+        "description": str(rec.get("description") or ""),
+        "categories": str(rec.get("categories") or ""),
         "plate_width": plate_w,
         "plate_height": plate_h,
         "resolution": f"{plate_w}x{plate_h}",
@@ -5937,6 +6119,8 @@ def _try_fetch_direct_remote(
     expected_sha256: str = "",
     visual_verified: bool = False,
     subject_tag: str = "",
+    description: str = "",
+    categories: str = "",
     min_width: int = MIN_REMOTE_WIDTH,
     min_height: int = MIN_REMOTE_HEIGHT,
 ) -> dict | None:
@@ -5945,7 +6129,13 @@ def _try_fetch_direct_remote(
         host = urlparse(download_url).netloc.lower()
         if host in BLOCKED_MILITARY_DOMAINS:
             raise ValueError(f"{stage} asset uses blocked military domain: {host}")
-        if not is_metadata_clean(title=attribution, description=query, license_name=license_name, url=source_url):
+        if not is_metadata_clean(
+            title=attribution,
+            description=description,
+            categories=categories,
+            license_name=license_name,
+            url=source_url,
+        ):
             raise ValueError(f"{stage} asset failed editorial metadata gate: {norm_rel}")
         dl_ctx: dict = {}
         w, h, verdict = download_verified_image(
@@ -5984,7 +6174,15 @@ def _try_fetch_direct_remote(
             raise ValueError(f"{stage} asset disharmonious: {','.join(harmony['reasons'])}")
         rel_eval = score_candidate_relevance(
             query,
-            {"title": attribution, "description": query, "license": license_name, "url": source_url, "width": w, "height": h},
+            {
+                "title": attribution,
+                "description": description,
+                "categories": categories,
+                "license": license_name,
+                "url": source_url,
+                "width": w,
+                "height": h,
+            },
             context_ar=ar_desc,
             motif=motif,
             used_urls=used_urls,
@@ -6007,13 +6205,15 @@ def _try_fetch_direct_remote(
             "is_error": False,
             "license": license_name,
             "attribution": attribution,
+            "description": description,
+            "categories": categories,
             "source_width": w,
             "source_height": h,
             "plate_width": DEFAULT_W,
             "plate_height": DEFAULT_H,
             "resolution": f"{DEFAULT_W}x{DEFAULT_H}",
             "is_8k": _is_native_8k(w, h),
-            "semantic_score": max(0.75, rel_eval["score"]),
+            "semantic_score": float(rel_eval["score"]),
             "ai_fallback": False,
             "screening_passed": verdict["passed"],
             "screening_score": verdict["score"],
@@ -6108,6 +6308,8 @@ def _try_manifest_remote(
         expected_sha256=str(manifest_rec.get("content_sha256") or ""),
         visual_verified=bool(manifest_rec.get("visual_verified")),
         subject_tag=str(manifest_rec.get("subject_tag") or ""),
+        description=str(manifest_rec.get("description") or ""),
+        categories=str(manifest_rec.get("categories") or ""),
         min_width=MIN_MANIFEST_NATIVE_WIDTH,
         min_height=MIN_MANIFEST_NATIVE_HEIGHT,
     )
@@ -6487,11 +6689,17 @@ def _fetch_live_manifest_metadata(
             )
             cl_raw = _get_header_ci(getattr(hr, "headers", None), "Content-Length")
             size_val = int(cl_raw) if cl_raw and cl_raw.isdigit() else None
+            probed_w: int | None = None
+            probed_h: int | None = None
+            if hr.status_code == 200:
+                pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
+                if pw > 0 and ph > 0:
+                    probed_w, probed_h = pw, ph
             results[rel] = {
                 "ok": hr.status_code == 200,
                 "status": hr.status_code,
-                "width": None,
-                "height": None,
+                "width": probed_w,
+                "height": probed_h,
                 "size": size_val,
                 "error": "" if hr.status_code == 200 else f"HTTP {hr.status_code}",
             }
@@ -6512,9 +6720,16 @@ _NON_REMOTE_SOURCE_TYPES = frozenset(
 )
 
 
+_WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(
+    r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited)$",
+    re.IGNORECASE,
+)
+
+
 def normalize_wikimedia_series_stem(src_url: str) -> str:
     """Extract a normalized Wikimedia Commons series stem by stripping trailing parentheticals,
-    common camera prefixes (P, DSC, DSCF, DSCN, IMG, PXL, DJI, SAM, CIMG, MVIMG), and sequence digits."""
+    view/side suffixes (_back, _front, _crop), common camera prefixes, sequence digits,
+    and inline numeric variants (e.g. Local_shops vs Local_shops1)."""
     if not src_url:
         return ""
     parsed = urlparse(src_url)
@@ -6523,7 +6738,11 @@ def normalize_wikimedia_series_stem(src_url: str) -> str:
     fname = unquote(parsed.path.rsplit("/", 1)[-1])
     stem = Path(fname).stem.lower()
     stem = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
+    stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_CAMERA_PREFIX_RE.sub("", stem)
+    # Strip short trailing sequence digits glued onto words (e.g., local_shops1_beside -> local_shops_beside)
+    stem = re.sub(r"(?<=[a-z])\d{1,2}(?=[\s_-]|$)", "", stem)
+    stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
     return stem if len(stem) >= 8 else ""
 
@@ -6611,7 +6830,8 @@ def _audit_manifest_entry_relevance(
     sh = int(rec.get("source_height") or rec.get("height") or 0)
     cand = {
         "title": str(rec.get("attribution") or ""),
-        "description": "",
+        "description": str(rec.get("description") or ""),
+        "categories": str(rec.get("categories") or ""),
         "license": str(rec.get("license") or ""),
         "url": str(rec.get("source_url") or ""),
         "width": sw,
@@ -6638,9 +6858,21 @@ def _audit_manifest_entry_relevance(
     }
 
 
+_SHOT_NUM_RE = re.compile(r"^S(\d+)([a-z0-9]*)", re.IGNORECASE)
+
+
+def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
+    m = _SHOT_NUM_RE.match(str(shot_name or "").strip())
+    if not m:
+        return None
+    return (int(m.group(1)), m.group(2).lower())
+
+
 def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
-    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` manifest entries."""
+    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` manifest entries
+    or repeated across consecutive shots."""
     stem_groups: dict[str, list[str]] = {}
+    shot_stem_rows: list[tuple[tuple[int, str], str, str, str]] = []
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
             continue
@@ -6648,6 +6880,10 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
         stem = normalize_wikimedia_series_stem(str(rec.get("source_url") or "").strip())
         if stem:
             stem_groups.setdefault(stem, []).append(label)
+            for shot_name in rec.get("shots") or []:
+                skey = _shot_order_key(str(shot_name))
+                if skey is not None:
+                    shot_stem_rows.append((skey, str(shot_name), label, stem))
     violations: list[str] = []
     for stem, labels in sorted(stem_groups.items()):
         if len(labels) > max_series_reuse:
@@ -6655,6 +6891,21 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
                 f"same-series reuse limit exceeded ({len(labels)} > {max_series_reuse}) for stem {stem!r}: "
                 + ", ".join(labels[:5])
             )
+    shot_stem_rows.sort(key=lambda item: (item[0], item[1], item[2]))
+    seen_consec: set[tuple[str, str, str]] = set()
+    for i in range(1, len(shot_stem_rows)):
+        prev_key, prev_shot, prev_label, prev_stem = shot_stem_rows[i - 1]
+        cur_key, cur_shot, cur_label, cur_stem = shot_stem_rows[i]
+        if prev_label == cur_label or prev_shot == cur_shot:
+            continue
+        if prev_stem == cur_stem and (cur_key[0] - prev_key[0]) <= 1:
+            sig = (prev_stem, prev_shot, cur_shot)
+            if sig not in seen_consec:
+                seen_consec.add(sig)
+                violations.append(
+                    f"consecutive-shot series repeat for stem {cur_stem!r}: "
+                    f"{prev_shot} ({prev_label}) -> {cur_shot} ({cur_label})"
+                )
     return violations
 
 
@@ -6767,6 +7018,7 @@ def validate_canonical_manifest(
     check_series: bool = True,
     require_non_empty_notes_on_verified: bool = True,
     max_series_reuse: int = 2,
+    fail_on_weak_overlap: bool = True,
 ) -> dict:
     """Shared canonical manifest validation engine invoked by both `preflight_media_manifest`
     and `qc_local.check_media_manifest_native_resolution`."""
@@ -6849,10 +7101,14 @@ def validate_canonical_manifest(
     )
     warnings: list[str] = []
     if weak_semantic_overlap_paths:
-        warnings.append(
+        weak_msg = (
             f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) "
             f"(first: {', '.join(weak_semantic_overlap_paths[:5])})"
         )
+        if fail_on_weak_overlap:
+            violations.append(weak_msg)
+        else:
+            warnings.append(weak_msg)
     return {
         "schema_audit": schema_audit,
         "themes_audit": themes_audit,
@@ -7210,6 +7466,7 @@ def preflight_media_manifest(
         check_notes=True,
         check_relevance=True,
         check_series=True,
+        fail_on_weak_overlap=bool(episode) or (manifest_path is None or mpath.resolve() == MANIFEST_JSON.resolve()),
     )
     schema_audit = canonical_audit["schema_audit"]
 
@@ -7440,6 +7697,7 @@ def _upgrade_single_entry_to_8k(
     used_urls: set[str],
     timeout: int,
     check_aesthetic_harmony: bool,
+    ai_provider=None,
 ) -> tuple[dict | None, str, str | None]:
     """Attempt to upgrade one manifest entry to a verified native >=7680x4320 photo."""
     rel = str(rec.get("path") or "").strip()
@@ -7453,6 +7711,7 @@ def _upgrade_single_entry_to_8k(
     try:
         meta = resolve_aesthetic_background(
             norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains,
+            ai_provider=ai_provider,
             used_urls=used_urls, timeout=timeout, strict=False,
             check_aesthetic_harmony=check_aesthetic_harmony,
             min_width=NATIVE_8K_WIDTH, min_height=NATIVE_8K_HEIGHT,
@@ -7508,6 +7767,7 @@ def upgrade_chapter_to_8k(
     timeout: int = 15,
     check_aesthetic_harmony: bool = True,
     strict_8k: bool = False,
+    ai_provider=None,
 ) -> dict:
     """Upgrade sub-8K entries (`is_8k: false`) in a single chapter prefix to native >=7680x4320 photos."""
     chapter_prefix = str(chapter or "").strip().strip("/")
@@ -7550,6 +7810,7 @@ def upgrade_chapter_to_8k(
         updated, resolved_rel, err = _upgrade_single_entry_to_8k(
             rec, rdir=rdir, allowed_domains=allowed_domains, used_urls=used_urls,
             timeout=timeout, check_aesthetic_harmony=check_aesthetic_harmony,
+            ai_provider=ai_provider,
         )
         if updated is not None:
             records[idx] = updated
@@ -7713,6 +7974,13 @@ def _build_media_selector_arg_parser() -> argparse.ArgumentParser:
         help="Explicitly allow unpinned multi-domain curation search when a manifest entry is missing or fails.",
     )
     parser.add_argument(
+        "--ai-provider",
+        type=str,
+        choices=("env", "openai", "http"),
+        default=None,
+        help="Opt-in AI plate fallback provider (env, openai, or http). Disabled by default for deterministic runs.",
+    )
+    parser.add_argument(
         "--smoke-providers",
         action="store_true",
         help="Opt-in local live-smoke check against all active API-backed media providers (never run in CI).",
@@ -7725,6 +7993,7 @@ def main():
     args = parser.parse_args()
     mpath = Path(args.manifest) if args.manifest else None
     rdir = Path(args.real_dir) if args.real_dir else None
+    ai_provider = resolve_ai_4k_provider_arg(args.ai_provider)
 
     if args.smoke_providers:
         report = smoke_test_media_providers()
@@ -7748,6 +8017,7 @@ def main():
         report = upgrade_chapter_to_8k(
             args.chapter, manifest_path=mpath, real_dir=rdir,
             dry_run=bool(args.dry_run), strict_8k=bool(args.strict_8k),
+            ai_provider=ai_provider,
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if args.strict_8k and not report.get("strict_8k_passed"):
@@ -7780,6 +8050,7 @@ def main():
         records = resolve_all_assets(
             fetch_remote=not args.offline, write_manifest=True,
             workers=args.workers, allow_curation_search=bool(args.allow_curation_search),
+            ai_provider=ai_provider,
         )
         remote_n = sum(1 for r in records if r["source_type"] in ("remote", "real_photo"))
         proc_n = sum(1 for r in records if r["source_type"] in ("procedural-cinematic", "procedural_4k_plate", "ai_4k_plate"))
