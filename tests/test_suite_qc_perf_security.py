@@ -569,7 +569,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
     assert "140/140 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
 
 
-def test_subprocess_timeouts_and_canonical_pipeline_dedup():
+def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
     import ast
     from collections import defaultdict
     from pipeline import align, audio_master, build_video, captions, common, episode, localization_and_publish, qc_core, thumbnail_gen
@@ -582,14 +582,14 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
     top_level_defs: dict[str, list[str]] = defaultdict(list)
 
     for path in pipeline_files + component_files + video_files:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = repo_ast_cache.get_tree(path)
         rel = path.relative_to(REPO_ROOT).as_posix()
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name not in ("main", "__getattr__", "__dir__"):
                 top_level_defs[node.name].append(rel)
 
     for path in checked_files:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = repo_ast_cache.get_tree(path)
         rel = path.relative_to(REPO_ROOT).as_posix()
         for node in ast.walk(tree):
             if (
@@ -637,8 +637,8 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup():
 def test_smpte_clamp_safe_and_overflow_rejection():
     from manim import DOWN, RIGHT, Group, Rectangle
     from components.arabic import ar_paragraph, ar_title
-    from components.cards import _build_card_shell
-    from components.layout import SAFE_Y, SAFE_Y_BOTTOM, LayoutOverflowError, RTLGrid, clamp_safe
+    from components.cards import RTLGrid, _build_card_shell
+    from components.layout import SAFE_Y, SAFE_Y_BOTTOM, LayoutOverflowError, clamp_safe
     from components.tokens import C, MIN_FONT_SIZE
 
     assert SAFE_Y_BOTTOM == -3.20
@@ -674,7 +674,8 @@ def test_smpte_clamp_safe_and_overflow_rejection():
 @pytest.mark.requires_manim
 def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     from manim import Rectangle, ThreeDScene
-    from components.layout import SAFE_X, SAFE_Y_BOTTOM, RTLGrid
+    from components.cards import RTLGrid
+    from components.layout import SAFE_X, SAFE_Y_BOTTOM
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
 
     grid = RTLGrid()
@@ -1133,18 +1134,18 @@ def test_audit_rendered_pngs_rejects_blank_frame_tonal_std(tmp_path, pil_image):
     assert any("blank/flat frame" in v for v in blank_qc["violations"])
 
 
-def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(tmp_path: Path, monkeypatch, live_portraits_audit):
+def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(
+    tmp_path: Path, monkeypatch, live_portraits_audit, make_png_bytes
+):
     """Headless PNG IHDR fallback without PIL, portrait geometry, clip freshness, and manifest aspect-ratio gate."""
     import importlib.util
     import json
     import os
-    import struct
     from pipeline import common
 
     def _write_minimal_png(path: Path, w: int, h: int) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
-        path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
+        path.write_bytes(make_png_bytes(w, h, include_idat=False))
         return path
 
     clip_png = _write_minimal_png(tmp_path / "clip_hd.png", 1280, 720)
@@ -2096,15 +2097,13 @@ def test_episode_facts_caveats_ast_drift_detection(tmp_path: Path, live_episode_
         assert req in joined
 
 
-def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(tmp_path: Path):
+def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(tmp_path: Path, live_sources_payloads):
     """sources_tool.cmd_lint rejects discovery_domain with verification_refs or mismatched citation status."""
     import argparse
     import io
     import json
     from contextlib import redirect_stderr, redirect_stdout
     from plan import sources_tool
-
-    live_data = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
 
     def _mutate_discovery_with_refs(d):
         entry = next(e for e in d["sources"] if e.get("status") == "discovery_domain")
@@ -2120,7 +2119,7 @@ def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(tmp_path: P
         ("verified_domain_with_discovery_citation", _mutate_verified_with_discovery_citation, "cannot carry status == 'discovery_domain'"),
     ):
         test_json, test_md = tmp_path / f"{name}.json", tmp_path / f"{name}.md"
-        payload = json.loads(json.dumps(live_data))
+        payload = live_sources_payloads.catalog_copy()
         mutate_fn(payload)
         test_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         test_md.write_text(sources_tool.render_markdown(payload), encoding="utf-8")
@@ -4063,9 +4062,8 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
-def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch):
+def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_fake_svg_rasterizer):
     """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
-    from PIL import Image
     from components import layout as layout_mod
 
     svg_a = tmp_path / "logo_a.svg"
@@ -4076,14 +4074,11 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch):
     monkeypatch.setattr(layout_mod, "_split_logo_svg_layers", lambda s: (s, s, s))
     render_calls = {"n": 0}
 
-    def _fake_rast(_svg_path, out_png, size=512):
-        render_calls["n"] += 1
-        img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        img.putpixel((size // 2, size // 2), (255, 255, 255, 255))
-        img.save(out_png)
-        return True
-
-    monkeypatch.setattr(layout_mod, "_rasterize_svg_to_png", _fake_rast)
+    monkeypatch.setattr(
+        layout_mod,
+        "_rasterize_svg_to_png",
+        make_fake_svg_rasterizer(fill=(0, 0, 0, 0), center_pixel=(255, 255, 255, 255), counter=render_calls),
+    )
     monkeypatch.setattr(layout_mod, "_LOGO_RENDER_SIZE", 128)
     monkeypatch.setattr(layout_mod, "_LOGO_SAT_RENDER_SIZE", 64)
     r1 = layout_mod._rasterize_logo_layers()
@@ -4174,13 +4169,13 @@ def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
     assert any("plan/مصادر.md" in e for e in kit_res["errors"])
 
 
-def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
+def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path, live_sources_payloads):
     """Verify sources_tool.cmd_lint rejects unregistered metadata URLs and QA leaks in single_source_pending citations."""
     import argparse
     import json
     import plan.sources_tool as st
 
-    cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    cat = live_sources_payloads.catalog_copy()
     for src in cat["sources"]:
         if src["domain"] == "nabd.com":
             for cit in src["citations"]:
@@ -4193,7 +4188,7 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path):
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     meta_copy = tmp_path / "metadata_seo.md"
-    meta_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    meta_text = live_sources_payloads.metadata_seo_text
     meta_copy.write_text(
         meta_text.replace(
             "https://stripe.com/global",
@@ -4602,18 +4597,12 @@ def test_headless_smoke_and_manifest_disk_ocr_pil_fallback(tmp_path: Path, monke
     assert m_res["ok"] is True and m_res["violations"] == []
 
 
-def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path: Path):
+def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sources_payloads, run_sources_lint):
     """Verify cmd_lint rejects audit-run phrasing, stale urlless_domain_notes, and missing curated URLs in مصادر.md."""
-    import argparse
-    import io
-    import json
-    from contextlib import redirect_stderr, redirect_stdout
-
     import plan.sources_tool as st
 
-    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    live_cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
-    live_cfg = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))
+    live_cat = live_sources_payloads.catalog
+    live_cfg = live_sources_payloads.config
 
     # 1. Multi-URL parity: render_markdown emits all 25 curated URLs and deterministic multi-link rows
     rendered = st.render_markdown(live_cat)
@@ -4622,32 +4611,8 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
         assert row[1] in rendered, f"Curated URL missing from rendered مصادر.md: {row[1]}"
     assert "[رابط 1](" in rendered and "[رابط 2](" in rendered
 
-    def _run_lint(case_name: str, cat_obj: dict, md_text: str, cfg_obj: dict | None = None) -> tuple[int, str]:
-        case_dir = tmp_path / case_name
-        case_dir.mkdir(parents=True, exist_ok=True)
-        cat_p, md_p, meta_p = case_dir / "sources.json", case_dir / "مصادر.md", case_dir / "metadata_seo.md"
-        cat_p.write_text(json.dumps(cat_obj, ensure_ascii=False, indent=2), encoding="utf-8")
-        md_p.write_text(md_text, encoding="utf-8")
-        meta_p.write_text((ep_dir / "metadata_seo.md").read_text(encoding="utf-8"), encoding="utf-8")
-        if cfg_obj is not None:
-            (case_dir / "sources_config.json").write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
-        args = argparse.Namespace(
-            schema=str(st.DEFAULT_SCHEMA),
-            catalog=str(cat_p),
-            markdown=str(md_p),
-            metadata=str(meta_p),
-            episode="iraq-digital-govt",
-            srt=str(ep_dir / "captions" / "captions.ar.srt"),
-            manifest=str(ep_dir / "localization_manifest.json"),
-            log=None,
-        )
-        buf = io.StringIO()
-        with redirect_stdout(buf), redirect_stderr(buf):
-            rc = st.cmd_lint(args)
-        return rc, buf.getvalue()
-
     # 2. Export audit leaks & Category B contradictions rejected in verified proof_summary_ar, citations, and مصادر.md
-    cat_audit = json.loads(json.dumps(live_cat))
+    cat_audit = live_sources_payloads.catalog_copy()
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
         "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
     )
@@ -4659,28 +4624,32 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(tmp_path:
     )
     cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
     cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
-    rc_audit, out_audit = _run_lint("audit", cat_audit, st.render_markdown(cat_audit))
+    rc_audit, out_audit = run_sources_lint("audit", cat_audit)
     assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
     assert "raw audit status verdict" in out_audit and "item-147 (133-page feasibility study)" in out_audit
     assert "category-b case 261 phrasing" in out_audit and "مصادر.md:" in out_audit
 
     # 3. Stale urlless_domain_notes rejected for both verified (cbi.iq) and non-verified URL-bearing (mof.gov.iq) domains
-    cfg_stale = json.loads(json.dumps(live_cfg))
+    cfg_stale = live_sources_payloads.config_copy()
     cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
     cfg_stale["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
-    rc_stale, out_stale = _run_lint("stale", live_cat, rendered, cfg_obj=cfg_stale)
+    rc_stale, out_stale = run_sources_lint("stale", live_sources_payloads.catalog_copy(), md_text=rendered, cfg_obj=cfg_stale)
     assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
     assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_stale
 
     # 4. Unencoded apostrophe in sources_config.json URL is rejected
-    cfg_apos = json.loads(json.dumps(live_cfg))
+    cfg_apos = live_sources_payloads.config_copy()
     cfg_apos["unresolved_claims_data"][0]["related_urls"] = ["https://www.legal500.com/iraq's-regulation"]
-    rc_apos, out_apos = _run_lint("apos", live_cat, rendered, cfg_obj=cfg_apos)
+    rc_apos, out_apos = run_sources_lint("apos", live_sources_payloads.catalog_copy(), md_text=rendered, cfg_obj=cfg_apos)
     assert rc_apos == 1 and "URL contains unencoded apostrophe" in out_apos
 
     # 5. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
-    rc_miss, out_miss = _run_lint("missing", live_cat, rendered.replace(missing_url, "https://example.invalid/removed"))
+    rc_miss, out_miss = run_sources_lint(
+        "missing",
+        live_sources_payloads.catalog_copy(),
+        md_text=rendered.replace(missing_url, "https://example.invalid/removed"),
+    )
     assert rc_miss == 1 and f"curated source URL missing from مصادر.md: {missing_url}" in out_miss
 
 
@@ -4870,10 +4839,8 @@ def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Pa
         d0 = d_new
 
 
-def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatch):
+def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatch, make_png_bytes):
     """brand_assets enforces YouTube 6 MB banner and 4 MB avatar byte caps; Eclipsa IAMF uses v1.0.0 / v1.1.0."""
-    import struct
-    import zlib
     from pipeline import audio_master, brand_assets
 
     assert brand_assets.YOUTUBE_BANNER_MAX_BYTES == 6 * 1024 * 1024
@@ -4887,29 +4854,20 @@ def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatc
 
     # Oversized banner (> 6 MB) & avatar (> 4 MB) must fail brand_audit_png_masters_and_downscale (headless PNG IHDR path)
     monkeypatch.setattr(brand_assets, "_brand_has_pil", lambda: False)
+    cicp = bytes(brand_assets.BRAND_PNG_CICP_SRGB)
 
-    def _make_png(w: int, h: int, pad_bytes: int, *, alpha: bool = False) -> bytes:
-        ctype = 6 if alpha else 2
-        ihdr = struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0)
-        iccp = b"sRGB\x00\x00" + zlib.compress(b"x" * 16)
-        cicp = bytes(brand_assets.BRAND_PNG_CICP_SRGB)
-
-        def _chunk(tag: bytes, data: bytes) -> bytes:
-            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-        return (
-            b"\x89PNG\r\n\x1a\n"
-            + _chunk(b"IHDR", ihdr)
-            + _chunk(b"iCCP", iccp)
-            + _chunk(b"cICP", cicp)
-            + _chunk(b"tEXt", b"pad\x00" + b"a" * pad_bytes)
-            + _chunk(b"IEND", b"")
-        )
-
-    (tmp_path / "logo_avatar_1080.png").write_bytes(_make_png(1080, 1080, 4 * 1024 * 1024 + 1024))
-    (tmp_path / "banner_youtube.png").write_bytes(_make_png(2560, 1440, 6 * 1024 * 1024 + 1024))
-    (tmp_path / "banner_facebook.png").write_bytes(_make_png(1640, 924, 16))
-    (tmp_path / "logo_nobg.png").write_bytes(_make_png(1080, 1080, 16, alpha=True))
+    (tmp_path / "logo_avatar_1080.png").write_bytes(
+        make_png_bytes(1080, 1080, pad_bytes=4 * 1024 * 1024 + 1024, include_iccp=True, cicp=cicp, include_idat=False)
+    )
+    (tmp_path / "banner_youtube.png").write_bytes(
+        make_png_bytes(2560, 1440, pad_bytes=6 * 1024 * 1024 + 1024, include_iccp=True, cicp=cicp, include_idat=False)
+    )
+    (tmp_path / "banner_facebook.png").write_bytes(
+        make_png_bytes(1640, 924, pad_bytes=16, include_iccp=True, cicp=cicp, include_idat=False)
+    )
+    (tmp_path / "logo_nobg.png").write_bytes(
+        make_png_bytes(1080, 1080, alpha=True, pad_bytes=16, include_iccp=True, cicp=cicp, include_idat=False)
+    )
 
     res = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
     assert res["ok"] is False
@@ -5731,7 +5689,7 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     assert res_const["ok"] is False and len(res_const["stale_shots"]) == 4
 
 
-def test_wave55b_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
+def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     pil_image,
@@ -6009,7 +5967,7 @@ def test_wave55b_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
     assert captured_live_kwargs["precomputed_episode_facts_audit"] is sentinel_facts
 
 
-def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules():
+def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cache):
     """Verify strict Layer-0 DAG in pipeline/common.py, zero dual-import shims in actionable
     pipeline modules, declarative media provider specs, config-driven editorial rules, and
     headless import safety without pulling in Manim."""
@@ -6017,7 +5975,7 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules():
     from pipeline import audio_master, common, media_selector
 
     # 1. pipeline/common.py must never import components.* (top-level or lazy)
-    common_tree = ast.parse((REPO_ROOT / "pipeline" / "common.py").read_text(encoding="utf-8"))
+    common_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "common.py")
     common_comp_imports = [
         node.lineno
         for node in ast.walk(common_tree)
@@ -6035,7 +5993,7 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules():
     for path in sorted((REPO_ROOT / "pipeline").glob("*.py")):
         if path.name in excluded_pipeline_files:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = repo_ast_cache.get_tree(path)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Try):
                 continue
@@ -6066,8 +6024,7 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules():
 
     # 3. pipeline/qc_local.py must have zero direct plan.sources_tool imports, zero hardcoded
     # episode-specific IraqPass rules, zero _FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES, and zero dead symbols
-    qc_src = (REPO_ROOT / "pipeline" / "qc_local.py").read_text(encoding="utf-8")
-    qc_tree = ast.parse(qc_src)
+    qc_src, qc_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "pipeline" / "qc_local.py")
     plan_imports = [
         node.lineno
         for node in ast.walk(qc_tree)
@@ -6111,6 +6068,79 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules():
         check=False,
     )
     assert proc.returncode == 0, f"Headless pipeline import failed: {proc.stderr}"
+
+
+def test_local_test_suite_hygiene_guard(repo_ast_cache):
+    """Fast local guard enforcing zero wave-named tests, zero non-conftest importorskip bypasses,
+    strictly 6 test files in tests/, and zero stale legacy template-dir comments in tests/*.py."""
+    import ast
+    import io
+    import tokenize
+
+    stale_token = "template" + "/"
+    canonical_test_files = {
+        "conftest.py",
+        "test_suite_chapters_shots.py",
+        "test_suite_components.py",
+        "test_suite_media_thumbnails.py",
+        "test_suite_pipeline_build.py",
+        "test_suite_qc_perf_security.py",
+    }
+
+    def _audit_test_sources(file_map: dict[str, tuple[str, ast.Module]]) -> list[str]:
+        violations: list[str] = []
+        if len(file_map) > 6 or set(file_map.keys()) != canonical_test_files:
+            extra = sorted(set(file_map.keys()) - canonical_test_files)
+            violations.append(f"tests/ must contain strictly the 6 canonical .py files (got {len(file_map)}, extra={extra})")
+
+        for fname, (src, tree) in sorted(file_map.items()):
+            # 1. Zero test_wave* function names
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_wave"):
+                    violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
+                # 2. Zero raw pytest.importorskip calls outside conftest.py
+                if (
+                    fname != "conftest.py"
+                    and isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "importorskip"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "pytest"
+                ):
+                    violations.append(f"{fname}:{node.lineno} raw pytest.importorskip outside conftest.py")
+                # 3a. Zero stale template-dir references in docstrings
+                if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    doc = ast.get_docstring(node, clean=False)
+                    if doc and stale_token in doc:
+                        lineno = getattr(node, "lineno", 1)
+                        violations.append(f"{fname}:{lineno} stale {stale_token!r} in docstring")
+            # 3b. Zero stale template-dir references in comments
+            for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+                if tok.type == tokenize.COMMENT and stale_token in tok.string:
+                    violations.append(f"{fname}:{tok.start[0]} stale {stale_token!r} in comment")
+        return violations
+
+    # Live repository tests/ audit via session-scoped AST cache
+    tests_dir = REPO_ROOT / "tests"
+    live_map = {p.name: repo_ast_cache.get_source_and_tree(p) for p in sorted(tests_dir.glob("*.py"))}
+    live_violations = _audit_test_sources(live_map)
+    assert not live_violations, "Test-suite hygiene violations:\n" + "\n".join(live_violations)
+
+    # Negative self-checks proving injected violations are immediately caught
+    bad_src = (
+        f'"""Legacy {stale_token}brand helper."""\n'
+        f"# stale {stale_token} comment\n"
+        "def test_wave99_bad():\n"
+        '    pytest.importorskip("PIL.Image")\n'
+    )
+    bad_map = dict(live_map)
+    bad_map["test_suite_extra_bloat.py"] = (bad_src, ast.parse(bad_src, filename="test_suite_extra_bloat.py"))
+    bad_violations = "\n".join(_audit_test_sources(bad_map))
+    assert "strictly the 6 canonical .py files" in bad_violations
+    assert "wave-named test function" in bad_violations
+    assert "raw pytest.importorskip outside conftest.py" in bad_violations
+    assert f"stale {stale_token!r} in docstring" in bad_violations
+    assert f"stale {stale_token!r} in comment" in bad_violations
 
 
 

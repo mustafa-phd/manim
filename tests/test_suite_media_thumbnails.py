@@ -340,7 +340,7 @@ def test_canonical_plate_engine_pillow_fallback_cache_keys_and_offline(tmp_path:
 
 
 @pytest.mark.requires_pil
-def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch, pil_image):
+def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Path, monkeypatch, pil_image, make_fake_resolve_background):
     pil_img = pil_image
     tiny_rel = "ch01/tiny_thumb_wave25h.jpg"
     fake_real = tmp_path / "assets" / "real"
@@ -349,17 +349,19 @@ def test_media_selector_rejects_undersized_400x250_cached_thumbnail(tmp_path: Pa
     pil_img.new("RGB", (400, 250), (40, 50, 90)).save(tiny_dest)
 
     monkeypatch.setattr(media_selector, "REAL_DIR", fake_real)
-    captured: dict[str, int] = {}
+    captured: dict[str, object] = {}
 
-    def _fake_resolve(rel, dest, **kwargs):
-        captured["min_width"] = kwargs["min_width"]
-        captured["min_height"] = kwargs["min_height"]
+    def _build_res(rel, dest, **_kw):
         pil_img.new("RGB", (1920, 1080), (18, 0, 43)).save(dest)
         return {"path": rel, "width": 1920, "height": 1080, "resolution": "1920x1080", "source_type": "procedural-cinematic"}
 
-    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
+    monkeypatch.setattr(
+        media_selector,
+        "resolve_aesthetic_background",
+        make_fake_resolve_background(result_builder=_build_res, record_kwargs=captured),
+    )
     meta = media_selector.ensure_asset(tiny_rel, fetch_remote=False)
-    assert captured == {"min_width": media_selector.MIN_REMOTE_WIDTH, "min_height": media_selector.MIN_REMOTE_HEIGHT}
+    assert (captured["min_width"], captured["min_height"]) == (media_selector.MIN_REMOTE_WIDTH, media_selector.MIN_REMOTE_HEIGHT)
     assert meta["width"] >= 1600 and meta["height"] >= 900
 
 
@@ -792,7 +794,7 @@ def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, m
     assert rep2["ok"] is True and (rep2["already_present"], rep2["hydrated"]) == (1, 0)
 
 
-def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch):
+def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Path, monkeypatch, make_fake_resolve_background):
     real_dir = tmp_path / "real"
     for rel in ("ch02_04/already_8k.jpg", "ch02_04/needs_8k.jpg", "ch05_07/other_ch_4k.jpg"):
         (real_dir / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -807,19 +809,22 @@ def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Pat
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
     captured_min_dims: list[tuple[int, int]] = []
 
-    def _fake_resolve(norm_rel, dest_path, **kwargs):
-        captured_min_dims.append((kwargs["min_width"], kwargs["min_height"]))
-        Path(dest_path).write_bytes(b"\xff\xd8\xff\xe0UPGRADED_8K\xff\xd9")
-        return {
-            "path": norm_rel, "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
-            "license": "CC BY-SA 4.0", "attribution": "Wikimedia Commons (New8k.jpg)",
-            "source_width": 8000, "source_height": 5333, "plate_width": 7680, "plate_height": 4320,
-            "resolution": "7680x4320", "is_8k": True, "semantic_score": 0.92, "ai_fallback": False,
-            "screening_passed": True, "screening_score": 1.0, "screening_flags": [], "screening_method": "visual_inspection_test",
-        }
-
-    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve)
+    monkeypatch.setattr(
+        media_selector,
+        "resolve_aesthetic_background",
+        make_fake_resolve_background(
+            record_dims=captured_min_dims,
+            write_bytes=b"\xff\xd8\xff\xe0UPGRADED_8K\xff\xd9",
+            result_builder=lambda norm_rel, _dest, **_kw: {
+                "path": norm_rel, "source_type": "remote", "source_category": "real_photo",
+                "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
+                "license": "CC BY-SA 4.0", "attribution": "Wikimedia Commons (New8k.jpg)",
+                "source_width": 8000, "source_height": 5333, "plate_width": 7680, "plate_height": 4320,
+                "resolution": "7680x4320", "is_8k": True, "semantic_score": 0.92, "ai_fallback": False,
+                "screening_passed": True, "screening_score": 1.0, "screening_flags": [], "screening_method": "visual_inspection_test",
+            },
+        ),
+    )
     rep = media_selector.upgrade_chapter_to_8k("ch02_04", manifest_path=manifest_file, real_dir=real_dir, strict_8k=True)
     assert (rep["matched_count"], rep["already_8k_count"], rep["upgraded_count"], rep["remaining_sub_8k_count"]) == (2, 1, 1, 0)
     assert rep["upgraded_paths"] == ["ch02_04/needs_8k.jpg"] and rep["strict_8k_passed"] is True
@@ -832,12 +837,11 @@ def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Pat
     assert len({tuple(sorted(r.keys())) for r in updated}) == 1
 
 
-def test_media_selector_subprocess_and_dead_helper_hygiene():
+def test_media_selector_subprocess_and_dead_helper_hygiene(repo_ast_cache):
     import ast
     import inspect
 
-    src = (REPO_ROOT / "pipeline" / "media_selector.py").read_text(encoding="utf-8")
-    tree = ast.parse(src)
+    tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "media_selector.py")
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             assert all(alias.name != "subprocess" for alias in node.names)
@@ -1019,7 +1023,7 @@ def _make_jpeg_bytes(width: int, height: int) -> bytes:
     return b"\xff\xd8" + app0 + sof0 + b"\xff\xd9"
 
 
-def test_archive_org_strict_license_whitelist_and_real_dimensions(monkeypatch):
+def test_archive_org_strict_license_whitelist_and_real_dimensions(monkeypatch, make_fake_http_get):
     """Wave 37C-1: Archive.org drops missing/unknown/CC-NC/CC-ND licenses and resolves real dims via metadata or Range probe."""
     allowed = media_selector.load_allowed_domains()
 
@@ -1058,25 +1062,13 @@ def test_archive_org_strict_license_whitelist_and_real_dimensions(monkeypatch):
         "drop-unknown-dims": {"server": "dn710907.ca.archive.org", "files": [{"name": "corrupt.jpg", "size": "1500000"}]},
     }
 
-    def _fake_get(url, _allowed, **kw):
-        seen_urls.append((url, kw.get("headers"), kw.get("max_bytes")))
-        if "archive.org/advancedsearch.php" in url:
-            return type("_R", (), {"status_code": 200, "json": lambda self: {"response": {"docs": docs}}})()
-        for ident, payload in meta_map.items():
-            if f"/metadata/{ident}" in url:
-                return type("_R", (), {"status_code": 200, "json": lambda self, p=payload: p})()
-        if "/download/ok-bysa-probe/skyline.jpg" in url:
-            return type("_R", (), {
-                "status_code": 206,
-                "headers": {"Content-Type": "image/jpeg"},
-                "_bounded_content": jpeg_4k,
-                "content": jpeg_4k,
-            })()
-        if "/download/drop-unknown-dims/corrupt.jpg" in url:
-            return type("_R", (), {"status_code": 206, "headers": {"Content-Type": "image/jpeg"}, "_bounded_content": b"not-an-image", "content": b"not-an-image"})()
-        return type("_R", (), {"status_code": 404, "json": lambda self: {}, "content": b""})()
-
-    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    routes = {
+        "archive.org/advancedsearch.php": {"response": {"docs": docs}},
+        **{f"/metadata/{ident}": payload for ident, payload in meta_map.items()},
+        "/download/ok-bysa-probe/skyline.jpg": jpeg_4k,
+        "/download/drop-unknown-dims/corrupt.jpg": b"not-an-image",
+    }
+    monkeypatch.setattr(media_selector, "_safe_http_get", make_fake_http_get(routes, record_to=seen_urls))
     cands = media_selector.fetch_archive_org_candidates("Baghdad", allowed, timeout=5)
     by_url = {c["url"]: c for c in cands}
 
@@ -1097,7 +1089,7 @@ def test_archive_org_strict_license_whitelist_and_real_dimensions(monkeypatch):
     assert probe_calls[0][1] == media_selector.HEADER_PROBE_MAX_BYTES
 
 
-def test_wellcome_iiif_info_json_real_dimensions(monkeypatch):
+def test_wellcome_iiif_info_json_real_dimensions(monkeypatch, make_fake_http_get):
     """Wave 37C-1: Wellcome queries IIIF info.json for real dims, rejects sub-4K/portrait/missing info.json."""
     allowed = media_selector.load_allowed_domains()
     search_payload = {
@@ -1130,15 +1122,11 @@ def test_wellcome_iiif_info_json_real_dimensions(monkeypatch):
         "/image/V0003/info.json": {"width": 3900, "height": 5400},
     }
 
-    def _fake_get(url, _allowed, **_kw):
-        if "api.wellcomecollection.org/catalogue/v2/images" in url:
-            return type("_R", (), {"status_code": 200, "json": lambda self: search_payload})()
-        for key, body in info_map.items():
-            if key in url:
-                return type("_R", (), {"status_code": 200, "json": lambda self, b=body: b})()
-        return type("_R", (), {"status_code": 404, "json": lambda self: {}})()
-
-    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    monkeypatch.setattr(
+        media_selector,
+        "_safe_http_get",
+        make_fake_http_get({"api.wellcomecollection.org/catalogue/v2/images": search_payload, **info_map}),
+    )
     cands = media_selector.fetch_wellcome_candidates("Baghdad", allowed, timeout=5)
     assert len(cands) == 1
     assert cands[0]["url"] == "https://iiif.wellcomecollection.org/image/V0001/full/max/0/default.jpg"
@@ -1146,7 +1134,7 @@ def test_wellcome_iiif_info_json_real_dimensions(monkeypatch):
     assert cands[0]["dimensions_known"] is True
 
 
-def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch):
+def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch, make_fake_http_get):
     """Wave 37C-1: NASA resolves dims from metadata.json or bounded header probe and drops unknown-dim items."""
     allowed = media_selector.load_allowed_domains()
     jpeg_4k = _make_jpeg_bytes(4200, 2400)[: media_selector.HEADER_PROBE_MAX_BYTES]
@@ -1188,15 +1176,11 @@ def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch):
         "/NASA003/metadata.json": {},
     }
 
-    def _fake_get(url, _allowed, **_kw):
-        for key, body in json_map.items():
-            if key in url:
-                return type("_R", (), {"status_code": 200, "json": lambda self, b=body: b})()
-        if "NASA002~orig.jpg" in url:
-            return type("_R", (), {"status_code": 206, "headers": {"Content-Type": "image/jpeg"}, "_bounded_content": jpeg_4k, "content": jpeg_4k})()
-        return type("_R", (), {"status_code": 404, "json": lambda self: {}, "content": b""})()
-
-    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    monkeypatch.setattr(
+        media_selector,
+        "_safe_http_get",
+        make_fake_http_get({**json_map, "NASA002~orig.jpg": jpeg_4k}),
+    )
     cands = media_selector.fetch_nasa_candidates("Baghdad", allowed, timeout=5)
     by_url = {c["url"]: c for c in cands}
 
@@ -1206,7 +1190,7 @@ def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch):
     assert (by_url["https://images-assets.nasa.gov/image/NASA002/NASA002~orig.jpg"]["width"], by_url["https://images-assets.nasa.gov/image/NASA002/NASA002~orig.jpg"]["height"]) == (4200, 2400)
 
 
-def test_openverse_token_gate_and_429_fast_fail(monkeypatch):
+def test_openverse_token_gate_and_429_fast_fail(monkeypatch, make_fake_resolve_background):
     """Wave 37C-1: Openverse is skipped with 0 HTTP calls when token unset and fails fast on 429 with max_retries=0 when set."""
     import types
 
@@ -1242,9 +1226,6 @@ def test_openverse_token_gate_and_429_fast_fail(monkeypatch):
     sleep_calls: list[float] = []
     req_attempts: list[dict] = []
 
-    def _fake_resolve(url, _allowed, resolve_dns=True):
-        return url, ("93.184.216.34",), ()
-
     def _fake_requests_get(url, **kw):
         req_attempts.append({"url": url, "headers": kw.get("headers") or {}})
         return type("_R429", (), {"status_code": 429, "headers": {"Retry-After": "10"}, "content": b"", "close": lambda self: None})()
@@ -1253,7 +1234,7 @@ def test_openverse_token_gate_and_429_fast_fail(monkeypatch):
     fake_requests.api = types.SimpleNamespace(get=object())
     fake_requests.get = _fake_requests_get
     monkeypatch.setitem(sys.modules, "requests", fake_requests)
-    monkeypatch.setattr(media_selector, "resolve_and_validate_remote_url", _fake_resolve)
+    monkeypatch.setattr(media_selector, "resolve_and_validate_remote_url", make_fake_resolve_background(dns_ip="93.184.216.34"))
     monkeypatch.setattr(media_selector.time, "sleep", lambda s: sleep_calls.append(s))
 
     assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
@@ -2435,7 +2416,7 @@ def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path
     assert "rural riverbank" in joined
 
 
-def test_wave51a_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
+def test_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
     """Wave 51A: CJK/Kanji/Kana, Cyrillic, Hebrew, unapproved Latin OCR detection + high-res tile crops."""
     import inspect
 
@@ -2459,7 +2440,7 @@ def test_wave51a_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
     assert "1920" in screen_src and "crop(" in screen_src
 
 
-def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
+def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
     """Wave 51A: NFKD diacritic folding, denylist/geo rejections, and 100% native-8K canonical manifest."""
     # NFKD diacritic folding catches accented geo bypasses
     assert "iran" in media_selector._extract_raw_alpha_tokens("Bazaar_de_Kerman,_Irán.jpg")
@@ -2503,7 +2484,7 @@ def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifes
     assert sum(1 for r in records if r.get("description") or r.get("categories")) >= 140
 
 
-def test_wave51a_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch):
+def test_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch, make_fake_http_get):
     """Wave 51A: License parser, LOC/Wellcome helpers, and tiered 64 KiB -> 256 KiB header probe."""
     assert media_selector.is_commercial_derivative_open_license("PD-not-free") is False
     assert media_selector.is_commercial_derivative_open_license("CC BY 4.0 (No-Derivs)") is False
@@ -2531,25 +2512,17 @@ def test_wave51a_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch):
 
     range_headers: list[str] = []
 
-    class _Resp:
-        def __init__(self, body: bytes):
-            self.status_code = 206
-            self.headers = {"Content-Type": "image/jpeg"}
-            self.content = body
-
-        def iter_content(self, chunk_size=8192):
-            yield self.content
-
-        def close(self):
-            pass
-
-    def _fake_get(url, allowed_domains, *, headers=None, **kwargs):
+    def _range_resp(_url, *, headers=None, **_kw):
         rng = (headers or {}).get("Range", "")
         range_headers.append(rng)
         end = int(rng.split("-")[-1]) + 1 if "-" in rng else len(fake_jpeg)
-        return _Resp(fake_jpeg[:end])
+        return fake_jpeg[:end]
 
-    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_get)
+    monkeypatch.setattr(
+        media_selector,
+        "_safe_http_get",
+        make_fake_http_get({"images.pexels.com": _range_resp}),
+    )
     w, h = media_selector._probe_remote_image_dimensions(
         "https://images.pexels.com/photos/1/large.jpg",
         {"images.pexels.com"},
@@ -2561,7 +2534,7 @@ def test_wave51a_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch):
     assert range_headers[1] == f"bytes=0-{media_selector.HEADER_PROBE_EXTENDED_MAX_BYTES - 1}"
 
 
-def test_wave51a_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
+def test_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
     """Wave 51A: Opt-in --ai-provider CLI flag and removal of hardcoded 1536x1024 AI plate cap."""
     import inspect
 
@@ -2582,7 +2555,7 @@ def test_wave51a_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
     assert "1536x1024" in src and "OPENAI_IMAGE_SIZE" in src
 
 
-def test_wave51a_arabic_concepts_normalized_score_parity_and_series_reuse():
+def test_arabic_concepts_normalized_score_parity_and_series_reuse():
     """Wave 51A: Pre-normalized Arabic concepts, stable relevance denominator, and series stem/repeat rules."""
     import inspect
 
@@ -2622,7 +2595,7 @@ def test_wave51a_arabic_concepts_normalized_score_parity_and_series_reuse():
     assert "max(0.75," not in direct_src
 
 
-def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
+def test_portrait_and_manifest_qc_hardening(tmp_path: Path):
     """Wave 51A: Portrait 1024px floor, uniform metadata dims, missing height= AST check, and unhydrated skip counts."""
     import pipeline.qc_local as qc_local
 
@@ -2651,7 +2624,7 @@ def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
     assert "ocr_skipped_unhydrated_count" in res
 
 
-def test_wave54c_loc_nested_rights_negated_pd_and_license_filters(monkeypatch):
+def test_loc_nested_rights_negated_pd_and_license_filters(monkeypatch):
     """Wave 54C: Nested LoC item['item'] rights, negated PD rejection, and PD-not-commercial rejection."""
     # Nested LoC public domain record succeeds
     nested_pd_item = {
@@ -2695,7 +2668,7 @@ def test_wave54c_loc_nested_rights_negated_pd_and_license_filters(monkeypatch):
         assert media_selector.is_commercial_derivative_open_license(ok_lic) is True, ok_lic
 
 
-def test_wave54c_diacritic_folding_and_compound_token_denylists():
+def test_diacritic_folding_and_compound_token_denylists():
     """Wave 54C: NFKD diacritic folding in is_metadata_clean and compound tokens (Hong Kong, TP-Link)."""
     assert media_selector.is_metadata_clean(title="İstanbul skyline", license_name="CC0") is False
     assert media_selector.is_metadata_clean(title="Baghdad skyline", license_name="CC0") is True
@@ -2732,7 +2705,7 @@ def test_wave54c_diacritic_folding_and_compound_token_denylists():
     assert tp_eval["accepted"] is False and "corporate_brand_mismatch" in tp_eval["rejection_reasons"]
 
 
-def test_wave54c_nasa_large_probe_and_non_wikimedia_head_fallback(monkeypatch):
+def test_nasa_large_probe_and_non_wikimedia_head_fallback(monkeypatch):
     """Wave 54C: NASA ~large.jpg probes actual dimensions; _fetch_live_manifest_metadata falls back to Range GET on HEAD 405."""
     probed_urls: list[str] = []
 
@@ -2818,7 +2791,7 @@ def test_wave54c_nasa_large_probe_and_non_wikimedia_head_fallback(monkeypatch):
 
 
 @pytest.mark.requires_pil
-def test_wave54c_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path: Path, monkeypatch, pil_image):
+def test_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path: Path, monkeypatch, pil_image):
     """Wave 54C: Tier 1 description/categories, OpenAI 1536x1024 default, no procedural_4k_plate when disallowed, and 8K AI upgrade."""
     import base64
     import io
@@ -2979,7 +2952,7 @@ def test_wave54c_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path:
     assert upgraded_ai["source_type"] == "ai_4k_plate"
 
 
-def test_wave54c_semantic_hard_gate_denylists_arabic_stemming_and_series_reuse(tmp_path: Path):
+def test_semantic_hard_gate_denylists_arabic_stemming_and_series_reuse(tmp_path: Path):
     """Wave 54C: Hard semantic prerequisite, US military/currency denylists, دجله stemming, description preflight, and LCCN/Flickr series stems."""
     # 1. Hard semantic prerequisite: 8K CC0 candidate with weak overlap / no title hit / no English hit scores 0.0 and is rejected
     no_title_hit = media_selector.score_candidate_relevance(
@@ -3124,7 +3097,7 @@ def test_wave54c_semantic_hard_gate_denylists_arabic_stemming_and_series_reuse(t
     assert any("consecutive" in v.lower() and "man_at_desk_in_office" in v for v in lccn_consec), lccn_consec
 
 
-def test_wave54d_qc_local_boilerplate_unhydrated_and_coherence_policy(tmp_path: Path):
+def test_qc_local_boilerplate_unhydrated_and_coherence_policy(tmp_path: Path):
     """Wave 54D: boilerplate screening_notes rejection, UNHYDRATED status (never PASS), and coherence-first 8K/4K policy."""
     import pipeline.qc_local as qc_local
 
@@ -3208,7 +3181,7 @@ def test_wave54d_qc_local_boilerplate_unhydrated_and_coherence_policy(tmp_path: 
     assert req_fail["ok"] is False and req_fail["status"] == "FAIL"
 
 
-def test_wave54d_canonical_manifest_coherence_and_provenance():
+def test_canonical_manifest_coherence_and_provenance():
     """Wave 54D: canonical assets/media_manifest.json has zero wave51a stamps, preserved CPU plate, and passes preflight."""
     import pipeline.qc_local as qc_local
 
