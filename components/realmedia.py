@@ -10,10 +10,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 try:
@@ -25,13 +22,23 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
-from components.icons import validate_and_sanitize_svg_strict
+from components.icons import (
+    DEFAULT_SVG_RASTER_TIMEOUT,
+    _CHROMIUM_NETWORK_ISOLATION_ARGS,
+    _DEFAULT_SVG_RASTER_SIZE,
+    _rasterize_svg_to_png,
+    _try_browser_svg_rasterizers,
+    _try_cli_svg_rasterizers,
+    _validate_and_sanitize_svg_for_raster,
+    validate_and_sanitize_svg_strict,
+)
 from components.plates import (
     INDIGO_RGB as INDIGO,
     PLATE_CACHE_VER,
     _compensated_canvas_width,
     _is_valid_cached_file,
     _remote_photo_fetch_enabled,
+    _shadow_blur_pad,
     atomic_save_image as _atomic_save,
     cache_key as _cache_key,
     finish_plate_image as _finish_plate,
@@ -39,6 +46,7 @@ from components.plates import (
     grade_image as _grade,
     make_radial_glow_image,
     open_asset_rgb,
+    render_glow_plate,
     resolve_contained_asset_path as _resolve_contained,
     resolve_plate_resolution as _resolve_plate_resolution,
     rounded_mask as _rounded_mask,
@@ -81,7 +89,6 @@ _PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 # Official 2:3 (1024x1536) speaker portrait aspect ratio and default Manim dimensions
 PORTRAIT_ASPECT_RATIO = 2.0 / 3.0
 MIN_PORTRAIT_HEIGHT = 3.8
-MIN_PORTRAIT_WIDTH = round(MIN_PORTRAIT_HEIGHT * PORTRAIT_ASPECT_RATIO, 4)
 DEFAULT_PORTRAIT_WIDTH = 3.6
 DEFAULT_PORTRAIT_HEIGHT = 5.4
 DEFAULT_PORTRAIT_PAIR_WIDTH = 3.2
@@ -261,7 +268,10 @@ def _portrait_plate_layout(
 ) -> tuple[float, int, int, int, int, int, int]:
     """Compute resolution-scaled portrait geometry shared by renderer and mobject scaler."""
     base_px_w, res_scale = _foreground_raster_scale(eff_w, min_px=1200, baseline_px=1200, target_size=target_size)
-    scaled_pad = max(42, round(42 * res_scale))
+    scaled_blur = max(1, round(20 * res_scale))
+    sh_pad = _shadow_blur_pad(scaled_blur)
+    shadow_shift = max(abs(round(10 * res_scale)), abs(round(16 * res_scale)))
+    scaled_pad = max(42, round(42 * res_scale), sh_pad + shadow_shift + 2)
     px_w, px_h, pad_x, pad_y, canvas_w, canvas_h = _compute_aspect_locked_portrait_geometry(
         eff_w, eff_h, base_px_w=base_px_w, min_pad=scaled_pad,
     )
@@ -293,7 +303,7 @@ def render_framed_portrait_plate(
     scaled_bw = max(2, round(int(border_width) * res_scale))
     scaled_blur = max(1, round(20 * res_scale))
     key = _cache_key(
-        "portrait_framed_v4",
+        "portrait_framed_v5",
         (src_path.name, round(eff_w, 3), round(eff_h, 3), px_w, px_h, border, scaled_bw, scaled_radius, focus),
         source_path=src_path,
     ) + ".png"
@@ -309,8 +319,10 @@ def render_framed_portrait_plate(
         canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
         mask = _rounded_mask(px_w, px_h, scaled_radius)
         shadow = _shadow_layer(px_w, px_h, scaled_radius, blur=scaled_blur, alpha=185)
-        shadow_x = min(canvas_w - px_w, max(0, pad_x + round(10 * res_scale)))
-        shadow_y = min(canvas_h - px_h, max(0, pad_y + round(16 * res_scale)))
+        sh_pad_x = (shadow.width - px_w) // 2
+        sh_pad_y = (shadow.height - px_h) // 2
+        shadow_x = min(canvas_w - shadow.width, max(0, pad_x + round(10 * res_scale) - sh_pad_x))
+        shadow_y = min(canvas_h - shadow.height, max(0, pad_y + round(16 * res_scale) - sh_pad_y))
         canvas.alpha_composite(shadow, (shadow_x, shadow_y))
 
         photo = img.convert("RGBA")
@@ -511,162 +523,6 @@ def _cover(img, w, h):
     return ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)
 
 
-DEFAULT_SVG_RASTER_TIMEOUT = 60
-_DEFAULT_SVG_RASTER_SIZE = 1440
-# Reuse canonical Chromium isolation flags (zero duplicate flag list)
-_CHROMIUM_NETWORK_ISOLATION_ARGS = CHROMIUM_SVG_ISOLATION_ARGS
-
-
-def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
-    """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
-    return validate_and_sanitize_svg_strict(raw_markup)
-
-
-def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
-    """Attempt native CLI SVG rasterizers (rsvg-convert, resvg, inkscape, ImageMagick)."""
-    candidates: list[list[str]] = []
-    if shutil.which("rsvg-convert"):
-        candidates.append(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out_png), "--", str(tmp_svg_path)])
-    if shutil.which("resvg"):
-        candidates.append(["resvg", "-w", str(size), "-h", str(size), "--", str(tmp_svg_path), str(out_png)])
-    if shutil.which("inkscape"):
-        candidates.append([
-            "inkscape", "--export-type=png", f"--export-filename={out_png}",
-            f"--export-width={size}", f"--export-height={size}",
-            "--export-background-opacity=0", "--", str(tmp_svg_path),
-        ])
-    im_bin = shutil.which("magick") or shutil.which("convert")
-    if im_bin:
-        candidates.append([
-            im_bin, "-background", "none", "-density", "300",
-            f"svg:{tmp_svg_path.resolve()}", "-resize", f"{size}x{size}", f"PNG32:{out_png.resolve()}",
-        ])
-    for cmd in candidates:
-        try:
-            res = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
-            if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-                return True
-        except subprocess.TimeoutExpired:
-            pass
-        out_png.unlink(missing_ok=True)
-    return False
-
-
-def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int, timeout: int) -> bool:
-    """Attempt network-isolated headless Chromium (Playwright or Chrome CLI) SVG rasterization."""
-    html_doc = (
-        "<!doctype html><html><head><meta charset='utf-8'><style>"
-        "html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;}"
-        f"svg{{display:block;width:100%;height:100%;}}</style></head><body>{sanitized_markup}</body></html>"
-    )
-    try:
-        from playwright.sync_api import sync_playwright
-        timeout_ms = int(timeout * 1000)
-        with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True, args=list(CHROMIUM_SVG_ISOLATION_ARGS))
-            try:
-                context = browser.new_context(
-                    viewport={"width": size, "height": size}, java_script_enabled=False, offline=True,
-                )
-                page = context.new_page()
-                page.route("**/*", lambda route: route.abort())
-                page.set_content(html_doc, wait_until="load", timeout=timeout_ms)
-                page.screenshot(path=str(out_png), omit_background=True, timeout=timeout_ms)
-            finally:
-                browser.close()
-        if out_png.exists() and out_png.stat().st_size > 0:
-            return True
-    except Exception:
-        out_png.unlink(missing_ok=True)
-
-    chrome_bin = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
-    if not chrome_bin:
-        return False
-    tmp_html_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".html", encoding="utf-8", delete=False) as tmp_html:
-            tmp_html.write(html_doc)
-            tmp_html_path = Path(tmp_html.name).resolve()
-        res = subprocess.run(
-            [
-                chrome_bin, "--headless", *CHROMIUM_SVG_ISOLATION_ARGS,
-                "--default-background-color=00000000",
-                f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
-            ],
-            capture_output=True, check=False, timeout=timeout,
-        )
-        if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
-            return True
-    except subprocess.TimeoutExpired:
-        pass
-    finally:
-        if tmp_html_path is not None:
-            tmp_html_path.unlink(missing_ok=True)
-    out_png.unlink(missing_ok=True)
-    return False
-
-
-def _rasterize_svg_to_png(
-    svg_path: Path | str,
-    out_png: Path | str,
-    size: int = _DEFAULT_SVG_RASTER_SIZE,
-    timeout: int = DEFAULT_SVG_RASTER_TIMEOUT,
-) -> bool:
-    """Validate/sanitize SVG markup and atomically rasterize to RGBA PNG via sibling temp file + os.replace()."""
-    svg_path = Path(svg_path)
-    out_png = Path(out_png).resolve()
-    if not svg_path.is_file():
-        return False
-
-    sanitized_markup = _validate_and_sanitize_svg_for_raster(svg_path.read_text(encoding="utf-8"))
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-
-    tmp_svg_path: Path | None = None
-    tmp_png_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".svg", encoding="utf-8", delete=False) as tmp_svg:
-            tmp_svg.write(sanitized_markup)
-            tmp_svg_path = Path(tmp_svg.name).resolve()
-
-        with tempfile.NamedTemporaryFile(
-            dir=out_png.parent,
-            prefix=f".{out_png.stem}.",
-            suffix=".tmp.png",
-            delete=False,
-        ) as tmp_png:
-            tmp_png_path = Path(tmp_png.name).resolve()
-
-        rendered = False
-        try:
-            import cairosvg
-            cairosvg.svg2png(
-                bytestring=sanitized_markup.encode("utf-8"),
-                write_to=str(tmp_png_path), output_width=size, output_height=size,
-            )
-            rendered = tmp_png_path.exists() and tmp_png_path.stat().st_size > 0
-        except Exception:
-            tmp_png_path.unlink(missing_ok=True)
-
-        if not rendered:
-            rendered = _try_cli_svg_rasterizers(tmp_svg_path, tmp_png_path, size, timeout)
-        if not rendered:
-            rendered = _try_browser_svg_rasterizers(sanitized_markup, tmp_png_path, size, timeout)
-
-        if rendered and tmp_png_path.exists() and tmp_png_path.stat().st_size > 0:
-            os.replace(tmp_png_path, out_png)
-            tmp_png_path = None
-            return True
-        return False
-    finally:
-        if tmp_svg_path is not None:
-            tmp_svg_path.unlink(missing_ok=True)
-        if tmp_png_path is not None:
-            tmp_png_path.unlink(missing_ok=True)
-
-
-rasterize_svg_to_png = _rasterize_svg_to_png
-
-
 def _plate_mobject(out, width=None):
     m = _manim()
     mob = m.ImageMobject(str(out))
@@ -731,12 +587,25 @@ def _assemble_rgba(
     rim=None,
     rim_width: int = 6,
 ):
-    """Composite an RGBA foreground body over its drop shadow with scaled rim stroke and optional tilt."""
+    """Composite an RGBA foreground body over its padded drop shadow with scaled rim stroke and optional tilt."""
     canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    canvas.alpha_composite(
-        _shadow_layer(body.width, body.height, radius, blur, alpha),
-        (pos[0], pos[1] + shadow_dy),
-    )
+    shadow = _shadow_layer(body.width, body.height, radius, blur, alpha)
+    sh_pad_x = (shadow.width - body.width) // 2
+    sh_pad_y = (shadow.height - body.height) // 2
+    sx = int(pos[0]) - sh_pad_x
+    sy = int(pos[1]) + int(shadow_dy) - sh_pad_y
+    src_x0 = max(0, -sx)
+    src_y0 = max(0, -sy)
+    dst_x0 = max(0, sx)
+    dst_y0 = max(0, sy)
+    crop_w = min(shadow.width - src_x0, canvas.width - dst_x0)
+    crop_h = min(shadow.height - src_y0, canvas.height - dst_y0)
+    if crop_w > 0 and crop_h > 0:
+        canvas.alpha_composite(
+            shadow,
+            (dst_x0, dst_y0),
+            (src_x0, src_y0, src_x0 + crop_w, src_y0 + crop_h),
+        )
     canvas.alpha_composite(body, pos)
     if rim is not None:
         ImageDraw.Draw(canvas).rounded_rectangle(
@@ -761,8 +630,8 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     scaled_rim_w = max(2, round(6 * res_scale))
     pad_xy = round(160 * res_scale)
     pos = (round(80 * res_scale), round(64 * res_scale))
-    shadow_dy = round(32 * res_scale)
-    shadow_blur = max(1, round(28 * res_scale))
+    shadow_dy = round(20 * res_scale)
+    shadow_blur = max(1, round(24 * res_scale))
     key = _cache_key(
         f"card_{Path(name).stem}",
         (PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, scaled_rim_w, darken, tint, tuple(rim), tilt),
@@ -797,16 +666,6 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     return mob
 
 
-def render_glow_plate(color=(240, 180, 41), alpha=110, size=900, blur=40):
-    """Headless vectorized radial light pool generator; returns cached file Path."""
-    key = _cache_key("glow", (PLATE_CACHE_VER, tuple(color), alpha, size, blur)) + ".png"
-    out = _graded_path(key)
-    if not _is_valid_cached_file(out):
-        img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
-        _atomic_save(img, out)
-    return out
-
-
 __all__ = [
     "DEFAULT_PORTRAIT_HEIGHT",
     "DEFAULT_PORTRAIT_PAIR_HEIGHT",
@@ -817,7 +676,6 @@ __all__ = [
     "INDIGO",
     "MAX_IMAGE_PIXELS",
     "MIN_PORTRAIT_HEIGHT",
-    "MIN_PORTRAIT_WIDTH",
     "PEOPLE_DIR",
     "PORTRAIT_ASPECT_RATIO",
     "PORTRAIT_REGISTRY",
@@ -828,7 +686,6 @@ __all__ = [
     "framed_portrait",
     "framed_portrait_pair",
     "load_portrait_registry",
-    "rasterize_svg_to_png",
     "render_bg_plate",
     "render_framed_portrait_plate",
     "render_glow_plate",

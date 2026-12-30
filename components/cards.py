@@ -25,12 +25,15 @@ from manim import (
     VMobject,
 )
 
+from components.arabic import _default_kufi_weight, ar_paragraph, ar_title
+from components.badges import bignum, fit_arabic_text, icon_text_row, qmark, safe_deep_icon
 from components.layout import (
     LayoutOverflowError,
     SAFE_X,
     SAFE_Y,
     SAFE_Y_BOTTOM,
     _align_opposite_y,
+    _resolve_primary_visual_target,
     _text_descendants,
     ar_single_label,
     centered_stack,
@@ -45,24 +48,25 @@ from components.layout import (
     scaled_ar_label,
     scaled_bullet_line,
 )
+from components.realmedia import PORTRAIT_ASPECT_RATIO, enforce_uniform_portrait_dimensions
 from components.tokens import (
     C,
     MAIN_TITLE_DEFAULT_PT,
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SCALE_HIERARCHY,
+    SIZE,
     WCAG_AA_LARGE,
     alpha_composite_hex,
     contrast_ratio,
     enforce_typography_hierarchy,
     safe_ui_opacity as _safe_ui_opacity,
+    text_color as _text_color,
     ui_color as _ui_color,
 )
 
-CARD_DEFAULT_PAD_Y = 0.60
 CARD_MIN_PAD_Y = 0.48
 CARD_DEFAULT_TOP_PAD = 0.30
-CARD_MIN_TOP_PAD = 0.24
 
 
 def _build_card_shell(
@@ -256,8 +260,6 @@ def equalize_card_heights(cards, target_height=None):
                 _resize_card_height(c, eff_h)
 
     if len(portraits) >= 2 or (portraits and target_height is not None):
-        from components.realmedia import PORTRAIT_ASPECT_RATIO, enforce_uniform_portrait_dimensions
-
         portrait_mobs = [getattr(c, "portrait", c) for c in portraits]
         p_h = float(target_height) if target_height is not None else max(float(p.height) for p in portrait_mobs)
         ref = portrait_mobs[0]
@@ -564,9 +566,6 @@ class RTLGrid:
         bg: str = C.BG,
     ):
         """Build a right-aligned single-line RTL shot header flush to `safe_x`, clearing the top-left logo."""
-        from components.arabic import ar_paragraph, ar_title
-        from components.tokens import text_color as _text_color
-
         max_header_w = max(4.0, self.safe_x - self.LOGO_CLEAR_LEFT_X)
         title_pt, sub_pt = enforce_typography_hierarchy(title_size, sub_size, min_step=8)
         title_pt, kicker_pt = enforce_typography_hierarchy(title_pt, kicker_size, min_step=8)
@@ -860,8 +859,11 @@ class RTLGrid:
                 return placed
             equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=buff, aligned_edge=aligned_edge)
-        if align_y_target is not None:
-            _align_opposite_y(right_mob, left_mob, align_y_target)
+        resolved_y_target = align_y_target
+        if resolved_y_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
+            resolved_y_target = _resolve_primary_visual_target(right_mob, left_mob)
+        if resolved_y_target is not None:
+            _align_opposite_y(right_mob, left_mob, resolved_y_target)
         placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
         placed.primary_mob = right_mob
         placed.secondary_mob = left_mob
@@ -878,6 +880,7 @@ class RTLGrid:
         header_mob=None,
         gap: float = 0.30,
         aligned_edge=ORIGIN,
+        align_y_target=None,
         strict: bool = True,
     ):
         """Single-speaker RTL split placing the person's portrait on the RIGHT by default."""
@@ -889,6 +892,8 @@ class RTLGrid:
             max_width=self.width,
             aligned_edge=aligned_edge,
         )
+        if align_y_target is not None:
+            _align_opposite_y(portrait_mob, content_mob, align_y_target)
         return self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
 
 
@@ -933,8 +938,6 @@ def _phone_status_chrome(
     When `offline=True` (e.g. `icon_name='wifi-off'`), renders disconnected signal/Wi-Fi
     indicators (`reception-0` + `wifi-off`) instead of full connected reception bars.
     """
-    from components.badges import safe_deep_icon
-
     status_chrome = Group()
     status_chrome.offline = bool(offline)
     if not show_status_chrome:
@@ -986,8 +989,6 @@ def _phone_emblem_header(
     show_bio_header: bool,
 ):
     """Build smartphone optional SIM chip/verified bar and central biometric/emblem header."""
-    from components.badges import qmark, safe_deep_icon
-
     sections: list = []
     verified = None
     chip_grp = None
@@ -1035,8 +1036,6 @@ def _phone_emblem_header(
 
 def _phone_app_grid(inner_max_w: float, accent: str, app_icons):
     """Build smartphone 3xN app tile grid with page indicator dots."""
-    from components.badges import safe_deep_icon
-
     default_apps: tuple[tuple[str, str], ...] = (
         ("grid-fill", C.TEAL),
         ("passport-fill", C.SKY_LIGHT),
@@ -1117,8 +1116,6 @@ def _phone_qr_and_bars(inner_max_w: float, accent: str, show_qr: bool, show_bars
 
 def _phone_dock(inner_max_w: float, accent: str, home_bar, dock_icons):
     """Build smartphone bottom navigation dock anchored above the home bar."""
-    from components.badges import safe_deep_icon
-
     default_dock: tuple[tuple[str, str], ...] = (
         ("house-door-fill", accent),
         ("search", C.TEXT_SOFT),
@@ -1158,8 +1155,6 @@ def _phone_text_sections(
     sub_size: int,
 ):
     """Build optional smartphone badge, title, and subtitle mobjects."""
-    from components.badges import bignum
-
     sections: list = []
     badge_mob = title_mob = sub_mob = None
     if badge_text:
@@ -1184,6 +1179,83 @@ def _phone_text_sections(
         )
         sections.append(sub_mob)
     return sections, badge_mob, title_mob, sub_mob
+
+
+def _phone_shell_and_chrome(
+    eff_w: float,
+    eff_h: float,
+    accent: str,
+    icon_name: str,
+    show_status_chrome: bool,
+):
+    """Build smartphone outer bezel, screen, dynamic island, status chrome, and home bar."""
+    bezel_r = min(0.30, eff_w * 0.145)
+    bezel = RoundedRectangle(
+        corner_radius=bezel_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=accent, stroke_width=3.4,
+    )
+    scr_w, scr_h = eff_w - 0.18, eff_h - 0.22
+    screen = RoundedRectangle(
+        corner_radius=max(0.14, bezel_r - 0.08), width=scr_w, height=scr_h,
+        fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.BORDER, stroke_width=1.4,
+    )
+    island = RoundedRectangle(
+        corner_radius=0.055, width=eff_w * 0.34, height=0.10,
+        fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_color=C.BORDER, stroke_width=1.0,
+    ).move_to([0.0, screen.get_top()[1] - 0.13, 0.0])
+    cam_dot = Circle(radius=0.024, fill_color=C.SKY_LIGHT, fill_opacity=0.75, stroke_width=0).move_to(
+        [island.get_right()[0] - 0.08, island.get_center()[1], 0.0]
+    )
+    status_chrome = _phone_status_chrome(
+        eff_w,
+        screen,
+        island,
+        show_status_chrome,
+        offline=_is_offline_phone_icon(icon_name),
+    )
+    status_pill = Group(island, cam_dot, status_chrome) if show_status_chrome else VGroup(island, cam_dot)
+    home_bar = RoundedRectangle(
+        corner_radius=0.025, width=eff_w * 0.38, height=0.05,
+        fill_color=C.BORDER, fill_opacity=0.85, stroke_width=0,
+    ).move_to([0.0, screen.get_bottom()[1] + 0.11, 0.0])
+    return bezel, screen, scr_w, island, status_chrome, status_pill, home_bar
+
+
+def _phone_assemble_body(
+    bezel,
+    screen,
+    status_pill,
+    inner_stack,
+    dock_grp,
+    home_bar,
+    *,
+    show_dock: bool,
+    target_height: float | None,
+    caption_text: str | None,
+    caption_color: str | None,
+    caption_size: int,
+    caption_max_width: float,
+    caption_buff: float,
+    accent: str,
+):
+    """Assemble the final smartphone body, apply optional target height, and attach caption."""
+    phone_body = (
+        Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar)
+        if show_dock
+        else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    )
+    if target_height is not None:
+        phone_body.scale_to_fit_height(float(target_height))
+
+    caption_mob = None
+    if caption_text:
+        caption_mob = fit_arabic_text(
+            str(caption_text), max_width=float(caption_max_width), size=int(caption_size),
+            color=accent if caption_color is None else caption_color, bg=C.BG,
+            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
+        )
+        return centered_stack(phone_body, caption_mob, buff=float(caption_buff)), caption_mob
+    return phone_body, caption_mob
 
 
 def smartphone_mockup(
@@ -1223,41 +1295,13 @@ def smartphone_mockup(
     lint_ignore_text: bool = True,
 ):
     """Episode-agnostic tall modern smartphone vector mockup (`~9:19.5`, strictly `height >= 1.8 * width`)."""
-    from components.badges import fit_arabic_text
-
     eff_h = max(2.8, float(height))
     eff_w = min(float(width), eff_h / 1.85)
     eff_status = accent if status_color is None else status_color
 
-    bezel_r = min(0.30, eff_w * 0.145)
-    bezel = RoundedRectangle(
-        corner_radius=bezel_r, width=eff_w, height=eff_h,
-        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=accent, stroke_width=3.4,
+    bezel, screen, scr_w, island, status_chrome, status_pill, home_bar = _phone_shell_and_chrome(
+        eff_w, eff_h, accent, icon_name, show_status_chrome,
     )
-    scr_w, scr_h = eff_w - 0.18, eff_h - 0.22
-    screen = RoundedRectangle(
-        corner_radius=max(0.14, bezel_r - 0.08), width=scr_w, height=scr_h,
-        fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.BORDER, stroke_width=1.4,
-    )
-    island = RoundedRectangle(
-        corner_radius=0.055, width=eff_w * 0.34, height=0.10,
-        fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_color=C.BORDER, stroke_width=1.0,
-    ).move_to([0.0, screen.get_top()[1] - 0.13, 0.0])
-    cam_dot = Circle(radius=0.024, fill_color=C.SKY_LIGHT, fill_opacity=0.75, stroke_width=0).move_to(
-        [island.get_right()[0] - 0.08, island.get_center()[1], 0.0]
-    )
-    status_chrome = _phone_status_chrome(
-        eff_w,
-        screen,
-        island,
-        show_status_chrome,
-        offline=_is_offline_phone_icon(icon_name),
-    )
-    status_pill = Group(island, cam_dot, status_chrome) if show_status_chrome else VGroup(island, cam_dot)
-    home_bar = RoundedRectangle(
-        corner_radius=0.025, width=eff_w * 0.38, height=0.05,
-        fill_color=C.BORDER, fill_opacity=0.85, stroke_width=0,
-    ).move_to([0.0, screen.get_bottom()[1] + 0.11, 0.0])
 
     inner_max_w = max(1.1, scr_w - 0.24)
     inner_top_y = float(island.get_bottom()[1]) - 0.12
@@ -1312,24 +1356,13 @@ def smartphone_mockup(
             if tm is not None:
                 mark_lint_ignore(tm)
 
-    phone_body = (
-        Group(bezel, screen, status_pill, inner_stack, dock_grp, home_bar)
-        if show_dock
-        else Group(bezel, screen, status_pill, inner_stack, home_bar)
+    phone, caption_mob = _phone_assemble_body(
+        bezel, screen, status_pill, inner_stack, dock_grp, home_bar,
+        show_dock=show_dock, target_height=target_height,
+        caption_text=caption_text, caption_color=caption_color,
+        caption_size=caption_size, caption_max_width=caption_max_width,
+        caption_buff=caption_buff, accent=accent,
     )
-    if target_height is not None:
-        phone_body.scale_to_fit_height(float(target_height))
-
-    caption_mob = None
-    if caption_text:
-        caption_mob = fit_arabic_text(
-            str(caption_text), max_width=float(caption_max_width), size=int(caption_size),
-            color=accent if caption_color is None else caption_color, bg=C.BG,
-            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
-        )
-        phone = centered_stack(phone_body, caption_mob, buff=float(caption_buff))
-    else:
-        phone = phone_body
 
     phone.bezel, phone.screen, phone.scan_arc, phone.bio_ring = bezel, screen, scan_arc, bio_ring
     phone.icon_mob, phone.qr, phone.bars, phone.verified = icon_mob, qr_grp, bars, verified
@@ -1349,12 +1382,15 @@ def editorial_line(
     icon_name: str | None = None,
     bg: str = C.BG,
     weight: str | None = None,
+    role: str | None = None,
 ) -> Group:
     """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
-    from components.badges import fit_arabic_text, icon_text_row
-
-    eff_weight = weight if weight is not None else "Regular"
     eff_size = max(MIN_FONT_SIZE, int(size))
+    eff_weight = (
+        _default_kufi_weight(eff_size, role=role)
+        if (weight is None and role is not None)
+        else (weight if weight is not None else "Regular")
+    )
     if icon_name:
         txt_w = max(2.0, float(max_width) - 0.85)
         txt = fit_arabic_text(
@@ -1387,8 +1423,6 @@ def bottom_strip(
     weight: str | None = "Regular",
 ) -> Group:
     """Boxless editorial bottom takeaway strip: horizontal hairline + right accent bar + single-line copy."""
-    from components.badges import fit_arabic_text
-
     rule = divider(color=accent, width=width, opacity=0.45)
     bar = divider(color=accent, width=0.045, height=0.46, orientation="v", style="bar", opacity=0.95)
     txt = fit_arabic_text(
@@ -1410,16 +1444,17 @@ def editorial_list(
     size: int = MIN_FONT_SIZE,
     item_buff: float = 0.36,
     weight: str | None = None,
+    role: str | None = None,
 ) -> Group:
     """Right-aligned vertical stack of boxless `editorial_line` rows with exposed `.rows`."""
     rows = []
     for spec in items:
         if len(spec) == 3:
             txt, col, ic = spec
-            rows.append(editorial_line(txt, col, max_width=max_width, size=size, icon_name=ic, weight=weight))
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, icon_name=ic, weight=weight, role=role))
         else:
             txt, col = spec
-            rows.append(editorial_line(txt, col, max_width=max_width, size=size, weight=weight))
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, weight=weight, role=role))
     col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
     col.rows = rows
     return col
@@ -1435,8 +1470,6 @@ def editorial_context(
     body_size: int = 28,
 ) -> VGroup:
     """Concise unboxed RTL editorial context column (Bold heading + Regular secondary bullets + right rail)."""
-    from components.badges import bignum
-
     col = _ui_color(accent, C.BG)
     inner_w = width - 0.34
     if str(heading).strip().isascii():
@@ -1478,9 +1511,6 @@ def boxless_callout(
     secondary: bool = True,
 ) -> VGroup:
     """Boxless-by-default high-contrast Arabic callout with optional direct icon and accent underline."""
-    from components.badges import safe_deep_icon
-    from components.tokens import text_color as _text_color
-
     col = _ui_color(accent, C.BG)
     t_col = text_col if text_col is not None else _text_color(col, C.BG)
     lbl_max_w = max_width - (0.62 if icon_name else 0.0)
@@ -1514,9 +1544,6 @@ def stat_meter_col(
     primary_size: int = 54,
 ) -> Group:
     """Compact RTL stat column: mini progress meter + primary KPI/heading + lighter single-line label."""
-    from components.badges import bignum, fit_arabic_text
-    from components.tokens import SIZE
-
     meter = mini_meter(frac, accent, width=min(2.8, max_width - 0.35), height=0.14)
     pri = (
         bignum(primary, size=primary_size, color=accent, bg=C.BG)
@@ -1544,10 +1571,6 @@ def instrument_col(
     max_width: float = 3.35,
 ) -> Group:
     """Numbered test/instrument column with inline 1.33x direct icon + bold single-line title & lighter subtitle."""
-    from components.arabic import ar_title
-    from components.badges import bignum, fit_arabic_text, icon_text_row
-    from components.tokens import SIZE
-
     num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
     rule = divider(color=accent, width=min(1.4, max_width * 0.42), height=0.055, style="bar", opacity=0.92)
     top = rtl_row(num, rule, buff=0.20)
@@ -1567,10 +1590,8 @@ def instrument_col(
 
 
 __all__ = [
-    "CARD_DEFAULT_PAD_Y",
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
-    "CARD_MIN_TOP_PAD",
     "RTLGrid",
     "rtl_grid",
     "card_row",

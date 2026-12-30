@@ -17,14 +17,16 @@ for the 14-chapter institutional Arabic Manim pipeline.
   `clamp_camera_focus()`, `CAMERA_FOCUS_PUSHES`) preserving fixed-in-frame 2D HUD
   overlays and the persistent top-left logo
 - Institutional SFX timeline hooks (`cue_sound()`, `export_sfx_timeline()`) compatible
-  with `audio_master.py` and `template/scripts/finalize.py`
+  with `audio_master.py`
 - Shared chapter runner (`run_chapter_shots()`) with transition SFX and zero mobject leaks
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 import json
 import logging
 import math
+import os
 import re
 import site
 from pathlib import Path
@@ -37,7 +39,11 @@ from manim import (Cube, Cylinder, DashedLine, DecimalNumber, ImageMobject,
                    Line, Line3D, MarkupText, MathTex, Paragraph, Prism, Sphere,
                    Surface, SVGMobject, Tex, Text, ThreeDScene, Torus, config)
 
-from components.arabic import active_word_timestamps, set_active_word_timestamps
+from components.arabic import (
+    active_word_timestamps,
+    resolve_word_timestamps_for_text,
+    set_active_word_timestamps,
+)
 
 from components.cues import (
     ALIGNMENT_ENV_VAR as ALIGNMENT_ENV_VAR,
@@ -117,7 +123,6 @@ MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 APCA_LARGE_MIN_LC = APCA_LC_LARGE         # 45.0 (WCAG 3.0 APCA floor for large text >= 52pt)
 APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body text < 52pt)
-OVERLAP_AREA_THRESHOLD = 0.05
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)
 # Top-left channel logo 24px HD clearance box (matches pipeline/qc_local.py VISUAL_QC_LOGO_* constants)
@@ -1857,8 +1862,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
     def _load_active_word_timestamps(self, asr_filename=None, build_dir=None, alignment_path=None):
         """Load word-level ASR/forced-alignment timestamps for `WriteRTL` auto-sync."""
-        import os
-
         bdir = Path(build_dir) if build_dir is not None else (
             Path(self.build_dir) if getattr(self, "build_dir", None) is not None else BUILD_DIR
         )
@@ -1945,8 +1948,6 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         window_sec: float = 14.0,
     ) -> list[dict] | None:
         """Resolve ASR word timestamps for an on-screen Arabic headline against active words."""
-        from components.arabic import resolve_word_timestamps_for_text
-
         words = getattr(self, "_active_word_timestamps", None) or None
         if not words:
             return None
@@ -2294,16 +2295,29 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         """Return True if `mob` is an indivisible 3D boundary (`_is_3d` or a 3D primitive)."""
         return bool(getattr(mob, "_is_3d", False) or isinstance(mob, THREE_D_PRIMITIVE_TYPES))
 
+    def _is_world_3d_boundary(self, mob) -> bool:
+        """Return True if `mob` is an indivisible 3D or world-space 3D boundary."""
+        return bool(self._is_atomic_3d(mob) or getattr(mob, "_world_3d", False))
+
+    def _contains_world_3d(self, mob) -> bool:
+        """Return True if `mob` or any descendant is true-3D geometry or flagged `_world_3d`."""
+        if self._is_world_3d_boundary(mob):
+            return True
+        for child in getattr(mob, "submobjects", ()):
+            if self._contains_world_3d(child):
+                return True
+        return False
+
     def _filter_pure_2d_hud_targets(self, *mobs, exclude=None) -> list:
-        """Partition `mobs` into highest pure-2D roots, strictly excluding any 3D geometry."""
+        """Partition `mobs` into highest pure-2D roots, strictly excluding 3D and `_world_3d` geometry."""
         out: list = []
 
         def _visit(node):
             if node is None or (exclude is not None and node is exclude):
                 return
-            if self._is_atomic_3d(node):
+            if self._is_world_3d_boundary(node):
                 return
-            if not self._contains_3d_geometry(node):
+            if not self._contains_world_3d(node):
                 out.append(node)
                 return
             for child in getattr(node, "submobjects", ()):
@@ -2349,31 +2363,20 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         return False
 
     def _is_2d_plate_or_hud(self, mob, exclude=None) -> bool:
-        """Return True if `mob` is a pure-2D background plate, UI mockup, icon, or
-        Arabic/HUD text overlay that must stay fixed-in-frame during 3D camera moves."""
+        """Return True for every non-excluded mobject containing no 3D geometry and no `_world_3d` flag."""
         if mob is None or (exclude is not None and mob is exclude):
             return False
-        if self._contains_3d_geometry(mob):
+        if self._contains_world_3d(mob):
             return False
-        if getattr(mob, "_is_2d_plate", False) or getattr(mob, "z_index", 0) < 0:
-            return True
-        if isinstance(mob, (ImageMobject, SVGMobject)):
-            return True
-        if _is_text_mobject(mob) or hasattr(mob, "source_text"):
-            return True
-        # Groups containing Arabic/HUD text, icons, UI mockups, or background plates (zero 3D)
-        for child, is_text in _walk_mobjects(getattr(mob, "submobjects", ())):
-            if is_text or isinstance(child, (ImageMobject, SVGMobject)) or getattr(child, "_is_2d_plate", False):
-                return True
-        return False
+        return True
 
     def _collect_mixed_2d_hud(self, mob, exclude=None, out: list | None = None) -> list:
         """Recursively partition mixed 3D/2D containers into highest pure-2D HUD roots,
-        stopping at indivisible 3D boundaries (`_is_3d` or `THREE_D_PRIMITIVE_TYPES`)."""
+        stopping at indivisible 3D or `_world_3d` boundaries."""
         result = [] if out is None else out
         if mob is None or (exclude is not None and mob is exclude):
             return result
-        if self._is_atomic_3d(mob):
+        if self._is_world_3d_boundary(mob):
             return result
         if self._is_2d_plate_or_hud(mob, exclude=exclude):
             result.append(mob)
@@ -2384,16 +2387,15 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
     def auto_protect_2d_hud_and_plates(self, exclude=None) -> list:
         """Automatically partition active scene mobjects and register all pure-2D
-        background plates, persistent logo, UI mockups, icons, and Arabic HUD text
-        overlays (including pure-2D subtrees inside mixed 3D/2D groups) via
-        `register_fixed_hud` so they stay flat during 3D camera moves while every
-        3D object remains free."""
+        overlays, background plates, persistent logo, and 2D vector art (including
+        pure-2D subtrees inside mixed 3D/2D groups) via `register_fixed_hud` so they
+        stay flat during 3D camera moves while every 3D / `_world_3d` object remains free."""
         self._ensure_sync_state()
         protected = []
         for mob in list(getattr(self, "mobjects", ())):
             if self._is_2d_plate_or_hud(mob, exclude=exclude):
                 protected.append(mob)
-            elif self._contains_3d_geometry(mob):
+            elif self._contains_world_3d(mob):
                 self._collect_mixed_2d_hud(mob, exclude=exclude, out=protected)
         return self.register_fixed_hud(*protected)
 
@@ -2818,11 +2820,15 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 "smpte_clamped": bool(px["smpte_clamped"]),
             }
 
-        self.play(*push_anims, run_time=rt, rate_func=EASE.standard)
-        elapsed_s += rt
-        if do_restore and restore_rt >= dt and restore_anims:
-            self.play(*restore_anims, run_time=restore_rt, rate_func=EASE.exit)
-            elapsed_s += restore_rt
+        ctrl = getattr(self, "_shot_motion_controller", None)
+        suspender = getattr(ctrl, "suspended_targets", None)
+        ctx = suspender(list(fg_list) + list(bg_mobs)) if callable(suspender) else nullcontext()
+        with ctx:
+            self.play(*push_anims, run_time=rt, rate_func=EASE.standard)
+            elapsed_s += rt
+            if do_restore and restore_rt >= dt and restore_anims:
+                self.play(*restore_anims, run_time=restore_rt, rate_func=EASE.exit)
+                elapsed_s += restore_rt
 
         return "2d_parallax_push", elapsed_s, {
             "bg_scale": round(bg_scale, 4),
@@ -3074,7 +3080,6 @@ __all__ = [
     "MIN_TEXT_VISUAL_HEIGHT",
     "MIN_TEXT_CLEARANCE",
     "MIN_TEXT_OPACITY",
-    "OVERLAP_AREA_THRESHOLD",
     "RETENTION_BEAT_SFX_MAP",
     "SMPTE_SAFE_BOUNDS",
     "STRUCTURAL_VIOLATION_KINDS",

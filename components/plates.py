@@ -18,6 +18,7 @@ from pathlib import Path
 
 from components.tokens import (
     C,
+    REPO_ROOT,
     _manim,
     hex_to_rgb,
     is_offline_mode,
@@ -37,13 +38,12 @@ except ImportError:  # pragma: no cover - optional in bare stdlib CLI environmen
 INDIGO_RGB = (18, 0, 43)
 DARK_VIGNETTE_RGB = (6, 0, 18)
 SCRIM_RGB = (8, 0, 24)
-SHADOW_HEX = C.BG_DEEP
 UHD_4K_W, UHD_4K_H = 3840, 2160
 MASTER_8K_W, MASTER_8K_H = 7680, 4320
 DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
 FILTER_REF_W = UHD_4K_W
-PLATE_CACHE_VER = "mustafa-dec30-8k-tonemap2"
+PLATE_CACHE_VER = "mustafa-dec30-8k-tonemap3"
 
 
 def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
@@ -945,6 +945,14 @@ def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
     return m.Group(shadow, mob, frame)
 
 
+def _shadow_blur_pad(blur: float) -> int:
+    """Return transparent blur margin (pixels per side) so Gaussian tails feather to 0 alpha."""
+    r = float(blur or 0.0)
+    if r <= 0.0:
+        return 0
+    return int(math.ceil(r * 3.0)) + 2
+
+
 def rounded_mask(w, h, radius, blur=0):
     """L-mode rounded rectangle alpha mask with optional fast Gaussian feather."""
     mask = Image.new("L", (w, h), 0)
@@ -953,12 +961,44 @@ def rounded_mask(w, h, radius, blur=0):
 
 
 def shadow_layer(w, h, radius, blur, alpha=255):
-    """Unified soft drop shadow (scales blurred alpha by alpha/255 before
-    putalpha so it never leaves a solid black rectangle under images/docs)."""
-    shadow = Image.new("RGBA", (w, h), (0, 0, 0, alpha))
-    mask = rounded_mask(w, h, radius, blur)
-    shadow.putalpha(mask.point(lambda v: v * alpha // 255))
+    """Unified soft drop shadow with transparent blur padding and alpha/255 scaling.
+
+    Adds transparent blur margins around the rounded rectangle before Gaussian blurring
+    so all four outer edges feather cleanly to 0 alpha and translucent shadows never
+    become opaque black.
+    """
+    eff_alpha = max(0, min(255, int(alpha)))
+    pad = _shadow_blur_pad(blur)
+    cw, ch = int(w) + 2 * pad, int(h) + 2 * pad
+    mask = Image.new("L", (cw, ch), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [pad, pad, pad + int(w) - 1, pad + int(h) - 1],
+        radius,
+        fill=255,
+    )
+    if blur:
+        mask = fast_gaussian_blur(mask, blur)
+    shadow = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    shadow.putalpha(mask.point(lambda v: (v * eff_alpha) // 255))
     return shadow
+
+
+def render_glow_plate(
+    color: tuple[int, int, int] = (240, 180, 41),
+    alpha: int = 110,
+    size: int = 900,
+    blur: int = 40,
+    *,
+    cache_dir: Path | None = None,
+) -> Path:
+    """Headless vectorized radial light pool generator; returns cached file Path."""
+    dest_dir = (REPO_ROOT / "assets" / "real" / "graded") if cache_dir is None else Path(cache_dir)
+    key = cache_key("glow", (PLATE_CACHE_VER, tuple(color), alpha, size, blur)) + ".png"
+    out = dest_dir / key
+    if not _is_valid_cached_file(out):
+        img = make_radial_glow_image(color=color, alpha=alpha, size=size, blur=blur)
+        atomic_save_image(img, out)
+    return out
 
 
 def composite_radial_glow(
@@ -1652,8 +1692,6 @@ class ChapterPlateEngine:
         alpha: int = 120,
         z_index: int | None = None,
     ):
-        from components.realmedia import render_glow_plate
-
         mob = _manim().ImageMobject(str(render_glow_plate(color=color, alpha=alpha)))
         mob.scale_to_fit_width(width)
         mob._is_ambient_glow = True
@@ -1735,10 +1773,11 @@ class ChapterPlateEngine:
         glow_out = round(170 * res_scale)
         glow_rad = scaled_radius + round(30 * res_scale)
         glow_blur = max(1, round(46 * res_scale))
-        sh_blur = max(1, round(34 * res_scale))
+        sh_blur = max(1, round(30 * res_scale))
+        sh_pad = _shadow_blur_pad(sh_blur)
         ox = round(120 * res_scale)
-        oy = round(110 * res_scale)
-        sh_oy = round(148 * res_scale)
+        oy = round(104 * res_scale)
+        sh_oy = oy + round(28 * res_scale)
         rim_w = max(2, round(7 * res_scale))
         key = cache_key(
             "po_" + rel.replace("/", "_"),
@@ -1769,11 +1808,8 @@ class ChapterPlateEngine:
         glow_im = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         ImageDraw.Draw(glow_im).rounded_rectangle([glow_in, glow_in, w + glow_out, h + glow_out], glow_rad, fill=rim_rgb + (70,))
         canvas.alpha_composite(fast_gaussian_blur(glow_im, glow_blur), (0, 0))
-        shadow = Image.new("RGBA", (w, h), (0, 0, 0, 215))
-        sm = Image.new("L", (w, h), 0)
-        ImageDraw.Draw(sm).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
-        shadow.putalpha(fast_gaussian_blur(sm, sh_blur))
-        canvas.alpha_composite(shadow, (ox, sh_oy))
+        shadow = shadow_layer(w, h, scaled_radius, sh_blur, alpha=215)
+        canvas.alpha_composite(shadow, (ox - sh_pad, sh_oy - sh_pad))
         mask = Image.new("L", (w, h), 0)
         ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], scaled_radius, fill=255)
         photo = img.convert("RGBA")
@@ -1794,10 +1830,10 @@ class ChapterPlateEngine:
 
 
 __all__ = [
-    "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB", "SHADOW_HEX",
+    "INDIGO_RGB", "DARK_VIGNETTE_RGB", "SCRIM_RGB",
     "DEFAULT_W", "DEFAULT_H", "UHD_4K_W", "UHD_4K_H", "MASTER_8K_W", "MASTER_8K_H", "PREVIEW_HD_W", "PREVIEW_HD_H",
     "FILTER_REF_W", "CANONICAL_ASSET_PREFIXES",
-    "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image",
+    "register_asset_resolver", "composite_radial_glow", "make_radial_glow_image", "render_glow_plate",
     "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution", "scale_filter_radius",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",

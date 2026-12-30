@@ -9,21 +9,38 @@ import re
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Circle, Group, Line,
                    RoundedRectangle, VGroup)
 
-from components.arabic import (ar, ar_numeric_markup,
-                               normalize_numerals,
-                               split_arabic_lines as _split_arabic_lines)
-from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
-                              flatten_icon_layers as _flatten,
-                              load_icon, paired_icon_height, resolve_icon_path)
-from components.layout import LayoutOverflowError, divider, fit as _fit_mob
-from components.tokens import (C, MIN_FONT_SIZE, OPACITY, REPO_ROOT,
-                               alpha_composite_hex,
-                               enforce_typography_hierarchy,
-                               ensure_contrast,
-                               resolve_card_opacity,
-                               safe_ui_opacity as _safe_ui_opacity,
-                               text_color as _text_color,
-                               ui_color as _ui_color)
+from components.arabic import (
+    _ar_single_line,
+    ar,
+    ar_numeric_markup,
+    normalize_numerals,
+    split_arabic_lines as _split_arabic_lines,
+)
+from components.icons import (
+    DEFAULT_ICON_SECONDARY_FALLBACKS,
+    ICONS_ROOT,
+    _harmonious_secondary_color,
+    flatten_icon_layers as _flatten,
+    load_icon,
+    paired_icon_height,
+    resolve_icon_path,
+)
+from components.layout import divider
+from components.tokens import (
+    C,
+    MIN_FONT_SIZE,
+    OPACITY,
+    REPO_ROOT,
+    LayoutOverflowError,
+    alpha_composite_hex,
+    enforce_typography_hierarchy,
+    ensure_contrast,
+    fit as _fit_mob,
+    resolve_card_opacity,
+    safe_ui_opacity as _safe_ui_opacity,
+    text_color as _text_color,
+    ui_color as _ui_color,
+)
 
 _DARK_SURFACES = (C.BG, C.SURFACE, C.INDIGO)
 
@@ -35,19 +52,12 @@ def _dark_ui_opacity(fg_hex, opacity, bg=None):
         return _safe_ui_opacity(fg_hex, bg, opacity)
     return max(_safe_ui_opacity(fg_hex, surf, opacity) for surf in _DARK_SURFACES)
 
-ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
 FA = REPO_ROOT / "assets" / "icons" / "fa_pro" / "duotone"
-BRANDS = REPO_ROOT / "assets" / "icons" / "fa_pro" / "brands"
 
 CREAM = C.CREAM
 GOLD, TEAL, CORAL = C.GOLD, C.TEAL, C.CORAL
 VIOLET, GREEN, SKY, CLAY = C.VIOLET, C.GREEN, C.ACCENT, C.CLAY
 
-
-SECONDARY = {
-    GOLD: CORAL, CORAL: GOLD, TEAL: SKY, SKY: VIOLET,
-    VIOLET: TEAL, GREEN: GOLD, CLAY: GOLD,
-}
 BRAND_MAP = {
     "facebook": "facebook", "youtube": "youtube",
     "instagram": "instagram", "tiktok": "tiktok",
@@ -115,9 +125,6 @@ def _resolve_badge_icon_path(name, *, prefer_fa=True):
     return resolve_icon_path(name, pack="bootstrap", icons_root=ICONS_ROOT), False
 
 
-_ICON_SECONDARY_FALLBACKS = (C.CLAY, C.SLATE_LIGHT, C.BORDER, C.GOLD, C.CREAM)
-
-
 def deep_icon(name, color, height=0.9, bg=None, *, max_width=None, paired_text=None, circle=False):
     """Adapted institutional icon with cohesive same-hue tonal depth (uncircled by default)."""
     eff_bg = C.BG if bg is None else bg
@@ -139,7 +146,7 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None, paired_text=N
             secondary_opacity=sec_op,
             bg=eff_bg,
             enforce_wcag=True,
-            secondary_fallbacks=_ICON_SECONDARY_FALLBACKS,
+            secondary_fallbacks=DEFAULT_ICON_SECONDARY_FALLBACKS,
         )
     return load_icon(
         svg_path,
@@ -154,8 +161,7 @@ def deep_icon(name, color, height=0.9, bg=None, *, max_width=None, paired_text=N
 
 def safe_deep_icon(name, color, bg, height=0.8, *, max_width=None, paired_text=None, circle=False):
     """Build an adapted icon whose every visible layer meets WCAG SC 1.4.11 (>= 3.0:1) on bg (uncircled by default)."""
-    safe_primary = _ui_color(color, bg)
-    return deep_icon(name, safe_primary, height=height, bg=bg, max_width=max_width, paired_text=paired_text, circle=circle)
+    return deep_icon(name, color, height=height, bg=bg, max_width=max_width, paired_text=paired_text, circle=circle)
 
 
 _CIRCLE_INNER_RATIO_CAP = 0.64  # Inscribed square diagonal 0.64 * sqrt(2) = 0.905 < 1.0 (zero circle clipping)
@@ -378,7 +384,7 @@ def big(text, size=84, color=CREAM, shadow=False, bg=None, alignment="RIGHT", we
     return ar(text, size=size, color=safe_color, allow_latin=allow, alignment=alignment, **kw)
 
 
-def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG, *, weight="NORMAL"):
+def bignum(text, size=200, color=GOLD, shadow=False, bg=C.BG, *, weight="BOLD"):
     """Hero numeral with thousands-comma lift, >=24pt floor, and BiDi-immune %, ranges, inequalities, and signs."""
     safe_color = _text_color(color, bg) if bg is not None else color
     eff_size = max(float(size), float(MIN_FONT_SIZE))
@@ -546,7 +552,7 @@ def build_inline_metric_unit(
     unit_size=None,
     value_color=GOLD,
     unit_color=None,
-    value_weight="NORMAL",
+    value_weight="BOLD",
     unit_weight=None,
     aligned_edge=None,
     max_width=None,
@@ -567,8 +573,6 @@ def build_inline_metric_unit(
     - Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit `max_width`
       without dropping below `MIN_FONT_SIZE` (38pt).
     """
-    from components.arabic import _ar_single_line, ar_numeric_markup
-
     eff_bg = C.BG if bg is None else bg
     clean_val = " ".join(str(value).split())
     clean_unit = " ".join(str(unit).split()) if unit is not None else ""
@@ -757,9 +761,9 @@ def qmark(size=120, color=GOLD, bg=C.BG):
 
 
 __all__ = [
-    "REPO_ROOT", "ICONS", "FA", "BRANDS",
+    "REPO_ROOT", "FA",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
-    "SECONDARY", "BRAND_MAP", "FA_MAP",
+    "BRAND_MAP", "FA_MAP",
     "ensure_contrast",
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
