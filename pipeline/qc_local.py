@@ -3408,6 +3408,47 @@ def _audit_dynamic_fstring_and_numeric_expr_node(node: ast.AST, rel: str) -> lis
     return hits
 
 
+_NON_PARAGRAPH_LABEL_FUNCS: frozenset[str] = frozenset({
+    "_ar_scaled",
+    "_bottom_strip",
+    "_bullet_scaled",
+    "_ch02_lbl",
+    "_ch07_takeaway_strip",
+    "_editorial_line",
+    "ar",
+    "ar_title",
+    "fit_arabic_text",
+    "scaled_ar_label",
+    "speedometer_gauge",
+})
+
+
+def _check_non_paragraph_label_newlines(tree: ast.Module, rel: str, doc_ids: set[int]) -> list[str]:
+    """Flag explicit newline literals inside non-paragraph scene label calls in chapters/shots*.py."""
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+        if fn_name not in _NON_PARAGRAPH_LABEL_FUNCS:
+            continue
+        for arg in list(node.args) + [kw.value for kw in node.keywords]:
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and id(arg) not in doc_ids:
+                if "\n" in arg.value:
+                    hits.append(
+                        f"{rel}:{getattr(arg, 'lineno', node.lineno)}: explicit newline '\\n' inside non-paragraph label call {fn_name}({arg.value!r}); use separate single-line labels via rtl_stack"
+                    )
+            elif isinstance(arg, ast.JoinedStr):
+                for part in arg.values:
+                    if isinstance(part, ast.Constant) and isinstance(part.value, str) and "\n" in part.value:
+                        hits.append(
+                            f"{rel}:{getattr(part, 'lineno', node.lineno)}: explicit newline '\\n' inside non-paragraph label call {fn_name}(...); use separate single-line labels via rtl_stack"
+                        )
+                        break
+    return hits
+
+
 def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO_ROOT):
     """Static AST + text editorial & BiDi gate across episode shots, scripts, captions, SEO, and manifests.
 
@@ -3498,6 +3539,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                 violations.extend(node_hits)
             elif isinstance(node, (ast.JoinedStr, ast.Call)):
                 violations.extend(_audit_dynamic_fstring_and_numeric_expr_node(node, rel))
+        if check_screen_py and py_path.name.startswith("shots"):
+            violations.extend(_check_non_paragraph_label_newlines(tree, rel, doc_ids))
 
     # 2. Structured text/JSON/caption/SEO/publishing files
     text_targets = [
@@ -7303,6 +7346,114 @@ def _freshness_index_manifest_by_shot(raw_text: str) -> dict[str, list[tuple]] |
     }
 
 
+def _freshness_index_episode_facts_constants(tree: ast.Module) -> dict[str, str]:
+    """Extract canonical constant name -> value dump mapping from an episode_facts.py AST."""
+    field_dumps: dict[str, str] = {}
+    const_dumps: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "EpisodeFacts":
+            for stmt in node.body:
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                    field_dumps[stmt.target.id] = ast.dump(stmt.value)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            name = node.target.id
+            if name in ("__all__", "EPISODE_FACTS"):
+                continue
+            val = node.value
+            if (
+                isinstance(val, ast.Attribute)
+                and isinstance(val.value, ast.Name)
+                and val.value.id == "EPISODE_FACTS"
+                and val.attr in field_dumps
+            ):
+                const_dumps[name] = field_dumps[val.attr]
+            else:
+                const_dumps[name] = ast.dump(val)
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id not in ("__all__", "EPISODE_FACTS"):
+                    const_dumps[tgt.id] = ast.dump(node.value)
+    return const_dumps
+
+
+def _freshness_facts_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str | None,
+    own_path: Path | None,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
+) -> bool:
+    """Return True if `episode_facts.py` only changed/added constants unused by `shot_name`."""
+    if not (dep_rel == "episode_facts.py" or dep_rel.endswith("/episode_facts.py")):
+        return False
+    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+        return False
+    clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
+    if not clip_sha:
+        return False
+
+    cur_key = f"facts::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_episode_facts_constants(
+                _parse_ast_cached(root / dep_rel, filename=dep_rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_consts = cur_ast_cache[cur_key]
+    if cur_consts is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
+        try:
+            hist_ast_cache[hkey] = (
+                _freshness_index_episode_facts_constants(ast.parse(hist_text))
+                if hist_text is not None
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_consts = hist_ast_cache[hkey]
+    if hist_consts is None:
+        return False
+
+    changed = {k for k in (set(cur_consts) | set(hist_consts)) if cur_consts.get(k) != hist_consts.get(k)}
+    if not changed:
+        return True
+
+    own_key = f"shot_refs::{own_rel}"
+    if own_key not in cur_ast_cache:
+        try:
+            tree = _parse_ast_cached(own_path, filename=own_rel)
+            refs_by_cls: dict[str, set[str]] = {}
+            mod_refs: set[str] = set()
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    refs_by_cls[node.name] = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+                elif not isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mod_refs.update(n.id for n in ast.walk(node) if isinstance(n, ast.Name))
+            cur_ast_cache[own_key] = {"classes": refs_by_cls, "module": mod_refs}
+        except (OSError, SyntaxError):
+            cur_ast_cache[own_key] = None
+    own_idx = cur_ast_cache[own_key]
+    if own_idx is None or shot_name not in own_idx["classes"]:
+        return False
+    shot_refs = own_idx["classes"][shot_name] | own_idx["module"]
+    if "EPISODE_FACTS" in shot_refs:
+        return False
+    return not bool(changed & shot_refs)
+
+
 def _freshness_manifest_dep_unchanged_for_shot(
     dep_rel: str,
     clip_rel: str,
@@ -7632,6 +7783,19 @@ def _freshness_evaluate_single_clip(
                 cur_ast_cache=cur_ast_cache,
                 hist_ast_cache=hist_ast_cache,
                 hist_blob_cache=hist_blob_cache,
+            ) or _freshness_facts_dep_unused_by_shot(
+                dep_rel,
+                own_rel_for_dep,
+                own_path_for_dep,
+                rel_posix(png),
+                shot_name,
+                root=root,
+                use_git=deps["use_git"],
+                dirty_paths=deps["dirty_paths"],
+                clip_sha_cache=clip_sha_cache,
+                cur_ast_cache=cur_ast_cache,
+                hist_ast_cache=hist_ast_cache,
+                hist_blob_cache=hist_blob_cache,
             ) or _freshness_manifest_dep_unchanged_for_shot(
                 dep_rel,
                 rel_posix(png),
@@ -7721,7 +7885,7 @@ def _freshness_prefetch_hist_blobs(
         own_rel_for_dep = owning[0] if owning is not None else None
         for dep_rel, dep_ts, _dep_git in strict_deps_ts:
             if (dep_ts - clip_ts) > slack:
-                if dep_rel == "assets/media_manifest.json":
+                if dep_rel == "assets/media_manifest.json" or dep_rel == "episode_facts.py" or dep_rel.endswith("/episode_facts.py"):
                     needed_hist_specs.append((clip_sha, dep_rel))
                 elif (
                     own_rel_for_dep is not None
@@ -9464,7 +9628,27 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     return {"ok": not meta_violations, "violations": meta_violations}
 
 
-def _audit_sources_export(root, *, strict_lint=False, sources_runner=None):
+def _resolve_episode_verification_log(episode_dir):
+    """Read optional `verification.log_filename` from `episode.json` without importing `plan.*`."""
+    if episode_dir is None:
+        return None
+    ep_dir = Path(episode_dir)
+    ep_json = ep_dir / "episode.json"
+    if not ep_json.is_file():
+        return None
+    try:
+        data = json.loads(ep_json.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    ver = data.get("verification") if isinstance(data, dict) else None
+    log_name = str(ver.get("log_filename") or "").strip() if isinstance(ver, dict) else ""
+    if not log_name:
+        return None
+    log_path = ep_dir / log_name
+    return log_path if log_path.is_file() else None
+
+
+def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episode_dir=None):
     """Audit `plan/sources_tool.py export-youtube` (hard gate) and `plan/sources_tool.py lint`
     via subprocess (or injected `sources_runner`) without importing `plan.*` directly."""
     src_violations = []
@@ -9516,9 +9700,13 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None):
             f"plan/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s"
         )
 
-    # Wire `plan/sources_tool.py lint` so source/metadata drifts are never silent
+    # Wire `plan/sources_tool.py lint` (with episode `--log` when configured & present)
     try:
-        lint_rc, lint_out, lint_err = _invoke_sources(["lint"])
+        lint_args = ["lint"]
+        log_path = _resolve_episode_verification_log(episode_dir)
+        if log_path is not None and episode_dir is not None:
+            lint_args.extend(["--episode", Path(episode_dir).name, "--log", str(log_path)])
+        lint_rc, lint_out, lint_err = _invoke_sources(lint_args)
         if lint_rc != 0:
             raw_msgs = [
                 ln.strip()
@@ -10122,7 +10310,85 @@ def _audit_chapter_cue_structure(
     return violations
 
 
-def _audit_driver_word_cues(ep_dir, deliver_label):
+def _build_chapter_srt_word_timings(
+    ep_dir: Path,
+    all_segments: list[dict],
+) -> dict[int, tuple[list[dict], float]]:
+    """Build chapter-relative word timing lists from `captions/captions.ar.srt` when present."""
+    ar_srt_path = ep_dir / "captions" / "captions.ar.srt"
+    if not ar_srt_path.is_file() or not all_segments:
+        return {}
+    try:
+        ar_cues = _parse_subtitles_canonical(ar_srt_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    if len(ar_cues) != len(all_segments):
+        return {}
+    by_ch: dict[int, list[tuple[dict, dict]]] = {}
+    for seg, cue in zip(all_segments, ar_cues):
+        if isinstance(seg, dict) and seg.get("chapter") is not None:
+            by_ch.setdefault(int(seg["chapter"]), []).append((seg, cue))
+    out: dict[int, tuple[list[dict], float]] = {}
+    for ch_num, pairs in by_ch.items():
+        if not pairs:
+            continue
+        ch_start = float(pairs[0][1]["start"])
+        ch_end = float(pairs[-1][1]["end"])
+        words: list[dict] = []
+        for seg, cue in pairs:
+            toks = str(seg.get("ar") or "").split()
+            if not toks:
+                continue
+            s0 = float(cue["start"]) - ch_start
+            s1 = float(cue["end"]) - ch_start
+            dt = max(0.01, s1 - s0) / len(toks)
+            for idx, w in enumerate(toks):
+                words.append({"word": w, "start": s0 + idx * dt, "end": s0 + (idx + 1) * dt})
+        if words:
+            out[ch_num] = (words, max(0.01, ch_end - ch_start))
+    return out
+
+
+def _audit_chapter_srt_drift_and_shot_spans(
+    valid_cues: list[tuple[str, str, float]],
+    target_id: str,
+    ch_num: int,
+    deliver_label: str,
+    ordered_shot_starts: list[tuple[str, float]],
+    srt_words_by_ch: dict[int, tuple[list[dict], float]],
+    *,
+    max_srt_drift_s: float = 3.0,
+    min_inter_shot_token_span: int = 5,
+) -> list[str]:
+    """Enforce provisional-to-SRT drift ceiling and minimum inter-shot spoken token span floor."""
+    violations: list[str] = []
+    for idx in range(len(ordered_shot_starts) - 1):
+        cur_pref, cur_tok = ordered_shot_starts[idx]
+        nxt_pref, nxt_tok = ordered_shot_starts[idx + 1]
+        inter_span = nxt_tok - cur_tok
+        if inter_span < float(min_inter_shot_token_span):
+            violations.append(
+                f"{deliver_label}/chapters/drivers.py {target_id} inter-shot spoken span "
+                f"'s{cur_pref}'->'s{nxt_pref}' is {inter_span:.0f} tokens (< {min_inter_shot_token_span} token floor)"
+            )
+    if ch_num in srt_words_by_ch and valid_cues:
+        srt_words, ch_dur = srt_words_by_ch[ch_num]
+        srt_aligned = _align_word_cues_to_words(valid_cues, srt_words, chapter_span=(0.0, ch_dur))
+        for cue_id, _phrase, prov_t in valid_cues:
+            ent = srt_aligned.get(cue_id) or {}
+            if not ent.get("matched"):
+                continue
+            srt_t = float(ent.get("start", 0.0))
+            drift = abs(prov_t - srt_t)
+            if drift > max_srt_drift_s:
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {target_id}[{cue_id!r}] provisional timestamp "
+                    f"{prov_t:.2f}s drifts {drift:.2f}s from captions.ar.srt ({srt_t:.2f}s > {max_srt_drift_s:.1f}s)"
+                )
+    return violations
+
+
+def _audit_driver_word_cues(ep_dir, deliver_label, *, max_srt_drift_s=3.0, min_inter_shot_token_span=5):
     """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script,
     aligns cleanly in spoken order within its chapter's narration in script_segments.json, maintains shot-prefix
     contiguity matching ChapterXX.SHOTS order, and caps consecutive filler cues and single-shot token spans."""
@@ -10146,16 +10412,19 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
 
     # Load chapter-scoped narration from script_segments.json when available
     segments_by_ch: dict[int, list[dict]] = {}
+    all_segments: list[dict] = []
     segments_path = ep_dir / "script_segments.json"
     if segments_path.is_file():
         try:
             seg_data = json.loads(segments_path.read_text(encoding="utf-8"))
-            for seg in seg_data.get("segments") or []:
-                if isinstance(seg, dict) and seg.get("chapter") is not None:
+            all_segments = [s for s in (seg_data.get("segments") or []) if isinstance(s, dict)]
+            for seg in all_segments:
+                if seg.get("chapter") is not None:
                     segments_by_ch.setdefault(int(seg["chapter"]), []).append(seg)
         except Exception as exc:
             violations.append(f"{deliver_label}/script_segments.json parse error: {exc}")
 
+    srt_words_by_ch = _build_chapter_srt_word_timings(ep_dir, all_segments)
     align_fn = _align_word_cues_to_words if segments_by_ch else None
 
     max_single_shot_token_span = 125
@@ -10202,6 +10471,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                 prev_start = -1.0
                 prev_cid = ""
                 shot_token_bounds: dict[str, list[float]] = {}
+                ordered_shot_starts: list[tuple[str, float]] = []
                 for cue_id, phrase, _prov_t in valid_cues:
                     entry = aligned.get(cue_id) or {}
                     if not entry.get("matched"):
@@ -10220,7 +10490,16 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
                     prev_cid = cue_id
                     pref = _norm_driver_cue_prefix(cue_id)
                     if pref is not None:
+                        if pref not in shot_token_bounds:
+                            ordered_shot_starts.append((pref, cur_start))
                         shot_token_bounds.setdefault(pref, []).append(cur_start)
+
+                violations.extend(
+                    _audit_chapter_srt_drift_and_shot_spans(
+                        valid_cues, target.id, ch_num, deliver_label, ordered_shot_starts, srt_words_by_ch,
+                        max_srt_drift_s=max_srt_drift_s, min_inter_shot_token_span=min_inter_shot_token_span,
+                    )
+                )
 
                 for pref, starts in shot_token_bounds.items():
                     if len(starts) >= 2:
@@ -10572,7 +10851,55 @@ def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
         violations.append(
             f"{sf_name}:{cls.lineno} ({cls.name}): stale 'لحد التسجيل' phrasing on 2027 budget (require date-qualified Dec 29 wording)"
         )
+    violations.extend(_check_scene_fact_parity(sf_name, cls, str_constants, names, joined_text))
     return violations
+
+
+def _check_scene_fact_parity(sf_name, cls, str_constants, names, joined_text):
+    """Declarative scene-fact parity gate catching script-to-shot factual contradictions."""
+    hits = []
+    if cls.name == "S114HundredDayPlan" or "خطة المئة يوم" in joined_text:
+        if "15 تشرين الأول 2026" in joined_text or "قرار البرلمان" in joined_text:
+            hits.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): mismatched 100-day plan date ('15 تشرين الأول 2026' / 'قرار البرلمان'); "
+                "bind HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR ('18 تشرين الثاني 2026') from episode_facts.py"
+            )
+    if "يختلف كلياً" in joined_text or "يختلف كليا" in joined_text:
+        hits.append(
+            f"{sf_name}:{cls.lineno} ({cls.name}): unhedged tax basis phrasing ('يختلف كلياً'); "
+            "bind TAX_BASIS_HEDGED_STRIP_AR ('أساس الحساب ممكن يختلف بين النسبتين') from episode_facts.py"
+        )
+    if "مظهر محمد صالح" in joined_text and "المستشار الاقتصادي" in joined_text:
+        hits.append(
+            f"{sf_name}:{cls.lineno} ({cls.name}): wrong title 'المستشار الاقتصادي' for Mudher Mohammed Salih; "
+            "bind MUDHER_SALIH_TITLE_AR ('المستشار المالي لرئيس الوزراء') from episode_facts.py"
+        )
+    if cls.name == "S109JordanOneEntity":
+        has_former = (
+            "JORDAN_FORMER_MINISTRY_NAME_AR" in names
+            or "وزارة الاتصالات وتكنولوجيا المعلومات" in joined_text
+        )
+        has_current = (
+            "JORDAN_CURRENT_MINISTRY_NAME_AR" in names
+            or "وزارة الاقتصاد الرقمي والريادة" in joined_text
+        )
+        if "تحويل الاتصالات" in joined_text or not has_former:
+            hits.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): incomplete Jordan former ministry name; "
+                "bind JORDAN_FORMER_MINISTRY_NAME_AR ('وزارة الاتصالات وتكنولوجيا المعلومات') from episode_facts.py"
+            )
+        if not has_current:
+            hits.append(
+                f"{sf_name}:{cls.lineno} ({cls.name}): incomplete Jordan current ministry name; "
+                "bind JORDAN_CURRENT_MINISTRY_NAME_AR ('وزارة الاقتصاد الرقمي والريادة') from episode_facts.py"
+            )
+    for lineno, sval in str_constants:
+        if re.search(r"197\s+اقتصادا(?!ً)", sval):
+            hits.append(
+                f"{sf_name}:{lineno} ({cls.name}): missing tanween in '197 اقتصادا' ({sval!r}); "
+                "bind GTMI_ECONOMIES_COUNT_AR / GTMI_SCALE_LABEL_AR ('197 اقتصاداً') from episode_facts.py"
+            )
+    return hits
 
 
 def check_episode_facts_caveats(episode_dir=None, repo_root=REPO_ROOT):
@@ -10742,7 +11069,7 @@ def check_live_delivery_readiness(
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
         "metadata_seo": _audit_metadata_seo(ep_dir, deliver_label, variant_a_questions),
-        "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync),
+        "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync, episode_dir=ep_dir),
         "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, _loc_publish_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
         "captions_readability": check_captions_readability(ep_dir),

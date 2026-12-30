@@ -680,14 +680,23 @@ class S42VoteFirstMinister(ShotScene):
         )
 
         title_mob = _ar_scaled("نيل الثقة البرلمانية", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
-        speaker_lbl = _ar_scaled(
-            "محمد الدراجي\nأول وزير للاقتصاد الرقمي",
-            size=30,
+        speaker_name = _ar_scaled(
+            "محمد الدراجي",
+            size=32,
             color=C.GOLD_LIGHT,
             max_width=6.90,
             alignment="RIGHT",
             weight="BOLD",
         )
+        speaker_role = _ar_scaled(
+            "أول وزير للاقتصاد الرقمي",
+            size=26,
+            color=CREAM,
+            max_width=6.90,
+            alignment="RIGHT",
+            weight="NORMAL",
+        )
+        speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
 
         date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
         date_row = rtl_row(divider(color=TEAL, width=0.045, height=0.42, orientation="v", style="bar", opacity=0.95), date_title, buff=0.16)
@@ -703,13 +712,13 @@ class S42VoteFirstMinister(ShotScene):
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
         col = rtl_stack(
-            speaker_lbl,
+            speaker_block,
             divider(color=GOLD, width=6.4, opacity=0.45, stroke_width=1.6),
             date_row,
             p1,
             p2,
             conf_bar,
-            buff=0.32,
+            buff=0.28,
             aligned_edge=RIGHT,
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
@@ -726,7 +735,7 @@ class S42VoteFirstMinister(ShotScene):
             [
                 (hdr, "right", "s42.vote"),
                 (portrait, "right", "s42.minister"),
-                (VGroup(speaker_lbl, date_row), "grow", "s42.box"),
+                (VGroup(speaker_block, date_row), "grow", "s42.box"),
                 (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
             motion=go,
