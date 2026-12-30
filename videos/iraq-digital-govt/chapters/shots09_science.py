@@ -57,8 +57,11 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar
+from components.cards import layout_portrait_shot
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
+    bounded_scan_line,
+    clamp_scan_line_to_parent,
     counter_num as _counter_num,
     divider,
     split_columns,
@@ -295,10 +298,13 @@ class S68Merged2015(ShotScene):
     def construct(self):
         p = plate("s68_merged2015_science_lab.jpg", darken=0.34, tint=0.52)
         grid = rtl_grid()
-        hdr = grid.header_zone(
+        title_mob = ar_title(
             f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
-            accent=SKY,
-            title_size=50,
+            size=SIZE.main_title,
+            color=CREAM,
+            max_width=9.20,
+            alignment="RIGHT",
+            strict_single_line=True,
         )
 
         portrait = framed_portrait_clean(
@@ -310,8 +316,15 @@ class S68Merged2015(ShotScene):
             focus=(0.5, 0.22),
         )
 
-        # LEFT: Live Transfer Counter + RTL Workforce Transfer Bar + Consistent 2015 Subtitle
-        hero_num = _counter_num(RESEARCH_AUTHORITY_STAFF_2015_APPROX, num_decimal_places=0, group_with_commas=True, size=62, color=GOLD)
+        # LEFT: Live Bold Transfer Counter + RTL Workforce Transfer Bar + Consistent 2015 Subtitle
+        hero_num = _counter_num(
+            RESEARCH_AUTHORITY_STAFF_2015_APPROX,
+            num_decimal_places=0,
+            group_with_commas=True,
+            size=62,
+            color=GOLD,
+            weight="BOLD",
+        )
         hero_lbl = ar_title(
             "موظف للتعليم العالي",
             size=SIZE.body,
@@ -356,8 +369,15 @@ class S68Merged2015(ShotScene):
         speaker_info = rtl_stack(name_line, sub_line, buff=0.14, aligned_edge=RIGHT)
 
         left_col = Group(top_stat, transfer_bar, speaker_info).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
-        body = split_columns(portrait, left_col, buff=0.58, aligned_edge=ORIGIN)
-        grid.place_in_body(body, header_mob=hdr, gap=0.32)
+        hdr, left_col = layout_portrait_shot(
+            grid,
+            portrait,
+            title_mob,
+            left_col,
+            accent=SKY,
+            portrait_gap=0.54,
+            full_width_header=True,
+        )
 
         attach_fg_pulse(self, transfer_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
 
@@ -397,7 +417,7 @@ class S69NineYears(ShotScene):
         right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
-        c_num = _counter_num(9, num_decimal_places=0, size=92, color=C.GOLD_LIGHT)
+        c_num = _counter_num(9, num_decimal_places=0, size=92, color=C.GOLD_LIGHT, weight="BOLD")
         c_unit = ar_title("سنين بلا قانون", size=SIZE.body, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         center_gap = centered_stack(c_num, c_unit, buff=0.22)
 
@@ -513,7 +533,7 @@ class S70Law17(ShotScene):
                 weight="NORMAL",
             )
             txt = rtl_stack(h_mob, d_mob, buff=0.22, aligned_edge=RIGHT)
-            prism = block_3d(0.28, txt.height + 0.12, 0.24, col, fill_opacity=0.95, tilt_deg=None)
+            prism = block_3d(0.28, txt.height + 0.12, 0.24, col, fill_opacity=0.95, tilt_deg=(12, -16))
             return rtl_row(prism, txt, buff=0.28, aligned_edge=UP), prism
 
         item1, p1 = _pillar_item("1", "تثبيت الدمج", "حسم الدمج بالتعليم العالي رسمياً", TEAL, C.TEAL_LIGHT)
@@ -564,12 +584,12 @@ class S71FourThousand(ShotScene):
         )
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
-        bar_2015 = block_3d(1.15, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=None)
+        bar_2015 = block_3d(1.15, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=(14, -18))
         val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=SIZE.subhead, color=CREAM)
         yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.card_title, color=CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
-        bar_2026 = block_3d(1.10, 1.05, 0.34, GOLD, fill_opacity=0.95, tilt_deg=None)
+        bar_2026 = block_3d(1.10, 1.05, 0.34, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
         val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=3.20, alignment="CENTER", strict_single_line=True)
         yr_2026 = ar("2026", size=SIZE.card_title, color=CREAM)
         col_2026 = VGroup(val_2026, bar_2026, yr_2026).arrange(DOWN, buff=0.14)
@@ -580,6 +600,7 @@ class S71FourThousand(ShotScene):
         chart_unit = ar_title("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         chart_unit.next_to(chart_cols, DOWN, buff=0.18).match_x(chart_cols)
         chart_grp = VGroup(chart_cols, baseline, chart_unit)
+        frame_3d_safe(chart_grp)
 
         # LEFT: Methodological Note (secondary section heading=40pt bold, body=26pt -> 26/40=0.65 <= 2/3)
         l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
@@ -650,7 +671,7 @@ class S72Protests(ShotScene):
             radius=1.18,
             size="compact",
             color=CORAL,
-            value_size=56,
+            value_size=50,
             label_size=SIZE.body,
         )
         dissent_meter.value_mob.set_color(CREAM)
@@ -660,13 +681,14 @@ class S72Protests(ShotScene):
         slab_mid = block_3d(2.86, 0.20, 0.44, GOLD, fill_opacity=0.88, tilt_deg=(14, 0))
         slab_top = block_3d(2.62, 0.22, 0.40, CORAL, fill_opacity=0.92, tilt_deg=(14, 0))
         doc_stack = VGroup(slab_top, slab_mid, slab_bot).arrange(DOWN, buff=0.08)
-        scan_beam = Line(
-            slab_bot.get_left() + LEFT * 0.15,
-            slab_bot.get_right() + RIGHT * 0.15,
+        scan_beam = bounded_scan_line(
+            doc_stack,
             color=GOLD,
+            pad_x=0.18,
+            pad_y=0.10,
             stroke_width=3.2,
-            stroke_opacity=0.88,
-        ).match_x(doc_stack).match_y(slab_mid)
+            opacity=0.88,
+        )
         doc_unit = VGroup(doc_stack, scan_beam)
         frame_3d_safe(doc_unit)
 
@@ -687,7 +709,8 @@ class S72Protests(ShotScene):
             width=5.20,
             height=0.10,
             depth=0.08,
-            label_size=36,
+            label_size=SIZE.body,
+            label_weight="Regular",
         )
         l_body = ar_title("ضياع المخصصات", size=SIZE.body, color=SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         fear_blk = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
@@ -697,9 +720,10 @@ class S72Protests(ShotScene):
         vdiv = divider(color=HAIRLINE, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
+        clamp_scan_line_to_parent(scan_beam, doc_stack, pad_x=0.18, pad_y=0.10)
 
         attach_fg_float(self, doc_stack, amp=0.04, freq=1.6)
-        attach_fg_scan_line(self, scan_beam, axis="y", span=0.65, speed=1.8)
+        attach_fg_scan_line(self, scan_beam, axis="y", span=min(0.42, float(scan_beam.scan_span)), speed=1.8)
         attach_fg_pulse(self, dissent_meter.hub_outer, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def go(scene):
@@ -726,10 +750,13 @@ class S73PmGuarantee(ShotScene):
     def construct(self):
         p = plate("ch11_14/pexels_744461.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
-        hdr = grid.header_zone(
+        title_mob = ar_title(
             "ضمانة بتوجيه… مو بقانون",
-            accent=CORAL,
-            title_size=50,
+            size=SIZE.main_title,
+            color=CREAM,
+            max_width=9.20,
+            alignment="RIGHT",
+            strict_single_line=True,
         )
 
         portrait = framed_portrait_clean(
@@ -785,8 +812,15 @@ class S73PmGuarantee(ShotScene):
             label_weight="Regular",
         )
         left_unit = Group(d_head, d_rule, d_body, binding_bar).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
-        body = split_columns(right_unit, left_unit, buff=0.58, aligned_edge=ORIGIN)
-        grid.place_in_body(body, header_mob=hdr, gap=0.30)
+        hdr, left_unit = layout_portrait_shot(
+            grid,
+            right_unit,
+            title_mob,
+            left_unit,
+            accent=CORAL,
+            portrait_gap=0.54,
+            full_width_header=True,
+        )
 
         attach_fg_pulse(self, binding_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
 
@@ -826,7 +860,7 @@ class S74CourtCase(ShotScene):
 
         # Center-top Animated Courtroom Justice Scale (wide beam + labels cleanly BELOW pan trays)
         half_span = 3.15
-        pillar = block_3d(0.18, 1.38, 0.18, GOLD, fill_opacity=0.92, tilt_deg=None)
+        pillar = block_3d(0.18, 1.38, 0.18, GOLD, fill_opacity=0.92, tilt_deg=(10, 0))
         base = block_3d(1.24, 0.18, 0.24, GOLD, fill_opacity=0.92, tilt_deg=(10, 0)).next_to(pillar, DOWN, buff=0.0)
         pivot = Circle(arc_center=pillar.get_top(), radius=0.14, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=3.2)
 

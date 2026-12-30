@@ -44,6 +44,7 @@ from manim import (
     Rotate,
     RoundedRectangle,
     ShowPassingFlash,
+    UpdateFromAlphaFunc,
     VGroup,
     Wiggle,
 )
@@ -65,15 +66,15 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import bignum, fit_arabic_text, icon_text_row, qmark, safe_deep_icon
+from components.badges import bignum, fit_arabic_text, qmark
 from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
 from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo
 from components.cards import (
     bottom_strip as _bottom_strip,
     editorial_line as _editorial_line,
-    instrument_col as _instrument_col,
 )
 from components.layout import (
+    align_rtl_columns,
     counter_num as _counter_num,
     divider as _divider,
     labeled_visual,
@@ -84,6 +85,7 @@ from components.shot_helpers import (
     _hdr_kw,
     attach_fg_float,
     attach_fg_flow_packets,
+    attach_fg_pulse,
     clear_fg_motion,
     kb_wait,
     play_rehook_beat as _play_rehook_beat,
@@ -126,15 +128,16 @@ def _bridge_word_timestamps(scene, text: str, run_time: float):
     return _cue_word_timestamps(scene, text, "s124.end_bridge", run_time)
 
 
-def _station_monolith_3d(width: float, height: float, accent: str) -> Group:
+def _station_monolith_3d(width: float, height: float, accent: str, *, band_accent: str | None = None) -> Group:
     """Stepped true-3D milestone monolith column atop a dark institutional pedestal."""
+    band_col = band_accent if band_accent is not None else (CREAM if accent == GOLD else GOLD)
     base = pedestal_3d(width=width + 0.32, height=0.16, depth=0.62, top_color=accent, tilt_deg=(16, -16))
     col = tower_3d(
         width=width,
         height=height,
         depth=0.44,
         color=accent,
-        accent=GOLD,
+        accent=band_col,
         floors=2,
         tilt_deg=(16, -16),
     )
@@ -258,18 +261,65 @@ class S111ThreeTests(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=52)
 
-        c1_core = _instrument_col("1", "calculator-fill", "الحساب", "كشف الكلفة", GOLD, title_color=C.GOLD_LIGHT, max_width=3.50)
-        c2_core = _instrument_col("2", "book-fill", "القانون", "نشر المسودة", TEAL, title_color=C.TEAL_LIGHT, max_width=3.50)
-        c3_core = _instrument_col("3", "phone-fill", "الموبايل", "بلا ورق", VIOLET, title_color=C.TEXT_LAVENDER, max_width=3.10)
-        p1 = plinth_3d(2.85, GOLD)
-        p2 = plinth_3d(2.85, TEAL)
-        p3 = plinth_3d(2.70, VIOLET)
-        c1 = rtl_stack(c1_core, p1, buff=0.28, aligned_edge=RIGHT)
-        c2 = rtl_stack(c2_core, p2, buff=0.28, aligned_edge=RIGHT)
-        c3 = rtl_stack(c3_core, p3, buff=0.28, aligned_edge=RIGHT)
+        # Concrete 3D domain objects atop level plinths (zero bare Bootstrap icons)
+        ledger_base = pedestal_3d(width=1.48, height=0.12, depth=0.52, top_color=GOLD, tilt_deg=(16, -16))
+        lb1 = block_3d(width=0.28, height=0.98, depth=0.26, color=GOLD, fill_opacity=0.95, tilt_deg=(16, -16))
+        lb2 = block_3d(width=0.28, height=0.68, depth=0.26, color=SKY, fill_opacity=0.95, tilt_deg=(16, -16))
+        lb3 = block_3d(width=0.28, height=0.44, depth=0.26, color=TEAL, fill_opacity=0.95, tilt_deg=(16, -16))
+        lb_row = rtl_row(lb1, lb2, lb3, buff=0.14, aligned_edge=DOWN)
+        lb_row.next_to(ledger_base, UP, buff=-0.02).match_x(ledger_base)
+        vis1 = Group(ledger_base, lb_row)
+        frame_3d_safe(vis1)
+        _mark_lint_ignore(vis1)
+
+        vis2 = dossier_3d(
+            width=1.18,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=TEAL,
+            clause_lines=4,
+            tilt_deg=(16, -20),
+            bg=C.BG,
+        )
+        _mark_lint_ignore(vis2)
+
+        vis3 = smartphone_mockup(
+            width=0.84,
+            height=1.82,
+            accent=VIOLET,
+            status_color=VIOLET,
+            icon_name=None,
+            show_bars=True,
+            show_status_chrome=True,
+            show_scan_arc=False,
+            bar_values=((0.85, VIOLET), (0.60, GOLD), (0.42, SKY)),
+        )
+        _mark_lint_ignore(vis3)
+
+        def _test_col(num_str: str, vis: Group, title: str, sub: str, accent: str, title_col: str, mw: float) -> Group:
+            badge = bignum(num_str, size=40, color=title_col, bg=C.BG)
+            ttl = fit_arabic_text(
+                title, max_width=mw, size=SIZE.card_title, color=title_col, bg=C.BG,
+                max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+            )
+            hdr_line = rtl_row(badge, ttl, buff=0.16, aligned_edge=ORIGIN)
+            sub_m = _editorial_line(sub, accent, max_width=mw, size=SIZE.body, color=CREAM)
+            txt_blk = rtl_stack(hdr_line, sub_m, buff=0.16, aligned_edge=RIGHT)
+            pl = plinth_3d(2.85, accent)
+            col = centered_stack(vis, txt_blk, pl, buff=0.22)
+            col.visual_mob = vis
+            col.title_mob = ttl
+            col.plinth_mob = pl
+            col.ic = vis
+            return col
+
+        c1 = _test_col("1", vis1, "الحساب", "كشف الكلفة", GOLD, C.GOLD_LIGHT, 3.20)
+        c2 = _test_col("2", vis2, "القانون", "نشر المسودة", TEAL, C.TEAL_LIGHT, 3.20)
+        c3 = _test_col("3", vis3, "الموبايل", "بلا ورق", VIOLET, C.TEXT_LAVENDER, 3.10)
         d1 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
+        align_rtl_columns([c1, c2, c3])
         bottom = _bottom_strip(
             "معايير قابلة للقياس قبل الحكم النهائي",
             C.GOLD_LIGHT,
@@ -277,13 +327,13 @@ class S111ThreeTests(ShotScene):
             size=SIZE.body,
             weight="Regular",
         )
-        body = Group(row, bottom).arrange(DOWN, buff=0.42)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        body = Group(row, bottom).arrange(DOWN, buff=0.38)
+        g.place_in_body(body, header_mob=hdr, gap=0.34)
         _fg = [
-                ("float", c1_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", c2_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
-                ("float", c3_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
-            ]
+            ("float", c1.ic, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+            ("float", c2.ic, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
+            ("float", c3.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -295,9 +345,9 @@ class S111ThreeTests(ShotScene):
                 (
                     [
                         LaggedStart(
-                            Indicate(c1_core.ic, scale_factor=1.18, color=GOLD),
-                            Indicate(c2_core.ic, scale_factor=1.18, color=TEAL),
-                            Indicate(c3_core.ic, scale_factor=1.18, color=VIOLET),
+                            Indicate(c1.ic, scale_factor=1.12, color=GOLD),
+                            Indicate(c2.ic, scale_factor=1.12, color=TEAL),
+                            Indicate(c3.ic, scale_factor=1.12, color=VIOLET),
                             lag_ratio=0.25,
                         ),
                     ],
@@ -362,21 +412,16 @@ class S112FeasibilityStudy(ShotScene):
         l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         l_text = rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT)
 
-        icon_gap = 1.45
-        col_gap = 0.52
-        r_doc.next_to(divider, RIGHT, buff=icon_gap)
-        l_doc.next_to(divider, LEFT, buff=icon_gap)
-        icon_row = Group(r_doc, l_doc)
-        icon_row.align_to(divider, UP)
-
-        r_text.next_to(divider, RIGHT, buff=col_gap)
-        l_text.next_to(divider, LEFT, buff=col_gap)
-        r_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
-        l_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
-
-        right_col = Group(r_doc, r_text)
-        left_col = Group(l_doc, l_text)
-        top_row = Group(right_col, divider, left_col)
+        top_row = split_columns(
+            (r_doc, r_text),
+            (l_doc, l_text),
+            buff=0.52,
+            aligned_edge=UP,
+            divider=divider,
+            symmetric=True,
+            pair_buff=0.22,
+        )
+        right_col, left_col = top_row[0], top_row[2]
         bottom = _bottom_strip(
             "المطلوب: المسودة · الكلفة · الجدوى",
             C.GOLD_LIGHT,
@@ -429,18 +474,31 @@ class S113DraftDeadline(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=52)
 
-        # RIGHT: Animated Countdown Clock Dial + '3 أشهر'
-        clock_ring = _mark_lint_ignore(Circle(radius=0.52, fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=GOLD, stroke_width=3.0))
-        clock_arc = _mark_lint_ignore(Arc(radius=0.52, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.2))
-        clock_hand = _mark_lint_ignore(Line([0.0, 0.0, 0.0], [0.0, 0.34, 0.0], color=CREAM, stroke_width=3.2))
+        # RIGHT: Detailed 12-tick Countdown Clock Dial centered over '3 أشهر' (animated 0 -> 3)
+        clock_ring = _mark_lint_ignore(Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0))
+        clock_ticks = VGroup()
+        for k in range(12):
+            ang = math.pi / 2.0 - k * (2.0 * math.pi / 12.0)
+            r_in = 0.41 if k % 3 == 0 else 0.46
+            r_out = 0.52
+            tick = Line(
+                [r_in * math.cos(ang), r_in * math.sin(ang), 0.0],
+                [r_out * math.cos(ang), r_out * math.sin(ang), 0.0],
+                color=GOLD if k % 3 == 0 else C.TEXT_MUTED,
+                stroke_width=2.4 if k % 3 == 0 else 1.4,
+            )
+            clock_ticks.add(tick)
+        _mark_lint_ignore(clock_ticks)
+        clock_arc = _mark_lint_ignore(Arc(radius=0.56, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.4))
+        clock_hand = _mark_lint_ignore(Line([0.0, 0.0, 0.0], [0.0, 0.36, 0.0], color=CREAM, stroke_width=3.2))
         clock_pivot = _mark_lint_ignore(Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD))
-        clock_dial = Group(clock_ring, clock_arc, clock_hand, clock_pivot)
+        clock_dial = Group(clock_ring, clock_ticks, clock_arc, clock_hand, clock_pivot)
 
-        num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD)
+        num = _counter_num(0, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
         unit = ar_title("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=2.8, alignment="RIGHT", strict_single_line=True)
-        right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.12, aligned_edge=RIGHT)
+        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=2.8, alignment="CENTER", strict_single_line=True)
+        right_hero = centered_stack(clock_dial, hero_top, hero_sub, buff=0.14)
 
         divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
         q_title = fit_arabic_text(
@@ -492,7 +550,10 @@ class S113DraftDeadline(ShotScene):
             published_bar.value_mob.set_color("#FFD6DE")
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
-        _fg = [("float", right_hero, {"amp": 0.03, "freq": 1.4})]
+        _fg = [
+            ("float", clock_dial, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
+            ("pulse", clock_arc, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2, "phase": 0.8}),
+        ]
         cine(
             self,
             p,
@@ -529,12 +590,11 @@ class S114HundredDayPlan(ShotScene):
         hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=52)
 
         def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
-            return rtl_stack(
-                fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
-                fit_arabic_text(s, max_width=mw, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True),
-                buff=0.16,
-                aligned_edge=RIGHT,
-            )
+            t_mob = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            s_mob = fit_arabic_text(s, max_width=mw, size=SIZE.body, weight="Regular", color=C.TEXT_SOFT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            blk = rtl_stack(t_mob, s_mob, buff=0.16, aligned_edge=RIGHT)
+            blk.title_mob = t_mob
+            return blk
 
         s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR, C.GOLD_LIGHT, 4.90)
         s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
@@ -542,6 +602,7 @@ class S114HundredDayPlan(ShotScene):
         d1 = _divider(color=GOLD, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
         d2 = _divider(color=SKY, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
         labels = rtl_row(s1, d1, s2, d2, s3, buff=0.34, aligned_edge=UP)
+        align_rtl_columns([s1, s2, s3])
 
         # Extruded 3D milestone track rail + 3 cylindrical station beacons aligned directly over each column
         def _cyl_node(accent: str) -> Cylinder:
@@ -854,21 +915,16 @@ class S117PrepareNotPublish(ShotScene):
         l_sub = _editorial_line("إجراء بلا شفافية", CORAL, max_width=4.95, size=SIZE.body, color=CREAM)
         l_text = rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT)
 
-        icon_gap = 1.25
-        col_gap = 0.44
-        r_dossier.next_to(divider, RIGHT, buff=icon_gap)
-        l_cabinet.next_to(divider, LEFT, buff=icon_gap)
-        icon_row = Group(r_dossier, l_cabinet)
-        icon_row.align_to(divider, UP)
-
-        r_text.next_to(divider, RIGHT, buff=col_gap)
-        l_text.next_to(divider, LEFT, buff=col_gap)
-        r_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
-        l_text.next_to(icon_row, DOWN, buff=0.22, coor_mask=[0, 1, 0])
-
-        right_col = Group(r_dossier, r_text)
-        left_col = Group(l_cabinet, l_text)
-        cols = Group(right_col, divider, left_col)
+        cols = split_columns(
+            (r_dossier, r_text),
+            (l_cabinet, l_text),
+            buff=0.44,
+            aligned_edge=UP,
+            divider=divider,
+            symmetric=True,
+            pair_buff=0.22,
+        )
+        right_col, left_col = cols[0], cols[2]
         bottom = _bottom_strip(
             "النشر العلني معيار الشفافية الحقيقي",
             C.GOLD_LIGHT,
@@ -924,7 +980,7 @@ class S117bHundredDayRequirements(ShotScene):
 
         # 3 stepped rising 3D monoliths (RIGHT -> LEFT: البداية -> النهاية -> النتائج)
         m1 = _station_monolith_3d(1.30, 0.85, TEAL)
-        m2 = _station_monolith_3d(1.30, 1.30, GOLD)
+        m2 = _station_monolith_3d(1.30, 1.30, GOLD, band_accent=CREAM)
         m3 = _station_monolith_3d(1.30, 1.75, VIOLET)
 
         def _stage(mono: Group, ttl: str, sub: str, col: str, mw: float) -> Group:
@@ -1029,16 +1085,29 @@ class S118TransparentAccount(ShotScene):
         )
         ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
 
-        bar_base = plinth_3d(4.35, GOLD, height=0.07, depth=0.22, fill_opacity=0.90)
-        b_col1 = block_3d(width=0.66, height=1.38, depth=0.42, color=GOLD, fill_opacity=0.94, tilt_deg=(16, -16))
-        b_col2 = block_3d(width=0.66, height=0.92, depth=0.42, color=SKY, fill_opacity=0.94, tilt_deg=(16, -16))
+        bar_base = plinth_3d(4.45, GOLD, height=0.07, depth=0.22, fill_opacity=0.90)
+        b_col1 = block_3d(width=0.66, height=1.34, depth=0.42, color=GOLD, fill_opacity=0.94, tilt_deg=(16, -16))
+        b_col2 = block_3d(width=0.66, height=0.88, depth=0.42, color=SKY, fill_opacity=0.94, tilt_deg=(16, -16))
         b_col3 = block_3d(width=0.66, height=0.46, depth=0.42, color=CORAL, fill_opacity=0.94, tilt_deg=(16, -16))
         for m in (b_col1, b_col2, b_col3):
             _mark_lint_ignore(m)
-        bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.44, aligned_edge=DOWN)
+        bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.48, aligned_edge=DOWN)
         bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
-        ledger_bars = Group(bar_base, bars_3d)
-        frame_3d_safe(ledger_bars)
+        b_lbl1 = fit_arabic_text(
+            "الوفورات", max_width=1.28, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
+        b_lbl2 = fit_arabic_text(
+            "الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color="#B8E6FF", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col2)
+        b_lbl3 = fit_arabic_text(
+            "الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color="#FFD6DE", bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col3)
+        bar_labels = Group(b_lbl1, b_lbl2, b_lbl3)
+        ledger_bars = Group(bar_base, bars_3d, bar_labels)
+        frame_3d_safe(bars_3d)
 
         divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.48)
         ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.52)
@@ -1081,7 +1150,23 @@ class S118TransparentAccount(ShotScene):
 
         body = centered_stack(ledger, ledger_sep, questions, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = [("float", ledger, {"amp": 0.03, "freq": 1.4})]
+        _fg = [
+            ("float", ledger_bars, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
+            ("pulse", q3.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2, "phase": 0.7}),
+        ]
+
+        def _grow_bar(bar_mob):
+            base_pt = bar_mob.get_bottom().copy()
+            prev = [1.0]
+
+            def _upd(mob, alpha):
+                t = max(0.08, float(alpha))
+                mob.stretch_to_fit_height(max(0.04, mob.height * (t / prev[0])))
+                mob.align_to(base_pt, DOWN)
+                prev[0] = t
+
+            return UpdateFromAlphaFunc(bar_mob, _upd)
+
         cine(
             self,
             p,
@@ -1092,6 +1177,12 @@ class S118TransparentAccount(ShotScene):
             live_beats=lambda: [
                 (
                     [
+                        LaggedStart(
+                            _grow_bar(b_col1),
+                            _grow_bar(b_col2),
+                            _grow_bar(b_col3),
+                            lag_ratio=0.18,
+                        ),
                         Indicate(savings_metric, scale_factor=1.08, color=GOLD),
                         Indicate(q3.bar, scale_factor=1.16, color=CORAL),
                     ],
@@ -1221,9 +1312,9 @@ class S120CommentsQuestion(ShotScene):
             )
         )
         top_bar = _mark_lint_ignore(
-            Rectangle(width=5.45, height=0.10, fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
+            RoundedRectangle(corner_radius=0.04, width=5.06, height=0.09, fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
         )
-        top_bar.align_to(thread_shell, UP)
+        top_bar.next_to(thread_shell.get_top() + DOWN * 0.04, DOWN, buff=0).match_x(thread_shell)
 
         def _comment_row(txt: str, col: str, *, active: bool = False) -> Group:
             av = _mark_lint_ignore(
@@ -1234,7 +1325,7 @@ class S120CommentsQuestion(ShotScene):
             avatar = VGroup(av, av_dot)
             lbl = fit_arabic_text(
                 txt,
-                max_width=4.30,
+                max_width=4.15,
                 size=SIZE.body,
                 weight="Regular",
                 color=CREAM if active else C.TEXT_SOFT,
@@ -1256,7 +1347,7 @@ class S120CommentsQuestion(ShotScene):
                         stroke_width=2.2,
                     )
                 )
-                row.match_x(hl).match_y(hl)
+                row.align_to(hl.get_right() + LEFT * 0.16, RIGHT).match_y(hl)
                 grp = Group(hl, row)
                 grp.highlight = hl
                 return grp
@@ -1732,14 +1823,27 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
     ps1 = _mark_lint_ignore(_phone_step_bar(0.95, TEAL))
     ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
     ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
-    check_ic = safe_deep_icon("check-circle-fill", TEAL, "#12092B", height=0.44, max_width=0.44)
+    # Crisp vector verification bar (no circled generic Bootstrap icon)
+    badge_bg = RoundedRectangle(
+        corner_radius=0.12, width=0.92, height=0.26,
+        fill_color=TEAL, fill_opacity=0.24, stroke_color=TEAL, stroke_width=2.0,
+    )
+    badge_bar = RoundedRectangle(
+        corner_radius=0.05, width=0.52, height=0.08,
+        fill_color=C.TEAL_LIGHT, fill_opacity=0.95, stroke_width=0,
+    )
+    badge_bar.match_x(badge_bg).match_y(badge_bg)
+    status_badge = _mark_lint_ignore(VGroup(badge_bg, badge_bar))
     home_bar = _mark_lint_ignore(
         RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
     )
-    screen_flow = Group(ps1, ps2, ps3, check_ic).arrange(DOWN, buff=0.17)
+    screen_flow = Group(ps1, ps2, ps3, status_badge).arrange(DOWN, buff=0.19)
     screen_flow.next_to(ur_logo_phone, DOWN, buff=0.18).match_x(phone_shell)
     home_bar.next_to(phone_shell.get_bottom() + UP * 0.11, UP, buff=0).match_x(phone_shell)
-    return Group(phone_shell, phone_notch, ur_logo_phone, screen_flow, home_bar)
+    phone = Group(phone_shell, phone_notch, ur_logo_phone, screen_flow, home_bar)
+    phone.step_bars = [ps1, ps2, ps3]
+    phone.status_badge = status_badge
+    return phone
 
 
 def _build_endbridge_left_panel() -> Group:
@@ -1780,29 +1884,30 @@ def _build_endbridge_left_panel() -> Group:
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     sep_conj = ar_title("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
-    if float(sep_conj.height) < 0.29:
-        sep_conj.scale_to_fit_height(0.29)
     promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.22, aligned_edge=ORIGIN)
 
     sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.48)
 
-    act_r_txt = ar_title("اختبار عملي", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.60, alignment="RIGHT", strict_single_line=True)
-    act_r = icon_text_row("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+    act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.40, size=SIZE.body, color=CREAM)
     bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6))
-    act_l_txt = ar_title("اشترك الآن", size=SIZE.body, weight="NORMAL", color="#FDE68A", max_width=3.40, alignment="RIGHT", strict_single_line=True)
-    act_l = icon_text_row("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
+    act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.20, size=SIZE.body, color="#FDE68A")
     action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.24)
 
     end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.60, size=SIZE.body, color=CREAM)
-    left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.28, aligned_edge=RIGHT)
+    lower_blk = rtl_stack(promise_sub, sep, action_row, end_cue, buff=0.26, aligned_edge=RIGHT)
+    left_plaque = rtl_stack(next_ep_lbl, lower_blk, buff=0.32, aligned_edge=RIGHT)
     left_plaque.bridge_arrow = bridge_arrow
+    left_plaque.act_l = act_l
     return left_plaque
 
 
 def _play_endbridge_ambient(scene, p, right_plaque, left_plaque, bridge_arrow) -> float:
-    """Drive cue-synchronized ambient pulse beats up to `s124.followup` and `s124.out`
-    (falling back cleanly to 4.8s continuous ambient pulses in standalone mode)."""
+    """Drive cue-synchronized ambient beats up to `s124.followup` and `s124.out`
+    (falling back cleanly to 4.8s continuous ambient beats in standalone mode)."""
     cue_times = getattr(scene, "cue_times", None) or {}
+    step_bars = getattr(right_plaque, "step_bars", None) or []
+    status_badge = getattr(right_plaque, "status_badge", None)
+    act_l = getattr(left_plaque, "act_l", None)
 
     def _fit_beat_rt(target_cue: str, default_rt: float, remaining_beats: int) -> float:
         if target_cue in cue_times and isinstance(getattr(scene, "now", None), (int, float)):
@@ -1835,7 +1940,11 @@ def _play_endbridge_ambient(scene, p, right_plaque, left_plaque, bridge_arrow) -
         )),
         (1.20, lambda rt: scene.play(
             p.animate.scale(1.012),
-            right_plaque.animate.scale(1.022),
+            *(
+                [LaggedStart(*[Indicate(sb, scale_factor=1.05, color=GOLD) for sb in step_bars], lag_ratio=0.20)]
+                if step_bars
+                else [Wiggle(bridge_arrow, scale_value=1.05, rotation_angle=0.03, n_wiggles=2)]
+            ),
             run_time=rt,
             rate_func=EASE.standard,
         )),
@@ -1843,15 +1952,22 @@ def _play_endbridge_ambient(scene, p, right_plaque, left_plaque, bridge_arrow) -
     out_beats = (
         (1.20, lambda rt: scene.play(
             p.animate.scale(1.014),
-            right_plaque.animate.scale(1 / 1.022),
-            left_plaque.animate.scale(1.022),
             Wiggle(bridge_arrow, scale_value=1.06, rotation_angle=0.03, n_wiggles=2),
+            *(
+                [Indicate(status_badge, scale_factor=1.08, color=TEAL)]
+                if status_badge is not None
+                else []
+            ),
             run_time=rt,
             rate_func=EASE.standard,
         )),
         (1.20, lambda rt: scene.play(
             p.animate.scale(1 / 1.012),
-            left_plaque.animate.scale(1 / 1.022),
+            *(
+                [Indicate(act_l.bar, scale_factor=1.14, color=GOLD)]
+                if act_l is not None and hasattr(act_l, "bar")
+                else []
+            ),
             run_time=rt,
             rate_func=EASE.standard,
         )),
@@ -1891,7 +2007,7 @@ class S124EndBridge(ShotScene):
         left_plaque = _build_endbridge_left_panel()
 
         main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.50, aligned_edge=ORIGIN)
-        main_band.next_to(promise_main, DOWN, buff=0.26)
+        main_band.next_to(promise_main, DOWN, buff=0.32)
         main_band.align_to([5.58, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < -0.92:
             main_band.next_to([main_band.get_center()[0], -0.92, 0], UP, buff=0)
@@ -1908,6 +2024,7 @@ class S124EndBridge(ShotScene):
 
         promise_main, right_plaque, divider, left_plaque = foreground
         bridge_arrow = getattr(left_plaque, "bridge_arrow", left_plaque)
+        status_badge = getattr(right_plaque, "status_badge", None)
         active_duration = 0.0
 
         kb_wait(scene, p, "s124.end_bridge")
@@ -1939,6 +2056,8 @@ class S124EndBridge(ShotScene):
         active_duration += 0.65
 
         attach_fg_float(scene, right_plaque, amp=0.025, freq=1.4)
+        if status_badge is not None:
+            attach_fg_pulse(scene, status_badge, base_opacity=0.72, amp=0.22, freq=2.0)
         active_duration += _play_endbridge_ambient(
             scene, p, right_plaque, left_plaque, bridge_arrow
         )

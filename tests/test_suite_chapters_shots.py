@@ -1982,11 +1982,66 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
         assert "rtl_bar_track(" in block, f"{fname}:{cls_name} must use shared rtl_bar_track()"
 
 
+def test_ast_choreography_and_typography_lint_gate():
+    """AST choreography & typography lint across all 14 chapters: FG motion, counters, 3D tilt, gold-on-gold, conjunction scaling."""
+    def _num_val(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+            return -float(node.operand.value) if isinstance(node.operand.value, (int, float)) else None
+        return None
 
+    def _is_gold(node) -> bool:
+        return (isinstance(node, ast.Name) and node.id == "GOLD") or (
+            isinstance(node, ast.Attribute) and node.attr == "GOLD"
+        )
 
-
-
-
-
-
-
+    errors: list[str] = []
+    for path in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        scopes = [
+            n for n in tree.body
+            if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)
+        ]
+        for scope in scopes:
+            is_shot = isinstance(scope, ast.ClassDef)
+            has_fg = not is_shot
+            init_vals: dict[str, float] = {}
+            conj_vars: set[str] = set()
+            for node in ast.walk(scope):
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+                    fn = node.value.func.id if isinstance(node.value.func, ast.Name) else getattr(node.value.func, "attr", "")
+                    if fn in {"_counter_num", "counter_num", "DecimalNumber"} and node.value.args:
+                        v = _num_val(node.value.args[0])
+                        if v is not None:
+                            for t in node.targets:
+                                if isinstance(t, ast.Name):
+                                    init_vals[t.id] = v
+                    if any(isinstance(a, ast.Constant) and a.value == "و" for a in node.value.args):
+                        for t in node.targets:
+                            if isinstance(t, ast.Name):
+                                conj_vars.add(t.id)
+                if not isinstance(node, ast.Call):
+                    continue
+                fn = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+                kw = {k.arg: k.value for k in node.keywords if k.arg}
+                if fn.startswith("attach_fg_") or ("fg_motion" in kw and not (isinstance(kw["fg_motion"], ast.Constant) and kw["fg_motion"].value is None)):
+                    has_fg = True
+                if fn == "ChangeDecimalToValue" and len(node.args) >= 2 and isinstance(node.args[0], ast.Name):
+                    tgt = _num_val(node.args[1])
+                    if tgt is not None and init_vals.get(node.args[0].id) == tgt:
+                        errors.append(f"{path.name}:{scope.name}: ChangeDecimalToValue({node.args[0].id}, {tgt:g}) no-op")
+                if fn in {"tower_3d", "block_3d"} and "tilt_deg" in kw and isinstance(kw["tilt_deg"], ast.Constant) and kw["tilt_deg"].value is None:
+                    errors.append(f"{path.name}:{scope.name}: {fn}(tilt_deg=None) flat 2D box")
+                if fn in {"monolith_3d", "_station_monolith_3d"}:
+                    col = kw.get("color") or (node.args[2] if len(node.args) >= 3 else None)
+                    acc = kw.get("band_accent") or kw.get("accent")
+                    if col is not None and _is_gold(col) and (acc is None or _is_gold(acc)):
+                        errors.append(f"{path.name}:{scope.name}: gold-on-gold {fn}()")
+                if fn == "scale_to_fit_height" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                    vname = node.func.value.id
+                    if vname in conj_vars or "conj" in vname.lower():
+                        errors.append(f"{path.name}:{scope.name}: scale_to_fit_height on conjunction {vname}")
+            if not has_fg:
+                errors.append(f"{path.name}:{scope.name}: missing fg_motion / attach_fg_* updater")
+    assert not errors, "AST choreography/typography lint violations:\n" + "\n".join(errors)

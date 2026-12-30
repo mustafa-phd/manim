@@ -66,7 +66,9 @@ from components import ShotScene
 from components.arabic import ar
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
+    bounded_scan_line,
     centered_stack,
+    clamp_scan_line_to_parent,
     counter_num as _counter_num,
     divider,
     labeled_visual,
@@ -367,7 +369,7 @@ class S55SevenDirectorates(ShotScene):
         _label_colors = {TEAL: C.TEAL_LIGHT, SKY: "#B8E6FF", CORAL: "#FFD6DE"}
         for name, count, col, items in sector_specs:
             bar_w = 1.02 * count
-            prism = block_3d(bar_w, 0.16, 0.14, col, fill_opacity=0.94, tilt_deg=None)
+            prism = block_3d(bar_w, 0.16, 0.14, col, fill_opacity=0.94, tilt_deg=(12, -16))
             pillar_prisms.append(prism)
             h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.8, alignment="RIGHT", strict_single_line=True)
             item_str = " · ".join(items)
@@ -430,13 +432,14 @@ class S56TheCompany(ShotScene):
             tint=0.06,
             rim=(240, 180, 41),
         )
-        scan_line = Line(
-            photo.get_left() + RIGHT * 0.16,
-            photo.get_right() + LEFT * 0.16,
+        scan_line = bounded_scan_line(
+            photo,
             color=TEAL,
+            pad_x=0.18,
+            pad_y=0.16,
             stroke_width=3.2,
-            stroke_opacity=0.85,
-        ).match_y(photo)
+            opacity=0.85,
+        )
         portal_window = Group(photo, scan_line)
 
         # LEFT: Clean Boxless Asset Transfer Blueprint Schematic
@@ -449,7 +452,7 @@ class S56TheCompany(ShotScene):
             pipe_path = Line(np.array([0.0, 0.0, 0.0]), LEFT * 1.75, stroke_opacity=0.0)
             pipe = VGroup(pipe_vis, pipe_path)
             q_txt = ar("؟", size=48, color="#FFC8D4")
-            lbl = ar_title(label_txt, size=28, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+            lbl = ar_title(label_txt, size=SIZE.body, color=CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
             row = rtl_row(lbl, pipe, q_txt, buff=0.22, aligned_edge=ORIGIN)
             rows.add(row)
             pipe_lines.add(pipe_path)
@@ -462,16 +465,13 @@ class S56TheCompany(ShotScene):
         vdiv = divider(color=HAIRLINE, height=max(float(photo.height), float(blueprint_col.height)), orientation="v", stroke_width=1.4, opacity=0.38)
         layout = split_columns(portal_window, blueprint_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
         grid.place_in_body(layout, header_mob=hdr, gap=0.46)
-        # Re-align scanline & packet dots after grid placement
-        scan_line.match_x(photo).match_y(photo)
+        # Re-align scanline strictly inside visible photo rim & packet dots after grid placement
+        clamp_scan_line_to_parent(scan_line, photo, pad_x=0.18, pad_y=0.16)
         for d, pipe in zip(packet_dots, pipe_lines):
             d.match_x(pipe).match_y(pipe)
 
         def go(scene):
-            x_l = photo.get_left()[0] + 0.16
-            x_r = photo.get_right()[0] - 0.16
-            y_top = photo.get_top()[1] - 0.18
-            y_bot = photo.get_bottom()[1] + 0.18
+            x_l, x_r, y_bot, y_top = scan_line.scan_bounds
             scene.play(
                 UpdateFromAlphaFunc(
                     scan_line,
@@ -993,21 +993,16 @@ class S62NameShrunk(ShotScene):
         l_text = rtl_stack(l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.20, aligned_edge=RIGHT)
 
         vdiv = divider(color=HAIRLINE, height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32, orientation="v", stroke_width=1.4, opacity=0.38)
-        icon_gap = 0.72
-        col_gap = 0.46
-        decree_3d.next_to(vdiv, RIGHT, buff=icon_gap)
-        browser_mockup.next_to(vdiv, LEFT, buff=icon_gap)
-        icon_row = Group(decree_3d, browser_mockup)
-        icon_row.align_to(vdiv, UP)
-
-        r_text.next_to(vdiv, RIGHT, buff=col_gap)
-        l_text.next_to(vdiv, LEFT, buff=col_gap)
-        r_text.next_to(icon_row, DOWN, buff=0.24, coor_mask=[0, 1, 0])
-        l_text.next_to(icon_row, DOWN, buff=0.24, coor_mask=[0, 1, 0])
-
-        decree_doc = Group(decree_3d, r_text)
-        browser_doc = Group(browser_mockup, l_text)
-        comp = Group(decree_doc, vdiv, browser_doc)
+        comp = split_columns(
+            (decree_3d, r_text),
+            (browser_mockup, l_text),
+            buff=0.48,
+            aligned_edge=UP,
+            divider=vdiv,
+            symmetric=True,
+            pair_buff=0.24,
+        )
+        decree_doc, browser_doc = comp.columns
         grid.place_in_body(comp, header_mob=hdr, gap=0.34)
         self.divider = vdiv
         self.right_icon = decree_3d
@@ -1097,22 +1092,18 @@ class S65NotCosmetic(ShotScene):
         )
         l_text = rtl_stack(l_head, l_body, buff=0.22, aligned_edge=RIGHT)
 
-        # Center vertical divider with paired visual icons on exact same Y and equal horizontal gap
-        icon_gap = 0.56
-        col_gap = 0.52
+        # Symmetric columns: each 3D prop centered horizontally over its own text column
         vdiv = divider(color=HAIRLINE, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.38)
-        workforce_3d.next_to(vdiv, RIGHT, buff=icon_gap)
-        link_diag.next_to(vdiv, LEFT, buff=icon_gap)
-        link_diag.match_y(workforce_3d)
-        icon_row = VGroup(workforce_3d, link_diag)
-        icon_row.align_to(vdiv, UP)
-
-        r_text.next_to(vdiv, RIGHT, buff=col_gap).next_to(icon_row, DOWN, buff=0.34, coor_mask=[0, 1, 0])
-        l_text.next_to(vdiv, LEFT, buff=col_gap).align_to(r_text, UP)
-
-        right_unit = VGroup(workforce_3d, r_text)
-        left_unit = VGroup(link_diag, l_text)
-        comp = VGroup(right_unit, vdiv, left_unit)
+        comp = split_columns(
+            (workforce_3d, r_text),
+            (link_diag, l_text),
+            buff=0.52,
+            aligned_edge=UP,
+            divider=vdiv,
+            symmetric=True,
+            pair_buff=0.30,
+        )
+        right_unit, left_unit = comp.columns
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
         self.divider = vdiv
         self.right_icon = workforce_3d

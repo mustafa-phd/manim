@@ -59,7 +59,6 @@ from components.layout import (
     counter_num as _counter_num,
     divider as _divider,
     mark_lint_ignore as _mark_lint_ignore,
-    mini_meter as _mini_meter,
     split_columns,
 )
 from components.shot_helpers import (
@@ -139,7 +138,7 @@ class S87SensitiveTransfer(ShotScene):
         vault_leds.next_to(vault_pedestal, DOWN, buff=0.14).match_x(vault_3d)
         vault_core = Group(vault_3d, vault_leds)
 
-        count_num = _counter_num(3, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
+        count_num = _counter_num(0, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
         count_lbl = ar_title(
             "مسارات بوعاء واحد",
             size=SIZE.body,
@@ -176,7 +175,7 @@ class S87SensitiveTransfer(ShotScene):
                 ("مواطنين — سجلات", GOLD),
             ],
             max_width=5.80,
-            size=40,
+            size=SIZE.body,
             item_buff=0.48,
         )
 
@@ -272,16 +271,14 @@ class S88FearNotTransfer(ShotScene):
         gauge_plinth = _mark_lint_ignore(plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0)))
         right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
-        # LEFT: Concrete security-status meters (sectoral partial vs general law 0%)
+        # LEFT: Boxless editorial status hierarchy (no unlabeled decorative mini-meter strips)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT, weight="Bold")
-        sec_meter = _mini_meter(0.38, TEAL, width=5.40, height=0.09)
         sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
-        pt1 = rtl_stack(sec_title, sec_meter, sec_sub, buff=0.16, aligned_edge=RIGHT)
+        pt1 = rtl_stack(sec_title, sec_sub, buff=0.18, aligned_edge=RIGHT)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color="#FFD6DE", weight="Bold")
-        gen_meter = _mini_meter(0.04, CORAL, width=5.40, height=0.09)
         gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
-        pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
+        pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
         divider = _divider(color=GOLD, height=max(right_rig.height, left_stack.height), orientation="v", stroke_width=1.4, opacity=0.45)
@@ -514,12 +511,12 @@ class S90OneRoofOneApp(ShotScene):
         )
         points = _editorial_list(
             [
-                ("هوية رقمية موحدة", TEAL, "person-vcard-fill"),
-                ("بيانات جغرافية وسيبرانية", SKY, "database-fill"),
-                ("تجميع يسبق القانون", CORAL, "shield-fill-exclamation"),
+                ("هوية رقمية موحدة", TEAL),
+                ("بيانات جغرافية وسيبرانية", SKY),
+                ("تجميع يسبق القانون", CORAL),
             ],
             max_width=6.20,
-            size=40,
+            size=SIZE.body,
             item_buff=0.46,
         )
         left_col = rtl_stack(ip_lbl, points, buff=0.32, aligned_edge=RIGHT)
@@ -835,7 +832,7 @@ class S92bDataGovernance(ShotScene):
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
         title_mob = fit_arabic_text(
-            "حوكمة البيانات", max_width=6.60, size=52, color=CREAM, bg=C.BG,
+            "حوكمة البيانات", max_width=9.20, size=SIZE.main_title, color=CREAM, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
         )
         date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT)
@@ -848,7 +845,7 @@ class S92bDataGovernance(ShotScene):
         left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
 
         hdr, left_col = layout_portrait_shot(
-            g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46,
+            g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46, full_width_header=True,
         )
         _fg = [
             ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
