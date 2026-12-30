@@ -15,28 +15,31 @@ Acts as the single authoritative local quality gate:
 """
 import argparse
 import ast
-import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib
 import importlib.util
-import io
 import json
 import math
 import os
 import re
 import shutil
+import site
 import statistics
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote as _url_unquote
 
 if __package__ in (None, ""):
-    from common import bootstrap_cli_package as _bootstrap_cli_package
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-    _bootstrap_cli_package(__package__, __file__)
-
+from components import tokens as _theme_tokens
+from components.cues import (
+    align_chapters_word_cues as _align_chapters_word_cues,
+    align_word_cues_to_words as _align_word_cues_to_words,
+)
 from components.tokens import (
     APCA_LC_BODY as _TOKENS_APCA_LC_BODY,
     APCA_LC_FLUENT_BODY as _TOKENS_APCA_LC_FLUENT_BODY,
@@ -48,13 +51,22 @@ from components.tokens import (
     MIN_FONT_SIZE as _TOKENS_MIN_FONT_SIZE,
     SIZE as _TOKENS_SIZE,
 )
+from pipeline import audio_master as _audio_master_mod
+from pipeline import build_video as _build_video_mod
+from pipeline import captions as _captions_mod
+from pipeline import localization_and_publish as _loc_publish_mod
+from pipeline import media_selector as _media_selector_mod
 from pipeline.audio_master import escape_ffmpeg_filter_path
+from pipeline.brand_assets import brand_run_qc as _brand_run_qc
 from pipeline.captions import (
     parse_subtitles as _parse_subtitles_canonical,
+    validate_ttml_xml as validate_ttml_xml,
     validate_vtt_headers as _validate_vtt_headers,
 )
 from pipeline.common import (
+    BIDI_CONTROL_CHARS_RE as _BIDI_CTRL_RE,
     CANONICAL_EXPORT_PROFILES,
+    CHAPTER_LINE_RE as _CHAPTER_LINE_RE,
     DEFAULT_FFPROBE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT,
     MAX_CAPTION_DUR_S,
@@ -66,9 +78,12 @@ from pipeline.common import (
     PNG_CICP_SRGB_PAYLOAD,
     STRICT_8K_NATIVE_HEIGHT,
     STRICT_8K_NATIVE_WIDTH,
+    URL_STRIP_RE as _URL_STRIP_RE,
     _ARABIC_DIACRITICS_RE,
     _atomic_write_text,
+    bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature as _common_ffmpeg_has_feature,
+    ffprobe_json as _common_ffprobe_json,
     parse_ast_cached as _parse_ast_cached,
     parse_frame_rate as _common_parse_frame_rate,
     project_export_profile,
@@ -84,12 +99,15 @@ from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     REPO_ROOT,
     _resolve_contained_episode_file,
+    find_sources_qa_leaks as _find_sources_qa_leaks,
+    is_bare_homepage_url as _is_bare_homepage_url,
     load_episode_config,
     load_episode_plugin,
     load_episode_portrait_registry,
     resolve_episode_dir,
     resolve_episode_script_path,
 )
+from pipeline.package_delivery import inspect_c2pa_jumbf as _inspect_c2pa_jumbf
 from pipeline.qc_core import (
     DEFAULT_FLASH_SAMPLE_FPS as DEFAULT_FLASH_SAMPLE_FPS,
     FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
@@ -112,15 +130,9 @@ from pipeline.qc_core import (
     probe_keyframes as probe_keyframes,
     scan_editorial_policy_text,
 )
+from pipeline.shot_discovery import discover_shot_classes as _discover_shot_classes
 
-# Canonical 5 domain test suites
-ROOT_TEST_SUITES = (
-    "tests/test_suite_chapters_shots.py",
-    "tests/test_suite_components.py",
-    "tests/test_suite_media_thumbnails.py",
-    "tests/test_suite_pipeline_build.py",
-    "tests/test_suite_qc_perf_security.py",
-)
+_bootstrap_cli_package(__package__, __file__)
 
 
 def discover_root_test_suites(repo_root=REPO_ROOT):
@@ -179,7 +191,6 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
-_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
 _YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
 _YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
 _YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
@@ -191,7 +202,6 @@ _YT_PINNED_ENGAGEMENT_RE = re.compile(
     r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
     flags=re.MULTILINE | re.DOTALL,
 )
-_BIDI_CTRL_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
 MAX_CAPTION_LINES = 2
@@ -209,7 +219,6 @@ SAFE_MARGIN_MAX_Y = 3.20
 SAFE_MARGIN_MIN_Y = -3.20
 LOSSLESS_IMAGE_FORMAT = "PNG"
 EXPERIMENTAL_IMAGE_FORMATS = ("JXL", "AVIF")
-THUMBNAIL_DIMENSIONS = {"youtube": (3840, 2160), "facebook": (1920, 1080)}
 DEFAULT_VMAF_MIN_SCORE = 93.0
 SDR_VMAF_4K_MODEL = "vmaf_4k_v0.6.1"
 SDR_VMAF_HD_MODEL = "vmaf_v0.6.1neg"
@@ -266,7 +275,6 @@ _BROKEN_PCT_QUESTION_RE = re.compile(r"%\s*؟|؟\s*%")
 _REVERSED_ARABIC_DATE_RE = re.compile(
     r"(?<=[\u0600-\u06FF]\s)\d{4}/\d{1,2}/\d{1,2}(?=\s[\u0600-\u06FF])"
 )
-_URL_STRIP_RE = re.compile(r"https?://\S+")
 _LATIN_QUESTION_ADJ_ARABIC_RE = re.compile(
     r"(?:[\u0600-\u06FF]\s*\?+|\?+\s*[\u0600-\u06FF])"
 )
@@ -455,11 +463,6 @@ def parse_args(argv=None):
 
 MAX_AV_DURATION_DRIFT_S = 0.05
 
-EXPORT_QC_PROFILES = {
-    name: project_export_profile(name, view="qc_local")
-    for name in CANONICAL_EXPORT_PROFILES
-}
-
 
 def _safe_float(raw):
     return _common_safe_float(raw)
@@ -471,10 +474,8 @@ def _safe_int(raw):
 
 def _probe_export_streams(video_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Run ffprobe to retrieve format + video/audio stream metadata as JSON via shared ``ffprobe_json``."""
-    from pipeline.common import ffprobe_json
-
     try:
-        return ffprobe_json(
+        return _common_ffprobe_json(
             video_path,
             show_streams=True,
             show_format=True,
@@ -804,12 +805,7 @@ def inspect_c2pa_provenance_readiness(video_path=None, *, policy="forbid", timeo
             "detail": f"C2PA target file not found: {p}",
         }
 
-    try:
-        from pipeline.package_delivery import inspect_c2pa_jumbf
-    except ImportError:
-        from package_delivery import inspect_c2pa_jumbf  # type: ignore[no-redef]
-
-    jumbf_res = inspect_c2pa_jumbf(p)
+    jumbf_res = _inspect_c2pa_jumbf(p)
     jumbf_markers = list(jumbf_res.get("markers") or [])
     has_manifest = bool(jumbf_res.get("has_c2pa"))
 
@@ -2332,18 +2328,6 @@ def _audit_ar_paragraph_short_literal_call(node: ast.Call, rel: str) -> list[str
     return []
 
 
-def _is_receiver_only_mutator_stmt(stmt: ast.stmt, var_name: str) -> bool:
-    """Return True if `stmt` only calls layout/style mutator methods on `var_name` without passing it elsewhere."""
-    if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
-        return False
-    cur: ast.AST = stmt.value
-    while isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute):
-        if cur.func.attr not in _MOBJECT_MUTATOR_METHODS:
-            return False
-        cur = cur.func.value
-    return isinstance(cur, ast.Name) and cur.id == var_name
-
-
 def _receiver_only_mutator_var(stmt: ast.stmt) -> str | None:
     """Return the receiver variable name if `stmt` only calls layout/style mutator methods on it."""
     if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
@@ -2512,11 +2496,8 @@ def _ast_check_scene_inheritance(tree, rel, filename):
 
 _RAW_IMAGE_OPEN_EXEMPT_RELS = frozenset({
     "components/tokens.py",
+    "pipeline/common.py",
     "pipeline/thumbnail_gen.py",
-})
-# Line-scoped pending-wave exemption for shots14_tests.py (owned by sibling Wave 44D)
-_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES = frozenset({
-    ("videos/iraq-digital-govt/chapters/shots14_tests.py", 1909),
 })
 
 
@@ -2817,8 +2798,59 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                         f"{self.rel}:{node.lineno}: {fn_name}(weight={w_val!r}) body lists must use Regular weight"
                     )
 
+    def _check_call_phone_emblem_rules(self, node: ast.Call, cname: str, phone_rules) -> None:
+        title_kw = next((kw.value for kw in node.keywords if kw.arg == "title_text"), None)
+        title_str = title_kw.value if isinstance(title_kw, ast.Constant) and isinstance(title_kw.value, str) else ""
+        for rule in phone_rules:
+            if not isinstance(rule, dict):
+                continue
+            r_calls = set(rule.get("call_names") or ())
+            r_title_pat = str(rule.get("title_match_pattern") or "")
+            matches_rule = cname in r_calls or (
+                bool(title_str) and bool(r_title_pat) and bool(re.search(r_title_pat, title_str, re.IGNORECASE))
+            )
+            if not matches_rule:
+                continue
+            r_label = str(rule.get("label") or cname)
+            r_hint = str(rule.get("emblem_hint") or "follow episode emblem policy")
+            forbid_t_pat = str(rule.get("forbidden_title_pattern") or "")
+            if title_str and forbid_t_pat and re.search(forbid_t_pat, title_str, re.IGNORECASE):
+                msg = str(rule.get("forbidden_title_message") or f"forbidden title_text for {r_label}")
+                self.bidi_numeral_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname}(title_text={title_str!r}) {msg}"
+                )
+            icon_kw = next((kw.value for kw in node.keywords if kw.arg == "icon_name"), None)
+            if isinstance(icon_kw, ast.Constant) and isinstance(icon_kw.value, str):
+                icon_low = icon_kw.value.lower()
+                for bad_sub in (rule.get("forbidden_icon_substrings") or ()):
+                    if str(bad_sub).lower() in icon_low:
+                        self.layout_icon_violations.append(
+                            f"{self.rel}:{node.lineno}: {cname}(icon_name={icon_kw.value!r}) {bad_sub} icon forbidden for {r_label} ({r_hint})"
+                        )
+            if rule.get("forbid_scan_arc"):
+                scan_kw = next((kw.value for kw in node.keywords if kw.arg == "show_scan_arc"), None)
+                if isinstance(scan_kw, ast.Constant) and scan_kw.value is True:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(show_scan_arc=True) circled/scan-arc emblem forbidden for {r_label} ({r_hint})"
+                    )
+            req_emblem = rule.get("required_emblem_text")
+            if req_emblem is not None:
+                emblem_kw = next((kw.value for kw in node.keywords if kw.arg == "emblem_text"), None)
+                if (
+                    isinstance(emblem_kw, ast.Constant)
+                    and isinstance(emblem_kw.value, str)
+                    and emblem_kw.value.strip() != str(req_emblem)
+                ):
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(emblem_text={emblem_kw.value!r}) must {r_hint} for {r_label}"
+                    )
+
     def _check_call_smartphone_and_chapter(self, node: ast.Call, cname: str) -> None:
-        if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
+        phone_rules = _editorial_rule_list(self.editorial_rules, "phone_emblem_rules")
+        rule_call_names = {
+            str(cn) for r in phone_rules if isinstance(r, dict) for cn in (r.get("call_names") or ())
+        }
+        if cname == "smartphone_mockup" or cname in rule_call_names:
             w_expr = next((kw.value for kw in node.keywords if kw.arg == "width"), None)
             h_expr = next((kw.value for kw in node.keywords if kw.arg == "height"), None)
             w_val, h_val = self._resolve_num(w_expr), self._resolve_num(h_expr)
@@ -2827,35 +2859,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     f"{self.rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, "
                     f"h/w={h_val / w_val:.2f} < 1.80)"
                 )
-            title_kw = next((kw.value for kw in node.keywords if kw.arg == "title_text"), None)
-            title_str = title_kw.value if isinstance(title_kw, ast.Constant) and isinstance(title_kw.value, str) else ""
-            is_iraqpass_call = cname in ("iraq_pass_phone", "_build_iraq_pass_phone") or (
-                bool(title_str) and ("عراق باس" in title_str or bool(_FORBIDDEN_ENGLISH_IRAQPASS_RE.search(title_str)))
-            )
-            if is_iraqpass_call:
-                if title_str and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(title_str):
-                    self.bidi_numeral_violations.append(
-                        f"{self.rel}:{node.lineno}: {cname}(title_text={title_str!r}) English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')"
-                    )
-                icon_kw = next((kw.value for kw in node.keywords if kw.arg == "icon_name"), None)
-                if (
-                    isinstance(icon_kw, ast.Constant)
-                    and isinstance(icon_kw.value, str)
-                    and "fingerprint" in icon_kw.value.lower()
-                ):
-                    self.layout_icon_violations.append(
-                        f"{self.rel}:{node.lineno}: {cname}(icon_name={icon_kw.value!r}) fingerprint icon forbidden for عراق باس (use uncircled Arabic '؟' emblem)"
-                    )
-                scan_kw = next((kw.value for kw in node.keywords if kw.arg == "show_scan_arc"), None)
-                if isinstance(scan_kw, ast.Constant) and scan_kw.value is True:
-                    self.layout_icon_violations.append(
-                        f"{self.rel}:{node.lineno}: {cname}(show_scan_arc=True) circled/scan-arc emblem forbidden for عراق باس (use uncircled Arabic '؟' emblem)"
-                    )
-                emblem_kw = next((kw.value for kw in node.keywords if kw.arg == "emblem_text"), None)
-                if isinstance(emblem_kw, ast.Constant) and isinstance(emblem_kw.value, str) and emblem_kw.value.strip() != "؟":
-                    self.layout_icon_violations.append(
-                        f"{self.rel}:{node.lineno}: {cname}(emblem_text={emblem_kw.value!r}) must use uncircled Arabic '؟' emblem for عراق باس"
-                    )
+            self._check_call_phone_emblem_rules(node, cname, phone_rules)
         self._check_call_offline_phone_and_svg_guards(node, cname)
         if not self.is_chapter:
             return
@@ -2866,11 +2870,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 else next((kw.value for kw in node.keywords if kw.arg in ("max_w", "max_width", "width")), None)
             )
             fw_val = self._resolve_num(fw_expr)
-            if (
-                fw_val is not None
-                and fw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-6
-                and (self.rel, node.lineno) not in _FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES
-            ):
+            if fw_val is not None and fw_val > float(_TOKENS_HEADLINE_MAX_WIDTH) + 1e-6:
                 self.layout_icon_violations.append(
                     f"{self.rel}:{node.lineno}: fit_width(..., {fw_val:g}) exceeds HEADLINE_MAX_WIDTH ({_TOKENS_HEADLINE_MAX_WIDTH:g})"
                 )
@@ -3356,8 +3356,23 @@ def audit_main_title_scale_band(
 
 
 _FORBIDDEN_ARABIC_COMMERCIS_RE = re.compile(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b")
-_FORBIDDEN_ENGLISH_IRAQPASS_RE = re.compile(r"\bIraq\s*Pass\b", re.IGNORECASE)
-_FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE = re.compile(r"إيراك\s*باس|ايراك\s*باس|عراقباس")
+_EDITORIAL_TEXT_REGEX_RULES: tuple[tuple[re.Pattern[str], bool, str], ...] = (
+    (_FORBIDDEN_ARABIC_COMMERCIS_RE, True, "Arabic Commercis transliteration forbidden (must remain English 'Commercis')"),
+    (_INVERTED_PCT_RANGE_RE, False, "inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr)"),
+    (_BROKEN_PCT_QUESTION_RE, False, "broken '% ؟' placeholder token forbidden"),
+    (_BROKEN_LEADING_PCT_RE, False, "broken numeric percentage unit (use 'N%' not '%N')"),
+    (_REVERSED_ARABIC_DATE_RE, False, "un-isolated reversed numeric date in Arabic text"),
+    (_EASTERN_ARABIC_DIGITS_RE, False, "Eastern Arabic-Indic digits forbidden (use Western ASCII 0-9)"),
+)
+
+
+def _editorial_rule_list(editorial_rules, key: str) -> tuple:
+    """Return a tuple of rule dicts from either an EpisodeEditorialRules dataclass or mapping."""
+    if editorial_rules is None:
+        return ()
+    if isinstance(editorial_rules, dict):
+        return tuple(editorial_rules.get(key) or ())
+    return tuple(getattr(editorial_rules, key, ()) or ())
 
 
 def _scan_editorial_and_bidi_text(
@@ -3366,33 +3381,26 @@ def _scan_editorial_and_bidi_text(
     *,
     line_no=None,
     editorial_rules=None,
-    forbid_english_iraqpass=False,
+    check_screen_rules=False,
 ):
-    """Scan a single text snippet via unified qc_core editorial policy plus BiDi, date, brand, and numeric-unit rules."""
+    """Scan a single text snippet via unified qc_core editorial policy plus table-driven BiDi, date, and numeric rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
     hits = list(scan_editorial_policy_text(text, location=loc, editorial_rules=editorial_rules))
     no_urls = _URL_STRIP_RE.sub("", text)
-    if _FORBIDDEN_ARABIC_COMMERCIS_RE.search(no_urls):
-        hits.append(f"{loc}: Arabic Commercis transliteration forbidden (must remain English 'Commercis')")
-    if forbid_english_iraqpass and _FORBIDDEN_ENGLISH_IRAQPASS_RE.search(no_urls):
-        hits.append(f"{loc}: English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')")
-    if _FORBIDDEN_ARABIC_IRAQPASS_TYPO_RE.search(no_urls):
-        hits.append(f"{loc}: misspelled Arabic IraqPass form forbidden (must be 'عراق باس')")
+    if check_screen_rules:
+        for rule in _editorial_rule_list(editorial_rules, "screen_forbidden_terms"):
+            if not isinstance(rule, dict) or not rule.get("pattern"):
+                continue
+            flags = re.IGNORECASE if str(rule.get("flags") or "").upper() == "IGNORECASE" else 0
+            if re.search(str(rule["pattern"]), no_urls, flags):
+                hits.append(f"{loc}: {rule.get('label') or rule['pattern']}")
+    for rx, strip_urls, message in _EDITORIAL_TEXT_REGEX_RULES:
+        if rx.search(no_urls if strip_urls else text):
+            hits.append(f"{loc}: {message}")
     if _has_unbalanced_bidi(text):
         hits.append(f"{loc}: unbalanced BiDi isolate/override control characters")
-    if _INVERTED_PCT_RANGE_RE.search(text):
-        hits.append(f"{loc}: inverted compound percentage range (%B-%A) forbidden (use ar_numeric_expr)")
-    if _BROKEN_PCT_QUESTION_RE.search(text):
-        hits.append(f"{loc}: broken '% ؟' placeholder token forbidden")
-    if _BROKEN_LEADING_PCT_RE.search(text):
-        hits.append(f"{loc}: broken numeric percentage unit (use 'N%' not '%N')")
-    if _REVERSED_ARABIC_DATE_RE.search(text):
-        hits.append(f"{loc}: un-isolated reversed numeric date in Arabic text")
-    if _EASTERN_ARABIC_DIGITS_RE.search(text):
-        hits.append(f"{loc}: Eastern Arabic-Indic digits forbidden (use Western ASCII 0-9)")
-    if "?" in text:
-        if _LATIN_QUESTION_ADJ_ARABIC_RE.search(no_urls):
-            hits.append(f"{loc}: Latin '?' adjacent to Arabic copy forbidden (use Arabic '؟')")
+    if "?" in text and _LATIN_QUESTION_ADJ_ARABIC_RE.search(no_urls):
+        hits.append(f"{loc}: Latin '?' adjacent to Arabic copy forbidden (use Arabic '؟')")
     return hits
 
 
@@ -3474,9 +3482,9 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     """Static AST + text editorial & BiDi gate across episode shots, scripts, captions, SEO, and manifests.
 
     Enforces:
-      - Unified qc_core editorial policy (no Persian letters, no legacy ministry name, no doom/clickbait
-        including English 'on the line', no غوغل, no Arabic WooCommerce/Commercis transliterations,
-        Arabic 'عراق باس' on screen instead of English 'IraqPass', and no joined Arabic-Latin brand tokens).
+      - Unified qc_core editorial policy plus episode-configured `editorial_rules` (no Persian letters,
+        no doom/clickbait, no غوغل, no Arabic WooCommerce/Commercis transliterations, episode screen/brand
+        rules from `episode.json`, and no joined Arabic-Latin brand tokens).
       - Zero unbalanced BiDi marks, reversed un-isolated Arabic dates, or broken numeric units.
     """
     root = Path(repo_root)
@@ -3538,7 +3546,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     for sub in ast.walk(stmt.value):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             indic_exempt_ids.add(id(sub))
-        forbid_en_iraqpass_py = py_path.parent.name == "chapters" and (
+        check_screen_py = py_path.parent.name == "chapters" and (
             py_path.name.startswith("shots") or py_path.name == "_helpers.py"
         )
         for node in ast.walk(tree):
@@ -3553,7 +3561,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     node.value,
                     line_no=node.lineno,
                     editorial_rules=editorial_rules,
-                    forbid_english_iraqpass=forbid_en_iraqpass_py,
+                    check_screen_rules=check_screen_py,
                 )
                 if id(node) in indic_exempt_ids:
                     node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3587,7 +3595,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
         checked_files.append(rel)
         raw = path.read_text(encoding="utf-8")
         path_rules = None if path.name == "episode.json" else editorial_rules
-        forbid_en_iraqpass_txt = path.name.startswith("captions.ar.") or path.name.startswith("script") and path.suffix == ".txt"
+        check_screen_txt = path.name.startswith("captions.ar.") or path.name.startswith("script") and path.suffix == ".txt"
         for idx, line in enumerate(raw.splitlines(), 1):
             violations.extend(
                 _scan_editorial_and_bidi_text(
@@ -3595,7 +3603,7 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
                     line,
                     line_no=idx,
                     editorial_rules=path_rules,
-                    forbid_english_iraqpass=forbid_en_iraqpass_txt,
+                    check_screen_rules=check_screen_txt,
                 )
             )
 
@@ -3655,9 +3663,7 @@ def apca_contrast_lc(fg_hex, bg_hex):
     - Negative Lc: light text on dark background (reverse polarity)
     Compare ``abs(Lc) >= 60.0`` for body text and ``abs(Lc) >= 45.0`` for large titles.
     """
-    from components import tokens as theme
-
-    return round(theme.apca_contrast(fg_hex, bg_hex), 2)
+    return round(_theme_tokens.apca_contrast(fg_hex, bg_hex), 2)
 
 
 def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=False, min_lc=None):
@@ -3679,10 +3685,8 @@ def apca_ok(fg_hex, bg_hex, *, large_title=False, heading=False, fluent_body=Fal
 def validate_apca_contrast_pairs(palette=None):
     """Enforce the unified normative dual contrast contract (WCAG 3.0 APCA |Lc| >= 60 body / >= 45 large
     AND WCAG 2.2 AA/AAA >= 4.5:1 normal / >= 3.0:1 large) shared with ``components.tokens.validate_all_apca_pairs``."""
-    from components import tokens as theme
-
     try:
-        raw_pairs = theme.validate_all_apca_pairs(palette=palette)
+        raw_pairs = _theme_tokens.validate_all_apca_pairs(palette=palette)
     except ValueError as exc:
         msg = str(exc)
         if msg.startswith("APCA/WCAG contrast failures: "):
@@ -3694,16 +3698,10 @@ def validate_apca_contrast_pairs(palette=None):
     ]
 
 
-try:
-    from pipeline.captions import validate_ttml_xml as validate_ttml_xml
-except ImportError:
-    from captions import validate_ttml_xml as validate_ttml_xml  # type: ignore[no-redef]
-
-
 def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
     """Audit chart/gauge non-text track boundaries (WCAG 2.2 SC 1.4.11 >= 3.0:1 & APCA |Lc| >= 45),
     forbid legacy `_DARK_GAUGE_TRACK` / `TRACK_DARK` tokens, and flag low-contrast chapter `track_color=` overrides."""
-    from components import tokens as theme
+    theme = _theme_tokens
 
     root = Path(repo_root)
     violations: list[str] = []
@@ -3816,7 +3814,7 @@ def check_wcag_30_compliance(repo_root=REPO_ROOT):
     (|Lc| >= 75 fluent body / >= 60 body & headings / >= 45 large titles & UI tracks),
     runtime/AST chart track boundary audit, Primary > Secondary typography hierarchy,
     cognitive complexity budget, and EBU R95 10% safe zones."""
-    from components import tokens as theme
+    theme = _theme_tokens
 
     violations = []
     wcag_pairs = theme.validate_all_wcag_pairs()
@@ -3896,7 +3894,7 @@ def check_wcag_30_compliance(repo_root=REPO_ROOT):
 def check_iso_9241_ergonomics():
     """Verify measurable ISO 9241-11 (effectiveness, efficiency, satisfaction) and
     ISO 9241-210 human-centred design invariants grounded in ``components/tokens.py``."""
-    from components import tokens as theme
+    theme = _theme_tokens
 
     effectiveness_violations = []
     efficiency_violations = []
@@ -4032,10 +4030,7 @@ def inspect_color_management_readiness():
 def detect_experimental_video_codecs(*, require_encoders=False, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Report availability of canonical YouTube 8K60 SDR upload codec (H.265 / HEVC Main `libx265`)
     and Facebook 1080p60 SDR codec (H.264 High@L4.2 `libx264`)."""
-    try:
-        from pipeline import audio_master as am_mod
-    except ImportError:
-        import audio_master as am_mod  # type: ignore[no-redef]
+    am_mod = _audio_master_mod
 
     ffmpeg_available = bool(shutil.which("ffmpeg"))
     has_hevc = False
@@ -4123,10 +4118,7 @@ def inspect_audio_codec_readiness(
 ):
     """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting verified
     YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness."""
-    try:
-        from pipeline import audio_master as am_mod
-    except ImportError:
-        import audio_master as am_mod  # type: ignore[no-redef]
+    am_mod = _audio_master_mod
 
     eclipsa_std = am_mod.ECLIPSA_AUDIO_STANDARD
     ffmpeg_available = bool(shutil.which("ffmpeg"))
@@ -4412,11 +4404,8 @@ _PREMATURE_PROMISE_PATTERNS = (
 
 _PRODUCTION_PACING_HELPERS = frozenset({
     "cine",
-    "cine_cued",
     "cine_cued_hud",
-    "cine_graph",
     "cine_graph_hud",
-    "cine_linear",
     "cine_linear_hud",
     "hold_beat",
     "show",
@@ -4749,11 +4738,6 @@ def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=8.0):
     if not drivers_path.is_file() or not segments_path.is_file():
         return 0, [], {}
 
-    try:
-        from components.cues import align_chapters_word_cues
-    except ImportError:
-        return 0, [], {}
-
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
     ch_cues: dict[str, list] = {}
     for stmt in tree.body:
@@ -4823,7 +4807,7 @@ def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=8.0):
 
     ordered_ids = sorted(ch_cues.keys())
     span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
-    aligned = align_chapters_word_cues(
+    aligned = _align_chapters_word_cues(
         {k: ch_cues[k] for k in ordered_ids},
         words,
         chapter_spans=span_tuples,
@@ -4912,10 +4896,6 @@ def _audit_aligned_retention_and_pacing(
     segments_path = Path(ep_dir) / "script_segments.json"
     if not drivers_path.is_file() or not segments_path.is_file():
         return 0, []
-    try:
-        from components.cues import align_chapters_word_cues
-    except ImportError:
-        return 0, []
 
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
     ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
@@ -4964,7 +4944,7 @@ def _audit_aligned_retention_and_pacing(
 
     ordered_ids = sorted(ch_cues.keys())
     span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
-    aligned = align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
+    aligned = _align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
 
     violations: list[str] = []
     checks_done = 0
@@ -5305,7 +5285,7 @@ def check_retention_pacing(
 
 def check_media_mastering_readiness(timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Verify local sandbox FFmpeg/ffprobe binaries and canonical -14 LUFS mastering readiness."""
-    from pipeline import audio_master
+    audio_master = _audio_master_mod
 
     errors = []
     versions = {}
@@ -5359,8 +5339,6 @@ def check_core_and_smoke(
     """Verify core pipeline modules import cleanly, media mastering tools are ready,
     modified-shot smoke policy resolves without re-rendering unmodified shots,
     and any requested flash screens pass."""
-    from pipeline import build_video
-
     errors = []
     for mod_name in CORE_MODULES:
         try:
@@ -5391,7 +5369,7 @@ def check_core_and_smoke(
 
     smoke_targets = []
     try:
-        smoke_targets = build_video.resolve_smoke_targets(
+        smoke_targets = _build_video_mod.resolve_smoke_targets(
             shots=shots,
             modified_only=modified_only and not all_smoke and not shots,
             base_ref=base_ref,
@@ -5711,11 +5689,7 @@ def _read_png_dimensions(png_path):
 def _discover_declared_episode_scenes(episode_dir, *, repo_root=REPO_ROOT):
     """Return ordered list of declared Manim `Scene` subclasses across `videos/<episode>/chapters/shots*.py`."""
     ep_dir = Path(episode_dir)
-    try:
-        from pipeline.shot_discovery import discover_shot_classes
-    except ImportError:
-        from shot_discovery import discover_shot_classes  # type: ignore[no-redef]
-    _by_name, by_file = discover_shot_classes(repo_root=repo_root, episode=ep_dir)
+    _by_name, by_file = _discover_shot_classes(repo_root=repo_root, episode=ep_dir)
     declared = []
     seen = set()
     for rel_fname in sorted(by_file.keys()):
@@ -8258,24 +8232,6 @@ def _audit_manifest_boilerplate_notes(entries, violations, *, max_template_reuse
             )
 
 
-def _normalize_wikimedia_series_stem(src_url: str) -> str:
-    """Delegate to canonical `media_selector.normalize_wikimedia_series_stem`."""
-    try:
-        import pipeline.media_selector as _ms_stem
-    except ImportError:
-        import media_selector as _ms_stem  # type: ignore[no-redef]
-    return _ms_stem.normalize_wikimedia_series_stem(src_url)
-
-
-def _audit_manifest_series_reuse(entries, violations, *, max_series_reuse: int = 2):
-    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` unrelated manifest entries."""
-    try:
-        import pipeline.media_selector as _ms_ser
-    except ImportError:
-        import media_selector as _ms_ser  # type: ignore[no-redef]
-    violations.extend(_ms_ser._audit_manifest_series_reuse_entries(entries, max_series_reuse=max_series_reuse))
-
-
 def _validate_manifest_entry_sha256_and_disk_ocr(
     entry,
     label,
@@ -8289,7 +8245,6 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
     violations,
 ):
     """Validate content_sha256 digest format, on-disk hash match, and optional OCR/watermark screening."""
-    import hashlib
     sha_raw = entry.get("content_sha256")
     sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
     if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
@@ -8369,11 +8324,8 @@ _OFF_SUBJECT_INSTITUTIONAL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations):
     """Enforce subject & geographic coherence guards on a manifest entry."""
-    try:
-        import pipeline.media_selector as _ms_coh
-    except ImportError:
-        import media_selector as _ms_coh  # type: ignore[no-redef]
-    from urllib.parse import unquote as _unquote_coh
+    _ms_coh = _media_selector_mod
+    _unquote_coh = _url_unquote
 
     query_text = str(entry.get("query") or "")
     ar_ctx = str(entry.get("context_ar") or "")
@@ -8473,9 +8425,7 @@ def _validate_manifest_entry_editorial_and_coherence(
         if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
     ]
     if editorial_parts:
-        from urllib.parse import unquote
-
-        editorial_text = unquote(" ".join(editorial_parts))
+        editorial_text = _url_unquote(" ".join(editorial_parts))
         editorial_lower = editorial_text.lower()
         editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
         for sub in editorial_denylist_substrings:
@@ -8615,10 +8565,7 @@ def _audit_manifest_coverage_and_themes(
 
     Defaults to the active episode (`DEFAULT_EPISODE_SLUG`) when `episode` is omitted at repo root.
     """
-    try:
-        import pipeline.media_selector as _ms_cov
-    except ImportError:
-        import media_selector as _ms_cov  # type: ignore[no-redef]
+    _ms_cov = _media_selector_mod
 
     eff_episode = str(episode).strip() if episode else ""
     if not eff_episode and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir():
@@ -8682,10 +8629,7 @@ def _load_media_manifest_entries(mpath: Path):
 def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations) -> bool:
     """Validate manifest entry URL via canonical ``media_selector.is_url_allowed`` (rejecting empty
     source_url on remote/real-photo records) and return True if native 8K."""
-    try:
-        from pipeline import media_selector as _ms
-    except ImportError:
-        import media_selector as _ms  # type: ignore[no-redef]
+    _ms = _media_selector_mod
 
     src_url = str(entry.get("source_url") or "").strip()
     if not src_url:
@@ -8733,10 +8677,7 @@ def check_media_manifest_native_resolution(
     fail_on_weak_overlap=None,
 ):
     """Validate `assets/media_manifest.json` using the shared canonical manifest validation engine."""
-    try:
-        import pipeline.media_selector as _ms
-    except ImportError:
-        import media_selector as _ms  # type: ignore[no-redef]
+    _ms = _media_selector_mod
 
     root = Path(repo_root)
     mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
@@ -8917,10 +8858,8 @@ def discover_pytest_command():
 
 def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     """Probe a WAV stem via shared ``ffprobe_json`` helper and return stream metadata."""
-    from pipeline.common import ffprobe_json
-
     try:
-        payload = ffprobe_json(
+        payload = _common_ffprobe_json(
             wav_path,
             select_streams="a:0",
             entries=("stream=codec_name,sample_rate,channels,bits_per_raw_sample,bits_per_sample",),
@@ -8951,10 +8890,7 @@ def _validate_ar_webvtt(vtt_text):
 
 def check_captions_readability(deliver_dir):
     """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT checks."""
-    try:
-        from pipeline import captions as cap_mod
-    except ImportError:
-        import captions as cap_mod  # type: ignore[no-redef]
+    cap_mod = _captions_mod
 
     d_dir = Path(deliver_dir)
     captions_dir = d_dir / "captions" if (d_dir / "captions").is_dir() else d_dir
@@ -9226,23 +9162,6 @@ def check_8k60_upload_checklist_parity(deliver_dir):
         violations.append(f"facebook-1080p60 export profile color={fb1080.get('color')!r} != 'BT.709'")
 
     return {"ok": not violations, "violations": violations}
-
-
-def _load_delivery_modules(root_dir):
-    """Load `plan.sources_tool` and `pipeline.localization_and_publish` without mutating sys.path."""
-    try:
-        from plan import sources_tool as src_mod
-    except ImportError:
-        _src_path = Path(root_dir) / "plan" / "sources_tool.py"
-        _src_spec = importlib.util.spec_from_file_location("plan.sources_tool", _src_path)
-        assert _src_spec is not None and _src_spec.loader is not None
-        src_mod = importlib.util.module_from_spec(_src_spec)
-        _src_spec.loader.exec_module(src_mod)
-    try:
-        from pipeline import localization_and_publish as loc_mod
-    except ImportError:
-        import localization_and_publish as loc_mod  # type: ignore[no-redef]
-    return src_mod, loc_mod
 
 
 def _decode_unique_thumbnail_pngs(root, entries_to_check):
@@ -9652,12 +9571,11 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     if not anchor_by_idx:
         return violations
 
-    bidi_strip_re = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
     ar_cue_texts = [
         (
             c_idx,
             float(c["start"]),
-            " ".join(bidi_strip_re.sub("", " ".join(c["lines"])).split()),
+            " ".join(_BIDI_CTRL_RE.sub("", " ".join(c["lines"])).split()),
         )
         for c_idx, c in enumerate(ar_cues_parsed, start=1)
     ]
@@ -9893,8 +9811,9 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     return {"ok": not meta_violations, "violations": meta_violations}
 
 
-def _audit_sources_export(root, src_mod, *, strict_lint=False):
-    """Audit `plan/sources_tool.py export-youtube` (hard gate) and `plan/sources_tool.py lint`."""
+def _audit_sources_export(root, *, strict_lint=False, sources_runner=None):
+    """Audit `plan/sources_tool.py export-youtube` (hard gate) and `plan/sources_tool.py lint`
+    via subprocess (or injected `sources_runner`) without importing `plan.*` directly."""
     src_violations = []
     src_warnings = []
     sources_tool_path = root / "plan" / "sources_tool.py"
@@ -9902,21 +9821,9 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
         src_violations.append("Missing plan/sources_tool.py")
         return {"ok": False, "violations": src_violations}
 
-    use_in_process = (
-        src_mod is not None
-        and hasattr(src_mod, "main")
-        and Path(root).resolve() == REPO_ROOT.resolve()
-    )
-
     def _invoke_sources(sub_args):
-        if use_in_process:
-            out_buf, err_buf = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                try:
-                    rc = int(src_mod.main(list(sub_args)) or 0)
-                except SystemExit as exc:
-                    rc = int(exc.code) if isinstance(exc.code, int) else 1
-            return rc, out_buf.getvalue(), err_buf.getvalue()
+        if sources_runner is not None:
+            return sources_runner(list(sub_args), root=root, tool_path=sources_tool_path)
         proc = _common_run_subprocess(
             [sys.executable, str(sources_tool_path), *sub_args],
             cwd=str(root),
@@ -9935,7 +9842,7 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
             if not exported.strip():
                 src_violations.append("plan/sources_tool.py export-youtube produced empty output")
             else:
-                leaks = src_mod.find_qa_leaks(exported)
+                leaks = _find_sources_qa_leaks(exported)
                 if leaks:
                     src_violations.append(
                         f"plan/sources_tool.py export-youtube leaked internal QA note(s): {leaks}"
@@ -9944,7 +9851,7 @@ def _audit_sources_export(root, src_mod, *, strict_lint=False):
                 if not urls:
                     src_violations.append("plan/sources_tool.py export-youtube emitted zero URLs")
                 else:
-                    bad_urls = [u for u in urls if src_mod.is_bare_homepage_url(u)]
+                    bad_urls = [u for u in urls if _is_bare_homepage_url(u)]
                     if bad_urls:
                         src_violations.append(
                             f"plan/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
@@ -10395,10 +10302,7 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
                 )
 
     # Caption hygiene check across AR and EN segment sequences
-    try:
-        from pipeline import captions as cap_mod
-    except ImportError:
-        import captions as cap_mod  # type: ignore[no-redef]
+    cap_mod = _captions_mod
     segs_list = [s for s in (manifest.get("segments") or []) if isinstance(s, dict)]
     for lang_key in ("ar", "en"):
         lang_cues = [{"lines": str(s.get(lang_key) or "").splitlines()} for s in segs_list]
@@ -10577,12 +10481,7 @@ def _audit_driver_word_cues(ep_dir, deliver_label):
         except Exception as exc:
             violations.append(f"{deliver_label}/script_segments.json parse error: {exc}")
 
-    align_fn = None
-    if segments_by_ch:
-        try:
-            from components.cues import align_word_cues_to_words as align_fn
-        except ImportError:
-            align_fn = None
+    align_fn = _align_word_cues_to_words if segments_by_ch else None
 
     max_single_shot_token_span = 125
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
@@ -11065,9 +10964,7 @@ def _wrap_preview_audit(res, *, strict, force_fail=False):
 
 def _audit_shot_photo_diversity_gate(episode_name, root, *, min_diversity_ratio=0.90):
     """Run the hard shot-level photo diversity & zero cross-chapter borrow gate."""
-    from pipeline import media_selector as _ms_div
-
-    div_audit = _ms_div.audit_shot_photo_diversity(
+    div_audit = _media_selector_mod.audit_shot_photo_diversity(
         episode=episode_name,
         repo_root=root,
         min_diversity_ratio=min_diversity_ratio,
@@ -11109,7 +11006,6 @@ def check_live_delivery_readiness(
     precomputed_camera_hud_contracts=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
-    src_mod, loc_mod = _load_delivery_modules(root_dir)
     root = Path(root_dir)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(None, repo_root=root)
     try:
@@ -11196,8 +11092,8 @@ def check_live_delivery_readiness(
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
         "metadata_seo": _audit_metadata_seo(ep_dir, deliver_label, variant_a_questions),
-        "sources_export": _audit_sources_export(root, src_mod, strict_lint=eff_strict_sync),
-        "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, loc_mod, strict_sync=eff_strict_sync),
+        "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync),
+        "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, _loc_publish_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
         "captions_readability": check_captions_readability(ep_dir),
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
@@ -11216,8 +11112,8 @@ def check_live_delivery_readiness(
         "editorial_bidi_hygiene": dict(precomputed_editorial_bidi_hygiene) if precomputed_editorial_bidi_hygiene is not None else audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root),
         "episode_facts_caveats": dict(precomputed_episode_facts_audit) if precomputed_episode_facts_audit is not None else check_episode_facts_caveats(ep_dir, repo_root=root),
         "standards_readiness": dict(precomputed_standards_readiness) if precomputed_standards_readiness is not None else check_standards_readiness(episode_dir=ep_dir, repo_root=root),
-        "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod),
-        "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod),
+        "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, _loc_publish_mod),
+        "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, _loc_publish_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
         "title_en_parity": _audit_title_en_parity(ep_dir, deliver_label),
     }
@@ -11482,10 +11378,8 @@ def _audit_c2pa_and_ssimulacra2_gates(ep_dir, *, c2pa_policy, reference_clips_di
 
 def check_channel_branding(*, repo_root=REPO_ROOT):
     """Run the channel branding QC gate (palette, flat 2D hygiene, parity, iCCP+cICP) for make qc."""
-    from pipeline.brand_assets import brand_run_qc
-
     brand_dir = Path(repo_root) / "assets" / "brand"
-    report = brand_run_qc(brand_dir)
+    report = _brand_run_qc(brand_dir)
     violations = list(report.get("violations") or [])
     return {
         "name": "channel_branding",
@@ -11672,9 +11566,7 @@ def _run_qc_subcommands(args, ep_dir):
     overall_ok = True
 
     if getattr(args, "smoke_providers", False):
-        from pipeline.media_selector import smoke_test_media_providers
-
-        smoke_rep = smoke_test_media_providers()
+        smoke_rep = _media_selector_mod.smoke_test_media_providers()
         print(json.dumps(smoke_rep, ensure_ascii=False, indent=2))
         smoke_ok = (
             smoke_rep.get("passing_providers", 0) > 0

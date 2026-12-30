@@ -14,55 +14,36 @@ import argparse
 import json
 import os
 import shutil
+import site
 import struct
 import subprocess
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-try:
-    from pipeline.common import (
-        _atomic_write_bytes,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        run_subprocess,
-        sha256_file,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        _atomic_write_bytes,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        run_subprocess,
-        sha256_file,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
+from pipeline.common import (
+    _atomic_write_bytes,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    bootstrap_cli_package as _bootstrap_cli_package,
+    run_subprocess,
+    sha256_file,
+)
+from pipeline.episode import (
+    DEFAULT_FFPROBE_TIMEOUT,
+    parse_chapters_file,
+    parse_timestamp_seconds,
+)
+from pipeline.qc_core import (
+    C2PA_JUMBF_UUID as C2PA_JUMBF_UUID,
+    inspect_c2pa_jumbf as inspect_c2pa_jumbf,
+)
 
 _bootstrap_cli_package(__package__, __file__)
-
-try:
-    from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
-    from pipeline.episode import (
-        DEFAULT_FFPROBE_TIMEOUT,
-        parse_chapters_file,
-        parse_timestamp_seconds,
-    )
-    from pipeline.qc_core import (
-        C2PA_JUMBF_UUID as C2PA_JUMBF_UUID,
-        inspect_c2pa_jumbf as inspect_c2pa_jumbf,
-    )
-except ImportError:
-    from captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds  # type: ignore[no-redef]
-    from episode import (  # type: ignore[no-redef]
-        DEFAULT_FFPROBE_TIMEOUT,
-        parse_chapters_file,
-        parse_timestamp_seconds,
-    )
-    from qc_core import (  # type: ignore[no-redef]
-        C2PA_JUMBF_UUID as C2PA_JUMBF_UUID,
-        inspect_c2pa_jumbf as inspect_c2pa_jumbf,
-    )
 
 RESERVED_NAMES = frozenset({"checksums.sha256", "manifest.json"})
 CHAPTERS_FILENAME = "chapters.txt"
