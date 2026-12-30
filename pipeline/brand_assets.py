@@ -133,11 +133,12 @@ BANNER_SAFE_MAX_HORIZONTAL_ASYMMETRY_PCT = 1.5
 # (Regular=5.94, Bold=6.44, ExtraBold=6.61, Black=6.77 — scale-invariant across 98px FB & 114px YT)
 BANNER_HERO_TITLE_MIN_WIDTH_HEIGHT_RATIO = 6.35
 # Editorial pillars «الخدمات الرقمية • الدفع الإلكتروني • المنصات» minimum Alif stem/height ratio guard
-# against Regular-weight degradation (Regular=0.1435, Bold=0.1961 — scale-invariant across 42px FB & 44px YT)
+# against Regular-weight degradation (Regular=0.1435, Bold=0.1961 — scale-invariant across 37.5px FB & 44px YT)
 BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO = 0.175
-# Editorial pillars cross-pillar Alif baseline drift & .pillarDot optical centering guards
+# Editorial pillars cross-pillar Alif baseline drift, .pillarDot optical centering & horizontal clearance guards
 BANNER_PILLARS_MAX_BASELINE_DRIFT_PX = 0.5
 BANNER_PILLARS_MAX_DOT_OFFSET_PX = 2.0
+BANNER_PILLARS_MIN_DOT_CLEARANCE_PX = 12.0
 
 AVATAR_CANVAS = (1080, 1080)
 AVATAR_RADIUS = 540.0
@@ -845,12 +846,12 @@ def _brand_banner_platform_spec(platform: str) -> dict[str, Any]:
             ),
             "band_y": 150.0, "band_h": 624.0,
             "wing_left_x1": 172.0, "wing_right_x0": 1468.0,
-            "emblem_cx": 1282.0, "emblem_cy": 462.0, "emblem_scale": 0.35,
-            "divider_x": 1118.0, "divider_y0": 342.0, "divider_y1": 582.0,
-            "text_right_edge": 1086.0,
+            "emblem_cx": 1272.0, "emblem_cy": 462.0, "emblem_scale": 0.35,
+            "divider_x": 1108.0, "divider_y0": 342.0, "divider_y1": 582.0,
+            "text_right_edge": 1076.0,
             "hero_font_size": 98.0, "hero_cy": 414.0,
-            "pillars_font_size": 42.0, "pillars_cy": 524.0,
-            "pillar_sep_gap": 30.0,
+            "pillars_font_size": 37.5, "pillars_cy": 524.0,
+            "pillar_sep_gap": 42.0,
             "star_main_cfg": (254.0, 224.0, 30.0, 12.5),
             "star_comp_cfg": (322.0, 196.0, 17.0, 7.2),
         }
@@ -1448,15 +1449,90 @@ def _brand_measure_pillars_alif_stem_ratio(pillars_grp: ET.Element | None) -> fl
     return best_ratio
 
 
+_SVG_PATH_TOKEN_RE = re.compile(r"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _brand_parse_path_x_bounds(d: str) -> tuple[float, float] | None:
+    """Parse horizontal ``(min_x, max_x)`` bounds from SVG ``<path d=...>`` absolute/relative commands."""
+    tokens = _SVG_PATH_TOKEN_RE.findall(d)
+    if not tokens:
+        return None
+    xs: list[float] = []
+    cur_x = 0.0
+    start_x = 0.0
+    cmd = ""
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok.isalpha():
+            cmd = tok
+            idx += 1
+            if cmd in ("Z", "z"):
+                cur_x = start_x
+                continue
+        if not cmd:
+            return None
+        upper = cmd.upper()
+        rel = cmd.islower()
+        if upper in ("M", "L", "T"):
+            if idx + 1 >= len(tokens):
+                break
+            x = float(tokens[idx]) + (cur_x if rel else 0.0)
+            idx += 2
+            cur_x = x
+            if upper == "M":
+                start_x = x
+                cmd = "l" if rel else "L"
+            xs.append(x)
+        elif upper == "H":
+            x = float(tokens[idx]) + (cur_x if rel else 0.0)
+            idx += 1
+            cur_x = x
+            xs.append(x)
+        elif upper == "V":
+            idx += 1
+        elif upper in ("Q", "S"):
+            if idx + 3 >= len(tokens):
+                break
+            x1 = float(tokens[idx]) + (cur_x if rel else 0.0)
+            x = float(tokens[idx + 2]) + (cur_x if rel else 0.0)
+            idx += 4
+            cur_x = x
+            xs.extend((x1, x))
+        elif upper == "C":
+            if idx + 5 >= len(tokens):
+                break
+            x1 = float(tokens[idx]) + (cur_x if rel else 0.0)
+            x2 = float(tokens[idx + 2]) + (cur_x if rel else 0.0)
+            x = float(tokens[idx + 4]) + (cur_x if rel else 0.0)
+            idx += 6
+            cur_x = x
+            xs.extend((x1, x2, x))
+        elif upper == "A":
+            if idx + 6 >= len(tokens):
+                break
+            x = float(tokens[idx + 5]) + (cur_x if rel else 0.0)
+            idx += 7
+            cur_x = x
+            xs.append(x)
+        else:
+            break
+    if not xs:
+        return None
+    return min(xs), max(xs)
+
+
 def _brand_audit_pillars_baseline_and_dots(
     pillars_grp: ET.Element | None,
     violations: list[str],
 ) -> dict[str, Any]:
-    """Verify all pillar phrases share one Alif baseline (<= 0.5px drift) and centered .pillarDot circles (<= 2.0px)."""
+    """Verify all pillar phrases share one Alif baseline (<= 0.5px), centered .pillarDot circles (<= 2.0px), and horizontal dot clearance (>= 12.0px)."""
     if pillars_grp is None:
         return {}
     pillar_groups: list[list[tuple[float, float, float, float]]] = [[]]
+    pillar_x_bounds: list[tuple[float, float] | None] = [None]
     dot_cys: list[float] = []
+    dot_horiz: list[tuple[float, float] | None] = []
     for child in list(pillars_grp):
         tag = _brand_local_tag(child.tag)
         if tag == "circle" and "pillarDot" in child.attrib.get("class", "").split():
@@ -1464,11 +1540,26 @@ def _brand_audit_pillars_baseline_and_dots(
                 dot_cys.append(float(child.attrib["cy"]))
             except (KeyError, ValueError):
                 violations.append("Pillar dot alignment failed: .pillarDot missing numeric cy attribute")
+            try:
+                cx_val = float(child.attrib["cx"])
+                r_val = float(child.attrib["r"])
+                if not (math.isfinite(cx_val) and math.isfinite(r_val) and r_val > 0.0):
+                    raise ValueError("non-positive or non-finite cx/r")
+                dot_horiz.append((cx_val, r_val))
+            except (KeyError, ValueError):
+                violations.append("Pillar dot clearance failed: .pillarDot missing valid numeric cx/r attributes")
+                dot_horiz.append(None)
             pillar_groups.append([])
+            pillar_x_bounds.append(None)
         elif tag == "path":
-            rect = _brand_parse_alif_rect(child.attrib.get("d", ""))
+            d_str = child.attrib.get("d", "")
+            rect = _brand_parse_alif_rect(d_str)
             if rect is not None:
                 pillar_groups[-1].append(rect)
+            xb = _brand_parse_path_x_bounds(d_str)
+            if xb is not None:
+                cur_xb = pillar_x_bounds[-1]
+                pillar_x_bounds[-1] = xb if cur_xb is None else (min(cur_xb[0], xb[0]), max(cur_xb[1], xb[1]))
 
     pillar_baselines: list[float] = []
     pillar_midpoints: list[float] = []
@@ -1492,6 +1583,8 @@ def _brand_audit_pillars_baseline_and_dots(
             "baseline_drift_px": None,
             "alif_midpoint_y": None,
             "max_dot_offset_px": None,
+            "dot_clearances_px": [],
+            "min_dot_clearance_px": None,
         }
 
     baseline_drift_px = round(max(pillar_baselines) - min(pillar_baselines), 2)
@@ -1515,6 +1608,34 @@ def _brand_audit_pillars_baseline_and_dots(
                 f"from Alif midpoint {alif_midpoint_y:.2f} (dot_cys={dot_cys})"
             )
 
+    dot_clearances_px: list[float] = []
+    for dot_idx, dot_spec in enumerate(dot_horiz):
+        if dot_spec is None:
+            continue
+        prev_xb = pillar_x_bounds[dot_idx]
+        next_xb = pillar_x_bounds[dot_idx + 1] if dot_idx + 1 < len(pillar_x_bounds) else None
+        if prev_xb is None or next_xb is None:
+            violations.append(
+                f"Pillar dot clearance failed: missing pillar path bounds adjacent to .pillarDot #{dot_idx + 1}"
+            )
+            continue
+        dot_cx, dot_r = dot_spec
+        if (prev_xb[0] + prev_xb[1]) >= (next_xb[0] + next_xb[1]):
+            right_clear = prev_xb[0] - (dot_cx + dot_r)
+            left_clear = (dot_cx - dot_r) - next_xb[1]
+        else:
+            left_clear = (dot_cx - dot_r) - prev_xb[1]
+            right_clear = next_xb[0] - (dot_cx + dot_r)
+        dot_clearances_px.extend((round(right_clear, 2), round(left_clear, 2)))
+
+    min_dot_clearance_px: float | None = round(min(dot_clearances_px), 2) if dot_clearances_px else None
+    if min_dot_clearance_px is not None and min_dot_clearance_px < BANNER_PILLARS_MIN_DOT_CLEARANCE_PX:
+        violations.append(
+            f"Pillar dot crowding: #editorialPillarsText .pillarDot horizontal clearance "
+            f"{min_dot_clearance_px:.2f}px < {BANNER_PILLARS_MIN_DOT_CLEARANCE_PX:.2f}px "
+            f"(clearances={dot_clearances_px})"
+        )
+
     return {
         "pillar_baselines": pillar_baselines,
         "pillar_midpoints": pillar_midpoints,
@@ -1522,6 +1643,8 @@ def _brand_audit_pillars_baseline_and_dots(
         "baseline_drift_px": baseline_drift_px,
         "alif_midpoint_y": alif_midpoint_y,
         "max_dot_offset_px": max_dot_offset_px,
+        "dot_clearances_px": dot_clearances_px,
+        "min_dot_clearance_px": min_dot_clearance_px,
     }
 
 
@@ -1589,8 +1712,8 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
 
     primary_safe = YT_MOBILE_SAFE if platform == "youtube" else FB_SAFE
     stars_safe = YT_TV_SAFE if platform == "youtube" else FB_SAFE
-    # Mobile 360px scale factor: YouTube displays 1546px mobile safe strip; Facebook displays 1640px canvas
-    mobile_ref_width = (YT_MOBILE_SAFE[2] - YT_MOBILE_SAFE[0]) if platform == "youtube" else float(FB_CANVAS[0])
+    # Mobile 360px scale factor: both platforms crop to their primary safe width (1546px YouTube, 1280px Facebook)
+    mobile_ref_width = float(primary_safe[2] - primary_safe[0])
     mobile_scale = MOBILE_VIEWPORT_WIDTH_PX / mobile_ref_width
 
     by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
@@ -1650,6 +1773,10 @@ def brand_audit_banner_safe_zones(svg_path: Path, platform: str) -> dict[str, An
             if sec_bb is not None and (sec_bb[3] - sec_bb[1]) > title_h * 0.67:
                 violations.append(
                     f"Hierarchy violation: #{sec_id} height {sec_bb[3] - sec_bb[1]:.1f}px exceeds 2/3 of #heroTitleText ({title_h:.1f}px)"
+                )
+            if sec_bb is not None and (sec_bb[2] - sec_bb[0]) > title_w:
+                violations.append(
+                    f"Hierarchy violation: #{sec_id} width {sec_bb[2] - sec_bb[0]:.2f}px exceeds #heroTitleText width ({title_w:.2f}px)"
                 )
 
     pillars_grp = by_id.get("editorialPillarsText")

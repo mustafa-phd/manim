@@ -2874,7 +2874,7 @@ def test_channel_branding_banner_hero_and_pillar_font_weight_guard(tmp_path: Pat
         return f"{m.group(1)}M{thin_x0:.2f} {y0:.2f}H{x1:.2f}V{y1:.2f}H{thin_x0:.2f}Z{m.group(5)}"
 
     thin_pillars_text, p_count = re.subn(
-        r'(<path\s+d=")M1079\.\d{2} (\d+\.\d{2})H(1086\.00)V(\d+\.\d{2})H1079\.\d{2}Z(")',
+        r'(<path\s+d=")M1070\.\d{2} (\d+\.\d{2})H(1076\.\d{2})V(\d+\.\d{2})H1070\.\d{2}Z(")',
         _thin_alif_repl, fb_src, count=1,
     )
     assert p_count == 1
@@ -3036,6 +3036,86 @@ def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Pat
         y_bots_b = [r[3] for d in p_b if (r := brand_assets._brand_parse_alif_rect(d)) is not None]
         assert y_bots_a and y_bots_b
         assert abs(y_bots_a[0] - y_bots_b[0]) <= 0.05
+
+
+def test_channel_branding_banner_dot_clearance_width_hierarchy_and_fb_mobile_scale(tmp_path: Path):
+    """Verify pillar dot horizontal clearance, subline-within-title width hierarchy, and Facebook 360px/1280px mobile scale."""
+    import re
+    import xml.etree.ElementTree as ET
+    from pipeline import brand_assets
+
+    # 1. Positive checks on canonical YouTube and Facebook banner SVGs
+    for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
+        svg_path = REPO_ROOT / "assets" / "brand" / fname
+        res = brand_assets.brand_audit_banner_safe_zones(svg_path, plat)
+        assert res["ok"] is True, (plat, res["violations"])
+        align = res["pillars_alignment"]
+        assert align["min_dot_clearance_px"] is not None
+        assert align["min_dot_clearance_px"] >= brand_assets.BANNER_PILLARS_MIN_DOT_CLEARANCE_PX, (plat, align)
+        root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+        by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
+        title_bb = brand_assets._brand_parse_data_bbox(by_id["heroTitleText"])
+        pillars_bb = brand_assets._brand_parse_data_bbox(by_id["editorialPillarsText"])
+        assert title_bb is not None and pillars_bb is not None
+        assert (pillars_bb[2] - pillars_bb[0]) < (title_bb[2] - title_bb[0]), (plat, pillars_bb, title_bb)
+
+    # 2. Verify Facebook lockup centering and 360px legibility denominator = 1280px FB_SAFE width
+    fb_path = REPO_ROOT / "assets" / "brand" / "banner_facebook.svg"
+    fb_src = fb_path.read_text(encoding="utf-8")
+    fb_res = brand_assets.brand_audit_banner_safe_zones(fb_path, "facebook")
+    fb_bal = fb_res["horizontal_balance"]
+    assert fb_bal["asymmetry_px"] <= 1.0, fb_bal
+    assert fb_bal["left_inset_px"] >= 32.0 and fb_bal["right_inset_px"] >= 32.0, fb_bal
+    fb_root = ET.fromstring(fb_src)
+    fb_pillars_bb = brand_assets._brand_parse_data_bbox(
+        next(e for e in fb_root.iter() if e.attrib.get("id") == "editorialPillarsText")
+    )
+    assert fb_pillars_bb is not None
+    expected_fb_mobile_h = round((fb_pillars_bb[3] - fb_pillars_bb[1]) * 360.0 / 1280.0, 2)
+    assert fb_res["mobile_legibility_360px"]["editorialPillarsText"] == expected_fb_mobile_h
+    assert expected_fb_mobile_h >= brand_assets.MOBILE_MIN_GLYPH_HEIGHT_PX
+
+    # 3. Negative-injection: cramped .pillarDot horizontal clearance (< 12.0px) fails QC
+    cramped_svg, c_count = re.subn(
+        r'(<circle\s+class="pillarDot"[^>]*\sr=")[^"]+(")',
+        r"\g<1>13.50\2",
+        fb_src,
+    )
+    assert c_count == 2
+    cramped_fb = tmp_path / "banner_facebook_cramped_dots.svg"
+    cramped_fb.write_text(cramped_svg, encoding="utf-8")
+    cramped_res = brand_assets.brand_audit_banner_safe_zones(cramped_fb, "facebook")
+    assert cramped_res["ok"] is False
+    assert cramped_res["pillars_alignment"]["min_dot_clearance_px"] < brand_assets.BANNER_PILLARS_MIN_DOT_CLEARANCE_PX
+    assert any("Pillar dot crowding" in v for v in cramped_res["violations"])
+
+    # 4. Negative-injection: malformed/missing .pillarDot cx or r attribute fails QC loudly
+    bad_dot_svg, b_count = re.subn(
+        r'(<circle\s+class="pillarDot"\s+)cx="[^"]+"(\s+cy="[^"]+"\s+)r="[^"]+"',
+        r'\g<1>cx="bad"\2r="0"',
+        fb_src,
+        count=1,
+    )
+    assert b_count == 1
+    bad_dot_fb = tmp_path / "banner_facebook_bad_dot.svg"
+    bad_dot_fb.write_text(bad_dot_svg, encoding="utf-8")
+    bad_dot_res = brand_assets.brand_audit_banner_safe_zones(bad_dot_fb, "facebook")
+    assert bad_dot_res["ok"] is False
+    assert any("Pillar dot clearance failed" in v for v in bad_dot_res["violations"])
+
+    # 5. Negative-injection: #editorialPillarsText wider than #heroTitleText fails QC
+    wide_pillars_svg, w_count = re.subn(
+        r'(<g\s+id="editorialPillarsText"[^>]*data-bbox=")[^"]+(")',
+        r"\g<1>200.00,499.08,1076.00,548.92\2",
+        fb_src,
+        count=1,
+    )
+    assert w_count == 1
+    wide_fb = tmp_path / "banner_facebook_wide_pillars.svg"
+    wide_fb.write_text(wide_pillars_svg, encoding="utf-8")
+    wide_res = brand_assets.brand_audit_banner_safe_zones(wide_fb, "facebook")
+    assert wide_res["ok"] is False
+    assert any("exceeds #heroTitleText width" in v for v in wide_res["violations"])
 
 
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path, live_static_ast_audit):
