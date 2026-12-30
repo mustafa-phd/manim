@@ -5148,6 +5148,67 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
         assert expected in joined, f"Missing {expected!r} in:\n{joined}"
 
 
+def test_qc_local_offline_phone_svg_and_camera_hud_guards(tmp_path: Path):
+    ep_ch = tmp_path / "videos" / "demo" / "chapters"
+    ep_ch.mkdir(parents=True)
+    bad_shot = ep_ch / "shots02_bad.py"
+    bad_shot.write_text(
+        "class S13Bad:\n"
+        "    def construct(self):\n"
+        "        p = smartphone_mockup(icon_name='wifi-off', show_status_chrome=True, offline=False)\n"
+        "        svg_badge = SVGMobject('assets/icons/iraqpass_health_2021.svg')\n"
+        "        mark_lint_ignore(svg_badge)\n",
+        encoding="utf-8",
+    )
+    res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_ch.parent, repo_root=tmp_path)
+    joined = "\n".join(res.get("violations") or [])
+    assert res["ok"] is False
+    assert "offline=False" in joined
+    assert "iraqpass_health_2021.svg" in joined
+    assert "loaded SVG assets" in joined
+
+    cam_res = qc_local.check_camera_and_hud_contracts(repo_root=REPO_ROOT)
+    assert cam_res["ok"] is True, f"Camera/HUD contract failed: {cam_res}"
+
+
+def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
+    import json
+
+    ep_dir = tmp_path / "videos" / "demo"
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "script_segments.json").write_text(
+        json.dumps({
+            "timeline_duration_s": 500.0,
+            "segments": [
+                {"kind": "narration", "chapter": 1, "start_s": 0.0, "end_s": 250.0, "ar": "كلمة أولى وبداية قصة عراقية"},
+                {"kind": "narration", "chapter": 4, "start_s": 250.0, "end_s": 500.0, "ar": "بس هنا تبدأ تفاصيل الأرقام"},
+            ],
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (ep_dir / "chapters" / "drivers.py").write_text(
+        "CH01_WORD_CUES = [\n"
+        "    ('s01.a', 'كلمة أولى', 1.0),\n"
+        "    ('s01.b', 'قصة عراقية', 15.0),\n"
+        "]\n"
+        "CH04_WORD_CUES = [\n"
+        "    ('rehook.ch04_math_twist', 'بس', 20.0),\n"
+        "]\n"
+        "class Chapter01:\n"
+        "    CAMERA_FOCUS_PUSHES = {'S01A': {'zoom': 1.06}}\n"
+        "class Chapter04:\n"
+        "    RETENTION_BEATS = [('rehook.ch04_math_twist', 'math', 'rehook_5m30_6m00')]\n",
+        encoding="utf-8",
+    )
+    _checked, viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, ep_dir)
+    joined = "\n".join(viols)
+    assert "inter-cue gap" in joined
+    assert "single-word" in joined or "stopword" in joined
+    assert "outside" in joined and "330" in joined
+    assert "retention" in joined.lower() or "focus-push desert" in joined
+
+
+
 
 
 

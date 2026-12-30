@@ -935,3 +935,23 @@ def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
             tmp_path.unlink(missing_ok=True)
 
 
+# Canonical institutional SFX presets (dB relative to voiceover; WCAG 2.2 SC 1.4.7 <= -20.0 dB).
+# Shared single source of truth imported by both `components/sync.py` and `pipeline/audio_master.py`.
+SFX_MAX_GAIN_DB = -20.0
+SFX_PRESETS: dict[str, dict[str, str | float]] = {
+    "transition": {"file": "whoosh_soft.wav", "gain_db": -22.0},
+    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -20.0},
+    "counter_tick": {"file": "tick_clean.wav", "gain_db": -24.0},
+    "alert": {"file": "chime_low.wav", "gain_db": -20.0},
+    "stinger": {"file": "stinger_subtle.wav", "gain_db": -20.0},
+    "riser": {"file": "riser_swell.wav", "gain_db": -21.0},
+    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -21.0},
+    "tension_swell": {"file": "tension_swell.wav", "gain_db": -21.0},
+    "tension_riser": {"file": "tension_riser.wav", "gain_db": -21.0},
+    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -20.0},
+    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -22.0},
+    "sub_drop": {"file": "sub_drop.wav", "gain_db": -20.0},
+}
+
+
+

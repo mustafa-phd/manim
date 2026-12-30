@@ -110,6 +110,8 @@ def place_headline(head, *, x: float = 0.55, max_width: float = HEADLINE_MAX_WID
     head.to_edge(UP, buff=max(SMPTE_TOP_BUFF, float(top_buff)))
     head.set_x(x)
     clamp_safe(head)
+    head._is_headline = True
+    head._is_fixed_hud = True
     return head
 
 
@@ -576,6 +578,32 @@ def _discover_default_fg_motion_targets(
     return found
 
 
+def _attach_progressive_fg_motion(
+    scene,
+    mobs,
+    *,
+    fg_motion,
+    plate_mob=None,
+    head=None,
+    attached_ids: set[int] | None = None,
+) -> int:
+    """Attach default subtle float motion progressively to safe non-text targets as soon
+    as a step reveals (no-op when explicit `fg_motion` is provided or outside `animate_mode`)."""
+    if fg_motion is not None or not getattr(scene, "animate_mode", False):
+        return 0
+    seen = attached_ids if attached_ids is not None else set()
+    targets = _discover_default_fg_motion_targets(scene, mobs, plate_mob=plate_mob, head=head)
+    added = 0
+    for target in targets:
+        tid = id(target)
+        if tid in seen:
+            continue
+        seen.add(tid)
+        attach_fg_float(scene, target, amp=0.03, freq=1.35, phase=(len(seen) - 1) * 0.9)
+        added += 1
+    return added
+
+
 def _attach_fg_motion_or_default(
     scene,
     fg_motion,
@@ -583,15 +611,16 @@ def _attach_fg_motion_or_default(
     *,
     plate_mob=None,
     head=None,
+    attached_ids: set[int] | None = None,
 ) -> list:
-    """Attach explicit `fg_motion` if given, else automatically attach subtle motion to safe non-text targets."""
+    """Attach explicit `fg_motion` if given, else attach subtle motion to any remaining safe non-text targets."""
     if not getattr(scene, "animate_mode", False):
         return []
     if fg_motion is not None:
         return _apply_fg_motion_specs(scene, fg_motion)
-    targets = _discover_default_fg_motion_targets(scene, candidates, plate_mob=plate_mob, head=head)
-    for idx, target in enumerate(targets):
-        attach_fg_float(scene, target, amp=0.03, freq=1.35, phase=idx * 0.9)
+    _attach_progressive_fg_motion(
+        scene, candidates, fg_motion=None, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+    )
     return []
 
 
@@ -1041,7 +1070,17 @@ def _bounded_kinetic_hold(
         kinetic_hold(scene, plate_mob, req)
 
 
-def _reveal_show_body(scene, plate_mob, head, steps, *, shot_id: str, head_cue: str | None = None):
+def _reveal_show_body(
+    scene,
+    plate_mob,
+    head,
+    steps,
+    *,
+    shot_id: str,
+    head_cue: str | None = None,
+    fg_motion=None,
+    attached_ids: set[int] | None = None,
+):
     """Execute word-cued headline + step reveals for `mode='show'`."""
     cue_times = getattr(scene, "cue_times", None) or {}
     consumed_local: set = set()
@@ -1077,6 +1116,9 @@ def _reveal_show_body(scene, plate_mob, head, steps, *, shot_id: str, head_cue: 
             continue
         step_ck = wait_cue(cue)
         _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
+        _attach_progressive_fg_motion(
+            scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+        )
     plate_mob.clear_updaters()
 
     mobs = [m for _, m, _ in steps if m is not None]
@@ -1168,7 +1210,16 @@ def _reveal_cued_group(scene, plate_mob, group, cue, idx: int, run: float) -> No
         scene.add(mob)
 
 
-def _reveal_cued_body(scene, plate_mob, items: list, *, motion=None, motion_cue: str | None = None):
+def _reveal_cued_body(
+    scene,
+    plate_mob,
+    items: list,
+    *,
+    motion=None,
+    motion_cue: str | None = None,
+    fg_motion=None,
+    attached_ids: set[int] | None = None,
+):
     """Execute grouped word-cued reveals for `mode='cued'`."""
     plate_mob.scale(1.06)
     first_cue = items[0][2] if items else None
@@ -1193,6 +1244,9 @@ def _reveal_cued_body(scene, plate_mob, items: list, *, motion=None, motion_cue:
         cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
         run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
         _reveal_cued_group(scene, plate_mob, group, cue, idx, run)
+        _attach_progressive_fg_motion(
+            scene, [m for m, _k in group], fg_motion=fg_motion, plate_mob=plate_mob, attached_ids=attached_ids,
+        )
     if motion is not None:
         if motion_cue and cue_times and motion_cue in cue_times:
             _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
@@ -1263,6 +1317,8 @@ def _reveal_graph_body(
     shot_prefix: str | None = None,
     pre_motion=None,
     head_cue: str | None = None,
+    fg_motion=None,
+    attached_ids: set[int] | None = None,
 ):
     """Execute diagram/network reveals for `mode='graph'`."""
     _prime_counters(chunks)
@@ -1319,6 +1375,9 @@ def _reveal_graph_body(
                     run_time=1.15,
                     rate_func=EASE.standard,
                 )
+        _attach_progressive_fg_motion(
+            scene, [chunk], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+        )
     if motion is not None:
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
@@ -1344,6 +1403,8 @@ def _reveal_linear_body(
     *,
     cues=None,
     shot_prefix: str | None = None,
+    fg_motion=None,
+    attached_ids: set[int] | None = None,
 ):
     """Execute linear kinetic step reveals for `mode='linear'`."""
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
@@ -1411,6 +1472,9 @@ def _reveal_linear_body(
             else:
                 scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
         mobs.append(mob)
+        _attach_progressive_fg_motion(
+            scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+        )
 
     prefixes = {shot_prefix} if shot_prefix else {
         k.split(".", 1)[0] + "." for k, _ in shot_cues if isinstance(k, str) and "." in k
@@ -1473,7 +1537,10 @@ def _reveal_custom_body(
             animate_fn(scene, placed_head)
 
     all_chunks = list(chunks)
-    spawned = _attach_fg_motion_or_default(scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head)
+    attached_ids: set[int] = set()
+    spawned = _attach_fg_motion_or_default(
+        scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head, attached_ids=attached_ids,
+    )
     if spawned:
         all_chunks.extend(spawned)
 
@@ -1599,29 +1666,36 @@ def _cine_engine(
         )
         return
 
+    attached_ids: set[int] = set()
     if mode == "show":
         mobs, consumed, remaining, next_end = _reveal_show_body(
             scene, plate_mob, head, items, shot_id=shot_id, head_cue=head_cue,
+            fg_motion=fg_motion, attached_ids=attached_ids,
         )
         eff_hold = 0.85 if hold is None else hold
     elif mode == "cued":
         mobs, consumed, remaining, next_end = _reveal_cued_body(
             scene, plate_mob, items, motion=motion, motion_cue=motion_cue,
+            fg_motion=fg_motion, attached_ids=attached_ids,
         )
         eff_hold = 0.9 if hold is None else hold
     elif mode == "linear":
         mobs, consumed, remaining, next_end = _reveal_linear_body(
             scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix,
+            fg_motion=fg_motion, attached_ids=attached_ids,
         )
         eff_hold = 0.85 if hold is None else hold
     else:
         mobs, consumed, remaining, next_end = _reveal_graph_body(
             scene, plate_mob, head, items,
             motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion, head_cue=head_cue,
+            fg_motion=fg_motion, attached_ids=attached_ids,
         )
         eff_hold = 1.4 if hold is None else hold
 
-    spawned = _attach_fg_motion_or_default(scene, fg_motion, mobs, plate_mob=plate_mob, head=head)
+    spawned = _attach_fg_motion_or_default(
+        scene, fg_motion, mobs, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+    )
     all_mobs = [*mobs, *spawned] if spawned else list(mobs)
     beat_candidates = mobs if mode == "linear" else all_mobs
     _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)

@@ -1943,6 +1943,7 @@ def _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject):
 
     fake_layout = types.ModuleType("components.layout")
     fake_layout.LayoutOverflowError = RuntimeError
+    fake_layout.divider = lambda *a, **kw: _mk("divider")
     fake_layout.fit = lambda m, **_kw: m
     fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _grp(*items).arrange(fake_manim.DOWN, buff=buff)
     monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
@@ -2628,9 +2629,18 @@ def _build_camera_focus_harness(monkeypatch):
     class _HarnessScene(SyncedChapterScene):
         def __init__(self):
             super().__init__()
+            self._harness_time = 0.0
             self.played: list[tuple[list, float]] = []
             self.move_calls: list[dict] = []
             self.orient_calls: list[dict] = []
+
+        @property
+        def time(self) -> float:
+            return self._harness_time
+
+        @time.setter
+        def time(self, val: float) -> None:
+            self._harness_time = float(val)
 
         def play(self, *anims, **kw):
             rt = float(kw.get("run_time", 0.0))
@@ -2845,6 +2855,115 @@ def test_arabic_asr_headline_sync_paraphrase_and_orthography():
 
     # 5. Unrelated headline returns None (no false positives)
     assert resolve_word_timestamps_for_text("كوكب المريخ والفضاء الخارجي", words=transcript, start_time=10.0) is None
+
+
+def test_camera_push_relative_theta_and_headline_hud_exclusion():
+    import math
+    from types import SimpleNamespace
+    from manim import Dot, Rectangle
+    from components import shot_helpers, sync
+
+    class _Mock3DScene(sync.SyncedChapterScene):
+        camera = property(lambda self: self._cam, lambda self, v: setattr(self, "_cam", v))
+
+        def __init__(self):
+            self._cam = SimpleNamespace(
+                get_phi=lambda: 0.0,
+                get_theta=lambda: -math.pi / 2.0,
+                get_zoom=lambda: 1.0,
+                get_frame_center=lambda: [0.0, 0.0, 0.0],
+            )
+            self.moves: list[dict] = []
+            self.mobjects = []
+            self._fixed_hud_mobjects = set()
+
+        def move_camera(self, **kw):
+            self.moves.append(dict(kw))
+
+        def wait(self, _dt=0.0):
+            pass
+
+    s3d = _Mock3DScene()
+    cube_3d = Dot()
+    cube_3d._is_3d = True
+    s3d.mobjects = [cube_3d]
+    s3d._execute_camera_push(
+        {"zoom": 1.08, "phi_deg": 0.0, "theta_deg": 12.0, "frame_center": None, "in_rt": 0.2, "hold_rt": 0.1, "out_rt": 0.2},
+        target=None,
+        rt=0.2,
+        restore_rt=0.2,
+        restore=True,
+        do_restore=True,
+    )
+    assert len(s3d.moves) == 2
+    assert math.isclose(s3d.moves[0]["theta"], -math.pi / 2.0 + math.radians(12.0), abs_tol=1e-5)
+    assert math.isclose(s3d.moves[1]["theta"], -math.pi / 2.0, abs_tol=1e-5)
+
+    # 2D place_headline marks fixed HUD and is excluded from fg_list during 2D camera push
+    hd = Rectangle(width=4.0, height=0.8)
+    shot_helpers.place_headline(hd)
+    assert getattr(hd, "_is_headline", False) is True
+    assert getattr(hd, "_is_fixed_hud", False) is True
+
+    body_dot = Dot()
+    s2d = _Mock3DScene()
+    s2d.camera = None
+    s2d.mobjects = [hd, body_dot]
+    _is3d, _bg, fg_list = s2d._classify_camera_push_layers(plate_mob=None, fg_mobs=None, target=None)
+    assert hd not in fg_list
+    assert body_dot in fg_list
+
+
+def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
+    from manim import VGroup
+    from components import cards, sync, three_d
+
+    gauge = three_d.radial_gauge_3d(0.64, center_label="64%", subtitle="الخدمات")
+    assert getattr(gauge.ring, "_is_3d", False) is True
+    assert getattr(gauge.readout, "_is_2d_hud", False) is True
+    assert getattr(gauge.subtitle, "_is_2d_hud", False) is True
+
+    parent = VGroup(gauge)
+    fixed_seen: list[object] = []
+
+    class _MockHudScene(sync.SyncedChapterScene):
+        def __init__(self):
+            self.mobjects = [parent]
+            self._fixed_hud_mobjects = set()
+
+        def add_fixed_in_frame_mobjects(self, *mobs):
+            fixed_seen.extend(mobs)
+
+    sc = _MockHudScene()
+    sc.auto_protect_2d_hud_and_plates()
+    assert gauge.readout in fixed_seen
+    assert gauge.subtitle in fixed_seen
+    assert gauge.ring not in fixed_seen
+
+    phone = cards.smartphone_mockup(
+        icon_name="wifi-off",
+        title_text="توقّف الرفع",
+        sub_text="انقطع الاتصال",
+        show_status_chrome=True,
+    )
+    assert getattr(phone.status_chrome, "offline", False) is True
+
+
+def test_progressive_fg_motion_attached_across_cine_modes():
+    from manim import Rectangle
+    from components import shot_helpers
+
+    class _FakeScene:
+        animate_mode = True
+
+    sc = _FakeScene()
+    d1, d2 = Rectangle(width=1.4, height=1.0), Rectangle(width=1.4, height=1.0)
+    attached: set[int] = set()
+    n1 = shot_helpers._attach_progressive_fg_motion(sc, [d1], fg_motion=None, attached_ids=attached)
+    assert n1 == 1 and len(d1.get_updaters()) >= 1 and len(d2.get_updaters()) == 0
+    n2 = shot_helpers._attach_progressive_fg_motion(sc, [d2], fg_motion=None, attached_ids=attached)
+    assert n2 == 1 and len(d2.get_updaters()) >= 1
+
 
 
 

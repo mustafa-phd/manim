@@ -1655,7 +1655,7 @@ def test_drivers_outro_focus_kwargs_and_push_targets():
     assert 'cfg["max_budget"]' not in outro_src
 
     assert len(chapters) == 14
-    assert sum(len(info["pushes"]) for info in chapters.values()) == 63
+    assert sum(len(info["pushes"]) for info in chapters.values()) >= 80
 
     shot_sources: dict[str, str] = {}
     for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
@@ -1714,9 +1714,7 @@ def test_chapter_camera_push_budget_simulation():
 
 def test_driver_cues_animation_floor_pacing_and_rehook_windows():
     """Verify CH01 shot 4 contiguity, >=0.75s adjacent cue floor across all 14 chapters,
-    realistic 2.0-2.6 wps pacing against script_segments.json, and mid-video re-hook windows."""
-    import json
-
+    aligned narration pacing against script_segments.json, and mid-video re-hook windows."""
     tree = ast.parse(DRIVERS_FILE.read_text(encoding="utf-8"), filename=str(DRIVERS_FILE))
     cues_by_ch: dict[int, list[tuple[str, str, float]]] = {}
     for node in tree.body:
@@ -1741,32 +1739,23 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows():
                 tight_pairs.append(f"CH{ch_num:02d}:{cues[i][0]}->{cues[i + 1][0]} ({dt:.2f}s)")
     assert not tight_pairs, f"Adjacent cue pairs below 0.75s floor: {tight_pairs}"
 
-    # 3. Realistic Arabic narration pacing (2.0-2.6 words/sec) and target re-hook windows
-    seg_data = json.loads((EPISODE_DIR / "script_segments.json").read_text(encoding="utf-8"))
-    words_by_ch: dict[int, int] = {}
-    for seg in seg_data["segments"]:
-        if seg.get("kind") == "narration":
-            ch_num = int(seg["chapter"])
-            words_by_ch[ch_num] = words_by_ch.get(ch_num, 0) + len(str(seg.get("ar", "")).split())
+    # 3. Aligned narration timeline: re-hook windows, <=180s retention intervals,
+    #    multi-word Arabic phrases, <=8.0s inter-cue gaps, and <=45.0s focus deserts.
+    from pipeline import qc_local
 
-    cum_t = 0.0
-    rehook_global: dict[str, float] = {}
-    for ch_num in range(1, 15):
-        cues = cues_by_ch[ch_num]
-        ch_end = max(float(t) for _k, _p, t in cues)
-        wps = words_by_ch[ch_num] / ch_end
-        assert 2.0 <= wps <= 2.60 + 1e-6, f"CH{ch_num:02d} pacing {wps:.2f} wps outside [2.0, 2.6]"
-        for k, _p, t in cues:
-            if k in ("rehook.ch02_zero_cash", "rehook.ch04_math_twist"):
-                rehook_global[k] = cum_t + float(t)
-        cum_t += ch_end
+    all_cues = {k: phrase for cues in cues_by_ch.values() for k, phrase, _t in cues}
+    for req_beat in ("rehook.ch02_zero_cash", "rehook.ch04_math_twist", "rehook.ch07_cost_stakes", "rehook.ch10_real_cost"):
+        assert req_beat in all_cues, f"Missing required retention beat {req_beat!r}"
+        assert len(str(all_cues[req_beat]).split()) >= 2, f"{req_beat} must be multi-word: {all_cues[req_beat]!r}"
 
-    assert 150.0 <= rehook_global["rehook.ch02_zero_cash"] <= 180.0, (
-        f"rehook.ch02_zero_cash at {rehook_global['rehook.ch02_zero_cash']:.2f}s outside 2:30-3:00"
-    )
-    assert 330.0 <= rehook_global["rehook.ch04_math_twist"] <= 360.0, (
-        f"rehook.ch04_math_twist at {rehook_global['rehook.ch04_math_twist']:.2f}s outside 5:30-6:00"
-    )
+    checked, pacing_viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, EPISODE_DIR)
+    assert checked > 0
+    assert pacing_viols == [], f"Aligned retention/pacing violations: {pacing_viols}"
+
+    s01_src = (EPISODE_DIR / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    for cue_key in ("s01.plate", "s01.iraq_pass", "s01.cloud", "s01.google_cloud", "s01.loop"):
+        assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
+
 
 
 

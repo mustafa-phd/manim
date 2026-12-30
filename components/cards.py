@@ -901,18 +901,57 @@ def rtl_grid(
     return RTLGrid(safe_x=safe_x, safe_y_top=safe_y_top, bottom_floor=bottom_floor)
 
 
-def _phone_status_chrome(eff_w: float, screen, island, show_status_chrome: bool):
-    """Build optional smartphone top status-bar chrome (signal, wifi, battery icons)."""
+_OFFLINE_PHONE_ICONS = frozenset({
+    "wifi-off",
+    "cloud-slash",
+    "cloud-slash-fill",
+    "signal-slash",
+    "slash-circle",
+    "slash-circle-fill",
+    "exclamation-octagon",
+    "exclamation-octagon-fill",
+})
+
+
+def _is_offline_phone_icon(icon_name: str | None) -> bool:
+    """Return True when a smartphone mockup icon denotes a disconnected/offline state."""
+    name = str(icon_name or "").strip().lower()
+    return name in _OFFLINE_PHONE_ICONS or name.endswith("-off") or "offline" in name
+
+
+def _phone_status_chrome(
+    eff_w: float,
+    screen,
+    island,
+    show_status_chrome: bool,
+    *,
+    offline: bool = False,
+):
+    """Build optional smartphone top status-bar chrome (signal, wifi, battery icons).
+
+    When `offline=True` (e.g. `icon_name='wifi-off'`), renders disconnected signal/Wi-Fi
+    indicators (`reception-0` + `wifi-off`) instead of full connected reception bars.
+    """
     from components.badges import safe_deep_icon
 
     status_chrome = Group()
+    status_chrome.offline = bool(offline)
     if not show_status_chrome:
         return status_chrome
     st_h = max(0.068, min(0.092, eff_w * 0.038))
     side_gap = max(0.18, float(screen.get_right()[0] - island.get_right()[0]) - 0.14)
-    sig_ic = safe_deep_icon("reception-4", C.TEXT_SOFT, C.BG_DEEP, height=st_h, max_width=st_h)
-    wifi_ic = safe_deep_icon("wifi", C.TEXT_SOFT, C.BG_DEEP, height=st_h * 0.96, max_width=st_h * 0.96)
-    batt_ic = safe_deep_icon("battery-full", C.TEAL_LIGHT, C.BG_DEEP, height=st_h * 1.08, max_width=st_h * 1.08)
+    if offline:
+        sig_ic = safe_deep_icon("reception-0", C.CORAL_LIGHT, C.BG_DEEP, height=st_h, max_width=st_h)
+        wifi_ic = safe_deep_icon("wifi-off", C.CORAL_LIGHT, C.BG_DEEP, height=st_h * 0.96, max_width=st_h * 0.96)
+        batt_ic = safe_deep_icon("battery-half", C.GOLD_LIGHT, C.BG_DEEP, height=st_h * 1.08, max_width=st_h * 1.08)
+        status_chrome.signal_icon_name = "reception-0"
+        status_chrome.wifi_icon_name = "wifi-off"
+    else:
+        sig_ic = safe_deep_icon("reception-4", C.TEXT_SOFT, C.BG_DEEP, height=st_h, max_width=st_h)
+        wifi_ic = safe_deep_icon("wifi", C.TEXT_SOFT, C.BG_DEEP, height=st_h * 0.96, max_width=st_h * 0.96)
+        batt_ic = safe_deep_icon("battery-full", C.TEAL_LIGHT, C.BG_DEEP, height=st_h * 1.08, max_width=st_h * 1.08)
+        status_chrome.signal_icon_name = "reception-4"
+        status_chrome.wifi_icon_name = "wifi"
     right_chrome = Group(wifi_ic, sig_ic).arrange(RIGHT, buff=0.04)
     if float(right_chrome.width) > side_gap:
         right_chrome.scale_to_fit_width(side_gap)
@@ -1206,7 +1245,13 @@ def smartphone_mockup(
     cam_dot = Circle(radius=0.024, fill_color=C.SKY_LIGHT, fill_opacity=0.75, stroke_width=0).move_to(
         [island.get_right()[0] - 0.08, island.get_center()[1], 0.0]
     )
-    status_chrome = _phone_status_chrome(eff_w, screen, island, show_status_chrome)
+    status_chrome = _phone_status_chrome(
+        eff_w,
+        screen,
+        island,
+        show_status_chrome,
+        offline=_is_offline_phone_icon(icon_name),
+    )
     status_pill = Group(island, cam_dot, status_chrome) if show_status_chrome else VGroup(island, cam_dot)
     home_bar = RoundedRectangle(
         corner_radius=0.025, width=eff_w * 0.38, height=0.05,
