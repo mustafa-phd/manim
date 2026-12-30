@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [closed]
   schedule:
-    - cron: '0 3 * * *'
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       purge_stale:

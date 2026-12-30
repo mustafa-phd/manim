@@ -1037,11 +1037,10 @@ def resolve_and_validate_ai_url(url, *, resolve_dns=True, use_dns_cache=True):
     if (
         not host
         or ".." in host
-        or host == "localhost"
-        or host.endswith((".localhost", ".local"))
         or _is_literal_ip(host)
+        or _is_internal_or_private_host(host)
     ):
-        raise ValueError(f"SSRF blocked: unsafe or literal-IP AI endpoint host {host!r}")
+        raise ValueError(f"SSRF blocked: unsafe or internal/literal-IP AI endpoint host {host!r}")
 
     validated_ips: list[str] = []
     pinned_addrinfo: list = []

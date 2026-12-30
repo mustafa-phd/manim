@@ -497,14 +497,23 @@ def live_retention_pacing_audit():
 
 
 @pytest.fixture(scope="session")
-def live_delivery_audit(live_clips_audit, live_editorial_bidi_audit):
-    """Session-scoped live-repo delivery readiness audit reusing precomputed clips & editorial audits."""
+def live_delivery_audit(
+    live_clips_audit,
+    live_editorial_bidi_audit,
+    live_static_ast_audit,
+    live_portraits_audit,
+    live_episode_facts_audit,
+):
+    """Session-scoped live-repo delivery readiness audit reusing precomputed session audits."""
     from pipeline import qc_local
 
     return qc_local.check_live_delivery_readiness(
         root_dir=Path(REPO_ROOT),
         precomputed_clips_audit=live_clips_audit,
         precomputed_editorial_bidi_hygiene=live_editorial_bidi_audit,
+        precomputed_static_ast=live_static_ast_audit,
+        precomputed_portraits_audit=live_portraits_audit,
+        precomputed_episode_facts_audit=live_episode_facts_audit,
     )
 
 

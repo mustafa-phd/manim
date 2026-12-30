@@ -440,9 +440,16 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
 
 
 def test_github_workflows_instant_merge_and_cache_cleanup():
-    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists(), "ci.yml must be removed"
+    import re
 
-    im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
+    wf_dir = REPO_ROOT / ".github" / "workflows"
+    wf_files = {p.name for p in wf_dir.iterdir() if p.is_file()}
+    assert wf_files == {"instant-merge.yml", "cache-cleanup.yml"}, (
+        f"Unexpected workflows in .github/workflows/: {sorted(wf_files)}"
+    )
+    assert not (wf_dir / "ci.yml").exists(), "ci.yml must be removed"
+
+    im_yml = (wf_dir / "instant-merge.yml").read_text(encoding="utf-8")
     assert "concurrency:" in im_yml and "cancel-in-progress: false" in im_yml
     assert "-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}" in im_yml
     assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
@@ -459,10 +466,10 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
     ):
         assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
 
-    cc_yml = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
+    cc_yml = (wf_dir / "cache-cleanup.yml").read_text(encoding="utf-8")
     for required in (
         "contents: read", "actions: write", "pull-requests: read", "types: [closed]",
-        "cron: '0 3 * * *'", "workflow_dispatch:", "concurrency:", "cancel-in-progress: false",
+        "cron: '17 3 * * *'", "workflow_dispatch:", "concurrency:", "cancel-in-progress: false",
         "flatten_msg()", "is_transient_error()", "run_gh_with_retry()",
         "failed_count", "print_cache_usage", "treating as clean no-op",
     ):
@@ -472,6 +479,12 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
         "keeps active main .venv cache", "active main .venv cache",
     ):
         assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
+
+    for wf_path in sorted(wf_dir.glob("*.yml")):
+        wf_content = wf_path.read_text(encoding="utf-8")
+        assert not re.search(r"cron:\s*['\"]?0\s+", wf_content), (
+            f"Top-of-hour :00 cron minute is forbidden in {wf_path.name}"
+        )
 
     for wf_name, wf_text in (("instant-merge.yml", im_yml), ("cache-cleanup.yml", cc_yml)):
         run_script = wf_text.split("run: |\n", 1)[1]
@@ -1131,10 +1144,13 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(tmp_path: Pa
     assert ar_res["ok"] is False and any("aspect ratio" in v for v in ar_res["violations"])
 
 
-def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path: Path):
-    """AST rotated-Arabic/missing-icon audit, security path guards, and instant-merge workflow checks."""
+def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """AST rotated-Arabic/missing-icon audit, ffprobe -i, SSRF/manifest/C2PA security guards, and workflow checks."""
     import inspect
-    from pipeline import build_video, common
+    import json
+    import shutil
+    import socket
+    from pipeline import build_video, common, localization_and_publish, media_selector
 
     bad_ep = tmp_path / "bad_ep"
     bad_ch = bad_ep / "chapters" / "shots01_bad.py"
@@ -1155,6 +1171,108 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     with pytest.raises(ValueError):
         common._safe_ffmpeg_io_path("http://127.0.0.1/evil.mp4", label="ffprobe path")
     assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
+
+    # 1. Shared ffprobe helpers pass "-i" (never "--") before sanitized paths (including leading-hyphen "-vf")
+    captured_cmds: list[list[str]] = []
+
+    def _cap_runner(cmd, **_kw):
+        cmd_s = [str(x) for x in cmd]
+        captured_cmds.append(cmd_s)
+        if "json" in cmd_s:
+            payload = {"format": {"duration": "1.5"}, "streams": [{"codec_type": "video", "duration": "1.5"}]}
+            return subprocess.CompletedProcess(cmd_s, 0, stdout=json.dumps(payload), stderr="")
+        return subprocess.CompletedProcess(cmd_s, 0, stdout="1.5\n", stderr="")
+
+    assert common.ffprobe_field("-vf", "format=duration", runner=_cap_runner) == "1.5"
+    assert common.ffprobe_json("-vf", show_format=True, runner=_cap_runner)["format"]["duration"] == "1.5"
+    monkeypatch.setattr(common, "run_subprocess", _cap_runner)
+    probed = common.probe_media("-vf")
+    assert probed["duration"] == 1.5
+    assert len(captured_cmds) == 3
+    for cmd_s in captured_cmds:
+        assert "--" not in cmd_s, f"ffprobe rejects '--': {cmd_s}"
+        idx_i = cmd_s.index("-i")
+        assert cmd_s[idx_i + 1] == "./-vf"
+    assert common.ffprobe_json("clip.mp4", check=False, runner=lambda c, **_k: subprocess.CompletedProcess(c, 1, "", "")) == {}
+    monkeypatch.undo()
+
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        sample_mp4 = tmp_path / "probe_real.mp4"
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1", str(sample_mp4)],
+            check=True, capture_output=True, timeout=30,
+        )
+        real_info = common.probe_media(sample_mp4)
+        assert real_info["video"] is not None
+
+    # 2. SSRF: resolve_and_validate_ai_url blocks internal/metadata hosts before DNS lookup
+    def _no_dns(*_a, **_kw):
+        raise AssertionError("DNS lookup must not be triggered for internal/private hosts")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _no_dns)
+    for bad_host in (
+        "metadata.google.internal", "metadata.goog", "api.internal", "printer.lan",
+        "router.home.arpa", "corp.intranet", "ip6-localhost", "intranet",
+    ):
+        with pytest.raises(ValueError, match="SSRF blocked"):
+            media_selector.resolve_and_validate_ai_url(f"https://{bad_host}/v1", resolve_dns=True)
+    monkeypatch.undo()
+
+    # 3. Manifest track path containment & _verify_manifest_ttml_tracks error handling
+    manifest_dir = tmp_path / "ep_manifest"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = manifest_dir / "localization_manifest.json"
+    local_ttml = manifest_dir / "captions.ar.ttml"
+    local_ttml.write_text("<tt/>", encoding="utf-8")
+    assert localization_and_publish._resolve_manifest_track_path("captions.ar.ttml", manifest_path) == local_ttml.resolve()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("secret", encoding="utf-8")
+    escaped_link = manifest_dir / "escape.ttml"
+    escaped_link.symlink_to(outside)
+    for bad_track in (None, 123, "", "   ", "bad\x00.ttml", "/etc/passwd", "../../../../etc/passwd", "escape.ttml"):
+        with pytest.raises(ValueError):
+            localization_and_publish._resolve_manifest_track_path(bad_track, manifest_path)
+    ttml_errors: list[str] = []
+    assert localization_and_publish._verify_manifest_ttml_tracks(
+        {"ar_ttml": "/etc/passwd", "en_ttml": "../../../../etc/passwd"},
+        manifest_path,
+        ttml_errors,
+    ) is False
+    assert len(ttml_errors) == 2 and all("Invalid" in e for e in ttml_errors)
+
+    # 4. C2PA CLI safety: dash-prefixed video path is resolved to an absolute path before c2patool
+    dash_vid = tmp_path / "-help.mp4"
+    dash_vid.write_bytes(b"fake-mp4-no-c2pa")
+    c2pa_cmds: list[list[str]] = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/c2patool" if name == "c2patool" else None)
+    monkeypatch.setattr(
+        qc_local,
+        "_common_run_subprocess",
+        lambda cmd, **_kw: (c2pa_cmds.append([str(x) for x in cmd]) or subprocess.CompletedProcess(cmd, 1, "", "")),
+    )
+    c2pa_res = qc_local.inspect_c2pa_provenance_readiness("-help.mp4")
+    assert c2pa_res["ok"] is True and len(c2pa_cmds) == 1
+    assert c2pa_cmds[0][1] == str(dash_vid.resolve()) and not c2pa_cmds[0][1].startswith("-")
+    monkeypatch.undo()
+
+    # 5. Pillow-only fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
+    try:
+        from PIL import Image
+        from components import plates as plates_mod
+    except ImportError:
+        Image = None
+    if Image is not None:
+        sample_img = Image.new("RGB", (640, 360), (90, 110, 140))
+        with monkeypatch.context() as mp:
+            mp.setattr(plates_mod, "np", None)
+            pil_out = plates_mod.finish_plate_image(sample_img)
+        assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
+        # Center stays brighter than darkened bottom corner
+        assert sum(pil_out.getpixel((320, 180))) > sum(pil_out.getpixel((320, 355)))
+        rm = plates_mod.rounded_mask(160, 90, 12, blur=4)
+        sh = plates_mod.shadow_layer(160, 90, 12, blur=4, alpha=180)
+        assert rm.size == (160, 90) and sh.size == (160, 90)
 
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")

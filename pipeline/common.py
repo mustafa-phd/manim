@@ -984,13 +984,14 @@ def ffprobe_field(
     runner=None,
 ) -> str:
     """Query a single scalar field via ``ffprobe`` with bounded timeout and safe path handling."""
+    safe_path = _safe_ffmpeg_io_path(path, label="probe path")
     cmd: list[object] = ["ffprobe", "-v", "error"]
     if select_streams:
         cmd.extend(["-select_streams", select_streams])
     cmd.extend([
         "-show_entries", entries,
         "-of", "default=noprint_wrappers=1:nokey=1",
-        "--", _safe_ffmpeg_io_path(path, label="probe path"),
+        "-i", safe_path,
     ])
     exec_fn = runner or run_subprocess
     res = exec_fn(cmd, check=check, on_error="raise", timeout=timeout)
@@ -1009,6 +1010,7 @@ def ffprobe_json(
     runner=None,
 ) -> dict[str, object]:
     """Query structured JSON metadata via ``ffprobe`` with bounded timeout and safe path handling."""
+    safe_path = _safe_ffmpeg_io_path(path, label="probe path")
     cmd: list[object] = ["ffprobe", "-v", "error"]
     if select_streams:
         cmd.extend(["-select_streams", select_streams])
@@ -1018,7 +1020,7 @@ def ffprobe_json(
         cmd.append("-show_format")
     for entry in (entries or ()):
         cmd.extend(["-show_entries", entry])
-    cmd.extend(["-of", "json", "--", _safe_ffmpeg_io_path(path, label="probe path")])
+    cmd.extend(["-of", "json", "-i", safe_path])
     exec_fn = runner or run_subprocess
     res = exec_fn(cmd, check=check, on_error="raise", timeout=timeout)
     if not check and getattr(res, "returncode", 0) != 0:

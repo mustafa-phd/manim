@@ -1271,13 +1271,29 @@ def validate_ttml_track(
 
 
 def _resolve_manifest_track_path(raw_path: object, manifest_path: Path) -> Path:
-    p = Path(str(raw_path))
-    if p.is_absolute():
-        return p
-    repo_candidate = REPO_ROOT / p
-    if repo_candidate.is_file():
-        return repo_candidate
-    return manifest_path.parent / p
+    if not isinstance(raw_path, str):
+        raise ValueError(f"Manifest track path must be a non-empty string, got {type(raw_path).__name__}")
+    raw = raw_path.strip()
+    if not raw or "\\" in raw or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise ValueError(f"Unsafe manifest track path: {raw_path!r}")
+    p = Path(raw)
+    if p.is_absolute() or ".." in p.parts:
+        raise ValueError(f"Manifest track path must be a contained relative path: {raw_path!r}")
+
+    repo_root_res = REPO_ROOT.resolve()
+    repo_raw = repo_root_res / p
+    if repo_raw.exists() or repo_raw.is_symlink():
+        repo_candidate = repo_raw.resolve()
+        if not repo_candidate.is_relative_to(repo_root_res):
+            raise ValueError(f"Manifest track path escapes repository root: {raw_path!r}")
+        if repo_candidate.is_file():
+            return repo_candidate
+
+    manifest_dir_res = manifest_path.parent.resolve()
+    manifest_candidate = (manifest_dir_res / p).resolve()
+    if not manifest_candidate.is_relative_to(manifest_dir_res):
+        raise ValueError(f"Manifest track path escapes manifest directory: {raw_path!r}")
+    return manifest_candidate
 
 
 def _verify_mla_audio_spec(manifest: Mapping[str, object], errors: list[str]) -> bool:
@@ -1425,11 +1441,21 @@ def _verify_manifest_ttml_tracks(
             errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
             ok = False
             continue
-        ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
+        try:
+            ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
+        except ValueError as exc:
+            errors.append(f"Invalid {ttml_key} path in localization_manifest.json: {exc}")
+            ok = False
+            continue
         ref_cues: list[SubtitleCue] | None = None
         raw_srt = caption_tracks.get(srt_key)
         if raw_srt:
-            srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
+            try:
+                srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
+            except ValueError as exc:
+                errors.append(f"Invalid {srt_key} path in localization_manifest.json: {exc}")
+                ok = False
+                continue
             if srt_file.is_file():
                 ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
         ttml_errs = validate_ttml_track(
