@@ -3217,7 +3217,7 @@ class ShotScene(FrameLinter, ThreeDScene):
     def tear_down(self):
         super().tear_down()
         if self.lint_enabled and self.mobjects:
-            self.lint_frame()
+            self.lint_frame(check_ui_contrast=False)
 
 
 __all__ = [

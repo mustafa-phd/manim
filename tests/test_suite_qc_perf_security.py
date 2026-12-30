@@ -6441,6 +6441,64 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path
     assert found == (("assets/icons/bootstrap/bank.svg", bank_svg), ("assets/icons/brands/zain.png", brand_png))
 
 
+def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
+    """Verify clip luminance/entropy/border_std gates and manifest EXIF/border/PII provenance checks."""
+    import hashlib
+    from PIL import Image as pil_image
+
+    # 1. Near-black / flat-entropy clip PNG fails audit_clips_directory backdrop gates
+    ep_dir = tmp_path / "ep"
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    dark_png = clips_dir / "ch01_S01Dark.png"
+    pil_image.new("RGB", (1280, 720), (4, 4, 8)).save(dark_png, format="PNG")
+    bm = qc_local._measure_clip_backdrop_metrics_from_image(pil_image.open(dark_png).convert("RGB"))
+    assert bm["mean_luminance"] < qc_local.CLIP_MIN_MEAN_LUMINANCE
+    assert bm["luminance_entropy"] < qc_local.CLIP_MIN_ENTROPY_BITS
+    assert bm["border_std"] < qc_local.CLIP_MIN_BORDER_STD
+
+    # 2. _audit_manifest_visual_verification rejects failing border_clean / pii_clean / safety_clean / low vision score
+    for bad_fields, needle in (
+        ({"border_clean": False}, "border_clean=false"),
+        ({"pii_clean": False}, "pii_clean=false"),
+        ({"safety_clean": False}, "safety_clean=false"),
+        ({"vision_semantic_score": 0.12}, "vision_semantic_score="),
+    ):
+        viols: list[str] = []
+        entry = {
+            "visual_verified": True,
+            "screening_method": "verified_photo_v5",
+            "screening_notes": "Unique Baghdad civic skyline photograph verified clean",
+            **bad_fields,
+        }
+        qc_local._audit_manifest_visual_verification(entry, "ch01/test.jpg", require_provenance=True, violations=viols)
+        assert any(needle in v for v in viols), f"Expected {needle!r} in {viols}"
+
+    # 3. _validate_manifest_entry_sha256_and_disk_ocr flags hydrated JPEG with unnormalized EXIF orientation=3
+    real_dir = tmp_path / "assets" / "real"
+    real_dir.mkdir(parents=True)
+    rot_jpg = real_dir / "rot.jpg"
+    im = pil_image.new("RGB", (64, 48), (60, 90, 120))
+    exif = im.getexif()
+    exif[274] = 3
+    im.save(rot_jpg, format="JPEG", exif=exif.tobytes())
+    sha = hashlib.sha256(rot_jpg.read_bytes()).hexdigest()
+    viols_exif: list[str] = []
+    qc_local._validate_manifest_entry_sha256_and_disk_ocr(
+        {"path": "rot.jpg", "content_sha256": sha},
+        "rot.jpg",
+        rel_path_raw="rot.jpg",
+        root=tmp_path,
+        root_resolved=tmp_path.resolve(),
+        require_provenance=True,
+        check_disk_ocr=False,
+        screen_image_fn=None,
+        violations=viols_exif,
+    )
+    assert any("unnormalized EXIF orientation=3" in v for v in viols_exif), f"Expected EXIF error, got {viols_exif}"
+
+
+
 
 
 

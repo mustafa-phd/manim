@@ -1493,7 +1493,7 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
 
 def test_cultural_signage_metadata_and_ocr_denylist():
     """Cultural/signage metadata denylist and OCR screening reject off-subject religious/political/empty-room terms."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 4
+    assert media_selector.SCREENING_SCHEMA_VERSION == 5
     for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
@@ -1531,7 +1531,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
         "ch11_14/s101_central_bank_monetary.jpg",
     ):
         rec = by_path[rel]
-        assert rec["screening_schema_version"] == 4
+        assert rec["screening_schema_version"] == 5
         assert not str(rec.get("screening_method", "")).startswith("automated_")
         assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
         assert all(frag not in rec["source_url"].lower() for frag in old_defective_fragments)
@@ -3680,4 +3680,61 @@ def test_safe_open_image_exif_transpose_plate_cache_ver_and_aesthetic_rejection_
     indigo_im = pil_image.new("RGB", (160, 90), media_selector.INDIGO_BG)
     assert media_selector.evaluate_aesthetic_harmony(indigo_im, allow_studio_indigo=True)["harmonious"] is True
     assert media_selector.evaluate_aesthetic_harmony(indigo_im, allow_studio_indigo=False)["harmonious"] is False
+
+
+def test_exif_luhn_indic_border_and_homonym_screening(tmp_path: Path):
+    """Verify EXIF format-preserving transpose, Luhn PAN/expiry & Indic OCR, film-border detection, and homonym rejection."""
+    import io
+    import numpy as np
+    from PIL import Image as pil_image
+    from pipeline.common import safe_open_image
+
+    # 1. EXIF orientation 3 & 6 transpose preserves .format and produces upright pixels
+    base = pil_image.new("RGB", (40, 20), (10, 20, 30))
+    for x in range(40):
+        for y in range(10):
+            base.putpixel((x, y), (220, 30, 30))
+    for orient, exp_size in ((3, (40, 20)), (6, (20, 40))):
+        buf = io.BytesIO()
+        exif = base.getexif()
+        exif[274] = orient
+        base.save(buf, format="JPEG", exif=exif.tobytes())
+        raw = buf.getvalue()
+        with safe_open_image(io.BytesIO(raw)) as im:
+            assert im.format == "JPEG" and im.size == exp_size
+            if orient == 3:
+                assert im.getpixel((20, 17))[0] > 180
+        dec = media_selector.decode_validated_image_bytes(raw, source="exif_test.jpg")
+        assert dec.size == exp_size
+
+    # 2. OCR rejects Luhn-valid payment card PAN + expiry, Tamil/Indic text, URLs, and ESA watermark
+    pan_flags = media_selector.scan_ocr_foreign_text("MasterCard 5425 2334 3010 9903 VALID THRU 08/27")
+    assert "ocr_payment_card_pan" in pan_flags and "ocr_payment_card_expiry" in pan_flags
+    indic_flags = media_selector.scan_ocr_foreign_text("Elephant Corridor யானை வழித்தடம்")
+    assert any(f.startswith("ocr_foreign_indic:") for f in indic_flags)
+    url_flags = media_selector.scan_ocr_foreign_text("Visit consumerrights.ae and ESA172")
+    assert any(f.startswith("ocr_url:") for f in url_flags)
+    assert any(f.startswith("ocr_agency_logo:") for f in url_flags)
+
+    # 3. Archival black/white film borders flagged by _detect_archival_film_borders
+    arr = np.full((120, 200, 3), 130, dtype=np.uint8)
+    arr[:10, :, :] = 4
+    arr[-10:, :, :] = 4
+    b_flags, b_risk, b_meta = media_selector._detect_archival_film_borders(arr)
+    assert "archival_film_border:black" in b_flags and b_risk >= 0.8 and b_meta["border_clean"] is False
+
+    # 4. Negative-content & homonym swaps rejected by score_candidate_relevance
+    bad_cases = [
+        ("government ministry coordination", "Small statuette of a naked woman.jpg", "nude figurine"),
+        ("digital server rack", "Board on elephant corridor in Anaimalai Tiger Reserve.jpg", "wildlife sign"),
+        ("parliament cabinet reform", "Antique wooden table cabinet furniture.jpg", "vintage cabinet"),
+        ("national cloud datacenter", "Clouds in Iraq sky landscape.jpg", "weather clouds"),
+        ("official paper documents", "Bark for making paper craft.jpg", "handmade paper"),
+    ]
+    for q, title, desc in bad_cases:
+        res = media_selector.score_candidate_relevance(
+            q, {"title": title, "description": desc, "categories": [], "source_url": f"https://upload.wikimedia.org/{title}", "width": 8000, "height": 5000, "is_8k": True}
+        )
+        assert res["accepted"] is False, f"Expected rejection for {title!r}: {res}"
+
 

@@ -282,6 +282,9 @@ _LATIN_QUESTION_ADJ_ARABIC_RE = re.compile(
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
+CLIP_MIN_MEAN_LUMINANCE = 15.0
+CLIP_MIN_ENTROPY_BITS = 3.25
+CLIP_MIN_BORDER_STD = 0.85
 
 # Deterministic 100/100 Quality Gate weights (sum == 100)
 QUALITY_WEIGHTS = {
@@ -5769,6 +5772,51 @@ def _measure_clip_outer_margin_gradient_from_image(rgb_im, *, arr=None, band=CLI
     return round(float(statistics.median(grads)), 4)
 
 
+def _measure_clip_backdrop_metrics_from_image(rgb_im, *, arr=None, band=CLIP_FLAT_BG_MARGIN_PX):
+    """Measure grayscale mean luminance, Shannon entropy (bits), and outer-border std from an open RGB image."""
+    w, h = rgb_im.size
+    b = max(12, min(int(band), h // 10))
+    logo_x = int(w * 0.20)
+    logo_y = int(h * 0.16)
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    if np is not None:
+        arr_f = (arr if arr is not None else np.asarray(rgb_im, dtype=np.uint8)).astype(np.float32, copy=False)
+        lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
+        mean_lum = float(lum.mean())
+        hist, _ = np.histogram(np.clip(lum, 0.0, 255.0), bins=256, range=(0.0, 256.0))
+        probs = hist[hist > 0] / float(max(1, lum.size))
+        entropy = float(-np.sum(probs * np.log2(probs)))
+        borders = np.concatenate([
+            lum[0:b, logo_x:w].ravel(),
+            lum[h - b : h, 0:w].ravel(),
+            lum[logo_y : h - b, 0:b].ravel(),
+            lum[b : h - b, w - b : w].ravel(),
+        ])
+        border_std = float(borders.std()) if borders.size else 0.0
+        return {
+            "mean_luminance": round(mean_lum, 2),
+            "luminance_entropy": round(entropy, 4),
+            "border_std": round(border_std, 4),
+        }
+    gray = rgb_im.convert("L")
+    hist = gray.histogram()
+    total = float(max(1, sum(hist)))
+    mean_lum = sum(i * c for i, c in enumerate(hist)) / total
+    entropy = -sum((c / total) * math.log2(c / total) for c in hist if c > 0)
+    from PIL import ImageStat
+    boxes = ((logo_x, 0, w, b), (0, h - b, w, h), (0, logo_y, b, h - b), (w - b, b, w, h - b))
+    stds = [ImageStat.Stat(gray.crop(box)).stddev[0] for box in boxes if box[2] > box[0] and box[3] > box[1]]
+    border_std = float(statistics.mean(stds)) if stds else 0.0
+    return {
+        "mean_luminance": round(mean_lum, 2),
+        "luminance_entropy": round(entropy, 4),
+        "border_std": round(border_std, 4),
+    }
+
+
 def _inspect_clip_png_single_pass(
     png_path,
     *,
@@ -5832,6 +5880,7 @@ def _inspect_clip_png_single_pass(
             arr = np.asarray(rgb_im, dtype=np.uint8) if np is not None else None
             if (w, h) == (exp_w, exp_h) and check_flat_background:
                 rec["margin_gradient"] = _measure_clip_outer_margin_gradient_from_image(rgb_im, arr=arr)
+                rec["backdrop_metrics"] = _measure_clip_backdrop_metrics_from_image(rgb_im, arr=arr)
             if check_visual_qc:
                 rec["visual_qc"] = _evaluate_png_visual_qc(
                     rgb_im,
@@ -5844,7 +5893,7 @@ def _inspect_clip_png_single_pass(
     return rec
 
 
-_CLIP_QC_DISK_CACHE_VERSION = 1
+_CLIP_QC_DISK_CACHE_VERSION = 2
 
 
 def _clip_qc_options_signature(
@@ -6088,6 +6137,19 @@ def audit_clips_directory(
             elif check_flat_background and (grad := rec["margin_gradient"]) is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
                 flat_bg_files.append({"file": p.name, "margin_gradient": grad})
                 violations.append(f"{p.name}: flat/untextured fallback background detected (outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; populate assets/real/ before exporting clips)")
+            elif check_flat_background and isinstance(bm := rec.get("backdrop_metrics"), dict):
+                ml = bm.get("mean_luminance")
+                ent = bm.get("luminance_entropy")
+                bstd = bm.get("border_std")
+                if ml is not None and ml < CLIP_MIN_MEAN_LUMINANCE:
+                    flat_bg_files.append({"file": p.name, "mean_luminance": ml})
+                    violations.append(f"{p.name}: near-black clip backdrop detected (mean_luminance={ml:.2f} < {CLIP_MIN_MEAN_LUMINANCE:.1f})")
+                elif ent is not None and ent < CLIP_MIN_ENTROPY_BITS:
+                    flat_bg_files.append({"file": p.name, "luminance_entropy": ent})
+                    violations.append(f"{p.name}: low-entropy flat clip backdrop detected (entropy={ent:.3f} bits < {CLIP_MIN_ENTROPY_BITS:.2f})")
+                elif bstd is not None and bstd < CLIP_MIN_BORDER_STD:
+                    flat_bg_files.append({"file": p.name, "border_std": bstd})
+                    violations.append(f"{p.name}: uniform-border flat clip backdrop detected (border_std={bstd:.2f} < {CLIP_MIN_BORDER_STD:.2f})")
             if check_cicp and not rec.get("cicp_srgb", False):
                 missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
                 violations.append(f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk (expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})")
@@ -8272,6 +8334,19 @@ def _audit_manifest_visual_verification(entry, label, *, require_provenance, vio
                 f"{label}: boilerplate screening_notes template is forbidden "
                 "(distinct asset-specific visual verification note required)"
             )
+        if entry.get("border_clean") is False:
+            violations.append(f"{label}: border_clean=false forbids visual_verified=true")
+        if entry.get("pii_clean") is False:
+            violations.append(f"{label}: pii_clean=false forbids visual_verified=true")
+        if entry.get("safety_clean") is False:
+            violations.append(f"{label}: safety_clean=false forbids visual_verified=true")
+        if "vision_semantic_score" in entry and entry.get("vision_semantic_score") is not None:
+            try:
+                vscore = float(entry["vision_semantic_score"])
+                if vscore < 0.35:
+                    violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum 0.35")
+            except (TypeError, ValueError):
+                violations.append(f"{label}: invalid vision_semantic_score ({entry.get('vision_semantic_score')!r})")
 
 
 def _audit_manifest_boilerplate_notes(entries, violations, *, max_template_reuse: int = 2):
@@ -8335,6 +8410,18 @@ def _validate_manifest_entry_sha256_and_disk_ocr(
                     violations.append(
                         f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
                     )
+                try:
+                    from PIL import Image as _PilImage
+                    with _PilImage.open(resolved) as _raw_exif_im:
+                        _exif = _raw_exif_im.getexif() if hasattr(_raw_exif_im, "getexif") else None
+                        _orient = _exif.get(274) if _exif else None
+                        if _orient in (2, 3, 4, 5, 6, 7, 8):
+                            violations.append(
+                                f"{label}: hydrated plate has unnormalized EXIF orientation={_orient} "
+                                "(re-save with ImageOps.exif_transpose)"
+                            )
+                except Exception:
+                    pass
                 if check_disk_ocr and callable(screen_image_fn):
                     try:
                         ocr_res = screen_image_fn(str(resolved))

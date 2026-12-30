@@ -205,8 +205,55 @@ BLOCKED_MILITARY_DOMAINS = frozenset({
 _CYRILLIC_WORD_RE = re.compile(r"[\u0400-\u04FF]{4,}")
 _HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
 _CJK_WORD_RE = re.compile(r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]{2,}")
+_INDIC_WORD_RE = re.compile(r"[\u0900-\u0D7F]{4,}")
+_OCR_URL_RE = re.compile(
+    r"(?:https?://|www\.)[a-z0-9.-]+\.[a-z]{2,}|\b[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|ae|ru|de|uk|fr|in)\b",
+    re.IGNORECASE,
+)
+_OCR_AGENCY_RE = re.compile(
+    r"\b(?:esa\d*|nasa\s*tv|gitex|vast\s+data|chicago\s+school\s+of\s+data|veropay|ridgewood\s+savings|transcreditbank)\b",
+    re.IGNORECASE,
+)
+_OCR_PAN_CANDIDATE_RE = re.compile(r"(?<!\d)(?:\d[\s-]?){13,19}(?!\d)")
+_OCR_CARD_EXPIRY_RE = re.compile(r"\b(?:0[1-9]|1[0-2])\s*/\s*(?:1[5-9]|2[0-9]|3[0-9])\b")
+_OCR_CARD_CONTEXT_RE = re.compile(
+    r"\b(?:valid\s+thru|expires?|exp|mastercard|visa|card|debit|credit|bank)\b",
+    re.IGNORECASE,
+)
 _LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{1,}")
 _LATIN_VOWEL_RE = re.compile(r"[aeiouyAEIOUY]")
+
+_NEGATIVE_CONTENT_TOKENS = frozenset({
+    "naked", "nude", "statuette", "swimwear", "swimmers", "bikini", "shirtless",
+    "dolls", "dental", "mushrooms", "blackthorn", "goat", "selfie", "sweets",
+    "souveniors", "souvenirs", "elephant", "tiger", "nummus", "shoreline",
+})
+_HOMONYM_FURNITURE_CABINET_TOKENS = frozenset({
+    "baleen", "ebony", "veneered", "doomer", "wardrobe", "cupboard", "furniture",
+})
+_HOMONYM_WEATHER_CLOUD_TOKENS = frozenset({
+    "lidar", "cumulus", "overcast", "stratocumulus", "ouster", "pointcloud",
+})
+_HOMONYM_CRAFT_PAPER_TOKENS = frozenset({
+    "bark", "origami", "papercraft",
+})
+
+
+def _is_valid_luhn_pan(digits: str) -> bool:
+    """Return True if a 13-19 digit string passes the Luhn payment-card checksum."""
+    if not digits.isdigit() or not (13 <= len(digits) <= 19):
+        return False
+    if len(set(digits)) == 1:
+        return False
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        d = ord(ch) - 48
+        if idx % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return (total % 10) == 0
 _APPROVED_PHRASE_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b",
     re.IGNORECASE,
@@ -234,7 +281,7 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 4
+SCREENING_SCHEMA_VERSION = 5
 DEFAULT_RESOLVE_WORKERS = 6
 MAX_RESOLVE_WORKERS = 16
 MAX_CONCURRENT_PER_HOST = 3
@@ -354,6 +401,31 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "views around the old bazaar", "datacenter empty floor",
     # Wave 51A: Uncovered foreign cities, US tax/court books, Japanese transit, and hardware brands
     "istanbul", "krasnoyarsk", "tokyu", "lamar", "tulsa", "tax court", "tplink", "tp-link",
+    # Wave 55A: Brand-unsafe, nudity, swimwear, wildlife signs, dolls, dental, furniture/cloud/paper homonyms,
+    # payment-card PII, corporate/event banners, Arabic churches/temples, and uncropped LOC Matson negatives
+    "naked woman", "naked man", "nude statuette", "nude figure", "reclining nude",
+    "swimming pool", "swimwear", "shirtless", "bikini",
+    "elephant corridor", "tiger reserve", "anaimalai", "mushrooms", "blackthorn",
+    "goat souk", "nizwa", "wax and wooden dolls", "poured wax", "childhood collection",
+    "dental office", "table cabinet", "herman doomer", "roman coin", "nummus",
+    "am_1982", "am_1991", "swan pen", "tea currency", "manchu/qing", "qing mongolia",
+    "transit network map", "tangerang", "sweets and souveniors", "wikisource conference",
+    "wikipedia 25 event", "يوم ويكيبيديا", "arabic wikipedia day",
+    "chicago school of data", "table cover", "consumerrights", "gold souk",
+    "gitex", "vast data", "ridgewood savings", "veropay",
+    "bank card payment methods", "winschoten", "generic payment credit", "transcreditbank",
+    "coronavirus press conference", "covid-19 press conference", "scottish government",
+    "investing in america", "usepa announcement", "war cabinet", "garcetti",
+    "kim driscoll", "maura healey", "taking group selfie", "group selfie",
+    "duga-1", "chernobyl", "skolkovo", "birgunj", "nepal telecom",
+    "hexham", "card shop", "rákos", "land bank building", "taichung",
+    "idrija mine", "garfield worsted", "industries of war", "kenya railway",
+    "mad river", "mckinleyville", "aldeburgh", "kitchen garden",
+    "batang arau", "siti nurbaya", "sandy shoreline", "bark for making",
+    "ouster os1", "lidar point cloud", "clouds in iraq", "shadows and clouds",
+    "bepicolombo", "uprint calendar", "esa172", "esa222",
+    "كنيسة", "القديسة", "مندى", "الصابئة", "المندائية",
+    "loc_matpc", "matpc.", "matson",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -1391,12 +1463,14 @@ def decode_validated_image_bytes(payload: bytes, *, source: str = "remote image"
     if head_lstrip.startswith((b"<svg", b"<?xml", b"<!doctype svg")):
         raise ValueError(f"SVG/XML payloads are forbidden for raster image decoding: {source}")
     expected_fmt = validate_image_magic_bytes(payload)
+    pil_formats = list(ALLOWED_PIL_FORMATS) + (["MPO"] if expected_fmt == "JPEG" else [])
     with safe_open_image(
         io.BytesIO(payload),
         max_pixels=MAX_IMAGE_PIXELS,
-        formats=list(ALLOWED_PIL_FORMATS),
+        formats=pil_formats,
     ) as opened:
-        if opened.format not in ALLOWED_PIL_FORMATS or opened.format != expected_fmt:
+        norm_fmt = "JPEG" if (opened.format == "MPO" and expected_fmt == "JPEG") else opened.format
+        if norm_fmt not in ALLOWED_PIL_FORMATS or norm_fmt != expected_fmt:
             raise ValueError(
                 f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
             )
@@ -2243,6 +2317,24 @@ def _check_candidate_semantic_mismatch(
     if corporate_brand_hits and not (raw_q_toks & corporate_brand_hits):
         semantic_mismatch = True
         rejection_reasons.append("corporate_brand_mismatch")
+    if raw_cand_toks & _NEGATIVE_CONTENT_TOKENS:
+        semantic_mismatch = True
+        rejection_reasons.append("negative_content_class")
+    if (raw_cand_toks & _HOMONYM_FURNITURE_CABINET_TOKENS) or ("table cabinet" in cand_raw_low):
+        semantic_mismatch = True
+        rejection_reasons.append("homonym_cabinet_mismatch")
+    if ("cloud" in en_q_tokens) and (
+        bool(raw_cand_toks & _HOMONYM_WEATHER_CLOUD_TOKENS)
+        or ("point cloud" in cand_raw_low)
+        or ("clouds in" in cand_raw_low)
+    ):
+        semantic_mismatch = True
+        rejection_reasons.append("homonym_cloud_mismatch")
+    if ("paper" in en_q_tokens) and (
+        bool(raw_cand_toks & _HOMONYM_CRAFT_PAPER_TOKENS) or ("bark for making" in cand_raw_low)
+    ):
+        semantic_mismatch = True
+        rejection_reasons.append("homonym_paper_mismatch")
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
@@ -2599,6 +2691,46 @@ def scan_ocr_foreign_text(
         if len(flags) >= max_flags:
             return flags
 
+    for m in _INDIC_WORD_RE.finditer(cleaned):
+        flag = f"ocr_foreign_indic:{m.group(0)}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    for m in _OCR_AGENCY_RE.finditer(cleaned):
+        tok = re.sub(r"\s+", "_", m.group(0).lower())
+        flag = f"ocr_agency_logo:{tok}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    for m in _OCR_URL_RE.finditer(cleaned):
+        tok = m.group(0).lower()
+        if any(term in tok for term in allowed_tokens if len(term) >= 4):
+            continue
+        flag = f"ocr_url:{tok}"
+        if flag not in flags:
+            flags.append(flag)
+        if len(flags) >= max_flags:
+            return flags
+
+    has_pan = False
+    for m in _OCR_PAN_CANDIDATE_RE.finditer(ocr_text):
+        digits = re.sub(r"\D", "", m.group(0))
+        if _is_valid_luhn_pan(digits):
+            has_pan = True
+            if "ocr_payment_card_pan" not in flags:
+                flags.append("ocr_payment_card_pan")
+            if len(flags) >= max_flags:
+                return flags
+    if _OCR_CARD_EXPIRY_RE.search(ocr_text) and (has_pan or _OCR_CARD_CONTEXT_RE.search(ocr_text)):
+        if "ocr_payment_card_expiry" not in flags:
+            flags.append("ocr_payment_card_expiry")
+        if len(flags) >= max_flags:
+            return flags
+
     latin_tokens = _LATIN_WORD_RE.findall(cleaned)
     unapproved_streak = 0
     for raw_tok in latin_tokens:
@@ -2938,6 +3070,45 @@ def _prepare_working_rgb_image(img_or_path, max_width: int):
     raise TypeError(f"Expected PIL.Image or path, got {type(img_or_path).__name__}")
 
 
+def _detect_archival_film_borders(arr_rgb):
+    """Detect uncropped black or white archival film-negative borders along image margins."""
+    if np is None or arr_rgb is None:
+        return [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
+    h, w, _ = arr_rgb.shape
+    if h < 40 or w < 40:
+        return [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
+    arr_f = arr_rgb.astype(np.float32)
+    lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
+    bh = max(4, int(round(h * 0.035)))
+    bw = max(4, int(round(w * 0.035)))
+    interior = lum[int(h * 0.15):int(h * 0.85), int(w * 0.15):int(w * 0.85)]
+    int_mean = float(interior.mean()) if interior.size else float(lum.mean())
+    edges = (lum[:bh, :], lum[h - bh:, :], lum[:, :bw], lum[:, w - bw:])
+    black_edges = [
+        (float(e.mean()) < 22.0 and float(e.std()) < 18.0 and (int_mean - float(e.mean())) >= 35.0)
+        for e in edges
+    ]
+    white_edges = [
+        (float(e.mean()) > 236.0 and float(e.std()) < 16.0 and (float(e.mean()) - int_mean) >= 35.0)
+        for e in edges
+    ]
+    has_black = (black_edges[0] and black_edges[1]) or (black_edges[2] and black_edges[3]) or sum(black_edges) >= 3
+    has_white = (white_edges[0] and white_edges[1]) or (white_edges[2] and white_edges[3]) or sum(white_edges) >= 3
+    flags = []
+    risk = 0.0
+    if has_black:
+        flags.append("archival_film_border:black")
+        risk = max(risk, 0.85)
+    if has_white:
+        flags.append("archival_film_border:white")
+        risk = max(risk, 0.85)
+    return flags, round(risk, 4), {
+        "border_clean": not flags,
+        "black_border_edges": sum(black_edges),
+        "white_border_edges": sum(white_edges),
+    }
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path,
     *,
@@ -2970,9 +3141,11 @@ def screen_image_for_watermarks_and_logos(
         arr = np.asarray(work, dtype=np.uint8)
         corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
         diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
+        border_flags, border_risk, border_metrics = _detect_archival_film_borders(arr)
     else:
         corner_flags, corner_risk = [], 0.0
         diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
+        border_flags, border_risk, border_metrics = [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
 
     ocr_used = False
     ocr_text = ""
@@ -3014,9 +3187,10 @@ def screen_image_for_watermarks_and_logos(
                     if flag not in ocr_flags:
                         ocr_flags.append(flag)
 
-    flags = corner_flags + diag_flags + ocr_flags
+    flags = corner_flags + diag_flags + border_flags + ocr_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
-    penalty = min(1.0, max(corner_risk, diag_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))
+    pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
+    penalty = min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))
     clean_score = round(max(0.0, 1.0 - penalty), 4)
     passed = (len(flags) == 0) and (clean_score >= 0.60)
 
@@ -3029,6 +3203,9 @@ def screen_image_for_watermarks_and_logos(
         "metrics": {
             "corner_risk": corner_risk,
             "diag_risk": diag_risk,
+            "border_risk": border_risk,
+            "pii_clean": pii_clean,
+            **border_metrics,
             **diag_metrics,
         },
     }
@@ -5901,7 +6078,13 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "subject_tag",
 )
 
-OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({"provider_used"})
+OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({
+    "provider_used",
+    "vision_semantic_score",
+    "border_clean",
+    "pii_clean",
+    "safety_clean",
+})
 
 
 def _is_verified_ai_8k_plate_record(rec: dict) -> bool:
