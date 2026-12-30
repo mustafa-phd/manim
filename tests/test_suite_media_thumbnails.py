@@ -3229,18 +3229,104 @@ def test_foreground_dinar_iraqpass_2021_and_mousawi_headshot_assets(pil_image):
     assert rec["sha256"] == hashlib.sha256(portrait.read_bytes()).hexdigest()
 
 
+def test_idn_host_normalization_ssrf_rejection_and_allowlist():
+    """IDNA normalization blocks Unicode-dot internal hosts, fullwidth loopback IPs, and malformed labels."""
+    assert media_selector._normalize_host_idna("BÜCHER.EXAMPLE.") == "xn--bcher-kva.example"
+    assert media_selector._normalize_host_idna("foo.localhost。") == "foo.localhost"
+    assert media_selector._normalize_host_idna("metadata.google.internal。") == "metadata.google.internal"
+    assert media_selector._normalize_host_idna("１２７.０.０.１") == "127.0.0.1"
+    assert media_selector._normalize_host_idna("[::1]") == "::1"
+    assert media_selector._is_literal_ip("１２７.０.０.１") is True
+    assert media_selector._is_literal_ip("::1") is True
+    assert media_selector._is_internal_or_private_host("foo.localhost。") is True
+    assert media_selector._is_internal_or_private_host("metadata.google.internal。") is True
+
+    for bad_host in ("", ".", "。", "a..b.example", ".example.com", f"{'a' * 64}.example"):
+        with pytest.raises(ValueError):
+            media_selector._normalize_host_idna(bad_host)
+
+    overlong_url = f"https://{'a' * 64}.example/a"
+    for blocked_url in (
+        "https://foo.localhost。/a",
+        "https://metadata.google.internal。/a",
+        "https://１２７.０.０.１/a",
+        "https://[::1]/a",
+        "https://a..b.example/a",
+        overlong_url,
+    ):
+        with pytest.raises(ValueError):
+            media_selector.resolve_and_validate_ai_url(blocked_url, resolve_dns=False)
+        assert media_selector.is_url_allowed(blocked_url, ["bücher.example", "example.com"]) is False
+
+    assert media_selector.is_url_allowed("https://bücher.example/img.jpg", ["xn--bcher-kva.example"]) is True
+    assert media_selector.is_url_allowed("https://xn--bcher-kva.example/img.jpg", ["bücher.example"]) is True
+    assert media_selector.is_url_allowed("https://cdn.bücher.example/img.jpg", ["*.bücher.example"]) is True
+    assert media_selector._url_origin("https://bücher.example/a") == media_selector._url_origin(
+        "https://xn--bcher-kva.example/b"
+    )
 
 
+def test_pinned_https_pool_idn_matching_and_fail_closed_mismatch(monkeypatch):
+    """DNS pinning matches Unicode/punycode targets and fails closed on host or port mismatch."""
+    import socket
+    import types
 
+    try:
+        from urllib3.connection import HTTPSConnection
+    except ImportError:
+        class HTTPSConnection:
+            def __init__(self, host, port=443, timeout=None, source_address=None, socket_options=None):
+                self.host, self.port = host, port
+                self.timeout, self.source_address, self.socket_options = timeout, source_address, socket_options
 
+            def _new_conn(self):
+                raise AssertionError("super()._new_conn() must not be called")
 
+        u3_conn = types.ModuleType("urllib3.connection")
+        u3_conn.HTTPSConnection = HTTPSConnection
+        u3_pool = types.ModuleType("urllib3.connectionpool")
+        u3_pool.HTTPSConnectionPool = type("HTTPSConnectionPool", (), {})
+        u3_exc = types.ModuleType("urllib3.exceptions")
+        u3_exc.ConnectTimeoutError = type("ConnectTimeoutError", (Exception,), {})
+        u3_exc.NewConnectionError = type("NewConnectionError", (Exception,), {})
+        for mod_name, mod_obj in (
+            ("urllib3", types.ModuleType("urllib3")),
+            ("urllib3.connection", u3_conn),
+            ("urllib3.connectionpool", u3_pool),
+            ("urllib3.exceptions", u3_exc),
+        ):
+            monkeypatch.setitem(sys.modules, mod_name, mod_obj)
 
+    pinned_addrs = [(socket.AF_INET, "93.184.216.34", 443)]
+    pool_cls = media_selector._make_pinned_https_pool_class("bücher.example", 443, pinned_addrs)
+    conn_cls = pool_cls.ConnectionCls
+    assert conn_cls._pinned_target_host == "xn--bcher-kva.example"
 
+    connect_calls: list[tuple] = []
+    sentinel_sock = object()
+    monkeypatch.setattr(
+        media_selector,
+        "_connect_pinned_socket",
+        lambda addrs, target_host, **_kw: (connect_calls.append((addrs, target_host)) or sentinel_sock),
+    )
+    monkeypatch.setattr(
+        HTTPSConnection,
+        "_new_conn",
+        lambda _self: (_ for _ in ()).throw(AssertionError("super()._new_conn() must not be called")),
+    )
 
+    assert conn_cls("xn--bcher-kva.example", port=443)._new_conn() is sentinel_sock
+    assert connect_calls == [(tuple(pinned_addrs), "xn--bcher-kva.example")]
+    with pytest.raises(ValueError, match="DNS pinning mismatch"):
+        conn_cls("evil.example", port=443)._new_conn()
+    with pytest.raises(ValueError, match="DNS pinning mismatch"):
+        conn_cls("xn--bcher-kva.example", port=8443)._new_conn()
 
+    fallback_sentinel = object()
+    monkeypatch.setattr(HTTPSConnection, "_new_conn", lambda _self: fallback_sentinel)
+    empty_pool_cls = media_selector._make_pinned_https_pool_class("bücher.example", 443, [])
+    assert empty_pool_cls.ConnectionCls("xn--bcher-kva.example", port=443)._new_conn() is fallback_sentinel
 
-
-
-
-
-
+    fake_rec = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+    with media_selector._pin_dns_resolution("bücher.example", 443, [fake_rec]):
+        assert socket.getaddrinfo("xn--bcher-kva.example", 443, type=socket.SOCK_STREAM) == [fake_rec]
