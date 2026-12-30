@@ -28,6 +28,8 @@ from components.tokens import (
     EBU_R95_TITLE_SAFE_RATIO,
     SAFE_CONTENT_WIDTH,
     SAFE_ZONES,
+    SFX_MAX_GAIN_DB,
+    SFX_PRESETS,
     SIDE_MARGIN,
     SIZE,
     SMPTE_ST_2046_1_ACTION_SAFE,
@@ -2600,6 +2602,9 @@ def _load_sync_module_for_camera_tests(monkeypatch):
     stub_tokens.EASE = types.SimpleNamespace(standard=lambda t: t, exit=lambda t: t, enter=lambda t: t)
     stub_tokens.FONT = "Noto Kufi Arabic"
     stub_tokens.MIN_FONT_SIZE = 38
+    stub_tokens.REPO_ROOT = stub_layout.REPO_ROOT
+    stub_tokens.SFX_MAX_GAIN_DB = SFX_MAX_GAIN_DB
+    stub_tokens.SFX_PRESETS = SFX_PRESETS
     stub_tokens._atomic_write_text = lambda *a, **k: None
     stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
     stub_tokens.apca_contrast = lambda *a, **k: 80.0
@@ -2857,7 +2862,9 @@ def test_arabic_asr_headline_sync_paraphrase_and_orthography():
     assert resolve_word_timestamps_for_text("كوكب المريخ والفضاء الخارجي", words=transcript, start_time=10.0) is None
 
 
+@pytest.mark.requires_manim
 def test_camera_push_relative_theta_and_headline_hud_exclusion():
+    pytest.importorskip("manim")
     import math
     from types import SimpleNamespace
     from manim import Dot, Rectangle
@@ -2914,7 +2921,9 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
     assert body_dot in fg_list
 
 
+@pytest.mark.requires_manim
 def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
+    pytest.importorskip("manim")
     from manim import VGroup
     from components import cards, sync, three_d
 
@@ -2949,7 +2958,9 @@ def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
     assert getattr(phone.status_chrome, "offline", False) is True
 
 
+@pytest.mark.requires_manim
 def test_progressive_fg_motion_attached_across_cine_modes():
+    pytest.importorskip("manim")
     from manim import Rectangle
     from components import shot_helpers
 

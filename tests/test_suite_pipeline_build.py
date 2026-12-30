@@ -3430,10 +3430,12 @@ def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_pat
 
 
 def test_drivers_riser_lead_in_and_sfx_preset_unification():
-    from components import sync, tokens
+    import importlib
+    import importlib.util
+
+    from components import tokens
     from pipeline import audio_master
 
-    assert sync.SFX_PRESETS is tokens.SFX_PRESETS
     assert audio_master.SFX_PRESETS is tokens.SFX_PRESETS
     for name, preset in tokens.SFX_PRESETS.items():
         assert float(preset["gain_db"]) <= tokens.SFX_MAX_GAIN_DB + 1e-9, (
@@ -3442,34 +3444,38 @@ def test_drivers_riser_lead_in_and_sfx_preset_unification():
 
     drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
     assert "def riser_at(" in drivers_src
-    # Verify no chapter driver schedules a riser at the exact same timestamp as its paired impact/stinger
-    sys_path_added = str(REPO_ROOT / "videos" / "iraq-digital-govt") not in sys.path
-    if sys_path_added:
-        sys.path.insert(0, str(REPO_ROOT / "videos" / "iraq-digital-govt"))
-    try:
-        import importlib
 
-        drv = importlib.import_module("chapters.drivers")
-        overlaps: list[str] = []
-        for attr in dir(drv):
-            if not attr.startswith("Chapter"):
-                continue
-            cls = getattr(drv, attr)
-            if not isinstance(cls, type) or not hasattr(cls, "_sfx_cues"):
-                continue
-            sfx = list(getattr(cls, "_sfx_cues", []) or [])
-            risers = [e for e in sfx if str(e.get("preset", "")) in ("riser", "boom", "whoosh")]
-            impacts = [e for e in sfx if str(e.get("preset", "")) in ("impact", "stinger", "shutter")]
-            for r in risers:
-                rt = float(r.get("t", -1.0))
-                assert rt >= 0.0, f"{attr} negative riser timestamp {rt}"
-                for imp in impacts:
-                    if abs(rt - float(imp.get("t", -99.0))) < 0.05:
-                        overlaps.append(f"{attr}: {r} overlaps {imp}")
-        assert not overlaps, f"Simultaneous riser+impact cues found: {overlaps}"
-    finally:
+    if importlib.util.find_spec("numpy") is not None and importlib.util.find_spec("manim") is not None:
+        from components import sync
+
+        assert sync.SFX_PRESETS is tokens.SFX_PRESETS
+
+        # Verify no chapter driver schedules a riser at the exact same timestamp as its paired impact/stinger
+        sys_path_added = str(REPO_ROOT / "videos" / "iraq-digital-govt") not in sys.path
         if sys_path_added:
-            sys.path.remove(str(REPO_ROOT / "videos" / "iraq-digital-govt"))
+            sys.path.insert(0, str(REPO_ROOT / "videos" / "iraq-digital-govt"))
+        try:
+            drv = importlib.import_module("chapters.drivers")
+            overlaps: list[str] = []
+            for attr in dir(drv):
+                if not attr.startswith("Chapter"):
+                    continue
+                cls = getattr(drv, attr)
+                if not isinstance(cls, type) or not hasattr(cls, "_sfx_cues"):
+                    continue
+                sfx = list(getattr(cls, "_sfx_cues", []) or [])
+                risers = [e for e in sfx if str(e.get("preset", "")) in ("riser", "boom", "whoosh")]
+                impacts = [e for e in sfx if str(e.get("preset", "")) in ("impact", "stinger", "shutter")]
+                for r in risers:
+                    rt = float(r.get("t", -1.0))
+                    assert rt >= 0.0, f"{attr} negative riser timestamp {rt}"
+                    for imp in impacts:
+                        if abs(rt - float(imp.get("t", -99.0))) < 0.05:
+                            overlaps.append(f"{attr}: {r} overlaps {imp}")
+            assert not overlaps, f"Simultaneous riser+impact cues found: {overlaps}"
+        finally:
+            if sys_path_added:
+                sys.path.remove(str(REPO_ROOT / "videos" / "iraq-digital-govt"))
 
 
 def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
