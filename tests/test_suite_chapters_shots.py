@@ -1757,6 +1757,64 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows():
         assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
 
 
+def test_chapters_hud_motion_and_typography_floor_contracts():
+    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, zero raw
+    .add_updater() bypasses, zero <24pt overrides/text sizes, and rebuilt shot hierarchy."""
+    ch_dir = EPISODE_DIR / "chapters"
+
+    # 1. Zero raw .add_updater() calls across all chapter shot modules
+    raw_updaters: list[str] = []
+    for path in sorted(ch_dir.glob("shots*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
+                raw_updaters.append(f"{path.name}:L{node.lineno}")
+    assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
+
+    # 2. Zero min_font_size < 24 overrides or sub-24pt text sizes across Chapters 1, 2, 4, 6, 7
+    sub24_hits: list[str] = []
+    for fn in ("shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"):
+        p = ch_dir / fn
+        src = p.read_text(encoding="utf-8")
+        assert "_ch02_lint_frame" not in src
+        tree = ast.parse(src, filename=str(p))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                for kw in node.keywords:
+                    if kw.arg in ("size", "font_size", "label_size", "value_size", "subtitle_size", "sub_size", "title_size", "min_font_size"):
+                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and kw.value.value < 24:
+                            sub24_hits.append(f"{fn}:L{node.lineno}:{kw.arg}={kw.value.value}")
+    assert not sub24_hits, f"Sub-24pt font calls or overrides found: {sub24_hits}"
+
+    # 3. S07NameShrink leaves 3D charter unlocked and S02NoLaw puts legal_diagram on RIGHT
+    s01_src = (ch_dir / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_tree = ast.parse(s01_src)
+    s07_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink")
+    s07_src = ast.get_source_segment(s01_src, s07_cls) or ""
+    assert "hud_2d = [hdr, parl_col, site_col]" in s07_src
+    assert "lock_2d_hud(scene, plate, *hud_2d)" in s07_src
+    assert "hud_mobs=hud_2d" in s07_src
+
+    s02_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S02NoLaw")
+    s02_src = ast.get_source_segment(s01_src, s02_cls) or ""
+    assert "grid.split(\n            legal_diagram,\n            metrics_col," in s02_src
+
+    # 4. S78ThreeObstacles peer column titles at SIZE.card_title; S89/S91 body bullets < 42pt Regular
+    s10_src = (ch_dir / "shots10_obstacles.py").read_text(encoding="utf-8")
+    s10_tree = ast.parse(s10_src)
+    s78_cls = next(n for n in s10_tree.body if isinstance(n, ast.ClassDef) and n.name == "S78ThreeObstacles")
+    s78_src = ast.get_source_segment(s10_src, s78_cls) or ""
+    assert s78_src.count("SIZE.card_title") >= 3
+
+    s11_src = (ch_dir / "shots11_data.py").read_text(encoding="utf-8")
+    s11_tree = ast.parse(s11_src)
+    for cls_name in ("S89WhoSeesData", "S91AppWithoutLaw"):
+        cls_node = next(n for n in s11_tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
+        cls_src = ast.get_source_segment(s11_src, cls_node) or ""
+        assert "size=42" not in cls_src
+
+
+
 
 
 
