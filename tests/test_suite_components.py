@@ -200,23 +200,47 @@ def test_bidi_numeric_unary_plus_and_compound_percent_ranges(raw: str, expected:
 
 @pytest.mark.requires_manim
 def test_radial_gauge_3d_and_progress_bar_dark_track_and_flat_subtitle():
-    """radial_gauge_3d and progress_bar_rtl use dark-mode tracks, WCAG AA contrast, and flat subtitles."""
+    """radial_gauge_3d, progress_bar_rtl, bar_chart_rtl, and speedometer_gauge expose WCAG 2.2 + APCA rimmed tracks."""
     import numpy as np
-    from components.charts import progress_bar_rtl
-    from components.three_d import _DARK_GAUGE_TRACK, radial_gauge_3d
+    from components.charts import bar_chart_rtl, progress_bar_rtl, speedometer_gauge
+    from components.three_d import radial_gauge_3d
+    from components.tokens import apca_contrast
+
+    assert not hasattr(C, "TRACK_DARK")
+    bgs = (C.BG, C.SURFACE, C.INDIGO)
+
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEXT_LAVENDER)
-    assert _DARK_GAUGE_TRACK.upper() != "#8B7AA8"
-    assert gauge.track_color.upper() != "#8B7AA8"
-    assert contrast_ratio(C.TEXT_LAVENDER, _DARK_GAUGE_TRACK) >= 3.0
+    for bg in bgs:
+        assert contrast_ratio(gauge.track_rim_color, bg) >= 5.77
+        assert abs(apca_contrast(gauge.track_rim_color, bg)) >= 50.8
+    assert contrast_ratio(gauge.arc_color, gauge.track_channel_color) >= 6.90
+    assert abs(apca_contrast(gauge.arc_color, gauge.track_channel_color)) >= 61.6
     assert gauge.subtitle is not None
     # Readout and subtitle must be flat and camera-facing (zero Z tilt across all vertices).
     assert float(np.ptp(gauge.readout.get_all_points()[:, 2])) < 1e-4
     assert float(np.ptp(gauge.subtitle.get_all_points()[:, 2])) < 1e-4
 
-    bar = progress_bar_rtl("التقدم الرقمي", 0.68, width=5.6)
-    track = bar.track
-    assert track.get_fill_color().to_hex().upper() != "#8B7AA8"
+    bar = progress_bar_rtl("التقدم الرقمي", 0.68, width=5.6, color=C.GOLD)
     assert bar.width > 0
+    assert float(bar.track_rim.get_stroke_width()) > 0.0 and float(bar.track_rim.get_stroke_opacity()) >= 0.90
+    for bg in bgs:
+        assert contrast_ratio(bar.track_rim_color, bg) >= 5.77
+        assert abs(apca_contrast(bar.track_rim_color, bg)) >= 50.8
+    assert contrast_ratio(bar.fill_color_hex, bar.track_channel_color) >= 6.90
+    assert abs(apca_contrast(bar.fill_color_hex, bar.track_channel_color)) >= 61.6
+
+    chart = bar_chart_rtl([("عنصر", 40.0, "40%", C.ACCENT)])
+    row0 = chart.rows[0]
+    assert contrast_ratio(row0.track_rim_color, C.INDIGO) >= 5.77
+    assert abs(apca_contrast(row0.track_rim_color, C.INDIGO)) >= 50.8
+
+    sp = speedometer_gauge(60.0, "مؤشر", color=C.GOLD)
+    assert float(sp.track.get_stroke_opacity()) >= 0.90
+    for bg in bgs:
+        assert contrast_ratio(sp.track_rim_color, bg) >= 5.77
+        assert abs(apca_contrast(sp.track_rim_color, bg)) >= 50.8
+    assert contrast_ratio(sp.arc_color, sp.track_channel_color) >= 6.90
+    assert abs(apca_contrast(sp.arc_color, sp.track_channel_color)) >= 61.6
 
 
 class _DummyPlateScene:
@@ -985,6 +1009,19 @@ def test_speedometer_gauge_zero_resting_alignment():
     assert zero_g.readout.get_top()[1] < zero_g.hub_outer.get_bottom()[1] - 0.10
     assert zero_g.label_mob.get_top()[1] < zero_g.readout.get_bottom()[1] - 0.14
     assert zero_g.width >= zero_g.label_mob.width + 0.30
+    assert getattr(zero_g.readout, "_resolved_weight", None) == "BOLD"
+
+    q_g = speedometer_gauge(0.0, "مجهول", value_text="؟", is_percent=False, size="compact")
+    assert getattr(q_g.readout, "_resolved_weight", None) == "BOLD"
+
+    num_g = speedometer_gauge(60.5, "الدرجة", value_text="60.5", is_percent=False, size="compact")
+    assert getattr(num_g.readout, "_resolved_weight", None) == "NORMAL"
+
+    ar_num_g = speedometer_gauge(60.0, "نسبة", value_text="٦٠٪", is_percent=False, size="compact")
+    assert getattr(ar_num_g.readout, "_resolved_weight", None) == "NORMAL"
+
+    override_g = speedometer_gauge(0.0, "بلا نص", value_text="القانون", is_percent=False, value_weight="NORMAL", size="compact")
+    assert getattr(override_g.readout, "_resolved_weight", None) == "NORMAL"
 
 
 # ---------------------------------------------------------------------------
@@ -3583,6 +3620,34 @@ def test_shot_motion_controller_and_unified_rehook_headless():
     ctrl.clear_scope(None, parent, pkt, logo)
     assert not parent.updaters and not pkt.updaters
     assert u_logo in logo.updaters
+
+
+def test_bidi_phrase_isolation_and_unary_signs_headless():
+    """auto_isolate_bidi and prepare_arabic_text wrap multi-word Latin phrases & unary signs in single LRI..PDI spans."""
+    from components.arabic import LRI, PDI, auto_isolate_bidi, prepare_arabic_text
+
+    # Plain-space mode (used by captions)
+    s1 = auto_isolate_bidi("3D Secure. فاختيار التاجر", allow_latin=True, normalize_digits=False, normalize_percent=False, bind_spaces=False)
+    assert s1 == f"{LRI}3D Secure{PDI}. فاختيار التاجر"
+    assert auto_isolate_bidi(s1, allow_latin=True, normalize_digits=False, normalize_percent=False, bind_spaces=False) == s1
+
+    s2 = auto_isolate_bidi("عبر Google Cloud في العراق", allow_latin=True, bind_spaces=False)
+    assert f"{LRI}Google Cloud{PDI}" in s2
+
+    s3 = auto_isolate_bidi("عبر Pay with Qi في العراق", allow_latin=True, bind_spaces=False)
+    assert f"{LRI}Pay with Qi{PDI}" in s3
+
+    s4 = auto_isolate_bidi("+75 شعبة و -15%", allow_latin=True, normalize_percent=False, bind_spaces=False)
+    assert f"{LRI}+75{PDI}" in s4 and f"{LRI}-15%{PDI}" in s4
+
+    # Manim mode (bind_spaces=True preserves NBSP inside single isolate, trailing punctuation outside)
+    p1 = prepare_arabic_text("3D Secure. فاختيار التاجر", allow_latin=True)
+    assert f"{LRI}3D\u00a0Secure{PDI}." in p1
+    p2 = prepare_arabic_text("عبر Google Cloud في العراق", allow_latin=True)
+    assert f"{LRI}Google\u00a0Cloud{PDI}" in p2
+    p3 = prepare_arabic_text("عبر Pay with Qi في العراق", allow_latin=True)
+    assert f"{LRI}Pay\u00a0with\u00a0Qi{PDI}" in p3
+
 
 
 
