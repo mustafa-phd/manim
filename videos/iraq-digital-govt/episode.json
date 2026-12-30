@@ -185,6 +185,32 @@
         "pattern": "وزارة\\s+الحوكمة\\s+والاقتصاد\\s+الرقمي",
         "label": "legacy ministry name 'وزارة الحوكمة والاقتصاد الرقمي'",
         "replacement": "وزارة الاقتصاد الرقمي"
+      },
+      {
+        "pattern": "إيراك\\s*باس|ايراك\\s*باس|عراقباس",
+        "label": "misspelled Arabic IraqPass form",
+        "replacement": "عراق باس"
+      }
+    ],
+    "screen_forbidden_terms": [
+      {
+        "pattern": "\\bIraq\\s*Pass\\b",
+        "flags": "IGNORECASE",
+        "label": "English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')",
+        "replacement": "عراق باس"
+      }
+    ],
+    "phone_emblem_rules": [
+      {
+        "label": "عراق باس",
+        "call_names": ["iraq_pass_phone", "_build_iraq_pass_phone"],
+        "title_match_pattern": "عراق باس|\\bIraq\\s*Pass\\b",
+        "forbidden_title_pattern": "\\bIraq\\s*Pass\\b",
+        "forbidden_title_message": "English 'IraqPass' forbidden on screen (must be Arabic 'عراق باس')",
+        "forbidden_icon_substrings": ["fingerprint"],
+        "forbid_scan_arc": true,
+        "required_emblem_text": "؟",
+        "emblem_hint": "use uncircled Arabic '؟' emblem"
       }
     ],
     "metadata_opening_forbidden_terms": [

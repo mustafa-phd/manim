@@ -33,6 +33,7 @@ import logging
 import os
 import re
 import shutil
+import site
 import subprocess
 import sys
 import tempfile
@@ -43,36 +44,29 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-try:
-    from pipeline.common import (
-        DEFAULT_PACKAGE_TIMEOUT,
-        PNG_CICP_SRGB_PAYLOAD,
-        _atomic_copy_file,
-        _atomic_write_bytes,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        inject_png_cicp_bytes,
-        parse_ast_cached,
-        read_png_cicp,
-        run_subprocess,
-        safe_open_image,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        DEFAULT_PACKAGE_TIMEOUT,
-        PNG_CICP_SRGB_PAYLOAD,
-        _atomic_copy_file,
-        _atomic_write_bytes,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        inject_png_cicp_bytes,
-        parse_ast_cached,
-        read_png_cicp,
-        run_subprocess,
-        safe_open_image,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from components.cues import (
+    align_chapters_word_cues,
+    compute_chapter_crossfade_schedule,
+    summarize_alignment_matches,
+)
+from components.plates import atomic_save_image
+from pipeline.common import (
+    DEFAULT_PACKAGE_TIMEOUT,
+    PNG_CICP_SRGB_PAYLOAD,
+    _atomic_copy_file,
+    _atomic_write_bytes,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    bootstrap_cli_package as _bootstrap_cli_package,
+    inject_png_cicp_bytes,
+    parse_ast_cached,
+    read_png_cicp,
+    run_subprocess,
+    safe_open_image,
+)
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -89,6 +83,7 @@ from pipeline.episode import (
     SCRIPT_PATH,
     episode_slug as _episode_slug,
     is_default_episode as _is_default_episode,
+    load_episode_plugin,
     resolve_episode_build_dir,
     resolve_episode_clips_dir,
     resolve_episode_dir,
@@ -410,8 +405,6 @@ def _load_default_episode_tables() -> tuple[
     dict[int, tuple[str, ...]],
 ]:
     """Load default smoke targets, chapter drivers, and shot deps from ``episode.json``."""
-    from pipeline.episode import load_episode_plugin
-
     plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
     if plugin is None:
         return [], [], {}
@@ -923,12 +916,6 @@ def build_chapter_alignment_manifest(
     """Align voiceover word timestamps to the episode script AND generate verified
     per-chapter ASR cue JSONs (`cues-chXX-asr.json`) plus unified `alignment-manifest.json`
     for deterministic frame-locked handoff into `SyncedChapterScene` (headless, no Manim required)."""
-    from components.cues import (
-        align_chapters_word_cues,
-        compute_chapter_crossfade_schedule,
-        summarize_alignment_matches,
-    )
-
     root, ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     eff_out_dir = Path(out_dir) if out_dir is not None else _episode_build_dir(episode, repo_root=root)
     eff_script = Path(script_path) if script_path is not None else discover_episode_script(ep_dir, repo_root=root)
@@ -1469,11 +1456,6 @@ def _shared_python_dep_files(root: Path, ep_dir: Path) -> list[Path]:
         root / "pipeline" / "common.py",
         *component_files,
     ]
-
-
-def _shared_chapter_dep_files(root: Path, ep_dir: Path) -> list[Path]:
-    """Return the ordered list of shared Python modules and visual assets tracked for chapter builds."""
-    return [*_shared_python_dep_files(root, ep_dir), *_visual_asset_dep_files(root)]
 
 
 def _digest_dep_file(dep: Path) -> bytes:
@@ -2637,8 +2619,6 @@ def _apply_layout_overlay(image_path: Path, out_path: Path) -> Path:
         draw.line([(w // 2, 0), (w // 2, h)], fill=(56, 189, 248, 120), width=1)
         draw.line([(0, h // 2), (w, h // 2)], fill=(56, 189, 248, 120), width=1)
 
-        from components.plates import atomic_save_image
-
         composited = Image.alpha_composite(base, overlay).convert("RGB")
         atomic_save_image(composited, out_path)
     return out_path
@@ -2664,8 +2644,6 @@ def _compute_visual_diff(current_path: Path, baseline_path: Path, diff_out_path:
         max_diff = int(diff_arr.max()) if diff_arr.size else 0
         per_pixel_max = diff_arr.max(axis=2) if diff_arr.ndim == 3 else diff_arr
         changed_ratio = float(np.mean(per_pixel_max > 4)) if per_pixel_max.size else 0.0
-
-        from components.plates import atomic_save_image
 
         # Amplify diff by 4x for clear visual inspection
         amplified_arr = np.clip(diff_arr * 4, 0, 255).astype(np.uint8)

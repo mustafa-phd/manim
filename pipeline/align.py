@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Arabic voiceover alignment for the Manim pipeline.
 
-Improvements over template/scripts/align_sentences.py:
+Features:
   - Explicit Arabic punctuation stripping (`،`, `؛`, `؟`, `«»`, `…`, tatweel, BiDi marks)
   - Full Arabic orthographic folding (`أإآٱ -> ا`, `ة -> ه`, `ىئ -> ي`, `ؤ -> و`, Iraqi/Farsi variants)
   - Arabic-Indic / Extended Arabic-Indic digit normalization (`٠-٩`, `۰-۹` -> `0-9`)
@@ -12,14 +12,15 @@ import argparse
 import difflib
 import json
 import re
+import site
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-try:
-    from pipeline.common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package
-except ImportError:
-    from common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package  # type: ignore[no-redef]
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -92,7 +93,7 @@ def normalize_arabic_token(word: str) -> str:
 
 
 def normalize(word: str) -> str:
-    """Alias for `normalize_arabic_token` matching template/scripts/align_sentences.py API."""
+    """Alias for `normalize_arabic_token` for backward-compatible caller API."""
     return normalize_arabic_token(word)
 
 

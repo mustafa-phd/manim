@@ -24,6 +24,7 @@ import os
 import random
 import re
 import shutil
+import site
 import socket
 import struct
 import subprocess
@@ -48,9 +49,7 @@ except ImportError:  # pragma: no cover
     _np = None
 
 if __package__ in (None, ""):
-    from common import bootstrap_cli_package as _bootstrap_cli_package
-
-    _bootstrap_cli_package(__package__, __file__)
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
 from components.tokens import SFX_PRESETS as SFX_PRESETS
 from pipeline import align as align_mod
@@ -66,7 +65,10 @@ from pipeline.common import (
     WCAG_BG_HEADROOM_DB,
     _atomic_write_text,
     _safe_ffmpeg_io_path,
+    bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature,
+    ffprobe_json,
+    ffprobe_typed,
     probe_media,
     project_export_profile,
     require_online,
@@ -75,6 +77,8 @@ from pipeline.common import (
     run_subprocess,
     sha256_file,
 )
+
+_bootstrap_cli_package(__package__, __file__)
 from pipeline.episode import (
     BUILD_DIR,
     DEFAULT_DUBBING_STEMS_DIR,
@@ -1329,31 +1333,25 @@ def escape_ffmpeg_filter_path(path: str | Path) -> str:
 
 
 def probe_media_duration(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> float:
-    """Probe media duration in seconds via shared ``ffprobe_field`` helper."""
-    from pipeline.common import ffprobe_field
-
+    """Probe media duration in seconds via shared ``ffprobe_typed`` helper."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    return float(ffprobe_field(safe_media, "format=duration", timeout=timeout, check=True, runner=run_subprocess))
+    return ffprobe_typed(safe_media, "format=duration", cast=float, timeout=timeout, check=True, runner=run_subprocess)
 
 
 def probe_video_color_space(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_space via shared ``ffprobe_field`` helper."""
-    from pipeline.common import ffprobe_field
-
+    """Probe the primary video stream color_space via shared ``ffprobe_typed`` helper."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    return ffprobe_field(
-        safe_media, "stream=color_space", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
-    ).lower()
+    return ffprobe_typed(
+        safe_media, "stream=color_space", select_streams="v:0", lowercase=True, timeout=timeout, check=False, runner=run_subprocess
+    )
 
 
 def probe_video_color_range(media_path: str | Path, timeout: float = DEFAULT_FFPROBE_TIMEOUT) -> str:
-    """Probe the primary video stream color_range via shared ``ffprobe_field`` helper."""
-    from pipeline.common import ffprobe_field
-
+    """Probe the primary video stream color_range via shared ``ffprobe_typed`` helper."""
     safe_media = _guard_media_path(media_path, label="media_path")
-    return ffprobe_field(
-        safe_media, "stream=color_range", select_streams="v:0", timeout=timeout, check=False, runner=run_subprocess
-    ).lower()
+    return ffprobe_typed(
+        safe_media, "stream=color_range", select_streams="v:0", lowercase=True, timeout=timeout, check=False, runner=run_subprocess
+    )
 
 
 def _resolve_input_color_range(input_color_range: str | None) -> str:
@@ -1431,8 +1429,6 @@ def probe_audio_stream(
 ) -> dict[str, object]:
     """Probe primary audio stream metadata (`codec_name`, `sample_rate`, `channels`,
     `bit_depth`, `duration`) via shared ``ffprobe_json`` helper."""
-    from pipeline.common import ffprobe_json
-
     safe_media = _guard_media_path(media_path, label="media_path")
     payload = ffprobe_json(
         safe_media,
@@ -5081,13 +5077,11 @@ def probe_video_field_order(
     video_path: str | Path,
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> str:
-    """Return the ffprobe `field_order` of stream `v:0` via shared ``ffprobe_field`` helper."""
-    from pipeline.common import ffprobe_field
-
+    """Return the ffprobe `field_order` of stream `v:0` via shared ``ffprobe_typed`` helper."""
     safe_video = _guard_media_path(video_path, label="video_path")
-    return ffprobe_field(
-        safe_video, "stream=field_order", select_streams="v:0", timeout=timeout, check=True, runner=run_subprocess
-    ).lower()
+    return ffprobe_typed(
+        safe_video, "stream=field_order", select_streams="v:0", lowercase=True, timeout=timeout, check=True, runner=run_subprocess
+    )
 
 
 def _is_interlaced_field_order(field_order: str | None) -> bool:
@@ -5118,8 +5112,6 @@ def probe_has_audio_stream(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> bool:
     """Return True if `media_path` contains at least one audio stream via shared ``ffprobe_json``."""
-    from pipeline.common import ffprobe_json
-
     safe_media = _guard_media_path(media_path, label="media_path")
     payload = ffprobe_json(
         safe_media,
@@ -5422,8 +5414,6 @@ def probe_video_stream_duration(
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
 ) -> float | None:
     """Probe the exact video stream (`v:0`) duration in seconds via shared ``ffprobe_json``."""
-    from pipeline.common import ffprobe_json
-
     safe_video = _guard_media_path(video_path, label="video_path")
     payload = ffprobe_json(
         safe_video,

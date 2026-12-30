@@ -20,34 +20,27 @@ import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
 import re
+import site
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
-try:
-    from pipeline.common import (
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_PARAMETER_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
-        TTML_1_0_VERSION,
-        TTML_LTR_FONT_FAMILY,
-        TTML_RTL_FONT_FAMILY,
-        TTML_RTL_LANGUAGES,
-        _atomic_write_text,
-        bootstrap_cli_package as _bootstrap_cli_package,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        TTML_1_0_NAMESPACE,
-        TTML_1_0_PARAMETER_NAMESPACE,
-        TTML_1_0_STYLING_NAMESPACE,
-        TTML_1_0_VERSION,
-        TTML_LTR_FONT_FAMILY,
-        TTML_RTL_FONT_FAMILY,
-        TTML_RTL_LANGUAGES,
-        _atomic_write_text,
-        bootstrap_cli_package as _bootstrap_cli_package,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from components.arabic import auto_isolate_bidi
+from pipeline.align import load_words as load_words
+from pipeline.common import (
+    TTML_1_0_NAMESPACE,
+    TTML_1_0_PARAMETER_NAMESPACE,
+    TTML_1_0_STYLING_NAMESPACE,
+    TTML_1_0_VERSION,
+    TTML_LTR_FONT_FAMILY,
+    TTML_RTL_FONT_FAMILY,
+    TTML_RTL_LANGUAGES,
+    _atomic_write_text,
+    bootstrap_cli_package as _bootstrap_cli_package,
+)
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -110,8 +103,6 @@ _TS_RE = re.compile(
 
 def _isolate_embedded_ltr(text: str) -> str:
     """Delegate embedded LTR phrase/numeric isolation to headless-safe ``components.arabic.auto_isolate_bidi``."""
-    from components.arabic import auto_isolate_bidi
-
     return auto_isolate_bidi(
         text,
         allow_latin=True,
@@ -191,12 +182,6 @@ def has_valid_rtl_marks(line: str) -> bool:
         else:
             i += 1
     return not stack
-
-
-try:
-    from pipeline.align import load_words
-except ImportError:
-    from align import load_words
 
 
 def split_lines(words, max_cpl, strict=False):

@@ -28,77 +28,45 @@ import json
 import math
 from pathlib import Path
 import re
+import site
 import subprocess
 
-try:
-    from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        MAX_CAPTION_DUR_S,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        project_export_profile,
-        resolve_export_profile,
-        resolve_export_profile_name,
-        run_subprocess,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        DUBBING_SFX_GAIN_BOUNDS_DB,
-        MAX_CAPTION_DUR_S,
-        MIN_CAPTION_DUR_S,
-        MIN_CAPTION_GAP_S,
-        WCAG_BG_HEADROOM_DB,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        project_export_profile,
-        resolve_export_profile,
-        resolve_export_profile_name,
-        run_subprocess,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline import captions as _canonical_captions
+from pipeline import qc_core as _qc_core
+from pipeline.audio_master import EXPORT_PROFILES
+from pipeline.captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt
+from pipeline.common import (
+    CANONICAL_EXPORT_PROFILES,
+    DEFAULT_FFPROBE_TIMEOUT,
+    DEFAULT_QC_FFMPEG_TIMEOUT,
+    DUBBING_SFX_GAIN_BOUNDS_DB,
+    MAX_CAPTION_DUR_S,
+    MIN_CAPTION_DUR_S,
+    MIN_CAPTION_GAP_S,
+    WCAG_BG_HEADROOM_DB,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    bootstrap_cli_package as _bootstrap_cli_package,
+    project_export_profile,
+    resolve_export_profile,
+    resolve_export_profile_name,
+    run_subprocess,
+)
+from pipeline.episode import (
+    DEFAULT_EPISODE_SLUG,
+    DIST_DIR,
+    REPO_ROOT,
+    _EPISODE_SLUG_RE,
+    load_episode_config,
+    load_episode_plugin,
+    parse_chapters_from_markdown,
+    resolve_episode_script_path,
+)
 
 _bootstrap_cli_package(__package__, __file__)
-
-try:
-    from pipeline.episode import (
-        DEFAULT_EPISODE_SLUG,
-        DIST_DIR,
-        REPO_ROOT,
-        _EPISODE_SLUG_RE,
-        load_episode_config,
-        load_episode_plugin,
-        parse_chapters_from_markdown,
-        resolve_episode_script_path,
-    )
-    from pipeline import captions as _canonical_captions
-    from pipeline import qc_core as _qc_core
-    from pipeline.audio_master import EXPORT_PROFILES
-    from pipeline.captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt
-except ImportError:
-    from episode import (  # type: ignore[no-redef]
-        DEFAULT_EPISODE_SLUG,
-        DIST_DIR,
-        REPO_ROOT,
-        _EPISODE_SLUG_RE,
-        load_episode_config,
-        load_episode_plugin,
-        parse_chapters_from_markdown,
-        resolve_episode_script_path,
-    )
-    import captions as _canonical_captions  # type: ignore[no-redef]
-    import qc_core as _qc_core  # type: ignore[no-redef]
-    from audio_master import EXPORT_PROFILES  # type: ignore[no-redef]
-    from captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt  # type: ignore[no-redef]
 
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
 DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"

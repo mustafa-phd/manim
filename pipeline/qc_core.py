@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Canonical single-pass media QC, streaming WCAG 2.2 SC 2.3.1 flash screener, and MP4 atom inspector.
 
-Promoted from ``template/scripts/qc.py`` and ``template/scripts/mp4_atoms.py`` into ``pipeline/qc_core.py``.
-Zero ``sys.path`` mutations, zero ``template/`` imports, and zero eager ``manim`` imports.
+Zero ``sys.path`` mutations and zero eager ``manim`` imports.
 """
 from __future__ import annotations
 
@@ -11,6 +10,7 @@ import json
 import math
 import os
 import re
+import site
 import struct
 import sys
 from collections.abc import Iterator, Mapping
@@ -18,42 +18,28 @@ from fractions import Fraction
 from pathlib import Path
 from typing import BinaryIO
 
-try:
-    from pipeline.common import (
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        EXPORT_PROFILE_ALIASES,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        parse_frame_rate,
-        probe,
-        project_export_profile,
-        resolve_export_profile,
-        run,
-        run_subprocess as run_subprocess,
-        safe_float,
-        safe_int,
-        stream_subprocess_chunks,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        CANONICAL_EXPORT_PROFILES,
-        DEFAULT_QC_FFMPEG_TIMEOUT,
-        EXPORT_PROFILE_ALIASES,
-        _atomic_write_text,
-        _safe_ffmpeg_io_path,
-        bootstrap_cli_package as _bootstrap_cli_package,
-        parse_frame_rate,
-        probe,
-        project_export_profile,
-        resolve_export_profile,
-        run,
-        run_subprocess as run_subprocess,
-        safe_float,
-        safe_int,
-        stream_subprocess_chunks,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.common import (
+    BIDI_CONTROL_CHARS_RE as _EDITORIAL_BIDI_STRIP_RE,
+    CANONICAL_EXPORT_PROFILES,
+    DEFAULT_QC_FFMPEG_TIMEOUT,
+    EXPORT_PROFILE_ALIASES,
+    URL_STRIP_RE as _EDITORIAL_URL_STRIP_RE,
+    _atomic_write_text,
+    _safe_ffmpeg_io_path,
+    bootstrap_cli_package as _bootstrap_cli_package,
+    parse_frame_rate,
+    probe,
+    project_export_profile,
+    resolve_export_profile,
+    run,
+    run_subprocess as run_subprocess,
+    safe_float,
+    safe_int,
+    stream_subprocess_chunks,
+)
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -61,8 +47,6 @@ _bootstrap_cli_package(__package__, __file__)
 # ---------------------------------------------------------------------------
 # Unified Editorial & Brand Terminology Policy (single source of truth)
 # ---------------------------------------------------------------------------
-_EDITORIAL_URL_STRIP_RE = re.compile(r"https?://\S+")
-_EDITORIAL_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
 FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")

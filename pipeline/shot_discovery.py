@@ -5,15 +5,17 @@ Zero ``sys.path`` mutations and zero eager ``manim`` imports.
 from __future__ import annotations
 
 import ast
+import site
 import threading
 from pathlib import Path
 
-try:
-    from pipeline.common import parse_ast_cached
-    from pipeline.episode import REPO_ROOT, is_default_episode, resolve_episode_dir
-except ImportError:
-    from common import parse_ast_cached  # type: ignore[no-redef]
-    from episode import REPO_ROOT, is_default_episode, resolve_episode_dir
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.common import bootstrap_cli_package as _bootstrap_cli_package, parse_ast_cached
+from pipeline.episode import REPO_ROOT, is_default_episode, resolve_episode_dir
+
+_bootstrap_cli_package(__package__, __file__)
 
 _SHOT_AST_CACHE_LOCK = threading.Lock()
 _SHOT_AST_CACHE: dict[

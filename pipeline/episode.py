@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Centralized episode plugin contract, path resolution, metadata parsing, and CLI scaffolding.
 
-Zero ``sys.path`` mutations, zero eager ``manim`` imports, and zero ``template/`` dependencies.
+Zero ``sys.path`` mutations and zero eager ``manim`` imports.
 """
 from __future__ import annotations
 
@@ -9,35 +9,31 @@ import argparse
 import importlib.util
 import json
 import re
+import site
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
+from urllib.parse import urlparse
 
-try:
-    from pipeline.common import (
-        DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
-        DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
-        DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
-        bootstrap_cli_package as _bootstrap_cli_package,
-    )
-except ImportError:
-    from common import (  # type: ignore[no-redef]
-        DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
-        DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
-        DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
-        DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
-        DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
-        bootstrap_cli_package as _bootstrap_cli_package,
-    )
+if __package__ in (None, ""):
+    site.addsitedir(str(Path(__file__).resolve().parent.parent))
+
+from pipeline.common import (
+    CHAPTER_LINE_MULTILINE_RE as _MD_CHAPTER_LINE_RE,
+    CHAPTER_LINE_RE as _TXT_CHAPTER_LINE_RE,
+    DEFAULT_FFMPEG_TIMEOUT as DEFAULT_FFMPEG_TIMEOUT,
+    DEFAULT_FFPROBE_TIMEOUT as DEFAULT_FFPROBE_TIMEOUT,
+    DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
+    DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
+    DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+    _atomic_write_text,
+    bootstrap_cli_package as _bootstrap_cli_package,
+)
 
 _bootstrap_cli_package(__package__, __file__)
-
-from components.tokens import _atomic_write_text
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BUILD_DIR = REPO_ROOT / "build"
@@ -59,8 +55,32 @@ _MD_CHAPTER_SECTION_RE = re.compile(
     r"^الفصول الزمنية(?:\s*\((?:YouTube\s+)?Chapters\))?\s*\n(.*?)(?=\nالمصادر الموثّقة|\n---\s*$|\n## |\Z)",
     re.MULTILINE | re.DOTALL,
 )
-_MD_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$", re.MULTILINE)
-_TXT_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
+
+# Shared sources-export QA validation contract (decouples pipeline.qc_local from plan.sources_tool)
+SOURCES_QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("SHA-256 hash", re.compile(r"SHA-?256", re.IGNORECASE)),
+    ("script-round filename", re.compile(r"script-round\d*", re.IGNORECASE)),
+    ("raw news-scan log", re.compile(r"مسح أخبار")),
+    ("internal item marker", re.compile(r"(?:^|[\s(،؛])(?:بند[اَي]?\s*#?\d+|أصل بند|شطر من بند|نقطة\s+\d+\s+محسومة|محسوم الدليل)")),
+    ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|أضافها مصطفى بقائمة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
+    ("audit-run log phrase", re.compile(r"(?:لم يكن له مصدر|مسجل بالسجل|قبل هذا التشغيل|بعد جولة ثالثة|بعد جولة جديدة|مهددة بالتقادم)")),
+    ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
+)
+
+
+def find_sources_qa_leaks(text: str) -> list[str]:
+    """Return QA/audit-log leak labels found in exported source text."""
+    return [label for label, pat in SOURCES_QA_LEAK_PATTERNS if pat.search(text)]
+
+
+def is_bare_homepage_url(url: str | None) -> bool:
+    """Return True if URL is empty, non-HTTPS, or points to a bare domain root."""
+    if not url or not isinstance(url, str):
+        return True
+    parsed = urlparse(url.strip())
+    if parsed.scheme != "https" or not parsed.netloc:
+        return True
+    return parsed.path in ("", "/")
 
 _CANONICAL_WORK_DIRS = (
     "chapters",
@@ -164,6 +184,8 @@ class EpisodeEditorialRules:
 
     forbidden_terms: tuple[EpisodeForbiddenTermRule, ...] = ()
     metadata_opening_forbidden_terms: tuple[EpisodeForbiddenTermRule, ...] = ()
+    screen_forbidden_terms: tuple[dict[str, object], ...] = ()
+    phone_emblem_rules: tuple[dict[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -488,6 +510,12 @@ def _parse_episode_plugin_dict(
         metadata_opening_forbidden_terms=_parse_plugin_term_rules(
             raw_editorial.get("metadata_opening_forbidden_terms")
         ),
+        screen_forbidden_terms=tuple(
+            dict(r) for r in (raw_editorial.get("screen_forbidden_terms") or ()) if isinstance(r, Mapping)
+        ),
+        phone_emblem_rules=tuple(
+            dict(r) for r in (raw_editorial.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)
+        ),
     )
 
     return EpisodePlugin(
@@ -788,7 +816,7 @@ def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
 
 
 # ---------------------------------------------------------------------------
-# Episode Scaffolder (pure embedded templates — zero template/ dependency)
+# Episode Scaffolder (pure embedded scaffolding)
 # ---------------------------------------------------------------------------
 
 def _validate_dest(dest_dir: str | Path, base_dir: str | Path | None) -> Path:
@@ -1026,7 +1054,7 @@ def scaffold_project(
     in_videos: bool = False,
     repo_root: Path | None = None,
 ) -> Path:
-    """Create a ready-to-render episode workspace under ``videos/<slug>/`` with zero ``template/`` coupling."""
+    """Create a ready-to-render episode workspace under ``videos/<slug>/``."""
     root_dir = (repo_root or REPO_ROOT).resolve()
     target_dir = resolve_episode_dest(dest_dir, in_videos=in_videos, repo_root=root_dir)
     dest = _validate_dest(target_dir, base_dir=base_dir)

@@ -26,6 +26,7 @@ import time
 import zlib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -44,17 +45,141 @@ def bootstrap_cli_package(package: str | None, module_file: str | Path | None = 
 
 bootstrap_cli_package(__package__, __file__)
 
-from components.tokens import (
-    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
-    MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
-    OfflineModeError as OfflineModeError,
-    _atomic_write_bytes as _atomic_write_bytes,
-    _atomic_write_text as _atomic_write_text,
-    enforce_pillow_pixel_cap as enforce_pillow_pixel_cap,
-    is_offline_mode as is_offline_mode,
-    require_online as require_online,
-    safe_open_image as safe_open_image,
+# Canonical decompression-bomb cap & headless Chromium SVG isolation flags (Layer-0, zero components.* imports)
+MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
+
+CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-javascript",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--proxy-server=http://127.0.0.1:0",
+    "--proxy-bypass-list=<-loopback>",
+    "--host-resolver-rules=MAP * ~NOTFOUND, MAP localhost ~NOTFOUND, MAP 127.0.0.1 ~NOTFOUND, MAP [::1] ~NOTFOUND",
 )
+
+
+class OfflineModeError(RuntimeError):
+    """Raised when an outbound network operation is attempted while MANIM_OFFLINE is enabled."""
+
+
+def is_offline_mode() -> bool:
+    """Return True when ``MANIM_OFFLINE`` is set to a truthy value (1/true/yes/on)."""
+    return os.environ.get("MANIM_OFFLINE", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def require_online(operation: str = "network request") -> None:
+    """Raise ``OfflineModeError`` immediately if ``MANIM_OFFLINE`` is active."""
+    if is_offline_mode():
+        raise OfflineModeError(
+            f"Offline mode (MANIM_OFFLINE=1) blocks {operation}; no outbound network sockets allowed."
+        )
+
+
+def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
+    """Enforce the canonical Pillow ``MAX_IMAGE_PIXELS`` decompression-bomb cap consistently."""
+    cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
+    if image_mod is None:
+        from PIL import Image as image_mod  # type: ignore[no-redef]
+    image_mod.MAX_IMAGE_PIXELS = cap
+    return cap
+
+
+def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
+    """Reject oversized PNG decompression bombs via pure-stdlib IHDR parsing before Pillow loads."""
+    if not isinstance(path, (str, os.PathLike)):
+        return
+    p = Path(path)
+    if not p.is_file():
+        return
+    with p.open("rb") as fh:
+        hdr = fh.read(24)
+    if len(hdr) >= 24 and hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", hdr[16:24])
+        if w <= 0 or h <= 0 or (w * h) > cap:
+            raise ValueError(
+                f"Image exceeds max pixel cap ({w}x{h} = {w * h:,} px > {cap:,} px): {path}"
+            )
+
+
+def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
+    """Open a raster image via Pillow with strict ``MAX_IMAGE_PIXELS`` cap enforcement."""
+    cap = int(max_pixels)
+    if cap <= 0:
+        raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
+    _precheck_png_pixel_cap(path, cap)
+
+    from PIL import Image
+
+    enforce_pillow_pixel_cap(Image, max_pixels=cap)
+    kwargs = {"formats": list(formats)} if formats is not None else {}
+    try:
+        im = Image.open(path, **kwargs)
+    except Image.DecompressionBombError as exc:
+        raise ValueError(
+            f"Image exceeds max pixel cap (> {cap:,} px decompression bomb): {path}"
+        ) from exc
+    w, h = im.size if hasattr(im, "size") else (im.width, im.height)
+    if w <= 0 or h <= 0 or (int(w) * int(h)) > cap:
+        close_fn = getattr(im, "close", None)
+        if callable(close_fn):
+            close_fn()
+        raise ValueError(
+            f"Image exceeds max pixel cap ({w}x{h} = {int(w) * int(h):,} px > {cap:,} px): {path}"
+        )
+    return im
+
+
+def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
+    """Atomically write text via same-directory temp file + fsync + ``os.replace``."""
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding=encoding, dir=str(dest.parent),
+            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
+        ) as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+    return dest
+
+
+def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
+    """Atomically write binary bytes via same-directory temp file + fsync + ``os.replace``."""
+    dest = Path(path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb", dir=str(dest.parent),
+            prefix=f".{dest.name}.", suffix=".tmp", delete=False,
+        ) as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+            tmp_path = Path(fh.name)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, dest)
+        tmp_path = None
+        return len(data)
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
 
 # Canonical FFmpeg / ffprobe timeout constants (seconds) — single source of truth
 DEFAULT_FFPROBE_TIMEOUT = 30.0
@@ -74,6 +199,12 @@ MIN_MANIFEST_NATIVE_HEIGHT = 2160
 STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
 _ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+
+# Canonical shared editorial/chapter regexes (single source of truth across episode, qc_core, qc_local)
+CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
+CHAPTER_LINE_MULTILINE_RE = re.compile(CHAPTER_LINE_RE.pattern, re.MULTILINE)
+BIDI_CONTROL_CHARS_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+URL_STRIP_RE = re.compile(r"https?://\S+")
 
 # Strict FFmpeg protocol prefix detector (e.g. http://, concat:, pipe:, subfile,,start,0:, crypto:, data:)
 # Matches optional comma-separated protocol options before ':' without crossing '/' or '\'.
@@ -418,6 +549,20 @@ def read_png_dimensions(path: str | Path) -> tuple[int, int]:
         return int(im.width), int(im.height)
 
 
+_SVG_NS = "http://www.w3.org/2000/svg"
+_SVG_DANGEROUS_TAGS = frozenset({
+    "script", "foreignobject", "iframe", "object", "embed",
+    "applet", "base", "meta", "link", "handler", "listener",
+})
+_SVG_SMIL_TAGS = frozenset({
+    "set", "animate", "animatemotion", "animatetransform",
+    "animatecolor", "discard", "mpath",
+})
+_SVG_URI_ATTRS = frozenset({
+    "href", "src", "action", "formaction", "poster", "data", "codebase", "cite", "longdesc",
+    "role", "arcrole", "about", "resource", "profile", "ping",
+})
+_SVG_FORBIDDEN_ATTRS = frozenset({"base"})
 _SVG_DTD_RE = re.compile(
     r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
     flags=re.IGNORECASE,
@@ -427,22 +572,240 @@ _SVG_EXTERNAL_HREF_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _SVG_SCRIPT_TAG_RE = re.compile(r"<\s*(?:[A-Za-z0-9_.-]+:)?script\b", flags=re.IGNORECASE)
+_SVG_XMLNS_ATTR_RE = re.compile(
+    r"""\bxmlns(?::[A-Za-z0-9_.-]+)?\s*=\s*(?:"[^"]*"|'[^']*')""",
+    flags=re.IGNORECASE,
+)
+_SVG_EXTERNAL_SCHEME_RE = re.compile(r"(?:https?|file)\s*://", flags=re.IGNORECASE)
+
+
+class _SvgSanitizationRegexes:
+    """Lazily compiled SVG/CSS sanitization regex bundle (zero import-time compilation cost)."""
+
+    __slots__ = (
+        "dtd_check",
+        "doctype_strip",
+        "entity_strip",
+        "pi_strip",
+        "ctrl_ws",
+        "unsafe_uri",
+        "safe_fragment",
+        "css_comment",
+        "css_hex_escape",
+        "css_char_escape",
+        "css_url",
+        "css_unclosed_url",
+        "css_image_set_start",
+        "css_dangerous",
+    )
+
+    def __init__(self) -> None:
+        self.dtd_check = _SVG_DTD_RE
+        self.doctype_strip = re.compile(
+            r"<!\s*DOCTYPE\b[^>\[]*(?:\[[^\]]*\])?\s*>",
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        self.entity_strip = re.compile(
+            r"<!\s*(?:ENTITY|ELEMENT|ATTLIST|NOTATION)\b[^>]*>",
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        self.pi_strip = re.compile(
+            r"<\?\s*xml-stylesheet\b.*?\?>",
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        self.ctrl_ws = re.compile(r"[\x00-\x20]+")
+        self.unsafe_uri = re.compile(
+            r"""(?:javascript|vbscript|data|file)\s*:""",
+            flags=re.IGNORECASE,
+        )
+        self.safe_fragment = re.compile(r"^#[A-Za-z0-9_.:-]+$")
+        self.css_comment = re.compile(r"/\*.*?(?:\*/|$)", flags=re.DOTALL)
+        self.css_hex_escape = re.compile(r"\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?")
+        self.css_char_escape = re.compile(r"\\([^\r\n\f])")
+        self.css_url = re.compile(
+            r"""url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)""",
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        self.css_unclosed_url = re.compile(r"url\s*\([^)]*$", flags=re.IGNORECASE | re.DOTALL)
+        self.css_image_set_start = re.compile(r"(?:-webkit-)?image-set\s*\(", flags=re.IGNORECASE)
+        self.css_dangerous = re.compile(
+            r"(?:@import\b[^;{}]*(?:;|$)|@charset\b[^;{}]*(?:;|$)|"
+            r"expression\s*\((?:[^()]*|\([^()]*\))*\)|expression\s*\([^;{}]*|"
+            r"-moz-binding\s*:[^;{}]*(?:;|$)|behavior\s*:[^;{}]*(?:;|$))",
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
+
+@lru_cache(maxsize=1)
+def _svg_sanitization_regexes() -> _SvgSanitizationRegexes:
+    return _SvgSanitizationRegexes()
+
+
+def _svg_local_name(name: str) -> str:
+    s = str(name or "").strip()
+    if "}" in s:
+        s = s.split("}", 1)[-1]
+    if ":" in s:
+        s = s.split(":", 1)[-1]
+    return s.strip().lower()
+
+
+def _svg_has_unsafe_uri(value: str) -> bool:
+    rx = _svg_sanitization_regexes()
+    return bool(rx.unsafe_uri.search(rx.ctrl_ws.sub("", str(value or ""))))
+
+
+def _svg_is_safe_fragment_ref(value: str) -> bool:
+    rx = _svg_sanitization_regexes()
+    stripped = str(value or "").strip()
+    return bool(rx.safe_fragment.fullmatch(stripped)) and not _svg_has_unsafe_uri(stripped)
+
+
+def _svg_decode_css_escapes(css: str) -> str:
+    rx = _svg_sanitization_regexes()
+
+    def _hex_repl(match: re.Match[str]) -> str:
+        code = int(match.group(1), 16)
+        if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+            return " "
+        return chr(code)
+
+    return rx.css_char_escape.sub(r"\1", rx.css_hex_escape.sub(_hex_repl, css))
+
+
+def _svg_sanitize_css_url_match(match: re.Match[str]) -> str:
+    raw_inner = next((g for g in match.groups() if g is not None), "")
+    inner = raw_inner.strip().strip("'\"").strip()
+    return f"url({inner})" if _svg_is_safe_fragment_ref(inner) else "none"
+
+
+def _svg_strip_css_image_set(css: str) -> str:
+    rx = _svg_sanitization_regexes()
+    out: list[str] = []
+    pos, n = 0, len(css)
+    while pos < n:
+        match = rx.css_image_set_start.search(css, pos)
+        if match is None:
+            out.append(css[pos:])
+            break
+        out.append(css[pos:match.start()])
+        idx, depth, quote = match.end(), 1, None
+        while idx < n and depth > 0:
+            ch = css[idx]
+            if quote is not None:
+                if ch == "\\" and idx + 1 < n:
+                    idx += 2
+                    continue
+                if ch == quote:
+                    quote = None
+            else:
+                if ch in ("'", '"'):
+                    quote = ch
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            idx += 1
+        out.append("none")
+        pos = idx
+    return "".join(out)
+
+
+def _svg_sanitize_css_text(css: str) -> str:
+    rx = _svg_sanitization_regexes()
+    cleaned = str(css or "")
+    for _ in range(6):
+        prev = cleaned
+        cleaned = rx.css_comment.sub("", cleaned)
+        cleaned = _svg_decode_css_escapes(cleaned)
+        cleaned = rx.css_dangerous.sub("", cleaned)
+        cleaned = _svg_strip_css_image_set(cleaned)
+        cleaned = rx.css_url.sub(_svg_sanitize_css_url_match, cleaned)
+        cleaned = rx.css_unclosed_url.sub("none", cleaned)
+        if _svg_has_unsafe_uri(cleaned):
+            cleaned = rx.unsafe_uri.sub("", cleaned)
+        cleaned = cleaned.replace("\\", "")
+        if cleaned == prev:
+            break
+    return cleaned
+
+
+def _svg_preclean_text(svg_markup: str, *, reject_dtd: bool = True) -> str:
+    if not isinstance(svg_markup, str) or not svg_markup.strip():
+        raise ValueError("SVG markup must be a non-empty string")
+    rx = _svg_sanitization_regexes()
+    if reject_dtd:
+        if rx.dtd_check.search(svg_markup):
+            raise ValueError("Forbidden DTD/ENTITY/xml-stylesheet declaration in SVG markup")
+        return svg_markup
+    text = rx.pi_strip.sub("", rx.entity_strip.sub("", rx.doctype_strip.sub("", svg_markup)))
+    if rx.dtd_check.search(text):
+        raise ValueError("Forbidden DTD/ENTITY/xml-stylesheet declaration in SVG markup")
+    return text
+
+
+def _svg_sanitize_element_tree(root) -> None:
+    rx = _svg_sanitization_regexes()
+    for parent in list(root.iter()):
+        for child in list(parent):
+            ctag = _svg_local_name(child.tag)
+            if ctag in _SVG_DANGEROUS_TAGS or ctag in _SVG_SMIL_TAGS:
+                parent.remove(child)
+                continue
+            has_bad_target = any(
+                (t := _svg_local_name(rx.ctrl_ws.sub("", str(v or ""))))
+                and (t.startswith("on") or t == "style" or t in _SVG_URI_ATTRS)
+                for k, v in child.attrib.items()
+                if _svg_local_name(k) == "attributename"
+            )
+            if has_bad_target:
+                parent.remove(child)
+                continue
+            if ctag == "use" and any(
+                not _svg_is_safe_fragment_ref(v)
+                for k, v in child.attrib.items()
+                if _svg_local_name(k) == "href"
+            ):
+                parent.remove(child)
+                continue
+        if _svg_local_name(parent.tag) == "style":
+            raw_css = "".join(parent.itertext())
+            for style_child in list(parent):
+                parent.remove(style_child)
+            parent.text = _svg_sanitize_css_text(raw_css) if raw_css else ""
+        for attr in list(parent.attrib):
+            local_attr = _svg_local_name(attr)
+            val = parent.attrib[attr]
+            if local_attr.startswith("on") or local_attr in _SVG_FORBIDDEN_ATTRS:
+                del parent.attrib[attr]
+            elif local_attr in _SVG_URI_ATTRS:
+                if not _svg_is_safe_fragment_ref(val):
+                    del parent.attrib[attr]
+            elif local_attr == "style":
+                parent.attrib[attr] = _svg_sanitize_css_text(val)
+            elif _svg_has_unsafe_uri(val):
+                del parent.attrib[attr]
+            elif "url" in val.lower() or "image-set" in val.lower() or "\\" in val:
+                sanitized_val = _svg_sanitize_css_text(val)
+                if sanitized_val != val:
+                    parent.attrib[attr] = sanitized_val
 
 
 def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> str:
-    """Strictly sanitize SVG markup: reject XXE/DTD declarations and strip scripts and external hrefs.
+    """Strictly sanitize SVG markup: reject XXE/DTD declarations and strip scripts, SMIL, and external hrefs."""
+    import xml.etree.ElementTree as ET
 
-    Delegates to ``components.icons.sanitize_svg_markup`` and enforces defense-in-depth checks so
-    ``<!DOCTYPE`` / ``<!ENTITY``, ``<script>`` elements, and external ``http(s)://`` / ``file://``
-    ``href`` / ``xlink:href`` targets can never survive sanitization.
-    """
-    if not isinstance(svg_text, str) or not svg_text.strip():
-        raise ValueError("SVG markup must be a non-empty string")
-    if reject_dtd and _SVG_DTD_RE.search(svg_text):
-        raise ValueError("Forbidden DTD/ENTITY/xml-stylesheet declaration in SVG markup")
-    from components.icons import sanitize_svg_markup as _icons_sanitize_svg
-
-    cleaned = _icons_sanitize_svg(svg_text, reject_dtd=reject_dtd)
+    text = _svg_preclean_text(svg_text, reject_dtd=reject_dtd)
+    ET.register_namespace("", _SVG_NS)
+    ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise ValueError(f"Malformed SVG XML: {exc}") from exc
+    if _svg_local_name(root.tag) != "svg":
+        raise ValueError(f"Expected <svg> root element, got <{root.tag}>")
+    _svg_sanitize_element_tree(root)
+    cleaned = ET.tostring(root, encoding="unicode")
     if _SVG_SCRIPT_TAG_RE.search(cleaned):
         raise ValueError("Sanitized SVG markup still contains <script> element")
     if _SVG_EXTERNAL_HREF_RE.search(cleaned):
@@ -451,6 +814,21 @@ def _sanitize_svg_markup_common(svg_text: str, *, reject_dtd: bool = True) -> st
 
 
 sanitize_svg_markup = _sanitize_svg_markup_common
+
+
+def validate_and_sanitize_svg_strict(raw_markup: str) -> str:
+    """Strictly reject DTD/ENTITY, <script>, and external http/https/file URIs before sanitizing SVG."""
+    text = str(raw_markup or "")
+    if not text.strip():
+        raise ValueError("SVG markup must be a non-empty string.")
+    if _SVG_DTD_RE.search(text):
+        raise ValueError("SVG markup rejected: <!DOCTYPE> / <!ENTITY> declarations are forbidden.")
+    if _SVG_SCRIPT_TAG_RE.search(text):
+        raise ValueError("SVG markup rejected: <script> elements are forbidden.")
+    without_xmlns = _SVG_XMLNS_ATTR_RE.sub("", text)
+    if _SVG_EXTERNAL_SCHEME_RE.search(without_xmlns):
+        raise ValueError("SVG markup rejected: external http://, https://, or file:// references are forbidden.")
+    return sanitize_svg_markup(text, reject_dtd=True)
 
 
 # W3C PNG Third Edition (REC 24 June 2025, Section 11.3.2.6) sRGB cICP chunk payload:
@@ -582,8 +960,6 @@ def rasterize_svg(
     Supports ``rsvg-convert``, ``cairosvg``, and isolated headless Chromium (all external commands
     routed through ``run_subprocess``), with optional exact Lanczos sizing and sRGB ICC embedding.
     """
-    from components.icons import validate_and_sanitize_svg_strict
-
     if isinstance(svg_source, Path) or (
         isinstance(svg_source, str) and not svg_source.lstrip().startswith("<")
     ):
@@ -1004,6 +1380,31 @@ def ffprobe_field(
     return (res.stdout or "").strip()
 
 
+def ffprobe_typed(
+    path: str | Path,
+    entries: str,
+    *,
+    cast: type = str,
+    select_streams: str | None = None,
+    lowercase: bool = False,
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    check: bool = True,
+    runner=None,
+):
+    """Query a single scalar ``ffprobe`` field and coerce it to ``cast`` (e.g. ``float`` or lowercased ``str``)."""
+    raw = ffprobe_field(
+        path,
+        entries,
+        select_streams=select_streams,
+        timeout=timeout,
+        check=check,
+        runner=runner,
+    )
+    if cast is str:
+        return raw.lower() if lowercase else raw
+    return cast(raw)
+
+
 def ffprobe_json(
     path: str | Path,
     *,
@@ -1159,7 +1560,10 @@ def __getattr__(name: str):
 
 
 __all__ = sorted({
+    "BIDI_CONTROL_CHARS_RE",
     "CANONICAL_EXPORT_PROFILES",
+    "CHAPTER_LINE_MULTILINE_RE",
+    "CHAPTER_LINE_RE",
     "CHROMIUM_SVG_ISOLATION_ARGS",
     "DEFAULT_FFMPEG_TIMEOUT",
     "DEFAULT_FFPROBE_TIMEOUT",
@@ -1185,6 +1589,7 @@ __all__ = sorted({
     "TTML_LTR_FONT_FAMILY",
     "TTML_RTL_FONT_FAMILY",
     "TTML_RTL_LANGUAGES",
+    "URL_STRIP_RE",
     "WCAG_BG_HEADROOM_DB",
     "_ARABIC_DIACRITICS_RE",
     "_atomic_copy_file",
@@ -1194,6 +1599,9 @@ __all__ = sorted({
     "bootstrap_cli_package",
     "enforce_pillow_pixel_cap",
     "ffmpeg_has_feature",
+    "ffprobe_field",
+    "ffprobe_json",
+    "ffprobe_typed",
     "has_srgb_cicp",
     "inject_png_cicp",
     "inject_png_cicp_bytes",
@@ -1217,5 +1625,6 @@ __all__ = sorted({
     "safe_open_image",
     "sanitize_svg_markup",
     "sha256_file",
+    "validate_and_sanitize_svg_strict",
     *_LAZY_EXPORTS,
 })
