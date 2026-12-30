@@ -100,6 +100,38 @@ FORBIDDEN_KEYWORDS = (
     "dell", "cern", "protest banner", "demonstration sign", "strike banner", "picket sign",
 )
 
+_FORBIDDEN_KEYWORDS_RE = re.compile(
+    r"(?<![a-z])(?:"
+    + "|".join(re.escape(kw).replace(r"\ ", r"\s+") for kw in FORBIDDEN_KEYWORDS)
+    + r")(?![a-z])",
+    re.IGNORECASE,
+)
+
+
+def _fold_latin_diacritics(text: str) -> str:
+    """Fold Unicode Latin diacritics to base ASCII letters via NFKD decomposition."""
+    if not text:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", text)
+    folded = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return folded.replace("ı", "i").replace("İ", "I")
+
+
+def _normalize_keyword_text(text: str) -> str:
+    """URL-decode, fold Latin diacritics, lowercase, and replace URL/filename separators with spaces."""
+    if not text:
+        return ""
+    decoded = unquote(str(text))
+    folded = _fold_latin_diacritics(decoded).lower()
+    return re.sub(r"[_/\\|\-.+]+", " ", folded)
+
+
+def _contains_forbidden_keyword(text: str) -> bool:
+    """Return True if text contains any FORBIDDEN_KEYWORDS token on letter boundaries after diacritic folding."""
+    if not text:
+        return False
+    return bool(_FORBIDDEN_KEYWORDS_RE.search(_normalize_keyword_text(text)))
+
 OCR_FORBIDDEN_RE = re.compile(
     r"\b("
     r"shutterstock|getty\s*images|gettyimages|getty|alamy\s*stock|alamy|"
@@ -282,7 +314,7 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "turkish lira", "saudi riyal", "uae dirham", "kuwaiti dinar", "jordanian dinar",
     "egyptian pound", "iranian rial", "foreign currency", "foreign banknote",
     "euro note", "euro notes", "euro coin", "euro coins", "usd bill", "usd bills",
-    "dell", "cern data centre", "cern computer centre",
+    "cern data centre", "cern computer centre",
     "protest banner", "demonstration sign", "strike banner", "picket sign",
     # Churches, bell towers, crucifixes, Western heraldic coats of arms & Latin inscriptions
     "church", "bell tower", "belltower", "crucifix", "cathedral", "chapel",
@@ -585,8 +617,7 @@ def is_url_allowed(url, allowed_domains=None):
         return False
     if _is_literal_ip(host) or _is_internal_or_private_host(host):
         return False
-    low_url = raw.lower()
-    if any(bad in low_url for bad in FORBIDDEN_KEYWORDS):
+    if _contains_forbidden_keyword(raw):
         return False
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     exact_hosts = set()
@@ -1775,7 +1806,7 @@ def is_metadata_clean(title="", description="", license_name=None, categories=""
     folded_blob = _fold_latin_diacritics(combined).lower()
     # Normalize underscores/slashes/pipes to spaces so filename tokens match cleanly
     norm_blob = re.sub(r"[_/\\|]+", " ", folded_blob)
-    if any(bad in raw_blob or bad in folded_blob or bad in norm_blob for bad in FORBIDDEN_KEYWORDS):
+    if _contains_forbidden_keyword(combined):
         return False
     if any(bad in raw_blob or bad in folded_blob or bad in norm_blob for bad in EDITORIAL_DENYLIST_SUBSTRINGS):
         return False
@@ -1979,15 +2010,6 @@ _ORBITAL_SPACE_PHRASES_RE = re.compile(
     r"astronaut\s+photograph|orbital\s+view|pictured\s+at\s+night\s+from\s+space)\b",
     re.IGNORECASE,
 )
-
-
-def _fold_latin_diacritics(text: str) -> str:
-    """Fold Unicode Latin diacritics to base ASCII letters via NFKD decomposition."""
-    if not text:
-        return ""
-    decomposed = unicodedata.normalize("NFKD", text)
-    folded = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return folded.replace("ı", "i").replace("İ", "I")
 
 
 def _extract_raw_alpha_tokens(text: str) -> set[str]:
@@ -3883,8 +3905,14 @@ def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, 
 
 
 _LOC_OPEN_RIGHTS_RE = re.compile(
-    r"\b(?:no\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?|"
-    r"public\s+domain|free\s+to\s+use\s+and\s+reuse|cc[\s-]*0)\b",
+    r"(?:"
+    r"\bno\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?\b"
+    r"|\bpublic\s+domain(?:\s+mark)?\b"
+    r"|\bpdm\b"
+    r"|\bfree\s+to\s+use\s+and\s+reuse\b"
+    r"|\bcc[\s-]*0\b"
+    r"|creativecommons\.org/publicdomain/(?:mark|zero)/\d+(?:\.\d+)?"
+    r")",
     re.IGNORECASE,
 )
 _LOC_HARD_RESTRICTED_RIGHTS_RE = re.compile(
@@ -3906,7 +3934,6 @@ _LOC_HARD_RESTRICTED_RIGHTS_RE = re.compile(
     r")\b",
     re.IGNORECASE,
 )
-_LOC_GENERIC_COPYRIGHT_RE = re.compile(r"\bcopyright\b", re.IGNORECASE)
 
 
 def _is_loc_item_public_domain(item: dict) -> bool:
@@ -3914,7 +3941,7 @@ def _is_loc_item_public_domain(item: dict) -> bool:
 
     Inspects both top-level keys and nested ``item["item"]`` keys for ``access_restricted``,
     ``rights``, ``rights_information``, and ``rights_advisory``. Rejects hard restriction notices
-    and negated public-domain phrases before matching verified open statements.
+    and negated public-domain phrases before matching verified open statements or CC PDM/CC0 URIs.
     """
     if not isinstance(item, dict):
         return False
@@ -3934,14 +3961,7 @@ def _is_loc_item_public_domain(item: dict) -> bool:
         return False
     if _LOC_HARD_RESTRICTED_RIGHTS_RE.search(rights_blob):
         return False
-    # Strip verified open statements first so the word "copyright" inside
-    # "No known copyright restrictions." does not trigger a false rejection.
-    if _LOC_OPEN_RIGHTS_RE.search(rights_blob):
-        remainder = _LOC_OPEN_RIGHTS_RE.sub(" ", rights_blob)
-        if _LOC_GENERIC_COPYRIGHT_RE.search(remainder):
-            return False
-        return True
-    return False
+    return bool(_LOC_OPEN_RIGHTS_RE.search(rights_blob))
 
 
 def _extract_loc_image_candidate(item, allowed_domains):
@@ -4411,6 +4431,13 @@ def _norm_archive_org_item(doc, allowed_domains, timeout, min_width, min_height,
     )
 
 
+def _build_smithsonian_params(q: str, api_key: str) -> dict:
+    """Build Smithsonian Open Access search params with parenthesized Lucene query."""
+    clean_q = str(q or "").strip()
+    lucene_q = f"({clean_q}) AND online_media_type:Images" if clean_q else "online_media_type:Images"
+    return {"api_key": api_key, "q": lucene_q, "rows": 10}
+
+
 @dataclass(frozen=True)
 class _MediaProviderSpec:
     """Declarative stock/museum media provider descriptor driven by ``_fetch_provider_candidates``."""
@@ -4515,7 +4542,7 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
         key="smithsonian", stage_name="smithsonian_search", label="Smithsonian",
         api_url="https://api.si.edu/openaccess/api/v1.0/search",
         env_keys=("SMITHSONIAN_API_KEY", "DATA_GOV_API_KEY"),
-        build_params=lambda q, k: {"api_key": k, "q": f"{q} AND online_media_type:Images", "rows": 10},
+        build_params=_build_smithsonian_params,
         extract_items=lambda d: ((d or {}).get("response") or {}).get("rows") or [],
         normalize_item=_norm_smithsonian_item,
     ),
@@ -4726,7 +4753,7 @@ def _query_and_score_multidomain_batch(
             continue
         if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
             continue
-        if not include_unaccepted and not verdict["accepted"]:
+        if not verdict["accepted"]:
             continue
         enriched = dict(cand)
         enriched["semantic_score"] = verdict["score"]
@@ -5290,13 +5317,22 @@ def generate_ai_4k_plate(
     }
 
 
-def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45):
+def evaluate_aesthetic_harmony(
+    img_or_path,
+    *,
+    motif="",
+    min_harmony_score=0.45,
+    allow_studio_indigo: bool = True,
+):
     """Evaluate whether a candidate background image is visually appealing and
     harmonious with Alfarqadi's deep-indigo (#12002B) institutional foreground.
 
-    Detects visually disharmonious backgrounds that clash with light-on-dark
-    Arabic typography and charts:
+    Detects visually disharmonious or broken backgrounds that clash with
+    light-on-dark Arabic typography and charts:
       - Overly bright / washed-out white backgrounds
+      - Near-black / crushed-shadow backgrounds (lower-bound luminance)
+      - Flat / solid / posterized / broken images (low Shannon luminance entropy)
+      - Letterboxed / pillarboxed / thick uniform border bands
       - Extreme high-frequency visual clutter / chaotic noise
       - Harsh neon / clashing oversaturated glare
 
@@ -5316,6 +5352,39 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
         mean_lum = float(lum.mean())
         bright_ratio = float((lum > 230.0).mean())
 
+        # Shannon entropy (bits) of 256-bin luminance histogram
+        lum_u8 = np.clip(np.rint(lum), 0, 255).astype(np.uint8)
+        hist = np.bincount(lum_u8.ravel(), minlength=256).astype(np.float64)
+        total_px = float(hist.sum()) or 1.0
+        probs = hist[hist > 0] / total_px
+        lum_entropy = float(-np.sum(probs * np.log2(probs)))
+
+        # Outer 8% border-band uniformity detection (letterbox/pillarbox/frame bars)
+        bh = max(1, int(round(lum.shape[0] * 0.08)))
+        bw = max(1, int(round(lum.shape[1] * 0.08)))
+        strips = (lum[:bh, :], lum[-bh:, :], lum[:, :bw], lum[:, -bw:])
+        dead_flags = [
+            (float(s.std()) < 6.0 and (float(s.mean()) < 18.0 or float(s.mean()) > 240.0))
+            for s in strips
+        ]
+        border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
+        border_band_detected = (
+            (dead_flags[0] and dead_flags[1])
+            or (dead_flags[2] and dead_flags[3])
+            or sum(1 for f in dead_flags if f) >= 3
+        )
+
+        # Studio deep-indigo (#12002B) solid backdrop detection
+        mean_rgb = arr.mean(axis=(0, 1))
+        std_rgb = arr.std(axis=(0, 1))
+        is_studio_indigo = bool(
+            allow_studio_indigo
+            and float(np.max(std_rgb)) < 1.0
+            and abs(float(mean_rgb[0]) - INDIGO_BG[0]) <= 2.0
+            and abs(float(mean_rgb[1]) - INDIGO_BG[1]) <= 2.0
+            and abs(float(mean_rgb[2]) - INDIGO_BG[2]) <= 2.0
+        )
+
         gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
         gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
         edge_density = float(((gx + gy) > 45.0).mean())
@@ -5331,16 +5400,37 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
         buf = small.tobytes()
         n_px = max(1, sw * sh)
         lums = [0.0] * n_px
+        hist_counts = [0] * 256
         lum_sum = 0.0
         bright_cnt = 0
         sat_sum = 0.0
         glare_cnt = 0
+        r_sum = g_sum = b_sum = 0.0
+        r_min = g_min = b_min = 255
+        r_max = g_max = b_max = 0
         for idx in range(n_px):
             off = idx * 3
             r, g, b = buf[off], buf[off + 1], buf[off + 2]
+            r_sum += r
+            g_sum += g
+            b_sum += b
+            if r < r_min:
+                r_min = r
+            if r > r_max:
+                r_max = r
+            if g < g_min:
+                g_min = g
+            if g > g_max:
+                g_max = g
+            if b < b_min:
+                b_min = b
+            if b > b_max:
+                b_max = b
             lv = 0.299 * r + 0.587 * g + 0.114 * b
             lums[idx] = lv
             lum_sum += lv
+            bi = int(round(lv))
+            hist_counts[0 if bi < 0 else (255 if bi > 255 else bi)] += 1
             if lv > 230.0:
                 bright_cnt += 1
             mx = r if r >= g and r >= b else (g if g >= b else b)
@@ -5349,6 +5439,48 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
             sat_sum += sv
             if lv > 180.0 and sv > 0.72:
                 glare_cnt += 1
+        lum_entropy = 0.0
+        for cnt in hist_counts:
+            if cnt > 0:
+                p = cnt / n_px
+                lum_entropy -= p * math.log2(p)
+
+        bh = max(1, int(round(sh * 0.08)))
+        bw = max(1, int(round(sw * 0.08)))
+
+        def _strip_is_dead(vals: list[float]) -> bool:
+            if not vals:
+                return False
+            m = sum(vals) / len(vals)
+            var = sum((v - m) ** 2 for v in vals) / len(vals)
+            return math.sqrt(var) < 6.0 and (m < 18.0 or m > 240.0)
+
+        top_vals = lums[: bh * sw]
+        bot_vals = lums[(sh - bh) * sw :]
+        left_vals = [lums[y * sw + x] for y in range(sh) for x in range(bw)]
+        right_vals = [lums[y * sw + x] for y in range(sh) for x in range(sw - bw, sw)]
+        dead_flags = [
+            _strip_is_dead(top_vals),
+            _strip_is_dead(bot_vals),
+            _strip_is_dead(left_vals),
+            _strip_is_dead(right_vals),
+        ]
+        border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
+        border_band_detected = (
+            (dead_flags[0] and dead_flags[1])
+            or (dead_flags[2] and dead_flags[3])
+            or sum(1 for f in dead_flags if f) >= 3
+        )
+        is_studio_indigo = bool(
+            allow_studio_indigo
+            and (r_max - r_min) <= 2
+            and (g_max - g_min) <= 2
+            and (b_max - b_min) <= 2
+            and abs((r_sum / n_px) - INDIGO_BG[0]) <= 2.0
+            and abs((g_sum / n_px) - INDIGO_BG[1]) <= 2.0
+            and abs((b_sum / n_px) - INDIGO_BG[2]) <= 2.0
+        )
+
         edge_cnt = 0
         for y in range(sh):
             row_off = y * sw
@@ -5370,6 +5502,16 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
     if mean_lum > 215.0 or bright_ratio > 0.65:
         reasons.append("overly_bright_washed_out")
         penalty += 0.60
+    if not is_studio_indigo:
+        if mean_lum < 12.0:
+            reasons.append("too_dark_near_black")
+            penalty += 0.60
+        if lum_entropy < 2.2:
+            reasons.append("low_visual_entropy")
+            penalty += 0.60
+        if border_band_detected:
+            reasons.append("excessive_border_bands")
+            penalty += 0.55
     if edge_density > 0.42:
         reasons.append("excessive_visual_clutter")
         penalty += 0.55
@@ -5386,6 +5528,8 @@ def evaluate_aesthetic_harmony(img_or_path, *, motif="", min_harmony_score=0.45)
         "metrics": {
             "mean_luminance": round(mean_lum, 2),
             "bright_ratio": round(bright_ratio, 4),
+            "luminance_entropy": round(lum_entropy, 4),
+            "border_band_ratio": round(border_band_ratio, 4),
             "edge_density": round(edge_density, 4),
             "mean_saturation": round(mean_sat, 4),
             "glare_sat_ratio": round(glare_sat_ratio, 4),
@@ -5483,7 +5627,7 @@ def _try_tier1_real_photo(
     """Attempt Tier 1 multi-domain real photo download, screening, and harmony verification."""
     candidates = fetch_multidomain_4k_candidates(
         query, allowed, context_ar=ar_desc, motif=motif, used_urls=used_urls,
-        timeout=timeout, error_sink=err_list, include_unaccepted=include_unaccepted,
+        timeout=timeout, error_sink=err_list, include_unaccepted=False,
         min_width=min_width, min_height=min_height,
     )
     if not candidates and not err_list:
@@ -5494,6 +5638,10 @@ def _try_tier1_real_photo(
             "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
         })
     for cand in candidates:
+        if cand.get("_rel_accepted") is False:
+            continue
+        if used_urls is not None and cand.get("url") in used_urls:
+            continue
         try:
             dl_ctx: dict = {}
             w, h, verdict = download_verified_image(
@@ -5503,7 +5651,12 @@ def _try_tier1_real_photo(
             )
             harmony_src = dl_ctx.get("working_image", dest)
             harmony = (
-                evaluate_aesthetic_harmony(harmony_src, motif=motif, min_harmony_score=min_harmony_score)
+                evaluate_aesthetic_harmony(
+                    harmony_src,
+                    motif=motif,
+                    min_harmony_score=min_harmony_score,
+                    allow_studio_indigo=False,
+                )
                 if check_aesthetic_harmony
                 else {"harmonious": True, "score": 1.0, "reasons": []}
             )
@@ -5515,8 +5668,27 @@ def _try_tier1_real_photo(
                     pass
                 continue
             actual_eval = score_candidate_relevance(
-                query, {**cand, "width": w, "height": h}, context_ar=ar_desc, motif=motif, used_urls=used_urls,
+                query,
+                {**cand, "width": w, "height": h},
+                context_ar=ar_desc,
+                motif=motif,
+                used_urls=used_urls,
+                min_width=min_width,
+                min_height=min_height,
             )
+            if not actual_eval.get("accepted", False):
+                rej = ",".join(actual_eval.get("rejection_reasons") or ("unaccepted_candidate",))
+                err_list.append({
+                    "stage": "candidate_relevance",
+                    "url": cand.get("url", ""),
+                    "error_type": "CandidateRejected",
+                    "reason": f"Post-download candidate rejected ({rej})",
+                })
+                try:
+                    dest.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
             if used_urls is not None:
                 used_urls.add(cand["url"])
             screening_method, screening_notes = _build_screening_telemetry(verdict)
@@ -5665,6 +5837,15 @@ def resolve_aesthetic_background(
                 return ai_meta
             aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
 
+    if not allow_procedural_fallback:
+        detail = "; ".join(aesthetic_notes) if aesthetic_notes else (
+            "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list)
+            or fallback_reason
+        )
+        raise RuntimeError(
+            f"No accepted Tier 1/Tier 2 asset resolved for {norm_rel!r} and procedural fallback is disabled: {detail}"
+        )
+
     indigo_meta = generate_indigo_backdrop_plate(
         norm_rel, dest, prompt=query, context_ar=ar_desc, width=DEFAULT_W, height=DEFAULT_H,
         reason="; ".join(aesthetic_notes) if aesthetic_notes else fallback_reason, fallback_used=True,
@@ -5720,6 +5901,23 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "subject_tag",
 )
 
+OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({"provider_used"})
+
+
+def _is_verified_ai_8k_plate_record(rec: dict) -> bool:
+    """Return True for opt-in AI 8K plate manifest records backed by a real AI provider."""
+    if not isinstance(rec, dict):
+        return False
+    src_type = str(rec.get("source_type") or "").strip().lower()
+    src_cat = str(rec.get("source_category") or "").strip().lower()
+    if src_type != "ai_4k_plate" and src_cat != "ai_4k_plate":
+        return False
+    if not bool(rec.get("provider_used")):
+        return False
+    plate_w = int(rec.get("plate_width") or 0)
+    plate_h = int(rec.get("plate_height") or 0)
+    return _is_native_8k(plate_w, plate_h)
+
 
 def _strip_tracking_query_params(url: str) -> str:
     """Strip utm_* tracking query parameters from a URL while preserving all non-tracking parameters."""
@@ -5744,6 +5942,15 @@ def normalize_manifest_entry(rec: dict) -> dict:
     src_h = int(rec.get("source_height") or rec.get("height") or 0)
     plate_w = int(rec.get("plate_width") or DEFAULT_W)
     plate_h = int(rec.get("plate_height") or DEFAULT_H)
+    src_type = str(rec.get("source_type") or "")
+    src_cat = str(rec.get("source_category") or "")
+    is_ai_8k = _is_verified_ai_8k_plate_record({
+        "source_type": src_type,
+        "source_category": src_cat,
+        "provider_used": rec.get("provider_used"),
+        "plate_width": plate_w,
+        "plate_height": plate_h,
+    })
     screening_method = str(rec.get("screening_method") or "").strip()
     raw_vv = bool(rec.get("visual_verified", False))
     if not screening_method or screening_method.lower().startswith("automated_"):
@@ -5784,13 +5991,19 @@ def normalize_manifest_entry(rec: dict) -> dict:
         ),
         "source_width": src_w,
         "source_height": src_h,
-        "is_8k": _is_native_8k(src_w, src_h),
+        "is_8k": True if is_ai_8k else _is_native_8k(src_w, src_h),
         "file_size": int(rec.get("file_size") or 0),
         "content_sha256": str(rec.get("content_sha256") or ""),
         "screening_schema_version": int(rec.get("screening_schema_version") or SCREENING_SCHEMA_VERSION),
         "visual_verified": raw_vv,
         "subject_tag": str(rec.get("subject_tag") or ""),
     }
+    if (
+        rec.get("provider_used") is not None
+        or src_type.strip().lower() == "ai_4k_plate"
+        or src_cat.strip().lower() == "ai_4k_plate"
+    ):
+        normalized["provider_used"] = bool(rec.get("provider_used", False))
     return normalized
 
 
@@ -6170,7 +6383,12 @@ def _try_fetch_direct_remote(
         if exp_sha and actual_sha256.lower() != exp_sha:
             _reject(f"{stage} SHA-256 mismatch for {norm_rel}: expected {exp_sha}, got {actual_sha256}")
         harmony = (
-            evaluate_aesthetic_harmony(dl_ctx.get("working_image", dest), motif=motif, min_harmony_score=min_harmony_score)
+            evaluate_aesthetic_harmony(
+                dl_ctx.get("working_image", dest),
+                motif=motif,
+                min_harmony_score=min_harmony_score,
+                allow_studio_indigo=False,
+            )
             if check_aesthetic_harmony else {"harmonious": True, "score": 1.0, "reasons": []}
         )
         if not harmony["harmonious"]:
@@ -6346,7 +6564,7 @@ def ensure_asset(
         norm_rel, dest, fetch_remote=fetch_remote, allowed_domains=allowed,
         ai_provider=ai_provider, prefer_indigo=prefer_indigo, min_harmony_score=min_harmony_score,
         used_urls=used_urls, strict=strict, check_aesthetic_harmony=check_aesthetic_harmony,
-        min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, include_unaccepted=True,
+        min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT, include_unaccepted=False,
         remote_source_type="remote", procedural_source_type="procedural-cinematic",
         allow_procedural_fallback=False, fallback_errors=fallback_errors,
     )
@@ -6705,7 +6923,10 @@ def _audit_manifest_provenance_notes(
     notes = str(rec.get("screening_notes") or "").strip()
     sw = int(rec.get("source_width") or rec.get("width") or 0)
     sh = int(rec.get("source_height") or rec.get("height") or 0)
-    actual_8k = _is_native_8k(sw, sh)
+    pw = int(rec.get("plate_width") or 0)
+    ph = int(rec.get("plate_height") or 0)
+    is_ai_8k = _is_verified_ai_8k_plate_record(rec)
+    actual_8k = True if is_ai_8k else _is_native_8k(sw, sh)
     declared_8k = rec.get("is_8k")
     is_8k_eff = actual_8k if declared_8k is None else (bool(declared_8k) and actual_8k)
 
@@ -6714,9 +6935,12 @@ def _audit_manifest_provenance_notes(
 
     if notes:
         if sw > 0 and sh > 0:
+            allowed_dims = {(sw, sh)}
+            if is_ai_8k and pw > 0 and ph > 0:
+                allowed_dims.add((pw, ph))
             for m in _SCREENING_NOTE_DIM_RE.finditer(notes):
                 nw, nh = int(m.group(1)), int(m.group(2))
-                if nw >= 320 and nh >= 240 and (nw, nh) != (sw, sh):
+                if nw >= 320 and nh >= 240 and (nw, nh) not in allowed_dims:
                     issues.append(
                         f"screening_notes dimension mismatch ({nw}x{nh} != source {sw}x{sh})"
                     )
@@ -7078,6 +7302,7 @@ def _build_preflight_report(
     """Single canonical report builder shared by `_empty_preflight_report` and `preflight_media_manifest`."""
     st = state or {
         "real_photo_count": 0,
+        "ai_8k_plate_count": 0,
         "procedural_fallback_count": 0,
         "indigo_fallback_count": 0,
         "transparent_fg_count": 0,
@@ -7213,8 +7438,9 @@ def _summarize_hydration_status(
 
 
 def _audit_manifest_schema(records: list[dict]) -> dict:
-    """Enforce exact key equality against `CANONICAL_MANIFEST_KEYS` and reject legacy or unknown keys."""
+    """Enforce exact key equality against `CANONICAL_MANIFEST_KEYS` (+ `OPTIONAL_MANIFEST_KEYS`) and reject legacy/unknown keys."""
     canonical_set = frozenset(CANONICAL_MANIFEST_KEYS)
+    allowed_set = canonical_set | OPTIONAL_MANIFEST_KEYS
     legacy_field_paths: list[str] = []
     schema_drift_paths: list[str] = []
 
@@ -7225,7 +7451,8 @@ def _audit_manifest_schema(records: list[dict]) -> dict:
         rec_keys = set(rec.keys())
         if rec_keys & LEGACY_MANIFEST_FIELDS:
             legacy_field_paths.append(rel)
-        if (rec_keys - LEGACY_MANIFEST_FIELDS) != canonical_set:
+        stripped_keys = rec_keys - LEGACY_MANIFEST_FIELDS
+        if not (canonical_set <= stripped_keys <= allowed_set):
             schema_drift_paths.append(rel)
 
     return {
@@ -7325,8 +7552,9 @@ def _audit_single_manifest_record(
     if vv_flag is True and (not sm_val or sm_val.startswith("automated_")):
         state["invalid_provenance_paths"].append(rel)
 
-    actual_4k = _is_native_4k(eff_w, eff_h)
-    actual_8k = _is_native_8k(eff_w, eff_h)
+    is_ai_8k = _is_verified_ai_8k_plate_record(rec)
+    actual_4k = True if is_ai_8k else _is_native_4k(eff_w, eff_h)
+    actual_8k = True if is_ai_8k else _is_native_8k(eff_w, eff_h)
     declared_4k = rec.get("is_4k")
     declared_8k = rec.get("is_8k")
     if declared_4k is False and declared_8k is True:
@@ -7357,6 +7585,8 @@ def _audit_single_manifest_record(
         state["fallback_paths"].append(rel)
     elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
         state["real_photo_count"] += 1
+    elif is_ai_8k:
+        state["ai_8k_plate_count"] += 1
     else:
         state["procedural_fallback_count"] += 1
         state["fallback_paths"].append(rel)
@@ -7407,7 +7637,7 @@ def preflight_media_manifest(
     referenced_paths: set[str] = set(discover_referenced_assets().keys()) if check_unused else set()
 
     state: dict = {
-        "real_photo_count": 0, "procedural_fallback_count": 0, "indigo_fallback_count": 0,
+        "real_photo_count": 0, "ai_8k_plate_count": 0, "procedural_fallback_count": 0, "indigo_fallback_count": 0,
         "transparent_fg_count": 0, "native_4k_count": 0, "native_8k_count": 0,
         "sub_4k_paths": [], "sub_8k_paths": [], "false_4k_paths": [], "false_8k_paths": [],
         "flag_contradiction_paths": [], "cap_violation_paths": [], "denylist_violation_paths": [],
@@ -7448,9 +7678,10 @@ def preflight_media_manifest(
         and not canonical_audit["violations"]
         and diversity_passed
     )
-    manifest_4k_ready = metadata_valid and not state["fallback_paths"] and not state["sub_4k_paths"] and state["real_photo_count"] > 0
+    has_verified_assets = (state["real_photo_count"] + state["ai_8k_plate_count"]) > 0
+    manifest_4k_ready = metadata_valid and not state["fallback_paths"] and not state["sub_4k_paths"] and has_verified_assets
     strict_8k_passed = metadata_valid and not state["sub_8k_paths"] and not state["false_8k_paths"]
-    manifest_8k_ready = strict_8k_passed and not state["fallback_paths"] and state["real_photo_count"] > 0
+    manifest_8k_ready = strict_8k_passed and not state["fallback_paths"] and has_verified_assets
     hydration = _summarize_hydration_status(rdir, len(records), len(state["missing_files"]), manifest_only=manifest_only)
     return _build_preflight_report(
         manifest_exists=True, chapter=chapter, total_assets=len(records), state=state,
@@ -7481,10 +7712,21 @@ def _hydrate_single_entry(
         return rel, "containment_violation", str(exc)
 
     expected_sha = str(rec.get("content_sha256") or "").strip().lower()
+    is_local_ai_plate = _is_verified_ai_8k_plate_record(rec) or (
+        str(rec.get("source_type") or "").strip().lower() == "ai_4k_plate"
+        and not str(rec.get("source_url") or "").strip()
+    )
     if dest.is_file() and dest.stat().st_size > 0:
         fsize, actual_sha = _compute_file_sha256_and_size(dest)
         if fsize <= MAX_IMAGE_BYTES and (not expected_sha or actual_sha.lower() == expected_sha):
             return norm_rel, "already_present", ""
+        if is_local_ai_plate:
+            if fsize > MAX_IMAGE_BYTES:
+                return norm_rel, "download_error", f"Local AI plate size {fsize:,} exceeds MAX_IMAGE_BYTES"
+            return norm_rel, "sha256_mismatch", f"expected {expected_sha}, got {actual_sha}"
+
+    if is_local_ai_plate:
+        return norm_rel, "download_error", f"Local AI 8K plate missing on disk: {dest}"
 
     src_url = str(rec.get("source_url") or "").strip()
     host = urlparse(src_url).netloc.lower() if src_url else ""
@@ -7685,7 +7927,7 @@ def _upgrade_single_entry_to_8k(
         file_size, content_sha256 = _compute_file_sha256_and_size(dest)
         out_plate_w = plate_w if is_valid_ai_8k else DEFAULT_W
         out_plate_h = plate_h if is_valid_ai_8k else DEFAULT_H
-        is_native_8k_flag = _is_native_8k(new_w, new_h)
+        is_8k_flag = True if is_valid_ai_8k else _is_native_8k(new_w, new_h)
         merged_rec = {
             **rec, **meta,
             "path": norm_rel,
@@ -7694,7 +7936,7 @@ def _upgrade_single_entry_to_8k(
             "source_width": new_w, "source_height": new_h,
             "plate_width": out_plate_w, "plate_height": out_plate_h,
             "resolution": f"{out_plate_w}x{out_plate_h}",
-            "is_8k": is_native_8k_flag, "file_size": file_size, "content_sha256": content_sha256,
+            "is_8k": is_8k_flag, "file_size": file_size, "content_sha256": content_sha256,
             "screening_schema_version": SCREENING_SCHEMA_VERSION,
             "screening_notes": str(
                 meta.get("screening_notes")
@@ -7706,6 +7948,9 @@ def _upgrade_single_entry_to_8k(
             ),
             "visual_verified": False,
         }
+        if is_valid_ai_8k:
+            merged_rec["provider_used"] = True
+            merged_rec["source_url"] = ""
         rel_ev = _audit_manifest_entry_relevance(merged_rec)
         if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
             merged_rec["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
@@ -7757,7 +8002,10 @@ def upgrade_chapter_to_8k(
         _q, _ar, _motif, _acc, is_transparent = _theme_for(rel)
         if is_transparent:
             continue
-        if bool(rec.get("is_8k")) and _is_native_8k(int(rec.get("source_width") or 0), int(rec.get("source_height") or 0)):
+        if bool(rec.get("is_8k")) and (
+            _is_native_8k(int(rec.get("source_width") or 0), int(rec.get("source_height") or 0))
+            or _is_verified_ai_8k_plate_record(rec)
+        ):
             already_8k_count += 1
             continue
         if dry_run:

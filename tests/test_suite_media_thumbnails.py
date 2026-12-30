@@ -2874,25 +2874,26 @@ def test_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path: Path, m
     assert captured_bodies[-1]["size"] == "1024x1024"
 
     # 3. resolve_aesthetic_background with ai_provider="env" & unset env vars & allow_procedural_fallback=False
+    # raises a clear sourcing error and writes no indigo_backdrop file.
     monkeypatch.delenv("AI_IMAGE_PROVIDER", raising=False)
     monkeypatch.delenv("AI_4K_PLATE_API_URL", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr(media_selector, "fetch_multidomain_4k_candidates", lambda *a, **k: [])
 
-    res_env_unset = media_selector.resolve_aesthetic_background(
-        "ch02_04/test_no_proc.jpg",
-        tmp_path / "test_no_proc.jpg",
-        fetch_remote=True,
-        allowed_domains={"upload.wikimedia.org"},
-        ai_provider="env",
-        allow_procedural_fallback=False,
-        min_width=7680,
-        min_height=4320,
-        check_aesthetic_harmony=False,
-    )
-    assert res_env_unset["source_type"] != "procedural_4k_plate"
-    assert res_env_unset["source_type"] == "indigo_backdrop"
-    assert res_env_unset["is_8k"] is False
+    no_proc_dest = tmp_path / "test_no_proc.jpg"
+    with pytest.raises(RuntimeError, match="procedural fallback is disabled"):
+        media_selector.resolve_aesthetic_background(
+            "ch02_04/test_no_proc.jpg",
+            no_proc_dest,
+            fetch_remote=True,
+            allowed_domains={"upload.wikimedia.org"},
+            ai_provider="env",
+            allow_procedural_fallback=False,
+            min_width=7680,
+            min_height=4320,
+            check_aesthetic_harmony=False,
+        )
+    assert not no_proc_dest.exists()
 
     # Procedural plates never set is_8k=True even when 8K dimensions are requested
     proc_meta = media_selector.generate_ai_4k_plate(
@@ -3330,3 +3331,354 @@ def test_pinned_https_pool_idn_matching_and_fail_closed_mismatch(monkeypatch):
     fake_rec = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
     with media_selector._pin_dns_resolution("bücher.example", 443, [fake_rec]):
         assert socket.getaddrinfo("xn--bcher-kva.example", 443, type=socket.SOCK_STREAM) == [fake_rec]
+
+
+def test_word_boundary_forbidden_keywords_smithsonian_query_and_loc_open_rights():
+    """Word-boundary FORBIDDEN_KEYWORDS + diacritic folding, parenthesized Smithsonian Lucene query, and LoC open rights."""
+    allowed = {"upload.wikimedia.org"}
+
+    # 1. Valid words containing 'dell' or 'cern' substrings must NOT be false-rejected
+    for ok_url in (
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_modelled_plaza.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Civic_concern_forum.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a3/Lucerne_bridge_dusk.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a4/Medell%C3%ADn_metro_station.jpg",
+    ):
+        assert media_selector.is_url_allowed(ok_url, allowed) is True, ok_url
+        assert media_selector.is_metadata_clean(
+            title="Modelled civic concern in Lucerne and Medellín",
+            license_name="CC-BY 4.0",
+            url=ok_url,
+        ) is True
+
+    # 2. Genuine forbidden tokens (including numeric suffixes, separators, and diacritics) MUST be blocked
+    for bad_url in (
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/dell_xps_13.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/watermark123.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a3/CERN-datacenter-rack.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a4/adobe_stock_banner.jpg",
+    ):
+        assert media_selector.is_url_allowed(bad_url, allowed) is False, bad_url
+        assert media_selector.is_metadata_clean(title="Photo", license_name="CC0", url=bad_url) is False
+    assert media_selector.is_metadata_clean(title="Wàtermárk sample", license_name="CC0") is False
+
+    # 3. Smithsonian query builder parenthesizes non-blank queries and handles blank queries safely
+    si_spec = media_selector._MEDIA_PROVIDER_SPECS["smithsonian"]
+    params = si_spec.build_params("baghdad bridge OR tigris", "demo-key")
+    assert params["q"] == "(baghdad bridge OR tigris) AND online_media_type:Images"
+    assert params["api_key"] == "demo-key"
+    blank_params = si_spec.build_params("   ", "demo-key")
+    assert blank_params["q"] == "online_media_type:Images"
+
+    # 4. LoC rights parsing accepts CC Public Domain Mark / CC0 URIs and multi-sentence open advisories
+    assert media_selector._is_loc_item_public_domain({
+        "rights": ["https://creativecommons.org/publicdomain/mark/1.0/"],
+    }) is True
+    assert media_selector._is_loc_item_public_domain({
+        "rights": ["https://creativecommons.org/publicdomain/zero/1.0/"],
+    }) is True
+    assert media_selector._is_loc_item_public_domain({
+        "rights_advisory": [
+            "No known restrictions on publication. For more information about copyright and privacy rights, see the Library of Congress guidelines."
+        ],
+    }) is True
+    # Hard restriction phrases remain fail-closed even alongside an open phrase
+    assert media_selector._is_loc_item_public_domain({
+        "rights_advisory": [
+            "No known restrictions on publication. However, this image may be protected by copyright."
+        ],
+    }) is False
+    assert media_selector._is_loc_item_public_domain({
+        "access_restricted": True,
+        "rights": ["https://creativecommons.org/publicdomain/mark/1.0/"],
+    }) is False
+
+
+def test_strict_tier1_curation_gate_and_disabled_tier3_fallback_error(tmp_path: Path, monkeypatch):
+    """Tier 1 blocks rejected/duplicate candidates and Tier 3 fails explicitly when procedural fallback is off."""
+    download_calls: list[str] = []
+
+    def _fake_download(url, dest, *_a, **_kw):
+        download_calls.append(url)
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(b"\xff\xd8\xff\xd9")
+        return 7680, 4320, {"passed": True, "score": 1.0, "flags": []}
+
+    monkeypatch.setattr(media_selector, "download_verified_image", _fake_download)
+
+    # 1. ensure_asset with allow_curation_search=True never downloads rejected or duplicate candidates
+    rejected_cand = {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Unrelated_flower.jpg",
+        "source_domain": "upload.wikimedia.org",
+        "license": "CC0",
+        "attribution": "Unrelated flower",
+        "title": "Unrelated flower",
+        "description": "Garden flower",
+        "categories": "Flowers",
+        "width": 7680,
+        "height": 4320,
+    }
+    monkeypatch.setattr(
+        media_selector,
+        "_build_multidomain_providers",
+        lambda _extra=None: [("fake", "https://upload.wikimedia.org", lambda *_a, **_kw: [rejected_cand], True)],
+    )
+    monkeypatch.setattr(media_selector, "require_online", lambda *_a, **_kw: None)
+
+    target = tmp_path / "curation_blocked.jpg"
+    monkeypatch.setattr(
+        media_selector,
+        "validate_asset_rel_path",
+        lambda rel: (str(rel), target),
+    )
+    with pytest.raises(RuntimeError, match="procedural fallback is disabled"):
+        media_selector.ensure_asset(
+            "ch02_04/baghdad_civic_test.jpg",
+            fetch_remote=True,
+            allowed_domains={"upload.wikimedia.org"},
+            manifest_index={},
+            allow_curation_search=True,
+            check_aesthetic_harmony=False,
+        )
+    assert download_calls == []
+    assert not target.exists()
+
+    # 2. _try_tier1_real_photo also rejects post-download unaccepted candidates and unlinks the temp file
+    dup_url = "https://upload.wikimedia.org/wikipedia/commons/b/b2/Baghdad_bridge.jpg"
+    post_reject_dest = tmp_path / "post_reject.jpg"
+    monkeypatch.setattr(
+        media_selector,
+        "fetch_multidomain_4k_candidates",
+        lambda *_a, **_kw: [{
+            "url": dup_url,
+            "source_domain": "upload.wikimedia.org",
+            "license": "CC BY-SA 4.0",
+            "attribution": "Photographer",
+            "title": "Baghdad bridge",
+            "description": "Baghdad bridge over Tigris",
+            "categories": "Baghdad",
+            "width": 7680,
+            "height": 4320,
+        }],
+    )
+    # Return sub-4K actual dimensions on download so post-download actual_eval["accepted"] fails
+    monkeypatch.setattr(
+        media_selector,
+        "download_verified_image",
+        lambda url, dest, *_a, **_kw: (
+            Path(dest).write_bytes(b"\xff\xd8\xff\xd9") and None
+        ) or (1280, 720, {"passed": True, "score": 1.0, "flags": []}),
+    )
+    err_list: list[dict] = []
+    tier1_res = media_selector._try_tier1_real_photo(
+        "ch02_04/baghdad_civic_test.jpg",
+        post_reject_dest,
+        query="Baghdad bridge",
+        ar_desc="بغداد",
+        motif="skyline",
+        allowed={"upload.wikimedia.org"},
+        used_urls=set(),
+        timeout=5,
+        include_unaccepted=False,
+        min_width=3840,
+        min_height=2160,
+        min_aspect=1.25,
+        check_aesthetic_harmony=False,
+        min_harmony_score=0.45,
+        remote_source_type="remote",
+        err_list=err_list,
+        aesthetic_notes=[],
+    )
+    assert tier1_res is None
+    assert not post_reject_dest.exists()
+    assert any(e["error_type"] == "CandidateRejected" for e in err_list)
+
+
+def test_unified_ai_8k_manifest_contract_idempotency_preflight_and_hydration(tmp_path: Path, monkeypatch):
+    """Unified AI 8K manifest contract: idempotent upgrade, clean preflight, and local SHA-256 hydration."""
+    real_dir = tmp_path / "real"
+    (real_dir / "ch02_04").mkdir(parents=True)
+    manifest_path = tmp_path / "media_manifest.json"
+    initial_entry = _make_canonical_entry(
+        "ch02_04/ai_upgrade_demo.jpg",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_sub8k.jpg",
+        source_width=3840,
+        source_height=2160,
+        content_sha256="b" * 64,
+    )
+    manifest_path.write_text(json.dumps([initial_entry], indent=2), encoding="utf-8")
+
+    ai_calls = 0
+
+    def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
+        nonlocal ai_calls
+        ai_calls += 1
+        Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x11" * 256 + b"\xff\xd9")
+        return {
+            "path": norm_rel,
+            "query": "Baghdad skyline",
+            "context_ar": "بغداد",
+            "source_type": "ai_4k_plate",
+            "source_category": "ai_4k_plate",
+            "source_domain": "ai://alfarqadi-4k-plate",
+            "source_url": "",
+            "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
+            "attribution": "Alfarqadi AI 4K Plate (skyline)",
+            "source_width": 1536,
+            "source_height": 1024,
+            "plate_width": 7680,
+            "plate_height": 4320,
+            "is_8k": False,
+            "provider_used": True,
+            "screening_passed": True,
+            "screening_score": 1.0,
+            "screening_flags": [],
+            "screening_method": "",
+            "screening_notes": "",
+        }
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
+
+    # Run 1 upgrades entry to verified AI 8K plate
+    run1 = media_selector.upgrade_chapter_to_8k(
+        "ch02_04",
+        manifest_path=manifest_path,
+        real_dir=real_dir,
+        check_aesthetic_harmony=False,
+        ai_provider="openai",
+    )
+    assert ai_calls == 1
+    assert run1["upgraded_count"] == 1
+    assert run1["already_8k_count"] == 0
+
+    saved = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert len(saved) == 1
+    rec = saved[0]
+    assert rec["source_type"] == "ai_4k_plate"
+    assert rec["provider_used"] is True
+    assert rec["is_8k"] is True
+    assert rec["plate_width"] == 7680 and rec["plate_height"] == 4320
+    assert rec["source_width"] == 1536 and rec["source_height"] == 1024
+    assert rec["visual_verified"] is False
+
+    # Run 2 skips already-upgraded AI 8K plate with zero repeat AI calls
+    run2 = media_selector.upgrade_chapter_to_8k(
+        "ch02_04",
+        manifest_path=manifest_path,
+        real_dir=real_dir,
+        check_aesthetic_harmony=False,
+        ai_provider="openai",
+    )
+    assert ai_calls == 1
+    assert run2["upgraded_count"] == 0
+    assert run2["already_8k_count"] == 1
+
+    # Preflight reports zero procedural fallbacks, zero note dimension mismatches, valid schema
+    rep = media_selector.preflight_media_manifest(
+        manifest_path=manifest_path,
+        real_dir=real_dir,
+        verify_live=False,
+        check_unused=False,
+    )
+    assert rep["schema_uniform"] is True
+    assert rep["procedural_fallback_count"] == 0
+    assert rep["ai_8k_plate_count"] == 1
+    assert rep["fallback_paths"] == []
+    assert rep["invalid_note_paths"] == []
+    assert rep["sub_8k_paths"] == []
+    assert rep["false_8k_paths"] == []
+    assert rep["invalid_url_paths"] == []
+    assert rep["metadata_valid"] is True
+
+    # Hydration verifies local AI 8K plate SHA-256 cleanly instead of failing on empty source_url
+    hyd_ok = media_selector.hydrate_local_assets(
+        manifest_path=manifest_path,
+        real_dir=real_dir,
+        normalize_manifest=False,
+    )
+    assert hyd_ok["already_present"] == 1
+    assert hyd_ok["invalid_url_paths"] == []
+    assert hyd_ok["sha256_mismatches"] == []
+
+    # Corrupted local AI 8K plate triggers sha256_mismatch
+    (real_dir / "ch02_04" / "ai_upgrade_demo.jpg").write_bytes(b"\xff\xd8\xff\xe0corrupted\xff\xd9")
+    hyd_bad = media_selector.hydrate_local_assets(
+        manifest_path=manifest_path,
+        real_dir=real_dir,
+        normalize_manifest=False,
+    )
+    assert len(hyd_bad["sha256_mismatches"]) == 1
+    assert hyd_bad["invalid_url_paths"] == []
+
+
+def test_safe_open_image_exif_transpose_plate_cache_ver_and_aesthetic_rejection_gates(
+    tmp_path: Path, monkeypatch, pil_image
+):
+    """EXIF transposition in safe_open_image, bumped PLATE_CACHE_VER, and luminance/entropy/border aesthetic gates."""
+    from components import plates
+    from pipeline.common import safe_open_image
+
+    # 1. PLATE_CACHE_VER bumped for EXIF-normalized plate cache invalidation
+    assert plates.PLATE_CACHE_VER == "mustafa-dec30-8k-exif4"
+
+    # 2. safe_open_image transposes EXIF Orientation=6 (90° CW -> stored 80x40 becomes 40x80)
+    exif_jpg = tmp_path / "rotated.jpg"
+    raw_im = pil_image.new("RGB", (80, 40), (30, 60, 120))
+    for y in range(40):
+        for x in range(20):
+            raw_im.putpixel((x, y), (220, 40, 40))
+    exif = raw_im.getexif()
+    exif[274] = 6  # Rotate 90 CW -> top-left red strip moves to top-right / top band
+    raw_im.save(exif_jpg, format="JPEG", exif=exif)
+
+    opened = safe_open_image(exif_jpg)
+    try:
+        assert opened.size == (40, 80)
+    finally:
+        opened.close()
+
+    # 3. Aesthetic rejection gates (lower-bound luminance, low entropy, border bands)
+    near_black = pil_image.new("RGB", (160, 90), (4, 4, 4))
+    flat_grey = pil_image.new("RGB", (160, 90), (110, 110, 110))
+
+    # Rich textured photo (mid-tone gradient with moderate variation) passes
+    rich_im = pil_image.new("RGB", (160, 90), (60, 70, 95))
+    for y in range(90):
+        for x in range(160):
+            r = 40 + (x * 110) // 160
+            g = 45 + (y * 90) // 90
+            b = 60 + ((x + y) * 60) // 250
+            rich_im.putpixel((x, y), (r, g, b))
+
+    # Letterboxed rich photo (top & bottom black bars) fails excessive_border_bands
+    letterboxed = rich_im.copy()
+    for y in list(range(0, 12)) + list(range(78, 90)):
+        for x in range(160):
+            letterboxed.putpixel((x, y), (0, 0, 0))
+
+    # Test with np=None pure-Python path (and default path if numpy is available)
+    monkeypatch.setattr(media_selector, "np", None)
+    ev_black = media_selector.evaluate_aesthetic_harmony(near_black)
+    assert ev_black["harmonious"] is False
+    assert "too_dark_near_black" in ev_black["reasons"]
+    assert "low_visual_entropy" in ev_black["reasons"]
+
+    ev_flat = media_selector.evaluate_aesthetic_harmony(flat_grey)
+    assert ev_flat["harmonious"] is False
+    assert "low_visual_entropy" in ev_flat["reasons"]
+
+    ev_rich = media_selector.evaluate_aesthetic_harmony(rich_im)
+    assert ev_rich["harmonious"] is True
+    assert ev_rich["metrics"]["luminance_entropy"] >= 2.2
+    assert ev_rich["metrics"]["border_band_ratio"] == 0.0
+
+    ev_lb = media_selector.evaluate_aesthetic_harmony(letterboxed)
+    assert ev_lb["harmonious"] is False
+    assert "excessive_border_bands" in ev_lb["reasons"]
+    assert ev_lb["metrics"]["border_band_ratio"] >= 0.5
+
+    # Studio indigo backdrop passes when allow_studio_indigo=True, fails when allow_studio_indigo=False
+    indigo_im = pil_image.new("RGB", (160, 90), media_selector.INDIGO_BG)
+    assert media_selector.evaluate_aesthetic_harmony(indigo_im, allow_studio_indigo=True)["harmonious"] is True
+    assert media_selector.evaluate_aesthetic_harmony(indigo_im, allow_studio_indigo=False)["harmonious"] is False
+

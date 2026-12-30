@@ -121,13 +121,13 @@ def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
 
 
 def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open a raster image via Pillow with strict ``MAX_IMAGE_PIXELS`` cap enforcement."""
+    """Open a raster image via Pillow with strict ``MAX_IMAGE_PIXELS`` cap enforcement and EXIF transpose."""
     cap = int(max_pixels)
     if cap <= 0:
         raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
     _precheck_png_pixel_cap(path, cap)
 
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     enforce_pillow_pixel_cap(Image, max_pixels=cap)
     kwargs = {"formats": list(formats)} if formats is not None else {}
@@ -145,6 +145,27 @@ def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, for
         raise ValueError(
             f"Image exceeds max pixel cap ({w}x{h} = {int(w) * int(h):,} px > {cap:,} px): {path}"
         )
+    try:
+        getexif_fn = getattr(im, "getexif", None)
+        exif = getexif_fn() if callable(getexif_fn) else None
+        orientation = exif.get(274) if exif else None
+    except Exception:
+        orientation = None
+    if orientation in (2, 3, 4, 5, 6, 7, 8):
+        transposed = ImageOps.exif_transpose(im)
+        if transposed is not None and transposed is not im:
+            close_fn = getattr(im, "close", None)
+            if callable(close_fn):
+                close_fn()
+            im = transposed
+        tw, th = im.size if hasattr(im, "size") else (im.width, im.height)
+        if tw <= 0 or th <= 0 or (int(tw) * int(th)) > cap:
+            close_fn = getattr(im, "close", None)
+            if callable(close_fn):
+                close_fn()
+            raise ValueError(
+                f"Image exceeds max pixel cap ({tw}x{th} = {int(tw) * int(th):,} px > {cap:,} px): {path}"
+            )
     return im
 
 

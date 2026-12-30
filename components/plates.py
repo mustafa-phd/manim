@@ -43,7 +43,7 @@ MASTER_8K_W, MASTER_8K_H = 7680, 4320
 DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
 FILTER_REF_W = UHD_4K_W
-PLATE_CACHE_VER = "mustafa-dec30-8k-tonemap3"
+PLATE_CACHE_VER = "mustafa-dec30-8k-exif4"
 
 
 def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
