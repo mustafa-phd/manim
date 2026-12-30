@@ -254,7 +254,7 @@ class S31ExchangeRate1310(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", terminal, {"amp": 0.032, "freq": 1.3}),
-                ("pulse", live_ring, {"base_op": 0.55, "amp": 0.35, "freq": 3.0}),
+                ("pulse", live_ring, {"base_opacity": 0.55, "amp": 0.35, "freq": 3.0}),
             ],
         )
 
@@ -421,7 +421,7 @@ class S33NonOilTotal(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", rate_badge, {"amp": 0.025, "freq": 1.5}),
-                ("pulse", rate_box, {"base_op": 0.82, "amp": 0.16, "freq": 2.2}),
+                ("pulse", rate_box, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.2}),
             ],
         )
 
@@ -591,7 +591,7 @@ class S34CustomsAlone(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", lifted_assembly, {"amp": 0.055, "freq": 1.6}),
-                ("pulse", trolley, {"base_op": 0.85, "amp": 0.14, "freq": 2.2}),
+                ("pulse", trolley, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
             ],
         )
 
@@ -624,9 +624,9 @@ class S35FarFromSecond(ShotScene):
         towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
         plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = shot_bignum(f"{PROFIT_TAX_LOW_MILLIONS}M", size=38, color=C.SKY_TINT).scale(0.78).next_to(t_tax, UP, buff=0.08)
-        n_sav = shot_bignum(f"{REPORTED_SAVINGS_MILLIONS}M", size=38, color=C.TEAL_LIGHT).scale(0.78).next_to(t_saving, UP, buff=0.08)
-        n_cus = shot_bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B", size=38, color=C.GOLD_LIGHT).scale(0.80).next_to(t_customs, UP, buff=0.08)
+        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.05, color=C.SKY_TINT, size=28, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.08)
+        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.05, color=C.TEAL_LIGHT, size=28, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.08)
+        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.12, color=C.GOLD_LIGHT, size=28, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.08)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
@@ -668,8 +668,8 @@ class S35FarFromSecond(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", tower_stage.towers, {"amp": 0.03, "freq": 1.5}),
-                ("pulse", tower_stage.plinth, {"base_op": 0.82, "amp": 0.14, "freq": 2.0}),
-                ("pulse", tower_stage.gap_badge, {"base_op": 0.88, "amp": 0.12, "freq": 2.3}),
+                ("pulse", tower_stage.plinth, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0}),
+                ("pulse", tower_stage.gap_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.3}),
             ],
         )
         _play_cta_beat(self, "cta.midroll_subscribe", "اشتركوا من هسه للمقارنة", word_timestamps=None)
@@ -753,13 +753,13 @@ class S36WhyMinistry(ShotScene):
                 (hdr, "right", "s36.useful"),
                 (scale_prop, "grow", "s36.useful"),
                 (right_col, "right", "s36.useful"),
-                (left_col, "up", "s36.not_second"),
-                (verdict, "up", "s36.not_second"),
+                (left_col, "up", "s36.second"),
+                (verdict, "up", "s36.which_law"),
             ],
             motion=go,
             fg_motion=[
                 ("float", scale_prop, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", fulcrum, {"base_op": 0.85, "amp": 0.15, "freq": 2.2}),
+                ("pulse", fulcrum, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),
             ],
         )
 

@@ -303,7 +303,23 @@ def render_framed_portrait_plate(
     scaled_blur = max(1, round(20 * res_scale))
     key = _cache_key(
         "portrait_framed_v5",
-        (src_path.name, round(eff_w, 3), round(eff_h, 3), px_w, px_h, border, scaled_bw, scaled_radius, focus),
+        (
+            PLATE_CACHE_VER,
+            src_path.name,
+            round(eff_w, 3),
+            round(eff_h, 3),
+            px_w,
+            px_h,
+            pad_x,
+            pad_y,
+            canvas_w,
+            canvas_h,
+            scaled_blur,
+            border,
+            scaled_bw,
+            scaled_radius,
+            focus,
+        ),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
@@ -646,7 +662,23 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     shadow_blur = max(1, round(24 * res_scale))
     key = _cache_key(
         f"card_{Path(name).stem}",
-        (PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, scaled_rim_w, darken, tint, tuple(rim), tilt),
+        (
+            PLATE_CACHE_VER,
+            norm_name,
+            w,
+            h,
+            ratio,
+            scaled_radius,
+            scaled_rim_w,
+            pad_xy,
+            pos,
+            shadow_dy,
+            shadow_blur,
+            darken,
+            tint,
+            tuple(rim),
+            tilt,
+        ),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)

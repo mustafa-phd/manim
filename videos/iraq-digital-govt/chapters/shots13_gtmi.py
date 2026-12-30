@@ -156,10 +156,10 @@ class S102GtmiRecall(ShotScene):
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         pillars = bar_chart_rtl(
             [
-                ("الخدمات", 63.88, "63.9", TEAL),
-                ("الأنظمة", 60.48, "60.5", SKY),
-                ("الممكنات", 36.31, "36.3", VIOLET),
-                ("المشاركة", 25.04, "25.0", CORAL),
+                ("الخدمات", 63.88, "63.88", TEAL),
+                ("الأنظمة", 60.48, "60.48", SKY),
+                ("الممكنات", 36.31, "36.31", VIOLET),
+                ("المشاركة", 25.04, "25.04", CORAL),
             ],
             max_value=100.0,
             width=6.20,
@@ -215,7 +215,7 @@ class S102bCore60(ShotScene):
             60.48,
             "من 100",
             max_value=100.0,
-            value_text="60.5",
+            value_text="60.48",
             is_percent=False,
             radius=1.32,
             size="hero",
@@ -232,7 +232,7 @@ class S102bCore60(ShotScene):
         # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
         comp_bars = bar_chart_rtl(
             [
-                ("الأنظمة الأساسية", 60.48, "60.5", C.SKY_TINT),
+                ("الأنظمة الأساسية", 60.48, "60.48", C.SKY_TINT),
                 ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
@@ -301,7 +301,7 @@ class S103Services64(ShotScene):
             63.88,
             "من 100",
             max_value=100.0,
-            value_text="63.9",
+            value_text="63.88",
             is_percent=False,
             radius=1.34,
             size="hero",
@@ -317,7 +317,7 @@ class S103Services64(ShotScene):
 
         comp_bars = bar_chart_rtl(
             [
-                ("تقديم الخدمات", 63.88, "63.9", C.TEAL_LIGHT),
+                ("تقديم الخدمات", 63.88, "63.88", C.TEAL_LIGHT),
                 ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
@@ -378,7 +378,7 @@ class S104Enablers36(ShotScene):
             36.31,
             "من 100",
             max_value=100.0,
-            value_text="36.3",
+            value_text="36.31",
             is_percent=False,
             radius=1.32,
             size="hero",
@@ -419,7 +419,7 @@ class S104Enablers36(ShotScene):
         cal_bar = progress_bar_rtl(
             "درجة الممكنات",
             0.3631,
-            value_text="36.3 / 100",
+            value_text="36.31 / 100",
             color=VIOLET,
             width=6.50,
             height=0.09,
@@ -481,7 +481,7 @@ class S105Engagement25(ShotScene):
             25.04,
             "من 100",
             max_value=100.0,
-            value_text="25.0",
+            value_text="25.04",
             is_percent=False,
             radius=1.34,
             size="hero",
@@ -511,7 +511,7 @@ class S105Engagement25(ShotScene):
         eng_bar = progress_bar_rtl(
             "المشاركة الرقمية",
             0.2504,
-            value_text="25.0 / 100",
+            value_text="25.04 / 100",
             color=CORAL,
             width=6.50,
             height=0.09,
@@ -579,10 +579,10 @@ class S106CoreAndTotal(ShotScene):
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         chart = bar_chart_rtl(
             [
-                ("الخدمات", 63.88, "63.9", TEAL),
-                ("الأنظمة", 60.48, "60.5", SKY),
-                ("الممكنات", 36.31, "36.3", VIOLET),
-                ("المشاركة", 25.04, "25.0", CORAL),
+                ("الخدمات", 63.88, "63.88", TEAL),
+                ("الأنظمة", 60.48, "60.48", SKY),
+                ("الممكنات", 36.31, "36.31", VIOLET),
+                ("المشاركة", 25.04, "25.04", CORAL),
             ],
             max_value=100.0,
             width=6.20,
@@ -635,10 +635,10 @@ class S107RealProblem(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("الخدمات", 63.88, "63.9", C.TEAL_TINT),
-                ("الأنظمة", 60.48, "60.5", C.SKY_TINT),
-                ("الممكنات", 36.31, "36.3", C.VIOLET_TINT),
-                ("المشاركة", 25.04, "25.0", C.CORAL_SOFT),
+                ("الخدمات", 63.88, "63.88", C.TEAL_TINT),
+                ("الأنظمة", 60.48, "60.48", C.SKY_TINT),
+                ("الممكنات", 36.31, "36.31", C.VIOLET_TINT),
+                ("المشاركة", 25.04, "25.04", C.CORAL_SOFT),
             ],
             max_value=100.0,
             width=5.40,
@@ -738,9 +738,9 @@ class S108SaudiJordan(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("السعودية · الفئة الأولى", GTMI_SAUDI_SCORE, GTMI_SAUDI_SCORE_AR, C.GREEN_TINT),
-                ("الأردن · الفئة الأولى", GTMI_JORDAN_SCORE, GTMI_JORDAN_SCORE_AR, C.SKY_TINT),
-                ("العراق · الفئة المتوسطة", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_TINT),
+                ("السعودية · الفئة A", GTMI_SAUDI_SCORE, GTMI_SAUDI_SCORE_AR, C.GREEN_TINT),
+                ("الأردن · الفئة A", GTMI_JORDAN_SCORE, GTMI_JORDAN_SCORE_AR, C.SKY_TINT),
+                ("العراق · الفئة B", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_TINT),
             ],
             max_value=100.0,
             width=10.8,
@@ -752,13 +752,13 @@ class S108SaudiJordan(ShotScene):
         )
         sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
-        saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.2", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
+        saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.22", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
         saudi_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
         saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
-        jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("45.0", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
+        jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("44.98", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
         jordan_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
         jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")

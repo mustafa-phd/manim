@@ -244,6 +244,10 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
     - Pure non-text `VGroup` objects retain `pop_in()`.
     """
     active_plate = plate_mob if plate_mob is not None else getattr(scene, "_active_plate", None)
+    _prev_active_plate = getattr(scene, "_active_plate", None)
+    _bound_plate = active_plate is not None and _prev_active_plate is None
+    if _bound_plate:
+        scene._active_plate = active_plate
 
     def _play_with_drift(*anims, rt: float):
         if active_plate is not None and not getattr(active_plate, "updaters", None):

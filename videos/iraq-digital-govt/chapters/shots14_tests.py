@@ -905,11 +905,9 @@ class S117PrepareNotPublish(ShotScene):
         )
         body = Group(cols, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        icon_y = 0.5 * (r_dossier.get_y() + l_cabinet.get_y())
         r_dossier.next_to(divider, RIGHT, buff=1.45, coor_mask=[1, 0, 0])
         l_cabinet.next_to(divider, LEFT, buff=1.45, coor_mask=[1, 0, 0])
-        r_dossier.set_y(icon_y)
-        l_cabinet.set_y(icon_y)
+        l_cabinet.match_y(r_dossier)
         self.divider = divider
         self.right_icon = r_dossier
         self.left_icon = l_cabinet

@@ -1201,6 +1201,15 @@ def _run_budgeted_micro_beats(
         if next_shot_end is not None:
             upper_bounds.append(float(next_shot_end))
         avail = (min(upper_bounds) - after_wait) if upper_bounds else None
+        if _maybe_run_extra_focus_push(
+            scene,
+            str(ck),
+            plate_mob,
+            fg_mobs=candidates,
+            next_shot_end=min(upper_bounds) if upper_bounds else next_shot_end,
+        ) > 1e-4:
+            played += 1
+            continue
         if _play_fg_micro_beat(
             scene,
             candidates,
@@ -1211,6 +1220,53 @@ def _run_budgeted_micro_beats(
         ):
             played += 1
     return played
+
+
+def _planned_focus_push_budget(scene) -> float:
+    """Return reserved seconds needed for an active shot's planned camera focus push."""
+    push_spec = getattr(scene, "_active_shot_focus_push", None)
+    if not push_spec or not hasattr(scene, "camera_focus_push"):
+        return 0.0
+    rt = max(0.15, float(push_spec.get("run_time", 0.65)))
+    return (2.0 * rt) if bool(push_spec.get("restore", True)) else rt
+
+
+def _maybe_run_extra_focus_push(
+    scene,
+    cue_key: str,
+    plate_mob,
+    fg_mobs=None,
+    *,
+    next_shot_end: float | None = None,
+) -> float:
+    """Execute a mid-shot camera focus push when `cue_key` is listed in `extra_cues`."""
+    push_spec = getattr(scene, "_active_shot_focus_push", None)
+    if not push_spec or not hasattr(scene, "camera_focus_push"):
+        return 0.0
+    extra_cues = tuple(push_spec.get("extra_cues") or ())
+    if not extra_cues or str(cue_key) not in extra_cues:
+        return 0.0
+    fired = getattr(scene, "_fired_extra_focus_cues", None)
+    if fired is None:
+        fired = set()
+        scene._fired_extra_focus_cues = fired
+    if str(cue_key) in fired:
+        return 0.0
+    fired.add(str(cue_key))
+    record = scene.camera_focus_push(
+        zoom=push_spec.get("zoom", 1.06),
+        phi_deg=push_spec.get("phi_deg"),
+        theta_deg=push_spec.get("theta_deg"),
+        frame_center=push_spec.get("frame_center"),
+        run_time=push_spec.get("run_time", 0.65),
+        restore=bool(push_spec.get("restore", True)),
+        label=f"{push_spec.get('label') or getattr(scene, '_current_shot_name', '')}:{cue_key}",
+        respect_cue_budget=True,
+        next_shot_end=next_shot_end,
+        plate_mob=plate_mob,
+        fg_mobs=fg_mobs,
+    )
+    return float(record.get("elapsed_s", 0.0)) if isinstance(record, dict) else 0.0
 
 
 def _run_in_shot_camera_focus_push(
@@ -1533,6 +1589,8 @@ def _reveal_cued_body(
         _attach_progressive_fg_motion(
             scene, [m for m, _k in group], fg_motion=fg_motion, plate_mob=plate_mob, attached_ids=attached_ids,
         )
+        if cue:
+            _maybe_run_extra_focus_push(scene, str(cue), plate_mob, fg_mobs=[m for m, _k in group])
     if motion is not None:
         if motion_cue and cue_times and motion_cue in cue_times:
             _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
@@ -1824,17 +1882,30 @@ def _reveal_custom_body(
     else:
         placed_head = _place_opening_headline(head)
 
-    if animate_fn is not None:
-        with _keep_plate_drifting(plate_mob):
-            animate_fn(scene, placed_head)
-
     all_chunks = list(chunks)
     attached_ids: set[int] = set()
-    spawned = _attach_fg_motion_or_default(
+    # Attach foreground motion BEFORE custom animate_fn wait segments so custom shots
+    # keep foreground motion alive during multi-second kb_wait spans.
+    pre_spawned = _attach_fg_motion_or_default(
         scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head, attached_ids=attached_ids,
     )
-    if spawned:
-        all_chunks.extend(spawned)
+    if pre_spawned:
+        all_chunks.extend(pre_spawned)
+
+    if animate_fn is not None:
+        prev_candidates = getattr(scene, "_custom_wait_candidates", None)
+        scene._custom_wait_candidates = [placed_head, *all_chunks]
+        try:
+            with _keep_plate_drifting(plate_mob):
+                animate_fn(scene, placed_head)
+        finally:
+            scene._custom_wait_candidates = prev_candidates
+
+    post_spawned = _attach_fg_motion_or_default(
+        scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head, attached_ids=attached_ids,
+    )
+    if post_spawned:
+        all_chunks.extend(post_spawned)
 
     if end_cue is not None:
         lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
@@ -2072,6 +2143,9 @@ def _run_live_beats(
 
     budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
     if budget is not None:
+        focus_reserve = _planned_focus_push_budget(scene)
+        if focus_reserve > 0.0:
+            budget = max(0.0, budget - focus_reserve)
         floor_rt = max(0.05, float(min_beat_rt))
         if budget < floor_rt:
             return
@@ -2098,7 +2172,7 @@ def _run_live_beats(
     ctrl = get_shot_motion_controller(scene)
     for valid, rt, rf in valid_beats:
         anims_to_play = list(valid)
-        if plate_mob is not None:
+        if plate_mob is not None and not getattr(plate_mob, "updaters", None):
             anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
         beat_targets = _extract_animation_targets(anims_to_play)
         with ctrl.suspended_targets(beat_targets):
@@ -2244,8 +2318,9 @@ def cue_word_timestamps(
 def kb_wait(scene, plate_mob, cue_key: str):
     """Advance to `cue_key` with continuous ambient Ken Burns plate drift (zero static freeze).
 
-    Routes cleanly through `scene.at(cue_key)` when no plate mobject is supplied, and records
-    every consumed cue in `scene._consumed_cues` so declared cues are never dropped.
+    Routes cleanly through `scene.at(cue_key)` when no plate mobject is supplied, executes
+    any intermediate custom-shot micro-beats or `extra_cues` camera focus pushes along the
+    way, and records every consumed cue in `scene._consumed_cues`.
     """
     cue_times = getattr(scene, "cue_times", None) or {}
     consumed = getattr(scene, "_consumed_cues", None)
@@ -2254,23 +2329,49 @@ def kb_wait(scene, plate_mob, cue_key: str):
         scene._consumed_cues = consumed
     if cue_key not in cue_times:
         return
+    target_t = float(cue_times[cue_key])
+    custom_cands = getattr(scene, "_custom_wait_candidates", None)
+    if custom_cands and plate_mob is not None and "." in str(cue_key):
+        prefix = str(cue_key).split(".", 1)[0] + "."
+        now_t = _scene_now(scene)
+        mid_cues = sorted(
+            (
+                (k, float(v))
+                for k, v in cue_times.items()
+                if isinstance(k, str)
+                and k != cue_key
+                and k not in consumed
+                and k.startswith(prefix)
+                and now_t + 1e-4 < float(v) < target_t - 1e-4
+            ),
+            key=lambda kv: kv[1],
+        )
+        if mid_cues:
+            _run_budgeted_micro_beats(
+                scene, mid_cues, custom_cands, plate_mob, consumed, next_shot_end=target_t,
+            )
     if plate_mob is not None:
-        _kinetic_wait_until(scene, plate_mob, float(cue_times[cue_key]), cue_key=cue_key)
+        _kinetic_wait_until(scene, plate_mob, target_t, cue_key=cue_key)
     elif hasattr(scene, "at"):
         scene.at(cue_key)
     consumed.add(cue_key)
+    _maybe_run_extra_focus_push(
+        scene,
+        str(cue_key),
+        plate_mob,
+        fg_mobs=custom_cands,
+    )
 
 
 _PLATE_BACK_Z_REF = np.array([0.0, 0.0, -1000.0])
 
 
 def _anchor_plate_behind_3d(plate_mob) -> None:
-    """Ensure full-bleed background plate sorts behind shade_in_3d=True 3D primitives in ThreeDCamera
+    """Ensure full-bleed background plate sorts behind 3D primitives in ThreeDCamera
     without altering its z=0 screen geometry."""
     if plate_mob is None:
         return
     for mob in plate_mob.get_family():
-        mob.shade_in_3d = True
         mob.get_z_index_reference_point = lambda: _PLATE_BACK_Z_REF
 
 

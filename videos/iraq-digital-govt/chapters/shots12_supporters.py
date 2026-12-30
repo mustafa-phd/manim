@@ -588,7 +588,7 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar("محمد الدراجي", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
+        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL", max_width=3.6, alignment="CENTER", strict_single_line=True)
         minister = centered_stack(minister_portrait, minister_caption, buff=0.10)
 
         status_hdr = fit_arabic_text(

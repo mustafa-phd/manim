@@ -1107,7 +1107,7 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
         ("shots03_cloud.py", 4),
         ("shots04_money.py", 11),
         ("shots08_structure.py", 9),
-        ("shots09_science.py", 10),
+        ("shots09_science.py", 9),
         ("shots10_obstacles.py", 15),
     )
     checked_header_shots = 0
@@ -1133,7 +1133,7 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
         assert not bypasses, f"Header bypasses found in {fname}: {bypasses}"
         assert wired == expected_count, f"{fname}: expected {expected_count} wired headers, got {wired}"
         checked_header_shots += wired
-    assert checked_header_shots == 58
+    assert checked_header_shots == 57
 
     # 2. Portrait-split shots preserve place_head=False
     for fname, cls_name in (
@@ -1397,7 +1397,7 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
                 )
                 if has_live:
                     ch11_14_live_beat_shots += 1
-    assert total_shots == 139, f"Expected 139 total shot classes, found {total_shots}"
+    assert total_shots == 138, f"Expected 138 total shot classes, found {total_shots}"
     assert ch11_14_live_beat_shots == 42, f"Expected 42 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
 
 
@@ -2063,3 +2063,36 @@ def test_ch03_server_rack_column_4_element_contract():
     assert hasattr(rack_col, "leds") and len(rack_col.leds) == 3
     # S19CloudExists unpacks rack_col[2] as rack visual and rack_col[3] as caption
     assert rack_col[2] is not None and rack_col[3] is not None
+
+
+def test_opening_hook_superqi_and_chapter_units_gtmi_contracts():
+    """Verify S01Hook animates labels/tracks, SuperQi uses rtl=False, CH05/CH06 cues & Arabic units/2dp GTMI are clean."""
+    s01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    for attr in ("progress_bar.right_label", "progress_bar.left_label", "progress_bar.right_track", "progress_bar.left_track"):
+        assert attr in s01_src, f"S01Hook must animate {attr}"
+    assert "store_shot(scene, Group(plate, *chunks))" not in s01_src
+
+    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    assert 'load_product_logo("superqi.png"), l_brand_lbl, rtl=False' in s10_src
+    assert "brand_lockup(load_product_logo(logo_file), h_mob, rtl=not allow_latin" in s10_src
+
+    s05_src = (CHAPTERS_DIR / "shots05_budget.py").read_text(encoding="utf-8")
+    assert "s36.not_second" not in s05_src
+    assert '"base_op"' not in s05_src
+    for bad_unit in ('{PROFIT_TAX_LOW_MILLIONS}M', '{REPORTED_SAVINGS_MILLIONS}M', '{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B'):
+        assert bad_unit not in s05_src
+
+    s09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
+    assert "class S66NoExplanation" not in s09_src
+
+    s13_src = (CHAPTERS_DIR / "shots13_gtmi.py").read_text(encoding="utf-8")
+    for bad_1dp in ('"63.9"', '"60.5"', '"36.3"', '"25.0"'):
+        assert bad_1dp not in s13_src
+    assert "العراق · الفئة B" in s13_src
+
+    drv_src = DRIVERS_FILE.read_text(encoding="utf-8")
+    assert "'S26:beat1'" not in drv_src and "'s38.invention'" not in drv_src
+    assert 'extra_cues=("s37.sep", "s37.revenue_q")' in drv_src
+    assert 'extra_cues=("S24:beat2",)' in drv_src
+    assert 'extra_cues=("s55.three_groups",)' in drv_src
+
