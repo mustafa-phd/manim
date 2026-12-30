@@ -156,8 +156,8 @@ class S77AppBreaksDayOne(ShotScene):
     def construct(self):
         p = bg(
             "ch11_14/s118_savings_150m_dollars.jpg",
-            darken=0.36,
-            tint=0.54,
+            darken=0.40,
+            tint=0.52,
             scrims=(("top", 0.90, 0.42), ("bottom", 0.92, 0.52)),
         )
         grid = rtl_grid()
@@ -169,8 +169,8 @@ class S77AppBreaksDayOne(ShotScene):
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
         phone_ui = smartphone_mockup(
-            width=2.44,
-            height=4.98,
+            width=2.48,
+            height=5.06,
             accent=CORAL,
             status_color=CORAL,
             badge_text="انقطاع",
@@ -186,23 +186,23 @@ class S77AppBreaksDayOne(ShotScene):
             badge_size=38,
         )
 
-        # LEFT (Secondary): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar + standalone documentary inset
+        # LEFT (Secondary): Stalled Upload Telemetry + Narrative + Wide Progress Bar + standalone documentary inset
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.h1,
             color="#FFD6DE",
-            max_width=6.8,
+            max_width=7.40,
             alignment="RIGHT",
             strict_single_line=True,
         )
         body_txt = ar_paragraph(
             "ترفع مستمسكاتك فينقطع\nالاتصال بمنتصف المعاملة",
-            max_width=7.20,
+            max_width=7.70,
             size=SIZE.body,
             weight="NORMAL",
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.22,
+            line_buff=0.24,
         )
         pbar = progress_bar_rtl(
             "رفع المستمسكات",
@@ -210,24 +210,24 @@ class S77AppBreaksDayOne(ShotScene):
             value_text="متوقّف",
             is_percent=False,
             color=CORAL,
-            width=7.20,
-            height=0.10,
+            width=7.80,
+            height=0.11,
             depth=0.08,
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
         upload_ref = card(
             "ch08_10/phone_upload_crop.jpg",
-            width=2.55,
-            ratio=0.60,
+            width=2.70,
+            ratio=0.58,
             darken=0.88,
             tint=0.10,
             rim=(242, 159, 172),
         )
-        left_col = Group(stall_lbl, body_txt, pbar, upload_ref).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
+        left_col = Group(stall_lbl, body_txt, pbar, upload_ref).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.78, aligned_edge=ORIGIN)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.34)
+        layout = rtl_row(phone_ui, left_col, buff=0.72, aligned_edge=ORIGIN)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.30)
 
         attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
 

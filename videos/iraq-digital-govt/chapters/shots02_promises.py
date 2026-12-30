@@ -743,37 +743,18 @@ class S13SameName(ShotScene):
             title_size=48,
         )
 
-        # RIGHT (Primary / Beginning in RTL): Boxless editorial text blocks for both apps
-        notes_2026 = _editorial_context(
-            "عراق باس 2026",
-            [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
-            accent=TEAL,
-            width=4.85,
-            heading_size=40,
-            body_size=26,
-        )
-        notes_2021 = _editorial_context(
-            "الصحة 2021",
-            [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)],
-            accent=GOLD,
-            width=4.85,
-            heading_size=40,
-            body_size=26,
-        )
-        right_notes = rtl_stack(notes_2026, notes_2021, buff=0.34, aligned_edge=RIGHT)
-
-        # LEFT (Secondary / Following in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
+        # RIGHT (Primary / Hero in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
         from components.icons import load_sanitized_svg_mobject
 
         health_logo_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "iraqpass_health_2021.svg"
         health_logo = load_sanitized_svg_mobject(health_logo_path)
         health_logo.set_fill(text_color(C.CREAM, C.BG_DEEP), opacity=1.0).set_stroke(width=0)
-        health_logo.scale_to_fit_width(1.50)
+        health_logo.scale_to_fit_width(1.56)
         mark_lint_ignore(health_logo)
 
         phone_2026 = smartphone_mockup(
-            width=2.14,
-            height=4.52,
+            width=2.22,
+            height=4.70,
             accent=TEAL,
             status_color=TEAL,
             title_text="عراق باس",
@@ -788,8 +769,8 @@ class S13SameName(ShotScene):
             badge_size=42,
         )
         phone_2021 = smartphone_mockup(
-            width=2.14,
-            height=4.52,
+            width=2.22,
+            height=4.70,
             accent=GOLD,
             status_color=GOLD,
             badge_text="2021",
@@ -803,16 +784,35 @@ class S13SameName(ShotScene):
         )
 
         col_c = ui_color(CORAL, C.BG)
-        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=col_c, height=0.60)
+        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=col_c, height=0.62)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.38)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
         phones_visual = Group(phones_row, beam_r, beam_l)
 
+        # LEFT (Secondary / Following in RTL): Boxless editorial notes for both apps
+        notes_2026 = _editorial_context(
+            "عراق باس 2026",
+            [("تطبيق موحد", TEAL), ("بلا موعد", CORAL)],
+            accent=TEAL,
+            width=4.95,
+            heading_size=40,
+            body_size=26,
+        )
+        notes_2021 = _editorial_context(
+            "الصحة 2021",
+            [("فحوص كورونا", GOLD), ("شهادات تلقيح", TEAL)],
+            accent=GOLD,
+            width=4.95,
+            heading_size=40,
+            body_size=26,
+        )
+        left_notes = rtl_stack(notes_2026, notes_2021, buff=0.38, aligned_edge=RIGHT)
+
         grid.split(
-            right_notes,
             phones_visual,
-            buff=0.48,
+            left_notes,
+            buff=0.52,
             header_mob=hdr,
             gap=0.18,
             equalize_heights=False,
