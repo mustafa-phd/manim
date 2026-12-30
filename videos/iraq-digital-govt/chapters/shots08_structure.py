@@ -77,6 +77,7 @@ from components.layout import (
     labeled_visual,
     orbital_telemetry_ring,
     split_columns,
+    v_divider,
     v_hairline as _ch08_hairline,
 )
 from components.realmedia import bg, card
@@ -106,7 +107,7 @@ play_rehook_beat = partial(
 
 
 def _accent_bar(height: float, color: str, stroke_width: float = 2.6) -> Line:
-    return Line(UP * (height / 2.0), DOWN * (height / 2.0), color=color, stroke_width=stroke_width, stroke_opacity=0.95)
+    return v_divider(height=height, color=color, opacity=0.95, stroke_width=stroke_width)
 
 
 def _make_gear(
@@ -1193,7 +1194,7 @@ class S65NotCosmetic(ShotScene):
         seg_l = DashedLine(LEFT * 0.05, LEFT * 0.72, color=CORAL, stroke_width=2.4)
         link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
-            f"يربط {RESEARCH_AUTHORITY_STAFF_AR} باحث بالوزارة واختفى بلا تفسير",
+            f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث بالوزارة واختفى بلا تفسير",
             max_width=4.75,
             size=SIZE.body,
             color=CREAM,

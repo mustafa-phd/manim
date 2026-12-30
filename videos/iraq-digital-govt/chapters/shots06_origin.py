@@ -684,7 +684,7 @@ class S42VoteFirstMinister(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("نيل الثقة البرلمانية", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        title_mob = _ar_scaled("نيل الثقة البرلمانية", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
         speaker_lbl = _ar_scaled(
             "محمد الدراجي — أول وزير للاقتصاد الرقمي",
             size=26,
@@ -775,7 +775,7 @@ class S43CvMinistries(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled("محمد صاحب الدراجي", size=28, color=GOLD, max_width=7.1, alignment="RIGHT")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
@@ -885,7 +885,7 @@ class S44CvVerdict(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
         speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
         p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي قرار تعيينه (2022)", CORAL, max_width=7.1, size=24)
         p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.1, size=24)

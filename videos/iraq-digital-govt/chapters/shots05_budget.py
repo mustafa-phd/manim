@@ -546,12 +546,12 @@ class S33bHalfOilDay(ShotScene):
         # Honest-scale RTL bars on LEFT with generous vertical breathing room
         chart = bar_chart_rtl(
             [
-                ("إيراد يوم نفطي واحد", 228, "$228M", GOLD),
-                ("نصف يوم نفطي", 114, "$114M", TEAL),
+                ("إيراد يوم نفطي واحد", 228, "228 مليون دولار", GOLD),
+                ("نصف يوم نفطي", 114, "114 مليون دولار", TEAL),
                 (
                     f"ضريبة أرباح ({ar_numeric_expr('10%')})",
                     PROFIT_TAX_LOW_MILLIONS,
-                    f"${PROFIT_TAX_LOW_MILLIONS}M",
+                    f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار",
                     SKY,
                 ),
             ],

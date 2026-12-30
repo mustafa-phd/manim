@@ -55,6 +55,7 @@ from components.layout import (
     mini_meter as _mini_meter,
     orbital_telemetry_ring as _orbital_telemetry_ring,
     play_live_beats as _play_live_beats,
+    stat_meter_col as _stat_meter_col,
     v_divider as _v_divider,
 )
 from components.shot_helpers import (
@@ -67,7 +68,6 @@ from components.tokens import C, EASE, SIZE
 from pipeline.common import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
-GTMI_1DP = f"{GTMI_IRAQ_SCORE:.1f}"
 GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
 
 play_rehook_beat = partial(
@@ -78,45 +78,6 @@ play_rehook_beat = partial(
     icon_name="exclamation-triangle-fill",
     bottom_buff=1.55,
 )
-
-
-def _stat_meter_col(
-    primary: str,
-    secondary: str,
-    accent: str,
-    frac: float,
-    *,
-    max_width: float = 3.4,
-    is_numeric: bool = True,
-    primary_size: int = 54,
-) -> Group:
-    meter = _mini_meter(frac, accent, width=min(2.8, max_width - 0.35), height=0.14)
-    pri = (
-        bignum(primary, size=primary_size, color=accent, bg=C.BG)
-        if is_numeric
-        else fit_arabic_text(
-            primary,
-            max_width=max_width,
-            size=primary_size,
-            color=accent,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-    )
-    sec = fit_arabic_text(
-        secondary,
-        max_width=max_width,
-        size=SIZE.body,
-        weight="Regular",
-        color=C.TEXT_SOFT,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    return rtl_stack(meter, pri, sec, buff=0.16, aligned_edge=RIGHT)
 
 
 def _signed_delta_mob(sign: str, value: str, color: str, *, size: int = SIZE.h1) -> VGroup:
@@ -198,7 +159,7 @@ class S102GtmiRecall(ShotScene):
             GTMI_IRAQ_SCORE,
             "من 100 · 197 اقتصادا",
             max_value=100.0,
-            value_text=GTMI_1DP,
+            value_text=GTMI_2DP,
             is_percent=False,
             radius=1.46,
             size="hero",
@@ -225,12 +186,13 @@ class S102GtmiRecall(ShotScene):
         )
         body = rtl_row(g_mob, divider, pillars, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [("float", g_mob, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
-            fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -247,6 +209,7 @@ class S102GtmiRecall(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -287,7 +250,7 @@ class S102bCore60(ShotScene):
         comp_bars = bar_chart_rtl(
             [
                 ("الأنظمة الأساسية", 60.48, "60.5", "#B8E6FF"),
-                ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_1DP, C.GOLD_LIGHT),
+                ("متوسط العراق", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_LIGHT),
             ],
             max_value=100.0,
             width=6.45,
@@ -311,14 +274,15 @@ class S102bCore60(ShotScene):
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(lead, "rise"), (pt2, "rise")],
-            fg_motion=[
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -335,6 +299,7 @@ class S102bCore60(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -366,25 +331,26 @@ class S103Services64(ShotScene):
             label_weight="Regular",
         )
         tick_line = _mark_lint_ignore(Line(UP * 0.24, DOWN * 0.24, color=GOLD, stroke_width=2.4))
-        tick_lbl = ar(f"متوسط العراق {GTMI_1DP}", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
+        tick_lbl = ar(f"متوسط العراق {GTMI_2DP}", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
         bench_note = rtl_row(tick_line, tick_lbl, buff=0.14)
 
         sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
         s1 = _stat_meter_col("63.9", "أعلى محور", TEAL, 0.64, max_width=2.95, is_numeric=True, primary_size=54)
         s2 = _stat_meter_col("منصات", "واجهات تعمل", "#B8E6FF", 0.60, max_width=3.45, is_numeric=False, primary_size=SIZE.card_title)
-        s3 = _stat_meter_col(GTMI_1DP, "متوسط العراق", GOLD, 0.46, max_width=3.72, is_numeric=True, primary_size=54)
+        s3 = _stat_meter_col(GTMI_2DP, "متوسط العراق", GOLD, 0.46, max_width=3.72, is_numeric=True, primary_size=54)
         d1 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         d2 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
         strip = rtl_row(s1, d1, s2, d2, s3, buff=0.32, aligned_edge=UP)
 
         body = rtl_stack(bar, bench_note, sep, strip, buff=0.26, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [("pulse", bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})]
         cine(
             self,
             p,
             hdr,
             [(bar, "rise"), (bench_note, "fade"), (sep, "fade"), (s1, "pop"), (d1, "fade"), (s2, "pop"), (d2, "fade"), (s3, "pop")],
-            fg_motion=[("pulse", bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -401,6 +367,7 @@ class S103Services64(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -468,14 +435,15 @@ class S104Enablers36(ShotScene):
         left_col = rtl_stack(lead, r1, r2, r3, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (r1, "rise"), (r2, "rise"), (r3, "rise")],
-            fg_motion=[
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -492,6 +460,7 @@ class S104Enablers36(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -559,14 +528,15 @@ class S105Engagement25(ShotScene):
         left_col = rtl_stack(lead, p1, p2, p3, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise")],
-            fg_motion=[
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -583,6 +553,7 @@ class S105Engagement25(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -633,12 +604,13 @@ class S106CoreAndTotal(ShotScene):
         )
         body = rtl_row(g_mob, divider, chart, buff=0.38)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [("float", g_mob, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
-            fg_motion=[("float", g_mob, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -655,6 +627,7 @@ class S106CoreAndTotal(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -717,14 +690,15 @@ class S107RealProblem(ShotScene):
 
         body = rtl_row(chart, divider, left_diag, buff=0.36)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("pulse", gap_meter, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
-            fg_motion=[
-                ("pulse", gap_meter, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -742,6 +716,7 @@ class S107RealProblem(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s107.gap")
 
@@ -794,14 +769,15 @@ class S108SaudiJordan(ShotScene):
 
         body = rtl_stack(chart, sep, gaps, buff=0.16, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        _fg = [
+                ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(r, "rise") for r in chart.rows] + [(sep, "fade"), (saudi_gap, "pop"), (v_div, "fade"), (jordan_gap, "pop")],
-            fg_motion=[
-                ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -819,6 +795,7 @@ class S108SaudiJordan(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -895,16 +872,17 @@ class S109JordanOneEntity(ShotScene):
 
         row = rtl_row(right_col, divider, left_col, buff=0.36, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
+                ("orbit", hub_3d.orbit, {"rate": 0.42}),
+                ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
-            fg_motion=[
-                ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-                ("orbit", hub_3d.orbit, {"rate": 0.42}),
-                ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -921,6 +899,7 @@ class S109JordanOneEntity(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -943,7 +922,7 @@ class S110Benchmark(ShotScene):
             GTMI_IRAQ_SCORE,
             "أساس 2025",
             max_value=100.0,
-            value_text=GTMI_1DP,
+            value_text=GTMI_2DP,
             is_percent=False,
             radius=1.38,
             size="hero",
@@ -987,14 +966,15 @@ class S110Benchmark(ShotScene):
         tests_col = rtl_stack(tests_hdr, t1, t2, t3, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
-            fg_motion=[
-                ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1016,4 +996,5 @@ class S110Benchmark(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )

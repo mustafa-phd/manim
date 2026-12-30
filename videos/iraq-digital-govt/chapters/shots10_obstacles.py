@@ -167,35 +167,26 @@ class S77AppBreaksDayOne(ShotScene):
             title_size=60,
         )
 
-        # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with Real Upload Photo + Interrupted Badge
-        phone_photo = card(
-            "ch08_10/phone_upload_crop.jpg",
-            width=1.84,
-            ratio=0.72,
-            darken=0.92,
-            tint=0.08,
-            rim=(242, 159, 172),
-        )
-        phone_photo.lint_ignore = True
+        # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
         phone_ui = smartphone_mockup(
             width=2.44,
             height=4.98,
             accent=CORAL,
             status_color=CORAL,
             badge_text="انقطاع",
-            title_text="",
-            sub_text="",
+            title_text="توقّف الرفع",
+            sub_text="انقطع الاتصال",
             icon_name="wifi-off",
-            extra_content=phone_photo,
             show_qr=False,
             show_chip=False,
-            show_bars=False,
+            show_bars=True,
+            bar_values=((0.42, CORAL), (0.18, C.BORDER)),
             show_scan_arc=False,
             show_status_chrome=True,
             badge_size=38,
         )
 
-        # LEFT (Secondary): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar
+        # LEFT (Secondary): Qualitative Stalled Upload Telemetry + Narrative + Progress Bar + standalone documentary inset
         stall_lbl = ar_title(
             "توقّف الرفع",
             size=SIZE.h1,
@@ -225,7 +216,15 @@ class S77AppBreaksDayOne(ShotScene):
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
-        left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        upload_ref = card(
+            "ch08_10/phone_upload_crop.jpg",
+            width=2.55,
+            ratio=1.65,
+            darken=0.88,
+            tint=0.10,
+            rim=(242, 159, 172),
+        )
+        left_col = Group(stall_lbl, body_txt, pbar, upload_ref).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
         layout = rtl_row(phone_ui, left_col, buff=0.78, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.34)

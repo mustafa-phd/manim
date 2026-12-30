@@ -28,7 +28,6 @@ from manim import (
     DashedLine,
     Dot,
     Group,
-    ImageMobject,
     Indicate,
     LaggedStart,
     LaggedStartMap,
@@ -59,10 +58,12 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar as _ar_core
-from components.icons import load_icon
+from components.icons import load_icon, load_product_logo
 from components.layout import (
     ar_single_label as _ch02_lbl,
+    boxless_callout as _boxless_callout,
     centered_stack,
+    editorial_context as _editorial_context,
     mark_lint_ignore,
     rel_offset,
     scaled_ar_label,
@@ -97,106 +98,11 @@ def _ch02_secondary_lbl(
     bg: str = C.BG,
     weight: str = NORMAL,
 ) -> VGroup:
-    """Render secondary Arabic copy in lighter Regular weight by default (or Bold for node headings)."""
-    t_col = text_color(color, bg)
-    base_pt = 38.0
-    target_pt = max(20.0, float(size))
-    mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=weight)
-    scale_ratio = target_pt / base_pt
-    if scale_ratio < 1.0:
-        mob.scale(scale_ratio)
-        mob._effective_font_size = target_pt
-    if max_width and mob.width > float(max_width):
-        fit_scale = float(max_width) / float(mob.width)
-        mob.scale(fit_scale)
-        mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
-    return mob
-
-
-def _ch02_bullet_line(text: str, accent: str, max_width: float, *, size: int = 28) -> VGroup:
-    """Boxless RTL secondary bullet with crisp color dot and lighter Regular-weight copy."""
-    col = ui_color(accent, C.BG)
-    dot = Dot(radius=0.065, color=col, fill_opacity=0.95)
-    lbl = _ch02_secondary_lbl(text, max_width=max_width - 0.32, color=C.CREAM, size=size)
-    return rtl_row(dot, lbl, buff=0.18)
-
-
-def _editorial_context(
-    heading: str,
-    bullets: list[tuple[str, str]],
-    *,
-    accent: str,
-    width: float = 4.95,
-    heading_size: int = 44,
-    body_size: int = 28,
-) -> VGroup:
-    """Concise unboxed RTL editorial context column paired with a primary concrete visual.
-
-    Enforces clear hierarchy: Bold primary heading (`heading_size`) paired with Regular-weight
-    secondary bullets (`body_size <= 2/3 * heading_size`).
-    """
-    col = ui_color(accent, C.BG)
-    inner_w = width - 0.34
-    if str(heading).strip().isascii():
-        head_mob = shot_bignum(str(heading).strip(), size=heading_size, color=C.GOLD_LIGHT)
-        if float(head_mob.width) > inner_w:
-            head_mob.scale_to_fit_width(inner_w)
-    else:
-        head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
-    rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
-    eff_body = min(int(body_size), int(heading_size * 2 // 3))
-    parts = [head_mob, rule]
-    for text, b_col in bullets:
-        parts.append(_ch02_bullet_line(text, b_col, inner_w, size=eff_body))
-    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
-    rail = Rectangle(
-        width=0.085,
-        height=max(2.0, float(content.height) + 0.14),
-        fill_color=col,
-        fill_opacity=0.92,
-        stroke_width=0,
+    """Delegate secondary Arabic labels to shared `scaled_ar_label`."""
+    return scaled_ar_label(
+        text, max_width=max_width, color=color, size=size, alignment="RIGHT",
+        bg=bg, fit_via_scale=True, weight=weight,
     )
-    panel = rtl_row(rail, content, buff=0.22, aligned_edge=UP)
-    panel.content = content
-    panel.rail = rail
-    return panel
-
-
-def _boxless_callout(
-    text: str,
-    accent: str,
-    *,
-    icon_name: str | None = None,
-    max_width: float = 5.60,
-    size: int = 28,
-    text_col: str | None = None,
-    underline: bool = False,
-    secondary: bool = True,
-) -> VGroup:
-    """Boxless-by-default high-contrast Arabic callout with optional icon and accent hairline."""
-    col = ui_color(accent, C.BG)
-    t_col = text_col if text_col is not None else text_color(col, C.BG)
-    lbl_max_w = max_width - (0.62 if icon_name else 0.0)
-    if secondary:
-        lbl = _ch02_secondary_lbl(text, max_width=lbl_max_w, color=t_col, size=size)
-    else:
-        lbl = _ch02_lbl(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
-    if icon_name:
-        ic_h = max(0.32, min(0.42, float(lbl.height) * 1.12))
-        ic = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=ic_h)
-        row = rtl_row(ic, lbl, buff=0.18)
-    else:
-        row = VGroup(lbl)
-    if underline:
-        rule = Line(
-            ORIGIN,
-            LEFT * max(1.80, float(row.width)),
-            color=col,
-            stroke_width=2.8,
-            stroke_opacity=0.88,
-        )
-        return rtl_stack(row, rule, buff=0.12, aligned_edge=RIGHT)
-    return row
 
 
 def _build_no_date_callout() -> VGroup:
@@ -322,133 +228,41 @@ class S09IraqPass(ShotScene):
 
 
 def _ch02_build_ur_portal_phone() -> Group:
-    """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`, ratio 2.055)
+    """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`)
     displaying the crisp official Ur Portal logo (uncircled), bold «بوابة أور» directly underneath,
     and a 3x3 grid of animated digital e-service app tiles."""
-    gold_c = ui_color(GOLD, C.BG)
-
-    eff_w = 2.36
-    eff_h = 4.85
-    bezel_r = min(0.30, eff_w * 0.145)
-    bezel = RoundedRectangle(
-        corner_radius=bezel_r,
-        width=eff_w,
-        height=eff_h,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        stroke_color=gold_c,
-        stroke_width=3.4,
-    )
-    scr_w = eff_w - 0.18
-    scr_h = eff_h - 0.22
-    screen = RoundedRectangle(
-        corner_radius=max(0.14, bezel_r - 0.08),
-        width=scr_w,
-        height=scr_h,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.98,
-        stroke_color=C.BORDER,
-        stroke_width=1.4,
-    )
-
-    # Dynamic island pill + camera indicator dot
-    island = RoundedRectangle(
-        corner_radius=0.055,
-        width=eff_w * 0.34,
-        height=0.10,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=1.0,
-        stroke_color=C.BORDER,
-        stroke_width=1.0,
-    )
-    island.next_to(screen.get_top() + DOWN * 0.08, DOWN, buff=0).match_x(screen)
-    cam_dot = Dot(radius=0.024, color=C.SKY_LIGHT, fill_opacity=0.75)
-    cam_dot.next_to(island.get_right() + LEFT * 0.06, LEFT, buff=0).match_y(island)
-    status_pill = VGroup(island, cam_dot)
-
-    home_bar = RoundedRectangle(
-        corner_radius=0.025,
-        width=eff_w * 0.38,
-        height=0.05,
-        fill_color=C.BORDER,
-        fill_opacity=0.85,
-        stroke_width=0,
-    )
-    home_bar.next_to(screen.get_bottom() + UP * 0.08, UP, buff=0).match_x(screen)
-
-    # Official Ur Portal logo (high-res transparent PNG, uncircled) + «بوابة أور» directly underneath
-    ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
-    ur_logo = ImageMobject(str(ur_logo_path))
-    ur_logo.scale_to_fit_width(1.48)
+    ur_logo = load_product_logo("ur_portal.png", height=0.62)
     ur_logo.lint_ignore = True
-
-    ur_name = scaled_ar_label(
-        "بوابة أور",
-        size=28,
-        color=C.GOLD_LIGHT,
-        max_width=1.72,
-        alignment="CENTER",
-        bg=C.BG_DEEP,
-        fit_via_scale=True,
-        weight=BOLD,
+    phone = smartphone_mockup(
+        width=2.36,
+        height=4.85,
+        accent=ui_color(GOLD, C.BG),
+        status_color=ui_color(GOLD, C.BG),
+        title_text="بوابة أور",
+        sub_text=None,
+        emblem_mob=ur_logo,
+        show_scan_arc=False,
+        show_qr=False,
+        show_chip=False,
+        show_bars=False,
+        show_app_grid=True,
+        app_icons=(
+            ("passport-fill", C.TEAL_LIGHT),
+            ("person-vcard-fill", C.GOLD_LIGHT),
+            ("file-earmark-check-fill", C.SKY_LIGHT),
+            ("heart-pulse-fill", "#FF8FA3"),
+            ("mortarboard-fill", C.GOLD_LIGHT),
+            ("building-fill", C.TEAL_LIGHT),
+            ("lightning-charge-fill", C.GOLD_LIGHT),
+            ("car-front-fill", C.SKY_LIGHT),
+            ("shield-fill-check", C.TEAL_LIGHT),
+        ),
+        title_size=28,
     )
-    brand_rule = Line(
-        LEFT * 0.78,
-        RIGHT * 0.78,
-        color=gold_c,
-        stroke_width=2.2,
-        stroke_opacity=0.72,
-    )
-    brand_stack = Group(ur_logo, ur_name, brand_rule).arrange(DOWN, buff=0.11)
-    brand_stack.next_to(status_pill, DOWN, buff=0.22).match_x(screen)
-
-    # 3x3 grid of crisp squircle e-service app tiles (no circle wrappers, no text clutter)
-    app_specs = (
-        ("passport-fill", C.TEAL_LIGHT, "#132B3A"),
-        ("person-vcard-fill", C.GOLD_LIGHT, "#2C2314"),
-        ("file-earmark-check-fill", C.SKY_LIGHT, "#13243C"),
-        ("heart-pulse-fill", "#FF8FA3", "#311626"),
-        ("mortarboard-fill", C.GOLD_LIGHT, "#281F3D"),
-        ("building-fill", C.TEAL_LIGHT, "#142936"),
-        ("lightning-charge-fill", C.GOLD_LIGHT, "#2E2514"),
-        ("car-front-fill", C.SKY_LIGHT, "#14253B"),
-        ("shield-fill-check", C.TEAL_LIGHT, "#122B34"),
-    )
-    tiles = VGroup()
-    for ic_name, ic_col, fill_c in app_specs:
-        tile_bg = RoundedRectangle(
-            corner_radius=0.13,
-            width=0.54,
-            height=0.54,
-            fill_color=fill_c,
-            fill_opacity=0.96,
-            stroke_color=ui_color(ic_col, C.BG_DEEP),
-            stroke_width=1.8,
-        )
-        ic = load_icon(ic_name, pack="bootstrap", color=text_color(ic_col, fill_c), height=0.28)
-        ic.align_to(tile_bg, ORIGIN)
-        tiles.add(VGroup(tile_bg, ic))
-
-    apps_grid = tiles.arrange_in_grid(rows=3, cols=3, buff=0.13)
-    page_dots = VGroup(
-        Dot(radius=0.042, color=gold_c, fill_opacity=0.95),
-        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
-        Dot(radius=0.032, color=C.BORDER, fill_opacity=0.75),
-    ).arrange(RIGHT, buff=0.12)
-    apps_group = VGroup(apps_grid, page_dots).arrange(DOWN, buff=0.18)
-    apps_group.next_to(brand_stack, DOWN, buff=0.18).match_x(screen)
-
-    for decorative in (bezel, screen, status_pill, home_bar, ur_name, brand_rule, apps_group):
-        mark_lint_ignore(decorative)
-
-    shell_group = Group(bezel, screen, status_pill, brand_stack, home_bar)
-    phone = Group(shell_group, apps_group)
-    phone.shell_group = shell_group
-    phone.apps_group = apps_group
-    phone.app_tiles = tiles
+    phone.shell_group = phone
+    phone.apps_group = phone.app_tiles
     phone.ur_logo = ur_logo
-    phone.ur_name = ur_name
-    phone.page_dots = page_dots
+    phone.ur_name = phone.title_mob
     return phone
 
 
@@ -722,7 +536,7 @@ class S12Total1048(ShotScene):
         paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
         mark_lint_ignore(paper_obj)
 
-        # Concrete Visual 2 (CENTER): Sleek digital e-portal tablet screen (height = 1.56)
+        # Concrete Visual 2 (CENTER): Sleek digital e-portal tablet screen with official Ur Portal logo (height = 1.56)
         tab_bezel = RoundedRectangle(
             corner_radius=0.14,
             width=2.28,
@@ -732,20 +546,15 @@ class S12Total1048(ShotScene):
             stroke_color=C.TEAL_LIGHT,
             stroke_width=2.4,
         )
-        tab_bar = RoundedRectangle(
-            corner_radius=0.03,
-            width=1.92,
-            height=0.08,
-            fill_color=C.TEAL_LIGHT,
-            fill_opacity=0.88,
-            stroke_width=0,
-        ).next_to(tab_bezel.get_top() + DOWN * 0.20, ORIGIN, buff=0)
+        tab_ur_logo = load_product_logo("ur_portal.png", height=0.28)
+        tab_ur_logo.lint_ignore = True
+        tab_ur_logo.next_to(tab_bezel.get_top() + DOWN * 0.22, ORIGIN, buff=0)
         tab_tiles = VGroup(
             *[
                 RoundedRectangle(
                     corner_radius=0.05,
                     width=0.52,
-                    height=0.38,
+                    height=0.34,
                     fill_color="#12313F" if idx % 2 == 0 else "#182848",
                     fill_opacity=0.95,
                     stroke_color=C.TEAL_LIGHT if idx % 2 == 0 else gold_c,
@@ -753,11 +562,11 @@ class S12Total1048(ShotScene):
                 )
                 for idx in range(6)
             ]
-        ).arrange_in_grid(rows=2, cols=3, buff=0.12).next_to(tab_bezel.get_center() + DOWN * 0.08, ORIGIN, buff=0)
-        elec_obj = VGroup(tab_bezel, tab_bar, tab_tiles)
+        ).arrange_in_grid(rows=2, cols=3, buff=0.10).next_to(tab_bezel.get_center() + DOWN * 0.16, ORIGIN, buff=0)
+        elec_obj = Group(tab_bezel, tab_ur_logo, tab_tiles)
         mark_lint_ignore(elec_obj)
 
-        # Concrete Visual 3 (LEFT): Unified golden services catalog emblem (height = 1.56, uncircled)
+        # Concrete Visual 3 (LEFT): Unified golden Ur Portal catalog emblem (height = 1.56, uncircled)
         tot_frame = RoundedRectangle(
             corner_radius=0.14,
             width=1.96,
@@ -775,12 +584,10 @@ class S12Total1048(ShotScene):
             fill_opacity=0.90,
             stroke_width=0,
         ).next_to(tot_frame.get_top() + DOWN * 0.20, ORIGIN, buff=0)
-        tot_icon = load_icon(
-            "layers-fill",
-            pack="bootstrap",
-            color=C.GOLD_LIGHT,
-            height=0.66,
-        ).next_to(tot_frame.get_center() + UP * 0.02, ORIGIN, buff=0)
+        tot_icon = load_product_logo("ur_portal.png", height=0.56).next_to(
+            tot_frame.get_center() + UP * 0.02, ORIGIN, buff=0
+        )
+        tot_icon.lint_ignore = True
         mini_gap = 0.06
         mini_usable = 1.36 - mini_gap
         mini_pa_w = mini_usable * (457.0 / 1048.0)
@@ -804,7 +611,7 @@ class S12Total1048(ShotScene):
             ),
             buff=mini_gap,
         ).next_to(tot_frame.get_bottom() + UP * 0.22, ORIGIN, buff=0)
-        total_obj = VGroup(tot_frame, tot_bar, tot_icon, tot_mini_bar)
+        total_obj = Group(tot_frame, tot_bar, tot_icon, tot_mini_bar)
         mark_lint_ignore(total_obj)
 
         # Sleek thin proportional RTL split bar (no oversized pill boxes)
@@ -1052,7 +859,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     """Boxless RTL architectural comparison: Unified Gateway (RIGHT) vs Duplicated Silos (LEFT).
 
     Pairs a crisply proportioned official Ur Portal logo («بوابة أور») with a boxless, uncircled
-    vector question-mark emblem + name («IraqPass», which has no official logo), symmetric
+    vector question-mark emblem + name («عراق باس», which has no official logo), symmetric
     converging TEAL arrows on the right, parallel separated CORAL dashed silos on the left, and
     a top-aligned crisp vertical divider line.
     """
@@ -1062,7 +869,6 @@ def _build_merge_vs_silo_diagram() -> Group:
     gold_c = ui_color(GOLD, C.BG)
     coral_c = ui_color(CORAL, C.BG)
     col_w = 4.65
-    ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
 
     def _entity_title(text: str, *, max_width: float = 1.75, size: int = 27) -> VGroup:
         """Render entity names dividing the shot in BOLD weight."""
@@ -1081,8 +887,7 @@ def _build_merge_vs_silo_diagram() -> Group:
         return mob
 
     def _ur_entity(accent_col: str) -> Group:
-        ur_emblem = ImageMobject(str(ur_logo_path))
-        ur_emblem.scale_to_fit_height(0.50)
+        ur_emblem = load_product_logo("ur_portal.png", height=0.50)
         ur_emblem.lint_ignore = True
         ur_cap = _entity_title("بوابة أور", max_width=1.75, size=27)
         ur_bar = Line(LEFT * 0.64, RIGHT * 0.64, color=accent_col, stroke_width=2.6, stroke_opacity=0.85)
