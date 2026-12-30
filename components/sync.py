@@ -53,6 +53,8 @@ from components.tokens import (
     C,
     EASE,
     FONT,
+    SFX_MAX_GAIN_DB,
+    SFX_PRESETS,
     _atomic_write_text,
     MIN_FONT_SIZE,
     alpha_composite_hex,
@@ -63,25 +65,9 @@ from components.tokens import (
     wcag_ok,
 )
 
-# Canonical audio/SFX directories and institutional presets (leaf constants; zero upward audio_master import)
-# All 12 SFX presets strictly <= -20.0 dB per WCAG 2.2 SC 1.4.7 (>= 20 dB below foreground speech).
+# Canonical audio/SFX directories (SFX_PRESETS imported & re-exported from components.tokens)
 BUILD_DIR = REPO_ROOT / "build"
 SFX_DIR = REPO_ROOT / "audio" / "sfx"
-SFX_MAX_GAIN_DB = -20.0
-SFX_PRESETS = {
-    "transition": {"file": "whoosh_soft.wav", "gain_db": -22.0},
-    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -20.0},
-    "counter_tick": {"file": "tick_clean.wav", "gain_db": -24.0},
-    "alert": {"file": "chime_low.wav", "gain_db": -20.0},
-    "stinger": {"file": "stinger_subtle.wav", "gain_db": -20.0},
-    "riser": {"file": "riser_swell.wav", "gain_db": -21.0},
-    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -21.0},
-    "tension_swell": {"file": "tension_swell.wav", "gain_db": -21.0},
-    "tension_riser": {"file": "tension_riser.wav", "gain_db": -21.0},
-    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -20.0},
-    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -22.0},
-    "sub_drop": {"file": "sub_drop.wav", "gain_db": -20.0},
-}
 
 RETENTION_BEAT_SFX_MAP = {
     "opening_hook": "stinger",
@@ -2355,15 +2341,30 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 return True
         return False
 
+    def _collect_mixed_2d_hud(self, mob, exclude=None, out: list | None = None) -> list:
+        """Traverse mixed 3D/2D groups and collect descendants tagged `_is_2d_hud`."""
+        result = [] if out is None else out
+        if mob is None or (exclude is not None and mob is exclude):
+            return result
+        if getattr(mob, "_is_2d_hud", False) and not self._contains_3d_geometry(mob):
+            result.append(mob)
+            return result
+        for child in getattr(mob, "submobjects", ()):
+            self._collect_mixed_2d_hud(child, exclude=exclude, out=result)
+        return result
+
     def auto_protect_2d_hud_and_plates(self, exclude=None) -> list:
         """Automatically register all active 2D background plates, persistent logo,
-        and non-3D Arabic HUD text overlays via `register_fixed_hud` /
-        `add_fixed_in_frame_mobjects` so they NEVER tilt or skew during 3D camera moves."""
+        and non-3D Arabic HUD text overlays (including `_is_2d_hud` descendants inside
+        mixed 3D/2D groups such as `radial_gauge_3d`) via `register_fixed_hud` so they
+        NEVER tilt or skew during 3D camera moves."""
         self._ensure_sync_state()
         protected = []
         for mob in list(getattr(self, "mobjects", ())):
             if self._is_2d_plate_or_hud(mob, exclude=exclude):
                 protected.append(mob)
+            elif self._contains_3d_geometry(mob):
+                self._collect_mixed_2d_hud(mob, exclude=exclude, out=protected)
         return self.register_fixed_hud(*protected)
 
     def _remaining_cue_budget(self, *, next_shot_end: float | None = None) -> float | None:
@@ -2500,6 +2501,21 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
         fg_candidates: list = []
         seen_fg: set[int] = set()
+        fixed_hud_ids: set[int] = set()
+        for hud_mob in getattr(self, "_fixed_hud_mobjects", ()):
+            if hud_mob is None:
+                continue
+            fixed_hud_ids.add(id(hud_mob))
+            if hasattr(hud_mob, "get_family"):
+                for child in hud_mob.get_family():
+                    fixed_hud_ids.add(id(child))
+
+        def _is_fixed_hud_or_headline(m) -> bool:
+            if id(m) in fixed_hud_ids:
+                return True
+            if getattr(m, "_is_headline", False) or getattr(m, "_is_fixed_hud", False):
+                return True
+            return False
 
         def _add_fg(m) -> None:
             if m is None or id(m) in logo_ids or id(m) in bg_ids or id(m) in seen_fg:
@@ -2522,11 +2538,13 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 for child in mob.get_family():
                     if child is not mob:
                         descendant_ids.add(id(child))
-        fg_list = [m for m in fg_candidates if id(m) not in descendant_ids]
+        all_fg_roots = [m for m in fg_candidates if id(m) not in descendant_ids]
 
-        is_3d_scene = any(self._contains_3d_geometry(m) for m in fg_list)
+        is_3d_scene = any(self._contains_3d_geometry(m) for m in all_fg_roots)
         if not is_3d_scene and target is not None and id(target) not in logo_ids:
             is_3d_scene = self._contains_3d_geometry(target)
+        # Exclude fixed HUD / top headlines from 2D parallax scaling so headlines stay anchored at SAFE_Y
+        fg_list = all_fg_roots if is_3d_scene else [m for m in all_fg_roots if not _is_fixed_hud_or_headline(m)]
         return is_3d_scene, bg_mobs, fg_list
 
     def _compute_2d_parallax_transform(
@@ -2709,7 +2727,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             if clamped["phi_deg"] is not None:
                 cam_kw["phi"] = math.radians(clamped["phi_deg"])
             if clamped["theta_deg"] is not None:
-                cam_kw["theta"] = math.radians(clamped["theta_deg"])
+                cam_kw["theta"] = prev_theta + math.radians(clamped["theta_deg"])
             if clamped["frame_center"] is not None:
                 cam_kw["frame_center"] = clamped["frame_center"]
             self.move_camera(**cam_kw)

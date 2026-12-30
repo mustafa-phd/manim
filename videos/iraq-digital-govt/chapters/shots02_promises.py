@@ -9,8 +9,6 @@ animations and strict >=38pt mobile typography.
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 from episode_facts import CASH_OUTSIDE_BANKS_PERCENT
 from manim import (
     BOLD,
@@ -721,13 +719,7 @@ class S13SameName(ShotScene):
         )
 
         # RIGHT (Primary / Hero in RTL): Twin realistic tall ~9:19.5 smartphones + collision hub
-        from components.icons import load_sanitized_svg_mobject
-
-        health_logo_path = Path(__file__).resolve().parents[3] / "assets" / "icons" / "iraqpass_health_2021.svg"
-        health_logo = load_sanitized_svg_mobject(health_logo_path)
-        health_logo.set_fill(text_color(C.CREAM, C.BG_DEEP), opacity=1.0).set_stroke(width=0)
-        health_logo.scale_to_fit_width(1.56)
-        mark_lint_ignore(health_logo)
+        health_emblem = load_icon("heart-pulse-fill", pack="bootstrap", color=text_color(GOLD, C.BG_DEEP), height=0.64)
 
         phone_2026 = smartphone_mockup(
             width=2.22,
@@ -750,8 +742,10 @@ class S13SameName(ShotScene):
             height=4.70,
             accent=GOLD,
             status_color=GOLD,
+            title_text="عراق باس",
+            title_size=28,
             badge_text="2021",
-            emblem_mob=health_logo,
+            emblem_mob=health_emblem,
             show_scan_arc=False,
             show_qr=False,
             show_chip=False,

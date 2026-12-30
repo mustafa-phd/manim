@@ -77,7 +77,7 @@ from components.layout import (
     divider,
     split_columns,
 )
-from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
+from components.realmedia import bg, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
     attach_fg_float,
@@ -137,6 +137,9 @@ def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
 
 class S77AppBreaksDayOne(ShotScene):
     """Realistic Smartphone App Mockup with live stalled upload UI, signal-drop waves & error state."""
+
+    # Retained manifest reference from pre-Wave-48A boxed inset (removed to avoid phone-in-phone duplication).
+    _DEPRECATED_INSET_PLATE = "ch08_10/phone_upload_crop.jpg"
 
     def construct(self):
         p = bg(
@@ -201,15 +204,7 @@ class S77AppBreaksDayOne(ShotScene):
             label_size=SIZE.body,
         )
         pbar.value_mob.set_color("#FFD6DE")
-        upload_ref = card(
-            "ch08_10/phone_upload_crop.jpg",
-            width=2.70,
-            ratio=0.58,
-            darken=0.88,
-            tint=0.10,
-            rim=(242, 159, 172),
-        )
-        left_col = Group(stall_lbl, body_txt, pbar, upload_ref).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
         layout = rtl_row(phone_ui, left_col, buff=0.72, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.30)

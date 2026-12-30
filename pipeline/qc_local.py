@@ -2493,6 +2493,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         self._stretch_depth = 0
         self._clamp_seen_lines: set[int] = set()
         self._doc_node_ids: set[int] = set()
+        self._svg_vars: set[str] = set()
 
     @staticmethod
     def _kw_num(call_node: ast.Call, names: tuple[str, ...]) -> tuple[str | None, float | None]:
@@ -2597,6 +2598,10 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
     def visit_Assign(self, node: ast.Assign) -> None:
         if isinstance(node.value, ast.Call):
             cname = _call_func_name(node.value) or ""
+            if cname in ("load_sanitized_svg_mobject", "SVGMobject"):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        self._svg_vars.add(tgt.id)
             if cname == "RoundedRectangle":
                 in_phone_helper = self._num_env_stack[-1][1] if self._num_env_stack else False
                 target_names = [t.id.lower() for t in node.targets if isinstance(t, ast.Name)]
@@ -2733,6 +2738,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     self.layout_icon_violations.append(
                         f"{self.rel}:{node.lineno}: {cname}(emblem_text={emblem_kw.value!r}) must use uncircled Arabic '؟' emblem for عراق باس"
                     )
+        self._check_call_offline_phone_and_svg_guards(node, cname)
         if not self.is_chapter:
             return
         if cname == "fit_width":
@@ -2836,6 +2842,43 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 if iname and iname not in self.available_icons:
                     self.layout_icon_violations.append(
                         f"{self.rel}:{node.lineno}: {cname}({iname!r}) missing from assets/icons/"
+                    )
+
+    def _check_call_offline_phone_and_svg_guards(self, node: ast.Call, cname: str) -> None:
+        if cname in ("smartphone_mockup", "iraq_pass_phone", "_build_iraq_pass_phone"):
+            icon_kw = next((kw.value for kw in node.keywords if kw.arg == "icon_name"), None)
+            offline_kw = next((kw.value for kw in node.keywords if kw.arg == "offline"), None)
+            if (
+                isinstance(icon_kw, ast.Constant)
+                and isinstance(icon_kw.value, str)
+                and icon_kw.value.strip().lower().removesuffix(".svg")
+                in ("wifi-off", "cloud-slash", "x-circle", "exclamation-triangle", "slash-circle", "reception-0", "shield-x")
+                and isinstance(offline_kw, ast.Constant)
+                and offline_kw.value is False
+            ):
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname}(icon_name={icon_kw.value!r}, offline=False) "
+                    "contradicts disconnected/error phone state (must render offline status chrome)"
+                )
+        if not self.is_chapter:
+            return
+        for arg in (*node.args, *(kw.value for kw in node.keywords)):
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and "iraqpass_health_2021" in arg.value.lower():
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: {cname} references forbidden English badge asset 'iraqpass_health_2021.svg'"
+                )
+        if cname in ("mark_lint_ignore", "_mark_lint_ignore"):
+            for arg in node.args:
+                is_svg_call = (
+                    isinstance(arg, ast.Call)
+                    and isinstance(arg.func, (ast.Name, ast.Attribute))
+                    and (arg.func.id if isinstance(arg.func, ast.Name) else arg.func.attr)
+                    in ("SVGMobject", "load_icon", "deep_icon")
+                )
+                is_svg_name = isinstance(arg, ast.Name) and "svg" in arg.id.lower()
+                if is_svg_call or is_svg_name:
+                    self.layout_icon_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}() must not suppress lint on loaded SVG assets"
                     )
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -4435,6 +4478,224 @@ def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=8.0):
     return len(tails), violations, tails
 
 
+def _shot_prefix_for_focus(shot_name: str) -> str:
+    """Extract canonical shot cue prefix (e.g. `S53D`, `S21b`, `S81d2`, `S07`) from a shot class name."""
+    m = re.match(r"^(S\d+(?:[a-z]\d?|[A-Z](?=[A-Z]))?)", str(shot_name))
+    return m.group(1) if m else str(shot_name)
+
+
+def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], dict[str, list[tuple[str, str, str]]], dict[str, list[str]]]:
+    """Extract CH*_WORD_CUES, RETENTION_BEATS, and CAMERA_FOCUS_PUSHES shot names from drivers.py AST."""
+    ch_cues: dict[str, list] = {}
+    ret_beats: dict[str, list[tuple[str, str, str]]] = {}
+    focus_shots: dict[str, list[str]] = {}
+    for stmt in getattr(tree, "body", ()):
+        if isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                if isinstance(tgt, ast.Name):
+                    m_ch = re.match(r"^CH(\d+)_WORD_CUES$", tgt.id)
+                    if m_ch:
+                        try:
+                            ch_cues[f"ch{int(m_ch.group(1)):02d}"] = list(ast.literal_eval(stmt.value))
+                        except Exception:
+                            continue
+        elif isinstance(stmt, ast.ClassDef):
+            m_cls = re.match(r"^Chapter(\d+)$", stmt.name)
+            if not m_cls:
+                continue
+            ch_id = f"ch{int(m_cls.group(1)):02d}"
+            for body_stmt in stmt.body:
+                if not isinstance(body_stmt, ast.Assign):
+                    continue
+                for tgt in body_stmt.targets:
+                    if isinstance(tgt, ast.Name) and tgt.id == "RETENTION_BEATS":
+                        try:
+                            ret_beats[ch_id] = [tuple(x) for x in ast.literal_eval(body_stmt.value)]
+                        except Exception:
+                            pass
+                    elif isinstance(tgt, ast.Name) and tgt.id == "CAMERA_FOCUS_PUSHES" and isinstance(body_stmt.value, ast.Dict):
+                        names = [
+                            str(k.value)
+                            for k in body_stmt.value.keys
+                            if isinstance(k, ast.Constant) and isinstance(k.value, str)
+                        ]
+                        focus_shots[ch_id] = names
+    return ch_cues, ret_beats, focus_shots
+
+
+def _audit_aligned_retention_and_pacing(
+    root,
+    ep_dir,
+    *,
+    max_inter_cue_gap: float = 8.0,
+    max_retention_gap: float = 180.0,
+    max_focus_desert: float = 45.0,
+) -> tuple[int, list[str]]:
+    """Audit aligned RETENTION_BEATS windows/gaps/phrases, inter-cue gaps <= 8.0s,
+    and macro CAMERA_FOCUS_PUSHES intervals <= 45.0s against `script_segments.json`."""
+    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
+    segments_path = Path(ep_dir) / "script_segments.json"
+    if not drivers_path.is_file() or not segments_path.is_file():
+        return 0, []
+    try:
+        from components.cues import align_chapters_word_cues
+    except ImportError:
+        return 0, []
+
+    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
+    if not ch_cues:
+        return 0, []
+    try:
+        data = json.loads(segments_path.read_text(encoding="utf-8"))
+    except Exception:
+        return 0, []
+    segs = data.get("segments") or []
+    total_dur = float(data.get("timeline_duration_s") or 0.0)
+    if not segs or total_dur <= 0.0:
+        return 0, []
+
+    gap_s = float(data.get("gap_s", 0.1))
+    sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
+    gaps_total = gap_s * max(0, len(segs) - 1)
+    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
+    punct = "،.؛:؟!«»()[]—-\"'"
+    nar_weights = [
+        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
+        if s.get("kind") == "narration" else 0
+        for s in segs
+    ]
+    tot_w = float(sum(nar_weights)) or 1.0
+    words: list[dict] = []
+    chapter_spans: dict[str, list[float]] = {}
+    cursor = 0.0
+    for idx, (s, w) in enumerate(zip(segs, nar_weights)):
+        ch_num = s.get("chapter")
+        ch_id = f"ch{int(ch_num):02d}" if ch_num is not None else "ch01"
+        dur = float(s.get("duration_s", 1.0)) if s.get("kind") == "sdh" else nar_budget * (w / tot_w)
+        seg_start, seg_end = cursor, cursor + dur
+        if s.get("kind") != "sdh":
+            toks = [t for t in str(s.get("ar", "")).split() if t]
+            if toks:
+                step = dur / len(toks)
+                for ti, tok in enumerate(toks):
+                    words.append({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)})
+        if ch_id not in chapter_spans:
+            chapter_spans[ch_id] = [seg_start, seg_end]
+        else:
+            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
+            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
+        cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
+
+    ordered_ids = sorted(ch_cues.keys())
+    span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
+    aligned = align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
+
+    violations: list[str] = []
+    checks_done = 0
+
+    # 1. Retention beat windows, <= 180s gaps, and multi-word phrases
+    beat_timeline: list[tuple[float, str, str, str]] = []
+    target_windows = {"rehook_2m30_3m00": (150.0, 180.0), "rehook_5m30_6m00": (330.0, 360.0)}
+    for ch_id in ordered_ids:
+        a = aligned.get(ch_id) or {}
+        phrase_by_key = {str(item[0]): str(item[1]) for item in ch_cues[ch_id] if len(item) >= 2}
+        for beat in ret_beats_map.get(ch_id, ()):
+            if len(beat) < 3:
+                continue
+            ck, _label, btype = str(beat[0]), str(beat[1]), str(beat[2])
+            checks_done += 1
+            phrase = phrase_by_key.get(ck, "")
+            if len([t for t in phrase.split() if t.strip(punct)]) < 2:
+                violations.append(f"{drivers_path.name} {ch_id}:{ck} single-word retention cue phrase {phrase!r} (require >= 2 words)")
+            entry = a.get(ck)
+            if not isinstance(entry, dict) or "start" not in entry:
+                violations.append(f"{drivers_path.name} {ch_id}:{ck} retention beat missing aligned timestamp")
+                continue
+            t_s = float(entry["start"])
+            beat_timeline.append((t_s, ch_id, btype, ck))
+            if btype in target_windows:
+                lo, hi = target_windows[btype]
+                if not (lo <= t_s <= hi):
+                    violations.append(f"{drivers_path.name} {ch_id}:{ck} ({btype}) aligned at {t_s:.2f}s outside [{lo:.0f}s, {hi:.0f}s]")
+    beat_timeline.sort(key=lambda x: x[0])
+    for (t1, c1, _, k1), (t2, c2, _, k2) in zip(beat_timeline, beat_timeline[1:]):
+        if t2 - t1 > float(max_retention_gap) + 1e-6:
+            violations.append(f"{drivers_path.name} aligned retention beat desert {t2 - t1:.2f}s > {float(max_retention_gap):.1f}s ({c1}:{k1} -> {c2}:{k2})")
+
+    # 2. Aligned inter-cue gaps <= 8.0s
+    for ch_id in ordered_ids:
+        a = aligned.get(ch_id) or {}
+        items = sorted(((float(v["start"]), str(k)) for k, v in a.items() if isinstance(v, dict) and "start" in v))
+        checks_done += len(items)
+        for (t1, k1), (t2, k2) in zip(items, items[1:]):
+            if t2 - t1 > float(max_inter_cue_gap) + 1e-6:
+                violations.append(f"{drivers_path.name} {ch_id} aligned inter-cue gap {t2 - t1:.2f}s > {float(max_inter_cue_gap):.1f}s ({k1} -> {k2})")
+
+    # 3. Macro CAMERA_FOCUS_PUSHES deserts <= 45.0s
+    push_pts: list[tuple[float, str, str]] = []
+    for ch_id in ordered_ids:
+        a = aligned.get(ch_id) or {}
+        for sn in focus_shots_map.get(ch_id, ()):
+            p = _shot_prefix_for_focus(sn)
+            p_lo, p_co, p_co_lo = p.lower() + ".", p + ":", p.lower() + ":"
+            ts = [float(v["start"]) for k, v in a.items() if isinstance(k, str) and (k.startswith(p_lo) or k.startswith(p_co) or k.startswith(p_co_lo))]
+            t_push = (min(ts) + max(ts)) / 2.0 if ts else span_tuples.get(ch_id, (0.0, 0.0))[0]
+            push_pts.append((t_push, ch_id, sn))
+    if push_pts:
+        push_pts.sort(key=lambda x: x[0])
+        checks_done += len(push_pts)
+        bounded = [(0.0, "ch01", "START"), *push_pts, (total_dur, ordered_ids[-1], "END")]
+        for (t1, c1, s1), (t2, c2, s2) in zip(bounded, bounded[1:]):
+            if t2 - t1 > float(max_focus_desert) + 1e-6:
+                violations.append(f"{drivers_path.name} aligned focus-push desert {t2 - t1:.2f}s > {float(max_focus_desert):.1f}s ({c1}:{s1} -> {c2}:{s2})")
+
+    return checks_done, violations
+
+
+def check_camera_and_hud_contracts(repo_root=REPO_ROOT):
+    """Verify relative `prev_theta` camera push math in `components/sync.py` and
+    2D HUD protection for `radial_gauge_3d` in `components/three_d.py`."""
+    root = Path(repo_root)
+    violations: list[str] = []
+
+    sync_path = root / "components" / "sync.py"
+    if sync_path.is_file():
+        sync_src = sync_path.read_text(encoding="utf-8")
+        sync_tree = _parse_ast_cached(sync_path, filename=str(sync_path))
+        cls_node = next((n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene"), None)
+        methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)} if cls_node else {}
+        exec_src = ast.get_source_segment(sync_src, methods["_execute_camera_push"]) if "_execute_camera_push" in methods else ""
+        if "prev_theta + math.radians(" not in (exec_src or ""):
+            violations.append("components/sync.py:_execute_camera_push must compute relative theta via prev_theta + math.radians(...)")
+        prot_src = ast.get_source_segment(sync_src, methods["auto_protect_2d_hud_and_plates"]) if "auto_protect_2d_hud_and_plates" in methods else ""
+        if "_collect_mixed_2d_hud" not in (prot_src or "") and "_is_2d_hud" not in (prot_src or ""):
+            violations.append("components/sync.py:auto_protect_2d_hud_and_plates must traverse mixed 3D/2D groups for _is_2d_hud descendants")
+    else:
+        violations.append("components/sync.py not found")
+
+    three_d_path = root / "components" / "three_d.py"
+    if three_d_path.is_file():
+        td_src = three_d_path.read_text(encoding="utf-8")
+        td_tree = _parse_ast_cached(three_d_path, filename=str(three_d_path))
+        rg_node = next((n for n in td_tree.body if isinstance(n, ast.FunctionDef) and n.name == "radial_gauge_3d"), None)
+        rg_src = ast.get_source_segment(td_src, rg_node) if rg_node else ""
+        if "frame_3d_safe(ring_grp)" not in (rg_src or ""):
+            violations.append("components/three_d.py:radial_gauge_3d must call frame_3d_safe(ring_grp) only (not full gauge)")
+        if "_is_2d_hud = True" not in (rg_src or ""):
+            violations.append("components/three_d.py:radial_gauge_3d must mark readout/subtitle with _is_2d_hud = True")
+    else:
+        violations.append("components/three_d.py not found")
+
+    ok = not violations
+    return {
+        "name": "camera_and_hud_contracts",
+        "ok": ok,
+        "violations": violations,
+        "detail": "Relative prev_theta math & radial_gauge_3d 2D HUD protection verified" if ok else f"{len(violations)} camera/HUD violation(s): {'; '.join(violations)}",
+    }
+
+
 def check_retention_pacing(
     repo_root=REPO_ROOT,
     max_static_hold=MAX_STATIC_HOLD_SECONDS,
@@ -4477,6 +4738,12 @@ def check_retention_pacing(
     )
     waits_checked += tail_checked
     violations.extend(tail_violations)
+
+    aligned_checked, aligned_violations = _audit_aligned_retention_and_pacing(
+        root, ep_dir,
+    )
+    waits_checked += aligned_checked
+    violations.extend(aligned_violations)
 
     violations.extend(_find_premature_closing_promises(root, episode_dir=ep_dir))
 
@@ -10386,6 +10653,7 @@ def evaluate_quality_gate(
 
     checks = [
         check_wcag_contrast(),
+        check_camera_and_hud_contracts(repo_root=root),
         check_retention_pacing(repo_root=root, episode_dir=ep_dir),
         contract_res,
         check_core_and_smoke(

@@ -3069,13 +3069,13 @@ def test_tension_ducking_drivers_sub_drop_staged_filters_and_script_cleanup(tmp_
                 chapter_offset = max(float(e["t"]) for e in ch_events) + 5.0
                 events.extend(ch_events)
 
-    assert len(events) == 126
+    assert len(events) == 130
     matched = [
         e for e in events
         if audio_master._normalize_preset_key(str(e["preset"])) in (audio_master.TENSION_SFX_PRESETS | audio_master._TENSION_IMPACT_PRESETS)
     ]
     sub_drops = [e for e in matched if audio_master._normalize_preset_key(str(e["preset"])) == "sub_drop"]
-    assert len(matched) == 99 and len(sub_drops) == 12
+    assert len(matched) == 103 and len(sub_drops) == 12
 
     filt = audio_master.build_tension_ducking_filter(events, base_db=-26.0, wcag_ceiling_db=-23.5)
     assert filt.count("volume='") >= 5
@@ -3426,6 +3426,95 @@ def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_pat
         assert audio_master.AAC_PEAK_LIMITER_FILTER in tts_ln_afs[1]
         final_af = seen_cmds[-1][seen_cmds[-1].index("-af") + 1]
         assert audio_master.AAC_PEAK_LIMITER_FILTER in final_af
+
+
+def test_drivers_riser_lead_in_and_sfx_preset_unification():
+    from components import sync, tokens
+    from pipeline import audio_master
+
+    assert sync.SFX_PRESETS is tokens.SFX_PRESETS
+    assert audio_master.SFX_PRESETS is tokens.SFX_PRESETS
+    for name, preset in tokens.SFX_PRESETS.items():
+        assert float(preset["gain_db"]) <= tokens.SFX_MAX_GAIN_DB + 1e-9, (
+            f"SFX preset {name!r} gain_db={preset['gain_db']} exceeds {tokens.SFX_MAX_GAIN_DB}"
+        )
+
+    drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
+    assert "def riser_at(" in drivers_src
+    # Verify no chapter driver schedules a riser at the exact same timestamp as its paired impact/stinger
+    sys_path_added = str(REPO_ROOT / "videos" / "iraq-digital-govt") not in sys.path
+    if sys_path_added:
+        sys.path.insert(0, str(REPO_ROOT / "videos" / "iraq-digital-govt"))
+    try:
+        import importlib
+
+        drv = importlib.import_module("chapters.drivers")
+        overlaps: list[str] = []
+        for attr in dir(drv):
+            if not attr.startswith("Chapter"):
+                continue
+            cls = getattr(drv, attr)
+            if not isinstance(cls, type) or not hasattr(cls, "_sfx_cues"):
+                continue
+            sfx = list(getattr(cls, "_sfx_cues", []) or [])
+            risers = [e for e in sfx if str(e.get("preset", "")) in ("riser", "boom", "whoosh")]
+            impacts = [e for e in sfx if str(e.get("preset", "")) in ("impact", "stinger", "shutter")]
+            for r in risers:
+                rt = float(r.get("t", -1.0))
+                assert rt >= 0.0, f"{attr} negative riser timestamp {rt}"
+                for imp in impacts:
+                    if abs(rt - float(imp.get("t", -99.0))) < 0.05:
+                        overlaps.append(f"{attr}: {r} overlaps {imp}")
+        assert not overlaps, f"Simultaneous riser+impact cues found: {overlaps}"
+    finally:
+        if sys_path_added:
+            sys.path.remove(str(REPO_ROOT / "videos" / "iraq-digital-govt"))
+
+
+def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
+    from pipeline import audio_master
+
+    flt = audio_master.build_tension_ducking_filter(
+        [{"t": 7.70, "preset": "riser"}, {"t": 8.90, "preset": "stinger"}],
+        base_db=-24.0,
+        swell_db=3.5,
+        dip_db=-5.5,
+        swell_window_s=1.0,
+        dip_window_s=0.45,
+    )
+    assert flt and "volume=" in flt
+    # Pre-impact swell ramps before t=7.70 and post-impact dip fires at t=8.90
+    assert "between(t,6.700,7.700)" in flt
+    assert "between(t,8.900,9.350)" in flt
+
+    af, extra = audio_master._build_export_audio_filter(
+        apply_loudnorm=True,
+        lufs=-14.0,
+        tp=-1.0,
+        use_soxr=False,
+        measured_loudnorm=None,
+        loudnorm_pad_duration_s=None,
+        audio_duration=5.0,
+        video_duration=5.0,
+    )
+    assert "loudnorm=I=-14.0:TP=-1.5" in af
+    assert audio_master.AAC_PEAK_LIMITER_FILTER in af
+    assert af.index("loudnorm=") < af.index(audio_master.AAC_PEAK_LIMITER_FILTER)
+    assert "-shortest" in extra
+
+    with pytest.raises(ValueError, match="measured_loudnorm"):
+        audio_master._build_export_audio_filter(
+            apply_loudnorm=True,
+            lufs=-14.0,
+            tp=-1.0,
+            use_soxr=False,
+            measured_loudnorm=None,
+            loudnorm_pad_duration_s=None,
+            audio_duration=5.0,
+            video_duration=5.0,
+            require_measured_loudnorm=True,
+        )
+
 
 
 

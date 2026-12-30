@@ -52,6 +52,7 @@ if __package__ in (None, ""):
 
     _bootstrap_cli_package(__package__, __file__)
 
+from components.tokens import SFX_PRESETS as SFX_PRESETS
 from pipeline import align as align_mod
 from pipeline import captions as cap_mod
 from pipeline import qc_core as _qc_core
@@ -208,21 +209,6 @@ DUBBING_STEM_FILENAMES = {
     "dub_en_guide": "dub_en_guide_48khz.wav",
 }
 
-# Subtle institutional SFX gain presets (dB relative to voiceover, WCAG 2.2 SC 1.4.7 <= -20.0 dB)
-SFX_PRESETS = {
-    "transition": {"file": "whoosh_soft.wav", "gain_db": -20.0},
-    "hero_pop": {"file": "pop_subtle.wav", "gain_db": -20.0},
-    "counter_tick": {"file": "tick_clean.wav", "gain_db": -22.0},
-    "alert": {"file": "chime_low.wav", "gain_db": -20.0},
-    "stinger": {"file": "stinger_subtle.wav", "gain_db": -20.0},
-    "riser": {"file": "riser_swell.wav", "gain_db": -20.0},
-    "loop_bridge_riser": {"file": "loop_bridge_riser.wav", "gain_db": -20.0},
-    "tension_swell": {"file": "tension_swell.wav", "gain_db": -20.0},
-    "tension_riser": {"file": "tension_riser.wav", "gain_db": -20.0},
-    "payoff_stinger": {"file": "payoff_stinger.wav", "gain_db": -20.0},
-    "loop_seamless_return": {"file": "loop_return_chime.wav", "gain_db": -20.0},
-    "sub_drop": {"file": "sub_drop.wav", "gain_db": -20.0},
-}
 _KNOWN_SFX_FILENAMES = frozenset(cfg["file"] for cfg in SFX_PRESETS.values())
 
 TENSION_SFX_PRESETS = frozenset({
@@ -1896,10 +1882,12 @@ def build_tension_ducking_filter(
             continue
         t0 = _validate_timestamp(ev.get("t", ev.get("time_s", 0.0)), label=f"tension_events[{idx}].t")
         if preset_key in _TENSION_RISER_PRESETS:
-            t_peak = round(t0 + sw_win, 3)
-            t_dip_end = round(t_peak + dp_win, 3)
-            raw_swells.append((round(t0, 3), t_peak))
-            raw_dips.append((t_peak, t_dip_end))
+            t_swell_start = round(max(0.0, t0 - sw_win), 3)
+            t_impact = round(t0, 3)
+            t_dip_end = round(t_impact + dp_win, 3)
+            if t_impact - t_swell_start >= 0.02:
+                raw_swells.append((t_swell_start, t_impact))
+            raw_dips.append((t_impact, t_dip_end))
         else:
             t_end = round(t0 + dp_win, 3)
             raw_dips.append((round(t0, 3), t_end))
@@ -5547,30 +5535,32 @@ def _build_export_audio_filter(
     audio_duration: float | None,
     video_duration: float | None,
     aac_headroom: bool = True,
+    require_measured_loudnorm: bool = False,
 ) -> tuple[str, list[str]]:
-    """Build canonical 48 kHz audio filter chain (2-pass loudnorm with `-1.5 dBTP` AAC-LC
-    headroom and post-loudnorm peak limiting, video-duration pad/trim, and mandatory `-shortest`)."""
+    """Build canonical 48 kHz audio filter chain (2-pass or single-pass loudnorm with
+    `-1.5 dBTP` AAC-LC headroom and post-loudnorm peak limiting, video-duration pad/trim,
+    and mandatory `-shortest`)."""
     af_stages: list[str] = []
     resample = _resample_48k_filter(use_soxr=use_soxr)
     eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
-    fallback_limiter = AAC_PEAK_LIMITER_FILTER if aac_headroom else PEAK_LIMITER_FILTER
     if apply_loudnorm:
-        if measured_loudnorm is not None:
-            ln = _build_loudnorm_filter(
-                target_lufs=lufs,
-                true_peak_dbtp=eff_tp,
-                measured_loudnorm=measured_loudnorm,
+        if measured_loudnorm is None and require_measured_loudnorm:
+            raise ValueError(
+                "measured_loudnorm stats are required when apply_loudnorm=True and require_measured_loudnorm=True"
             )
-            af_stages.append(resample)
-            if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
-                af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
-            af_stages.extend([ln, resample])
-            if aac_headroom:
-                af_stages.append(AAC_PEAK_LIMITER_FILTER)
-            if loudnorm_pad_duration_s is not None and audio_duration is not None and audio_duration > 0.0:
-                af_stages.extend([f"atrim=0:{float(audio_duration):.6f}", "asetpts=PTS-STARTPTS"])
-        else:
-            af_stages.extend([resample, fallback_limiter])
+        ln = _build_loudnorm_filter(
+            target_lufs=lufs,
+            true_peak_dbtp=eff_tp,
+            measured_loudnorm=measured_loudnorm,
+        )
+        af_stages.append(resample)
+        if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
+            af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
+        af_stages.extend([ln, resample])
+        if aac_headroom:
+            af_stages.append(AAC_PEAK_LIMITER_FILTER)
+        if loudnorm_pad_duration_s is not None and audio_duration is not None and audio_duration > 0.0:
+            af_stages.extend([f"atrim=0:{float(audio_duration):.6f}", "asetpts=PTS-STARTPTS"])
     else:
         af_stages.append(resample)
         if aac_headroom:
@@ -5625,6 +5615,7 @@ def build_export_profile_cmd(
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
+    require_measured_loudnorm: bool = False,
 ) -> list[str]:
     """Construct the canonical FFmpeg command for a 16:9 SDR ITU-R BT.709 export profile
     (`youtube-8k60` or `facebook-1080p60`)."""
@@ -5696,6 +5687,7 @@ def build_export_profile_cmd(
         audio_duration=audio_duration,
         video_duration=video_duration,
         aac_headroom=_profile_uses_aac_headroom(spec),
+        require_measured_loudnorm=require_measured_loudnorm,
     )
     return cmd + [
         "-af", af_chain,

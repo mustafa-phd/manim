@@ -722,19 +722,27 @@ class S01Hook(ShotScene):
                 rate_func=ease_out_cubic,
             )
 
-            if "s01.google_cloud" in cue_times:
-                kb_wait(scene, plate, "s01.google_cloud")
-                rt = scene.dur("s01.google_cloud", cap=0.75)
-            else:
-                rt = 0.70
-            scene.play(
-                LaggedStart(*[pop_in(r, shift=LEFT * 0.22) for r in pillars.rows], lag_ratio=0.20),
-                GrowFromEdge(progress_bar.right_fill, LEFT),
-                GrowFromEdge(progress_bar.left_fill, RIGHT),
-                GrowFromCenter(progress_bar.fulcrum),
-                run_time=rt,
-                rate_func=ease_out_cubic,
-            )
+            pillar_cues = ("s01.iraq_pass", "s01.cloud", "s01.google_cloud")
+            rows = list(pillars.rows)
+            for idx, (row_mob, cue_key) in enumerate(zip(rows, pillar_cues)):
+                if cue_key in cue_times:
+                    kb_wait(scene, plate, cue_key)
+                    row_rt = scene.dur(cue_key, cap=0.65)
+                else:
+                    row_rt = 0.55
+                anims = [pop_in(row_mob, shift=LEFT * 0.22)]
+                if idx == len(rows) - 1:
+                    anims.extend([
+                        GrowFromEdge(progress_bar.right_fill, LEFT),
+                        GrowFromEdge(progress_bar.left_fill, RIGHT),
+                        GrowFromCenter(progress_bar.fulcrum),
+                    ])
+                scene.play(
+                    *anims,
+                    plate.animate.scale(1.008),
+                    run_time=max(0.35, row_rt),
+                    rate_func=ease_out_cubic,
+                )
 
             if "s01.loop" in cue_times:
                 kb_wait(scene, plate, "s01.loop")
