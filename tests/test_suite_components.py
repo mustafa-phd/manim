@@ -1447,6 +1447,66 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 
 
 @pytest.mark.requires_manim
+@pytest.mark.requires_pil
+def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
+    """Animated logo front layer must omit satelliteKnockoutMask, preserve orbitKnockoutMask,
+    and render an unbroken front orbit ring at the satellite start coordinate."""
+    import xml.etree.ElementTree as ET
+    from PIL import Image
+    from components.layout import (
+        LOGO_SVG,
+        _LOGO_ORBIT_START_X,
+        _LOGO_ORBIT_START_Y,
+        _rasterize_logo_layers,
+        _split_logo_svg_layers,
+    )
+
+    raw_svg = LOGO_SVG.read_text(encoding="utf-8")
+    split = _split_logo_svg_layers(raw_svg)
+    assert split is not None
+    _back_svg, emb_svg, _sat_svg = split
+    assert "satelliteKnockoutMask" not in emb_svg
+
+    emb_root = ET.fromstring(emb_svg)
+    masks = {
+        el.attrib.get("id")
+        for el in emb_root.iter()
+        if el.tag.split("}")[-1] == "mask"
+    }
+    assert "satelliteKnockoutMask" not in masks
+    assert "orbitKnockoutMask" in masks
+
+    by_id = {el.attrib.get("id"): el for el in emb_root.iter() if el.attrib.get("id")}
+    assert "orbitFront" in by_id
+    assert "mask" not in by_id["orbitFront"].attrib
+    assert "emblemCore" in by_id
+    assert by_id["emblemCore"].attrib.get("mask") == "url(#orbitKnockoutMask)"
+
+    # Guard against whitespace/quote variations in mask attribute syntax
+    variant_svg = raw_svg.replace(
+        'mask="url(#satelliteKnockoutMask)"',
+        'mask="  url( \'#satelliteKnockoutMask\' )  "',
+    )
+    variant_split = _split_logo_svg_layers(variant_svg)
+    assert variant_split is not None
+    variant_root = ET.fromstring(variant_split[1])
+    variant_front = next(el for el in variant_root.iter() if el.attrib.get("id") == "orbitFront")
+    assert "mask" not in variant_front.attrib
+
+    # When SVG rasterization is available, the front orbit ring must be solid at the start node
+    layers = _rasterize_logo_layers()
+    if layers is not None:
+        with Image.open(layers["emblem_front"]) as im_raw:
+            im = im_raw.convert("RGBA")
+            x0, y0, _x1, _y1 = layers["crop_box"]
+            scale_px = float(layers["render_size"]) / float(layers["svg_viewbox"])
+            px = int(round(_LOGO_ORBIT_START_X * scale_px - x0))
+            py = int(round(_LOGO_ORBIT_START_Y * scale_px - y0))
+            assert 0 <= px < im.width and 0 <= py < im.height
+            assert im.getpixel((px, py))[3] > 0
+
+
+@pytest.mark.requires_manim
 def test_bidi_bignum_ranges_signs_floor_and_kufi_decimal_counter():
     """BiDi-immune VGroup ranges/signs, 38pt legibility floor, and Noto Kufi DecimalNumber binding."""
     from components.arabic import AR_FONT, MIN_FONT_SIZE, ar_decimal_number, ar_numeric_markup
