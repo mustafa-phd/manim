@@ -882,6 +882,24 @@ def _kinetic_wait_until(scene, plate_mob, target_time: float, cue_key: str | Non
         })
 
 
+def _preroll_wait_on_prev_plate(
+    scene,
+    plate_mob,
+    first_cue_time: float | None,
+    dissolve_rt: float,
+    *,
+    cue_key: str | None = None,
+) -> None:
+    """Hold the outgoing shot (plate + live foreground motion) until `first_cue_time - dissolve_rt`."""
+    prev_group = getattr(scene, "_prev_shot_group", None)
+    if prev_group is None or first_cue_time is None:
+        return
+    target_pre = float(first_cue_time) - float(dissolve_rt)
+    if target_pre > _scene_now(scene):
+        prev_plate = prev_group.submobjects[0] if getattr(prev_group, "submobjects", None) else plate_mob
+        _kinetic_wait_until(scene, prev_plate, target_pre, cue_key=cue_key)
+
+
 def _cue_run_time(scene, cue_key, default: float, cap: float | None = None, minimum: float = 0.32) -> float:
     """Return cue-bounded animation duration when `cue_key` is active, else `default`."""
     cue_times = getattr(scene, "cue_times", None) or {}
@@ -1318,6 +1336,14 @@ def _reveal_show_body(
             _kinetic_wait_until(scene, plate_mob, t, cue_key=f"{shot_id}:{cue}")
         return ck
 
+    if head is not None:
+        first_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
+    else:
+        first_cue_arg = next((c for c, m, k in steps if m is not None and k != "none"), None)
+    if first_cue_arg is not None:
+        _first_ck, first_t = _lookup_cue_time(first_cue_arg)
+        _preroll_wait_on_prev_plate(scene, plate_mob, first_t, 0.7, cue_key=f"{shot_id}:{first_cue_arg}")
+
     crossfade_plate(scene, plate_mob, run_time=0.7)
     with _keep_plate_drifting(plate_mob):
         if head is not None:
@@ -1541,6 +1567,17 @@ def _reveal_graph_body(
     consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
 
+    if pre_motion is None:
+        first_ck, first_t = None, None
+        if head is not None:
+            if head_cue and head_cue in cue_times:
+                first_ck, first_t = head_cue, float(cue_times[head_cue])
+            elif shot_cues:
+                first_ck, first_t = shot_cues[0]
+        elif (chunks or motion is not None) and shot_cues:
+            first_ck, first_t = shot_cues[0]
+        _preroll_wait_on_prev_plate(scene, plate_mob, first_t, 0.55, cue_key=first_ck)
+
     transition_plate(scene, plate_mob, run_time=0.55)
     if pre_motion is not None:
         with _keep_plate_drifting(plate_mob):
@@ -1625,6 +1662,23 @@ def _reveal_linear_body(
     cue_times = getattr(scene, "cue_times", None) or {}
     consumed = getattr(scene, "_consumed_cues", set())
     cue_idx = 0
+
+    first_ck, first_t = None, None
+    lead_rt = 1.05 if head.width > 0.1 else 0.55
+    if head.width > 0.1:
+        if shot_cues:
+            first_ck, first_t = shot_cues[0]
+    else:
+        for step in steps:
+            if step[1] == "dim":
+                continue
+            sc = step[2] if (len(step) > 2 and step[1] != "sweep" and isinstance(step[2], str)) else None
+            if sc and sc in cue_times:
+                first_ck, first_t = sc, float(cue_times[sc])
+            elif shot_cues:
+                first_ck, first_t = shot_cues[0]
+            break
+    _preroll_wait_on_prev_plate(scene, plate_mob, first_t, lead_rt, cue_key=first_ck)
 
     plate_mob.scale(1.07)
     transition_plate(scene, plate_mob, run_time=0.55)
@@ -1803,7 +1857,6 @@ def _reveal_custom_body(
         _bounded_kinetic_hold(
             scene, plate_mob, 0.85, next_shot_end=next_end, fg_mobs=[placed_head, *all_chunks],
         )
-    clear_fg_motion(scene, *all_chunks)
     store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
 
 
@@ -1920,8 +1973,6 @@ def _cine_engine(
     _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
     fg_items = [*([head] if head is not None else []), *all_mobs]
     _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
-    if float(eff_hold) > 0.0:
-        clear_fg_motion(scene, *([plate_mob, head, *all_mobs] if mode == "linear" else all_mobs))
     store_shot(scene, Group(plate_mob, *fg_items))
     if mode == "show" and lock_hud:
         lock_2d_hud(scene, plate_mob, head)
@@ -1979,69 +2030,66 @@ def play_live_beats(
 ):
     """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
     strictly respecting the remaining shot/chapter time budget, suspending conflicting
-    foreground updaters per beat, executing any pending in-shot camera focus push, and
-    always cleaning up foreground motion in a `finally` block.
+    foreground updaters per beat, and executing any pending in-shot camera focus push.
+    Foreground motion updaters remain active until the incoming plate dissolve or chapter teardown.
     """
     if not getattr(scene, "animate_mode", False):
         return
-    try:
-        resolved = beats() if callable(beats) else beats
-        valid_beats = []
-        for anims, rt, rf in resolved:
-            valid = [a for a in anims if a is not None]
-            if valid:
-                valid_beats.append((valid, max(0.05, float(rt)), rf))
-        if not valid_beats:
+    resolved = beats() if callable(beats) else beats
+    valid_beats = []
+    for anims, rt, rf in resolved:
+        valid = [a for a in anims if a is not None]
+        if valid:
+            valid_beats.append((valid, max(0.05, float(rt)), rf))
+    if not valid_beats:
+        return
+
+    budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
+    if budget is not None:
+        floor_rt = max(0.05, float(min_beat_rt))
+        if budget < floor_rt:
             return
+        total_req = sum(rt for _, rt, _ in valid_beats)
+        if total_req > budget + 1e-6:
+            scale = budget / total_req
+            if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
+                valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
+            else:
+                kept = list(valid_beats)
+                while len(kept) > 1:
+                    kept.pop()
+                    kept_req = sum(rt for _, rt, _ in kept)
+                    if kept_req <= budget + 1e-6:
+                        break
+                    k_scale = budget / kept_req
+                    if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
+                        kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
+                        break
+                if len(kept) == 1 and kept[0][1] > budget:
+                    kept = [(kept[0][0], budget, kept[0][2])]
+                valid_beats = kept
 
-        budget = float(max_budget) if max_budget is not None else _derive_live_beats_budget(scene)
-        if budget is not None:
-            floor_rt = max(0.05, float(min_beat_rt))
-            if budget < floor_rt:
-                return
-            total_req = sum(rt for _, rt, _ in valid_beats)
-            if total_req > budget + 1e-6:
-                scale = budget / total_req
-                if all(rt * scale >= floor_rt for _, rt, _ in valid_beats):
-                    valid_beats = [(anims, rt * scale, rf) for anims, rt, rf in valid_beats]
-                else:
-                    kept = list(valid_beats)
-                    while len(kept) > 1:
-                        kept.pop()
-                        kept_req = sum(rt for _, rt, _ in kept)
-                        if kept_req <= budget + 1e-6:
-                            break
-                        k_scale = budget / kept_req
-                        if all(rt * k_scale >= floor_rt for _, rt, _ in kept):
-                            kept = [(anims, rt * k_scale, rf) for anims, rt, rf in kept]
-                            break
-                    if len(kept) == 1 and kept[0][1] > budget:
-                        kept = [(kept[0][0], budget, kept[0][2])]
-                    valid_beats = kept
+    ctrl = get_shot_motion_controller(scene)
+    if fg_motion is not None:
+        _apply_fg_motion_specs(scene, fg_motion)
 
-        ctrl = get_shot_motion_controller(scene)
-        if fg_motion is not None:
-            _apply_fg_motion_specs(scene, fg_motion)
+    for valid, rt, rf in valid_beats:
+        anims_to_play = list(valid)
+        if plate_mob is not None:
+            anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
+        beat_targets = _extract_animation_targets(anims_to_play)
+        with ctrl.suspended_targets(beat_targets):
+            scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
 
-        for valid, rt, rf in valid_beats:
-            anims_to_play = list(valid)
-            if plate_mob is not None:
-                anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-            beat_targets = _extract_animation_targets(anims_to_play)
-            with ctrl.suspended_targets(beat_targets):
-                scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
-
-        rem_budget = _derive_live_beats_budget(scene)
-        push_end = (_scene_now(scene) + rem_budget) if rem_budget is not None else None
-        _run_in_shot_camera_focus_push(
-            scene,
-            plate_mob,
-            fg_mobs=None,
-            next_shot_end=push_end,
-            allow_defer=False,
-        )
-    finally:
-        clear_fg_motion(scene)
+    rem_budget = _derive_live_beats_budget(scene)
+    push_end = (_scene_now(scene) + rem_budget) if rem_budget is not None else None
+    _run_in_shot_camera_focus_push(
+        scene,
+        plate_mob,
+        fg_mobs=None,
+        next_shot_end=push_end,
+        allow_defer=False,
+    )
 
 
 # ---------------------------------------------------------------------------

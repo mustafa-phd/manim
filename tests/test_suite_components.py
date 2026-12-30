@@ -2844,8 +2844,16 @@ def test_in_shot_camera_push_architecture_contracts(repo_ast_cache):
     assert "_run_in_shot_camera_focus_push" in hold_src
     eng_src = ast.get_source_segment(sh_src, sh_fns["_cine_engine"]) or ""
     assert "_bounded_kinetic_hold" in eng_src
-    assert eng_src.index("_bounded_kinetic_hold") < eng_src.index("clear_fg_motion")
-    assert eng_src.index("clear_fg_motion") < eng_src.index("store_shot")
+    assert "clear_fg_motion" not in eng_src
+    assert eng_src.index("_bounded_kinetic_hold") < eng_src.index("store_shot")
+    custom_src = ast.get_source_segment(sh_src, sh_fns["_reveal_custom_body"]) or ""
+    assert "clear_fg_motion" not in custom_src
+
+    layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
+    layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
+    dissolve_src = ast.get_source_segment(layout_src, layout_fns["_dissolve_plate"]) or ""
+    assert "_clear_scene_fg_motion" in dissolve_src
+    assert dissolve_src.index("_clear_scene_fg_motion") < dissolve_src.index("FadeIn(plate)")
 
 
 def test_component_architecture_zero_cycles_and_function_size_bounds(repo_ast_cache):
@@ -3514,7 +3522,7 @@ def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
     assert "_fg_motion_entries" not in helpers_src
     assert "class ShotMotionController" in helpers_src
     assert "def attach_fg_updater(" in helpers_src
-    assert "if float(eff_hold) > 0.0:" in helpers_src
+    assert "_preroll_wait_on_prev_plate" in helpers_src
     assert "suspend_for_targets" in helpers_src
 
     # Verify play_rehook_beat uses one disjoint assembly on full label VGroup (no label[0] truncation)
@@ -3803,7 +3811,7 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     plb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_live_beats")
     plb_src = ast.get_source_segment(helpers_src, plb_node) or ""
     assert "_run_in_shot_camera_focus_push" in plb_src
-    assert "clear_fg_motion(scene)" in plb_src
+    assert "clear_fg_motion" not in plb_src
     assert "with ctrl.suspended_targets(beat_targets):" in plb_src
 
     push_calls: list[str] = []
@@ -3901,6 +3909,343 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
         assert "_apply_tilt(" in src
         assert "frame_3d_safe(" in src
         assert "mark_lint_ignore(" in src
+
+
+def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(repo_ast_cache):
+    """Verify FG motion cleanup is deferred to _dissolve_plate, preserves brand logo, and sequences pre-roll waits."""
+    import ast
+    import types
+
+    repo_root = Path(__file__).resolve().parents[1]
+    layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
+    layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
+
+    events: list[str] = []
+
+    class _FakeMob:
+        def __init__(self, name: str, *, is_logo: bool = False):
+            self.name = name
+            self._is_brand_logo = is_logo
+            self.updaters = [lambda m, dt=0.0: None]
+
+        def get_family(self):
+            return [self]
+
+        def clear_updaters(self):
+            events.append(f"clear:{self.name}")
+            self.updaters.clear()
+
+    class _FakeCtrl:
+        def __init__(self):
+            self.cleared_scopes: list[tuple] = []
+
+        def clear_scope(self, scope_id=None, *extra_mobs):
+            events.append("ctrl.clear_scope")
+            self.cleared_scopes.append((scope_id, len(extra_mobs)))
+            for m in extra_mobs:
+                if m is not None and not getattr(m, "_is_brand_logo", False) and m.updaters:
+                    m.clear_updaters()
+
+    logo = _FakeMob("logo", is_logo=True)
+    prev_plate = _FakeMob("prev_plate")
+    prev_fg = _FakeMob("prev_fg")
+    stray_fg = _FakeMob("stray_fg")
+    next_plate = _FakeMob("next_plate")
+    ctrl = _FakeCtrl()
+
+    class _FakeScene:
+        def __init__(self):
+            self._logo_mob = logo
+            self._prev_shot_group = types.SimpleNamespace(submobjects=[prev_plate, prev_fg])
+            self._shot_fixed_hud = (prev_plate, prev_fg)
+            self._fixed_hud_mobjects = [logo, prev_plate, prev_fg]
+            self._shot_motion_controller = ctrl
+            self.mobjects = [logo, prev_plate, prev_fg, stray_fg]
+
+        def remove(self, *mobs):
+            for m in mobs:
+                events.append(f"remove:{m.name}")
+                if m in self.mobjects:
+                    self.mobjects.remove(m)
+
+        def play(self, *anims, **_kw):
+            events.append(f"play:{anims[0]}")
+
+    layout_ns = {
+        "ensure_logo": lambda _s: logo,
+        "FadeIn": lambda m: f"FadeIn({m.name})",
+        "EASE": types.SimpleNamespace(standard="standard"),
+    }
+    exec(
+        compile(
+            ast.Module(body=[layout_fns["_clear_scene_fg_motion"], layout_fns["_dissolve_plate"]], type_ignores=[]),
+            "<layout>",
+            "exec",
+        ),
+        layout_ns,
+    )
+
+    scene = _FakeScene()
+    layout_ns["_dissolve_plate"](scene, next_plate, run_time=0.55, sweep_stray=True)
+
+    # Tracked and untracked FG updaters are cleared BEFORE FadeIn(next_plate), while brand logo keeps its updater
+    assert "ctrl.clear_scope" in events
+    assert events.index("ctrl.clear_scope") < events.index("play:FadeIn(next_plate)")
+    assert prev_fg.updaters == []
+    assert stray_fg.updaters == []
+    assert len(logo.updaters) == 1, "Brand logo orbital updater must survive plate dissolve"
+    assert scene._prev_shot_group is None
+    assert scene._active_plate is next_plate
+
+    # Verify _preroll_wait_on_prev_plate waits on prev_plate before dissolve
+    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
+    sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    waits: list[tuple] = []
+    sh_ns = {
+        "_scene_now": lambda _s: 2.0,
+        "_kinetic_wait_until": lambda _s, pm, target, cue_key=None: waits.append((pm.name, round(target, 3), cue_key)),
+    }
+    exec(compile(ast.Module(body=[sh_fns["_preroll_wait_on_prev_plate"]], type_ignores=[]), "<sh>", "exec"), sh_ns)
+    wait_scene = types.SimpleNamespace(_prev_shot_group=types.SimpleNamespace(submobjects=[prev_plate, prev_fg]))
+    sh_ns["_preroll_wait_on_prev_plate"](wait_scene, next_plate, 7.0, 0.7, cue_key="s1:head")
+    assert waits == [("prev_plate", 6.3, "s1:head")]
+
+    # Verify show, graph, and linear modes sequence pre-roll wait BEFORE crossfade_plate / transition_plate
+    for fn_name, dissolve_call in (
+        ("_reveal_show_body", "crossfade_plate"),
+        ("_reveal_graph_body", "transition_plate"),
+        ("_reveal_linear_body", "transition_plate"),
+    ):
+        body_src = ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""
+        assert "_preroll_wait_on_prev_plate" in body_src, f"{fn_name} missing pre-roll wait"
+        assert body_src.index("_preroll_wait_on_prev_plate") < body_src.index(dissolve_call)
+
+    # Verify SyncedChapterScene clears unconsumed/chapter-end FG motion updaters
+    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
+    cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
+    methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
+    for m_name in ("run_chapter_shots", "construct", "tear_down"):
+        m_src = ast.get_source_segment(sync_src, methods[m_name]) or ""
+        assert "_clear_fg_motion" in m_src, f"SyncedChapterScene.{m_name} must clear FG motion"
+
+
+def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path):
+    """Verify validate_file enforces 10% TTML safe margins by default, BiDi strips stray space before ':'/'.', and scripts are clean."""
+    from pipeline import captions
+
+    # 1. TTML 1.0 out-of-bounds region fails validate_file() with all three 10% safe-margin violations by default
+    bad_ttml = tmp_path / "bad_margins.ttml"
+    bad_ttml.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<tt xml:lang="en" ttp:timeBase="media" xmlns="http://www.w3.org/ns/ttml" '
+        'xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter">\n'
+        '  <head><layout>\n'
+        '    <region xml:id="bottom" tts:origin="2% 75%" tts:extent="96% 20%"/>\n'
+        '  </layout></head>\n'
+        '  <body><div><p begin="00:00:01.000" end="00:00:03.000" region="bottom">Safe margin test.</p></div></body>\n'
+        '</tt>\n',
+        encoding="utf-8",
+    )
+    _cues, problems = captions.validate_file(bad_ttml, require_rtl_marks=False)
+    margin_msgs = [msg for _idx, msg in problems if "safe margin" in msg]
+    assert len(margin_msgs) == 3, f"Expected 3 safe-margin violations, got {problems}"
+    assert any("left safe margin" in m for m in margin_msgs)
+    assert any("right safe margin" in m for m in margin_msgs)
+    assert any("bottom safe margin" in m for m in margin_msgs)
+
+    # Explicit opt-out check_regions=False skips region margin checks
+    _cues_opt, probs_opt = captions.validate_file(bad_ttml, require_rtl_marks=False, check_regions=False)
+    assert not any("safe margin" in msg for _idx, msg in probs_opt)
+
+    # All shipped iraq-digital-govt caption files pass default validate_file()
+    repo_root = Path(__file__).resolve().parents[1]
+    cap_dir = repo_root / "videos" / "iraq-digital-govt" / "captions"
+    shipped = sorted(p for p in cap_dir.iterdir() if p.suffix.lower() in (".srt", ".vtt", ".ttml"))
+    assert len(shipped) >= 6
+    for cap_path in shipped:
+        req_rtl = "-ar." in cap_path.name
+        _c, probs = captions.validate_file(cap_path, require_rtl_marks=req_rtl)
+        assert probs == [], f"{cap_path.name} failed default validate_file: {probs[:5]}"
+
+    # 2. BiDi stray space before ':' and '.' after LTR isolate
+    for raw, expected_sub in (
+        ("SuperQi : الدفع", f"{captions.PDI}:"),
+        ("SuperQi . الدفع", f"{captions.PDI}."),
+    ):
+        fixed = captions.apply_rtl_marks(raw)
+        assert expected_sub in fixed, f"Expected {expected_sub!r} in {fixed!r}"
+        assert captions.has_valid_rtl_marks(fixed) is True
+
+    bad_colon = f"{captions.RLI}{captions.RLM}{captions.LRI}SuperQi{captions.PDI} : الدفع{captions.PDI}"
+    bad_period = f"{captions.RLI}{captions.RLM}{captions.LRI}SuperQi{captions.PDI} . الدفع{captions.PDI}"
+    assert captions.has_valid_rtl_marks(bad_colon) is False
+    assert captions.has_valid_rtl_marks(bad_period) is False
+
+    # 3. Upstream scripts contain zero stray 'SuperQi ،'
+    for rel in (
+        "videos/iraq-digital-govt/script-round36.txt",
+        "videos/iraq-digital-govt/script_segments.json",
+    ):
+        text = (repo_root / rel).read_text(encoding="utf-8")
+        assert "SuperQi ،" not in text, f"Stray space before Arabic comma found in {rel}"
+
+
+def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cache):
+    """Verify FrameLinter z-order/draw-order background exclusion, WCAG 2.2 AA/AAA + APCA text contrast, and non-text UI contrast."""
+    import ast
+    from components.tokens import (
+        APCA_LC_BODY,
+        APCA_LC_LARGE,
+        C,
+        WCAG_AA_LARGE,
+        WCAG_AA_NORMAL,
+        WCAG_AAA_LARGE,
+        WCAG_AAA_NORMAL,
+        alpha_composite_hex,
+        apca_contrast,
+        contrast_ratio,
+        wcag_ok,
+    )
+
+    repo_root = Path(__file__).resolve().parents[1]
+    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
+    top_fns = {n.name: n for n in sync_tree.body if isinstance(n, ast.FunctionDef)}
+    fl_cls = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "FrameLinter")
+    fl_methods = {n.name: n for n in fl_cls.body if isinstance(n, ast.FunctionDef)}
+
+    class _BoxMob:
+        def __init__(
+            self,
+            name: str,
+            bbox: tuple[float, float, float, float],
+            *,
+            z_index: float = 0.0,
+            fill_color: str | None = None,
+            fill_opacity: float = 0.0,
+            stroke_color: str | None = None,
+            stroke_opacity: float = 0.0,
+            stroke_width: float = 0.0,
+            is_ui_track: bool = False,
+            is_ui_border: bool = False,
+        ):
+            self.source_text = name
+            self._bbox = bbox
+            self.z_index = z_index
+            self.fill_color = fill_color
+            self.fill_opacity = fill_opacity
+            self.stroke_color = stroke_color
+            self.stroke_opacity = stroke_opacity
+            self.stroke_width = stroke_width
+            self.is_ui_track = is_ui_track
+            self.is_ui_border = is_ui_border
+
+        def get_fill_opacity(self):
+            return self.fill_opacity
+
+        def get_fill_color(self):
+            return self.fill_color
+
+        def get_stroke_opacity(self):
+            return self.stroke_opacity
+
+        def get_stroke_color(self):
+            return self.stroke_color
+
+    ns = {
+        "_bbox": lambda m: m._bbox,
+        "_to_hex": lambda v: str(v).upper() if v else None,
+        "_blend_hex": alpha_composite_hex,
+        "_describe_mobject": lambda m: m.source_text,
+        "_sample_photo_bg_hex": lambda *a, **k: None,
+        "contrast_ratio": contrast_ratio,
+        "apca_contrast": apca_contrast,
+        "wcag_ok": wcag_ok,
+        "LARGE_TEXT_FONT_SIZE": 52,
+        "APCA_LARGE_MIN_LC": APCA_LC_LARGE,
+        "APCA_BODY_MIN_LC": APCA_LC_BODY,
+        "APCA_NON_TEXT_MIN_LC": 20.0,
+        "WCAG_NON_TEXT_MIN_RATIO": WCAG_AA_LARGE,
+        "WCAG_AA_LARGE": WCAG_AA_LARGE,
+        "WCAG_AA_NORMAL": WCAG_AA_NORMAL,
+        "WCAG_AAA_LARGE": WCAG_AAA_LARGE,
+        "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL,
+    }
+    exec(
+        compile(
+            ast.Module(
+                body=[
+                    top_fns["_precompute_shape_cache"],
+                    top_fns["_effective_bg_from_cache"],
+                    fl_methods["_lint_text_contrast"],
+                    fl_methods["_lint_non_text_ui_contrast"],
+                ],
+                type_ignores=[],
+            ),
+            "<sync_framelinter>",
+            "exec",
+        ),
+        ns,
+    )
+
+    # 1. Z-order and draw-order background compositing exclusion
+    card_behind = _BoxMob("card_behind", (-2.0, 2.0, -1.0, 1.0), z_index=0, fill_color=C.SURFACE, fill_opacity=1.0)
+    target_text = _BoxMob("title_text", (-1.0, 1.0, -0.3, 0.3), z_index=5)
+    bright_higher_z = _BoxMob("bright_overlay", (-2.0, 2.0, -1.0, 1.0), z_index=10, fill_color="#FFFFFF", fill_opacity=1.0)
+    bright_same_z_later = _BoxMob("bright_later", (-2.0, 2.0, -1.0, 1.0), z_index=5, fill_color="#FFFFFF", fill_opacity=1.0)
+
+    draw_order = {
+        id(card_behind): 0,
+        id(target_text): 1,
+        id(bright_same_z_later): 2,
+        id(bright_higher_z): 3,
+    }
+    shape_cache = ns["_precompute_shape_cache"]([bright_higher_z, bright_same_z_later, card_behind], draw_order=draw_order)
+    bg_hex, opaque = ns["_effective_bg_from_cache"](
+        0.0, 0.0, C.BG, shape_cache, exclude=target_text, target_z=5.0, target_draw_order=1,
+    )
+    assert bg_hex == C.SURFACE, f"Higher-z / later-draw white shapes must not corrupt bg, got {bg_hex}"
+    assert opaque is True
+
+    # 2. Text contrast checks AA + APCA by default and enforces AAA when require_aaa=True
+    dummy_self = object()
+    aa_only_fg = "#9E95C2"  # passes AA (>=4.5:1) on C.SURFACE? Let's verify with C.MUTED (#9A92C4: ~5.87:1 on C.BG, <7.0 AAA)
+    _ = aa_only_fg
+    recs_aa: list[dict] = []
+    ns["_lint_text_contrast"](
+        dummy_self, target_text, "body", C.TEXT_MUTED, 1.0, 38.0,
+        base_bg=C.BG, photo_cache=[], shape_cache=shape_cache, draw_order=draw_order,
+        require_aaa=False, cached_bbox=lambda m: m._bbox,
+        record=lambda kind, mob, lbl, detail, **kw: recs_aa.append({"kind": kind, **kw}),
+    )
+    assert recs_aa == [], f"High-contrast TEXT_MUTED on SURFACE should pass AA+APCA, got {recs_aa}"
+
+    recs_aaa: list[dict] = []
+    ns["_lint_text_contrast"](
+        dummy_self, target_text, "muted_aaa", C.MUTED, 1.0, 38.0,
+        base_bg=C.BG, photo_cache=[], shape_cache=[], draw_order=draw_order,
+        require_aaa=True, cached_bbox=lambda m: m._bbox,
+        record=lambda kind, mob, lbl, detail, **kw: recs_aaa.append({"kind": kind, **kw}),
+    )
+    assert any(r["kind"] == "low_contrast" and r["required_ratio"] == WCAG_AAA_NORMAL for r in recs_aaa)
+
+    # 3. Non-text UI contrast flags faint progress tracks and borders, passes canonical TRACK & BORDER
+    faint_track = _BoxMob("faint_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color="#2A1A4A", fill_opacity=0.9)
+    faint_border = _BoxMob("faint_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.INDIGO_SOFT, stroke_opacity=0.9, stroke_width=2.0)
+    good_track = _BoxMob("good_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color=C.TRACK, fill_opacity=1.0)
+    good_border = _BoxMob("good_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.BORDER, stroke_opacity=0.55, stroke_width=1.5)
+
+    ui_recs: list[dict] = []
+    ns["_lint_non_text_ui_contrast"](
+        dummy_self, [faint_track, faint_border, good_track, good_border],
+        base_bg=C.BG, photo_cache=[], shape_cache=[], draw_order={},
+        record=lambda kind, mob, lbl, detail, **kw: ui_recs.append({"kind": kind, "label": lbl, **kw}),
+    )
+    flagged = {r["label"]: r for r in ui_recs}
+    assert "faint_track" in flagged and flagged["faint_track"]["kind"] == "low_ui_contrast"
+    assert flagged["faint_track"]["wcag"] == "WCAG 2.2 SC 1.4.11"
+    assert "faint_border" in flagged and flagged["faint_border"]["kind"] == "low_ui_contrast"
+    assert "good_track" not in flagged
+    assert "good_border" not in flagged
 
 
 

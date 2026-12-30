@@ -94,7 +94,7 @@ _ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
 _UNISOLATED_LTR_TOKEN_RE = re.compile(r"(?:[+-]?[$%])?[A-Za-z0-9]+")
 _ADJACENT_LRI_SPANS_RE = re.compile(rf"{PDI}[ \t\u00a0]+{LRI}")
 _UNISOLATED_UNARY_BEFORE_LRI_RE = re.compile(rf"(?:^|[\s(\[«\"'{RLM}{RLI}])[+-]{LRI}")
-_STRAY_SPACE_BEFORE_AR_PUNCT_RE = re.compile(rf"{PDI}[ \t\u00a0]+([،؛؟])")
+_STRAY_SPACE_BEFORE_AR_PUNCT_RE = re.compile(rf"{PDI}[ \t\u00a0]+([،؛؟:.])")
 _TRAILING_NEUTRAL_RE = re.compile(r"[.,!?؟،؛:…\"'»«)\]\u2069]$")
 _TS_RE = re.compile(
     r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
@@ -1068,13 +1068,13 @@ def validate_ttml_xml(
     }
 
 
-def _validate_ttml_file(path: Path, **validate_kwargs):
+def _validate_ttml_file(path: Path, *, check_regions: bool = True, **validate_kwargs):
     """Safely parse and validate a W3C TTML 1.0 XML caption file via canonical ``validate_ttml_xml``."""
     rep = validate_ttml_xml(
         path,
         require_rtl_marks=False,
         require_time_base=True,
-        check_regions=False,
+        check_regions=check_regions,
         parse_cues=True,
     )
     problems: list[tuple[int, str]] = [(0, v) for v in rep["violations"]]
@@ -1093,6 +1093,7 @@ def validate_file(
     gap=0.083,
     require_rtl_marks=True,
     check_line_end=True,
+    check_regions: bool = True,
 ):
     """Parse and validate an existing SRT, WebVTT, or TTML 1.0 file against caption rules."""
     p = Path(path)
@@ -1101,7 +1102,7 @@ def validate_file(
         gap=gap, require_rtl_marks=require_rtl_marks, check_line_end=check_line_end,
     )
     if p.suffix.lower() == ".ttml":
-        return _validate_ttml_file(p, **kw)
+        return _validate_ttml_file(p, check_regions=check_regions, **kw)
     cues = parse_subtitles(p.read_text(encoding="utf-8"))
     return cues, validate(cues, **kw)
 
