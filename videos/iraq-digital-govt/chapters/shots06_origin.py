@@ -775,42 +775,42 @@ class S43CvMinistries(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
-        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=28, color=GOLD, max_width=7.1, alignment="RIGHT")
+        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=42, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
+        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=32, color=GOLD, max_width=7.20, alignment="RIGHT")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
-            node_dot = Dot(radius=0.085, color=accent)
-            y_mob = bignum(year_txt, size=38, color=accent)
-            if float(y_mob.width) > 2.05:
-                y_mob.scale_to_fit_width(2.05)
+            node_dot = Dot(radius=0.095, color=accent)
+            y_mob = bignum(year_txt, size=40, color=accent)
+            if float(y_mob.width) > 2.15:
+                y_mob.scale_to_fit_width(2.15)
             y_pill = RoundedRectangle(
-                corner_radius=0.07,
-                width=max(2.15, float(y_mob.width) + 0.24),
-                height=max(0.56, float(y_mob.height) + 0.16),
+                corner_radius=0.08,
+                width=max(2.38, float(y_mob.width) + 0.28),
+                height=max(0.64, float(y_mob.height) + 0.18),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
                 stroke_color=accent,
-                stroke_width=1.8,
+                stroke_width=2.0,
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=24, color=CREAM, max_width=4.65, alignment="RIGHT")
-            row = rtl_row(node_dot, y_badge, r_mob, buff=0.14)
+            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=4.48, alignment="RIGHT")
+            row = rtl_row(node_dot, y_badge, r_mob, buff=0.20)
             return row, node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
         row2, d2 = _cv_station(ar_date_range("2010", "2014"), "وزير الإعمار والإسكان", GOLD)
         row3, d3 = _cv_station(ar_date_range("2015", "2016"), "وزير الصناعة والمعادن", CORAL)
 
-        rows_stack = rtl_stack(row1, row2, row3, buff=0.38, aligned_edge=RIGHT)
+        rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
         col = rtl_stack(
             speaker_name,
-            _ch06_hairline(6.8, GOLD, 0.45),
+            _ch06_hairline(7.24, GOLD, 0.50),
             rows_stack,
-            buff=0.30,
+            buff=0.34,
             aligned_edge=RIGHT,
         )
-        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
+        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.56)
 
         # Connected vertical spine linking the 3 career nodes with glowing progression pulses
         spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)

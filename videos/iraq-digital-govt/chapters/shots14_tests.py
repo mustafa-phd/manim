@@ -1906,12 +1906,12 @@ class S124EndBridge(ShotScene):
         # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20) & clearing top-left logo
         promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=SIZE.headline, color=CREAM), 9.50)
         promise_main.to_edge(UP, buff=0.80)
-        promise_main.align_to([5.69, 0, 0], RIGHT)
+        promise_main.align_to([5.58, 0, 0], RIGHT)
         clamp_safe(promise_main)
 
-        # RIGHT (Primary RTL focal object): Realistic tall ~9:19.5 smartphone (h/w = 1.96)
+        # RIGHT (Primary RTL focal object): Realistic tall ~9:19.5 smartphone (h/w = 1.97)
         # Positioned strictly above y = -0.92 so 100% clear of YOUTUBE_ENDSCREEN_SAFE_ZONES
-        phone_w, phone_h = 1.44, 2.82
+        phone_w, phone_h = 1.50, 2.96
         phone_shell = _mark_lint_ignore(
             RoundedRectangle(
                 corner_radius=0.19,
@@ -1936,16 +1936,16 @@ class S124EndBridge(ShotScene):
 
         ur_logo_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "ur_portal.png"
         ur_logo_phone = ImageMobject(str(ur_logo_path))
-        ur_logo_phone.scale_to_fit_height(0.32)
+        ur_logo_phone.scale_to_fit_height(0.34)
         ur_logo_phone.lint_ignore = True
         # Explicit generous clearance below phone_notch (zero collision)
-        ur_logo_phone.next_to(phone_notch, DOWN, buff=0.14).match_x(phone_shell)
+        ur_logo_phone.next_to(phone_notch, DOWN, buff=0.15).match_x(phone_shell)
 
         # Crisp mobile transaction UI tracks inside the tall smartphone screen
         def _phone_step_bar(frac: float, col: str) -> VGroup:
             dot = Dot(radius=0.05, color=col)
-            track = Rectangle(width=0.88, height=0.10, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
-            fill = Rectangle(width=max(0.16, 0.88 * frac), height=0.10, fill_color=col, fill_opacity=0.96, stroke_width=0)
+            track = Rectangle(width=0.92, height=0.10, fill_color="#24164A", fill_opacity=0.95, stroke_width=0)
+            fill = Rectangle(width=max(0.16, 0.92 * frac), height=0.10, fill_color=col, fill_opacity=0.96, stroke_width=0)
             fill.align_to(track, RIGHT).match_y(track)
             bar = VGroup(track, fill)
             return rtl_row(dot, bar, buff=0.08)
@@ -1953,17 +1953,17 @@ class S124EndBridge(ShotScene):
         ps1 = _mark_lint_ignore(_phone_step_bar(0.95, TEAL))
         ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
         ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
-        check_ic = _direct_icon("check-circle-fill", TEAL, height=0.42, bg="#12092B")
+        check_ic = _direct_icon("check-circle-fill", TEAL, height=0.44, bg="#12092B")
         home_bar = _mark_lint_ignore(
-            RoundedRectangle(corner_radius=0.03, width=0.48, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
+            RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
         )
-        screen_flow = Group(ps1, ps2, ps3, check_ic).arrange(DOWN, buff=0.15)
-        screen_flow.next_to(ur_logo_phone, DOWN, buff=0.16).match_x(phone_shell)
+        screen_flow = Group(ps1, ps2, ps3, check_ic).arrange(DOWN, buff=0.17)
+        screen_flow.next_to(ur_logo_phone, DOWN, buff=0.18).match_x(phone_shell)
         home_bar.next_to(phone_shell.get_bottom() + UP * 0.11, UP, buff=0).match_x(phone_shell)
 
         right_plaque = Group(phone_shell, phone_notch, ur_logo_phone, screen_flow, home_bar)
 
-        divider = _v_divider(height=2.76, color=GOLD, opacity=0.48)
+        divider = _v_divider(height=2.92, color=GOLD, opacity=0.48)
 
         # LEFT (Secondary RTL, clean boxless open typography filling the upper/mid safe band)
         next_ep_lbl = fit_arabic_text(
@@ -2019,13 +2019,13 @@ class S124EndBridge(ShotScene):
         action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.20)
 
         end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.00, size=SIZE.body, color=CREAM)
-        left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.22, aligned_edge=RIGHT)
+        left_plaque = rtl_stack(next_ep_lbl, promise_sub, sep, action_row, end_cue, buff=0.28, aligned_edge=RIGHT)
         left_plaque.bridge_arrow = bridge_arrow
 
         # Compose tall phone (RIGHT) + divider + open bridge block (LEFT) strictly above y = -0.92
-        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.42, aligned_edge=ORIGIN)
-        main_band.next_to(promise_main, DOWN, buff=0.22)
-        main_band.align_to([5.69, 0, 0], RIGHT)
+        main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.44, aligned_edge=ORIGIN)
+        main_band.next_to(promise_main, DOWN, buff=0.26)
+        main_band.align_to([5.58, 0, 0], RIGHT)
         if main_band.get_bottom()[1] < -0.92:
             main_band.next_to(
                 [main_band.get_center()[0], -0.92, 0],
