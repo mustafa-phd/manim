@@ -32,9 +32,9 @@ TRACKING_PARAMS = frozenset({"utm_source", "utm_medium", "utm_campaign", "utm_te
 # 1. Pipeline Architecture, Lazy Imports & Episode Discovery
 # ---------------------------------------------------------------------------
 
-def test_zero_pipeline_to_template_imports_and_lazy_manim():
+def test_zero_pipeline_to_template_imports_and_lazy_manim(repo_ast_cache):
     for py_file in (REPO_ROOT / "pipeline").glob("*.py"):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        tree = repo_ast_cache.get_tree(py_file)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("template"):
                 pytest.fail(f"Upward/template import in {py_file}: {node.module}")
@@ -127,7 +127,9 @@ def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):
 # 2. Audio Mastering, Finalize Profiles & Word-Cue Alignment
 # ---------------------------------------------------------------------------
 
-def test_audio_master_and_finalize_profiles_bt709_and_float32(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_audio_master_and_finalize_profiles_bt709_and_float32(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
+):
     bt709 = audio_master._bt709_conversion_filter("rgb24", "unknown")
     assert "bt709" in bt709
 
@@ -161,18 +163,19 @@ def test_audio_master_and_finalize_profiles_bt709_and_float32(tmp_path: Path, mo
         "input_thresh": "-28.0", "target_offset": "0.5",
     })
 
-    def _fake_run(argv, **_kw):
-        if any("loudnorm=" in str(a) for a in argv):
-            loudnorm_cmds.append(list(argv))
-        return subprocess.CompletedProcess(argv, 0, stdout="5.0\n", stderr=fake_json)
-
-    monkeypatch.setattr(audio_master.subprocess, "run", _fake_run)
+    all_cmds: list[list[str]] = []
+    monkeypatch.setattr(
+        audio_master.subprocess,
+        "run",
+        make_fake_subprocess_run(stdout="5.0\n", stderr=fake_json, record_cmds=all_cmds),
+    )
     monkeypatch.setattr(audio_master, "probe_video_color_space", lambda *_a, **_kw: "bt709")
     monkeypatch.setattr(audio_master, "probe_video_field_order", lambda *_a, **_kw: "progressive")
     monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 5.0)
     monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
 
     audio_master.export_for_profile(vid, out, "facebook-1080p60", audio_path=aud, tts_mastering=True)
+    loudnorm_cmds = [cmd for cmd in all_cmds if any("loudnorm=" in str(a) for a in cmd)]
     assert len(loudnorm_cmds) == 2, f"Expected 2 loudnorm passes (TTS mastering only), got {len(loudnorm_cmds)}"
 
 
@@ -274,7 +277,9 @@ def test_makefile_and_pyproject_standards():
 # 4. Wave 25H: 8K Wiring, Single-Pass Finalize+Profile & Unified Scaffolder
 # ---------------------------------------------------------------------------
 
-def test_render_shot_propagates_plate_resolution_and_8k_cli_dry_run(tmp_path: Path, monkeypatch, capsys):
+def test_render_shot_propagates_plate_resolution_and_8k_cli_dry_run(
+    tmp_path: Path, monkeypatch, capsys, make_fake_subprocess_run
+):
     # render_shot propagates MANIM_PLATE_RESOLUTION into subprocess env
     captured_env: dict[str, str] = {}
     ep_dir = tmp_path / "videos" / "ep_demo"
@@ -284,13 +289,16 @@ def test_render_shot_propagates_plate_resolution_and_8k_cli_dry_run(tmp_path: Pa
     shot_file.write_text("from manim import Scene\nclass S01Demo(Scene):\n    pass\n", encoding="utf-8")
     expected_mp4 = tmp_path / "media" / "videos" / "shots01_intro" / "4320p60" / "S01Demo.mp4"
 
-    def _fake_run(cmd, cwd=None, env=None, check=True, timeout=None):
-        captured_env.update(env or {})
+    def _emit_mp4(_cmd, **_kw):
         expected_mp4.parent.mkdir(parents=True, exist_ok=True)
         expected_mp4.write_bytes(b"mp4")
 
     monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
-    monkeypatch.setattr(build_video.subprocess, "run", _fake_run)
+    monkeypatch.setattr(
+        build_video.subprocess,
+        "run",
+        make_fake_subprocess_run(record_env=captured_env, on_call=_emit_mp4),
+    )
     out = build_video.render_shot("S01Demo", mode="8k", repo_root=tmp_path, episode="ep_demo")
     assert out == expected_mp4
     assert captured_env["MANIM_PLATE_RESOLUTION"] == "8k"
@@ -367,8 +375,8 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
     assert len(chapters) == 1 and chapters[0][2] == "Chapter01"
 
 
-def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
-    # 1. template/ and pipeline/finalize.py must be completely deleted
+def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, repo_ast_cache):
+    # 1. Legacy template dir and pipeline/finalize.py must be completely deleted
     assert not (REPO_ROOT / "template").exists()
     assert not (REPO_ROOT / "pipeline" / "finalize.py").exists()
 
@@ -403,8 +411,7 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
 
     # 4. Zero components/ imports of pipeline and zero sys.path mutations in pipeline/ and components/
     for py_file in sorted((REPO_ROOT / "components").rglob("*.py")):
-        src = py_file.read_text(encoding="utf-8")
-        tree = ast.parse(src, filename=str(py_file))
+        src, tree = repo_ast_cache.get_source_and_tree(py_file)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pipeline":
                 pytest.fail(f"Upward import of pipeline in {py_file}: {node.module}")
@@ -415,7 +422,7 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path):
 
     for pkg in ("pipeline", "components"):
         for py_file in sorted((REPO_ROOT / pkg).rglob("*.py")):
-            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            tree = repo_ast_cache.get_tree(py_file)
             for node in ast.walk(tree):
                 if (
                     isinstance(node, ast.Call)
@@ -563,7 +570,7 @@ def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path):
     dry_json = json.loads(dry.stdout)
     assert dry_json["tts_mastering"] is True and dry_json["voice_pcm"] is True
 
-    # 4. Makefile has no stale template/ or Variant B text and forwards TTS_MASTERING & VOICE_PCM
+    # 4. Makefile has no legacy template-dir or Variant B text and forwards TTS_MASTERING & VOICE_PCM
     mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
     assert "template/" not in mk and "Variant B" not in mk
     assert "TTS_MASTERING" in mk and "VOICE_PCM" in mk
@@ -951,40 +958,35 @@ def test_bt709_color_range_conversion_in_chapter_concat(tmp_path: Path, monkeypa
     assert any("in_range=full:out_color_matrix=bt709:out_range=tv" in str(a) for a in captured_cmd)
 
 
-def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box, make_ffprobe_payload
+):
     """Both qc_local.evaluate_export_media and verify_master_export enforce tv-only color_range."""
     from pipeline import localization_and_publish as loc
     from pipeline import qc_local
 
-    def _mk_probe(color_range, *, hevc: bool = True):
-        v_stream = {
-            "codec_type": "video", "codec_name": "hevc" if hevc else "h264",
-            "codec_tag_string": "hvc1" if hevc else "avc1",
-            "profile": "Main" if hevc else "High", "level": 186 if hevc else 42,
-            "width": 7680 if hevc else 1920, "height": 4320 if hevc else 1080,
-            "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-            "pix_fmt": "yuv420p", "field_order": "progressive",
-            "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709",
-            "bit_rate": "25000000" if hevc else "10000000", "duration": "60.0",
-        }
-        if color_range is not None:
-            v_stream["color_range"] = color_range
-        return {
-            "streams": [
-                v_stream,
-                {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
-            ],
-            "format": {"duration": "60.0", "bit_rate": "25400000" if hevc else "10256000"},
-        }
+    def _probe(color_range, *, hevc: bool = True):
+        return make_ffprobe_payload(
+            7680 if hevc else 1920,
+            4320 if hevc else 1080,
+            186 if hevc else 42,
+            25000000 if hevc else 10000000,
+            hevc=hevc,
+            color_range=color_range,
+            duration="60.0",
+            avg_frame_rate="60/1",
+            audio_channels=2,
+            format_bitrate_bps=25400000 if hevc else 10256000,
+        )
 
     for bad_cr in (None, "", "unknown", "pc"):
-        res_yt = qc_local.evaluate_export_media(_mk_probe(bad_cr, hevc=True), profile="youtube-8k60")
+        res_yt = qc_local.evaluate_export_media(_probe(bad_cr, hevc=True), profile="youtube-8k60")
         assert res_yt["ok"] is False and res_yt["checks"]["color_range"]["ok"] is False
-        res_fb = qc_local.evaluate_export_media(_mk_probe(bad_cr, hevc=False), profile="facebook-1080p60")
+        res_fb = qc_local.evaluate_export_media(_probe(bad_cr, hevc=False), profile="facebook-1080p60")
         assert res_fb["ok"] is False and res_fb["checks"]["color_range"]["ok"] is False
-    ok_yt = qc_local.evaluate_export_media(_mk_probe("tv", hevc=True), profile="youtube-8k60")
+    ok_yt = qc_local.evaluate_export_media(_probe("tv", hevc=True), profile="youtube-8k60")
     assert ok_yt["ok"] is True and ok_yt["checks"]["color_range"]["ok"] is True and ok_yt["checks"]["color_bt709"]["ok"] is True
-    ok_fb = qc_local.evaluate_export_media(_mk_probe("tv", hevc=False), profile="facebook-1080p60")
+    ok_fb = qc_local.evaluate_export_media(_probe("tv", hevc=False), profile="facebook-1080p60")
     assert ok_fb["ok"] is True and ok_fb["checks"]["color_range"]["ok"] is True and ok_fb["checks"]["color_bt709"]["ok"] is True
 
     _valid_colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
@@ -1011,10 +1013,10 @@ def test_bt709_color_range_strict_tv_enforcement_in_qc_and_publish(tmp_path: Pat
     _ok_loud = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True}
     monkeypatch.setattr(loc._qc_core, "measure_loudness", lambda *_a, **_kw: dict(_ok_loud))
     for bad_cr in (None, "", "unknown", "pc"):
-        monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_mk_probe(bad_cr)))
+        monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_probe(bad_cr)))
         rep = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
         assert rep["passed"] is False and rep["checks"]["color_bt709"]["ok"] is False
-    monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_mk_probe("tv")))
+    monkeypatch.setattr(loc.subprocess, "run", _mock_ffprobe_for(_probe("tv")))
     rep_ok = loc.verify_master_export(dummy_mp4, profile="youtube-8k60")
     assert rep_ok["passed"] is True and rep_ok["checks"]["color_bt709"]["ok"] is True
     assert rep_ok["checks"]["color_bt709"]["color_range"] == "tv"
@@ -1231,7 +1233,7 @@ def test_nextgen_mastering_stack_and_hevc_defaults_headless(tmp_path, monkeypatc
     assert captured_codecs == [(None, "hevc"), ("facebook-1080p60", "h264")]
 
 
-def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkeypatch, make_mp4_box):
+def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkeypatch, make_mp4_box, make_ffprobe_payload):
     """verify_master_export accepts HEVC Main 8K60 SDR, rejects AV1, and audio/TTML readiness hold."""
     from pipeline import captions, qc_local
 
@@ -1251,26 +1253,24 @@ def test_verify_master_export_codecs_audio_readiness_and_ttml10(tmp_path, monkey
     dummy_media.write_bytes(make_mp4_box(b"ftyp") + _moov + make_mp4_box(b"mdat"))
     _kf_ok_json = json.dumps({"packets": [{"flags": "K_"}, {"flags": "__"}]})
 
-    def _mk_probe(codec: str, tag: str):
-        return {
-            "streams": [
-                {
-                    "codec_type": "video", "codec_name": codec, "codec_tag_string": tag,
-                    "profile": "Main", "level": 186, "field_order": "progressive",
-                    "pix_fmt": "yuv420p", "width": 7680, "height": 4320,
-                    "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
-                    "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv",
-                    "bit_rate": "80000000", "duration": "60.0",
-                },
-                {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "duration": "60.0"},
-            ],
-            "format": {"tags": {}, "duration": "60.0", "bit_rate": "80384000"},
-        }
-
     _ok_loud = {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "lra_lu": 6.5, "short_term_max_lufs": -11.0, "lra_applicable": True, "parsed": True}
     monkeypatch.setattr(lap._qc_core, "measure_loudness", lambda *_a, **_kw: dict(_ok_loud))
     for codec, tag, exp_pass in (("hevc", "hvc1", True), ("av1", "av01", False)):
-        probe = _mk_probe(codec, tag)
+        probe = make_ffprobe_payload(
+            7680,
+            4320,
+            186,
+            80000000,
+            hevc=True,
+            codec_name=codec,
+            codec_tag_string=tag,
+            profile="Main",
+            duration="60.0",
+            avg_frame_rate="60/1",
+            audio_channels=2,
+            format_tags={},
+            format_bitrate_bps=80384000,
+        )
         monkeypatch.setattr(
             lap.subprocess, "run",
             lambda argv, _p=probe, **_kw: subprocess.CompletedProcess(
@@ -1814,24 +1814,25 @@ def test_mla_audio_track_preserves_me_duration_and_wav_named_pcm_export(tmp_path
     assert exported_fb.is_file() and exported_fb.stat().st_size > 0
 
 
-def test_render_smoke_stills_batches_shots_per_chapter_driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_render_smoke_stills_batches_shots_per_chapter_driver(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
+):
     """render_smoke_stills invokes Manim at most once per unique chapter driver instead of once per shot."""
     subproc_cmds: list[list[str]] = []
 
-    def _fake_run(cmd, **_kw):
-        subproc_cmds.append(list(cmd))
-        # Parse media_dir from cmd and create dummy PNGs for every requested scene class
-        media_idx = cmd.index("--media_dir") + 1
-        media_dir = Path(cmd[media_idx])
+    def _emit_stills(cmd, **_kw):
+        media_dir = Path(cmd[cmd.index("--media_dir") + 1])
         drv_idx = next(i for i, a in enumerate(cmd) if str(a).endswith(".py"))
-        scenes = cmd[drv_idx + 1 :]
         img_dir = media_dir / "images" / "drivers"
         img_dir.mkdir(parents=True, exist_ok=True)
-        for sc in scenes:
+        for sc in cmd[drv_idx + 1 :]:
             (img_dir / f"{sc}_ManimCE_v0.19.0.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    monkeypatch.setattr(build_video.subprocess, "run", _fake_run)
+    monkeypatch.setattr(
+        build_video.subprocess,
+        "run",
+        make_fake_subprocess_run(record_cmds=subproc_cmds, on_call=_emit_stills),
+    )
     stills = build_video.render_smoke_stills(
         out_dir=tmp_path / "smoke",
         shots=["S01Hook", "S02NoLaw", "S03ExpansionCost"],
@@ -2266,25 +2267,13 @@ def test_caption_hygiene_and_ttml10_safe_margin_guards():
     assert qc_local.validate_ttml_xml(bad_margin, require_rtl_marks=True)["ok"] is False
 
 
-def _make_minimal_png_bytes(width: int = 64, height: int = 36) -> bytes:
-    """Build a valid minimal RGB PNG using stdlib only (no Pillow required)."""
-    import zlib
-
-    def _chunk(ctype: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    raw_scanlines = (b"\x00" + b"\x12\x00\x2b" * width) * height
-    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw_scanlines)) + _chunk(b"IEND", b"")
-
-
-def test_png_cicp_helpers_and_headless_clip_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_png_cicp_helpers_and_headless_clip_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_png_bytes):
     """Pure-Python: W3C PNG cICP stdlib helpers, brand_assets delegation, and headless untagged clip rejection."""
     import importlib.util
     import zlib
     from pipeline import brand_assets, common
 
-    raw_bytes = _make_minimal_png_bytes(64, 36)
+    raw_bytes = make_png_bytes(64, 36)
     raw_png = tmp_path / "raw.png"
     raw_png.write_bytes(raw_bytes)
     assert common.read_png_cicp_bytes(raw_bytes) is None and common.has_srgb_cicp(raw_png) is False
@@ -2320,7 +2309,7 @@ def test_png_cicp_helpers_and_headless_clip_audit(tmp_path: Path, monkeypatch: p
     clips_dir = ep_dir / "clips"
     clips_dir.mkdir(parents=True)
     untagged_clip = clips_dir / "ch01_S01Untagged.png"
-    untagged_clip.write_bytes(_make_minimal_png_bytes(1280, 720))
+    untagged_clip.write_bytes(make_png_bytes(1280, 720))
 
     res_clips = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
     assert res_clips["ok"] is False and [f["file"] for f in res_clips["missing_cicp_files"]] == ["ch01_S01Untagged.png"]
@@ -4055,9 +4044,8 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
         )
 
 
-def test_sources_tool_catalog_status_url_and_ab_title_parity(tmp_path: Path):
+def test_sources_tool_catalog_status_url_and_ab_title_parity(live_sources_payloads, run_sources_lint):
     """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
-    import argparse
     import plan.sources_tool as st
 
     tool_src = (PLAN_DIR / "sources_tool.py").read_text(encoding="utf-8")
@@ -4070,51 +4058,33 @@ def test_sources_tool_catalog_status_url_and_ab_title_parity(tmp_path: Path):
         "https://prezi.com/page/7igm3PrSxvy8trnYLaBYsh/%D9%85%D9%82%D8%A7%D8%B1%D9%86%D8%A9"
     ) is False
 
-    cat = json.loads((PLAN_DIR / "sources.json").read_text(encoding="utf-8"))
-    by_dom = {s["domain"]: s for s in cat["sources"]}
+    by_dom = {s["domain"]: s for s in live_sources_payloads.catalog["sources"]}
     assert by_dom["altaakhi.net"]["status"] == "verified"
     assert by_dom["altaakhi.net"]["primary_url"] == "https://altaakhi.net/2026/12/312154/"
     nabd_51 = [c for c in by_dom["nabdapp.com"]["citations"] if str(c.get("verification_ref", "")).endswith("#item-51")]
     assert nabd_51 and "السبعة" in nabd_51[0]["claim_ar"] and "أربع" in nabd_51[0]["claim_ar"]
 
-    def _run_lint(mod_cat: dict, meta_text: str | None = None, cfg_override: dict | None = None) -> int:
-        cat_p = tmp_path / "sources.json"
-        md_p = tmp_path / "مصادر.md"
-        cat_p.write_text(json.dumps(mod_cat, ensure_ascii=False, indent=2), encoding="utf-8")
-        md_p.write_text(st.render_markdown(mod_cat), encoding="utf-8")
-        meta_p = tmp_path / "metadata_seo.md"
-        meta_p.write_text(meta_text if meta_text is not None else (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8"), encoding="utf-8")
-        cfg_p = tmp_path / "sources_config.json"
-        cfg_obj = cfg_override if cfg_override is not None else json.loads((EPISODE_DIR / "sources_config.json").read_text(encoding="utf-8"))
-        cfg_p.write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
-        args = argparse.Namespace(
-            episode="iraq-digital-govt", schema=str(PLAN_DIR / "sources.schema.json"),
-            catalog=str(cat_p), markdown=str(md_p), metadata=str(meta_p),
-            srt=str(CAPTIONS_DIR / "captions.ar.srt"), manifest=str(EPISODE_DIR / "localization_manifest.json"), log=None,
-        )
-        return st.cmd_lint(args)
-
     # 1. Non-verified domain holding a verified citation fails
-    bad_status = json.loads(json.dumps(cat))
+    bad_status = live_sources_payloads.catalog_copy()
     next(s for s in bad_status["sources"] if s["domain"] == "altaakhi.net")["status"] = "unresolved_category_b"
-    assert _run_lint(bad_status) == 1
+    assert run_sources_lint("bad_status", bad_status, write_default_cfg=True)[0] == 1
 
     # 2. primary_url pointing to unresolved citation when verified exists fails
-    bad_purl = json.loads(json.dumps(cat))
+    bad_purl = live_sources_payloads.catalog_copy()
     next(s for s in bad_purl["sources"] if s["domain"] == "altaakhi.net")["primary_url"] = "https://altaakhi.net/2026/11/304364/"
-    assert _run_lint(bad_purl) == 1
+    assert run_sources_lint("bad_purl", bad_purl, write_default_cfg=True)[0] == 1
 
     # 3. Generic pagination URL (/page/2) in verified citation fails
-    bad_url = json.loads(json.dumps(cat))
+    bad_url = live_sources_payloads.catalog_copy()
     prezi_src = next(s for s in bad_url["sources"] if s["domain"] == "prezi.com")
     prezi_src["primary_url"] = "https://prezi.com/page/2"
     prezi_src["citations"][0]["url"] = "https://prezi.com/page/2"
-    assert _run_lint(bad_url) == 1
+    assert run_sources_lint("bad_url", bad_url, write_default_cfg=True)[0] == 1
 
     # 4. A/B title mismatch between sources_config.json and metadata_seo.md fails
-    bad_cfg = json.loads((EPISODE_DIR / "sources_config.json").read_text(encoding="utf-8"))
+    bad_cfg = live_sources_payloads.config_copy()
     bad_cfg["canonical_episode_metadata"]["title_ar_ab"] = "عنوان بديل مختلف لا يطابق الملف"
-    assert _run_lint(cat, cfg_override=bad_cfg) == 1
+    assert run_sources_lint("bad_cfg", live_sources_payloads.catalog_copy(), cfg_obj=bad_cfg)[0] == 1
 
 
 def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path):
