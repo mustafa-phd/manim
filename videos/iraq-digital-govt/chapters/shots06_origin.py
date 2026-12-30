@@ -212,7 +212,7 @@ class S38Overlap(ShotScene):
 
         track_w = 11.10
         # Track 1: Adviser term (from right up to 9/2025 endpoint)
-        t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t1_date = ar_title("← حتى 9/2025", size=28, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t1_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
@@ -225,7 +225,7 @@ class S38Overlap(ShotScene):
         track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
 
         # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t2_date = ar_title("← من 5/2025", size=28, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
         t2_bg = RoundedRectangle(corner_radius=0.04, width=track_w, height=0.10, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
         t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
@@ -681,29 +681,30 @@ class S42VoteFirstMinister(ShotScene):
 
         title_mob = _ar_scaled("نيل الثقة البرلمانية", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
         speaker_lbl = _ar_scaled(
-            "محمد الدراجي — أول وزير للاقتصاد الرقمي",
-            size=26,
+            "محمد الدراجي\nأول وزير للاقتصاد الرقمي",
+            size=30,
             color=C.GOLD_LIGHT,
-            max_width=7.1,
+            max_width=6.90,
             alignment="RIGHT",
+            weight="BOLD",
         )
 
         date_title = _ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
         date_row = rtl_row(divider(color=TEAL, width=0.045, height=0.42, orientation="v", style="bar", opacity=0.95), date_title, buff=0.16)
 
-        p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=7.1, size=24)
-        p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=7.1, size=24)
+        p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=6.90, size=26)
+        p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=6.90, size=26)
 
         # Confidence status bar
-        conf_track = RoundedRectangle(corner_radius=0.04, width=6.6, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
-        conf_fill = RoundedRectangle(corner_radius=0.04, width=5.20, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
+        conf_track = RoundedRectangle(corner_radius=0.04, width=6.4, height=0.09, fill_color="#2A1C4E", fill_opacity=0.88, stroke_width=0)
+        conf_fill = RoundedRectangle(corner_radius=0.04, width=5.05, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
         conf_ln = Line(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, stroke_opacity=0)
         conf_pkts = attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55)
         conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
 
         col = rtl_stack(
             speaker_lbl,
-            divider(color=GOLD, width=6.8, opacity=0.45, stroke_width=1.6),
+            divider(color=GOLD, width=6.4, opacity=0.45, stroke_width=1.6),
             date_row,
             p1,
             p2,
@@ -768,16 +769,16 @@ class S43CvMinistries(ShotScene):
         )
 
         title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
-        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=32, color=GOLD, max_width=7.20, alignment="RIGHT")
+        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=32, color=GOLD, max_width=7.20, alignment="RIGHT", weight="BOLD")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.095, color=accent)
             y_mob = bignum(year_txt, size=40, color=accent)
-            if float(y_mob.width) > 2.45:
-                y_mob.scale_to_fit_width(2.45)
+            if float(y_mob.width) > 2.70:
+                y_mob.scale_to_fit_width(2.70)
             y_pill = RoundedRectangle(
                 corner_radius=0.08,
-                width=max(2.65, float(y_mob.width) + 0.26),
+                width=max(2.90, float(y_mob.width) + 0.24),
                 height=max(0.64, float(y_mob.height) + 0.18),
                 fill_color=_SURFACE_CARD,
                 fill_opacity=0.92,
@@ -786,8 +787,8 @@ class S43CvMinistries(ShotScene):
             )
             y_mob.next_to(y_pill, ORIGIN, buff=0)
             y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=4.20, alignment="RIGHT")
-            row = rtl_row(node_dot, y_badge, r_mob, buff=0.20)
+            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=3.80, alignment="RIGHT")
+            row = rtl_row(node_dot, y_badge, r_mob, buff=0.18)
             return row, node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
@@ -797,7 +798,7 @@ class S43CvMinistries(ShotScene):
         rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
         col = rtl_stack(
             speaker_name,
-            divider(color=GOLD, width=7.24, opacity=0.50, stroke_width=1.6),
+            divider(color=GOLD, width=6.60, opacity=0.50, stroke_width=1.6),
             rows_stack,
             buff=0.34,
             aligned_edge=RIGHT,
@@ -867,24 +868,28 @@ class S44CvVerdict(ShotScene):
 
         portrait = framed_portrait_clean(
             "darraji",
-            width=3.48,
-            height=5.22,
+            width=3.20,
+            height=4.80,
             border=GOLD,
             border_width=10,
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=48, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
-        speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب تنفيذية سابقة", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT")
-        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي قرار تعيينه (2022)", CORAL, max_width=7.25, size=24)
-        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.25, size=24)
+        hdr = grid.header_zone(
+            "هل تكفي الخبرة لقيادة التحول؟",
+            accent=GOLD,
+            title_size=50,
+        )
+        speaker_name = _ar_scaled("محمد صاحب الدراجي — مناصب سابقة", size=28, color=C.GOLD_LIGHT, max_width=7.10, alignment="RIGHT", weight="BOLD")
+        p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي تعيينه (2022)", CORAL, max_width=7.10, size=26)
+        p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({ALDARRAJI_ADVISOR_TENURE_AR})", TEAL, max_width=7.10, size=26)
 
         # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
-            lbl = _ar_scaled(label, size=24, color=CREAM, max_width=3.00, alignment="RIGHT")
+            lbl = _ar_scaled(label, size=26, color=CREAM, max_width=2.95, alignment="RIGHT")
             tr = RoundedRectangle(
                 corner_radius=0.05,
-                width=2.90,
+                width=2.70,
                 height=0.18,
                 fill_color="#2A1C4E",
                 fill_opacity=0.90,
@@ -894,22 +899,22 @@ class S44CvVerdict(ShotScene):
             )
             fl = RoundedRectangle(
                 corner_radius=0.05,
-                width=max(0.28, 2.90 * frac),
+                width=max(0.28, 2.70 * frac),
                 height=0.18,
                 fill_color=col,
                 fill_opacity=0.95,
                 stroke_width=0,
             ).align_to(tr, RIGHT)
             bar_grp = VGroup(tr, fl)
-            tg = _ar_scaled(tag, size=24, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.1, alignment="CENTER")
-            return rtl_row(lbl, bar_grp, tg, buff=0.18), tg, bar_grp
+            tg = _ar_scaled(tag, size=26, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.05, alignment="CENTER")
+            return rtl_row(lbl, bar_grp, tg, buff=0.16), tg, bar_grp
 
         m_exp, _, m_exp_bar = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
         m_dig, dig_tag, m_dig_bar = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
-        meters = rtl_stack(m_exp, m_dig, buff=0.24, aligned_edge=RIGHT)
+        meters = rtl_stack(m_exp, m_dig, buff=0.22, aligned_edge=RIGHT)
 
-        hl_top = divider(color=GOLD, width=6.8, opacity=0.45, stroke_width=1.6)
-        hl_mid = divider(color=CORAL, width=6.8, opacity=0.40, stroke_width=1.6)
+        hl_top = divider(color=GOLD, width=6.9, opacity=0.45, stroke_width=1.6)
+        hl_mid = divider(color=CORAL, width=6.9, opacity=0.40, stroke_width=1.6)
         col = rtl_stack(
             speaker_name,
             hl_top,
@@ -920,7 +925,8 @@ class S44CvVerdict(ShotScene):
             buff=0.26,
             aligned_edge=RIGHT,
         )
-        hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
+        body = rtl_row(portrait, col, buff=0.48, aligned_edge=ORIGIN)
+        grid.place_in_body(body, header_mob=hdr, gap=0.32)
 
         attach_fg_pulse(self, dig_tag, base_opacity=0.80, amp=0.18, freq=2.8)
 

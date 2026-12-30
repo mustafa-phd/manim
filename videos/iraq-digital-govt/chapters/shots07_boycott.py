@@ -206,7 +206,7 @@ class S45BoycottBlocs(ShotScene):
             seat_tiles.add(tile)
         seat_tiles.next_to([0, 0, 0], ORIGIN, buff=0)
 
-        sec_b1 = _ch07_bullet_line("بدر ومستقلون", SKY, max_width=4.1, size=38)
+        sec_b1 = _ch07_bullet_line("بدر ومستقلون", SKY, max_width=4.1, size=26)
         panel_content = rtl_stack(
             sec_hdr,
             divider(color=SKY, width=3.8, opacity=0.48, stroke_width=1.6),
@@ -372,23 +372,24 @@ class S47Attendance261(ShotScene):
         )
 
         # Concrete Visual Object on RIGHT: Boxless Semi-Circular Parliament Hemicycle Chamber
-        hemi = _hemicycle_chamber(present_ratio=261.0 / 329.0, radius=1.42)
+        hemi = _hemicycle_chamber(present_ratio=261.0 / 329.0, radius=1.65)
 
-        # KPI Counters on LEFT of hemicycle
+        # KPI Counters on LEFT of hemicycle (balanced across full 11.10 safe width)
         def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
             return rtl_row(
                 divider(color=col, width=0.045, height=0.58, orientation="v", style="bar", opacity=0.95),
                 bignum(val, size=sz, color=CREAM),
-                ar_title(lbl, size=38, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
-                buff=0.18,
+                ar_title(lbl, size=34, color=CREAM, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD"),
+                buff=0.22,
             )
 
-        k_pres = _kpi("261", "حاضر", TEAL, 50)
+        k_pres = _kpi("261", "حاضر", TEAL, 52)
         k_abs = _kpi("68", "غائب", CORAL, 46)
         k_tot = _kpi("329", "مقعداً", GOLD, 44)
-        kpis = rtl_stack(k_pres, k_abs, k_tot, buff=0.14, aligned_edge=RIGHT)
+        kpis = rtl_stack(k_pres, k_abs, k_tot, buff=0.18, aligned_edge=RIGHT)
 
-        top_split = rtl_row(hemi, kpis, buff=0.60)
+        vsep = divider(color=GOLD, height=2.15, orientation="v", stroke_width=1.4, opacity=0.35)
+        top_split = split_columns(hemi, kpis, buff=0.85, aligned_edge=ORIGIN, divider=vsep)
 
         bars = bar_chart_rtl(
             [
@@ -400,14 +401,14 @@ class S47Attendance261(ShotScene):
             bar_height=0.10,
             depth=0.08,
             row_buff=0.16,
-            label_size=38,
+            label_size=26,
             is_percent=True,
         )
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(CREAM)
-        body = rtl_stack(top_split, bars, buff=0.22, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.14)
+        body = rtl_stack(top_split, bars, buff=0.26, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
         def go(scene):
             scene.play(
@@ -554,15 +555,15 @@ class S49QuotaFear(ShotScene):
 
         # Primary RIGHT (CORAL) — generously separated from center door frame
         r_head = ar_title("مخاوف الكتل", size=38, color=CORAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=3.85, size=34)
-        r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=3.85, size=34)
+        r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=3.85, size=26)
+        r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=3.85, size=26)
         r_stack = rtl_stack(r_head, divider(color=CORAL, width=3.45, opacity=0.5, stroke_width=1.6), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_col = rtl_row(divider(color=CORAL, width=0.10, height=float(r_stack.height), orientation="v", style="bar", opacity=0.95), r_stack, buff=0.18, aligned_edge=UP)
 
         # Secondary LEFT (TEAL)
         l_head = ar_title("المطلب المعلن", size=38, color=TEAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=3.85, size=34)
-        l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=3.85, size=34)
+        l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=3.85, size=26)
+        l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=3.85, size=26)
         l_stack = rtl_stack(l_head, divider(color=TEAL, width=3.45, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
         left_col = rtl_row(divider(color=TEAL, width=0.09, height=float(l_stack.height), orientation="v", style="bar", opacity=0.95), l_stack, buff=0.18, aligned_edge=UP)
 
@@ -742,26 +743,26 @@ class S51CountingUnits(ShotScene):
             YASIRI_DEPARTMENTS_MIN_AR,
             size=34,
             color=C.GOLD_LIGHT,
-            max_width=4.4,
+            max_width=4.8,
             alignment="RIGHT",
             max_lines=1,
             strict_single_line=True,
             weight="BOLD",
         )
-        grid25 = _unit_grid(5, 5, GOLD, cell=0.28, gap=0.08)
-        r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.5, size=28)
-        r_rule = divider(color=GOLD, width=4.2, opacity=0.48, stroke_width=1.6)
+        grid25 = _unit_grid(5, 5, GOLD, cell=0.31, gap=0.09)
+        r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.8, size=26)
+        r_rule = divider(color=GOLD, width=4.7, opacity=0.48, stroke_width=1.6)
 
         # Concrete Visual Object LEFT: 15x5 = 75 CORAL Section Grid (clear Arabic phrasing: أكثر من 75)
         l_head = rtl_row(
-            ar_title("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            ar_title("أكثر من", size=26, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             bignum("75", size=58, color="#FFD6DE"),
-            ar_title("شعبة", size=28, color=CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            ar_title("شعبة", size=26, color=CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             buff=0.14,
         )
-        grid75 = _unit_grid(15, 5, CORAL, cell=0.20, gap=0.07)
-        l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.5, size=28)
-        l_rule = divider(color=CORAL, width=4.2, opacity=0.48, stroke_width=1.6)
+        grid75 = _unit_grid(15, 5, CORAL, cell=0.22, gap=0.075)
+        l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.8, size=26)
+        l_rule = divider(color=CORAL, width=4.7, opacity=0.48, stroke_width=1.6)
 
         # Anchor both unit grids directly against the center divider for exact Y and gap symmetry
         sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.38)
@@ -774,19 +775,17 @@ class S51CountingUnits(ShotScene):
 
         r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
         l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
-        y_ref_top = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, UP, buff=0.30)
-        r_top.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_top, DOWN)
-        l_top.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_top, DOWN)
+        r_top.next_to(sep, RIGHT, buff=icon_gap).next_to(icon_row, UP, buff=0.28, coor_mask=[0, 1, 0])
+        l_top.next_to(sep, LEFT, buff=icon_gap).align_to(r_top, DOWN)
 
-        y_ref_bot = Line(LEFT * 0.01, RIGHT * 0.01, stroke_opacity=0).next_to(icon_row, DOWN, buff=0.30)
-        r_sub.next_to(sep, RIGHT, buff=icon_gap).align_to(y_ref_bot, UP)
-        l_sub.next_to(sep, LEFT, buff=icon_gap).align_to(y_ref_bot, UP)
+        r_sub.next_to(sep, RIGHT, buff=icon_gap).next_to(icon_row, DOWN, buff=0.28, coor_mask=[0, 1, 0])
+        l_sub.next_to(sep, LEFT, buff=icon_gap).align_to(r_sub, UP)
 
         right_col = VGroup(r_top, grid25, r_sub)
         left_col = VGroup(l_top, grid75, l_sub)
         col_h = max(float(right_col.height), float(left_col.height))
-        r_rail = divider(color=GOLD, width=0.045, height=col_h, orientation="v", style="bar", opacity=0.95).next_to(right_col, RIGHT, buff=0.32).match_y(right_col)
-        l_rail = divider(color=CORAL, width=0.045, height=col_h, orientation="v", style="bar", opacity=0.95).next_to(left_col, LEFT, buff=0.32).match_y(left_col)
+        r_rail = divider(color=GOLD, width=0.045, height=col_h, orientation="v", style="bar", opacity=0.95).next_to(right_col, RIGHT, buff=0.28).match_y(right_col)
+        l_rail = divider(color=CORAL, width=0.045, height=col_h, orientation="v", style="bar", opacity=0.95).next_to(left_col, LEFT, buff=0.28).match_y(left_col)
         right_col.add(r_rail)
         left_col.add(l_rail)
         sep.match_y(right_col)
@@ -796,10 +795,10 @@ class S51CountingUnits(ShotScene):
             YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
             size=24,
             color=C.TEXT_SOFT,
-            max_width=9.6,
+            max_width=10.4,
             alignment="CENTER",
         )
-        full_body = VGroup(split, caveat_note).arrange(DOWN, buff=0.24)
+        full_body = VGroup(split, caveat_note).arrange(DOWN, buff=0.22)
         grid.place_in_body(full_body, header_mob=hdr, gap=0.18)
         self.divider = sep
         self.right_icon = grid25
@@ -885,8 +884,8 @@ class S52Number950vs590(ShotScene):
                 bignum(num_txt, size=56, color=col),
                 buff=0.14,
             )
-            b1 = _ch07_bullet_line(sub1, col, max_width=2.95, size=28)
-            b2 = _ch07_bullet_line(sub2, sub2_col or col, max_width=2.95, size=28)
+            b1 = _ch07_bullet_line(sub1, col, max_width=2.95, size=26)
+            b2 = _ch07_bullet_line(sub2, sub2_col or col, max_width=2.95, size=26)
             meta = rtl_stack(head_row, divider(color=col, width=2.75, opacity=0.48, stroke_width=1.6), b1, b2, buff=0.22, aligned_edge=RIGHT)
             return rtl_row(doss, meta, buff=0.24, aligned_edge=UP)
 
@@ -1075,9 +1074,9 @@ class S53PostsBeforeBudget(ShotScene):
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets, <= 2/3 lighter secondary text)
         l_head = ar_title("كلفة مجهولة", size=34, color="#FFD6DE", max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch07_bullet_line("مناصب ورواتب", CORAL, max_width=4.20, size=28)
-        l_b2 = _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.20, size=28)
-        l_b3 = _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.20, size=28)
+        l_b1 = _ch07_bullet_line("مناصب ورواتب", CORAL, max_width=4.20, size=26)
+        l_b2 = _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.20, size=26)
+        l_b3 = _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.20, size=26)
         l_stack = rtl_stack(l_head, divider(color=CORAL, width=3.90, opacity=0.48, stroke_width=1.6), l_b1, l_b2, l_b3, buff=0.26, aligned_edge=RIGHT)
         secondary = rtl_row(divider(color=CORAL, width=0.09, height=float(l_stack.height), orientation="v", style="bar", opacity=0.95), l_stack, buff=0.24, aligned_edge=UP)
 
@@ -1250,8 +1249,8 @@ class S53EBudgetSessionDates(ShotScene):
 
         # Secondary LEFT: Boxless Draft Budget Status Column with Date-Qualified Dec 29, 2026 Cutoff
         s_head = ar_title("حالة موازنة 2027", size=40, color=CREAM, max_width=4.6, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        s_b1 = _ch07_bullet_line("مسودة غير مصوتة", CORAL, max_width=4.6, size=34)
-        s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.6, size=30)
+        s_b1 = _ch07_bullet_line("مسودة غير مصوتة", CORAL, max_width=4.6, size=26)
+        s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.6, size=26)
         stamp_t = ar_title("بلا تصويت — 29/12", size=34, color="#FFD6DE", max_width=3.90, alignment="RIGHT", max_lines=1, strict_single_line=True)
         stamp_bg = divider(color=CORAL, width=3.40, opacity=0.85, stroke_width=1.6)
         stamp = rtl_stack(stamp_t, stamp_bg, buff=0.10, aligned_edge=RIGHT)
@@ -1434,8 +1433,8 @@ class S53CArticle19Retain80(ShotScene):
         # Secondary LEFT: Article 19 draft budget breakdown + live 80%/20% retention split bar
         art_title = ar_title(BUDGET_2027_ARTICLE19_TITLE_AR, size=34, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
         detail_hl = divider(color=GOLD, width=5.8, opacity=0.48, stroke_width=1.6)
-        p1 = _ch07_bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=28)
-        p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=28)
+        p1 = _ch07_bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=26)
+        p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=26)
 
         # Animated 80% retain vs 20% treasury flow bar
         bar_bg = RoundedRectangle(corner_radius=0.04, width=5.8, height=0.10, fill_color="#2A1C4E", fill_opacity=0.90, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.55)
@@ -1525,8 +1524,8 @@ class S53DTax20CancelledVs10(ShotScene):
         )
 
         # Concrete Visual Object: Animated Comparison Caliper highlighting the 2:1 rate spread
-        cal_l = Line(ORIGIN, RIGHT * 3.20, color=CORAL, stroke_width=2.6, stroke_opacity=0.80)
-        cal_r = Line(ORIGIN, RIGHT * 3.20, color=TEAL, stroke_width=2.6, stroke_opacity=0.80)
+        cal_l = divider(color=CORAL, width=3.20, stroke_width=2.6, opacity=0.80)
+        cal_r = divider(color=TEAL, width=3.20, stroke_width=2.6, opacity=0.80)
         cal_lbl = ar_title("الفرق ليس بالنسبة فقط", size=26, color=C.GOLD_LIGHT, max_width=4.00, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
         caliper = rtl_row(cal_l, cal_lbl, cal_r, buff=0.22)
         cap_l = Dot(cal_l.get_right(), radius=0.085, color=CORAL)
