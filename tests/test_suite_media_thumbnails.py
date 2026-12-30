@@ -902,13 +902,16 @@ def test_8k_scoring_and_wikimedia_search_fallback(monkeypatch):
             return FakeHttpResponse(200, json_payload={"query": {"pages": {}}})
         return FakeHttpResponse(
             200,
-            json_payload=_wm_page("2", "Baghdad_skyline_4k.jpg", 4096, 2304, "https://upload.wikimedia.org/wikipedia/commons/b/b2/Baghdad_skyline_4k.jpg"),
+            json_payload={"query": {"pages": {
+                "2": _wm_page("2", "Baghdad_skyline_4k.jpg", 4096, 2304, "https://upload.wikimedia.org/wikipedia/commons/b/b2/Baghdad_skyline_4k.jpg")["query"]["pages"]["2"],
+                "3": _wm_page("3", "Baghdad_skyline_unindexed_8k.jpg", 8000, 4500, "https://upload.wikimedia.org/wikipedia/commons/c/c3/Baghdad_skyline_unindexed_8k.jpg")["query"]["pages"]["3"],
+            }}},
         )
 
     monkeypatch.setattr(media_selector, "_safe_http_get", _fake_wm_get_fallback)
     fb_hits = media_selector.fetch_wikimedia_candidates("Baghdad skyline", allowed, min_width=7680, min_height=4320)
     assert len(seen_params) == 2 and "filew:>7679" in seen_params[0]["gsrsearch"] and "filew:>" not in seen_params[1]["gsrsearch"]
-    assert len(fb_hits) == 1 and fb_hits[0]["is_4k"] is True and fb_hits[0]["is_8k"] is False
+    assert len(fb_hits) == 1 and fb_hits[0]["is_8k"] is True and fb_hits[0]["width"] == 8000
 
 
 def test_multidomain_8k_ranking_and_min_dim_propagation(monkeypatch):
@@ -3653,3 +3656,142 @@ def test_plate_cache_ver_and_negative_content_homonym_relevance_guards():
             q, {"title": title, "description": desc, "categories": [], "source_url": f"https://upload.wikimedia.org/{title}", "width": 8000, "height": 5000, "is_8k": True}
         )
         assert res["accepted"] is False, f"Expected rejection for {title!r}: {res}"
+
+
+def test_openverse_cdn_allowlist_and_license_validation():
+    """Openverse upstream CDNs are allowlisted with commercial-safe metadata while unsafe hosts/licenses stay blocked."""
+    cfg = json.loads(ALLOWLIST_JSON.read_text(encoding="utf-8"))
+    by_host = {d["host"]: d for d in cfg["domains"]}
+    allowed = media_selector.load_allowed_domains()
+    expected_hosts = ("live.staticflickr.com", "images.rawpixel.com", "cdn.stocksnap.io", "pd.w.org")
+    for host in expected_hosts:
+        entry = by_host.get(host)
+        assert entry is not None, f"Missing Openverse CDN host {host}"
+        assert entry["category"] and entry["role"] == "cdn" and entry["license"] and entry["commercial_safe"] is True
+        assert media_selector.is_url_allowed(f"https://{host}/photo.jpg", allowed) is True
+        assert media_selector.is_url_allowed(f"http://{host}/photo.jpg", allowed) is False
+    for blocked in (
+        "https://127.0.0.1/img.jpg",
+        "https://169.254.169.254/img.jpg",
+        "https://localhost/img.jpg",
+        "https://unlisted.example.org/img.jpg",
+    ):
+        assert media_selector.is_url_allowed(blocked, allowed) is False
+    ok_item = {
+        "url": "https://live.staticflickr.com/65535/12345_k.jpg",
+        "license": "by", "width": 4200, "height": 2800,
+        "title": "Baghdad skyline dusk", "creator": "Photog", "tags": [{"name": "baghdad"}],
+    }
+    assert media_selector._norm_openverse_item(ok_item, allowed, 8, 3840, 2160, "baghdad") is not None
+    for bad_lic in ("by-nc", "by-nd", "by-nc-sa"):
+        bad_item = dict(ok_item, license=bad_lic)
+        assert media_selector._norm_openverse_item(bad_item, allowed, 8, 3840, 2160, "baghdad") is None
+
+
+def test_selector_gating_contracts_direct_batch_wikimedia_and_procedural(tmp_path: Path, monkeypatch):
+    """Verify _try_fetch_direct_remote, include_unaccepted, _fetch_wikimedia_engine 8K floor, and generate_ai_4k_plate dims."""
+    allowed = media_selector.load_allowed_domains()
+
+    # 1. _try_fetch_direct_remote forwards min_width/min_height, rejects accepted=False, unlinks file, preserves used_urls
+    dest = tmp_path / "direct_rej.jpg"
+    seen_dims: dict[str, int] = {}
+    def _fake_dl(_url, out_p, *_a, **_kw):
+        Path(out_p).write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 32 + b"\xff\xd9")
+        return 4000, 2667, {"passed": True, "score": 1.0, "flags": [], "ocr_used": False, "metrics": {}}
+    def _fake_score(_q, _c, **kw):
+        seen_dims["w"], seen_dims["h"] = kw.get("min_width", 0), kw.get("min_height", 0)
+        return {"accepted": False, "score": 0.2, "is_4k": True, "is_8k": False, "components": {}, "rejection_reasons": ["weak_semantic_overlap"]}
+    monkeypatch.setattr(media_selector, "download_verified_image", _fake_dl)
+    monkeypatch.setattr(media_selector, "score_candidate_relevance", _fake_score)
+    errs, used = [], set()
+    res = media_selector._try_fetch_direct_remote(
+        "ch01/test.jpg", dest, stage="manifest",
+        download_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.jpg",
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Test.jpg",
+        source_domain="upload.wikimedia.org", attribution="Test", license_name="CC0",
+        crop_box=None, query="Baghdad skyline", ar_desc="", motif="skyline",
+        allowed=allowed, check_aesthetic_harmony=False, min_harmony_score=0.45,
+        used_urls=used, fallback_errors=errs, min_width=7680, min_height=4320,
+    )
+    assert res is None and not dest.exists() and len(errs) == 1 and used == set()
+    assert seen_dims == {"w": 7680, "h": 4320}
+
+    # 2. fetch_multidomain_4k_candidates respects include_unaccepted=True/False
+    monkeypatch.setattr(media_selector, "require_online", lambda *_a, **_kw: None)
+    monkeypatch.setattr(media_selector, "_build_multidomain_providers", lambda _e=None: [
+        ("fake", "https://upload.wikimedia.org", lambda *_a, **_kw: [
+            {"url": "https://upload.wikimedia.org/wikipedia/commons/1/11/Good.jpg", "title": "Good", "description": "", "license": "CC0", "width": 4000, "height": 2667},
+            {"url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Weak.jpg", "title": "Weak", "description": "", "license": "CC0", "width": 4000, "height": 2667},
+        ], True),
+    ])
+    monkeypatch.setattr(
+        media_selector, "score_candidate_relevance",
+        lambda _q, c, **_kw: {
+            "accepted": "Good" in c["url"], "score": 0.85 if "Good" in c["url"] else 0.35,
+            "is_4k": True, "is_8k": False, "components": {},
+            "rejection_reasons": [] if "Good" in c["url"] else ["weak_semantic_overlap"],
+        },
+    )
+    only_ok = media_selector.fetch_multidomain_4k_candidates("Baghdad skyline", allowed, include_unaccepted=False)
+    with_unacc = media_selector.fetch_multidomain_4k_candidates("Baghdad skyline", allowed, include_unaccepted=True)
+    assert len(only_ok) == 1 and only_ok[0]["_rel_accepted"] is True
+    assert len(with_unacc) == 2 and with_unacc[0]["_rel_accepted"] is True and with_unacc[1]["_rel_accepted"] is False
+    assert "weak_semantic_overlap" in with_unacc[1]["rejection_reasons"]
+
+    # 3. _fetch_wikimedia_engine preserves 8K floor on unindexed retry (never downgrades to 4K)
+    class _FakeResp:
+        status_code = 200
+        def __init__(self, payload):
+            self._p = payload
+        def json(self):
+            return self._p
+    def _fake_wm_get(_url, _allowed, *, params=None, **_kw):
+        if "filew:>" in str((params or {}).get("gsrsearch", "")):
+            return _FakeResp({"query": {"pages": {}}})
+        return _FakeResp({"query": {"pages": {"1": {
+            "title": "File:Baghdad_4k.jpg",
+            "imageinfo": [{"url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_4k.jpg", "width": 4096, "height": 2160, "mime": "image/jpeg", "extmetadata": {"LicenseShortName": {"value": "CC0"}}}],
+        }}}})
+    monkeypatch.setattr(media_selector, "_safe_http_get", _fake_wm_get)
+    assert media_selector._fetch_wikimedia_engine("Baghdad skyline", allowed, min_width=7680, min_height=4320) == []
+
+    # 4. generate_ai_4k_plate reports actual (w, h) written by generate_cinematic_plate
+    monkeypatch.setattr(media_selector, "generate_cinematic_plate", lambda _r, d, width=3840, height=2160: (Path(d).write_bytes(b"\xff\xd8\xff\xd9"), (width, height))[1])
+    proc = media_selector.generate_ai_4k_plate("ch01/p.jpg", tmp_path / "p.jpg", width=3840, height=2160, provider=None, use_env_provider=False)
+    assert proc["plate_width"] == 3840 and proc["plate_height"] == 2160 and proc["resolution"] == "3840x2160" and proc["is_8k"] is False
+
+
+def test_manifest_anti_stuffing_empty_dim_and_mosque_cluster_guards():
+    """Verify query-echo rejection, empty-dimension note rejection, and mosque/location cluster reuse rejection."""
+    stuffed = {
+        "path": "ch02_04/inbox.jpg",
+        "query": "government conference meeting table room",
+        "source_type": "real_photo",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Random_Room.jpg",
+        "license": "CC0",
+        "attribution": "Random Room.jpg — Author (government conference meeting)",
+        "description": "Unrelated dining room. — government conference meeting table room",
+        "categories": "", "source_width": 8000, "source_height": 5000, "semantic_score": 0.80,
+    }
+    rel_ev = media_selector._audit_manifest_entry_relevance(stuffed)
+    assert rel_ev["query_echo_stuffed"] is True and "query_echo_stuffed" in rel_ev["rejection_reasons"]
+
+    bad_note_rec = {
+        "visual_verified": True, "source_width": 8000, "source_height": 5000, "is_8k": True,
+        "screening_notes": "Verified native 8K plate via upload.wikimedia.org (, CC BY-SA 4.0; SHA-256 abc).",
+    }
+    note_issues = media_selector._audit_manifest_provenance_notes(bad_note_rec)
+    assert any("empty-dimension" in i for i in note_issues), note_issues
+
+    s1 = media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Bakr_Efendi_Mosque_Mihrab_Mosul_%2831982%29.jpg")
+    s2 = media_selector.normalize_wikimedia_series_stem("https://upload.wikimedia.org/wikipedia/commons/b/b2/Bakr_Efendi_Mosque_Entrance_Mosul.jpg")
+    assert s1 == s2 == "bakr_efendi_mosque_mosul"
+
+    mosque_recs = [
+        {"path": "ch02_04/a.jpg", "query": "office paper inbox", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Bakr_Efendi_Mosque_Mihrab_Mosul.jpg", "shots": ["S11"]},
+        {"path": "ch02_04/b.jpg", "query": "cloud data center", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Al-Ridwani_Mosque_Mihrab_Mosul.jpg", "shots": ["S19"]},
+        {"path": "ch08_10/c.jpg", "query": "payment gateway", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Shaykh_Abd_al-Halim_Mosque_Mosul.jpg", "shots": ["S80"]},
+    ]
+    cluster_hits = media_selector._audit_manifest_series_reuse_entries(mosque_recs)
+    assert any("mosque:mosul" in h for h in cluster_hits), cluster_hits
+

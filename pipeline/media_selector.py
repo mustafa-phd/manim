@@ -3737,11 +3737,13 @@ def _fetch_wikimedia_engine(
             return []
         return _parse_wikimedia_pages(pages, query, allowed_domains, min_width=eff_min_w, min_height=eff_min_h)
 
+    eff_min_w = int(min_width or MIN_REMOTE_WIDTH)
+    eff_min_h = int(min_height or MIN_REMOTE_HEIGHT)
     if wants_8k:
-        filew_floor = max(NATIVE_8K_WIDTH - 1, int(min_width) - 1)
-        hits_8k = _run_search(f"{query} filetype:bitmap filew:>{filew_floor}", 30, int(min_width), int(min_height))
-        return hits_8k or _run_search(f"{query} filetype:bitmap", 25, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT)
-    return _run_search(f"{query} filetype:bitmap", 15, int(min_width or MIN_REMOTE_WIDTH), int(min_height or MIN_REMOTE_HEIGHT))
+        filew_floor = max(NATIVE_8K_WIDTH - 1, eff_min_w - 1)
+        hits_8k = _run_search(f"{query} filetype:bitmap filew:>{filew_floor}", 30, eff_min_w, eff_min_h)
+        return hits_8k or _run_search(f"{query} filetype:bitmap", 25, eff_min_w, eff_min_h)
+    return _run_search(f"{query} filetype:bitmap", 15, eff_min_w, eff_min_h)
 
 
 _ARCHIVE_ORG_LICENSE_PATTERNS = (
@@ -4916,7 +4918,7 @@ def _query_and_score_multidomain_batch(
             continue
         if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
             continue
-        if not verdict["accepted"]:
+        if not verdict["accepted"] and not include_unaccepted:
             continue
         enriched = dict(cand)
         enriched["semantic_score"] = verdict["score"]
@@ -4924,6 +4926,7 @@ def _query_and_score_multidomain_batch(
         enriched["is_8k"] = False if cand.get("dimensions_known") is False else verdict["is_8k"]
         enriched["relevance_components"] = verdict["components"]
         enriched["_rel_accepted"] = verdict["accepted"]
+        enriched["rejection_reasons"] = list(verdict.get("rejection_reasons") or [])
         batch.append(enriched)
     return batch
 
@@ -5438,8 +5441,7 @@ def generate_ai_4k_plate(
         raise RuntimeError(provider_error or "AI 4K plate provider unavailable and procedural fallback is disabled")
 
     w, h = generate_cinematic_plate(rel_path, dest_path, width=width, height=height)
-    plate_w = w if is_transparent else DEFAULT_W
-    plate_h = h if is_transparent else DEFAULT_H
+    plate_w, plate_h = int(w), int(h)
     return {
         "path": str(rel_path),
         "query": effective_prompt,
@@ -5456,8 +5458,8 @@ def generate_ai_4k_plate(
         "attribution": f"Alfarqadi Studio Procedural Plate ({motif})",
         "plate_width": plate_w,
         "plate_height": plate_h,
-        "source_width": w,
-        "source_height": h,
+        "source_width": plate_w,
+        "source_height": plate_h,
         "resolution": f"{plate_w}x{plate_h}",
         "is_8k": False,
         "semantic_score": PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE,
@@ -6559,7 +6561,13 @@ def _try_fetch_direct_remote(
         if not harmony["harmonious"]:
             _reject(f"{stage} asset disharmonious: {','.join(harmony['reasons'])}")
         cand = {"title": attribution, "description": description, "categories": categories, "license": license_name, "url": source_url, "width": w, "height": h}
-        rel_eval = score_candidate_relevance(query, cand, context_ar=ar_desc, motif=motif, used_urls=used_urls)
+        rel_eval = score_candidate_relevance(
+            query, cand, context_ar=ar_desc, motif=motif,
+            used_urls=used_urls, min_width=min_width, min_height=min_height,
+        )
+        if not rel_eval.get("accepted"):
+            reasons = ",".join(rel_eval.get("rejection_reasons") or ("relevance_rejected",))
+            _reject(f"{stage} asset failed relevance gate for {norm_rel} (score={rel_eval.get('score')}): {reasons}")
         if used_urls is not None:
             used_urls.add(source_url)
         screening_method, screening_notes = _build_screening_telemetry(verdict)
@@ -7013,7 +7021,20 @@ _WIKIMEDIA_CAMERA_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _SCREENING_NOTE_DIM_RE = re.compile(r"\b(\d{3,5})\s*[x×]\s*(\d{3,5})\b", re.IGNORECASE)
+_SCREENING_NOTE_EMPTY_DIM_RE = re.compile(r"\(\s*(?:[x×]\s*)?,", re.IGNORECASE)
 _SCREENING_NOTE_8K_RE = re.compile(r"\bnative\s+8k\b", re.IGNORECASE)
+_WIKIMEDIA_ARCH_SUBVIEW_RE = re.compile(
+    r"(?<=[\s_-])(?:mihrab|prayer[\s_-]*hall|entrance|minaret|courtyard|poem|interior|exterior|facade|dome|gate)(?=[\s_-]|$)",
+    re.IGNORECASE,
+)
+_MOSQUE_CLUSTER_RE = re.compile(
+    r"(?:^|[\s_./-])(?:mosque|masjid|mihrab|minaret|prayer[\s_-]*hall)(?:[\s_./-]|$)",
+    re.IGNORECASE,
+)
+_FOREIGN_LOCATION_CLUSTER_RE = re.compile(
+    r"(?:^|[\s_./-])(mosul|diyarbakir|diyarbakır|yekaterinburg|sharjah|strasbourg|sanok|truskavets|dublin|brussels|beijing|australia)(?:[\s_./-]|$)",
+    re.IGNORECASE,
+)
 _NON_REMOTE_SOURCE_TYPES = frozenset(
     {"indigo_backdrop", "deep_indigo", "ai_4k_plate", "procedural_4k_plate", "transparent_fg"}
 )
@@ -7058,8 +7079,47 @@ def normalize_wikimedia_series_stem(src_url: str) -> str:
     # Strip short trailing sequence digits glued onto words (e.g., local_shops1_beside -> local_shops_beside)
     stem = re.sub(r"(?<=[a-z])\d{1,2}(?=[\s_-]|$)", "", stem)
     stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
+    if _MOSQUE_CLUSTER_RE.search(stem):
+        stem = _WIKIMEDIA_ARCH_SUBVIEW_RE.sub("", stem)
     stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
     return stem if len(stem) >= 8 else ""
+
+
+def _strip_query_echo_suffix(text: str, query: str) -> tuple[str, bool]:
+    """Detect and strip verbatim query-echo stuffing appended to description/attribution metadata."""
+    raw = str(text or "").strip()
+    q_norm = re.sub(r"\s+", " ", str(query or "").strip())
+    if not raw or not q_norm:
+        return raw, False
+    q_words = q_norm.lower().split()
+    q_low = q_norm.lower()
+    m_dash = re.search(r"\s*[—–-]\s*([^—–-]+)$", raw)
+    if m_dash:
+        tail = re.sub(r"\s+", " ", m_dash.group(1).strip()).lower()
+        if tail == q_low or (len(q_words) >= 3 and tail == " ".join(q_words[:len(tail.split())]) and len(tail.split()) >= 3):
+            return raw[:m_dash.start()].strip(), True
+    m_paren = re.search(r"\s*\(([^()]{6,})\)\s*$", raw)
+    if m_paren:
+        inner = re.sub(r"\s+", " ", m_paren.group(1).strip()).lower()
+        inner_words = inner.split()
+        if inner == q_low or (len(inner_words) >= 3 and inner_words == q_words[:len(inner_words)]):
+            return raw[:m_paren.start()].strip(), True
+    return raw, False
+
+
+def _extract_subject_cluster_key(rec: dict) -> str:
+    """Extract a mosque or foreign-location photo cluster key for cross-shot reuse auditing."""
+    url = str(rec.get("source_url") or "")
+    fname = unquote(urlparse(url).path.rsplit("/", 1)[-1]) if url else ""
+    blob = " ".join((fname, str(rec.get("attribution") or ""), str(rec.get("categories") or "")))
+    query_blob = " ".join((str(rec.get("query") or ""), str(rec.get("context_ar") or "")))
+    loc_m = _FOREIGN_LOCATION_CLUSTER_RE.search(blob)
+    loc = loc_m.group(1).lower().replace("ı", "i") if loc_m else ""
+    if _MOSQUE_CLUSTER_RE.search(blob) and not _MOSQUE_CLUSTER_RE.search(query_blob):
+        return f"mosque:{loc or 'generic'}"
+    if loc and loc not in query_blob.lower():
+        return f"location:{loc}"
+    return ""
 
 
 def _is_remote_or_real_photo_record(rec: dict, *, is_transparent: bool = False) -> bool:
@@ -7099,6 +7159,8 @@ def _audit_manifest_provenance_notes(
         issues.append("empty screening_notes on visual_verified=true record")
 
     if notes:
+        if _SCREENING_NOTE_EMPTY_DIM_RE.search(notes):
+            issues.append("malformed empty-dimension screening_notes")
         if sw > 0 and sh > 0:
             allowed_dims = {(sw, sh)}
             if is_ai_8k and pw > 0 and ph > 0:
@@ -7149,9 +7211,12 @@ def _audit_manifest_entry_relevance(
     motif = str((theme_entry or {}).get("motif") or default_motif or "").strip()
     sw = int(rec.get("source_width") or rec.get("width") or 0)
     sh = int(rec.get("source_height") or rec.get("height") or 0)
+    clean_title, title_stuffed = _strip_query_echo_suffix(str(rec.get("attribution") or ""), query)
+    clean_desc, desc_stuffed = _strip_query_echo_suffix(str(rec.get("description") or ""), query)
+    query_echo_stuffed = bool(title_stuffed or desc_stuffed)
     cand = {
-        "title": str(rec.get("attribution") or ""),
-        "description": str(rec.get("description") or ""),
+        "title": clean_title,
+        "description": clean_desc,
         "categories": str(rec.get("categories") or ""),
         "license": str(rec.get("license") or ""),
         "url": str(rec.get("source_url") or ""),
@@ -7160,6 +7225,8 @@ def _audit_manifest_entry_relevance(
     }
     ev = score_candidate_relevance(query, cand, context_ar=context_ar, motif=motif)
     reasons = list(ev.get("rejection_reasons") or [])
+    if query_echo_stuffed and "query_echo_stuffed" not in reasons:
+        reasons.append("query_echo_stuffed")
     computed = float(ev.get("score") or 0.0)
     score_drift = False
     if "semantic_score" in rec and rec.get("semantic_score") is not None:
@@ -7174,6 +7241,7 @@ def _audit_manifest_entry_relevance(
         "computed_score": computed,
         "domain_mismatch": "semantic_domain_mismatch" in reasons,
         "weak_overlap": "weak_semantic_overlap" in reasons,
+        "query_echo_stuffed": query_echo_stuffed,
         "score_drift": score_drift,
         "rejection_reasons": reasons,
     }
@@ -7190,9 +7258,10 @@ def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
 
 
 def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
-    """Flag Wikimedia filename stems recycled across more than `max_series_reuse` manifest entries
-    or repeated across consecutive shots."""
+    """Flag Wikimedia filename stems or mosque/foreign-location photo clusters recycled across
+    more than `max_series_reuse` manifest entries or repeated across consecutive shots."""
     stem_groups: dict[str, list[str]] = {}
+    cluster_groups: dict[str, list[str]] = {}
     shot_stem_rows: list[tuple[tuple[int, str], str, str, str]] = []
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
@@ -7205,11 +7274,20 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
                 skey = _shot_order_key(str(shot_name))
                 if skey is not None:
                     shot_stem_rows.append((skey, str(shot_name), label, stem))
+        cluster = _extract_subject_cluster_key(rec)
+        if cluster:
+            cluster_groups.setdefault(cluster, []).append(label)
     violations: list[str] = []
     for stem, labels in sorted(stem_groups.items()):
         if len(labels) > max_series_reuse:
             violations.append(
                 f"same-series reuse limit exceeded ({len(labels)} > {max_series_reuse}) for stem {stem!r}: "
+                + ", ".join(labels[:5])
+            )
+    for cluster, labels in sorted(cluster_groups.items()):
+        if len(labels) > max_series_reuse:
+            violations.append(
+                f"subject-cluster reuse limit exceeded ({len(labels)} > {max_series_reuse}) for cluster {cluster!r}: "
                 + ", ".join(labels[:5])
             )
     shot_stem_rows.sort(key=lambda item: (item[0], item[1], item[2]))
@@ -7363,6 +7441,7 @@ def validate_canonical_manifest(
     invalid_note_paths: list[str] = []
     note_violations: list[str] = []
     domain_mismatch_paths: list[str] = []
+    query_echo_stuffed_paths: list[str] = []
     semantic_score_drift_paths: list[str] = []
     weak_semantic_overlap_paths: list[str] = []
     relevance_violations: list[str] = []
@@ -7386,6 +7465,11 @@ def validate_canonical_manifest(
             stem = Path(rel).stem
             t_entry = themes_map.get(stem) if isinstance(themes_map.get(stem), dict) else None
             rel_ev = _audit_manifest_entry_relevance(rec, theme_entry=t_entry)
+            if rel_ev.get("query_echo_stuffed"):
+                query_echo_stuffed_paths.append(rel)
+                relevance_violations.append(
+                    f"{rel}: query_echo_stuffed in description/attribution metadata"
+                )
             if rel_ev["domain_mismatch"]:
                 domain_mismatch_paths.append(rel)
                 relevance_violations.append(
@@ -7437,6 +7521,7 @@ def validate_canonical_manifest(
         "series_reuse_violations": series_violations,
         "theme_drift_paths": themes_audit["theme_drift_paths"],
         "domain_mismatch_paths": domain_mismatch_paths,
+        "query_echo_stuffed_paths": query_echo_stuffed_paths,
         "semantic_score_drift_paths": semantic_score_drift_paths,
         "weak_semantic_overlap_paths": weak_semantic_overlap_paths,
         "weak_semantic_overlap_count": len(weak_semantic_overlap_paths),
