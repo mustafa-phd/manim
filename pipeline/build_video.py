@@ -31,6 +31,7 @@ import io
 import json
 import logging
 import os
+import posixpath
 import re
 import shutil
 import site
@@ -90,6 +91,7 @@ from pipeline.episode import (
     resolve_episode_dist_dir,
     resolve_episode_script_path,
 )
+from pipeline.qc_core import VALID_C2PA_POLICIES
 from pipeline.shot_discovery import (
     discover_shot_classes,
 )
@@ -1201,8 +1203,10 @@ _ICON_SEARCH_SUBDIRS: tuple[str, ...] = (
 _FILE_DIGEST_STAT_CACHE: dict[str, tuple[int, int, bytes]] = {}
 _VISUAL_ASSETS_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
 _ICONS_DIR_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], bytes]] = {}
+_ICONS_DIR_INDEX_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], dict[str, Path]]] = {}
 _EPISODE_REFERENCED_ICONS_CACHE: dict[
-    tuple[str, str], tuple[tuple[tuple[str, int, int], ...], tuple[tuple[str, Path], ...]]
+    tuple[str, str],
+    tuple[tuple[tuple[str, int, int], ...], tuple[tuple[str, int], ...], tuple[tuple[str, Path], ...]],
 ] = {}
 
 
@@ -1297,7 +1301,56 @@ def _dir_tree_mtime_signature(base_dir: Path, rel_prefix: str = "assets/icons") 
     return tuple(sig)
 
 
-def _discover_episode_referenced_icon_files(root: Path, episode_dir: Path) -> tuple[tuple[str, Path], ...]:
+def _get_icons_index(
+    icons_dir: Path,
+    *,
+    dir_sig: tuple[tuple[str, int], ...] | None = None,
+) -> tuple[tuple[tuple[str, int], ...], dict[str, Path]]:
+    """Index all files under `icons_dir` once via `os.scandir`, cached by `_dir_tree_mtime_signature`."""
+    resolved_root = icons_dir.resolve()
+    cache_key = str(resolved_root)
+    sig = dir_sig if dir_sig is not None else _dir_tree_mtime_signature(icons_dir)
+    cached = _ICONS_DIR_INDEX_CACHE.get(cache_key)
+    if cached is not None and cached[0] == sig:
+        return sig, cached[1]
+
+    index: dict[str, Path] = {}
+    stack: list[tuple[Path, str]] = [(icons_dir, "")]
+    while stack:
+        cur, rel_prefix = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    name = entry.name
+                    if name.startswith("."):
+                        continue
+                    rel = f"{rel_prefix}/{name}" if rel_prefix else name
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append((Path(entry.path), rel))
+                        elif entry.is_file(follow_symlinks=True):
+                            p = Path(entry.path)
+                            if entry.is_symlink():
+                                try:
+                                    rel = p.resolve().relative_to(resolved_root).as_posix()
+                                except ValueError:
+                                    continue
+                            index[rel] = p
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    _ICONS_DIR_INDEX_CACHE[cache_key] = (sig, index)
+    return sig, index
+
+
+def _discover_episode_referenced_icon_files(
+    root: Path,
+    episode_dir: Path,
+    *,
+    dir_sig: tuple[tuple[str, int], ...] | None = None,
+) -> tuple[tuple[str, Path], ...]:
     """Discover icon files under `root/assets/icons/` referenced by episode chapters and shared components."""
     icons_dir = root / "assets" / "icons"
     if not icons_dir.is_dir():
@@ -1322,10 +1375,12 @@ def _discover_episode_referenced_icon_files(root: Path, episode_dir: Path) -> tu
         except OSError:
             continue
     src_sig = tuple(src_sig_list)
+    eff_dir_sig, icon_index = _get_icons_index(icons_dir, dir_sig=dir_sig)
+
     cache_key = (str(root.resolve()), str(episode_dir.resolve()))
     cached = _EPISODE_REFERENCED_ICONS_CACHE.get(cache_key)
-    if cached is not None and cached[0] == src_sig:
-        return cached[1]
+    if cached is not None and cached[0] == src_sig and cached[1] == eff_dir_sig:
+        return cached[2]
 
     tokens: set[str] = set()
     for sf in source_files:
@@ -1339,37 +1394,35 @@ def _discover_episode_referenced_icon_files(root: Path, episode_dir: Path) -> tu
                 tokens.add(tok)
 
     found: dict[str, Path] = {}
-    icons_root_res = icons_dir.resolve()
     for tok in sorted(tokens):
-        candidates: list[Path] = []
+        candidates: list[str] = []
         if tok.startswith("assets/icons/"):
-            rel_tok = tok[len("assets/icons/"):]
-            candidates.append(icons_dir / rel_tok)
+            candidates.append(tok[len("assets/icons/"):])
         elif "/" in tok:
-            candidates.append(icons_dir / tok)
+            candidates.append(tok)
             if not tok.endswith((".svg", ".png")):
-                candidates.append(icons_dir / f"{tok}.svg")
-                candidates.append(icons_dir / f"{tok}.png")
+                candidates.append(f"{tok}.svg")
+                candidates.append(f"{tok}.png")
         else:
             has_ext = tok.endswith((".svg", ".png"))
             for sub in _ICON_SEARCH_SUBDIRS:
-                base = icons_dir / sub if sub else icons_dir
+                prefix = f"{sub}/" if sub else ""
                 if has_ext:
-                    candidates.append(base / tok)
+                    candidates.append(f"{prefix}{tok}")
                 else:
-                    candidates.append(base / f"{tok}.svg")
+                    candidates.append(f"{prefix}{tok}.svg")
                     if sub in ("", "brands"):
-                        candidates.append(base / f"{tok}.png")
-        for cand in candidates:
-            if cand.is_file():
-                try:
-                    rel = "assets/icons/" + cand.resolve().relative_to(icons_root_res).as_posix()
-                except ValueError:
-                    continue
-                found[rel] = cand
+                        candidates.append(f"{prefix}{tok}.png")
+        for cand_rel in candidates:
+            norm_rel = posixpath.normpath(cand_rel) if ("//" in cand_rel or "./" in cand_rel) else cand_rel
+            if norm_rel.startswith(".."):
+                continue
+            hit = icon_index.get(norm_rel)
+            if hit is not None:
+                found[f"assets/icons/{norm_rel}"] = hit
 
     result = tuple(sorted(found.items(), key=lambda item: item[0]))
-    _EPISODE_REFERENCED_ICONS_CACHE[cache_key] = (src_sig, result)
+    _EPISODE_REFERENCED_ICONS_CACHE[cache_key] = (src_sig, eff_dir_sig, result)
     return result
 
 
@@ -1397,7 +1450,7 @@ def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> byte
         h = hashlib.sha256(b"icons:scoped\x00")
         for rel_dir, mtime_ns in dir_sig:
             h.update(f"{rel_dir}:{mtime_ns}\x00".encode())
-        for rel, p in _discover_episode_referenced_icon_files(root, episode_dir):
+        for rel, p in _discover_episode_referenced_icon_files(root, episode_dir, dir_sig=dir_sig):
             try:
                 st = p.stat()
             except OSError:
@@ -3158,7 +3211,13 @@ def build_localization_cmd(
     if verify_master_video is not None:
         cmd.extend(["--verify-master", str(verify_master_video)])
     if c2pa_policy is not None:
-        cmd.extend(["--c2pa-policy", str(c2pa_policy)])
+        norm_c2pa_policy = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
+        if norm_c2pa_policy not in VALID_C2PA_POLICIES:
+            raise ValueError(
+                f"Unsupported C2PA policy {c2pa_policy!r} "
+                f"(expected one of: {', '.join(VALID_C2PA_POLICIES)})."
+            )
+        cmd.extend(["--c2pa-policy", norm_c2pa_policy])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
         slug = _episode_slug(episode, repo_root=root)
         ep_dist = _episode_dist_dir(episode, repo_root=root)

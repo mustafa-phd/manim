@@ -2342,13 +2342,15 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     sdr_phone = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="auto", width=3840, height=2160, phone_model=True)
     assert sdr_phone["models"] == ["vmaf_v0.6.1"] and sdr_phone["phone_model"] is True
     lavfi_1 = captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
-    assert ":enable_transform=true" not in lavfi_1
-    assert lavfi_1.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1|enable_transform=true:log_fmt=json:")
+    assert "|enable_transform=true" not in lavfi_1
+    assert lavfi_1.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model='version=vmaf_v0.6.1\\:enable_transform=true':log_fmt=json:")
 
-    custom_model_path = str(tmp_path / "custom_vmaf.json")
+    custom_model_path = str(tmp_path / "custom's_vmaf.json")
     qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path, phone_model=True)
     lavfi_2 = captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
-    assert "[dist][ref]libvmaf=model=path=" in lavfi_2 and "|enable_transform=true:log_fmt=json:" in lavfi_2
+    assert "|enable_transform=true" not in lavfi_2
+    assert "[dist][ref]libvmaf=model='path=" in lavfi_2 and "\\:enable_transform=true':log_fmt=json:" in lavfi_2
+    assert "custom'\\''s_vmaf.json" in lavfi_2
     assert qc_local.parse_args(["--vmaf-phone-model"]).vmaf_phone_model is True
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
@@ -2491,12 +2493,19 @@ def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, 
     clean_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0))
     cabx = b"c2pa.claim"
     c2pa_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(cabx)) + b"caBX" + cabx + struct.pack(">I", 0) + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0))
+    from pipeline import localization_and_publish as lp, qc_core
+
+    assert qc_core.VALID_C2PA_POLICIES == ("forbid", "audit", "require")
+    assert qc_local.VALID_C2PA_POLICIES is qc_core.VALID_C2PA_POLICIES
+    assert lp.VALID_C2PA_POLICIES is qc_core.VALID_C2PA_POLICIES
     assert qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="forbid")["ok"] is True
     assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="forbid")["ok"] is False
     audit_res = qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="audit")
     assert audit_res["ok"] is True and audit_res["manifest_present"] is True
     assert qc_local.inspect_c2pa_provenance_readiness(c2pa_png, policy="require")["ok"] is True
     assert qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="require")["ok"] is False
+    with pytest.raises(ValueError, match="Unsupported C2PA policy"):
+        qc_local.inspect_c2pa_provenance_readiness(clean_png, policy="allow")
 
 
 # ---------------------------------------------------------------------------
@@ -6248,6 +6257,167 @@ def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Pat
     res_no_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
     assert res_no_log["ok"] is True
     assert ["lint"] in calls
+
+
+def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify measure_video_vmaf phone-model filtergraph parses and scores higher in live libavfilter."""
+    import ctypes
+    import json
+    import types
+
+    try:
+        import av
+    except ImportError:
+        pytest.skip("PyAV (av) unavailable")
+    if "libvmaf" not in getattr(av.filter, "filters_available", set()):
+        pytest.skip("PyAV libvmaf filter unavailable")
+    libs = list(Path(av.__file__).resolve().parent.parent.glob("av.libs/libavfilter*"))
+    if not libs:
+        pytest.skip("Bundled libavfilter shared library not found")
+
+    lib = ctypes.CDLL(str(libs[0]))
+    lib.avfilter_graph_alloc.restype = ctypes.c_void_p
+    lib.avfilter_graph_free.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    lib.avfilter_graph_parse2.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p)]
+    lib.avfilter_graph_parse2.restype = ctypes.c_int
+    lib.avfilter_graph_config.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    lib.avfilter_graph_config.restype = ctypes.c_int
+    lib.avfilter_graph_request_oldest.argtypes = [ctypes.c_void_p]
+    lib.avfilter_graph_request_oldest.restype = ctypes.c_int
+
+    dist, ref = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
+    dist.write_bytes(b"ftyp")
+    ref.write_bytes(b"ftyp")
+    monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda **_kw: True)
+
+    def _run_in_libavfilter(argv, **_kw):
+        lavfi = argv[argv.index("-lavfi") + 1]
+        vmaf_part = lavfi.split("[dist][ref]", 1)[1]
+        desc = (
+            "testsrc=size=160x90:rate=30:duration=0.15,format=yuv420p,split[ref][dist0];"
+            "[dist0]gblur=sigma=2[dist];"
+            f"[dist][ref]{vmaf_part},nullsink"
+        )
+        g = ctypes.c_void_p(lib.avfilter_graph_alloc())
+        ins, outs = ctypes.c_void_p(), ctypes.c_void_p()
+        assert lib.avfilter_graph_parse2(g, desc.encode("utf-8"), ctypes.byref(ins), ctypes.byref(outs)) == 0
+        assert lib.avfilter_graph_config(g, None) == 0
+        while lib.avfilter_graph_request_oldest(g) >= 0:
+            pass
+        lib.avfilter_graph_free(ctypes.byref(g))
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", _run_in_libavfilter)
+    base = qc_local.measure_video_vmaf(dist, ref, model="vmaf_v0.6.1", phone_model=False)
+    phone = qc_local.measure_video_vmaf(dist, ref, model="vmaf_v0.6.1", phone_model=True)
+    assert base["score"] is not None and phone["score"] is not None
+    assert phone["score"] > base["score"]
+    assert json.dumps({"base": base["score"], "phone": phone["score"]})
+
+
+@pytest.mark.requires_pil
+def test_clip_qc_disk_cache_invalidation_and_pil_fast_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify _scan_clips_pngs_parallel disk cache hit/invalidation and PIL visual QC fast path."""
+    import os
+    from PIL import Image, ImageDraw
+
+    clips = [tmp_path / "c1.png", tmp_path / "c2.png"]
+    for idx, p in enumerate(clips):
+        im = Image.new("RGB", (160, 90), (14, 18, 36))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((30, 20, 120, 68), fill=(220 - idx * 20, 210, 240))
+        im.save(p)
+
+    cache_file = tmp_path / "build" / "qc_clip_visual_cache.json"
+    calls: list[str] = []
+    orig_inspect = qc_local._inspect_clip_png_single_pass
+
+    def _counting_inspect(png_path, **kw):
+        calls.append(Path(png_path).name)
+        return orig_inspect(png_path, **kw)
+
+    monkeypatch.setattr(qc_local, "_inspect_clip_png_single_pass", _counting_inspect)
+    kw = dict(expected_size=(160, 90), check_flat_background=True, include_visual_qc=True, check_cicp=False, max_workers=1, cache_path=cache_file)
+    res1 = qc_local._scan_clips_pngs_parallel(clips, **kw)
+    assert sorted(calls) == ["c1.png", "c2.png"] and cache_file.is_file()
+
+    calls.clear()
+    res2 = qc_local._scan_clips_pngs_parallel(clips, **kw)
+    assert calls == [] and res2[clips[0]][0]["visual_qc"] == res1[clips[0]][0]["visual_qc"]
+
+    # Mutate only c1.png -> only c1.png is re-scanned
+    im_mod = Image.new("RGB", (160, 90), (14, 18, 36))
+    ImageDraw.Draw(im_mod).rectangle((40, 25, 110, 60), fill=(250, 245, 220))
+    im_mod.save(clips[0])
+    st = clips[0].stat()
+    os.utime(clips[0], ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    res3 = qc_local._scan_clips_pngs_parallel(clips, **kw)
+    assert calls == ["c1.png"] and res3[clips[0]][0]["visual_qc"] is not None
+
+    # Option change invalidates cache entries cleanly
+    calls.clear()
+    qc_local._scan_clips_pngs_parallel(clips, **{**kw, "include_visual_qc": False})
+    assert sorted(calls) == ["c1.png", "c2.png"]
+
+
+def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify single-pass _audit_portrait_shots_layout (no ast.walk) and zero-is_file icon discovery."""
+    import ast
+    from pipeline import build_video
+
+    ep = tmp_path / "videos" / "demo"
+    (ep / "chapters").mkdir(parents=True)
+    ch = ep / "chapters" / "ch01_demo.py"
+    ch.write_text(
+        "def _boxless_portrait():\n    pass\n\n"
+        "class S01Bad:\n    def construct(self):\n        _boxless_portrait()\n        framed_portrait_clean('a')\n\n"
+        "class S02Short:\n    def construct(self):\n        framed_portrait_clean('b', height=3.2)\n\n"
+        "class S03Multi:\n    def construct(self):\n        framed_portrait_clean('a', height=3.0)\n        framed_portrait_clean('b', height=3.0)\n",
+        encoding="utf-8",
+    )
+
+    walk_calls = 0
+    orig_walk = ast.walk
+
+    def _forbid_walk(node):
+        nonlocal walk_calls
+        walk_calls += 1
+        return orig_walk(node)
+
+    monkeypatch.setattr(ast, "walk", _forbid_walk)
+    hits = qc_local._audit_portrait_shots_layout(ep, min_single_speaker_height=4.8)
+    assert walk_calls == 0
+    assert len(hits) == 4
+    assert any("_boxless_portrait` defined" in h for h in hits)
+    assert any("_boxless_portrait` called" in h for h in hits)
+    assert any("(S01Bad)" in h and "omits explicit height=" in h for h in hits)
+    assert any("(S02Short)" in h and "height=3.20 < 4.80" in h for h in hits)
+
+    icons = tmp_path / "assets" / "icons"
+    (icons / "bootstrap").mkdir(parents=True)
+    (icons / "brands").mkdir(parents=True)
+    bank_svg = icons / "bootstrap" / "bank.svg"
+    brand_png = icons / "brands" / "zain.png"
+    bank_svg.write_text("<svg/>", encoding="utf-8")
+    brand_png.write_bytes(b"\x89PNG\r\n\x1a\n")
+    ch.write_text("ICONS = ['bank', 'brands/zain', 'assets/icons/bootstrap/bank.svg', 'missing_icon']\n", encoding="utf-8")
+
+    build_video._ICONS_DIR_INDEX_CACHE.clear()
+    build_video._EPISODE_REFERENCED_ICONS_CACHE.clear()
+    orig_is_file = Path.is_file
+    icon_is_file_calls = 0
+
+    def _spy_is_file(self):
+        nonlocal icon_is_file_calls
+        if "assets/icons" in self.as_posix():
+            icon_is_file_calls += 1
+        return orig_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", _spy_is_file)
+    found = build_video._discover_episode_referenced_icon_files(tmp_path, ep)
+    assert icon_is_file_calls == 0
+    assert found == (("assets/icons/bootstrap/bank.svg", bank_svg), ("assets/icons/brands/zain.png", brand_png))
+
 
 
 

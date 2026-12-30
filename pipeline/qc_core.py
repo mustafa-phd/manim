@@ -575,6 +575,7 @@ def inspect_mp4(path: str | Path) -> dict:
 
 # Official C2PA ISO BMFF UUID box identifier (C2PA Technical Specification v2.1)
 C2PA_JUMBF_UUID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
+VALID_C2PA_POLICIES: tuple[str, ...] = ("forbid", "audit", "require")
 
 
 def inspect_c2pa_jumbf(path: str | Path) -> dict[str, object]:
