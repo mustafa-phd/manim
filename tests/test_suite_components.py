@@ -1,6 +1,6 @@
-"""Wave 34B unit tests for the rebuilt shared ``components/`` package.
+"""Unit tests for the shared ``components/`` package.
 
-Covers all 5 Wave 34B defect groups:
+Covers core component defect groups:
 1. Full-width Arabic paragraph/card wrapping, full-width dividers, sibling parity,
    and bounded ``framed_labeled_photo`` caption scrims.
 2. Inner SVG glyph ``1.33x`` paired-text sizing and circular ``icon_badge`` anti-clipping.
@@ -28,8 +28,6 @@ from components.tokens import (
     EBU_R95_TITLE_SAFE_RATIO,
     SAFE_CONTENT_WIDTH,
     SAFE_ZONES,
-    SFX_MAX_GAIN_DB,
-    SFX_PRESETS,
     SIDE_MARGIN,
     SIZE,
     SMPTE_ST_2046_1_ACTION_SAFE,
@@ -236,58 +234,18 @@ def test_radial_gauge_3d_and_progress_bar_dark_track_and_flat_subtitle():
     assert abs(apca_contrast(sp.arc_color, sp.track_channel_color)) >= 61.6
 
 
-class _DummyPlateScene:
+def _DummyPlateScene(plate_mob):
     """Minimal headless scene double that steps updaters and plate animations during play()."""
+    from conftest import StubScene
 
-    def __init__(self, plate_mob):
-        self._active_plate = plate_mob
-        self.animate_mode = True
-        self.camera = types.SimpleNamespace(background_color=None)
-        self.mobjects = [plate_mob]
-        self.played = []
-
-    def add(self, *mobs):
-        self.mobjects.extend(mobs)
-
-    def remove(self, *mobs):
-        for m in mobs:
-            if m in self.mobjects:
-                self.mobjects.remove(m)
-
-    def bring_to_front(self, *mobs):
-        pass
-
-    def bring_to_back(self, *mobs):
-        pass
-
-    def play(self, *anims, run_time: float = 0.5, **kwargs):
-        self.played.append((anims, run_time))
-        # Apply any explicit `.animate` AnimationBuilder targeting the active plate
-        for anim in anims:
-            build = getattr(anim, "build", None)
-            if callable(build):
-                built = build()
-                if getattr(built, "mobject", None) is self._active_plate and hasattr(built, "target_mobject"):
-                    self._active_plate.become(built.target_mobject)
-        # Step mobject updaters across the play interval
-        steps = 4
-        dt = float(run_time) / steps
-        for _ in range(steps):
-            for mob in list(self.mobjects):
-                for upd in list(getattr(mob, "updaters", [])):
-                    try:
-                        upd(mob, dt)
-                    except TypeError:
-                        upd(mob)
-
-    def wait(self, duration: float = 0.5):
-        self.play(run_time=duration)
-
-    def cue_wait(self, _cue_idx: int):
-        self.wait(0.25)
-
-    def finish(self, plate_mob=None):
-        self.wait(0.2)
+    return StubScene(
+        animate_mode=True,
+        mobjects=[plate_mob],
+        active_plate=plate_mob,
+        step_updaters=True,
+        step_family=False,
+        step_count=4,
+    )
 
 
 def _make_dummy_plate():
@@ -385,7 +343,7 @@ def test_dead_exports_pruned_and_active_exports_intact():
 
 
 # ---------------------------------------------------------------------------
-# 6. Wave 34B-2 — All 7 User Visual Directives
+# 6. User Visual Directives
 # ---------------------------------------------------------------------------
 
 
@@ -661,38 +619,24 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
 
 @pytest.mark.requires_manim
 def test_apca_frame_linter_enforcement():
-    """Wave 32C: FrameLinter enforces unified WCAG 3.0 APCA (Lc >= 45 large, Lc >= 60 body) + WCAG 2.2 AA."""
+    """FrameLinter enforces unified WCAG 3.0 APCA (Lc >= 45 large, Lc >= 60 body) + WCAG 2.2 AA."""
     from manim import ORIGIN
+    from conftest import make_headless_frame_linter
     from components.arabic import ar
-    from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC, FrameLinter
+    from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC
     from components.tokens import APCA_LC_BODY, APCA_LC_LARGE, contrast_ok
 
     assert APCA_LARGE_MIN_LC == APCA_LC_LARGE == 45.0
     assert APCA_BODY_MIN_LC == APCA_LC_BODY == 60.0
 
-    class _HeadlessLinter(FrameLinter):
-        def __init__(self, mobjects, bg_color=C.BG):
-            self.mobjects = list(mobjects)
-            self.camera = types.SimpleNamespace(background_color=bg_color)
-            self._layout_violations = []
-            self._current_shot_name = "test_apca"
-
-        @property
-        def now(self) -> float:
-            return 0.0
-
-        def _ensure_sync_state(self):
-            if not hasattr(self, "_layout_violations"):
-                self._layout_violations = []
-
     # 1. #00B383 on C.BG passes WCAG 2.2 AA (7.33:1) & APCA large (|Lc| ~ 49.7 >= 45),
     #    but fails APCA body (|Lc| ~ 49.7 < 60)
     ok_large = ar("عنوان اختباري", size=56, color="#00B383").move_to(ORIGIN)
-    v_large = _HeadlessLinter([ok_large]).lint_frame(strict=False, require_logo=False)
+    v_large = make_headless_frame_linter([ok_large], bg_color=C.BG).lint_frame(strict=False, require_logo=False)
     assert not [v for v in v_large if v["kind"] == "low_contrast"]
 
     low_apca_body = ar("نص اختباري", size=40, color="#00B383").move_to(ORIGIN)
-    v_body = _HeadlessLinter([low_apca_body]).lint_frame(strict=False, require_logo=False)
+    v_body = make_headless_frame_linter([low_apca_body], bg_color=C.BG).lint_frame(strict=False, require_logo=False)
     lc_hits = [v for v in v_body if v["kind"] == "low_contrast"]
     assert len(lc_hits) == 1
     assert "APCA" in lc_hits[0]["detail"]
@@ -700,7 +644,7 @@ def test_apca_frame_linter_enforcement():
 
     # 2. #009B72 on C.BG passes WCAG 2.2 AA large (>= 3.0:1) but fails APCA large (|Lc| < 45)
     low_apca_large = ar("عنوان منخفض", size=56, color="#009B72").move_to(ORIGIN)
-    v_low_large = _HeadlessLinter([low_apca_large]).lint_frame(strict=False, require_logo=False)
+    v_low_large = make_headless_frame_linter([low_apca_large], bg_color=C.BG).lint_frame(strict=False, require_logo=False)
     large_hits = [v for v in v_low_large if v["kind"] == "low_contrast"]
     assert len(large_hits) == 1
     assert "APCA" in large_hits[0]["detail"]
@@ -710,13 +654,13 @@ def test_apca_frame_linter_enforcement():
     for tok_hex in (C.ACCENT, C.WARN, C.GOOD, C.BAD, C.CREAM):
         assert contrast_ok(tok_hex, C.BG, large=False) is True
         mob = ar("نص متسق", size=40, color=tok_hex).move_to(ORIGIN)
-        v_tok = _HeadlessLinter([mob]).lint_frame(strict=False, require_logo=False)
+        v_tok = make_headless_frame_linter([mob], bg_color=C.BG).lint_frame(strict=False, require_logo=False)
         assert not [v for v in v_tok if v["kind"] == "low_contrast"], tok_hex
 
 
 @pytest.mark.requires_manim
 def test_uncircled_icon_discipline_and_centerline_alignment():
-    """Wave A4b: icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
+    """Icons default to circle=False (no Circle wrapper) and align 1.33x on exact horizontal centerline."""
     from manim import ORIGIN, Circle
     from components.badges import (
         atomic_icon_text_row,
@@ -757,32 +701,18 @@ def test_uncircled_icon_discipline_and_centerline_alignment():
     assert abs(aligned.icon_mob.get_center()[1] - aligned.text_mob.get_center()[1]) < 1e-4
 
 
-class _HudTeardownScene(_DummyPlateScene):
-    def __init__(self, plate_mob):
-        super().__init__(plate_mob)
-        self.cue_times = {"rehook": 0.0}
-        self.fixed_in_frame = []
-        self._fixed_hud_mobjects = []
-        self._shot_fixed_hud = ()
+def _HudTeardownScene(plate_mob):
+    from conftest import StubScene
 
-    def dur(self, _key, cap=None):
-        return 0.5 if cap is None else min(0.5, cap)
-
-    def add_fixed_in_frame_mobjects(self, *mobs):
-        for m in mobs:
-            if m not in self.fixed_in_frame:
-                self.fixed_in_frame.append(m)
-
-    def remove_fixed_in_frame_mobjects(self, *mobs):
-        for m in mobs:
-            if m in self.fixed_in_frame:
-                self.fixed_in_frame.remove(m)
-
-    def register_fixed_hud(self, *mobs):
-        for m in mobs:
-            if m is not None and m not in self._fixed_hud_mobjects:
-                self._fixed_hud_mobjects.append(m)
-        self.add_fixed_in_frame_mobjects(*mobs)
+    return StubScene(
+        animate_mode=True,
+        mobjects=[plate_mob],
+        active_plate=plate_mob,
+        step_updaters=True,
+        step_family=False,
+        step_count=4,
+        cue_times={"rehook": 0.0},
+    )
 
 
 @pytest.mark.requires_manim
@@ -1019,8 +949,8 @@ def test_speedometer_gauge_zero_resting_alignment():
 
 
 # ---------------------------------------------------------------------------
-# 10. Wave 31D — Tall Smartphone Builder, Panel, Dead-API Pruning,
-#                Motion Lifecycle + Safe Auto-Motion, & Kinetic RTL Headers
+# 10. Tall Smartphone Builder, Panel, Dead-API Pruning,
+#     Motion Lifecycle + Safe Auto-Motion, & Kinetic RTL Headers
 # ---------------------------------------------------------------------------
 
 
@@ -1093,10 +1023,10 @@ def test_smartphone_mockup_and_panel_contracts(make_panel_box):
     assert abs(row[0].height - row[1].height) < 1e-2
 
 
-def _ast_module_defined_names(py_path: Path) -> set[str]:
+def _ast_module_defined_names(py_path: Path, repo_ast_cache) -> set[str]:
     import ast
 
-    tree = ast.parse(py_path.read_text(encoding="utf-8"), str(py_path))
+    tree = repo_ast_cache.get_tree(py_path)
     names: set[str] = set()
 
     def _visit(stmts: list[ast.stmt]) -> None:
@@ -1124,13 +1054,13 @@ def _ast_module_defined_names(py_path: Path) -> set[str]:
     return names
 
 
-def test_zero_dead_exports_in_components():
+def test_zero_dead_exports_in_components(repo_ast_cache):
     """Verify deleted dead component APIs stay gone while runtime-live symbols remain intact."""
     repo_root = Path(__file__).resolve().parents[1]
     components_dir = repo_root / "components"
     target_modules = ("arabic", "badges", "cards", "charts", "layout", "plates", "realmedia", "shot_helpers", "tokens")
     module_names = {
-        mod_name: _ast_module_defined_names(components_dir / f"{mod_name}.py")
+        mod_name: _ast_module_defined_names(components_dir / f"{mod_name}.py", repo_ast_cache)
         for mod_name in target_modules
     }
 
@@ -1186,7 +1116,7 @@ def test_zero_dead_exports_in_chapter_helpers(repo_ast_cache):
     repo_root = Path(__file__).resolve().parents[1]
     ep_dir = repo_root / "videos" / "iraq-digital-govt"
     helpers_path = ep_dir / "chapters" / "_helpers.py"
-    helpers_defined = _ast_module_defined_names(helpers_path)
+    helpers_defined = _ast_module_defined_names(helpers_path, repo_ast_cache)
 
     tree = repo_ast_cache.get_tree(helpers_path)
     helpers_all: list[str] | None = None
@@ -1218,63 +1148,20 @@ def test_zero_dead_exports_in_chapter_helpers(repo_ast_cache):
 
 def _make_stepping_plate_scene(plate, *, animate_mode: bool = True):
     from manim import Circle
+    from conftest import StubScene
 
-    class _SteppingPlateScene:
-        def __init__(self):
-            self.animate_mode = animate_mode
-            self.camera = types.SimpleNamespace(background_color=None)
-            self._logo_mob = Circle(radius=0.1)
-            self._logo_mob._is_brand_logo = True
-            self.mobjects = [plate]
-            self._fg_motion_entries = []
-            self.play_calls = []
-            self.wait_calls = []
-            self.updater_ticks = 0
-
-        def bring_to_front(self, *_mobs):
-            pass
-
-        def _step_updaters(self, dt: float = 0.05, steps: int = 3):
-            for _ in range(steps):
-                seen = set()
-                for root in list(self.mobjects):
-                    for m in root.get_family():
-                        if id(m) in seen:
-                            continue
-                        seen.add(id(m))
-                        for upd in list(getattr(m, "updaters", [])):
-                            upd(m, dt)
-                            self.updater_ticks += 1
-
-        def add(self, *mobs):
-            for m in mobs:
-                if m not in self.mobjects:
-                    self.mobjects.append(m)
-
-        def remove(self, *mobs):
-            for m in mobs:
-                if m in self.mobjects:
-                    self.mobjects.remove(m)
-
-        def play(self, *anims, run_time=0.5, **_kw):
-            for a in anims:
-                mob = getattr(a, "mobject", None)
-                if mob is not None and mob not in self.mobjects:
-                    self.mobjects.append(mob)
-            self.play_calls.append((anims, run_time))
-            self._step_updaters(dt=0.05, steps=2)
-
-        def wait(self, duration=0.1):
-            self.wait_calls.append(duration)
-            self._step_updaters(dt=0.05, steps=2)
-
-        def wait_to(self, _cue):
-            self._step_updaters(dt=0.05, steps=2)
-
-        def wait_remaining(self, _shot_id, min_pad=0.0):
-            self._step_updaters(dt=0.05, steps=2)
-
-    return _SteppingPlateScene()
+    logo = Circle(radius=0.1)
+    logo._is_brand_logo = True
+    return StubScene(
+        animate_mode=animate_mode,
+        mobjects=[plate],
+        step_updaters=True,
+        step_family=True,
+        step_count=2,
+        step_dt=0.05,
+        _logo_mob=logo,
+        _fg_motion_entries=[],
+    )
 
 
 @pytest.mark.requires_manim
@@ -2494,289 +2381,11 @@ def test_split_align_y_target_centers_indicators_on_gauge_ring():
     assert abs(float(left_box.get_y()) - float(g2.get_y())) > 0.15
 
 
-def _load_sync_module_for_camera_tests(monkeypatch):
-    """Import `components.sync` directly if Manim is installed, or with a geometry-accurate
-    lightweight stub so Wave 43A runtime tests execute in any environment."""
-    import importlib
-    import sys
-    import types
-
-    if "manim" in sys.modules:
-        return importlib.import_module("components.sync"), None
-    try:
-        importlib.import_module("manim")
-        return importlib.import_module("components.sync"), None
-    except Exception:
-        pass
-
-    class _Vec(list):
-        def __init__(self, vals):
-            super().__init__(float(v) for v in vals)
-
-        def copy(self):
-            return _Vec(self)
-
-        def __neg__(self):
-            return _Vec(-v for v in self)
-
-        def __add__(self, other):
-            return _Vec(a + b for a, b in zip(self, other))
-
-        def __sub__(self, other):
-            return _Vec(a - b for a, b in zip(self, other))
-
-        def __mul__(self, scalar):
-            return _Vec(v * float(scalar) for v in self)
-
-        def __rmul__(self, scalar):
-            return self.__mul__(scalar)
-
-    if "numpy" not in sys.modules:
-        try:
-            importlib.import_module("numpy")
-        except Exception:
-            stub_np = types.ModuleType("numpy")
-            stub_np.array = lambda vals, dtype=float: _Vec(vals)
-            stub_np.linalg = types.SimpleNamespace(
-                norm=lambda v: math.sqrt(sum(float(x) * float(x) for x in v))
-            )
-            monkeypatch.setitem(sys.modules, "numpy", stub_np)
-
-    def _vec(vals):
-        return _Vec(vals)
-
-    class _AnimBuilder:
-        def __init__(self, mob):
-            self.mob = mob
-            self.ops: list[tuple] = []
-
-        def scale(self, factor, about_point=None):
-            self.ops.append(("scale", float(factor), _vec(about_point if about_point is not None else [0.0, 0.0, 0.0])))
-            return self
-
-        def shift(self, vec):
-            self.ops.append(("shift", _vec(vec)))
-            return self
-
-        def apply(self):
-            for op in self.ops:
-                if op[0] == "scale":
-                    self.mob.scale(op[1], about_point=op[2])
-                elif op[0] == "shift":
-                    self.mob.shift(op[1])
-
-    class _StubMob:
-        def __init__(self, width=2.0, height=1.0, center=(0.0, 0.0, 0.0), z_index=0):
-            self._center = _vec(center)
-            self._w = float(width)
-            self._h = float(height)
-            self.z_index = z_index
-            self.submobjects: list = []
-
-        @property
-        def width(self):
-            return self._w
-
-        @property
-        def height(self):
-            return self._h
-
-        @property
-        def animate(self):
-            return _AnimBuilder(self)
-
-        def get_center(self):
-            return self._center.copy()
-
-        def get_left(self):
-            return _vec([self._center[0] - self._w / 2.0, self._center[1], 0.0])
-
-        def get_right(self):
-            return _vec([self._center[0] + self._w / 2.0, self._center[1], 0.0])
-
-        def get_bottom(self):
-            return _vec([self._center[0], self._center[1] - self._h / 2.0, 0.0])
-
-        def get_top(self):
-            return _vec([self._center[0], self._center[1] + self._h / 2.0, 0.0])
-
-        def get_family(self):
-            out = [self]
-            for c in self.submobjects:
-                out.extend(c.get_family())
-            return out
-
-        def get_fill_opacity(self):
-            return 1.0
-
-        def get_stroke_opacity(self):
-            return 1.0
-
-        def scale(self, factor, about_point=None):
-            f = float(factor)
-            pt = _vec(about_point if about_point is not None else self._center)
-            self._center = pt + f * (self._center - pt)
-            self._w *= f
-            self._h *= f
-            return self
-
-        def shift(self, vec):
-            self._center = self._center + _vec(vec)
-            return self
-
-    class _StubPrism(_StubMob):
-        pass
-
-    class _StubText(_StubMob):
-        def __init__(self, text="نص", **kw):
-            super().__init__(**kw)
-            self.source_text = text
-
-    class _StubImage(_StubMob):
-        pass
-
-    class _StubThreeDScene:
-        def __init__(self, *args, **kwargs):
-            self.mobjects = []
-            self.time = 0.0
-            self.camera = types.SimpleNamespace(
-                get_phi=lambda: 0.0,
-                get_theta=lambda: -math.pi / 2.0,
-                get_zoom=lambda: 1.0,
-                get_frame_center=lambda: [0.0, 0.0, 0.0],
-            )
-            self._fixed_in_frame = []
-
-        def setup(self):
-            pass
-
-        def tear_down(self):
-            pass
-
-        def add_fixed_in_frame_mobjects(self, *mobs):
-            self._fixed_in_frame.extend(mobs)
-
-        def remove_fixed_in_frame_mobjects(self, *mobs):
-            rem = {id(m) for m in mobs}
-            self._fixed_in_frame = [m for m in self._fixed_in_frame if id(m) not in rem]
-
-    stub_manim = types.ModuleType("manim")
-    stub_manim.config = types.SimpleNamespace(frame_rate=30.0, frame_width=16.0 * 8.0 / 9.0, frame_height=8.0)
-    for name in ("Cube", "Cylinder", "DashedLine", "DecimalNumber", "Line", "Line3D",
-                 "MarkupText", "MathTex", "Paragraph", "Sphere", "Surface", "SVGMobject", "Tex", "Torus"):
-        setattr(stub_manim, name, type(name, (_StubMob,), {}))
-    stub_manim.Prism = _StubPrism
-    stub_manim.Text = _StubText
-    stub_manim.ImageMobject = _StubImage
-    stub_manim.ThreeDScene = _StubThreeDScene
-
-    stub_arabic = types.ModuleType("components.arabic")
-    stub_arabic.active_word_timestamps = lambda *a, **k: None
-    stub_arabic.resolve_word_timestamps_for_text = lambda *a, **k: None
-    stub_arabic.set_active_word_timestamps = lambda *a, **k: None
-
-    stub_layout = types.ModuleType("components.layout")
-    stub_layout.REPO_ROOT = Path(__file__).resolve().parents[1]
-    stub_layout.SAFE_X = (16.0 * 8.0 / 9.0) * 0.4
-    stub_layout.SAFE_Y = 8.0 * 0.4
-    stub_layout.SAFE_Y_BOTTOM = -8.0 * 0.4
-
-    stub_tokens = types.ModuleType("components.tokens")
-    stub_tokens.APCA_LC_BODY = 60.0
-    stub_tokens.APCA_LC_LARGE = 45.0
-    stub_tokens.C = types.SimpleNamespace(BG="#0A0E1A")
-    stub_tokens.EASE = types.SimpleNamespace(standard=lambda t: t, exit=lambda t: t, enter=lambda t: t)
-    stub_tokens.FONT = "Noto Kufi Arabic"
-    stub_tokens.MIN_FONT_SIZE = 38
-    stub_tokens.REPO_ROOT = stub_layout.REPO_ROOT
-    stub_tokens.SFX_MAX_GAIN_DB = SFX_MAX_GAIN_DB
-    stub_tokens.SFX_PRESETS = SFX_PRESETS
-    stub_tokens._atomic_write_text = lambda *a, **k: None
-    stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
-    from components.tokens import clear_fg_motion_updaters, filter_pure_2d_hud_targets
-
-    stub_tokens.apca_contrast = lambda *a, **k: 80.0
-    stub_tokens.clear_fg_motion_updaters = clear_fg_motion_updaters
-    stub_tokens.contrast_ratio = lambda *a, **k: 10.0
-    stub_tokens.filter_pure_2d_hud_targets = filter_pure_2d_hud_targets
-    stub_tokens.luminance = lambda *a, **k: 0.5
-    stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
-    stub_tokens.wcag_ok = lambda *a, **k: True
-
-    for mod_name, mod_obj in (
-        ("manim", stub_manim),
-        ("components.arabic", stub_arabic),
-        ("components.layout", stub_layout),
-        ("components.tokens", stub_tokens),
-    ):
-        monkeypatch.setitem(sys.modules, mod_name, mod_obj)
-    monkeypatch.delitem(sys.modules, "components.sync", raising=False)
-    sync_mod = importlib.import_module("components.sync")
-    monkeypatch.setitem(sys.modules, "components.sync", sync_mod)
-    return sync_mod, types.SimpleNamespace(Mob=_StubMob, Prism=_StubPrism, Text=_StubText, Image=_StubImage)
-
-
 def _build_camera_focus_harness(monkeypatch):
     """Build a SyncedChapterScene harness and mobject factory for camera focus push tests."""
-    sync_mod, stubs = _load_sync_module_for_camera_tests(monkeypatch)
-    SyncedChapterScene = sync_mod.SyncedChapterScene
+    from conftest import build_camera_focus_harness
 
-    class _HarnessScene(SyncedChapterScene):
-        def __init__(self):
-            super().__init__()
-            self._harness_time = 0.0
-            self.played: list[tuple[list, float]] = []
-            self.move_calls: list[dict] = []
-            self.orient_calls: list[dict] = []
-
-        @property
-        def time(self) -> float:
-            return self._harness_time
-
-        @time.setter
-        def time(self, val: float) -> None:
-            self._harness_time = float(val)
-
-        def play(self, *anims, **kw):
-            rt = float(kw.get("run_time", 0.0))
-            for anim in anims:
-                if hasattr(anim, "apply"):
-                    anim.apply()
-                elif hasattr(anim, "mobject") and hasattr(anim, "target_mobject"):
-                    anim.mobject.become(anim.target_mobject)
-            self.time += rt
-            self.played.append((list(anims), rt))
-
-        def move_camera(self, **kw):
-            self.time += float(kw.get("run_time", 0.0))
-            self.move_calls.append(dict(kw))
-
-        def set_camera_orientation(self, **kw):
-            self.orient_calls.append(dict(kw))
-
-    def _make_mob(w, h, center=(0.0, 0.0, 0.0), z_index=0, kind="rect"):
-        if stubs is not None:
-            if kind == "prism":
-                m = stubs.Prism(width=w, height=h, center=center, z_index=z_index)
-                m._is_3d = True
-                return m
-            if kind == "text":
-                return stubs.Text("عنوان تجريبي", width=w, height=h, center=center, z_index=z_index)
-            return stubs.Mob(width=w, height=h, center=center, z_index=z_index)
-        from manim import Prism, Rectangle, Text
-        if kind == "prism":
-            m = Prism(dimensions=[w, h, 1.0]).move_to(center)
-            m._is_3d = True
-            return m
-        if kind == "text":
-            m = Text("Test", font_size=38).move_to(center)
-            m.source_text = "عنوان تجريبي"
-            return m
-        m = Rectangle(width=w, height=h).move_to(center)
-        m.set_z_index(z_index)
-        return m
-
-    return sync_mod, _HarnessScene, _make_mob
+    return build_camera_focus_harness(monkeypatch)
 
 
 def test_camera_focus_push_2d_parallax_and_smpte_clamping(monkeypatch):
@@ -2966,25 +2575,27 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
     from manim import Dot, Rectangle
     from components import shot_helpers, sync
 
-    class _Mock3DScene(sync.SyncedChapterScene):
-        camera = property(lambda self: self._cam, lambda self, v: setattr(self, "_cam", v))
+    def _init_mock_3d(self):
+        self._cam = SimpleNamespace(
+            get_phi=lambda: 0.0,
+            get_theta=lambda: -math.pi / 2.0,
+            get_zoom=lambda: 1.0,
+            get_frame_center=lambda: [0.0, 0.0, 0.0],
+        )
+        self.moves = []
+        self.mobjects = []
+        self._fixed_hud_mobjects = set()
 
-        def __init__(self):
-            self._cam = SimpleNamespace(
-                get_phi=lambda: 0.0,
-                get_theta=lambda: -math.pi / 2.0,
-                get_zoom=lambda: 1.0,
-                get_frame_center=lambda: [0.0, 0.0, 0.0],
-            )
-            self.moves: list[dict] = []
-            self.mobjects = []
-            self._fixed_hud_mobjects = set()
-
-        def move_camera(self, **kw):
-            self.moves.append(dict(kw))
-
-        def wait(self, _dt=0.0):
-            pass
+    _Mock3DScene = type(
+        "_Mock3DScene",
+        (sync.SyncedChapterScene,),
+        {
+            "camera": property(lambda self: self._cam, lambda self, v: setattr(self, "_cam", v)),
+            "__init__": _init_mock_3d,
+            "move_camera": lambda self, **kw: self.moves.append(dict(kw)),
+            "wait": lambda self, _dt=0.0: None,
+        },
+    )
 
     s3d = _Mock3DScene()
     cube_3d = Dot()
@@ -3037,16 +2648,19 @@ def test_radial_gauge_3d_mixed_hud_protection_and_offline_phone_chrome():
 
     fixed_seen: list[object] = []
 
-    class _MockHudScene(sync.SyncedChapterScene):
-        def __init__(self):
-            self.animate_mode = True
-            self.mobjects = [VGroup(gauge), mixed_col]
-            self._fixed_hud_mobjects = []
+    def _init_mock_hud(self):
+        self.animate_mode = True
+        self.mobjects = [VGroup(gauge), mixed_col]
+        self._fixed_hud_mobjects = []
 
-        def add_fixed_in_frame_mobjects(self, *mobs):
-            fixed_seen.extend(mobs)
-
-    sc = _MockHudScene()
+    sc = type(
+        "_MockHudScene",
+        (sync.SyncedChapterScene,),
+        {
+            "__init__": _init_mock_hud,
+            "add_fixed_in_frame_mobjects": lambda self, *mobs: fixed_seen.extend(mobs),
+        },
+    )()
     sc.auto_protect_2d_hud_and_plates()
     assert gauge.readout in fixed_seen
     assert gauge.subtitle in fixed_seen
@@ -3078,10 +2692,7 @@ def test_progressive_fg_motion_attached_across_cine_modes():
     from manim import Rectangle
     from components import shot_helpers
 
-    class _FakeScene:
-        animate_mode = True
-
-    sc = _FakeScene()
+    sc = types.SimpleNamespace(animate_mode=True)
     d1, d2 = Rectangle(width=1.4, height=1.0), Rectangle(width=1.4, height=1.0)
     attached: set[int] = set()
     n1 = shot_helpers._attach_progressive_fg_motion(sc, [d1], fg_motion=None, attached_ids=attached)
@@ -3091,86 +2702,15 @@ def test_progressive_fg_motion_attached_across_cine_modes():
 
 
 # ---------------------------------------------------------------------------
-# 11. Wave 51B — Plate Scaling, Filter Parity, Padding Compensation & Tone-Mapping
+# 11. Plate Scaling, Filter Parity, Padding Compensation & Tone-Mapping
 # ---------------------------------------------------------------------------
 
 
 def _install_fake_manim_for_plate_tests(monkeypatch, *, pixel_w: int = 1280, pixel_h: int = 720):
     """Install a lightweight headless Manim stub with real PNG aspect-preserving ImageMobject."""
-    import sys
+    from conftest import install_fake_manim_plate
 
-    from PIL import Image
-
-    class _StubImageMob:
-        def __init__(self, path):
-            self.path = str(path)
-            with Image.open(path) as im:
-                pw, ph = im.size
-            self._px_w, self._px_h = pw, ph
-            self._w = float(pw) / 100.0
-            self._h = float(ph) / 100.0
-            self.z_index = 0
-
-        @property
-        def width(self):
-            return self._w
-
-        @property
-        def height(self):
-            return self._h
-
-        def scale_to_fit_width(self, target_w):
-            ratio = float(target_w) / max(1e-9, self._w)
-            self._w *= ratio
-            self._h *= ratio
-            return self
-
-        def scale_to_fit_height(self, target_h):
-            ratio = float(target_h) / max(1e-9, self._h)
-            self._w *= ratio
-            self._h *= ratio
-            return self
-
-        def stretch_to_fit_width(self, target_w):
-            self._w = float(target_w)
-            return self
-
-        def stretch_to_fit_height(self, target_h):
-            self._h = float(target_h)
-            return self
-
-        def shift(self, _vec):
-            return self
-
-        def set_z_index(self, z):
-            self.z_index = z
-            return self
-
-    class _StubRect:
-        def __init__(self, width=1.0, height=1.0, **_kw):
-            self.width = float(width)
-            self.height = float(height)
-
-        def shift(self, _vec):
-            return self
-
-    class _StubGroup:
-        def __init__(self, *items):
-            self.submobjects = list(items)
-
-    fake_manim = types.ModuleType("manim")
-    fake_manim.config = types.SimpleNamespace(
-        pixel_width=pixel_w,
-        pixel_height=pixel_h,
-        frame_width=16.0 * 8.0 / 9.0,
-        frame_height=8.0,
-    )
-    fake_manim.ImageMobject = _StubImageMob
-    fake_manim.Rectangle = _StubRect
-    fake_manim.RoundedRectangle = _StubRect
-    fake_manim.Group = _StubGroup
-    monkeypatch.setitem(sys.modules, "manim", fake_manim)
-    return fake_manim
+    return install_fake_manim_plate(monkeypatch, pixel_w=pixel_w, pixel_h=pixel_h, with_image_loader=True)
 
 
 @pytest.mark.requires_pil
@@ -3443,19 +2983,11 @@ def test_bt709_smooth_tonemap_and_cache_hygiene(pil_image):
 
 
 def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch):
-    """Zero-dependency headless verification of Wave 51B resolution, px_scale, filter, padding, and tone-map math."""
-    import sys
-
+    """Zero-dependency headless verification of resolution, px_scale, filter, padding, and tone-map math."""
+    from conftest import install_fake_manim_plate
     from components import plates
 
-    fake_manim = types.ModuleType("manim")
-    fake_manim.config = types.SimpleNamespace(
-        pixel_width=1280,
-        pixel_height=720,
-        frame_width=16.0 * 8.0 / 9.0,
-        frame_height=8.0,
-    )
-    monkeypatch.setitem(sys.modules, "manim", fake_manim)
+    install_fake_manim_plate(monkeypatch, pixel_w=1280, pixel_h=720, with_image_loader=False)
     monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
     monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
 
@@ -3557,35 +3089,14 @@ def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
         node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
 
-    class _Mob:
-        def __init__(self, children=(), *, text=False, logo=False):
-            self.submobjects = list(children)
-            self.updaters = []
-            self._is_text = text
-            self._is_brand_logo = logo
-
-        def get_family(self):
-            out = [self]
-            for c in self.submobjects:
-                out.extend(c.get_family())
-            return out
-
-        def add_updater(self, u):
-            self.updaters.append(u)
-
-        def remove_updater(self, u):
-            if u in self.updaters:
-                self.updaters.remove(u)
-
-        def clear_updaters(self):
-            self.updaters.clear()
+    from conftest import FakeMobject
 
     ctrl = ns["ShotMotionController"]()
-    child = _Mob()
-    parent = _Mob([child])
-    pkt = _Mob()
-    ar_txt = _Mob(text=True)
-    logo = _Mob(logo=True)
+    child = FakeMobject()
+    parent = FakeMobject(submobjects=[child])
+    pkt = FakeMobject()
+    ar_txt = FakeMobject(_is_text=True)
+    logo = FakeMobject(_is_brand_logo=True)
     u_parent, u_pkt, u_logo = (lambda m, dt: None), (lambda m, dt: None), (lambda m, dt: None)
     logo.add_updater(u_logo)
 
@@ -3636,8 +3147,8 @@ def test_bidi_phrase_isolation_and_unary_signs_headless():
     assert f"{LRI}Pay\u00a0with\u00a0Qi{PDI}" in p3
 
 
-def test_components_import_graph_acyclic_and_clean_exports(repo_ast_cache):
-    """components/ stays <= 14 modules with an acyclic top-level DAG, clean hoisted imports, and removed dead exports."""
+def test_components_import_graph_acyclic_and_hoisted_imports(repo_ast_cache):
+    """components/ stays <= 14 modules with an acyclic top-level DAG and clean hoisted imports."""
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -3651,7 +3162,7 @@ def test_components_import_graph_acyclic_and_clean_exports(repo_ast_cache):
 
     for path in py_files:
         mod = "components" if path.stem == "__init__" else f"components.{path.stem}"
-        src, tree = repo_ast_cache.get_source_and_tree(path)
+        _src, tree = repo_ast_cache.get_source_and_tree(path)
         edges[mod] = set()
         for node in tree.body:
             if isinstance(node, ast.Import):
@@ -3689,7 +3200,12 @@ def test_components_import_graph_acyclic_and_clean_exports(repo_ast_cache):
     assert cycles == [], f"Top-level import cycles detected: {cycles}"
     assert unexpected_lazy == [], f"Unexpected function-scoped imports: {unexpected_lazy}"
 
-    # Verify dead wrappers & unused constants are removed and _reveal_show_body uses _keep_plate_drifting
+
+def test_components_dead_symbols_removed_and_plate_drift_preserved(repo_ast_cache):
+    """Verify dead wrappers & unused constants are removed and _reveal_show_body uses _keep_plate_drifting."""
+    import ast
+
+    comp_dir = Path(__file__).resolve().parents[1] / "components"
     removed_symbols = {
         "cards.py": ("CARD_DEFAULT_PAD_Y", "CARD_MIN_TOP_PAD"),
         "badges.py": ("ICONS", "BRANDS", "SECONDARY"),
@@ -3702,9 +3218,7 @@ def test_components_import_graph_acyclic_and_clean_exports(repo_ast_cache):
     }
     for fname, symbols in removed_symbols.items():
         tree = repo_ast_cache.get_tree(comp_dir / fname)
-        defined = {
-            n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))
-        }
+        defined = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
         for n in tree.body:
             if isinstance(n, ast.Assign):
                 for tgt in n.targets:
@@ -3795,7 +3309,6 @@ def test_auto_protect_2d_hud_and_world_3d_boundary(monkeypatch):
 def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypatch, repo_ast_cache):
     """2D camera push suspends active ShotMotionController updaters, and hold=0 defers focus push to play_live_beats."""
     import ast
-    from contextlib import contextmanager
 
     _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
     scene = _HarnessScene()
@@ -3804,18 +3317,10 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     fg = _make_mob(4.0, 2.0, center=(0.0, 0.0, 0.0), z_index=10, kind="text")
     scene.mobjects = [plate, fg]
 
+    from conftest import FakeMotionController
+
     events: list[tuple[str, int]] = []
-
-    class _FakeMotionCtrl:
-        @contextmanager
-        def suspended_targets(self, mobs):
-            events.append(("enter", len(list(mobs))))
-            try:
-                yield
-            finally:
-                events.append(("exit", len(list(mobs))))
-
-    scene._shot_motion_controller = _FakeMotionCtrl()
+    scene._shot_motion_controller = FakeMotionController(events=events)
     rec = scene.camera_focus_push(zoom=1.08, run_time=0.5, restore=True, plate_mob=plate, fg_mobs=[fg])
     assert rec["mode"] == "2d_parallax_push"
     assert events == [("enter", 2), ("exit", 2)]
@@ -3854,43 +3359,9 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
     assert arabic._default_kufi_weight(64, role="subtitle") == "Regular"
 
     # 2. Family/leaf opacity snapshot/restore preserves pre-dimmed VMobject and ImageMobject opacities
-    class _FakeVMob:
-        def __init__(self, fill_op: float, stroke_op: float):
-            self._fill_op = fill_op
-            self._stroke_op = stroke_op
-            self.submobjects = []
+    from conftest import FakeImageMobject, FakeMobject
 
-        def get_family(self):
-            return [self]
-
-        def get_fill_opacity(self):
-            return self._fill_op
-
-        def get_stroke_opacity(self):
-            return self._stroke_op
-
-        def set_fill(self, opacity=None, family=False):
-            if opacity is not None:
-                self._fill_op = opacity
-
-        def set_stroke(self, opacity=None, family=False):
-            if opacity is not None:
-                self._stroke_op = opacity
-
-    class _FakeImg:
-        def __init__(self, opacity: float):
-            self.opacity = opacity
-            self.pixel_array = [255, 255, 255, int(round(255 * opacity))]
-            self.submobjects = []
-
-        def get_family(self):
-            return [self]
-
-        def set_opacity(self, alpha):
-            self.opacity = alpha
-            self.pixel_array = [255, 255, 255, int(round(255 * alpha))]
-
-    dim_mob = _FakeVMob(0.38, 0.42)
+    dim_mob = FakeMobject(fill_opacity=0.38, stroke_opacity=0.42)
     snap = arabic._snapshot_family_opacity(dim_mob)
     arabic._restore_family_opacity(snap, shown=False)
     assert dim_mob.get_fill_opacity() == 0 and dim_mob.get_stroke_opacity() == 0
@@ -3898,7 +3369,7 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
     assert abs(dim_mob.get_fill_opacity() - 0.38) < 1e-6
     assert abs(dim_mob.get_stroke_opacity() - 0.42) < 1e-6
 
-    dim_img = _FakeImg(0.38)
+    dim_img = FakeImageMobject(0.38)
     img_snap = arabic._snapshot_family_opacity(dim_img)
     arabic._restore_family_opacity(img_snap, shown=False)
     assert dim_img.opacity == 0
@@ -3927,66 +3398,34 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
             assert "frame_3d_safe(" in src
 
 
-def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(repo_ast_cache):
-    """Verify FG motion cleanup is deferred to _dissolve_plate, preserves brand logo, and sequences pre-roll waits."""
+def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
+    """Verify FG motion cleanup is deferred to _dissolve_plate and preserves brand logo."""
     import ast
-    import types
+    from conftest import FakeMobject, FakeMotionController, StubScene
 
     repo_root = Path(__file__).resolve().parents[1]
-    layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
+    _layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
     layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
 
     events: list[str] = []
+    _noop = lambda m, dt=0.0: None
+    logo = FakeMobject(name="logo", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"), _is_brand_logo=True)
+    prev_plate = FakeMobject(name="prev_plate", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
+    prev_fg = FakeMobject(name="prev_fg", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
+    stray_fg = FakeMobject(name="stray_fg", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
+    next_plate = FakeMobject(name="next_plate", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
+    ctrl = FakeMotionController(events=events)
 
-    class _FakeMob:
-        def __init__(self, name: str, *, is_logo: bool = False):
-            self.name = name
-            self._is_brand_logo = is_logo
-            self.updaters = [lambda m, dt=0.0: None]
-
-        def get_family(self):
-            return [self]
-
-        def clear_updaters(self):
-            events.append(f"clear:{self.name}")
-            self.updaters.clear()
-
-    class _FakeCtrl:
-        def __init__(self):
-            self.cleared_scopes: list[tuple] = []
-
-        def clear_scope(self, scope_id=None, *extra_mobs):
-            events.append("ctrl.clear_scope")
-            self.cleared_scopes.append((scope_id, len(extra_mobs)))
-            for m in extra_mobs:
-                if m is not None and not getattr(m, "_is_brand_logo", False) and m.updaters:
-                    m.clear_updaters()
-
-    logo = _FakeMob("logo", is_logo=True)
-    prev_plate = _FakeMob("prev_plate")
-    prev_fg = _FakeMob("prev_fg")
-    stray_fg = _FakeMob("stray_fg")
-    next_plate = _FakeMob("next_plate")
-    ctrl = _FakeCtrl()
-
-    class _FakeScene:
-        def __init__(self):
-            self._logo_mob = logo
-            self._prev_shot_group = types.SimpleNamespace(submobjects=[prev_plate, prev_fg])
-            self._shot_fixed_hud = (prev_plate, prev_fg)
-            self._fixed_hud_mobjects = [logo, prev_plate, prev_fg]
-            self._shot_motion_controller = ctrl
-            self.mobjects = [logo, prev_plate, prev_fg, stray_fg]
-
-        def remove(self, *mobs):
-            for m in mobs:
-                events.append(f"remove:{m.name}")
-                if m in self.mobjects:
-                    self.mobjects.remove(m)
-
-        def play(self, *anims, **_kw):
-            events.append(f"play:{anims[0]}")
-
+    scene = StubScene(
+        mobjects=[logo, prev_plate, prev_fg, stray_fg],
+        on_remove=lambda m: events.append(f"remove:{m.name}"),
+        on_play=lambda *anims, **_kw: events.append(f"play:{anims[0]}"),
+        _logo_mob=logo,
+        _prev_shot_group=types.SimpleNamespace(submobjects=[prev_plate, prev_fg]),
+        _shot_fixed_hud=(prev_plate, prev_fg),
+        _fixed_hud_mobjects=[logo, prev_plate, prev_fg],
+        _shot_motion_controller=ctrl,
+    )
     layout_ns = {
         "ensure_logo": lambda _s: logo,
         "FadeIn": lambda m: f"FadeIn({m.name})",
@@ -4000,20 +3439,23 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(rep
         ),
         layout_ns,
     )
-
-    scene = _FakeScene()
     layout_ns["_dissolve_plate"](scene, next_plate, run_time=0.55, sweep_stray=True)
 
-    # Tracked and untracked FG updaters are cleared BEFORE FadeIn(next_plate), while brand logo keeps its updater
     assert "ctrl.clear_scope" in events
     assert events.index("ctrl.clear_scope") < events.index("play:FadeIn(next_plate)")
-    assert prev_fg.updaters == []
-    assert stray_fg.updaters == []
+    assert prev_fg.updaters == [] and stray_fg.updaters == []
     assert len(logo.updaters) == 1, "Brand logo orbital updater must survive plate dissolve"
-    assert scene._prev_shot_group is None
-    assert scene._active_plate is next_plate
+    assert scene._prev_shot_group is None and scene._active_plate is next_plate
 
-    # Verify _preroll_wait_on_prev_plate waits on prev_plate before dissolve
+
+def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
+    """Verify _preroll_wait_on_prev_plate sequencing and chapter-end FG motion cleanup in SyncedChapterScene."""
+    import ast
+    from conftest import FakeMobject
+
+    repo_root = Path(__file__).resolve().parents[1]
+    prev_plate, prev_fg, next_plate = FakeMobject(name="prev_plate"), FakeMobject(name="prev_fg"), FakeMobject(name="next_plate")
+
     sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     waits: list[tuple] = []
@@ -4026,7 +3468,6 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(rep
     sh_ns["_preroll_wait_on_prev_plate"](wait_scene, next_plate, 7.0, 0.7, cue_key="s1:head")
     assert waits == [("prev_plate", 6.3, "s1:head")]
 
-    # Verify show, graph, and linear modes sequence pre-roll wait BEFORE crossfade_plate / transition_plate via _reveal_shot_prelude
     prelude_src = ast.get_source_segment(sh_src, sh_fns["_reveal_shot_prelude"]) or ""
     assert "_preroll_wait_on_prev_plate" in prelude_src
     assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("crossfade_plate")
@@ -4035,7 +3476,6 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_and_preroll_sequencing(rep
         body_src = ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""
         assert "_reveal_shot_prelude" in body_src, f"{fn_name} must delegate to _reveal_shot_prelude"
 
-    # Verify SyncedChapterScene clears unconsumed/chapter-end FG motion updaters
     sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
     cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
     methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
@@ -4105,116 +3545,18 @@ def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path)
         assert "SuperQi ،" not in text, f"Stray space before Arabic comma found in {rel}"
 
 
-def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cache):
-    """Verify FrameLinter z-order/draw-order background exclusion, WCAG 2.2 AA/AAA + APCA text contrast, and non-text UI contrast."""
-    import ast
-    from components.tokens import (
-        APCA_LC_BODY,
-        APCA_LC_LARGE,
-        C,
-        WCAG_AA_LARGE,
-        WCAG_AA_NORMAL,
-        WCAG_AAA_LARGE,
-        WCAG_AAA_NORMAL,
-        alpha_composite_hex,
-        apca_contrast,
-        contrast_ratio,
-        wcag_ok,
-    )
+def test_framelinter_zorder_bg_compositing_and_text_contrast_headless(framelinter_helpers):
+    """Verify FrameLinter z-order/draw-order background exclusion and WCAG 2.2 AA/AAA + APCA text contrast."""
+    from conftest import FakeMobject
+    from components.tokens import C, WCAG_AAA_NORMAL
 
-    repo_root = Path(__file__).resolve().parents[1]
-    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
-    top_fns = {n.name: n for n in sync_tree.body if isinstance(n, ast.FunctionDef)}
-    fl_cls = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "FrameLinter")
-    fl_methods = {n.name: n for n in fl_cls.body if isinstance(n, ast.FunctionDef)}
+    ns = framelinter_helpers
+    card_behind = FakeMobject(source_text="card_behind", bbox=(-2.0, 2.0, -1.0, 1.0), z_index=0, fill_color=C.SURFACE, fill_opacity=1.0)
+    target_text = FakeMobject(source_text="title_text", bbox=(-1.0, 1.0, -0.3, 0.3), z_index=5)
+    bright_higher_z = FakeMobject(source_text="bright_overlay", bbox=(-2.0, 2.0, -1.0, 1.0), z_index=10, fill_color="#FFFFFF", fill_opacity=1.0)
+    bright_same_z_later = FakeMobject(source_text="bright_later", bbox=(-2.0, 2.0, -1.0, 1.0), z_index=5, fill_color="#FFFFFF", fill_opacity=1.0)
 
-    class _BoxMob:
-        def __init__(
-            self,
-            name: str,
-            bbox: tuple[float, float, float, float],
-            *,
-            z_index: float = 0.0,
-            fill_color: str | None = None,
-            fill_opacity: float = 0.0,
-            stroke_color: str | None = None,
-            stroke_opacity: float = 0.0,
-            stroke_width: float = 0.0,
-            ui_contrast_spec: dict | None = None,
-        ):
-            self.source_text = name
-            self._bbox = bbox
-            self.z_index = z_index
-            self.fill_color = fill_color
-            self.fill_opacity = fill_opacity
-            self.stroke_color = stroke_color
-            self.stroke_opacity = stroke_opacity
-            self.stroke_width = stroke_width
-            if ui_contrast_spec is not None:
-                self._ui_contrast_spec = ui_contrast_spec
-
-        def get_fill_opacity(self):
-            return self.fill_opacity
-
-        def get_fill_color(self):
-            return self.fill_color
-
-        def get_stroke_opacity(self):
-            return self.stroke_opacity
-
-        def get_stroke_color(self):
-            return self.stroke_color
-
-    ns = {
-        "_bbox": lambda m: m._bbox,
-        "_to_hex": lambda v: str(v).upper() if v else None,
-        "_blend_hex": alpha_composite_hex,
-        "_describe_mobject": lambda m: m.source_text,
-        "_sample_photo_bg_hex": lambda *a, **k: None,
-        "contrast_ratio": contrast_ratio,
-        "apca_contrast": apca_contrast,
-        "wcag_ok": wcag_ok,
-        "LARGE_TEXT_FONT_SIZE": 52,
-        "APCA_LARGE_MIN_LC": APCA_LC_LARGE,
-        "APCA_BODY_MIN_LC": APCA_LC_BODY,
-        "APCA_NON_TEXT_MIN_LC": 20.0,
-        "WCAG_NON_TEXT_MIN_RATIO": WCAG_AA_LARGE,
-        "WCAG_AA_LARGE": WCAG_AA_LARGE,
-        "WCAG_AA_NORMAL": WCAG_AA_NORMAL,
-        "WCAG_AAA_LARGE": WCAG_AAA_LARGE,
-        "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL,
-        "THREE_D_PRIMITIVE_TYPES": (),
-    }
-    exec(
-        compile(
-            ast.Module(
-                body=[
-                    top_fns["_precompute_shape_cache"],
-                    top_fns["_effective_bg_from_cache"],
-                    fl_methods["_extract_ui_element_colors"],
-                    fl_methods["_lint_text_contrast"],
-                    fl_methods["_lint_non_text_ui_contrast"],
-                ],
-                type_ignores=[],
-            ),
-            "<sync_framelinter>",
-            "exec",
-        ),
-        ns,
-    )
-
-    # 1. Z-order and draw-order background compositing exclusion
-    card_behind = _BoxMob("card_behind", (-2.0, 2.0, -1.0, 1.0), z_index=0, fill_color=C.SURFACE, fill_opacity=1.0)
-    target_text = _BoxMob("title_text", (-1.0, 1.0, -0.3, 0.3), z_index=5)
-    bright_higher_z = _BoxMob("bright_overlay", (-2.0, 2.0, -1.0, 1.0), z_index=10, fill_color="#FFFFFF", fill_opacity=1.0)
-    bright_same_z_later = _BoxMob("bright_later", (-2.0, 2.0, -1.0, 1.0), z_index=5, fill_color="#FFFFFF", fill_opacity=1.0)
-
-    draw_order = {
-        id(card_behind): 0,
-        id(target_text): 1,
-        id(bright_same_z_later): 2,
-        id(bright_higher_z): 3,
-    }
+    draw_order = {id(card_behind): 0, id(target_text): 1, id(bright_same_z_later): 2, id(bright_higher_z): 3}
     shape_cache = ns["_precompute_shape_cache"]([bright_higher_z, bright_same_z_later, card_behind], draw_order=draw_order)
     bg_hex, opaque = ns["_effective_bg_from_cache"](
         0.0, 0.0, C.BG, shape_cache, exclude=target_text, target_z=5.0, target_draw_order=1,
@@ -4222,10 +3564,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     assert bg_hex == C.SURFACE, f"Higher-z / later-draw white shapes must not corrupt bg, got {bg_hex}"
     assert opaque is True
 
-    # 2. Text contrast checks AA + APCA by default and enforces AAA when require_aaa=True
     dummy_self = types.SimpleNamespace(_extract_ui_element_colors=ns["_extract_ui_element_colors"])
-    aa_only_fg = "#9E95C2"  # passes AA (>=4.5:1) on C.SURFACE? Let's verify with C.MUTED (#9A92C4: ~5.87:1 on C.BG, <7.0 AAA)
-    _ = aa_only_fg
     recs_aa: list[dict] = []
     ns["_lint_text_contrast"](
         dummy_self, target_text, "body", C.TEXT_MUTED, 1.0, 38.0,
@@ -4244,11 +3583,18 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     )
     assert any(r["kind"] == "low_contrast" and r["required_ratio"] == WCAG_AAA_NORMAL for r in recs_aaa)
 
-    # 3. Non-text UI contrast flags faint progress tracks and borders, passes canonical BORDER
-    faint_track = _BoxMob("faint_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color="#2A1A4A", fill_opacity=0.9)
-    faint_border = _BoxMob("faint_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.INDIGO_SOFT, stroke_opacity=0.9, stroke_width=2.0)
-    good_track = _BoxMob("good_track", (-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color=C.BORDER, fill_opacity=1.0)
-    good_border = _BoxMob("good_border", (-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.BORDER, stroke_opacity=0.55, stroke_width=1.5)
+
+def test_framelinter_nontext_ui_contrast_headless(framelinter_helpers):
+    """Non-text UI contrast flags faint progress tracks and borders while passing canonical BORDER."""
+    from conftest import FakeMobject
+    from components.tokens import C
+
+    ns = framelinter_helpers
+    dummy_self = types.SimpleNamespace(_extract_ui_element_colors=ns["_extract_ui_element_colors"])
+    faint_track = FakeMobject(source_text="faint_track", bbox=(-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color="#2A1A4A", fill_opacity=0.9)
+    faint_border = FakeMobject(source_text="faint_border", bbox=(-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.INDIGO_SOFT, stroke_opacity=0.9, stroke_width=2.0)
+    good_track = FakeMobject(source_text="good_track", bbox=(-2.0, 2.0, -0.1, 0.1), z_index=2, fill_color=C.BORDER, fill_opacity=1.0)
+    good_border = FakeMobject(source_text="good_border", bbox=(-1.5, 1.5, -0.8, 0.8), z_index=2, stroke_color=C.BORDER, stroke_opacity=0.55, stroke_width=1.5)
 
     ui_recs: list[dict] = []
     ns["_lint_non_text_ui_contrast"](
@@ -4260,8 +3606,7 @@ def test_framelinter_zorder_bg_compositing_and_nontext_ui_contrast(repo_ast_cach
     assert "faint_track" in flagged and flagged["faint_track"]["kind"] == "low_ui_contrast"
     assert flagged["faint_track"]["wcag"] == "WCAG 2.2 SC 1.4.11"
     assert "faint_border" in flagged and flagged["faint_border"]["kind"] == "low_ui_contrast"
-    assert "good_track" not in flagged
-    assert "good_border" not in flagged
+    assert "good_track" not in flagged and "good_border" not in flagged
 
 
 @pytest.mark.requires_manim
@@ -4327,11 +3672,7 @@ def test_framelinter_3d_tracks_raw_icons_and_smartphone_text():
     from components.three_d import _rimmed_track_3d
     from components.tokens import C
 
-    class _TestLintScene(SyncedChapterScene):
-        def construct(self):
-            pass
-
-    sc = _TestLintScene()
+    sc = type("_TestLintScene", (SyncedChapterScene,), {"construct": lambda self: None})()
     bad_bar = progress_bar_rtl("مسار", 0.5, width=4.0, track_color="#231942")
     bad_rim = _rimmed_track_3d(0.84, 1.0, 0.2, 0.0, 3.14, channel_color="#231942", rim_color="#231942")
     bad_meter = mini_meter(0.5, "#231942", width=2.4)
@@ -4431,21 +3772,59 @@ def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
     assert 'eff_val_weight = "BOLD" if value_weight is None else value_weight' in sp_src
 
 
-def test_boxless_ministry_emblem_distinct_superqi_and_card_bounds(repo_ast_cache, pil_image):
-    """Verify boxless ministry emblem traces, distinct uncircled SuperQi PNG, and realmedia visible bounds."""
+def test_boxless_ministry_emblem_ast_and_card_bounds_headless(repo_ast_cache):
+    """Verify boxless ministry emblem non-docstring AST literals and realmedia visible_card_bounds headlessly."""
     import ast
     from types import SimpleNamespace
     from components.realmedia import visible_card_bounds
-    from components.tokens import safe_open_image
 
     repo_root = Path(__file__).resolve().parents[1]
     helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
     helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
     fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
-    emblem_src = ast.get_source_segment(helpers_src, fns["ch01_ministry_emblem"]) or ""
-    assert "وزارة الاقتصاد" in emblem_src and "الرقمي" in emblem_src
-    assert "والحوكمة" not in emblem_src and "MODEG" not in emblem_src
+    emblem_fn = fns["ch01_ministry_emblem"]
+    doc_node = (
+        emblem_fn.body[0].value
+        if (
+            emblem_fn.body
+            and isinstance(emblem_fn.body[0], ast.Expr)
+            and isinstance(emblem_fn.body[0].value, ast.Constant)
+            and isinstance(emblem_fn.body[0].value.value, str)
+        )
+        else None
+    )
+    code_str_literals = [
+        node.value
+        for node in ast.walk(emblem_fn)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node is not doc_node
+    ]
+    joined_literals = "\n".join(code_str_literals)
+    assert "وزارة الاقتصاد" in joined_literals and "الرقمي" in joined_literals
+    assert "والحوكمة" not in joined_literals and "MODEG" not in joined_literals
+    emblem_src = ast.get_source_segment(helpers_src, emblem_fn) or ""
     assert "(255, 255, 255, 255)" not in emblem_src
+
+    stub_card = SimpleNamespace(get_visible_bounds=lambda: (-2.0, 2.0, -1.2, 1.4))
+    assert visible_card_bounds(stub_card) == (-2.0, 2.0, -1.2, 1.4)
+    fallback_mob = SimpleNamespace(
+        get_left=lambda: (-3.0, 0.0, 0.0),
+        get_right=lambda: (3.0, 0.0, 0.0),
+        get_bottom=lambda: (0.0, -2.0, 0.0),
+        get_top=lambda: (0.0, 2.0, 0.0),
+    )
+    assert visible_card_bounds(fallback_mob) == (-3.0, 3.0, -2.0, 2.0)
+
+
+@pytest.mark.requires_pil
+def test_ministry_emblem_traces_and_distinct_superqi_png(repo_ast_cache, pil_image):
+    """Verify boxless ministry emblem RGBA traces and distinct uncircled SuperQi PNG."""
+    import ast
+    from components.tokens import safe_open_image
+
+    repo_root = Path(__file__).resolve().parents[1]
+    helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
+    _helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
+    fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
 
     ns: dict = {}
     exec(compile(ast.Module(body=[fns["_build_ministry_emblem_traces_image"]], type_ignores=[]), str(helpers_path), "exec"), ns)
@@ -4464,16 +3843,6 @@ def test_boxless_ministry_emblem_distinct_superqi_and_card_bounds(repo_ast_cache
         # Distinct dark obsidian app-tile pixels (not bare yellow qi.svg duplicate)
         dark_px = sq_img.getpixel((int(sq_img.width * 0.15), int(sq_img.height * 0.15)))
         assert dark_px[3] > 240 and max(dark_px[:3]) < 40
-
-    stub_card = SimpleNamespace(get_visible_bounds=lambda: (-2.0, 2.0, -1.2, 1.4))
-    assert visible_card_bounds(stub_card) == (-2.0, 2.0, -1.2, 1.4)
-    fallback_mob = SimpleNamespace(
-        get_left=lambda: (-3.0, 0.0, 0.0),
-        get_right=lambda: (3.0, 0.0, 0.0),
-        get_bottom=lambda: (0.0, -2.0, 0.0),
-        get_top=lambda: (0.0, 2.0, 0.0),
-    )
-    assert visible_card_bounds(fallback_mob) == (-3.0, 3.0, -2.0, 2.0)
 
 
 @pytest.mark.requires_manim
@@ -4546,16 +3915,3 @@ def test_shared_layout_portrait_and_device_mockup_primitives():
     bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
     assert bal.safe_width_utilization >= 0.85
     assert isinstance(SimpleNamespace(width=bal.width).width, float)
-
-
-
-
-
-
-
-
-
-
-
-
-

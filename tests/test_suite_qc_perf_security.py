@@ -514,12 +514,12 @@ def test_headless_pytest_collection_without_optional_deps():
 
 
 @pytest.mark.requires_numpy
-def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffprobe_payload):
+def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffprobe_payload, repo_ast_cache):
     import ast
     from pipeline import qc_core
 
     # 1. Zero circular import from qc_core -> qc_local
-    tree = ast.parse((REPO_ROOT / "pipeline" / "qc_core.py").read_text(encoding="utf-8"))
+    tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "qc_core.py")
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and any(alias.name == "qc_local" for alias in node.names):
             raise AssertionError("pipeline/qc_core.py must not import qc_local")
@@ -820,18 +820,10 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
         assert (pw, ph) == (320, 180) and plate_dest.is_file()
         assert media_selector.classify_cached_asset_category(plate_dest) == ("procedural_4k_plate", 2, True)
     else:
-        class _FakeRGB:
-            def __init__(self, rgb: tuple[int, int, int]):
-                self.width, self.height, self.size, self.mode, self._rgb = 16, 9, (16, 9), "RGB", rgb
-
-            def resize(self, *_a, **_kw): return self
-            def crop(self, *_a, **_kw): return self
-            def convert(self, *_a): return self
-            def getextrema(self): return (self._rgb[0], self._rgb[0])
-            def tobytes(self): return bytes(self._rgb) * (self.width * self.height)
+        from conftest import FakeRGBImage
 
         monkeypatch.setattr(media_selector, "Image", SimpleNamespace(Resampling=SimpleNamespace(BILINEAR=2)))
-        dark_stub, bright_stub = _FakeRGB((18, 0, 43)), _FakeRGB((250, 250, 250))
+        dark_stub, bright_stub = FakeRGBImage((18, 0, 43), size=(16, 9)), FakeRGBImage((250, 250, 250), size=(16, 9))
         monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
         monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (False, ""))
         assert media_selector.screen_image_for_watermarks_and_logos(dark_stub)["passed"] is True
@@ -841,7 +833,7 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
 
 
 def test_episode_plugin_path_traversal_rejection(tmp_path: Path):
-    """Wave 30H: EpisodePlugin rejects absolute paths, '..' traversal, and control chars across all path fields."""
+    """EpisodePlugin rejects absolute paths, '..' traversal, and control chars across all path fields."""
     import json
 
     from pipeline import episode
@@ -1176,13 +1168,12 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(
     assert ar_res["ok"] is False and any("aspect ratio" in v for v in ar_res["violations"])
 
 
-def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """AST rotated-Arabic/missing-icon audit, ffprobe -i, SSRF/manifest/C2PA security guards, and workflow checks."""
+def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """AST rotated-Arabic/missing-icon audit and ffprobe -i path sanitization guards."""
     import inspect
     import json
     import shutil
-    import socket
-    from pipeline import build_video, common, localization_and_publish, media_selector
+    from pipeline import build_video, common
 
     bad_ep = tmp_path / "bad_ep"
     bad_ch = bad_ep / "chapters" / "shots01_bad.py"
@@ -1204,7 +1195,6 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
         common._safe_ffmpeg_io_path("http://127.0.0.1/evil.mp4", label="ffprobe path")
     assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
 
-    # 1. Shared ffprobe helpers pass "-i" (never "--") before sanitized paths (including leading-hyphen "-vf")
     captured_cmds: list[list[str]] = []
 
     def _cap_runner(cmd, **_kw):
@@ -1219,12 +1209,10 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     assert common.ffprobe_json("-vf", show_format=True, runner=_cap_runner)["format"]["duration"] == "1.5"
     monkeypatch.setattr(common, "run_subprocess", _cap_runner)
     probed = common.probe_media("-vf")
-    assert probed["duration"] == 1.5
-    assert len(captured_cmds) == 3
+    assert probed["duration"] == 1.5 and len(captured_cmds) == 3
     for cmd_s in captured_cmds:
         assert "--" not in cmd_s, f"ffprobe rejects '--': {cmd_s}"
-        idx_i = cmd_s.index("-i")
-        assert cmd_s[idx_i + 1] == "./-vf"
+        assert cmd_s[cmd_s.index("-i") + 1] == "./-vf"
     assert common.ffprobe_json("clip.mp4", check=False, runner=lambda c, **_k: subprocess.CompletedProcess(c, 1, "", "")) == {}
     monkeypatch.undo()
 
@@ -1234,10 +1222,16 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
             ["ffmpeg", "-hide_banner", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1", str(sample_mp4)],
             check=True, capture_output=True, timeout=30,
         )
-        real_info = common.probe_media(sample_mp4)
-        assert real_info["video"] is not None
+        assert common.probe_media(sample_mp4)["video"] is not None
 
-    # 2. SSRF: resolve_and_validate_ai_url blocks internal/metadata hosts before DNS lookup
+
+def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """SSRF internal-host blocking, manifest track containment, C2PA dash-path resolution, and workflow guards."""
+    import shutil
+    import socket
+    from pipeline import localization_and_publish, media_selector
+
+    # 1. SSRF: resolve_and_validate_ai_url blocks internal/metadata hosts before DNS lookup
     def _no_dns(*_a, **_kw):
         raise AssertionError("DNS lookup must not be triggered for internal/private hosts")
 
@@ -1250,7 +1244,7 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
             media_selector.resolve_and_validate_ai_url(f"https://{bad_host}/v1", resolve_dns=True)
     monkeypatch.undo()
 
-    # 3. Manifest track path containment & _verify_manifest_ttml_tracks error handling
+    # 2. Manifest track path containment & _verify_manifest_ttml_tracks error handling
     manifest_dir = tmp_path / "ep_manifest"
     manifest_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = manifest_dir / "localization_manifest.json"
@@ -1266,13 +1260,11 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
             localization_and_publish._resolve_manifest_track_path(bad_track, manifest_path)
     ttml_errors: list[str] = []
     assert localization_and_publish._verify_manifest_ttml_tracks(
-        {"ar_ttml": "/etc/passwd", "en_ttml": "../../../../etc/passwd"},
-        manifest_path,
-        ttml_errors,
+        {"ar_ttml": "/etc/passwd", "en_ttml": "../../../../etc/passwd"}, manifest_path, ttml_errors,
     ) is False
     assert len(ttml_errors) == 2 and all("Invalid" in e for e in ttml_errors)
 
-    # 4. C2PA CLI safety: dash-prefixed video path is resolved to an absolute path before c2patool
+    # 3. C2PA CLI safety: dash-prefixed video path is resolved to an absolute path before c2patool
     dash_vid = tmp_path / "-help.mp4"
     dash_vid.write_bytes(b"fake-mp4-no-c2pa")
     c2pa_cmds: list[list[str]] = []
@@ -1288,26 +1280,26 @@ def test_static_ast_rotated_text_security_hardening_and_workflow_guards(tmp_path
     assert c2pa_cmds[0][1] == str(dash_vid.resolve()) and not c2pa_cmds[0][1].startswith("-")
     monkeypatch.undo()
 
-    # 5. Fused finish_plate_image & fast_gaussian_blur in rounded_mask/shadow_layer
-    try:
-        from PIL import Image
-        from components import plates as plates_mod
-    except ImportError:
-        Image = None
-    if Image is not None:
-        sample_img = Image.new("RGB", (640, 360), (90, 110, 140))
-        pil_out = plates_mod.finish_plate_image(sample_img)
-        assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
-        # Center stays brighter than darkened bottom corner
-        assert sum(pil_out.getpixel((320, 180))) > sum(pil_out.getpixel((320, 355)))
-        rm = plates_mod.rounded_mask(160, 90, 12, blur=4)
-        sh = plates_mod.shadow_layer(160, 90, 12, blur=4, alpha=180)
-        assert rm.size == (160, 90) and sh.size[0] >= 160 and sh.size[1] >= 90
-
+    # 4. Workflow guards
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
     assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
     assert "warm_main_ci_cache" not in im_yml and "wait_for_ci_checks" not in im_yml
+
+
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
+def test_fused_finish_plate_image_and_fast_blur_masks(pil_image):
+    """Fused finish_plate_image and fast_gaussian_blur in rounded_mask/shadow_layer preserve geometry and vignette."""
+    from components import plates as plates_mod
+
+    sample_img = pil_image.new("RGB", (640, 360), (90, 110, 140))
+    pil_out = plates_mod.finish_plate_image(sample_img)
+    assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
+    assert sum(pil_out.getpixel((320, 180))) > sum(pil_out.getpixel((320, 355)))
+    rm = plates_mod.rounded_mask(160, 90, 12, blur=4)
+    sh = plates_mod.shadow_layer(160, 90, 12, blur=4, alpha=180)
+    assert rm.size == (160, 90) and sh.size[0] >= 160 and sh.size[1] >= 90
 
 
 def test_apca_wcag_contrast_and_safe_margin_visual_qc(tmp_path, live_wcag_contrast_audit):
@@ -1697,7 +1689,7 @@ def test_git_log_clip_freshness_immune_to_equal_mtimes(tmp_path: Path):
 
 
 def test_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
-    """Wave 1A/31A: validate_ttml_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
+    """validate_ttml_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
     from pipeline import audio_master
 
     # 1. validate_ttml_xml rejects XML DOCTYPE and ENTITY declarations before ET.fromstring
@@ -1840,7 +1832,7 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
 
 
 def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
-    """Wave 3B-1: _scan_editorial_and_bidi_text flags Latin '?' adjacent to Arabic copy while allowing '؟' and URLs."""
+    """_scan_editorial_and_bidi_text flags Latin '?' adjacent to Arabic copy while allowing '؟' and URLs."""
     from pipeline import qc_local
 
     # 1. Latin '???' adjacent to Arabic currency -> flagged
@@ -2087,37 +2079,19 @@ def test_episode_facts_caveats_ast_drift_detection(tmp_path: Path, live_episode_
         assert req in joined
 
 
-def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(tmp_path: Path, live_sources_payloads):
+def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(live_sources_payloads, run_sources_lint):
     """sources_tool.cmd_lint rejects discovery_domain with verification_refs or mismatched citation status."""
-    import argparse
-    import io
-    import json
-    from contextlib import redirect_stderr, redirect_stdout
-    from pipeline import sources_tool
+    payload = live_sources_payloads.catalog_copy()
+    disc = next(e for e in payload["sources"] if e.get("status") == "discovery_domain")
+    disc["verification_refs"] = ["plan/verification-round36.md"]
+    disc["citations"] = []
+    ver = next(e for e in payload["sources"] if e.get("status") == "verified" and e.get("citations"))
+    ver["citations"][0]["status"] = "discovery_domain"
 
-    def _mutate_discovery_with_refs(d):
-        entry = next(e for e in d["sources"] if e.get("status") == "discovery_domain")
-        entry["verification_refs"] = ["plan/verification-round36.md"]
-        entry["citations"] = []
-
-    def _mutate_verified_with_discovery_citation(d):
-        entry = next(e for e in d["sources"] if e.get("status") == "verified" and e.get("citations"))
-        entry["citations"][0]["status"] = "discovery_domain"
-
-    for name, mutate_fn, expected_msg in (
-        ("discovery_domain_with_refs_no_citations", _mutate_discovery_with_refs, "discovery_domain carries verification_refs"),
-        ("verified_domain_with_discovery_citation", _mutate_verified_with_discovery_citation, "cannot carry status == 'discovery_domain'"),
-    ):
-        test_json, test_md = tmp_path / f"{name}.json", tmp_path / f"{name}.md"
-        payload = live_sources_payloads.catalog_copy()
-        mutate_fn(payload)
-        test_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        test_md.write_text(sources_tool.render_markdown(payload), encoding="utf-8")
-        lint_args = argparse.Namespace(schema=sources_tool.DEFAULT_SCHEMA, catalog=test_json, markdown=test_md, log=sources_tool.DEFAULT_LOG)
-        buf = io.StringIO()
-        with redirect_stdout(buf), redirect_stderr(buf):
-            rc = sources_tool.cmd_lint(lint_args)
-        assert rc == 1 and expected_msg in buf.getvalue()
+    rc, out = run_sources_lint("discovery_provenance_drift", payload)
+    assert rc == 1
+    assert "discovery_domain carries verification_refs" in out
+    assert "cannot carry status == 'discovery_domain'" in out
 
 
 def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path):
@@ -3033,9 +3007,11 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
             del font["fvar"]
             return font
 
-        class _SpyHbFont(orig_hb_font):
-            def set_variations(self, variations):
-                calls["hb_variations"] = dict(variations)
+        _SpyHbFont = type(
+            "_SpyHbFont",
+            (orig_hb_font,),
+            {"set_variations": lambda self, variations: calls.__setitem__("hb_variations", dict(variations))},
+        )
 
         monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
         monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
@@ -3472,13 +3448,9 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
         img_mod.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
         assert realmedia._open_image_safe(small_img, "RGB").size == (64, 64)
 
-        class _FakeBombImage:
-            size = (12000, 11000)
-            def close(self): pass
-            def load(self): raise AssertionError("Decompression bomb should be rejected before load()")
-            def convert(self, mode): raise AssertionError("Decompression bomb should be rejected before convert()")
+        from conftest import FakeBombImage
 
-        monkeypatch.setattr(realmedia.Image, "open", lambda _p: _FakeBombImage())
+        monkeypatch.setattr(realmedia.Image, "open", lambda _p: FakeBombImage(size=(12000, 11000)))
         with pytest.raises((ValueError, img_mod.DecompressionBombError)):
             realmedia._open_image_safe(small_img, "RGB")
 
@@ -3633,7 +3605,7 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
 
 @pytest.mark.requires_pil
 @pytest.mark.requires_numpy
-def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: Path, pil_image):
+def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: Path, pil_image, repo_ast_cache):
     """Zero non-atomic write_text/write_bytes in hardened modules, private temp dirs, and atomic PNG saves."""
     import ast
     from pipeline import build_video
@@ -3648,7 +3620,7 @@ def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: P
         "pipeline/qc_local.py",
         "pipeline/align.py",
     ):
-        tree = ast.parse((REPO_ROOT / rel_path).read_text(encoding="utf-8"), filename=rel_path)
+        tree = repo_ast_cache.get_tree(REPO_ROOT / rel_path)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 assert node.func.attr not in ("write_text", "write_bytes"), (
@@ -3819,7 +3791,7 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
     assert any("squat smartphone frame" in h for h in bad_hits)
 
 
-def test_pipeline_primitives_consolidation_and_god_function_cap():
+def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
     """Verify canonical primitives in common.py, zero legacy wrappers in brand_assets.py, and <150 LOC cap."""
     import ast
     from pipeline import brand_assets, common
@@ -3832,7 +3804,7 @@ def test_pipeline_primitives_consolidation_and_god_function_cap():
     brand_src = (REPO_ROOT / "pipeline" / "brand_assets.py").read_text(encoding="utf-8")
     assert "subprocess.run(" not in brand_src
     for fname in ("pipeline/brand_assets.py", "pipeline/qc_local.py"):
-        tree = ast.parse((REPO_ROOT / fname).read_text(encoding="utf-8"))
+        tree = repo_ast_cache.get_tree(REPO_ROOT / fname)
         oversized = [
             (n.name, n.end_lineno - n.lineno + 1)
             for n in ast.walk(tree)
@@ -4203,52 +4175,28 @@ def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
     assert any("plan/مصادر.md" in e for e in kit_res["errors"])
 
 
-def test_sources_lint_unregistered_url_and_pending_qa_leak(tmp_path: Path, live_sources_payloads):
-    """Verify sources_tool.cmd_lint rejects unregistered metadata URLs and QA leaks in single_source_pending citations."""
-    import argparse
-    import json
-    import pipeline.sources_tool as st
-
+def test_sources_lint_unregistered_url_and_pending_qa_leak(live_sources_payloads, run_sources_lint):
+    """Verify sources_tool.cmd_lint rejects unregistered metadata URLs, backticked URLs, and QA leaks in pending citations."""
     cat = live_sources_payloads.catalog_copy()
     for src in cat["sources"]:
         if src["domain"] == "nabd.com":
             for cit in src["citations"]:
                 if cit["status"] == "single_source_pending":
                     cit["claim_ar"] = "فحص آلي على script-round36.txt (SHA-256 مطابق)"
-    cat_path = tmp_path / "sources.json"
-    cat_path.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
-    md_path = tmp_path / "مصادر.md"
-    md_path.write_text(st.render_markdown(cat), encoding="utf-8")
 
-    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    meta_copy = tmp_path / "metadata_seo.md"
     meta_text = live_sources_payloads.metadata_seo_text
-    meta_copy.write_text(
-        meta_text.replace(
-            "https://stripe.com/global",
-            "https://example.org/unregistered-source-page",
-        ),
-        encoding="utf-8",
+    bad_meta = meta_text.replace(
+        "https://stripe.com/global",
+        "https://example.org/unregistered-source-page",
+        1,
     )
-    args = argparse.Namespace(
-        catalog=str(cat_path),
-        schema=str(REPO_ROOT / "plan" / "sources.schema.json"),
-        markdown=str(md_path),
-        metadata=str(meta_copy),
-        episode="iraq-digital-govt",
-        srt=str(ep_dir / "captions" / "captions.ar.srt"),
-        manifest=str(ep_dir / "localization_manifest.json"),
-        log=None,
-        strict_log=False,
-    )
-    assert st.cmd_lint(args) == 1
+    rc_unreg, out_unreg = run_sources_lint("unreg_and_qa_leak", cat, meta_text=bad_meta)
+    assert rc_unreg == 1
+    assert "unregistered" in out_unreg.lower() or "not found" in out_unreg.lower()
 
-    # Also verify sources_tool.cmd_lint rejects backticked URLs / legacy backticked chapters in metadata_seo.md
-    meta_copy.write_text(
-        meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1),
-        encoding="utf-8",
-    )
-    assert st.cmd_lint(args) == 1
+    bad_backtick_meta = meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1)
+    rc_bt, _out_bt = run_sources_lint("backticked_url", live_sources_payloads.catalog_copy(), meta_text=bad_backtick_meta)
+    assert rc_bt == 1
 
 
 def test_qc_local_facts_caveats_and_editorial_brand_guards(
@@ -4643,7 +4591,7 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sour
         assert row[1] in rendered, f"Curated URL missing from rendered مصادر.md: {row[1]}"
     assert "[رابط 1](" in rendered and "[رابط 2](" in rendered
 
-    # 2. Export audit leaks & Category B contradictions rejected in verified proof_summary_ar, citations, and مصادر.md
+    # 2. Export audit leaks, Category B contradictions, stale urlless_domain_notes, and unencoded apostrophes
     cat_audit = live_sources_payloads.catalog_copy()
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
         "ادعاء لم يكن له مصدر مسجل بالسجل قبل هذا التشغيل"
@@ -4656,26 +4604,19 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sour
     )
     cat_b_cit = next(c for s in cat_audit["sources"] for c in s.get("citations", []) if c.get("status") == "unresolved_category_b")
     cat_b_cit["claim_ar"] = "ادعاء قيد التدقيق بعد جولة ثالثة"
-    rc_audit, out_audit = run_sources_lint("audit", cat_audit)
+    cfg_combined = live_sources_payloads.config_copy()
+    cfg_combined["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    cfg_combined["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
+    cfg_combined["metadata_curated_specs"][0][1] = "https://www.legal500.com/iraq's-regulation"
+    rc_audit, out_audit = run_sources_lint("audit_and_cfg", cat_audit, cfg_obj=cfg_combined)
     assert rc_audit == 1 and "audit-run log phrase" in out_audit and "unresolved_category_b" in out_audit
     assert "raw audit status verdict" in out_audit and "item-147 (133-page feasibility study)" in out_audit
     assert "category-b case 261 phrasing" in out_audit and "مصادر.md:" in out_audit
+    assert "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_audit
+    assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_audit
+    assert "URL contains unencoded apostrophe" in out_audit
 
-    # 3. Stale urlless_domain_notes rejected for both verified (cbi.iq) and non-verified URL-bearing (mof.gov.iq) domains
-    cfg_stale = live_sources_payloads.config_copy()
-    cfg_stale["urlless_domain_notes"]["cbi.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
-    cfg_stale["urlless_domain_notes"]["mof.gov.iq"] = ["discovery_domain", "ملاحظة قديمة", []]
-    rc_stale, out_stale = run_sources_lint("stale", live_sources_payloads.catalog_copy(), md_text=rendered, cfg_obj=cfg_stale)
-    assert rc_stale == 1 and "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_stale
-    assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_stale
-
-    # 4. Unencoded apostrophe in sources_config.json URL is rejected
-    cfg_apos = live_sources_payloads.config_copy()
-    cfg_apos["metadata_curated_specs"][0][1] = "https://www.legal500.com/iraq's-regulation"
-    rc_apos, out_apos = run_sources_lint("apos", live_sources_payloads.catalog_copy(), md_text=rendered, cfg_obj=cfg_apos)
-    assert rc_apos == 1 and "URL contains unencoded apostrophe" in out_apos
-
-    # 5. Curated URL missing from مصادر.md is rejected
+    # 3. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = run_sources_lint(
         "missing",
@@ -5618,10 +5559,16 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     ep_dir = tmp_path / "videos" / "demo"
     ep_dir.mkdir(parents=True)
     bad_cam = {"name": "camera_and_hud_contracts", "ok": False, "violations": ["synthetic 3D HUD violation"], "detail": "1 violation"}
+    ok_stub = {"ok": True, "violations": []}
     audit = qc_local.check_live_delivery_readiness(
         root_dir=tmp_path,
         episode_dir=ep_dir,
         precomputed_camera_hud_contracts=bad_cam,
+        precomputed_static_ast=ok_stub,
+        precomputed_portraits_audit=ok_stub,
+        precomputed_episode_facts_audit=ok_stub,
+        precomputed_clips_audit=ok_stub,
+        precomputed_freshness_audit=ok_stub,
     )
     assert "camera_and_hud_contracts" in audit["checks"]
     assert audit["checks"]["camera_and_hud_contracts"]["ok"] is False
@@ -5641,18 +5588,12 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     assert any("#3A2468" in v for v in track_rep["violations"])
 
 
-def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: Path):
-    """Non-visual asset metadata is excluded from freshness deps and strict components/*.py narrow per shot."""
-    import subprocess
-
+def _setup_freshness_git_repo(tmp_path: Path):
+    """Initialize a minimal git repo fixture for clip freshness narrowing tests."""
     repo = tmp_path / "fresh_git_repo"
     ep = repo / "videos" / "demo"
-    (ep / "chapters").mkdir(parents=True)
-    (ep / "clips").mkdir(parents=True)
-    (repo / "components").mkdir(parents=True)
-    (repo / "assets" / "people").mkdir(parents=True)
-    (repo / "assets" / "fonts").mkdir(parents=True)
-
+    for d in (ep / "chapters", ep / "clips", repo / "components", repo / "assets" / "people", repo / "assets" / "fonts"):
+        d.mkdir(parents=True)
     (repo / "components" / "cards.py").write_text(
         "CONST_A = 1\n\ndef editorial_line():\n    return 1\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
         encoding="utf-8",
@@ -5672,10 +5613,7 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
         "class S03Untouched:\n    def build(self):\n        return 0\n",
         encoding="utf-8",
     )
-    (ep / "chapters" / "shots02_nocards.py").write_text(
-        "class S04NoCards:\n    def build(self):\n        return 0\n",
-        encoding="utf-8",
-    )
+    (ep / "chapters" / "shots02_nocards.py").write_text("class S04NoCards:\n    def build(self):\n        return 0\n", encoding="utf-8")
     (repo / "assets" / "people" / "portraits_metadata.json").write_text('{"v": 1}\n', encoding="utf-8")
     (repo / "assets" / "people" / "person.png").write_bytes(b"PNG0")
     (repo / "assets" / "fonts" / "Kufam-OFL.txt").write_text("OFL v1\n", encoding="utf-8")
@@ -5690,6 +5628,12 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     _git("init")
     _git("add", ".")
     _git("commit", "-m", "init", ts="1700000000 +0000")
+    return repo, ep, _git
+
+
+def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: Path):
+    """Non-visual asset metadata is excluded from freshness deps and strict components/*.py narrow per shot."""
+    repo, ep, _git = _setup_freshness_git_repo(tmp_path)
 
     # 1. Editing non-visual metadata & license files triggers 0 stale clips
     (repo / "assets" / "people" / "portraits_metadata.json").write_text('{"v": 2}\n', encoding="utf-8")
@@ -5729,25 +5673,15 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     assert res_complex["ok"] is False and len(res_complex["stale_shots"]) == 4
 
 
-def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    pil_image,
-    pil_draw,
-):
-    """Wave 55B regression: plugin fast-path cache, single logo-palette load, SAT _mask_ratio parity, batched git cat-file freshness, and main() precomputed audit forwarding."""
+def test_episode_plugin_warm_cache_zero_resolve_and_traversal_rejection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """load_episode_plugin warm string-slug cache hit performs 0 Path.resolve calls while rejecting traversal."""
     import json
-    import subprocess
     from pipeline import episode as ep_mod
 
-    # 1. load_episode_plugin warm string-slug cache hit performs 0 Path.resolve calls while rejecting traversal
     ep_root = tmp_path / "ep_cache_repo"
     ep_dir = ep_root / "videos" / "fast-slug"
     ep_dir.mkdir(parents=True)
-    (ep_dir / "episode.json").write_text(
-        json.dumps({"slug": "fast-slug", "title_ar": "حلقة اختبار سريعة"}),
-        encoding="utf-8",
-    )
+    (ep_dir / "episode.json").write_text(json.dumps({"slug": "fast-slug", "title_ar": "حلقة اختبار سريعة"}), encoding="utf-8")
     resolved_ep_root = ep_root.resolve()
     try:
         loaded = ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root)
@@ -5762,9 +5696,8 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
             return orig_resolve(self, *a, **kw)
 
         monkeypatch.setattr(Path, "resolve", _counting_resolve)
-        hit_path_root = ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root)
-        hit_str_root = ep_mod.load_episode_plugin("fast-slug", repo_root=str(resolved_ep_root))
-        assert hit_path_root is loaded and hit_str_root is loaded
+        assert ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root) is loaded
+        assert ep_mod.load_episode_plugin("fast-slug", repo_root=str(resolved_ep_root)) is loaded
         assert resolve_calls == 0
 
         with pytest.raises(ValueError):
@@ -5776,16 +5709,17 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
     finally:
         ep_mod._EPISODE_PLUGIN_CACHE.pop((str(resolved_ep_root), "fast-slug"), None)
 
-    # 2. audit_clips_directory loads _load_reference_logo_palette at most once across multiple PNGs
+
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
+def test_audit_clips_loads_reference_logo_palette_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
+    """audit_clips_directory loads _load_reference_logo_palette at most once across multiple PNGs."""
     pal_repo = tmp_path / "pal_repo"
     pal_ep = pal_repo / "videos" / "pal-ep"
     (pal_ep / "clips").mkdir(parents=True)
     (pal_ep / "chapters").mkdir(parents=True)
     (pal_repo / "assets" / "brand").mkdir(parents=True)
-    (pal_ep / "chapters" / "shots01_demo.py").write_text(
-        "class S01A:\n    pass\nclass S02B:\n    pass\nclass S03C:\n    pass\n",
-        encoding="utf-8",
-    )
+    (pal_ep / "chapters" / "shots01_demo.py").write_text("class S01A:\n    pass\nclass S02B:\n    pass\nclass S03C:\n    pass\n", encoding="utf-8")
     ref_logo = pil_image.new("RGBA", (64, 64), (0, 0, 0, 0))
     ref_draw = pil_draw.Draw(ref_logo)
     ref_draw.rectangle((4, 4, 44, 44), fill=(55, 70, 220, 255))
@@ -5810,47 +5744,29 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
 
     monkeypatch.setattr(qc_local, "_load_reference_logo_palette", _counting_load_palette)
     clips_res = qc_local.audit_clips_directory(
-        episode_dir=pal_ep,
-        repo_root=pal_repo,
-        expected_size=(128, 72),
-        check_flat_background=False,
-        include_visual_qc=True,
-        check_cicp=False,
-        check_logo_palette=True,
-        max_workers=1,
+        episode_dir=pal_ep, repo_root=pal_repo, expected_size=(128, 72),
+        check_flat_background=False, include_visual_qc=True, check_cicp=False, check_logo_palette=True, max_workers=1,
     )
     assert palette_load_calls == 1
     assert len((clips_res.get("visual_qc") or {}).get("logo_palettes") or {}) == 3
 
-    # 3. Summed-area table _mask_ratio parity in both NumPy and pure-PIL fallback paths
+
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
+def test_visual_qc_sat_mask_ratio_numpy_and_pil_parity(pil_image, pil_draw, np_mod):
+    """Summed-area table _mask_ratio matches direct NumPy reference and pure-PIL foreground mask."""
     test_im = pil_image.new("RGB", (128, 72), (18, 0, 43))
     td = pil_draw.Draw(test_im)
     td.rectangle((20, 12, 108, 60), fill=(235, 235, 240))
     td.rectangle((0, 68, 40, 72), fill=(250, 200, 80))
     td.rectangle((112, 0, 128, 30), fill=(240, 60, 200))
     boxes = [
-        (18, 0, 128, 7),
-        (0, 65, 128, 72),
-        (0, 13, 12, 72),
-        (116, 0, 128, 72),
-        (0, 70, 128, 72),
-        (12, 64, 116, 72),
-        (12, 7, 116, 65),
-        (14, 0, 17, 13),
-        (0, 13, 14, 16),
+        (18, 0, 128, 7), (0, 65, 128, 72), (0, 13, 12, 72), (116, 0, 128, 72),
+        (0, 70, 128, 72), (12, 64, 116, 72), (12, 7, 116, 65), (14, 0, 17, 13), (0, 13, 14, 16),
     ]
-    import numpy as np
-
+    np = np_mod
     np_mask_ratio, *_ = qc_local._compute_visual_qc_metrics_numpy(
-        np,
-        test_im,
-        arr=None,
-        w=128,
-        h=72,
-        mx=12,
-        my=7,
-        cw=17,
-        ch=14,
+        np, test_im, arr=None, w=128, h=72, mx=12, my=7, cw=17, ch=14,
         bright_luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
         color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD,
         edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
@@ -5868,20 +5784,21 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
         (np.maximum(np.maximum(rgb_arr[:, :, 0], rgb_arr[:, :, 1]), rgb_arr[:, :, 2]) >= int(qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD))
         & (np.clip(edge, 0.0, 255.0) >= float(qc_local.VISUAL_QC_EDGE_THRESHOLD))
     )
-    for box in boxes:
-        x0, y0, x1, y1 = box
+    for x0, y0, x1, y1 in boxes:
         expected_np = round(float(np.count_nonzero(fg_ref[y0:y1, x0:x1])) / float((y1 - y0) * (x1 - x0)), 4)
-        assert np_mask_ratio(box) == expected_np
+        assert np_mask_ratio((x0, y0, x1, y1)) == expected_np
 
     pil_fg_ref = qc_local._build_visual_qc_foreground_mask(
-        test_im,
-        luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
-        color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD,
-        edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
+        test_im, luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
+        color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD, edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
     )
     assert pil_fg_ref.size == (128, 72)
 
-    # 4. check_clip_freshness uses <= 3 git subprocesses (git log, git status, git cat-file --batch) and 0 git show calls
+
+def test_check_clip_freshness_batched_git_cat_file_and_zero_git_show(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """check_clip_freshness uses <= 3 git subprocesses (git log, git status, git cat-file --batch) and 0 git show calls."""
+    import json
+
     git_repo = tmp_path / "batched_fresh_repo"
     git_ep = git_repo / "videos" / "demo-ep"
     for d in (git_ep / "chapters", git_ep / "clips", git_repo / "components", git_repo / "assets" / "people"):
@@ -5895,13 +5812,9 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
         "class S03Clean:\n    def build(self):\n        return fn_b()\n",
         encoding="utf-8",
     )
-    (git_ep / "chapters" / "shots02_other.py").write_text(
-        "class S04Other:\n    def build(self):\n        return 0\n",
-        encoding="utf-8",
-    )
+    (git_ep / "chapters" / "shots02_other.py").write_text("class S04Other:\n    def build(self):\n        return 0\n", encoding="utf-8")
     (git_repo / "assets" / "media_manifest.json").write_text(
-        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "111"}]),
-        encoding="utf-8",
+        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "111"}]), encoding="utf-8",
     )
     for cname in ("ch01_S01Changed.png", "ch01_S02Manifest.png", "ch01_S03Clean.png", "ch02_S04Other.png"):
         (git_ep / "clips" / cname).write_bytes(b"PNG")
@@ -5923,29 +5836,27 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
         encoding="utf-8",
     )
     (git_repo / "assets" / "media_manifest.json").write_text(
-        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "222"}]),
-        encoding="utf-8",
+        json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "222"}]), encoding="utf-8",
     )
     _run_git("add", "components/cards.py", "videos/demo-ep/chapters/shots01_intro.py", "assets/media_manifest.json", ts="1700002000 +0000")
     _run_git("commit", "-m", "update deps", ts="1700002000 +0000")
 
     git_cmds: list[list[str]] = []
     orig_run_sub = qc_local._common_run_subprocess
-
-    def _spy_run_sub(cmd, *a, **kw):
-        if cmd and str(cmd[0]) == "git":
-            git_cmds.append([str(x) for x in cmd])
-        return orig_run_sub(cmd, *a, **kw)
-
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", _spy_run_sub)
+    monkeypatch.setattr(
+        qc_local,
+        "_common_run_subprocess",
+        lambda cmd, *a, **kw: (git_cmds.append([str(x) for x in cmd]) if cmd and str(cmd[0]) == "git" else None) or orig_run_sub(cmd, *a, **kw),
+    )
     fresh_res = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True, mtime_slack_s=60.0)
     assert fresh_res["ok"] is False
     assert sorted(fresh_res["stale_shots"]) == ["ch01_S01Changed.png", "ch01_S02Manifest.png"]
-    assert len(git_cmds) <= 3
-    assert not any(len(c) >= 2 and c[1] == "show" for c in git_cmds)
+    assert len(git_cmds) <= 3 and not any(len(c) >= 2 and c[1] == "show" for c in git_cmds)
     assert sum(1 for c in git_cmds if len(c) >= 3 and c[1] == "cat-file" and c[2] == "--batch") == 1
 
-    # 5. main() forwards precomputed static_ast, portraits, and episode_facts into check_live_delivery_readiness
+
+def test_qc_local_main_forwards_precomputed_audits_to_live_delivery(monkeypatch: pytest.MonkeyPatch):
+    """qc_local.main() forwards precomputed static_ast, portraits, and episode_facts into check_live_delivery_readiness."""
     sentinel_ast = {"ok": True, "violations": [], "sentinel": "ast"}
     sentinel_portraits = {"ok": True, "violations": [], "sentinel": "portraits"}
     sentinel_facts = {"ok": True, "violations": [], "sentinel": "facts"}
@@ -5955,41 +5866,26 @@ def test_qc_perf_cache_sat_logo_palette_batched_git_and_main_forwarding(
         qc_local,
         "evaluate_quality_gate",
         lambda **_kw: {
-            "score": 100,
-            "passed": True,
-            "checks": [],
-            "standards_readiness": {"ok": True},
-            "editorial_bidi_hygiene": {"ok": True},
-            "_clips_audit": {"ok": True, "violations": []},
-            "_freshness_audit": {"ok": True, "violations": []},
+            "score": 100, "passed": True, "checks": [],
+            "standards_readiness": {"ok": True}, "editorial_bidi_hygiene": {"ok": True},
+            "_clips_audit": {"ok": True, "violations": []}, "_freshness_audit": {"ok": True, "violations": []},
             "_camera_hud_contracts": {"ok": True, "violations": []},
-            "_static_ast": sentinel_ast,
-            "_portraits_audit": sentinel_portraits,
-            "_episode_facts_audit": sentinel_facts,
+            "_static_ast": sentinel_ast, "_portraits_audit": sentinel_portraits, "_episode_facts_audit": sentinel_facts,
         },
     )
     monkeypatch.setattr(qc_local, "format_quality_score_report", lambda _r: "")
     monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _r: "")
-
-    def _spy_live_delivery(**kw):
-        captured_live_kwargs.update(kw)
-        return {"ok": True, "violations": []}
-
-    monkeypatch.setattr(qc_local, "check_live_delivery_readiness", _spy_live_delivery)
+    monkeypatch.setattr(qc_local, "check_live_delivery_readiness", lambda **kw: (captured_live_kwargs.update(kw) or {"ok": True, "violations": []}))
     qc_local.main([])
     assert captured_live_kwargs["precomputed_static_ast"] is sentinel_ast
     assert captured_live_kwargs["precomputed_portraits_audit"] is sentinel_portraits
     assert captured_live_kwargs["precomputed_episode_facts_audit"] is sentinel_facts
 
 
-def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cache):
-    """Verify strict Layer-0 DAG in pipeline/common.py, zero dual-import shims in actionable
-    pipeline modules, declarative media provider specs, config-driven editorial rules, and
-    headless import safety without pulling in Manim."""
+def test_pipeline_import_dag_and_zero_dual_import_shims(repo_ast_cache):
+    """Verify strict Layer-0 DAG in pipeline/common.py and zero dual-import shims across actionable pipeline/ modules."""
     import ast
-    from pipeline import audio_master, common, media_selector
 
-    # 1. pipeline/common.py must never import components.* (top-level or lazy)
     common_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "common.py")
     common_comp_imports = [
         node.lineno
@@ -6001,7 +5897,6 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cach
     ]
     assert not common_comp_imports, f"pipeline/common.py must not import components.*: lines {common_comp_imports}"
 
-    # 2. Zero try/except ImportError dual-import shims across actionable pipeline/ modules
     excluded_pipeline_files = {"thumbnail_gen.py", "brand_assets.py"}
     sibling_names = {p.stem for p in (REPO_ROOT / "pipeline").glob("*.py")}
     shim_hits: list[str] = []
@@ -6014,10 +5909,7 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cach
                 continue
             catches_import_error = any(
                 (isinstance(h.type, ast.Name) and h.type.id == "ImportError")
-                or (
-                    isinstance(h.type, ast.Tuple)
-                    and any(isinstance(e, ast.Name) and e.id == "ImportError" for e in h.type.elts)
-                )
+                or (isinstance(h.type, ast.Tuple) and any(isinstance(e, ast.Name) and e.id == "ImportError" for e in h.type.elts))
                 for h in node.handlers
             )
             if not catches_import_error:
@@ -6029,16 +5921,17 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cach
                         shim_hits.append(f"{path.name}:{node.lineno}")
                         break
                 elif isinstance(inner, ast.Import):
-                    if any(
-                        a.name.startswith(("pipeline.", "components.", "plan.")) or a.name in sibling_names
-                        for a in inner.names
-                    ):
+                    if any(a.name.startswith(("pipeline.", "components.", "plan.")) or a.name in sibling_names for a in inner.names):
                         shim_hits.append(f"{path.name}:{node.lineno}")
                         break
     assert not shim_hits, f"Dual-import try/except ImportError shims remain: {shim_hits}"
 
-    # 3. pipeline/qc_local.py must have zero direct plan.sources_tool imports, zero hardcoded
-    # episode-specific IraqPass rules, zero _FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES, and zero dead symbols
+
+def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache):
+    """Verify config-driven rules, declarative media provider specs, and headless pipeline import safety without Manim."""
+    import ast
+    from pipeline import audio_master, common, media_selector
+
     qc_src, qc_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "pipeline" / "qc_local.py")
     plan_imports = [
         node.lineno
@@ -6052,117 +5945,131 @@ def test_pipeline_import_dag_no_dual_shims_and_config_driven_rules(repo_ast_cach
     assert "IraqPass" not in qc_src and "عراق باس" not in qc_src
     assert "_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES" not in qc_src
     for dead_sym in (
-        "_is_receiver_only_mutator_stmt",
-        "_audit_manifest_series_reuse",
-        "_normalize_wikimedia_series_stem",
-        "ROOT_TEST_SUITES",
-        "THUMBNAIL_DIMENSIONS",
-        "EXPORT_QC_PROFILES",
+        "_is_receiver_only_mutator_stmt", "_audit_manifest_series_reuse", "_normalize_wikimedia_series_stem",
+        "ROOT_TEST_SUITES", "THUMBNAIL_DIMENSIONS", "EXPORT_QC_PROFILES",
     ):
         assert not hasattr(qc_local, dead_sym), f"Dead symbol still exported on qc_local: {dead_sym}"
     for dead_helper in ("cine_cued", "cine_graph", "cine_linear"):
         assert dead_helper not in qc_local._PRODUCTION_PACING_HELPERS
 
-    # 4. Declarative media provider registry & unified ffprobe_typed helper
     assert len(media_selector._MEDIA_PROVIDER_SPECS) >= 10
-    assert callable(common.ffprobe_typed)
-    assert callable(audio_master.probe_media_duration)
+    assert callable(common.ffprobe_typed) and callable(audio_master.probe_media_duration)
 
-    # 5. Headless import safety: importing core pipeline modules in a fresh Python process never loads manim
     proc = subprocess.run(
         [
-            sys.executable,
-            "-c",
+            sys.executable, "-c",
             "import sys; import pipeline.common, pipeline.episode, pipeline.qc_core, pipeline.qc_local; "
             "assert 'manim' not in sys.modules, 'manim unexpectedly imported'",
         ],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
+        cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30, check=False,
     )
     assert proc.returncode == 0, f"Headless pipeline import failed: {proc.stderr}"
 
 
-def test_local_test_suite_hygiene_guard(repo_ast_cache):
-    """Fast local guard enforcing zero wave-named tests, zero non-conftest importorskip bypasses,
-    strictly 6 test files in tests/, and zero stale legacy template-dir comments in tests/*.py."""
+_CANONICAL_TEST_FILES = {
+    "conftest.py",
+    "test_suite_chapters_shots.py",
+    "test_suite_components.py",
+    "test_suite_media_thumbnails.py",
+    "test_suite_pipeline_build.py",
+    "test_suite_qc_perf_security.py",
+}
+
+
+def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_re) -> list[str]:
+    """Audit test file sources/ASTs for canonical file set, raw skips, uncached live AST parses, and stale markers."""
     import ast
     import io
     import tokenize
 
-    stale_token = "template" + "/"
-    canonical_test_files = {
-        "conftest.py",
-        "test_suite_chapters_shots.py",
-        "test_suite_components.py",
-        "test_suite_media_thumbnails.py",
-        "test_suite_pipeline_build.py",
-        "test_suite_qc_perf_security.py",
-    }
+    violations: list[str] = []
+    if len(file_map) > 6 or set(file_map.keys()) != _CANONICAL_TEST_FILES:
+        extra = sorted(set(file_map.keys()) - _CANONICAL_TEST_FILES)
+        violations.append(f"tests/ must contain strictly the 6 canonical .py files (got {len(file_map)}, extra={extra})")
 
-    def _audit_test_sources(file_map: dict[str, tuple[str, ast.Module]]) -> list[str]:
-        violations: list[str] = []
-        if len(file_map) > 6 or set(file_map.keys()) != canonical_test_files:
-            extra = sorted(set(file_map.keys()) - canonical_test_files)
-            violations.append(f"tests/ must contain strictly the 6 canonical .py files (got {len(file_map)}, extra={extra})")
-
-        for fname, (src, tree) in sorted(file_map.items()):
-            # 1. Zero test_wave* function names
-            for node in ast.walk(tree):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_wave"):
-                    violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
-                # 2. Zero raw pytest.importorskip calls outside conftest.py
+    for fname, (src, tree) in sorted(file_map.items()):
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_wave"):
+                violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
+            if fname != "conftest.py" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if isinstance(node.func.value, ast.Name) and node.func.value.id == "pytest" and node.func.attr in ("importorskip", "skip"):
+                    violations.append(f"{fname}:{node.lineno} raw pytest.{node.func.attr} outside conftest.py")
                 if (
-                    fname != "conftest.py"
-                    and isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "importorskip"
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "pytest"
+                    isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "ast"
+                    and node.func.attr == "parse"
+                    and node.args
+                    and any(isinstance(sub, ast.Attribute) and sub.attr == "read_text" for sub in ast.walk(node.args[0]))
                 ):
-                    violations.append(f"{fname}:{node.lineno} raw pytest.importorskip outside conftest.py")
-                # 3a. Zero stale template-dir references in docstrings
-                if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    doc = ast.get_docstring(node, clean=False)
-                    if doc and stale_token in doc:
-                        lineno = getattr(node, "lineno", 1)
+                    violations.append(f"{fname}:{node.lineno} uncached live-repo ast.parse(...read_text...) outside conftest.py")
+            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                doc = ast.get_docstring(node, clean=False)
+                if doc:
+                    lineno = getattr(node, "lineno", 1)
+                    if stale_token in doc:
                         violations.append(f"{fname}:{lineno} stale {stale_token!r} in docstring")
-            # 3b. Zero stale template-dir references in comments
+                    if wave_re.search(doc):
+                        violations.append(f"{fname}:{lineno} stale Wave marker in docstring")
+        # Fast pre-filter before tokenize.generate_tokens to keep runtime < 0.2s
+        has_suspect_comment = any(
+            "#" in line and (stale_token in line[line.index("#"):] or wave_re.search(line[line.index("#"):]))
+            for line in src.splitlines()
+        )
+        if has_suspect_comment:
             for tok in tokenize.generate_tokens(io.StringIO(src).readline):
-                if tok.type == tokenize.COMMENT and stale_token in tok.string:
-                    violations.append(f"{fname}:{tok.start[0]} stale {stale_token!r} in comment")
-        return violations
+                if tok.type == tokenize.COMMENT:
+                    if stale_token in tok.string:
+                        violations.append(f"{fname}:{tok.start[0]} stale {stale_token!r} in comment")
+                    if wave_re.search(tok.string):
+                        violations.append(f"{fname}:{tok.start[0]} stale Wave marker in comment")
+    return violations
 
-    # Live repository tests/ audit via session-scoped AST cache
+
+def test_local_test_suite_hygiene_guard(repo_ast_cache):
+    """Fast local guard enforcing canonical test files, zero raw skips, cached AST usage, and zero stale markers."""
+    import ast
+    import re
+
+    stale_token = "template" + "/"
+    wave_re = re.compile(r"\bWave\s*(?:\d+[A-Za-z0-9\-]*|[A-Z]\d+[A-Za-z0-9\-]*)\b", re.IGNORECASE)
+
     tests_dir = REPO_ROOT / "tests"
     live_map = {p.name: repo_ast_cache.get_source_and_tree(p) for p in sorted(tests_dir.glob("*.py"))}
-    live_violations = _audit_test_sources(live_map)
+    live_violations = _audit_test_suite_hygiene_sources(live_map, stale_token=stale_token, wave_re=wave_re)
     assert not live_violations, "Test-suite hygiene violations:\n" + "\n".join(live_violations)
 
-    # Negative self-checks proving injected violations are immediately caught
     bad_src = (
-        f'"""Legacy {stale_token}brand helper."""\n'
-        f"# stale {stale_token} comment\n"
+        f'"""Legacy {stale_token}brand helper for W' + 'ave 99A."""\n'
+        f"# stale {stale_token} and W" + "ave 42B comment\n"
         "def test_wave99_bad():\n"
         '    pytest.importorskip("PIL.Image")\n'
+        '    pytest.skip("raw skip")\n'
+        '    ast.parse(Path("foo.py").read_text(encoding="utf-8"))\n'
     )
-    bad_map = dict(live_map)
+    empty_mod = ast.Module(body=[], type_ignores=[])
+    bad_map = {k: ("", empty_mod) for k in _CANONICAL_TEST_FILES}
     bad_map["test_suite_extra_bloat.py"] = (bad_src, ast.parse(bad_src, filename="test_suite_extra_bloat.py"))
-    bad_violations = "\n".join(_audit_test_sources(bad_map))
-    assert "strictly the 6 canonical .py files" in bad_violations
-    assert "wave-named test function" in bad_violations
-    assert "raw pytest.importorskip outside conftest.py" in bad_violations
-    assert f"stale {stale_token!r} in docstring" in bad_violations
-    assert f"stale {stale_token!r} in comment" in bad_violations
+    bad_violations = "\n".join(_audit_test_suite_hygiene_sources(bad_map, stale_token=stale_token, wave_re=wave_re))
+    for expected in (
+        "strictly the 6 canonical .py files",
+        "wave-named test function",
+        "raw pytest.importorskip outside conftest.py",
+        "raw pytest.skip outside conftest.py",
+        "uncached live-repo ast.parse(...read_text...) outside conftest.py",
+        f"stale {stale_token!r} in docstring",
+        f"stale {stale_token!r} in comment",
+        "stale Wave marker in docstring",
+        "stale Wave marker in comment",
+    ):
+        assert expected in bad_violations, f"Missing expected hygiene violation {expected!r} in:\n{bad_violations}"
 
 
-def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(tmp_path: Path):
+def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(
+    tmp_path: Path, live_episode_facts_audit, live_editorial_bidi_audit
+):
     """Scene-fact parity & non-paragraph newline gates pass live repo and fail on all 6 contradiction patterns."""
-    live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
-    assert qc_local.check_episode_facts_caveats(live_ep, repo_root=REPO_ROOT)["ok"] is True
-    assert qc_local.audit_episode_editorial_and_bidi_hygiene(live_ep, repo_root=REPO_ROOT)["ok"] is True
+    assert live_episode_facts_audit["ok"] is True
+    assert live_editorial_bidi_audit["ok"] is True
 
     demo = tmp_path / "videos" / "parity_demo"
     (demo / "chapters").mkdir(parents=True)
@@ -6265,21 +6172,17 @@ def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Pat
     assert ["lint"] in calls
 
 
+@pytest.mark.requires_pyav
 def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify measure_video_vmaf phone-model filtergraph parses and scores higher in live libavfilter."""
     import ctypes
     import json
     import types
 
-    try:
-        import av
-    except ImportError:
-        pytest.skip("PyAV (av) unavailable")
-    if "libvmaf" not in getattr(av.filter, "filters_available", set()):
-        pytest.skip("PyAV libvmaf filter unavailable")
+    import av
+
     libs = list(Path(av.__file__).resolve().parent.parent.glob("av.libs/libavfilter*"))
-    if not libs:
-        pytest.skip("Bundled libavfilter shared library not found")
+    assert libs, "Bundled libavfilter shared library expected when requires_pyav passes"
 
     lib = ctypes.CDLL(str(libs[0]))
     lib.avfilter_graph_alloc.restype = ctypes.c_void_p

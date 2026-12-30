@@ -574,7 +574,7 @@ def test_paired_icon_sizing_and_styled_badges():
 
 
 def test_ch01_07_portraits_floor_and_commercis_factual_fix():
-    """Wave 30K: commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
+    """Commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
 
     assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
@@ -701,7 +701,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_cues_script_parity_and_retention_beats():
-    """Wave 3B-1: every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
+    """Every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
     import importlib
     from components.cues import _normalize_ar_token
 
@@ -790,7 +790,7 @@ def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch, make_stub_scene
 
 
 def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
-    """Wave 3B-1: all 30 ShotScene classes across ch05, ch06, ch07 wire a motion= callback to cine()."""
+    """All 30 ShotScene classes across ch05, ch06, ch07 wire a motion= callback to cine()."""
     expected_counts = {
         "shots05_budget.py": 7,
         "shots06_origin.py": 8,
@@ -817,7 +817,7 @@ def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
 
 @pytest.mark.requires_manim
 def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
-    """Wave 3B-1: replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
+    """Replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
     import importlib
     import json
 
@@ -870,7 +870,7 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch)
 
 
 def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
-    """Wave 4B-1: Ch02 & Ch04 have non-zero continuous fg_motion and true 3D primitives,
+    """Ch02 & Ch04 have non-zero continuous fg_motion and true 3D primitives,
     and Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
     three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
@@ -907,7 +907,7 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
 
 
 def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
-    """Wave 4C: Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
+    """Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
     (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
     three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
@@ -1254,7 +1254,7 @@ def test_real_timeline_pacing_zero_deserts():
 def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
     live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit
 ):
-    """All 14 live chapters pass extended Wave 34F-3 AST, episode_facts, editorial/BiDi, and pct_value contracts."""
+    """All 14 live chapters pass extended AST, episode_facts, editorial/BiDi, and pct_value contracts."""
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     ch_dir = ep_dir / "chapters"
     shot_files = sorted(ch_dir.glob("shots*.py"))
@@ -1269,7 +1269,7 @@ def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
     helpers_src = (ch_dir / "_helpers.py").read_text(encoding="utf-8")
     assert "def pct_value(" not in helpers_src and "pct_num(" in (ch_dir / "shots07_boycott.py").read_text(encoding="utf-8")
 
-    # 3. Zero violations across all 14 chapter files on all extended Wave 34F-3 gates
+    # 3. Zero violations across all 14 chapter files on all extended AST gates
     facts_res = live_episode_facts_audit
     assert facts_res["ok"] is True and facts_res["checked_files"] == 14, facts_res["violations"]
     ast_res = live_static_ast_audit
@@ -1579,10 +1579,9 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
             assert max(abs(g1r - g1l), abs(g2r - g2l), abs(g1r - g2r)) < 1e-3, f"{cls_name} gaps"
 
 
-def _parse_driver_chapters_and_cues() -> tuple[str, ast.Module, dict[int, list[tuple[str, str, float]]], dict[int, dict]]:
-    """Parse drivers.py AST once to extract CH*_WORD_CUES, SHOTS, and CAMERA_FOCUS_PUSHES for all 14 chapters."""
-    src = DRIVERS_FILE.read_text(encoding="utf-8")
-    tree = ast.parse(src, filename=str(DRIVERS_FILE))
+def _parse_driver_chapters_and_cues(repo_ast_cache) -> tuple[str, ast.Module, dict[int, list[tuple[str, str, float]]], dict[int, dict]]:
+    """Parse drivers.py AST via repo_ast_cache to extract CH*_WORD_CUES, SHOTS, and CAMERA_FOCUS_PUSHES for all 14 chapters."""
+    src, tree = repo_ast_cache.get_source_and_tree(DRIVERS_FILE)
     word_cues: dict[int, list[tuple[str, str, float]]] = {}
     chapters: dict[int, dict] = {}
     for node in tree.body:
@@ -1620,7 +1619,7 @@ def _parse_driver_chapters_and_cues() -> tuple[str, ast.Module, dict[int, list[t
 
 def test_drivers_outro_focus_kwargs_and_push_targets(repo_ast_cache):
     """Verify outro_focus_kwargs tail clamping and that all 63 CAMERA_FOCUS_PUSHES route through cine()."""
-    src, tree, _word_cues, chapters = _parse_driver_chapters_and_cues()
+    src, tree, _word_cues, chapters = _parse_driver_chapters_and_cues(repo_ast_cache)
     base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
     outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
     outro_src = ast.get_source_segment(src, outro_fn) or ""
@@ -1646,11 +1645,11 @@ def test_drivers_outro_focus_kwargs_and_push_targets(repo_ast_cache):
             )
 
 
-def test_chapter_camera_push_budget_simulation():
+def test_chapter_camera_push_budget_simulation(repo_ast_cache):
     """Simulate shot-local camera push budget across all 14 chapters to verify zero cue-budget theft."""
     import math
 
-    _src, _tree, word_cues, chapters = _parse_driver_chapters_and_cues()
+    _src, _tree, word_cues, chapters = _parse_driver_chapters_and_cues(repo_ast_cache)
     dt = 1.0 / 30.0
     for ch_num, info in sorted(chapters.items()):
         cues = sorted(((k, float(t)) for k, _p, t in word_cues[ch_num]), key=lambda kv: kv[1])
@@ -1730,12 +1729,8 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
         assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
 
 
-def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path, repo_ast_cache):
-    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, zero raw
-    .add_updater() bypasses, zero <24pt overrides/text sizes, rebuilt shot hierarchy,
-    and qc_local.check_camera_and_hud_contracts positive + negative fixtures."""
-    from pipeline import qc_local
-
+def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cache):
+    """Headless AST guard enforcing zero raw .add_updater() bypasses, zero _is_2d_hud, and >=24pt typography floor."""
     ch_dir = EPISODE_DIR / "chapters"
 
     # 1. Zero raw .add_updater() calls and zero legacy _is_2d_hud across all chapter shot modules
@@ -1780,7 +1775,15 @@ def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path, repo
                             sub24_hits.append(f"{fn}:L{node.lineno}:{kw.arg}={kw.value.value}")
     assert not sub24_hits, f"Sub-24pt font calls or overrides found: {sub24_hits}"
 
-    # 3. S07NameShrink leaves 3D charter unlocked and S02NoLaw puts legal_diagram on RIGHT
+
+def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, repo_ast_cache):
+    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, rebuilt shot hierarchy,
+    and qc_local.check_camera_and_hud_contracts positive + negative fixtures."""
+    from pipeline import qc_local
+
+    ch_dir = EPISODE_DIR / "chapters"
+
+    # 1. S07NameShrink leaves 3D charter unlocked and S02NoLaw puts legal_diagram on RIGHT
     s01_src, s01_tree = repo_ast_cache.get_source_and_tree(ch_dir / "shots01_opening.py")
     s07_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink")
     s07_src = ast.get_source_segment(s01_src, s07_cls) or ""
@@ -1792,7 +1795,7 @@ def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path, repo
     s02_src = ast.get_source_segment(s01_src, s02_cls) or ""
     assert "grid.split(\n            legal_diagram,\n            metrics_col," in s02_src
 
-    # 4. S78ThreeObstacles peer column titles at SIZE.card_title; S89/S91 body bullets < 42pt Regular
+    # 2. S78ThreeObstacles peer column titles at SIZE.card_title; S89/S91 body bullets < 42pt Regular
     s10_src, s10_tree = repo_ast_cache.get_source_and_tree(ch_dir / "shots10_obstacles.py")
     s78_cls = next(n for n in s10_tree.body if isinstance(n, ast.ClassDef) and n.name == "S78ThreeObstacles")
     s78_src = ast.get_source_segment(s10_src, s78_cls) or ""
@@ -1804,7 +1807,7 @@ def test_chapters_hud_motion_and_typography_floor_contracts(tmp_path: Path, repo
         cls_src = ast.get_source_segment(s11_src, cls_node) or ""
         assert "size=42" not in cls_src
 
-    # 5. Positive + negative fixture check for qc_local.check_camera_and_hud_contracts()
+    # 3. Positive + negative fixture check for qc_local.check_camera_and_hud_contracts()
     hud_res = qc_local.check_camera_and_hud_contracts(REPO_ROOT)
     assert hud_res["ok"], f"check_camera_and_hud_contracts failed: {hud_res['violations']}"
 
@@ -1858,7 +1861,7 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal():
 
 
 @pytest.mark.requires_manim
-def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch):
+def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch, make_stub_scene):
     """S124EndBridge consumes s124.end_bridge, s124.followup, and s124.out in order and keeps FG motion alive until s124.out."""
     import importlib
 
@@ -1869,20 +1872,17 @@ def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch):
 
     events: list[tuple[str, object]] = []
 
-    class _FakeScene:
-        def __init__(self):
-            self.cue_times = {
-                "s124.end_bridge": 128.89,
-                "s124.followup": 133.68,
-                "s124.out": 137.39,
-            }
-            self.now = 128.0
-            self._consumed_cues = set()
+    def _on_play(*_anims, **kw):
+        rt = float(kw.get("run_time", 0.5))
+        scene.now += rt
+        events.append(("play", round(rt, 3)))
 
-        def play(self, *anims, **kw):
-            rt = float(kw.get("run_time", 0.5))
-            self.now += rt
-            events.append(("play", round(rt, 3)))
+    scene = make_stub_scene(
+        on_play=_on_play,
+        cue_times={"s124.end_bridge": 128.89, "s124.followup": 133.68, "s124.out": 137.39},
+        now=128.0,
+        _consumed_cues=set(),
+    )
 
     def _fake_kb_wait(scene, plate_mob, cue_key: str):
         events.append(("kb_wait", cue_key))
@@ -1904,12 +1904,11 @@ def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch):
 
     end_scene = shots14.S124EndBridge()
     plate, foreground = end_scene.build()
-    fake = _FakeScene()
-    dur = shots14.S124EndBridge.play_closing_bridge_beat(fake, plate, foreground)
+    dur = shots14.S124EndBridge.play_closing_bridge_beat(scene, plate, foreground)
 
     waits = [val for kind, val in events if kind == "kb_wait"]
     assert waits == ["s124.end_bridge", "s124.followup", "s124.out"]
-    assert fake._consumed_cues == {"s124.end_bridge", "s124.followup", "s124.out"}
+    assert scene._consumed_cues == {"s124.end_bridge", "s124.followup", "s124.out"}
     attach_idx = next(i for i, (k, _) in enumerate(events) if k == "attach_fg_float")
     out_idx = next(i for i, (k, v) in enumerate(events) if k == "kb_wait" and v == "s124.out")
     clear_idx = next(i for i, (k, _) in enumerate(events) if k == "clear_fg_motion")
@@ -1982,7 +1981,7 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
         assert "rtl_bar_track(" in block, f"{fname}:{cls_name} must use shared rtl_bar_track()"
 
 
-def test_ast_choreography_and_typography_lint_gate():
+def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
     """AST choreography & typography lint across all 14 chapters: FG motion, counters, 3D tilt, gold-on-gold, conjunction scaling."""
     def _num_val(node):
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
@@ -1998,7 +1997,7 @@ def test_ast_choreography_and_typography_lint_gate():
 
     errors: list[str] = []
     for path in sorted(CHAPTERS_DIR.glob("shots*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = repo_ast_cache.get_tree(path)
         scopes = [
             n for n in tree.body
             if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)
