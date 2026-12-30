@@ -60,8 +60,8 @@ from components.icons import load_brand_icon, load_icon
 from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
+    divider as _divider,
     split_columns,
-    v_divider as _v_divider,
 )
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
@@ -82,11 +82,6 @@ _IRAQ_INDIGO_FILL = "#3730A3"
 _ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=60, alignment="RIGHT", weight=BOLD)
 _ch03_secondary_lbl = partial(_ar_single_label, color=C.CREAM, size=38, alignment="RIGHT", weight=NORMAL)
 _ch03_secondary_bullet = partial(_bullet_line, dot_radius=0.056, text_pad=0.30, use_ui_color=True, weight=NORMAL)
-
-
-def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.42) -> Line:
-    """Clean vertical divider delegating to shared `v_divider`."""
-    return _v_divider(height=height, color=ui_color(color, C.BG), opacity=opacity, stroke_width=2.2)
 
 
 def _server_rack_blade(width: float, accent: str) -> VGroup:
@@ -157,11 +152,11 @@ def _build_server_rack_column(
     blades = VGroup(*[_server_rack_blade(blade_w, accent) for _ in range(3)]).arrange(DOWN, buff=0.16)
     # Clean vertical rack cabinet rails flanking the 3 blades
     rail_h = blades.height + 0.14
-    rail_l = Line(
-        UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=col, stroke_width=2.4, stroke_opacity=0.50
+    rail_l = _divider(
+        color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50
     ).next_to(blades, LEFT, buff=0.06)
-    rail_r = Line(
-        UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=col, stroke_width=2.4, stroke_opacity=0.50
+    rail_r = _divider(
+        color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50
     ).next_to(blades, RIGHT, buff=0.06)
     rack_unit = VGroup(rail_l, blades, rail_r)
 
@@ -352,7 +347,7 @@ class S18CloudPromise(ShotScene):
         map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
 
         # Clean vertical divider separating Primary (RIGHT) and Secondary (LEFT)
-        divider = _vertical_divider(min(map_col.height, 4.10), color=C.VIOLET, opacity=0.40)
+        divider = _divider(color=ui_color(C.VIOLET, C.BG), height=min(map_col.height, 4.10), orientation="v", stroke_width=2.2, opacity=0.40)
 
         # LEFT section heading: 38pt BOLD (bullets beneath stay NORMAL thinner-weight)
         col_title = _ch03_primary_lbl("السحابة والبيانات", max_width=4.35, color=C.CREAM, size=38, alignment="RIGHT")
@@ -445,7 +440,7 @@ class S19CloudExists(ShotScene):
         mou_2026 = _build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.20)
         r_top_row, r_rule, r_icon, r_sub_lbl = rack_2023[0], rack_2023[1], rack_2023[2], rack_2023[3]
         l_top_row, l_rule, l_icon, l_sub_lbl = mou_2026[0], mou_2026[1], mou_2026[2], mou_2026[3]
-        divider = _vertical_divider(4.05, color=GOLD, opacity=0.42)
+        divider = _divider(color=ui_color(GOLD, C.BG), height=4.05, orientation="v", stroke_width=2.2, opacity=0.42)
 
         # Anchor both opposing emblems on the exact same horizontal row (Y) and exact equal gap to divider
         icon_gap = 0.56
@@ -601,7 +596,7 @@ class S19bGoogleCommerce(ShotScene):
         tl.rail = rail
         tl.rows = rows
 
-        divider = _vertical_divider(min(tl.height, 4.15), color=GOLD, opacity=0.40)
+        divider = _divider(color=ui_color(GOLD, C.BG), height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.40)
 
         # LEFT: Concrete 3D MOU Dossier ≠ Cloud Infrastructure Server Rack + prominent BOLD «مذكرة تفاهم فقط»
         mou_doc = dossier_3d(
@@ -749,7 +744,7 @@ class S20CloudQuestion(ShotScene):
         )
 
         # Center vertical divider spanning full symmetric body height
-        divider = _vertical_divider(4.65, color=GOLD, opacity=0.45)
+        divider = _divider(color=ui_color(GOLD, C.BG), height=4.65, orientation="v", stroke_width=2.2, opacity=0.45)
 
         # 1. Place BOTH opposing server rack visuals at the EXACT same Y baseline and EXACT equal gap to divider
         icon_gap = 0.56

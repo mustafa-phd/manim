@@ -53,23 +53,24 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.badges import bignum, fit_arabic_text
-from components.layout import (
-    centered_stack as _centered_stack,
-    counter_num as _counter_num,
-    direct_icon as _direct_icon,
+from components.badges import bignum, fit_arabic_text, safe_deep_icon
+from components.cards import (
     editorial_line as _editorial_line,
     editorial_list as _editorial_list,
     layout_portrait_shot,
+)
+from components.layout import (
+    centered_stack as _centered_stack,
+    counter_num as _counter_num,
+    divider as _divider,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
-    play_live_beats as _play_live_beats,
     split_columns,
-    v_divider as _v_divider,
 )
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
+    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
@@ -126,7 +127,7 @@ class S87SensitiveTransfer(ShotScene):
         frame_3d_safe(vault_3d)
         _mark_lint_ignore(vault_3d)
 
-        vault_ic = _direct_icon("database-fill", CREAM, height=0.64, bg=C.SURFACE_DEEP)
+        vault_ic = safe_deep_icon("database-fill", CREAM, C.SURFACE_DEEP, height=0.64, max_width=0.64)
         vault_ic.match_x(vault_dial).match_y(vault_dial)
         vault_leds = _mark_lint_ignore(
             VGroup(
@@ -288,7 +289,7 @@ class S88FearNotTransfer(ShotScene):
         pt2 = rtl_stack(gen_title, gen_meter, gen_sub, buff=0.16, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
-        divider = _v_divider(height=max(right_rig.height, left_stack.height), color=GOLD, opacity=0.45)
+        divider = _divider(color=GOLD, height=max(right_rig.height, left_stack.height), orientation="v", stroke_width=1.4, opacity=0.45)
         body = split_columns(
             right_rig,
             left_stack,
@@ -411,7 +412,7 @@ class S89WhoSeesData(ShotScene):
             size=42,
             item_buff=0.58,
         )
-        divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
+        divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
         body = rtl_row(eye_diagram, divider, q_list, buff=1.42)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         _fg = [("float", lens_grp, {"amp": 0.03, "freq": 1.45})]
@@ -634,7 +635,7 @@ class S91AppWithoutLaw(ShotScene):
             bg=C.BG,
         )
         _mark_lint_ignore(statute_doc)
-        missing_shield = _direct_icon("shield-slash-fill", CORAL, height=1.10, bg=C.BG)
+        missing_shield = safe_deep_icon("shield-slash-fill", CORAL, C.BG, height=1.10, max_width=1.10)
         book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
         book = _centered_stack(book_top, book_plinth, buff=0.14)
@@ -654,7 +655,7 @@ class S91AppWithoutLaw(ShotScene):
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
         # CENTER: Clean contrast divider spanning the full 80% safe canvas with exact symmetric gaps
-        vs_div = _v_divider(height=max(right_col.height, left_col.height), color=CORAL, opacity=0.55)
+        vs_div = _divider(color=CORAL, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.55)
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         self.divider = vs_div
@@ -745,7 +746,7 @@ class S92NoDate(ShotScene):
         stall_dot.set_stroke(CREAM, width=2.4)
         law_bar_grp = Group(law_bar, stall_dot)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
-        divider = _v_divider(height=max(right_rig.height, left_col.height), color=CORAL, opacity=0.45)
+        divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.45)
         body = split_columns(
             right_rig,
             left_col,

@@ -58,21 +58,20 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar
-from components.badges import divider
 from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.cards import layout_portrait_shot
 from components.layout import (
-    attach_float,
-    attach_flow_packets,
-    attach_pulse_glow,
-    attach_scan_line,
     counter_num as _counter_num,
-    layout_portrait_shot,
+    divider,
     split_columns,
-    v_hairline as _ch09_hairline,
 )
 from components.realmedia import bg
 from components.shot_helpers import (
     _pulse_seq,
+    attach_fg_float,
+    attach_fg_flow_packets,
+    attach_fg_pulse,
+    attach_fg_scan_line,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import _apply_level_tilt, dossier_3d, frame_3d_safe, plinth_3d
@@ -186,7 +185,7 @@ class S66NoExplanation(ShotScene):
         )
         left_unit = rtl_stack(l_head, l_rule, flatline, l_body, buff=0.28, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=max(doc_assembly.height, left_unit.height))
+        vdiv = divider(color=HAIRLINE, height=max(doc_assembly.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = split_columns(
             doc_assembly,
             left_unit,
@@ -197,7 +196,7 @@ class S66NoExplanation(ShotScene):
         )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
-        attach_pulse_glow(self, lens_ring, base_op=0.80, amp=0.18, freq=2.2)
+        attach_fg_pulse(self, lens_ring, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -275,9 +274,9 @@ class S67Founded2003(ShotScene):
         tl = VGroup(pillars_row, rail_grp).arrange(DOWN, buff=0.28)
         grid.place_in_body(tl, header_mob=hdr, gap=0.44)
 
-        flow_pkts = attach_flow_packets(self, flow_track, color=GOLD, count=4, radius=0.07, speed=0.46)
+        flow_pkts = attach_fg_flow_packets(self, flow_track, color=GOLD, count=4, radius=0.07, speed=0.46)
         for idx, b in enumerate(beacons):
-            attach_pulse_glow(self, b, base_op=0.72, amp=0.24, freq=2.0, phase=idx * 0.9)
+            attach_fg_pulse(self, b, base_opacity=0.72, amp=0.24, freq=2.0, phase=idx * 0.9)
 
         def go(scene):
             scene.play(
@@ -372,7 +371,7 @@ class S68Merged2015(ShotScene):
         left_col = Group(top_stat, transfer_bar, speaker_info).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
         hdr, left_col = layout_portrait_shot(grid, portrait, title_mob, left_col, accent=SKY, portrait_gap=0.52, title_gap=0.54)
 
-        attach_pulse_glow(self, transfer_bar.fill, base_op=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, transfer_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
 
         def go(scene):
             scene.play(
@@ -452,8 +451,8 @@ class S69NineYears(ShotScene):
         timeline = centered_stack(top_row, bridge_grp, buff=0.40)
         grid.place_in_body(timeline, header_mob=hdr, gap=0.42)
 
-        flow_pkts = attach_flow_packets(self, bridge_path, color=GOLD, count=4, radius=0.075, speed=0.48)
-        attach_pulse_glow(self, l_dot, base_op=0.75, amp=0.22, freq=2.2)
+        flow_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=4, radius=0.075, speed=0.48)
+        attach_fg_pulse(self, l_dot, base_opacity=0.75, amp=0.22, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -538,7 +537,7 @@ class S70Law17(ShotScene):
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY, "#B8E6FF")
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=max(law_unit.height, pillars_col.height))
+        vdiv = divider(color=HAIRLINE, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = split_columns(
             law_unit,
             pillars_col,
@@ -549,7 +548,7 @@ class S70Law17(ShotScene):
         )
         grid.place_in_body(comp, header_mob=hdr, gap=0.48)
 
-        attach_pulse_glow(self, seal, base_op=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, seal, base_opacity=0.80, amp=0.18, freq=2.0)
 
         def go(scene):
             scene.play(
@@ -616,7 +615,7 @@ class S71FourThousand(ShotScene):
         )
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.9, stroke_width=2.4, opacity=0.7), l_body, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=max(chart_grp.height, left_unit.height))
+        vdiv = divider(color=HAIRLINE, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.24)
         grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
@@ -720,13 +719,13 @@ class S72Protests(ShotScene):
 
         left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = _ch09_hairline(height=max(right_rig.height, left_unit.height))
+        vdiv = divider(color=HAIRLINE, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
 
-        attach_float(self, doc_stack, amp=0.04, freq=1.6)
-        attach_scan_line(self, scan_beam, axis="y", span=0.65, speed=1.8)
-        attach_pulse_glow(self, dissent_meter.hub_outer, base_op=0.80, amp=0.18, freq=2.2)
+        attach_fg_float(self, doc_stack, amp=0.04, freq=1.6)
+        attach_fg_scan_line(self, scan_beam, axis="y", span=0.65, speed=1.8)
+        attach_fg_pulse(self, dissent_meter.hub_outer, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -817,7 +816,7 @@ class S73PmGuarantee(ShotScene):
         left_unit = Group(d_head, d_rule, d_body, binding_bar).arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         hdr, left_unit = layout_portrait_shot(grid, right_unit, title_mob, left_unit, accent=CORAL, portrait_gap=0.52, title_gap=0.54)
 
-        attach_pulse_glow(self, binding_bar.fill, base_op=0.80, amp=0.18, freq=2.0)
+        attach_fg_pulse(self, binding_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
 
         def go(scene):
             scene.play(
@@ -898,13 +897,13 @@ class S74CourtCase(ShotScene):
         # Bottom crisp boxless legal split (Secondary copy at SIZE.body)
         r_note = ar_title("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_note = ar_title("قرار يغيّر قانوناً؟", max_width=5.2, size=SIZE.body, color=C.GOLD_LIGHT, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        vdiv = _ch09_hairline(height=0.85)
+        vdiv = divider(color=HAIRLINE, height=0.85, orientation="v", stroke_width=1.4, opacity=0.38)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.36)
 
         body = VGroup(scale_grp, divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45), notes_row).arrange(DOWN, buff=0.24)
         grid.place_in_body(body, header_mob=hdr, gap=0.44)
 
-        attach_pulse_glow(self, pivot, base_op=0.85, amp=0.15, freq=2.2)
+        attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.2)
 
         def go(scene):
             piv_pt = pivot.get_center().copy()
@@ -978,7 +977,7 @@ class S76ResearchFuture(ShotScene):
         atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.96)
         l_body = ar_title("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
-        vdiv = _ch09_hairline(height=4.00)
+        vdiv = divider(color=HAIRLINE, height=4.00, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 1.10
         col_gap = 1.10
         rev_chart.next_to(vdiv, RIGHT, buff=icon_gap)
@@ -1003,9 +1002,9 @@ class S76ResearchFuture(ShotScene):
         self.right_icon = rev_chart
         self.left_icon = atom_grp
 
-        trend_pkts = attach_flow_packets(self, trend_track, color=GOLD, count=2, radius=0.055, speed=0.55)
-        attach_float(self, atom_grp, amp=0.04, freq=1.6)
-        attach_pulse_glow(self, nuc, base_op=0.78, amp=0.20, freq=2.2)
+        trend_pkts = attach_fg_flow_packets(self, trend_track, color=GOLD, count=2, radius=0.055, speed=0.55)
+        attach_fg_float(self, atom_grp, amp=0.04, freq=1.6)
+        attach_fg_pulse(self, nuc, base_opacity=0.78, amp=0.20, freq=2.2)
 
         def go(scene):
             scene.play(

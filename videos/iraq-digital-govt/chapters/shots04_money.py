@@ -66,15 +66,12 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_numeric_expr, ar_title
-from components.badges import bignum as _ch04_bignum, pct_num as _ch04_pct_num
+from components.badges import bignum as _ch04_bignum, icon_text_row, pct_num as _ch04_pct_num, pill
 from components.icons import load_brand_icon, load_icon
-from components.layout import v_divider
 from components.layout import (
-    accent_rail as _accent_rail,
     ar_single_label as _ch04_lbl,
     bullet_line as _bullet_line,
-    rel_offset,
-    rel_offset as _rel_offset,
+    divider,
     scaled_ar_label as _ch04_scaled_lbl,
     scaled_bullet_line as _scaled_bullet_line,
 )
@@ -96,42 +93,6 @@ _ch04_scaled_bullet = partial(
     use_ui_color=True,
     fit_via_scale=False,
 )
-
-
-def _pill_badge(
-    text: str,
-    *,
-    icon_name: str | None = None,
-    accent: str,
-    max_width: float = 10.4,
-    height: float = 0.84,
-) -> VGroup:
-    """High-contrast horizontal alert/takeaway pill with optional 1.33x icon aligned on center_y."""
-    col = ui_color(accent, C.BG)
-    if icon_name:
-        lbl = _ch04_lbl(text, max_width=max_width - 0.95, color=C.CREAM, size=38, alignment="RIGHT")
-        ico = load_icon(icon_name, pack="bootstrap", color=ui_color(accent, C.BG), height=max(0.42, float(lbl.height) * 1.33))
-        inner = rtl_row(ico, lbl, buff=0.18)
-    else:
-        lbl = _ch04_lbl(text, max_width=max_width - 0.56, color=C.CREAM, size=38, alignment="CENTER")
-        inner = lbl
-    pill_w = max(float(inner.width) + 0.64, min(max_width, float(inner.width) + 0.72))
-    pill_h = max(height, float(inner.height) + 0.24)
-    bg = RoundedRectangle(
-        corner_radius=pill_h / 2,
-        width=pill_w,
-        height=pill_h,
-        fill_color="#14102C",
-        fill_opacity=0.94,
-        stroke_color=col,
-        stroke_width=2.4,
-    )
-    return VGroup(bg, inner)
-
-
-def _op_badge(symbol: str, accent: str) -> VGroup:
-    """Crisp uncircled operator symbol (÷, =, ≠) connecting concrete pipeline nodes."""
-    return shot_bignum(symbol, size=54, color=C.CREAM)
 
 
 # ------------------------------------------------------------------ S21
@@ -256,20 +217,16 @@ class S21bDinarConversion(ShotScene):
 
         def _iqd_banknote_stack() -> VGroup:
             """Layered Iraqi Dinar banknote bundle with security band & medallion."""
-            b3 = rel_offset(
-                RoundedRectangle(
+            b3 = RoundedRectangle(
                     corner_radius=0.06, width=1.42, height=0.76,
                     fill_color="#2A1228", fill_opacity=0.88, stroke_color=coral_c, stroke_width=1.4, stroke_opacity=0.55,
-                ),
-                RIGHT * 0.10 + DOWN * 0.08,
-            )
-            b2 = rel_offset(
-                RoundedRectangle(
+                )
+            b3.next_to(b3.get_center() + (RIGHT * 0.10 + DOWN * 0.08), ORIGIN, buff=0)
+            b2 = RoundedRectangle(
                     corner_radius=0.06, width=1.42, height=0.76,
                     fill_color="#351632", fill_opacity=0.92, stroke_color=coral_c, stroke_width=1.6, stroke_opacity=0.75,
-                ),
-                RIGHT * 0.05 + DOWN * 0.04,
-            )
+                )
+            b2.next_to(b2.get_center() + (RIGHT * 0.05 + DOWN * 0.04), ORIGIN, buff=0)
             b1 = RoundedRectangle(
                 corner_radius=0.06, width=1.42, height=0.76,
                 fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color="#FFD6DE", stroke_width=2.2,
@@ -402,12 +359,12 @@ class S21bDinarConversion(ShotScene):
             float(c_usd.plinth.get_center()[1]),
         )
         for col_grp in (c_iqd, c_rate, c_usd):
-            _rel_offset(col_grp.ico, UP * (ico_y - float(col_grp.ico.get_center()[1])))
-            _rel_offset(col_grp.hero, UP * (hero_y - float(col_grp.hero.get_center()[1])))
-            _rel_offset(col_grp.unit, UP * (unit_top_y - float(col_grp.unit.get_top()[1])))
-            _rel_offset(col_grp.plinth, UP * (plinth_y - float(col_grp.plinth.get_center()[1])))
-        _rel_offset(op_div, UP * (hero_y - float(op_div.get_center()[1])))
-        _rel_offset(op_eq, UP * (hero_y - float(op_eq.get_center()[1])))
+            col_grp.ico.next_to(col_grp.ico.get_center() + (UP * (ico_y - float(col_grp.ico.get_center()[1]))), ORIGIN, buff=0)
+            col_grp.hero.next_to(col_grp.hero.get_center() + (UP * (hero_y - float(col_grp.hero.get_center()[1]))), ORIGIN, buff=0)
+            col_grp.unit.next_to(col_grp.unit.get_center() + (UP * (unit_top_y - float(col_grp.unit.get_top()[1]))), ORIGIN, buff=0)
+            col_grp.plinth.next_to(col_grp.plinth.get_center() + (UP * (plinth_y - float(col_grp.plinth.get_center()[1]))), ORIGIN, buff=0)
+        op_div.next_to(op_div.get_center() + (UP * (hero_y - float(op_div.get_center()[1]))), ORIGIN, buff=0)
+        op_eq.next_to(op_eq.get_center() + (UP * (hero_y - float(op_eq.get_center()[1]))), ORIGIN, buff=0)
 
         # Concrete FX conversion conduit running left-to-right beneath the 3 plinths (IQD -> CBI 2026 -> USD)
         flow_rail = Arrow(
@@ -433,7 +390,7 @@ class S21bDinarConversion(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        v_bar = _accent_rail(max(0.46, float(v_lbl.height) + 0.08), gold_c, width=0.045)
+        v_bar = divider(color=gold_c, width=0.045, height=max(0.46, float(v_lbl.height) + 0.08), orientation="v", style="bar")
         verdict = rtl_row(v_bar, v_icon, v_lbl, buff=0.22)
 
         body = rtl_stack(VGroup(pipe, flow_rail), verdict, buff=0.36, aligned_edge=RIGHT)
@@ -652,9 +609,9 @@ class S23AppTaxLaw(ShotScene):
         right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         # CENTER: Full-height split vertical divider with generous breathing room around uncircled stop-shield
-        div_top = v_divider(height=1.74, color=CORAL, stroke_width=1.5, opacity=0.48)
+        div_top = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
         stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=coral_c, height=0.62)
-        div_bot = v_divider(height=1.74, color=CORAL, stroke_width=1.5, opacity=0.48)
+        div_bot = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
         center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.28)
 
         # LEFT (Secondary): Open boxless RTL Constitutional Law column vertically centered
@@ -961,12 +918,12 @@ class S25WhoPays(ShotScene):
             (s2_ico, s2_num, s2_lbl, s2_plinth),
             (s3_ico, s3_num, s3_lbl, s3_plinth),
         ):
-            _rel_offset(vis_m, UP * (vis_y - float(vis_m.get_center()[1])))
-            _rel_offset(num_m, UP * (num_y - float(num_m.get_center()[1])))
-            _rel_offset(lbl_m, UP * (lbl_top_y - float(lbl_m.get_top()[1])))
-            _rel_offset(pl_m, UP * (plinth_y - float(pl_m.get_center()[1])))
-        _rel_offset(arr1, UP * (num_y - float(arr1.get_center()[1])))
-        _rel_offset(arr2, UP * (num_y - float(arr2.get_center()[1])))
+            vis_m.next_to(vis_m.get_center() + (UP * (vis_y - float(vis_m.get_center()[1]))), ORIGIN, buff=0)
+            num_m.next_to(num_m.get_center() + (UP * (num_y - float(num_m.get_center()[1]))), ORIGIN, buff=0)
+            lbl_m.next_to(lbl_m.get_center() + (UP * (lbl_top_y - float(lbl_m.get_top()[1]))), ORIGIN, buff=0)
+            pl_m.next_to(pl_m.get_center() + (UP * (plinth_y - float(pl_m.get_center()[1]))), ORIGIN, buff=0)
+        arr1.next_to(arr1.get_center() + (UP * (num_y - float(arr1.get_center()[1]))), ORIGIN, buff=0)
+        arr2.next_to(arr2.get_center() + (UP * (num_y - float(arr2.get_center()[1]))), ORIGIN, buff=0)
 
         # Boxless bottom takeaway strip (<= 2/3 lighter secondary copy)
         rule = Line(ORIGIN, LEFT * 11.10, color=coral_c, stroke_width=1.5, stroke_opacity=0.45)
@@ -981,7 +938,7 @@ class S25WhoPays(ShotScene):
             strict_single_line=True,
             weight="NORMAL",
         )
-        n_rail = _accent_rail(max(0.46, float(n_lbl.height) + 0.08), coral_c, width=0.045)
+        n_rail = divider(color=coral_c, width=0.045, height=max(0.46, float(n_lbl.height) + 0.08), orientation="v", style="bar")
         note_strip = rtl_stack(rule, rtl_row(n_rail, n_ico, n_lbl, buff=0.22), buff=0.22, aligned_edge=RIGHT)
 
         body = rtl_stack(chain, note_strip, buff=0.42, aligned_edge=RIGHT)
@@ -1052,12 +1009,22 @@ class S26MarketReality(ShotScene):
             ratio=0.62,
             darken=0.92,
         )
-        dinar_lbl = _pill_badge(
-            "الدفع بالكاش",
-            icon_name="cash-stack",
-            accent=GOLD,
-            max_width=4.92,
-            height=0.80,
+        dinar_lbl = pill(
+            icon_text_row(
+                "cash-stack",
+                _ch04_lbl("الدفع بالكاش", max_width=3.97, color=C.CREAM, size=38, alignment="RIGHT"),
+                GOLD,
+                buff=0.18,
+                bg="#14102C",
+                circle=False,
+                with_badge=False,
+            ),
+            GOLD,
+            pad_x=0.34,
+            pad_y=0.14,
+            fill="#14102C",
+            opacity=0.94,
+            stroke_width=2.4,
         )
         dinar_photo = Group(dinar_img, dinar_lbl).arrange(DOWN, buff=0.20)
 
@@ -1196,7 +1163,7 @@ class S27SavingClaim(ShotScene):
         ).arrange(DOWN, buff=0.14)
         save_chip = VGroup(save_bg, save_in)
 
-        neq_badge = _op_badge("≠", CORAL)
+        neq_badge = shot_bignum("≠", size=54, color=C.CREAM)
 
         rev_bg = RoundedRectangle(
             corner_radius=0.16,
@@ -1313,7 +1280,7 @@ class S28SalesNotProfit(ShotScene):
             weight="NORMAL",
         )
         r_stack = rtl_stack(sales_hero, gross_bar, r_head, r_b1, buff=0.32, aligned_edge=RIGHT)
-        r_col = rtl_row(_accent_rail(float(r_stack.height), gold_c, width=0.045), r_stack, buff=0.22, aligned_edge=UP)
+        r_col = rtl_row(divider(color=gold_c, width=0.045, height=float(r_stack.height), orientation="v", style="bar"), r_stack, buff=0.22, aligned_edge=UP)
 
         # CENTER: Clean directional funnel arrow with continuous live flow packets
         funnel_arr = Arrow(
@@ -1369,10 +1336,10 @@ class S28SalesNotProfit(ShotScene):
             weight="NORMAL",
         )
         l_stack = rtl_stack(tax_hero, slice_bar, l_head, l_b1, buff=0.32, aligned_edge=RIGHT)
-        l_col = rtl_row(_accent_rail(float(l_stack.height), teal_c, width=0.045), l_stack, buff=0.22, aligned_edge=UP)
+        l_col = rtl_row(divider(color=teal_c, width=0.045, height=float(l_stack.height), orientation="v", style="bar"), l_stack, buff=0.22, aligned_edge=UP)
 
         row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
-        _rel_offset(funnel_arr, UP * (float(gross_bar.get_center()[1]) - float(funnel_arr.get_center()[1])))
+        funnel_arr.next_to(funnel_arr.get_center() + (UP * (float(gross_bar.get_center()[1]) - float(funnel_arr.get_center()[1]))), ORIGIN, buff=0)
         grid.place_in_body(row, header_mob=hdr, gap=0.30)
         def _s28_motion(scene):
             attach_fg_float(scene, gross_bar, amp=0.02, freq=1.4)
@@ -1447,12 +1414,28 @@ class S29TheMath(ShotScene):
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(C.CREAM)
-        formula_pill = _pill_badge(
-            f"ضريبة الأرباح: {PROFIT_TAX_LOW_MILLIONS} إلى {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
-            icon_name="graph-up-arrow",
-            accent=TEAL,
-            max_width=10.4,
-            height=0.82,
+        formula_pill = pill(
+            icon_text_row(
+                "graph-up-arrow",
+                _ch04_lbl(
+                    f"ضريبة الأرباح: {PROFIT_TAX_LOW_MILLIONS} إلى {PROFIT_TAX_HIGH_MILLIONS} مليون دولار",
+                    max_width=9.45,
+                    color=C.CREAM,
+                    size=38,
+                    alignment="RIGHT",
+                ),
+                TEAL,
+                buff=0.18,
+                bg="#14102C",
+                circle=False,
+                with_badge=False,
+            ),
+            TEAL,
+            pad_x=0.34,
+            pad_y=0.14,
+            fill="#14102C",
+            opacity=0.94,
+            stroke_width=2.4,
         )
         formula_pill[0].set_stroke(width=1.3)
         body = rtl_stack(bars, formula_pill, buff=0.20, aligned_edge=RIGHT)
@@ -1551,7 +1534,7 @@ class S29bImpossible840(ShotScene):
             alignment="RIGHT",
             weight="NORMAL",
         )
-        short_rail = _accent_rail(max(0.56, float(short_lbl.height) + 0.06), coral_c, width=0.045)
+        short_rail = divider(color=coral_c, width=0.045, height=max(0.56, float(short_lbl.height) + 0.06), orientation="v", style="bar")
         short_callout = rtl_row(short_rail, short_lbl, buff=0.22, aligned_edge=UP)
 
         sub_lbl = _ch04_lbl(

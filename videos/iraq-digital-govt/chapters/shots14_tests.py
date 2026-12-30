@@ -66,27 +66,25 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_date_range
-from components.badges import bignum, fit_arabic_text, paired_icon_height, qmark
+from components.badges import bignum, fit_arabic_text, icon_text_row, paired_icon_height, qmark, safe_deep_icon
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import load_product_logo
-from components.layout import (
-    accent_rule as _accent_rule,
+from components.cards import (
     bottom_strip as _bottom_strip,
-    counter_num as _counter_num,
-    direct_icon as _direct_icon,
     editorial_line as _editorial_line,
-    h_divider as _h_divider,
-    icon_text_inline as _icon_text_inline,
     instrument_col as _instrument_col,
+)
+from components.layout import (
+    counter_num as _counter_num,
+    divider as _divider,
     labeled_visual,
     mark_lint_ignore as _mark_lint_ignore,
-    play_live_beats as _play_live_beats,
     split_columns,
-    v_divider as _v_divider,
 )
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
+    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
     shot_big as big,
 )
@@ -327,8 +325,8 @@ class S111ThreeTests(ShotScene):
         c1 = rtl_stack(c1_core, p1, buff=0.28, aligned_edge=RIGHT)
         c2 = rtl_stack(c2_core, p2, buff=0.28, aligned_edge=RIGHT)
         c3 = rtl_stack(c3_core, p3, buff=0.28, aligned_edge=RIGHT)
-        d1 = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
+        d2 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
         bottom = _bottom_strip(
             "معايير قابلة للقياس قبل الحكم النهائي",
@@ -408,7 +406,7 @@ class S112FeasibilityStudy(ShotScene):
         r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.4, color=C.BORDER, opacity=0.48)
+        divider = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT: Shared 1:1.414 Portrait 3D June 2026 feasibility dossier + crisp single-line status
         l_doc = dossier_3d(
@@ -514,7 +512,7 @@ class S113DraftDeadline(ShotScene):
         hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color="#FFD6DE", max_width=2.8, alignment="RIGHT", strict_single_line=True)
         right_hero = rtl_stack(clock_dial, hero_top, hero_sub, buff=0.12, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=2.2, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
         q_title = fit_arabic_text(
             "أين نص المسودة وموعدها؟",
             max_width=7.25,
@@ -543,7 +541,7 @@ class S113DraftDeadline(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        left_q = rtl_stack(q_title, _accent_rule(1.5, CORAL), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
+        left_q = rtl_stack(q_title, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
         top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
 
         published_bar = progress_bar_rtl(
@@ -617,8 +615,8 @@ class S114HundredDayPlan(ShotScene):
         s1 = _mile_lbl("15 تشرين الأول 2026", "قرار البرلمان", C.GOLD_LIGHT, 4.90)
         s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", "#FFC8D4", 2.55)
         s3 = _mile_lbl("الشرط", "إعلان النتائج", "#B8E6FF", 3.15)
-        d1 = _v_divider(height=1.8, color=GOLD, opacity=0.45)
-        d2 = _v_divider(height=1.8, color=SKY, opacity=0.45)
+        d1 = _divider(color=GOLD, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
+        d2 = _divider(color=SKY, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
         labels = rtl_row(s1, d1, s2, d2, s3, buff=0.28, aligned_edge=UP)
 
         # Extruded 3D milestone track rail + 3 cylindrical station beacons aligned directly over each column
@@ -829,7 +827,7 @@ class S116DataAndResearchers(ShotScene):
         )
         right_col = Group(vault_rig, vault_lbl).arrange(DOWN, buff=0.20)
 
-        divider = _v_divider(height=3.6, color=TEAL, opacity=0.48)
+        divider = _divider(color=TEAL, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Hierarchical Legal Safeguard Rows
         sec_hdr = fit_arabic_text(
@@ -919,7 +917,7 @@ class S117PrepareNotPublish(ShotScene):
         r_sub = _editorial_line("غياب المصدر جواب", TEAL, max_width=4.95, size=SIZE.body, color=CREAM)
         r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=3.4, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): 3D Locked Archive Cabinet + clear Primary > Secondary hierarchy
         l_cabinet = _build_archive_cabinet_3d(CORAL)
@@ -1136,9 +1134,9 @@ class S118TransparentAccount(ShotScene):
         ledger_bars = Group(bar_base, bars_3d)
         frame_3d_safe(ledger_bars)
 
-        divider = _v_divider(height=1.75, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.48)
         ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.46)
-        ledger_sep = _h_divider(width=10.8, color=GOLD, opacity=0.42)
+        ledger_sep = _divider(color=GOLD, width=10.8, orientation="h", stroke_width=1.4, opacity=0.42)
 
         # BOTTOM BAND: 3 Sharp Single-Line Audit Questions with crisp right-edge accent rules
         def _compact_q(text: str, accent: str) -> Group:
@@ -1234,7 +1232,7 @@ class S119RealTransaction(ShotScene):
         )
         phone_plinth = plinth_3d(2.60, TEAL)
         right_col = Group(phone, phone_plinth).arrange(DOWN, buff=0.10)
-        divider = _v_divider(height=4.7, color=TEAL, opacity=0.48)
+        divider = _divider(color=TEAL, height=4.7, orientation="v", stroke_width=1.4, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=52, color=col, bg=C.BG)
@@ -1375,7 +1373,7 @@ class S120CommentsQuestion(ShotScene):
         thread_inner.match_x(thread_shell).match_y(thread_shell)
         thread_mockup = Group(thread_shell, top_bar, thread_inner)
 
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Clear Primary question vs compact secondary mobile-test CTA
         primary_q = fit_arabic_text(
@@ -1459,8 +1457,8 @@ class S121DocumentedFollowUp(ShotScene):
         doc1, txt1 = _dossier_parts("المسودة", "نص القانون", "#FFE699", 3.10)
         doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", "#B8E6FF", 3.10)
         doc3, txt3 = _dossier_parts(HUNDRED_DAY_PLAN_AR, "النتائج", C.TEAL_LIGHT, 3.10)
-        d1 = _v_divider(height=2.8, color=GOLD, opacity=0.45)
-        d2 = _v_divider(height=2.8, color=SKY, opacity=0.45)
+        d1 = _divider(color=GOLD, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
+        d2 = _divider(color=SKY, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
         icon_gap = 1.04
         # Anchor all 3 dossiers on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(doc2, RIGHT, buff=icon_gap)
@@ -1621,7 +1619,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         r2 = _editorial_line("كلفة الموازنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
         right_col = rtl_stack(r_ttl, r1, r2, buff=0.16, aligned_edge=RIGHT)
 
-        divider = _v_divider(height=2.1, color=GOLD, opacity=0.50)
+        divider = _divider(color=GOLD, height=2.1, orientation="v", stroke_width=1.4, opacity=0.50)
 
         l_ttl = fit_arabic_text("منو يستفيد؟", max_width=4.80, size=SIZE.card_title, color="#E2D9FF", bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
         l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=SIZE.body, color=CREAM)
@@ -1707,8 +1705,8 @@ class S122Verdict(ShotScene):
         g2, p2 = _verdict_parts("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
         g3, p3 = _verdict_parts("القيادة", "بلا صلاحيات", "#E2D9FF")
 
-        d1 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=3.2, color=C.BORDER, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
+        d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
         icon_gap = 0.42
         # Anchor all 3 speedometer gauges on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(g2, RIGHT, buff=icon_gap)
@@ -1816,8 +1814,8 @@ class S123Year2015(ShotScene):
         c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", "#FFD6DE", max_w=2.95, is_num=True, pier_h=0.68)
         c2 = _hist_col(RESEARCH_AUTHORITY_STAFF_2015_AR, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True, pier_h=0.92)
         c3 = _hist_col(SCIENCE_NO_LAW_YEARS_AR, "بلا غطاء قانوني", "#FFD6DE", max_w=4.00, is_num=False, pier_h=0.52)
-        d1 = _v_divider(height=2.6, color=C.BORDER, opacity=0.48)
-        d2 = _v_divider(height=2.6, color=C.BORDER, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        d2 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.28, aligned_edge=DOWN)
 
         gap_bar = progress_bar_rtl(
@@ -1953,7 +1951,7 @@ class S124EndBridge(ShotScene):
         ps1 = _mark_lint_ignore(_phone_step_bar(0.95, TEAL))
         ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
         ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
-        check_ic = _direct_icon("check-circle-fill", TEAL, height=0.44, bg="#12092B")
+        check_ic = safe_deep_icon("check-circle-fill", TEAL, "#12092B", height=0.44, max_width=0.44)
         home_bar = _mark_lint_ignore(
             RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
         )
@@ -1963,7 +1961,7 @@ class S124EndBridge(ShotScene):
 
         right_plaque = Group(phone_shell, phone_notch, ur_logo_phone, screen_flow, home_bar)
 
-        divider = _v_divider(height=2.92, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.92, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary RTL, clean boxless open typography filling the upper/mid safe band)
         next_ep_lbl = fit_arabic_text(
@@ -2009,13 +2007,13 @@ class S124EndBridge(ShotScene):
             buff=0.18,
         )
 
-        sep = _h_divider(width=8.00, color=TEAL, opacity=0.48)
+        sep = _divider(color=TEAL, width=8.00, orientation="h", stroke_width=1.4, opacity=0.48)
 
         act_r_txt = ar_title("اختبار عملي", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.40, alignment="RIGHT", strict_single_line=True)
-        act_r = _icon_text_inline("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG)
+        act_r = icon_text_row("phone-fill", act_r_txt, TEAL, buff=0.14, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
         bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.26, LEFT * 0.26, buff=0, color=GOLD, stroke_width=2.6))
         act_l_txt = ar_title("اشترك الآن", size=SIZE.body, weight="NORMAL", color="#FDE68A", max_width=3.20, alignment="RIGHT", strict_single_line=True)
-        act_l = _icon_text_inline("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG)
+        act_l = icon_text_row("bell-fill", act_l_txt, GOLD, buff=0.14, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
         action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.20)
 
         end_cue = _editorial_line("الحلقة المقترحة بالأسفل", GOLD, max_width=8.00, size=SIZE.body, color=CREAM)

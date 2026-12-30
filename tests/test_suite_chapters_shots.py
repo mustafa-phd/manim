@@ -115,7 +115,7 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
         if rel_path == "components/charts.py":
             assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
 
-    from components.charts import progress_bar_rtl, rtl_timeline_3d, timeline_nodes_rtl
+    from components.charts import progress_bar_rtl, timeline_nodes_rtl
 
     def _assert_level(mob, label: str):
         pts = mob.get_all_points()
@@ -125,8 +125,6 @@ def test_3d_prism_zero_stroke_and_level_base_plinths():
         right_y = pts[pts[:, 0] >= x_max - 1e-3][:, 1].min()
         assert abs(left_y - right_y) < 1e-2, f"{label} base tilted: left_y={left_y:.4f} vs right_y={right_y:.4f}"
 
-    tl = rtl_timeline_3d([("2024", "البداية"), ("2026", "التطبيق")], tilt_deg=18)
-    _assert_level(tl.rail, "rtl_timeline_3d.rail")
     pb = progress_bar_rtl("جاهزية", 0.65, value_text="65%", tilt_deg=18)
     _assert_level(pb.track, "progress_bar_rtl.track")
     tl_h = timeline_nodes_rtl([("2024", "البداية"), ("2026", "التطبيق")], orientation="horizontal", tilt_deg=18)
@@ -920,14 +918,8 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy():
     assert "% ؟" not in ch07_src
 
     ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    ch10_tree = ast.parse(ch10_src, filename="shots10_obstacles.py")
-    deduction_fn = next(
-        (n for n in ch10_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_deduction_split_bar"),
-        None,
-    )
-    assert deduction_fn is not None, "_deduction_split_bar helper missing in shots10_obstacles.py"
-    deduction_src = ast.get_source_segment(ch10_src, deduction_fn) or ""
-    assert "max(0.08," not in deduction_src, "_deduction_split_bar must not clamp fee widths with max(0.08, ...)"
+    assert "def _deduction_split_bar(" not in ch10_src
+    assert "dimensions=[0.025, 0.20, 0.15]" in ch10_src and "dimensions=[0.048, 0.20, 0.15]" in ch10_src
 
 
 def test_ch12_ch13_ch14_motion_and_3d_primitives():
@@ -1331,7 +1323,7 @@ def test_s05_gtmi_no_iraq_sublabel_and_math_layout():
     # 2. Verify enlarged >= 36pt font size and BOLD weight for Saudi & Jordan country headers in S05Gtmi.build()
     seen_peer_headers: set[str] = set()
     for node in ast.walk(s05_cls):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "_portrait_ar_line":
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "scaled_ar_label":
             first_arg = node.args[0] if node.args else None
             if isinstance(first_arg, ast.Constant) and first_arg.value in ("السعودية", "الأردن"):
                 seen_peer_headers.add(first_arg.value)

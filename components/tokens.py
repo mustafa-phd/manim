@@ -21,6 +21,8 @@ from types import SimpleNamespace
 _DEFAULT_FRAME_WIDTH = 16.0 * 8.0 / 9.0  # Manim 16:9 default (14.2222...)
 _DEFAULT_FRAME_HEIGHT = 8.0
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 
 def _lin(c: float) -> float:
     """Exact WCAG 2.2 sRGB channel linearization (0.04045 threshold)."""
@@ -721,8 +723,6 @@ SP = SimpleNamespace(
     card_pad_x=0.42,
     card_pad_y=0.32,
 )
-SMPTE_SAFE_MAX_X = SAFE_X_DEFAULT
-SMPTE_SAFE_MAX_Y = SAFE_Y_DEFAULT
 DUR = SimpleNamespace(
     fast_01=0.07,
     fast_02=0.11,

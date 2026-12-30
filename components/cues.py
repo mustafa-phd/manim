@@ -12,7 +12,7 @@ import os
 import re
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+from components.tokens import REPO_ROOT
 
 # Environment variable set by pipeline/build_video.py for deterministic audio-alignment handoff
 ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
@@ -21,7 +21,6 @@ ALIGNMENT_ENV_VAR = "MANIM_ALIGNMENT_JSON"
 DEFAULT_CHAPTER_XFADE_SEC = 0.45
 
 AR_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
-_AR_DIACRITICS_RE = AR_DIACRITICS_RE
 BIDI_CONTROL_RE = re.compile(r"[\u200E\u200F\u202A-\u202E\u2066-\u2069]")
 _NON_WORD_RE = re.compile(r"[^\w\u0621-\u064A\u0660-\u0669\u0671-\u06D3\u06F0-\u06F9]+")
 _COLLAPSE_WS_RE = re.compile(r"\s+")

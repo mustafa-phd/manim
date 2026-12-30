@@ -65,24 +65,22 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar
-from components.badges import divider
-from components.layout import counter_num as _counter_num
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.layout import (
-    attach_float,
-    attach_flow_packets,
-    attach_pulse_glow,
-    attach_spin,
     centered_stack,
+    counter_num as _counter_num,
+    divider,
     labeled_visual,
     orbital_telemetry_ring,
     split_columns,
-    v_divider,
-    v_hairline as _ch08_hairline,
 )
 from components.realmedia import bg, card
 from components.shot_helpers import (
     _pulse_seq,
+    attach_fg_float,
+    attach_fg_flow_packets,
+    attach_fg_pulse,
+    attach_fg_spin,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import _apply_level_tilt, dossier_3d, frame_3d_safe, plinth_3d
@@ -104,10 +102,6 @@ play_rehook_beat = partial(
     icon_name="lightning-charge-fill",
     bottom_buff=1.55,
 )
-
-
-def _accent_bar(height: float, color: str, stroke_width: float = 2.6) -> Line:
-    return v_divider(height=height, color=color, opacity=0.95, stroke_width=stroke_width)
 
 
 def _make_gear(
@@ -247,12 +241,12 @@ class S54NotFromZero(ShotScene):
         footer_row = rtl_stack(decree, caveat_note, buff=0.14, aligned_edge=RIGHT)
         left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(network_diag.height, left_panel.height))
+        vdiv = divider(color=HAIRLINE, height=max(network_diag.height, left_panel.height), orientation="v", stroke_width=1.4, opacity=0.38)
         main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26, aligned_edge=ORIGIN)
         grid.place_in_body(main_layout, header_mob=hdr, gap=0.56)
 
-        attach_float(self, hub, amp=0.04, freq=1.5)
-        attach_pulse_glow(self, hub_orbit, base_op=0.65, amp=0.22, freq=2.2)
+        attach_fg_float(self, hub, amp=0.04, freq=1.5)
+        attach_fg_pulse(self, hub_orbit, base_opacity=0.65, amp=0.22, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -354,7 +348,7 @@ class S55SevenDirectorates(ShotScene):
             pillar_rows.add(block)
         pillar_rows.arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(wheel.height, pillar_rows.height))
+        vdiv = divider(color=HAIRLINE, height=max(wheel.height, pillar_rows.height), orientation="v", stroke_width=1.4, opacity=0.38)
         layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.68, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.42)
 
@@ -580,7 +574,7 @@ class S57TransferScope(ShotScene):
         assembly = Group(scale_rig, row)
         grid.place_in_body(assembly, header_mob=hdr, gap=0.44)
 
-        attach_pulse_glow(self, pivot, base_op=0.85, amp=0.15, freq=2.0)
+        attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.0)
 
         def go(scene):
             tilt = ValueTracker(0.0)
@@ -702,7 +696,7 @@ class S59WhereFrom(ShotScene):
                 for txt in items
             ]
             stack = rtl_stack(t_mob, *rows, buff=0.14, aligned_edge=RIGHT)
-            bar = _accent_bar(stack.height + 0.08, accent, stroke_width=2.6)
+            bar = divider(color=accent, height=stack.height + 0.08, orientation="v", stroke_width=2.6, opacity=0.95)
             return rtl_row(bar, stack, buff=0.22, aligned_edge=UP), rows
 
         pmo_grp, pmo_rows = _source_group(
@@ -757,15 +751,15 @@ class S59WhereFrom(ShotScene):
         flow_pkts = VGroup()
         for ln, ry, col in zip(conduit_tracks, row_ys, conduit_colors):
             ln.put_start_and_end_on([x_left_end, ry, 0.0], [x_bus, ry, 0.0])
-            pkts = attach_flow_packets(self, ln, color=col, count=1, radius=0.055, speed=0.60)
+            pkts = attach_fg_flow_packets(self, ln, color=col, count=1, radius=0.055, speed=0.60)
             flow_pkts.add(pkts)
-        trunk_pkts = attach_flow_packets(self, main_trunk, color=GOLD, count=2, radius=0.06, speed=0.62)
+        trunk_pkts = attach_fg_flow_packets(self, main_trunk, color=GOLD, count=2, radius=0.06, speed=0.62)
         flow_pkts.add(trunk_pkts)
         bus_grp = VGroup(conduit_tracks, collector_bus, main_trunk)
 
-        attach_float(self, hub_ring_grp, amp=0.04, freq=1.6)
-        attach_spin(self, hub_ring, rate=0.42)
-        attach_pulse_glow(self, hub_ring[0], base_op=0.45, amp=0.25, freq=2.2)
+        attach_fg_float(self, hub_ring_grp, amp=0.04, freq=1.6)
+        attach_fg_spin(self, hub_ring, rate=0.42)
+        attach_fg_pulse(self, hub_ring[0], base_opacity=0.45, amp=0.25, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -847,19 +841,19 @@ class S60StandaloneOrMerged(ShotScene):
                 weight="NORMAL",
             )
             txt = rtl_stack(t_mob, rule, b1, b2, buff=0.22, aligned_edge=RIGHT)
-            bar = _accent_bar(txt.height, accent, stroke_width=2.6)
+            bar = divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95)
             return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
 
         r_col = _split_col("جهات قائمة", "الذكاء والأمن السيبراني", "بملاكات وهياكل مستقلة", "#E2D9FF", VIOLET)
         l_col = _split_col("مدموجة؟", "البيانات والابتكار", "بهيكل غير منشور بعد", C.GOLD_LIGHT, GOLD)
-        vdiv = _ch08_hairline(height=max(r_col.height, l_col.height) + 0.10)
+        vdiv = divider(color=HAIRLINE, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         cols_row = rtl_row(r_col, vdiv, l_col, buff=0.38, aligned_edge=UP)
 
         body = VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36)
         grid.place_in_body(body, header_mob=hdr, gap=0.36)
 
-        attach_spin(self, gear_r, rate=0.45)
-        attach_spin(self, gear_l, rate=-0.56)
+        attach_fg_spin(self, gear_r, rate=0.45)
+        attach_fg_spin(self, gear_l, rate=-0.56)
 
         def go(scene):
             scene.play(
@@ -946,7 +940,7 @@ class S61ToolsExisted(ShotScene):
         l_body = ar_title("تضارب مهام وعزلة", max_width=4.80, size=SIZE.body, color=CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.18, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(right_col.height, left_col.height) + 0.10)
+        vdiv = divider(color=HAIRLINE, height=max(right_col.height, left_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         outcomes = split_columns(right_col, left_col, buff=0.46, aligned_edge=UP, divider=vdiv)
 
         body = centered_stack(roof_section, outcomes, buff=0.34)
@@ -1018,7 +1012,7 @@ class S62NameShrunk(ShotScene):
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
         r_l1 = ar_title("الاقتصاد الرقمي", size=SIZE.body, color=CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_l2 = ar_title("والعلوم والتكنولوجيا", size=SIZE.body, color="#8DF9EA", max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        r_status_bar = _accent_bar(0.42, TEAL, stroke_width=2.6)
+        r_status_bar = divider(color=TEAL, height=0.42, orientation="v", stroke_width=2.6, opacity=0.95)
         r_badge_lbl = ar_title("الاسم الكامل", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_badge = rtl_row(r_status_bar, r_badge_lbl, buff=0.18)
         r_text = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.20, aligned_edge=RIGHT)
@@ -1087,13 +1081,13 @@ class S62NameShrunk(ShotScene):
         redact_bar.intentional_strikethrough = True
         l_dropped_grp = VGroup(l_dropped, redact_bar)
 
-        stamp_bar = _accent_bar(0.42, CORAL, stroke_width=2.6)
+        stamp_bar = divider(color=CORAL, height=0.42, orientation="v", stroke_width=2.6, opacity=0.95)
         stamp_lbl = ar_title("بدون العلوم", size=SIZE.body, color="#FFD6DE", max_width=4.0, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         stamp = rtl_row(stamp_bar, stamp_lbl, buff=0.18)
 
         l_text = rtl_stack(l_head, l_rule, l_l1, l_dropped_grp, stamp, buff=0.20, aligned_edge=RIGHT)
 
-        vdiv = _ch08_hairline(height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32)
+        vdiv = divider(color=HAIRLINE, height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 0.72
         col_gap = 0.46
         decree_3d.next_to(vdiv, RIGHT, buff=icon_gap)
@@ -1114,7 +1108,7 @@ class S62NameShrunk(ShotScene):
         self.right_icon = decree_3d
         self.left_icon = browser_mockup
 
-        attach_pulse_glow(self, redact_bar, base_op=0.85, amp=0.15, freq=2.4)
+        attach_fg_pulse(self, redact_bar, base_opacity=0.85, amp=0.15, freq=2.4)
 
         def go(scene):
             scene.play(
@@ -1207,7 +1201,7 @@ class S65NotCosmetic(ShotScene):
         # Center vertical divider with paired visual icons on exact same Y and equal horizontal gap
         icon_gap = 0.56
         col_gap = 0.52
-        vdiv = _ch08_hairline(height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44)
+        vdiv = divider(color=HAIRLINE, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.38)
         workforce_3d.next_to(vdiv, RIGHT, buff=icon_gap)
         link_diag.next_to(vdiv, LEFT, buff=icon_gap)
         link_diag.match_y(workforce_3d)

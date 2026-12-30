@@ -164,6 +164,58 @@ def _extruded_arc_3d(
     return surf
 
 
+def _radial_gauge_3d_build_ring(
+    frac: float,
+    is_zero: bool,
+    *,
+    inner_radius: float,
+    outer_radius: float,
+    depth: float,
+    ring_track_color: str,
+    arc_color: str,
+    resolution,
+    clockwise: bool,
+    tilt_deg,
+):
+    """Build the tilted 3D track, active arc, and dark core cylinder for `radial_gauge_3d`."""
+    track_op = 0.94
+    arc_op = _dark_ui_opacity(arc_color, 0.98)
+    if is_zero:
+        full_sweep = -2.0 * math.pi if clockwise else 2.0 * math.pi
+        track = _extruded_arc_3d(
+            inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
+            start_angle=math.pi / 2.0, angle=full_sweep,
+            color=ring_track_color, resolution=resolution, opacity=track_op,
+        )
+        active_arc = VGroup()
+    else:
+        sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
+        rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
+        track = (
+            _extruded_arc_3d(
+                inner_r=inner_radius, outer_r=outer_radius, depth=depth * 0.82,
+                start_angle=math.pi / 2.0 + sweep, angle=rem_sweep,
+                color=ring_track_color, resolution=resolution, opacity=track_op,
+            )
+            if frac < 0.995
+            else VGroup()
+        )
+        active_arc = _extruded_arc_3d(
+            inner_r=inner_radius - 0.003, outer_r=outer_radius + 0.003, depth=depth * 1.05,
+            start_angle=math.pi / 2.0, angle=sweep,
+            color=arc_color, resolution=resolution, opacity=arc_op,
+        )
+    core_bg = C.BG_DEEP
+    core = Cylinder(
+        radius=inner_radius * 0.92, height=depth * 0.40, direction=OUT, resolution=(1, 24),
+        fill_color=core_bg, fill_opacity=1.0, checkerboard_colors=[core_bg, core_bg], stroke_width=0,
+    )
+    core.set_shade_in_3d(False)
+    ring_grp = VGroup(track, active_arc, core)
+    _apply_tilt(ring_grp, tilt_deg)
+    return ring_grp, track, active_arc, core, core_bg
+
+
 def radial_gauge_3d(
     fraction,
     outer_radius=None,
@@ -204,79 +256,24 @@ def radial_gauge_3d(
     frac = 0.0 if is_zero else raw_frac
 
     arc_color = _resolve_3d_arc_color(color or C.GOLD, C.BG)
-    # Use crisp dark-mode recess track instead of washed-out pale lilac C.TRACK
-    if track_color is None or str(track_color).upper() == C.TRACK.upper():
-        ring_track_color = _DARK_GAUGE_TRACK
-    else:
-        ring_track_color = str(track_color)
-    track_op = 0.94
-    arc_op = _dark_ui_opacity(arc_color, 0.98)
-
-    if is_zero:
-        full_sweep = -2.0 * math.pi if clockwise else 2.0 * math.pi
-        track = _extruded_arc_3d(
-            inner_r=inner_radius,
-            outer_r=outer_radius,
-            depth=depth * 0.82,
-            start_angle=math.pi / 2.0,
-            angle=full_sweep,
-            color=ring_track_color,
-            resolution=resolution,
-            opacity=track_op,
-        )
-        active_arc = VGroup()
-    else:
-        sweep = -2.0 * math.pi * frac if clockwise else 2.0 * math.pi * frac
-        rem_sweep = (-2.0 * math.pi * (1.0 - frac)) if clockwise else (2.0 * math.pi * (1.0 - frac))
-        if frac < 0.995:
-            track = _extruded_arc_3d(
-                inner_r=inner_radius,
-                outer_r=outer_radius,
-                depth=depth * 0.82,
-                start_angle=math.pi / 2.0 + sweep,
-                angle=rem_sweep,
-                color=ring_track_color,
-                resolution=resolution,
-                opacity=track_op,
-            )
-        else:
-            track = VGroup()
-        active_arc = _extruded_arc_3d(
-            inner_r=inner_radius - 0.003,
-            outer_r=outer_radius + 0.003,
-            depth=depth * 1.05,
-            start_angle=math.pi / 2.0,
-            angle=sweep,
-            color=arc_color,
-            resolution=resolution,
-            opacity=arc_op,
-        )
-
-    core_bg = C.BG_DEEP
-    core = Cylinder(
-        radius=inner_radius * 0.92,
-        height=depth * 0.40,
-        direction=OUT,
-        resolution=(1, 24),
-        fill_color=core_bg,
-        fill_opacity=1.0,
-        checkerboard_colors=[core_bg, core_bg],
-        stroke_width=0,
+    ring_track_color = (
+        _DARK_GAUGE_TRACK
+        if (track_color is None or str(track_color).upper() == C.TRACK.upper())
+        else str(track_color)
     )
-    core.set_shade_in_3d(False)
-
-    # Tilt ONLY the 3D ring geometry so 2D Arabic titles/subtitles and readout stay completely flat
-    ring_grp = VGroup(track, active_arc, core)
-    _apply_tilt(ring_grp, tilt_deg)
+    ring_grp, track, active_arc, core, core_bg = _radial_gauge_3d_build_ring(
+        frac, is_zero,
+        inner_radius=inner_radius, outer_radius=outer_radius, depth=depth,
+        ring_track_color=ring_track_color, arc_color=arc_color,
+        resolution=resolution, clockwise=clockwise, tilt_deg=tilt_deg,
+    )
     front_z = float(ring_grp.get_z()) + float(ring_grp.depth) / 2.0 + 0.08
     rcx, rcy = float(ring_grp.get_center()[0]), float(ring_grp.get_center()[1])
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
-    eff_val_weight = "NORMAL" if value_weight is None else value_weight
-    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight=eff_val_weight)
-    max_inner_w = inner_radius * 1.38
-    max_inner_h = inner_radius * 0.85
+    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight="NORMAL" if value_weight is None else value_weight)
+    max_inner_w, max_inner_h = inner_radius * 1.38, inner_radius * 0.85
     _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
     if float(readout.width) > max_inner_w and float(readout.width) > 1e-6:
         sc_w = max_inner_w / float(readout.width)
@@ -293,9 +290,7 @@ def radial_gauge_3d(
     sub_mob = None
     if subtitle:
         sub_mob = big(
-            str(subtitle),
-            size=sub_pt,
-            color=ensure_contrast(C.CREAM, C.BG),
+            str(subtitle), size=sub_pt, color=ensure_contrast(C.CREAM, C.BG),
             weight="Regular" if subtitle_weight is None else subtitle_weight,
         )
         sub_mob.next_to(ring_grp, DOWN, buff=0.32)
@@ -306,15 +301,8 @@ def radial_gauge_3d(
 
     gauge = VGroup(*parts)
     frame_3d_safe(gauge)
-
-    gauge.ring = ring_grp
-    gauge.track = track
-    gauge.arc = active_arc
-    gauge.core = core
-    gauge.readout = readout
-    gauge.subtitle = sub_mob
-    gauge.arc_color = arc_color
-    gauge.track_color = ring_track_color
+    gauge.ring, gauge.track, gauge.arc, gauge.core = ring_grp, track, active_arc, core
+    gauge.readout, gauge.subtitle, gauge.arc_color, gauge.track_color = readout, sub_mob, arc_color, ring_track_color
     return gauge
 
 

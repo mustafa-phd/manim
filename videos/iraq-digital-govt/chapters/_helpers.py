@@ -11,6 +11,7 @@ from functools import partial
 import re
 
 from components.arabic import ar, ar_paragraph, ar_title
+from components.cards import rtl_grid, smartphone_mockup
 from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
@@ -24,10 +25,8 @@ from components.icons import (
 )
 from components.layout import (
     centered_stack,
-    rtl_grid,
     rtl_row,
     rtl_stack,
-    smartphone_mockup,
 )
 from components.plates import _is_valid_cached_file
 from components.realmedia import bg as _bg

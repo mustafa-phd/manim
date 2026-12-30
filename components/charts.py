@@ -35,8 +35,8 @@ from manim import (
 
 from components.arabic import ar as _ar_core
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
-from components.layout import LayoutOverflowError, fit as _fit_mob, uniform_fit as _uniform_fit
-from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, frame_3d_safe, radial_gauge_3d
+from components.layout import LayoutOverflowError, fit as _fit_mob
+from components.three_d import _DARK_GAUGE_TRACK, _apply_level_tilt, radial_gauge_3d
 from components.tokens import (
     C,
     EASE,
@@ -151,118 +151,6 @@ def _build_timeline_label(
     if aligned_edge is not None:
         return VGroup(*text_parts).arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
     return VGroup(*text_parts).arrange(DOWN, buff=buff)
-
-
-def rtl_timeline_3d(
-    milestones,
-    width=10.4,
-    pillar_height=0.92,
-    depth=0.32,
-    accent=C.GOLD,
-    track_color=C.TRACK,
-    label_size=SIZE.body,
-    tag_size=40,
-    label_weight="Regular",
-    tilt_deg=None,
-):
-    """True-3D RTL horizontal timeline with extruded Prism track rail, Cylinder
-    pillars, Sphere milestone nodes, Line3D connectors, and WCAG-verified Arabic labels.
-
-    `milestones` may contain `(tag, label)` tuples, dicts with `tag`/`label`/`color`,
-    or plain strings. Index 0 is placed rightmost (RTL chronological reading).
-    """
-    if not milestones:
-        raise ValueError("rtl_timeline_3d requires at least one milestone")
-
-    n = len(milestones)
-    safe_track = _ui_color(track_color, C.BG)
-    safe_border = _ui_color(C.BORDER, C.BG)
-    safe_tag_pt, safe_label_pt = enforce_typography_hierarchy(tag_size, label_size, min_step=6)
-    label_fg = _text_color(C.CREAM, C.BG)
-
-    rail = Prism(dimensions=[width, 0.10, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
-    rail_trim = Prism(
-        dimensions=[width * 0.98, 0.03, depth * 1.06],
-        fill_color=_ui_color(accent, C.BG), fill_opacity=1.0, stroke_width=0,
-    ).move_to([0.0, 0.05, 0.0])
-    rail_grp = VGroup(rail, rail_trim)
-
-    pillars_grp, nodes_grp, connectors_grp, labels_grp = VGroup(), VGroup(), VGroup(), VGroup()
-    usable_w = max(2.0, min(width - 1.4, 2.0 * 5.69 - 3.8))
-    xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
-    step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
-    max_lbl_w = max(2.6, min((step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90), 5.0))
-    compact = float(pillar_height) <= 0.25
-
-    parsed_items, label_mobs = [], []
-    for tag_txt, lbl_txt, node_col in _parse_timeline_items(milestones):
-        lbl_grp = _build_timeline_label(
-            tag_txt, lbl_txt, node_col,
-            max_width=max_lbl_w, tag_size=safe_tag_pt, label_size=safe_label_pt,
-            label_fg=label_fg, label_weight=label_weight,
-            buff=0.06 if compact else 0.10, bg=C.BG,
-        )
-        if lbl_grp is not None:
-            label_mobs.append(lbl_grp)
-        parsed_items.append((node_col, lbl_grp))
-
-    if label_mobs:
-        _uniform_fit(label_mobs, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
-    max_lbl_h = max((g.height for g in label_mobs), default=0.0)
-    # In compact mode, offset milestone Spheres onto sleek stems clear of the rail centerline
-    # so animated rail_packets and node_halos never collide with or crowd Cylinder/Sphere/Line3D nodes.
-    eff_pillar_h = max(0.28, float(pillar_height)) if compact else max(0.32, min(float(pillar_height), 3.16 - 0.56 - max_lbl_h))
-    node_radius, lbl_buff = (0.12, 0.22) if compact else (0.14, 0.22)
-
-    label_specs = []
-    for i, (node_col, lbl_grp) in enumerate(parsed_items):
-        safe_node_col = _ui_color(node_col, C.BG)
-        x = xs[i]
-        above = (i % 2 == 0)
-        sign = 1.0 if above else -1.0
-        p_rad = 0.045 if compact else 0.052
-        p_y = sign * (eff_pillar_h / 2.0 + 0.08)
-        node_pos = np.array([x, sign * (eff_pillar_h + (0.08 if compact else 0.14)), 0.0])
-
-        pillars_grp.add(
-            Cylinder(
-                radius=p_rad, height=eff_pillar_h, direction=UP, resolution=(1, 14),
-                fill_color=safe_node_col, fill_opacity=_dark_ui_opacity(safe_node_col, 0.92),
-                checkerboard_colors=[safe_node_col, safe_node_col], stroke_width=0,
-            ).move_to([x, p_y, 0.0])
-        )
-        node = Sphere(
-            radius=node_radius, resolution=(10, 18),
-            fill_color=safe_node_col, fill_opacity=_dark_ui_opacity(safe_node_col, 0.98),
-            checkerboard_colors=[safe_node_col, safe_node_col], stroke_width=0,
-        ).move_to(node_pos)
-        nodes_grp.add(node)
-        conn_start = np.array([x, sign * 0.08, 0.0]) if compact else np.array([x, 0.0, 0.0])
-        connectors_grp.add(Line3D(start=conn_start, end=node_pos, thickness=0.018, color=safe_border))
-        if lbl_grp is not None:
-            label_specs.append((node, above, lbl_grp))
-
-    geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp)
-    geom_grp.move_to([0.0, 0.0, 0.0])
-    _apply_level_tilt(geom_grp, tilt_deg)
-
-    if label_specs:
-        front_z = geom_grp.get_z() + geom_grp.depth / 2.0 + 0.08
-        for node, above, lbl_grp in label_specs:
-            y_pos = (node.get_top()[1] + lbl_buff + lbl_grp.height / 2.0) if above else (node.get_bottom()[1] - lbl_buff - lbl_grp.height / 2.0)
-            lbl_grp.move_to([node.get_center()[0], y_pos, front_z])
-            if lbl_grp.get_right()[0] > 5.65:
-                lbl_grp.shift(LEFT * (lbl_grp.get_right()[0] - 5.65))
-            elif lbl_grp.get_left()[0] < -5.65:
-                lbl_grp.shift(RIGHT * (-5.65 - lbl_grp.get_left()[0]))
-            labels_grp.add(lbl_grp)
-
-    timeline = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp, labels_grp)
-    timeline.move_to([0.0, 0.0, 0.0])
-    frame_3d_safe(timeline)
-    timeline.rail, timeline.pillars, timeline.nodes = rail_grp, pillars_grp, nodes_grp
-    timeline.connectors, timeline.labels = connectors_grp, labels_grp
-    return timeline
 
 
 def _render_chart_label(
@@ -429,6 +317,89 @@ def progress_bar_rtl(
     return grp
 
 
+def _horizontal_timeline_3d(
+    parsed,
+    *,
+    width: float,
+    depth: float,
+    accent: str,
+    rail_color: str,
+    tag_size: int,
+    label_size: int,
+    label_weight: str,
+    tilt_deg,
+    bg: str,
+):
+    """Build horizontal true-3D RTL timeline for `timeline_nodes_rtl(orientation='horizontal')`."""
+    n = len(parsed)
+    safe_track = _ui_color(rail_color, bg)
+    safe_border = _ui_color(C.BORDER, bg)
+    label_fg = _text_color(C.CREAM, bg)
+
+    rail = Prism(dimensions=[width, 0.10, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
+    rail_trim = Prism(
+        dimensions=[width * 0.98, 0.03, depth * 1.06],
+        fill_color=_ui_color(accent, bg), fill_opacity=1.0, stroke_width=0,
+    ).move_to([0.0, 0.05, 0.0])
+    rail_grp = VGroup(rail, rail_trim)
+
+    pillars_grp, nodes_grp, connectors_grp, labels_grp = VGroup(), VGroup(), VGroup(), VGroup()
+    usable_w = max(2.0, min(width - 1.4, 2.0 * 5.69 - 3.8))
+    xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
+    step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
+    max_lbl_w = max(2.6, min((step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90), 5.0))
+    eff_pillar_h = 0.28
+
+    label_specs = []
+    for i, (tag_txt, lbl_txt, node_col) in enumerate(parsed):
+        lbl_grp = _build_timeline_label(
+            tag_txt, lbl_txt, node_col,
+            max_width=max_lbl_w, tag_size=tag_size, label_size=label_size,
+            label_fg=label_fg, label_weight=label_weight, buff=0.06, bg=bg,
+        )
+        if lbl_grp is not None:
+            _fit_mob(lbl_grp, max_width=max_lbl_w, min_font_size=MIN_FONT_SIZE)
+        x = xs[i]
+        above = (i % 2 == 0)
+        sign = 1.0 if above else -1.0
+        p_y = sign * (eff_pillar_h / 2.0 + 0.08)
+        node_pos = np.array([x, sign * (eff_pillar_h + 0.08), 0.0])
+        pillars_grp.add(
+            Cylinder(
+                radius=0.045, height=eff_pillar_h, direction=UP, resolution=(1, 14),
+                fill_color=node_col, fill_opacity=_dark_ui_opacity(node_col, 0.92, bg=bg),
+                checkerboard_colors=[node_col, node_col], stroke_width=0,
+            ).move_to([x, p_y, 0.0])
+        )
+        node = Sphere(
+            radius=0.12, resolution=(10, 18),
+            fill_color=node_col, fill_opacity=_dark_ui_opacity(node_col, 0.98, bg=bg),
+            checkerboard_colors=[node_col, node_col], stroke_width=0,
+        ).move_to(node_pos)
+        nodes_grp.add(node)
+        connectors_grp.add(Line3D(start=np.array([x, sign * 0.08, 0.0]), end=node_pos, thickness=0.018, color=safe_border))
+        if lbl_grp is not None:
+            label_specs.append((node, above, lbl_grp))
+
+    geom_grp = VGroup(rail_grp, connectors_grp, pillars_grp, nodes_grp)
+    geom_grp.move_to([0.0, 0.0, 0.0])
+    if tilt_deg is not None and abs(float(tilt_deg)) > 1e-6:
+        _apply_level_tilt(geom_grp, float(tilt_deg))
+    for node, above, lbl_grp in label_specs:
+        lbl_grp.next_to(node, UP if above else DOWN, buff=0.22)
+        lbl_grp.set_z(depth * 0.70)
+        labels_grp.add(lbl_grp)
+
+    bundled_nodes = VGroup(
+        *[VGroup(p, c, s) for p, c, s in zip(pillars_grp.submobjects, connectors_grp.submobjects, nodes_grp.submobjects)]
+    )
+    tl = VGroup(rail_grp, bundled_nodes, labels_grp)
+    tl._is_3d = True
+    tl.rail, tl.nodes, tl.labels = rail_grp, bundled_nodes, labels_grp
+    tl.pillars, tl.connectors = pillars_grp, connectors_grp
+    return tl
+
+
 def timeline_nodes_rtl(
     items,
     *,
@@ -445,14 +416,7 @@ def timeline_nodes_rtl(
     tilt_deg=18,
     bg=C.BG,
 ):
-    """True-3D RTL timeline nodes (vertical or horizontal) on unstroked 3D primitives.
-
-    - `orientation="horizontal"`: delegates to `rtl_timeline_3d` (Prism rail, Cylinder pillars,
-      Sphere nodes, Line3D connectors, right-to-left milestones).
-    - `orientation="vertical"`: upright extruded 3D Prism vertical spine passing cleanly through
-      every Sphere node center on the RIGHT (zero independent rail tilt skew), with right-aligned
-      tag & label flowing LEFT.
-    """
+    """True-3D RTL timeline nodes (vertical or horizontal) on unstroked 3D primitives."""
     if not items:
         raise ValueError("timeline_nodes_rtl requires at least one item")
 
@@ -463,20 +427,12 @@ def timeline_nodes_rtl(
     parsed = [(tag, lbl, _ui_color(col, bg)) for tag, lbl, col in _parse_timeline_items(items, default_accent=accent)]
 
     if orientation == "horizontal":
-        milestones = [{"tag": tag, "label": label, "color": col} for tag, label, col in parsed]
-        tl3d = rtl_timeline_3d(
-            milestones, width=float(width), pillar_height=0.20, depth=max(0.18, float(depth)),
-            accent=accent, track_color=rail_color, label_size=safe_lbl_pt, tag_size=safe_tag_pt,
-            label_weight=label_weight, tilt_deg=tilt_deg,
+        return _horizontal_timeline_3d(
+            parsed, width=float(width), depth=max(0.18, float(depth)),
+            accent=accent, rail_color=rail_color,
+            tag_size=safe_tag_pt, label_size=safe_lbl_pt,
+            label_weight=label_weight, tilt_deg=tilt_deg, bg=bg,
         )
-        bundled_nodes = VGroup(
-            *[VGroup(p, c, s) for p, c, s in zip(tl3d.pillars.submobjects, tl3d.connectors.submobjects, tl3d.nodes.submobjects)]
-        )
-        tl = VGroup(tl3d.rail, bundled_nodes, tl3d.labels)
-        tl._is_3d = True
-        tl.rail, tl.nodes, tl.labels = tl3d.rail, bundled_nodes, tl3d.labels
-        tl.pillars, tl.connectors = tl3d.pillars, tl3d.connectors
-        return tl
 
     rows, node_mobs = [], []
     text_max_w = max(2.4, float(max_item_width) - 0.85)
@@ -744,177 +700,72 @@ def gauge_rtl(
     return gauge
 
 
-def speedometer_gauge(
-    value,
-    label=None,
+def _speedometer_build_ticks(
+    outer_r: float,
+    start_rad: float,
+    span_rad: float,
     *,
-    max_value=100.0,
-    value_text=None,
-    is_percent=True,
-    radius=None,
-    size="hero",
-    arc_span_deg=210.0,
-    color=C.GOLD,
-    track_color=_DARK_GAUGE_TRACK,
-    needle_color=C.CREAM,
-    value_size=None,
-    value_weight=None,
-    label_size=None,
-    label_weight="Regular",
-    label_position="below",
-    label_buff=0.28,
-    show_ticks=True,
-    major_ticks=5,
-    minor_per_segment=1,
-    bg=C.BG,
-    start_at_zero=False,
-):
-    """Open speedometer/acceleration arc gauge (`180°–220°`, NOT a closed 360° circle)
-    with dark-mode arc track, color-coded active sweep arc, perimeter tick marks,
-    tapered moving needle + pivot hub, `ValueTracker` sweep support, and collision-free
-    numeric readout & Arabic label.
-
-    Supports both large `size="hero"` (e.g., right-side hero gauge) and `size="compact"`
-    (e.g., stacked left-side comparison gauges).
-    """
-    preset = str(size or "hero").strip().lower()
-    if preset == "compact":
-        default_r, default_val_pt, default_lbl_pt = 1.12, 46, SIZE.body
-    else:
-        default_r, default_val_pt, default_lbl_pt = 1.85, 66, SIZE.body
-
-    outer_r = float(radius) if radius is not None else float(default_r)
-    arc_thickness = max(0.10, min(0.16, outer_r * 0.09))
-    inner_r = max(0.45, outer_r - arc_thickness)
-    hub_r = max(0.075, min(0.13, outer_r * 0.075))
-    needle_len = inner_r * 0.92
-    tail_len = hub_r * 0.85
-    needle_half_w = max(0.024, outer_r * 0.024)
-
-    span_deg = max(180.0, min(220.0, float(arc_span_deg)))
-    start_deg = 90.0 + span_deg / 2.0
-    start_rad = math.radians(start_deg)
-    span_rad = math.radians(span_deg)
-
-    max_v = max(float(max_value), 1e-6)
-    target_frac = max(0.0, min(1.0, float(value) / max_v))
-    init_frac = 0.0 if start_at_zero else target_frac
-
-    safe_arc_color = _ui_color(color or C.GOLD, bg)
-    safe_track = _DARK_GAUGE_TRACK if (track_color is None or str(track_color).upper() == C.TRACK.upper()) else str(track_color)
-    safe_needle = ensure_contrast(needle_color or C.CREAM, bg, large=True)
-    val_fg = _text_color(safe_arc_color, bg, large=True)
-    lbl_fg = _text_color(C.CREAM, bg)
-
-    # Dark-mode open arc track (180°–220°, never a closed 360° circle)
-    track_arc = AnnularSector(
-        inner_radius=inner_r,
-        outer_radius=outer_r,
-        angle=-span_rad,
-        start_angle=start_rad,
-        fill_color=safe_track,
-        fill_opacity=0.94,
-        stroke_color=C.BORDER,
-        stroke_width=1.1,
-        stroke_opacity=0.55,
-    )
-
-    def _build_active_arc(frac: float, center: np.ndarray, scale_f: float) -> VMobject:
-        clamped = max(0.0, min(1.0, float(frac)))
-        if clamped <= 1e-4:
-            return VMobject()
-        arc = AnnularSector(
-            inner_radius=inner_r * scale_f,
-            outer_radius=outer_r * scale_f,
-            angle=-clamped * span_rad,
-            start_angle=start_rad,
-            fill_color=safe_arc_color,
-            fill_opacity=0.98,
-            stroke_width=0,
-        )
-        arc.shift(center)
-        return arc
-
-    def _build_needle(frac: float, center: np.ndarray, scale_f: float) -> Polygon:
-        clamped = max(0.0, min(1.0, float(frac)))
-        theta = start_rad - clamped * span_rad
-        u_dir = np.array([math.cos(theta), math.sin(theta), 0.0])
-        u_perp = np.array([-math.sin(theta), math.cos(theta), 0.0])
-        tip = center + u_dir * (needle_len * scale_f)
-        tail = center - u_dir * (tail_len * scale_f)
-        left_sh = center + u_perp * (needle_half_w * scale_f)
-        right_sh = center - u_perp * (needle_half_w * scale_f)
-        return Polygon(
-            tip,
-            left_sh,
-            tail,
-            right_sh,
-            fill_color=safe_needle,
-            fill_opacity=1.0,
-            stroke_color=C.SHADOW,
-            stroke_width=1.5,
-        )
-
-    # Perimeter tick marks around the open arc
+    show_ticks: bool,
+    major_ticks: int,
+    minor_per_segment: int,
+) -> VGroup:
+    """Build perimeter major and minor tick marks around the open speedometer arc."""
     ticks_grp = VGroup()
-    if show_ticks and int(major_ticks) >= 2:
-        n_maj = int(major_ticks)
-        n_sub = max(0, int(minor_per_segment))
-        total_steps = (n_maj - 1) * (n_sub + 1)
-        maj_len = max(0.11, outer_r * 0.085)
-        min_len = maj_len * 0.55
-        tick_gap = max(0.03, outer_r * 0.025)
-        for step in range(total_steps + 1):
-            frac_t = step / float(total_steps)
-            theta_t = start_rad - frac_t * span_rad
-            is_major = (step % (n_sub + 1) == 0)
-            r0 = outer_r + tick_gap
-            r1 = r0 + (maj_len if is_major else min_len)
-            p0 = np.array([r0 * math.cos(theta_t), r0 * math.sin(theta_t), 0.0])
-            p1 = np.array([r1 * math.cos(theta_t), r1 * math.sin(theta_t), 0.0])
-            ticks_grp.add(
-                Line(
-                    p0,
-                    p1,
-                    color=C.CREAM if is_major else C.BORDER,
-                    stroke_width=1.5 if is_major else 0.95,
-                    stroke_opacity=0.92 if is_major else 0.65,
-                )
+    if not show_ticks or int(major_ticks) < 2:
+        return ticks_grp
+    n_maj = int(major_ticks)
+    n_sub = max(0, int(minor_per_segment))
+    total_steps = (n_maj - 1) * (n_sub + 1)
+    maj_len = max(0.11, outer_r * 0.085)
+    min_len = maj_len * 0.55
+    tick_gap = max(0.03, outer_r * 0.025)
+    for step in range(total_steps + 1):
+        frac_t = step / float(total_steps)
+        theta_t = start_rad - frac_t * span_rad
+        is_major = step % (n_sub + 1) == 0
+        r0 = outer_r + tick_gap
+        r1 = r0 + (maj_len if is_major else min_len)
+        p0 = np.array([r0 * math.cos(theta_t), r0 * math.sin(theta_t), 0.0])
+        p1 = np.array([r1 * math.cos(theta_t), r1 * math.sin(theta_t), 0.0])
+        ticks_grp.add(
+            Line(
+                p0,
+                p1,
+                color=C.CREAM if is_major else C.BORDER,
+                stroke_width=1.5 if is_major else 0.95,
+                stroke_opacity=0.92 if is_major else 0.65,
             )
+        )
+    return ticks_grp
 
-    hub_outer = Circle(
-        radius=hub_r,
-        fill_color=C.SURFACE_ELEVATED,
-        fill_opacity=1.0,
-        stroke_color=safe_arc_color,
-        stroke_width=1.6,
-    )
-    hub_inner = Circle(
-        radius=hub_r * 0.46,
-        fill_color=safe_arc_color,
-        fill_opacity=1.0,
-        stroke_width=0,
-    )
-    hub_grp = VGroup(hub_outer, hub_inner)
-    base_hub_w = max(float(hub_outer.width), 1e-6)
 
-    origin_pt = np.array([0.0, 0.0, 0.0])
-    active_arc = _build_active_arc(init_frac, origin_pt, 1.0)
-    needle = _build_needle(init_frac, origin_pt, 1.0)
-
-    # Readout & Arabic label placed cleanly in the open bottom zone (guaranteed zero collision)
+def _speedometer_build_readout_and_label(
+    value: float,
+    label,
+    *,
+    value_text,
+    is_percent: bool,
+    outer_r: float,
+    hub_r: float,
+    span_deg: float,
+    val_pt: int,
+    lbl_pt: int,
+    val_fg: str,
+    lbl_fg: str,
+    value_weight,
+    label_weight,
+    label_position: str,
+    label_buff: float,
+    bg: str,
+    dial_ref: Group,
+):
+    """Build collision-free numeric readout and optional Arabic label for `speedometer_gauge`."""
     if value_text is None:
         raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
         val_str = f"{raw_num}%" if is_percent else str(raw_num)
     else:
         val_str = str(value_text)
     use_pct = is_percent or _has_percent(val_str)
-    val_pt, lbl_pt = enforce_typography_hierarchy(
-        value_size if value_size is not None else default_val_pt,
-        label_size if label_size is not None else default_lbl_pt,
-        min_step=8,
-    )
-
     eff_val_weight = "NORMAL" if value_weight is None else value_weight
     if use_pct:
         readout = pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
@@ -948,9 +799,9 @@ def speedometer_gauge(
             weight=eff_label_weight,
         )
         if lbl_pos == "right":
-            dial_ref = Group(track_arc, ticks_grp, hub_grp, readout)
-            lbl_mob.next_to(dial_ref, RIGHT, buff=float(label_buff))
-            lbl_mob.set_y(float(dial_ref.get_center()[1]))
+            ref_with_readout = Group(dial_ref, readout)
+            lbl_mob.next_to(ref_with_readout, RIGHT, buff=float(label_buff))
+            lbl_mob.set_y(float(ref_with_readout.get_center()[1]))
         else:
             below_buff = max(0.18, float(label_buff) * 0.70)
             lbl_mob.next_to(readout, DOWN, buff=below_buff)
@@ -964,6 +815,114 @@ def speedometer_gauge(
                 stroke_width=0.0,
             )
             lbl_pad.lint_ignore = True
+    return readout, lbl_mob, lbl_pad
+
+
+def speedometer_gauge(
+    value,
+    label=None,
+    *,
+    max_value=100.0,
+    value_text=None,
+    is_percent=True,
+    radius=None,
+    size="hero",
+    arc_span_deg=210.0,
+    color=C.GOLD,
+    track_color=_DARK_GAUGE_TRACK,
+    needle_color=C.CREAM,
+    value_size=None,
+    value_weight=None,
+    label_size=None,
+    label_weight="Regular",
+    label_position="below",
+    label_buff=0.28,
+    show_ticks=True,
+    major_ticks=5,
+    minor_per_segment=1,
+    bg=C.BG,
+    start_at_zero=False,
+):
+    """Open speedometer/acceleration arc gauge (`180°–220°`, NOT a closed 360° circle)
+    with dark-mode arc track, color-coded active sweep arc, perimeter tick marks,
+    tapered moving needle + pivot hub, `ValueTracker` sweep support, and collision-free
+    numeric readout & Arabic label.
+    """
+    preset = str(size or "hero").strip().lower()
+    default_r, default_val_pt, default_lbl_pt = (1.12, 46, SIZE.body) if preset == "compact" else (1.85, 66, SIZE.body)
+    outer_r = float(radius) if radius is not None else float(default_r)
+    arc_thickness = max(0.10, min(0.16, outer_r * 0.09))
+    inner_r = max(0.45, outer_r - arc_thickness)
+    hub_r = max(0.075, min(0.13, outer_r * 0.075))
+    needle_len, tail_len, needle_half_w = inner_r * 0.92, hub_r * 0.85, max(0.024, outer_r * 0.024)
+
+    span_deg = max(180.0, min(220.0, float(arc_span_deg)))
+    start_rad = math.radians(90.0 + span_deg / 2.0)
+    span_rad = math.radians(span_deg)
+
+    max_v = max(float(max_value), 1e-6)
+    target_frac = max(0.0, min(1.0, float(value) / max_v))
+    init_frac = 0.0 if start_at_zero else target_frac
+
+    safe_arc_color = _ui_color(color or C.GOLD, bg)
+    safe_track = _DARK_GAUGE_TRACK if (track_color is None or str(track_color).upper() == C.TRACK.upper()) else str(track_color)
+    safe_needle = ensure_contrast(needle_color or C.CREAM, bg, large=True)
+    val_fg = _text_color(safe_arc_color, bg, large=True)
+    lbl_fg = _text_color(C.CREAM, bg)
+
+    track_arc = AnnularSector(
+        inner_radius=inner_r, outer_radius=outer_r, angle=-span_rad, start_angle=start_rad,
+        fill_color=safe_track, fill_opacity=0.94, stroke_color=C.BORDER, stroke_width=1.1, stroke_opacity=0.55,
+    )
+
+    def _build_active_arc(frac: float, center: np.ndarray, scale_f: float) -> VMobject:
+        clamped = max(0.0, min(1.0, float(frac)))
+        if clamped <= 1e-4:
+            return VMobject()
+        arc = AnnularSector(
+            inner_radius=inner_r * scale_f, outer_radius=outer_r * scale_f,
+            angle=-clamped * span_rad, start_angle=start_rad,
+            fill_color=safe_arc_color, fill_opacity=0.98, stroke_width=0,
+        )
+        arc.shift(center)
+        return arc
+
+    def _build_needle(frac: float, center: np.ndarray, scale_f: float) -> Polygon:
+        clamped = max(0.0, min(1.0, float(frac)))
+        theta = start_rad - clamped * span_rad
+        u_dir = np.array([math.cos(theta), math.sin(theta), 0.0])
+        u_perp = np.array([-math.sin(theta), math.cos(theta), 0.0])
+        return Polygon(
+            center + u_dir * (needle_len * scale_f),
+            center + u_perp * (needle_half_w * scale_f),
+            center - u_dir * (tail_len * scale_f),
+            center - u_perp * (needle_half_w * scale_f),
+            fill_color=safe_needle, fill_opacity=1.0, stroke_color=C.SHADOW, stroke_width=1.5,
+        )
+
+    ticks_grp = _speedometer_build_ticks(
+        outer_r, start_rad, span_rad,
+        show_ticks=show_ticks, major_ticks=major_ticks, minor_per_segment=minor_per_segment,
+    )
+    hub_outer = Circle(radius=hub_r, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_color=safe_arc_color, stroke_width=1.6)
+    hub_grp = VGroup(hub_outer, Circle(radius=hub_r * 0.46, fill_color=safe_arc_color, fill_opacity=1.0, stroke_width=0))
+    base_hub_w = max(float(hub_outer.width), 1e-6)
+
+    origin_pt = np.array([0.0, 0.0, 0.0])
+    active_arc = _build_active_arc(init_frac, origin_pt, 1.0)
+    needle = _build_needle(init_frac, origin_pt, 1.0)
+    val_pt, lbl_pt = enforce_typography_hierarchy(
+        value_size if value_size is not None else default_val_pt,
+        label_size if label_size is not None else default_lbl_pt,
+        min_step=8,
+    )
+    readout, lbl_mob, lbl_pad = _speedometer_build_readout_and_label(
+        float(value), label, value_text=value_text, is_percent=is_percent,
+        outer_r=outer_r, hub_r=hub_r, span_deg=span_deg, val_pt=val_pt, lbl_pt=lbl_pt,
+        val_fg=val_fg, lbl_fg=lbl_fg, value_weight=value_weight, label_weight=label_weight,
+        label_position=label_position, label_buff=label_buff, bg=bg,
+        dial_ref=Group(track_arc, ticks_grp, hub_grp),
+    )
 
     parts = [track_arc, active_arc, ticks_grp, needle, hub_grp, readout]
     if lbl_mob is not None:
@@ -984,39 +943,22 @@ def speedometer_gauge(
         gauge.needle_angle_rad = start_rad - clamped * span_rad
         return gauge
 
-    def _set_value(val: float):
-        return _set_fraction(float(val) / max_v)
-
     def _enable_tracker_updater():
         def _upd(_mob):
             _set_fraction(tracker.get_value())
-
         gauge.add_updater(_upd)
         gauge._tracker_updater = _upd
         return gauge
 
-    gauge.track = track_arc
-    gauge.arc = active_arc
-    gauge.ticks = ticks_grp
-    gauge.needle = needle
-    gauge.hub = hub_grp
-    gauge.hub_outer = hub_outer
-    gauge.readout = readout
-    gauge.value_mob = readout
-    gauge.label_mob = lbl_mob
-    gauge.tracker = tracker
-    gauge.arc_span_deg = span_deg
-    gauge.start_angle_rad = start_rad
-    gauge.zero_angle_rad = start_rad
-    gauge.span_rad = span_rad
-    gauge.max_value = max_v
-    gauge.target_value = float(value)
-    gauge.target_fraction = target_frac
-    gauge.current_fraction = init_frac
-    gauge.needle_angle_rad = start_rad - init_frac * span_rad
-    gauge.size_preset = preset
+    gauge.track, gauge.arc, gauge.ticks = track_arc, active_arc, ticks_grp
+    gauge.needle, gauge.hub, gauge.hub_outer = needle, hub_grp, hub_outer
+    gauge.readout, gauge.value_mob, gauge.label_mob = readout, readout, lbl_mob
+    gauge.tracker, gauge.arc_span_deg, gauge.start_angle_rad = tracker, span_deg, start_rad
+    gauge.zero_angle_rad, gauge.span_rad, gauge.max_value = start_rad, span_rad, max_v
+    gauge.target_value, gauge.target_fraction, gauge.current_fraction = float(value), target_frac, init_frac
+    gauge.needle_angle_rad, gauge.size_preset = start_rad - init_frac * span_rad, preset
     gauge.set_fraction = _set_fraction
-    gauge.set_value = _set_value
+    gauge.set_value = lambda val: _set_fraction(float(val) / max_v)
     gauge.enable_tracker_updater = _enable_tracker_updater
     return gauge
 
@@ -1044,7 +986,6 @@ def animate_speedometer_gauge(
 
 
 __all__ = [
-    "rtl_timeline_3d",
     "radial_gauge_3d",
     "progress_bar_rtl",
     "timeline_nodes_rtl",

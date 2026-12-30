@@ -46,21 +46,21 @@ from chapters._helpers import (
 from components import ShotScene
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
-from components.layout import (
-    accent_rule as _accent_rule,
-    animate_bar_chart_growth as _animate_bar_chart_growth,
+from components.cards import (
     editorial_line as _editorial_line,
-    h_divider as _h_divider,
+    stat_meter_col as _stat_meter_col,
+)
+from components.layout import (
+    animate_bar_chart_growth as _animate_bar_chart_growth,
+    divider as _divider,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
     orbital_telemetry_ring as _orbital_telemetry_ring,
-    play_live_beats as _play_live_beats,
-    stat_meter_col as _stat_meter_col,
-    v_divider as _v_divider,
 )
 from components.shot_helpers import (
     _hdr_kw,
     attach_fg_flow_packets,
+    play_live_beats as _play_live_beats,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import _apply_tilt, frame_3d_safe, plinth_3d
@@ -80,11 +80,6 @@ play_rehook_beat = partial(
 )
 
 
-def _signed_delta_mob(sign: str, value: str, color: str, *, size: int = SIZE.h1) -> VGroup:
-    """Explicit LTR signed numeric delta (`+` strictly on LEFT of digits, never BiDi-inverted)."""
-    sign_mob = bignum(sign, size=size, color=color, bg=C.BG)
-    val_mob = bignum(value, size=size, color=color, bg=C.BG)
-    return VGroup(sign_mob, val_mob).arrange(RIGHT, buff=0.04)
 
 
 def _build_unified_ministry_hub_3d(scene) -> Group:
@@ -168,7 +163,7 @@ class S102GtmiRecall(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         pillars = bar_chart_rtl(
             [
                 ("الخدمات", 63.88, "63.9", TEAL),
@@ -244,7 +239,7 @@ class S102bCore60(ShotScene):
         )
         g_plinth = plinth_3d(2.45, SKY, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _v_divider(height=3.8, color=SKY, opacity=0.48)
+        divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
         comp_bars = bar_chart_rtl(
@@ -334,12 +329,12 @@ class S103Services64(ShotScene):
         tick_lbl = ar(f"متوسط العراق {GTMI_2DP}", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL")
         bench_note = rtl_row(tick_line, tick_lbl, buff=0.14)
 
-        sep = _h_divider(width=11.0, color=C.BORDER, opacity=0.42)
+        sep = _divider(color=C.BORDER, width=11.0, orientation="h", stroke_width=1.4, opacity=0.42)
         s1 = _stat_meter_col("63.9", "أعلى محور", TEAL, 0.64, max_width=2.95, is_numeric=True, primary_size=54)
         s2 = _stat_meter_col("منصات", "واجهات تعمل", "#B8E6FF", 0.60, max_width=3.45, is_numeric=False, primary_size=SIZE.card_title)
         s3 = _stat_meter_col(GTMI_2DP, "متوسط العراق", GOLD, 0.46, max_width=3.72, is_numeric=True, primary_size=54)
-        d1 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
-        d2 = _v_divider(height=1.7, color=C.BORDER, opacity=0.45)
+        d1 = _divider(color=C.BORDER, height=1.7, orientation="v", stroke_width=1.4, opacity=0.45)
+        d2 = _divider(color=C.BORDER, height=1.7, orientation="v", stroke_width=1.4, opacity=0.45)
         strip = rtl_row(s1, d1, s2, d2, s3, buff=0.32, aligned_edge=UP)
 
         body = rtl_stack(bar, bench_note, sep, strip, buff=0.26, aligned_edge=RIGHT)
@@ -402,7 +397,7 @@ class S104Enablers36(ShotScene):
         )
         g_plinth = plinth_3d(2.45, VIOLET, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _v_divider(height=3.8, color=VIOLET, opacity=0.48)
+        divider = _divider(color=VIOLET, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         lead = fit_arabic_text(
             "خمسة ممكنات",
@@ -495,7 +490,7 @@ class S105Engagement25(ShotScene):
         )
         g_plinth = plinth_3d(2.55, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _v_divider(height=3.8, color=CORAL, opacity=0.48)
+        divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         lead = fit_arabic_text(
             "غياب المواطن",
@@ -586,7 +581,7 @@ class S106CoreAndTotal(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         chart = bar_chart_rtl(
             [
                 ("الخدمات", 63.88, "63.9", TEAL),
@@ -664,7 +659,7 @@ class S107RealProblem(ShotScene):
         chart.rows[0].set_opacity(0.38)
         chart.rows[1].set_opacity(0.38)
 
-        divider = _v_divider(height=3.6, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
         diag_title = fit_arabic_text(
             "فجوة الحوكمة",
             max_width=5.40,
@@ -675,7 +670,7 @@ class S107RealProblem(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        diag_rule = _accent_rule(1.8, GOLD)
+        diag_rule = _divider(color=GOLD, width=1.8, height=0.055, orientation="h", style="bar", opacity=0.92)
         gap_meter = _mini_meter(0.31, CORAL, width=4.35, height=0.12)
         diag_body = ar_title(
             "الممكنات والمشاركة هما الفجوة",
@@ -750,21 +745,21 @@ class S108SaudiJordan(ShotScene):
             label_size=38,
             label_weight="Regular",
         )
-        sep = _h_divider(width=10.8, color=C.BORDER, opacity=0.45)
+        sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
-        saudi_plus = _signed_delta_mob("+", "53.2", "#86EFAC", size=SIZE.h1)
+        saudi_plus = VGroup(bignum("+", size=SIZE.h1, color="#86EFAC", bg=C.BG), bignum("53.2", size=SIZE.h1, color="#86EFAC", bg=C.BG)).arrange(RIGHT, buff=0.04)
         saudi_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
         saudi_lbl = ar("فارق السعودية", size=38, color=CREAM, weight="NORMAL")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
-        jordan_plus = _signed_delta_mob("+", "45.0", "#BAE6FD", size=SIZE.h1)
+        jordan_plus = VGroup(bignum("+", size=SIZE.h1, color="#BAE6FD", bg=C.BG), bignum("45.0", size=SIZE.h1, color="#BAE6FD", bg=C.BG)).arrange(RIGHT, buff=0.04)
         jordan_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
         jordan_lbl = ar("فارق الأردن", size=38, color=CREAM, weight="NORMAL")
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
 
-        v_div = _v_divider(height=1.25, color=C.BORDER, opacity=0.48)
+        v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.48)
         gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=0.65)
 
         body = rtl_stack(chart, sep, gaps, buff=0.16, aligned_edge=RIGHT)
@@ -830,7 +825,7 @@ class S109JordanOneEntity(ShotScene):
         )
         right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
 
-        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # LEFT (Secondary): Clean hierarchical transformation comparison
         old_ttl = fit_arabic_text(
@@ -858,7 +853,7 @@ class S109JordanOneEntity(ShotScene):
         new_sub = _editorial_line("وزارة الاقتصاد الرقمي", GOLD, max_width=5.95, size=SIZE.body, color=CREAM)
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=5.95, size=SIZE.body, color=CREAM)
 
-        mid_sep = _h_divider(width=5.00, color=C.BORDER, opacity=0.45)
+        mid_sep = _divider(color=C.BORDER, width=5.00, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
             old_sub,
@@ -933,7 +928,7 @@ class S110Benchmark(ShotScene):
         )
         g_plinth = plinth_3d(2.55, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _v_divider(height=3.8, color=GOLD, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         tests_hdr = fit_arabic_text(
             "ثلاثة معايير للحكم",

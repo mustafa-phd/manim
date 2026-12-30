@@ -513,7 +513,6 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
 NEUTRAL_SCRIM_RGB = (6, 9, 20)
 REAL_PHOTO_DEFAULT_DARKEN = 0.50
 REAL_PHOTO_DEFAULT_TINT = 0.12
-REAL_PHOTO_DEFAULT_SCRIM_STRENGTH = 0.48
 # Subtle global background-plate clarity calibration (dark background plates only;
 # foreground photo cards with darken >= 0.85 are untouched). Preserves WCAG 2.2 AA/AAA
 # and WCAG 3.0 APCA (|Lc| >= 60 body / >= 45 large) across all 140 shots.
@@ -917,26 +916,6 @@ def make_radial_glow_image(color=(240, 180, 41), alpha: int = 110, size: int = 9
     img = Image.new("RGBA", (size, size), (int(color[0]), int(color[1]), int(color[2]), 255))
     img.putalpha(mask)
     return img.filter(ImageFilter.GaussianBlur(blur))
-
-
-def assemble_rgba(body, canvas_size, pos, shadow_dy, radius, blur,
-                  alpha=255, tilt=0, rim=None):
-    """Composite an RGBA foreground body over its unified drop shadow with
-    optional rim stroke (drawn last so alpha isn't pre-blended) and tilt."""
-    canvas = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
-    canvas.alpha_composite(
-        shadow_layer(body.width, body.height, radius, blur, alpha),
-        (pos[0], pos[1] + shadow_dy),
-    )
-    canvas.alpha_composite(body, pos)
-    if rim is not None:
-        ImageDraw.Draw(canvas).rounded_rectangle(
-            [pos[0], pos[1], pos[0] + body.width, pos[1] + body.height],
-            radius, outline=rim, width=6,
-        )
-    if tilt:
-        canvas = canvas.rotate(tilt, resample=Image.Resampling.BICUBIC, expand=True)
-    return canvas
 
 
 class ChapterPlateEngine:
@@ -1693,5 +1672,5 @@ __all__ = [
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
     "vignette_image", "scrim_image", "finish_plate_image",
     "build_plate_mob", "make_photo_card", "ChapterPlateEngine",
-    "rounded_mask", "shadow_layer", "assemble_rgba",
+    "rounded_mask", "shadow_layer",
 ]

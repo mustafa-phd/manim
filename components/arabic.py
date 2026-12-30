@@ -1195,6 +1195,107 @@ def _measure_arabic_line_width(
         return units * (size_f / 72.0)
 
 
+def _ar_paragraph_assemble_multiline(
+    lines_list: list[str],
+    *,
+    effective_size: float,
+    color,
+    allow_latin: bool,
+    keep_diacritics: bool,
+    alignment: str,
+    line_buff: float,
+    edge,
+    kw: dict,
+):
+    """Render and stack wrapped Arabic lines with multiline metadata attached."""
+    from manim import DOWN, VGroup
+
+    mobs = [
+        ar(
+            ln,
+            size=effective_size,
+            color=color,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            alignment=alignment,
+            **kw,
+        )
+        for ln in lines_list
+    ]
+    grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
+    grp._is_ar_multiline = True
+    grp._is_multiline_text = True
+    grp.source_text = "\n".join(lines_list)
+    grp._base_font_size = effective_size
+    grp._effective_font_size = effective_size
+    grp._orig_height = float(grp.height)
+    grp._orig_width = float(grp.width)
+    grp._line_height = max(float(m.height) for m in mobs) if mobs else float(grp.height)
+    return grp
+
+
+def _ar_paragraph_fit_multiline(grp, max_width: float):
+    """Fit a multiline Arabic VGroup to max_width and refresh its cached line height."""
+    from components.layout import fit as _fit_mob
+
+    if grp.width <= float(max_width) + 1e-6:
+        return grp
+    fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
+    if fitted.submobjects:
+        fitted._line_height = max(float(s.height) for s in fitted.submobjects)
+    return fitted
+
+
+def _ar_paragraph_pack_full_width(
+    prepared: str,
+    words: list[str],
+    *,
+    max_width: float,
+    wrap_limit: float,
+    max_lines: int,
+    est_w,
+    assemble_fn,
+):
+    """Greedily pack middot clauses or words to utilize full RTL max_width."""
+    has_middot = "•" in prepared or "·" in prepared
+    pack_words = [w for w in words if w not in ("•", "·")] if has_middot else words
+    if has_middot:
+        clauses = [_clean_line_middots(c) for c in _MIDDOT_SPLIT_RE.split(prepared) if c.strip()]
+        if len(clauses) >= 2:
+            sep = "•" if ("•" in prepared and "·" not in prepared) else "·"
+            packed_clauses: list[str] = []
+            cur_clause = ""
+            for cl in clauses:
+                cand = f"{cur_clause}\u00a0{sep}\u00a0{cl}" if cur_clause else cl
+                if cur_clause and est_w(cand) > wrap_limit and len(packed_clauses) < int(max_lines) - 1:
+                    packed_clauses.append(cur_clause)
+                    cur_clause = cl
+                else:
+                    cur_clause = cand
+            if cur_clause:
+                packed_clauses.append(cur_clause)
+            if len(packed_clauses) >= 2:
+                grp = assemble_fn(packed_clauses)
+                if grp.width <= float(max_width) + 1e-6:
+                    return grp
+
+    packed_lines: list[str] = []
+    cur_words: list[str] = []
+    for word in pack_words:
+        cand = " ".join([*cur_words, word]) if cur_words else word
+        if cur_words and est_w(cand) > wrap_limit and len(packed_lines) < int(max_lines) - 1:
+            packed_lines.append(" ".join(cur_words))
+            cur_words = [word]
+        else:
+            cur_words.append(word)
+    if cur_words:
+        packed_lines.append(" ".join(cur_words))
+    packed_lines = _prevent_stranded_trailing_token(packed_lines)
+    if len(packed_lines) >= 2:
+        return _ar_paragraph_fit_multiline(assemble_fn(packed_lines), max_width)
+    return None
+
+
 def ar_paragraph(
     text,
     max_width=SAFE_CONTENT_WIDTH,
@@ -1218,7 +1319,6 @@ def ar_paragraph(
     wrapped percentages from stranding on line 2, and records `_is_ar_multiline` +
     `_line_height` for paired icon sizing.
     """
-    from manim import DOWN, VGroup
     from components.layout import LayoutOverflowError, fit as _fit_mob
 
     effective_size = max(float(size), float(MIN_FONT_SIZE))
@@ -1267,18 +1367,9 @@ def ar_paragraph(
         and _est_w(prepared) > float(max_width) * 1.12
     )
     if not skip_probe:
-        probe = _ar_single_line(
-            prepared,
-            effective_size,
-            color,
-            allow_latin,
-            keep_diacritics,
-            kw,
-        )
+        probe = _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
         if max_width is None or max_width <= 0 or probe.width <= max_width:
             return probe
-
-        # Avoid premature wraps stranding an orphan word when slight font fit >= MIN_FONT_SIZE fits 1 line
         if (
             prefer_full_width
             and effective_size > MIN_FONT_SIZE
@@ -1289,14 +1380,7 @@ def ar_paragraph(
 
     if len(words) < 2 or max_lines < 2:
         if probe is None:
-            probe = _ar_single_line(
-                prepared,
-                effective_size,
-                color,
-                allow_latin,
-                keep_diacritics,
-                kw,
-            )
+            probe = _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
         fitted = _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
         if strict_single_line and int(max_lines) == 1 and (
             getattr(fitted, "_fit_clamped", False)
@@ -1308,77 +1392,32 @@ def ar_paragraph(
             )
         return fitted
 
-    def _assemble_multiline(lines_list: list[str]):
-        mobs = [
-            ar(
-                ln,
-                size=effective_size,
-                color=color,
-                allow_latin=allow_latin,
-                keep_diacritics=keep_diacritics,
-                alignment=alignment,
-                **kw,
-            )
-            for ln in lines_list
-        ]
-        grp = VGroup(*mobs).arrange(DOWN, buff=line_buff, aligned_edge=edge)
-        grp._is_ar_multiline = True
-        grp._is_multiline_text = True
-        grp.source_text = "\n".join(lines_list)
-        grp._base_font_size = effective_size
-        grp._effective_font_size = effective_size
-        grp._orig_height = float(grp.height)
-        grp._orig_width = float(grp.width)
-        grp._line_height = max(float(m.height) for m in mobs) if mobs else float(grp.height)
-        return grp
+    def _assemble(lines_list: list[str]):
+        return _ar_paragraph_assemble_multiline(
+            lines_list,
+            effective_size=effective_size,
+            color=color,
+            allow_latin=allow_latin,
+            keep_diacritics=keep_diacritics,
+            alignment=alignment,
+            line_buff=line_buff,
+            edge=edge,
+            kw=kw,
+        )
 
     wrap_limit = float(max_width) * 0.99
-
     if prefer_full_width:
-        # Clean greedy full-width packing fills wide RTL cards cleanly without 35-45% empty left void.
-        # Strip edge middots if a break lands on a middot separator.
-        pack_words = [w for w in words if w not in ("•", "·")] if ("•" in prepared or "·" in prepared) else words
-        if "•" in prepared or "·" in prepared:
-            # Keep inline middot clauses intact as greedy tokens when they fit, else pack words
-            clauses = [_clean_line_middots(c) for c in _MIDDOT_SPLIT_RE.split(prepared) if c.strip()]
-            if len(clauses) >= 2:
-                sep = "•" if ("•" in prepared and "·" not in prepared) else "·"
-                packed_clauses: list[str] = []
-                cur_clause = ""
-                for cl in clauses:
-                    cand = f"{cur_clause}\u00a0{sep}\u00a0{cl}" if cur_clause else cl
-                    if cur_clause and _est_w(cand) > wrap_limit and len(packed_clauses) < int(max_lines) - 1:
-                        packed_clauses.append(cur_clause)
-                        cur_clause = cl
-                    else:
-                        cur_clause = cand
-                if cur_clause:
-                    packed_clauses.append(cur_clause)
-                if len(packed_clauses) >= 2:
-                    grp = _assemble_multiline(packed_clauses)
-                    if grp.width <= float(max_width) + 1e-6:
-                        return grp
-
-        packed_lines: list[str] = []
-        cur_words: list[str] = []
-        for word in pack_words:
-            cand = " ".join([*cur_words, word]) if cur_words else word
-            if cur_words and _est_w(cand) > wrap_limit and len(packed_lines) < int(max_lines) - 1:
-                packed_lines.append(" ".join(cur_words))
-                cur_words = [word]
-            else:
-                cur_words.append(word)
-        if cur_words:
-            packed_lines.append(" ".join(cur_words))
-        packed_lines = _prevent_stranded_trailing_token(packed_lines)
-        if len(packed_lines) >= 2:
-            grp = _assemble_multiline(packed_lines)
-            if grp.width <= float(max_width) + 1e-6:
-                return grp
-            fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-            if fitted.submobjects:
-                fitted._line_height = max(float(s.height) for s in fitted.submobjects)
-            return fitted
+        packed = _ar_paragraph_pack_full_width(
+            prepared,
+            words,
+            max_width=float(max_width),
+            wrap_limit=wrap_limit,
+            max_lines=int(max_lines),
+            est_w=_est_w,
+            assemble_fn=_assemble,
+        )
+        if packed is not None:
+            return packed
 
     limit = min(int(max_lines), len(words))
     chosen_wrapped: list[str] | None = None
@@ -1388,22 +1427,9 @@ def ar_paragraph(
         if max((_est_w(ln) for ln in wrapped), default=0.0) <= wrap_limit:
             break
     if chosen_wrapped is not None:
-        grp = _assemble_multiline(chosen_wrapped)
-        if grp.width <= float(max_width) + 1e-6:
-            return grp
-        fitted = _fit_mob(grp, max_width=max_width, min_font_size=MIN_FONT_SIZE)
-        if fitted.submobjects:
-            fitted._line_height = max(float(s.height) for s in fitted.submobjects)
-        return fitted
+        return _ar_paragraph_fit_multiline(_assemble(chosen_wrapped), float(max_width))
     if probe is None:
-        probe = _ar_single_line(
-            prepared,
-            effective_size,
-            color,
-            allow_latin,
-            keep_diacritics,
-            kw,
-        )
+        probe = _ar_single_line(prepared, effective_size, color, allow_latin, keep_diacritics, kw)
     return _fit_mob(probe, max_width=max_width, min_font_size=MIN_FONT_SIZE)
 
 
@@ -1445,21 +1471,6 @@ def ar_title(
         strict_single_line=bool(strict_single_line and int(max_lines) == 1),
         **kw_copy,
     )
-
-
-_ROLE_SPECS: dict[str, tuple[int, int, float]] = {
-    "hero_kpi": (SIZE.hero_kpi, 1, 0.16),
-    "stat": (SIZE.stat, 1, 0.16),
-    "display": (SIZE.display, 1, 0.18),
-    "headline": (SIZE.headline, 1, 0.18),
-    "h1": (SIZE.h1, 1, 0.18),
-    "subhead": (SIZE.subhead, 1, 0.18),
-    "card_title": (SIZE.card_title, 1, 0.16),
-    "h2": (SIZE.h2, 1, 0.18),
-    "body": (SIZE.body, 4, 0.20),
-    "caption": (SIZE.caption, 2, 0.16),
-    "footnote": (SIZE.footnote, 2, 0.16),
-}
 
 
 def _lines(mob):

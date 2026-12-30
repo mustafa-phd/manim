@@ -812,6 +812,85 @@ class FrameLinter:
             "caption_root_ids": caption_root_ids,
         }
 
+    def _lint_text_contrast(
+        self,
+        m,
+        label: str,
+        fg_hex: str,
+        alpha: float,
+        eff_fs: float | None,
+        *,
+        base_bg: str,
+        photo_cache: list,
+        shape_cache: list,
+        cached_bbox,
+        record,
+    ) -> None:
+        """Verify WCAG 2.2 AA and APCA contrast for a single text mobject."""
+        try:
+            l, r, b, tp = cached_bbox(m)
+            cx, cy = (l + r) / 2.0, (b + tp) / 2.0
+            bg_under = base_bg
+            photo_backed = False
+            for plate, p_bbox in photo_cache:
+                sampled = _sample_photo_bg_hex(
+                    plate, l, r, b, tp, fg_hex, bg_under, photo_bbox=p_bbox
+                )
+                if sampled is not None:
+                    bg_under = sampled
+                    photo_backed = True
+            back_hex, opaque_cover = _effective_bg_from_cache(
+                cx, cy, bg_under, shape_cache, exclude=m
+            )
+            if opaque_cover:
+                photo_backed = False
+            eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
+            is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
+            ratio = contrast_ratio(eff_fg, back_hex)
+            need = 3.0 if is_large else 4.5
+            wcag_pass = wcag_ok(eff_fg, back_hex, large=is_large)
+            lc = apca_contrast(eff_fg, back_hex)
+            abs_lc = abs(lc)
+            need_lc = APCA_LARGE_MIN_LC if is_large else APCA_BODY_MIN_LC
+            apca_pass = abs_lc >= need_lc
+            if not wcag_pass or not apca_pass:
+                reasons = []
+                if not wcag_pass:
+                    reasons.append(f"WCAG 2.2 AA {ratio:.2f}:1 < {need:.1f}:1")
+                if not apca_pass:
+                    reasons.append(f"APCA |Lc|={abs_lc:.1f} < {need_lc:.0f}")
+                record(
+                    "low_contrast",
+                    m,
+                    label,
+                    (
+                        f"{label!r} {'photo-backed ' if photo_backed else ''}contrast "
+                        f"{eff_fg} on {back_hex}: {'; '.join(reasons)}"
+                    ),
+                    fg=eff_fg,
+                    bg=back_hex,
+                    ratio=round(ratio, 2),
+                    required_ratio=need,
+                    apca_lc=round(lc, 1),
+                    required_apca_lc=need_lc,
+                    photo_backed=photo_backed,
+                )
+        except Exception as exc:
+            logger.error(
+                "[layout-lint] unexpected contrast check error for %r: %s: %s",
+                label,
+                type(exc).__name__,
+                exc,
+            )
+            record(
+                "lint_error",
+                m,
+                label,
+                f"Unexpected contrast lint error for {label!r}: {type(exc).__name__}: {exc}",
+                check="contrast",
+                error_type=type(exc).__name__,
+            )
+
     def _lint_text_mobjects(
         self,
         texts,
@@ -861,10 +940,7 @@ class FrameLinter:
                         "font_too_small",
                         m,
                         label,
-                        (
-                            f"{label!r} post-scale visual height {cur_h:.3f} < "
-                            f"{min_visual_h:.3f} mobile readability floor"
-                        ),
+                        f"{label!r} post-scale visual height {cur_h:.3f} < {min_visual_h:.3f} mobile readability floor",
                         visual_height=round(cur_h, 4),
                         min_visual_height=round(min_visual_h, 4),
                         min_font_size=eff_min_pt,
@@ -893,57 +969,40 @@ class FrameLinter:
                 )
 
             if check_contrast and fg_hex is not None:
+                self._lint_text_contrast(
+                    m,
+                    label,
+                    fg_hex,
+                    alpha,
+                    eff_fs,
+                    base_bg=base_bg,
+                    photo_cache=photo_cache,
+                    shape_cache=shape_cache,
+                    cached_bbox=cached_bbox,
+                    record=record,
+                )
+
+            if (check_caption_zone or caption_zone_y is not None) and (
+                not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids
+            ):
+                cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
                 try:
-                    l, r, b, tp = cached_bbox(m)
-                    cx, cy = (l + r) / 2.0, (b + tp) / 2.0
-                    bg_under = base_bg
-                    photo_backed = False
-                    for plate, p_bbox in photo_cache:
-                        sampled = _sample_photo_bg_hex(
-                            plate, l, r, b, tp, fg_hex, bg_under, photo_bbox=p_bbox
-                        )
-                        if sampled is not None:
-                            bg_under = sampled
-                            photo_backed = True
-                    back_hex, opaque_cover = _effective_bg_from_cache(
-                        cx, cy, bg_under, shape_cache, exclude=m
-                    )
-                    if opaque_cover:
-                        photo_backed = False
-                    eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
-                    is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
-                    ratio = contrast_ratio(eff_fg, back_hex)
-                    need = 3.0 if is_large else 4.5
-                    wcag_pass = wcag_ok(eff_fg, back_hex, large=is_large)
-                    lc = apca_contrast(eff_fg, back_hex)
-                    abs_lc = abs(lc)
-                    need_lc = APCA_LARGE_MIN_LC if is_large else APCA_BODY_MIN_LC
-                    apca_pass = abs_lc >= need_lc
-                    if not wcag_pass or not apca_pass:
-                        reasons = []
-                        if not wcag_pass:
-                            reasons.append(f"WCAG 2.2 AA {ratio:.2f}:1 < {need:.1f}:1")
-                        if not apca_pass:
-                            reasons.append(f"APCA |Lc|={abs_lc:.1f} < {need_lc:.0f}")
+                    _l, _r, b, _tp = cached_bbox(m)
+                    if b < cap_y - 1e-3:
+                        if m_root_id is not None:
+                            caption_flagged_roots.add(m_root_id)
                         record(
-                            "low_contrast",
+                            "caption_zone_collision",
                             m,
                             label,
-                            (
-                                f"{label!r} {'photo-backed ' if photo_backed else ''}contrast "
-                                f"{eff_fg} on {back_hex}: {'; '.join(reasons)}"
-                            ),
-                            fg=eff_fg,
-                            bg=back_hex,
-                            ratio=round(ratio, 2),
-                            required_ratio=need,
-                            apca_lc=round(lc, 1),
-                            required_apca_lc=need_lc,
-                            photo_backed=photo_backed,
+                            f"{label!r} bottom y={b:.2f} intrudes into bottom-10% caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)",
+                            bottom_y=round(b, 3),
+                            caption_zone_y=round(cap_y, 3),
+                            wcag="WCAG 2.2 SC 1.2.2",
                         )
                 except Exception as exc:
                     logger.error(
-                        "[layout-lint] unexpected contrast check error for %r: %s: %s",
+                        "[layout-lint] unexpected caption-zone check error for %r: %s: %s",
                         label,
                         type(exc).__name__,
                         exc,
@@ -952,46 +1011,10 @@ class FrameLinter:
                         "lint_error",
                         m,
                         label,
-                        f"Unexpected contrast lint error for {label!r}: {type(exc).__name__}: {exc}",
-                        check="contrast",
+                        f"Unexpected caption-zone lint error for {label!r}: {type(exc).__name__}: {exc}",
+                        check="caption_zone",
                         error_type=type(exc).__name__,
                     )
-
-            if check_caption_zone or caption_zone_y is not None:
-                if not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids:
-                    cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
-                    try:
-                        _l, _r, b, _tp = cached_bbox(m)
-                        if b < cap_y - 1e-3:
-                            if m_root_id is not None:
-                                caption_flagged_roots.add(m_root_id)
-                            record(
-                                "caption_zone_collision",
-                                m,
-                                label,
-                                (
-                                    f"{label!r} bottom y={b:.2f} intrudes into bottom-10% "
-                                    f"caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)"
-                                ),
-                                bottom_y=round(b, 3),
-                                caption_zone_y=round(cap_y, 3),
-                                wcag="WCAG 2.2 SC 1.2.2",
-                            )
-                    except Exception as exc:
-                        logger.error(
-                            "[layout-lint] unexpected caption-zone check error for %r: %s: %s",
-                            label,
-                            type(exc).__name__,
-                            exc,
-                        )
-                        record(
-                            "lint_error",
-                            m,
-                            label,
-                            f"Unexpected caption-zone lint error for {label!r}: {type(exc).__name__}: {exc}",
-                            check="caption_zone",
-                            error_type=type(exc).__name__,
-                        )
         return caption_flagged_roots
 
     def _lint_caption_obstacles(
@@ -1484,6 +1507,51 @@ class FrameLinter:
                     required_ratio=3.0,
                 )
 
+    def _prepare_lint_caches(self, targets: dict, check_contrast: bool, record):
+        """Build cached photo plate bounds, shape backing cache, and text bbox lookup."""
+        photo_cache: list[tuple] = []
+        if check_contrast and targets["photo_plates"]:
+            for plate in targets["photo_plates"]:
+                try:
+                    photo_cache.append((plate, _bbox(plate)))
+                except Exception as exc:
+                    record(
+                        "lint_error",
+                        plate,
+                        _describe_mobject(plate),
+                        f"Unexpected photo plate bounds error: {type(exc).__name__}: {exc}",
+                    )
+        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
+        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
+
+        def _cached_text_bbox(mob):
+            key = id(mob)
+            hit = text_bbox_cache.get(key)
+            if hit is None:
+                hit = _bbox(mob)
+                text_bbox_cache[key] = hit
+            return hit
+
+        return photo_cache, shape_cache, _cached_text_bbox
+
+    def _collect_lint_text_boxes(self, text_records: list, cached_bbox, record) -> list:
+        """Compute non-empty bounding boxes for all foreground text mobjects."""
+        text_boxes = []
+        for m, root_id, ancestors in text_records:
+            try:
+                l, r, b, tp = cached_bbox(m)
+                area = max(0.0, (r - l) * (tp - b))
+                if area > 1e-6:
+                    text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))
+            except Exception as exc:
+                record(
+                    "lint_error",
+                    m,
+                    _describe_mobject(m),
+                    f"Unexpected text bounds error: {type(exc).__name__}: {exc}",
+                )
+        return text_boxes
+
     def lint_frame(
         self,
         bounds=None,
@@ -1499,24 +1567,10 @@ class FrameLinter:
         check_logo_clearance: bool = True,
         strict: bool | None = None,
     ) -> list[dict]:
-        """Run full construct-time layout lint on the active scene frame.
-
-        Enforces all institutional layout gates:
-          1. `outside_smpte_safe`: 80% SMPTE title-safe bounds on visible foreground elements.
-          2. `font_too_small`: scaled effective font size >= 38pt (landscape) / >= 42pt (vertical).
-          3. `forbidden_font`: strict `Noto Kufi Arabic` font enforcement (zero fallback fonts).
-          4. `low_opacity` & `low_contrast`: WCAG 2.2 AA contrast (>=4.5:1 normal, >=3.0:1 large)
-             and minimum text opacity (>=0.85) against effective alpha-composited background.
-          5. `missing_logo`: persistent full-color top-left logo (`assets/brand/logo_nobg.png`) presence.
-          6. `text_overlap` & `text_sticking`: zero-tolerance foreground text overlap and minimum
-             clearance padding enforcement across all active text mobjects.
-          7. `text_element_collision`: text-on-card / text-on-badge / text-on-sibling-element
-             collision detection.
-        """
+        """Run full construct-time layout lint on the active scene frame."""
         self._ensure_sync_state()
         now = round(self.now, 3)
-        violations: list[dict] = []
-        violations.extend(self.lint_frame_bounds(bounds=bounds))
+        violations: list[dict] = list(self.lint_frame_bounds(bounds=bounds))
 
         eff_min_pt = float(min_font_size) if min_font_size is not None else float(MIN_FONT_SIZE_LANDSCAPE)
         targets = self._collect_lint_targets()
@@ -1537,107 +1591,40 @@ class FrameLinter:
             self._layout_violations.append(v)
             logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
 
-        photo_cache: list[tuple] = []
-        if check_contrast and targets["photo_plates"]:
-            for plate in targets["photo_plates"]:
-                try:
-                    photo_cache.append((plate, _bbox(plate)))
-                except Exception as exc:
-                    _record(
-                        "lint_error",
-                        plate,
-                        _describe_mobject(plate),
-                        f"Unexpected photo plate bounds error: {type(exc).__name__}: {exc}",
-                    )
-                    continue
-        shape_cache = _precompute_shape_cache(targets["shapes"]) if (check_contrast and targets["shapes"]) else []
-        text_bbox_cache: dict[int, tuple[float, float, float, float]] = {}
-
-        def _cached_text_bbox(mob):
-            key = id(mob)
-            hit = text_bbox_cache.get(key)
-            if hit is None:
-                hit = _bbox(mob)
-                text_bbox_cache[key] = hit
-            return hit
-
+        photo_cache, shape_cache, _cached_text_bbox = self._prepare_lint_caches(targets, check_contrast, _record)
         text_root_by_id = {id(m): root_id for m, root_id, _anc in targets["text_records"]}
         caption_flagged_roots = self._lint_text_mobjects(
-            targets["texts"],
-            text_root_by_id,
-            targets["caption_root_ids"],
-            eff_min_pt=eff_min_pt,
-            min_opacity=min_opacity,
-            check_contrast=check_contrast,
-            check_caption_zone=check_caption_zone,
-            caption_zone_y=caption_zone_y,
-            base_bg=base_bg,
-            photo_cache=photo_cache,
-            shape_cache=shape_cache,
-            cached_bbox=_cached_text_bbox,
-            record=_record,
+            targets["texts"], text_root_by_id, targets["caption_root_ids"],
+            eff_min_pt=eff_min_pt, min_opacity=min_opacity, check_contrast=check_contrast,
+            check_caption_zone=check_caption_zone, caption_zone_y=caption_zone_y,
+            base_bg=base_bg, photo_cache=photo_cache, shape_cache=shape_cache,
+            cached_bbox=_cached_text_bbox, record=_record,
         )
         if (check_caption_zone or caption_zone_y is not None) and targets["obstacle_records"]:
             self._lint_caption_obstacles(
-                targets["obstacle_records"],
-                targets["caption_root_ids"],
-                caption_flagged_roots,
-                caption_zone_y=caption_zone_y,
-                record=_record,
+                targets["obstacle_records"], targets["caption_root_ids"],
+                caption_flagged_roots, caption_zone_y=caption_zone_y, record=_record,
             )
 
         need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
         if need_logo and not self._has_persistent_top_left_logo():
             _record(
-                "missing_logo",
-                None,
-                "assets/brand/logo_nobg.png",
+                "missing_logo", None, "assets/brand/logo_nobg.png",
                 "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
             )
 
-        text_boxes = []
-        for m, root_id, ancestors in targets["text_records"]:
-            try:
-                l, r, b, tp = _cached_text_bbox(m)
-                area = max(0.0, (r - l) * (tp - b))
-                if area > 1e-6:
-                    text_boxes.append((m, root_id, ancestors, l, r, b, tp, area))
-            except Exception as exc:
-                _record(
-                    "lint_error",
-                    m,
-                    _describe_mobject(m),
-                    f"Unexpected text bounds error: {type(exc).__name__}: {exc}",
-                )
-                continue
-
+        text_boxes = self._collect_lint_text_boxes(targets["text_records"], _cached_text_bbox, _record)
         if check_overlap and len(text_boxes) > 1:
             self._lint_text_overlaps(text_boxes, min_text_clearance=min_text_clearance, record=_record)
         if check_element_collisions:
             self._lint_element_collisions(
-                text_boxes,
-                targets["obstacle_records"],
-                targets["foreground_images"],
-                record=_record,
+                text_boxes, targets["obstacle_records"], targets["foreground_images"], record=_record,
             )
-            self._lint_line_text_collisions(
-                text_boxes,
-                targets["foreground_lines"],
-                record=_record,
-            )
+            self._lint_line_text_collisions(text_boxes, targets["foreground_lines"], record=_record)
         if check_logo_clearance and (text_boxes or targets["obstacle_records"]):
-            self._lint_logo_clearance(
-                text_boxes,
-                targets["obstacle_records"],
-                record=_record,
-            )
+            self._lint_logo_clearance(text_boxes, targets["obstacle_records"], record=_record)
         if check_contrast and targets["foreground_icons"]:
-            self._lint_raw_icons(
-                targets["foreground_icons"],
-                base_bg=base_bg,
-                shape_cache=shape_cache,
-                record=_record,
-            )
+            self._lint_raw_icons(targets["foreground_icons"], base_bg=base_bg, shape_cache=shape_cache, record=_record)
 
         is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:

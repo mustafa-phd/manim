@@ -58,14 +58,16 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar as _ar_core
+from components.cards import (
+    boxless_callout as _boxless_callout,
+    editorial_context as _editorial_context,
+)
 from components.icons import load_icon, load_product_logo
 from components.layout import (
     ar_single_label as _ch02_lbl,
-    boxless_callout as _boxless_callout,
     centered_stack,
-    editorial_context as _editorial_context,
+    divider as _divider,
     mark_lint_ignore,
-    rel_offset,
     scaled_ar_label,
 )
 from components.shot_helpers import (
@@ -86,36 +88,6 @@ def _ch02_lint_frame(scene, *args, min_font_size: float | None = None, **kwargs)
         *args,
         min_font_size=20.0 if min_font_size is None else min_font_size,
         **kwargs,
-    )
-
-
-def _ch02_secondary_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 28,
-    bg: str = C.BG,
-    weight: str = NORMAL,
-) -> VGroup:
-    """Delegate secondary Arabic labels to shared `scaled_ar_label`."""
-    return scaled_ar_label(
-        text, max_width=max_width, color=color, size=size, alignment="RIGHT",
-        bg=bg, fit_via_scale=True, weight=weight,
-    )
-
-
-def _build_no_date_callout() -> VGroup:
-    """Boxless coral «بلا موعد» callout placed cleanly outside the smartphone in the LEFT column."""
-    return _boxless_callout(
-        "بلا موعد",
-        CORAL,
-        icon_name="calendar-x-fill",
-        max_width=3.80,
-        size=30,
-        text_col="#FFD6DE",
-        underline=True,
-        secondary=True,
     )
 
 
@@ -181,7 +153,16 @@ class S09IraqPass(ShotScene):
             heading_size=48,
             body_size=30,
         )
-        no_date_pill = _build_no_date_callout()
+        no_date_pill = _boxless_callout(
+            "بلا موعد",
+            CORAL,
+            icon_name="calendar-x-fill",
+            max_width=3.80,
+            size=30,
+            text_col="#FFD6DE",
+            underline=True,
+            secondary=True,
+        )
         left_col = rtl_stack(context, no_date_pill, buff=0.42, aligned_edge=RIGHT)
 
         grid.split(
@@ -473,32 +454,28 @@ class S12Total1048(ShotScene):
         gold_c = ui_color(GOLD, C.BG)
 
         # Concrete Visual 1 (RIGHT): Layered archival paper forms stack (total height = 1.56)
-        sheet_b = rel_offset(
-            RoundedRectangle(
-                corner_radius=0.07,
-                width=1.68,
-                height=1.48,
-                fill_color="#231426",
-                fill_opacity=0.90,
-                stroke_color=coral_c,
-                stroke_width=1.5,
-                stroke_opacity=0.55,
-            ),
-            LEFT * 0.12 + DOWN * 0.08,
+        sheet_b = RoundedRectangle(
+            corner_radius=0.07,
+            width=1.68,
+            height=1.48,
+            fill_color="#231426",
+            fill_opacity=0.90,
+            stroke_color=coral_c,
+            stroke_width=1.5,
+            stroke_opacity=0.55,
         )
-        sheet_m = rel_offset(
-            RoundedRectangle(
-                corner_radius=0.07,
-                width=1.68,
-                height=1.48,
-                fill_color="#2B1630",
-                fill_opacity=0.94,
-                stroke_color=coral_c,
-                stroke_width=1.8,
-                stroke_opacity=0.72,
-            ),
-            LEFT * 0.06 + DOWN * 0.04,
+        sheet_b.next_to(sheet_b.get_center() + LEFT * 0.12 + DOWN * 0.08, ORIGIN, buff=0)
+        sheet_m = RoundedRectangle(
+            corner_radius=0.07,
+            width=1.68,
+            height=1.48,
+            fill_color="#2B1630",
+            fill_opacity=0.94,
+            stroke_color=coral_c,
+            stroke_width=1.8,
+            stroke_opacity=0.72,
         )
+        sheet_m.next_to(sheet_m.get_center() + LEFT * 0.06 + DOWN * 0.04, ORIGIN, buff=0)
         sheet_f = RoundedRectangle(
             corner_radius=0.07,
             width=1.68,
@@ -940,7 +917,7 @@ def _build_merge_vs_silo_diagram() -> Group:
     pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
     r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
 
-    n_hub_lbl = _ch02_secondary_lbl("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=28)
+    n_hub_lbl = scaled_ar_label("بوابة واحدة", max_width=col_w - 0.65, color=C.GOLD_LIGHT, size=28, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
     n_hub_ic = load_icon(
         "check-circle-fill",
         pack="bootstrap",
@@ -953,19 +930,13 @@ def _build_merge_vs_silo_diagram() -> Group:
     n_hub = VGroup(n_hub_row, n_hub_rule).arrange(DOWN, buff=0.14)
     n_hub_row.match_x(n_hub_rule)
 
-    s_out_lbl = _ch02_secondary_lbl("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28)
+    s_out_lbl = scaled_ar_label("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
     s_out_rule = Line(ORIGIN, LEFT * col_w, color=coral_c, stroke_width=3.0, stroke_opacity=0.88)
 
     # Anchor opposing entity rows, paired headings, and outcome rows directly against the center divider
     col_gap = 0.58
     icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
-    divider = Line(
-        UP * 2.2,
-        DOWN * 2.2,
-        color=C.CREAM,
-        stroke_width=3.0,
-        stroke_opacity=0.72,
-    )
+    divider = _divider(color=C.CREAM, height=4.4, orientation="v", stroke_width=3.0, opacity=0.72)
 
     r_top_nodes.next_to(divider, RIGHT, buff=icon_gap)
     l_top_nodes.next_to(divider, LEFT, buff=icon_gap)
@@ -1389,29 +1360,35 @@ class S16DigitalDinar(ShotScene):
         title_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.92)
         title_block = rtl_stack(title_mob, title_bar, buff=0.14, aligned_edge=RIGHT)
 
-        speaker_name = _ch02_secondary_lbl(
+        speaker_name = scaled_ar_label(
             "مظهر محمد صالح",
             max_width=info_w,
             color=C.CREAM,
             size=29,
+            alignment="RIGHT",
+            fit_via_scale=True,
+            weight=NORMAL,
         )
-        speaker_role = _ch02_secondary_lbl(
+        speaker_role = scaled_ar_label(
             "المستشار الاقتصادي لرئيس الوزراء",
             max_width=info_w,
             color=C.GOLD_LIGHT,
             size=23,
+            alignment="RIGHT",
+            fit_via_scale=True,
+            weight=NORMAL,
         )
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.12, aligned_edge=RIGHT)
 
         # Clean boxless 2-node Central Bank -> Ministry technical support flow on one horizontal axis
         cbi_bar = Line(ORIGIN, LEFT * 2.40, color=gold_c, stroke_width=2.4, stroke_opacity=0.94)
-        cbi_t1 = _ch02_secondary_lbl("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, weight=BOLD)
-        cbi_t2 = _ch02_secondary_lbl("إصدار العملة", max_width=2.75, color=C.CREAM, size=22)
+        cbi_t1 = scaled_ar_label("البنك المركزي", max_width=2.75, color=C.GOLD_LIGHT, size=26, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        cbi_t2 = scaled_ar_label("إصدار العملة", max_width=2.75, color=C.CREAM, size=22, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         cbi_node = VGroup(cbi_bar, cbi_t1, cbi_t2).arrange(DOWN, buff=0.14)
 
         min_bar = Line(ORIGIN, LEFT * 2.60, color=teal_c, stroke_width=2.4, stroke_opacity=0.94)
-        min_t1 = _ch02_secondary_lbl("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, weight=BOLD)
-        min_t2 = _ch02_secondary_lbl("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22)
+        min_t1 = scaled_ar_label("وزارة الاقتصاد الرقمي", max_width=3.50, color=C.CREAM, size=24, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
+        min_t2 = scaled_ar_label("دعم تقني فقط", max_width=3.50, color=C.TEAL_LIGHT, size=22, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
         min_node = VGroup(min_bar, min_t1, min_t2).arrange(DOWN, buff=0.14)
 
         flow_row = rtl_row(cbi_node, min_node, buff=0.80, aligned_edge=UP)
@@ -1427,11 +1404,14 @@ class S16DigitalDinar(ShotScene):
         flow_visual = VGroup(flow_row, ledger_arrow)
 
         takeaway_dot = Dot(radius=0.06, color=gold_c, fill_opacity=0.95)
-        takeaway_lbl = _ch02_secondary_lbl(
+        takeaway_lbl = scaled_ar_label(
             "السياسة النقدية حصرية للبنك المركزي",
             max_width=info_w - 0.30,
             color=C.CREAM,
             size=24,
+            alignment="RIGHT",
+            fit_via_scale=True,
+            weight=NORMAL,
         )
         takeaway = rtl_row(takeaway_dot, takeaway_lbl, buff=0.16)
 

@@ -69,21 +69,21 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar, ar_numeric_expr
-from components.badges import build_inline_metric_unit, divider
+from components.badges import build_inline_metric_unit
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.icons import brand_lockup, load_brand_icon, load_product_logo
 from components.layout import (
-    attach_float,
-    attach_flow_packets,
-    attach_pulse_glow,
-    attach_scan_line,
     centered_stack,
+    divider,
     split_columns,
-    v_hairline as _ch10_hairline,
 )
 from components.realmedia import bg, card, enforce_uniform_portrait_dimensions
 from components.shot_helpers import (
     _pulse_seq,
+    attach_fg_float,
+    attach_fg_flow_packets,
+    attach_fg_pulse,
+    attach_fg_scan_line,
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import _apply_level_tilt, bank_card_3d, frame_3d_safe
@@ -111,21 +111,6 @@ play_rehook_beat = partial(
 )
 
 
-def _deduction_split_bar(fee_frac: float, fee_color: str, width: float = 4.45, height: float = 0.09) -> VGroup:
-    """Strictly proportional split bar: TEAL retained-share portion + distinct accent fee slice (zero floor clamp)."""
-    ratio = max(0.0, min(1.0, float(fee_frac)))
-    gap = 0.04 if 0.0 < ratio < 1.0 else 0.0
-    usable = max(0.2, float(width) - gap)
-    fee_w = max(0.025, usable * ratio) if ratio > 0.0 else 0.0
-    keep_w = max(0.05, usable - fee_w)
-    keep_bar = Prism(dimensions=[keep_w, height, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
-    keep_bar.set_shade_in_3d(False)
-    fee_bar = Prism(dimensions=[max(0.025, fee_w), height, 0.15], fill_color=fee_color, fill_opacity=0.98, stroke_width=0)
-    fee_bar.set_shade_in_3d(False)
-    grp = rtl_row(keep_bar, fee_bar, buff=gap)
-    grp.keep_bar = keep_bar
-    grp.fee_bar = fee_bar
-    return grp
 
 
 def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
@@ -229,7 +214,7 @@ class S77AppBreaksDayOne(ShotScene):
         layout = rtl_row(phone_ui, left_col, buff=0.72, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.30)
 
-        attach_pulse_glow(self, phone_ui.bio_ring, base_op=0.55, amp=0.25, freq=2.4)
+        attach_fg_pulse(self, phone_ui.bio_ring, base_opacity=0.55, amp=0.25, freq=2.4)
 
         def pre_go(scene):
             play_rehook_beat(scene, cue_key="rehook.ch10_peak_payoff")
@@ -340,8 +325,8 @@ class S78ThreeObstacles(ShotScene):
             alignment="CENTER",
             strict_single_line=True,
         )
-        d1 = _ch10_hairline(height=3.40)
-        d2 = _ch10_hairline(height=3.40)
+        d1 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
+        d2 = divider(color=HAIRLINE, height=3.40, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 0.40
         # Anchor all 3 visual gauges/racks on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(sys_visual, RIGHT, buff=icon_gap)
@@ -579,7 +564,7 @@ class S80GatewaysUnavailable(ShotScene):
         # Anchor paired visual emblems directly to center divider vdiv with exact Y & gap symmetry
         icon_gap = 0.56
         col_gap = 0.52
-        vdiv = _ch10_hairline(height=4.35)
+        vdiv = divider(color=HAIRLINE, height=4.35, orientation="v", stroke_width=1.4, opacity=0.38)
         global_cards.next_to(vdiv, RIGHT, buff=icon_gap)
         pos_card.next_to(vdiv, LEFT, buff=icon_gap)
         pos_card.match_y(global_cards)
@@ -597,8 +582,8 @@ class S80GatewaysUnavailable(ShotScene):
         r_inner = VGroup(r_title, global_cards, r_status)
         l_inner = VGroup(l_title, pos_card, l_items)
         rail_h = max(float(r_inner.height), float(l_inner.height))
-        r_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=CORAL, stroke_width=2.6).next_to(r_inner, RIGHT, buff=0.22).match_y(r_inner)
-        l_rail = Line(UP * (rail_h / 2.0), DOWN * (rail_h / 2.0), color=TEAL, stroke_width=2.6).next_to(l_inner, LEFT, buff=0.22).match_y(l_inner)
+        r_rail = divider(color=CORAL, height=rail_h, orientation="v", stroke_width=2.6, opacity=1.0).next_to(r_inner, RIGHT, buff=0.22).match_y(r_inner)
+        l_rail = divider(color=TEAL, height=rail_h, orientation="v", stroke_width=2.6, opacity=1.0).next_to(l_inner, LEFT, buff=0.22).match_y(l_inner)
         global_ui = VGroup(r_rail, r_inner)
         local_ui = VGroup(l_rail, l_inner)
         vdiv.match_y(global_ui)
@@ -609,7 +594,7 @@ class S80GatewaysUnavailable(ShotScene):
         self.right_icon = global_cards
         self.left_icon = pos_card
 
-        attach_pulse_glow(self, l_rail, base_op=0.82, amp=0.16, freq=2.2)
+        attach_fg_pulse(self, l_rail, base_opacity=0.82, amp=0.16, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -678,12 +663,7 @@ class S81QiGatewayFees(ShotScene):
             weight="NORMAL",
         )
         r_inner = rtl_stack(r_head, r_rule, rate1, rate2, buff=0.30, aligned_edge=RIGHT)
-        accent_rule = Line(
-            UP * (r_inner.height / 2.0),
-            DOWN * (r_inner.height / 2.0),
-            color=GOLD,
-            stroke_width=2.6,
-        )
+        accent_rule = divider(color=GOLD, height=r_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         terminal = rtl_row(accent_rule, r_inner, buff=0.26, aligned_edge=UP)
 
         # LEFT (Secondary): True-3D Horizontal RTL Bar Chart
@@ -707,11 +687,11 @@ class S81QiGatewayFees(ShotScene):
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
         # CENTER: Crisp vertical separator with generous breathing room on both sides
-        vdiv = _ch10_hairline(height=max(terminal.height, chart.height))
+        vdiv = divider(color=HAIRLINE, height=max(terminal.height, chart.height), orientation="v", stroke_width=1.4, opacity=0.38)
         layout = split_columns(terminal, chart, buff=0.50, aligned_edge=ORIGIN, divider=vdiv)
         grid.place_in_body(layout, header_mob=hdr, gap=0.52)
 
-        attach_pulse_glow(self, accent_rule, base_op=0.82, amp=0.16, freq=2.2)
+        attach_fg_pulse(self, accent_rule, base_opacity=0.82, amp=0.16, freq=2.2)
 
         def go(scene):
             anims = []
@@ -758,7 +738,7 @@ class S81bSaleEffect(ShotScene):
             "2,000", "دينار", value_size=70, unit_size=SIZE.body, value_color=GOLD, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         r_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        r_bar = _deduction_split_bar(0.02, GOLD, width=4.65, height=0.14)
+        r_bar = rtl_row(Prism(dimensions=[4.517, 0.14, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0).set_shade_in_3d(False), Prism(dimensions=[0.092, 0.14, 0.15], fill_color=GOLD, fill_opacity=0.98, stroke_width=0).set_shade_in_3d(False), buff=0.04)
         r_rem = ar_title("يبقى 98,000 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         right_col = rtl_stack(r_hero, r_rate, r_bar, r_rem, buff=0.20, aligned_edge=RIGHT)
 
@@ -767,11 +747,11 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=70, unit_size=SIZE.body, value_color=CORAL, unit_color=CREAM, aligned_edge=DOWN, buff=0.18
         )
         l_rate = ar_title(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="NORMAL", color="#FFC8D4", max_width=4.6, alignment="RIGHT", strict_single_line=True)
-        l_bar = _deduction_split_bar(0.0275, CORAL, width=4.65, height=0.14)
+        l_bar = rtl_row(Prism(dimensions=[4.483, 0.14, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0).set_shade_in_3d(False), Prism(dimensions=[0.127, 0.14, 0.15], fill_color=CORAL, fill_opacity=0.98, stroke_width=0).set_shade_in_3d(False), buff=0.04)
         l_rem = ar_title("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.6, alignment="RIGHT", strict_single_line=True)
         left_col = rtl_stack(l_hero, l_rate, l_bar, l_rem, buff=0.20, aligned_edge=RIGHT)
 
-        vdiv = _ch10_hairline(height=2.85)
+        vdiv = divider(color=HAIRLINE, height=2.85, orientation="v", stroke_width=1.4, opacity=0.38)
         cols = split_columns(right_col, left_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
@@ -784,8 +764,8 @@ class S81bSaleEffect(ShotScene):
 
         def go(scene):
             scene.play(
-                Indicate(r_bar.fee_bar, color=GOLD, scale_factor=1.22, run_time=0.85),
-                Indicate(l_bar.fee_bar, color=CORAL, scale_factor=1.22, run_time=0.85),
+                Indicate(r_bar[1], color=GOLD, scale_factor=1.22, run_time=0.85),
+                Indicate(l_bar[1], color=CORAL, scale_factor=1.22, run_time=0.85),
                 _pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
             )
 
@@ -835,7 +815,7 @@ class S81cGatewayCapMiniApp(ShotScene):
             cap_meter.value_mob.set_color(CREAM)
         r_rate = ar_title(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         r_inner = Group(r_head, r_brand, cap_meter, r_rate).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
-        r_rail = Line(UP * (r_inner.height / 2.0), DOWN * (r_inner.height / 2.0), color=TEAL, stroke_width=2.6)
+        r_rail = divider(color=TEAL, height=r_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         right_unit = rtl_row(r_rail, r_inner, buff=0.26, aligned_edge=UP)
 
         # LEFT: Mini-App Column (SuperQi) with Proportional Stacked Fee Layer Bars (1% gateway vs up to 6% platform)
@@ -851,7 +831,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         l_gw = ar_title(f"بوابة: {ar_numeric_expr('1%')}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_plat = ar_title(f"منصة: {mini_range}", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         l_inner = Group(l_head, l_brand, stack_bar, l_gw, l_plat).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        l_rail = Line(UP * (l_inner.height / 2.0), DOWN * (l_inner.height / 2.0), color=VIOLET, stroke_width=2.6)
+        l_rail = divider(color=VIOLET, height=l_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         left_unit = rtl_row(l_rail, l_inner, buff=0.26, aligned_edge=UP)
 
         comp = split_columns(right_unit, left_unit, buff=0.72, aligned_edge=UP)
@@ -900,7 +880,7 @@ class S81dLocal(ShotScene):
         r_top = rtl_row(card_grp, r_hero, buff=0.22)
         r_lbl = ar_title("بطاقة محلية", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         r_rem = ar_title("يبقى 99,000 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        r_bar = _deduction_split_bar(0.01, GOLD, width=4.80, height=0.20)
+        r_bar = rtl_row(Prism(dimensions=[4.712, 0.20, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0).set_shade_in_3d(False), Prism(dimensions=[0.048, 0.20, 0.15], fill_color=GOLD, fill_opacity=0.98, stroke_width=0).set_shade_in_3d(False), buff=0.04)
 
         # LEFT (Secondary): QR Matrix Graphic + Scanline + 500 دينار + explicit دينار remainder + 0.5% deduction bar
         qr_frame = RoundedRectangle(corner_radius=0.08, width=0.84, height=0.84, fill_color=PANEL_ALT, fill_opacity=0.96, stroke_color=SKY, stroke_width=2.6)
@@ -918,11 +898,11 @@ class S81dLocal(ShotScene):
         l_top = rtl_row(qr_grp, l_hero, buff=0.22)
         l_lbl = ar_title("بطاقة بالرمز", size=SIZE.card_title, color="#B8E6FF", max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_rem = ar_title("يبقى 99,500 دينار", size=SIZE.body, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        l_bar = _deduction_split_bar(0.005, CORAL, width=4.80, height=0.20)
+        l_bar = rtl_row(Prism(dimensions=[4.735, 0.20, 0.12], fill_color=TEAL, fill_opacity=0.90, stroke_width=0).set_shade_in_3d(False), Prism(dimensions=[0.025, 0.20, 0.15], fill_color=CORAL, fill_opacity=0.98, stroke_width=0).set_shade_in_3d(False), buff=0.04)
 
         # Anchor paired top rows directly to vdiv with exact Y and gap symmetry
         icon_gap = 0.50
-        vdiv = _ch10_hairline(height=2.65)
+        vdiv = divider(color=HAIRLINE, height=2.65, orientation="v", stroke_width=1.4, opacity=0.38)
         r_top.next_to(vdiv, RIGHT, buff=icon_gap)
         l_top.next_to(vdiv, LEFT, buff=icon_gap)
         l_top.match_y(r_top)
@@ -959,8 +939,8 @@ class S81dLocal(ShotScene):
         body = Group(cols, footer).arrange(DOWN, buff=0.26)
         grid.place_in_body(body, header_mob=hdr, gap=0.48, valign="BOTTOM")
 
-        attach_scan_line(self, qr_scan, axis="y", span=0.56, speed=2.0)
-        attach_pulse_glow(self, chip, base_op=0.80, amp=0.18, freq=2.2)
+        attach_fg_scan_line(self, qr_scan, axis="y", span=0.56, speed=2.0)
+        attach_fg_pulse(self, chip, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def go(scene):
             xl = qr_frame.get_left()[0] + 0.08
@@ -977,7 +957,7 @@ class S81dLocal(ShotScene):
                     run_time=1.15,
                 ),
                 Indicate(chip, color=GOLD, scale_factor=1.25, run_time=0.95),
-                _pulse_seq((r_bar.fee_bar, l_bar.fee_bar), scale=1.15, run_time=0.95),
+                _pulse_seq((r_bar[1], l_bar[1]), scale=1.15, run_time=0.95),
             )
 
         cine(
@@ -988,8 +968,8 @@ class S81dLocal(ShotScene):
             motion=go,
             place_head=False,
             fg_motion=[
-                ("pulse", r_bar.fee_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-                ("pulse", l_bar.fee_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2}),
+                ("pulse", r_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+                ("pulse", l_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2}),
             ],
         )
 
@@ -1066,7 +1046,7 @@ class S81d2Small(ShotScene):
         chk_rows.arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
 
-        vdiv = _ch10_hairline(height=max(right_col.height, left_col.height))
+        vdiv = divider(color=HAIRLINE, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
         top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=ORIGIN)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
@@ -1085,7 +1065,7 @@ class S81d2Small(ShotScene):
         body = Group(top_row, footer).arrange(DOWN, buff=0.34)
         grid.place_in_body(body, header_mob=hdr, gap=0.52, valign="BOTTOM")
 
-        attach_pulse_glow(self, shield, base_op=0.18, amp=0.14, freq=2.2)
+        attach_fg_pulse(self, shield, base_opacity=0.18, amp=0.14, freq=2.2)
 
         def go(scene):
             scene.play(
@@ -1157,7 +1137,7 @@ class S81eQiMerchantChannels(ShotScene):
             rate_inner.align_to(rate_slot, RIGHT).match_y(rate_slot)
             left_cell = Group(rate_slot, rate_inner)
 
-            vsep = _ch10_hairline(height=0.96)
+            vsep = divider(color=HAIRLINE, height=0.96, orientation="v", stroke_width=1.4, opacity=0.38)
             return split_columns(right_cell, left_cell, buff=0.46, aligned_edge=ORIGIN, divider=vsep), fill
 
         r1, b1 = _channel_row("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, logo_file="qi.svg")
@@ -1280,7 +1260,7 @@ class S82EcommerceSystem(ShotScene):
             t_mob = ar_title(title_txt, size=SIZE.card_title, color=txt_col, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             d_mob = ar_title(desc_txt, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.4, alignment="RIGHT", strict_single_line=True)
             row_txt = rtl_stack(t_mob, d_mob, buff=0.08, aligned_edge=RIGHT)
-            bar = Line(UP * (row_txt.height / 2.0), DOWN * (row_txt.height / 2.0), color=border_col, stroke_width=2.6)
+            bar = divider(color=border_col, height=row_txt.height, orientation="v", stroke_width=2.6, opacity=1.0)
             reg_rows.add(rtl_row(bar, row_txt, buff=0.18))
             reg_colors.append(border_col)
         reg_rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
@@ -1298,10 +1278,10 @@ class S82EcommerceSystem(ShotScene):
         flow_pkts = VGroup()
         for ln, row_m, col in zip(rails, reg_rows, reg_colors):
             ln.match_y(row_m)
-            pkts = attach_flow_packets(self, ln, color=col, count=2, radius=0.055, speed=0.58, reverse=True)
+            pkts = attach_fg_flow_packets(self, ln, color=col, count=2, radius=0.055, speed=0.58, reverse=True)
             flow_pkts.add(pkts)
 
-        attach_float(self, storefront, amp=0.035, freq=1.5)
+        attach_fg_float(self, storefront, amp=0.035, freq=1.5)
 
         def go(scene):
             scene.play(
@@ -1404,11 +1384,11 @@ class S83NoDisputeMechanism(ShotScene):
         self.right_icon = r_model
         self.left_icon = l_model
 
-        pkts_r = attach_flow_packets(self, rail_r, color=GOLD, count=2, radius=0.055, speed=0.55)
-        pkts_l = attach_flow_packets(self, rail_l, color=SKY, count=2, radius=0.055, speed=0.55)
-        attach_pulse_glow(self, gap_ring, base_op=0.45, amp=0.30, freq=2.6)
-        attach_float(self, r_model, amp=0.03, freq=1.6)
-        attach_float(self, l_model, amp=0.03, freq=1.6, phase=math.pi)
+        pkts_r = attach_fg_flow_packets(self, rail_r, color=GOLD, count=2, radius=0.055, speed=0.55)
+        pkts_l = attach_fg_flow_packets(self, rail_l, color=SKY, count=2, radius=0.055, speed=0.55)
+        attach_fg_pulse(self, gap_ring, base_opacity=0.45, amp=0.30, freq=2.6)
+        attach_fg_float(self, r_model, amp=0.03, freq=1.6)
+        attach_fg_float(self, l_model, amp=0.03, freq=1.6, phase=math.pi)
 
         def go(scene):
             scene.play(
@@ -1551,7 +1531,7 @@ class S85WhoIsResponsible(ShotScene):
         layout = rtl_row(right_col, radar, left_col, buff=0.40)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
-        attach_pulse_glow(self, r_in, base_op=0.84, amp=0.14, freq=2.2)
+        attach_fg_pulse(self, r_in, base_opacity=0.84, amp=0.14, freq=2.2)
 
         def go(scene):
             scene.play(

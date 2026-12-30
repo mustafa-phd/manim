@@ -5,7 +5,6 @@ theme.ensure_contrast / theme.best_text_color and measure their backing box
 from the rendered Arabic label so text never clips or touches borders.
 """
 import re
-from pathlib import Path
 
 from manim import (DOWN, LEFT, ORIGIN, RIGHT, UP, Circle, Group, Line,
                    RoundedRectangle, VGroup)
@@ -16,8 +15,8 @@ from components.arabic import (ar, ar_numeric_markup,
 from components.icons import (ICONS_ROOT, _harmonious_secondary_color,
                               flatten_icon_layers as _flatten,
                               load_icon, paired_icon_height, resolve_icon_path)
-from components.layout import LayoutOverflowError, centered_stack, fit as _fit_mob
-from components.tokens import (C, MIN_FONT_SIZE, OPACITY,
+from components.layout import LayoutOverflowError, divider, fit as _fit_mob
+from components.tokens import (C, MIN_FONT_SIZE, OPACITY, REPO_ROOT,
                                alpha_composite_hex,
                                enforce_typography_hierarchy,
                                ensure_contrast,
@@ -36,7 +35,6 @@ def _dark_ui_opacity(fg_hex, opacity, bg=None):
         return _safe_ui_opacity(fg_hex, bg, opacity)
     return max(_safe_ui_opacity(fg_hex, surf, opacity) for surf in _DARK_SURFACES)
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 ICONS = REPO_ROOT / "assets" / "icons" / "bootstrap"
 FA = REPO_ROOT / "assets" / "icons" / "fa_pro" / "duotone"
 BRANDS = REPO_ROOT / "assets" / "icons" / "fa_pro" / "brands"
@@ -526,38 +524,6 @@ def icon_text_row(
     return atomic_icon_text_row(ic, text_mob, buff=buff, aligned_edge=aligned_edge)
 
 
-def labeled_icon(
-    icon_name: str,
-    label_mob,
-    color: str = GOLD,
-    *,
-    icon_height: float = 0.92,
-    buff: float = 0.20,
-    bg: str = C.BG,
-    circle: bool = False,
-    with_badge: bool = False,
-    position: str = "below",
-):
-    """Stack an uncircled/badged icon with a caption automatically centered on the X-axis."""
-    eff_bg = C.BG if bg is None else bg
-    if circle or with_badge:
-        ic = icon_badge(
-            icon_name,
-            color,
-            glyph_height=icon_height,
-            shape="circle" if circle else "rounded",
-            circle=circle,
-            bg=eff_bg,
-        )
-    else:
-        ic = safe_deep_icon(icon_name, color, eff_bg, height=icon_height, max_width=icon_height)
-    pos = str(position or "below").strip().lower()
-    grp = centered_stack(label_mob, ic, buff=buff) if pos == "above" else centered_stack(ic, label_mob, buff=buff)
-    grp.icon_mob = ic
-    grp.label_mob = label_mob
-    return grp
-
-
 def _resolve_distinct_unit_color(val_hex: str, unit_color, bg: str) -> str:
     """Resolve a crisp high-contrast unit colour guaranteed distinct from `val_hex` (never monochrome)."""
     if unit_color is not None:
@@ -790,23 +756,14 @@ def qmark(size=120, color=GOLD, bg=C.BG):
     return VGroup(glyph).move_to([0, 0, 0])
 
 
-def divider(color=GOLD, width=1.35, stroke_width=5, opacity=0.9, bg=None):
-    """Horizontal rule between stacked lines (vertical dotted stub banned)."""
-    eff_bg = C.BG if bg is None else bg
-    safe_color = _ui_color(color, eff_bg)
-    safe_op = _dark_ui_opacity(safe_color, opacity, bg=bg)
-    return Line([-width / 2, 0, 0], [width / 2, 0, 0],
-                color=safe_color, stroke_width=stroke_width, stroke_opacity=safe_op)
-
-
 __all__ = [
     "REPO_ROOT", "ICONS", "FA", "BRANDS",
     "CREAM", "GOLD", "TEAL", "CORAL", "VIOLET", "GREEN", "SKY", "CLAY",
     "SECONDARY", "BRAND_MAP", "FA_MAP",
     "ensure_contrast",
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
-    "atomic_icon_text_row", "icon_text_row", "labeled_icon", "build_inline_metric_unit",
+    "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
     "fit_arabic_text",
-    "label_plate", "pill",
-    "qmark", "divider",
+    "label_plate", "pill", "divider",
+    "qmark",
 ]
