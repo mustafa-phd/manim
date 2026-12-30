@@ -462,7 +462,9 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
         assert forbidden not in im_yml, f"Forbidden CI/legacy reference in instant-merge.yml: {forbidden}"
     for required in (
         "update-branch", '"BEHIND"', "--squash", "--merge", "--rebase",
-        "--delete-branch", "cleanup_pr_caches", '"MERGED"', '"CLOSED"', "is_draft", '"CONFLICTING"',
+        "--delete-branch", "headRefName", "delete_head_branch", "git/refs/heads/",
+        "cleanup_pr_caches", "actions/cache/usage", "1073741824",
+        '"MERGED"', '"CLOSED"', "is_draft", '"CONFLICTING"',
     ):
         assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
 
@@ -999,10 +1001,34 @@ def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path):
     wf_text = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
     assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
 
-    for bad_uri in ("http://127.0.0.1/x.mp4", "https://example.com/a.wav", "concat:/etc/passwd", "pipe:0"):
+    for bad_uri in (
+        "http://127.0.0.1/x.mp4",
+        "https://example.com/a.wav",
+        "concat:/etc/passwd",
+        "pipe:0",
+        "subfile,,start,0,end,100,,:http://169.254.169.254/latest/meta-data/",
+        "subfile,,start,0,end,100,,:/etc/passwd",
+        "file,follow,1:/etc/passwd",
+    ):
         with pytest.raises(ValueError, match="protocol"):
             common._safe_ffmpeg_io_path(bad_uri)
     assert common._safe_ffmpeg_io_path("clip.mp4") == "clip.mp4"
+    assert common._safe_ffmpeg_io_path("file:/tmp/clip.mp4") == "file:/tmp/clip.mp4"
+    assert common._safe_ffmpeg_io_path(r"C:\video.mp4") == r"C:\video.mp4"
+    assert common._safe_ffmpeg_io_path("dir/a,b:c.mp4") == "dir/a,b:c.mp4"
+    assert common._safe_ffmpeg_io_path("-clip.mp4") == "./-clip.mp4"
+
+    from components import plates
+    asset_root = tmp_path / "assets_root"
+    asset_root.mkdir()
+    outside_img = tmp_path / "outside.jpg"
+    outside_img.write_bytes(b"IMG")
+    (asset_root / "escape.jpg").symlink_to(outside_img)
+    (asset_root / "self_dir").symlink_to(asset_root)
+    for bad_asset in (".", "./.", "./plate.jpg", "sub/./plate.jpg", "../outside.jpg", "escape.jpg", "self_dir"):
+        with pytest.raises(ValueError):
+            plates.resolve_contained_asset_path(asset_root, bad_asset)
+    assert plates.resolve_contained_asset_path(asset_root, "ch01/plate.jpg") == (asset_root / "ch01/plate.jpg").resolve()
     iso_args = common.CHROMIUM_SVG_ISOLATION_ARGS
     assert any("localhost ~NOTFOUND" in a and "127.0.0.1 ~NOTFOUND" in a and "[::1] ~NOTFOUND" in a for a in iso_args)
     logo_p = tmp_path / "logo.png"

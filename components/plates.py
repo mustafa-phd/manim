@@ -258,11 +258,11 @@ def resolve_contained_asset_path(base_dir, name):
     if raw.startswith(("/", "\\")) or Path(raw).is_absolute() or re.match(r"^[a-zA-Z]:", raw):
         raise ValueError(f"Absolute asset path is forbidden: {name!r}")
     parts = [p for p in re.split(r"[/\\]+", raw) if p]
-    if not parts or any(p == ".." for p in parts):
-        raise ValueError(f"Path traversal ('..') is forbidden: {name!r}")
+    if not parts or any(p in (".", "..") for p in parts):
+        raise ValueError(f"Path traversal ('.' or '..') is forbidden: {name!r}")
     base_root = Path(base_dir).resolve()
     dest = (base_root / "/".join(parts)).resolve()
-    if not dest.is_relative_to(base_root):
+    if dest == base_root or not dest.is_relative_to(base_root):
         raise ValueError(f"Asset path escapes {base_root}: {name!r}")
     return dest
 
