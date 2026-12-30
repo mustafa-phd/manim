@@ -106,6 +106,23 @@ class EpisodeFacts:
     feasibility_study_caveat_ar: str = "ادعاء منقول بلا وثيقة منشورة"
     feasibility_study_pages_caveated_ar: str = "133 صفحة (بلا وثيقة منشورة)"
 
+    # Yasiri staffing/structure warning (`round36-item-144`: Category B secondary-source estimate)
+    yasiri_departments_min: int = 25
+    yasiri_departments_min_ar: str = "25 قسماً على الأقل"
+    yasiri_secondary_source_caveat_ar: str = "مصدر ثانوي غير موثق رسمياً"
+    yasiri_departments_caveated_ar: str = "25 قسماً على الأقل (مصدر ثانوي)"
+
+    # 2027 draft budget Article 19 & Dec 29, 2026 Cabinet session date-qualified status
+    budget_2027_draft_label_ar: str = "مسودة موازنة 2027"
+    budget_2027_article19_title_ar: str = "المادة 19 — مسودة موازنة 2027"
+    budget_2027_cabinet_session_date_ar: str = "29 كانون الأول 2026"
+    budget_2027_cabinet_session_status_ar: str = "تأجل التصويت للثلاثاء 29 كانون الأول 2026 — غير مُصوَّتة حتى ذلك التاريخ"
+    budget_2027_cabinet_session_status_en: str = "Postponed to Tue Dec 29, 2026 — unvoted as of Dec 29, 2026"
+
+    # Historical parliamentary citation vs canonical active ministry name
+    parliament_quoted_ministry_name_ar: str = "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا"
+    canonical_ministry_name_ar: str = "وزارة الاقتصاد الرقمي"
+
     # Ministry staffing targets (announced start ~300, undated target ~600)
     ministry_staff_start_target: int = 300
     ministry_staff_start_ar: str = "300"
@@ -215,6 +232,20 @@ MERGED_ENTITIES_FULL_AR: str = EPISODE_FACTS.merged_entities_full_ar
 FEASIBILITY_STUDY_CAVEAT_AR: str = EPISODE_FACTS.feasibility_study_caveat_ar
 FEASIBILITY_STUDY_PAGES_CAVEATED_AR: str = EPISODE_FACTS.feasibility_study_pages_caveated_ar
 
+YASIRI_DEPARTMENTS_MIN: int = EPISODE_FACTS.yasiri_departments_min
+YASIRI_DEPARTMENTS_MIN_AR: str = EPISODE_FACTS.yasiri_departments_min_ar
+YASIRI_SECONDARY_SOURCE_CAVEAT_AR: str = EPISODE_FACTS.yasiri_secondary_source_caveat_ar
+YASIRI_DEPARTMENTS_CAVEATED_AR: str = EPISODE_FACTS.yasiri_departments_caveated_ar
+
+BUDGET_2027_DRAFT_LABEL_AR: str = EPISODE_FACTS.budget_2027_draft_label_ar
+BUDGET_2027_ARTICLE19_TITLE_AR: str = EPISODE_FACTS.budget_2027_article19_title_ar
+BUDGET_2027_CABINET_SESSION_DATE_AR: str = EPISODE_FACTS.budget_2027_cabinet_session_date_ar
+BUDGET_2027_CABINET_SESSION_STATUS_AR: str = EPISODE_FACTS.budget_2027_cabinet_session_status_ar
+BUDGET_2027_CABINET_SESSION_STATUS_EN: str = EPISODE_FACTS.budget_2027_cabinet_session_status_en
+
+PARLIAMENT_QUOTED_MINISTRY_NAME_AR: str = EPISODE_FACTS.parliament_quoted_ministry_name_ar
+CANONICAL_MINISTRY_NAME_AR: str = EPISODE_FACTS.canonical_ministry_name_ar
+
 MINISTRY_STAFF_START_TARGET: int = EPISODE_FACTS.ministry_staff_start_target
 MINISTRY_STAFF_START_AR: str = EPISODE_FACTS.ministry_staff_start_ar
 MINISTRY_STAFF_GROWTH_TARGET: int = EPISODE_FACTS.ministry_staff_growth_target
@@ -272,8 +303,14 @@ __all__ = [
     "ALDARRAJI_ADVISOR_START_YEAR",
     "ALDARRAJI_ADVISOR_TENURE_AR",
     "ALDARRAJI_ADVISOR_TENURE_FULL_AR",
+    "BUDGET_2027_ARTICLE19_TITLE_AR",
+    "BUDGET_2027_CABINET_SESSION_DATE_AR",
+    "BUDGET_2027_CABINET_SESSION_STATUS_AR",
+    "BUDGET_2027_CABINET_SESSION_STATUS_EN",
+    "BUDGET_2027_DRAFT_LABEL_AR",
     "CABINET_DECISION_AR",
     "CABINET_DECISION_NUMBER",
+    "CANONICAL_MINISTRY_NAME_AR",
     "CASH_OUTSIDE_BANKS_AR",
     "CASH_OUTSIDE_BANKS_FRACTION",
     "CASH_OUTSIDE_BANKS_INDIC_AR",
@@ -334,6 +371,7 @@ __all__ = [
     "NON_OIL_REVENUE_USD_BILLIONS",
     "NON_OIL_REVENUE_USD_EN",
     "OIL_REVENUE_SHARE_PERCENT",
+    "PARLIAMENT_QUOTED_MINISTRY_NAME_AR",
     "PROFIT_TAX_HIGH_AR",
     "PROFIT_TAX_HIGH_MILLIONS",
     "PROFIT_TAX_LOW_AR",
@@ -359,5 +397,9 @@ __all__ = [
     "SCIENCE_NO_LAW_YEARS",
     "SCIENCE_NO_LAW_YEARS_AR",
     "STALE_FIGURES_FORBIDDEN",
+    "YASIRI_DEPARTMENTS_CAVEATED_AR",
+    "YASIRI_DEPARTMENTS_MIN",
+    "YASIRI_DEPARTMENTS_MIN_AR",
+    "YASIRI_SECONDARY_SOURCE_CAVEAT_AR",
     "find_stale_figures",
 ]

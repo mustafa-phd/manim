@@ -602,16 +602,13 @@ class S71FourThousand(ShotScene):
 
         # LEFT: Methodological Note (secondary section heading=40pt bold, body=26pt -> 26/40=0.65 <= 2/3)
         l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=CREAM, max_width=5.2, alignment="RIGHT", strict_single_line=True)
-        caveat_words = RESEARCH_AUTHORITY_STAFF_CAVEAT_AR.split()
-        caveat_l2 = " ".join(["مختلفتين", *caveat_words[:2]])
-        caveat_l3 = " ".join(caveat_words[2:])
         l_body = ar_paragraph(
-            f"إحصاءان لسنتين\n{caveat_l2}\n{caveat_l3}",
+            f"إحصاءان لسنتين مختلفتين\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             max_width=5.2,
             size=SIZE.body,
             color=CREAM,
             alignment="RIGHT",
-            line_buff=0.20,
+            line_buff=0.22,
         )
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.9, stroke_width=2.4, opacity=0.7), l_body, buff=0.24, aligned_edge=RIGHT)
 

@@ -205,58 +205,6 @@ def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
     return grp
 
 
-def _build_calendar_card(day_num: str, month_ar: str, weekday_ar: str, accent: str) -> Group:
-    """Concrete flip-calendar page mockup with inset header band (zero overflow), big date & weekday."""
-    top_bar = RoundedRectangle(
-        corner_radius=0.12,
-        width=3.55,
-        height=0.58,
-        fill_color=accent,
-        fill_opacity=0.26,
-        stroke_width=0,
-    )
-    mo = ar_title(
-        month_ar,
-        size=SIZE.body,
-        weight="NORMAL",
-        color=CREAM,
-        max_width=3.20,
-        alignment="CENTER",
-        strict_single_line=True,
-    )
-    mo.match_x(top_bar).match_y(top_bar)
-    header_band = Group(top_bar, mo)
-
-    num = bignum(day_num, size=82, color=accent, bg=C.SURFACE_DEEP)
-    wd = ar_title(
-        weekday_ar,
-        size=SIZE.body,
-        weight="NORMAL",
-        color=accent,
-        max_width=3.30,
-        alignment="CENTER",
-        strict_single_line=True,
-    )
-    body_band = Group(num, wd).arrange(DOWN, buff=0.12)
-    cal_inner = Group(header_band, body_band).arrange(DOWN, buff=0.18)
-
-    body = RoundedRectangle(
-        corner_radius=0.18,
-        width=3.85,
-        height=max(2.58, float(cal_inner.height) + 0.30),
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.96,
-        stroke_color=accent,
-        stroke_width=3.0,
-    ).match_x(cal_inner).match_y(cal_inner)
-
-    _mark_lint_ignore(body)
-    _mark_lint_ignore(top_bar)
-    card = Group(body, cal_inner)
-    card.num = num
-    return card
-
-
 def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
     """Concrete geometric financial balance scale (fulcrum pillar, tilting beam, suspension cords & two pans)."""
     base = RoundedRectangle(
@@ -1527,66 +1475,6 @@ class S121DocumentedFollowUp(ShotScene):
                         ),
                     ],
                     1.20,
-                    EASE.expressive,
-                ),
-            ],
-            fg_motion=_fg,
-        )
-
-
-class S121aBudgetVotePostponed(ShotScene):
-    """Animated calendar flip (26 → 29 كانون الأول) with Cabinet (مجلس الوزراء) 2027 budget approval status."""
-
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s121a_budget_vote_postponed.jpg",
-            darken=0.58,
-            tint=0.44,
-            blur=3,
-            focus=(0.5, 0.45),
-            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.54)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("تأجّل التصويت إلى الثلاثاء", accent=GOLD, title_size=52)
-
-        cal_26 = _build_calendar_card("26", "كانون الأول", "السبت", CORAL)
-        shift_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.65, LEFT * 0.65, buff=0, color=GOLD, stroke_width=2.8))
-        cal_29 = _build_calendar_card("29", "كانون الأول", "الثلاثاء", GOLD)
-
-        dates_row = rtl_row(cal_26, shift_arrow, cal_29, buff=0.46)
-        status_note = _bottom_strip(
-            "تأجيل تصويت مجلس الوزراء لإقرار وإحالة المسودة",
-            "#B8E6FE",
-            width=10.8,
-            size=SIZE.body,
-            weight="Regular",
-        )
-        body = rtl_stack(dates_row, status_note, buff=0.38, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
-        _fg = [
-                ("float", cal_26, {"amp": 0.025, "freq": 1.4}),
-                ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
-            ]
-        cine(
-            self,
-            p,
-            hdr,
-            [(cal_26, "rise"), (shift_arrow, "pop"), (cal_29, "pop"), (status_note, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
-            hold=0.0,
-        )
-        _play_live_beats(
-            self,
-            p,
-            lambda: [
-                (
-                    [
-                        Wiggle(shift_arrow, scale_value=1.16, rotation_angle=0.06, n_wiggles=3),
-                        Indicate(cal_29.num, scale_factor=1.14, color=GOLD),
-                    ],
-                    1.05,
                     EASE.expressive,
                 ),
             ],

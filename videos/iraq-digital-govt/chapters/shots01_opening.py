@@ -1598,7 +1598,7 @@ class S07NameShrink(ShotScene):
         )
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
         parl_l1 = scaled_ar_label(
-            "اقتصاد رقمي وحوكمة إلكترونية",
+            "الاقتصاد الرقمي والحوكمة",
             size=28,
             color=C.CREAM,
             max_width=col_w,
@@ -1606,7 +1606,7 @@ class S07NameShrink(ShotScene):
             weight=NORMAL,
         )
         parl_l2 = scaled_ar_label(
-            "علوم وتكنولوجيا",
+            "والعلوم والتكنولوجيا",
             size=28,
             color=C.TEAL_LIGHT,
             max_width=col_w,
@@ -1635,7 +1635,7 @@ class S07NameShrink(ShotScene):
         )
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
         site_l1 = scaled_ar_label(
-            "اقتصاد رقمي وحوكمة فقط",
+            "وزارة الاقتصاد الرقمي",
             size=28,
             color=C.CREAM,
             max_width=col_w,

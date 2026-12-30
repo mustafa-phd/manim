@@ -209,47 +209,49 @@ class Chapter01(ChapterDriver):
 
 
 CH02_WORD_CUES = [
-    ('S09:الاستعداد', 'الاستعداد', 6.55),
-    ('S09:لإطلاقه', 'لإطلاقه', 7.35),
-    ('S09:خدمات', 'خدمات', 8.57),
-    ('S10:وقبله', 'وقبله', 11.49),
-    ('S10:بوابة', 'بوابة', 12.29),
-    ('S12:نيسان', 'بنيسان', 16.43),
-    ('S12:ألف', 'لألف', 18.85),
-    ('S12:خدماتها', 'وخمسين', 22.58),
-    ('S12:اليوم', 'اليوم', 25.91),
-    ('S11:إلكترونية', 'إلكترونية', 28.33),
-    ('S11:ورقية', 'والمركز', 32.47),
-    ('S13:الاسم', 'ألفين', 37.00),
-    ('S13:نفسه', 'نفسه', 41.14),
-    ('S13:انستعمل', 'هالنقل', 41.94),
-    ('S13:كورونا', 'يحتاج', 42.86),
-    ('S13:شهاداتها', 'إعلان', 44.06),
-    ('S14:فالاختبار', 'فالاختبار', 44.87),
-    ('S14:عراق', 'عراق', 45.67),
-    ('S14:يوحّد', 'يوحّد', 46.47),
-    ('S14:لو', 'لو', 47.27),
-    ('S14:يكررها', 'يكررها', 48.07),
-    ('rehook.ch02_zero_cash', 'بس السؤال الأهم بعده جاي', 54.75),
-    ('S14:beat1', 'وأغلب الفلوس', 60.90),
-    ('S15:الهدف', 'الهدف', 67.16),
-    ('S15:صفر', 'صفر', 67.96),
-    ('S15:نقد', 'نقد', 68.76),
-    ('S15:بالحرف', 'إصدار', 69.98),
-    ('S15:تقليل', 'المركزي', 71.59),
-    ('S16:تقني', 'تقني', 73.31),
-    ('S16:الدينار', 'الدينار', 79.05),
-    ('S16:الإلكتروني', 'الإلكتروني', 79.85),
-    ('S16:البنك', 'إصدار', 81.47),
-    ('S16:المركزي', 'مو', 83.59),
-    ('S17:أيلول', 'أيلول', 85.61),
-    ('S17:حوالي', 'حوالي', 88.53),
-    ('S17:أربعة', 'أربعة', 89.33),
-    ('S17:وتسعين', 'وتسعين', 90.13),
-    ('S17:العملة', 'العملة', 90.93),
-    ('S17:المصدرة', 'المصدرة', 91.73),
-    ('S17:التداول', 'التداول', 94.28),
-    ('S17:tail1', 'جبير للتعامل', 99.22),
+    ('S09:الاستعداد', 'الاستعداد', 5.34),
+    ('S09:لإطلاقه', 'لإطلاقه', 6.14),
+    ('S09:خدمات', 'قائمة خدمات', 8.87),
+    ('S10:وقبله', 'وقبله', 9.67),
+    ('S10:بوابة', 'بوابة أور', 10.47),
+    ('S12:نيسان', 'بنيسان', 14.04),
+    ('S12:ألف', 'لألف', 16.47),
+    ('S12:خدماتها', 'وثمانية وأربعين', 17.27),
+    ('S12:اليوم', 'مو عدد اليوم', 23.09),
+    ('S11:ورقية', 'وخدمة ورقية', 24.13),
+    ('S11:إلكترونية', 'بوابة إلكترونية', 25.52),
+    ('S11:beat1', 'والمركز الوطني', 29.56),
+    ('S11:beat2', 'حسب التعليمات', 35.23),
+    ('S14:فالاختبار', 'فالاختبار', 40.93),
+    ('S14:عراق', 'عراق باس', 41.73),
+    ('S14:يوحّد', 'يوحّد أور', 42.53),
+    ('S14:لو', 'لو', 43.33),
+    ('S14:يكررها', 'يكررها', 44.13),
+    ('S13:الاسم', 'الاسم', 44.93),
+    ('S13:نفسه', 'نفسه', 45.73),
+    ('S13:انستعمل', 'انستعمل', 46.53),
+    ('S13:كورونا', 'لفحوص كورونا', 47.33),
+    ('S13:شهاداتها', 'وشهاداتها', 48.13),
+    ('rehook.ch02_zero_cash', 'بس السؤال الأهم بعده جاي', 50.06),
+    ('S13:beat1', 'وأغلب الفلوس', 55.07),
+    ('S15:الهدف', 'الهدف الثاني', 60.51),
+    ('S15:صفر', 'صفر', 61.31),
+    ('S15:نقد', 'نقد', 62.11),
+    ('S15:بالحرف', 'إصدار العملة', 62.97),
+    ('S15:تقليل', 'بيد البنك المركزي', 63.77),
+    ('S16:تقني', 'تقني', 65.93),
+    ('S16:الدينار', 'الدينار', 71.21),
+    ('S16:الإلكتروني', 'الإلكتروني', 72.01),
+    ('S16:البنك', 'الأداة النقدية', 74.53),
+    ('S16:المركزي', 'مو بيد الوزارة', 75.33),
+    ('S17:أيلول', 'أيلول', 77.20),
+    ('S17:حوالي', 'حوالي', 79.95),
+    ('S17:أربعة', 'أربعة', 80.75),
+    ('S17:وتسعين', 'وتسعين', 81.55),
+    ('S17:العملة', 'العملة', 82.35),
+    ('S17:المصدرة', 'المصدرة', 83.15),
+    ('S17:التداول', 'التداول', 85.45),
+    ('S17:tail1', 'تقليل جبير للتعامل', 89.75),
 ]
 
 
@@ -265,7 +267,7 @@ class Chapter02(ChapterDriver):
     }
     SHOTS = (
         _s02.S09IraqPass, _s02.S10UrExisting, _s02.S12Total1048, _s02.S11Counting,
-        _s02.S13SameName, _s02.S14UnifyOrRepeat, _s02.S15ZeroCash, _s02.S16DigitalDinar,
+        _s02.S14UnifyOrRepeat, _s02.S13SameName, _s02.S15ZeroCash, _s02.S16DigitalDinar,
         _s02.S17Cash94,
     )
     RETENTION_BEATS = (
@@ -273,14 +275,14 @@ class Chapter02(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_at("S09:الاستعداد", 6.55))
-        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_at("S12:ألف", 18.85))
-        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_at("S14:يوحّد", 46.47))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch02.riser_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 54.75))
-        self.cue_sound("stinger", label="ch02.rehook_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 54.75))
-        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_at("S15:صفر", 67.96))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch02.sub_drop_cash_94", at=self.cue_at("S17:وتسعين", 90.13))
-        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_at("S17:وتسعين", 90.13))
+        self.cue_sound("hero_pop", label="ch02.s09_iraq_pass", at=self.cue_at("S09:الاستعداد", 5.34))
+        self.cue_sound("counter_tick", label="ch02.s12_total_1048", at=self.cue_at("S12:ألف", 16.47))
+        self.cue_sound("alert", label="ch02.s14_unify_or_repeat", at=self.cue_at("S14:يوحّد", 41.95))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch02.riser_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 50.06))
+        self.cue_sound("stinger", label="ch02.rehook_zero_cash", at=self.cue_at("rehook.ch02_zero_cash", 50.06))
+        self.cue_sound("stinger", label="ch02.s15_zero_cash", at=self.cue_at("S15:صفر", 61.21))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch02.sub_drop_cash_94", at=self.cue_at("S17:وتسعين", 80.70))
+        self.cue_sound("counter_tick", label="ch02.s17_cash_94", at=self.cue_at("S17:وتسعين", 80.70))
 
     def construct(self):
         self.run_standard_chapter()
@@ -288,31 +290,31 @@ class Chapter02(ChapterDriver):
 
 
 CH03_WORD_CUES = [
-    ('S18:توطين', 'توطين', 0.78),
-    ('S18:البيانات', 'البيانات', 1.94),
-    ('S18:داخل', 'داخل', 8.25),
-    ('S18:البلد', 'البلد', 9.05),
-    ('S18:سحابة', 'إرم', 10.68),
-    ('S18:حماية', 'الرقمي', 13.01),
-    ('S19:انفتح', 'وبثلاثة', 15.06),
-    ('S19:وعشرين', 'وعشرين', 15.86),
-    ('S19:مذكرة', 'اجتمع', 17.77),
-    ('S19:وطنية', 'الوزير', 18.57),
-    ('rehook.ch03_google_reality', 'ويا مدير كوكل', 19.37),
-    ('S19b:اجتمع', 'الإقليمي', 20.17),
-    ('S19b:كوكل', 'ويا Commercis', 21.37),
-    ('S19b:Commercis', 'Commercis', 22.17),
-    ('S19b:مذكرة', 'مذكرة', 26.52),
-    ('S19b:beat1', 'والطلب وحده', 31.28),
-    ('S19b:وقّعت', 'وقّعت', 35.65),
-    ('S19b:beat2', 'ومركز بيانات', 40.02),
-    ('S19b:استعداد', 'استعدادها', 44.01),
-    ('S19b:مشتغل', 'مشتغل', 47.21),
-    ('S19b:ملزماً', 'ملزماً', 48.01),
-    ('S20:تكملون', 'تكملون', 50.81),
-    ('S20:الموجود', 'الموجود', 51.61),
-    ('S20:خط ثاني بصفّه؟', 'خط ثاني بصفّه؟', 52.41),
-    ('S20:يملك', 'يملك', 54.69),
+    ('S18:توطين', 'توطين', 0.81),
+    ('S18:البيانات', 'البيانات', 1.61),
+    ('S18:سحابة', 'السحابة الوطنية', 6.58),
+    ('S18:داخل', 'داخل', 8.61),
+    ('S18:البلد', 'البلد', 9.41),
+    ('S18:حماية', 'إرم بزنس', 10.84),
+    ('S19:انفتح', 'المركز الوطني للتحول الرقمي', 11.82),
+    ('S19:وعشرين', 'يوفرها للدوائر', 13.89),
+    ('S19:مذكرة', 'وبثلاثة عشر كانون الأول', 14.69),
+    ('S19:وطنية', 'اجتمع الوزير', 17.38),
+    ('rehook.ch03_google_reality', 'ويا مدير كوكل', 18.25),
+    ('S19b:اجتمع', 'الإقليمي', 19.47),
+    ('S19b:كوكل', 'ويا Commercis', 20.27),
+    ('S19b:Commercis', 'Commercis', 21.50),
+    ('S19b:مذكرة', 'مذكرة تفاهم', 26.36),
+    ('S19b:beat1', 'والطلب وحده', 30.83),
+    ('S19b:وقّعت', 'وقّعت', 34.92),
+    ('S19b:beat2', 'ومركز بيانات', 39.27),
+    ('S19b:استعداد', 'استعدادها', 43.52),
+    ('S19b:مشتغل', 'مشتغل', 46.93),
+    ('S19b:ملزماً', 'ملزماً', 49.21),
+    ('S20:تكملون', 'تكملون', 50.46),
+    ('S20:الموجود', 'الموجود', 51.26),
+    ('S20:خط ثاني بصفّه؟', 'خط ثاني بصفّه؟', 52.06),
+    ('S20:يملك', 'يملك البيانات', 54.06),
 ]
 
 
@@ -335,15 +337,15 @@ class Chapter03(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch03.s18_data_localization", at=self.cue_at("S18:توطين", 0.78))
-        self.cue_sound("transition", label="ch03.s19_national_cloud", at=self.cue_at("S19:مذكرة", 17.77))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.cue_at("rehook.ch03_google_reality", 19.37))
-        self.cue_sound("stinger", label="ch03.rehook_google_reality", at=self.cue_at("rehook.ch03_google_reality", 19.37))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch03.sub_drop_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
-        self.cue_sound("alert", label="ch03.s19b_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 48.01))
-        self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.cue_at("S20:يملك", 54.69))
-        self.cue_sound("stinger", label="ch03.s20_ownership_question", at=self.cue_at("S20:يملك", 54.69))
+        self.cue_sound("hero_pop", label="ch03.s18_data_localization", at=self.cue_at("S18:توطين", 0.81))
+        self.cue_sound("transition", label="ch03.s19_national_cloud", at=self.cue_at("S19:مذكرة", 14.66))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch03.riser_google_reality", at=self.cue_at("rehook.ch03_google_reality", 18.25))
+        self.cue_sound("stinger", label="ch03.rehook_google_reality", at=self.cue_at("rehook.ch03_google_reality", 18.25))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch03.tension_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.21))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch03.sub_drop_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.21))
+        self.cue_sound("alert", label="ch03.s19b_nonbinding_mou", at=self.cue_at("S19b:ملزماً", 49.21))
+        self.cue_sound("riser", gain_db=-21.5, label="ch03.riser_ownership_question", at=self.cue_at("S20:يملك", 54.06))
+        self.cue_sound("stinger", label="ch03.s20_ownership_question", at=self.cue_at("S20:يملك", 54.06))
 
     def construct(self):
         self.run_standard_chapter()
@@ -351,52 +353,52 @@ class Chapter03(ChapterDriver):
 
 
 CH04_WORD_CUES = [
-    ('S21:lead1', 'الهدف الرابع', 0.30),
-    ('S21:lead2', 'تشرين الأول', 5.48),
-    ('S21:أربعة', 'أربعة', 8.25),
-    ('S21:خمسة', 'خمسة', 12.22),
-    ('S21:beat1', 'الرقم بوكالة', 15.89),
-    ('S21:وستمية', 'وستمية', 19.55),
-    ('S21b:الأرجح', 'الأرجح', 21.72),
-    ('S21b:بالدينار', 'بالدينار', 22.52),
-    ('S21b:ألف', 'ألف', 26.96),
-    ('S21b:يساوي', 'يساوي', 27.85),
-    ('S21b:ثلاثة', 'ثلاثة', 28.76),
-    ('S21b:beat1', 'بعدين خمسة', 33.39),
-    ('S21b:beat2', 'الأول بلا', 37.96),
-    ('S21b:beat3', 'ثبّتوا العملة', 42.52),
-    ('S22:عملياتها', 'عملياتها', 47.08),
-    ('S22:مراكز', 'مراكز', 48.06),
-    ('S22:خارج', 'خارج', 48.95),
-    ('S22:البلاد', 'البلاد', 49.75),
-    ('S22:التحصيل', 'التحصيل', 50.55),
-    ('S24:إعلانات', 'إعلانات', 52.62),
-    ('S24:ميديا', 'ميديا', 53.42),
-    ('S24:beat1', 'توك ويوتيوب', 57.78),
-    ('S24:بلا', 'بلا', 62.13),
-    ('S24:مكاتب', 'مكاتب', 62.93),
-    ('S24:لبرّا', 'لبرّا', 67.29),
-    ('rehook.ch04_math_twist', 'ولحد التسجيل ما ظهر تعريف', 68.50),
-    ('S24:beat2', 'لو نشاط', 71.63),
-    ('S24:beat2c', 'وهنا تنفتح المفاجأة', 75.50),
-    ('S24:beat3', 'رقم معلن', 83.22),
-    ('S24:beat4', 'وبعدها نشوف', 91.08),
-    ('S24:beat5', 'نختبر أضيق', 98.39),
-    ('S28:خمسة', 'خمسة', 105.71),
-    ('S28:مو', 'مو', 108.48),
-    ('S28:أرباح', 'أرباح', 109.28),
-    ('S28:صافي', 'وحدة', 111.37),
-    ('S29:خمسة', 'بإيرادات', 113.04),
-    ('S29:هامش', 'هامش', 115.23),
-    ('S29:ضريبة', 'قاعدة', 121.46),
-    ('S29:الناتج', 'الناتج', 127.11),
-    ('S29:مليون', 'مليون', 128.77),
-    ('S29:عشرين', 'عشرين', 130.58),
-    ('S29b:المستحيل', 'المستحيل', 139.54),
-    ('S29b:ثمانمية', 'ثمانمية', 140.65),
-    ('S29b:beat1', 'مو توقع', 147.42),
-    ('S29b:beat2', 'على نسبة', 154.17),
-    ('S29b:أقل', 'أقل', 160.94),
+    ('S21:lead1', 'الهدف الرابع', 0.35),
+    ('S21:lead2', 'تشرين الأول', 6.61),
+    ('S21:أربعة', 'أربعة', 10.12),
+    ('S21:خمسة', 'خمسة', 15.31),
+    ('S21:beat1', 'الرقم بوكالة', 19.96),
+    ('S21:وستمية', 'وستمية', 24.81),
+    ('S21b:الأرجح', 'الأرجح', 27.57),
+    ('S21b:بالدينار', 'بالدينار', 31.89),
+    ('S21b:ألف', 'ألف', 34.50),
+    ('S21b:يساوي', 'يساوي', 35.58),
+    ('S21b:ثلاثة', 'ثلاثة', 36.66),
+    ('S21b:beat1', 'بعدين خمسة', 42.68),
+    ('S21b:beat2', 'الأول بلا', 48.29),
+    ('S21b:beat3', 'ثبّتوا العملة', 54.10),
+    ('S22:عملياتها', 'عملياتها', 59.81),
+    ('S22:مراكز', 'مراكز', 61.04),
+    ('S22:خارج', 'خارج', 62.20),
+    ('S22:البلاد', 'البلاد', 63.00),
+    ('S22:التحصيل', 'التحصيل', 64.13),
+    ('S24:إعلانات', 'إعلانات', 66.91),
+    ('S24:ميديا', 'ميديا', 67.71),
+    ('S24:beat1', 'توك ويوتيوب', 72.71),
+    ('S24:بلا', 'بلا', 77.99),
+    ('S24:مكاتب', 'مكاتب', 78.79),
+    ('S24:لبرّا', 'لبرّا', 84.57),
+    ('rehook.ch04_math_twist', 'ولحد التسجيل ما ظهر تعريف', 85.42),
+    ('S24:beat2', 'لو نشاط', 89.91),
+    ('S24:beat2c', 'وهنا تنفتح المفاجأة', 94.40),
+    ('S24:beat3', 'رقم معلن', 99.44),
+    ('S24:beat4', 'وبعدها نشوف', 103.92),
+    ('S24:beat5', 'نختبر أضيق', 109.15),
+    ('S28:خمسة', 'خمسة', 114.37),
+    ('S28:مو', 'مو', 116.28),
+    ('S28:أرباح', 'أرباح', 117.08),
+    ('S28:صافي', 'وحدة', 118.19),
+    ('S29:خمسة', 'بإيرادات', 119.24),
+    ('S29:هامش', 'هامش', 120.64),
+    ('S29:ضريبة', 'قاعدة', 124.55),
+    ('S29:الناتج', 'الناتج', 128.32),
+    ('S29:مليون', 'مليون', 129.45),
+    ('S29:عشرين', 'عشرين', 130.64),
+    ('S29b:المستحيل', 'المستحيل', 136.41),
+    ('S29b:ثمانمية', 'ثمانمية', 137.21),
+    ('S29b:beat1', 'مو توقع', 141.68),
+    ('S29b:beat2', 'على نسبة', 146.22),
+    ('S29b:أقل', 'أقل', 150.81),
 ]
 
 
@@ -422,14 +424,14 @@ class Chapter04(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_at("S21:وستمية", 19.55))
-        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_at("S21b:يساوي", 27.85))
-        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_at("S22:التحصيل", 50.55))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch04.riser_math_twist", at=self.cue_at("rehook.ch04_math_twist", 68.50))
-        self.cue_sound("stinger", label="ch04.rehook_math_twist", at=self.cue_at("rehook.ch04_math_twist", 68.50))
-        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_at("S29:الناتج", 127.11))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch04.sub_drop_impossible_840", at=self.cue_at("S29b:المستحيل", 139.54))
-        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_at("S29b:المستحيل", 139.54))
+        self.cue_sound("counter_tick", label="ch04.s21_trade_jump", at=self.cue_at("S21:وستمية", 24.81))
+        self.cue_sound("hero_pop", label="ch04.s21b_dinar_conversion", at=self.cue_at("S21b:يساوي", 35.58))
+        self.cue_sound("alert", label="ch04.s22_outside_tax", at=self.cue_at("S22:التحصيل", 64.13))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch04.riser_math_twist", at=self.cue_at("rehook.ch04_math_twist", 85.42))
+        self.cue_sound("stinger", label="ch04.rehook_math_twist", at=self.cue_at("rehook.ch04_math_twist", 85.42))
+        self.cue_sound("counter_tick", label="ch04.s29_tax_math", at=self.cue_at("S29:الناتج", 128.32))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch04.sub_drop_impossible_840", at=self.cue_at("S29b:المستحيل", 136.41))
+        self.cue_sound("stinger", label="ch04.s29b_impossible_840", at=self.cue_at("S29b:المستحيل", 136.41))
 
     def construct(self):
         self.run_standard_chapter()
@@ -438,66 +440,67 @@ class Chapter04(ChapterDriver):
 
 CH05_WORD_CUES = [
     ('s32.ring', 'قارنوا', 0.00),
-    ('s32.arc', 'غطى', 1.96),
-    ('s32.centre', 'ثمانية', 2.76),
-    ('s32.drop', 'الإيرادات', 4.31),
-    ('s32.other_arc', 'وغير', 6.38),
-    ('s32.leader', 'النفطية', 7.18),
-    ('s32.other', 'خمسطعش', 7.98),
-    ('s31.sheet', 'وبسعر', 8.78),
-    ('s31.label', 'للمصارف', 9.62),
-    ('s31.hero', 'ألف', 10.79),
-    ('s31.unit', 'للدولار', 12.36),
-    ('s33.year', 'غير', 13.16),
-    ('s33.hero', 'أحدعش', 13.96),
-    ('s33.approx', 'مليار', 14.76),
-    ('s33.customs', 'المستحيل', 17.17),
-    ('s33.beat1', 'النفط', 22.76),
-    ('s33b.day', 'ميتين', 26.40),
-    ('s33b.tax', 'فالأربعة', 28.75),
-    ('s33b.beat1', 'أقل من', 33.17),
-    ('s33b.half', 'نص', 37.58),
-    ('rehook.ch05_customs_reality', 'واحد ونص بالمية', 38.38),
-    ('s34.cables', 'والكمارك', 39.18),
-    ('s34.box', 'وحدها', 39.98),
-    ('s34.hero', 'وتريليونين', 42.00),
-    ('s34.approx', 'أكثر', 46.42),
-    ('s34.quay_gold', 'فإذا', 48.48),
-    ('s34.quay_rest', 'المقصود', 49.28),
-    ('s34.beat1', 'يتجاوز الكمارك', 54.47),
-    ('s34.beat2', 'مفيد', 59.67),
-    ('s34.threshold', 'الكمارك', 65.26),
-    ('S23:فرض', 'فرض', 70.46),
-    ('S23:ضرائب', 'ضرائب', 76.84),
-    ('S23:رسوم', 'رسوم', 77.64),
-    ('S23:بقانون', 'بقانون', 83.71),
-    ('S25:انفرض', 'انفرض', 88.13),
-    ('S25:طلب', 'طلب', 89.30),
-    ('S25:تنتقل', 'تنتقل', 90.10),
-    ('S25:المواطن', 'المواطن', 92.55),
-    ('S26:بائع', 'بائع', 98.92),
-    ('S26:ياخذ', 'ياخذ', 100.10),
-    ('S26:دفع', 'دفع', 100.90),
-    ('S26:الاستلام', 'الاستلام', 101.70),
-    ('S26:beat1', 'عن الوزير', 106.08),
-    ('S26:beat2', 'وبعشرة كانون', 111.29),
-    ('S27:مية', 'مية', 116.09),
-    ('S27:وخمسين', 'وخمسين', 116.89),
-    ('S27:مليون', 'مليون', 117.69),
-    ('S27:beat1', 'وحدة', 121.29),
-    ('S27:توفير', 'توفير', 125.71),
-    ('s35.title', 'نقارن', 129.34),
-    ('s35.saving', 'التوفير', 130.91),
-    ('s35.tax', 'وضريبة', 134.15),
-    ('s35.baseline', 'بعيد', 138.57),
-    ('s35.tower', 'كمارك', 139.75),
-    ('s35.tower_lab', 'فوك', 141.42),
-    ('s35.beat1', 'تنحسب', 145.73),
-    ('cta.midroll_subscribe', 'فاشتركوا من هسه حتى توصلكم المقارنة', 150.25),
-    ('s36.promise', 'خلصنا', 154.17),
-    ('s36.useful', 'ممكن', 155.45),
-    ('s36.second', 'للثانية', 157.41),
-    ('s36.narrow', 'بالتعريف', 158.59),
+    ('s32.arc', 'غطى', 2.01),
+    ('s32.centre', 'ثمانية', 2.81),
+    ('s32.drop', 'الإيرادات', 4.41),
+    ('s32.other_arc', 'وغير', 6.54),
+    ('s32.leader', 'النفطية', 7.34),
+    ('s32.other', 'خمسطعش', 8.14),
+    ('s31.sheet', 'وبسعر', 8.94),
+    ('s31.label', 'للمصارف', 9.89),
+    ('s31.hero', 'ألف', 11.11),
+    ('s31.unit', 'للدولار', 12.73),
+    ('s33.year', 'غير', 13.53),
+    ('s33.hero', 'أحدعش', 14.36),
+    ('s33.approx', 'مليار', 15.16),
+    ('s33.customs', 'المستحيل', 17.39),
+    ('s33.beat1', 'النفط', 21.72),
+    ('s33b.day', 'ميتين', 25.73),
+    ('s33b.tax', 'فالأربعة', 28.29),
+    ('s33b.beat1', 'أقل من', 29.67),
+    ('s33b.half', 'نص', 30.47),
+    ('rehook.ch05_customs_reality', 'واحد ونص بالمية', 35.43),
+    ('s34.cables', 'والكمارك', 36.71),
+    ('s34.box', 'وحدها', 37.51),
+    ('s34.hero', 'وتريليونين', 40.86),
+    ('s34.approx', 'أكثر', 43.16),
+    ('s34.quay_gold', 'فإذا', 47.01),
+    ('s34.quay_rest', 'المقصود', 47.81),
+    ('s34.beat1', 'يتجاوز الكمارك', 52.54),
+    ('s34.beat2', 'مفيد', 56.93),
+    ('s34.threshold', 'منافسة النفط', 58.27),
+    ('s34.beat3', 'العبء على منو', 62.10),
+    ('S23:فرض', 'فرض', 66.39),
+    ('S23:ضرائب', 'ضرائب', 67.19),
+    ('S23:رسوم', 'رسوم', 69.97),
+    ('S23:بقانون', 'بقانون', 75.05),
+    ('S25:انفرض', 'انفرض', 82.48),
+    ('S25:طلب', 'طلب', 83.57),
+    ('S25:تنتقل', 'تنتقل', 84.37),
+    ('S25:المواطن', 'المواطن', 86.60),
+    ('S26:بائع', 'بائع', 92.46),
+    ('S26:ياخذ', 'ياخذ', 93.48),
+    ('S26:دفع', 'دفع', 94.28),
+    ('S26:الاستلام', 'الاستلام', 95.08),
+    ('S26:beat1', 'عن الوزير', 98.53),
+    ('S26:beat2', 'وبعشرة كانون', 103.21),
+    ('S27:مية', 'مية', 107.62),
+    ('S27:وخمسين', 'وخمسين', 108.42),
+    ('S27:مليون', 'مليون', 109.22),
+    ('S27:beat1', 'وحدة', 112.28),
+    ('S27:توفير', 'توفير', 113.08),
+    ('s35.title', 'نقارن', 119.61),
+    ('s35.saving', 'التوفير', 121.01),
+    ('s35.tax', 'وضريبة', 124.02),
+    ('s35.baseline', 'بعيد', 127.97),
+    ('s35.tower', 'كمارك', 128.99),
+    ('s35.tower_lab', 'فوك', 130.44),
+    ('s35.beat1', 'تنحسب', 134.68),
+    ('cta.midroll_subscribe', 'فاشتركوا من هسه حتى توصلكم المقارنة', 139.47),
+    ('s36.promise', 'خلصنا', 143.03),
+    ('s36.useful', 'ممكن', 144.19),
+    ('s36.second', 'للثانية', 145.93),
+    ('s36.narrow', 'بالتعريف', 146.98),
 ]
 
 
@@ -527,17 +530,17 @@ class Chapter05(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 2.76))
-        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 10.79))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch05.sub_drop_half_oil_day", at=self.cue_at("s33b.half", 37.58))
-        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 37.58))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 38.38))
-        self.cue_sound("stinger", label="ch05.rehook_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 38.38))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.cue_at("S23:بقانون", 83.71))
-        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 83.71))
-        self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.cue_at("s35.tower", 139.75))
-        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 139.75))
-        self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 150.25))
+        self.cue_sound("hero_pop", label="ch05.s32_oil_share_88", at=self.cue_at("s32.centre", 2.81))
+        self.cue_sound("counter_tick", label="ch05.s31_exchange_rate", at=self.cue_at("s31.hero", 11.11))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch05.sub_drop_half_oil_day", at=self.cue_at("s33b.half", 30.25))
+        self.cue_sound("alert", label="ch05.s33b_half_oil_day", at=self.cue_at("s33b.half", 30.25))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch05.riser_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 35.43))
+        self.cue_sound("stinger", label="ch05.rehook_customs_reality", at=self.cue_at("rehook.ch05_customs_reality", 35.43))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch05.tension_tax_by_law", at=self.cue_at("S23:بقانون", 75.05))
+        self.cue_sound("alert", label="ch05.s23_tax_by_law", at=self.cue_at("S23:بقانون", 75.05))
+        self.cue_sound("riser", gain_db=-21.5, label="ch05.riser_customs_tower", at=self.cue_at("s35.tower", 128.99))
+        self.cue_sound("stinger", label="ch05.s35_customs_tower", at=self.cue_at("s35.tower", 128.99))
+        self.cue_sound("hero_pop", label="ch05.cta_midroll_subscribe", at=self.cue_at("cta.midroll_subscribe", 139.47))
 
     def construct(self):
         self.run_standard_chapter()
@@ -545,59 +548,59 @@ class Chapter05(ChapterDriver):
 
 
 CH06_WORD_CUES = [
-    ('s37.road', 'الاختبار الثاني', 0.39),
-    ('s37.decision', 'ومنو يملك القرار والبيانات', 5.20),
-    ('s37.apr', 'قرار نيابي', 10.75),
-    ('s37.court_date', 'وبثلاثة عشر كانون الأول', 15.60),
-    ('s37.sep', 'المحكمة الاتحادية', 19.83),
-    ('s37.interest', 'الرد لأن شرط المصلحة', 23.80),
-    ('s37.jun', 'للمادة ستة وثمانين', 28.62),
-    ('s37.const_law', 'تشكيل الوزارات ووظائفها', 31.80),
-    ('s37.revenue_q', 'ومنو يجمع الإيراد', 37.50),
-    ('s37.oct', 'خلال ثلاثة أشهر', 43.76),
-    ('s37.no_start', 'فما نحسب شكد مر', 48.20),
-    ('s38.beat0', 'مو موعد قانوني ملزم', 52.50),
-    ('s38.adviser', 'قصة الدراسة', 57.35),
-    ('s38.beat1', 'دراسة معمقة أخذت', 62.00),
-    ('s38.idea', 'الفكرة بدت', 69.26),
-    ('s38.overlap', 'ثلاث مراحل ممكنة', 76.11),
-    ('s38.badge', 'ما انشرحت لليوم', 79.23),
-    ('s39.feasibility', 'دراسة الجدوى بحزيران', 80.89),
-    ('s39.beat1', 'وأوصت بجهة متخصصة', 86.00),
-    ('s39.hero', 'مية وتلاثة وتلاثين صفحة', 93.20),
-    ('s39.reported', 'بلا وثيقة منشورة', 94.86),
-    ('s39.two', 'إذا جانتا وثيقتين', 98.77),
-    ('s39.verify', 'طريق التحقق', 100.82),
-    ('s40.darraji', 'الدراجي يكول', 106.00),
-    ('s40.right_words', 'قرار اقتصادي', 108.06),
-    ('s40.beat1', 'وكالة الأنباء العراقية نقلت', 112.80),
-    ('s40.left_words', 'رياض التميمي', 117.14),
-    ('s40.vs', 'الحقيبة راحت لكتلة خدمات', 118.41),
-    ('s41.thread_r', 'والروايتان ممكن يجتمعان', 123.59),
-    ('s41.right', 'تحضير بدأ', 124.76),
-    ('s41.thread_l', 'وتخصيص الحقيبة', 126.82),
-    ('s41.left', 'تحالف خدمات', 129.94),
-    ('s41.knot', 'هيئته القيادية', 131.21),
-    ('s41.verdict', 'سؤال التخصيص مشروع', 134.73),
-    ('rehook.ch06_budget_stakes', 'ورواية التخصيص', 136.00),
-    ('s42.box', 'ولادة الوزارة', 141.96),
-    ('s42.check', 'يمس الموازنة مباشرة', 143.91),
-    ('s42.vote', 'قاطعت الجلسة', 147.92),
-    ('s42.minister', 'بيوم التصويت', 148.72),
-    ('s43.name', 'ومنو يقودها', 149.58),
-    ('s43.reconstruction', 'وزير سابق للإعمار', 151.14),
-    ('s43.industry', 'وزير للصناعة', 154.76),
-    ('s43.beat1', 'التصنيع الحربي من ألفين', 159.50),
-    ('s43.beat2', 'ألغت المحكمة الاتحادية', 164.00),
-    ('s43.masters', 'وعنده ماجستير', 169.12),
-    ('s43.beat3', 'حسب ملف الترشيح', 173.50),
-    ('s44.digital', 'بالأمن السيبراني والبوابات الذكية', 177.81),
-    ('s44.military', 'مستشار فني لرئيس الوزراء', 179.87),
-    ('s44.sudani_term', 'السوداني من تشرين الثاني', 184.00),
-    ('s44.overlap_story', 'بداية النقاش من رواية', 188.50),
-    ('s44.adviser', 'تداخلت ويا بدايتها', 192.67),
-    ('s44.verdict', 'خلفية تقنية', 199.41),
-    ('s44.tail1', 'الفريق الفني اللي وياه', 205.47),
+    ('s37.road', 'الاختبار الثاني', 0.38),
+    ('s37.decision', 'ومنو يملك القرار والبيانات', 5.04),
+    ('s37.apr', 'قرار نيابي', 10.12),
+    ('s37.court_date', 'وبثلاثة عشر كانون الأول', 15.51),
+    ('s37.sep', 'المحكمة الاتحادية', 18.60),
+    ('s37.interest', 'الرد لأن شرط المصلحة', 22.76),
+    ('s37.jun', 'للمادة ستة وثمانين', 26.70),
+    ('s37.const_law', 'تشكيل الوزارات ووظائفها', 29.18),
+    ('s37.revenue_q', 'ومنو يجمع الإيراد', 36.59),
+    ('s37.oct', 'خلال ثلاثة أشهر', 41.06),
+    ('s37.no_start', 'فما نحسب شكد مر', 44.57),
+    ('s38.beat0', 'مو موعد قانوني ملزم', 50.18),
+    ('s38.adviser', 'قصة الدراسة', 52.42),
+    ('s38.beat1', 'دراسة معمقة أخذت', 57.26),
+    ('s38.idea', 'الفكرة بدت', 63.28),
+    ('s38.overlap', 'ثلاث مراحل ممكنة', 69.38),
+    ('s38.badge', 'ما انشرحت لليوم', 72.53),
+    ('s39.feasibility', 'دراسة الجدوى بحزيران', 74.16),
+    ('s39.beat1', 'وأوصت بجهة متخصصة', 78.48),
+    ('s39.hero', 'مية وتلاثة وتلاثين صفحة', 85.89),
+    ('s39.reported', 'بلا وثيقة منشورة', 87.39),
+    ('s39.two', 'إذا جانتا وثيقتين', 91.28),
+    ('s39.verify', 'طريق التحقق', 93.34),
+    ('s40.darraji', 'الدراجي يكول', 98.68),
+    ('s40.right_words', 'قرار اقتصادي', 100.86),
+    ('s40.beat1', 'وكالة الأنباء العراقية نقلت', 105.57),
+    ('s40.left_words', 'رياض التميمي', 109.20),
+    ('s40.vs', 'الحقيبة راحت لكتلة خدمات', 110.42),
+    ('s41.thread_r', 'والروايتان ممكن يجتمعان', 115.29),
+    ('s41.right', 'تحضير بدأ', 116.50),
+    ('s41.thread_l', 'وتخصيص الحقيبة', 118.62),
+    ('s41.left', 'تحالف خدمات', 121.72),
+    ('s41.knot', 'هيئته القيادية', 122.99),
+    ('s41.verdict', 'سؤال التخصيص مشروع', 126.28),
+    ('rehook.ch06_budget_stakes', 'ورواية التخصيص', 127.47),
+    ('s42.box', 'ولادة الوزارة', 133.05),
+    ('s42.check', 'يمس الموازنة مباشرة', 134.69),
+    ('s42.vote', 'قاطعت الجلسة', 138.42),
+    ('s42.minister', 'بيوم التصويت', 139.22),
+    ('s43.name', 'ومنو يقودها', 140.02),
+    ('s43.reconstruction', 'وزير سابق للإعمار', 141.57),
+    ('s43.industry', 'وزير للصناعة', 145.10),
+    ('s43.beat1', 'التصنيع الحربي من ألفين', 149.42),
+    ('s43.beat2', 'ألغت المحكمة الاتحادية', 152.23),
+    ('s43.masters', 'وعنده ماجستير', 159.13),
+    ('s43.beat3', 'حسب ملف الترشيح', 164.92),
+    ('s44.digital', 'بالأمن السيبراني والبوابات الذكية', 167.40),
+    ('s44.military', 'مستشار فني لرئيس الوزراء', 169.54),
+    ('s44.sudani_term', 'السوداني من تشرين الثاني', 172.16),
+    ('s44.overlap_story', 'بداية النقاش من رواية', 177.29),
+    ('s44.adviser', 'تداخلت ويا بدايتها', 182.14),
+    ('s44.verdict', 'خلفية تقنية', 188.79),
+    ('s44.tail1', 'الفريق الفني اللي وياه', 194.82),
 ]
 
 
@@ -623,15 +626,15 @@ class Chapter06(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("transition", label="ch06.s37_origin_timeline", at=self.cue_at("s37.road", 0.39))
-        self.cue_sound("counter_tick", label="ch06.s39_study_133_pages", at=self.cue_at("s39.hero", 93.20))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch06.tension_two_stories", at=self.cue_at("s40.vs", 118.41))
-        self.cue_sound("alert", label="ch06.s40_two_stories", at=self.cue_at("s40.vs", 118.41))
-        self.cue_sound("riser", gain_db=-21.5, label="ch06.riser_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 136.00))
-        self.cue_sound("stinger", label="ch06.rehook_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 136.00))
-        self.cue_sound("hero_pop", label="ch06.s42_parliament_vote", at=self.cue_at("s42.check", 143.91))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch06.sub_drop_cv_verdict", at=self.cue_at("s44.digital", 177.81))
-        self.cue_sound("stinger", label="ch06.s44_cv_verdict", at=self.cue_at("s44.digital", 177.81))
+        self.cue_sound("transition", label="ch06.s37_origin_timeline", at=self.cue_at("s37.road", 0.38))
+        self.cue_sound("counter_tick", label="ch06.s39_study_133_pages", at=self.cue_at("s39.hero", 85.89))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch06.tension_two_stories", at=self.cue_at("s40.vs", 110.42))
+        self.cue_sound("alert", label="ch06.s40_two_stories", at=self.cue_at("s40.vs", 110.42))
+        self.cue_sound("riser", gain_db=-21.5, label="ch06.riser_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 127.47))
+        self.cue_sound("stinger", label="ch06.rehook_budget_stakes", at=self.cue_at("rehook.ch06_budget_stakes", 127.47))
+        self.cue_sound("hero_pop", label="ch06.s42_parliament_vote", at=self.cue_at("s42.check", 134.69))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch06.sub_drop_cv_verdict", at=self.cue_at("s44.digital", 167.40))
+        self.cue_sound("stinger", label="ch06.s44_cv_verdict", at=self.cue_at("s44.digital", 167.40))
 
     def construct(self):
         self.run_standard_chapter()
@@ -639,91 +642,91 @@ class Chapter06(ChapterDriver):
 
 
 CH07_WORD_CUES = [
-    ('s45.question', 'أعلنت', 0.77),
-    ('s45.huquq', 'حقوق', 2.31),
-    ('s45.ishraqa', 'وإشراقة', 3.11),
-    ('s45.abshir', 'وأبشر', 3.91),
-    ('s45.badr', 'بدر', 5.88),
-    ('s45.independents', 'ومستقلين', 6.68),
-    ('s46.table', 'اعتراض', 10.61),
-    ('s46.hero', 'على', 11.41),
-    ('s46.reasons', 'الحكومة', 12.21),
-    ('s46.beat1', 'وحدة شاغرة', 16.49),
-    ('s46.beat2', 'توسّع إداري', 20.84),
-    ('s47.seats', 'حضر', 25.56),
-    ('s47.present', 'ميتين', 26.36),
-    ('s47.total', 'تلثمية', 28.75),
-    ('s47.absent', 'ثمانية', 30.67),
-    ('s48.declared', 'ثمنطعش', 33.09),
-    ('s48.beat1', 'كانون', 36.94),
-    ('s48.q', 'فما', 41.29),
-    ('s48.absent', 'الغايبين', 42.93),
-    ('rehook.ch07_cost_stakes', 'كلفة تشكيلات هاي الوزارة', 44.50),
-    ('s49.door', 'لباب', 47.27),
-    ('s49.door_lab', 'محاصصة', 48.07),
-    ('s49.posts', 'درجات', 48.87),
-    ('s49.wanted', 'تقلل', 50.35),
-    ('s50.who', 'وتضبط', 51.15),
-    ('s50.trunk', 'وحذّرت', 52.00),
-    ('s50.beat1', 'بسبعة', 56.24),
-    ('s50.beat2', 'مباشرة بالصلاحيات', 61.07),
-    ('s50.branches', 'الهيكل', 65.41),
-    ('s50.dept', 'الجديد', 66.21),
-    ('s50.leaves', 'يولّد', 67.01),
-    ('s50.section', 'خمسة', 67.81),
-    ('s51.departments', 'على', 68.61),
-    ('s51.dozens', 'وعشرات', 69.41),
-    ('s51.over75', 'وبعض', 70.21),
-    ('s51.unit', 'وسبعين', 72.06),
-    ('s51.transcript', 'المؤتمر', 74.37),
-    ('s52.question', 'واستشهدت', 76.02),
-    ('s52.cited', 'تسعمية', 77.17),
-    ('s52.circulated', 'خمسمية', 80.75),
-    ('s52.beat1', 'وما نكدر', 85.09),
-    ('s52.clash', 'جديدة', 89.71),
-    ('s52.beat2', 'بندوة المهندسين', 94.05),
-    ('s52b.start300', 'تلثمية', 98.40),
-    ('s52b.to600', 'ستمية', 101.58),
-    ('s52b.question', 'تشمل', 102.38),
-    ('s52b.staff4000', 'أربعة', 106.69),
-    ('s53.building', 'نرجع', 109.49),
-    ('s53.roof', 'الوزارة', 112.19),
-    ('s53.crane', 'يهم', 114.99),
-    ('s53.late', 'منين', 117.30),
-    ('s53.beat1', 'وهنا تدخل', 123.19),
-    ('rehook.ch07_pocket_tax', 'تظهر كلفة الوزارة', 128.79),
-    ('s53e.beat0', 'الرسوم على التطبيقات', 132.50),
-    ('s53e.discussed', 'بخمسطعش', 133.51),
-    ('s53e.statement', 'بيان', 135.83),
-    ('s53e.reports', 'تقارير', 140.94),
-    ('s53e.two', 'روايتان', 144.12),
-    ('s53e.update', 'تأجل', 148.08),
-    ('s53e.beat1', 'وعشرين', 152.42),
-    ('s53b.draft', 'ما', 157.15),
-    ('s53b.beat1', 'الخبير الاقتصادي', 161.88),
-    ('s53b.ten', 'عشرة', 166.60),
-    ('s53b.scope', 'الهاتف', 167.76),
-    ('s53b.description', 'وصفها', 172.87),
-    ('s53b.draft_note', 'الرسمي', 174.03),
-    ('s53f.attrib', 'المرسومي', 174.90),
-    ('s53f.fees', 'رسوم', 176.06),
-    ('s53f.creators', 'وصناع', 177.60),
-    ('s53f.norate', 'بلا', 178.47),
-    ('s53c.article', 'تسعطعش', 181.56),
-    ('s53c.attrib', 'استعراضه', 182.71),
-    ('s53c.who', 'الوزراء', 183.58),
-    ('s53c.retain', 'والاحتفاظ', 186.77),
-    ('s53c.eighty', 'بثمانين', 187.57),
-    ('s53c.includes', 'تشمل', 189.08),
-    ('s53c.beat1', 'إلا بقانون', 194.97),
-    ('s53c.beat2', 'حصتها منها', 201.34),
-    ('s53d.twenty', 'عشرين', 207.22),
-    ('s53d.cancelled', 'بالحقيقة', 210.41),
-    ('s53d.ten', 'العشرة', 213.49),
-    ('s53d.basis', 'أساس', 215.90),
-    ('s53d.tail1', 'يحتاج نص', 221.40),
-    ('s53d.tail2', 'بديل أخف', 226.90),
-    ('s53d.tail3', 'الفلوس وحدها', 230.47),
+    ('s45.question', 'أعلنت', 0.73),
+    ('s45.huquq', 'حقوق', 2.19),
+    ('s45.ishraqa', 'وإشراقة', 2.99),
+    ('s45.abshir', 'وأبشر', 3.79),
+    ('s45.badr', 'بدر', 5.67),
+    ('s45.independents', 'ومستقلين', 6.47),
+    ('s46.table', 'اعتراض', 10.33),
+    ('s46.hero', 'على', 11.13),
+    ('s46.reasons', 'الحكومة', 11.93),
+    ('s46.beat1', 'وحدة شاغرة', 15.88),
+    ('s46.beat2', 'توسّع إداري', 19.86),
+    ('s47.seats', 'حضر', 24.20),
+    ('s47.present', 'ميتين', 25.00),
+    ('s47.total', 'تلثمية', 27.20),
+    ('s47.absent', 'ثمانية', 28.96),
+    ('s48.declared', 'ثمنطعش', 30.36),
+    ('s48.beat1', 'كانون', 35.15),
+    ('s48.q', 'فما', 39.06),
+    ('s48.absent', 'الغايبين', 40.55),
+    ('rehook.ch07_cost_stakes', 'كلفة تشكيلات هاي الوزارة', 42.32),
+    ('s49.door', 'لباب', 44.57),
+    ('s49.door_lab', 'محاصصة', 45.37),
+    ('s49.posts', 'درجات', 46.17),
+    ('s49.wanted', 'تقلل', 47.53),
+    ('s50.who', 'وتضبط', 48.33),
+    ('s50.trunk', 'وحذّرت', 49.13),
+    ('s50.beat1', 'بسبعة', 53.30),
+    ('s50.beat2', 'مباشرة بالصلاحيات', 58.15),
+    ('s50.branches', 'الهيكل', 62.46),
+    ('s50.dept', 'الجديد', 63.26),
+    ('s50.leaves', 'يولّد', 64.06),
+    ('s50.section', 'خمسة', 64.86),
+    ('s51.departments', 'على', 65.66),
+    ('s51.dozens', 'وعشرات', 66.46),
+    ('s51.over75', 'وبعض', 67.26),
+    ('s51.unit', 'وسبعين', 68.73),
+    ('s51.transcript', 'المؤتمر', 70.72),
+    ('s52.question', 'واستشهدت', 72.26),
+    ('s52.cited', 'تسعمية', 73.42),
+    ('s52.circulated', 'خمسمية', 76.91),
+    ('s52.beat1', 'وما نكدر', 80.77),
+    ('s52.clash', 'جديدة', 85.04),
+    ('s52.beat2', 'بندوة المهندسين', 89.06),
+    ('s52b.start300', 'تلثمية', 93.16),
+    ('s52b.to600', 'ستمية', 94.25),
+    ('s52b.question', 'تشمل', 96.52),
+    ('s52b.staff4000', 'أربعة', 100.95),
+    ('s53.building', 'نرجع', 103.57),
+    ('s53.roof', 'الوزارة', 106.27),
+    ('s53.crane', 'يهم', 109.00),
+    ('s53.late', 'منين', 111.08),
+    ('s53.beat1', 'وهنا تدخل', 116.67),
+    ('rehook.ch07_pocket_tax', 'تظهر كلفة الوزارة', 118.28),
+    ('s53e.beat0', 'الرسوم على التطبيقات', 120.95),
+    ('s53e.discussed', 'بخمسطعش', 126.74),
+    ('s53e.statement', 'بيان', 128.90),
+    ('s53e.reports', 'تقارير', 134.06),
+    ('s53e.two', 'روايتان', 137.31),
+    ('s53e.update', 'تأجل', 141.27),
+    ('s53e.beat1', 'وعشرين', 143.27),
+    ('s53b.draft', 'ما', 149.95),
+    ('s53b.beat1', 'الخبير الاقتصادي', 154.71),
+    ('s53b.ten', 'عشرة', 159.63),
+    ('s53b.scope', 'الهاتف', 160.81),
+    ('s53b.description', 'وصفها', 166.01),
+    ('s53b.draft_note', 'الرسمي', 167.18),
+    ('s53f.attrib', 'المرسومي', 168.09),
+    ('s53f.fees', 'رسوم', 169.33),
+    ('s53f.creators', 'وصناع', 170.99),
+    ('s53f.norate', 'بلا', 171.92),
+    ('s53c.article', 'تسعطعش', 174.96),
+    ('s53c.attrib', 'استعراضه', 176.10),
+    ('s53c.who', 'الوزراء', 177.03),
+    ('s53c.retain', 'والاحتفاظ', 180.65),
+    ('s53c.eighty', 'بثمانين', 181.45),
+    ('s53c.includes', 'تشمل', 183.28),
+    ('s53c.beat1', 'إلا بقانون', 188.74),
+    ('s53c.beat2', 'حصتها منها', 194.61),
+    ('s53d.twenty', 'عشرين', 199.77),
+    ('s53d.cancelled', 'بالحقيقة', 203.27),
+    ('s53d.ten', 'العشرة', 206.24),
+    ('s53d.basis', 'أساس', 208.54),
+    ('s53d.tail1', 'يحتاج نص', 213.76),
+    ('s53d.tail2', 'بديل أخف', 218.86),
+    ('s53d.tail3', 'الفلوس وحدها', 222.03),
 ]
 
 
@@ -756,18 +759,18 @@ class Chapter07(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_at("s45.question", 0.77))
-        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_at("s47.present", 26.36))
-        self.cue_sound("riser", gain_db=-21.0, label="ch07.riser_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 44.50))
-        self.cue_sound("stinger", label="ch07.rehook_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 44.50))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch07.tension_yasiri_warning", at=self.cue_at("s50.trunk", 52.00))
-        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_at("s50.trunk", 52.00))
-        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_at("s52.cited", 77.17))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch07.riser_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 128.79))
-        self.cue_sound("stinger", label="ch07.rehook_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 128.79))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch07.sub_drop_article19_retain80", at=self.cue_at("s53c.eighty", 187.57))
-        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_at("s53c.eighty", 187.57))
-        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_at("s53d.cancelled", 210.41))
+        self.cue_sound("hero_pop", label="ch07.s45_boycott_blocs", at=self.cue_at("s45.question", 0.73))
+        self.cue_sound("counter_tick", label="ch07.s47_attendance_261", at=self.cue_at("s47.present", 24.93))
+        self.cue_sound("riser", gain_db=-21.0, label="ch07.riser_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 42.32))
+        self.cue_sound("stinger", label="ch07.rehook_cost_stakes", at=self.cue_at("rehook.ch07_cost_stakes", 42.32))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch07.tension_yasiri_warning", at=self.cue_at("s50.trunk", 49.12))
+        self.cue_sound("alert", label="ch07.s50_yasiri_warning", at=self.cue_at("s50.trunk", 49.12))
+        self.cue_sound("counter_tick", label="ch07.s52_number_clash", at=self.cue_at("s52.cited", 73.42))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch07.riser_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 118.28))
+        self.cue_sound("stinger", label="ch07.rehook_pocket_tax", at=self.cue_at("rehook.ch07_pocket_tax", 118.28))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch07.sub_drop_article19_retain80", at=self.cue_at("s53c.eighty", 181.08))
+        self.cue_sound("alert", label="ch07.s53c_article19_retain80", at=self.cue_at("s53c.eighty", 181.08))
+        self.cue_sound("stinger", label="ch07.s53d_tax_20_vs_10", at=self.cue_at("s53d.cancelled", 203.27))
 
     def construct(self):
         self.run_standard_chapter()
@@ -775,34 +778,34 @@ class Chapter07(ChapterDriver):
 
 
 CH08_WORD_CUES = [
-    ('s54.lead1', 'انتقل إلها', 0.39),
-    ('s54.from_zero', 'الصفر', 4.67),
-    ('s54.five_entities', 'خمس جهات', 9.05),
-    ('s54.beat1', 'الذكاء الاصطناعي', 14.21),
-    ('s54.beat2', 'والخامسة هيئة', 19.09),
-    ('s54.beat3', 'ويا كل', 23.75),
-    ('s55.seven_fields', 'سبع دوائر', 28.92),
-    ('s55.work_fields', 'مجالات عمل', 31.74),
-    ('s55.beat1', 'وملاك وميزانية', 36.90),
-    ('s55.three_groups', 'والحوكمة', 42.17),
-    ('s55.beat2', 'والكتاب المنقول', 46.94),
-    ('rehook.ch08_turning_point', 'وهنا نوصل لأكبر نقطة تحوّل بالقصة كلها', 52.10),
-    ('s55.beat3', 'البحث العلمي', 57.08),
-    ('s55.beat4', 'ملاك منشور', 62.19),
-    ('s56.company', 'الشركة العامة', 67.29),
-    ('s56.industry', 'شنو', 68.95),
-    ('s57.staff', 'تنتقل', 70.12),
-    ('s57.assets', 'وأصولها', 70.92),
-    ('s59.pm_office', 'الأول', 74.89),
-    ('s59.nsa', 'لتجهيز', 79.27),
-    ('s60.transferred', 'نقل', 83.27),
-    ('s61.one_roof', 'بسقف واحد', 87.26),
-    ('s62.disappeared', 'إذا', 88.43),
-    ('s62.science_tech', 'واضحة', 89.23),
-    ('s65.not_cosmetic', 'إذا', 90.03),
-    ('s65.link', 'جهة', 93.59),
-    ('s65.beat1', 'العلوم هو', 99.53),
-    ('s65.beat2', 'وهنا أزمة', 104.30),
+    ('s54.lead1', 'انتقل إلها', 0.33),
+    ('s54.from_zero', 'من الصفر', 3.66),
+    ('s54.five_entities', 'خمس جهات', 7.71),
+    ('s54.beat1', 'ومديرية الذكاء الاصطناعي', 12.54),
+    ('s54.beat2', 'والخامسة هيئة البحث العلمي', 18.50),
+    ('s54.beat3', 'ويا كل جهة', 22.49),
+    ('s55.seven_fields', 'سبع دوائر جديدة', 27.30),
+    ('s55.work_fields', 'مجالات عمل', 29.83),
+    ('s55.beat1', 'وملاك وميزانية', 34.58),
+    ('s55.three_groups', 'والحوكمة وتبسيط الإجراءات', 40.94),
+    ('s55.beat2', 'والكتاب المنقول', 47.26),
+    ('rehook.ch08_turning_point', 'وهنا نوصل لأكبر نقطة تحوّل بالقصة كلها', 52.29),
+    ('s55.beat3', 'كوادر هيئة البحث العلمي', 56.12),
+    ('s55.beat4', 'بلا جدول ملاك منشور', 61.04),
+    ('s56.company', 'الشركة العامة للأنظمة الإلكترونية', 66.90),
+    ('s56.industry', 'شنو مصيرها', 69.24),
+    ('s57.staff', 'تنتقل بملاكاتها', 70.43),
+    ('s57.assets', 'وأصولها ومقراتها', 71.23),
+    ('s59.pm_office', 'تابعة لوزارة الصناعة والمعادن', 76.39),
+    ('s59.nsa', 'لتجهيز فروع شركة', 79.54),
+    ('s60.transferred', 'أكو نقل مقرر', 82.96),
+    ('s61.one_roof', 'الجديد هو جمع أدوات', 85.00),
+    ('s62.disappeared', 'واختفاء «العلوم والتكنولوجيا»', 90.88),
+    ('s62.science_tech', 'بلا تفسير رسمي منشور', 93.37),
+    ('s65.not_cosmetic', 'ما جان تفصيل شكلي', 95.13),
+    ('s65.link', 'لأن اسم العلوم', 97.26),
+    ('s65.beat1', 'بالوزارة الجديدة', 99.19),
+    ('s65.beat2', 'وهنا أزمة العلوم', 102.51),
 ]
 
 
@@ -826,14 +829,14 @@ class Chapter08(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch08.s54_five_entities", at=self.cue_at("s54.five_entities", 9.05))
-        self.cue_sound("counter_tick", label="ch08.s55_seven_fields", at=self.cue_at("s55.seven_fields", 28.92))
-        self.cue_sound("riser", gain_db=-21.5, label="ch08.riser_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.10))
-        self.cue_sound("stinger", label="ch08.rehook_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.10))
-        self.cue_sound("transition", label="ch08.s56_general_company", at=self.cue_at("s56.company", 67.29))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch08.sub_drop_science_disappeared", at=self.cue_at("s62.disappeared", 88.43))
-        self.cue_sound("alert", label="ch08.s62_science_disappeared", at=self.cue_at("s62.disappeared", 88.43))
-        self.cue_sound("stinger", label="ch08.s65_not_cosmetic", at=self.cue_at("s65.not_cosmetic", 90.03))
+        self.cue_sound("hero_pop", label="ch08.s54_five_entities", at=self.cue_at("s54.five_entities", 7.71))
+        self.cue_sound("counter_tick", label="ch08.s55_seven_fields", at=self.cue_at("s55.seven_fields", 27.30))
+        self.cue_sound("riser", gain_db=-21.5, label="ch08.riser_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.29))
+        self.cue_sound("stinger", label="ch08.rehook_turning_point", at=self.cue_at("rehook.ch08_turning_point", 52.29))
+        self.cue_sound("transition", label="ch08.s56_general_company", at=self.cue_at("s56.company", 66.90))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch08.sub_drop_science_disappeared", at=self.cue_at("s62.disappeared", 90.88))
+        self.cue_sound("alert", label="ch08.s62_science_disappeared", at=self.cue_at("s62.disappeared", 90.88))
+        self.cue_sound("stinger", label="ch08.s65_not_cosmetic", at=self.cue_at("s65.not_cosmetic", 95.13))
 
     def construct(self):
         self.run_standard_chapter()
@@ -841,33 +844,34 @@ class Chapter08(ChapterDriver):
 
 
 CH09_WORD_CUES = [
-    ('s66.no_explanation', 'وزارة للعلوم والتكنولوجيا', 1.21),
-    ('s67.founded_2003', 'ألفين وتلاثة', 2.82),
-    ('s68.merged_2015', 'اندمجت', 4.14),
-    ('s68.higher_ed', 'التعليم العالي', 4.94),
-    ('s68.beat1', 'وقتها', 10.29),
-    ('s69.nine_years', 'تسع سنين', 15.63),
-    ('s70.law17', 'قانون سبعطعش', 16.84),
-    ('s70.authority', 'هيئة البحث العلمي', 23.91),
-    ('s71.four_thousand', 'أربعة آلاف', 28.85),
-    ('s71.beat1', 'مختلفين', 34.60),
-    ('s71.beat2', 'قرار بنقل', 40.35),
-    ('s72.protests', 'بمظاهرات', 46.09),
-    ('s72.jadriya', 'بالجادرية', 46.89),
-    ('s72.beat1', 'بعدها أصدر', 51.95),
-    ('s72.beat2', 'وامتيازات المنقولين', 56.89),
-    ('s73.pm_guarantee', 'توجيه', 62.24),
-    ('s73.not_law', 'مو قانون', 63.04),
-    ('s74.court_case', 'طعن قضائي', 64.25),
-    ('s74.how_transfer', 'شلون تنقل', 70.00),
-    ('s76.research_future', 'البحث العلمي', 77.47),
-    ('s76.beat1', 'يجيب ربح', 82.41),
-    ('s76.beat2', 'العلوم', 86.84),
-    ('s76.beat3', 'العلوم', 90.98),
-    ('s76.long_term', 'طويل الأمد', 91.79),
-    ('rehook.ch09_practical_wall', 'أكو مفاجأة أكبر تنتظركم بالتطبيق العملي', 95.52),
-    ('s76.tail1', 'الإلكتروني من', 101.27),
-    ('s76.tail2', 'يوصل', 107.42),
+    ('s66.no_explanation', 'العراق جانت عنده وزارة للعلوم', 0.00),
+    ('s67.founded_2003', 'والتكنولوجيا من ألفين وتلاثة', 2.01),
+    ('s68.merged_2015', 'اندمجت', 4.12),
+    ('s68.higher_ed', 'التعليم العالي', 4.93),
+    ('s68.beat1', 'وقتها', 10.22),
+    ('s69.nine_years', 'وبقى الدمج بلا تثبيت', 13.03),
+    ('s70.law17', 'قانون سبعطعش', 15.95),
+    ('s70.authority', 'هيئة البحث العلمي', 22.25),
+    ('s71.four_thousand', 'أربعة آلاف', 27.22),
+    ('s71.beat1', 'مختلفين', 32.24),
+    ('s71.beat2', 'قرار بنقل الهيئة', 37.78),
+    ('s72.protests', 'بمظاهرات', 43.59),
+    ('s72.jadriya', 'بالجادرية', 44.39),
+    ('s72.beat1', 'بعدها أصدر رئيس الوزراء', 49.36),
+    ('s72.beat2', 'وامتيازات المنقولين', 53.79),
+    ('s73.pm_guarantee', 'تبقى كاملة', 54.59),
+    ('s73.not_law', 'التوجيه مو قانون', 58.90),
+    ('s74.court_case', 'طعن قضائي', 60.63),
+    ('s74.how_transfer', 'شلون تنقل هيئة', 65.54),
+    ('s76.research_future', 'البحث العلمي', 72.30),
+    ('s76.beat1', 'يجيب ربح سريع', 76.59),
+    ('s76.beat2', 'حصة العلوم', 79.94),
+    ('s76.beat3', 'ربح سريع', 83.14),
+    ('s76.long_term', 'طويل الأمد', 84.53),
+    ('rehook.ch09_practical_wall', 'أكو مفاجأة أكبر تنتظركم بالتطبيق العملي', 87.94),
+    ('s76.tail1', 'بجدار الدفع الإلكتروني', 92.58),
+    ('s76.tail1b', 'لا العائد الضريبي', 97.80),
+    ('s76.tail2', 'يحسم غطاءها وكلفتها', 103.09),
 ]
 
 
@@ -892,16 +896,16 @@ class Chapter09(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("alert", label="ch09.s66_no_explanation", at=self.cue_at("s66.no_explanation", 1.21))
-        self.cue_sound("transition", label="ch09.s67_founded_2003", at=self.cue_at("s67.founded_2003", 2.82))
-        self.cue_sound("counter_tick", label="ch09.s69_nine_years", at=self.cue_at("s69.nine_years", 15.63))
-        self.cue_sound("counter_tick", label="ch09.s71_four_thousand", at=self.cue_at("s71.four_thousand", 28.85))
-        self.cue_sound("hero_pop", label="ch09.s72_jadriya_protests", at=self.cue_at("s72.protests", 46.09))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch09.tension_court_challenge", at=self.cue_at("s74.court_case", 64.25))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch09.sub_drop_court_challenge", at=self.cue_at("s74.court_case", 64.25))
-        self.cue_sound("stinger", label="ch09.s74_court_challenge", at=self.cue_at("s74.court_case", 64.25))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch09.riser_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 95.52))
-        self.cue_sound("stinger", label="ch09.rehook_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 95.52))
+        self.cue_sound("alert", label="ch09.s66_no_explanation", at=self.cue_at("s66.no_explanation", 0.00))
+        self.cue_sound("transition", label="ch09.s67_founded_2003", at=self.cue_at("s67.founded_2003", 2.01))
+        self.cue_sound("counter_tick", label="ch09.s69_nine_years", at=self.cue_at("s69.nine_years", 13.03))
+        self.cue_sound("counter_tick", label="ch09.s71_four_thousand", at=self.cue_at("s71.four_thousand", 27.22))
+        self.cue_sound("hero_pop", label="ch09.s72_jadriya_protests", at=self.cue_at("s72.protests", 43.59))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch09.tension_court_challenge", at=self.cue_at("s74.court_case", 60.63))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch09.sub_drop_court_challenge", at=self.cue_at("s74.court_case", 60.63))
+        self.cue_sound("stinger", label="ch09.s74_court_challenge", at=self.cue_at("s74.court_case", 60.63))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch09.riser_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 87.94))
+        self.cue_sound("stinger", label="ch09.rehook_practical_wall", at=self.cue_at("rehook.ch09_practical_wall", 87.94))
 
     def construct(self):
         self.run_standard_chapter()
@@ -987,26 +991,26 @@ class Chapter10(ChapterDriver):
 
 
 CH11_WORD_CUES = [
-    ('s84.ai_ground', 'الذكاء الاصطناعي والابتكار', 1.54),
-    ('s84.power', 'الكهرباء والتبريد', 8.31),
-    ('s85.who_leads', 'منو يقود المنظومة', 14.21),
-    ('s85.region', 'العلاقة ويا الإقليم', 20.20),
-    ('s86.slogan', 'تكامل مو تداخل', 22.13),
-    ('s86.sanad', 'مصطفى سند', 24.94),
-    ('s86.sovereignty', 'السيادة الرقمية', 29.67),
-    ('s86.beat1', 'تنظم الاتصالات والإعلام', 34.50),
-    ('s87.sensitive', 'بيانات حساسة', 39.53),
-    ('s87.streams', 'جغرافية', 40.69),
-    ('s90.unified_app', 'بتطبيق موحد', 43.49),
-    ('s88.sectoral', 'ضوابط قطاعية', 44.65),
-    ('s92b.committee', 'اللجنة العليا', 51.03),
-    ('s92b.framework', 'لحوكمة البيانات', 56.16),
-    ('s92b.beat1', 'هل قراراتها ملزمة للوزارات', 60.50),
-    ('s91.no_law', 'لحماية البيانات الشخصية', 64.37),
-    ('s92.no_regulator', 'جهة رقابة مختصة', 68.72),
-    ('s92.no_date', 'ولا تاريخ', 70.36),
-    ('s89.who_sees', 'فمنو يطلع على البيانات', 71.91),
-    ('s89.leaked', 'إذا تسربت', 74.61),
+    ('s84.ai_ground', 'الذكاء الاصطناعي والابتكار', 1.83),
+    ('s84.power', 'الكهرباء والتبريد', 9.18),
+    ('s85.who_leads', 'منو يقود المنظومة', 14.93),
+    ('s85.region', 'العلاقة ويا الإقليم', 21.37),
+    ('s86.slogan', 'تكامل مو تداخل', 23.27),
+    ('s86.sanad', 'مصطفى سند', 26.03),
+    ('s86.sovereignty', 'السيادة الرقمية', 30.75),
+    ('s86.beat1', 'تنظم الاتصالات والإعلام', 34.72),
+    ('s87.sensitive', 'بيانات حساسة', 41.42),
+    ('s87.streams', 'جغرافية', 42.70),
+    ('s90.unified_app', 'وبيانات مواطنين', 43.65),
+    ('s88.sectoral', 'ضوابط قطاعية', 46.70),
+    ('s92b.committee', 'اللجنة العليا', 53.73),
+    ('s92b.framework', 'لحوكمة البيانات', 59.26),
+    ('s92b.beat1', 'هل قراراتها ملزمة للوزارات', 63.85),
+    ('s91.no_law', 'لحماية البيانات الشخصية', 67.37),
+    ('s92.no_regulator', 'جهة رقابة مختصة', 71.47),
+    ('s92.no_date', 'ولا تاريخ', 73.02),
+    ('s89.who_sees', 'فمنو يطلع على البيانات', 74.48),
+    ('s89.leaked', 'إذا تسربت', 77.04),
 ]
 
 
@@ -1037,17 +1041,17 @@ class Chapter11(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("transition", label="ch11.s84_ai_ground", at=self.cue_at("s84.ai_ground", 1.54))
-        self.cue_sound("riser", gain_db=-21.5, label="ch11.riser_digital_sovereignty", at=self.cue_at("s86.sovereignty", 29.67))
-        self.cue_sound("stinger", label="ch11.s86_digital_sovereignty", at=self.cue_at("s86.sovereignty", 29.67))
-        self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 39.53))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.cue_at("s90.unified_app", 43.49))
-        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 43.49))
-        self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 56.16))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch11.rehook_no_privacy_law", at=self.cue_at("s91.no_law", 64.37))
-        self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 64.37))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.cue_at("s89.who_sees", 71.91))
-        self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 74.61))
+        self.cue_sound("transition", label="ch11.s84_ai_ground", at=self.cue_at("s84.ai_ground", 1.83))
+        self.cue_sound("riser", gain_db=-21.5, label="ch11.riser_digital_sovereignty", at=self.cue_at("s86.sovereignty", 30.75))
+        self.cue_sound("stinger", label="ch11.s86_digital_sovereignty", at=self.cue_at("s86.sovereignty", 30.75))
+        self.cue_sound("hero_pop", label="ch11.s87_sensitive_data", at=self.cue_at("s87.sensitive", 41.42))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch11.rehook_unified_app", at=self.cue_at("s90.unified_app", 43.65))
+        self.cue_sound("hero_pop", label="ch11.s90_unified_app", at=self.cue_at("s90.unified_app", 43.65))
+        self.cue_sound("transition", label="ch11.s92b_data_governance", at=self.cue_at("s92b.framework", 59.26))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch11.rehook_no_privacy_law", at=self.cue_at("s91.no_law", 67.37))
+        self.cue_sound("alert", label="ch11.s91_no_protection_law", at=self.cue_at("s91.no_law", 67.37))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch11.rehook_who_sees_data", at=self.cue_at("s89.who_sees", 74.48))
+        self.cue_sound("stinger", label="ch11.s89_leak_accountability", at=self.cue_at("s89.leaked", 77.04))
 
     def construct(self):
         self.run_standard_chapter()
@@ -1055,24 +1059,24 @@ class Chapter11(ChapterDriver):
 
 
 CH12_WORD_CUES = [
-    ('s93.lead1', 'حجة المؤيدين', 0.41),
-    ('s93.lead2', 'رأي خبير', 3.68),
-    ('s93.necessity', 'ضرورة وطنية', 9.91),
-    ('s93b.ahmed_kazem', 'وأحمد كاظم', 15.43),
-    ('s93b.condition', 'صلاحيات واضحة', 20.85),
-    ('s93b.beat1', 'النقل جانت', 25.45),
-    ('s93b.beat2', 'ألفين وخمسة', 30.46),
-    ('s94.no_budget', 'ميزانية مستقلة', 35.06),
-    ('s95.no_minister', 'بلا وزير', 36.69),
-    ('s96.dedicated', 'وزارة مخصصة', 39.25),
-    ('s97.sig_law', 'قانون التوقيع الإلكتروني', 42.93),
-    ('s97.thirteen_years', 'تلطعش سنة', 46.30),
-    ('s98.instructions', 'تعليمات رقم واحد', 50.08),
-    ('s98.beat1', 'وصدرت عن', 54.68),
-    ('s99.market', 'بالسوق', 59.28),
-    ('s100.competitor', 'نافس الوزير', 65.11),
-    ('s101.draft', 'مشروع قانون الاقتصاد الرقمي', 69.30),
-    ('s101.tail1', 'صلاحيات', 74.61),
+    ('s93.lead1', 'حجة المؤيدين', 0.34),
+    ('s93.lead2', 'رأي خبير', 3.07),
+    ('s93.necessity', 'ضرورة وطنية', 8.78),
+    ('s93b.ahmed_kazem', 'وأحمد كاظم', 14.74),
+    ('s93b.condition', 'صلاحيات واضحة', 19.53),
+    ('s93b.beat1', 'النقل جانت', 24.36),
+    ('s93b.beat2', 'ألفين وخمسة', 29.28),
+    ('s94.no_budget', 'وبلا ميزانية مستقلة', 33.52),
+    ('s95.no_minister', 'بلا وزير', 35.54),
+    ('s96.dedicated', 'وزارة مخصصة', 38.07),
+    ('s97.sig_law', 'قانون التوقيع الإلكتروني', 41.76),
+    ('s97.thirteen_years', 'تلطعش سنة', 45.05),
+    ('s98.instructions', 'تعليمات رقم واحد', 48.73),
+    ('s98.beat1', 'وصدرت عن', 53.18),
+    ('s99.market', 'بالسوق', 57.41),
+    ('s100.competitor', 'نافس الوزير', 62.34),
+    ('s101.draft', 'مشروع قانون الاقتصاد الرقمي', 66.29),
+    ('s101.tail1', 'صلاحيات', 70.88),
 ]
 
 
@@ -1102,15 +1106,15 @@ class Chapter12(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 9.91))
-        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.cue_at("s93b.condition", 20.85))
-        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.cue_at("s97.thirteen_years", 46.30))
-        self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 46.30))
-        self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 50.08))
-        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 59.28))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch12.rehook_competitor_risk", at=self.cue_at("s100.competitor", 65.11))
-        self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_at("s100.competitor", 65.11))
-        self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_at("s101.draft", 69.30))
+        self.cue_sound("hero_pop", label="ch12.s93_national_necessity", at=self.cue_at("s93.necessity", 8.78))
+        self.cue_sound("tension_swell", gain_db=-21.0, label="ch12.rehook_clear_powers", at=self.cue_at("s93b.condition", 19.53))
+        self.cue_sound("riser", gain_db=-21.5, label="ch12.rehook_thirteen_years", at=self.cue_at("s97.thirteen_years", 45.05))
+        self.cue_sound("counter_tick", label="ch12.s97_thirteen_years", at=self.cue_at("s97.thirteen_years", 45.05))
+        self.cue_sound("transition", label="ch12.s98_instructions_2025", at=self.cue_at("s98.instructions", 48.73))
+        self.cue_sound("hero_pop", label="ch12.s99_market_activation", at=self.cue_at("s99.market", 57.41))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch12.rehook_competitor_risk", at=self.cue_at("s100.competitor", 62.34))
+        self.cue_sound("alert", label="ch12.s100_competitor_risk", at=self.cue_at("s100.competitor", 62.34))
+        self.cue_sound("stinger", label="ch12.s101_unsettled_draft", at=self.cue_at("s101.draft", 66.29))
 
     def construct(self):
         self.run_standard_chapter()
@@ -1118,29 +1122,30 @@ class Chapter12(ChapterDriver):
 
 
 CH13_WORD_CUES = [
-    ('s102.gtmi', 'قبل', 0.00),
-    ('s102.beat1', 'متوسط بسيط', 4.49),
-    ('s102.beat2', 'العراق بمؤشر', 9.37),
-    ('s102.score', 'ستة وأربعين', 13.86),
-    ('s102.beat3', 'منها', 15.45),
-    ('s102.beat4', 'منشورة عن', 21.24),
-    ('s102b.core', 'بالأنظمة الأساسية', 26.92),
-    ('s103.services', 'وبتقديم الخدمات', 29.01),
-    ('s105.engagement', 'بمشاركة المواطنين', 31.91),
-    ('s104.enablers', 'وبالممكنات', 36.79),
-    ('s107.gap', 'الفجوة حوكمة', 44.57),
-    ('s107.beat1', 'تسعة وتسعين', 50.65),
-    ('s106.rounded', 'أرقام المحاور مقرّبة', 56.33),
-    ('s106.beat1', 'وتسعين اقتصاداً', 60.81),
-    ('s108.saudi', 'والمجموعة', 65.30),
-    ('s108.jordan', 'والأردن', 66.60),
-    ('s108.beat1', 'وبقت سياسات', 71.88),
-    ('s109.jordan_model', 'وياها', 76.77),
-    ('s109.beat1', 'مو نسخة', 82.05),
-    ('s109.lesson', 'جهة وحدة تقود', 87.33),
-    ('s110.benchmark', 'المعيار', 91.82),
-    ('s110.tail1', 'وحده', 96.30),
-    ('s110.tail2', 'وقانون ما', 100.39),
+    ('s102.gtmi', 'قبل الحكم', 0.00),
+    ('s102.beat1', 'متوسط بسيط', 4.50),
+    ('s102.beat2', 'العراق بمؤشر البنك الدولي', 9.15),
+    ('s102.score', 'ستة وأربعين', 13.82),
+    ('s102.beat3', 'والعراق منها', 19.96),
+    ('s102.beat4', 'وبيانات منشورة عن', 21.04),
+    ('s102b.core', 'بالأنظمة الأساسية', 27.12),
+    ('s103.services', 'وبتقديم الخدمات', 29.22),
+    ('s105.engagement', 'بمشاركة المواطنين', 33.40),
+    ('s104.enablers', 'وبالممكنات', 39.71),
+    ('s107.gap', 'الفجوة حوكمة', 48.46),
+    ('s108.saudi', 'السعودية فوك تسعة وتسعين', 53.01),
+    ('s108.jordan', 'والأردن فوك واحد وتسعين', 55.78),
+    ('s106.rounded', 'أرقام المحاور مقرّبة', 58.92),
+    ('s106.beat1', 'وسبعة وتسعين اقتصاداً', 63.31),
+    ('s106.beat2', 'والمجموعة تصنيف أداء', 64.75),
+    ('s109.jordan_model', 'والأردن غيّر اسم وزارة الاتصالات', 68.87),
+    ('s109.beat1', 'وبقت سياسات الاتصالات', 74.94),
+    ('s109.beat1b', 'وزارة ثانية', 78.80),
+    ('s109.beat2', 'مو نسخة طبق الأصل', 84.97),
+    ('s109.lesson', 'جهة وحدة تقود', 89.69),
+    ('s110.benchmark', 'المعيار اللي راح نقيس', 93.61),
+    ('s110.tail1', 'مو هدف الإيرادات وحده', 96.46),
+    ('s110.tail2', 'وقانون ما انحسم', 100.83),
 ]
 
 
@@ -1158,8 +1163,8 @@ class Chapter13(ChapterDriver):
     }
     SHOTS = (
         _s13.S102GtmiRecall, _s13.S102bCore60, _s13.S103Services64, _s13.S105Engagement25,
-        _s13.S104Enablers36, _s13.S107RealProblem, _s13.S106CoreAndTotal,
-        _s13.S108SaudiJordan, _s13.S109JordanOneEntity, _s13.S110Benchmark,
+        _s13.S104Enablers36, _s13.S107RealProblem, _s13.S108SaudiJordan,
+        _s13.S106CoreAndTotal, _s13.S109JordanOneEntity, _s13.S110Benchmark,
     )
 
     RETENTION_BEATS = (
@@ -1169,15 +1174,15 @@ class Chapter13(ChapterDriver):
     )
 
     def cue_chapter_sfx(self):
-        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.cue_at("s102.score", 13.86))
-        self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_at("s102.score", 13.86))
-        self.cue_sound("sub_drop", gain_db=-20.5, label="ch13.rehook_governance_gap", at=self.cue_at("s107.gap", 44.57))
-        self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_at("s107.gap", 44.57))
-        self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_at("s106.rounded", 56.33))
-        self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_at("s108.saudi", 65.30))
-        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.cue_at("s109.lesson", 87.33))
-        self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_at("s109.lesson", 87.33))
-        self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_at("s110.benchmark", 91.82))
+        self.cue_sound("tension_swell", gain_db=-21.5, label="ch13.rehook_gtmi_score", at=self.cue_at("s102.score", 13.82))
+        self.cue_sound("counter_tick", label="ch13.s102_gtmi_46_4", at=self.cue_at("s102.score", 13.82))
+        self.cue_sound("sub_drop", gain_db=-20.5, label="ch13.rehook_governance_gap", at=self.cue_at("s107.gap", 48.46))
+        self.cue_sound("alert", label="ch13.s107_governance_gap", at=self.cue_at("s107.gap", 48.46))
+        self.cue_sound("counter_tick", label="ch13.s106_core_total_3d", at=self.cue_at("s106.rounded", 58.92))
+        self.cue_sound("hero_pop", label="ch13.s108_saudi_jordan", at=self.cue_at("s108.saudi", 53.01))
+        self.cue_sound("tension_riser", gain_db=-21.0, label="ch13.rehook_single_entity", at=self.cue_at("s109.lesson", 89.69))
+        self.cue_sound("transition", label="ch13.s109_single_entity", at=self.cue_at("s109.lesson", 89.69))
+        self.cue_sound("stinger", label="ch13.s110_benchmark", at=self.cue_at("s110.benchmark", 93.61))
 
     def construct(self):
         self.run_standard_chapter()

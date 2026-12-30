@@ -473,7 +473,6 @@ def test_committed_media_manifest_schema_and_preflight_integrity():
 
     iraqi_dinar_banknote_paths = {
         "ch02_04/wallet_coins.jpg",
-        "ch02_04/iraqi_dinar_bundles_crop.jpg",
         "ch02_04/s21b_dinar_exchange_rate.jpg",
         "ch11_14/s101_central_bank_monetary.jpg",
     }
@@ -481,7 +480,7 @@ def test_committed_media_manifest_schema_and_preflight_integrity():
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
-    assert len(records) == 148
+    assert len(records) == 146
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
     for r in records:
@@ -521,7 +520,7 @@ def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
         assert pruned not in by_path
 
     iraqi_dinar_banknote_paths = {
-        "ch02_04/wallet_coins.jpg", "ch02_04/iraqi_dinar_bundles_crop.jpg",
+        "ch02_04/wallet_coins.jpg",
         "ch02_04/s21b_dinar_exchange_rate.jpg", "ch11_14/s101_central_bank_monetary.jpg",
     }
     rebuilt_paths = {
@@ -1559,7 +1558,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight():
 
     assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
     rep = media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
-    assert rep["schema_uniform"] is True and rep["total_assets"] == 148
+    assert rep["schema_uniform"] is True and rep["total_assets"] == 146
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
@@ -2060,7 +2059,7 @@ _BANNED_OFF_SUBJECT_URLS = (
 )
 _VERIFIED_8K_FLAGGED_PATHS = (
     "s04_dollar_central_bank_baghdad.jpg", "ch02_04/wallet_coins.jpg", "ch05_07/baghdad_path.jpg",
-    "ch02_04/iraqi_dinar_bundles_crop.jpg", "ch02_04/kirkuk_bazaar2.jpg", "ch11_14/s93_digital_transform_hub.jpg",
+    "ch02_04/kirkuk_bazaar2.jpg", "ch11_14/s93_digital_transform_hub.jpg",
     "ch08_10/bridge_night.jpg", "ch08_10/s62_ministry_name_shrunk.jpg", "ch08_10/phone_paper_fix.jpg",
     "ch11_14/s92b_data_governance_controls.jpg", "ch11_14/s107_governance_real_problem.jpg",
     "ch11_14/s124_end_bridge_science_story.jpg",
@@ -2072,7 +2071,7 @@ _REPLACED_LEGACY_PLATE_PATHS = (
     "ch11_14/baghdad_skyline.jpg", "ch11_14/baghdad_view_crop.jpg", "ch11_14/calendar.jpg",
     "ch11_14/pexels_7968067.jpg", "ch11_14/s102_gtmi_index_recall.jpg", "ch11_14/s110_gtmi_benchmark_tigris.jpg",
     "ch11_14/s114_hundred_day_plan.jpg", "ch11_14/s118_transparent_savings_audit.jpg",
-    "ch11_14/s121_subscribe_january_return.jpg", "ch11_14/s121a_budget_vote_postponed.jpg",
+    "ch11_14/s121_subscribe_january_return.jpg",
     "ch11_14/s121b_who_pays_who_benefits.jpg", "ch11_14/signing.jpg",
 )
 
@@ -2100,7 +2099,7 @@ def test_off_subject_plates_eliminated_and_verified_8k_coverage():
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
     native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count >= 77, f"Expected >= 77 verified native 8K plates, got {native_8k_count}/{len(records)}"
+    assert native_8k_count >= 76, f"Expected >= 76 verified native 8K plates, got {native_8k_count}/{len(records)}"
 
 
 def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
@@ -2495,7 +2494,7 @@ def test_wave51a_contaminated_and_accented_geo_denylist_and_canonical_8k_manifes
     # Canonical manifest: Wave 54D coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
-    assert len(records) == 148
+    assert len(records) == 146
     assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
     native_8k = sum(1 for r in records if r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320)
     assert native_8k / len(records) >= 0.50, f"Expected >=50% native 8K, got {native_8k}/{len(records)}"
@@ -2647,7 +2646,7 @@ def test_wave51a_portrait_and_manifest_qc_hardening(tmp_path: Path):
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
     # (Wave 54C strict semantic/military/series gates intentionally flag pre-54D manifest entries until Wave 54D re-curation.)
     res = qc_local.check_media_manifest_native_resolution()
-    assert res["checked_count"] == 148
+    assert res["checked_count"] == 146
     assert "sha256_skipped_unhydrated_count" in res
     assert "ocr_skipped_unhydrated_count" in res
 
@@ -2868,7 +2867,7 @@ def test_wave54c_tier1_metadata_openai_size_ai_fallback_and_8k_upgrade(tmp_path:
 
     # 2. _build_openai_ai_4k_provider sends 1536x1024 by default for gpt-image-1 even when 7680x4320 requested
     buf = io.BytesIO()
-    pil_image(64, 64, color=(20, 12, 48)).save(buf, format="PNG")
+    pil_image.new("RGB", (64, 64), color=(20, 12, 48)).save(buf, format="PNG")
     b64_png = base64.b64encode(buf.getvalue()).decode("ascii")
     captured_bodies: list[dict] = []
 
@@ -3215,7 +3214,7 @@ def test_wave54d_canonical_manifest_coherence_and_provenance():
 
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
     manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest) == 148
+    assert len(manifest) == 146
     assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
 
     cpu_entry = next(e for e in manifest if e["path"] == "cpu_processor.jpg")
@@ -3224,15 +3223,38 @@ def test_wave54d_canonical_manifest_coherence_and_provenance():
     pf = media_selector.preflight_media_manifest(verify_live=False)
     assert pf["metadata_valid"] is True
     assert pf["manifest_4k_ready"] is True
-    assert pf["native_8k_count"] >= 74
+    assert pf["native_8k_count"] >= 73
 
     qc_res = qc_local.check_media_manifest_native_resolution(require_provenance=True, check_disk_ocr=False)
     assert qc_res["ok"] is True and qc_res["violations"] == []
-    if qc_res["hydrated_count"] == 148:
+    if qc_res["hydrated_count"] == 146:
         assert qc_res["status"] == "PASS"
         assert qc_res["sha256_skipped_unhydrated_count"] == 0
     else:
         assert qc_res["status"] == "UNHYDRATED"
+
+
+@pytest.mark.requires_pil
+def test_foreground_dinar_iraqpass_2021_and_mousawi_headshot_assets(pil_image):
+    """Verify tracked foreground assets: CBI Iraqi dinar banknote, 2021 IraqPass SVG, and 2:3 Mustafa Al-Mousawi headshot."""
+    import hashlib
+
+    dinar = REPO_ROOT / "assets" / "products" / "iraqi_dinar_banknote.jpg"
+    assert dinar.is_file() and dinar.stat().st_size > 50_000
+    with pil_image.open(dinar) as im:
+        assert im.size[0] >= 1200 and im.size[1] >= 600
+
+    iraqpass = REPO_ROOT / "assets" / "products" / "iraqpass_2021.svg"
+    assert iraqpass.is_file() and "<svg" in iraqpass.read_text(encoding="utf-8")
+
+    portrait = REPO_ROOT / "assets" / "people" / "مصطفى الموسوي.png"
+    assert portrait.is_file()
+    with pil_image.open(portrait) as im:
+        assert im.size == (1024, 1536)
+    meta = json.loads((REPO_ROOT / "assets" / "people" / "portraits_metadata.json").read_text(encoding="utf-8"))
+    rec = meta["portraits"]["مصطفى الموسوي.png"]
+    assert rec["sha256"] == hashlib.sha256(portrait.read_bytes()).hexdigest()
+
 
 
 
