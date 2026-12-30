@@ -63,6 +63,7 @@ from pipeline.episode import (
     load_episode_config,
     load_episode_plugin,
     parse_chapters_from_markdown,
+    resolve_episode_dir,
     resolve_episode_script_path,
 )
 
@@ -323,7 +324,7 @@ _EN_COMPRESSION_RULES: tuple[tuple[str, str], ...] = (
 
 _AR_NORM_PUNCT_RE = re.compile(r"[^\w\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\d]+")
 _UNSET_EDITORIAL_RULES: object = object()
-_SCRIPT_SEGMENTS_CACHE: dict[tuple[str, int, int], dict[str, object]] = {}
+_SCRIPT_SEGMENTS_CACHE: dict[tuple[str, int, int, str], dict[str, object]] = {}
 
 
 def enforce_approved_arabic_terminology(
@@ -460,13 +461,27 @@ def resolve_script_segments_path(
 
 def load_script_segments(
     segments_path: Path = DEFAULT_SCRIPT_SEGMENTS,
+    episode_slug: str | None = None,
 ) -> dict[str, object]:
     """Load and validate the canonical bilingual segment manifest (``script_segments.json``)."""
     path = Path(segments_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Missing bilingual segment manifest: {path}")
+    raw_slug = str(episode_slug).strip() if episode_slug is not None else ""
+    if raw_slug:
+        if not _EPISODE_SLUG_RE.match(raw_slug):
+            raise ValueError(f"Invalid episode slug: {episode_slug!r}")
+        resolved_slug = raw_slug
+    else:
+        inferred_slug: str | None = None
+        parts = path.parts
+        for idx in range(len(parts) - 2, 0, -1):
+            if parts[idx - 1] == "videos" and _EPISODE_SLUG_RE.match(parts[idx]):
+                inferred_slug = parts[idx]
+                break
+        resolved_slug = inferred_slug or DEFAULT_EPISODE_SLUG
     st = path.stat()
-    cache_key = (str(path), st.st_mtime_ns, st.st_size)
+    cache_key = (str(path), st.st_mtime_ns, st.st_size, resolved_slug)
     cached = _SCRIPT_SEGMENTS_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -477,7 +492,7 @@ def load_script_segments(
     if not isinstance(segments, list) or not segments:
         raise ValueError(f"{path} must contain a non-empty 'segments' list.")
 
-    plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+    plugin = load_episode_plugin(resolved_slug, repo_root=REPO_ROOT, required=False)
     resolved_rules = plugin.editorial_rules if plugin is not None else None
 
     seen_ids: set[str] = set()
@@ -588,7 +603,7 @@ def build_canonical_en_cue_map(
     resolved = segments_path if segments_path is not None else resolve_script_segments_path(episode_slug)
     cue_map: dict[str, str] = {}
     if resolved.is_file():
-        manifest = load_script_segments(resolved)
+        manifest = load_script_segments(resolved, episode_slug=episode_slug)
         for seg in manifest["segments"]:  # type: ignore[index]
             if isinstance(seg, Mapping):
                 cue_map[normalize_ar_cue_key(str(seg["ar"]))] = str(seg["en"])
@@ -1027,7 +1042,7 @@ def compile_ar_captions_from_script(
                 resolved_segments = default_seg
 
     if resolved_segments is not None and resolved_segments.is_file():
-        manifest = load_script_segments(resolved_segments)
+        manifest = load_script_segments(resolved_segments, episode_slug=episode_slug)
         compiled_script = compile_script_from_segments(manifest)
         if write_script:
             _atomic_write_text(script_path, compiled_script, encoding="utf-8")
@@ -1134,8 +1149,11 @@ def parse_chapters_from_metadata_seo(
     return chapters
 
 
-def build_dubbing_me_stem_spec() -> dict[str, object]:
+def build_dubbing_me_stem_spec(episode_slug: str = DEFAULT_EPISODE_SLUG) -> dict[str, object]:
     """Return structured 48 kHz multi-language dubbing M&E stem specification."""
+    slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
+    if not _EPISODE_SLUG_RE.match(slug):
+        raise ValueError(f"Invalid episode slug: {episode_slug!r}")
     return {
         "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
         "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
@@ -1167,7 +1185,7 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
             },
             {
                 "stem_id": "dub_en_guide",
-                "role": f"English dubbing reference track timed strictly to videos/{DEFAULT_EPISODE_SLUG}/captions/captions.en.srt boundaries",
+                "role": f"English dubbing reference track timed strictly to videos/{slug}/captions/captions.en.srt boundaries",
                 "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
                 "target_lufs": -14.0,
             },
@@ -1180,8 +1198,11 @@ def build_dubbing_me_stem_spec() -> dict[str, object]:
     }
 
 
-def build_mla_audio_spec() -> dict[str, object]:
+def build_mla_audio_spec(episode_slug: str = DEFAULT_EPISODE_SLUG) -> dict[str, object]:
     """Return standalone YouTube Studio Multi-Language Audio (MLA) track delivery spec."""
+    slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
+    if not _EPISODE_SLUG_RE.match(slug):
+        raise ValueError(f"Invalid episode slug: {episode_slug!r}")
     return {
         "delivery_mode": "standalone_youtube_studio_mla",
         "codec": "aac",
@@ -1194,7 +1215,7 @@ def build_mla_audio_spec() -> dict[str, object]:
         "loudness_target_lufs": TARGET_LUFS,
         "true_peak_max_dbtp": MAX_TRUE_PEAK_DBTP,
         "two_pass_loudnorm": True,
-        "cli_command": f"python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/{DEFAULT_EPISODE_SLUG}/mla_audio_en.m4a",
+        "cli_command": f"python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/{slug}/mla_audio_en.m4a",
     }
 
 
@@ -1687,7 +1708,7 @@ def export_en_captions(
     ar_cues = parse_srt(ar_srt_path.read_text(encoding="utf-8"))
     seg_list: list[Mapping[str, object]] | None = None
     if resolved_segments is not None and resolved_segments.is_file():
-        seg_manifest = load_script_segments(resolved_segments)
+        seg_manifest = load_script_segments(resolved_segments, episode_slug=episode_slug)
         seg_list = [s for s in seg_manifest["segments"] if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
@@ -1774,8 +1795,8 @@ def export_en_captions(
         "chapters_en_text": chapters_en_text,
         "captions_sync": sync_report,
         "caption_tracks": caption_tracks,
-        "mla_audio_spec": build_mla_audio_spec(),
-        "dubbing_me_stem_spec": build_dubbing_me_stem_spec(),
+        "mla_audio_spec": build_mla_audio_spec(episode_slug=episode_slug),
+        "dubbing_me_stem_spec": build_dubbing_me_stem_spec(episode_slug=episode_slug),
     }
     _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
@@ -2348,13 +2369,12 @@ def build_cli() -> argparse.ArgumentParser:
     parser.add_argument("--validate-mla", action="store_true", help="Validate MLA packaging, WCAG -20 dB dubbing stems spec, and 8K60/1080p60 TTS mastering wiring.")
     parser.add_argument("--stems-dir", type=Path, default=None, help="Optional dubbing stems directory to verify alongside --validate-mla.")
     parser.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<episode>/ (default: iraq-digital-govt).")
-    for flag, default in (
-        ("--script", None), ("--segments", None), ("--ar-srt", DEFAULT_AR_SRT), ("--ar-vtt", DEFAULT_AR_VTT),
-        ("--ar-ttml", None), ("--en-srt", DEFAULT_EN_SRT), ("--en-vtt", DEFAULT_EN_VTT), ("--en-ttml", None),
-        ("--manifest", DEFAULT_LOCALIZATION_MANIFEST), ("--metadata-seo", DEFAULT_METADATA_SEO),
-        ("--cadence-json", DEFAULT_CADENCE_JSON), ("--engagement-md", DEFAULT_ENGAGEMENT_MD),
+    for flag in (
+        "--script", "--segments", "--ar-srt", "--ar-vtt",
+        "--ar-ttml", "--en-srt", "--en-vtt", "--en-ttml",
+        "--manifest", "--metadata-seo", "--cadence-json", "--engagement-md",
     ):
-        parser.add_argument(flag, type=Path, default=default)
+        parser.add_argument(flag, type=Path, default=None)
     parser.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT)
     parser.add_argument("--measure-loudness", action="store_true", help="Backward-compatible alias (FFmpeg loudness measurement is enabled by default during --verify-master).")
     parser.add_argument("--skip-loudness", action="store_true", help="Opt out of FFmpeg loudness measurement during --verify-master (fails closed if complete loudness tags are absent).")
@@ -2379,45 +2399,59 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: dict[str, object] = {}
     exit_code = 0
 
+    ep_dir = resolve_episode_dir(args.episode)
+    ep_slug = ep_dir.name
+    if not _EPISODE_SLUG_RE.match(ep_slug):
+        raise ValueError(f"Invalid episode slug: {args.episode!r}")
+    ep_captions_dir = ep_dir / "captions"
+
     resolved_script = (
-        args.script if args.script is not None else resolve_episode_script_path(args.episode)
+        args.script if args.script is not None else resolve_episode_script_path(ep_slug)
     )
     resolved_segments = (
-        args.segments if args.segments is not None else resolve_script_segments_path(args.episode)
+        args.segments if args.segments is not None else resolve_script_segments_path(ep_slug)
     )
+    resolved_ar_srt = args.ar_srt if args.ar_srt is not None else ep_captions_dir / "captions.ar.srt"
+    resolved_ar_vtt = args.ar_vtt if args.ar_vtt is not None else ep_captions_dir / "captions.ar.vtt"
+    resolved_en_srt = args.en_srt if args.en_srt is not None else ep_captions_dir / "captions.en.srt"
+    resolved_en_vtt = args.en_vtt if args.en_vtt is not None else ep_captions_dir / "captions.en.vtt"
+    resolved_manifest = args.manifest if args.manifest is not None else ep_dir / "localization_manifest.json"
+    resolved_metadata_seo = args.metadata_seo if args.metadata_seo is not None else ep_dir / "metadata_seo.md"
+    resolved_cadence_json = args.cadence_json if args.cadence_json is not None else ep_dir / "analytics_cadence.json"
+    resolved_engagement_md = args.engagement_md if args.engagement_md is not None else ep_dir / "engagement_kit.md"
     segments_arg = resolved_segments if resolved_segments.is_file() else None
 
     if args.compile_ar_captions or args.sync_all:
         results["compile_ar_captions"] = compile_ar_captions_from_script(
             script_path=resolved_script,
-            ar_srt_path=args.ar_srt,
-            ar_vtt_path=args.ar_vtt,
+            ar_srt_path=resolved_ar_srt,
+            ar_vtt_path=resolved_ar_vtt,
             segments_path=segments_arg,
             write_script=bool(args.sync_all),
-            episode_slug=args.episode,
+            episode_slug=ep_slug,
             ar_ttml_path=args.ar_ttml,
         )
 
     if args.export_en_captions or args.sync_all:
         manifest = export_en_captions(
-            ar_srt_path=args.ar_srt,
-            en_srt_path=args.en_srt,
-            en_vtt_path=args.en_vtt,
-            manifest_path=args.manifest,
-            metadata_seo_path=args.metadata_seo,
-            ar_vtt_path=args.ar_vtt,
+            ar_srt_path=resolved_ar_srt,
+            en_srt_path=resolved_en_srt,
+            en_vtt_path=resolved_en_vtt,
+            manifest_path=resolved_manifest,
+            metadata_seo_path=resolved_metadata_seo,
+            ar_vtt_path=resolved_ar_vtt,
             ar_ttml_path=args.ar_ttml,
             en_ttml_path=args.en_ttml,
-            episode_slug=args.episode,
+            episode_slug=ep_slug,
             segments_path=segments_arg,
         )
         results["export_en_captions"] = {
             "passed": True,
             "cue_count": manifest["caption_tracks"]["cue_count"],  # type: ignore[index]
             "chapters_count": len(manifest["chapters"]),  # type: ignore[arg-type]
-            "en_srt": str(args.en_srt),
-            "en_vtt": str(args.en_vtt),
-            "manifest": str(args.manifest),
+            "en_srt": str(resolved_en_srt),
+            "en_vtt": str(resolved_en_vtt),
+            "manifest": str(resolved_manifest),
         }
 
     if args.verify_master:
@@ -2434,11 +2468,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.validate_kit:
         kit_report = validate_kit(
-            cadence_path=args.cadence_json,
-            engagement_path=args.engagement_md,
-            metadata_seo_path=args.metadata_seo,
-            manifest_path=args.manifest,
-            episode_slug=args.episode,
+            cadence_path=resolved_cadence_json,
+            engagement_path=resolved_engagement_md,
+            metadata_seo_path=resolved_metadata_seo,
+            manifest_path=resolved_manifest,
+            episode_slug=ep_slug,
         )
         results["validate_kit"] = kit_report
         if not kit_report["passed"]:
@@ -2446,8 +2480,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.validate_mla:
         mla_report = verify_mla_packaging(
-            manifest_path=args.manifest,
-            cadence_path=args.cadence_json,
+            manifest_path=resolved_manifest,
+            cadence_path=resolved_cadence_json,
             stems_dir=args.stems_dir,
         )
         results["validate_mla"] = mla_report
