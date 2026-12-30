@@ -64,15 +64,17 @@ from chapters._helpers import (
     play_pill_rehook as _play_cta_beat,
 )
 from components import ShotScene
-from components.arabic import ar_numeric_expr
+from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
 from components.charts import rtl_bar_track
 from components.layout import (
+    align_rtl_columns,
     balance_scale,
     divider,
     flow_conduit,
     mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _orbital_telemetry_ring,
+    rtl_rail_column,
     scaled_ar_label,
     scaled_bullet_line as _scaled_bullet_line,
     split_columns,
@@ -88,10 +90,10 @@ _SURFACE_CARD = C.PANEL_SURFACE
 
 
 def _ch05_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
-    """Boxless editorial takeaway strip at SIZE.body (26pt Regular, <= 2/3 of main title)."""
-    lbl = ar_title(
+    """Boxless editorial takeaway strip at SIZE.body (26pt Regular via ar_body_line)."""
+    lbl = ar_body_line(
         text, size=SIZE.body, color=CREAM, max_width=width - 0.55,
-        alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL",
+        alignment="RIGHT", strict_single_line=True,
     )
     bar = divider(accent, width=0.07, height=max(0.50, float(lbl.height) + 0.10), orientation="v", style="bar", opacity=0.95)
     row = rtl_row(bar, lbl, buff=0.22)
@@ -191,7 +193,7 @@ class S31ExchangeRate1310(ShotScene):
             scrims=(("bottom", 0.90, 0.54), ("top", 0.86, 0.48), ("left", 0.82, 0.52), ("right", 0.76, 0.52)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("سعر بيع المركزي للمصارف", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("سعر بيع المركزي للمصارف", accent=GOLD, title_size=SIZE.main_title)
 
         bezel = RoundedRectangle(
             corner_radius=0.22, width=6.15, height=4.35,
@@ -272,7 +274,7 @@ class S32OilShare(ShotScene):
             scrims=(("top", 0.88, 0.50), ("left", 0.88, 0.58), ("right", 0.78, 0.52), ("bottom", 0.90, 0.54)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("النفط يغطي أغلب الإيرادات", accent=GOLD, title_size=48)
+        hdr = grid.header_zone("النفط يغطي أغلب الإيرادات", accent=GOLD, title_size=SIZE.main_title)
 
         oil_gauge = radial_gauge_3d(
             OIL_REVENUE_SHARE_PERCENT / 100.0,
@@ -352,19 +354,19 @@ class S33NonOilTotal(ShotScene):
             glow=(0.5, 0.38, (45, 212, 191), 28),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("الإيرادات غير النفطية والمقارنة", accent=TEAL, title_size=48)
+        hdr = grid.header_zone("الإيرادات غير النفطية والمقارنة", accent=TEAL, title_size=SIZE.main_title)
 
         iqd_str = f"{NON_OIL_REVENUE_IQD_TRILLIONS:.3f}"
         usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
 
         r_bar = divider(color=TEAL, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
         p_val = bignum(iqd_str, size=50, color=C.TEAL_TINT)
-        p_unit = ar_title("تريليون دينار (2025)", size=26, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        p_unit = ar_body_line("تريليون دينار (2025)", size=26, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         primary_node = rtl_row(r_bar, rtl_stack(p_val, p_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
         l_bar = divider(color=GOLD, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
         s_val = bignum(usd_str, size=50, color=C.GOLD_TINT)
-        s_unit = ar_title("مليار دولار (معادل)", size=26, color=C.TEXT_SOFT, max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        s_unit = ar_body_line("مليار دولار (معادل)", size=26, color=C.TEXT_SOFT, max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         secondary_node = rtl_row(l_bar, rtl_stack(s_val, s_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
         rate_box = RoundedRectangle(corner_radius=0.10, width=2.05, height=0.62, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0)
@@ -442,7 +444,7 @@ class S33bHalfOilDay(ShotScene):
             glow=(0.62, 0.40, (240, 180, 41), 18),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("أقل من نصف يوم نفطي واحد", accent=GOLD, title_size=50)
+        hdr = grid.header_zone("أقل من نصف يوم نفطي واحد", accent=GOLD, title_size=SIZE.main_title)
 
         dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
         half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=2.4, stroke_opacity=0.88)
@@ -481,7 +483,7 @@ class S33bHalfOilDay(ShotScene):
                 _row.value_mob.set_color(CREAM)
 
         main_row = rtl_row(clock_dial, chart, buff=0.48)
-        t_lbl = ar_title("أقل من نصف يوم نفطي بالسنة", size=26, color=C.TEXT_SOFT, max_width=10.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t_lbl = ar_body_line("أقل من نصف يوم نفطي بالسنة", size=26, color=C.TEXT_SOFT, max_width=10.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         takeaway = rtl_row(divider(color=CORAL, width=0.055, height=0.52, orientation="v", style="bar", opacity=0.95), t_lbl, buff=0.24)
         body = rtl_stack(main_row, takeaway, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
@@ -550,16 +552,16 @@ class S34CustomsAlone(ShotScene):
         lifted_assembly = VGroup(cable_l, cable_r, c_lift)
         crane_scene = VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley, lifted_assembly)
 
-        iqd_pre = ar_title("من", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_pre = ar_body_line("من", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         iqd_lo = bignum(f"{CUSTOMS_REVENUE_IQD_LOW_TRILLIONS:.1f}", size=48, color=GOLD)
-        iqd_to = ar_title("إلى", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_to = ar_body_line("إلى", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         iqd_hi = bignum(f"{CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS:.1f}", size=48, color=GOLD)
-        iqd_unit = ar_title("تريليون دينار", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_unit = ar_body_line("تريليون دينار", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         iqd_row = rtl_row(iqd_pre, iqd_lo, iqd_to, iqd_hi, iqd_unit, buff=0.12)
 
-        usd_pre = ar_title("أكثر من", size=26, color=C.TEXT_SOFT, max_width=1.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        usd_pre = ar_body_line("أكثر من", size=26, color=C.TEXT_SOFT, max_width=1.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         usd_num = bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=50, color=TEAL)
-        usd_unit = ar_title("مليار دولار", size=26, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        usd_unit = ar_body_line("مليار دولار", size=26, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         usd_row = rtl_row(usd_pre, usd_num, usd_unit, buff=0.16)
 
         metrics_stack = rtl_stack(iqd_row, divider(color=GOLD, width=5.8, opacity=0.45, stroke_width=1.6), usd_row, buff=0.34, aligned_edge=RIGHT)
@@ -713,19 +715,25 @@ class S36WhyMinistry(ShotScene):
         beam_assembly = scale_prop.beam
         fulcrum = scale_prop.pivot
 
-        r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
-        r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
-        r_stack = rtl_stack(r_head, divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6), r_b1, r_b2, buff=0.28, aligned_edge=RIGHT)
-        right_col = rtl_row(divider(color=TEAL, width=0.10, height=float(r_stack.height), orientation="v", style="bar", opacity=0.95), r_stack, buff=0.16, aligned_edge=UP)
+        r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.35, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_rule = divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6)
+        r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        r_stack = rtl_stack(r_head, r_rule, r_b1, r_b2, buff=0.28, aligned_edge=RIGHT)
+        r_stack.title_mob, r_stack.rule = r_head, r_rule
+        right_col = rtl_rail_column(r_stack, TEAL, rail_width=0.09, buff=0.16, aligned_edge=UP)
 
-        l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=CREAM, max_width=4.95, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.95, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
-        l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.95, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
-        l_stack = rtl_stack(l_head, divider(color=CORAL, width=4.55, opacity=0.55, stroke_width=1.6), l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
-        left_col = rtl_row(divider(color=CORAL, width=0.09, height=float(l_stack.height), orientation="v", style="bar", opacity=0.95), l_stack, buff=0.16, aligned_edge=UP)
+        l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_rule = divider(color=CORAL, width=4.15, opacity=0.55, stroke_width=1.6)
+        l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
+        l_stack = rtl_stack(l_head, l_rule, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
+        l_stack.title_mob, l_stack.rule = l_head, l_rule
+        left_col = rtl_rail_column(l_stack, CORAL, rail_width=0.09, buff=0.16, aligned_edge=UP)
 
-        split = rtl_row(right_col, scale_prop, left_col, buff=0.34)
+        split = rtl_row(right_col, scale_prop, left_col, buff=0.38, aligned_edge=UP)
+        align_rtl_columns([right_col, left_col])
+        scale_prop.match_y(right_col)
         verdict = _ch05_body_takeaway("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
         body = rtl_stack(split, verdict, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)

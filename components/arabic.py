@@ -29,6 +29,7 @@ from components.tokens import (
     MIN_FONT_SIZE,
     SAFE_CONTENT_WIDTH,
     SIZE,
+    TYPOGRAPHY_WEIGHTS,
     LayoutOverflowError,
     _boxes_overlap,
     fit as _fit_mob,
@@ -1524,6 +1525,54 @@ def ar_title(
     )
 
 
+def ar_body_line(
+    text,
+    size=SIZE.body,
+    color=C.CREAM,
+    *,
+    max_width=10.4,
+    alignment="RIGHT",
+    aligned_edge=None,
+    weight=None,
+    allow_latin=False,
+    strict_single_line=True,
+    **kw,
+):
+    """Dedicated single-line light-weight Arabic body/takeaway helper.
+
+    Strictly resolves weight to `TYPOGRAPHY_WEIGHTS.body` (`Regular`/`NORMAL`) or `LIGHT`
+    so body lines, takeaways, and secondary descriptions never inherit heading bold weight.
+    """
+    eff_weight = TYPOGRAPHY_WEIGHTS.body if weight is None else str(weight).strip()
+    norm_w = eff_weight.upper()
+    if norm_w in ("LIGHT", "THIN", "EXTRALIGHT", "ULTRALIGHT"):
+        resolved_weight = "LIGHT"
+    elif norm_w in ("NORMAL", "REGULAR", "BOOK", ""):
+        resolved_weight = TYPOGRAPHY_WEIGHTS.body
+    else:
+        raise ValueError(
+            f"ar_body_line only permits Regular/NORMAL or LIGHT weight (got {weight!r}); "
+            "use ar_title for bold headings."
+        )
+    kw_copy = dict(kw)
+    kw_copy.pop("max_lines", None)
+    kw_copy["weight"] = resolved_weight
+    mob = ar_paragraph(
+        text,
+        max_width=max_width,
+        size=max(float(size), float(MIN_FONT_SIZE)),
+        color=color,
+        alignment=alignment,
+        aligned_edge=aligned_edge,
+        max_lines=1,
+        allow_latin=allow_latin,
+        strict_single_line=bool(strict_single_line),
+        **kw_copy,
+    )
+    mob._is_body_text = True
+    return mob
+
+
 def _lines(mob):
     """Glyphs grouped by line, top to bottom, each line left-to-right."""
     if getattr(mob, "_is_ar_multiline", False) and mob.submobjects:
@@ -2142,6 +2191,7 @@ __all__ = [
     "_lines",
     "active_word_timestamps",
     "ar",
+    "ar_body_line",
     "ar_date_range",
     "ar_decimal_number",
     "ar_lines",

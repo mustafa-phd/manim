@@ -732,14 +732,18 @@ def block_3d(
 ):
     """Parameterized faceted 3D block with directional face shading and optional top accent cap."""
     w, h, d = max(0.10, float(width)), max(0.10, float(height)), max(0.06, float(depth))
-    edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
+    eff_color = C.SURFACE_ELEVATED if str(color).strip().upper() == str(C.SURFACE_DEEP).strip().upper() else color
+    edge_col = _resolve_high_contrast_rim(C.BORDER, eff_color, bg)
     body = _faceted_prism(
         [w, h, d],
-        color,
+        eff_color,
         fill_opacity=float(fill_opacity),
         edge_color=edge_col,
-        edge_stroke_width=1.0,
-        edge_stroke_opacity=0.80,
+        edge_stroke_width=1.35,
+        edge_stroke_opacity=0.92,
+        top_lift=0.28,
+        left_shade=-0.08,
+        right_shade=-0.26,
     )
     parts = [body]
     cap = None
@@ -877,22 +881,23 @@ def cabinet_3d(
     tilt_deg=(16, -20),
     bg: str = C.BG,
 ):
-    """Parameterized faceted 3D server/storage cabinet with high-contrast framed bay channels."""
+    """Parameterized faceted 3D server/storage cabinet with high-contrast illuminated bay channels."""
     w, h, d = max(0.45, float(width)), max(0.70, float(height)), max(0.25, float(depth))
+    eff_color = C.SURFACE_ELEVATED if str(color).strip().upper() == str(C.SURFACE_DEEP).strip().upper() else color
     safe_accent = _ui_color(accent, bg)
-    chassis_edge = _resolve_high_contrast_rim(C.BORDER, color, C.SURFACE_ELEVATED, bg, C.BG)
-    bay_rim_color = _resolve_high_contrast_rim(C.BORDER, color, C.SURFACE_ELEVATED, bg, C.BG)
+    chassis_edge = _resolve_high_contrast_rim(C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
+    bay_rim_color = _resolve_high_contrast_rim(safe_accent, C.BORDER, eff_color, C.SURFACE_ELEVATED, bg, C.BG)
 
     chassis = _faceted_prism(
         [w, h, d],
-        color,
+        eff_color,
         fill_opacity=float(fill_opacity),
         edge_color=chassis_edge,
-        edge_stroke_width=1.25,
-        edge_stroke_opacity=0.90,
-        top_lift=0.30,
-        left_shade=-0.12,
-        right_shade=-0.34,
+        edge_stroke_width=1.45,
+        edge_stroke_opacity=0.95,
+        top_lift=0.34,
+        left_shade=-0.08,
+        right_shade=-0.24,
     )
     front_z = d / 2.0 + 0.010
 
@@ -905,32 +910,36 @@ def cabinet_3d(
     for idx in range(n_bays):
         cy = top_y - idx * (bay_h + bay_gap)
         bay_frame = _faceted_prism(
-            [w * 0.85, bay_h * 1.04, 0.014],
+            [w * 0.86, bay_h * 1.05, 0.016],
             bay_rim_color,
             fill_opacity=0.96,
             edge_color=bay_rim_color,
-            edge_stroke_width=1.2,
+            edge_stroke_width=1.35,
             edge_stroke_opacity=0.96,
-            top_lift=0.16,
+            top_lift=0.22,
         )
         bay_frame.move_to([0.0, cy, front_z])
         slot = _faceted_prism(
-            [w * 0.79, bay_h * 0.82, 0.018],
-            C.SURFACE_DEEP,
+            [w * 0.80, bay_h * 0.82, 0.020],
+            C.SURFACE_ALT,
             fill_opacity=0.98,
             edge_color=bay_rim_color,
-            edge_stroke_width=1.05,
-            edge_stroke_opacity=0.94,
+            edge_stroke_width=1.20,
+            edge_stroke_opacity=0.95,
+            top_lift=0.18,
+            left_shade=-0.06,
+            right_shade=-0.18,
         )
-        slot.move_to([0.0, cy, front_z + 0.005])
+        slot.move_to([0.0, cy, front_z + 0.006])
         led = _faceted_prism(
-            [max(0.04, w * 0.07), max(0.024, bay_h * 0.24), 0.022],
+            [max(0.045, w * 0.08), max(0.028, bay_h * 0.28), 0.024],
             safe_accent,
-            fill_opacity=0.98,
-            edge_stroke_width=0.65,
-            edge_stroke_opacity=0.85,
+            fill_opacity=0.99,
+            edge_color=C.CREAM,
+            edge_stroke_width=0.75,
+            edge_stroke_opacity=0.88,
         )
-        led.move_to([w * 0.30, cy, front_z + 0.012])
+        led.move_to([w * 0.30, cy, front_z + 0.013])
         bay_entry = VGroup(bay_frame, slot, led)
         bay_entry.frame = bay_frame
         bay_entry.slot = slot
@@ -944,6 +953,85 @@ def cabinet_3d(
     mob.bays = bays_grp
     mob.chassis_edge_color = chassis_edge
     mob.bay_rim_color = bay_rim_color
+    return mob
+
+
+def parliament_hemicycle_3d(
+    *,
+    present_ratio: float = 261.0 / 329.0,
+    radius: float = 1.60,
+    present_color: str = C.TEAL,
+    absent_color: str = C.CORAL,
+    podium_color: str = C.GOLD,
+    tilt_deg=(18, 0),
+    bg: str = C.BG,
+):
+    """Reusable 3D tiered semi-circular parliament hemicycle chamber with central podium dais."""
+    safe_pres = _ui_color(present_color, bg)
+    safe_abs = _ui_color(absent_color, bg)
+    safe_pod = _ui_color(podium_color, bg)
+    r_base = max(0.75, float(radius))
+
+    # Tiered 3D base plinth & central speaker podium
+    dais = pedestal_3d(
+        width=r_base * 2.15,
+        height=0.14,
+        depth=0.52,
+        color=C.SURFACE_ELEVATED,
+        top_color=safe_pod,
+        top_height=0.04,
+        tilt_deg=(0, 0),
+        bg=bg,
+    )
+    dais.move_to([0.0, -0.14, 0.0])
+
+    podium = _faceted_prism(
+        [r_base * 0.42, 0.22, 0.26],
+        safe_pod,
+        fill_opacity=0.96,
+        edge_color=_resolve_high_contrast_rim(C.CREAM, safe_pod, bg),
+        edge_stroke_width=1.1,
+        edge_stroke_opacity=0.90,
+        top_lift=0.22,
+    )
+    podium.move_to([0.0, 0.06, 0.10])
+
+    # 3 concentric semi-circular tiers of 3D seat blocks filled right-to-left (0 -> pi)
+    tiers = (
+        (r_base * 0.56, 9, 0.16),
+        (r_base * 0.80, 13, 0.22),
+        (r_base * 1.04, 17, 0.28),
+    )
+    total_seats = sum(n for _, n, _ in tiers)
+    present_n = max(0, min(total_seats, int(round(total_seats * float(present_ratio)))))
+    seat_blocks = VGroup()
+    seat_idx = 0
+    for tr, count, tier_h in tiers:
+        for i in range(count):
+            ang = math.pi * (i / max(1, count - 1))
+            sx = tr * math.cos(ang)
+            sy = tr * math.sin(ang) * 0.62 + 0.10
+            is_pres = seat_idx < present_n
+            scol = safe_pres if is_pres else safe_abs
+            seat = _faceted_prism(
+                [0.14, tier_h, 0.14],
+                scol,
+                fill_opacity=0.95 if is_pres else 0.72,
+                edge_color=_resolve_high_contrast_rim(C.CREAM, scol, bg),
+                edge_stroke_width=0.75,
+                edge_stroke_opacity=0.85,
+                top_lift=0.24,
+            )
+            seat.move_to([sx, sy, 0.04 + tier_h * 0.25])
+            seat_blocks.add(seat)
+            seat_idx += 1
+
+    mob = VGroup(dais, seat_blocks, podium)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mob.dais = dais
+    mob.podium = podium
+    mob.seats = seat_blocks
     return mob
 
 

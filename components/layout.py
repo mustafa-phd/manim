@@ -33,6 +33,7 @@ from manim import (
 from components.arabic import (
     _default_kufi_weight,
     ar,
+    ar_body_line,
     ar_decimal_number,
     ar_title,
     get_active_word_timestamps,
@@ -67,6 +68,7 @@ from components.tokens import (
     SAFE_Y_DEFAULT,
     SAFE_ZONES,
     SIDE_MARGIN,
+    SIZE,
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
     LayoutOverflowError,
@@ -497,6 +499,14 @@ def align_rtl_columns(
             if abs(dy) > 1e-6:
                 t.shift(UP * dy)
 
+    rules = [r for c in cols if (r := _extract_column_slot(c, ("rule", "divider_rule", "header_rule"))) is not None]
+    if len(rules) >= 2:
+        target_r_bot = min(float(r.get_bottom()[1]) for r in rules)
+        for r in rules:
+            dy = target_r_bot - float(r.get_bottom()[1])
+            if abs(dy) > 1e-6:
+                r.shift(UP * dy)
+
     plinths = [p for c in cols if (p := _extract_column_slot(c, ("plinth", "base_plinth", "footer"))) is not None]
     if len(plinths) >= 2 or (plinths and plinth_bottom_y is not None):
         target_p_bot = (
@@ -513,20 +523,75 @@ def align_rtl_columns(
     return cols
 
 
-def _parent_inner_bounds(parent, *, pad_x: float = 0.18, pad_y: float = 0.16) -> tuple[float, float, float, float]:
-    """Return strictly inset inner bounds `(x0, x1, y0, y1)` for a parent card or 3D stack."""
-    vis_fn = getattr(parent, "get_visible_bounds", None)
+def rtl_rail_column(
+    body,
+    accent: str,
+    *,
+    rail_width: float = 0.055,
+    buff: float = 0.22,
+    aligned_edge=ORIGIN,
+    opacity: float = 0.95,
+    height: float | None = None,
+):
+    """Build an RTL column with its vertical accent rail strictly on the RIGHT edge."""
+    rail_h = float(height) if height is not None else max(0.40, float(body.height))
+    rail = divider(color=accent, width=float(rail_width), height=rail_h, orientation="v", style="bar", opacity=float(opacity))
+    col = rtl_row(rail, body, buff=float(buff), aligned_edge=aligned_edge)
+    col.rail = rail
+    col.body = body
+    for attr in ("title_mob", "visual", "plinth", "base_plinth", "rule", "divider_rule"):
+        if hasattr(body, attr):
+            setattr(col, attr, getattr(body, attr))
+    return col
+
+
+def _parent_inner_bounds(
+    parent,
+    *,
+    pad_x: float = 0.18,
+    pad_y: float = 0.16,
+    target_submobject=None,
+    clamp_to_narrowest: bool = True,
+) -> tuple[float, float, float, float]:
+    """Return strictly inset inner bounds `(x0, x1, y0, y1)` for a parent card or 3D stack.
+
+    When `target_submobject` is given, clamps strictly inside that sub-mobject.
+    Otherwise, when `clamp_to_narrowest=True`, intersects horizontal bounds with any
+    structural child whose width is at least 45% of the parent width (e.g. narrowest
+    stacked 3D slab), and accounts for inner rim padding so scan beams never overhang.
+    """
+    eff_parent = target_submobject if target_submobject is not None else parent
+    vis_fn = None
+    if any("get_visible_bounds" in cls.__dict__ for cls in type(eff_parent).__mro__):
+        vis_fn = getattr(eff_parent, "get_visible_bounds", None)
     if callable(vis_fn):
         x0, x1, y0, y1 = vis_fn()
     else:
-        x0 = float(parent.get_left()[0])
-        x1 = float(parent.get_right()[0])
-        y0 = float(parent.get_bottom()[1])
-        y1 = float(parent.get_top()[1])
+        x0 = float(eff_parent.get_left()[0])
+        x1 = float(eff_parent.get_right()[0])
+        y0 = float(eff_parent.get_bottom()[1])
+        y1 = float(eff_parent.get_top()[1])
     w = max(0.0, x1 - x0)
     h = max(0.0, y1 - y0)
-    eff_px = min(max(0.0, float(pad_x)), max(0.0, w * 0.45))
-    eff_py = min(max(0.0, float(pad_y)), max(0.0, h * 0.45))
+    if target_submobject is None and clamp_to_narrowest and w > 0.25:
+        subs = getattr(eff_parent, "submobjects", None) or ()
+        for sub in subs:
+            try:
+                sw = float(sub.width)
+            except Exception:
+                continue
+            if 0.45 * w <= sw < w - 1e-3:
+                sx0 = float(sub.get_left()[0])
+                sx1 = float(sub.get_right()[0])
+                x0 = max(x0, sx0)
+                x1 = min(x1, sx1)
+        w = max(0.0, x1 - x0)
+    # Account for outer card rim / border stroke if present on parent
+    rim_inset = float(getattr(eff_parent, "rim_inset", 0.0) or 0.0)
+    if rim_inset <= 0.0 and hasattr(eff_parent, "border_rect"):
+        rim_inset = 0.06
+    eff_px = min(max(0.0, float(pad_x)) + rim_inset, max(0.0, w * 0.45))
+    eff_py = min(max(0.0, float(pad_y)) + rim_inset, max(0.0, h * 0.45))
     return (x0 + eff_px, x1 - eff_px, y0 + eff_py, y1 - eff_py)
 
 
@@ -540,13 +605,22 @@ def bounded_scan_line(
     opacity: float = 0.88,
     y_frac: float = 0.5,
     z_offset: float = 0.04,
+    target_submobject=None,
+    clamp_to_narrowest: bool = True,
 ):
-    """Build a horizontal scan line strictly bounded inside `parent`'s inner padding."""
-    ix0, ix1, iy0, iy1 = _parent_inner_bounds(parent, pad_x=pad_x, pad_y=pad_y)
+    """Build a horizontal scan line strictly bounded inside `parent`'s inner rim."""
+    ix0, ix1, iy0, iy1 = _parent_inner_bounds(
+        parent,
+        pad_x=pad_x,
+        pad_y=pad_y,
+        target_submobject=target_submobject,
+        clamp_to_narrowest=clamp_to_narrowest,
+    )
     frac = max(0.0, min(1.0, float(y_frac)))
     y = iy0 + frac * (iy1 - iy0)
-    parent_z = float(parent.get_z()) if hasattr(parent, "get_z") else 0.0
-    parent_d = float(getattr(parent, "depth", 0.0) or 0.0)
+    eff_parent = target_submobject if target_submobject is not None else parent
+    parent_z = float(eff_parent.get_z()) if hasattr(eff_parent, "get_z") else 0.0
+    parent_d = float(getattr(eff_parent, "depth", 0.0) or 0.0)
     z = parent_z + (parent_d / 2.0 + float(z_offset) if parent_d > 1e-4 else 0.0)
     beam = Line(
         np.array([ix0, y, z]),
@@ -562,9 +636,23 @@ def bounded_scan_line(
     return beam
 
 
-def clamp_scan_line_to_parent(beam, parent, *, pad_x: float = 0.18, pad_y: float = 0.16):
-    """Constrain an existing scan line/beam strictly inside `parent`'s inner padded bounds."""
-    ix0, ix1, iy0, iy1 = _parent_inner_bounds(parent, pad_x=pad_x, pad_y=pad_y)
+def clamp_scan_line_to_parent(
+    beam,
+    parent,
+    *,
+    pad_x: float = 0.18,
+    pad_y: float = 0.16,
+    target_submobject=None,
+    clamp_to_narrowest: bool = True,
+):
+    """Constrain an existing scan line/beam strictly inside `parent`'s inner padded rim."""
+    ix0, ix1, iy0, iy1 = _parent_inner_bounds(
+        parent,
+        pad_x=pad_x,
+        pad_y=pad_y,
+        target_submobject=target_submobject,
+        clamp_to_narrowest=clamp_to_narrowest,
+    )
     max_w = max(0.02, ix1 - ix0)
     if float(beam.width) > max_w + 1e-6 and float(beam.width) > 1e-6:
         beam.stretch_to_fit_width(max_w)
@@ -586,6 +674,7 @@ def split_columns(
     align_y_target=None,
     symmetric: bool = False,
     pair_buff: float = 0.22,
+    min_divider_buff: float = 0.40,
 ):
     """Side-by-side RTL columns (index 0 rightmost) with symmetric column-pair support.
 
@@ -594,8 +683,10 @@ def split_columns(
       paired text block instead of pinned to a central divider.
     - Passing `symmetric=True` (or tuple pairs with `divider`) positions both columns
       symmetrically around the central `divider`.
+    - Enforces `min_divider_buff` clearance whenever a center `divider` is present.
     - Preserves `align_y_target` / `.ring` / `.visual` auto-centering for 2-column splits.
     """
+    eff_buff = max(float(buff), float(min_divider_buff)) if divider is not None else float(buff)
     has_pairs = any(isinstance(it, tuple) and len(it) == 2 for it in items)
     cols = [
         symmetric_column_pair(it[0], it[1], buff=pair_buff)
@@ -606,7 +697,7 @@ def split_columns(
     if divider is not None and len(cols) == 2 and (symmetric or has_pairs):
         div_w = float(getattr(divider, "width", 0.0) or 0.0)
         slot_w = max(float(cols[0].width), float(cols[1].width))
-        offset_x = div_w / 2.0 + float(buff) + slot_w / 2.0
+        offset_x = div_w / 2.0 + eff_buff + slot_w / 2.0
         divider.move_to([0.0, 0.0, float(divider.get_z()) if hasattr(divider, "get_z") else 0.0])
         cols[0].move_to([offset_x, 0.0, float(cols[0].get_z()) if hasattr(cols[0], "get_z") else 0.0])
         cols[1].move_to([-offset_x, 0.0, float(cols[1].get_z()) if hasattr(cols[1], "get_z") else 0.0])
@@ -618,11 +709,25 @@ def split_columns(
             bot_y = min(float(cols[0].get_bottom()[1]), float(cols[1].get_bottom()[1]))
             for c in cols:
                 c.shift(UP * (bot_y - float(c.get_bottom()[1])))
+        if has_pairs:
+            v0 = getattr(cols[0], "visual", None)
+            v1 = getattr(cols[1], "visual", None)
+            t0 = getattr(cols[0], "text_block", None)
+            t1 = getattr(cols[1], "text_block", None)
+            if v0 is not None and v1 is not None:
+                # Match visual Y centers across paired columns while preserving symmetric column X centers
+                mid_y = 0.5 * (float(v0.get_y()) + float(v1.get_y()))
+                v0.shift(UP * (mid_y - float(v0.get_y())))
+                v1.shift(UP * (mid_y - float(v1.get_y())))
+                if t0 is not None and t1 is not None:
+                    bot_vis = min(float(v0.get_bottom()[1]), float(v1.get_bottom()[1]))
+                    t0.shift(UP * ((bot_vis - float(pair_buff)) - float(t0.get_top()[1])))
+                    t1.shift(UP * ((bot_vis - float(pair_buff)) - float(t1.get_top()[1])))
         cls = VGroup if all(isinstance(m, VMobject) for m in (cols[1], divider, cols[0])) else Group
         row = cls(cols[1], divider, cols[0])
     else:
         seq = [cols[0], divider, cols[1]] if (divider is not None and len(cols) == 2) else cols
-        row = rtl_row(*seq, buff=float(buff), aligned_edge=aligned_edge)
+        row = rtl_row(*seq, buff=eff_buff, aligned_edge=aligned_edge)
     if len(cols) == 2:
         eff_target = align_y_target
         if eff_target is None and not has_pairs and (aligned_edge is None or aligned_edge is ORIGIN):
@@ -979,16 +1084,16 @@ def bullet_line(
     )
 
 
-def takeaway_strip(text: str, accent: str, width: float = 11.10) -> VGroup:
-    """Full-width bottom editorial takeaway anchored by a crisp right accent bar."""
-    lbl = ar_title(
-        text, size=40, color=C.CREAM, max_width=width - 0.55,
-        alignment="RIGHT", max_lines=1, strict_single_line=True,
+def takeaway_strip(text: str, accent: str, width: float = 11.10, *, size: int = SIZE.body) -> VGroup:
+    """Full-width bottom editorial takeaway anchored by a crisp right accent bar (light-weight body)."""
+    lbl = ar_body_line(
+        text, size=int(size), color=C.CREAM, max_width=width - 0.55,
+        alignment="RIGHT", strict_single_line=True,
     )
-    bar = divider(accent, width=0.10, height=max(0.66, float(lbl.height) + 0.14), orientation="v", style="rule", opacity=0.95)
-    row = rtl_row(bar, lbl, buff=0.24)
+    bar = divider(accent, width=0.08, height=max(0.54, float(lbl.height) + 0.12), orientation="v", style="bar", opacity=0.95)
+    row = rtl_row(bar, lbl, buff=0.22)
     rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
-    return VGroup(rule, row).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
+    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
@@ -1069,42 +1174,48 @@ def balance_scale(
 
     if base_style == "bar":
         base = RoundedRectangle(
-            corner_radius=0.04, width=1.40, height=0.12,
-            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
+            corner_radius=0.05, width=1.60, height=0.16,
+            fill_color=beam_color, fill_opacity=0.95, stroke_width=0,
         )
         pillar = Rectangle(
-            width=0.12, height=pillar_height,
-            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
+            width=0.18, height=pillar_height,
+            fill_color=beam_color, fill_opacity=0.95, stroke_width=0,
         ).next_to(base, UP, buff=0)
         pivot = Circle(
-            radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0,
-            stroke_color=beam_color, stroke_width=2.6,
+            radius=max(0.13, pivot_radius), fill_color=pivot_fill, fill_opacity=1.0,
+            stroke_color=beam_color, stroke_width=3.6,
         ).align_to(pillar, UP)
     else:
         pillar = Rectangle(
-            width=0.14, height=pillar_height,
-            fill_color=beam_color, fill_opacity=0.88, stroke_width=0,
+            width=0.16, height=pillar_height,
+            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
         )
         base = Polygon(
-            [-0.68, -1.18, 0], [0.68, -1.18, 0], [0.42, -0.96, 0], [-0.42, -0.96, 0],
-            fill_color=beam_color, fill_opacity=0.85, stroke_width=0,
+            [-0.72, -1.18, 0], [0.72, -1.18, 0], [0.46, -0.94, 0], [-0.46, -0.94, 0],
+            fill_color=beam_color, fill_opacity=0.90, stroke_width=0,
         )
         pivot = Circle(
             radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0,
-            stroke_color=beam_color, stroke_width=3.2,
+            stroke_color=beam_color, stroke_width=3.6,
         ).next_to(pillar.get_top(), ORIGIN, buff=0)
 
     if cord_style == "dual":
-        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=2.8)
+        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=5.0)
         beam.align_to(pivot, UP)
-        pan_r = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=right_color, stroke_width=2.6)
+        pan_r = Arc(
+            radius=pan_radius, start_angle=math.pi, angle=math.pi,
+            color=right_color, stroke_width=4.6, fill_color=right_color, fill_opacity=0.28,
+        )
         pan_r.next_to(beam.get_right(), DOWN, buff=pan_drop)
-        pan_l = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=left_color, stroke_width=2.6)
+        pan_l = Arc(
+            radius=pan_radius, start_angle=math.pi, angle=math.pi,
+            color=left_color, stroke_width=4.6, fill_color=left_color, fill_opacity=0.28,
+        )
         pan_l.next_to(beam.get_left(), DOWN, buff=pan_drop)
-        cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
-        cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
-        cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
-        cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=beam_color, stroke_width=2.2, stroke_opacity=0.88)
+        cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
+        cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
+        cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
+        cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
         arm_grp = VGroup(beam, cord_r1, cord_r2, cord_l1, cord_l2, pan_r, pan_l)
         if tilt_rad:
             arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
@@ -1149,7 +1260,7 @@ __all__ = [
     "_rasterize_svg_to_png", "_strip_svg_gradients", "_load_flat_logo_svg",
     "_rasterize_logo_png", "header", "ensure_logo", "crossfade_plate",
     "transition_plate", "store_shot", "reveal_text", "rtl_row", "rtl_stack", "centered_stack",
-    "labeled_visual", "symmetric_column_pair", "align_rtl_columns",
+    "labeled_visual", "symmetric_column_pair", "align_rtl_columns", "rtl_rail_column",
     "bounded_scan_line", "clamp_scan_line_to_parent", "split_columns", "place_rtl",
     "LayoutOverflowError", "register_card_compactor",
     "fit", "clamp_safe",

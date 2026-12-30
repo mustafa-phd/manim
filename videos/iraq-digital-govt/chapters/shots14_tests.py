@@ -52,7 +52,6 @@ from manim.animation.numbers import ChangeDecimalToValue
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar_title,
     centered_stack,
     cine_linear_hud as cine,
     cue_word_timestamps as _cue_word_timestamps,
@@ -64,7 +63,7 @@ from chapters._helpers import (
     smartphone_mockup,
 )
 from components import ShotScene
-from components.arabic import ar_date_range
+from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum, fit_arabic_text, qmark
 from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
 from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo
@@ -404,9 +403,12 @@ class S112FeasibilityStudy(ShotScene):
         self.right_icon = r_doc
         self.left_icon = l_doc
         _fg = [
-                ("float", r_doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
-            ]
+            ("float", r_doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+            ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
+            ("pulse", r_doc.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.1, "phase": 0.0}),
+            ("pulse", l_doc.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.1, "phase": 1.1}),
+            ("pulse", bottom, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.8}),
+        ]
         cine(
             self,
             p,
@@ -464,9 +466,9 @@ class S113DraftDeadline(ShotScene):
         clock_dial = Group(clock_ring, clock_ticks, clock_arc, clock_hand, clock_pivot)
 
         num = _counter_num(0, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
-        unit = ar_title("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
+        unit = ar_body_line("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar_title("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
+        hero_sub = ar_body_line("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
         right_hero = centered_stack(clock_dial, hero_top, hero_sub, buff=0.14)
 
         divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -480,7 +482,7 @@ class S113DraftDeadline(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        q_sub = ar_title(
+        q_sub = ar_body_line(
             "وعد سياسي بلا جدول نافذ",
             size=SIZE.body,
             weight="NORMAL",
@@ -489,7 +491,7 @@ class S113DraftDeadline(ShotScene):
             alignment="RIGHT",
             strict_single_line=True,
         )
-        q_caveat = ar_title(
+        q_caveat = ar_body_line(
             DRAFT_LAW_DEADLINE_CAVEAT_AR,
             size=SIZE.body,
             weight="NORMAL",
@@ -676,7 +678,7 @@ class S115DraftMustSettle(ShotScene):
             )
             _mark_lint_ignore(blk)
             t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = ar_title(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
+            s = ar_body_line(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
             return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
 
         # RIGHT column: 2 agency pillar blocks
@@ -695,7 +697,7 @@ class S115DraftMustSettle(ShotScene):
             bg=C.BG,
         )
         _mark_lint_ignore(law_folio)
-        folio_cap = ar_title(
+        folio_cap = ar_body_line(
             "المسودة",
             size=SIZE.body,
             weight="NORMAL",
@@ -903,6 +905,11 @@ class S117PrepareNotPublish(ShotScene):
         )
         body = Group(cols, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        icon_y = 0.5 * (r_dossier.get_y() + l_cabinet.get_y())
+        r_dossier.next_to(divider, RIGHT, buff=1.45, coor_mask=[1, 0, 0])
+        l_cabinet.next_to(divider, LEFT, buff=1.45, coor_mask=[1, 0, 0])
+        r_dossier.set_y(icon_y)
+        l_cabinet.set_y(icon_y)
         self.divider = divider
         self.right_icon = r_dossier
         self.left_icon = l_cabinet
@@ -1032,7 +1039,7 @@ class S118TransparentAccount(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        lead = ar_title(
+        lead = ar_body_line(
             "بلا منهجية منشورة",
             size=SIZE.body,
             weight="NORMAL",
@@ -1200,12 +1207,12 @@ class S119RealTransaction(ShotScene):
         divider = _divider(color=TEAL, height=4.7, orientation="v", stroke_width=1.4, opacity=0.48)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
-            n = bignum(num_str, size=52, color=col, bg=C.BG)
-            bar = _mark_lint_ignore(Rectangle(width=0.07, height=0.52, fill_color=col, fill_opacity=0.88, stroke_width=0))
+            n = bignum(num_str, size=48, color=col, bg=C.BG)
+            bar = _mark_lint_ignore(Rectangle(width=0.07, height=0.48, fill_color=col, fill_opacity=0.88, stroke_width=0))
             t = fit_arabic_text(
                 text,
                 max_width=6.60,
-                size=42,
+                size=32,
                 weight="Regular",
                 color=CREAM,
                 bg=C.BG,
@@ -1213,14 +1220,14 @@ class S119RealTransaction(ShotScene):
                 aligned_edge=RIGHT,
                 strict_single_line=True,
             )
-            return rtl_row(n, bar, t, buff=0.22)
+            return rtl_row(n, bar, t, buff=0.28)
 
         r1 = _step_row("1", "نختار معاملة منكم", C.TEAL_LIGHT)
         r2 = _step_row("2", "نعلنها قبل الاختبار", C.GOLD_LIGHT)
         r3 = _step_row("3", "ننجزها بلا ورق", C.SKY_TINT)
         steps = rtl_stack(r1, r2, r3, buff=0.56, aligned_edge=RIGHT)
 
-        body = rtl_row(right_col, divider, steps, buff=1.45)
+        body = rtl_row(right_col, divider, steps, buff=0.85)
         steps.match_y(phone)
         g.place_in_body(body, header_mob=hdr, gap=0.24)
         _fg = [
@@ -1403,7 +1410,7 @@ class S121DocumentedFollowUp(ShotScene):
             )
             _mark_lint_ignore(doc)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            sub = ar_title(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
+            sub = ar_body_line(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
             txt = Group(ttl, sub).arrange(DOWN, buff=0.14)
             return doc, txt
 
@@ -1524,8 +1531,9 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         body = Group(scale_rig, cols, condition_strip).arrange(DOWN, buff=0.26)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         _fg = [
-                ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
-            ]
+            ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
+            ("pulse", scale_plinth, {"base_opacity": 0.70, "amp": 0.24, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -1626,10 +1634,13 @@ class S122Verdict(ShotScene):
         self.dividers = (d1, d2)
         self.row_icons = (g1, g2, g3)
         _fg = [
-                ("pulse", c1.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 0.0}),
-                ("pulse", c2.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 1.0}),
-                ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
-            ]
+            ("float", c1.gauge, {"amp": 0.03, "freq": 1.5, "phase": 0.0}),
+            ("float", c2.gauge, {"amp": 0.03, "freq": 1.5, "phase": 1.0}),
+            ("float", c3.gauge, {"amp": 0.03, "freq": 1.5, "phase": 2.0}),
+            ("pulse", c1.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 0.0}),
+            ("pulse", c2.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 1.0}),
+            ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -1683,7 +1694,7 @@ class S123Year2015(ShotScene):
                 if is_num
                 else fit_arabic_text(num_str, max_width=max_w, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             )
-            lbl = ar_title(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
+            lbl = ar_body_line(label, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=max_w, alignment="RIGHT", strict_single_line=True)
             return labeled_visual(pier, rtl_stack(pri, lbl, buff=0.12, aligned_edge=RIGHT), buff=0.16)
 
         c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", C.CORAL_TINT, max_w=2.95, is_num=True, pier_h=0.68)
@@ -1827,7 +1838,7 @@ def _build_endbridge_left_panel() -> Group:
         aligned_edge=RIGHT,
         strict_single_line=True,
     )
-    ur_sub_txt = ar_title(
+    ur_sub_txt = ar_body_line(
         "بوابة أور",
         size=SIZE.body,
         weight="NORMAL",
@@ -1836,7 +1847,7 @@ def _build_endbridge_left_panel() -> Group:
         alignment="RIGHT",
         strict_single_line=True,
     )
-    ip_sub_txt = ar_title(
+    ip_sub_txt = ar_body_line(
         "عراق باس",
         size=SIZE.body,
         weight="NORMAL",
@@ -1852,7 +1863,7 @@ def _build_endbridge_left_panel() -> Group:
 
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
-    sep_conj = ar_title("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
+    sep_conj = ar_body_line("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
     promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.22, aligned_edge=ORIGIN)
 
     sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.48)

@@ -36,8 +36,6 @@ from manim import (
 
 from chapters._helpers import (
     CH11_PLATES,
-    ar,
-    ar_title,
     bar_chart_rtl,
     cine_linear_hud as cine,
     progress_bar_rtl,
@@ -46,6 +44,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
+from components.arabic import ar_body_line
 from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.cards import editorial_line as _editorial_line
@@ -138,7 +137,7 @@ class S102GtmiRecall(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=50)
+        hdr = g.header_zone("مؤشر نضج الحكومة الرقمية", accent=GOLD, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -684,7 +683,7 @@ class S107RealProblem(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        diag_body = ar_title(
+        diag_body = ar_body_line(
             "الممكنات والمشاركة هما الفجوة",
             size=SIZE.body,
             weight="NORMAL",
@@ -735,7 +734,7 @@ class S108SaudiJordan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=50)
+        hdr = g.header_zone("العراق وجيرانه بمؤشر النضج", accent=GOLD, title_size=SIZE.main_title)
 
         chart = bar_chart_rtl(
             [
@@ -747,32 +746,35 @@ class S108SaudiJordan(ShotScene):
             width=10.8,
             bar_height=0.10,
             depth=0.08,
-            row_buff=0.14,
-            label_size=38,
+            row_buff=0.18,
+            label_size=30,
             label_weight="Regular",
         )
         sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
         saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.2", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        saudi_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
+        saudi_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
-        saudi_lbl = ar("فارق السعودية", size=38, color=CREAM, weight="NORMAL")
+        saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
         jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("45.0", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        jordan_unit = ar("نقطة", size=38, color=CREAM, weight="NORMAL")
+        jordan_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
-        jordan_lbl = ar("فارق الأردن", size=38, color=CREAM, weight="NORMAL")
+        jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
 
         v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.48)
         gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=1.15, aligned_edge=ORIGIN)
 
-        body = centered_stack(chart, sep, gaps, buff=0.20)
+        body = centered_stack(chart, sep, gaps, buff=0.22)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         _fg = [
-                ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
-            ]
+            ("float", saudi_gap, {"amp": 0.03, "freq": 1.45, "phase": 0.0}),
+            ("float", jordan_gap, {"amp": 0.03, "freq": 1.45, "phase": 1.4}),
+            ("pulse", chart.rows[2].fill, {"base_opacity": 0.80, "amp": 0.18, "freq": 2.0}),
+            ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
@@ -925,7 +927,7 @@ class S110Benchmark(ShotScene):
             max_value=100.0,
             value_text=GTMI_2DP,
             is_percent=False,
-            radius=1.38,
+            radius=1.48,
             size="hero",
             color=GOLD,
             value_size=64,
@@ -933,13 +935,13 @@ class S110Benchmark(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.55, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
+        g_plinth = plinth_3d(2.75, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.48)
 
         tests_hdr = fit_arabic_text(
             "ثلاثة معايير للحكم",
-            max_width=5.40,
+            max_width=6.00,
             size=SIZE.card_title,
             color=C.GOLD_LIGHT,
             bg=C.BG,
@@ -947,12 +949,12 @@ class S110Benchmark(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.20, size=SIZE.body, color=CREAM)
-        t2 = _editorial_line("قانون واضح", TEAL, max_width=5.20, size=SIZE.body, color=CREAM)
-        t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.20, size=SIZE.body, color=CREAM)
-        tests_col = rtl_stack(tests_hdr, _divider(color=GOLD, width=5.20, orientation="h", stroke_width=1.4, opacity=0.45), t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
-        body = rtl_row(right_col, divider, tests_col, buff=0.60, aligned_edge=ORIGIN)
-        g.place_in_body(body, header_mob=hdr, gap=0.40)
+        t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=CREAM)
+        t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=CREAM)
+        t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=CREAM)
+        tests_col = rtl_stack(tests_hdr, _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45), t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
+        body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
+        g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)
         _fg = [
             ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
             ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),

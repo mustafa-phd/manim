@@ -49,15 +49,13 @@ from chapters._helpers import (
     play_pill_rehook as _play_rehook_beat,
 )
 from components import C, ShotScene
-from components.arabic import ar_date_range
+from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum
 from components.cards import layout_portrait_shot as _layout_portrait_shot
 from components.charts import rtl_bar_track
 from components.layout import (
     bullet_line as _ch06_bullet_line,
     divider,
-    flow_conduit,
-    mark_lint_ignore as _mark_lint_ignore,
     scaled_ar_label as _scaled_ar_label,
     scaled_bullet_line as _bullet_scaled,
 )
@@ -67,7 +65,7 @@ from components.shot_helpers import (
     attach_fg_scan_line,
     attach_fg_updater,
 )
-from components.three_d import dossier_3d
+from components.three_d import dossier_3d, parliament_hemicycle_3d
 from components.tokens import SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -79,10 +77,10 @@ _ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
 
 
 def _ch06_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
-    """Boxless editorial takeaway strip at SIZE.body (26pt Regular, <= 2/3 of main title)."""
-    lbl = ar_title(
+    """Boxless editorial takeaway strip at SIZE.body (26pt Regular via ar_body_line)."""
+    lbl = ar_body_line(
         text, size=SIZE.body, color=CREAM, max_width=width - 0.55,
-        alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL",
+        alignment="RIGHT", strict_single_line=True,
     )
     bar = divider(accent, width=0.07, height=max(0.50, float(lbl.height) + 0.10), orientation="v", style="bar", opacity=0.95)
     row = rtl_row(bar, lbl, buff=0.22)
@@ -245,13 +243,13 @@ class S38Overlap(ShotScene):
         hdr = grid.header_zone(
             "تداخل المستشارية مع النقاش",
             accent=GOLD,
-            title_size=50,
+            title_size=SIZE.main_title,
         )
 
         track_w = 11.10
         # Track 1: Adviser term (from right up to 9/2025 endpoint)
-        t1_lbl = ar_title("مستشارية الدراجي", size=28, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        t1_date = ar_title("← حتى 9/2025", size=28, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t1_lbl = ar_title("مستشارية الدراجي", size=34, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        t1_date = ar_body_line("← حتى 9/2025", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
         t1_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
         t1_fill.align_to(t1_bg, RIGHT)
@@ -263,8 +261,8 @@ class S38Overlap(ShotScene):
         track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
 
         # Track 2: Ministry discussions (starts ~5/2025 at right endpoint and continues leftward)
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=28, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        t2_date = ar_title("← من 5/2025", size=28, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=34, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        t2_date = ar_body_line("← من 5/2025", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
         t2_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
         t2_fill.align_to(t2_bg, LEFT)
@@ -313,11 +311,11 @@ class S38Overlap(ShotScene):
         ])
 
         # Clear Arabic phrasing ("من 4 إلى 5") — zero hyphenated bignum() BiDi reversal
-        ov_pre = ar_title("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_pre = ar_body_line("من", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         ov_n1 = bignum("4", size=62, color=C.GOLD_LIGHT)
-        ov_mid = ar_title("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_mid = ar_body_line("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
-        ov_unit = ar_title("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_unit = ar_body_line("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         callout = rtl_row(divider(color=GOLD, width=0.045, height=0.92, orientation="v", style="bar", opacity=0.95), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
         callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.40, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
@@ -517,54 +515,54 @@ class S40TwoStories(ShotScene):
             title_size=SIZE.main_title,
         )
 
-        # Substantially enlarged uniform 2:3 portraits (height=3.54, width=2.36)
+        # Substantially enlarged uniform 2:3 portraits (height=3.06, width=2.04)
         darraji_p, tamimi_p = portrait_pair_uniform(
             ["darraji", "tamimi"],
-            width=2.36,
-            height=3.54,
+            width=2.04,
+            height=3.06,
             border=GOLD,
             border_width=10,
         )
 
-        # Right half: Mohammed al-Darraji + refined labels & live broadcast waveform
-        r_name = _ar_scaled("محمد الدراجي", size=28, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT", weight="BOLD")
-        r_tag = _ar_scaled("الرواية الأولى", size=SIZE.body, color=C.TEAL_LIGHT, max_width=2.65, alignment="RIGHT", weight="NORMAL")
-        r_text = _ar_scaled("تحضير سنة ونصف", size=SIZE.body, color=CREAM, max_width=2.90, alignment="RIGHT", weight="NORMAL")
-        r_wave = _audio_waveform(self, TEAL, width=2.25, bars=9, phase_offset=0.0)
+        # Right half: Mohammed al-Darraji + bold 38pt speaker heading vs 30pt body copy
+        r_name = ar_title("محمد الدراجي", size=38, color=C.TEAL_LIGHT, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        r_tag = ar_body_line("الرواية الأولى", size=30, color=C.TEAL_LIGHT, max_width=2.70, alignment="RIGHT", strict_single_line=True)
+        r_text = ar_body_line("تحضير سنة ونصف", size=30, color=CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
+        r_wave = _audio_waveform(self, TEAL, width=2.10, bars=9, phase_offset=0.0)
         r_note = rtl_stack(
             r_name,
-            divider(color=TEAL, width=2.25, opacity=0.55, stroke_width=1.6),
+            divider(color=TEAL, width=2.10, opacity=0.55, stroke_width=1.6),
             r_tag,
             r_text,
             r_wave,
-            buff=0.22,
+            buff=0.20,
             aligned_edge=RIGHT,
         )
         right_half = rtl_row(darraji_p, r_note, buff=0.16)
 
-        # Central Arabic conflict divider (clean uncircled typography between vertical rails)
-        sep_top = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
-        vs_txt = ar_title("مقابل", size=SIZE.body, color=C.GOLD_LIGHT, max_width=1.45, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
-        sep_bot = divider(color=GOLD, width=0.035, height=1.40, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
+        # Central Arabic conflict divider with generous horizontal clearance
+        sep_top = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
+        vs_txt = ar_body_line("مقابل", size=30, color=C.GOLD_LIGHT, max_width=1.40, alignment="CENTER", strict_single_line=True)
+        sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
-        # Left half: Riyad al-Tamimi + refined labels & live broadcast waveform
-        l_name = _ar_scaled("رياض التميمي", size=28, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT", weight="BOLD")
-        l_tag = _ar_scaled("الرواية الثانية", size=SIZE.body, color=C.TEXT_LAVENDER, max_width=2.65, alignment="RIGHT", weight="NORMAL")
-        l_text = _ar_scaled("حصة خدمات", size=SIZE.body, color=CREAM, max_width=2.65, alignment="RIGHT", weight="NORMAL")
-        l_wave = _audio_waveform(self, VIOLET, width=2.25, bars=9, phase_offset=1.7)
+        # Left half: Riyad al-Tamimi (formal 2:3 headshot) + bold 38pt speaker heading vs 30pt body copy
+        l_name = ar_title("رياض التميمي", size=38, color=C.TEXT_LAVENDER, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        l_tag = ar_body_line("الرواية الثانية", size=30, color=C.TEXT_LAVENDER, max_width=2.70, alignment="RIGHT", strict_single_line=True)
+        l_text = ar_body_line("حصة خدمات", size=30, color=CREAM, max_width=2.70, alignment="RIGHT", strict_single_line=True)
+        l_wave = _audio_waveform(self, VIOLET, width=2.10, bars=9, phase_offset=1.7)
         l_note = rtl_stack(
             l_name,
-            divider(color=VIOLET, width=2.25, opacity=0.55, stroke_width=1.6),
+            divider(color=VIOLET, width=2.10, opacity=0.55, stroke_width=1.6),
             l_tag,
             l_text,
             l_wave,
-            buff=0.22,
+            buff=0.20,
             aligned_edge=RIGHT,
         )
-        left_half = rtl_row(tamimi_p, l_note, buff=0.16)
+        left_half = rtl_row(tamimi_p, l_note, buff=0.18)
 
-        split = rtl_row(right_half, sep, left_half, buff=0.14)
+        split = rtl_row(right_half, sep, left_half, buff=0.28)
         # Wide vertical gap (>= 0.60) below Main Title while staying strictly inside safe margins
         y_top_body = float(hdr.get_bottom()[1]) - 0.62
         avail_h = max(1.0, y_top_body - grid.bottom_floor)
@@ -747,12 +745,26 @@ class S42VoteFirstMinister(ShotScene):
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=6.90, size=26)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=6.90, size=26)
 
-        # Confidence status bar
-        conf_track = rtl_bar_track(6.4, 0.09, corner_radius=0.04)
-        conf_fill = RoundedRectangle(corner_radius=0.04, width=5.05, height=0.09, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(conf_track, RIGHT)
-        conf_ln = flow_conduit(conf_fill.get_right() + LEFT * 0.05, conf_fill.get_left() + RIGHT * 0.05, lint_ignore=False)
-        conf_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, conf_ln, color=GOLD, count=2, radius=0.042, speed=0.55))
-        conf_bar = VGroup(conf_track, conf_fill, conf_ln, conf_pkts)
+        # 3D Parliament Hemicycle Chamber prop paired with shared rtl_bar_track quorum bar
+        hemi_3d = parliament_hemicycle_3d(
+            present_ratio=261.0 / 329.0,
+            radius=1.35,
+            present_color=TEAL,
+            absent_color=CORAL,
+            podium_color=GOLD,
+            tilt_deg=(18, 0),
+        )
+        conf_track = rtl_bar_track(6.0, 0.10, corner_radius=0.04, bg=C.BG)
+        conf_fill = RoundedRectangle(
+            corner_radius=0.04,
+            width=6.0 * (261.0 / 329.0),
+            height=0.10,
+            fill_color=TEAL,
+            fill_opacity=0.92,
+            stroke_width=0,
+        ).align_to(conf_track, RIGHT).match_y(conf_track)
+        quorum_bar = VGroup(conf_track, conf_fill)
+        conf_bar = VGroup(hemi_3d, quorum_bar).arrange(DOWN, buff=0.14)
 
         col = rtl_stack(
             speaker_block,
@@ -761,7 +773,7 @@ class S42VoteFirstMinister(ShotScene):
             p1,
             p2,
             conf_bar,
-            buff=0.28,
+            buff=0.24,
             aligned_edge=RIGHT,
         )
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
@@ -823,27 +835,19 @@ class S43CvMinistries(ShotScene):
         )
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
-        title_mob = _ar_scaled("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
-        speaker_name = _ar_scaled("محمد صاحب الدراجي", size=32, color=GOLD, max_width=7.20, alignment="RIGHT", weight="BOLD")
+        title_mob = ar_title("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        speaker_name = ar_title("محمد صاحب الدراجي", size=SIZE.h2, color=GOLD, max_width=7.20, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
-            node_dot = Dot(radius=0.095, color=accent)
-            y_mob = bignum(year_txt, size=40, color=accent)
-            if float(y_mob.width) > 2.70:
-                y_mob.scale_to_fit_width(2.70)
-            y_pill = RoundedRectangle(
-                corner_radius=0.08,
-                width=max(2.90, float(y_mob.width) + 0.24),
-                height=max(0.64, float(y_mob.height) + 0.18),
-                fill_color=_SURFACE_CARD,
-                fill_opacity=0.92,
-                stroke_color=accent,
-                stroke_width=2.0,
-            )
-            y_mob.next_to(y_pill, ORIGIN, buff=0)
-            y_badge = VGroup(y_pill, y_mob)
-            r_mob = _ar_scaled(role_txt, size=31, color=CREAM, max_width=3.80, alignment="RIGHT")
-            row = rtl_row(node_dot, y_badge, r_mob, buff=0.18)
+            node_dot = Dot(radius=0.10, color=accent)
+            # Boxless year label with crisp RTL vertical accent rail (no bordered RoundedRectangle pills)
+            y_mob = bignum(year_txt, size=38, color=accent)
+            if float(y_mob.width) > 2.60:
+                y_mob.scale_to_fit_width(2.60)
+            y_rail = divider(color=accent, width=0.06, height=max(0.46, float(y_mob.height) + 0.08), orientation="v", style="bar", opacity=0.95)
+            y_badge = rtl_row(y_rail, y_mob, buff=0.14)
+            r_mob = ar_body_line(role_txt, size=SIZE.body, color=CREAM, max_width=3.80, alignment="RIGHT", strict_single_line=True)
+            row = rtl_row(node_dot, y_badge, r_mob, buff=0.22)
             return row, node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)

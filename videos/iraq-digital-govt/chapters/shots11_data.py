@@ -48,6 +48,7 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
+from components.arabic import ar_body_line
 from components.badges import bignum, fit_arabic_text, safe_deep_icon
 from components.cards import (
     editorial_line as _editorial_line,
@@ -104,14 +105,14 @@ class S87SensitiveTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=50)
+        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=SIZE.main_title)
 
         # RIGHT: Concrete 3D server storage cabinet atop stepped pedestal + crisp uncircled database icon
         vault_pedestal = pedestal_3d(
             width=2.50,
             height=0.18,
             depth=0.90,
-            color=C.SURFACE_DEEP,
+            color=C.SURFACE_ELEVATED,
             top_color=CORAL,
             tilt_deg=(16, -12),
         )
@@ -119,7 +120,7 @@ class S87SensitiveTransfer(ShotScene):
             width=1.96,
             height=1.92,
             depth=0.80,
-            color=C.SURFACE_DEEP,
+            color=C.SURFACE_ELEVATED,
             accent=GOLD,
             bays=4,
             tilt_deg=(16, -12),
@@ -139,14 +140,12 @@ class S87SensitiveTransfer(ShotScene):
         vault_core = Group(vault_3d, vault_leds)
 
         count_num = _counter_num(0, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
-        count_lbl = ar_title(
+        count_lbl = ar_body_line(
             "مسارات بوعاء واحد",
             size=SIZE.body,
-            weight="NORMAL",
             color=CREAM,
             max_width=3.20,
             alignment="RIGHT",
-            strict_single_line=True,
         )
         vault_readout = rtl_row(vault_ic, count_num, count_lbl, buff=0.16, aligned_edge=ORIGIN)
         vault_col = _centered_stack(vault_core, vault_readout, buff=0.20)
@@ -273,11 +272,11 @@ class S88FearNotTransfer(ShotScene):
 
         # LEFT: Boxless editorial status hierarchy (no unlabeled decorative mini-meter strips)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT, weight="Bold")
-        sec_sub = ar_title("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        sec_sub = ar_body_line("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_sub, buff=0.18, aligned_edge=RIGHT)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=C.CORAL_TINT, weight="Bold")
-        gen_sub = ar_title("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        gen_sub = ar_body_line("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
@@ -339,21 +338,21 @@ class S89WhoSeesData(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=50)
+        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Concrete 3D server storage cabinet + oversight dossier + uncircled eye/shield conduit
         db_cabinet = cabinet_3d(
             width=1.55,
             height=2.20,
             depth=0.76,
-            color=C.SURFACE_DEEP,
+            color=C.SURFACE_ELEVATED,
             accent=TEAL,
             bays=4,
             tilt_deg=(16, -16),
         )
         law_dossier = dossier_3d(
             width=1.22,
-            cover_color=C.SURFACE_DEEP,
+            cover_color=C.SURFACE_ELEVATED,
             page_color=C.CREAM,
             accent=CORAL,
             clause_lines=4,
@@ -374,18 +373,16 @@ class S89WhoSeesData(ShotScene):
             width=4.40,
             height=0.16,
             depth=0.76,
-            color=C.SURFACE_DEEP,
+            color=C.SURFACE_ELEVATED,
             top_color=GOLD,
             tilt_deg=(16, 0),
         )
-        cap_lbl = ar_title(
+        cap_lbl = ar_body_line(
             "وصول بلا رقابة مستقلة",
             size=SIZE.body,
-            weight="NORMAL",
             color=C.GOLD_LIGHT,
             max_width=4.40,
             alignment="CENTER",
-            strict_single_line=True,
         )
         eye_diagram = _centered_stack(objs_row, base_plinth, cap_lbl, buff=0.16)
 
@@ -704,7 +701,7 @@ class S92NoDate(ShotScene):
             top_color=CORAL,
             tilt_deg=(16, 0),
         )
-        doc_cap = ar_title(
+        doc_cap = ar_body_line(
             "بلا تاريخ إقرار",
             size=SIZE.body,
             weight="NORMAL",
@@ -717,9 +714,9 @@ class S92NoDate(ShotScene):
 
         # LEFT (Secondary): Bold hero KPI '0' + calibrated 0% legislative progress track with animated stalled beacon
         zero_num = bignum("0", size=84, color=C.CORAL_TINT, bg=C.BG)
-        zero_unit = ar_title("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar_title("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
             "تقدم التشريع",
             0.0,
@@ -825,7 +822,7 @@ class S92bDataGovernance(ShotScene):
         chair_portrait = framed_portrait_clean(
             "علي الزيدي.png", width=3.36, height=5.04, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
-        chair_caption = ar_title(
+        chair_caption = ar_body_line(
             "علي الزيدي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT,
             max_width=3.40, alignment="CENTER", strict_single_line=True,
         )
