@@ -4200,6 +4200,205 @@ def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir():
     assert 'REPO_ROOT / "audio"' not in sync_src
 
 
+def test_localization_cli_episode_flag_resolves_all_eight_paths_and_respects_overrides(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    """--episode resolves all 8 episode-scoped CLI paths, rejects traversal, and honors explicit overrides."""
+    cli_ns = lap.build_cli().parse_args([])
+    for attr in ("ar_srt", "ar_vtt", "en_srt", "en_vtt", "manifest", "metadata_seo", "cadence_json", "engagement_md"):
+        assert getattr(cli_ns, attr) is None
+
+    # 1. Nonexistent episode must fail closed (exit 1) against videos/nonexistent-ep/, not iraq-digital-govt
+    rc = lap.main(["--episode", "nonexistent-ep", "--validate-kit", "--validate-mla"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    expected_nonexistent = (REPO_ROOT / "videos" / "nonexistent-ep").resolve()
+    assert out["validate_kit"]["passed"] is False
+    assert out["validate_mla"]["passed"] is False
+    assert out["validate_kit"]["cadence_path"] == str(expected_nonexistent / "analytics_cadence.json")
+    assert out["validate_kit"]["engagement_path"] == str(expected_nonexistent / "engagement_kit.md")
+    assert out["validate_kit"]["metadata_seo_path"] == str(expected_nonexistent / "metadata_seo.md")
+    assert out["validate_kit"]["manifest_path"] == str(expected_nonexistent / "localization_manifest.json")
+    assert out["validate_mla"]["manifest_path"] == str(expected_nonexistent / "localization_manifest.json")
+    assert out["validate_mla"]["cadence_path"] == str(expected_nonexistent / "analytics_cadence.json")
+
+    # 2. Custom episode resolves all 8 paths to videos/custom-ep/ and reports resolved paths in export_en_captions
+    captured: dict[str, dict[str, object]] = {}
+
+    def _stub_compile(**kw):
+        captured["compile"] = kw
+        return {"passed": True}
+
+    def _stub_export(**kw):
+        captured["export"] = kw
+        return {"caption_tracks": {"cue_count": 3}, "chapters": [{"index": 1}]}
+
+    def _stub_validate_kit(**kw):
+        captured["kit"] = kw
+        return {"passed": True, "errors": []}
+
+    def _stub_validate_mla(**kw):
+        captured["mla"] = kw
+        return {"passed": True, "errors": []}
+
+    monkeypatch.setattr(lap, "compile_ar_captions_from_script", _stub_compile)
+    monkeypatch.setattr(lap, "export_en_captions", _stub_export)
+    monkeypatch.setattr(lap, "validate_kit", _stub_validate_kit)
+    monkeypatch.setattr(lap, "verify_mla_packaging", _stub_validate_mla)
+
+    rc_custom = lap.main([
+        "--episode", "custom-ep",
+        "--compile-ar-captions", "--export-en-captions", "--validate-kit", "--validate-mla",
+    ])
+    custom_out = json.loads(capsys.readouterr().out)
+    assert rc_custom == 0
+
+    ep_dir = (REPO_ROOT / "videos" / "custom-ep").resolve()
+    cap_dir = ep_dir / "captions"
+    assert captured["compile"]["ar_srt_path"] == cap_dir / "captions.ar.srt"
+    assert captured["compile"]["ar_vtt_path"] == cap_dir / "captions.ar.vtt"
+    assert captured["compile"]["episode_slug"] == "custom-ep"
+    assert captured["export"]["ar_srt_path"] == cap_dir / "captions.ar.srt"
+    assert captured["export"]["ar_vtt_path"] == cap_dir / "captions.ar.vtt"
+    assert captured["export"]["en_srt_path"] == cap_dir / "captions.en.srt"
+    assert captured["export"]["en_vtt_path"] == cap_dir / "captions.en.vtt"
+    assert captured["export"]["manifest_path"] == ep_dir / "localization_manifest.json"
+    assert captured["export"]["metadata_seo_path"] == ep_dir / "metadata_seo.md"
+    assert captured["export"]["episode_slug"] == "custom-ep"
+    assert captured["kit"]["cadence_path"] == ep_dir / "analytics_cadence.json"
+    assert captured["kit"]["engagement_path"] == ep_dir / "engagement_kit.md"
+    assert captured["kit"]["metadata_seo_path"] == ep_dir / "metadata_seo.md"
+    assert captured["kit"]["manifest_path"] == ep_dir / "localization_manifest.json"
+    assert captured["kit"]["episode_slug"] == "custom-ep"
+    assert captured["mla"]["manifest_path"] == ep_dir / "localization_manifest.json"
+    assert captured["mla"]["cadence_path"] == ep_dir / "analytics_cadence.json"
+    assert custom_out["export_en_captions"]["en_srt"] == str(cap_dir / "captions.en.srt")
+    assert custom_out["export_en_captions"]["en_vtt"] == str(cap_dir / "captions.en.vtt")
+    assert custom_out["export_en_captions"]["manifest"] == str(ep_dir / "localization_manifest.json")
+
+    # 3. Explicit CLI path flags still take precedence over --episode defaults
+    overrides = {
+        "ar_srt": tmp_path / "ov.ar.srt",
+        "ar_vtt": tmp_path / "ov.ar.vtt",
+        "en_srt": tmp_path / "ov.en.srt",
+        "en_vtt": tmp_path / "ov.en.vtt",
+        "manifest": tmp_path / "ov_manifest.json",
+        "metadata_seo": tmp_path / "ov_meta.md",
+        "cadence_json": tmp_path / "ov_cadence.json",
+        "engagement_md": tmp_path / "ov_engagement.md",
+    }
+    captured.clear()
+    rc_ov = lap.main([
+        "--episode", "custom-ep",
+        "--compile-ar-captions", "--export-en-captions", "--validate-kit", "--validate-mla",
+        "--ar-srt", str(overrides["ar_srt"]),
+        "--ar-vtt", str(overrides["ar_vtt"]),
+        "--en-srt", str(overrides["en_srt"]),
+        "--en-vtt", str(overrides["en_vtt"]),
+        "--manifest", str(overrides["manifest"]),
+        "--metadata-seo", str(overrides["metadata_seo"]),
+        "--cadence-json", str(overrides["cadence_json"]),
+        "--engagement-md", str(overrides["engagement_md"]),
+    ])
+    ov_out = json.loads(capsys.readouterr().out)
+    assert rc_ov == 0
+    assert captured["compile"]["ar_srt_path"] == overrides["ar_srt"]
+    assert captured["compile"]["ar_vtt_path"] == overrides["ar_vtt"]
+    assert captured["export"]["en_srt_path"] == overrides["en_srt"]
+    assert captured["export"]["en_vtt_path"] == overrides["en_vtt"]
+    assert captured["export"]["manifest_path"] == overrides["manifest"]
+    assert captured["export"]["metadata_seo_path"] == overrides["metadata_seo"]
+    assert captured["kit"]["cadence_path"] == overrides["cadence_json"]
+    assert captured["kit"]["engagement_path"] == overrides["engagement_md"]
+    assert captured["mla"]["manifest_path"] == overrides["manifest"]
+    assert captured["mla"]["cadence_path"] == overrides["cadence_json"]
+    assert ov_out["export_en_captions"]["en_srt"] == str(overrides["en_srt"])
+    assert ov_out["export_en_captions"]["en_vtt"] == str(overrides["en_vtt"])
+    assert ov_out["export_en_captions"]["manifest"] == str(overrides["manifest"])
+
+    # 4. Path traversal or invalid episode slugs fail early before any handler executes
+    captured.clear()
+    for bad_ep in ("../escape", "bad slug!"):
+        with pytest.raises(ValueError):
+            lap.main(["--episode", bad_ep, "--validate-kit"])
+    assert not captured
+
+
+def test_localization_manifest_specs_and_load_script_segments_episode_scoping(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Manifest spec builders emit videos/<slug>/ paths and load_script_segments scopes rules & cache by slug."""
+    from types import SimpleNamespace
+
+    # 1. Default and custom episode manifest specs
+    default_me = lap.build_dubbing_me_stem_spec()
+    default_mla = lap.build_mla_audio_spec()
+    default_dub_role = next(s["role"] for s in default_me["stems"] if s["stem_id"] == "dub_en_guide")
+    assert f"videos/{lap.DEFAULT_EPISODE_SLUG}/captions/captions.en.srt" in default_dub_role
+    assert f"videos/{lap.DEFAULT_EPISODE_SLUG}/mla_audio_en.m4a" in default_mla["cli_command"]
+
+    custom_me = lap.build_dubbing_me_stem_spec(episode_slug="custom-ep")
+    custom_mla = lap.build_mla_audio_spec(episode_slug="custom-ep")
+    custom_dub_role = next(s["role"] for s in custom_me["stems"] if s["stem_id"] == "dub_en_guide")
+    assert "videos/custom-ep/captions/captions.en.srt" in custom_dub_role
+    assert "videos/custom-ep/mla_audio_en.m4a" in custom_mla["cli_command"]
+
+    for bad_slug in ("../escape", "bad slug!"):
+        with pytest.raises(ValueError, match="Invalid episode slug"):
+            lap.build_dubbing_me_stem_spec(episode_slug=bad_slug)
+        with pytest.raises(ValueError, match="Invalid episode slug"):
+            lap.build_mla_audio_spec(episode_slug=bad_slug)
+
+    # 2. load_script_segments loads per-episode rules, separates cache by slug, and infers videos/<slug>/
+    payload = {
+        "schema_version": "1.0.0",
+        "segments": [
+            {"segment_id": "s01", "kind": "narration", "ar": "مرحبا بكم في اختبار مخصص", "en": "Welcome to custom alpha-token test."},
+        ],
+    }
+    standalone_seg = tmp_path / "script_segments.json"
+    standalone_seg.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    inferred_dir = tmp_path / "videos" / "inferred-ep"
+    inferred_dir.mkdir(parents=True)
+    inferred_seg = inferred_dir / "script_segments.json"
+    inferred_seg.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    seen_slugs: list[str] = []
+
+    def _fake_plugin_loader(slug, **_kw):
+        seen_slugs.append(slug)
+        if slug == "ep-strict":
+            return SimpleNamespace(editorial_rules={"forbidden_terms": [{"pattern": "alpha-token", "label": "alpha-token"}]})
+        return SimpleNamespace(editorial_rules=None)
+
+    monkeypatch.setattr(lap, "load_episode_plugin", _fake_plugin_loader)
+    lap._SCRIPT_SEGMENTS_CACHE.clear()
+
+    # Cache separation by explicit slug on the exact same file
+    ok_res = lap.load_script_segments(standalone_seg, episode_slug="ep-lenient")
+    assert len(ok_res["segments"]) == 1
+    assert seen_slugs == ["ep-lenient"]
+
+    with pytest.raises(ValueError, match="alpha-token"):
+        lap.load_script_segments(standalone_seg, episode_slug="ep-strict")
+    assert seen_slugs == ["ep-lenient", "ep-strict"]
+
+    # Standalone temp file without episode_slug falls back cleanly to DEFAULT_EPISODE_SLUG
+    fallback_res = lap.load_script_segments(standalone_seg)
+    assert fallback_res is not ok_res
+    assert seen_slugs[-1] == lap.DEFAULT_EPISODE_SLUG
+
+    # Path under videos/<slug>/ infers <slug> when episode_slug is omitted
+    inferred_res = lap.load_script_segments(inferred_seg)
+    assert len(inferred_res["segments"]) == 1
+    assert seen_slugs[-1] == "inferred-ep"
+
+
+
 
 
 
