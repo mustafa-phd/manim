@@ -621,7 +621,7 @@ class S50YasiriWarning(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ch07_ar_scaled("تحذير من التوسع الهيكلي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
+        title_mob = _ch07_ar_scaled("تحذير من التوسع الهيكلي", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
         speaker_lbl = _ch07_ar_scaled(
             "هيام الياسري — نائبة ووزيرة اتصالات سابقة",
             size=25,
@@ -1123,7 +1123,7 @@ class S53BBudgetTax10(ShotScene):
             focus=(0.50, 0.26),
         )
 
-        title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=42, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
+        title_mob = _ch07_ar_scaled("ضريبة النقال والإنترنت", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
 
         phone = smartphone_mockup(
@@ -1301,7 +1301,7 @@ class S53FCelebrityAdFees(ShotScene):
             focus=(0.50, 0.26),
         )
 
-        title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=42, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
+        title_mob = _ch07_ar_scaled("رسوم إعلانات المشاهير", size=50, color=CREAM, max_width=6.60, alignment="RIGHT", weight="BOLD")
         speaker_name = _ch07_ar_scaled("نبيل المرسومي — خبير اقتصادي", size=26, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
 
         phone = smartphone_mockup(

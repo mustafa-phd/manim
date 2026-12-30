@@ -1083,7 +1083,7 @@ def test_rebuilt_hd_clips_structural_and_dimensions():
     cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
     assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()
     ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    assert "size=SIZE.headline" in ch09_src and "chart_unit" in ch09_src
+    assert "size=50" in ch09_src and "chart_unit" in ch09_src
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
         assert "ar_paragraph(" not in (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
 

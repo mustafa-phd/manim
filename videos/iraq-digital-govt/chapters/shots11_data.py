@@ -110,7 +110,7 @@ class S87SensitiveTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=58)
+        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=50)
 
         # RIGHT: True-3D Extruded Data Vault (Prism chassis + gold cap + Cylinder core dial + plinth)
         vault_plinth = plinth_3d(2.60, CORAL, height=0.08, depth=0.42, tilt_deg=(16, 0))
@@ -258,7 +258,7 @@ class S88FearNotTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=62)
+        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=52)
 
         # RIGHT: True-3D extruded 0% general-law protection gauge atop 3D plinth
         law_gauge = radial_gauge_3d(
@@ -353,7 +353,7 @@ class S89WhoSeesData(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=58)
+        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=50)
 
         # RIGHT (Primary): Boxless Concrete 3D Optical Surveillance Lens + Scan Cone + 3D Database Cylinder Stack
         lens_bezel = Cylinder(radius=0.54, height=0.22, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_width=0)
@@ -468,7 +468,7 @@ class S90OneRoofOneApp(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=60)
+        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=52)
 
         # RIGHT (Primary / Hero in RTL): Commanding tall (~9:19.5) عراق باس smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
@@ -590,7 +590,7 @@ class S91AppWithoutLaw(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=60)
+        hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=52)
 
         # RIGHT (Primary / Hero in RTL): Large commanding (~9:19.5) عراق باس smartphone mockup atop slim 3D plinth
         phone = _build_iraq_pass_phone(
@@ -707,7 +707,7 @@ class S92NoDate(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=62)
+        hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=52)
 
         deadline_gauge = radial_gauge_3d(
             0.0,
@@ -832,7 +832,7 @@ class S92bDataGovernance(ShotScene):
         title_mob = fit_arabic_text(
             "حوكمة البيانات",
             max_width=6.60,
-            size=SIZE.h1,
+            size=52,
             color=CREAM,
             bg=C.BG,
             max_lines=1,

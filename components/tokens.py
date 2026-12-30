@@ -160,6 +160,9 @@ INDIGO = "#4B0082"
 DARK_INDIGO = "#12002B"
 HEADLINE_MAX_WIDTH = 10.4
 MIN_FONT_SIZE = 24
+MAIN_TITLE_MIN_PT = 48
+MAIN_TITLE_MAX_PT = 54
+MAIN_TITLE_DEFAULT_PT = 52
 
 # Broadcast Safe-Zone Geometry: EBU R95 & SMPTE ST 2046-1 (16:9 frame = 14.2222 x 8.0)
 # - EBU R95 title-safe horizontal geometry: 10% left + 10% right margins -> 80% safe width (11.38)
