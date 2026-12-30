@@ -361,11 +361,11 @@ class S47Attendance261(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "antar_square.jpg",
             focus=(0.5, 0.45),
-            darken=0.22,
-            tint=0.38,
-            sat=0.70,
-            blur=2.4,
-            scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.54)),
+            darken=0.34,
+            tint=0.32,
+            sat=0.78,
+            blur=1.8,
+            scrims=(("top", 0.78, 0.40), ("bottom", 0.80, 0.42)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone(

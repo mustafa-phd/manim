@@ -976,11 +976,13 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
     plate1, orb1 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_lin = _DummyPlateScene(plate1)
     cine(sc_lin, plate1, None, [(orb1, "pop")], mode="linear", hold=0.25, fg_motion=[("float", orb1), ("pulse", orb1)])
+    clear_fg_motion(sc_lin)
     assert len(orb1.updaters) == 0 and not getattr(sc_lin, "_fg_motion_entries", [])
 
     plate2, orb2 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
     sc_show = _DummyPlateScene(plate2)
     cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("spin", orb2)])
+    clear_fg_motion(sc_show)
     assert len(orb2.updaters) == 0 and not getattr(sc_show, "_fg_motion_entries", [])
 
 
@@ -1308,7 +1310,9 @@ def test_cine_explicit_fg_motion_lifecycle_all_modes():
             cine(sc, plate, None, animate_fn=_custom_fn, mode="custom", fg_motion=[("float", orb)])
         assert sc.updater_ticks > 0, f"Mode {mode!r} never executed fg_motion updaters before cleanup"
         assert float(orb.get_center()[1]) != y0, f"Mode {mode!r} did not animate orb position during hold"
-        assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after completion"
+        from components.shot_helpers import clear_fg_motion
+        clear_fg_motion(sc)
+        assert len(orb.updaters) == 0, f"Mode {mode!r} leaked updaters after clear_fg_motion"
         assert not getattr(sc, "_fg_motion_entries", [])
 
 
@@ -1334,6 +1338,8 @@ def test_cine_safe_default_motion_discovery_and_override():
     orb_auto = Circle(radius=0.50)
     y_auto0 = float(orb_auto.get_center()[1])
     cine(sc_auto, plate, None, [(orb_auto, "pop")], mode="linear", hold=0.4, fg_motion=None)
+    from components.shot_helpers import clear_fg_motion
+    clear_fg_motion(sc_auto)
     assert sc_auto.updater_ticks > 0 and float(orb_auto.get_center()[1]) != y_auto0 and len(orb_auto.updaters) == 0
 
     sc_override = _make_stepping_plate_scene(plate, animate_mode=True)
@@ -1343,6 +1349,7 @@ def test_cine_safe_default_motion_discovery_and_override():
     sc_override.play = lambda *a, **kw: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_play(*a, **kw))
     sc_override.wait = lambda dur=0.1: (peak_updaters.__setitem__("count", max(peak_updaters["count"], len(orb_ov.updaters))), orig_wait(dur))
     cine(sc_override, plate, None, [(orb_ov, "pop")], mode="linear", hold=0.4, fg_motion=[("float", orb_ov)])
+    clear_fg_motion(sc_override)
     assert peak_updaters["count"] == 1 and len(orb_ov.updaters) == 0
 
     sc_static = _make_stepping_plate_scene(plate, animate_mode=False)

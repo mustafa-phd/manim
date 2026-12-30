@@ -152,8 +152,11 @@ def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, for
     except Exception:
         orientation = None
     if orientation in (2, 3, 4, 5, 6, 7, 8):
+        orig_format = getattr(im, "format", None)
         transposed = ImageOps.exif_transpose(im)
         if transposed is not None and transposed is not im:
+            if getattr(transposed, "format", None) is None and orig_format is not None:
+                transposed.format = orig_format
             close_fn = getattr(im, "close", None)
             if callable(close_fn):
                 close_fn()

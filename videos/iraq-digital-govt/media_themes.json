@@ -217,7 +217,7 @@
     "transparent": false
   },
   "wallet_coins": {
-    "query": "smartphones dark surface digital wallet cashless payment",
+    "query": "smartphone payment mobile phone screen",
     "context_ar": "التحول لصفر نقد والمحفظة الإلكترونية والدفع عبر الهاتف",
     "motif": "finance",
     "accent": "GOLD",
@@ -287,7 +287,7 @@
     "transparent": false
   },
   "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic": {
-    "query": "tied paper document bundles archive",
+    "query": "paper documents folders archive desk",
     "context_ar": "أكوام المعاملات الورقية — سؤال التعليقات",
     "motif": "documents",
     "accent": "GOLD",
@@ -483,7 +483,7 @@
     "transparent": false
   },
   "s19b_cloud_timeline_infrastructure": {
-    "query": "cloud server room dark aisle architecture",
+    "query": "server room racks data center architecture",
     "context_ar": "مسار البنية السحابية والتفاهمات غير الملزمة",
     "motif": "servers",
     "accent": "VIOLET",
@@ -595,7 +595,7 @@
     "transparent": false
   },
   "s71_four_thousand_researchers": {
-    "query": "Iraqi citizens professionals street crowd Baghdad",
+    "query": "Baghdad street citizens crowd Iraq",
     "context_ar": "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر",
     "motif": "market",
     "accent": "GOLD",
@@ -665,7 +665,7 @@
     "transparent": false
   },
   "s83_payment_dispute_gap": {
-    "query": "traditional bazaar merchant buyer marketplace",
+    "query": "traditional bazaar souk marketplace street",
     "context_ar": "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري",
     "motif": "market",
     "accent": "CORAL",
@@ -756,7 +756,7 @@
     "transparent": false
   },
   "s101_central_bank_monetary": {
-    "query": "Baghdad modern institutional architecture Central Bank of Iraq district",
+    "query": "Baghdad modern institutional architecture bank district",
     "context_ar": "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي",
     "motif": "skyline",
     "accent": "TEAL",
