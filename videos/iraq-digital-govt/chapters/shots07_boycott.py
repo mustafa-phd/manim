@@ -38,11 +38,9 @@ from manim import (
     Dot,
     Flash,
     Indicate,
-    Intersection,
     LaggedStart,
     Line,
     Polygon,
-    Rectangle,
     RoundedRectangle,
     ShowPassingFlash,
     VGroup,
@@ -112,27 +110,6 @@ def _hemicycle_chamber(present_ratio: float = 261.0 / 329.0, radius: float = 1.6
         dots.add(Dot([r * math.cos(ang), r * math.sin(ang), 0], radius=0.055, color=col, fill_opacity=op))
     podium = RoundedRectangle(corner_radius=0.06, width=0.72, height=0.26, fill_color=GOLD, fill_opacity=0.90, stroke_width=0).next_to([0, 0.12, 0], ORIGIN, buff=0)
     return VGroup(dots, podium)
-
-
-def _ch07_rounded_header(
-    sheet: RoundedRectangle,
-    height: float,
-    color: str,
-    opacity: float = 0.26,
-) -> Intersection:
-    """Exact corner-matched top header band clipped strictly inside `sheet`'s rounded corners."""
-    band = Rectangle(
-        width=float(sheet.width) + 0.04,
-        height=height,
-        stroke_width=0,
-    ).align_to(sheet, UP)
-    return Intersection(
-        sheet.copy(),
-        band,
-        fill_color=color,
-        fill_opacity=opacity,
-        stroke_width=0,
-    )
 
 
 def _unit_grid(cols: int, rows: int, color: str, cell: float = 0.22, gap: float = 0.06) -> VGroup:
@@ -477,7 +454,7 @@ class S48BoycottersVsAbsent(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "كم نائب قاطع فعلياً؟",
+            "كم نائباً قاطع فعلياً؟",
             accent=GOLD,
             title_size=48,
         )
@@ -649,7 +626,7 @@ class S50YasiriWarning(ShotScene):
             focus=(0.5, 0.20),
         )
 
-        title_mob = _ch07_ar_scaled("تحذير من التوسع الهيكلي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT")
+        title_mob = _ch07_ar_scaled("تحذير من التوسع الهيكلي", size=38, color=CREAM, max_width=5.4, alignment="RIGHT", weight="BOLD")
         speaker_lbl = _ch07_ar_scaled(
             "هيام الياسري — نائبة ووزيرة اتصالات سابقة",
             size=25,
@@ -1070,9 +1047,11 @@ class S53PostsBeforeBudget(ShotScene):
             tilt_deg=(14, -20),
         )
         r_hero = ar_title("بلا ميزانية", size=42, color=C.GOLD_LIGHT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        redact_bar = RoundedRectangle(corner_radius=0.08, width=3.40, height=0.66, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.4)
-        redact_lbl = bignum("؟؟؟  د.ع", size=38, color=CREAM).next_to(redact_bar, ORIGIN, buff=0)
-        redact_grp = VGroup(redact_bar, redact_lbl)
+        redact_lbl = bignum("؟؟؟  د.ع", size=38, color=CREAM)
+        redact_rail = _ch07_accent_rail(max(0.50, float(redact_lbl.height) + 0.08), CORAL, width=0.07)
+        redact_row = rtl_row(redact_rail, redact_lbl, buff=0.18)
+        redact_rule = _ch07_hairline(3.20, CORAL, 0.72)
+        redact_grp = rtl_stack(redact_row, redact_rule, buff=0.10, aligned_edge=RIGHT)
         r_sub = ar_title("جدول الكلفة غير منشور", size=28, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         r_meta = rtl_stack(r_hero, _ch07_hairline(3.40, GOLD, 0.48), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT)
         ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.30, aligned_edge=ORIGIN)
@@ -1105,7 +1084,7 @@ class S53PostsBeforeBudget(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", ledger_doc, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", redact_bar, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
+                ("pulse", redact_rule, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
             ],
         )
         _play_rehook_beat(
@@ -1178,10 +1157,10 @@ class S53BBudgetTax10(ShotScene):
             buff=0.14,
         )
         b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=23, weight="NORMAL")
-        b2 = _ch07_bullet_scaled("هل يفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=23, weight="NORMAL")
+        b2 = _ch07_bullet_scaled("هل تفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=23, weight="NORMAL")
         text_col = rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
-        lower_split = rtl_row(text_col, phone, buff=0.44)
+        lower_split = rtl_row(phone, text_col, buff=0.44)
         hl_s53b = _ch07_hairline(6.8, GOLD, 0.45)
         col = rtl_stack(
             speaker_name,
@@ -1255,27 +1234,15 @@ class S53EBudgetSessionDates(ShotScene):
             buff=0.26,
         )
 
-        # Concrete Visual Object on LEFT: Draft Budget Document Prop with "مسودة" Stamp
-        doc = RoundedRectangle(
-            corner_radius=0.16,
-            width=4.65,
-            height=4.15,
-            fill_color=_SURFACE_DARK,
-            fill_opacity=0.94,
-            stroke_color=CORAL,
-            stroke_width=2.8,
-        )
-        doc_top = _ch07_rounded_header(doc, height=0.30, color=CORAL, opacity=0.26)
-        s_head = ar_title("حالة الموازنة", size=42, color=CREAM, max_width=4.1, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        s_b1 = _ch07_bullet_line("مسودة فقط", CORAL, max_width=4.1, size=38)
-        s_b2 = _ch07_bullet_line("لم تُصوَّت بعد", GOLD, max_width=4.1, size=38)
-        stamp_bg = RoundedRectangle(corner_radius=0.08, width=2.95, height=0.72, fill_color="#3A1025", fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.4)
-        stamp_t = ar_title("بلا تصويت", size=38, color=CREAM, max_width=2.70, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(stamp_bg, ORIGIN, buff=0)
-        stamp = VGroup(stamp_bg, stamp_t)
-        doc_content = rtl_stack(s_head, _ch07_hairline(3.9, CORAL, 0.48), s_b1, s_b2, stamp, buff=0.22, aligned_edge=RIGHT).next_to(
-            doc.get_center() + DOWN * 0.14, ORIGIN, buff=0
-        )
-        summary = VGroup(doc, doc_top, doc_content)
+        # Secondary LEFT: Boxless Draft Budget Status Column with Coral Accent Rail & Underline Stamp
+        s_head = ar_title("حالة الموازنة", size=42, color=CREAM, max_width=4.3, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        s_b1 = _ch07_bullet_line("مسودة فقط", CORAL, max_width=4.3, size=38)
+        s_b2 = _ch07_bullet_line("لم يُصوَّت عليها بعد", GOLD, max_width=4.3, size=38)
+        stamp_t = ar_title("بلا تصويت", size=38, color="#FFD6DE", max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        stamp_bg = _ch07_hairline(3.40, CORAL, 0.85)
+        stamp = rtl_stack(stamp_t, stamp_bg, buff=0.10, aligned_edge=RIGHT)
+        doc_content = rtl_stack(s_head, _ch07_hairline(4.1, CORAL, 0.55), s_b1, s_b2, stamp, buff=0.26, aligned_edge=RIGHT)
+        summary = rtl_row(_ch07_accent_rail(float(doc_content.height) + 0.14, CORAL, width=0.09), doc_content, buff=0.24, aligned_edge=UP)
 
         split = rtl_row(tl, summary, buff=0.44)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)
@@ -1373,7 +1340,7 @@ class S53FCelebrityAdFees(ShotScene):
         l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=23, weight="NORMAL")
         text_col = rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT)
 
-        lower_split = rtl_row(text_col, phone, buff=0.44)
+        lower_split = rtl_row(phone, text_col, buff=0.44)
         hl_s53f = _ch07_hairline(6.8, CORAL, 0.48)
         col = rtl_stack(
             speaker_name,

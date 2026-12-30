@@ -61,6 +61,7 @@ from components.layout import (
     ar_single_label as _ar_single_label,
     bullet_line as _bullet_line,
     split_columns,
+    v_divider as _v_divider,
 )
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import dossier_3d
@@ -78,78 +79,14 @@ _IRAQ_INDIGO_FILL = "#3730A3"
 # ------------------------------------------------------------------ Shared UI & Visual Builders
 
 
-def _ch03_primary_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 60,
-    alignment: str = "RIGHT",
-    allow_latin: bool = False,
-) -> VGroup:
-    """Commanding BOLD primary RTL label (58–60pt, RIGHT focal column)."""
-    return _ar_single_label(
-        text,
-        max_width=max_width,
-        color=color,
-        size=size,
-        alignment=alignment,
-        weight=BOLD,
-        allow_latin=allow_latin,
-    )
-
-
-def _ch03_secondary_lbl(
-    text: str,
-    *,
-    max_width: float,
-    color: str = C.CREAM,
-    size: int = 38,
-    alignment: str = "RIGHT",
-    allow_latin: bool = False,
-) -> VGroup:
-    """Thinner-weight (NORMAL) secondary RTL label (38pt, <= 2/3 of 58–60pt BOLD primary)."""
-    return _ar_single_label(
-        text,
-        max_width=max_width,
-        color=color,
-        size=size,
-        alignment=alignment,
-        weight=NORMAL,
-        allow_latin=allow_latin,
-    )
-
-
-def _ch03_secondary_bullet(
-    text: str,
-    accent: str,
-    max_width: float,
-    size: int = 38,
-    *,
-    dot_radius: float = 0.056,
-) -> VGroup:
-    """Thinner-weight (NORMAL) secondary RTL bullet (38pt, <= 2/3 of 58–60pt BOLD primary)."""
-    return _bullet_line(
-        text,
-        accent,
-        max_width,
-        size=size,
-        dot_radius=dot_radius,
-        text_pad=0.30,
-        use_ui_color=True,
-        weight=NORMAL,
-    )
+_ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=60, alignment="RIGHT", weight=BOLD)
+_ch03_secondary_lbl = partial(_ar_single_label, color=C.CREAM, size=38, alignment="RIGHT", weight=NORMAL)
+_ch03_secondary_bullet = partial(_bullet_line, dot_radius=0.056, text_pad=0.30, use_ui_color=True, weight=NORMAL)
 
 
 def _vertical_divider(height: float, color: str = C.BORDER, opacity: float = 0.42) -> Line:
-    """Clean vertical divider separating boxless RTL Primary (RIGHT) and Secondary (LEFT) columns."""
-    return Line(
-        UP * (height / 2.0),
-        DOWN * (height / 2.0),
-        color=ui_color(color, C.BG),
-        stroke_width=2.2,
-        stroke_opacity=opacity,
-    )
+    """Clean vertical divider delegating to shared `v_divider`."""
+    return _v_divider(height=height, color=ui_color(color, C.BG), opacity=opacity, stroke_width=2.2)
 
 
 def _server_rack_blade(width: float, accent: str) -> VGroup:

@@ -1629,11 +1629,15 @@ def editorial_line(
     bar_height: float = 0.48,
     icon_name: str | None = None,
     bg: str = C.BG,
-    weight: str | None = "Regular",
+    weight: str | None = None,
 ) -> Group:
-    """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon."""
+    """Single-line RTL boxless editorial row with a slim right accent bar or uncircled 1.33x icon.
+
+    Section/card headings (`size >= 42`) default to Bold while body/descriptive rows default to Regular.
+    """
     from components.badges import fit_arabic_text, icon_text_row
 
+    eff_weight = weight if weight is not None else ("Bold" if int(size) >= 42 else "Regular")
     if icon_name:
         txt_w = max(2.0, float(max_width) - 0.85)
         txt = fit_arabic_text(
@@ -1645,7 +1649,7 @@ def editorial_line(
             max_lines=1,
             aligned_edge=RIGHT,
             strict_single_line=True,
-            weight=weight,
+            weight=eff_weight,
         )
         row = icon_text_row(icon_name, txt, accent, buff=0.20, bg=bg, circle=False, with_badge=False, aligned_edge=ORIGIN)
         row.bar = row.icon_mob
@@ -1670,7 +1674,7 @@ def editorial_line(
         max_lines=1,
         aligned_edge=RIGHT,
         strict_single_line=True,
-        weight=weight,
+        weight=eff_weight,
     )
     row = rtl_row(marker, txt, buff=0.20, aligned_edge=ORIGIN)
     row.bar = marker
@@ -1850,13 +1854,24 @@ def _derive_live_beats_budget(scene) -> float | None:
     return max(0.0, min(bounds))
 
 
-def play_live_beats(scene, plate_mob, beats, *, max_budget: float | None = None, min_beat_rt: float = 0.25):
+def play_live_beats(
+    scene,
+    plate_mob,
+    beats,
+    *,
+    max_budget: float | None = None,
+    min_beat_rt: float = 0.25,
+    fg_motion=None,
+):
     """Play multi-layered continuous Manim animations when `scene.animate_mode` is True,
     strictly respecting the remaining shot/chapter time budget.
 
     `beats` may be a zero-arg callable returning `list[tuple[list, float, object]]`
     (so animation factories like `animate_speedometer_gauge` never mutate static-frame
     mobjects when `animate_mode=False`) or a prebuilt list.
+
+    When `fg_motion` is provided, foreground motion updaters are attached before beats
+    begin and cleanly cleared in a `finally` block only after all beats complete.
     """
     if not getattr(scene, "animate_mode", False):
         return
@@ -1894,11 +1909,24 @@ def play_live_beats(scene, plate_mob, beats, *, max_budget: float | None = None,
                     kept = [(kept[0][0], budget, kept[0][2])]
                 valid_beats = kept
 
-    for valid, rt, rf in valid_beats:
-        anims_to_play = list(valid)
-        if plate_mob is not None:
-            anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
-        scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
+    attached_fg = False
+    if fg_motion is not None:
+        from components.shot_helpers import _apply_fg_motion_specs
+
+        _apply_fg_motion_specs(scene, fg_motion)
+        attached_fg = True
+
+    try:
+        for valid, rt, rf in valid_beats:
+            anims_to_play = list(valid)
+            if plate_mob is not None:
+                anims_to_play.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, float(rt))))
+            scene.play(*anims_to_play, run_time=float(rt), rate_func=rf)
+    finally:
+        if attached_fg:
+            from components.shot_helpers import clear_fg_motion
+
+            clear_fg_motion(scene)
 
 
 def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
@@ -1932,7 +1960,7 @@ def smartphone_mockup(
     title_text: str | None = None,
     sub_text: str | None = None,
     badge_text: str | None = None,
-    icon_name: str = "fingerprint",
+    icon_name: str = "grid-fill",
     emblem_text: str | None = None,
     emblem_mob=None,
     extra_content=None,
@@ -2149,7 +2177,7 @@ def smartphone_mockup(
     app_tiles_grp = Group()
     if show_app_grid:
         default_apps: tuple[tuple[str, str], ...] = (
-            ("fingerprint", C.TEAL),
+            ("grid-fill", C.TEAL),
             ("passport-fill", C.SKY_LIGHT),
             ("wallet2", C.GOLD),
             ("heart-pulse-fill", C.CORAL),
@@ -2651,6 +2679,216 @@ def layout_portrait_shot(
     return title_group, secondary_block
 
 
+def editorial_list(
+    items: list[tuple[str, str] | tuple[str, str, str]],
+    *,
+    max_width: float = 6.4,
+    size: int = MIN_FONT_SIZE,
+    item_buff: float = 0.36,
+    weight: str | None = None,
+) -> Group:
+    """Right-aligned vertical stack of boxless `editorial_line` rows with exposed `.rows`."""
+    rows = []
+    for spec in items:
+        if len(spec) == 3:
+            txt, col, ic = spec
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, icon_name=ic, weight=weight))
+        else:
+            txt, col = spec
+            rows.append(editorial_line(txt, col, max_width=max_width, size=size, weight=weight))
+    col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
+    col.rows = rows
+    return col
+
+
+def editorial_context(
+    heading: str,
+    bullets: list[tuple[str, str]],
+    *,
+    accent: str,
+    width: float = 4.95,
+    heading_size: int = 44,
+    body_size: int = 28,
+) -> VGroup:
+    """Concise unboxed RTL editorial context column (Bold heading + Regular secondary bullets + right rail)."""
+    from components.badges import bignum
+    from components.tokens import ui_color as _ui_color
+
+    col = _ui_color(accent, C.BG)
+    inner_w = width - 0.34
+    if str(heading).strip().isascii():
+        head_mob = VGroup(bignum(str(heading).strip(), size=heading_size, color=C.GOLD_LIGHT))
+        if float(head_mob.width) > inner_w:
+            head_mob.scale_to_fit_width(inner_w)
+    else:
+        head_mob = ar_single_label(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
+    rule = Line(ORIGIN, LEFT * inner_w, color=col, stroke_width=3.0, stroke_opacity=0.82)
+    eff_body = min(int(body_size), int(heading_size * 2 // 3))
+    parts = [head_mob, rule]
+    for text, b_col in bullets:
+        parts.append(
+            scaled_bullet_line(
+                text,
+                b_col,
+                inner_w,
+                size=eff_body,
+                dot_radius=0.065,
+                buff=0.18,
+                text_pad=0.32,
+                use_ui_color=True,
+                fit_via_scale=True,
+                weight="NORMAL",
+            )
+        )
+    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
+    rail = Rectangle(
+        width=0.085,
+        height=max(2.0, float(content.height) + 0.14),
+        fill_color=col,
+        fill_opacity=0.92,
+        stroke_width=0,
+    )
+    panel = rtl_row(rail, content, buff=0.22, aligned_edge=UP)
+    panel.content = content
+    panel.rail = rail
+    return panel
+
+
+def boxless_callout(
+    text: str,
+    accent: str,
+    *,
+    icon_name: str | None = None,
+    max_width: float = 5.60,
+    size: int = 28,
+    text_col: str | None = None,
+    underline: bool = False,
+    secondary: bool = True,
+) -> VGroup:
+    """Boxless-by-default high-contrast Arabic callout with optional direct icon and accent underline."""
+    from components.tokens import text_color as _text_color, ui_color as _ui_color
+
+    col = _ui_color(accent, C.BG)
+    t_col = text_col if text_col is not None else _text_color(col, C.BG)
+    lbl_max_w = max_width - (0.62 if icon_name else 0.0)
+    if secondary:
+        lbl = scaled_ar_label(
+            text,
+            max_width=lbl_max_w,
+            color=t_col,
+            size=size,
+            alignment="RIGHT",
+            fit_via_scale=True,
+            weight="NORMAL",
+        )
+    else:
+        lbl = ar_single_label(text, max_width=lbl_max_w, color=t_col, size=size, alignment="RIGHT")
+    if icon_name:
+        ic_h = max(0.32, min(0.42, float(lbl.height) * 1.12))
+        ic = direct_icon(icon_name, col, height=ic_h, bg=C.BG)
+        row = rtl_row(ic, lbl, buff=0.18)
+    else:
+        row = VGroup(lbl)
+    if underline:
+        rule = Line(
+            ORIGIN,
+            LEFT * max(1.80, float(row.width)),
+            color=col,
+            stroke_width=2.8,
+            stroke_opacity=0.88,
+        )
+        return rtl_stack(row, rule, buff=0.12, aligned_edge=RIGHT)
+    return row
+
+
+def stat_meter_col(
+    primary: str,
+    secondary: str,
+    accent: str,
+    frac: float,
+    *,
+    max_width: float = 3.4,
+    is_numeric: bool = True,
+    primary_size: int = 54,
+) -> Group:
+    """Compact RTL stat column: mini progress meter + primary KPI/heading + lighter single-line label."""
+    from components.badges import bignum, fit_arabic_text
+    from components.tokens import SIZE
+
+    meter = mini_meter(frac, accent, width=min(2.8, max_width - 0.35), height=0.14)
+    pri = (
+        bignum(primary, size=primary_size, color=accent, bg=C.BG)
+        if is_numeric
+        else fit_arabic_text(
+            primary,
+            max_width=max_width,
+            size=primary_size,
+            color=accent,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+            weight="Bold",
+        )
+    )
+    sec = fit_arabic_text(
+        secondary,
+        max_width=max_width,
+        size=SIZE.body,
+        weight="Regular",
+        color=C.TEXT_SOFT,
+        bg=C.BG,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=True,
+    )
+    return rtl_stack(meter, pri, sec, buff=0.16, aligned_edge=RIGHT)
+
+
+def instrument_col(
+    num_str: str,
+    icon_name: str,
+    title: str,
+    desc: str,
+    accent: str,
+    *,
+    title_color: str | None = None,
+    max_width: float = 3.35,
+) -> Group:
+    """Numbered test/instrument column with inline 1.33x direct icon + bold single-line title & lighter subtitle."""
+    from components.arabic import ar_title
+    from components.badges import bignum, fit_arabic_text
+    from components.tokens import SIZE
+
+    num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
+    rule = accent_rule(min(1.4, max_width * 0.42), accent)
+    top = rtl_row(num, rule, buff=0.20)
+    ttl = fit_arabic_text(
+        title,
+        max_width=max(1.8, max_width - 0.80),
+        size=SIZE.card_title,
+        color=title_color or accent,
+        bg=C.BG,
+        max_lines=1,
+        aligned_edge=RIGHT,
+        strict_single_line=True,
+        weight="Bold",
+    )
+    ttl_row = icon_text_inline(icon_name, ttl, accent, buff=0.18, bg=C.BG)
+    sub = ar_title(
+        desc,
+        size=SIZE.body,
+        weight="NORMAL",
+        color=C.CREAM,
+        max_width=max_width,
+        alignment="RIGHT",
+        strict_single_line=True,
+    )
+    col = rtl_stack(top, ttl_row, sub, buff=0.22, aligned_edge=RIGHT)
+    col.ic = ttl_row.icon_mob
+    return col
+
+
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR", "LOGO",
     "SAFE_X", "SAFE_Y", "SAFE_Y_TOP", "SAFE_Y_BOTTOM",
@@ -2671,4 +2909,5 @@ __all__ = [
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line", "takeaway_strip",
     "attach_float", "attach_pulse_glow", "attach_spin", "attach_flow_packets", "attach_scan_line",
     "orbital_telemetry_ring", "layout_portrait_shot",
+    "editorial_list", "editorial_context", "boxless_callout", "stat_meter_col", "instrument_col",
 ]

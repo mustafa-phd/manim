@@ -649,7 +649,7 @@ class S23AppTaxLaw(ShotScene):
         r_b1 = _ch04_scaled_bullet("ضرائب تطبيقات", GOLD, 3.20, size=27, weight="NORMAL")
         r_b2 = _ch04_scaled_bullet("رسوم عالمية", GOLD, 3.20, size=27, weight="NORMAL")
         r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
-        right_group = rtl_row(r_text, r_phone, buff=0.30, aligned_edge=ORIGIN)
+        right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         # CENTER: Full-height split vertical divider with generous breathing room around uncircled stop-shield
         div_top = v_divider(height=1.74, color=CORAL, stroke_width=1.5, opacity=0.48)
@@ -1431,9 +1431,9 @@ class S29TheMath(ShotScene):
         )
         bars = bar_chart_rtl(
             [
-                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", PROFIT_TAX_LOW_MILLIONS, f"${PROFIT_TAX_LOW_MILLIONS}M", TEAL),
-                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", PROFIT_TAX_HIGH_MILLIONS, f"${PROFIT_TAX_HIGH_MILLIONS}M", GOLD),
-                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"${IMPOSSIBLE_TAX_CEILING_MILLIONS}M", CORAL),
+                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", TEAL),
+                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS} مليون دولار", GOLD),
+                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", CORAL),
             ],
             max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
             width=11.20,

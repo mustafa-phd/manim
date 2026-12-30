@@ -336,16 +336,17 @@ class S93ScatteredFields(ShotScene):
         bottom.next_to(h_bus, DOWN, buff=0.22)
         body = Group(nodes, c_lines, pkts, h_bus, bus_pkts, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.30)
+        _fg = [
+                ("float", t1, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", t2, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
+                ("float", t3, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(n1, "pop"), (n2, "pop"), (n3, "pop"), (c_lines, "create"), (h_bus, "create"), (pkts, "fade"), (bottom, "rise")],
-            fg_motion=[
-                ("float", t1, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", t2, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
-                ("float", t3, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -370,6 +371,7 @@ class S93ScatteredFields(ShotScene):
                     EASE.standard,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -426,15 +428,16 @@ class S93bAhmedKazem(ShotScene):
 
         left_block = rtl_stack(role_sub, pt1, m1, pt2, m2, buff=0.24, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.52)
+        _fg = [
+                ("pulse", pt1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
+                ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
+            ]
         cine(
             self,
             p,
             None,
             [(hdr, "rise"), (portrait, "grow"), (caption, "rise"), (role_sub, "rise"), (pt1, "rise"), (m1, "create"), (pt2, "pop"), (m2, "create")],
-            fg_motion=[
-                ("pulse", pt1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
-                ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
-            ],
+            fg_motion=_fg,
             hold=0.0,
         )
         _play_live_beats(
@@ -450,6 +453,7 @@ class S93bAhmedKazem(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -548,15 +552,16 @@ class S94NoMinisterNoBudget(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.32)
         self.dividers = (d1, d2)
         self.row_icons = (chair_3d, budget_dial, link_rig)
+        _fg = [
+                ("float", chair_3d, {"amp": 0.04, "freq": 1.5}),
+                ("pulse", link_rig.spark, {"base_opacity": 0.55, "amp": 0.35, "freq": 2.6, "scale_amp": 0.06}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
-            fg_motion=[
-                ("float", chair_3d, {"amp": 0.04, "freq": 1.5}),
-                ("pulse", link_rig.spark, {"base_opacity": 0.55, "amp": 0.35, "freq": 2.6, "scale_amp": 0.06}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -574,6 +579,7 @@ class S94NoMinisterNoBudget(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -637,15 +643,16 @@ class S95MinisterSolved(ShotScene):
 
         left_block = rtl_stack(status_hdr, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.52, title_gap=0.52)
+        _fg = [
+                ("pulse", s1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
+                ("pulse", s3.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2, "phase": 1.4}),
+            ]
         cine(
             self,
             p,
             None,
             [(hdr, "rise"), (minister_portrait, "grow"), (minister_caption, "rise"), (status_hdr, "rise"), (b1, "rise"), (b2, "rise"), (b3, "pop")],
-            fg_motion=[
-                ("pulse", s1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
-                ("pulse", s3.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2, "phase": 1.4}),
-            ],
+            fg_motion=_fg,
             hold=0.0,
         )
         _play_live_beats(
@@ -662,6 +669,7 @@ class S95MinisterSolved(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -754,15 +762,16 @@ class S96DedicatedMinistry(ShotScene):
         self.divider = divider
         self.right_icon = bridge_viz
         self.left_icon = bp_viz
+        _fg = [
+                ("float", bp_viz, {"amp": 0.035, "freq": 1.4}),
+                ("pulse", bridge_arc, {"base_opacity": 0.62, "amp": 0.30, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "rise")],
-            fg_motion=[
-                ("float", bp_viz, {"amp": 0.035, "freq": 1.4}),
-                ("pulse", bridge_arc, {"base_opacity": 0.62, "amp": 0.30, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -780,6 +789,7 @@ class S96DedicatedMinistry(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -883,15 +893,16 @@ class S97SignatureLaw2012(ShotScene):
 
         body = rtl_stack(top_split, timeline_grp, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
+        _fg = [
+                ("float", ledger, {"amp": 0.035, "freq": 1.5}),
+                ("pulse", ledger.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.1}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_visual, "pop"), (divider, "fade"), (note_col, "rise"), (timeline_grp, "rise")],
-            fg_motion=[
-                ("float", ledger, {"amp": 0.035, "freq": 1.5}),
-                ("pulse", ledger.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.1}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -908,6 +919,7 @@ class S97SignatureLaw2012(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s97.thirteen_years")
 
@@ -985,14 +997,15 @@ class S98Instructions2025(ShotScene):
 
         cols = rtl_row(right_col, divider, left_col, buff=0.52)
         g.place_in_body(cols, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("float", gazette, {"amp": 0.035, "freq": 1.5}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (left_col, "rise")],
-            fg_motion=[
-                ("float", gazette, {"amp": 0.035, "freq": 1.5}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1009,6 +1022,7 @@ class S98Instructions2025(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1103,14 +1117,15 @@ class S99MarketActivation(ShotScene):
         self.divider = divider
         self.right_icon = leg_3d
         self.left_icon = chart_viz
+        _fg = [
+                ("float", leg_3d, {"amp": 0.035, "freq": 1.5}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop")],
-            fg_motion=[
-                ("float", leg_3d, {"amp": 0.035, "freq": 1.5}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1127,6 +1142,7 @@ class S99MarketActivation(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1190,15 +1206,16 @@ class S100CompetitorNotUnifier(ShotScene):
 
         body = rtl_row(right_col, divider, left_col, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
+        _fg = [
+                ("pulse", collision_ring.ring_outer, {"base_opacity": 0.55, "amp": 0.32, "freq": 2.2}),
+                ("float", collision_ring.towers, {"amp": 0.03, "freq": 1.6}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (divider, "fade"), (a1, "rise"), (a2, "rise"), (a3, "rise"), (verdict_rule, "create"), (verdict, "pop")],
-            fg_motion=[
-                ("pulse", collision_ring.ring_outer, {"base_opacity": 0.55, "amp": 0.32, "freq": 2.2}),
-                ("float", collision_ring.towers, {"amp": 0.03, "freq": 1.6}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1215,6 +1232,7 @@ class S100CompetitorNotUnifier(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1263,15 +1281,16 @@ class S101PowersUnsettled(ShotScene):
 
         body = centered_stack(venn_map, labels, buff=0.28)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
+        _fg = [
+                ("pulse", warn1, {"base_opacity": 0.65, "amp": 0.30, "freq": 2.2, "phase": 0.0}),
+                ("pulse", warn2, {"base_opacity": 0.65, "amp": 0.30, "freq": 2.2, "phase": 1.1}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(venn, "grow"), (warns, "pop"), (c1, "rise"), (c2, "rise"), (c3, "pop")],
-            fg_motion=[
-                ("pulse", warn1, {"base_opacity": 0.65, "amp": 0.30, "freq": 2.2, "phase": 0.0}),
-                ("pulse", warn2, {"base_opacity": 0.65, "amp": 0.30, "freq": 2.2, "phase": 1.1}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1289,4 +1308,5 @@ class S101PowersUnsettled(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )

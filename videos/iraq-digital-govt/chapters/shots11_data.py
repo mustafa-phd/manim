@@ -59,6 +59,7 @@ from components.layout import (
     counter_num as _counter_num,
     direct_icon as _direct_icon,
     editorial_line as _editorial_line,
+    editorial_list as _editorial_list,
     layout_portrait_shot,
     mark_lint_ignore as _mark_lint_ignore,
     mini_meter as _mini_meter,
@@ -92,31 +93,6 @@ play_rehook_beat = partial(
     icon_name="shield-fill-exclamation",
     bottom_buff=1.55,
 )
-
-
-# ---------------------------------------------------------------------------
-# Shared Documentary Visual Helpers & Live Animation Primitives (Ch11)
-# ---------------------------------------------------------------------------
-
-
-def _editorial_list(
-    items: list[tuple[str, str] | tuple[str, str, str]],
-    *,
-    max_width: float = 6.4,
-    size: int = 38,
-    item_buff: float = 0.36,
-) -> Group:
-    rows = []
-    for spec in items:
-        if len(spec) == 3:
-            txt, col, ic = spec
-            rows.append(_editorial_line(txt, col, max_width=max_width, size=size, icon_name=ic))
-        else:
-            txt, col = spec
-            rows.append(_editorial_line(txt, col, max_width=max_width, size=size))
-    col = rtl_stack(*rows, buff=item_buff, aligned_edge=RIGHT)
-    col.rows = rows
-    return col
 
 
 # ================================================================ chapter 11
@@ -221,15 +197,16 @@ class S87SensitiveTransfer(ShotScene):
                     speed=0.54,
                 )
             )
+        _fg = [
+                ("float", vault_col, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(vault_col, "pop"), (pipes_stack, "create"), (fg_pkts, "fade")] + [(r, "rise") for r in streams.rows],
-            fg_motion=[
-                ("float", vault_col, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -262,6 +239,7 @@ class S87SensitiveTransfer(ShotScene):
                     EASE.standard,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -320,12 +298,13 @@ class S88FearNotTransfer(ShotScene):
             align_y_target=law_gauge.ring,
         )
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [("float", right_rig, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(right_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
-            fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -350,6 +329,7 @@ class S88FearNotTransfer(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -434,12 +414,13 @@ class S89WhoSeesData(ShotScene):
         divider = _v_divider(height=max(eye_diagram.height, q_list.height), color=GOLD, opacity=0.50)
         body = rtl_row(eye_diagram, divider, q_list, buff=1.42)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
+        _fg = [("float", lens_grp, {"amp": 0.03, "freq": 1.45})]
         cine(
             self,
             p,
             hdr,
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
-            fg_motion=[("float", lens_grp, {"amp": 0.03, "freq": 1.45})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -464,6 +445,7 @@ class S89WhoSeesData(ShotScene):
                     EASE.standard,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -555,16 +537,17 @@ class S90OneRoofOneApp(ShotScene):
         left_col.match_y(phone)
         feed_stack.match_y(phone)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
+        _fg = [
+                ("float", phone, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
+                ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(phone_rig, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
-            fg_motion=[
-                ("float", phone, {"amp": 0.03, "freq": 1.5}),
-                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -588,6 +571,7 @@ class S90OneRoofOneApp(ShotScene):
                     EASE.standard,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -676,15 +660,16 @@ class S91AppWithoutLaw(ShotScene):
         self.divider = vs_div
         self.right_icon = right_col
         self.left_icon = left_col
+        _fg = [
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
+                ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
-            fg_motion=[
-                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -701,6 +686,7 @@ class S91AppWithoutLaw(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s91.no_law")
 
@@ -769,12 +755,13 @@ class S92NoDate(ShotScene):
             align_y_target=deadline_gauge.ring,
         )
         g.place_in_body(body, header_mob=hdr, gap=0.36)
+        _fg = [("float", right_rig, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(right_rig, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
-            fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -799,6 +786,7 @@ class S92NoDate(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -836,9 +824,10 @@ class S92bDataGovernance(ShotScene):
             size=SIZE.h1,
             color=CREAM,
             bg=C.BG,
-            max_lines=2,
+            max_lines=1,
             aligned_edge=RIGHT,
-            strict_single_line=False,
+            strict_single_line=True,
+            weight="Bold",
         )
 
         # LEFT: Official Date Header + True-3D 3-Cylinder Governance Flow atop 3D Plinth + Crisp Editorial Lines
@@ -867,15 +856,16 @@ class S92bDataGovernance(ShotScene):
         left_col = rtl_stack(date_seal, gov_diagram, pt1, pt2, buff=0.30, aligned_edge=RIGHT)
 
         hdr, left_col = layout_portrait_shot(g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.52)
+        _fg = [
+                ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
+                ("pulse", n3, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
+            ]
         cine(
             self,
             p,
             None,
             [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"), (gov_diagram, "create"), (pt1, "rise"), (pt2, "rise")],
-            fg_motion=[
-                ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
-                ("pulse", n3, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
-            ],
+            fg_motion=_fg,
             hold=0.0,
         )
         _play_live_beats(
@@ -899,4 +889,5 @@ class S92bDataGovernance(ShotScene):
                     EASE.standard,
                 ),
             ],
+            fg_motion=_fg,
         )

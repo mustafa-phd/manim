@@ -77,6 +77,7 @@ from components.layout import (
     editorial_line as _editorial_line,
     h_divider as _h_divider,
     icon_text_inline as _icon_text_inline,
+    instrument_col as _instrument_col,
     labeled_visual,
     mark_lint_ignore as _mark_lint_ignore,
     play_live_beats as _play_live_beats,
@@ -204,45 +205,6 @@ def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
     grp.lock = lock
     grp.cabinet = cabinet
     return grp
-
-
-def _instrument_col(
-    num_str: str,
-    icon_name: str,
-    title: str,
-    desc: str,
-    accent: str,
-    *,
-    title_color: str | None = None,
-    max_width: float = 3.35,
-) -> Group:
-    """Numbered test instrument column with inline 1.33x direct icon + single-line accented title & subtitle."""
-    num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
-    rule = _accent_rule(min(1.4, max_width * 0.42), accent)
-    top = rtl_row(num, rule, buff=0.20)
-    ttl = fit_arabic_text(
-        title,
-        max_width=max(1.8, max_width - 0.80),
-        size=SIZE.card_title,
-        color=title_color or accent,
-        bg=C.BG,
-        max_lines=1,
-        aligned_edge=RIGHT,
-        strict_single_line=True,
-    )
-    ttl_row = _icon_text_inline(icon_name, ttl, accent, buff=0.18, bg=C.BG)
-    sub = ar_title(
-        desc,
-        size=SIZE.body,
-        weight="NORMAL",
-        color=CREAM,
-        max_width=max_width,
-        alignment="RIGHT",
-        strict_single_line=True,
-    )
-    col = rtl_stack(top, ttl_row, sub, buff=0.22, aligned_edge=RIGHT)
-    col.ic = ttl_row.icon_mob
-    return col
 
 
 def _build_calendar_card(day_num: str, month_ar: str, weekday_ar: str, accent: str) -> Group:
@@ -377,16 +339,17 @@ class S111ThreeTests(ShotScene):
         )
         body = Group(row, bottom).arrange(DOWN, buff=0.42)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("float", c1_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", c2_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
+                ("float", c3_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
-            fg_motion=[
-                ("float", c1_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", c2_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
-                ("float", c3_core.ic, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -407,6 +370,7 @@ class S111ThreeTests(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -491,15 +455,16 @@ class S112FeasibilityStudy(ShotScene):
         self.divider = divider
         self.right_icon = r_doc
         self.left_icon = l_doc
+        _fg = [
+                ("float", r_doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "rise"), (bottom, "pop")],
-            fg_motion=[
-                ("float", r_doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", l_doc, {"amp": 0.035, "freq": 1.5, "phase": 1.4}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -516,6 +481,7 @@ class S112FeasibilityStudy(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -598,12 +564,13 @@ class S113DraftDeadline(ShotScene):
             published_bar.value_mob.set_color("#FFD6DE")
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.32)
+        _fg = [("float", right_hero, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
-            fg_motion=[("float", right_hero, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -620,6 +587,7 @@ class S113DraftDeadline(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -691,16 +659,17 @@ class S114HundredDayPlan(ShotScene):
         bottom.next_to(labels, DOWN, buff=0.42).match_x(labels)
         body = Group(track_grp, labels, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("pulse", n1, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 0.0}),
+                ("pulse", n2, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 1.0}),
+                ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(track_grp, "create"), (labels, "rise"), (bottom, "pop")],
-            fg_motion=[
-                ("pulse", n1, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 0.0}),
-                ("pulse", n2, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 1.0}),
-                ("pulse", n3, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.0, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -721,6 +690,7 @@ class S114HundredDayPlan(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -799,15 +769,16 @@ class S115DraftMustSettle(ShotScene):
         )
         body = Group(main_row, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        _fg = [
+                ("float", law_folio, {"amp": 0.04, "freq": 1.5}),
+                ("pulse", law_folio.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(center_hub, "grow"), (right_agencies, "pop"), (link_r, "create"), (left_agencies, "pop"), (link_l, "create"), (bottom, "rise")],
-            fg_motion=[
-                ("float", law_folio, {"amp": 0.04, "freq": 1.5}),
-                ("pulse", law_folio.header_bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -825,6 +796,7 @@ class S115DraftMustSettle(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -877,15 +849,16 @@ class S116DataAndResearchers(ShotScene):
 
         body = split_columns(right_col, items, buff=0.46, divider=divider, align_y_target=vault_rig)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("float", vault_rig.vault, {"amp": 0.035, "freq": 1.5}),
+                ("pulse", vault_rig.ring_outer, {"base_opacity": 0.48, "amp": 0.30, "freq": 2.2}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (divider, "fade"), (sec_hdr, "rise"), (i1, "rise"), (i2, "rise"), (i3, "rise")],
-            fg_motion=[
-                ("float", vault_rig.vault, {"amp": 0.035, "freq": 1.5}),
-                ("pulse", vault_rig.ring_outer, {"base_opacity": 0.48, "amp": 0.30, "freq": 2.2}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -902,6 +875,7 @@ class S116DataAndResearchers(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -989,16 +963,17 @@ class S117PrepareNotPublish(ShotScene):
         self.divider = divider
         self.right_icon = r_dossier
         self.left_icon = l_cabinet
+        _fg = [
+                ("float", r_dossier, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", l_cabinet, {"amp": 0.035, "freq": 1.5, "phase": 1.3}),
+                ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop"), (bottom, "rise")],
-            fg_motion=[
-                ("float", r_dossier, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", l_cabinet, {"amp": 0.035, "freq": 1.5, "phase": 1.3}),
-                ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1015,6 +990,7 @@ class S117PrepareNotPublish(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
         play_rehook_beat(self, cue_key="s117.transparency")
 
@@ -1063,16 +1039,17 @@ class S117bHundredDayRequirements(ShotScene):
 
         body = Group(stations_row, rail_grp).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        _fg = [
+                ("pulse", m1.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 0.0}),
+                ("pulse", m2.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 1.0}),
+                ("pulse", m3.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(rail_grp, "create"), (st1, "pop"), (a1, "fade"), (st2, "pop"), (a2, "fade"), (st3, "pop")],
-            fg_motion=[
-                ("pulse", m1.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 0.0}),
-                ("pulse", m2.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 1.0}),
-                ("pulse", m3.cap, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1093,6 +1070,7 @@ class S117bHundredDayRequirements(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1194,12 +1172,13 @@ class S118TransparentAccount(ShotScene):
 
         body = rtl_stack(ledger, ledger_sep, questions, buff=0.32, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
+        _fg = [("float", ledger, {"amp": 0.03, "freq": 1.4})]
         cine(
             self,
             p,
             hdr,
             [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (q2, "rise"), (q3, "pop")],
-            fg_motion=[("float", ledger, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1216,6 +1195,7 @@ class S118TransparentAccount(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1280,15 +1260,16 @@ class S119RealTransaction(ShotScene):
         body = rtl_row(right_col, divider, steps, buff=1.45)
         steps.match_y(phone)
         g.place_in_body(body, header_mob=hdr, gap=0.24)
+        _fg = [
+                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
+                ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (divider, "fade"), (r1, "rise"), (r2, "rise"), (r3, "pop")],
-            fg_motion=[
-                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("pulse", phone_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1310,6 +1291,7 @@ class S119RealTransaction(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1412,15 +1394,16 @@ class S120CommentsQuestion(ShotScene):
 
         body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
+        _fg = [
+                ("float", thread_mockup, {"amp": 0.03, "freq": 1.4}),
+                ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(thread_mockup, "grow"), (divider, "fade"), (primary_q, "pop"), (cta1, "rise"), (cta2, "rise")],
-            fg_motion=[
-                ("float", thread_mockup, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1437,6 +1420,7 @@ class S120CommentsQuestion(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1517,16 +1501,17 @@ class S121DocumentedFollowUp(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         self.dividers = (d1, d2)
         self.row_icons = (doc1, doc2, doc3)
+        _fg = [
+                ("float", m1.doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+                ("float", m2.doc, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
+                ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(m1, "pop"), (d1, "fade"), (m2, "pop"), (d2, "fade"), (m3, "pop"), (conduit_grp, "create"), (return_strip, "rise")],
-            fg_motion=[
-                ("float", m1.doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", m2.doc, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
-                ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1547,6 +1532,7 @@ class S121DocumentedFollowUp(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1580,15 +1566,16 @@ class S121aBudgetVotePostponed(ShotScene):
         )
         body = rtl_stack(dates_row, status_note, buff=0.38, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+                ("float", cal_26, {"amp": 0.025, "freq": 1.4}),
+                ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(cal_26, "rise"), (shift_arrow, "pop"), (cal_29, "pop"), (status_note, "rise")],
-            fg_motion=[
-                ("float", cal_26, {"amp": 0.025, "freq": 1.4}),
-                ("float", cal_29, {"amp": 0.025, "freq": 1.4, "phase": 1.4}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1605,6 +1592,7 @@ class S121aBudgetVotePostponed(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1650,14 +1638,15 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         )
         body = Group(scale_rig, cols, condition_strip).arrange(DOWN, buff=0.26)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
+        _fg = [
+                ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(scale_rig, "grow"), (right_col, "rise"), (divider, "fade"), (left_col, "rise"), (condition_strip, "pop")],
-            fg_motion=[
-                ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1676,6 +1665,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1756,16 +1746,17 @@ class S122Verdict(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         self.dividers = (d1, d2)
         self.row_icons = (g1, g2, g3)
+        _fg = [
+                ("pulse", c1.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 0.0}),
+                ("pulse", c2.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 1.0}),
+                ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
+            ]
         cine(
             self,
             p,
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (verdict_strip, "rise")],
-            fg_motion=[
-                ("pulse", c1.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 0.0}),
-                ("pulse", c2.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 1.0}),
-                ("pulse", c3.plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0, "phase": 2.0}),
-            ],
+            fg_motion=_fg,
             **_hdr_kw(g, hdr),
             hold=0.0,
         )
@@ -1792,6 +1783,7 @@ class S122Verdict(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1845,6 +1837,10 @@ class S123Year2015(ShotScene):
 
         body = rtl_stack(row, gap_grp, buff=0.46, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
+        _fg = [
+            ("float", c2, {"amp": 0.025, "freq": 1.3}),
+            ("pulse", gap_bar.fill, {"base_op": 0.88, "amp": 0.12, "freq": 1.8}),
+        ]
         cine(
             self,
             p,
@@ -1852,6 +1848,7 @@ class S123Year2015(ShotScene):
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (gap_grp, "rise")],
             **_hdr_kw(g, hdr),
             hold=0.0,
+            fg_motion=_fg,
         )
         _play_live_beats(
             self,
@@ -1866,6 +1863,7 @@ class S123Year2015(ShotScene):
                     EASE.expressive,
                 ),
             ],
+            fg_motion=_fg,
         )
 
 
@@ -1905,8 +1903,8 @@ class S124EndBridge(ShotScene):
             z_index=-10,
         )
 
-        # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20)
-        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=SIZE.headline, color=CREAM), 10.8)
+        # Top RTL headline strictly inside 10% top safe margin (y_top = +3.20) & clearing top-left logo
+        promise_main = fit_width(big("نختبر المعاملة من الموبايل، أمامكم", size=SIZE.headline, color=CREAM), 9.50)
         promise_main.to_edge(UP, buff=0.80)
         promise_main.align_to([5.69, 0, 0], RIGHT)
         clamp_safe(promise_main)
@@ -1979,23 +1977,37 @@ class S124EndBridge(ShotScene):
             strict_single_line=True,
         )
 
-        promise_sub_txt = ar_title(
-            "بوابة أور وعراق باس",
+        ur_sub_txt = ar_title(
+            "بوابة أور",
             size=SIZE.body,
             weight="NORMAL",
             color=C.TEAL_LIGHT,
-            max_width=6.00,
+            max_width=2.80,
             alignment="RIGHT",
             strict_single_line=True,
         )
-        badge_h = paired_icon_height(promise_sub_txt, min_height=0.42, max_height=0.48)
-        ur_logo = ImageMobject(str(ur_logo_path))
-        ur_logo.scale_to_fit_height(badge_h)
+        ip_sub_txt = ar_title(
+            "عراق باس",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.GOLD_LIGHT,
+            max_width=2.80,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+        badge_h = paired_icon_height(ur_sub_txt, min_height=0.42, max_height=0.48)
+        ur_logo = load_product_logo("ur_portal.png", height=badge_h)
         ur_logo.lint_ignore = True
         iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
         iraqpass_ic.scale_to_fit_height(badge_h * 0.92)
         iraqpass_ic.lint_ignore = True
-        promise_sub = rtl_row(ur_logo, iraqpass_ic, promise_sub_txt, buff=0.18)
+        sep_conj = ar_title("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
+        promise_sub = rtl_row(
+            rtl_row(ur_logo, ur_sub_txt, buff=0.14),
+            sep_conj,
+            rtl_row(iraqpass_ic, ip_sub_txt, buff=0.14),
+            buff=0.18,
+        )
 
         sep = _h_divider(width=8.00, color=TEAL, opacity=0.48)
 
