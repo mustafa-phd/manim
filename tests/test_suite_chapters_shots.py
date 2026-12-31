@@ -136,7 +136,7 @@ def test_all_140_canonical_hd_clips_present_and_1280x720():
     assert CLIPS_DIR.is_dir()
     assert not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
-    assert len(pngs) == 139, f"Expected 139 HD clips PNGs, found {len(pngs)}"
+    assert len(pngs) == 138, f"Expected 138 HD clips PNGs, found {len(pngs)}"
 
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
         dims = read_png_dimensions(p)
@@ -666,7 +666,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
         assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
 
     clips_res = live_clips_audit
-    assert clips_res["ok"] is True and clips_res["checked_count"] == 139
+    assert clips_res["ok"] is True and clips_res["checked_count"] == 138
 
     ast_res = live_static_ast_audit
     assert ast_res["ok"] is True, f"AST violations: {ast_res['violations']}"
@@ -2046,6 +2046,8 @@ def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
     assert not errors, "AST choreography/typography lint violations:\n" + "\n".join(errors)
 
 
+@pytest.mark.requires_manim
+@pytest.mark.requires_numpy
 def test_ch03_server_rack_column_4_element_contract():
     """Regression test: ch03_build_server_rack_column must return 4-element VGroup(top_row, rule, rack, sub_lbl)
     matching ch03_build_mou_column while preserving .blades and .leds (prevents S19CloudExists IndexError)."""

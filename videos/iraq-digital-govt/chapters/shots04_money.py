@@ -882,7 +882,7 @@ class S26MarketReality(ShotScene):
             crop=(0.0, 0.34, 1.0, 1.0),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("بيع السوشال بالكاش", accent=GOLD, title_size=52)
+        hdr = grid.header_zone("بيع السوشال بالكاش", accent=GOLD, title_size=SIZE.main_title)
         gold_c, teal_c, sky_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG)
 
         # PRESERVE CBI Iraqi Dinar banknote photo (boxless — no RoundedRectangle frame or pill)

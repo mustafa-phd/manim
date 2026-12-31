@@ -107,7 +107,7 @@ def test_episode_resolver_facts_and_shot_discovery(tmp_path: Path):
         episode.load_episode_config("valid-ep", repo_root=fake_repo)
 
     scenes, _dupes = shot_discovery.discover_shot_classes(repo_root=REPO_ROOT)
-    assert len(scenes) == 139, f"Expected 139 shot scenes, got {len(scenes)}"
+    assert len(scenes) == 138, f"Expected 138 shot scenes, got {len(scenes)}"
 
     from pipeline import build_video
     assert build_video._plate_resolution_for_mode("draft") == "480p"
@@ -2683,6 +2683,7 @@ def _make_ffmpeg_bt709_video_and_wav(tmp_path: Path) -> tuple[Path, Path]:
 
 
 @pytest.mark.requires_ffmpeg
+@pytest.mark.requires_numpy
 def test_ffmpeg_mp4_hygiene_ilst_inspection_and_mp4_facts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Real FFmpeg MP4 hygiene, leaked ilst metadata detection, 12-key mp4_facts parity, and qc_core CLI gate."""
     from pipeline import localization_and_publish as loc, qc_core

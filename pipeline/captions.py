@@ -1194,7 +1194,7 @@ def render_ttml_xml(
         end = ts(c["end"], ".")
         raw_lines = [apply_rtl_marks(ln) if (apply_rtl and text_dir == "rtl") else ln for ln in c["lines"]]
         escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
-        lines_out.append(f'      <p begin="{begin}" end="{end}">{escaped}</p>')
+        lines_out.append(f'      <p begin="{begin}" end="{end}" style="defaultStyle">{escaped}</p>')
     lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
     return "\n".join(lines_out)
 

@@ -182,6 +182,7 @@ def _render_chart_label(
             aligned_edge=RIGHT,
             strict_single_line=strict_single_line,
             weight=eff_weight,
+            allow_latin=True,
         )
     base_pt = float(MIN_FONT_SIZE)
     target_pt = max(20.0, float(size))

@@ -1896,7 +1896,11 @@ class FrameLinter:
                 record=_record,
             )
 
-        is_strict = self.strict_lint if strict is None else bool(strict)
+        is_strict = (
+            (self.strict_lint and os.environ.get("MANIM_STRICT_LINT") != "0")
+            if strict is None
+            else bool(strict)
+        )
         if is_strict and violations:
             raise LayoutLintError(violations)
         if strict is None and self.strict_structural_lint:

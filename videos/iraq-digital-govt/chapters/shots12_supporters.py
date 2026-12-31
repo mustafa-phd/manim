@@ -282,10 +282,11 @@ class S93ScatteredFields(ShotScene):
                 aligned_edge=RIGHT,
                 strict_single_line=True,
             )
-            col_grp = centered_stack(tower, ttl, sub_m, buff=0.18)
+            txt_blk = centered_stack(ttl, sub_m, buff=0.14)
+            col_grp = centered_stack(tower, txt_blk, buff=0.18)
             col_grp.tower = tower
             col_grp.visual = tower
-            col_grp.title_mob = ttl
+            col_grp.title_mob = txt_blk
             return col_grp
 
         n1 = _constellation_node(t1, "التحول", "المنصات", C.TEAL_LIGHT)
@@ -588,7 +589,7 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL", max_width=3.6, alignment="CENTER", strict_single_line=True)
+        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL", max_width=4.1, alignment="CENTER", strict_single_line=True)
         minister = centered_stack(minister_portrait, minister_caption, buff=0.10)
 
         status_hdr = fit_arabic_text(

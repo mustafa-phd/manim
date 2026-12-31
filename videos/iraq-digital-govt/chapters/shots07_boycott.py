@@ -42,6 +42,7 @@ from manim import (
     DashedLine,
     Dot,
     Flash,
+    Group,
     Indicate,
     LaggedStart,
     Line,
@@ -259,7 +260,7 @@ class S45BoycottBlocs(ShotScene):
                 (hdr, "right", "s45.question"),
                 (bars.rows[1], "right", "s45.huquq"),
                 (bars.rows[0], "right", "s45.ishraqa"),
-                (VGroup(bars.rows[2], seat_tiles, seats_caption), "right", "s45.abshir"),
+                (Group(bars.rows[2], seat_tiles, seats_caption), "right", "s45.abshir"),
                 (VGroup(v_div, others_col), "grow", "s45.badr"),
             ],
             motion=go,
@@ -1080,8 +1081,8 @@ class S53PostsBeforeBudget(ShotScene):
 
         # Concrete Visual Object on RIGHT: Portrait 3D A4 Fiscal Dossier + Boxless Redacted Cost Strip
         ledger_doc = dossier_3d(
-            width=2.35,
-            depth=0.26,
+            width=1.75,
+            depth=0.24,
             cover_color=C.SURFACE_ELEVATED,
             accent=GOLD,
             clause_lines=4,
@@ -1095,7 +1096,7 @@ class S53PostsBeforeBudget(ShotScene):
         redact_grp = rtl_stack(redact_row, redact_rule, buff=0.10, aligned_edge=RIGHT)
         r_sub = ar_body_line("جدول الكلفة غير منشور", size=SIZE.body, color=C.TEXT_SOFT, max_width=3.80, alignment="RIGHT", strict_single_line=True)
         r_meta = rtl_stack(r_hero, divider(color=GOLD, width=3.60, opacity=0.48, stroke_width=1.6), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT)
-        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.36, aligned_edge=ORIGIN)
+        ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.28, aligned_edge=ORIGIN)
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets spanning full 80% safe width)
         l_head = ar_title("كلفة مجهولة", size=36, color=C.CORAL_TINT, max_width=4.40, alignment="RIGHT", max_lines=1, strict_single_line=True)

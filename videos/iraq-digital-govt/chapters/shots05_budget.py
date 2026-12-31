@@ -168,7 +168,7 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
             (f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})", profit_tax_low_m, f"{profit_tax_low_m} مليون دولار", C.SKY_TINT),
         ],
         max_value=float(customs_m),
-        width=7.35,
+        width=7.10,
         bar_height=0.12,
         depth=0.08,
         row_buff=0.30,
@@ -621,12 +621,12 @@ class S35FarFromSecond(ShotScene):
         t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
         t_saving = tower_3d(height=0.38, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
         t_tax = tower_3d(height=0.26, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        plinth = plinth_3d(width=3.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.22, aligned_edge=DOWN)
+        plinth = plinth_3d(width=3.05, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.05, color=C.SKY_TINT, size=28, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.08)
-        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.05, color=C.TEAL_LIGHT, size=28, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.08)
-        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.12, color=C.GOLD_LIGHT, size=28, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.08)
+        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.75, color=C.SKY_TINT, size=24, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.08).align_to(plinth, LEFT)
+        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.75, color=C.TEAL_LIGHT, size=24, alignment="CENTER", weight="BOLD").next_to(n_tax, UP, buff=0.16).align_to(plinth, LEFT)
+        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.75, color=C.GOLD_LIGHT, size=24, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.08).align_to(plinth, RIGHT)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
@@ -644,7 +644,7 @@ class S35FarFromSecond(ShotScene):
             PROFIT_TAX_LOW_MILLIONS,
         )
         note = _ch05_body_takeaway("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
-        top_split = rtl_row(tower_stage, sep, chart, buff=0.34, aligned_edge=ORIGIN)
+        top_split = rtl_row(tower_stage, sep, chart, buff=0.24, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
