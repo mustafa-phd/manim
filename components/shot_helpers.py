@@ -1186,6 +1186,140 @@ def _play_fg_micro_beat(
     return False
 
 
+def _normalize_cue_candidates(cue_key) -> tuple[str, ...]:
+    """Return canonical string forms for `cue_key` (`(shot_id, cue)`, `shot_id:cue`, bare `cue`)."""
+    if cue_key is None:
+        return ()
+    if isinstance(cue_key, tuple) and len(cue_key) >= 2:
+        sid, sub = str(cue_key[0]), str(cue_key[1])
+        return (f"{sid}:{sub}", sub, str(cue_key))
+    s = str(cue_key)
+    if not s:
+        return ()
+    if ":" in s:
+        return (s, s.split(":", 1)[1])
+    return (s,)
+
+
+def _fire_pending_visual_rehooks(
+    scene,
+    plate_mob,
+    *,
+    up_to: float | None = None,
+    cue_key=None,
+    fg_mobs=None,
+) -> list:
+    """Fire any declarative visual `RETENTION_BEATS` scheduled inside the active shot window."""
+    if plate_mob is None or not getattr(scene, "animate_mode", False):
+        return []
+    pending = getattr(scene, "_pending_visual_rehooks", None)
+    if not pending:
+        return []
+    cue_times = getattr(scene, "cue_times", None) or {}
+    fired = getattr(scene, "_fired_visual_rehooks", None)
+    if fired is None:
+        fired = set()
+        scene._fired_visual_rehooks = fired
+    consumed = getattr(scene, "_consumed_cues", None)
+    if consumed is None:
+        consumed = set()
+        scene._consumed_cues = consumed
+    match_keys = set(_normalize_cue_candidates(cue_key)) if cue_key is not None else set()
+
+    due: list[tuple[float, dict]] = []
+    for spec in pending:
+        if not isinstance(spec, dict):
+            continue
+        ck = str(spec.get("cue_key") or "")
+        if not ck or ck in fired or ck not in cue_times:
+            continue
+        t_val = float(cue_times[ck])
+        if match_keys and ck in match_keys:
+            due.append((t_val, spec))
+        elif up_to is not None and t_val <= float(up_to) - 1e-6:
+            due.append((t_val, spec))
+
+    if not due:
+        return []
+    due.sort(key=lambda item: item[0])
+    spawned: list = []
+    badges_store = getattr(scene, "_shot_rehook_badges", None)
+    for _t_val, spec in due:
+        ck = str(spec["cue_key"])
+        if ck in fired:
+            continue
+        fired.add(ck)
+        consumed.add(ck)
+        kwargs: dict = {
+            "style": str(spec.get("style") or "plate"),
+            "plate_mob": plate_mob,
+            "fg_mobs": fg_mobs,
+        }
+        if spec.get("bottom_buff") is not None:
+            kwargs["bottom_buff"] = float(spec["bottom_buff"])
+        badge = play_rehook_beat(
+            scene,
+            ck,
+            str(spec["text"]),
+            accent=spec.get("accent", GOLD),
+            icon_name=spec.get("icon_name"),
+            **kwargs,
+        )
+        if badge is not None:
+            spawned.append(badge)
+            if isinstance(badges_store, list):
+                badges_store.append(badge)
+    return spawned
+
+
+def _complete_revealed_cue(
+    scene,
+    cue_key,
+    mobs,
+    plate_mob,
+    *,
+    consumed: set | None = None,
+    fg_motion=None,
+    head=None,
+    attached_ids: set[int] | None = None,
+    next_shot_end: float | None = None,
+) -> float:
+    """Unified post-reveal cue hook across all reveal modes (`show`, `cued`, `graph`, `linear`).
+
+    Records cue consumption, attaches progressive foreground motion, fires any matching
+    or due declarative visual re-hook inside the active shot window, and executes any
+    declared `extra_cues` camera focus push bounded by `next_shot_end`.
+    """
+    if consumed is not None and cue_key is not None:
+        consumed.add(cue_key)
+    mob_list = [m for m in (mobs or ()) if m is not None]
+    if mob_list and fg_motion is not None:
+        _attach_progressive_fg_motion(
+            scene,
+            mob_list,
+            fg_motion=fg_motion,
+            plate_mob=plate_mob,
+            head=head,
+            attached_ids=attached_ids,
+        )
+    if cue_key is None:
+        return 0.0
+    _fire_pending_visual_rehooks(
+        scene,
+        plate_mob,
+        cue_key=cue_key,
+        up_to=_scene_now(scene) + 1e-4,
+        fg_mobs=mob_list,
+    )
+    return _maybe_run_extra_focus_push(
+        scene,
+        cue_key,
+        plate_mob,
+        fg_mobs=mob_list,
+        next_shot_end=next_shot_end,
+    )
+
+
 def _run_budgeted_micro_beats(
     scene,
     remaining_cues: list[tuple[object, float]],
@@ -1203,9 +1337,11 @@ def _run_budgeted_micro_beats(
         consumed_set.add(ck)
         now = _scene_now(scene)
         if ct <= now + 1e-6:
+            _fire_pending_visual_rehooks(scene, plate_mob, cue_key=ck, fg_mobs=candidates)
             continue
         if next_shot_end is not None and ct >= next_shot_end - 1e-6:
             continue
+        _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=candidates)
         _kinetic_wait_until(scene, plate_mob, ct, cue_key=str(ck))
         after_wait = _scene_now(scene)
         upper_bounds: list[float] = []
@@ -1216,9 +1352,12 @@ def _run_budgeted_micro_beats(
         if next_shot_end is not None:
             upper_bounds.append(float(next_shot_end))
         avail = (min(upper_bounds) - after_wait) if upper_bounds else None
+        if _fire_pending_visual_rehooks(scene, plate_mob, cue_key=ck, fg_mobs=candidates):
+            played += 1
+            continue
         if _maybe_run_extra_focus_push(
             scene,
-            str(ck),
+            ck,
             plate_mob,
             fg_mobs=candidates,
             next_shot_end=min(upper_bounds) if upper_bounds else next_shot_end,
@@ -1234,6 +1373,8 @@ def _run_budgeted_micro_beats(
             min_budget=min_budget,
         ):
             played += 1
+    if next_shot_end is not None:
+        _fire_pending_visual_rehooks(scene, plate_mob, up_to=next_shot_end, fg_mobs=candidates)
     return played
 
 
@@ -1248,7 +1389,7 @@ def _planned_focus_push_budget(scene) -> float:
 
 def _maybe_run_extra_focus_push(
     scene,
-    cue_key: str,
+    cue_key,
     plate_mob,
     fg_mobs=None,
     *,
@@ -1258,16 +1399,19 @@ def _maybe_run_extra_focus_push(
     push_spec = getattr(scene, "_active_shot_focus_push", None)
     if not push_spec or not hasattr(scene, "camera_focus_push"):
         return 0.0
-    extra_cues = tuple(push_spec.get("extra_cues") or ())
-    if not extra_cues or str(cue_key) not in extra_cues:
+    extra_cues = tuple(str(c) for c in (push_spec.get("extra_cues") or ()))
+    if not extra_cues:
+        return 0.0
+    matched_key = next((cand for cand in _normalize_cue_candidates(cue_key) if cand in extra_cues), None)
+    if matched_key is None:
         return 0.0
     fired = getattr(scene, "_fired_extra_focus_cues", None)
     if fired is None:
         fired = set()
         scene._fired_extra_focus_cues = fired
-    if str(cue_key) in fired:
+    if matched_key in fired:
         return 0.0
-    fired.add(str(cue_key))
+    fired.add(matched_key)
     record = scene.camera_focus_push(
         zoom=push_spec.get("zoom", 1.06),
         phi_deg=push_spec.get("phi_deg"),
@@ -1275,7 +1419,7 @@ def _maybe_run_extra_focus_push(
         frame_center=push_spec.get("frame_center"),
         run_time=push_spec.get("run_time", 0.65),
         restore=bool(push_spec.get("restore", True)),
-        label=f"{push_spec.get('label') or getattr(scene, '_current_shot_name', '')}:{cue_key}",
+        label=f"{push_spec.get('label') or getattr(scene, '_current_shot_name', '')}:{matched_key}",
         respect_cue_budget=True,
         next_shot_end=next_shot_end,
         plate_mob=plate_mob,
@@ -1331,8 +1475,16 @@ def _bounded_kinetic_hold(
     next_shot_end: float | None = None,
     fg_mobs=None,
 ) -> None:
-    """Execute any active in-shot camera focus push and remaining `kinetic_hold`
-    strictly capped to remaining time before `next_shot_end` when known."""
+    """Execute any pending in-window visual re-hooks, active in-shot camera focus push,
+    and remaining `kinetic_hold` strictly capped to remaining time before `next_shot_end`."""
+    fire_rehooks = globals().get("_fire_pending_visual_rehooks")
+    if callable(fire_rehooks):
+        fire_rehooks(
+            scene,
+            plate_mob,
+            up_to=next_shot_end if next_shot_end is not None else float("inf"),
+            fg_mobs=fg_mobs,
+        )
     elapsed = _run_in_shot_camera_focus_push(
         scene,
         plate_mob,
@@ -1480,18 +1632,32 @@ def _reveal_show_body(
         cue_key=f"{shot_id}:{first_cue_arg}" if first_cue_arg is not None else None,
         use_crossfade=True,
     )
+    active_steps = [(c, m, k) for c, m, k in steps if m is not None and k != "none"]
+
+    def _next_step_bound(step_idx: int) -> float | None:
+        for nxt_c, _nxt_m, _nxt_k in active_steps[step_idx + 1 :]:
+            _nck, nt = _lookup_cue_time(nxt_c)
+            if nt is not None and nt > _scene_now(scene):
+                return nt
+        return _next_shot_boundary(scene, consumed_local, shot_id=shot_id)
+
     with _keep_plate_drifting(plate_mob):
         if head is not None:
             head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
             head_ck = wait_cue(head_cue_arg)
             _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=0.8, cap_rt=1.1)
-        for cue, mob, kind in steps:
-            if mob is None or kind == "none":
-                continue
+            head_next_bound = _next_step_bound(-1)
+            _complete_revealed_cue(
+                scene, head_ck, [head], plate_mob,
+                consumed=consumed_local, head=head, next_shot_end=head_next_bound,
+            )
+        for s_idx, (cue, mob, kind) in enumerate(active_steps):
             step_ck = wait_cue(cue)
             _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
-            _attach_progressive_fg_motion(
-                scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+            _complete_revealed_cue(
+                scene, step_ck, [mob], plate_mob,
+                consumed=consumed_local, fg_motion=fg_motion, head=head,
+                attached_ids=attached_ids, next_shot_end=_next_step_bound(s_idx),
             )
 
     mobs = [m for _, m, _ in steps if m is not None]
@@ -1594,28 +1760,43 @@ def _reveal_cued_body(
             groups[-1][1].append((mob, kind))
         else:
             groups.append((cue, [(mob, kind)]))
-    for idx, (cue, group) in enumerate(groups):
-        if cue and cue_times and cue in cue_times:
-            if idx > 0 or float(cue_times[cue]) > _scene_now(scene):
-                _kinetic_wait_until(scene, plate_mob, float(cue_times[cue]), cue_key=cue)
-        cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
-        run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
-        _reveal_cued_group(scene, plate_mob, group, cue, idx, run)
-        _attach_progressive_fg_motion(
-            scene, [m for m, _k in group], fg_motion=fg_motion, plate_mob=plate_mob, attached_ids=attached_ids,
-        )
-        if cue:
-            _maybe_run_extra_focus_push(scene, str(cue), plate_mob, fg_mobs=[m for m, _k in group])
-    if motion is not None:
-        if motion_cue and cue_times and motion_cue in cue_times:
-            _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
-        with _keep_plate_drifting(plate_mob):
-            motion(scene)
-
     consumed = getattr(scene, "_consumed_cues", None)
     if consumed is None:
         consumed = set()
         scene._consumed_cues = consumed
+
+    def _next_cued_bound(g_idx: int) -> float | None:
+        if cue_times:
+            for nxt_cue, _nxt_grp in groups[g_idx + 1 :]:
+                if nxt_cue and nxt_cue in cue_times and float(cue_times[nxt_cue]) > _scene_now(scene):
+                    return float(cue_times[nxt_cue])
+            if motion is not None and motion_cue and motion_cue in cue_times and float(cue_times[motion_cue]) > _scene_now(scene):
+                return float(cue_times[motion_cue])
+        return None
+
+    for idx, (cue, group) in enumerate(groups):
+        if cue and cue_times and cue in cue_times:
+            if idx > 0 or float(cue_times[cue]) > _scene_now(scene):
+                _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[cue]), fg_mobs=[m for m, _k in group])
+                _kinetic_wait_until(scene, plate_mob, float(cue_times[cue]), cue_key=cue)
+        cap = 1.9 if any(callable(k) for _m, k in group) else 1.1
+        run = _cue_run_time(scene, cue, default=0.62, cap=cap, minimum=0.35)
+        _reveal_cued_group(scene, plate_mob, group, cue, idx, run)
+        _complete_revealed_cue(
+            scene, cue, [m for m, _k in group], plate_mob,
+            consumed=consumed, fg_motion=fg_motion, attached_ids=attached_ids,
+            next_shot_end=_next_cued_bound(idx),
+        )
+    if motion is not None:
+        if motion_cue and cue_times and motion_cue in cue_times:
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[motion_cue]), fg_mobs=[it[0] for it in items])
+            _kinetic_wait_until(scene, plate_mob, float(cue_times[motion_cue]), cue_key=motion_cue)
+        with _keep_plate_drifting(plate_mob):
+            motion(scene)
+        _complete_revealed_cue(
+            scene, motion_cue, [it[0] for it in items], plate_mob,
+            consumed=consumed, next_shot_end=None,
+        )
     shot_prefixes: set[str] = set()
     if cue_times:
         for _m, _k, c in items:
@@ -1691,9 +1872,17 @@ def _reveal_graph_body(
     if pre_motion is not None:
         with _keep_plate_drifting(plate_mob):
             pre_motion(scene)
+    def _graph_next_bound() -> float | None:
+        if cue_idx < len(shot_cues):
+            nxt_t = float(shot_cues[cue_idx][1])
+            if nxt_t > _scene_now(scene):
+                return nxt_t
+        return _next_shot_boundary(scene, consumed, shot_prefixes=(shot_prefix,) if shot_prefix else None)
+
     if head is not None:
         head_ck = None
         if head_cue and head_cue in cue_times:
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[head_cue]), fg_mobs=[head])
             _kinetic_wait_until(scene, plate_mob, float(cue_times[head_cue]), cue_key=head_cue)
             consumed.add(head_cue)
             head_ck = head_cue
@@ -1701,16 +1890,24 @@ def _reveal_graph_body(
                 cue_idx += 1
         elif cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=[head])
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             head_ck = ck
             cue_idx += 1
         _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=0.9, cap_rt=1.1)
+        _complete_revealed_cue(
+            scene, head_ck, [head], plate_mob,
+            consumed=consumed, head=head, next_shot_end=_graph_next_bound(),
+        )
     for chunk in chunks:
+        chunk_ck = None
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=[chunk])
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            chunk_ck = ck
             chunk_rt = min(scene.dur(ck, cap=0.95), 0.95) if hasattr(scene, "dur") else 0.55
             cue_idx += 1
         else:
@@ -1729,17 +1926,26 @@ def _reveal_graph_body(
                     run_time=1.15,
                     rate_func=EASE.standard,
                 )
-        _attach_progressive_fg_motion(
-            scene, [chunk], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+        _complete_revealed_cue(
+            scene, chunk_ck, [chunk], plate_mob,
+            consumed=consumed, fg_motion=fg_motion, head=head,
+            attached_ids=attached_ids, next_shot_end=_graph_next_bound(),
         )
     if motion is not None:
+        motion_ck = None
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=chunks)
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
+            motion_ck = ck
             cue_idx += 1
         with _keep_plate_drifting(plate_mob):
             motion(scene)
+        _complete_revealed_cue(
+            scene, motion_ck, chunks, plate_mob,
+            consumed=consumed, head=head, next_shot_end=_graph_next_bound(),
+        )
 
     remaining, next_end = _finalize_reveal_boundary(
         scene, consumed, shot_prefix=shot_prefix, shot_cues=shot_cues, cue_idx=cue_idx,
@@ -1781,28 +1987,49 @@ def _reveal_linear_body(
             break
     plate_mob.scale(1.07)
     _reveal_shot_prelude(scene, plate_mob, first_t, lead_rt, cue_key=first_ck, use_crossfade=False, transition_rt=0.55)
+    def _linear_next_bound(step_idx: int) -> float | None:
+        for nxt_step in steps[step_idx + 1 :]:
+            if nxt_step[1] == "dim":
+                continue
+            nxt_sc = nxt_step[2] if (len(nxt_step) > 2 and nxt_step[1] != "sweep" and isinstance(nxt_step[2], str)) else None
+            if nxt_sc and nxt_sc in cue_times and float(cue_times[nxt_sc]) > _scene_now(scene):
+                return float(cue_times[nxt_sc])
+            break
+        if cue_idx < len(shot_cues):
+            nxt_t = float(shot_cues[cue_idx][1])
+            if nxt_t > _scene_now(scene):
+                return nxt_t
+        return _next_shot_boundary(scene, consumed, shot_prefixes=(shot_prefix,) if shot_prefix else None)
+
     if head.width > 0.1:
         scene.play(plate_mob.animate.scale(1 / 1.07), run_time=0.5, rate_func=EASE.standard)
         head_ck = None
         if cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=[head])
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             head_ck = ck
             cue_idx += 1
         _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=1.1, cap_rt=1.2)
+        _complete_revealed_cue(
+            scene, head_ck, [head], plate_mob,
+            consumed=consumed, head=head, next_shot_end=_linear_next_bound(-1),
+        )
 
     mobs: list = []
-    for step in steps:
+    for s_idx, step in enumerate(steps):
         mob, kind = step[0], step[1]
         if kind == "dim":
             continue
         step_cue = step[2] if (len(step) > 2 and kind != "sweep" and isinstance(step[2], str)) else None
         if step_cue and step_cue in cue_times:
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=float(cue_times[step_cue]), fg_mobs=[mob])
             _kinetic_wait_until(scene, plate_mob, float(cue_times[step_cue]), cue_key=step_cue)
             consumed.add(step_cue)
         elif cue_idx < len(shot_cues):
             ck, ct = shot_cues[cue_idx]
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=ct, fg_mobs=[mob])
             _kinetic_wait_until(scene, plate_mob, ct, cue_key=ck)
             consumed.add(ck)
             step_cue = ck
@@ -1839,8 +2066,10 @@ def _reveal_linear_body(
             if opacity_snap:
                 _restore_family_opacity(opacity_snap, True)
         mobs.append(mob)
-        _attach_progressive_fg_motion(
-            scene, [mob], fg_motion=fg_motion, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
+        _complete_revealed_cue(
+            scene, step_cue, [mob], plate_mob,
+            consumed=consumed, fg_motion=fg_motion, head=head,
+            attached_ids=attached_ids, next_shot_end=_linear_next_bound(s_idx),
         )
 
     remaining, next_end = _finalize_reveal_boundary(
@@ -1950,6 +2179,7 @@ def _reveal_custom_body(
                 scene, mid_cues, all_chunks, plate_mob, consumed_custom, next_shot_end=hard_end,
             )
         custom_fg = [placed_head, *all_chunks]
+        _fire_pending_visual_rehooks(scene, plate_mob, up_to=hard_end, fg_mobs=custom_fg)
         _run_in_shot_camera_focus_push(scene, plate_mob, fg_mobs=custom_fg, next_shot_end=hard_end, allow_defer=True)
         kb_wait(scene, plate_mob, end_cue)
         if getattr(scene, "_active_shot_focus_push", None):
@@ -1962,7 +2192,8 @@ def _reveal_custom_body(
         _bounded_kinetic_hold(
             scene, plate_mob, 0.85, next_shot_end=next_end, fg_mobs=[placed_head, *all_chunks],
         )
-    store_shot(scene, Group(plate_mob, placed_head, *all_chunks))
+    extra_badges = list(getattr(scene, "_shot_rehook_badges", ()))
+    store_shot(scene, Group(plate_mob, placed_head, *all_chunks, *extra_badges))
 
 
 def _cine_engine(
@@ -2035,61 +2266,67 @@ def _cine_engine(
     if mode != "graph":
         ensure_logo(scene)
 
-    if mode == "custom":
-        _reveal_custom_body(
-            scene, plate_mob, head, items,
-            begin_cue=begin_cue, end_cue=end_cue, animate_fn=animate_fn,
-            hud_mobs=hud_mobs, fg_motion=fg_motion,
-        )
-        return
+    prev_rehook_badges = getattr(scene, "_shot_rehook_badges", None)
+    scene._shot_rehook_badges = []
+    try:
+        if mode == "custom":
+            _reveal_custom_body(
+                scene, plate_mob, head, items,
+                begin_cue=begin_cue, end_cue=end_cue, animate_fn=animate_fn,
+                hud_mobs=hud_mobs, fg_motion=fg_motion,
+            )
+            return
 
-    attached_ids: set[int] = set()
-    if mode == "show":
-        mobs, consumed, remaining, next_end = _reveal_show_body(
-            scene, plate_mob, head, items, shot_id=shot_id, head_cue=head_cue,
-            fg_motion=fg_motion, attached_ids=attached_ids,
-        )
-        eff_hold = 0.85 if hold is None else hold
-    elif mode == "cued":
-        mobs, consumed, remaining, next_end = _reveal_cued_body(
-            scene, plate_mob, items, motion=motion, motion_cue=motion_cue,
-            fg_motion=fg_motion, attached_ids=attached_ids,
-        )
-        eff_hold = 0.9 if hold is None else hold
-    elif mode == "linear":
-        mobs, consumed, remaining, next_end = _reveal_linear_body(
-            scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix,
-            fg_motion=fg_motion, attached_ids=attached_ids,
-        )
-        eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
-    else:
-        mobs, consumed, remaining, next_end = _reveal_graph_body(
-            scene, plate_mob, head, items,
-            motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion, head_cue=head_cue,
-            fg_motion=fg_motion, attached_ids=attached_ids,
-        )
-        eff_hold = 1.4 if hold is None else hold
+        attached_ids: set[int] = set()
+        if mode == "show":
+            mobs, consumed, remaining, next_end = _reveal_show_body(
+                scene, plate_mob, head, items, shot_id=shot_id, head_cue=head_cue,
+                fg_motion=fg_motion, attached_ids=attached_ids,
+            )
+            eff_hold = 0.85 if hold is None else hold
+        elif mode == "cued":
+            mobs, consumed, remaining, next_end = _reveal_cued_body(
+                scene, plate_mob, items, motion=motion, motion_cue=motion_cue,
+                fg_motion=fg_motion, attached_ids=attached_ids,
+            )
+            eff_hold = 0.9 if hold is None else hold
+        elif mode == "linear":
+            mobs, consumed, remaining, next_end = _reveal_linear_body(
+                scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix,
+                fg_motion=fg_motion, attached_ids=attached_ids,
+            )
+            eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
+        else:
+            mobs, consumed, remaining, next_end = _reveal_graph_body(
+                scene, plate_mob, head, items,
+                motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion, head_cue=head_cue,
+                fg_motion=fg_motion, attached_ids=attached_ids,
+            )
+            eff_hold = 1.4 if hold is None else hold
 
-    spawned = _attach_fg_motion_or_default(
-        scene, fg_motion, mobs, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
-    )
-    all_mobs = [*mobs, *spawned] if spawned else list(mobs)
-    if live_beats is not None:
-        _run_live_beats(
-            scene,
-            plate_mob,
-            live_beats,
-            max_budget=live_beats_max_budget,
-            min_beat_rt=live_beats_min_rt,
+        spawned = _attach_fg_motion_or_default(
+            scene, fg_motion, mobs, plate_mob=plate_mob, head=head, attached_ids=attached_ids,
         )
-    else:
-        beat_candidates = mobs if mode == "linear" else all_mobs
-        _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
-    fg_items = [*([head] if head is not None else []), *all_mobs]
-    _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
-    store_shot(scene, Group(plate_mob, *fg_items))
-    if mode == "show" and lock_hud:
-        lock_2d_hud(scene, plate_mob, head)
+        all_mobs = [*mobs, *spawned] if spawned else list(mobs)
+        if live_beats is not None:
+            _run_live_beats(
+                scene,
+                plate_mob,
+                live_beats,
+                max_budget=live_beats_max_budget,
+                min_beat_rt=live_beats_min_rt,
+            )
+        else:
+            beat_candidates = mobs if mode == "linear" else all_mobs
+            _run_budgeted_micro_beats(scene, remaining, beat_candidates, plate_mob, consumed, next_shot_end=next_end)
+        fg_items = [*([head] if head is not None else []), *all_mobs]
+        _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
+        rehook_badges = list(scene._shot_rehook_badges)
+        store_shot(scene, Group(plate_mob, *fg_items, *rehook_badges))
+        if mode == "show" and lock_hud:
+            lock_2d_hud(scene, plate_mob, head)
+    finally:
+        scene._shot_rehook_badges = prev_rehook_badges
 
 
 def show_shot(
@@ -2390,13 +2627,19 @@ def _anchor_plate_behind_3d(plate_mob) -> None:
         mob.get_z_index_reference_point = lambda: _PLATE_BACK_Z_REF
 
 
-def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "auto", **kw):
+def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "auto", grid=None, **kw):
     """Canonical chapter choreography dispatcher locking 2D plate + headline HUD flat in frame.
 
     Dispatches cleanly to the unified `_cine_engine()` lifecycle driver based on `mode`
-    (`"show"`, `"cued"`, `"graph"`, `"linear"`, `"custom"`, or `"auto"`).
+    (`"show"`, `"cued"`, `"graph"`, `"linear"`, `"custom"`, or `"auto"`). When `grid` is
+    supplied, automatically derives `head_x` and `head_max_width` from `grid` and the headline.
     """
     _anchor_plate_behind_3d(plate_mob)
+    if grid is not None:
+        if "head_x" not in kw and head_or_items is not None and hasattr(head_or_items, "get_center"):
+            kw["head_x"] = float(head_or_items.get_center()[0])
+        if "head_max_width" not in kw:
+            kw["head_max_width"] = float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X)
     resolved = mode
     if resolved == "auto":
         if "animate_fn" in kw or "begin_cue" in kw or "end_cue" in kw:
@@ -2440,25 +2683,25 @@ def play_rehook_beat(
     icon_name: str | None = None,
     *,
     style: str = "plate",
-    plate_mob=None,
+    plate_mob,
     bottom_buff: float = CAPTION_SAFE_BOTTOM_BUFF,
     word_timestamps=None,
+    fg_mobs=None,
 ):
     """Canonical caption-safe, SMPTE-clamped mid-video re-hook / CTA beat.
 
-    Supports two style presets:
-    - `style="plate"` (default, Chapters 8-10): `label_plate` with `icon()` and relative word timestamps.
-    - `style="pill"` (Chapters 2-7): `pill` with `deep_icon()` and absolute word timestamps.
-
-    Routes cue advancement through `kb_wait` (which calls `scene.at(cue_key)` when `plate_mob is None`),
-    keeps the badge clear of the 10% bottom safe margin (`bottom_buff >= 0.80`), reveals Arabic
-    copy via `write_rtl(..., word_timestamps=...)`, and locks HUD via `lock_2d_hud(scene, badge)`.
+    Requires an active `plate_mob` (no static fallback) so `kb_wait` always executes
+    continuous Ken Burns drift and applies the plate scale pulse. Suspends conflicting
+    foreground updaters via `ShotMotionController.suspended_targets`.
     """
+    if plate_mob is None:
+        raise ValueError("play_rehook_beat requires a non-None plate_mob")
     cue_times = getattr(scene, "cue_times", None) or {}
     if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
         return None
     kb_wait(scene, plate_mob, cue_key)
 
+    resolved_accent = getattr(C, accent, accent) if isinstance(accent, str) and not accent.startswith("#") else accent
     is_pill = style == "pill"
     if is_pill:
         resolved_icon = icon_name or "arrow-left-circle-fill"
@@ -2475,7 +2718,7 @@ def play_rehook_beat(
 
     ic = icon_badge(
         resolved_icon,
-        accent,
+        resolved_accent,
         glyph_height=glyph_h,
         shape="rounded",
         fill=C.SURFACE_DEEP,
@@ -2486,7 +2729,7 @@ def play_rehook_beat(
     if is_pill:
         badge = pill(
             row,
-            accent,
+            resolved_accent,
             pad_x=0.52,
             pad_y=0.22,
             fill=C.BG,
@@ -2496,7 +2739,7 @@ def play_rehook_beat(
     else:
         badge = label_plate(
             row,
-            accent,
+            resolved_accent,
             pad_x=0.34,
             pad_y=0.16,
             fill=C.BG,
@@ -2516,14 +2759,18 @@ def play_rehook_beat(
         pop_in(badge[0], shift=UP * 0.14),
         pop_in(ic, shift=UP * 0.14),
         write_rtl(label, word_timestamps=ts, total_duration=rt),
+        plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)),
     ]
-    if plate_mob is not None:
-        rehook_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.3, rt)))
-    scene.play(
-        *rehook_anims,
-        run_time=rt,
-        rate_func=EASE.enter,
-    )
+    ctrl = get_shot_motion_controller(scene)
+    suspend_targets = list(_extract_animation_targets(rehook_anims))
+    if fg_mobs:
+        suspend_targets.extend(m for m in fg_mobs if m is not None)
+    with ctrl.suspended_targets(suspend_targets):
+        scene.play(
+            *rehook_anims,
+            run_time=rt,
+            rate_func=EASE.enter,
+        )
     lock_2d_hud(scene, badge)
     prev = getattr(scene, "_prev_shot_group", None)
     if prev is not None:
@@ -2531,24 +2778,16 @@ def play_rehook_beat(
     return badge
 
 
-def cine_linear_hud(scene, plate_mob, head, steps: list, **kwargs):
+def cine_linear_hud(scene, plate_mob, head, steps: list, *, grid=None, **kwargs):
     """Linear kinetic shot runner with guaranteed persistent top-left logo z-index registration."""
     if getattr(scene, "animate_mode", False):
         ensure_logo(scene)
-    res = cine(scene, plate_mob, head, steps, mode="linear", **kwargs)
+    res = cine(scene, plate_mob, head, steps, mode="linear", grid=grid, **kwargs)
     if not getattr(scene, "animate_mode", False) and getattr(scene, "mobjects", None):
         logo = scene.mobjects[-1]
         if getattr(logo, "_is_brand_logo", False):
             scene._logo_mob = logo
     return res
-
-
-def _hdr_kw(grid, hdr) -> dict[str, float]:
-    """Return `head_x` and `head_max_width` kwargs aligning a shot headline to `grid`."""
-    return {
-        "head_x": float(hdr.get_center()[0]),
-        "head_max_width": float(grid.safe_x - grid.LOGO_CLEAR_LEFT_X),
-    }
 
 
 def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
@@ -2572,7 +2811,7 @@ __all__ = [
     "centered_stack", "labeled_visual", "split_columns",
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
-    "_pulse_seq", "_hdr_kw",
+    "_pulse_seq",
     "ShotMotionController", "get_shot_motion_controller", "attach_fg_updater",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_spin", "attach_fg_scan_line", "attach_fg_pulse", "clear_fg_motion",
     "layout_portrait_shot",

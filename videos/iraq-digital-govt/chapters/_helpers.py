@@ -21,6 +21,7 @@ from components.layout import (
     centered_stack,
     rtl_row,
     rtl_stack,
+    scaled_ar_label as _scaled_ar_label,
 )
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
@@ -29,10 +30,10 @@ from components.shot_helpers import (
     cine_linear_hud,
     cue_word_timestamps as _cue_word_timestamps,
     lock_2d_hud as _lock_2d_hud,
-    play_rehook_beat as _play_rehook_beat,
     shot_bignum,
     show_shot as _show_shot,
 )
+from components.three_d import plinth_3d
 from components.tokens import C
 
 # Episode-specific 4K chapter plate engines for iraq-digital-govt
@@ -128,7 +129,49 @@ show_cued = partial(_show_shot, lock_hud=True)
 cine_cued_hud = partial(_cine, mode="cued")
 cine_graph_hud = partial(_cine, mode="graph")
 cue_word_timestamps = partial(_cue_word_timestamps, relative=True)
-play_pill_rehook = partial(_play_rehook_beat, style="pill")
+ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
+ch08_10_plate = partial(
+    chapter_plate,
+    engine=None,
+    prefix="ch08_10",
+    darken=0.5,
+    tint=0.45,
+    scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
+)
+
+
+def plinth_with_mob(
+    mob,
+    accent: str,
+    *,
+    width: float = 2.45,
+    height: float = 0.07,
+    depth: float = 0.22,
+    fill_opacity: float = 0.88,
+    buff: float = 0.14,
+):
+    """Assemble `mob` atop a matching 3D plinth (`Group(mob, plinth)`) and return `(group, plinth)`."""
+    from manim import DOWN, Group
+
+    plinth = plinth_3d(width, accent, height=height, depth=depth, fill_opacity=fill_opacity)
+    return Group(mob, plinth).arrange(DOWN, buff=buff), plinth
+
+
+def fg_float_pulse(
+    float_mob,
+    pulse_mob,
+    *,
+    amp: float = 0.03,
+    freq: float = 1.4,
+    base_opacity: float = 0.65,
+    pulse_amp: float = 0.25,
+    pulse_freq: float = 2.0,
+) -> list:
+    """Return the canonical float + plinth-pulse foreground motion spec list."""
+    return [
+        ("float", float_mob, {"amp": amp, "freq": freq}),
+        ("pulse", pulse_mob, {"base_opacity": base_opacity, "amp": pulse_amp, "freq": pulse_freq}),
+    ]
 
 
 def framed_portrait_clean(
@@ -154,15 +197,16 @@ def framed_portrait_clean(
     )
 
 
-CH01_IRAQ_GAUGE_LABEL = "العراق"
-
 __all__ = [
-    "CH01_IRAQ_GAUGE_LABEL",
     "CH02_PLATES",
     "CH05_PLATES",
     "CH11_PLATES",
     "ChapterPlateEngine",
     "chapter_plate",
+    "ch08_10_plate",
+    "ar_scaled",
+    "plinth_with_mob",
+    "fg_float_pulse",
     "iraq_pass_phone",
     "smartphone_mockup",
     "ar",
@@ -182,7 +226,6 @@ __all__ = [
     "cine_graph_hud",
     "cine_linear_hud",
     "cue_word_timestamps",
-    "play_pill_rehook",
     "shot_bignum",
     "framed_portrait_clean",
 ]

@@ -4952,10 +4952,35 @@ def _shot_prefix_for_focus(shot_name: str) -> str:
     return m.group(1) if m else str(shot_name)
 
 
-def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], dict[str, list[tuple[str, str, str]]], dict[str, list[str]]]:
+def _eval_ast_retention_value(node: ast.AST):
+    """Safely evaluate a RETENTION_BEATS AST node, allowing color constants like `C.GOLD`."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        val = _eval_ast_retention_value(node.operand)
+        return -val if isinstance(node.op, ast.USub) else +val
+    if isinstance(node, ast.Tuple):
+        return tuple(_eval_ast_retention_value(e) for e in node.elts)
+    if isinstance(node, ast.List):
+        return [_eval_ast_retention_value(e) for e in node.elts]
+    if isinstance(node, ast.Dict):
+        return {
+            _eval_ast_retention_value(k): _eval_ast_retention_value(v)
+            for k, v in zip(node.keys, node.values)
+            if k is not None
+        }
+    if isinstance(node, ast.Attribute):
+        base = _eval_ast_retention_value(node.value)
+        return f"{base}.{node.attr}"
+    if isinstance(node, ast.Name):
+        return node.id
+    raise ValueError(f"Unsupported AST node in RETENTION_BEATS: {type(node).__name__}")
+
+
+def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], dict[str, list[tuple]], dict[str, list[str]]]:
     """Extract CH*_WORD_CUES, RETENTION_BEATS, and CAMERA_FOCUS_PUSHES shot names from drivers.py AST."""
     ch_cues: dict[str, list] = {}
-    ret_beats: dict[str, list[tuple[str, str, str]]] = {}
+    ret_beats: dict[str, list[tuple]] = {}
     focus_shots: dict[str, list[str]] = {}
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, ast.Assign):
@@ -4978,7 +5003,8 @@ def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], di
                 for tgt in body_stmt.targets:
                     if isinstance(tgt, ast.Name) and tgt.id == "RETENTION_BEATS":
                         try:
-                            ret_beats[ch_id] = [tuple(x) for x in ast.literal_eval(body_stmt.value)]
+                            raw = _eval_ast_retention_value(body_stmt.value)
+                            ret_beats[ch_id] = [tuple(x) for x in raw]
                         except Exception:
                             pass
                     elif isinstance(tgt, ast.Name) and tgt.id == "CAMERA_FOCUS_PUSHES" and isinstance(body_stmt.value, ast.Dict):
@@ -5027,42 +5053,68 @@ _LEGACY_END_OF_SHOT_DESERTS = frozenset({
     "ch04:S28SalesNotProfit -> ch04:S29bImpossible840",
     "ch05:S36WhyMinistry -> ch06:S37Timeline:s37.revenue_q",
     "ch07:S47Attendance261 -> ch07:S50YasiriWarning",
-    "ch08:S59WhereFrom -> ch08:S55SevenDirectorates",
     "ch09:S74CourtCase -> ch09:S76ResearchFuture",
     "ch10:S81bSaleEffect -> ch10:S81dLocal",
 })
 
+_FORBIDDEN_IMPERATIVE_REHOOK_CALLS = frozenset({
+    "play_rehook_beat",
+    "_play_rehook_beat",
+    "play_pill_rehook",
+    "_play_cta_beat",
+})
 
-def _audit_aligned_retention_and_pacing(
-    root,
-    ep_dir,
-    *,
-    max_inter_cue_gap: float = 6.0,
-    max_lead_gap: float = 2.5,
-    max_retention_gap: float = 180.0,
-    max_focus_desert: float = 35.0,
-    strict_end_of_shot: bool | None = None,
-) -> tuple[int, list[str]]:
-    """Audit aligned RETENTION_BEATS windows/gaps/phrases, initial lead gaps <= 2.5s,
-    inter-cue gaps <= 6.0s, and macro CAMERA_FOCUS_PUSHES intervals <= 35.0s against `script_segments.json`."""
-    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
-    segments_path = Path(ep_dir) / "script_segments.json"
-    if not drivers_path.is_file() or not segments_path.is_file():
-        return 0, []
+_REVEAL_BODY_FUNCS = (
+    "_reveal_show_body",
+    "_reveal_cued_body",
+    "_reveal_graph_body",
+    "_reveal_linear_body",
+)
 
-    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
-    ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
-    if not ch_cues:
-        return 0, []
-    try:
-        data = json.loads(segments_path.read_text(encoding="utf-8"))
-    except Exception:
-        return 0, []
+
+def _audit_rehook_and_reveal_ast_parity(root, ep_dir) -> tuple[int, list[str]]:
+    """Verify zero imperative re-hook calls in chapters/shots*.py and reveal-mode focus-push hooks."""
+    checks_done = 0
+    violations: list[str] = []
+    chapters_dir = Path(ep_dir) / "chapters"
+    if chapters_dir.is_dir():
+        for sf in sorted(chapters_dir.glob("shots*.py")):
+            snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+            checks_done += 1
+            for call in snap["calls"]:
+                cname = _call_func_name(call) or ""
+                if cname in _FORBIDDEN_IMPERATIVE_REHOOK_CALLS:
+                    violations.append(
+                        f"{sf.name}:{call.lineno}: imperative re-hook call {cname}() is forbidden; "
+                        f"declare visual config in RETENTION_BEATS"
+                    )
+
+    shot_helpers_path = Path(root) / "components" / "shot_helpers.py"
+    if shot_helpers_path.is_file():
+        sh_tree = _parse_ast_cached(shot_helpers_path, filename=str(shot_helpers_path))
+        fn_map = {n.name: n for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
+        for fn_name in _REVEAL_BODY_FUNCS:
+            checks_done += 1
+            fn_node = fn_map.get(fn_name)
+            if fn_node is None:
+                continue
+            has_hook = any(
+                isinstance(n, ast.Call) and (_call_func_name(n) or "") in ("_complete_revealed_cue", "_maybe_fire_extra_focus_cue")
+                for n in ast.walk(fn_node)
+            )
+            if not has_hook:
+                violations.append(
+                    f"components/shot_helpers.py {fn_name} missing _complete_revealed_cue hook for extra_cues focus pushes"
+                )
+    return checks_done, violations
+
+
+def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tuple[list[str], dict[str, tuple[float, float]], dict[str, dict], float]:
+    """Align chapter word cues against narration segments from script_segments.json."""
     segs = data.get("segments") or []
     total_dur = float(data.get("timeline_duration_s") or 0.0)
     if not segs or total_dur <= 0.0:
-        return 0, []
-
+        return [], {}, {}, 0.0
     gap_s = float(data.get("gap_s", 0.1))
     sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
     gaps_total = gap_s * max(0, len(segs) - 1)
@@ -5094,15 +5146,47 @@ def _audit_aligned_retention_and_pacing(
             chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
             chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
         cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
-
     ordered_ids = sorted(ch_cues.keys())
     span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
     aligned = _align_chapters_word_cues({k: ch_cues[k] for k in ordered_ids}, words, chapter_spans=span_tuples)
+    return ordered_ids, span_tuples, aligned, total_dur
 
+
+def _audit_aligned_retention_and_pacing(
+    root,
+    ep_dir,
+    *,
+    max_inter_cue_gap: float = 6.0,
+    max_lead_gap: float = 2.5,
+    max_retention_gap: float = 180.0,
+    max_focus_desert: float = 35.0,
+    strict_end_of_shot: bool | None = None,
+) -> tuple[int, list[str]]:
+    """Audit aligned RETENTION_BEATS windows/gaps/phrases, initial lead gaps <= 2.5s,
+    inter-cue gaps <= 6.0s, and macro CAMERA_FOCUS_PUSHES intervals <= 35.0s against `script_segments.json`."""
+    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
+    segments_path = Path(ep_dir) / "script_segments.json"
+    if not drivers_path.is_file() or not segments_path.is_file():
+        return 0, []
+
+    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
+    if not ch_cues:
+        return 0, []
+    try:
+        data = json.loads(segments_path.read_text(encoding="utf-8"))
+    except Exception:
+        return 0, []
+
+    ordered_ids, span_tuples, aligned, total_dur = _build_aligned_chapter_word_cues(ch_cues, data)
+    if not ordered_ids or total_dur <= 0.0:
+        return 0, []
+
+    punct = "،.؛:؟!«»()[]—-\"'"
     violations: list[str] = []
     checks_done = 0
 
-    # 1. Retention beat windows, <= 180s gaps, and multi-word phrases
+    # 1. Retention beat windows, <= 180s gaps, declarative visual configs, and multi-word phrases
     beat_timeline: list[tuple[float, str, str, str]] = []
     target_windows = {"rehook_2m30_3m00": (150.0, 180.0), "rehook_5m30_6m00": (330.0, 360.0)}
     for ch_id in ordered_ids:
@@ -5113,6 +5197,18 @@ def _audit_aligned_retention_and_pacing(
                 continue
             ck, _label, btype = str(beat[0]), str(beat[1]), str(beat[2])
             checks_done += 1
+            visual_cfg = beat[3] if len(beat) >= 4 else None
+            valid_visual = visual_cfg == "custom" or (
+                isinstance(visual_cfg, dict)
+                and isinstance(visual_cfg.get("text"), str)
+                and bool(visual_cfg["text"].strip())
+                and "\n" not in visual_cfg["text"]
+            )
+            if not valid_visual:
+                violations.append(
+                    f"{drivers_path.name} {ch_id}:{ck} retention beat missing declarative visual config "
+                    f"(require single-line dict or 'custom')"
+                )
             phrase = phrase_by_key.get(ck, "")
             if len([t for t in phrase.split() if t.strip(punct)]) < 2:
                 violations.append(f"{drivers_path.name} {ch_id}:{ck} single-word retention cue phrase {phrase!r} (require >= 2 words)")
@@ -5156,13 +5252,16 @@ def _audit_aligned_retention_and_pacing(
             p = _shot_prefix_for_focus(sn)
             p_lo, p_co, p_co_lo = p.lower() + ".", p + ":", p.lower() + ":"
             ts = [float(v["start"]) for k, v in a.items() if isinstance(k, str) and (k.startswith(p_lo) or k.startswith(p_co) or k.startswith(p_co_lo))]
-            # Model actual end-of-shot push timing (max(ts)) rather than an optimistic midpoint.
             t_push = max(ts) if ts else span_tuples.get(ch_id, (0.0, 0.0))[0]
             push_pts.append((t_push, ch_id, sn))
         for sn, ck in focus_extra_cues.get(ch_id, ()):
             entry = a.get(ck)
             if isinstance(entry, dict) and "start" in entry:
                 push_pts.append((float(entry["start"]), ch_id, f"{sn}:{ck}"))
+            else:
+                violations.append(
+                    f"{drivers_path.name} {ch_id}:{sn} extra_cue {ck!r} not found in aligned chapter cues"
+                )
     eff_strict_eos = (Path(root).resolve() != REPO_ROOT.resolve()) if strict_end_of_shot is None else bool(strict_end_of_shot)
     if push_pts:
         push_pts.sort(key=lambda x: x[0])
@@ -5175,7 +5274,8 @@ def _audit_aligned_retention_and_pacing(
                 if eff_strict_eos or pair_key not in _LEGACY_END_OF_SHOT_DESERTS or gap > 48.0:
                     violations.append(f"{drivers_path.name} aligned focus-push desert {gap:.2f}s > {float(max_focus_desert):.1f}s ({pair_key})")
 
-    return checks_done, violations
+    ast_checks, ast_viols = _audit_rehook_and_reveal_ast_parity(root, ep_dir)
+    return checks_done + ast_checks, violations + ast_viols
 
 
 _THREE_D_BUILDER_NAMES = frozenset({
@@ -10241,17 +10341,27 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
             if ck not in known_keys:
                 violations.append(f"{deliver_label}/chapters/drivers.py {ch_id} CAMERA_FOCUS_PUSHES[{sn!r}] unknown extra_cue {ck!r}")
 
-    # Orphan scene classes defined in chapters/shots*.py but absent from ChapterXX.SHOTS
+    # Orphan scene classes defined in chapters/shots*.py but absent from ChapterXX.SHOTS,
+    # plus active-shot step/head/motion/cued cue-key parity against CHXX_WORD_CUES.
     chapters_dir = ep_dir / "chapters"
     drv_shots: set[str] = set()
+    shot_to_ch_id: dict[str, str] = {}
     for node in getattr(tree, "body", ()):
-        if isinstance(node, ast.ClassDef) and re.match(r"^Chapter\d+$", node.name):
+        if isinstance(node, ast.ClassDef):
+            m_ch = re.match(r"^Chapter(\d+)$", node.name)
+            if not m_ch:
+                continue
+            ch_id = f"ch{int(m_ch.group(1)):02d}"
             for s in node.body:
                 if isinstance(s, ast.Assign):
                     for tgt in s.targets:
                         if isinstance(tgt, ast.Name) and tgt.id == "SHOTS" and isinstance(s.value, (ast.Tuple, ast.List)):
                             for elt in s.value.elts:
-                                drv_shots.add(elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else ""))
+                                sname = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                                drv_shots.add(sname)
+                                if sname:
+                                    shot_to_ch_id[sname] = ch_id
+    step_cue_re = re.compile(r"^(?:[Ss]\d+[A-Za-z]?\d*[:.]|ch\d+\.)")
     if drv_shots and chapters_dir.is_dir():
         for sf in sorted(chapters_dir.glob("shots*.py")):
             snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
@@ -10262,6 +10372,25 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
                         violations.append(msg)
                     else:
                         warnings.append(msg)
+                elif cls.name in shot_to_ch_id:
+                    ch_id = shot_to_ch_id[cls.name]
+                    known_keys = {str(item[0]) for item in ch_cues.get(ch_id, ()) if len(item) >= 1}
+                    if not known_keys:
+                        continue
+                    for sub in ast.walk(cls):
+                        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                            val = sub.value.strip()
+                            if (
+                                step_cue_re.match(val)
+                                and " " not in val
+                                and "/" not in val
+                                and not val.endswith((".jpg", ".png", ".svg", ".mp4", ".wav"))
+                                and val not in known_keys
+                            ):
+                                violations.append(
+                                    f"{deliver_label}/chapters/{sf.name}:{sub.lineno} {cls.name} "
+                                    f"references unknown {ch_id} cue key {val!r}"
+                                )
 
     # Sub-2.5s micro-shots via SRT word timings
     for ch_id, cues in sorted(ch_cues.items()):

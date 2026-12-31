@@ -210,7 +210,7 @@ class Chapter01(ChapterDriver):
         _s01.S04SecondAfterOil, _s01.S02NoLaw, _s01.S07NameShrink, _s01.S08FourGoals,
     )
     RETENTION_BEATS = (
-        ("s01.loop", "ch01.rehook_opening_loop", "opening_hook"),
+        ("s01.loop", "ch01.rehook_opening_loop", "opening_hook", "custom"),
     )
 
     OUTRO_FOCUS = {'zoom': 1.05, 'phi_deg': 12.0, 'theta_deg': -8.0}
@@ -233,7 +233,8 @@ CH02_WORD_CUES = [
     ('S09:لإطلاقه', 'لإطلاقه', 5.89),
     ('S09:خدمات', 'قائمة خدمات', 8.64),
     ('S10:وقبله', 'وقبله', 9.39),
-    ('S10:بوابة', 'بوابة أور', 10.14),
+    ('S10:بوابة', 'بوابة', 10.14),
+    ('S10:أور', 'أور موجودة', 11.20),
     ('S12:نيسان', 'بنيسان', 14.04),
     ('S12:ألف', 'لألف', 16.34),
     ('S12:خدماتها', 'وثمانية وأربعين', 17.09),
@@ -293,7 +294,12 @@ class Chapter02(ChapterDriver):
         _s02.S17Cash94,
     )
     RETENTION_BEATS = (
-        ("rehook.ch02_zero_cash", "ch02.rehook_zero_cash", "rehook_2m30_3m00"),
+        (
+            "rehook.ch02_zero_cash",
+            "ch02.rehook_zero_cash",
+            "rehook_2m30_3m00",
+            {"text": "بس السؤال الأهم بعده جاي", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     SFX_CUES = (
@@ -352,7 +358,12 @@ class Chapter03(ChapterDriver):
         _s03.S20CloudQuestion,
     )
     RETENTION_BEATS = (
-        ("rehook.ch03_google_reality", "ch03.rehook_google_reality", "rehook_4m00"),
+        (
+            "rehook.ch03_google_reality",
+            "ch03.rehook_google_reality",
+            "rehook_4m00",
+            {"text": "بس هل كوكل فعلاً وقّعت؟", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     OUTRO_FOCUS = {'theta_deg': 8.0}
@@ -443,7 +454,12 @@ class Chapter04(ChapterDriver):
         _s04.S29bImpossible840,
     )
     RETENTION_BEATS = (
-        ("rehook.ch04_math_twist", "ch04.rehook_math_twist", "rehook_5m30_6m00"),
+        (
+            "rehook.ch04_math_twist",
+            "ch04.rehook_math_twist",
+            "rehook_5m30_6m00",
+            {"text": "المفاجأة اللي تغيّر الحساب", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     SFX_CUES = (
@@ -553,8 +569,18 @@ class Chapter05(ChapterDriver):
         _s05.S36WhyMinistry,
     )
     RETENTION_BEATS = (
-        ("rehook.ch05_customs_reality", "ch05.rehook_customs_reality", "rehook_7m30"),
-        ("cta.midroll_subscribe", "ch05.cta_midroll_subscribe", "earned_cta"),
+        (
+            "rehook.ch05_customs_reality",
+            "ch05.rehook_customs_reality",
+            "rehook_7m30",
+            {"text": "والكمارك وحدها شكد تطلع؟", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
+        (
+            "cta.midroll_subscribe",
+            "ch05.cta_midroll_subscribe",
+            "earned_cta",
+            {"text": "اشتركوا من هسه للمقارنة", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     SFX_CUES = (
@@ -656,7 +682,12 @@ class Chapter06(ChapterDriver):
         _s06.S44CvVerdict,
     )
     RETENTION_BEATS = (
-        ("rehook.ch06_budget_stakes", "ch06.rehook_budget_stakes", "trough_turn_1"),
+        (
+            "rehook.ch06_budget_stakes",
+            "ch06.rehook_budget_stakes",
+            "trough_turn_1",
+            {"text": "بس قبل لا نحكم على ولادة الوزارة", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     OUTRO_FOCUS = {'theta_deg': 8.0}
@@ -791,8 +822,18 @@ class Chapter07(ChapterDriver):
         _s07.S53DTax20CancelledVs10,
     )
     RETENTION_BEATS = (
-        ("rehook.ch07_cost_stakes", "ch07.rehook_cost_stakes", "trough_turn_1b"),
-        ("rehook.ch07_pocket_tax", "ch07.rehook_pocket_tax", "trough_turn_2"),
+        (
+            "rehook.ch07_cost_stakes",
+            "ch07.rehook_cost_stakes",
+            "trough_turn_1b",
+            {"text": "كلفة التشكيلات الجديدة؟", "accent": "GOLD", "icon_name": "cash-stack", "style": "pill"},
+        ),
+        (
+            "rehook.ch07_pocket_tax",
+            "ch07.rehook_pocket_tax",
+            "trough_turn_2",
+            {"text": "والسؤال اللي يهم جيبك أكثر", "accent": "GOLD", "icon_name": "arrow-left-circle-fill", "style": "pill"},
+        ),
     )
 
     SFX_CUES = (
@@ -863,7 +904,12 @@ class Chapter08(ChapterDriver):
         _s08.S61ToolsExisted, _s08.S62NameShrunk, _s08.S65NotCosmetic,
     )
     RETENTION_BEATS = (
-        ("rehook.ch08_turning_point", "ch08.rehook_turning_point", "trough_turn_3"),
+        (
+            "rehook.ch08_turning_point",
+            "ch08.rehook_turning_point",
+            "trough_turn_3",
+            {"text": "نقطة التحوّل بالقصة", "accent": "GOLD", "icon_name": "lightning-charge-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     SFX_CUES = (
@@ -929,7 +975,12 @@ class Chapter09(ChapterDriver):
         _s09.S74CourtCase, _s09.S76ResearchFuture,
     )
     RETENTION_BEATS = (
-        ("rehook.ch09_practical_wall", "ch09.rehook_practical_wall", "rehook_60_70"),
+        (
+            "rehook.ch09_practical_wall",
+            "ch09.rehook_practical_wall",
+            "rehook_60_70",
+            {"text": "المفاجأة بالتطبيق العملي", "accent": "CORAL", "icon_name": "exclamation-circle-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     OUTRO_FOCUS = {'theta_deg': 8.0}
@@ -1010,8 +1061,18 @@ class Chapter10(ChapterDriver):
         _s10.S82EcommerceSystem, _s10.S83NoDisputeMechanism,
     )
     RETENTION_BEATS = (
-        ("rehook.ch10_peak_payoff", "ch10.rehook_peak_payoff", "peak_payoff_60_70"),
-        ("rehook.ch10_real_cost", "ch10.rehook_real_cost", "rehook_ch10_cost"),
+        (
+            "rehook.ch10_peak_payoff",
+            "ch10.rehook_peak_payoff",
+            "peak_payoff_60_70",
+            {"text": "الاختبار الأهم: معاملتك بالموبايل", "accent": "GOLD", "icon_name": "phone-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "rehook.ch10_real_cost",
+            "ch10.rehook_real_cost",
+            "rehook_ch10_cost",
+            {"text": "الكلفة الحقيقية بكل قناة", "accent": "GOLD", "icon_name": "receipt", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     SFX_CUES = (
@@ -1075,9 +1136,24 @@ class Chapter11(ChapterDriver):
     )
 
     RETENTION_BEATS = (
-        ("s90.unified_app", "ch11.rehook_unified_app", "tension_rise_ch11"),
-        ("s91.no_law", "ch11.rehook_no_privacy_law", "sub_drop_ch11"),
-        ("s89.who_sees", "ch11.rehook_who_sees_data", "accountability_rehook_ch11"),
+        (
+            "s90.unified_app",
+            "ch11.rehook_unified_app",
+            "tension_rise_ch11",
+            {"text": "تطبيق واحد وبيانات مواطنين", "accent": "GOLD", "icon_name": "phone-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s91.no_law",
+            "ch11.rehook_no_privacy_law",
+            "sub_drop_ch11",
+            {"text": "تطبيق واحد… بلا قانون حماية", "accent": "CORAL", "icon_name": "shield-fill-exclamation", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s89.who_sees",
+            "ch11.rehook_who_sees_data",
+            "accountability_rehook_ch11",
+            {"text": "من يطّلع على البيانات؟", "accent": "CORAL", "icon_name": "eye-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     SFX_CUES = (
@@ -1138,9 +1214,24 @@ class Chapter12(ChapterDriver):
     )
 
     RETENTION_BEATS = (
-        ("s93b.condition", "ch12.rehook_clear_powers", "condition_rehook_ch12"),
-        ("s97.thirteen_years", "ch12.rehook_thirteen_years", "tension_rise_ch12"),
-        ("s100.competitor", "ch12.rehook_competitor_risk", "sub_drop_ch12"),
+        (
+            "s93b.condition",
+            "ch12.rehook_clear_powers",
+            "condition_rehook_ch12",
+            {"text": "الشرط: صلاحيات واضحة", "accent": "GOLD", "icon_name": "check2-circle", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s97.thirteen_years",
+            "ch12.rehook_thirteen_years",
+            "tension_rise_ch12",
+            {"text": "13 سنة انتظار بلا تعليمات", "accent": "GOLD", "icon_name": "clock-history", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s100.competitor",
+            "ch12.rehook_competitor_risk",
+            "sub_drop_ch12",
+            {"text": "هل ينافس الوزير؟", "accent": "CORAL", "icon_name": "exclamation-triangle-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     OUTRO_FOCUS = {'theta_deg': 8.0}
@@ -1207,9 +1298,24 @@ class Chapter13(ChapterDriver):
     )
 
     RETENTION_BEATS = (
-        ("s102.score", "ch13.rehook_gtmi_score", "benchmark_rehook_ch13"),
-        ("s107.gap", "ch13.rehook_governance_gap", "sub_drop_ch13"),
-        ("s109.lesson", "ch13.rehook_single_entity", "tension_rise_ch13"),
+        (
+            "s102.score",
+            "ch13.rehook_gtmi_score",
+            "benchmark_rehook_ch13",
+            {"text": "نتيجة العراق: 46.42 نقطة", "accent": "GOLD", "icon_name": "speedometer2", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s107.gap",
+            "ch13.rehook_governance_gap",
+            "sub_drop_ch13",
+            {"text": "الفجوة بالحوكمة والمشاركة", "accent": "GOLD", "icon_name": "exclamation-triangle-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s109.lesson",
+            "ch13.rehook_single_entity",
+            "tension_rise_ch13",
+            {"text": "الدرس: جهة واحدة تقود", "accent": "TEAL", "icon_name": "compass-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     SFX_CUES = (
@@ -1290,10 +1396,30 @@ class Chapter14(ChapterDriver):
     )
 
     RETENTION_BEATS = (
-        ("s111.three_tests", "ch14.rehook_three_tests", "climax_rehook_ch14"),
-        ("s117.transparency", "ch14.rehook_transparency_gap", "tension_rise_ch14"),
-        ("s122.verdict", "ch14.rehook_results_verdict", "sub_drop_ch14"),
-        ("s121b.who_pays", "ch14.rehook_who_pays_payoff", "closing_payoff_ch14"),
+        (
+            "s111.three_tests",
+            "ch14.rehook_three_tests",
+            "climax_rehook_ch14",
+            {"text": "الاختبارات الثلاثة للحكم", "accent": "GOLD", "icon_name": "clipboard-check-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s117.transparency",
+            "ch14.rehook_transparency_gap",
+            "tension_rise_ch14",
+            {"text": "المعيار: النشر والشفافية", "accent": "GOLD", "icon_name": "file-earmark-check-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s122.verdict",
+            "ch14.rehook_results_verdict",
+            "sub_drop_ch14",
+            {"text": "الحكم بالنتائج لا بالأسماء", "accent": "GOLD", "icon_name": "award-fill", "style": "plate", "bottom_buff": 1.55},
+        ),
+        (
+            "s121b.who_pays",
+            "ch14.rehook_who_pays_payoff",
+            "closing_payoff_ch14",
+            {"text": "من يدفع الفاتورة أخيراً؟", "accent": "CORAL", "icon_name": "wallet2", "style": "plate", "bottom_buff": 1.55},
+        ),
     )
 
     OUTRO_FOCUS = {'zoom': 1.04, 'phi_deg': 8.0, 'theta_deg': 0.0, 'run_time': 0.55, 'label': 'ch14.closing_settle'}

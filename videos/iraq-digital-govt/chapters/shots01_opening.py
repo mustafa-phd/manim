@@ -46,7 +46,6 @@ from manim import (
 from manim.utils.rate_functions import ease_out_cubic, smooth
 
 from chapters._helpers import (
-    CH01_IRAQ_GAUGE_LABEL,
     ChapterPlateEngine,
     ar_title,
     centered_stack,
@@ -58,6 +57,8 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
 )
+
+CH01_IRAQ_GAUGE_LABEL = "العراق"
 from components import ShotScene
 from components.arabic import pop_in
 from components.badges import build_inline_metric_unit

@@ -7,8 +7,6 @@ diagram, and baseline target-marker meters) with continuous multi-layered Manim 
 """
 from __future__ import annotations
 
-from functools import partial
-
 from episode_facts import (
     GTMI_IRAQ_SCORE,
     GTMI_JORDAN_SCORE,
@@ -37,6 +35,8 @@ from chapters._helpers import (
     CH11_PLATES,
     bar_chart_rtl,
     cine_linear_hud as cine,
+    fg_float_pulse,
+    plinth_with_mob,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -53,17 +53,12 @@ from components.layout import (
     mark_lint_ignore as _mark_lint_ignore,
     orbital_telemetry_ring as _orbital_telemetry_ring,
 )
-from components.shot_helpers import (
-    _hdr_kw,
-    attach_fg_flow_packets,
-    play_rehook_beat as _play_rehook_beat,
-)
+from components.shot_helpers import attach_fg_flow_packets
 from components.three_d import (
     block_3d,
     cylinder_3d,
     frame_3d_safe,
     pedestal_3d,
-    plinth_3d,
     tower_3d,
 )
 from components.tokens import C, EASE, SIZE
@@ -93,14 +88,12 @@ def _animate_bar_chart_growth(chart, *, run_time: float = 1.15):
         anims.append(UpdateFromAlphaFunc(fill, _grow_bar, run_time=run_time, rate_func=EASE.expressive))
     return LaggedStart(*anims, lag_ratio=0.16)
 
-play_rehook_beat = partial(
-    _play_rehook_beat,
-    cue_key="s107.gap",
-    text="الفجوة بالحوكمة والمشاركة",
-    accent=GOLD,
-    icon_name="exclamation-triangle-fill",
-    bottom_buff=1.55,
-)
+def _fg_hub_motion(gauge, *, pulse_freq: float = 2.0) -> list:
+    """Float a speedometer gauge while pulsing its outer hub ring."""
+    return [
+        ("float", gauge, {"amp": 0.03, "freq": 1.4}),
+        ("pulse", gauge.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": pulse_freq}),
+    ]
 
 
 
@@ -187,17 +180,13 @@ class S102GtmiRecall(ShotScene):
         )
         body = rtl_row(g_mob, divider, pillars, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_mob.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=_fg_hub_motion(g_mob),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -241,8 +230,7 @@ class S102bCore60(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.45, SKY, height=0.07, depth=0.22, fill_opacity=0.88)
-        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        right_col, g_plinth = plinth_with_mob(g_mob, 2.45, SKY)
         divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
@@ -273,17 +261,13 @@ class S102bCore60(ShotScene):
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(lead, "rise"), (pt2, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=fg_float_pulse(g_mob, g_plinth),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -327,8 +311,7 @@ class S103Services64(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.50, TEAL, height=0.07, depth=0.22, fill_opacity=0.88)
-        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        right_col, g_plinth = plinth_with_mob(g_mob, 2.50, TEAL)
         divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         comp_bars = bar_chart_rtl(
@@ -350,17 +333,13 @@ class S103Services64(ShotScene):
         left_col = rtl_stack(comp_bars, ic1, ic2, buff=0.28, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade")] + [(r, "rise") for r in comp_bars.rows] + [(ic1, "rise"), (ic2, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=fg_float_pulse(g_mob, g_plinth),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -404,8 +383,7 @@ class S104Enablers36(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.45, VIOLET, height=0.07, depth=0.22, fill_opacity=0.88)
-        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        right_col, g_plinth = plinth_with_mob(g_mob, 2.45, VIOLET)
         divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.72)
 
         lead = fit_arabic_text(
@@ -446,17 +424,13 @@ class S104Enablers36(ShotScene):
         left_col = rtl_stack(lead, enablers_grid, cal_bar, buff=0.28, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (e1, "rise"), (e2, "rise"), (e3, "rise"), (e4, "rise"), (e5, "rise"), (cal_bar, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=fg_float_pulse(g_mob, g_plinth),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -507,8 +481,7 @@ class S105Engagement25(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.50, CORAL, height=0.07, depth=0.22, fill_opacity=0.88)
-        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        right_col, g_plinth = plinth_with_mob(g_mob, 2.50, CORAL)
         divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         lead = fit_arabic_text(
@@ -538,17 +511,13 @@ class S105Engagement25(ShotScene):
         left_col = rtl_stack(lead, p1, p2, p3, eng_bar, buff=0.24, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.48, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (lead, "rise"), (p1, "rise"), (p2, "rise"), (p3, "rise"), (eng_bar, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=fg_float_pulse(g_mob, g_plinth),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -610,17 +579,13 @@ class S106CoreAndTotal(ShotScene):
         )
         body = rtl_row(g_mob, divider, chart, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_mob.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=_fg_hub_motion(g_mob),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -712,17 +677,13 @@ class S107RealProblem(ShotScene):
 
         body = rtl_row(chart, divider, left_diag, buff=0.46)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
-        _fg = [
-            ("float", gap_gauge, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", gap_gauge.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": 2.2}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=_fg_hub_motion(gap_gauge, pulse_freq=2.2),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -734,7 +695,6 @@ class S107RealProblem(ShotScene):
                 ),
             ],
         )
-        play_rehook_beat(self, cue_key="s107.gap")
 
 
 class S108SaudiJordan(ShotScene):
@@ -797,7 +757,7 @@ class S108SaudiJordan(ShotScene):
             hdr,
             [(r, "rise") for r in chart.rows] + [(sep, "fade"), (saudi_gap, "pop"), (v_div, "fade"), (jordan_gap, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -815,37 +775,8 @@ class S108SaudiJordan(ShotScene):
 class S109JordanOneEntity(ShotScene):
     """3D unified ministry hub mockup on RIGHT + boxless transformation comparison on LEFT."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "amman.jpg",
-            darken=0.78,
-            tint=0.60,
-            zoom=1.5,
-            focus=(0.5, 0.42),
-            blur=3,
-            scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=SIZE.main_title)
-
-        # RIGHT (Primary): 3D Unified Ministry Hub Mockup with converging telecom conduits
-        hub_3d = _build_unified_ministry_hub_3d(self)
-        hub_cap = fit_arabic_text(
-            "وزارة واحدة · 2019",
-            max_width=4.45,
-            size=SIZE.card_title,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
-
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
-
-        # LEFT (Secondary): Clean hierarchical transformation comparison (Jordan canonical names)
+    def _build_transformation_col(self):
+        """Build the Jordan former-vs-current ministry transformation comparison column."""
         old_ttl = fit_arabic_text(
             "سابقاً",
             max_width=6.35,
@@ -863,7 +794,6 @@ class S109JordanOneEntity(ShotScene):
             size=SIZE.body,
             color=CREAM,
         )
-
         new_ttl = fit_arabic_text(
             "اليوم",
             max_width=6.35,
@@ -882,7 +812,6 @@ class S109JordanOneEntity(ShotScene):
             color=CREAM,
         )
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=CREAM)
-
         mid_sep = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
@@ -894,21 +823,51 @@ class S109JordanOneEntity(ShotScene):
             buff=0.24,
             aligned_edge=RIGHT,
         )
+        return left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2)
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "amman.jpg",
+            darken=0.78,
+            tint=0.60,
+            zoom=1.5,
+            focus=(0.5, 0.42),
+            blur=3,
+            scrims=(("top", 0.95, 0.48), ("bottom", 0.96, 0.58)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=SIZE.main_title)
+
+        hub_3d = _build_unified_ministry_hub_3d(self)
+        hub_cap = fit_arabic_text(
+            "وزارة واحدة · 2019",
+            max_width=4.45,
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            bg=C.BG,
+            max_lines=1,
+            aligned_edge=RIGHT,
+            strict_single_line=True,
+        )
+        right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2) = self._build_transformation_col()
 
         row = rtl_row(right_col, divider, left_col, buff=0.32, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         _fg = [
-                ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-                ("orbit", hub_3d.orbit, {"rate": 0.42}),
-                ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
-            ]
+            ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
+            ("orbit", hub_3d.orbit, {"rate": 0.42}),
+            ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -951,8 +910,7 @@ class S110Benchmark(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        g_plinth = plinth_3d(2.75, GOLD, height=0.07, depth=0.22, fill_opacity=0.88)
-        right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
+        right_col, g_plinth = plinth_with_mob(g_mob, 2.75, GOLD)
         divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.48)
 
         tests_hdr = fit_arabic_text(
@@ -971,17 +929,13 @@ class S110Benchmark(ShotScene):
         tests_col = rtl_stack(tests_hdr, _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45), t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)
-        _fg = [
-            ("float", g_mob, {"amp": 0.03, "freq": 1.4}),
-            ("pulse", g_plinth, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0}),
-        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
-            fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            fg_motion=fg_float_pulse(g_mob, g_plinth),
+            grid=g,
             live_beats=lambda: [
                 (
                     [

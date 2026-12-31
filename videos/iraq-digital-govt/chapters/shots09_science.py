@@ -10,7 +10,6 @@ gears vs research atom orbital network) with continuous multi-layered animations
 """
 from __future__ import annotations
 
-from functools import partial
 import math
 
 import numpy as np
@@ -46,22 +45,13 @@ from chapters._helpers import (
     ar_paragraph,
     ar_title,
     centered_stack,
-    chapter_plate,
+    ch08_10_plate as plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
-)
-
-plate = partial(
-    chapter_plate,
-    engine=None,
-    prefix="ch08_10",
-    darken=0.5,
-    tint=0.45,
-    scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
 )
 from components import ShotScene
 from components.arabic import ar, ar_body_line
@@ -82,27 +72,12 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_scan_line,
-    play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import block_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d
 from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 A = "ch08_10/"
-CREAM = C.CREAM
-SOFT = C.TEXT_SOFT
-HAIRLINE = C.BORDER
-PANEL_BG = C.PANEL_DARK
-PANEL_ALT = C.PANEL_SURFACE
-
-play_rehook_beat = partial(
-    _play_rehook_beat,
-    cue_key="rehook.ch09_practical_wall",
-    text="المفاجأة بالتطبيق العملي",
-    accent=CORAL,
-    icon_name="exclamation-circle-fill",
-    bottom_buff=1.55,
-)
 
 
 def _official_seal(radius: float = 0.42, color: str = GOLD) -> VGroup:
@@ -141,7 +116,7 @@ class S67Founded2003(ShotScene):
         cols = []
         beacons = []
         for yr, desc, col, txt_col, h_val in milestones:
-            pedestal = pedestal_3d(1.55, 0.16, 0.56, PANEL_ALT, top_color=col, top_height=0.04, fill_opacity=0.96, tilt_deg=(14, 0))
+            pedestal = pedestal_3d(1.55, 0.16, 0.56, C.PANEL_SURFACE, top_color=col, top_height=0.04, fill_opacity=0.96, tilt_deg=(14, 0))
             pillar = block_3d(1.12, h_val, 0.42, col, accent=GOLD, fill_opacity=0.92, tilt_deg=(14, 0))
             pillar.next_to(pedestal, UP, buff=0.0)
             monolith = VGroup(pedestal, pillar)
@@ -151,7 +126,7 @@ class S67Founded2003(ShotScene):
             desc_mob = ar_body_line(
                 desc,
                 size=SIZE.body,
-                color=CREAM,
+                color=C.CREAM,
                 max_width=3.35,
                 alignment="CENTER",
                 strict_single_line=True,
@@ -199,28 +174,8 @@ class S67Founded2003(ShotScene):
 class S68Merged2015(ShotScene):
     """Commanding 2:3 Haider al-Abadi portrait (>= 4.80) on RIGHT + Animated 2015 Workforce Transfer Bar on LEFT."""
 
-    def construct(self):
-        p = plate("s68_merged2015_science_lab.jpg", darken=0.34, tint=0.52)
-        grid = rtl_grid()
-        title_mob = ar_title(
-            f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
-            size=SIZE.main_title,
-            color=CREAM,
-            max_width=9.20,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
-
-        portrait = framed_portrait_clean(
-            "حيدر العبادي.png",
-            width=3.20,
-            height=4.80,
-            border=SKY,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-
-        # LEFT: Live Bold Transfer Counter + RTL Workforce Transfer Bar + Consistent 2015 Subtitle
+    @staticmethod
+    def _build_transfer_column():
         hero_num = _counter_num(
             RESEARCH_AUTHORITY_STAFF_2015_APPROX,
             num_decimal_places=0,
@@ -229,14 +184,7 @@ class S68Merged2015(ShotScene):
             color=GOLD,
             weight="BOLD",
         )
-        hero_lbl = ar_body_line(
-            "موظف للتعليم العالي",
-            size=SIZE.body,
-            color=CREAM,
-            max_width=6.8,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
+        hero_lbl = ar_body_line("موظف للتعليم العالي", size=SIZE.body, color=C.CREAM, max_width=6.8, alignment="RIGHT", strict_single_line=True)
         top_stat = rtl_stack(hero_num, hero_lbl, buff=0.14, aligned_edge=RIGHT)
 
         transfer_bar = progress_bar_rtl(
@@ -252,25 +200,33 @@ class S68Merged2015(ShotScene):
             label_weight="Regular",
         )
 
-        name_line = ar_title(
-            "حيدر العبادي",
-            size=SIZE.card_title,
-            color=C.TEAL_LIGHT,
-            max_width=6.6,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
-        sub_line = ar_body_line(
-            f"ترشيق حكومة العبادي {SCIENCE_MERGER_YEAR_AR}",
-            size=SIZE.body,
-            color=CREAM,
-            max_width=6.8,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
+        name_line = ar_title("حيدر العبادي", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=6.6, alignment="RIGHT", strict_single_line=True)
+        sub_line = ar_body_line(f"ترشيق حكومة العبادي {SCIENCE_MERGER_YEAR_AR}", size=SIZE.body, color=C.CREAM, max_width=6.8, alignment="RIGHT", strict_single_line=True)
         speaker_info = rtl_stack(name_line, sub_line, buff=0.14, aligned_edge=RIGHT)
-
         left_col = Group(top_stat, transfer_bar, speaker_info).arrange(DOWN, buff=0.34, aligned_edge=RIGHT)
+        return left_col, hero_num, top_stat, transfer_bar, name_line, speaker_info
+
+    def construct(self):
+        p = plate("s68_merged2015_science_lab.jpg", darken=0.34, tint=0.52)
+        grid = rtl_grid()
+        title_mob = ar_title(
+            f"دمج {SCIENCE_MERGER_YEAR_AR} بالتعليم العالي",
+            size=SIZE.main_title,
+            color=C.CREAM,
+            max_width=9.20,
+            alignment="RIGHT",
+            strict_single_line=True,
+        )
+
+        portrait = framed_portrait_clean(
+            "حيدر العبادي.png",
+            width=3.20,
+            height=4.80,
+            border=SKY,
+            border_width=10,
+            focus=(0.5, 0.22),
+        )
+        left_col, hero_num, top_stat, transfer_bar, name_line, speaker_info = self._build_transfer_column()
         hdr, left_col = layout_portrait_shot(
             grid,
             portrait,
@@ -323,24 +279,24 @@ class S69NineYears(ShotScene):
 
         # Right Anchor: 2015 الدمج
         r_yr = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.h1, color=C.CORAL_TINT)
-        r_lbl = ar_body_line("الدمج", size=SIZE.body, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        r_lbl = ar_body_line("الدمج", size=SIZE.body, color=C.CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)
 
         # Center Monumental Live Counter: 9 سنين بلا قانون
         c_num = _counter_num(9, num_decimal_places=0, size=92, color=C.GOLD_LIGHT, weight="BOLD")
-        c_unit = ar_body_line("سنين بلا قانون", size=SIZE.body, color=CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        c_unit = ar_body_line("سنين بلا قانون", size=SIZE.body, color=C.CREAM, max_width=4.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         center_gap = centered_stack(c_num, c_unit, buff=0.22)
 
         # Left Anchor: 2024 القانون
         l_yr = ar("2024", size=SIZE.h1, color=C.TEAL_LIGHT)
-        l_lbl = ar_body_line("القانون", size=SIZE.body, color=CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        l_lbl = ar_body_line("القانون", size=SIZE.body, color=C.CREAM, max_width=2.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         left_anchor = centered_stack(l_yr, l_lbl, buff=0.28)
 
         top_row = rtl_row(right_anchor, center_gap, left_anchor, buff=1.10, aligned_edge=DOWN)
 
         # Concrete 3D 9-Year Architectural Bridge Span + End Piers + 9 Stepped Year-Marker Prisms
         span_w = min(10.2, max(8.2, float(top_row.width) + 0.40))
-        deck_3d = plinth_3d(span_w, PANEL_ALT, height=0.09, depth=0.24, fill_opacity=0.96, tilt_deg=(14, 0))
+        deck_3d = plinth_3d(span_w, C.PANEL_SURFACE, height=0.09, depth=0.24, fill_opacity=0.96, tilt_deg=(14, 0))
         r_pier = block_3d(0.44, 0.54, 0.40, CORAL, fill_opacity=0.94, tilt_deg=(14, 0))
         r_pier.next_to(deck_3d, DOWN, buff=0.0).align_to(deck_3d, RIGHT)
         l_pier = block_3d(0.44, 0.54, 0.40, TEAL, fill_opacity=0.94, tilt_deg=(14, 0))
@@ -371,7 +327,7 @@ class S69NineYears(ShotScene):
         def go(scene):
             scene.play(
                 LaggedStart(
-                    *[Indicate(t, color=CREAM, scale_factor=1.30) for t in year_ticks],
+                    *[Indicate(t, color=C.CREAM, scale_factor=1.30) for t in year_ticks],
                     lag_ratio=0.10,
                     run_time=1.35,
                 ),
@@ -404,7 +360,7 @@ class S70Law17(ShotScene):
         # RIGHT (Primary): Portrait 1:1.414 3D Legislative Statute Dossier + Official Seal + Caption
         statute_doc = dossier_3d(
             width=2.05,
-            cover_color=PANEL_BG,
+            cover_color=C.PANEL_DARK,
             accent=GOLD,
             clause_lines=5,
             tilt_deg=(14, -18),
@@ -437,7 +393,7 @@ class S70Law17(ShotScene):
                 desc,
                 max_width=5.6,
                 size=SIZE.body,
-                color=CREAM,
+                color=C.CREAM,
                 alignment="RIGHT",
                 strict_single_line=True,
                 weight="NORMAL",
@@ -450,7 +406,7 @@ class S70Law17(ShotScene):
         item2, p2 = _pillar_item("2", "هيئة البحث", "تأسيس هيئة البحث بالتعليم العالي", SKY, C.SKY_TINT)
         pillars_col = rtl_stack(item1, item2, buff=0.48, aligned_edge=RIGHT)
 
-        vdiv = divider(color=HAIRLINE, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(law_unit.height, pillars_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = split_columns(
             law_unit,
             pillars_col,
@@ -495,17 +451,17 @@ class S71FourThousand(ShotScene):
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
         bar_2015 = block_3d(1.15, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=(14, -18))
-        val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=SIZE.subhead, color=CREAM)
-        yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.card_title, color=CREAM)
+        val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=SIZE.subhead, color=C.CREAM)
+        yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.card_title, color=C.CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
         bar_2026 = block_3d(1.10, 1.05, 0.34, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
         val_2026 = ar_title(RESEARCH_AUTHORITY_STAFF_AR, size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=3.20, alignment="CENTER", strict_single_line=True)
-        yr_2026 = ar("2026", size=SIZE.card_title, color=CREAM)
+        yr_2026 = ar("2026", size=SIZE.card_title, color=C.CREAM)
         col_2026 = VGroup(val_2026, bar_2026, yr_2026).arrange(DOWN, buff=0.14)
 
         chart_cols = rtl_row(col_2015, col_2026, buff=0.18, aligned_edge=DOWN)
-        baseline = divider(color=HAIRLINE, width=float(chart_cols.width) + 0.16, stroke_width=3.0, opacity=1.0)
+        baseline = divider(color=C.BORDER, width=float(chart_cols.width) + 0.16, stroke_width=3.0, opacity=1.0)
         baseline.next_to(bar_2015, DOWN, buff=0.04).match_x(chart_cols)
         chart_unit = ar_body_line("موظف وباحث", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.4, alignment="CENTER", strict_single_line=True)
         chart_unit.next_to(chart_cols, DOWN, buff=0.18).match_x(chart_cols)
@@ -513,18 +469,18 @@ class S71FourThousand(ShotScene):
         frame_3d_safe(chart_grp)
 
         # LEFT: Methodological Note (secondary section heading=40pt bold, body=26pt -> 26/40=0.65 <= 2/3)
-        l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("ملاحظة منهجية", size=SIZE.subhead, color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_body = ar_paragraph(
             f"إحصاءان لسنتين مختلفتين\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}",
             max_width=4.8,
             size=SIZE.body,
-            color=CREAM,
+            color=C.CREAM,
             alignment="RIGHT",
             line_buff=0.22,
         )
         left_unit = rtl_stack(l_head, divider(color=SKY, width=4.6, stroke_width=2.4, opacity=0.7), l_body, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = divider(color=HAIRLINE, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = rtl_row(chart_grp, vdiv, left_unit, buff=0.56)
         grid.place_in_body(comp, header_mob=hdr, gap=0.52)
 
@@ -584,10 +540,10 @@ class S72Protests(ShotScene):
             value_size=50,
             label_size=SIZE.body,
         )
-        dissent_meter.value_mob.set_color(CREAM)
+        dissent_meter.value_mob.set_color(C.CREAM)
 
         # 3D Layered Petition Document Stack (zero-stroke 3D blocks with level base tilt)
-        slab_bot = block_3d(3.10, 0.20, 0.48, PANEL_ALT, fill_opacity=0.96, tilt_deg=(14, 0))
+        slab_bot = block_3d(3.10, 0.20, 0.48, C.PANEL_SURFACE, fill_opacity=0.96, tilt_deg=(14, 0))
         slab_mid = block_3d(2.86, 0.20, 0.44, GOLD, fill_opacity=0.88, tilt_deg=(14, 0))
         slab_top = block_3d(2.62, 0.22, 0.40, CORAL, fill_opacity=0.92, tilt_deg=(14, 0))
         doc_stack = VGroup(slab_top, slab_mid, slab_bot).arrange(DOWN, buff=0.08)
@@ -607,7 +563,7 @@ class S72Protests(ShotScene):
 
         # LEFT (Secondary): Clean boxless Arabic hierarchy + dipping rights progress bar
         r_head = ar_title("أسباب الرفض", size=SIZE.card_title, color=C.CORAL_TINT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
-        r_body = ar_body_line("نقل بلا قانون برلماني", size=SIZE.body, color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        r_body = ar_body_line("نقل بلا قانون برلماني", size=SIZE.body, color=C.CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         reason_blk = rtl_stack(r_head, r_body, buff=0.18, aligned_edge=RIGHT)
 
         l_head = ar_title("المخاوف", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
@@ -623,12 +579,12 @@ class S72Protests(ShotScene):
             label_size=SIZE.body + 4,
             label_weight="Regular",
         )
-        l_body = ar_body_line("ضياع المخصصات", size=SIZE.body, color=SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        l_body = ar_body_line("ضياع المخصصات", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         fear_blk = Group(l_head, rights_meter, l_body).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
         left_unit = Group(reason_blk, divider(color=CORAL, width=5.20, stroke_width=2.0, opacity=0.55), fear_blk).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
 
-        vdiv = divider(color=HAIRLINE, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(right_rig.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = rtl_row(right_rig, vdiv, left_unit, buff=0.44, aligned_edge=ORIGIN)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
         clamp_scan_line_to_parent(scan_beam, doc_stack, pad_x=0.22, pad_y=0.10, target_submobject=slab_top)
@@ -664,7 +620,7 @@ class S73PmGuarantee(ShotScene):
         title_mob = ar_title(
             "ضمانة بتوجيه… مو بقانون",
             size=SIZE.main_title,
-            color=CREAM,
+            color=C.CREAM,
             max_width=9.20,
             alignment="RIGHT",
             strict_single_line=True,
@@ -695,7 +651,7 @@ class S73PmGuarantee(ShotScene):
             "توجيه إداري يحفظ المخصصات",
             max_width=6.80,
             size=SIZE.body,
-            color=CREAM,
+            color=C.CREAM,
             alignment="RIGHT",
             strict_single_line=True,
             weight="NORMAL",
@@ -704,7 +660,7 @@ class S73PmGuarantee(ShotScene):
             "لكنه ليس قانوناً ملزماً",
             max_width=6.80,
             size=SIZE.body,
-            color=SOFT,
+            color=C.TEXT_SOFT,
             alignment="RIGHT",
             strict_single_line=True,
             weight="NORMAL",
@@ -773,7 +729,7 @@ class S74CourtCase(ShotScene):
         half_span = 3.15
         pillar = block_3d(0.18, 1.38, 0.18, GOLD, fill_opacity=0.92, tilt_deg=(10, 0))
         base = block_3d(1.24, 0.18, 0.24, GOLD, fill_opacity=0.92, tilt_deg=(10, 0)).next_to(pillar, DOWN, buff=0.0)
-        pivot = Circle(arc_center=pillar.get_top(), radius=0.14, color=GOLD, fill_color=PANEL_BG, fill_opacity=1.0, stroke_width=3.2)
+        pivot = Circle(arc_center=pillar.get_top(), radius=0.14, color=GOLD, fill_color=C.PANEL_DARK, fill_opacity=1.0, stroke_width=3.2)
 
         # Tilted beam: RIGHT (قانون برلماني) heavier/lower, LEFT (قرار إداري) lighter/higher
         beam = Line(
@@ -807,9 +763,9 @@ class S74CourtCase(ShotScene):
         scale_grp = VGroup(pillar, base, beam, cords_r, cords_l, pivot, pan_r, pan_l)
 
         # Bottom crisp boxless legal split (Secondary copy at SIZE.body)
-        r_note = ar_body_line("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
+        r_note = ar_body_line("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=C.CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_note = ar_body_line("قرار يغيّر قانوناً؟", max_width=5.2, size=SIZE.body, color=C.GOLD_LIGHT, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
-        vdiv = divider(color=HAIRLINE, height=0.85, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=0.85, orientation="v", stroke_width=1.4, opacity=0.38)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.36)
 
         body = VGroup(scale_grp, divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45), notes_row).arrange(DOWN, buff=0.24)
@@ -874,20 +830,20 @@ class S76ResearchFuture(ShotScene):
         rev_arrow = Arrow(arrow_start, arrow_end, color=GOLD, stroke_width=2.6, buff=0.0)
         trend_track = flow_conduit(arrow_start, arrow_end, lint_ignore=False)
         rev_chart = VGroup(rev_bars, rev_arrow, trend_track)
-        r_body = ar_body_line("مشاريع وإيرادات", size=SIZE.body, color=CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        r_body = ar_body_line("مشاريع وإيرادات", size=SIZE.body, color=C.CREAM, max_width=5.2, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
         # LEFT (Secondary): Scientific Research Orbital Atom / Lab Network (التهميش)
         l_head = ar_title("التهميش", size=SIZE.card_title, color=C.CORAL_TINT, max_width=5.2, alignment="CENTER", strict_single_line=True)
         orb1 = Ellipse(width=2.85, height=1.02, color=CORAL, stroke_width=2.8, stroke_opacity=0.78)
         orb2 = Ellipse(width=2.85, height=1.02, color=VIOLET, stroke_width=2.8, stroke_opacity=0.78).rotate(math.pi / 3.0)
         orb3 = Ellipse(width=2.85, height=1.02, color=SKY, stroke_width=2.8, stroke_opacity=0.78).rotate(-math.pi / 3.0)
-        nuc = Circle(radius=0.28, color=CORAL, fill_color=PANEL_BG, fill_opacity=0.96, stroke_width=3.0)
+        nuc = Circle(radius=0.28, color=CORAL, fill_color=C.PANEL_DARK, fill_opacity=0.96, stroke_width=3.0)
         nuc_core = Circle(arc_center=nuc.get_center(), radius=0.13, color=CORAL, fill_color=CORAL, fill_opacity=0.95, stroke_width=0)
         e_dot = Dot(point=orb1.point_from_proportion(0.25), radius=0.09, color=GOLD)
         atom_grp = VGroup(orb1, orb2, orb3, nuc, nuc_core, e_dot).scale(0.96)
-        l_body = ar_body_line("حصة العلوم غامضة", size=SIZE.body, color=CREAM, max_width=5.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        l_body = ar_body_line("حصة العلوم غامضة", size=SIZE.body, color=C.CREAM, max_width=5.4, alignment="CENTER", strict_single_line=True, weight="NORMAL")
 
-        vdiv = divider(color=HAIRLINE, height=4.00, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=4.00, orientation="v", stroke_width=1.4, opacity=0.38)
         icon_gap = 1.10
         col_gap = 1.10
         rev_chart.next_to(vdiv, RIGHT, buff=icon_gap)
@@ -922,7 +878,6 @@ class S76ResearchFuture(ShotScene):
                 Rotate(VGroup(orb2, orb3), angle=math.pi * 0.45, about_point=nuc.get_center(), run_time=1.35, rate_func=EASE.standard),
                 LaggedStart(*[Indicate(b, color=GOLD, scale_factor=1.12) for b in rev_bars], lag_ratio=0.20, run_time=1.2),
             )
-            play_rehook_beat(scene, cue_key="rehook.ch09_practical_wall")
 
         cine(
             self,

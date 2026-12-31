@@ -41,7 +41,6 @@ from chapters._helpers import (
     framed_portrait_clean,
     gauge_rtl,
     iraq_pass_phone,
-    play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -352,7 +351,6 @@ def ch02_build_merge_vs_silo_diagram():
         Line([-0.16, -0.16, 0], [0.16, 0.16, 0], color=coral_c, stroke_width=4.6),
         Line([-0.16, 0.16, 0], [0.16, -0.16, 0], color=coral_c, stroke_width=4.6),
     )
-    x_ic.lint_ignore = True
     l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.42)
 
     n_ur, n_ip = _ur_entity(teal_c), _qmark_entity(teal_c)
@@ -365,7 +363,6 @@ def ch02_build_merge_vs_silo_diagram():
         Polygon([0, 0.20, 0], [0.18, 0, 0], [0, -0.20, 0], [-0.18, 0, 0], fill_color=teal_c, fill_opacity=0.26, stroke_color=teal_c, stroke_width=2.6),
         Dot(radius=0.065, color=gold_c, fill_opacity=0.96),
     )
-    n_hub_ic.lint_ignore = True
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
     n_hub_ic.match_y(n_hub_lbl)
     n_hub_rule = _divider(color=gold_c, width=col_w, stroke_width=3.0, opacity=0.90)
@@ -457,7 +454,6 @@ def ch02_build_pos_terminal_visual():
         Arc(radius=0.16, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.2),
         Arc(radius=0.23, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
     )
-    card_ic.lint_ignore = True
     card_top = rtl_row(chip, card_ic, buff=1.24)
     card_bars = VGroup(
         RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
@@ -765,7 +761,6 @@ class S14UnifyOrRepeat(ShotScene):
             [("عراق", diagram.right_panel, "rise"), ("يوحّد", None, "none"), ("لو", Group(diagram.divider, diagram.left_panel), "pop"), ("يكررها", None, "none")],
             place_head=False, head_cue="فالاختبار", fg_motion=_s14_motion,
         )
-        _play_rehook_beat(self, "rehook.ch02_zero_cash", "بس السؤال الأهم بعده جاي", word_timestamps=None)
 
 
 # ------------------------------------------------------------------ S15

@@ -9,8 +9,6 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 """
 from __future__ import annotations
 
-from functools import partial
-
 from episode_facts import (
     DATA_CENTER_OUTAGE_TARGET_PCT,
     DATA_GOVERNANCE_COMMITTEE_AR,
@@ -39,8 +37,10 @@ from chapters._helpers import (
     CH11_PLATES,
     ar_title,
     cine_linear_hud as cine,
+    fg_float_pulse,
     framed_portrait_clean,
     iraq_pass_phone as _build_iraq_pass_phone,
+    plinth_with_mob,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -61,11 +61,7 @@ from components.layout import (
     mark_lint_ignore as _mark_lint_ignore,
     split_columns,
 )
-from components.shot_helpers import (
-    _hdr_kw,
-    attach_fg_flow_packets,
-    play_rehook_beat as _play_rehook_beat,
-)
+from components.shot_helpers import attach_fg_flow_packets
 from components.three_d import (
     cabinet_3d,
     cylinder_3d,
@@ -139,140 +135,81 @@ def _geo_missing_calendar(color: str, *, height: float = 0.86) -> VGroup:
     g.scale_to_fit_height(height)
     return g
 
-play_rehook_beat = partial(
-    _play_rehook_beat,
-    cue_key="s91.no_law",
-    text="تطبيق واحد… بلا قانون حماية",
-    accent=CORAL,
-    icon_name="shield-fill-exclamation",
-    bottom_buff=1.55,
-)
-
 
 # ================================================================ chapter 11
 class S87SensitiveTransfer(ShotScene):
     """Animated 3-stream data pipeline with glowing packets flowing into a true-3D central data vault."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s87_sensitive_geo_cyber_transfer.jpg",
-            darken=0.54,
-            tint=0.44,
-            blur=3,
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=SIZE.main_title)
-
-        # RIGHT: Concrete 3D server storage cabinet atop stepped pedestal + crisp uncircled database icon
+    def _build_vault_and_pipes(self):
         vault_pedestal = pedestal_3d(
-            width=2.50,
-            height=0.18,
-            depth=0.90,
-            color=C.SURFACE_ELEVATED,
-            top_color=CORAL,
-            tilt_deg=(16, -12),
+            width=2.50, height=0.18, depth=0.90, color=C.SURFACE_ELEVATED, top_color=CORAL, tilt_deg=(16, -12),
         )
         vault_cabinet = cabinet_3d(
-            width=1.96,
-            height=1.92,
-            depth=0.80,
-            color=C.SURFACE_ELEVATED,
-            accent=GOLD,
-            bays=4,
-            tilt_deg=(16, -12),
+            width=1.96, height=1.92, depth=0.80, color=C.SURFACE_ELEVATED, accent=GOLD, bays=4, tilt_deg=(16, -12),
         )
         vault_cabinet.next_to(vault_pedestal, UP, buff=0.0)
         vault_3d = Group(vault_pedestal, vault_cabinet)
 
         vault_ic = _geo_db_stack(GOLD, height=0.56)
         vault_leds = _mark_lint_ignore(
-            VGroup(
-                Dot(radius=0.065, color=TEAL),
-                Dot(radius=0.065, color=SKY),
-                Dot(radius=0.065, color=GOLD),
-            ).arrange(RIGHT, buff=0.18)
+            VGroup(Dot(radius=0.065, color=TEAL), Dot(radius=0.065, color=SKY), Dot(radius=0.065, color=GOLD)).arrange(RIGHT, buff=0.18)
         )
         vault_leds.next_to(vault_pedestal, DOWN, buff=0.14).match_x(vault_3d)
         vault_core = Group(vault_3d, vault_leds)
 
         initial_count = 0 if getattr(self, "animate_mode", False) else 3
         count_num = _counter_num(initial_count, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
-        count_lbl = ar_body_line(
-            "مسارات بوعاء واحد",
-            size=SIZE.body,
-            color=CREAM,
-            max_width=3.20,
-            alignment="RIGHT",
-        )
+        count_lbl = ar_body_line("مسارات بوعاء واحد", size=SIZE.body, color=CREAM, max_width=3.20, alignment="RIGHT")
         vault_readout = rtl_row(vault_ic, count_num, count_lbl, buff=0.16, aligned_edge=ORIGIN)
         vault_col = _centered_stack(vault_core, vault_readout, buff=0.20)
 
-        # CENTER: 3 Animated Pipeline Conduits with continuous glowing data packets
         pipe_colors = (TEAL, SKY, GOLD)
-        pipes = VGroup()
-        packets = VGroup()
+        pipes, packets = VGroup(), VGroup()
         for col in pipe_colors:
             pipe = _divider(color=col, width=1.84, orientation="h", stroke_width=2.4, opacity=0.82)
-            tip = _mark_lint_ignore(
-                Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
-            )
+            tip = _mark_lint_ignore(Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55))
             tip.align_to(pipe, RIGHT)
             pkt = _mark_lint_ignore(Dot(pipe.get_center(), radius=0.09, color=CREAM))
             pkt.set_stroke(col, width=3.5)
             pipes.add(VGroup(pipe, tip))
             packets.add(pkt)
         pipes_stack = VGroup(*[VGroup(pipes[i], packets[i]) for i in range(3)]).arrange(DOWN, buff=0.82)
+        return (vault_col, vault_3d, vault_cabinet, vault_ic, vault_leds, count_num), (pipe_colors, pipes, packets, pipes_stack)
 
-        # LEFT: 3 Source Data Nodes (crisp right-edge accent rules + single-line SIZE.body labels)
-        streams = _editorial_list(
-            [
-                ("جغرافية — خرائط", TEAL),
-                ("سيبرانية — حماية", SKY),
-                ("مواطنين — سجلات", GOLD),
-            ],
-            max_width=5.80,
-            size=SIZE.body,
-            item_buff=0.48,
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s87_sensitive_geo_cyber_transfer.jpg",
+            darken=0.54, tint=0.44, blur=3, scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)), z_index=-10,
         )
+        g = rtl_grid()
+        hdr = g.header_zone("بيانات حساسة بتطبيق واحد", accent=CORAL, title_size=SIZE.main_title)
+        (vault_col, vault_3d, vault_cabinet, vault_ic, vault_leds, count_num), (pipe_colors, pipes, packets, pipes_stack) = self._build_vault_and_pipes()
 
+        streams = _editorial_list(
+            [("جغرافية — خرائط", TEAL), ("سيبرانية — حماية", SKY), ("مواطنين — سجلات", GOLD)],
+            max_width=5.80, size=SIZE.body, item_buff=0.48,
+        )
         body = rtl_row(vault_col, pipes_stack, streams, buff=0.42)
         streams.match_y(vault_3d)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
         fg_pkts = VGroup()
         for idx, (col, row_m) in enumerate(zip(pipe_colors, streams.rows)):
             pipes_stack[idx].match_y(row_m)
-            fg_pkts.add(
-                attach_fg_flow_packets(
-                    self,
-                    pipes[idx][0],
-                    color=col,
-                    count=2,
-                    radius=0.06,
-                    speed=0.54,
-                )
-            )
-        _fg = [
-                ("float", vault_col, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", pipes_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
-            ]
+            fg_pkts.add(attach_fg_flow_packets(self, pipes[idx][0], color=col, count=2, radius=0.06, speed=0.54))
+        _fg = fg_float_pulse(vault_col, pipes_stack, base_opacity=0.86, pulse_amp=0.12)
         cine(
             self,
             p,
             hdr,
             [(vault_col, "pop"), (pipes_stack, "create"), (fg_pkts, "fade")] + [(r, "rise") for r in streams.rows],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
                         ChangeDecimalToValue(count_num, 3),
                         Indicate(vault_cabinet.bays, scale_factor=1.06, color=GOLD),
-                        LaggedStart(
-                            *[MoveAlongPath(packets[i], pipes[i][0]) for i in range(3)],
-                            lag_ratio=0.20,
-                        ),
+                        LaggedStart(*[MoveAlongPath(packets[i], pipes[i][0]) for i in range(3)], lag_ratio=0.20),
                     ],
                     1.20,
                     EASE.expressive,
@@ -281,10 +218,7 @@ class S87SensitiveTransfer(ShotScene):
                     [
                         Indicate(vault_ic, scale_factor=1.14, color=GOLD),
                         Indicate(vault_leds, scale_factor=1.18, color=CREAM),
-                        LaggedStart(
-                            *[ShowPassingFlash(pipes[i][0].copy().set_color(CREAM), time_width=0.45) for i in range(3)],
-                            lag_ratio=0.15,
-                        ),
+                        LaggedStart(*[ShowPassingFlash(pipes[i][0].copy().set_color(CREAM), time_width=0.45) for i in range(3)], lag_ratio=0.15),
                     ],
                     1.00,
                     EASE.standard,
@@ -356,7 +290,7 @@ class S88FearNotTransfer(ShotScene):
             hdr,
             [(right_rig, "pop"), (divider, "fade"), (pt1, "rise"), (pt2, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -381,44 +315,13 @@ class S88FearNotTransfer(ShotScene):
 class S89WhoSeesData(ShotScene):
     """Concrete 3D server cabinet & oversight dossier with live access conduit (RIGHT) + 3 accountability questions (LEFT)."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "cctv.jpg",
-            darken=0.52,
-            tint=0.44,
-            blur=3.2,
-            focus=(0.25, 0.50),
-            scrims=(
-                ("right", 0.90, 0.56),
-                ("left", 0.88, 0.52),
-                ("top", 0.88, 0.44),
-                ("bottom", 0.90, 0.48),
-            ),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=SIZE.main_title)
-
-        # RIGHT (Primary): Concrete 3D server storage cabinet + oversight dossier + uncircled eye/shield conduit
+    def _build_oversight_diagram(self):
         db_cabinet = cabinet_3d(
-            width=1.55,
-            height=2.20,
-            depth=0.76,
-            color=C.SURFACE_ELEVATED,
-            accent=TEAL,
-            bays=4,
-            tilt_deg=(16, -16),
+            width=1.55, height=2.20, depth=0.76, color=C.SURFACE_ELEVATED, accent=TEAL, bays=4, tilt_deg=(16, -16),
         )
         law_dossier = dossier_3d(
-            width=1.22,
-            cover_color=C.SURFACE_ELEVATED,
-            page_color=C.CREAM,
-            accent=CORAL,
-            clause_lines=4,
-            tilt_deg=(16, -18),
-            bg=C.BG,
+            width=1.22, cover_color=C.SURFACE_ELEVATED, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG,
         )
-
         eye_ic = _geo_oversight_eye(GOLD, height=0.54)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
         probe_dot = _mark_lint_ignore(Dot(access_line.get_center(), radius=0.09, color=CREAM))
@@ -427,33 +330,25 @@ class S89WhoSeesData(ShotScene):
         conduit_mid = _centered_stack(eye_ic, Group(access_line, probe_dot, access_pkts), buff=0.22)
 
         objs_row = rtl_row(db_cabinet, conduit_mid, law_dossier, buff=0.22, aligned_edge=ORIGIN)
-        base_plinth = pedestal_3d(
-            width=4.40,
-            height=0.16,
-            depth=0.76,
-            color=C.SURFACE_ELEVATED,
-            top_color=GOLD,
-            tilt_deg=(16, 0),
-        )
-        cap_lbl = ar_body_line(
-            "وصول بلا رقابة مستقلة",
-            size=SIZE.body,
-            color=C.GOLD_LIGHT,
-            max_width=4.40,
-            alignment="CENTER",
-        )
+        base_plinth = pedestal_3d(width=4.40, height=0.16, depth=0.76, color=C.SURFACE_ELEVATED, top_color=GOLD, tilt_deg=(16, 0))
+        cap_lbl = ar_body_line("وصول بلا رقابة مستقلة", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.40, alignment="CENTER")
         eye_diagram = _centered_stack(objs_row, base_plinth, cap_lbl, buff=0.16)
+        return eye_diagram, db_cabinet, law_dossier, eye_ic, access_line, probe_dot
 
-        # LEFT (Secondary): 3 sharp oversight questions with crisp right-edge accent rules
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "cctv.jpg",
+            darken=0.52, tint=0.44, blur=3.2, focus=(0.25, 0.50),
+            scrims=(("right", 0.90, 0.56), ("left", 0.88, 0.52), ("top", 0.88, 0.44), ("bottom", 0.90, 0.48)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("منو يحمي بياناتنا؟", accent=GOLD, title_size=SIZE.main_title)
+        eye_diagram, db_cabinet, law_dossier, eye_ic, access_line, probe_dot = self._build_oversight_diagram()
+
         q_list = _editorial_list(
-            [
-                ("منو يطّلع على البيانات؟", GOLD),
-                ("ليش يطّلع عليها؟", SKY),
-                ("منو يتحاسب إذا تسربت؟", CORAL),
-            ],
-            max_width=5.80,
-            size=34,
-            item_buff=0.56,
+            [("منو يطّلع على البيانات؟", GOLD), ("ليش يطّلع عليها؟", SKY), ("منو يتحاسب إذا تسربت؟", CORAL)],
+            max_width=5.80, size=34, item_buff=0.56,
         )
         divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
         body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
@@ -469,21 +364,11 @@ class S89WhoSeesData(ShotScene):
             hdr,
             [(eye_diagram, "grow"), (divider, "fade")] + [(r, "rise") for r in q_list.rows],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
+                ([MoveAlongPath(probe_dot, access_line), Indicate(eye_ic, scale_factor=1.16, color=GOLD)], 1.10, EASE.expressive),
                 (
-                    [
-                        MoveAlongPath(probe_dot, access_line),
-                        Indicate(eye_ic, scale_factor=1.16, color=GOLD),
-                    ],
-                    1.10,
-                    EASE.expressive,
-                ),
-                (
-                    [
-                        Indicate(db_cabinet.bays, scale_factor=1.08, color=TEAL),
-                        Wiggle(law_dossier.header_bar, scale_value=1.10, rotation_angle=0.04, n_wiggles=2),
-                    ],
+                    [Indicate(db_cabinet.bays, scale_factor=1.08, color=TEAL), Wiggle(law_dossier.header_bar, scale_value=1.10, rotation_angle=0.04, n_wiggles=2)],
                     0.95,
                     EASE.standard,
                 ),
@@ -494,85 +379,40 @@ class S89WhoSeesData(ShotScene):
 class S90OneRoofOneApp(ShotScene):
     """High-detail Iraq Pass smartphone digital-ID UI mockup with biometric scan, QR, chip & live data streams."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "ch08_10/s90_unified_hall_servers.jpg",
-            darken=0.54,
-            tint=0.44,
-            focus=(0.50, 0.50),
-            sat=0.95,
-            scrims=(
-                ("top", 0.90, 0.44),
-                ("bottom", 0.92, 0.52),
-                ("right", 0.78, 0.54),
-            ),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=SIZE.main_title)
-
-        # RIGHT (Primary / Hero in RTL): Commanding tall (~9:19.5) عراق باس smartphone mockup atop 3D pedestal plinth
+    @staticmethod
+    def _build_phone_and_feeds():
         phone = _build_iraq_pass_phone(
-            width=2.40,
-            height=4.88,
-            accent=TEAL,
-            status_color=TEAL,
-            title_text="عراق باس",
-            title_size=34,
-            sub_text=None,
-            emblem_text="؟",
-            show_scan_arc=False,
-            show_qr=False,
-            show_chip=False,
-            show_bars=False,
-            show_app_grid=True,
-            app_icons=(
-                ("grid-fill", C.TEAL),
-                ("passport-fill", C.SKY_LIGHT),
-                ("wallet2", C.GOLD),
-                ("heart-pulse-fill", C.CORAL),
-                ("person-vcard-fill", C.TEAL_LIGHT),
-                ("file-earmark-text-fill", C.GOLD_LIGHT),
-                ("building-fill", C.SKY_LIGHT),
-                ("qr-code-scan", C.TEAL),
-                ("gear-fill", C.CREAM),
-            ),
-            show_dock=True,
-            show_status_chrome=True,
+            width=2.40, height=4.88, accent=TEAL, status_color=TEAL, title_text="عراق باس", title_size=34,
+            sub_text=None, emblem_text="؟", show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
+            show_app_grid=True, show_dock=True, show_status_chrome=True,
         )
-        phone_plinth = plinth_3d(2.60, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
-        phone_rig = _centered_stack(phone, phone_plinth, buff=0.06)
+        phone_rig, _ = plinth_with_mob(phone, TEAL, width=2.60, buff=0.06)
 
-        # CENTER: 3 animated stream feed conduits flowing from LEFT sources into the RIGHT عراق باس phone
-        stream_colors = (TEAL, SKY, CORAL)
-        conduits = VGroup()
-        pkts = VGroup()
-        for col in stream_colors:
+        conduits, pkts = VGroup(), VGroup()
+        for col in (TEAL, SKY, CORAL):
             ln = _divider(color=col, width=1.36, orientation="h", stroke_width=2.4, opacity=0.84)
             pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
         feed_stack = VGroup(*[VGroup(conduits[i], pkts[i]) for i in range(3)]).arrange(DOWN, buff=0.92)
+        return phone, phone_rig, conduits, pkts, feed_stack
 
-        # LEFT (Secondary): Bold Arabic عراق باس lockup + 3 crisp single-line features
-        ip_lbl = ar_title(
-            "عراق باس",
-            size=SIZE.card_title,
-            color=C.TEAL_LIGHT,
-            max_width=5.80,
-            alignment="RIGHT",
-            strict_single_line=True,
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "ch08_10/s90_unified_hall_servers.jpg",
+            darken=0.54, tint=0.44, focus=(0.50, 0.50), sat=0.95,
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.52), ("right", 0.78, 0.54)),
+            z_index=-10,
         )
+        g = rtl_grid()
+        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=SIZE.main_title)
+        phone, phone_rig, conduits, pkts, feed_stack = self._build_phone_and_feeds()
+
+        ip_lbl = ar_title("عراق باس", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=5.80, alignment="RIGHT", strict_single_line=True)
         points = _editorial_list(
-            [
-                ("هوية رقمية موحدة", TEAL),
-                ("بيانات جغرافية وسيبرانية", SKY),
-                ("تجميع يسبق القانون", CORAL),
-            ],
-            max_width=6.20,
-            size=SIZE.body,
-            item_buff=0.46,
+            [("هوية رقمية موحدة", TEAL), ("بيانات جغرافية وسيبرانية", SKY), ("تجميع يسبق القانون", CORAL)],
+            max_width=6.20, size=SIZE.body, item_buff=0.46,
         )
         left_col = rtl_stack(ip_lbl, points, buff=0.32, aligned_edge=RIGHT)
         body = rtl_row(phone_rig, feed_stack, left_col, buff=0.46)
@@ -580,33 +420,24 @@ class S90OneRoofOneApp(ShotScene):
         feed_stack.match_y(phone)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         _fg = [
-                ("float", phone, {"amp": 0.03, "freq": 1.5}),
-                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
-            ]
+            ("float", phone, {"amp": 0.03, "freq": 1.5}),
+            ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
+            ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(phone_rig, "grow"), (feed_stack, "create"), (ip_lbl, "pop")] + [(r, "rise") for r in points.rows],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
-                    [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18),
-                    ],
+                    [Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD), LaggedStart(*[MoveAlongPath(pkts[i], conduits[i]) for i in range(3)], lag_ratio=0.18)],
                     1.20,
                     EASE.expressive,
                 ),
-                (
-                    [
-                        Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL),
-                    ],
-                    0.90,
-                    EASE.standard,
-                ),
+                ([Indicate(phone.bio_ring, scale_factor=1.10, color=TEAL)], 0.90, EASE.standard),
             ],
         )
 
@@ -614,194 +445,110 @@ class S90OneRoofOneApp(ShotScene):
 class S91AppWithoutLaw(ShotScene):
     """Animated IraqPass smartphone on 3D plinth (RIGHT) vs true-3D unwritten statute dossier + missing shield (LEFT)."""
 
+    @staticmethod
+    def _build_phone_vs_statute():
+        phone = _build_iraq_pass_phone(
+            width=2.48, height=5.06, accent=C.TEAL_LIGHT, status_color=TEAL, title_text="عراق باس", title_size=34,
+            sub_text=None, emblem_text="؟", show_scan_arc=False, show_qr=False, show_chip=False, show_bars=False,
+            show_app_grid=True, show_dock=True, show_status_chrome=True,
+        )
+        right_col, _ = plinth_with_mob(phone, TEAL, width=2.68, buff=0.08)
+
+        statute_doc = dossier_3d(
+            width=1.78, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
+        )
+        missing_shield = _geo_slashed_shield(CORAL, height=1.06)
+        book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
+        book, _ = plinth_with_mob(book_top, CORAL, width=5.10, buff=0.14)
+        return phone, right_col, missing_shield, book
+
     def construct(self):
         p = CH11_PLATES.plate(
             "s91_privacy_law_draft_only.jpg",
-            darken=0.45,
-            tint=0.62,
-            blur=3,
-            focus=(0.45, 0.50),
+            darken=0.45, tint=0.62, blur=3, focus=(0.45, 0.50),
             scrims=(("top", 0.92, 0.48), ("bottom", 0.92, 0.58)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=SIZE.main_title)
-
-        # RIGHT (Primary / Hero in RTL): Large commanding (~9:19.5) عراق باس smartphone mockup atop slim 3D plinth
-        phone = _build_iraq_pass_phone(
-            width=2.48,
-            height=5.06,
-            accent=C.TEAL_LIGHT,
-            status_color=TEAL,
-            title_text="عراق باس",
-            title_size=34,
-            sub_text=None,
-            emblem_text="؟",
-            show_scan_arc=False,
-            show_qr=False,
-            show_chip=False,
-            show_bars=False,
-            show_app_grid=True,
-            app_icons=(
-                ("grid-fill", C.TEAL),
-                ("passport-fill", C.SKY_LIGHT),
-                ("wallet2", C.GOLD),
-                ("heart-pulse-fill", C.CORAL),
-                ("person-vcard-fill", C.TEAL_LIGHT),
-                ("file-earmark-text-fill", C.GOLD_LIGHT),
-                ("building-fill", C.SKY_LIGHT),
-                ("qr-code-scan", C.TEAL),
-                ("gear-fill", C.CREAM),
-            ),
-            show_dock=True,
-            show_status_chrome=True,
-        )
-        phone_plinth = plinth_3d(2.68, TEAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
-        right_col = _centered_stack(phone, phone_plinth, buff=0.08)
-
-        # LEFT (Secondary): Concrete true-3D unwritten legal statute dossier + missing shield + crisp single-line facts
-        statute_doc = dossier_3d(
-            width=1.78,
-            cover_color=C.SURFACE_DEEP,
-            page_color=C.CREAM,
-            accent=CORAL,
-            clause_lines=4,
-            tilt_deg=(16, -20),
-            bg=C.BG,
-        )
-        missing_shield = _geo_slashed_shield(CORAL, height=1.06)
-        book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
-        book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
-        book = _centered_stack(book_top, book_plinth, buff=0.14)
+        phone, right_col, missing_shield, book = self._build_phone_vs_statute()
 
         l_ttl = fit_arabic_text(
-            "قانون غائب",
-            max_width=6.80,
-            size=SIZE.card_title,
-            color=C.CORAL_TINT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-            weight="Bold",
+            "قانون غائب", max_width=6.80, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
         )
         l1 = _editorial_line("بلا قانون بيانات نافذ", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         l2 = _editorial_line("بلا جهة رقابة مختصة", CORAL, max_width=6.80, size=SIZE.body, weight="Regular")
         left_col = rtl_stack(book, l_ttl, l1, l2, buff=0.24, aligned_edge=RIGHT)
 
-        # CENTER: Clean contrast divider spanning the full 80% safe canvas with exact symmetric gaps
         vs_div = _divider(color=CORAL, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.55)
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
-        self.divider = vs_div
-        self.right_icon = right_col
-        self.left_icon = left_col
+        self.divider, self.right_icon, self.left_icon = vs_div, right_col, left_col
         _fg = [
-                ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-                ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
-            ]
+            ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
+            ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "grow"), (vs_div, "fade"), (left_col, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
-                    [
-                        Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD),
-                        Wiggle(missing_shield, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
-                    ],
+                    [Indicate(phone.bio_ring, scale_factor=1.14, color=GOLD), Wiggle(missing_shield, scale_value=1.14, rotation_angle=0.08, n_wiggles=3)],
                     1.15,
                     EASE.expressive,
                 ),
             ],
         )
-        play_rehook_beat(self, cue_key="s91.no_law")
 
 
 class S92NoDate(ShotScene):
     """Concrete 3D unwritten legal dossier + missing-date calendar icon on pedestal (RIGHT) + live stalled 0% legislation track (LEFT)."""
 
+    @staticmethod
+    def _build_missing_date_dossier():
+        law_doc = dossier_3d(
+            width=1.48, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
+        )
+        cal_ic = _geo_missing_calendar(CORAL, height=0.86)
+        doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
+        doc_pedestal = pedestal_3d(width=3.65, height=0.16, depth=0.72, color=C.SURFACE_DEEP, top_color=CORAL, tilt_deg=(16, 0))
+        doc_cap = ar_body_line("بلا تاريخ إقرار", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.65, alignment="CENTER", strict_single_line=True)
+        return _centered_stack(doc_row, doc_pedestal, doc_cap, buff=0.16), law_doc, cal_ic
+
     def construct(self):
         p = CH11_PLATES.plate(
             "calendar.jpg",
-            darken=0.36,
-            tint=0.52,
-            blur=8,
-            focus=(0.50, 0.45),
+            darken=0.36, tint=0.52, blur=8, focus=(0.50, 0.45),
             scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.54)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=SIZE.main_title)
+        right_rig, law_doc, cal_ic = self._build_missing_date_dossier()
 
-        # RIGHT (Primary): Concrete 3D unwritten legal dossier + uncircled missing-date calendar icon atop stepped pedestal
-        law_doc = dossier_3d(
-            width=1.48,
-            cover_color=C.SURFACE_DEEP,
-            page_color=C.CREAM,
-            accent=CORAL,
-            clause_lines=4,
-            tilt_deg=(16, -20),
-            bg=C.BG,
-        )
-        cal_ic = _geo_missing_calendar(CORAL, height=0.86)
-        doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
-        doc_pedestal = pedestal_3d(
-            width=3.65,
-            height=0.16,
-            depth=0.72,
-            color=C.SURFACE_DEEP,
-            top_color=CORAL,
-            tilt_deg=(16, 0),
-        )
-        doc_cap = ar_body_line(
-            "بلا تاريخ إقرار",
-            size=SIZE.body,
-            weight="NORMAL",
-            color=C.CORAL_TINT,
-            max_width=3.65,
-            alignment="CENTER",
-            strict_single_line=True,
-        )
-        right_rig = _centered_stack(doc_row, doc_pedestal, doc_cap, buff=0.16)
-
-        # LEFT (Secondary): Bold hero KPI '0' + calibrated 0% legislative progress track with animated stalled beacon
         zero_num = bignum("0", size=84, color=C.CORAL_TINT, bg=C.BG)
         zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
         readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
-            "تقدم التشريع",
-            0.0,
-            value_text=DATA_CENTER_OUTAGE_TARGET_PCT,
-            is_percent=True,
-            color=CORAL,
-            width=5.80,
-            height=0.10,
-            depth=0.08,
-            label_size=SIZE.body,
-            label_weight="Regular",
+            "تقدم التشريع", 0.0, value_text=DATA_CENTER_OUTAGE_TARGET_PCT, is_percent=True, color=CORAL,
+            width=5.80, height=0.10, depth=0.08, label_size=SIZE.body, label_weight="Regular",
         )
         if getattr(law_bar, "value_mob", None) is not None:
             law_bar.value_mob.set_color(C.CORAL_TINT)
         stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
         stall_dot.set_stroke(CREAM, width=2.4)
-        stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0)
-        stall_rail.match_x(law_bar.track).match_y(law_bar.track)
+        stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
         law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
         left_col = rtl_stack(readout_top, readout_sub, law_bar_grp, buff=0.28, aligned_edge=RIGHT)
         divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.48)
-        body = split_columns(
-            right_rig,
-            left_col,
-            buff=0.48,
-            aligned_edge=ORIGIN,
-            divider=divider,
-        )
+        body = split_columns(right_rig, left_col, buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
         _fg = [
             ("float", law_doc, {"amp": 0.035, "freq": 1.4}),
@@ -814,24 +561,10 @@ class S92NoDate(ShotScene):
             hdr,
             [(right_rig, "grow"), (divider, "fade"), (readout_top, "pop"), (readout_sub, "rise"), (law_bar_grp, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
-                (
-                    [
-                        Wiggle(cal_ic, scale_value=1.14, rotation_angle=0.08, n_wiggles=3),
-                        Indicate(zero_num, scale_factor=1.14, color=CORAL),
-                    ],
-                    0.80,
-                    EASE.enter,
-                ),
-                (
-                    [
-                        Indicate(law_doc.header_bar, scale_factor=1.12, color=GOLD),
-                        Indicate(stall_dot, scale_factor=1.35, color=GOLD),
-                    ],
-                    0.80,
-                    EASE.expressive,
-                ),
+                ([Wiggle(cal_ic, scale_value=1.14, rotation_angle=0.08, n_wiggles=3), Indicate(zero_num, scale_factor=1.14, color=CORAL)], 0.80, EASE.enter),
+                ([Indicate(law_doc.header_bar, scale_factor=1.12, color=GOLD), Indicate(stall_dot, scale_factor=1.35, color=GOLD)], 0.80, EASE.expressive),
             ],
         )
 
