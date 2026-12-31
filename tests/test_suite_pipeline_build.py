@@ -5444,7 +5444,7 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
 
 
 def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalidation(tmp_path: Path):
-    """Wave 72B: _icons_assets_digest must ignore directory mtime touches and detect in-place edits/adds/deletes."""
+    """_icons_assets_digest must ignore directory mtime touches and detect in-place edits/adds/deletes."""
     import hashlib
 
     root = tmp_path / "repo"
@@ -5528,7 +5528,7 @@ def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalida
 
 
 def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Wave 72B: Verify every local -i across all 10 FFmpeg/ffprobe call sites has -protocol_whitelist file,pipe."""
+    """Verify every local -i across all 10 FFmpeg/ffprobe call sites has -protocol_whitelist file,pipe."""
     from collections import OrderedDict
 
     from pipeline import common, package_delivery
