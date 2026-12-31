@@ -17,6 +17,8 @@ import types
 
 import pytest
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
 import components
 from components.arabic import ar_numeric_expr, auto_isolate_bidi
 from components.tokens import (
@@ -953,7 +955,7 @@ def test_speedometer_gauge_zero_resting_alignment():
 
 
 @pytest.mark.requires_manim
-def test_smartphone_mockup_and_panel_contracts(make_panel_box):
+def test_smartphone_mockup_and_panel_contracts(make_panel_box, repo_ast_cache):
     """Unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & card_row equalization."""
     import sys
 
@@ -1000,9 +1002,9 @@ def test_smartphone_mockup_and_panel_contracts(make_panel_box):
     # Zero episode-specific IraqPass Arabic copy inside components/
     repo_root = Path(__file__).resolve().parents[1]
     for py_path in sorted((repo_root / "components").glob("*.py")):
-        src = py_path.read_text(encoding="utf-8")
-        assert "عراق باس" not in src, f"Episode-specific Arabic default leaked into {py_path.name}"
-        assert "هوية رقمية" not in src, f"Episode-specific Arabic default leaked into {py_path.name}"
+        py_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(py_path))
+        assert not any("عراق باس" in s for s in py_strings), f"Episode-specific Arabic default leaked into {py_path.name}"
+        assert not any("هوية رقمية" in s for s in py_strings), f"Episode-specific Arabic default leaked into {py_path.name}"
 
     # Episode thin wrapper supplies IraqPass defaults while preserving tall smartphone aspect ratio
     ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
@@ -1369,7 +1371,7 @@ def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
-def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
+def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap(repo_ast_cache):
     """Animated logo front arc layer must omit satelliteKnockoutMask, emblem layer must preserve
     orbitKnockoutMask, and the front orbit ring must render unbroken at the satellite start coordinate."""
     import xml.etree.ElementTree as ET
@@ -1382,7 +1384,7 @@ def test_animated_logo_strips_satellite_knockout_mask_and_fills_orbit_gap():
         _split_logo_svg_layers,
     )
 
-    raw_svg = LOGO_SVG.read_text(encoding="utf-8")
+    raw_svg = repo_ast_cache.get_text(LOGO_SVG)
     split = _split_logo_svg_layers(raw_svg)
     assert split is not None
     _back_svg, emb_svg, front_svg, _sat_svg = split
@@ -1505,7 +1507,7 @@ def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypat
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 @pytest.mark.requires_pil
-def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image, make_fake_svg_rasterizer):
+def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path: Path, monkeypatch, pil_image, make_fake_svg_rasterizer, repo_ast_cache):
     """Verify SHA-256 content-hashed logo cache and PLATE_CACHE_VER / quality in plate cache keys."""
     import hashlib
     from components import icons, plates
@@ -1529,10 +1531,14 @@ def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path:
     assert png2 is not None and png2 != png1
 
     # 2. Plate cache keys include PLATE_CACHE_VER (realmedia) and quality (plates)
-    rm_src = (Path(__file__).resolve().parents[1] / "components" / "realmedia.py").read_text(encoding="utf-8")
-    assert "PLATE_CACHE_VER" in rm_src
-    pl_src = (Path(__file__).resolve().parents[1] / "components" / "plates.py").read_text(encoding="utf-8")
-    assert "quality=quality" in pl_src
+    import ast
+    rm_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "realmedia.py")
+    assert "PLATE_CACHE_VER" in repo_ast_cache.names_used(rm_tree)
+    pl_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "plates.py")
+    assert any(
+        isinstance(n, ast.keyword) and n.arg == "quality" and isinstance(n.value, ast.Name) and n.value.id == "quality"
+        for n in ast.walk(pl_tree)
+    )
     src_plate = tmp_path / "assets" / "ch01" / "demo.jpg"
     src_plate.parent.mkdir(parents=True, exist_ok=True)
     pil_image.new("RGB", (640, 360), (20, 40, 80)).save(src_plate)
@@ -1700,9 +1706,8 @@ def test_fg_motion_composite_subtree_and_loud_zero_target_error():
 
 
 @pytest.mark.requires_manim
-def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
+def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path, repo_ast_cache):
     """cue_word_timestamps/reveal_text prefer real ASR words; _cine_graph has no Dot placeholder; SFX uses self.build_dir."""
-    import inspect
     import json
     import types
     from components.arabic import active_word_timestamps, write_rtl
@@ -1710,8 +1715,14 @@ def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path):
     from components.sync import SyncedChapterScene
 
     # 1. _reveal_graph_body contains no invisible Dot(radius=0.01) placeholder
-    graph_src = inspect.getsource(_reveal_graph_body)
-    assert "Dot(radius=0.01)" not in graph_src
+    import ast
+    graph_fn = repo_ast_cache.find_func(REPO_ROOT / "components" / "shot_helpers.py", "_reveal_graph_body")
+    assert graph_fn is not None and not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Dot"
+        and any(kw.arg == "radius" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.01 for kw in n.keywords)
+        for n in ast.walk(graph_fn)
+    )
+    assert callable(_reveal_graph_body)
 
     # 2. cue_word_timestamps prefers real active ASR windows over synthetic char weights
     asr_words = [
@@ -1804,30 +1815,54 @@ def test_typography_scale_weights_and_wcag30_contrast():
 
 
 def test_bidi_charts_3d_episode_facts_and_brand_copy(repo_ast_cache):
-    """Headless-safe verification: BiDi source contracts, zero-fill bar, boxless phone, 3D exports, facts, copy."""
+    """Headless-safe verification: BiDi AST contracts, zero-fill bar, boxless phone, 3D exports, facts, copy."""
     import ast
     import re
     import sys
 
     repo_root = Path(__file__).resolve().parents[1]
-    badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
-    assert "VGroup(start_mob, sep_mob, end_mob).arrange(RIGHT" in badges_src
-    assert "VGroup(sign_mob, val_mob).arrange(RIGHT" in badges_src
-    assert "VGroup(digits, mark).arrange(RIGHT" in badges_src
+    badges_tree = repo_ast_cache.get_tree(repo_root / "components" / "badges.py")
+    vgroup_arranges = {
+        tuple(a.id for a in n.func.value.args if isinstance(a, ast.Name))
+        for n in ast.walk(badges_tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "arrange"
+        and isinstance(n.func.value, ast.Call)
+        and isinstance(n.func.value.func, ast.Name)
+        and n.func.value.func.id == "VGroup"
+        and n.args
+        and isinstance(n.args[0], ast.Name)
+        and n.args[0].id == "RIGHT"
+    }
+    assert {("start_mob", "sep_mob", "end_mob"), ("sign_mob", "val_mob"), ("digits", "mark")}.issubset(vgroup_arranges)
 
-    charts_src = (repo_root / "components" / "charts.py").read_text(encoding="utf-8")
-    assert "clamped = max(0.0, min(1.0, float(frac)))" in charts_src
-    assert "if clamped <= 1e-4:" in charts_src
+    charts_tree = repo_ast_cache.get_tree(repo_root / "components" / "charts.py")
+    assert "clamped" in repo_ast_cache.names_used(charts_tree)
+    assert any(
+        isinstance(n, ast.If)
+        and isinstance(n.test, ast.Compare)
+        and isinstance(n.test.left, ast.Name)
+        and n.test.left.id == "clamped"
+        and any(isinstance(op, ast.LtE) for op in n.test.ops)
+        for n in ast.walk(charts_tree)
+    )
 
-    cards_src, cards_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "cards.py")
-    sm_fn = next(n for n in cards_tree.body if isinstance(n, ast.FunctionDef) and n.name == "smartphone_mockup")
-    assert "outer_ring" not in (ast.get_source_segment(cards_src, sm_fn) or "")
+    sm_fn = repo_ast_cache.find_func(repo_root / "components" / "cards.py", "smartphone_mockup")
+    assert sm_fn is not None and "outer_ring" not in repo_ast_cache.names_used(sm_fn)
 
-    td_src, td_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "three_d.py")
+    td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
     td_defs = {n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)}
     assert {"dossier_3d", "bank_card_3d"}.issubset(td_defs)
-    assert "A4_PORTRAIT_ASPECT = math.sqrt(2.0)" in td_src
-    assert "ID1_CARD_ASPECT = 85.60 / 53.98" in td_src
+    td_assigns = {
+        t.id: ast.unparse(n.value)
+        for n in td_tree.body
+        if isinstance(n, ast.Assign)
+        for t in n.targets
+        if isinstance(t, ast.Name)
+    }
+    assert td_assigns.get("A4_PORTRAIT_ASPECT") == "math.sqrt(2.0)"
+    assert td_assigns.get("ID1_CARD_ASPECT") == "85.6 / 53.98" or td_assigns.get("ID1_CARD_ASPECT") == "85.60 / 53.98"
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5 and abs((85.60 / 53.98) - 1.5857725) < 1e-5
 
     ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
@@ -1845,113 +1880,18 @@ def test_bidi_charts_3d_episode_facts_and_brand_copy(repo_ast_cache):
         "script-round36.txt", "verification-round36.md", "script_segments.json",
         "captions/captions.ar.srt", "captions/captions.ar.vtt", "captions/captions.ar.ttml",
     ):
-        txt = (repo_root / "videos" / "iraq-digital-govt" / rel).read_text(encoding="utf-8")
+        txt = repo_ast_cache.get_text(repo_root / "videos" / "iraq-digital-govt" / rel)
         assert "Commercis" in txt, f"{rel} missing canonical English 'Commercis'"
         assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{rel} still has Arabic Commercis"
         assert not re.search(r"[پچگژڤ]", txt), f"{rel} contains non-standard Arabic letter"
         assert "غوغل" not in txt, f"{rel} contains forbidden 'غوغل'"
 
 
-def _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject):
-    """Import components.badges using real Manim or lightweight FakeMobject/Group stubs when headless."""
-    import importlib
-    import sys
-
-    try:
-        import manim  # noqa: F401
-        return importlib.import_module("components.badges")
-    except ImportError:
-        pass
-
-    def _mk(label: str = "", width: float = 0.6, height: float = 0.5):
-        m = make_fake_mobject(width=width, height=height, label=label, source_text=label)
-
-        def _shift(vec):
-            m._x += float(vec[0])
-            m._y += float(vec[1])
-            for s in m.submobjects:
-                s.shift(vec)
-            return m
-
-        def _match_y(other):
-            dy = other.get_center()[1] - m._y
-            m._y += dy
-            for s in m.submobjects:
-                s.shift((0.0, dy, 0.0))
-            return m
-
-        m.shift = _shift
-        m.match_y = _match_y
-        m.align_to = lambda other, _edge: _match_y(other)
-        return m
-
-    def _grp(*mobs):
-        g = _mk("", width=0.0, height=0.0)
-        g.submobjects = list(mobs)
-
-        def _recompute():
-            if not g.submobjects:
-                g._w = g._h = g._x = g._y = 0.0
-                return
-            xs_l = [m.get_center()[0] - m.width / 2.0 for m in g.submobjects]
-            xs_r = [m.get_center()[0] + m.width / 2.0 for m in g.submobjects]
-            g._w, g._h = max(xs_r) - min(xs_l), max(m.height for m in g.submobjects)
-            g._x = 0.5 * (min(xs_l) + max(xs_r))
-            g._y = sum(m.get_center()[1] for m in g.submobjects) / len(g.submobjects)
-
-        def _arrange(_direction, buff=0.1, **_kw):
-            cursor = 0.0
-            for m in g.submobjects:
-                m.shift(((cursor + m.width / 2.0) - m.get_center()[0], 0.0, 0.0))
-                cursor += m.width + float(buff)
-            _recompute()
-            return g
-
-        g.arrange = _arrange
-        _recompute()
-        return g
-
-    fake_manim = types.ModuleType("manim")
-    fake_manim.UP, fake_manim.DOWN = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
-    fake_manim.LEFT, fake_manim.RIGHT, fake_manim.ORIGIN = (-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0)
-    fake_manim.VGroup = fake_manim.Group = _grp
-    fake_manim.Circle = lambda radius=0.1, **_kw: _mk("%o", width=radius * 2, height=radius * 2)
-    fake_manim.Line = lambda start, end, **_kw: _mk("/", width=abs(end[0] - start[0]), height=abs(end[1] - start[1]))
-    fake_manim.RoundedRectangle = lambda width=1.0, height=1.0, **_kw: _mk("rect", width=width, height=height)
-    fake_manim.BOLD = "BOLD"
-    fake_manim.MarkupText = lambda text, **_kw: _mk(text, width=max(0.25, 0.22 * len(str(text))), height=0.5)
-    monkeypatch.setitem(sys.modules, "manim", fake_manim)
-
-    fake_icons = types.ModuleType("components.icons")
-    fake_icons.DEFAULT_ICON_SECONDARY_FALLBACKS = {}
-    fake_icons.ICONS_ROOT = Path(".")
-    fake_icons._harmonious_secondary_color = lambda c, bg: c
-    fake_icons.flatten_icon_layers = lambda m: m
-    fake_icons.load_icon = lambda *a, **kw: _mk("icon")
-    fake_icons.paired_icon_height = lambda *a, **kw: 0.5
-    fake_icons.resolve_icon_path = lambda *a, **kw: Path(".")
-    monkeypatch.setitem(sys.modules, "components.icons", fake_icons)
-
-    fake_layout = types.ModuleType("components.layout")
-    fake_layout.LayoutOverflowError = RuntimeError
-    fake_layout.divider = lambda *a, **kw: _mk("divider")
-    fake_layout.fit = lambda m, **_kw: m
-    fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _grp(*items).arrange(fake_manim.DOWN, buff=buff)
-    monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
-    monkeypatch.delitem(sys.modules, "components.badges", raising=False)
-
-    badges = importlib.import_module("components.badges")
-    monkeypatch.setattr(
-        badges,
-        "ar_numeric_markup",
-        lambda text, size=24, color=None, **_kw: _mk(str(text), width=max(0.25, 0.22 * len(str(text))), height=0.5),
-    )
-    return badges
-
-
-def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch, make_fake_mobject):
+def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch):
     """Headless-safe BiDi numeric parser checks for ranges (2.4–2.6, 10-20%, 10%–20%) and percents (0%, 10%)."""
-    badges = _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject)
+    from conftest import load_badges_with_stub_manim
+
+    badges = load_badges_with_stub_manim(monkeypatch, prefer_real_manim=True)
     assert badges._PCT_TOKEN_RE.findall("10-20%") == ["20%"]
     assert badges._PCT_TOKEN_RE.findall("2-6%") == ["6%"]
     assert badges._PCT_TOKEN_RE.findall("10%–20%") == ["10%", "20%"]
@@ -1979,9 +1919,11 @@ def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch, make_fake_m
             assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
 
 
-def test_badges_bidi_numeric_parser_inequalities_and_signs(monkeypatch, make_fake_mobject):
+def test_badges_bidi_numeric_parser_inequalities_and_signs(monkeypatch):
     """Headless-safe BiDi numeric parser checks for inequalities (<5%, >10) and signed values (+25, +1.8)."""
-    badges = _load_badges_for_bidi_tests(monkeypatch, make_fake_mobject)
+    from conftest import load_badges_with_stub_manim
+
+    badges = load_badges_with_stub_manim(monkeypatch, prefer_real_manim=True)
     for fn in (badges.num, badges.bignum, badges.pct_num):
         lt5 = fn("<5%", size=48)
         assert (lt5.sign_mob.source_text, lt5.value_mob.source_text) == ("<", "5%")
@@ -2452,41 +2394,41 @@ def test_in_shot_camera_push_architecture_contracts(repo_ast_cache):
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
-
-    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
-    assert "_camera_dirty" not in sync_src
-    assert "moving_camera_2d" not in sync_src
-    assert "target_focal_push" not in sync_src
-    assert "instant_zero_drift" not in sync_src
-
     sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
-    cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
+    sync_tokens = repo_ast_cache.names_used(sync_tree) | set(repo_ast_cache.string_constants(sync_tree))
+    assert not ({"_camera_dirty", "moving_camera_2d", "target_focal_push", "instant_zero_drift"} & sync_tokens)
+
+    cls_node = repo_ast_cache.find_class(repo_root / "components" / "sync.py", "SyncedChapterScene")
+    assert cls_node is not None
     methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
-    runner_src = ast.get_source_segment(sync_src, methods["run_chapter_shots"]) or ""
-    assert "camera_focus_push(" not in runner_src
-    assert "_active_shot_focus_push" in runner_src
+    runner_fn = methods["run_chapter_shots"]
+    assert "camera_focus_push" not in repo_ast_cache.call_names(runner_fn)
+    assert "_active_shot_focus_push" in repo_ast_cache.names_used(runner_fn)
 
-    exec_src = ast.get_source_segment(sync_src, methods["_execute_camera_push"]) or ""
-    assert "2d_parallax_push" in exec_src
-    assert "three_d_camera" in exec_src
-    assert "auto_protect_2d_hud_and_plates" in exec_src
+    exec_fn = methods["_execute_camera_push"]
+    exec_tokens = repo_ast_cache.names_used(exec_fn) | set(repo_ast_cache.string_constants(exec_fn))
+    assert {"2d_parallax_push", "three_d_camera", "auto_protect_2d_hud_and_plates"}.issubset(exec_tokens)
 
-    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
+    sh_tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
-    hold_src = ast.get_source_segment(sh_src, sh_fns["_bounded_kinetic_hold"]) or ""
-    assert "_run_in_shot_camera_focus_push" in hold_src
-    eng_src = ast.get_source_segment(sh_src, sh_fns["_cine_engine"]) or ""
-    assert "_bounded_kinetic_hold" in eng_src
-    assert "clear_fg_motion" not in eng_src
-    assert eng_src.index("_bounded_kinetic_hold") < eng_src.index("store_shot")
-    custom_src = ast.get_source_segment(sh_src, sh_fns["_reveal_custom_body"]) or ""
-    assert "clear_fg_motion" not in custom_src
+    assert "_run_in_shot_camera_focus_push" in repo_ast_cache.call_names(sh_fns["_bounded_kinetic_hold"])
 
-    layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
-    layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
-    dissolve_src = ast.get_source_segment(layout_src, layout_fns["_dissolve_plate"]) or ""
-    assert "_clear_scene_fg_motion" in dissolve_src
-    assert dissolve_src.index("_clear_scene_fg_motion") < dissolve_src.index("FadeIn(plate)")
+    eng_fn = sh_fns["_cine_engine"]
+    eng_calls = [(n.lineno, n.func.id if isinstance(n.func, ast.Name) else n.func.attr)
+                 for n in ast.walk(eng_fn) if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))]
+    assert "clear_fg_motion" not in {name for _, name in eng_calls}
+    hold_line = min(ln for ln, name in eng_calls if name == "_bounded_kinetic_hold")
+    store_line = min(ln for ln, name in eng_calls if name == "store_shot")
+    assert hold_line < store_line
+    assert "clear_fg_motion" not in repo_ast_cache.call_names(sh_fns["_reveal_custom_body"])
+
+    dissolve_fn = repo_ast_cache.find_func(repo_root / "components" / "layout.py", "_dissolve_plate")
+    assert dissolve_fn is not None
+    dissolve_calls = [(n.lineno, n.func.id if isinstance(n.func, ast.Name) else n.func.attr)
+                      for n in ast.walk(dissolve_fn) if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))]
+    clear_line = min(ln for ln, name in dissolve_calls if name == "_clear_scene_fg_motion")
+    fade_line = min(ln for ln, name in dissolve_calls if name == "FadeIn")
+    assert clear_line < fade_line
 
 
 def test_component_architecture_zero_cycles_and_function_size_bounds(repo_ast_cache):
@@ -2758,18 +2700,16 @@ def test_plate_resolution_respect_manim_config_and_8k_px_scale(tmp_path: Path, m
 
 
 @pytest.mark.requires_pil
-def test_filter_radii_scale_proportionally_720p_4k_8k(tmp_path: Path, monkeypatch, pil_image, pil_filter):
-    """UnsharpMask, bleed seam blur, and caller blur radii scale in exact 1:3:6 ratio across 720p, 4K, 8K."""
+def test_scale_filter_radius_and_grade_unsharp_mask_ratio(monkeypatch, pil_image, pil_filter):
+    """scale_filter_radius and grade_image UnsharpMask scale in exact 1:3:6 ratio across 720p, 4K, 8K."""
     from components import plates
 
-    # 1. Pure scale_filter_radius proportionality
     r_720 = plates.scale_filter_radius(3.0, 1280)
     r_4k = plates.scale_filter_radius(3.0, 3840)
     r_8k = plates.scale_filter_radius(3.0, 7680)
     assert math.isclose(r_4k / r_720, 3.0, rel_tol=1e-6)
     assert math.isclose(r_8k / r_720, 6.0, rel_tol=1e-6)
 
-    # 2. UnsharpMask in grade_image scales with image width
     usm_radii: list[float] = []
     orig_usm = pil_filter.UnsharpMask
 
@@ -2784,60 +2724,39 @@ def test_filter_radii_scale_proportionally_720p_4k_8k(tmp_path: Path, monkeypatc
     assert math.isclose(usm_radii[1] / usm_radii[0], 3.0, rel_tol=1e-4)
     assert math.isclose(usm_radii[2] / usm_radii[0], 6.0, rel_tol=1e-4)
 
-    # 3. Caller blur in render_plate_to_cache, render_bleed_to_cache, render_split_to_cache, _prep_image, plate2
+
+@pytest.mark.requires_pil
+@pytest.mark.parametrize("method", ["render_plate_to_cache", "render_split_to_cache", "_prep_image", "plate2", "render_bleed_to_cache"])
+def test_plate_engine_blur_radii_scale_proportionally(tmp_path: Path, monkeypatch, pil_image, pil_filter, method: str):
+    """Caller blur and bleed seam GaussianBlur radii scale in exact 3x ratio between 640px and 1920px."""
+    from components import plates
+
     src_dir = tmp_path / "assets" / "ch01"
     src_dir.mkdir(parents=True, exist_ok=True)
     pil_image.new("RGB", (320, 180), (60, 80, 120)).save(src_dir / "a.jpg")
     pil_image.new("RGB", (320, 180), (120, 80, 60)).save(src_dir / "b.jpg")
     _install_fake_manim_for_plate_tests(monkeypatch, pixel_w=1280, pixel_h=720)
-
-    blur_radii: list[float] = []
-    orig_fast_blur = plates.fast_gaussian_blur
-
-    def _spy_fast_blur(im, radius, **kw):
-        blur_radii.append(float(radius))
-        return orig_fast_blur(im, radius, **kw)
-
-    monkeypatch.setattr(plates, "fast_gaussian_blur", _spy_fast_blur)
     eng = plates.ChapterPlateEngine("ch01", cache_subdir="graded", real_root=tmp_path / "assets", offline=True)
 
-    # Compare 640px vs 1920px (exact 3x width ratio, fast in headless tests)
-    blur_radii.clear()
-    eng.render_plate_to_cache("a.jpg", blur=3.0, target_size=(640, 360))
-    eng.render_plate_to_cache("a.jpg", blur=3.0, target_size=(1920, 1080))
-    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
+    radii: list[float] = []
+    if method == "render_bleed_to_cache":
+        orig_gb = pil_filter.GaussianBlur
+        monkeypatch.setattr(pil_filter, "GaussianBlur", lambda radius=2: (radii.append(float(radius)), orig_gb(radius=radius))[1])
+        eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(640, 360))
+        r_small = radii[0]
+        radii.clear()
+        eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(1920, 1080))
+        assert math.isclose(radii[0] / r_small, 3.0, rel_tol=1e-6)
+        return
 
-    blur_radii.clear()
-    eng.render_split_to_cache("a.jpg", "b.jpg", rblur=3.0, lblur=0.0, target_size=(640, 360))
-    eng.render_split_to_cache("a.jpg", "b.jpg", rblur=3.0, lblur=0.0, target_size=(1920, 1080))
-    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
-
-    blur_radii.clear()
-    eng._prep_image("a.jpg", blur=3.0, target_size=(640, 360))
-    eng._prep_image("a.jpg", blur=3.0, target_size=(1920, 1080))
-    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
-
-    blur_radii.clear()
-    eng.plate2("a.jpg", blur=3.0, target_size=(640, 360))
-    eng.plate2("a.jpg", blur=3.0, target_size=(1920, 1080))
-    assert math.isclose(blur_radii[1] / blur_radii[0], 3.0, rel_tol=1e-6)
-
-    # 4. Bleed seam GaussianBlur(24) scales with plate width
-    gblur_radii: list[float] = []
-    orig_gb = pil_filter.GaussianBlur
-
-    def _spy_gb(radius=2):
-        gblur_radii.append(float(radius))
-        return orig_gb(radius=radius)
-
-    monkeypatch.setattr(pil_filter, "GaussianBlur", _spy_gb)
-    gblur_radii.clear()
-    eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(640, 360))
-    r_small = gblur_radii[0]
-    gblur_radii.clear()
-    eng.render_bleed_to_cache("a.jpg", blur=0, target_size=(1920, 1080))
-    r_large = gblur_radii[0]
-    assert math.isclose(r_large / r_small, 3.0, rel_tol=1e-6)
+    orig_fast_blur = plates.fast_gaussian_blur
+    monkeypatch.setattr(plates, "fast_gaussian_blur", lambda im, radius, **kw: (radii.append(float(radius)), orig_fast_blur(im, radius, **kw))[1])
+    for sz in ((640, 360), (1920, 1080)):
+        if method == "render_split_to_cache":
+            eng.render_split_to_cache("a.jpg", "b.jpg", rblur=3.0, lblur=0.0, target_size=sz)
+        else:
+            getattr(eng, method)("a.jpg", blur=3.0, target_size=sz)
+    assert math.isclose(radii[1] / radii[0], 3.0, rel_tol=1e-6)
 
 
 @pytest.mark.requires_pil
@@ -2909,7 +2828,7 @@ def test_rgba_padding_compensated_foreground_sizing(tmp_path: Path, monkeypatch,
 
 
 @pytest.mark.requires_pil
-def test_bt709_smooth_tonemap_and_cache_hygiene(pil_image):
+def test_bt709_smooth_tonemap_and_cache_hygiene(pil_image, repo_ast_cache):
     """grade_image is smooth & monotonic around darken=0.85, restores dark detail, keeps WCAG/APCA compliance."""
     from components import plates
     from components.tokens import rgb_to_hex
@@ -2950,12 +2869,12 @@ def test_bt709_smooth_tonemap_and_cache_hygiene(pil_image):
     # 4. Cache version bumped & stale 4K prefix/docstrings removed
     assert plates.PLATE_CACHE_VER != "mustafa-dec29-8k-clarity1"
     repo_root = Path(__file__).resolve().parents[1]
-    rm_src = (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
-    assert "bg4k_" not in rm_src
+    rm_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(repo_root / "components" / "realmedia.py"))
+    assert not any("bg4k_" in s for s in rm_strings)
     assert "4K (3840x2160)" not in (plates.ChapterPlateEngine.__doc__ or "")
 
 
-def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch):
+def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch, repo_ast_cache):
     """Zero-dependency headless verification of resolution, px_scale, filter, padding, and tone-map math."""
     from conftest import install_fake_manim_plate
     from components import plates
@@ -2992,7 +2911,8 @@ def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch):
     # 5. Cache version & stale 4K cleanup
     assert plates.PLATE_CACHE_VER != "mustafa-dec29-8k-clarity1"
     repo_root = Path(__file__).resolve().parents[1]
-    assert "bg4k_" not in (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
+    rm_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(repo_root / "components" / "realmedia.py"))
+    assert not any("bg4k_" in s for s in rm_strings)
     assert "4K (3840x2160)" not in (plates.ChapterPlateEngine.__doc__ or "")
 
 
@@ -3002,28 +2922,41 @@ def test_hud_partitioning_and_font_floor_contracts_headless(repo_ast_cache):
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
-    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
-    three_d_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
-    cards_src = (repo_root / "components" / "cards.py").read_text(encoding="utf-8")
-    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
+    sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
+    three_d_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
+    helpers_tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
 
     # 1. Zero legacy _is_2d_hud opt-in tags remain in sync.py or three_d.py
-    assert "_is_2d_hud" not in three_d_src
-    assert "_is_2d_hud" not in sync_src
+    assert "_is_2d_hud" not in (repo_ast_cache.names_used(three_d_tree) | set(repo_ast_cache.string_constants(three_d_tree)))
+    assert "_is_2d_hud" not in (repo_ast_cache.names_used(sync_tree) | set(repo_ast_cache.string_constants(sync_tree)))
 
     # 2. Automatic recursive partitioning & 3D exclusion in sync.py and shot_helpers.py
-    assert "_is_atomic_3d" in sync_src
-    assert "_filter_pure_2d_hud_targets" in sync_src
-    assert "_filter_2d_hud_mobs" in helpers_src
+    sync_names = repo_ast_cache.names_used(sync_tree)
+    assert {"_is_atomic_3d", "_filter_pure_2d_hud_targets"}.issubset(sync_names)
+    assert "_filter_2d_hud_mobs" in repo_ast_cache.names_used(helpers_tree)
 
     # 3. Hard MIN_FONT_SIZE (24pt) floor in lint_frame and Regular default in editorial_line
-    assert "max(\n            float(MIN_FONT_SIZE)," in sync_src
-    cards_tree = repo_ast_cache.get_tree(repo_root / "components" / "cards.py")
-    ed_fn = next(n for n in cards_tree.body if isinstance(n, ast.FunctionDef) and n.name == "editorial_line")
-    ed_src = ast.get_source_segment(cards_src, ed_fn) or ""
-    assert 'weight if weight is not None else "Regular"' in ed_src
-    assert ">= 42" not in ed_src
-    assert "min_font_size=MIN_FONT_SIZE" in ed_src
+    assert any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "max"
+        and any(isinstance(a, ast.Call) and isinstance(a.func, ast.Name) and a.func.id == "float"
+                and a.args and isinstance(a.args[0], ast.Name) and a.args[0].id == "MIN_FONT_SIZE" for a in n.args)
+        for n in ast.walk(sync_tree)
+    )
+    ed_fn = repo_ast_cache.find_func(repo_root / "components" / "cards.py", "editorial_line")
+    assert ed_fn is not None
+    assert "Regular" in repo_ast_cache.string_constants(ed_fn)
+    assert any(isinstance(n, ast.IfExp) and isinstance(n.orelse, ast.Constant) and n.orelse.value == "Regular" for n in ast.walk(ed_fn))
+    assert not any(
+        isinstance(n, ast.Compare) and any(isinstance(op, ast.GtE) for op in n.ops)
+        and any(isinstance(c, ast.Constant) and c.value == 42 for c in n.comparators)
+        for n in ast.walk(ed_fn)
+    )
+    assert any(
+        isinstance(n, ast.keyword) and n.arg == "min_font_size" and isinstance(n.value, ast.Name) and n.value.id == "MIN_FONT_SIZE"
+        for n in ast.walk(ed_fn)
+    )
 
 
 def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
@@ -3032,23 +2965,22 @@ def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
-    helpers_src = (repo_root / "components" / "shot_helpers.py").read_text(encoding="utf-8")
-
-    assert "_fg_motion_entries" not in helpers_src
-    assert "class ShotMotionController" in helpers_src
-    assert "def attach_fg_updater(" in helpers_src
-    assert "_preroll_wait_on_prev_plate" in helpers_src
-    assert "suspend_for_targets" in helpers_src
+    tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
+    top_classes = {n.name for n in tree.body if isinstance(n, ast.ClassDef)}
+    top_funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    sh_tokens = repo_ast_cache.names_used(tree) | set(repo_ast_cache.string_constants(tree))
+    assert "_fg_motion_entries" not in sh_tokens
+    assert "ShotMotionController" in top_classes
+    assert "attach_fg_updater" in top_funcs
+    assert {"_preroll_wait_on_prev_plate", "suspend_for_targets"}.issubset(sh_tokens)
 
     # Verify play_rehook_beat uses one disjoint assembly on full label VGroup (no label[0] truncation)
-    tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
     rh_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_rehook_beat")
-    rh_src = ast.get_source_segment(helpers_src, rh_fn) or ""
-    assert "write_rtl(label[0]" not in rh_src
-    assert "pop_in(badge," not in rh_src
-    assert "pop_in(badge[0]" in rh_src
-    assert "pop_in(ic" in rh_src
-    assert "write_rtl(label," in rh_src
+    rh_calls = [n for n in ast.walk(rh_fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    write_rtl_args = [ast.unparse(c.args[0]) for c in rh_calls if c.func.id == "write_rtl" and c.args]
+    pop_in_args = [ast.unparse(c.args[0]) for c in rh_calls if c.func.id == "pop_in" and c.args]
+    assert "label[0]" not in write_rtl_args and "label" in write_rtl_args
+    assert "badge" not in pop_in_args and "badge[0]" in pop_in_args and "ic" in pop_in_args
 
     from components.tokens import clear_fg_motion_updaters
     # Execute ShotMotionController logic directly via lightweight headless namespace
@@ -3350,25 +3282,38 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
 
     # 3. BOLD numeric defaults & parameterized 3D primitive builders
     repo_root = Path(__file__).resolve().parents[1]
-    badges_src = (repo_root / "components" / "badges.py").read_text(encoding="utf-8")
-    three_d_src = (repo_root / "components" / "three_d.py").read_text(encoding="utf-8")
-    assert 'weight="BOLD"' in badges_src
-    assert 'value_weight="BOLD"' in badges_src
-    assert 'value_weight="BOLD"' in three_d_src
-
+    badges_tree = repo_ast_cache.get_tree(repo_root / "components" / "badges.py")
     td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
-    td_fns = {n.name: ast.get_source_segment(three_d_src, n) or "" for n in td_tree.body if isinstance(n, ast.FunctionDef)}
-    assert "_faceted_prism" in td_fns and "set_shade_in_3d(False)" in td_fns["_faceted_prism"]
+
+    def _has_bold_default(tree_node: ast.AST, param_name: str) -> bool:
+        for fn in ast.walk(tree_node):
+            if isinstance(fn, ast.FunctionDef):
+                all_args = list(fn.args.args) + list(fn.args.kwonlyargs)
+                defaults = [None] * (len(fn.args.args) - len(fn.args.defaults)) + list(fn.args.defaults) + list(fn.args.kw_defaults)
+                for a, d in zip(all_args, defaults):
+                    if a.arg == param_name and isinstance(d, ast.Constant) and d.value == "BOLD":
+                        return True
+        return any(
+            isinstance(kw, ast.keyword) and kw.arg == param_name and isinstance(kw.value, ast.Constant) and kw.value.value == "BOLD"
+            for kw in ast.walk(tree_node)
+        )
+
+    assert _has_bold_default(badges_tree, "weight")
+    assert _has_bold_default(badges_tree, "value_weight")
+    assert _has_bold_default(td_tree, "value_weight")
+
+    td_fns = {n.name: n for n in td_tree.body if isinstance(n, ast.FunctionDef)}
+    assert "_faceted_prism" in td_fns
+    assert any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "set_shade_in_3d"
+        and c.args and isinstance(c.args[0], ast.Constant) and c.args[0].value is False
+        for c in ast.walk(td_fns["_faceted_prism"])
+    )
     for builder_name in ("plinth_3d", "dossier_3d", "bank_card_3d", "block_3d", "pedestal_3d", "tower_3d", "cabinet_3d"):
         assert builder_name in td_fns, f"Missing 3D builder {builder_name}"
-        src = td_fns[builder_name]
-        assert "_faceted_prism(" in src
-        assert "mark_lint_ignore(" not in src
-        if builder_name in ("plinth_3d", "pedestal_3d"):
-            assert "_apply_level_tilt(" in src
-        else:
-            assert "_apply_tilt(" in src
-        assert "frame_3d_safe(" in src
+        calls = repo_ast_cache.call_names(td_fns[builder_name])
+        assert "_faceted_prism" in calls and "mark_lint_ignore" not in calls and "frame_3d_safe" in calls
+        assert ("_apply_level_tilt" if builder_name in ("plinth_3d", "pedestal_3d") else "_apply_tilt") in calls
 
 
 def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
@@ -3460,7 +3405,7 @@ def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
         assert "_clear_fg_motion" in m_src, f"SyncedChapterScene.{m_name} must clear FG motion"
 
 
-def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path):
+def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path, repo_ast_cache):
     """Verify validate_file enforces 10% TTML safe margins by default, BiDi strips stray space before ':'/'.', and scripts are clean."""
     from pipeline import captions
 
@@ -3517,7 +3462,7 @@ def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path)
         "videos/iraq-digital-govt/script-round36.txt",
         "videos/iraq-digital-govt/script_segments.json",
     ):
-        text = (repo_root / rel).read_text(encoding="utf-8")
+        text = repo_ast_cache.get_text(repo_root / rel)
         assert "SuperQi ،" not in text, f"Stray space before Arabic comma found in {rel}"
 
 
@@ -3874,7 +3819,7 @@ def test_shared_layout_portrait_and_device_mockup_primitives():
 
 
 @pytest.mark.requires_pil
-def test_plates_pil_only_fallbacks_and_portrait_cache_keys(tmp_path, monkeypatch):
+def test_plates_pil_only_fallbacks_and_portrait_cache_keys(tmp_path, monkeypatch, repo_ast_cache):
     """All 5 numpy-dependent plates.py functions work when np is None and portrait/card keys hash version+params."""
     from PIL import Image
     from components import plates
@@ -3901,13 +3846,13 @@ def test_plates_pil_only_fallbacks_and_portrait_cache_keys(tmp_path, monkeypatch
     bleed_out = eng.render_bleed_to_cache("sample.jpg", side="right", frac=0.6)
     assert bleed_out.exists() and bleed_out.stat().st_size > 100
 
-    rm_src = (repo_root / "components" / "realmedia.py").read_text(encoding="utf-8")
-    assert "PLATE_CACHE_VER,\n            src_path.name," in rm_src
-    assert "scaled_blur," in rm_src and "shadow_blur," in rm_src
+    rm_tree = repo_ast_cache.get_tree(repo_root / "components" / "realmedia.py")
+    rm_names = repo_ast_cache.names_used(rm_tree)
+    assert {"PLATE_CACHE_VER", "scaled_blur", "shadow_blur"}.issubset(rm_names)
 
 
 @pytest.mark.requires_manim
-def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint():
+def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint(repo_ast_cache):
     """plinth_3d/pedestal_3d stay level, cabinet_3d(bays=0) renders 0 bays, server_rack 3D details clear front face, and ShotScene lints UI contrast."""
     from components.three_d import cabinet_3d, pedestal_3d, plinth_3d, server_rack
     from components.sync import ShotScene
@@ -3929,8 +3874,13 @@ def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint():
     for detail in (blade0[1], blade0[2], blade0[3]):
         assert float(detail.get_z()) > body_front_z
 
-    sync_src = (Path(__file__).resolve().parents[1] / "components" / "sync.py").read_text(encoding="utf-8")
-    assert "self.lint_frame(check_ui_contrast=True)" in sync_src
+    import ast
+    sync_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "sync.py")
+    assert any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "lint_frame"
+        and any(kw.arg == "check_ui_contrast" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in c.keywords)
+        for c in ast.walk(sync_tree)
+    )
     assert hasattr(ShotScene, "tear_down")
 
 
@@ -3986,7 +3936,7 @@ def test_choreography_custom_early_fg_motion_and_focus_push_budget():
     assert pushes == ["S37Timeline:s37.sep"]
 
 
-def test_webvtt_safe_margin_settings_validation_and_shipped_tracks(tmp_path):
+def test_webvtt_safe_margin_settings_validation_and_shipped_tracks(tmp_path, repo_ast_cache):
     """WebVTT enforces 10% safe margins (line:90%,end position:50% size:80% align:center) with check_regions opt-out."""
     from pipeline import audio_master, captions, qc_local
 
@@ -4024,7 +3974,7 @@ def test_webvtt_safe_margin_settings_validation_and_shipped_tracks(tmp_path):
     cap_dir = Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt" / "captions"
     for fname, lang in (("captions.ar.vtt", "ar"), ("captions.en.vtt", "en")):
         fpath = cap_dir / fname
-        raw = fpath.read_text(encoding="utf-8")
+        raw = repo_ast_cache.get_text(fpath)
         assert captions.validate_vtt_headers(raw, expected_language=lang) == []
         cues, probs = captions.validate_file(fpath, require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"))
         assert len(cues) == 403 and probs == []
@@ -4198,10 +4148,9 @@ def test_frame_linter_tracks_all_3d_primitive_obstacles():
 
 
 @pytest.mark.requires_manim
-def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_number():
+def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_number(repo_ast_cache):
     """Verify scale_with_font_tracking updates child text _effective_font_size in pct_num readouts
     and ar_decimal_number uses public DecimalNumber with bounded lru_cache(maxsize=256)."""
-    import inspect
     from components import arabic
     from components.badges import pct_num
     from components.sync import effective_font_size_for_mobject
@@ -4216,13 +4165,14 @@ def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_num
     dec = arabic.ar_decimal_number(42.5, num_decimal_places=1, size=48, color=C.CREAM)
     assert dec.get_value() == 42.5
     assert not hasattr(arabic, "_KufiDecimalNumber")
-    assert "_string_to_mob" not in inspect.getsource(arabic)
+    assert "_string_to_mob" not in repo_ast_cache.names_used(repo_ast_cache.get_tree(REPO_ROOT / "components" / "arabic.py"))
     assert arabic._kufi_decimal_glyph_template.cache_info().maxsize == 256
 
 
-def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkeypatch):
+def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkeypatch, repo_ast_cache):
     """dispatch_retention_beats registers 4th-element visual configs (skipping 'custom'),
     and ChapterDriver scopes _fired_extra_focus_cues per shot."""
+    import ast
     from conftest import load_sync_module_with_stub_manim
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -4240,45 +4190,47 @@ def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkey
     assert "s05.hook" in pending
     assert pending["s05.hook"]["text"] == "أين الميزانية؟"
 
-    # Per-shot _fired_extra_focus_cues reset check on ChapterDriver source
-    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
-    assert "_fired_extra_focus_cues = set()" in sync_src
+    # Per-shot _fired_extra_focus_cues reset check on sync.py AST
+    sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
+    assert any(
+        isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Attribute) and t.attr == "_fired_extra_focus_cues" for t in n.targets)
+        and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == "set"
+        for n in ast.walk(sync_tree)
+    )
 
 
-def test_shot_helpers_rehook_plate_mob_contract_reveal_modes_and_grid_kw():
+def test_shot_helpers_rehook_plate_mob_contract_reveal_modes_and_grid_kw(repo_ast_cache):
     """Verify play_rehook_beat requires plate_mob, all 4 reveal bodies call _complete_revealed_cue,
     and cine() accepts grid= directly without _hdr_kw."""
     import ast
 
     repo_root = Path(__file__).resolve().parents[1]
-    sh_path = repo_root / "components" / "shot_helpers.py"
-    sh_src = sh_path.read_text(encoding="utf-8")
-    sh_tree = ast.parse(sh_src)
+    sh_tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
     fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
 
     assert "_hdr_kw" not in fn_map, "_hdr_kw helper must be deleted"
     assert "play_rehook_beat" in fn_map
-    pr_args = fn_map["play_rehook_beat"].args
+    pr_fn = fn_map["play_rehook_beat"]
+    pr_args = pr_fn.args
     kwonly_names = [a.arg for a in pr_args.kwonlyargs]
     assert "plate_mob" in kwonly_names
     pm_idx = kwonly_names.index("plate_mob")
     assert pr_args.kw_defaults[pm_idx] is None, "plate_mob must be a required keyword-only argument"
-    pr_src = ast.get_source_segment(sh_src, fn_map["play_rehook_beat"]) or ""
-    assert "if plate_mob is None:" in pr_src and "raise ValueError" in pr_src
+    assert any(
+        isinstance(n, ast.If) and isinstance(n.test, ast.Compare)
+        and isinstance(n.test.left, ast.Name) and n.test.left.id == "plate_mob"
+        and any(isinstance(s, ast.Raise) for s in n.body)
+        for n in ast.walk(pr_fn)
+    )
 
     for fn_name in ("_reveal_show_body", "_reveal_cued_body", "_reveal_graph_body", "_reveal_linear_body"):
         assert fn_name in fn_map, f"Missing reveal body {fn_name}"
-        calls = [
-            (n.func.id if isinstance(n.func, ast.Name) else (n.func.attr if isinstance(n.func, ast.Attribute) else ""))
-            for n in ast.walk(fn_map[fn_name])
-            if isinstance(n, ast.Call)
-        ]
-        assert "_complete_revealed_cue" in calls, f"{fn_name} must call _complete_revealed_cue"
+        assert "_complete_revealed_cue" in repo_ast_cache.call_names(fn_map[fn_name]), f"{fn_name} must call _complete_revealed_cue"
 
     cine_kwonly = [a.arg for a in fn_map["cine"].args.kwonlyargs]
     assert "grid" in cine_kwonly
-    assert "def _fire_pending_visual_rehooks(" in sh_src
-    assert "def _normalize_cue_candidates(" in sh_src
+    assert {"_fire_pending_visual_rehooks", "_normalize_cue_candidates"}.issubset(fn_map)
 
 
 

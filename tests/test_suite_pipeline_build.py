@@ -196,14 +196,14 @@ def test_arabic_cue_normalization_and_alignment():
 # 3. Captions, SEO, Sources & Episode Delivery Layout
 # ---------------------------------------------------------------------------
 
-def test_delivered_captions_pass_readability_and_parity(tmp_path: Path):
+def test_delivered_captions_pass_readability_and_parity(tmp_path: Path, repo_ast_cache):
     import inspect
     from pipeline import captions as cap_mod
 
     for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.en.srt", "captions.en.vtt"):
         p = CAPTIONS_DIR / fname
         assert p.is_file(), f"Missing delivered caption: {p}"
-        text = p.read_text(encoding="utf-8")
+        text = repo_ast_cache.get_text(p)
         assert len(text.strip()) > 200
         assert FORBIDDEN_GOOGLE_AR not in text
 
@@ -228,21 +228,21 @@ def test_delivered_captions_pass_readability_and_parity(tmp_path: Path):
     assert res["ok"] is True, f"Caption readability failed: {res}"
 
 
-def test_metadata_seo_sources_localization_and_no_shorts():
-    seo = (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8")
+def test_metadata_seo_sources_localization_and_no_shorts(repo_ast_cache, live_sources_payloads):
+    seo = repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md")
     assert FORBIDDEN_GOOGLE_AR not in seo
     assert "00:00" in seo
     assert "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية" in seo
     assert "> #العراق #الاقتصاد_الرقمي #عراق_باس #التحول_الرقمي #الفرقدي_العراقي" in seo
     assert "> `#العراق #الاقتصاد_الرقمي #عراق_باس #التحول_الرقمي #الفرقدي_العراقي`" not in seo
 
-    loc = json.loads((EPISODE_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
+    loc = repo_ast_cache.get_json(EPISODE_DIR / "localization_manifest.json")
     assert isinstance(loc, dict) and loc
 
-    eng = (EPISODE_DIR / "engagement_kit.md").read_text(encoding="utf-8")
+    eng = repo_ast_cache.get_text(EPISODE_DIR / "engagement_kit.md")
     assert FORBIDDEN_GOOGLE_AR not in eng
 
-    sources = json.loads((PLAN_DIR / "sources.json").read_text(encoding="utf-8"))
+    sources = live_sources_payloads.catalog
     entries = sources.get("sources") if isinstance(sources, dict) else sources
     assert entries
     for item in entries:
@@ -261,15 +261,15 @@ def test_metadata_seo_sources_localization_and_no_shorts():
     assert lap._scan_forbidden_strings("IMAGE-SOURCES.md", "test")
 
 
-def test_makefile_and_pyproject_standards():
-    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+def test_makefile_and_pyproject_standards(repo_ast_cache):
+    mk = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     for target in ("test:", "lint:", "compile:", "qc:", "package:"):
         assert target in mk
     assert "ruff check pipeline/ components/ tests/ videos/ plan/" in mk
     assert "compileall -q pipeline/ components/ tests/ videos/ plan/" in mk
     assert not re.search(r"(?m)^shorts\b", mk)
     assert "EPISODE" in mk and "EPISODE_DIR          ?= videos/$(EPISODE)" in mk
-    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject = repo_ast_cache.get_text(REPO_ROOT / "pyproject.toml")
     assert "ruff" in pyproject
 
 
@@ -353,7 +353,7 @@ def test_profile_aliases_and_single_pass_finalize_profile(tmp_path: Path, monkey
 
 
 def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_path: Path):
-    from pipeline import captions as cap_mod, localization_and_publish as lp
+    from pipeline import localization_and_publish as lp
 
     dest = episode.scaffold_project(
         "ep99-test",
@@ -394,7 +394,6 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
     chapters = build_video.discover_episode_chapters(dest, repo_root=tmp_path)
     assert len(chapters) == 1 and chapters[0][2] == "Chapter01"
 
-    # Kit, MLA, TTML 1.0 parity, and all 6 caption tracks pass immediately with zero manual edits
     kit_rep = lp.validate_kit(
         dest / "analytics_cadence.json",
         dest / "engagement_kit.md",
@@ -410,11 +409,19 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
     assert mla_rep["passed"] is True, mla_rep["errors"]
     assert mla_rep["checks"].get("ttml_1_0_parity") is True
 
-    # compile_ar_captions_from_script respects timeline_duration_s=4.0s from script_segments.json by default
     ar_cues = lp.parse_srt((dest / "captions" / "captions.ar.srt").read_text(encoding="utf-8"))
     assert len(ar_cues) == 2 and ar_cues[-1].end_srt == "00:00:04,000"
 
-    # Validate all 6 caption tracks with pipeline/captions.py CLI rules (--max-cpl 42 --max-cps 20)
+
+def test_unified_episode_scaffolder_captions_cli_hygiene_and_title_guards(tmp_path: Path):
+    from pipeline import captions as cap_mod
+
+    dest = episode.scaffold_project(
+        "ep99-hygiene",
+        title="حلقة اختبارية",
+        in_videos=True,
+        repo_root=tmp_path,
+    )
     for rel_cap, extra_flags in (
         ("captions/captions.ar.srt", []),
         ("captions/captions.ar.vtt", []),
@@ -441,7 +448,6 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
         )
         assert proc.returncode == 0, f"{rel_cap} failed captions.py --validate: {proc.stdout}\n{proc.stderr}"
 
-    # Verify zero iraq-digital-govt leakage, tracking params, Shorts keys, or forbidden Arabic chars
     cadence_data = json.loads((dest / "analytics_cadence.json").read_text(encoding="utf-8"))
     assert "shorts_to_long_funnel" not in cadence_data
     assert "vertical_shorts" not in cadence_data["publishing_cadence"]
@@ -456,7 +462,6 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
             assert bad not in text, f"Forbidden token {bad!r} in {fpath}"
     assert cap_mod is not None
 
-    # Scaffolder rejects forbidden Arabic letters / clickbait in --title
     with pytest.raises(ValueError):
         episode.scaffold_project("ep99-bad-char", title="حلقة پ تجربة", in_videos=True, repo_root=tmp_path)
     with pytest.raises(ValueError):
@@ -576,7 +581,7 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, r
 
     # 4. Strict Layer-0 DAG: components/ may only import pipeline.common; pipeline/common.py imports neither
     for py_file in sorted((REPO_ROOT / "components").rglob("*.py")):
-        src, tree = repo_ast_cache.get_source_and_tree(py_file)
+        tree = repo_ast_cache.get_tree(py_file)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pipeline":
                 if node.module != "pipeline.common":
@@ -585,7 +590,13 @@ def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, r
                 for alias in node.names:
                     if alias.name.split(".")[0] == "pipeline" and alias.name != "pipeline.common":
                         pytest.fail(f"Upward import in {py_file}: {alias.name}")
-        assert 'import_module("pipeline' not in src and "import_module('pipeline" not in src
+            if isinstance(node, ast.Call):
+                fn = node.func
+                if (
+                    ((isinstance(fn, ast.Name) and fn.id == "import_module") or (isinstance(fn, ast.Attribute) and fn.attr == "import_module"))
+                    and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str) and node.args[0].value.startswith("pipeline")
+                ):
+                    pytest.fail(f"Dynamic pipeline import in {py_file}:{node.lineno}")
 
     common_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "common.py")
     for node in ast.walk(common_tree):
@@ -712,9 +723,9 @@ def test_audio_mastering_silent_loudnorm_and_short_stem_padding(tmp_path: Path, 
     assert any("apad=whole_dur=3.100000" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[2])
 
 
-def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path):
+def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path, repo_ast_cache):
     # 1. Canonical 14 concise Arabic chapter titles match metadata_seo.md (plain MM:SS Title format)
-    seo_text = (EPISODE_DIR / "metadata_seo.md").read_text(encoding="utf-8")
+    seo_text = repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md")
     seo_titles = re.findall(r"^\d{2}:\d{2}\s+(.+)$", seo_text, flags=re.MULTILINE)
     assert len(seo_titles) == 14
     ep_titles = [ch.title_ar for ch in episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT).chapters]
@@ -748,7 +759,7 @@ def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path):
     assert dry_json["tts_mastering"] is True and dry_json["voice_pcm"] is True
 
     # 4. Makefile has no legacy template-dir or Variant B text and forwards TTS_MASTERING & VOICE_PCM
-    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    mk = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     assert "template/" not in mk and "Variant B" not in mk
     assert "TTS_MASTERING" in mk and "VOICE_PCM" in mk
 
@@ -810,7 +821,7 @@ def test_audio_pcm_containment_and_finalize_cli_parity(tmp_path: Path):
     assert parsed.tts_mastering is True and parsed.voice_pcm is True
 
 
-def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, monkeypatch):
+def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, monkeypatch, repo_ast_cache):
     """Already-mixed stereo WAV bypasses raw PCM flags, and 4K/8K mezzanine paths stay isolated."""
     import argparse
     import wave
@@ -871,11 +882,11 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
     assert mez_4k_prores.name == "iraq_digital_govt_master_mezzanine_4k.mov"
     assert mez_8k_prores.name == "iraq_digital_govt_master_mezzanine_8k.mov"
     assert mez_4k_ffv1 != mez_8k_ffv1
-    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    mk = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     assert "_master_mezzanine_8k" in mk and "_master_mezzanine_4k" in mk
 
 
-def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path):
+def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path, repo_ast_cache):
     """Deterministic segment compilation into SRT/VTT with hard-fail on unmatched Arabic cues."""
     from pipeline import localization_and_publish as loc
 
@@ -898,9 +909,9 @@ def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path):
     out_ar_vtt.write_text(loc.format_vtt(ar_cues), encoding="utf-8")
     out_en_vtt.write_text(loc.format_vtt(en_cues), encoding="utf-8")
 
-    assert loc.compile_script_from_segments(manifest) == script_path.read_text(encoding="utf-8")
-    assert out_ar_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.ar.srt").read_text(encoding="utf-8")
-    assert out_en_srt.read_text(encoding="utf-8") == (ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8")
+    assert loc.compile_script_from_segments(manifest) == repo_ast_cache.get_text(script_path)
+    assert out_ar_srt.read_text(encoding="utf-8") == repo_ast_cache.get_text(ep_dir / "captions" / "captions.ar.srt")
+    assert out_en_srt.read_text(encoding="utf-8") == repo_ast_cache.get_text(ep_dir / "captions" / "captions.en.srt")
     assert "\u200f" in out_ar_srt.read_text(encoding="utf-8")
     assert out_ar_vtt.read_text(encoding="utf-8").startswith("WEBVTT") and out_en_vtt.read_text(encoding="utf-8").startswith("WEBVTT")
 
@@ -910,7 +921,7 @@ def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path):
         loc.translate_cues_to_english([fake_cue], cue_map={})
 
 
-def test_evergreen_dialect_and_mobile_title_seo_parity():
+def test_evergreen_dialect_and_mobile_title_seo_parity(repo_ast_cache):
     """Evergreen dialect rules, mobile title_en parity across 4 sources, and YouTube SEO tags <= 500 chars."""
     import importlib
     import re
@@ -920,16 +931,16 @@ def test_evergreen_dialect_and_mobile_title_seo_parity():
     ep_cfg = importlib.import_module("videos.iraq-digital-govt.episode_config")
     assert not hasattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS")
 
-    raw_segments = (ep_dir / "script_segments.json").read_text(encoding="utf-8")
+    raw_segments = repo_ast_cache.get_text(ep_dir / "script_segments.json")
     assert "غوغل" not in raw_segments and "كوكل" in raw_segments
     assert "الدفع بواسطة كي أو غيرها" in raw_segments and "بوابة كي" not in raw_segments
     assert not re.search(r"(?<!ال)دفع بواسطة كي", raw_segments)
     for pat in qc_local._PREMATURE_PROMISE_PATTERNS:
         assert not re.search(pat, raw_segments)
 
-    ep_json = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
-    loc_manifest = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
-    meta_md = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    ep_json = repo_ast_cache.get_json(ep_dir / "episode.json")
+    loc_manifest = repo_ast_cache.get_json(ep_dir / "localization_manifest.json")
+    meta_md = repo_ast_cache.get_text(ep_dir / "metadata_seo.md")
     expected_title_en = "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?"
     assert len(expected_title_en) <= 60
     assert ep_json["title_en"] == ep_cfg.LOCALIZED_TITLE_EN == loc_manifest["localized_title"] == expected_title_en
@@ -1531,8 +1542,8 @@ def test_hevc_8k60_sdr_routing_and_qc_core_encoding_enforcement(tmp_path: Path, 
     yt_sdr = audio_master.EXPORT_PROFILES["youtube-8k60"]
     assert (yt_sdr["video_bitrate"], yt_sdr["maxrate"], yt_sdr["bufsize"]) == ("80M", "120M", "240M")
     assert yt_sdr["qc_max_bitrate_mbps"] == 132.0 and "youtube-8k60-sdr" not in audio_master.EXPORT_PROFILES
-    bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
-    assert "--aces2-lut" not in bv_src and "--hdr-transfer" not in bv_src
+    bv_opts = {opt for act in build_video._build_cli_parser()._actions for opt in act.option_strings}
+    assert "--aces2-lut" not in bv_opts and "--hdr-transfer" not in bv_opts
 
     ok_vid = {
         "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main",
@@ -1562,7 +1573,7 @@ def test_hevc_8k60_sdr_routing_and_qc_core_encoding_enforcement(tmp_path: Path, 
     assert all(ver_res["checks"][k]["ok"] for k in ("color_bt709", "gop_interval", "container_fast_start", "container_no_edit_list", "container_colr_bt709"))
 
 
-def test_verify_master_cli_cadence_and_c2pa_jumbf_stripping(tmp_path: Path):
+def test_verify_master_cli_cadence_and_c2pa_jumbf_stripping(tmp_path: Path, repo_ast_cache):
     """--verify-master flag, 8K60 cadence checklist, and C2PA JUMBF strip vs preserve policies."""
     from pipeline import localization_and_publish as _loc_pub
     from pipeline import package_delivery
@@ -1572,7 +1583,7 @@ def test_verify_master_cli_cadence_and_c2pa_jumbf_stripping(tmp_path: Path):
     assert not hasattr(_loc_pub, "verify_vp9_4k60")
     assert not any("--verify-vp9" in opt for act in _loc_pub.build_cli()._actions for opt in act.option_strings)
 
-    cadence_data = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))
+    cadence_data = repo_ast_cache.get_json(REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json")
     assert "private_upload_8k60_checklist" in cadence_data and "private_upload_vp9_8k60_checklist" not in cadence_data
     assert cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] == "240M"
 
@@ -1713,11 +1724,11 @@ def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(
     assert oversized_resp.read_limits == [small_cap + 1]
 
 
-def test_iraq_digital_govt_en_srt_vtt_caption_parity():
+def test_iraq_digital_govt_en_srt_vtt_caption_parity(repo_ast_cache):
     """Verify English SRT and VTT captions have zero 'Pay By Qi' drift and matching 403-cue parity."""
     cap_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions"
-    srt_text = (cap_dir / "captions.en.srt").read_text(encoding="utf-8")
-    vtt_text = (cap_dir / "captions.en.vtt").read_text(encoding="utf-8")
+    srt_text = repo_ast_cache.get_text(cap_dir / "captions.en.srt")
+    vtt_text = repo_ast_cache.get_text(cap_dir / "captions.en.vtt")
 
     assert "Pay By Qi" not in srt_text
     assert "Pay By Qi" not in vtt_text
@@ -1730,12 +1741,12 @@ def test_iraq_digital_govt_en_srt_vtt_caption_parity():
     assert srt_cue_count == vtt_cue_count == 403
 
 
-def test_cadence_bufsize_parity_and_unified_editorial_policy(tmp_path: Path):
+def test_cadence_bufsize_parity_and_unified_editorial_policy(tmp_path: Path, repo_ast_cache):
     """Cadence bufsize parity, engagement grammar, and unified Arabic editorial policy."""
     from pipeline import localization_and_publish as loc
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    cadence_data = json.loads((ep_dir / "analytics_cadence.json").read_text(encoding="utf-8"))
+    cadence_data = repo_ast_cache.get_json(ep_dir / "analytics_cadence.json")
     expected_bufsize = audio_master.EXPORT_PROFILES["youtube-8k60"]["bufsize"]
     assert cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]["bufsize"] == expected_bufsize == "240M"
 
@@ -1749,7 +1760,7 @@ def test_cadence_bufsize_parity_and_unified_editorial_policy(tmp_path: Path):
     mla_drift = loc.verify_mla_packaging(manifest_path=ep_dir / "localization_manifest.json", cadence_path=drifted_path)
     assert mla_drift["passed"] is False and any("bufsize" in v for v in mla_drift["errors"])
 
-    eng_txt = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    eng_txt = repo_ast_cache.get_text(ep_dir / "engagement_kit.md")
     assert "حلقة مستقلة مخصصة" in eng_txt and "حلقة مستقلة مخصص " not in eng_txt
 
     clean_sample = "شركة كوميرس البريطانية وخدمات كوكل و Stripe و PayPal"
@@ -1765,7 +1776,7 @@ def test_cadence_bufsize_parity_and_unified_editorial_policy(tmp_path: Path):
     assert "on the line" in joined_bad or "doom" in joined_bad.lower()
 
 
-def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path):
+def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path, live_sources_payloads):
     """Headless _extract_chapter_word_cues resolves 405 cues across 14 chapters; sync_chapters_to_files repairs drift."""
     import shutil
 
@@ -1802,7 +1813,7 @@ def test_drivers_word_cues_extraction_and_chapter_timestamp_sync(tmp_path: Path)
     assert f"\n{ch3_ts} " in synced_meta and "\n03:20 " not in synced_meta
     assert f"- `{ch3_ts}`" not in synced_meta
     # Verify render_metadata_sources_block emits clean unbackticked URLs with no Markdown bold or repo paths
-    live_cat = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    live_cat = live_sources_payloads.catalog
     src_block = sources_tool.render_metadata_sources_block(live_cat)
     assert "###" not in src_block and "**" not in src_block and "`https://" not in src_block and "plan/مصادر.md" not in src_block
     synced_man = json.loads((tmp_ep / "localization_manifest.json").read_text(encoding="utf-8"))
@@ -1876,7 +1887,7 @@ def test_raw_pcm_ingest_codec_profile_validation_and_alias_resolution(tmp_path: 
         assert captured_profiles == [(expected_prof, expected_codec)]
 
 
-def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box, repo_ast_cache):
     """Strict verify_master_export gating (MP4 atoms, GOP, SDR BT.709) and CANONICAL_EXPORT_PROFILES parity."""
     from pipeline import common, localization_and_publish as loc
 
@@ -1926,7 +1937,7 @@ def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path
             rep_bad = loc.verify_master_export(faststart_mp4, profile="youtube-8k60")
             assert rep_bad["passed"] is False and rep_bad["checks"][chk]["ok"] is False
 
-    cadence_yt = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json").read_text(encoding="utf-8"))["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]
+    cadence_yt = repo_ast_cache.get_json(REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json")["publishing_cadence"]["long_form"]["export_profiles"]["youtube-8k60"]
     canon_yt = common.CANONICAL_EXPORT_PROFILES["youtube-8k60"]
     assert cadence_yt["min_bitrate"] == canon_yt["min_bitrate_floor"] == "2M"
     assert cadence_yt["target_bitrate"] == canon_yt["video_bitrate"] == "80M"
@@ -2008,13 +2019,13 @@ def test_render_smoke_stills_batches_shots_per_chapter_driver(
     assert all(p.is_file() for p in stills)
 
 
-def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path):
+def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path, repo_ast_cache):
     """TTML 1.0 manifest registration, XML/timing drift rejection, and optional export_en_captions TTML emission."""
     import shutil
     from pipeline import localization_and_publish as loc
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    manifest_data = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
+    manifest_data = repo_ast_cache.get_json(ep_dir / "localization_manifest.json")
     tracks = manifest_data["caption_tracks"]
     assert tracks["ar_ttml"] == "videos/iraq-digital-govt/captions/captions.ar.ttml"
     assert tracks["en_ttml"] == "videos/iraq-digital-govt/captions/captions.en.ttml"
@@ -2023,7 +2034,7 @@ def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path):
     assert mla_ok["passed"] is True and mla_ok["checks"]["ttml_1_0_parity"] is True
 
     bad_ttml = tmp_path / "captions.en.ttml"
-    en_ttml_text = (ep_dir / "captions" / "captions.en.ttml").read_text(encoding="utf-8")
+    en_ttml_text = repo_ast_cache.get_text(ep_dir / "captions" / "captions.en.ttml")
     bad_ttml.write_text(en_ttml_text.replace('xml:lang="en"', 'xml:lang="fr"', 1).replace('begin="00:00:00.000"', 'begin="00:00:00.500"', 1), encoding="utf-8")
     bad_manifest = json.loads(json.dumps(manifest_data))
     bad_manifest["caption_tracks"]["en_ttml"] = bad_ttml.name
@@ -2046,12 +2057,12 @@ def test_publishing_kit_ttml10_manifest_and_export_parity(tmp_path: Path):
     assert synth_with_ttml["caption_tracks"]["en_ttml"] == str(tmp_path / "synth.en.ttml") and (tmp_path / "synth.en.ttml").is_file()
 
 
-def test_publishing_kit_facebook_parity_copy_hygiene_and_ch07_boundaries(tmp_path: Path):
+def test_publishing_kit_facebook_parity_copy_hygiene_and_ch07_boundaries(tmp_path: Path, repo_ast_cache):
     """Facebook 1080p60 EXPORT_PROFILES parity, public copy hygiene, and Ch07/09 segment boundaries."""
     from pipeline import localization_and_publish as loc
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    cadence_data = json.loads((ep_dir / "analytics_cadence.json").read_text(encoding="utf-8"))
+    cadence_data = repo_ast_cache.get_json(ep_dir / "analytics_cadence.json")
     fb_prof = cadence_data["publishing_cadence"]["long_form"]["export_profiles"]["facebook-1080p60"]
     fb_can = audio_master.EXPORT_PROFILES["facebook-1080p60"]
     assert fb_prof["min_bitrate"] == fb_can["min_bitrate_floor"] == "0.5M"
@@ -2070,12 +2081,12 @@ def test_publishing_kit_facebook_parity_copy_hygiene_and_ch07_boundaries(tmp_pat
     assert fb_kit_res["passed"] is False and any("min_bitrate" in e for e in fb_kit_res["errors"]) and any("video_tag" in e for e in fb_kit_res["errors"])
 
     internal_token = "plan/" + "مصادر.md"
-    assert internal_token not in (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
-    assert internal_token not in (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    assert internal_token not in repo_ast_cache.get_text(ep_dir / "metadata_seo.md")
+    assert internal_token not in repo_ast_cache.get_text(ep_dir / "engagement_kit.md")
     assert any(internal_token in e for e in loc._scan_forbidden_strings(f"راجع {internal_token}", "engagement_kit.md"))
     assert loc.validate_kit(cadence_path=ep_dir / "analytics_cadence.json", engagement_path=ep_dir / "engagement_kit.md")["passed"] is True
 
-    segs_data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))["segments"]
+    segs_data = repo_ast_cache.get_json(ep_dir / "script_segments.json")["segments"]
     by_id = {s["segment_id"]: s for s in segs_data}
     assert all(by_id[f"seg_{i:04d}"]["chapter"] == 6 for i in range(162, 176))
     assert by_id["seg_0176"]["chapter"] == 7 and next(s["segment_id"] for s in segs_data if s["chapter"] == 7) == "seg_0176"
@@ -2229,7 +2240,7 @@ def test_gemini_tts_cli_parser_and_main_forwarding_parity(tmp_path: Path, monkey
 
 
 @pytest.mark.requires_numpy
-def test_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path):
+def test_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: Path, repo_ast_cache):
     """Manifest embeds per-chapter words; ChapterDriver.build_dir points to build/; SFX timeline round-trips."""
     import json
     import sys
@@ -2245,7 +2256,7 @@ def test_alignment_manifest_words_chapter_build_dir_and_sfx_roundtrip(tmp_path: 
     assert drv.ChapterDriver.build_dir != REPO_ROOT
 
     # 2. build_chapter_alignment_manifest embeds per-chapter words slices alongside cues & source_words
-    data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))
+    data = repo_ast_cache.get_json(ep_dir / "script_segments.json")
     words = []
     t = 0.0
     for seg in data["segments"]:
@@ -2352,7 +2363,7 @@ def test_gemini_tts_pcm_sync_export_loudness_and_finalize_tolerance(tmp_path: Pa
         audio_master._verify_post_encode_av_parity(fake_mp4, tolerance_frames=3)
 
 
-def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Path):
+def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Path, repo_ast_cache):
     """Verify validate_kit episode editorial_rules, AR/EN TTML rebuild sync, and captions.py .ttml validation."""
     from pipeline import captions, localization_and_publish as lp
 
@@ -2361,7 +2372,7 @@ def test_publishing_editorial_rules_ttml_sync_and_caption_validator(tmp_path: Pa
     cap_dir.mkdir(parents=True)
     cadence_src = REPO_ROOT / "videos" / "iraq-digital-govt" / "analytics_cadence.json"
     cadence_path = ep_dir / "analytics_cadence.json"
-    cadence_path.write_text(cadence_src.read_text(encoding="utf-8"), encoding="utf-8")
+    cadence_path.write_text(repo_ast_cache.get_text(cadence_src), encoding="utf-8")
     engagement_path = ep_dir / "engagement_kit.md"
     engagement_path.write_text("# Engagement\nهذا نص يذكر وزارة الحوكمة والاقتصاد الرقمي بشكل مخالف.\n", encoding="utf-8")
 
@@ -2699,7 +2710,7 @@ def test_probe_keyframes_runtime_error_short_term_smax_duration_lra_and_publish_
     assert any("colr/nclx" in f for f in rep["actionable_fixes"])
 
 
-def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(tmp_path: Path):
+def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(tmp_path: Path, repo_ast_cache):
     """Verify TTML 1.0 integer alpha, canonical color/bidi validation, shipped tracks, and release packaging parity."""
     from pipeline import captions, localization_and_publish as lp
 
@@ -2724,7 +2735,7 @@ def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(t
 
     for lang, direction in (("ar", "rtl"), ("en", "ltr")):
         shipped = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / f"captions.{lang}.ttml"
-        assert 'rgba(10, 14, 24, 217)' in shipped.read_text(encoding="utf-8")
+        assert 'rgba(10, 14, 24, 217)' in repo_ast_cache.get_text(shipped)
         cues_p, probs = captions.validate_file(shipped, require_rtl_marks=(lang == "ar"))
         assert len(cues_p) == 403 and not probs
         assert not lp.validate_ttml_track(shipped, expected_language=lang, expected_direction=direction)
@@ -3625,7 +3636,7 @@ def test_profile_export_aac_true_peak_headroom_and_post_loudnorm_limiter(tmp_pat
         assert audio_master.AAC_PEAK_LIMITER_FILTER in final_af
 
 
-def test_drivers_riser_lead_in_and_sfx_preset_unification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_drivers_riser_lead_in_and_sfx_preset_unification(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo_ast_cache):
     """Unified event-time contract: no riser_at shim, shared playback-start helper across all mix/stem builders."""
     from components import tokens
 
@@ -3635,8 +3646,13 @@ def test_drivers_riser_lead_in_and_sfx_preset_unification(tmp_path: Path, monkey
             f"SFX preset {name!r} gain_db={preset['gain_db']} exceeds {tokens.SFX_MAX_GAIN_DB}"
         )
 
-    drivers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py").read_text(encoding="utf-8")
-    assert "def riser_at(" not in drivers_src and ".riser_at(" not in drivers_src
+    drivers_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "drivers.py"
+    drivers_tree = repo_ast_cache.get_tree(drivers_path)
+    assert repo_ast_cache.find_func(drivers_path, "riser_at") is None
+    assert not any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "riser_at"
+        for node in ast.walk(drivers_tree)
+    )
 
     for riser_preset in audio_master._TENSION_RISER_PRESETS:
         assert audio_master.resolve_sfx_playback_start_s({"t": 8.90, "preset": riser_preset}) == pytest.approx(7.90)
@@ -3738,14 +3754,14 @@ def test_tension_ducking_pre_impact_swell_and_single_pass_loudnorm_fallback():
         )
 
 
-def test_publish_manifest_dubbing_tolerance_and_cadence_voice_chain(tmp_path: Path):
+def test_publish_manifest_dubbing_tolerance_and_cadence_voice_chain(tmp_path: Path, repo_ast_cache):
     """Verify dubbing tolerance/peak rejection (incl. bools) and voice_chain parity on export profiles."""
     import copy
     import json
     from pipeline import localization_and_publish as lp
 
     manifest_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "localization_manifest.json"
-    base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    base_manifest = repo_ast_cache.get_json(manifest_path)
     errs: list[str] = []
     assert lp._verify_dubbing_wcag_spec(base_manifest, errs) is True and errs == []
 
@@ -3773,7 +3789,7 @@ def test_publish_manifest_dubbing_tolerance_and_cadence_voice_chain(tmp_path: Pa
     cadence_errs: list[str] = []
     assert lp._verify_cadence_tts_profiles(cadence_src, cadence_errs) is True and cadence_errs == []
 
-    base_cadence = json.loads(cadence_src.read_text(encoding="utf-8"))
+    base_cadence = repo_ast_cache.get_json(cadence_src)
     for prof_key in ("youtube-8k60", "facebook-1080p60"):
         for bad_chain in (
             "highpass=80Hz -> -1.0 dBFS alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.0 dBTP)",
@@ -3859,7 +3875,7 @@ def test_ttml_subtitle_parsing_xxe_and_package_delivery_chapter_drift(tmp_path: 
     assert (pkg_ok / "manifest.json").is_file()
 
 
-def test_arabic_captions_bidi_phrase_isolation_and_ttml_parity(tmp_path: Path):
+def test_arabic_captions_bidi_phrase_isolation_and_ttml_parity(tmp_path: Path, repo_ast_cache):
     """apply_rtl_marks, has_valid_rtl_marks, validate_ttml_xml, and delivered Arabic captions enforce unified BiDi isolation."""
     from pipeline import captions, qc_local
 
@@ -3904,7 +3920,7 @@ def test_arabic_captions_bidi_phrase_isolation_and_ttml_parity(tmp_path: Path):
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     cap_dir = ep_dir / "captions"
     for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.ar.ttml"):
-        raw = (cap_dir / fname).read_text(encoding="utf-8")
+        raw = repo_ast_cache.get_text(cap_dir / fname)
         assert f"{LRI}3D Secure{PDI}." in raw
         assert f"{LRI}3D{PDI} {LRI}Secure{PDI}" not in raw
         assert f"{LRI}SuperQi{PDI} ،" not in raw
@@ -4211,14 +4227,21 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
 
 
 def test_sources_tool_catalog_status_url_and_ab_title_parity(
-    live_sources_payloads, live_sources_lint_result, run_sources_lint
+    live_sources_payloads, live_sources_lint_result, run_sources_lint, repo_ast_cache
 ):
     """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
     import pipeline.sources_tool as st
 
     assert live_sources_lint_result[0] == 0, live_sources_lint_result[1]
-    tool_src = (REPO_ROOT / "pipeline" / "sources_tool.py").read_text(encoding="utf-8")
-    assert 'CATALOG_UPDATED_AT = "2026-12-26"' not in tool_src
+    assert getattr(st, "CATALOG_UPDATED_AT", None) != "2026-12-26"
+    tool_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "sources_tool.py")
+    assert not any(
+        isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "CATALOG_UPDATED_AT" for t in node.targets)
+        and isinstance(node.value, ast.Constant)
+        and node.value.value == "2026-12-26"
+        for node in tool_tree.body
+    )
     assert re.match(r"^\d{4}-\d{2}-\d{2}$", st._today_iso_date())
 
     assert st.is_generic_index_url("https://example.com/page/2") is True
@@ -4253,7 +4276,7 @@ def test_sources_tool_catalog_status_url_and_ab_title_parity(
     assert rc_purl == 1 and "altaakhi.net" in out_purl
 
 
-def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path):
+def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path, repo_ast_cache):
     """Verify validate_kit enforces Facebook canonical title, YouTube limits, and English chapter inclusion."""
     cadence_p = EPISODE_DIR / "analytics_cadence.json"
     eng_p = EPISODE_DIR / "engagement_kit.md"
@@ -4263,16 +4286,16 @@ def test_validate_kit_metadata_parity_and_en_description_chapters(tmp_path: Path
     live = lap.validate_kit(cadence_p, eng_p, metadata_seo_path=meta_p, manifest_path=man_p, episode_slug="iraq-digital-govt")
     assert live["passed"] is True, live["errors"]
 
-    manifest_data = json.loads(man_p.read_text(encoding="utf-8"))
+    manifest_data = repo_ast_cache.get_json(man_p)
     loc_desc = manifest_data["localized_description"]
     assert len(loc_desc) <= 5000
     assert "https://www.worldbank.org/en/programs/govtech/gtmi" in loc_desc and "#Iraq" in loc_desc
     for ch_line in manifest_data["chapters_en_text"].splitlines():
         assert ch_line.strip() in loc_desc
 
-    meta_raw = meta_p.read_text(encoding="utf-8")
+    meta_raw = repo_ast_cache.get_text(meta_p)
     assert "بثلاثة اختبارات" in meta_raw and "بثلاث اختبارات" not in meta_raw
-    assert "PayPal ،" not in meta_raw and "PayPal ،" not in eng_p.read_text(encoding="utf-8")
+    assert "PayPal ،" not in meta_raw and "PayPal ،" not in repo_ast_cache.get_text(eng_p)
 
     # 1. Facebook title drift fails
     fb_drift = tmp_path / "meta_fb_drift.md"
@@ -4341,7 +4364,7 @@ def test_load_script_segments_memoization_and_editorial_rules_reuse(tmp_path: Pa
     assert third is not first and len(third["segments"]) == 4 and plugin_calls == 2
 
 
-def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir():
+def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir(repo_ast_cache):
     """Canonical SFX directory is assets/sfx in both pipeline and components, with no legacy audio/ dir."""
     expected_sfx_dir = REPO_ROOT / "assets" / "sfx"
     assert audio_master.SFX_DIR == expected_sfx_dir
@@ -4350,9 +4373,30 @@ def test_sfx_assets_live_under_assets_sfx_without_legacy_audio_dir():
     assert (expected_sfx_dir / "pop_subtle.wav").is_file()
     assert not (REPO_ROOT / "audio").exists()
 
-    sync_src = (REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8")
-    assert 'SFX_DIR = REPO_ROOT / "assets" / "sfx"' in sync_src
-    assert 'REPO_ROOT / "audio"' not in sync_src
+    sync_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")
+    sfx_assign = next(
+        (
+            node.value
+            for node in sync_tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "SFX_DIR" for t in node.targets)
+        ),
+        None,
+    )
+    assert isinstance(sfx_assign, ast.BinOp) and isinstance(sfx_assign.op, ast.Div)
+    assert isinstance(sfx_assign.right, ast.Constant) and sfx_assign.right.value == "sfx"
+    assert isinstance(sfx_assign.left, ast.BinOp) and isinstance(sfx_assign.left.op, ast.Div)
+    assert isinstance(sfx_assign.left.left, ast.Name) and sfx_assign.left.left.id == "REPO_ROOT"
+    assert isinstance(sfx_assign.left.right, ast.Constant) and sfx_assign.left.right.value == "assets"
+    assert not any(
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Div)
+        and isinstance(node.left, ast.Name)
+        and node.left.id == "REPO_ROOT"
+        and isinstance(node.right, ast.Constant)
+        and node.right.value == "audio"
+        for node in ast.walk(sync_tree)
+    )
 
 
 def _stub_localization_handlers(monkeypatch: pytest.MonkeyPatch) -> dict[str, dict[str, object]]:
@@ -4892,7 +4936,9 @@ def test_make_captions_compiles_bilingual_sdh_parity(tmp_path: Path):
     ) == []
 
 
-def test_sources_tool_episode_chapter_sync_updates_localized_description(tmp_path: Path):
+def test_sources_tool_episode_chapter_sync_updates_localized_description(
+    tmp_path: Path, repo_ast_cache, live_sources_payloads
+):
     """Verify episode-scoped chapter sync updates embedded localized_description chapters and preserves SEO/sources parity."""
     import re
     import shutil
@@ -4928,7 +4974,7 @@ def test_sources_tool_episode_chapter_sync_updates_localized_description(tmp_pat
     assert desc.count("\nChapters\n") == 1
     assert len(desc) <= 5000 and "25" in desc
 
-    meta_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
+    meta_text = repo_ast_cache.get_text(ep_dir / "metadata_seo.md")
     tags_match = re.search(r"## 5\.[^\n]*\n+-\s+\*\*وسوم يوتيوب[^\n]*\n\s+`([^`]+)`", meta_text)
     assert tags_match is not None
     tags = [t.strip() for t in tags_match.group(1).split(",") if t.strip()]
@@ -4936,7 +4982,7 @@ def test_sources_tool_episode_chapter_sync_updates_localized_description(tmp_pat
     assert yt_chars <= 500
     assert "الحكومة الإلكترونية" in tags and "SuperQi" in tags
 
-    catalog = json.loads((REPO_ROOT / "plan" / "sources.json").read_text(encoding="utf-8"))
+    catalog = live_sources_payloads.catalog
     const_src = next(s for s in catalog["sources"] if s["domain"] == "constituteproject.org")
     assert any("/constitution/Iraq_2005" in c.get("url", "") for c in const_src.get("citations", []))
 
@@ -5281,12 +5327,8 @@ def test_x264_bitstream_parity_flags_match_hevc_sdr_profile(tmp_path: Path):
     assert "-bsf:v" not in pass1 and "nal-hrd=vbr" in pass1[pass1.index("-x264-params") + 1]
 
 
-def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
-    """Real non-monkeypatched build_video.py --package -> package_delivery.py integration,
-    canonical 16:9 master auto-discovery, repeated --video validation, and Makefile parity."""
-    import shutil as _shutil
-
-    # 1. Canonical 16:9 master auto-discovery order, deduplication, and strict Shorts exclusion
+def test_release_packaging_discovery_and_repeated_video_cli_validation(tmp_path: Path):
+    """Canonical 16:9 master auto-discovery order, Shorts exclusion, and repeated --video CLI validation."""
     ep_slug = "ep_pkg_disc"
     ep_dir = tmp_path / "videos" / ep_slug
     ep_dir.mkdir(parents=True)
@@ -5312,7 +5354,6 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
     assert discovered_names.count(f"{ep_slug}_facebook_1080p60.mp4") == 1
     assert f"{ep_slug}_shorts_9x16.mp4" not in discovered_names
 
-    # 2. Non-packaging stages reject repeated --video with clear CLI error (exit code 2)
     parser = build_video._build_cli_parser()
     base_ctx = {
         "ep_build_dir": tmp_path / "build",
@@ -5338,14 +5379,15 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
             handler(parser.parse_args(stage_argv), parser, dict(base_ctx))
         assert exc_info.value.code == 2
 
-    # Repeated --video is accepted by --package parser
     pkg_parsed = parser.parse_args(
         ["--package", "--video", str(yt_master), "--video", str(fb_master), "--allow-missing-masters"]
     )
     assert pkg_parsed.video == [str(yt_master), str(fb_master)]
     assert pkg_parsed.allow_missing_masters is True
 
-    # 3. Real end-to-end build_video.py --package --allow-missing-masters -> package_delivery.py
+
+def test_release_packaging_e2e_allow_and_fail_closed(tmp_path: Path):
+    """Real non-monkeypatched build_video.py --package allow-missing-masters and fail-closed rejection."""
     pkg_allow_out = tmp_path / "pkg_allow_e2e"
     proc_allow = subprocess.run(
         [
@@ -5369,7 +5411,6 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
     allow_manifest = json.loads((pkg_allow_out / "manifest.json").read_text(encoding="utf-8"))
     assert allow_manifest["files"] and allow_manifest["chapters"]
 
-    # 4. Real end-to-end fail-closed rejection when no video master exists and --allow-missing-masters is omitted
     pkg_fail_out = tmp_path / "pkg_fail_e2e"
     proc_fail = subprocess.run(
         [
@@ -5390,7 +5431,11 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
     assert "--allow-missing-masters" in (proc_fail.stdout + proc_fail.stderr)
     assert not (pkg_fail_out / "manifest.json").exists()
 
-    # 5. Real repeated --video bundling into package_delivery.py when ffmpeg/ffprobe are available
+
+def test_release_packaging_multi_video_bundling_and_makefile_parity(tmp_path: Path):
+    """Real repeated --video bundling into package_delivery.py and Makefile package target parity."""
+    import shutil as _shutil
+
     if _shutil.which("ffmpeg") and _shutil.which("ffprobe"):
         v1 = tmp_path / "custom_yt.mp4"
         v2 = tmp_path / "custom_fb.mp4"
@@ -5419,7 +5464,6 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
         bundled_names = {entry["name"] for entry in multi_manifest["files"]}
         assert "custom_yt.mp4" in bundled_names and "custom_fb.mp4" in bundled_names
 
-    # 6. Makefile package target forwarding & help parity
     if _shutil.which("make"):
         mk_dry = subprocess.run(
             ["make", "-n", "package", "ALLOW_MISSING_MASTERS=1", "VIDEO=a.mp4", "VIDEOS=b.mp4 c.mp4"],
@@ -5442,38 +5486,40 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
         assert "ALLOW_MISSING_MASTERS=1" in mk_help.stdout and "VIDEOS=" in mk_help.stdout
 
 
-def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalidation(tmp_path: Path):
-    """_icons_assets_digest must ignore directory mtime touches and detect in-place edits/adds/deletes."""
-    import hashlib
-
+def _setup_large_icons_tree(tmp_path: Path) -> tuple[Path, Path, Path, Path, Path]:
     root = tmp_path / "repo"
     icons_dir = root / "assets" / "icons"
     sub_dir = icons_dir / "brands"
     ep_dir = root / "videos" / "ep_test"
     chapters_dir = ep_dir / "chapters"
     chapters_dir.mkdir(parents=True)
-
-    # 1. Missing assets/icons/ preserves canonical sentinel digest
-    assert build_video._icons_assets_digest(root) == hashlib.sha256(b"icons:missing").digest()
-    assert build_video._icons_assets_digest(root, episode_dir=ep_dir) == hashlib.sha256(b"icons:missing").digest()
-
-    # 2. Populate > _LARGE_ICONS_THRESHOLD (256) icons to exercise the large-tree paths
     sub_dir.mkdir(parents=True)
     for idx in range(build_video._LARGE_ICONS_THRESHOLD + 8):
         (icons_dir / f"ic_{idx}.svg").write_text(f"<svg id='v0_{idx}'/>", encoding="utf-8")
-    extra_brand = sub_dir / "brand_ref.svg"
-    extra_brand.write_text("<svg id='brand_v0'/>", encoding="utf-8")
+    (sub_dir / "brand_ref.svg").write_text("<svg id='brand_v0'/>", encoding="utf-8")
     (chapters_dir / "ch01.py").write_text(
         'ICON_A = "ic_0"\nICON_B = "brands/brand_ref.svg"\n',
         encoding="utf-8",
     )
+    return root, icons_dir, sub_dir, ep_dir, chapters_dir
 
+
+def test_icons_assets_digest_sentinel_and_dir_mtime_invariance(tmp_path: Path):
+    """_icons_assets_digest preserves missing sentinel and ignores directory mtime touches."""
+    import hashlib
+
+    missing_root = tmp_path / "missing_repo"
+    missing_ep = missing_root / "videos" / "ep_test"
+    missing_ep.mkdir(parents=True)
+    assert build_video._icons_assets_digest(missing_root) == hashlib.sha256(b"icons:missing").digest()
+    assert build_video._icons_assets_digest(missing_root, episode_dir=missing_ep) == hashlib.sha256(b"icons:missing").digest()
+
+    root, icons_dir, sub_dir, ep_dir, _ = _setup_large_icons_tree(tmp_path)
     scoped_0 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
     unscoped_0 = build_video._icons_assets_digest(root, episode_dir=None)
     shared_scoped_0 = build_video._shared_visual_assets_digest(root, episode_dir=ep_dir)
     shared_unscoped_0 = build_video._shared_visual_assets_digest(root, episode_dir=None)
 
-    # 3. Directory mtime changes (os.utime on icons dirs) must leave both scoped and unscoped digests identical
     new_ts = 1_700_000_123
     os.utime(icons_dir, (new_ts, new_ts))
     os.utime(sub_dir, (new_ts + 7, new_ts + 7))
@@ -5482,7 +5528,13 @@ def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalida
     assert build_video._shared_visual_assets_digest(root, episode_dir=ep_dir) == shared_scoped_0
     assert build_video._shared_visual_assets_digest(root, episode_dir=None) == shared_unscoped_0
 
-    # 4. In-place edit of a referenced icon (preserving parent dir mtime) must invalidate BOTH digests
+
+def test_icons_assets_digest_in_place_edit_add_delete_invalidation(tmp_path: Path):
+    """_icons_assets_digest detects in-place edits, additions, and deletions across scoped and unscoped trees."""
+    root, icons_dir, _sub_dir, ep_dir, chapters_dir = _setup_large_icons_tree(tmp_path)
+    scoped_0 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
+    unscoped_0 = build_video._icons_assets_digest(root, episode_dir=None)
+
     ref_icon = icons_dir / "ic_0.svg"
     st_before = ref_icon.stat()
     dir_st_before = icons_dir.stat()
@@ -5492,10 +5544,8 @@ def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalida
 
     scoped_1 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
     unscoped_1 = build_video._icons_assets_digest(root, episode_dir=None)
-    assert scoped_1 != scoped_0
-    assert unscoped_1 != unscoped_0
+    assert scoped_1 != scoped_0 and unscoped_1 != unscoped_0
 
-    # 5. In-place edit of an unreferenced icon must invalidate unscoped digest (no stale dir-sig cache)
     unref_icon = icons_dir / "ic_5.svg"
     st_unref = unref_icon.stat()
     unref_icon.write_text("<svg id='v1_5_edited'/>", encoding="utf-8")
@@ -5505,7 +5555,6 @@ def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalida
     assert unscoped_2 != unscoped_1
     assert build_video._icons_assets_digest(root, episode_dir=ep_dir) == scoped_1
 
-    # 6. File additions invalidate unscoped (and scoped when referenced)
     added_icon = icons_dir / "ic_added.svg"
     added_icon.write_text("<svg id='added'/>", encoding="utf-8")
     unscoped_3 = build_video._icons_assets_digest(root, episode_dir=None)
@@ -5517,59 +5566,43 @@ def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalida
     scoped_2 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
     assert scoped_2 != scoped_1
 
-    # 7. File deletions invalidate both scoped and unscoped digests cleanly
     added_icon.unlink()
     scoped_3 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
     unscoped_4 = build_video._icons_assets_digest(root, episode_dir=None)
-    assert scoped_3 != scoped_2
-    assert unscoped_4 != unscoped_3
-    assert scoped_3 == scoped_1
+    assert scoped_3 != scoped_2 and unscoped_4 != unscoped_3 and scoped_3 == scoped_1
 
 
-def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Verify every local -i across all 10 FFmpeg/ffprobe call sites has -protocol_whitelist file,pipe."""
-    from collections import OrderedDict
+def _assert_per_input_whitelist(cmd: list[object], *, label: str, allow_lavfi: bool = False) -> None:
+    tokens = [str(tok) for tok in cmd]
+    input_indices = [idx for idx, tok in enumerate(tokens) if tok == "-i"]
+    assert input_indices, f"{label}: expected at least one -i input in {tokens}"
+    prev = 0
+    for i_pos in input_indices:
+        segment = tokens[prev:i_pos]
+        is_lavfi = any(segment[j] == "-f" and segment[j + 1] == "lavfi" for j in range(len(segment) - 1))
+        has_wl = any(
+            segment[j] == "-protocol_whitelist" and segment[j + 1] == "file,pipe"
+            for j in range(len(segment) - 1)
+        )
+        if is_lavfi:
+            assert allow_lavfi, f"{label}: unexpected lavfi input in {tokens}"
+            assert not has_wl, f"{label}: lavfi input must not have file,pipe whitelist: {segment}"
+        else:
+            assert has_wl, f"{label}: missing -protocol_whitelist file,pipe before -i {tokens[i_pos + 1]} (segment={segment})"
+        prev = i_pos + 2
 
+
+def test_ffmpeg_per_input_protocol_whitelist_common_lap_and_delivery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify local -i inputs across common, localization_and_publish, and package_delivery have -protocol_whitelist file,pipe."""
     from pipeline import common, package_delivery
 
     assert common.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
     assert "FFMPEG_LOCAL_PROTOCOL_WHITELIST" in common.__all__
     assert audio_master.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
 
-    def _assert_per_input_whitelist(cmd: list[object], *, label: str, allow_lavfi: bool = False) -> None:
-        tokens = [str(tok) for tok in cmd]
-        input_indices = [idx for idx, tok in enumerate(tokens) if tok == "-i"]
-        assert input_indices, f"{label}: expected at least one -i input in {tokens}"
-        prev = 0
-        for i_pos in input_indices:
-            segment = tokens[prev:i_pos]
-            is_lavfi = False
-            for j in range(len(segment) - 1):
-                if segment[j] == "-f" and segment[j + 1] == "lavfi":
-                    is_lavfi = True
-                    break
-            has_wl = any(
-                segment[j] == "-protocol_whitelist" and segment[j + 1] == "file,pipe"
-                for j in range(len(segment) - 1)
-            )
-            if is_lavfi:
-                assert allow_lavfi, f"{label}: unexpected lavfi input in {tokens}"
-                assert not has_wl, f"{label}: lavfi input must not have file,pipe whitelist: {segment}"
-            else:
-                assert has_wl, f"{label}: missing -protocol_whitelist file,pipe before -i {tokens[i_pos + 1]} (segment={segment})"
-            prev = i_pos + 2
-
     media_mp4 = tmp_path / "sample.mp4"
     media_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
-    voice_wav = tmp_path / "voice.wav"
-    sfx1_wav = tmp_path / "sfx1.wav"
-    sfx2_wav = tmp_path / "sfx2.wav"
-    music_wav = tmp_path / "music.wav"
-    out_wav = tmp_path / "out.wav"
-    for p in (voice_wav, sfx1_wav, sfx2_wav, music_wav):
-        p.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
 
-    # 1 & 2. pipeline.common: ffprobe_field & ffprobe_json
     common_cmds: list[list[object]] = []
 
     def _fake_common_runner(cmd, **kwargs):
@@ -5583,27 +5616,22 @@ def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, 
     _assert_per_input_whitelist(common_cmds[0], label="common.ffprobe_field")
     _assert_per_input_whitelist(common_cmds[1], label="common.ffprobe_json")
 
-    # 3. pipeline.localization_and_publish: verify_master_export
     lap_cmds: list[list[object]] = []
-
-    def _fake_lap_run(cmd, **kwargs):
-        lap_cmds.append(list(cmd))
-        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="mocked stop")
-
-    monkeypatch.setattr(lap, "run_subprocess", _fake_lap_run)
+    monkeypatch.setattr(
+        lap,
+        "run_subprocess",
+        lambda cmd, **kw: (lap_cmds.append(list(cmd)) or subprocess.CompletedProcess(cmd, 1, stdout="", stderr="mocked stop")),
+    )
     lap.verify_master_export(media_mp4)
     assert len(lap_cmds) == 1
     _assert_per_input_whitelist(lap_cmds[0], label="localization_and_publish.verify_master_export")
 
-    # 4, 5, 6 & 7. pipeline.package_delivery: _strip_c2pa_mp4 (3 calls) & media_facts (1 call)
     pkg_cmds: list[list[object]] = []
     scan_calls = {"n": 0}
 
     def _fake_inspect_c2pa(_path):
         scan_calls["n"] += 1
-        if scan_calls["n"] == 1:
-            return {"has_c2pa": True, "markers": ["c2pa"]}
-        return {"has_c2pa": False, "markers": []}
+        return {"has_c2pa": scan_calls["n"] == 1, "markers": ["c2pa"] if scan_calls["n"] == 1 else []}
 
     def _fake_pkg_run(cmd, **kwargs):
         pkg_cmds.append(list(cmd))
@@ -5633,14 +5661,22 @@ def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, 
     assert len(pkg_cmds) == 4
     _assert_per_input_whitelist(pkg_cmds[3], label="package_delivery.media_facts")
 
-    # 8. pipeline.audio_master: _am_append_deduped_sfx & _render_sfx_bus_stem (lavfi preserved)
+
+def test_ffmpeg_per_input_protocol_whitelist_audio_master_call_sites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify local -i inputs across audio_master SFX/mix builders have -protocol_whitelist file,pipe."""
+    from collections import OrderedDict
+
+    voice_wav = tmp_path / "voice.wav"
+    sfx1_wav = tmp_path / "sfx1.wav"
+    sfx2_wav = tmp_path / "sfx2.wav"
+    music_wav = tmp_path / "music.wav"
+    out_wav = tmp_path / "out.wav"
+    for p in (voice_wav, sfx1_wav, sfx2_wav, music_wav):
+        p.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+
     dedup_cmd: list[str] = ["ffmpeg", "-y"]
-    dedup_graph: list[str] = []
-    dedup_labels: list[str] = []
     audio_master._am_append_deduped_sfx(
-        dedup_cmd,
-        dedup_graph,
-        dedup_labels,
+        dedup_cmd, [], [],
         OrderedDict([(str(sfx1_wav), [(500, -24.0)]), (str(sfx2_wav), [(1200, -22.0)])]),
         "aresample=48000",
     )
@@ -5662,35 +5698,18 @@ def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, 
     assert len(stem_cmds) == 1
     _assert_per_input_whitelist(stem_cmds[0], label="audio_master._render_sfx_bus_stem", allow_lavfi=True)
 
-    # 9. pipeline.audio_master: build_dynamic_ducked_mix_cmd (voice + SFX + music)
+    sfx_list = [
+        {"file": str(sfx1_wav), "t": 1.0, "gain_db": -24.0},
+        {"file": str(sfx2_wav), "t": 3.0, "gain_db": -22.0},
+    ]
     dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-        voice_wav,
-        out_wav,
-        duration=10.0,
-        music_path=music_wav,
-        sounds=[
-            {"file": str(sfx1_wav), "t": 1.0, "gain_db": -24.0},
-            {"file": str(sfx2_wav), "t": 3.0, "gain_db": -22.0},
-        ],
-        base_dir=tmp_path,
-        use_soxr=False,
+        voice_wav, out_wav, duration=10.0, music_path=music_wav, sounds=sfx_list, base_dir=tmp_path, use_soxr=False,
     )
     assert dyn_cmd.count("-i") == 4
     _assert_per_input_whitelist(dyn_cmd, label="audio_master.build_dynamic_ducked_mix_cmd")
 
-    # 10. pipeline.audio_master: build_mix_cmd (voice + SFX + music)
     mix_cmd = audio_master.build_mix_cmd(
-        voice_wav,
-        [
-            {"file": str(sfx1_wav), "t": 1.0, "gain_db": -24.0},
-            {"file": str(sfx2_wav), "t": 3.0, "gain_db": -22.0},
-        ],
-        music_wav,
-        -24.0,
-        10.0,
-        out_wav,
-        base_dir=tmp_path,
-        use_soxr=False,
+        voice_wav, sfx_list, music_wav, -24.0, 10.0, out_wav, base_dir=tmp_path, use_soxr=False,
     )
     assert mix_cmd.count("-i") == 4
     _assert_per_input_whitelist(mix_cmd, label="audio_master.build_mix_cmd")
