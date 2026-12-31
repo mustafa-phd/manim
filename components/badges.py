@@ -543,6 +543,32 @@ def _resolve_distinct_unit_color(val_hex: str, unit_color, bg: str) -> str:
     return ensure_contrast(C.CREAM, bg)
 
 
+def _arrange_metric_pair(unit_mob, val_mob, buff, aligned_edge):
+    if aligned_edge is not None:
+        return VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
+    line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
+    unit_mob.set_y(float(val_mob.get_center()[1]))
+    return line
+
+
+def _fit_inline_metric(metric_line, val_mob, unit_mob, *, cap_w, buff, aligned_edge, u_pt, strict, clean_val, unit):
+    if unit_mob is not None and float(metric_line.width) > cap_w + 1e-4:
+        avail_val_w = cap_w - float(unit_mob.width) - float(buff)
+        if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
+            _fit_mob(val_mob, max_width=avail_val_w, min_font_size=max(MIN_FONT_SIZE, int(u_pt) + 4))
+            metric_line = _arrange_metric_pair(unit_mob, val_mob, buff, aligned_edge)
+    if float(metric_line.width) > cap_w + 1e-4:
+        _fit_mob(metric_line, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
+        if unit_mob is not None and aligned_edge is None:
+            unit_mob.set_y(float(val_mob.get_center()[1]))
+    if strict and (getattr(metric_line, "_fit_clamped", False) or float(metric_line.width) > cap_w + 1e-3):
+        raise LayoutOverflowError(
+            f"Single-line metric ({clean_val!r}, unit={unit!r}) width={metric_line.width:.2f} "
+            f"exceeds max_width={cap_w:.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
+        )
+    return metric_line
+
+
 def build_inline_metric_unit(
     value,
     unit=None,
@@ -562,17 +588,7 @@ def build_inline_metric_unit(
     strict=True,
     enforce_min_size=True,
 ):
-    """Build a strictly single-line dual-color RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT).
-
-    Guarantees:
-    - Numeric `value` and Arabic `unit` stay on ONE single horizontal RTL baseline (collapsing
-      any embedded newlines).
-    - Distinct high-contrast colors for value vs. unit (never monochrome; both overridable).
-    - Supports explicit `value_weight`, `unit_weight`, and `aligned_edge` (e.g. `DOWN` for
-      baseline alignment, or `None` for horizontal centerline alignment).
-    - Raises `LayoutOverflowError` when `strict=True` and the inline pair cannot fit `max_width`
-      without dropping below `MIN_FONT_SIZE` (38pt).
-    """
+    """Build a strictly single-line dual-color RTL metric + unit lockup (`value` on RIGHT, `unit` on LEFT)."""
     eff_bg = C.BG if bg is None else bg
     clean_val = " ".join(str(value).split())
     clean_unit = " ".join(str(unit).split()) if unit is not None else ""
@@ -592,11 +608,8 @@ def build_inline_metric_unit(
     has_arabic_val = any("\u0600" <= ch <= "\u06ff" for ch in clean_val)
     if value_weight is not None and not use_pct and not has_arabic_val:
         val_mob = ar_numeric_markup(
-            clean_val,
-            size=float(val_pt),
-            color=safe_val_color,
-            enforce_min_size=enforce_min_size,
-            weight=value_weight,
+            clean_val, size=float(val_pt), color=safe_val_color,
+            enforce_min_size=enforce_min_size, weight=value_weight,
         )
     else:
         val_mob = _render_metric_value(
@@ -608,49 +621,21 @@ def build_inline_metric_unit(
         if unit_weight is not None or not enforce_min_size:
             kw = {"weight": unit_weight} if unit_weight is not None else {}
             unit_mob = _ar_single_line(
-                clean_unit,
-                float(u_pt),
-                safe_unit_color,
-                allow_latin=False,
-                keep_diacritics=False,
-                kw=kw,
+                clean_unit, float(u_pt), safe_unit_color, allow_latin=False, keep_diacritics=False, kw=kw
             )
         else:
             unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
         if unit_max_width is not None and float(unit_max_width) > 0:
             fit_box_with_font_tracking(unit_mob, max_width=float(unit_max_width), base_font_size=float(u_pt))
-        if aligned_edge is not None:
-            metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
-        else:
-            metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-            unit_mob.set_y(float(val_mob.get_center()[1]))
+        metric_line = _arrange_metric_pair(unit_mob, val_mob, buff, aligned_edge)
     else:
         metric_line = val_mob
 
     if max_width is not None and float(max_width) > 0:
-        cap_w = float(max_width)
-        if unit_mob is not None and float(metric_line.width) > cap_w + 1e-4:
-            # Scale the larger numeric value down while preserving value > unit typography
-            avail_val_w = cap_w - float(unit_mob.width) - float(buff)
-            if avail_val_w > 0.4 and float(val_mob.width) > avail_val_w:
-                _fit_mob(val_mob, max_width=avail_val_w, min_font_size=max(MIN_FONT_SIZE, int(u_pt) + 4))
-                if aligned_edge is not None:
-                    metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
-                else:
-                    metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff)
-                    unit_mob.set_y(float(val_mob.get_center()[1]))
-        if float(metric_line.width) > cap_w + 1e-4:
-            _fit_mob(metric_line, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
-            if unit_mob is not None and aligned_edge is None:
-                unit_mob.set_y(float(val_mob.get_center()[1]))
-        if strict and (
-            getattr(metric_line, "_fit_clamped", False)
-            or float(metric_line.width) > cap_w + 1e-3
-        ):
-            raise LayoutOverflowError(
-                f"Single-line metric ({clean_val!r}, unit={unit!r}) width={metric_line.width:.2f} "
-                f"exceeds max_width={cap_w:.2f} at MIN_FONT_SIZE={MIN_FONT_SIZE}pt."
-            )
+        metric_line = _fit_inline_metric(
+            metric_line, val_mob, unit_mob, cap_w=float(max_width), buff=buff,
+            aligned_edge=aligned_edge, u_pt=u_pt, strict=strict, clean_val=clean_val, unit=unit,
+        )
     metric_line.value_color = safe_val_color
     metric_line.unit_color = safe_unit_color if unit_mob is not None else None
     return metric_line, val_mob, unit_mob

@@ -20,6 +20,7 @@ from components.charts import (
 )
 from components.layout import (
     centered_stack,
+    orbital_telemetry_ring,
     rtl_row,
     rtl_stack,
     scaled_ar_label as _scaled_ar_label,
@@ -216,6 +217,7 @@ __all__ = [
     "rtl_row",
     "rtl_stack",
     "centered_stack",
+    "orbital_telemetry_ring",
     "rtl_grid",
     "progress_bar_rtl",
     "bar_chart_rtl",

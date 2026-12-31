@@ -65,7 +65,6 @@ from components.layout import (
     centered_stack,
     divider as _divider,
     flow_conduit,
-    mark_lint_ignore as _mark_lint_ignore,
     split_columns,
 )
 from components.shot_helpers import attach_fg_flow_packets
@@ -196,13 +195,9 @@ def _build_statute_ledger_3d(accent: str = GOLD) -> Group:
 
 def _build_collision_ring_3d(scene) -> Group:
     """3D three-agency orbital collision ring with 3 extruded towers and animated conflict packets."""
-    ring_outer = _mark_lint_ignore(
-        Circle(radius=1.42, stroke_color=CORAL, stroke_width=3.2, stroke_opacity=0.82, fill_opacity=0.0)
-    )
-    ring_inner = _mark_lint_ignore(
-        Circle(radius=0.92, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.55, fill_opacity=0.0)
-    )
-    center_core = _mark_lint_ignore(Dot(radius=0.14, color=CORAL).set_stroke(CREAM, width=2.4))
+    ring_outer = Circle(radius=1.42, stroke_color=CORAL, stroke_width=3.2, stroke_opacity=0.88, fill_opacity=0.0)
+    ring_inner = Circle(radius=0.92, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.88, fill_opacity=0.0)
+    center_core = Dot(radius=0.14, color=CORAL).set_stroke(CREAM, width=2.4)
 
     t1 = _build_agency_tower_3d(SKY, height=0.84)
     t2 = _build_agency_tower_3d(VIOLET, height=0.84)
@@ -211,15 +206,9 @@ def _build_collision_ring_3d(scene) -> Group:
     t2.next_to(ring_outer.get_top(), UP, buff=-0.26)
     t3.next_to(ring_outer.get_left(), LEFT, buff=-0.38)
 
-    arc_r = _mark_lint_ignore(
-        CurvedArrow(t1.get_top(), t2.get_right(), angle=0.35, color=CORAL, stroke_width=3.4)
-    )
-    arc_l = _mark_lint_ignore(
-        CurvedArrow(t2.get_left(), t3.get_top(), angle=0.35, color=CORAL, stroke_width=3.4)
-    )
-    arc_b = _mark_lint_ignore(
-        CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=CORAL, stroke_width=3.4)
-    )
+    arc_r = CurvedArrow(t1.get_top(), t2.get_right(), angle=0.35, color=CORAL, stroke_width=3.4)
+    arc_l = CurvedArrow(t2.get_left(), t3.get_top(), angle=0.35, color=CORAL, stroke_width=3.4)
+    arc_b = CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=CORAL, stroke_width=3.4)
     flow_ln = flow_conduit(t1.get_center(), t3.get_center())
     pkts = attach_fg_flow_packets(scene, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.52)
 
@@ -567,8 +556,8 @@ class S96DedicatedMinistry(ShotScene):
         min_a = load_icon("bank2", height=0.68, color=TEAL, bg=C.SURFACE_ELEVATED)
         min_b = load_icon("hdd-network-fill", height=0.68, color=SKY, bg=C.SURFACE_ELEVATED)
         bridge_line = _divider(color=TEAL, width=2.30, orientation="h", stroke_width=2.6, opacity=0.95)
-        bridge_arc = _mark_lint_ignore(Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6)).next_to(bridge_line, UP, buff=-0.12)
-        bridge_pkt = _mark_lint_ignore(Dot(bridge_line.get_center(), radius=0.10, color=CREAM))
+        bridge_arc = Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6).next_to(bridge_line, UP, buff=-0.12)
+        bridge_pkt = Dot(bridge_line.get_center(), radius=0.10, color=CREAM)
         bridge_pkt.set_stroke(TEAL, width=3.0)
         bridge_flow = attach_fg_flow_packets(self, bridge_line, color=GOLD, count=2, radius=0.065, speed=0.52)
         bridge_viz = rtl_row(min_a, VGroup(bridge_line, bridge_arc, bridge_pkt, bridge_flow), min_b, buff=0.18)
@@ -670,7 +659,7 @@ class S97SignatureLaw2012(ShotScene):
             width=10.8, height=0.10, depth=0.08, label_size=SIZE.body, label_weight="Regular",
         )
         needle_path = flow_conduit(bar.track.get_right(), bar.track.get_left())
-        needle_dot = _mark_lint_ignore(Dot(bar.track.get_left(), radius=0.13, color=GOLD))
+        needle_dot = Dot(bar.track.get_left(), radius=0.13, color=GOLD)
         needle_dot.set_stroke(CREAM, width=2.8)
         bar_pkts = attach_fg_flow_packets(self, needle_path, color=GOLD, count=3, radius=0.065, speed=0.46)
         timeline_grp = Group(bar, needle_path, needle_dot, bar_pkts)
@@ -802,7 +791,7 @@ class S99MarketActivation(ShotScene):
 
         axis_h = _divider(color=C.BORDER, width=4.10, orientation="h", stroke_width=2.6, opacity=0.90)
         axis_v = _divider(color=C.BORDER, height=1.36, orientation="v", stroke_width=2.6, opacity=0.90).align_to(axis_h, RIGHT).align_to(axis_h, DOWN)
-        flat_curve = _mark_lint_ignore(DashedLine(axis_h.get_right() + UP * 0.28, axis_h.get_left() + UP * 0.44, color=CORAL, stroke_width=2.6, dash_length=0.18))
+        flat_curve = DashedLine(axis_h.get_right() + UP * 0.28, axis_h.get_left() + UP * 0.44, color=CORAL, stroke_width=2.6, dash_length=0.18)
         curve_flow_path = flow_conduit(axis_h.get_right() + UP * 0.28, axis_h.get_left() + UP * 0.44)
         curve_pkts = attach_fg_flow_packets(self, curve_flow_path, color=GOLD, count=3, radius=0.065, speed=0.45)
         chart_base = plinth_3d(4.20, CORAL, height=0.07, depth=0.22, fill_opacity=0.88).next_to(axis_h, DOWN, buff=0.10)
@@ -882,7 +871,7 @@ class S100CompetitorNotUnifier(ShotScene):
                 title, max_width=2.35, size=SIZE.card_title, color=col, bg=C.BG,
                 max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
             )
-            sep_bar = _mark_lint_ignore(Rectangle(width=0.06, height=0.44, fill_color=col, fill_opacity=0.90, stroke_width=0))
+            sep_bar = Rectangle(width=0.06, height=0.44, fill_color=col, fill_opacity=0.90, stroke_width=0)
             sub = ar_body_line(
                 role,
                 size=SIZE.body,

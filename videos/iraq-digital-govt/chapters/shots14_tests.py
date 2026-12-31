@@ -77,7 +77,6 @@ from components.layout import (
     counter_num as _counter_num,
     divider as _divider,
     labeled_visual,
-    mark_lint_ignore as _mark_lint_ignore,
     split_columns,
 )
 from components.shot_helpers import (
@@ -314,6 +313,24 @@ class S111ThreeTests(ShotScene):
 class S112FeasibilityStudy(ShotScene):
     """Animated 3D 133-page study dossier & June 2026 feasibility dossier with generous divider spacing."""
 
+    @staticmethod
+    def _build_dossier_column(accent: str, title_txt: str, title_color: str, sub_txt: str):
+        doc = dossier_3d(
+            width=1.34,
+            cover_color=C.SURFACE_DEEP,
+            page_color=C.CREAM,
+            accent=accent,
+            clause_lines=4,
+            tilt_deg=(16, -22),
+            bg=C.BG,
+        )
+        ttl = fit_arabic_text(
+            title_txt, max_width=4.65, size=SIZE.card_title, color=title_color, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
+        )
+        sub = _editorial_line(sub_txt, CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
+        return doc, rtl_stack(ttl, sub, buff=0.18, aligned_edge=RIGHT)
+
     def construct(self):
         p = CH11_PLATES.split_rel(
             "archive.jpg",
@@ -330,41 +347,9 @@ class S112FeasibilityStudy(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=SIZE.main_title)
 
-        # RIGHT: Shared 1:1.414 Portrait 3D 133-page study dossier + crisp single-line status
-        r_doc = dossier_3d(
-            width=1.34,
-            cover_color=C.SURFACE_DEEP,
-            page_color=C.CREAM,
-            accent=TEAL,
-            clause_lines=4,
-            tilt_deg=(16, -22),
-            bg=C.BG,
-        )
-        r_ttl = fit_arabic_text(
-            f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", max_width=4.65, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        )
-        r_sub = _editorial_line("بلا نص منشور", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
-
+        r_doc, r_text = self._build_dossier_column(TEAL, f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", C.TEAL_LIGHT, "بلا نص منشور")
         divider = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
-
-        # LEFT: Shared 1:1.414 Portrait 3D June 2026 feasibility dossier + crisp single-line status
-        l_doc = dossier_3d(
-            width=1.34,
-            cover_color=C.SURFACE_DEEP,
-            page_color=C.CREAM,
-            accent=CORAL,
-            clause_lines=4,
-            tilt_deg=(16, -22),
-            bg=C.BG,
-        )
-        l_ttl = fit_arabic_text(
-            "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        )
-        l_sub = _editorial_line("بلا كلفة معلنة", CORAL, max_width=4.65, size=SIZE.body, color=CREAM)
-        l_text = rtl_stack(l_ttl, l_sub, buff=0.18, aligned_edge=RIGHT)
+        l_doc, l_text = self._build_dossier_column(CORAL, "جدوى حزيران 2026", C.CORAL_TINT, "بلا كلفة معلنة")
 
         top_row = split_columns(
             (r_doc, r_text),
@@ -619,6 +604,38 @@ class S114HundredDayPlan(ShotScene):
 class S115DraftMustSettle(ShotScene):
     """Concrete 3D Rebuild: Extruded 3D legislative draft folio with ratification seal fed by 4 3D agency pillar blocks."""
 
+    @staticmethod
+    def _build_agency_columns_and_folio():
+        def _agency_pillar_3d(ttl: str, sub: str, col: str) -> Group:
+            blk = tower_3d(
+                width=0.38, height=0.88, depth=0.38, color=C.SURFACE_DEEP,
+                accent=col, floors=2, tilt_deg=(14, -18),
+            )
+            t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+            s = ar_body_line(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
+            return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
+
+        right_agencies = rtl_stack(
+            _agency_pillar_3d("الاتصالات", "الشبكات", C.SKY_TINT),
+            _agency_pillar_3d("هيئة الإعلام", "التنظيم", C.VIOLET_TINT),
+            buff=0.52, aligned_edge=RIGHT,
+        )
+        law_folio = dossier_3d(
+            width=1.48, cover_color=C.SURFACE_DEEP, page_color=C.CREAM,
+            accent=GOLD, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
+        )
+        folio_cap = ar_body_line(
+            "المسودة", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT,
+            max_width=2.40, alignment="CENTER", strict_single_line=True,
+        )
+        center_hub = Group(law_folio, folio_cap).arrange(DOWN, buff=0.16)
+        left_agencies = rtl_stack(
+            _agency_pillar_3d("المركزي", "المدفوعات", C.TEAL_LIGHT),
+            _agency_pillar_3d("الإقليم", "التنسيق", C.GOLD_LIGHT),
+            buff=0.52, aligned_edge=RIGHT,
+        )
+        return right_agencies, center_hub, law_folio, left_agencies
+
     def construct(self):
         p = CH11_PLATES.plate(
             "s115_draft_must_settle_powers.jpg",
@@ -631,51 +648,7 @@ class S115DraftMustSettle(ShotScene):
         )
         g = rtl_grid()
         hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=SIZE.main_title)
-
-        def _agency_pillar_3d(ttl: str, sub: str, col: str) -> Group:
-            blk = tower_3d(
-                width=0.38,
-                height=0.88,
-                depth=0.38,
-                color=C.SURFACE_DEEP,
-                accent=col,
-                floors=2,
-                tilt_deg=(14, -18),
-            )
-            t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
-            s = ar_body_line(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
-            return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
-
-        # RIGHT column: 2 agency pillar blocks
-        c1 = _agency_pillar_3d("الاتصالات", "الشبكات", C.SKY_TINT)
-        c3 = _agency_pillar_3d("هيئة الإعلام", "التنظيم", C.VIOLET_TINT)
-        right_agencies = rtl_stack(c1, c3, buff=0.52, aligned_edge=RIGHT)
-
-        # CENTER: Shared 1:1.414 Portrait 3D legislative draft folio
-        law_folio = dossier_3d(
-            width=1.48,
-            cover_color=C.SURFACE_DEEP,
-            page_color=C.CREAM,
-            accent=GOLD,
-            clause_lines=4,
-            tilt_deg=(16, -20),
-            bg=C.BG,
-        )
-        folio_cap = ar_body_line(
-            "المسودة",
-            size=SIZE.body,
-            weight="NORMAL",
-            color=C.GOLD_LIGHT,
-            max_width=2.40,
-            alignment="CENTER",
-            strict_single_line=True,
-        )
-        center_hub = Group(law_folio, folio_cap).arrange(DOWN, buff=0.16)
-
-        # LEFT column: 2 agency pillar blocks
-        c2 = _agency_pillar_3d("المركزي", "المدفوعات", C.TEAL_LIGHT)
-        c4 = _agency_pillar_3d("الإقليم", "التنسيق", C.GOLD_LIGHT)
-        left_agencies = rtl_stack(c2, c4, buff=0.52, aligned_edge=RIGHT)
+        right_agencies, center_hub, law_folio, left_agencies = self._build_agency_columns_and_folio()
 
         # Animated horizontal boundary conduits feeding into the central 3D law folio
         conduit_r = _divider(color=GOLD, width=0.56, orientation="h", stroke_width=2.4, opacity=0.80)
@@ -1660,12 +1633,10 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
         corner_radius=0.19, width=phone_w, height=phone_h,
         fill_color=C.SURFACE_CARD, fill_opacity=0.96, stroke_color=TEAL, stroke_width=3.0,
     )
-    phone_notch = _mark_lint_ignore(
-        RoundedRectangle(
-            corner_radius=0.04, width=0.44, height=0.065,
-            fill_color=C.BG_VOID, fill_opacity=1.0, stroke_width=0,
-        ).next_to(phone_shell.get_top() + DOWN * 0.08, DOWN, buff=0)
-    )
+    phone_notch = RoundedRectangle(
+        corner_radius=0.04, width=0.44, height=0.065,
+        fill_color=C.TEAL_LIGHT, fill_opacity=0.82, stroke_width=0,
+    ).next_to(phone_shell.get_top() + DOWN * 0.08, DOWN, buff=0)
     ur_logo_phone = load_product_logo("ur_portal.png", height=0.34)
     ur_logo_phone.next_to(phone_notch, DOWN, buff=0.15).match_x(phone_shell)
 

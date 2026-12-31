@@ -548,119 +548,55 @@ def dossier_3d(
     tilt_deg=(16, -22),
     bg: str = C.BG,
 ):
-    """True-3D portrait document / dossier enforcing natural ISO 216 A4 (`1:1.414`) proportions.
-
-    The cream page block extends visibly along the exposed fore-edge opposite the spine under
-    default `tilt_deg=(16, -22)` as well as positive/negative yaw angles. Clause lines and
-    header bar stay strictly contained within the front cover plane before `_apply_tilt`.
-    """
-    if height is not None:
-        doc_h = max(0.80, float(height))
-        doc_w = doc_h / A4_PORTRAIT_ASPECT
-    else:
-        doc_w = max(0.60, float(width))
-        doc_h = doc_w * A4_PORTRAIT_ASPECT
+    """True-3D portrait document / dossier enforcing natural ISO 216 A4 (`1:1.414`) proportions."""
+    doc_h, doc_w = (max(0.80, float(height)), max(0.80, float(height)) / A4_PORTRAIT_ASPECT) if height is not None else (max(0.60, float(width)) * A4_PORTRAIT_ASPECT, max(0.60, float(width)))
     doc_d = max(0.08, float(depth))
-
-    safe_accent = _ui_color(accent, bg)
-    safe_line = _ui_color(C.TEXT_SOFT, cover_color)
+    safe_accent, safe_line = _ui_color(accent, bg), _ui_color(C.TEXT_SOFT, cover_color)
     cover_edge = _resolve_high_contrast_rim(C.BORDER, cover_color, bg)
 
-    page_d = doc_d * 0.72
-    cover_d = doc_d * 0.28
-    # Project cream page fore-edge cleanly past the cover left edge even under -22 deg yaw
+    page_d, cover_d = doc_d * 0.72, doc_d * 0.28
     fore_edge_ext = max(0.08, doc_w * 0.055, doc_d * 0.52)
-    pages_w = doc_w * 0.94 + fore_edge_ext
     pages = _faceted_prism(
-        [pages_w, doc_h * 0.96, page_d],
-        page_color,
-        fill_opacity=0.98,
-        edge_color=_shade_hex_tone(page_color, -0.22),
-        edge_stroke_width=0.85,
-        edge_stroke_opacity=0.82,
-        top_lift=0.14,
-        left_shade=-0.08,
-        right_shade=-0.20,
-    )
-    pages.move_to([-(doc_w * 0.06 + fore_edge_ext) / 2.0 - fore_edge_ext * 0.45, 0.0, -cover_d * 0.45])
-
+        [doc_w * 0.94 + fore_edge_ext, doc_h * 0.96, page_d], page_color,
+        fill_opacity=0.98, edge_color=_shade_hex_tone(page_color, -0.22),
+        edge_stroke_width=0.85, edge_stroke_opacity=0.82, top_lift=0.14, left_shade=-0.08, right_shade=-0.20,
+    ).move_to([-(doc_w * 0.06 + fore_edge_ext) / 2.0 - fore_edge_ext * 0.45, 0.0, -cover_d * 0.45])
     cover = _faceted_prism(
-        [doc_w, doc_h, cover_d],
-        cover_color,
-        fill_opacity=0.98,
-        edge_color=cover_edge,
-        edge_stroke_width=1.05,
-        edge_stroke_opacity=0.84,
-    )
-    cover.move_to([0.0, 0.0, page_d * 0.50])
-
+        [doc_w, doc_h, cover_d], cover_color, fill_opacity=0.98,
+        edge_color=cover_edge, edge_stroke_width=1.05, edge_stroke_opacity=0.84,
+    ).move_to([0.0, 0.0, page_d * 0.50])
     spine_w = max(0.08, doc_w * 0.075)
     spine = _faceted_prism(
-        [spine_w, doc_h, doc_d * 1.04],
-        safe_accent,
-        fill_opacity=0.98,
-        edge_stroke_width=0.9,
-        edge_stroke_opacity=0.85,
-    )
-    spine.move_to([doc_w / 2.0 - spine_w / 2.0, 0.0, 0.0])
+        [spine_w, doc_h, doc_d * 1.04], safe_accent, fill_opacity=0.98, edge_stroke_width=0.9, edge_stroke_opacity=0.85,
+    ).move_to([doc_w / 2.0 - spine_w / 2.0, 0.0, 0.0])
 
-    # Mount header accent bar & clause lines strictly inside the cover plane BEFORE _apply_tilt
     front_z = float(cover.get_center()[2]) + cover_d / 2.0 + 0.012
-    pad_left = doc_w * 0.14
-    pad_right = spine_w + doc_w * 0.12
-    inner_left = -doc_w / 2.0 + pad_left
-    inner_right = doc_w / 2.0 - pad_right
+    inner_left, inner_right = -doc_w / 2.0 + doc_w * 0.14, doc_w / 2.0 - (spine_w + doc_w * 0.12)
     usable_w = max(0.20, inner_right - inner_left)
-
     header_bar = _faceted_prism(
-        [usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018],
-        safe_accent,
-        fill_opacity=0.96,
-        edge_stroke_width=0.65,
-        edge_stroke_opacity=0.72,
-    )
-    header_bar.move_to([inner_right - (usable_w * 0.72) / 2.0, doc_h * 0.27, front_z])
+        [usable_w * 0.72, max(0.045, doc_h * 0.042), 0.018], safe_accent,
+        fill_opacity=0.96, edge_stroke_width=0.65, edge_stroke_opacity=0.72,
+    ).move_to([inner_right - (usable_w * 0.72) / 2.0, doc_h * 0.27, front_z])
 
-    if clause_widths is not None:
-        rel_widths = [max(0.25, min(0.95, float(r))) for r in clause_widths]
-    else:
-        n_lines = max(0, int(clause_lines))
-        defaults = (0.92, 0.78, 0.86, 0.62, 0.80, 0.56)
-        rel_widths = [defaults[i % len(defaults)] for i in range(n_lines)]
-
+    defaults = (0.92, 0.78, 0.86, 0.62, 0.80, 0.56)
+    rel_widths = [max(0.25, min(0.95, float(r))) for r in clause_widths] if clause_widths is not None else [defaults[i % len(defaults)] for i in range(max(0, int(clause_lines)))]
     clauses_grp = VGroup()
     if rel_widths:
-        top_y = doc_h * 0.10
-        bot_y = -doc_h * 0.30
-        n_cl = len(rel_widths)
+        top_y, bot_y, n_cl = doc_h * 0.10, -doc_h * 0.30, len(rel_widths)
         line_h = max(0.028, min(0.055, doc_h * 0.026))
         step_y = (top_y - bot_y) / max(1, n_cl - 1) if n_cl > 1 else 0.0
         for idx, rel in enumerate(rel_widths):
             lw = usable_w * rel
             cy = top_y - idx * step_y if n_cl > 1 else (top_y + bot_y) / 2.0
-            ln = _faceted_prism(
-                [lw, line_h, 0.014],
-                safe_line,
-                fill_opacity=0.90,
-                edge_stroke_width=0.45,
-                edge_stroke_opacity=0.55,
-            )
-            # Right-aligned (Arabic RTL) and strictly clamped within [inner_left, inner_right]
-            ln.move_to([inner_right - lw / 2.0, cy, front_z])
-            clauses_grp.add(ln)
+            clauses_grp.add(_faceted_prism(
+                [lw, line_h, 0.014], safe_line, fill_opacity=0.90, edge_stroke_width=0.45, edge_stroke_opacity=0.55,
+            ).move_to([inner_right - lw / 2.0, cy, front_z]))
 
     doc = VGroup(pages, cover, spine, header_bar, clauses_grp)
     _apply_tilt(doc, tilt_deg)
     frame_3d_safe(doc)
-
-    doc.pages = pages
-    doc.cover = cover
-    doc.spine = spine
-    doc.header_bar = header_bar
-    doc.clauses = clauses_grp
-    doc.doc_width = doc_w
-    doc.doc_height = doc_h
-    doc.aspect_ratio = doc_h / doc_w
+    doc.pages, doc.cover, doc.spine, doc.header_bar, doc.clauses = pages, cover, spine, header_bar, clauses_grp
+    doc.doc_width, doc.doc_height, doc.aspect_ratio = doc_w, doc_h, doc_h / doc_w
     return doc
 
 
@@ -678,8 +614,7 @@ def bank_card_3d(
     tilt_deg=(14, -20),
     bg: str = C.BG,
 ):
-    """True-3D payment / bank card enforcing natural ISO/IEC 7810 ID-1 (`1.586:1`) proportions
-    with faceted edge thickness, recessed stripe channel, and raised metallic chip bevel."""
+    """True-3D payment / bank card enforcing natural ISO/IEC 7810 ID-1 (`1.586:1`) proportions."""
     if height is not None and width is None:
         card_h = max(0.60, float(height))
         card_w = card_h * ID1_CARD_ASPECT
@@ -688,103 +623,47 @@ def bank_card_3d(
         card_h = card_w / ID1_CARD_ASPECT
     card_d = max(0.055, float(depth))
 
-    safe_accent = _ui_color(accent, bg)
-    safe_chip = _ui_color(chip_color, card_color)
-    safe_stripe = _ui_color(stripe_color, card_color)
-    safe_digits = _ui_color(C.TEXT_SOFT, card_color)
+    safe_accent, safe_chip = _ui_color(accent, bg), _ui_color(chip_color, card_color)
+    safe_stripe, safe_digits = _ui_color(stripe_color, card_color), _ui_color(C.TEXT_SOFT, card_color)
     card_edge = _resolve_high_contrast_rim(C.BORDER, card_color, bg)
 
     body = _faceted_prism(
-        [card_w, card_h, card_d],
-        card_color,
-        fill_opacity=0.98,
-        edge_color=card_edge,
-        edge_stroke_width=1.15,
-        edge_stroke_opacity=0.86,
-        top_lift=0.28,
-        left_shade=-0.12,
-        right_shade=-0.34,
+        [card_w, card_h, card_d], card_color, fill_opacity=0.98, edge_color=card_edge,
+        edge_stroke_width=1.15, edge_stroke_opacity=0.86, top_lift=0.28, left_shade=-0.12, right_shade=-0.34,
     )
-
     front_z = card_d / 2.0 + 0.008
-    stripe_channel = _faceted_prism(
-        [card_w * 0.92, card_h * 0.115, 0.010],
-        C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        edge_color=card_edge,
-        edge_stroke_width=0.75,
-        edge_stroke_opacity=0.78,
+    stripe = VGroup(
+        _faceted_prism([card_w * 0.92, card_h * 0.115, 0.010], C.SURFACE_DEEP, fill_opacity=0.98, edge_color=card_edge, edge_stroke_width=0.75, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z]),
+        _faceted_prism([card_w * 0.89, card_h * 0.075, 0.012], safe_stripe, fill_opacity=0.96, edge_stroke_width=0.65, edge_stroke_opacity=0.78).move_to([0.0, card_h * 0.32, front_z + 0.005]),
     )
-    stripe_channel.move_to([0.0, card_h * 0.32, front_z])
-    stripe_band = _faceted_prism(
-        [card_w * 0.89, card_h * 0.075, 0.012],
-        safe_stripe,
-        fill_opacity=0.96,
-        edge_stroke_width=0.65,
-        edge_stroke_opacity=0.78,
-    )
-    stripe_band.move_to([0.0, card_h * 0.32, front_z + 0.005])
-    stripe = VGroup(stripe_channel, stripe_band)
-
     parts = [body, stripe]
 
     chip = None
     if show_chip:
-        chip_w = card_w * 0.155
-        chip_h = card_h * 0.215
-        chip_bevel = _faceted_prism(
-            [chip_w * 1.09, chip_h * 1.09, 0.016],
-            _shade_hex_tone(safe_chip, -0.32),
-            fill_opacity=0.98,
-            edge_color=C.CREAM,
-            edge_stroke_width=0.85,
-            edge_stroke_opacity=0.85,
+        cw, ch = card_w * 0.155, card_h * 0.215
+        chip = VGroup(
+            _faceted_prism([cw * 1.09, ch * 1.09, 0.016], _shade_hex_tone(safe_chip, -0.32), fill_opacity=0.98, edge_color=C.CREAM, edge_stroke_width=0.85, edge_stroke_opacity=0.85).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004]),
+            _faceted_prism([cw, ch, 0.018], safe_chip, fill_opacity=0.99, edge_color=C.CREAM, edge_stroke_width=0.95, edge_stroke_opacity=0.92, top_lift=0.30).move_to([card_w * 0.28, card_h * 0.04, front_z + 0.012]),
         )
-        chip_bevel.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.004])
-        chip_top = _faceted_prism(
-            [chip_w, chip_h, 0.018],
-            safe_chip,
-            fill_opacity=0.99,
-            edge_color=C.CREAM,
-            edge_stroke_width=0.95,
-            edge_stroke_opacity=0.92,
-            top_lift=0.30,
-        )
-        chip_top.move_to([card_w * 0.28, card_h * 0.04, front_z + 0.012])
-        chip = VGroup(chip_bevel, chip_top)
         parts.append(chip)
 
     digits_bars = VGroup()
     if show_digits:
-        n_groups = 4
-        span_w = card_w * 0.80
-        gap_w = card_w * 0.04
-        grp_w = (span_w - gap_w * (n_groups - 1)) / n_groups
-        bar_h = max(0.032, card_h * 0.055)
+        span_w, gap_w, bar_h = card_w * 0.80, card_w * 0.04, max(0.032, card_h * 0.055)
+        grp_w = (span_w - gap_w * 3) / 4
         start_x = -span_w / 2.0 + grp_w / 2.0
-        for idx in range(n_groups):
-            bar = _faceted_prism(
-                [grp_w, bar_h, 0.014],
-                safe_digits if idx < n_groups - 1 else safe_accent,
-                fill_opacity=0.92,
-                edge_stroke_width=0.55,
-                edge_stroke_opacity=0.68,
-            )
-            bar.move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z + 0.002])
-            digits_bars.add(bar)
+        for idx in range(4):
+            digits_bars.add(_faceted_prism(
+                [grp_w, bar_h, 0.014], safe_digits if idx < 3 else safe_accent,
+                fill_opacity=0.92, edge_stroke_width=0.55, edge_stroke_opacity=0.68,
+            ).move_to([start_x + idx * (grp_w + gap_w), -card_h * 0.22, front_z + 0.002]))
         parts.append(digits_bars)
 
     card = VGroup(*parts)
     _apply_tilt(card, tilt_deg)
     frame_3d_safe(card)
-
-    card.body = body
-    card.stripe = stripe
-    card.chip = chip
-    card.digits_bars = digits_bars
-    card.card_width = card_w
-    card.card_height = card_h
-    card.aspect_ratio = card_w / card_h
+    card.body, card.stripe, card.chip, card.digits_bars = body, stripe, chip, digits_bars
+    card.card_width, card.card_height, card.aspect_ratio = card_w, card_h, card_w / card_h
     return card
 
 
@@ -1026,6 +905,27 @@ def cabinet_3d(
     return mob
 
 
+def _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg):
+    blade_depth, front_z = 0.22, 0.122
+    blades = VGroup()
+    for idx in range(blade_count):
+        blade_body = block_3d(width=width, height=0.50, depth=blade_depth, color=fill_color, fill_opacity=0.96, tilt_deg=None)
+        blade_rim = RoundedRectangle(corner_radius=0.08, width=width, height=0.50, fill_opacity=0.0, stroke_color=col, stroke_width=1.6).align_to(blade_body, ORIGIN)
+        blade_rim.set_z(front_z)
+        leds = VGroup(Dot(radius=0.055, color=col), Dot(radius=0.055, color=gold_c if idx == 0 else col), Dot(radius=0.055, color=_ui_color(C.TEAL, C.BG))).arrange(RIGHT, buff=0.14).align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
+        leds.set_z(front_z + 0.004)
+        vent = RoundedRectangle(corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10, fill_color=col, fill_opacity=0.75, stroke_width=0).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
+        vent.set_z(front_z + 0.004)
+        blades.add(VGroup(blade_body, blade_rim, leds, vent))
+    blades.arrange(DOWN, buff=0.15)
+    rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None).next_to(blades, DOWN, buff=0.06)
+    rack3d = VGroup(blades, rack_plinth)
+    _apply_tilt(rack3d, tilt_deg)
+    frame_3d_safe(rack3d)
+    rack3d.blades, rack3d.plinth = blades, rack_plinth
+    return rack3d
+
+
 def server_rack(
     width: float = 4.8,
     accent: str = C.TEAL,
@@ -1040,88 +940,31 @@ def server_rack(
     tilt_deg=(14, 0),
 ) -> VGroup:
     """Shared server rack / blade unit builder supporting ``2d``, ``blade``, ``mini``, and ``3d`` modes."""
-    col = _ui_color(accent, C.BG)
-    gold_c = _ui_color(gold_accent, C.BG)
+    col, gold_c = _ui_color(accent, C.BG), _ui_color(gold_accent, C.BG)
 
     if mode == "mini":
-        box = RoundedRectangle(
-            corner_radius=0.08, width=width, height=height,
-            fill_color=fill_color, fill_opacity=0.94, stroke_color=col, stroke_width=2.6,
-        )
-        slots = VGroup(
-            *[
-                Rectangle(width=width * 0.71, height=0.14, fill_color=col, fill_opacity=0.72, stroke_width=0)
-                for _ in range(slot_count)
-            ]
-        ).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
+        box = RoundedRectangle(corner_radius=0.08, width=width, height=height, fill_color=fill_color, fill_opacity=0.94, stroke_color=col, stroke_width=2.6)
+        slots = VGroup(*[Rectangle(width=width * 0.71, height=0.14, fill_color=col, fill_opacity=0.72, stroke_width=0) for _ in range(slot_count)]).arrange(DOWN, buff=0.14).match_x(box).match_y(box)
         mini = VGroup(box, slots)
         mini.blades = slots
         return mini
-
     if mode == "3d":
-        blade_depth = 0.22
-        front_z = blade_depth / 2.0 + 0.012
-        blades = VGroup()
-        for idx in range(blade_count):
-            blade_body = block_3d(width=width, height=0.50, depth=blade_depth, color=fill_color, fill_opacity=0.96, tilt_deg=None)
-            blade_rim = RoundedRectangle(
-                corner_radius=0.08, width=width, height=0.50, fill_opacity=0.0, stroke_color=col, stroke_width=1.6,
-            ).align_to(blade_body, ORIGIN)
-            blade_rim.set_z(front_z)
-            leds = VGroup(
-                Dot(radius=0.055, color=col),
-                Dot(radius=0.055, color=gold_c if idx == 0 else col),
-                Dot(radius=0.055, color=_ui_color(C.TEAL, C.BG)),
-            ).arrange(RIGHT, buff=0.14).align_to(blade_rim, RIGHT).next_to(blade_rim.get_right(), LEFT, buff=0.22)
-            leds.set_z(front_z + 0.004)
-            vent = RoundedRectangle(
-                corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10,
-                fill_color=col, fill_opacity=0.75, stroke_width=0,
-            ).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
-            vent.set_z(front_z + 0.004)
-            blades.add(VGroup(blade_body, blade_rim, leds, vent))
-        blades.arrange(DOWN, buff=0.15)
-        rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None)
-        rack_plinth.next_to(blades, DOWN, buff=0.06)
-        rack3d = VGroup(blades, rack_plinth)
-        _apply_tilt(rack3d, tilt_deg)
-        frame_3d_safe(rack3d)
-        rack3d.blades = blades
-        rack3d.plinth = rack_plinth
-        return rack3d
+        return _server_rack_3d(width, blade_count, fill_color, col, gold_c, tilt_deg)
 
     def _build_blade(bw: float) -> VGroup:
         blade_h = 0.48
         chassis = tag_ui_contrast(
-            RoundedRectangle(
-                corner_radius=0.05, width=bw, height=blade_h,
-                fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8,
-            ),
-            check_stroke=True,
-            check_fill=False,
+            RoundedRectangle(corner_radius=0.05, width=bw, height=blade_h, fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8),
+            check_stroke=True, check_fill=False,
         )
         ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.75, stroke_width=0)
-        ear_r = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.75, stroke_width=0)
-        bays = VGroup(
-            *[
-                RoundedRectangle(
-                    corner_radius=0.02, width=0.38, height=0.14,
-                    fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.9, stroke_opacity=0.85,
-                )
-                for _ in range(4)
-            ]
-        ).arrange(RIGHT, buff=0.10)
-        leds = VGroup(
-            Dot(radius=0.052, color=col, fill_opacity=0.98),
-            Dot(radius=0.052, color=gold_c, fill_opacity=0.95),
-            Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65),
-        ).arrange(RIGHT, buff=0.10)
-        mid_gap = max(0.18, bw - ear_l.width - ear_r.width - bays.width - leds.width - 0.56)
-        center_strip = VGroup(bays, leds).arrange(RIGHT, buff=mid_gap)
+        ear_r = ear_l.copy()
+        bays = VGroup(*[RoundedRectangle(corner_radius=0.02, width=0.38, height=0.14, fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.9, stroke_opacity=0.85) for _ in range(4)]).arrange(RIGHT, buff=0.10)
+        leds = VGroup(Dot(radius=0.052, color=col, fill_opacity=0.98), Dot(radius=0.052, color=gold_c, fill_opacity=0.95), Dot(radius=0.038, color=C.CREAM, fill_opacity=0.65)).arrange(RIGHT, buff=0.10)
+        center_strip = VGroup(bays, leds).arrange(RIGHT, buff=max(0.18, bw - ear_l.width - ear_r.width - bays.width - leds.width - 0.56))
         inner = VGroup(ear_l, center_strip, ear_r).arrange(RIGHT, buff=min(0.20, bw * 0.06))
-        max_inner_w = max(0.40, bw - 0.16)
-        if inner.width > max_inner_w:
-            inner.scale_to_fit_width(max_inner_w)
+        if inner.width > max(0.40, bw - 0.16):
+            inner.scale_to_fit_width(max(0.40, bw - 0.16))
         inner.next_to(chassis, ORIGIN, buff=0)
         blade = VGroup(chassis, inner)
         blade.leds = leds
@@ -1130,17 +973,17 @@ def server_rack(
     if mode == "blade":
         return _build_blade(width)
 
-    blade_w = width - 0.24 if show_rails else width
-    blades = VGroup(*[_build_blade(blade_w) for _ in range(blade_count)]).arrange(DOWN, buff=0.16)
+    blades = VGroup(*[_build_blade(width - 0.24 if show_rails else width) for _ in range(blade_count)]).arrange(DOWN, buff=0.16)
     if show_rails:
         rail_h = blades.height + 0.14
-        rail_l = divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, LEFT, buff=0.06)
-        rail_r = divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, RIGHT, buff=0.06)
-        unit = VGroup(rail_l, blades, rail_r)
+        unit = VGroup(
+            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, LEFT, buff=0.06),
+            blades,
+            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, RIGHT, buff=0.06),
+        )
     else:
         unit = VGroup(blades)
-    unit.blades = blades
-    unit.leds = VGroup(*[b.leds for b in blades])
+    unit.blades, unit.leds = blades, VGroup(*[b.leds for b in blades])
     return unit
 
 

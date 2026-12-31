@@ -947,23 +947,10 @@ class FrameLinter:
             )
 
     def _lint_text_mobjects(
-        self,
-        texts,
-        text_root_by_id: dict[int, int],
-        caption_root_ids: set[int],
-        *,
-        eff_min_pt: float,
-        min_opacity: float,
-        check_contrast: bool,
-        check_caption_zone: bool,
-        caption_zone_y: float | None,
-        base_bg: str,
-        photo_cache: list,
-        shape_cache: list,
-        draw_order: dict[int, int] | None = None,
-        require_aaa: bool = False,
-        cached_bbox,
-        record,
+        self, texts, text_root_by_id: dict[int, int], caption_root_ids: set[int], *,
+        eff_min_pt: float, min_opacity: float, check_contrast: bool, check_caption_zone: bool,
+        caption_zone_y: float | None, base_bg: str, photo_cache: list, shape_cache: list,
+        draw_order: dict[int, int] | None = None, require_aaa: bool = False, cached_bbox, record,
     ) -> set[int]:
         """Check font size floor, canonical font, opacity, WCAG contrast, and caption zone on texts."""
         caption_flagged_roots: set[int] = set()
@@ -972,20 +959,10 @@ class FrameLinter:
         for m in texts:
             label = getattr(m, "source_text", None) or getattr(m, "text", None) or type(m).__name__
             m_root_id = text_root_by_id.get(id(m))
-
             eff_fs = effective_font_size_for_mobject(m)
-            flagged_small = False
             if eff_fs is not None and eff_fs < eff_min_pt - 1e-3:
-                flagged_small = True
-                record(
-                    "font_too_small",
-                    m,
-                    label,
-                    f"{label!r} scaled font_size {eff_fs:.1f}pt < {eff_min_pt:.0f}pt floor",
-                    font_size=round(eff_fs, 2),
-                    min_font_size=eff_min_pt,
-                )
-            if not flagged_small:
+                record("font_too_small", m, label, f"{label!r} scaled font_size {eff_fs:.1f}pt < {eff_min_pt:.0f}pt floor", font_size=round(eff_fs, 2), min_font_size=eff_min_pt)
+            else:
                 try:
                     cur_h = float(m.height)
                 except Exception:
@@ -994,58 +971,27 @@ class FrameLinter:
                 is_tiny_punct = len(stripped_lbl) <= 1 and not any(ch.isalnum() for ch in stripped_lbl)
                 if cur_h > 1e-6 and not is_tiny_punct and cur_h < min_visual_h - 1e-4:
                     record(
-                        "font_too_small",
-                        m,
-                        label,
+                        "font_too_small", m, label,
                         f"{label!r} post-scale visual height {cur_h:.3f} < {min_visual_h:.3f} mobile readability floor",
-                        visual_height=round(cur_h, 4),
-                        min_visual_height=round(min_visual_h, 4),
-                        min_font_size=eff_min_pt,
+                        visual_height=round(cur_h, 4), min_visual_height=round(min_visual_h, 4), min_font_size=eff_min_pt,
                     )
 
             font_name = _extract_text_font(m)
             if font_name is not None and font_name != CANONICAL_FONT:
-                record(
-                    "forbidden_font",
-                    m,
-                    label,
-                    f"{label!r} uses forbidden font {font_name!r} (required: {CANONICAL_FONT!r})",
-                    font=font_name,
-                    required_font=CANONICAL_FONT,
-                )
+                record("forbidden_font", m, label, f"{label!r} uses forbidden font {font_name!r} (required: {CANONICAL_FONT!r})", font=font_name, required_font=CANONICAL_FONT)
 
             self._lint_typography_hierarchy(m, label, eff_fs, record)
-
             fg_hex, alpha = _extract_fill(m)
             if fg_hex is not None and alpha < float(min_opacity) - 1e-6:
-                record(
-                    "low_opacity",
-                    m,
-                    label,
-                    f"{label!r} fill_opacity {alpha:.2f} < {min_opacity:.2f}",
-                    opacity=round(alpha, 3),
-                    min_opacity=min_opacity,
-                )
+                record("low_opacity", m, label, f"{label!r} fill_opacity {alpha:.2f} < {min_opacity:.2f}", opacity=round(alpha, 3), min_opacity=min_opacity)
 
             if check_contrast and fg_hex is not None:
                 self._lint_text_contrast(
-                    m,
-                    label,
-                    fg_hex,
-                    alpha,
-                    eff_fs,
-                    base_bg=base_bg,
-                    photo_cache=photo_cache,
-                    shape_cache=shape_cache,
-                    draw_order=draw_order,
-                    require_aaa=require_aaa,
-                    cached_bbox=cached_bbox,
-                    record=record,
+                    m, label, fg_hex, alpha, eff_fs, base_bg=base_bg, photo_cache=photo_cache,
+                    shape_cache=shape_cache, draw_order=draw_order, require_aaa=require_aaa, cached_bbox=cached_bbox, record=record,
                 )
 
-            if (check_caption_zone or caption_zone_y is not None) and (
-                not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids
-            ):
+            if (check_caption_zone or caption_zone_y is not None) and (not getattr(m, "is_caption", False) and m_root_id not in caption_root_ids):
                 cap_y = float(CAPTION_ZONE_Y_16_9 if caption_zone_y is None else caption_zone_y)
                 try:
                     _l, _r, b, _tp = cached_bbox(m)
@@ -1053,29 +999,13 @@ class FrameLinter:
                         if m_root_id is not None:
                             caption_flagged_roots.add(m_root_id)
                         record(
-                            "caption_zone_collision",
-                            m,
-                            label,
+                            "caption_zone_collision", m, label,
                             f"{label!r} bottom y={b:.2f} intrudes into bottom-10% caption zone (y < {cap_y:.2f}, WCAG 2.2 SC 1.2.2)",
-                            bottom_y=round(b, 3),
-                            caption_zone_y=round(cap_y, 3),
-                            wcag="WCAG 2.2 SC 1.2.2",
+                            bottom_y=round(b, 3), caption_zone_y=round(cap_y, 3), wcag="WCAG 2.2 SC 1.2.2",
                         )
                 except Exception as exc:
-                    logger.error(
-                        "[layout-lint] unexpected caption-zone check error for %r: %s: %s",
-                        label,
-                        type(exc).__name__,
-                        exc,
-                    )
-                    record(
-                        "lint_error",
-                        m,
-                        label,
-                        f"Unexpected caption-zone lint error for {label!r}: {type(exc).__name__}: {exc}",
-                        check="caption_zone",
-                        error_type=type(exc).__name__,
-                    )
+                    logger.error("[layout-lint] unexpected caption-zone check error for %r: %s: %s", label, type(exc).__name__, exc)
+                    record("lint_error", m, label, f"Unexpected caption-zone lint error for {label!r}: {type(exc).__name__}: {exc}", check="caption_zone", error_type=type(exc).__name__)
         return caption_flagged_roots
 
     def _lint_typography_hierarchy(self, m, label: str, eff_fs: float | None, record) -> None:
@@ -1175,86 +1105,50 @@ class FrameLinter:
                     wcag="WCAG 2.2 SC 1.2.2",
                 )
 
-    def _lint_logo_clearance(
-        self,
-        text_boxes: list,
-        obstacle_records: list,
-        *,
-        record,
-    ) -> None:
+    def _lint_logo_clearance(self, text_boxes: list, obstacle_records: list, *, record) -> None:
         """Enforce top-left channel logo 24px HD clearance strips matching ``pipeline/qc_local.py``."""
-        half_w = 16.0 / 9.0 * 4.0
-        half_h = 4.0
-        logo_l = -half_w
-        logo_t = half_h
+        half_w, half_h = 16.0 / 9.0 * 4.0, 4.0
+        logo_l, logo_t = -half_w, half_h
         logo_r = -half_w + LOGO_BOX_X_FRAC_16_9 * (half_w * 2.0)
         logo_b = half_h - LOGO_BOX_Y_FRAC_16_9 * (half_h * 2.0)
 
         logo = getattr(self, "_logo_mob", None)
-        logo_candidates = []
-        if logo is not None and logo in self.mobjects:
-            logo_candidates.append(logo)
-        for m in self.mobjects:
-            if getattr(m, "z_index", 0) >= 1000 and m not in logo_candidates:
-                logo_candidates.append(m)
+        logo_candidates = [logo] if (logo is not None and logo in self.mobjects) else []
+        logo_candidates.extend(m for m in self.mobjects if getattr(m, "z_index", 0) >= 1000 and m not in logo_candidates)
         for cand in logo_candidates:
             try:
                 cl, cr, cb, ct = _bbox(cand)
                 if cl < -4.0 and ct > 2.0 and float(cand.width) > 0.1:
-                    logo_r = cr
-                    logo_b = cb
+                    logo_r, logo_b = cr, cb
                     break
             except Exception as exc:
-                logger.error(
-                    "[layout-lint] unexpected logo bbox error: %s: %s",
-                    type(exc).__name__,
-                    exc,
-                )
-                record(
-                    "lint_error",
-                    cand,
-                    "assets/brand/logo_nobg.png",
-                    f"Unexpected logo clearance bbox error: {type(exc).__name__}: {exc}",
-                    check="logo_clearance",
-                    error_type=type(exc).__name__,
-                )
+                logger.error("[layout-lint] unexpected logo bbox error: %s: %s", type(exc).__name__, exc)
+                record("lint_error", cand, "assets/brand/logo_nobg.png", f"Unexpected logo clearance bbox error: {type(exc).__name__}: {exc}", check="logo_clearance", error_type=type(exc).__name__)
 
-        # Two L-shaped protected zones (logo body + right 24px strip, logo body + bottom 24px strip)
-        # matching pipeline/qc_local.py lines 1648-1654.
         right_zone = (logo_l, logo_r + LOGO_CLEARANCE_DX_16_9, logo_b, logo_t)
         bottom_zone = (logo_l, logo_r, logo_b - LOGO_CLEARANCE_DY_16_9, logo_t)
+        clear_box = [round(logo_l, 3), round(logo_r + LOGO_CLEARANCE_DX_16_9, 3), round(logo_b - LOGO_CLEARANCE_DY_16_9, 3), round(logo_t, 3)]
 
         def _intrudes(l: float, r: float, b: float, t: float) -> bool:
-            for zl, zr, zb, zt in (right_zone, bottom_zone):
-                ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(l, r, b, t, zl, zr, zb, zt)
-                if ix > 1e-3 and iy > 1e-3 and inter > 1e-5:
-                    return True
-            return False
+            return any(
+                (ov := _bbox_gap_and_overlap(l, r, b, t, zl, zr, zb, zt))[0] > 1e-3 and ov[1] > 1e-3 and ov[2] > 1e-5
+                for zl, zr, zb, zt in (right_zone, bottom_zone)
+            )
+
+        def _flag_clearance(mob, root_id: int, prefix: str, l: float, r: float, b: float, t: float):
+            flagged_roots.add(root_id)
+            lbl = _describe_mobject(mob)
+            record(
+                "logo_clearance_collision", mob, lbl,
+                f"{prefix}{lbl!r} bbox={[round(l, 2), round(r, 2), round(b, 2), round(t, 2)]} "
+                f"intrudes into top-left channel logo 24px clearance box (logo_r={logo_r:.2f}+dx, logo_b={logo_b:.2f}-dy)",
+                bbox=[round(l, 3), round(r, 3), round(b, 3), round(t, 3)], logo_clearance_box=clear_box,
+            )
 
         flagged_roots: set[int] = set()
         for tm, t_root, _t_anc, tl, tr, tb, tt, _t_area in text_boxes:
-            if t_root in flagged_roots:
-                continue
-            if _intrudes(tl, tr, tb, tt):
-                flagged_roots.add(t_root)
-                t_label = _describe_mobject(tm)
-                record(
-                    "logo_clearance_collision",
-                    tm,
-                    t_label,
-                    (
-                        f"{t_label!r} bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} "
-                        f"intrudes into top-left channel logo 24px clearance box "
-                        f"(logo_r={logo_r:.2f}+dx, logo_b={logo_b:.2f}-dy)"
-                    ),
-                    bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
-                    logo_clearance_box=[
-                        round(logo_l, 3),
-                        round(logo_r + LOGO_CLEARANCE_DX_16_9, 3),
-                        round(logo_b - LOGO_CLEARANCE_DY_16_9, 3),
-                        round(logo_t, 3),
-                    ],
-                )
+            if t_root not in flagged_roots and _intrudes(tl, tr, tb, tt):
+                _flag_clearance(tm, t_root, "", tl, tr, tb, tt)
 
         for s, s_root, _s_anc, _s_in_group in obstacle_records:
             if s_root in flagged_roots:
@@ -1263,41 +1157,11 @@ class FrameLinter:
                 sl, sr, sb, st = _bbox(s)
             except Exception as exc:
                 s_label = _describe_mobject(s)
-                logger.error(
-                    "[layout-lint] unexpected logo-clearance obstacle bbox error for %r: %s: %s",
-                    s_label,
-                    type(exc).__name__,
-                    exc,
-                )
-                record(
-                    "lint_error",
-                    s,
-                    s_label,
-                    f"Unexpected logo-clearance obstacle lint error for {s_label!r}: {type(exc).__name__}: {exc}",
-                    check="logo_clearance",
-                    error_type=type(exc).__name__,
-                )
+                logger.error("[layout-lint] unexpected logo-clearance obstacle bbox error for %r: %s: %s", s_label, type(exc).__name__, exc)
+                record("lint_error", s, s_label, f"Unexpected logo-clearance obstacle lint error for {s_label!r}: {type(exc).__name__}: {exc}", check="logo_clearance", error_type=type(exc).__name__)
                 continue
             if _intrudes(sl, sr, sb, st):
-                flagged_roots.add(s_root)
-                s_label = _describe_mobject(s)
-                record(
-                    "logo_clearance_collision",
-                    s,
-                    s_label,
-                    (
-                        f"Card/element {s_label!r} bbox={[round(sl, 2), round(sr, 2), round(sb, 2), round(st, 2)]} "
-                        f"intrudes into top-left channel logo 24px clearance box "
-                        f"(logo_r={logo_r:.2f}+dx, logo_b={logo_b:.2f}-dy)"
-                    ),
-                    bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
-                    logo_clearance_box=[
-                        round(logo_l, 3),
-                        round(logo_r + LOGO_CLEARANCE_DX_16_9, 3),
-                        round(logo_b - LOGO_CLEARANCE_DY_16_9, 3),
-                        round(logo_t, 3),
-                    ],
-                )
+                _flag_clearance(s, s_root, "Card/element ", sl, sr, sb, st)
 
     def _lint_text_overlaps(self, text_boxes: list, *, min_text_clearance: float, record) -> None:
         """Detect foreground text overlaps and minimum-clearance sticking violations."""
@@ -1341,14 +1205,35 @@ class FrameLinter:
                         bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
                     )
 
-    def _lint_element_collisions(
-        self,
-        text_boxes: list,
-        obstacle_records: list,
-        foreground_images: list,
-        *,
-        record,
-    ) -> None:
+    def _lint_image_collisions(self, foreground_images: list, *, record) -> None:
+        img_boxes = []
+        for img_m, img_root, img_anc in foreground_images:
+            try:
+                il, ir, ib, it = _bbox(img_m)
+                i_area = max(0.0, (ir - il) * (it - ib))
+                if i_area >= 0.04:
+                    img_boxes.append((img_m, img_root, img_anc, il, ir, ib, it, i_area))
+            except Exception as exc:
+                record("lint_error", img_m, _describe_mobject(img_m), f"Unexpected foreground image bounds error: {type(exc).__name__}: {exc}")
+        for idx_a in range(len(img_boxes)):
+            ma, ra, anca, al, ar_, ab, at, area_a = img_boxes[idx_a]
+            for idx_b in range(idx_a + 1, len(img_boxes)):
+                mb, rb, ancb, bl, br, bb, bt, area_b = img_boxes[idx_b]
+                if ra == rb or id(ma) in ancb or id(mb) in anca:
+                    continue
+                ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(al, ar_, ab, at, bl, br, bb, bt)
+                smaller = min(area_a, area_b)
+                if ix > 1e-3 and iy > 1e-3 and inter > 1e-5 and (inter / max(smaller, 1e-6)) > 0.02:
+                    la, lb = _describe_mobject(ma), _describe_mobject(mb)
+                    record(
+                        "text_element_collision", ma, f"{la} <-> {lb}",
+                        f"ImageMobject collision ({inter / max(smaller, 1e-6):.0%}): {la!r} bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} overlaps {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}",
+                        bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
+                        bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
+                        element_type="ImageMobject",
+                    )
+
+    def _lint_element_collisions(self, text_boxes: list, obstacle_records: list, foreground_images: list, *, record) -> None:
         """Detect text-vs-element and foreground image-vs-image collisions."""
         if text_boxes and obstacle_records:
             obs_boxes = []
@@ -1359,13 +1244,7 @@ class FrameLinter:
                     if s_area >= 0.04:
                         obs_boxes.append((s, s_root, s_anc, s_in_group, sl, sr, sb, st, s_area))
                 except Exception as exc:
-                    record(
-                        "lint_error",
-                        s,
-                        _describe_mobject(s),
-                        f"Unexpected obstacle bounds error: {type(exc).__name__}: {exc}",
-                    )
-                    continue
+                    record("lint_error", s, _describe_mobject(s), f"Unexpected obstacle bounds error: {type(exc).__name__}: {exc}")
 
             contain_tol = 0.02
             for tm, t_root, t_anc, tl, tr, tb, tt, t_area in text_boxes:
@@ -1379,88 +1258,26 @@ class FrameLinter:
                     ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(tl, tr, tb, tt, sl, sr, sb, st)
                     if ix <= 1e-3 or iy <= 1e-3 or inter <= 1e-5:
                         continue
-
-                    strictly_contained = (
-                        sl - contain_tol <= tl
-                        and tr <= sr + contain_tol
-                        and sb - contain_tol <= tb
-                        and tt <= st + contain_tol
-                    )
-
+                    strictly_contained = sl - contain_tol <= tl and tr <= sr + contain_tol and sb - contain_tol <= tb and tt <= st + contain_tol
                     if t_root == s_root:
-                        if strictly_contained:
+                        if strictly_contained or (inter / max(t_area, 1e-6)) <= 0.01:
                             continue
-                        if (inter / max(t_area, 1e-6)) > 0.01:
-                            s_name = type(sm).__name__
-                            record(
-                                "text_element_collision",
-                                tm,
-                                f"{t_label} <-> {s_name}",
-                                (
-                                    f"Text {t_label!r} bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} "
-                                    f"overflows/collides with {s_name} bbox={[round(sl, 2), round(sr, 2), round(sb, 2), round(st, 2)]}"
-                                ),
-                                text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
-                                element_bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
-                                element_type=s_name,
-                            )
+                        verb = "overflows/collides with"
                     else:
                         if not s_in_group and strictly_contained and s_area > t_area * 1.25:
                             continue
-                        s_name = type(sm).__name__
-                        record(
-                            "text_element_collision",
-                            tm,
-                            f"{t_label} <-> {s_name}",
-                            (
-                                f"Text {t_label!r} bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} "
-                                f"collides with sibling {s_name} bbox={[round(sl, 2), round(sr, 2), round(sb, 2), round(st, 2)]}"
-                            ),
-                            text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
-                            element_bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
-                            element_type=s_name,
-                        )
+                        verb = "collides with sibling"
+                    s_name = type(sm).__name__
+                    record(
+                        "text_element_collision", tm, f"{t_label} <-> {s_name}",
+                        f"Text {t_label!r} bbox={[round(tl, 2), round(tr, 2), round(tb, 2), round(tt, 2)]} {verb} {s_name} bbox={[round(sl, 2), round(sr, 2), round(sb, 2), round(st, 2)]}",
+                        text_bbox=[round(tl, 3), round(tr, 3), round(tb, 3), round(tt, 3)],
+                        element_bbox=[round(sl, 3), round(sr, 3), round(sb, 3), round(st, 3)],
+                        element_type=s_name,
+                    )
 
         if len(foreground_images) > 1:
-            img_boxes = []
-            for img_m, img_root, img_anc in foreground_images:
-                try:
-                    il, ir, ib, it = _bbox(img_m)
-                    i_area = max(0.0, (ir - il) * (it - ib))
-                    if i_area >= 0.04:
-                        img_boxes.append((img_m, img_root, img_anc, il, ir, ib, it, i_area))
-                except Exception as exc:
-                    record(
-                        "lint_error",
-                        img_m,
-                        _describe_mobject(img_m),
-                        f"Unexpected foreground image bounds error: {type(exc).__name__}: {exc}",
-                    )
-                    continue
-            for idx_a in range(len(img_boxes)):
-                ma, ra, anca, al, ar_, ab, at, area_a = img_boxes[idx_a]
-                for idx_b in range(idx_a + 1, len(img_boxes)):
-                    mb, rb, ancb, bl, br, bb, bt, area_b = img_boxes[idx_b]
-                    if ra == rb or id(ma) in ancb or id(mb) in anca:
-                        continue
-                    ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(al, ar_, ab, at, bl, br, bb, bt)
-                    smaller = min(area_a, area_b)
-                    if ix > 1e-3 and iy > 1e-3 and inter > 1e-5 and (inter / max(smaller, 1e-6)) > 0.02:
-                        la = _describe_mobject(ma)
-                        lb = _describe_mobject(mb)
-                        record(
-                            "text_element_collision",
-                            ma,
-                            f"{la} <-> {lb}",
-                            (
-                                f"ImageMobject collision ({inter / max(smaller, 1e-6):.0%}): "
-                                f"{la!r} bbox={[round(al, 2), round(ar_, 2), round(ab, 2), round(at, 2)]} "
-                                f"overlaps {lb!r} bbox={[round(bl, 2), round(br, 2), round(bb, 2), round(bt, 2)]}"
-                            ),
-                            bbox_a=[round(al, 3), round(ar_, 3), round(ab, 3), round(at, 3)],
-                            bbox_b=[round(bl, 3), round(br, 3), round(bb, 3), round(bt, 3)],
-                            element_type="ImageMobject",
-                        )
+            self._lint_image_collisions(foreground_images, record=record)
 
     def _lint_line_text_collisions(
         self,
@@ -2856,182 +2673,111 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         fg_list = all_fg_roots if is_3d_scene else [m for m in all_fg_roots if not _is_fixed_hud_or_headline(m)]
         return is_3d_scene, bg_mobs, fg_list
 
-    def _compute_2d_parallax_transform(
-        self,
-        clamped: dict,
-        bg_mobs: list,
-        fg_mobs: list,
-    ) -> dict:
-        """Compute distinct-depth 2D parallax scale/shift parameters clamped dynamically
-        against `SMPTE_SAFE_BOUNDS` (10% safe margins) and top-left logo clearance."""
-        zoom_req = float(clamped.get("zoom", 1.06))
-        dz = zoom_req - 1.0
-        if abs(dz) < 1e-4 and (clamped.get("phi_deg") or clamped.get("theta_deg") or clamped.get("frame_center")):
-            dz = 0.05
-
-        # Distinct depth ratios: background plate pushes stronger than foreground content
-        bg_scale = max(1.0, 1.0 + (dz if dz >= 0.0 else abs(dz) * 0.5))
-        fg_scale_req = 1.0 + dz * 0.55
-
-        frame_center = clamped.get("frame_center")
-        if frame_center is not None:
-            base_dx = -float(frame_center[0]) * 0.35
-            base_dy = -float(frame_center[1]) * 0.35
-        else:
-            theta_deg = float(clamped.get("theta_deg") or 0.0)
-            phi_deg = float(clamped.get("phi_deg") or 0.0)
-            base_dx = max(-0.18, min(0.18, (theta_deg / 25.0) * 0.14))
-            base_dy = max(-0.10, min(0.10, (phi_deg / 30.0) * 0.06))
-
-        # Keep full-bleed background plate edges covered after shift
-        max_bg_dx = max(0.0, (bg_scale - 1.0) * 5.0)
-        max_bg_dy = max(0.0, (bg_scale - 1.0) * 3.0)
-        bg_dx = max(-max_bg_dx, min(max_bg_dx, base_dx))
-        bg_dy = max(-max_bg_dy, min(max_bg_dy, base_dy))
-
-        fg_dx_req = base_dx * 0.45
-        fg_dy_req = base_dy * 0.45
-
-        bounds = getattr(self, "lint_bounds", SMPTE_SAFE_BOUNDS) or SMPTE_SAFE_BOUNDS
-        min_x, max_x, min_y, max_y = (float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
-        eps = 0.02
-
+    @staticmethod
+    def _collect_visible_fg_boxes(fg_mobs: list) -> list[tuple[float, float, float, float]]:
         boxes: list[tuple[float, float, float, float]] = []
         for mob in fg_mobs:
             try:
-                w = float(mob.width)
-                h = float(mob.height)
-                if w <= 1e-4 and h <= 1e-4:
+                if float(mob.width) <= 1e-4 and float(mob.height) <= 1e-4:
                     continue
-                op = getattr(mob, "get_fill_opacity", None)
-                st_op = getattr(mob, "get_stroke_opacity", None)
-                if callable(op) and callable(st_op):
-                    if float(op()) <= 0.01 and float(st_op()) <= 0.01 and not getattr(mob, "submobjects", None):
-                        continue
-                boxes.append((
-                    float(mob.get_left()[0]),
-                    float(mob.get_right()[0]),
-                    float(mob.get_bottom()[1]),
-                    float(mob.get_top()[1]),
-                ))
+                op, st_op = getattr(mob, "get_fill_opacity", None), getattr(mob, "get_stroke_opacity", None)
+                if callable(op) and callable(st_op) and float(op()) <= 0.01 and float(st_op()) <= 0.01 and not getattr(mob, "submobjects", None):
+                    continue
+                boxes.append((float(mob.get_left()[0]), float(mob.get_right()[0]), float(mob.get_bottom()[1]), float(mob.get_top()[1])))
             except Exception:
                 continue
+        return boxes
 
+    def _compute_2d_parallax_transform(self, clamped: dict, bg_mobs: list, fg_mobs: list) -> dict:
+        """Compute distinct-depth 2D parallax scale/shift parameters clamped dynamically against SMPTE & logo bounds."""
+        dz = float(clamped.get("zoom", 1.06)) - 1.0
+        if abs(dz) < 1e-4 and (clamped.get("phi_deg") or clamped.get("theta_deg") or clamped.get("frame_center")):
+            dz = 0.05
+        bg_scale = max(1.0, 1.0 + (dz if dz >= 0.0 else abs(dz) * 0.5))
+        fg_scale_req = 1.0 + dz * 0.55
+
+        if (frame_center := clamped.get("frame_center")) is not None:
+            base_dx, base_dy = -float(frame_center[0]) * 0.35, -float(frame_center[1]) * 0.35
+        else:
+            base_dx = max(-0.18, min(0.18, (float(clamped.get("theta_deg") or 0.0) / 25.0) * 0.14))
+            base_dy = max(-0.10, min(0.10, (float(clamped.get("phi_deg") or 0.0) / 30.0) * 0.06))
+
+        max_bg_dx, max_bg_dy = max(0.0, (bg_scale - 1.0) * 5.0), max(0.0, (bg_scale - 1.0) * 3.0)
+        bg_dx, bg_dy = max(-max_bg_dx, min(max_bg_dx, base_dx)), max(-max_bg_dy, min(max_bg_dy, base_dy))
+        fg_dx_req, fg_dy_req = base_dx * 0.45, base_dy * 0.45
+
+        boxes = self._collect_visible_fg_boxes(fg_mobs)
         if not boxes:
-            return {
-                "bg_scale": bg_scale,
-                "bg_shift": np.array([bg_dx, bg_dy, 0.0]),
-                "fg_scale": 1.0,
-                "fg_shift": np.array([0.0, 0.0, 0.0]),
-                "fg_pivot": np.array([0.0, 0.0, 0.0]),
-                "smpte_clamped": False,
-            }
+            return {"bg_scale": bg_scale, "bg_shift": np.array([bg_dx, bg_dy, 0.0]), "fg_scale": 1.0, "fg_shift": np.array([0.0, 0.0, 0.0]), "fg_pivot": np.array([0.0, 0.0, 0.0]), "smpte_clamped": False}
 
-        fg_l = min(b[0] for b in boxes)
-        fg_r = max(b[1] for b in boxes)
-        fg_b = min(b[2] for b in boxes)
-        fg_t = max(b[3] for b in boxes)
-        cx = 0.5 * (fg_l + fg_r)
-        cy = 0.5 * (fg_b + fg_t)
-        hx_l = max(0.0, cx - fg_l)
-        hx_r = max(0.0, fg_r - cx)
-        hy_b = max(0.0, cy - fg_b)
-        hy_t = max(0.0, fg_t - cy)
+        bounds = getattr(self, "lint_bounds", SMPTE_SAFE_BOUNDS) or SMPTE_SAFE_BOUNDS
+        min_x, max_x, min_y, max_y, eps = float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]), 0.02
+        fg_l, fg_r, fg_b, fg_t = min(b[0] for b in boxes), max(b[1] for b in boxes), min(b[2] for b in boxes), max(b[3] for b in boxes)
+        cx, cy = 0.5 * (fg_l + fg_r), 0.5 * (fg_b + fg_t)
+        hx_l, hx_r, hy_b, hy_t = max(0.0, cx - fg_l), max(0.0, fg_r - cx), max(0.0, cy - fg_b), max(0.0, fg_t - cy)
 
         smpte_clamped = False
         if fg_scale_req > 1.0:
             s_max = fg_scale_req
-            room_l = max(0.0, cx - (min_x + eps))
-            room_r = max(0.0, (max_x - eps) - cx)
-            room_b = max(0.0, cy - (min_y + eps))
-            room_t = max(0.0, (max_y - eps) - cy)
-            for h_ext, room in ((hx_l, room_l), (hx_r, room_r), (hy_b, room_b), (hy_t, room_t)):
+            for h_ext, room in ((hx_l, max(0.0, cx - (min_x + eps))), (hx_r, max(0.0, (max_x - eps) - cx)), (hy_b, max(0.0, cy - (min_y + eps))), (hy_t, max(0.0, (max_y - eps) - cy))):
                 if h_ext > 1e-6:
                     s_max = min(s_max, room / h_ext)
             fg_scale = max(1.0, min(fg_scale_req, s_max))
-            if fg_scale < fg_scale_req - 1e-4:
-                smpte_clamped = True
+            smpte_clamped = fg_scale < fg_scale_req - 1e-4
         else:
             fg_scale = fg_scale_req
 
-        sl = cx - fg_scale * hx_l
-        sr = cx + fg_scale * hx_r
-        sb = cy - fg_scale * hy_b
-        st = cy + fg_scale * hy_t
-
-        lo_x = min(0.0, (min_x + eps) - sl)
-        hi_x = max(0.0, (max_x - eps) - sr)
-        lo_y = min(0.0, (min_y + eps) - sb)
-        hi_y = max(0.0, (max_y - eps) - st)
-        fg_dx = max(lo_x, min(hi_x, fg_dx_req))
-        fg_dy = max(lo_y, min(hi_y, fg_dy_req))
+        fg_dx = max(min(0.0, (min_x + eps) - (cx - fg_scale * hx_l)), min(max(0.0, (max_x - eps) - (cx + fg_scale * hx_r)), fg_dx_req))
+        fg_dy = max(min(0.0, (min_y + eps) - (cy - fg_scale * hy_b)), min(max(0.0, (max_y - eps) - (cy + fg_scale * hy_t)), fg_dy_req))
         if abs(fg_dx - fg_dx_req) > 1e-4 or abs(fg_dy - fg_dy_req) > 1e-4:
             smpte_clamped = True
 
-        # Ensure scaled/shifted foreground mobjects do not intrude into top-left logo clearance box
-        logo_max_x = LOGO_CLEARANCE_MAX_X_16_9 + eps
-        logo_min_y = LOGO_CLEARANCE_MIN_Y_16_9 - eps
+        logo_max_x, logo_min_y = LOGO_CLEARANCE_MAX_X_16_9 + eps, LOGO_CLEARANCE_MIN_Y_16_9 - eps
         for bl, _br, _bb, bt in boxes:
-            already_in_logo = (bl < logo_max_x) and (bt > logo_min_y)
-            if already_in_logo:
+            if bl < logo_max_x and bt > logo_min_y:
                 continue
-            nl = cx + fg_scale * (bl - cx) + fg_dx
-            nt = cy + fg_scale * (bt - cy) + fg_dy
-            if nl < logo_max_x and nt > logo_min_y:
-                fg_dx = max(0.0, fg_dx)
-                fg_dy = min(0.0, fg_dy)
-                nl2 = cx + fg_scale * (bl - cx) + fg_dx
-                nt2 = cy + fg_scale * (bt - cy) + fg_dy
-                if nl2 < logo_max_x and nt2 > logo_min_y:
+            if (cx + fg_scale * (bl - cx) + fg_dx) < logo_max_x and (cy + fg_scale * (bt - cy) + fg_dy) > logo_min_y:
+                fg_dx, fg_dy = max(0.0, fg_dx), min(0.0, fg_dy)
+                if (cx + fg_scale * (bl - cx) + fg_dx) < logo_max_x and (cy + fg_scale * (bt - cy) + fg_dy) > logo_min_y:
                     fg_scale = 1.0
                 smpte_clamped = True
 
         return {
-            "bg_scale": bg_scale,
-            "bg_shift": np.array([bg_dx, bg_dy, 0.0]),
-            "fg_scale": fg_scale,
-            "fg_shift": np.array([fg_dx, fg_dy, 0.0]),
-            "fg_pivot": np.array([cx, cy, 0.0]),
-            "smpte_clamped": smpte_clamped,
+            "bg_scale": bg_scale, "bg_shift": np.array([bg_dx, bg_dy, 0.0]),
+            "fg_scale": fg_scale, "fg_shift": np.array([fg_dx, fg_dy, 0.0]),
+            "fg_pivot": np.array([cx, cy, 0.0]), "smpte_clamped": smpte_clamped,
         }
 
+    def _run_3d_move_camera_pair(self, cam_kw: dict, prev_state: tuple, clamped: dict, rt: float, restore_rt: float, do_restore: bool) -> float:
+        prev_phi, prev_theta, prev_zoom, prev_center = prev_state
+        self.move_camera(**cam_kw)
+        elapsed_s = rt
+        if do_restore and restore_rt >= self.frame:
+            restore_kw = {"zoom": prev_zoom, "frame_center": prev_center, "run_time": restore_rt, "rate_func": EASE.exit}
+            if clamped["phi_deg"] is not None:
+                restore_kw["phi"] = prev_phi
+            if clamped["theta_deg"] is not None:
+                restore_kw["theta"] = prev_theta
+            self.move_camera(**restore_kw)
+            elapsed_s += restore_rt
+        return elapsed_s
+
     def _execute_camera_push(
-        self,
-        clamped: dict,
-        *,
-        target,
-        rt: float,
-        restore_rt: float,
-        restore: bool,
-        do_restore: bool,
-        plate_mob=None,
-        fg_mobs=None,
+        self, clamped: dict, *, target, rt: float, restore_rt: float,
+        restore: bool, do_restore: bool, plate_mob=None, fg_mobs=None,
     ) -> tuple[str, float, dict]:
         """Dispatch the camera push cleanly to 3D `move_camera` or synchronized 2D parallax."""
         dt = self.frame
         if rt < dt:
             return "budget_skipped", 0.0, {}
-
-        is_3d_scene, bg_mobs, fg_list = self._classify_camera_push_layers(
-            plate_mob=plate_mob,
-            fg_mobs=fg_mobs,
-            target=target,
-        )
-
-        elapsed_s = 0.0
+        is_3d_scene, bg_mobs, fg_list = self._classify_camera_push_layers(plate_mob=plate_mob, fg_mobs=fg_mobs, target=target)
         if is_3d_scene and hasattr(self, "move_camera"):
-            self.auto_protect_2d_hud_and_plates(
-                exclude=target if (target is not None and self._contains_3d_geometry(target)) else None
-            )
+            self.auto_protect_2d_hud_and_plates(exclude=target if (target is not None and self._contains_3d_geometry(target)) else None)
             cam = getattr(self, "camera", None)
             prev_phi = getattr(cam, "get_phi", lambda: 0.0)() if cam is not None else 0.0
             prev_theta = getattr(cam, "get_theta", lambda: -math.pi / 2.0)() if cam is not None else -math.pi / 2.0
             prev_zoom = getattr(cam, "get_zoom", lambda: 1.0)() if cam is not None else 1.0
-            prev_center = (
-                list(cam.get_frame_center())
-                if (cam is not None and hasattr(cam, "get_frame_center"))
-                else [0.0, 0.0, 0.0]
-            )
+            prev_center = list(cam.get_frame_center()) if (cam is not None and hasattr(cam, "get_frame_center")) else [0.0, 0.0, 0.0]
             cam_kw = {"zoom": clamped["zoom"], "run_time": rt, "rate_func": EASE.standard}
             if clamped["phi_deg"] is not None:
                 cam_kw["phi"] = math.radians(clamped["phi_deg"])
@@ -3039,81 +2785,37 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 cam_kw["theta"] = prev_theta + math.radians(clamped["theta_deg"])
             if clamped["frame_center"] is not None:
                 cam_kw["frame_center"] = clamped["frame_center"]
-            self.move_camera(**cam_kw)
-            elapsed_s += rt
-            if do_restore and restore_rt >= dt:
-                restore_kw = {
-                    "zoom": prev_zoom,
-                    "frame_center": prev_center,
-                    "run_time": restore_rt,
-                    "rate_func": EASE.exit,
-                }
-                if clamped["phi_deg"] is not None:
-                    restore_kw["phi"] = prev_phi
-                if clamped["theta_deg"] is not None:
-                    restore_kw["theta"] = prev_theta
-                self.move_camera(**restore_kw)
-                elapsed_s += restore_rt
-            return "three_d_camera", elapsed_s, {
-                "bg_scale": 1.0,
-                "fg_scale": 1.0,
-                "bg_count": len(bg_mobs),
-                "fg_count": len(fg_list),
-                "smpte_clamped": False,
-            }
-
-        # 2D-only shot: synchronized 2D parallax push (background plate + non-logo foreground)
+            elapsed_s = self._run_3d_move_camera_pair(cam_kw, (prev_phi, prev_theta, prev_zoom, prev_center), clamped, rt, restore_rt, do_restore)
+            return "three_d_camera", elapsed_s, {"bg_scale": 1.0, "fg_scale": 1.0, "bg_count": len(bg_mobs), "fg_count": len(fg_list), "smpte_clamped": False}
         if not bg_mobs and not fg_list:
             return "noop", 0.0, {"bg_count": 0, "fg_count": 0, "smpte_clamped": False}
 
         px = self._compute_2d_parallax_transform(clamped, bg_mobs, fg_list)
-        bg_scale = float(px["bg_scale"])
-        bg_shift = px["bg_shift"]
-        fg_scale = float(px["fg_scale"])
-        fg_shift = px["fg_shift"]
-        fg_pivot = px["fg_pivot"]
+        bg_scale, bg_shift = float(px["bg_scale"]), px["bg_shift"]
+        fg_scale, fg_shift, fg_pivot = float(px["fg_scale"]), px["fg_shift"], px["fg_pivot"]
         origin = np.array([0.0, 0.0, 0.0])
+        push_anims, restore_anims = [], []
 
-        push_anims = []
-        restore_anims = []
-        bg_active = (abs(bg_scale - 1.0) > 1e-4) or (float(np.linalg.norm(bg_shift)) > 1e-4)
-        fg_active = (abs(fg_scale - 1.0) > 1e-4) or (float(np.linalg.norm(fg_shift)) > 1e-4)
+        for mobs, sc, sh, piv in ((bg_mobs, bg_scale, bg_shift, origin), (fg_list, fg_scale, fg_shift, fg_pivot)):
+            if abs(sc - 1.0) > 1e-4 or float(np.linalg.norm(sh)) > 1e-4:
+                for m in mobs:
+                    push_anims.append(m.animate.scale(sc, about_point=piv).shift(sh))
+                    restore_anims.append(m.animate.shift(-sh).scale(1.0 / sc, about_point=piv))
 
-        if bg_active:
-            for bg in bg_mobs:
-                push_anims.append(bg.animate.scale(bg_scale, about_point=origin).shift(bg_shift))
-                restore_anims.append(bg.animate.shift(-bg_shift).scale(1.0 / bg_scale, about_point=origin))
-        if fg_active:
-            for fg in fg_list:
-                push_anims.append(fg.animate.scale(fg_scale, about_point=fg_pivot).shift(fg_shift))
-                restore_anims.append(fg.animate.shift(-fg_shift).scale(1.0 / fg_scale, about_point=fg_pivot))
-
+        meta = {"bg_scale": round(bg_scale, 4), "fg_scale": round(fg_scale, 4), "bg_count": len(bg_mobs), "fg_count": len(fg_list), "smpte_clamped": bool(px["smpte_clamped"])}
         if not push_anims:
-            return "noop", 0.0, {
-                "bg_scale": round(bg_scale, 4),
-                "fg_scale": round(fg_scale, 4),
-                "bg_count": len(bg_mobs),
-                "fg_count": len(fg_list),
-                "smpte_clamped": bool(px["smpte_clamped"]),
-            }
+            return "noop", 0.0, meta
 
         ctrl = getattr(self, "_shot_motion_controller", None)
         suspender = getattr(ctrl, "suspended_targets", None)
-        ctx = suspender(list(fg_list) + list(bg_mobs)) if callable(suspender) else nullcontext()
-        with ctx:
+        elapsed_s = 0.0
+        with (suspender(list(fg_list) + list(bg_mobs)) if callable(suspender) else nullcontext()):
             self.play(*push_anims, run_time=rt, rate_func=EASE.standard)
             elapsed_s += rt
             if do_restore and restore_rt >= dt and restore_anims:
                 self.play(*restore_anims, run_time=restore_rt, rate_func=EASE.exit)
                 elapsed_s += restore_rt
-
-        return "2d_parallax_push", elapsed_s, {
-            "bg_scale": round(bg_scale, 4),
-            "fg_scale": round(fg_scale, 4),
-            "bg_count": len(bg_mobs),
-            "fg_count": len(fg_list),
-            "smpte_clamped": bool(px["smpte_clamped"]),
-        }
+        return "2d_parallax_push", elapsed_s, meta
 
     def camera_focus_push(
         self,

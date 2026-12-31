@@ -226,24 +226,67 @@ def _collect_reveal_parts(mob) -> tuple[list, list]:
     return text_parts, accent_parts
 
 
-def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
-    """Kinetic RTL text reveal at full brightness while keeping background plates subtly drifting.
+def _ts_entry_bounds(entry):
+    if isinstance(entry, dict):
+        s = float(entry["start"])
+        return s, max(s, float(entry.get("end", s)))
+    if isinstance(entry, (tuple, list)) and len(entry) >= 2:
+        s, e = (float(entry[1]), float(entry[2])) if (len(entry) >= 3 and isinstance(entry[0], str)) else (float(entry[0]), float(entry[1]))
+        return s, max(s, e)
+    s = float(entry)
+    return s, s
 
-    Dispatches semantically by child type:
-    - Arabic text children animate right-to-left with `write_rtl(child, word_timestamps=..., total_duration=...)`.
-    - Non-text accent/badge children pair with `pop_in()`.
-    - Pure non-text `VGroup` objects retain `pop_in()`.
-    """
+
+def _ts_span(ts_list) -> float:
+    if not ts_list:
+        return 0.0
+    bounds = [_ts_entry_bounds(e) for e in ts_list]
+    return max(0.0, max(e for _, e in bounds) - min(s for s, _ in bounds))
+
+
+def _partition_reveal_timestamps(part_sources, word_timestamps, active_asr):
+    n_parts = len(part_sources)
+    per_part_ts: list = [None] * n_parts
+    word_counts = [max(1, len(src.split())) for src in part_sources]
+    if word_timestamps:
+        ts_seq = list(word_timestamps)
+        n_ts = len(ts_seq)
+        if n_ts >= n_parts:
+            cursor = 0
+            if n_ts == sum(word_counts):
+                for idx, wc in enumerate(word_counts):
+                    per_part_ts[idx], cursor = ts_seq[cursor:cursor + wc], cursor + wc
+            else:
+                total_wc, acc = float(sum(word_counts)), 0.0
+                for idx, wc in enumerate(word_counts):
+                    acc += wc
+                    end_idx = n_ts if idx == n_parts - 1 else max(cursor + 1, min(n_ts - (n_parts - 1 - idx), round(n_ts * acc / total_wc)))
+                    per_part_ts[idx], cursor = ts_seq[cursor:end_idx], end_idx
+            return per_part_ts
+        cursor_t = _ts_entry_bounds(ts_seq[0])[0]
+        for idx, src in enumerate(part_sources):
+            matched = resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t) if active_asr and src else None
+            if matched:
+                per_part_ts[idx], cursor_t = matched, max(_ts_entry_bounds(e)[1] for e in matched)
+            elif idx == 0:
+                per_part_ts[idx] = ts_seq
+    elif active_asr:
+        cursor_t = None
+        for idx, src in enumerate(part_sources):
+            if src and (matched := resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)):
+                per_part_ts[idx], cursor_t = matched, max(_ts_entry_bounds(e)[1] for e in matched)
+    return per_part_ts
+
+
+def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
+    """Kinetic RTL text reveal at full brightness while keeping background plates subtly drifting."""
     active_plate = plate_mob if plate_mob is not None else getattr(scene, "_active_plate", None)
-    _prev_active_plate = getattr(scene, "_active_plate", None)
-    _bound_plate = active_plate is not None and _prev_active_plate is None
-    if _bound_plate:
+    if active_plate is not None and getattr(scene, "_active_plate", None) is None:
         scene._active_plate = active_plate
 
     def _play_with_drift(*anims, rt: float):
         if active_plate is not None and not getattr(active_plate, "updaters", None):
-            scale_step = 1.0 + 0.006 * max(0.2, float(rt))
-            scene.play(*anims, active_plate.animate.scale(scale_step), run_time=rt, rate_func=EASE.enter)
+            scene.play(*anims, active_plate.animate.scale(1.0 + 0.006 * max(0.2, float(rt))), run_time=rt, rate_func=EASE.enter)
         else:
             scene.play(*anims, run_time=rt, rate_func=EASE.enter)
 
@@ -252,34 +295,10 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         _play_with_drift(pop_in(mob, shift=UP * 0.18), rt=0.6)
         return
 
-    # Order text parts right-to-left when side-by-side, otherwise top-to-bottom.
     if len(text_parts) >= 2:
-        xs = [float(m.get_x()) for m in text_parts]
-        ys = [float(m.get_y()) for m in text_parts]
-        if (max(xs) - min(xs)) > 0.3 and (max(ys) - min(ys)) < 0.8:
-            text_parts.sort(key=lambda m: -float(m.get_x()))
-        else:
-            text_parts.sort(key=lambda m: -float(m.get_y()))
-
-    def _entry_bounds(entry):
-        if isinstance(entry, dict):
-            s = float(entry["start"])
-            e = float(entry.get("end", s))
-            return s, max(s, e)
-        if isinstance(entry, (tuple, list)) and len(entry) >= 2:
-            if len(entry) >= 3 and isinstance(entry[0], str):
-                s, e = float(entry[1]), float(entry[2])
-            else:
-                s, e = float(entry[0]), float(entry[1])
-            return s, max(s, e)
-        s = float(entry)
-        return s, s
-
-    def _ts_span(ts_list) -> float:
-        if not ts_list:
-            return 0.0
-        bounds = [_entry_bounds(e) for e in ts_list]
-        return max(0.0, max(e for _, e in bounds) - min(s for s, _ in bounds))
+        xs, ys = [float(m.get_x()) for m in text_parts], [float(m.get_y()) for m in text_parts]
+        key_fn = (lambda m: -float(m.get_x())) if ((max(xs) - min(xs)) > 0.3 and (max(ys) - min(ys)) < 0.8) else (lambda m: -float(m.get_y()))
+        text_parts.sort(key=key_fn)
 
     active_asr = get_active_word_timestamps()
     total_rt = max(0.2, float(run_time))
@@ -287,86 +306,26 @@ def reveal_text(scene, mob, run_time=0.9, plate_mob=None, word_timestamps=None):
         child = text_parts[0]
         child_ts = word_timestamps
         if not child_ts and active_asr:
-            child_src = getattr(child, "source_text", None) or getattr(child, "text", None)
-            asr_matched = resolve_word_timestamps_for_text(child_src)
-            if asr_matched:
-                child_ts = asr_matched
-        anims = [write_rtl(child, word_timestamps=child_ts, total_duration=total_rt)]
-        for acc in accent_parts:
-            anims.append(pop_in(acc))
-        _play_with_drift(*anims, rt=total_rt)
+            child_ts = resolve_word_timestamps_for_text(getattr(child, "source_text", None) or getattr(child, "text", None)) or None
+        _play_with_drift(write_rtl(child, word_timestamps=child_ts, total_duration=total_rt), *(pop_in(a) for a in accent_parts), rt=total_rt)
         return
 
-    part_sources = [
-        str(getattr(m, "source_text", None) or getattr(m, "text", None) or "").strip()
-        for m in text_parts
-    ]
-    word_counts = [max(1, len(src.split())) for src in part_sources]
-    per_part_ts: list = [None] * len(text_parts)
-
-    if word_timestamps:
-        ts_seq = list(word_timestamps)
-        n_ts = len(ts_seq)
-        n_parts = len(text_parts)
-        anchor_start = _entry_bounds(ts_seq[0])[0]
-        if n_ts >= n_parts:
-            if n_ts == sum(word_counts):
-                cursor = 0
-                for idx, wc in enumerate(word_counts):
-                    per_part_ts[idx] = ts_seq[cursor:cursor + wc]
-                    cursor += wc
-            else:
-                total_wc = float(sum(word_counts))
-                cursor = 0
-                acc = 0.0
-                for idx, wc in enumerate(word_counts):
-                    acc += wc
-                    if idx == n_parts - 1:
-                        end_idx = n_ts
-                    else:
-                        end_idx = max(cursor + 1, min(n_ts - (n_parts - 1 - idx), round(n_ts * acc / total_wc)))
-                    per_part_ts[idx] = ts_seq[cursor:end_idx]
-                    cursor = end_idx
-        else:
-            cursor_t = anchor_start
-            for idx, src in enumerate(part_sources):
-                matched = (
-                    resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
-                    if active_asr and src
-                    else None
-                )
-                if matched:
-                    per_part_ts[idx] = matched
-                    cursor_t = max(_entry_bounds(e)[1] for e in matched)
-                elif idx == 0:
-                    per_part_ts[idx] = ts_seq
-    elif active_asr:
-        cursor_t = None
-        for idx, src in enumerate(part_sources):
-            if not src:
-                continue
-            matched = resolve_word_timestamps_for_text(src, words=active_asr, start_time=cursor_t)
-            if matched:
-                per_part_ts[idx] = matched
-                cursor_t = max(_entry_bounds(e)[1] for e in matched)
-
+    part_sources = [str(getattr(m, "source_text", None) or getattr(m, "text", None) or "").strip() for m in text_parts]
+    per_part_ts = _partition_reveal_timestamps(part_sources, word_timestamps, active_asr)
     char_weights = [max(1, len(src)) for src in part_sources]
     asr_spans = [_ts_span(ts) for ts in per_part_ts]
     if any(sp > 1e-4 for sp in asr_spans):
-        matched_chars = sum(cw for cw, sp in zip(char_weights, asr_spans) if sp > 1e-4)
-        matched_time = sum(sp for sp in asr_spans if sp > 1e-4)
-        sec_per_char = matched_time / max(1.0, float(matched_chars))
+        sec_per_char = sum(sp for sp in asr_spans if sp > 1e-4) / max(1.0, float(sum(cw for cw, sp in zip(char_weights, asr_spans) if sp > 1e-4)))
         weights = [sp if sp > 1e-4 else (cw * sec_per_char) for cw, sp in zip(char_weights, asr_spans)]
     else:
         weights = [float(cw) for cw in char_weights]
 
     total_w = float(sum(weights))
-    allocated = [total_rt * (w / total_w) for w in weights]
-    for idx, (child, child_ts, child_rt) in enumerate(zip(text_parts, per_part_ts, allocated)):
+    for idx, (child, child_ts, w) in enumerate(zip(text_parts, per_part_ts, weights)):
+        child_rt = total_rt * (w / total_w)
         anims = [write_rtl(child, word_timestamps=child_ts, total_duration=child_rt)]
         if idx == 0 and accent_parts:
-            for acc in accent_parts:
-                anims.append(pop_in(acc))
+            anims.extend(pop_in(acc) for acc in accent_parts)
         _play_with_drift(*anims, rt=child_rt)
 
 
@@ -1063,15 +1022,15 @@ def bullet_line(
 
 def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
     """Crisp segmented orbital dial ring with glowing ticks for 3D gauges and emblems."""
-    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.68, fill_opacity=0.0)
-    arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.88)
-    arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.82)
+    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.90, fill_opacity=0.0)
+    arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.92)
+    arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.92)
     ticks = VGroup()
     for k in range(12):
         ang = k * (2.0 * math.pi / 12.0)
         p0 = np.array([(radius - 0.06) * math.cos(ang), (radius - 0.06) * math.sin(ang), 0.0])
         p1 = np.array([(radius + 0.05) * math.cos(ang), (radius + 0.05) * math.sin(ang), 0.0])
-        ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.72))
+        ticks.add(Line(p0, p1, color=color if k % 3 == 0 else accent, stroke_width=2.4 if k % 3 == 0 else 1.4, stroke_opacity=0.94))
     return VGroup(outer, arc1, arc2, ticks)
 
 
@@ -1079,6 +1038,17 @@ def flow_conduit(start, end, *, lint_ignore: bool = True) -> Line:
     """Invisible ``MoveAlongPath`` flow conduit track connecting two scene points."""
     track = Line(start, end, stroke_opacity=0.0)
     return mark_lint_ignore(track) if lint_ignore else track
+
+
+def _balance_scale_beam_rig(left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color):
+    y_pos = float(beam_y) if beam_y is not None else max(float(left_anchor.get_top()[1]), float(right_anchor.get_top()[1])) + 0.34
+    beam = Line([float(left_anchor.get_center()[0]), y_pos, 0.0], [float(right_anchor.get_center()[0]), y_pos, 0.0], color=beam_color, stroke_width=2.4)
+    pivot = Circle(arc_center=beam.get_center(), radius=pivot_radius, color=beam_color, fill_color=pivot_fill, fill_opacity=1.0, stroke_width=3.5)
+    chain_r = Line(beam.get_right(), right_anchor.get_top(), color=right_color, stroke_width=3.0, stroke_opacity=0.88)
+    chain_l = Line(beam.get_left(), left_anchor.get_top(), color=left_color, stroke_width=3.0, stroke_opacity=0.88)
+    rig = VGroup(beam, chain_r, chain_l, pivot)
+    rig.beam, rig.pivot, rig.chain_r, rig.chain_l = beam, pivot, chain_r, chain_l
+    return rig
 
 
 def balance_scale(
@@ -1102,120 +1072,52 @@ def balance_scale(
     beam_y: float | None = None,
     lint_ignore: bool = False,
 ) -> VGroup:
-    """Shared geometric balance scale builder.
-
-    Supports two modes:
-    - **Beam-rig mode** (when ``left_anchor`` & ``right_anchor`` are supplied): spans a horizontal
-      beam at ``beam_y`` above external pan cards with chains to each anchor's top.
-    - **Pedestal mode** (default): builds base, fulcrum pillar, tilting beam, suspension cords,
-      and left/right pans.
-    """
+    """Shared geometric balance scale builder (beam-rig mode or pedestal mode)."""
     if left_anchor is not None and right_anchor is not None:
-        y_pos = float(beam_y) if beam_y is not None else max(
-            float(left_anchor.get_top()[1]), float(right_anchor.get_top()[1])
-        ) + 0.34
-        beam = Line(
-            [float(left_anchor.get_center()[0]), y_pos, 0.0],
-            [float(right_anchor.get_center()[0]), y_pos, 0.0],
-            color=beam_color,
-            stroke_width=2.4,
-        )
-        pivot = Circle(
-            arc_center=beam.get_center(),
-            radius=pivot_radius,
-            color=beam_color,
-            fill_color=pivot_fill,
-            fill_opacity=1.0,
-            stroke_width=3.5,
-        )
-        chain_r = Line(beam.get_right(), right_anchor.get_top(), color=right_color, stroke_width=3.0, stroke_opacity=0.88)
-        chain_l = Line(beam.get_left(), left_anchor.get_top(), color=left_color, stroke_width=3.0, stroke_opacity=0.88)
-        rig = VGroup(beam, chain_r, chain_l, pivot)
-        rig.beam = beam
-        rig.pivot = pivot
-        rig.chain_r = chain_r
-        rig.chain_l = chain_l
+        rig = _balance_scale_beam_rig(left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color)
         return mark_lint_ignore(rig) if lint_ignore else rig
 
     if base_style == "bar":
-        base = RoundedRectangle(
-            corner_radius=0.05, width=1.60, height=0.16,
-            fill_color=beam_color, fill_opacity=0.95, stroke_width=0,
-        )
-        pillar = Rectangle(
-            width=0.18, height=pillar_height,
-            fill_color=beam_color, fill_opacity=0.95, stroke_width=0,
-        ).next_to(base, UP, buff=0)
-        pivot = Circle(
-            radius=max(0.13, pivot_radius), fill_color=pivot_fill, fill_opacity=1.0,
-            stroke_color=beam_color, stroke_width=3.6,
-        ).align_to(pillar, UP)
+        base = RoundedRectangle(corner_radius=0.05, width=1.60, height=0.16, fill_color=beam_color, fill_opacity=0.95, stroke_width=0)
+        pillar = Rectangle(width=0.18, height=pillar_height, fill_color=beam_color, fill_opacity=0.95, stroke_width=0).next_to(base, UP, buff=0)
+        pivot = Circle(radius=max(0.13, pivot_radius), fill_color=pivot_fill, fill_opacity=1.0, stroke_color=beam_color, stroke_width=3.6).align_to(pillar, UP)
     else:
         pillar = tag_ui_contrast(
-            Rectangle(
-                width=0.16, height=pillar_height,
-                fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96,
-                stroke_color=beam_color, stroke_width=1.8,
-            ),
+            Rectangle(width=0.16, height=pillar_height, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=beam_color, stroke_width=1.8),
             check_stroke=True,
         )
-        base = Polygon(
-            [-0.72, -1.18, 0], [0.72, -1.18, 0], [0.46, -0.94, 0], [-0.46, -0.94, 0],
-            fill_color=beam_color, fill_opacity=0.90, stroke_width=0,
-        )
-        pivot = Circle(
-            radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0,
-            stroke_color=beam_color, stroke_width=3.6,
-        ).next_to(pillar.get_top(), ORIGIN, buff=0)
+        base = Polygon([-0.72, -1.18, 0], [0.72, -1.18, 0], [0.46, -0.94, 0], [-0.46, -0.94, 0], fill_color=beam_color, fill_opacity=0.90, stroke_width=0)
+        pivot = Circle(radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0, stroke_color=beam_color, stroke_width=3.6).next_to(pillar.get_top(), ORIGIN, buff=0)
 
     if cord_style == "dual":
-        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=5.0)
-        beam.align_to(pivot, UP)
-        pan_r = Arc(
-            radius=pan_radius, start_angle=math.pi, angle=math.pi,
-            color=right_color, stroke_width=4.6, fill_color=right_color, fill_opacity=0.28,
-        )
-        pan_r.next_to(beam.get_right(), DOWN, buff=pan_drop)
-        pan_l = Arc(
-            radius=pan_radius, start_angle=math.pi, angle=math.pi,
-            color=left_color, stroke_width=4.6, fill_color=left_color, fill_opacity=0.28,
-        )
-        pan_l.next_to(beam.get_left(), DOWN, buff=pan_drop)
-        cord_r1 = Line(beam.get_right(), pan_r.get_left(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
-        cord_r2 = Line(beam.get_right(), pan_r.get_right(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
-        cord_l1 = Line(beam.get_left(), pan_l.get_left(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
-        cord_l2 = Line(beam.get_left(), pan_l.get_right(), color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
-        arm_grp = VGroup(beam, cord_r1, cord_r2, cord_l1, cord_l2, pan_r, pan_l)
+        beam = Line(LEFT * beam_half_width, RIGHT * beam_half_width, color=beam_color, stroke_width=5.0).align_to(pivot, UP)
+        pan_r = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=right_color, stroke_width=4.6, fill_color=right_color, fill_opacity=0.28).next_to(beam.get_right(), DOWN, buff=pan_drop)
+        pan_l = Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, color=left_color, stroke_width=4.6, fill_color=left_color, fill_opacity=0.28).next_to(beam.get_left(), DOWN, buff=pan_drop)
+        cords = [
+            Line(end, pt, color=beam_color, stroke_width=3.2, stroke_opacity=0.92)
+            for end, pan in ((beam.get_right(), pan_r), (beam.get_left(), pan_l))
+            for pt in (pan.get_left(), pan.get_right())
+        ]
+        arm_grp = VGroup(beam, *cords, pan_r, pan_l)
         if tilt_rad:
             arm_grp.rotate(tilt_rad, about_point=pivot.get_center())
     else:
         beam_l = pivot.get_center() + LEFT * beam_half_width + DOWN * tilt_dy
         beam_r = pivot.get_center() + RIGHT * beam_half_width + UP * tilt_dy
         beam = Line(beam_l, beam_r, color=beam_color, stroke_width=2.6)
-        pan_l_items = [
-            Line(beam_l, beam_l + DOWN * pan_drop, color=left_color, stroke_width=2.0),
-            Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=left_color, stroke_width=2.4).next_to(
-                beam_l + DOWN * (pan_drop + 0.06), ORIGIN, buff=0
-            ),
-        ]
-        pan_r_items = [
-            Line(beam_r, beam_r + DOWN * pan_drop, color=right_color, stroke_width=2.0),
-            Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=right_color, stroke_width=2.4).next_to(
-                beam_r + DOWN * (pan_drop + 0.06), ORIGIN, buff=0
-            ),
-        ]
-        if show_dots:
-            pan_l_items.append(Dot(beam_l + DOWN * pan_drop, radius=0.085, color=left_color))
-            pan_r_items.append(Dot(beam_r + DOWN * pan_drop, radius=0.072, color=right_color))
-        pan_l = VGroup(*pan_l_items)
-        pan_r = VGroup(*pan_r_items)
+        def _pan(pt, col, dot_r):
+            items = [
+                Line(pt, pt + DOWN * pan_drop, color=col, stroke_width=2.0),
+                Arc(radius=pan_radius, start_angle=math.pi, angle=math.pi, stroke_color=col, stroke_width=2.4).next_to(pt + DOWN * (pan_drop + 0.06), ORIGIN, buff=0),
+            ]
+            if show_dots:
+                items.append(Dot(pt + DOWN * pan_drop, radius=dot_r, color=col))
+            return VGroup(*items)
+        pan_l, pan_r = _pan(beam_l, left_color, 0.085), _pan(beam_r, right_color, 0.072)
         arm_grp = VGroup(beam, pan_l, pan_r)
 
     scale_mob = VGroup(base, pillar, arm_grp, pivot)
-    scale_mob.beam = arm_grp
-    scale_mob.pivot = pivot
-    scale_mob.pan_l = pan_l
-    scale_mob.pan_r = pan_r
+    scale_mob.beam, scale_mob.pivot, scale_mob.pan_l, scale_mob.pan_r = arm_grp, pivot, pan_l, pan_r
     return mark_lint_ignore(scale_mob) if lint_ignore else scale_mob
 
 

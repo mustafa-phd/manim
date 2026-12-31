@@ -991,46 +991,27 @@ class S62NameShrunk(ShotScene):
 class S65NotCosmetic(ShotScene):
     """Concrete 3D Workforce Monument (~4,000 staff) + Severed 3D Institutional Bridge with generous divider spacing."""
 
-    def construct(self):
-        p = plate("researcher_fix2.jpg", darken=0.50, tint=0.48)
-        grid = rtl_grid()
-        hdr = grid.header_zone(
-            "اختفاء الاسم مو شكلي",
-            accent=GOLD,
-            title_size=SIZE.main_title,
-        )
-
-        # RIGHT: Concrete 3D Stepped Workforce Monument + Cleanly Formatted 'حوالي 4,000 موظف وباحث'
+    @staticmethod
+    def _build_workforce_and_bridge():
         tier_base = plinth_3d(4.10, C.PANEL_SURFACE, height=0.10, depth=0.28, fill_opacity=0.96, tilt_deg=(14, 0))
-        pillars_3d = VGroup()
-        for _idx, (ph, col) in enumerate(((0.56, TEAL), (0.76, TEAL), (0.94, GOLD), (1.10, GOLD), (0.94, GOLD), (0.76, TEAL))):
-            pr = block_3d(0.46, ph, 0.34, col, fill_opacity=0.92, tilt_deg=(14, 0))
-            pillars_3d.add(pr)
-        pillars_3d.arrange(LEFT, buff=0.16, aligned_edge=DOWN)
+        pillars_3d = VGroup(*[
+            block_3d(0.46, ph, 0.34, col, fill_opacity=0.92, tilt_deg=(14, 0))
+            for ph, col in ((0.56, TEAL), (0.76, TEAL), (0.94, GOLD), (1.10, GOLD), (0.94, GOLD), (0.76, TEAL))
+        ]).arrange(LEFT, buff=0.16, aligned_edge=DOWN)
         pillars_3d.next_to(tier_base, UP, buff=0.04).match_x(tier_base)
         workforce_3d = VGroup(tier_base, pillars_3d)
         frame_3d_safe(workforce_3d)
 
-        # Concise equal-scale bold SIZE.card_title headings (zero asymmetric shrinking) + ar_body_line caveat
         hero_line = ar_title(
-            f"{RESEARCH_AUTHORITY_STAFF_AR} موظف",
-            size=SIZE.card_title,
-            color=C.GOLD_LIGHT,
-            max_width=4.65,
-            alignment="RIGHT",
-            strict_single_line=True,
+            f"{RESEARCH_AUTHORITY_STAFF_AR} موظف", size=SIZE.card_title, color=C.GOLD_LIGHT,
+            max_width=4.65, alignment="RIGHT", strict_single_line=True,
         )
         hero_caveat = ar_body_line(
-            RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
-            size=SIZE.body,
-            color=C.CREAM,
-            max_width=4.65,
-            alignment="RIGHT",
-            strict_single_line=True,
+            RESEARCH_AUTHORITY_STAFF_CAVEAT_AR, size=SIZE.body, color=C.CREAM,
+            max_width=4.65, alignment="RIGHT", strict_single_line=True,
         )
         r_text = rtl_stack(hero_line, hero_caveat, buff=0.22, aligned_edge=RIGHT)
 
-        # LEFT: Concrete 3D Severed Institutional Bridge + Equal-Scale Bold Section Heading
         l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.65, alignment="RIGHT", strict_single_line=True)
         pier_r = block_3d(0.72, 0.72, 0.36, GOLD, fill_opacity=0.94, tilt_deg=(14, 0))
         pier_l = block_3d(0.72, 0.72, 0.36, CORAL, fill_opacity=0.92, tilt_deg=(14, 0))
@@ -1040,14 +1021,20 @@ class S65NotCosmetic(ShotScene):
         link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث\nبالوزارة واختفى بلا تفسير رسمي",
-            max_width=4.65,
-            size=SIZE.body,
-            color=C.CREAM,
-            alignment="RIGHT",
-            line_buff=0.20,
-            weight="NORMAL",
+            max_width=4.65, size=SIZE.body, color=C.CREAM, alignment="RIGHT", line_buff=0.20, weight="NORMAL",
         )
         l_text = rtl_stack(l_head, l_body, buff=0.22, aligned_edge=RIGHT)
+        return (workforce_3d, pillars_3d, r_text), (link_diag, seg_r, gap_q, l_text)
+
+    def construct(self):
+        p = plate("researcher_fix2.jpg", darken=0.50, tint=0.48)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "اختفاء الاسم مو شكلي",
+            accent=GOLD,
+            title_size=SIZE.main_title,
+        )
+        (workforce_3d, pillars_3d, r_text), (link_diag, seg_r, gap_q, l_text) = self._build_workforce_and_bridge()
 
         # Symmetric columns with generous divider clearance (buff=0.62)
         vdiv = divider(color=C.BORDER, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.38)

@@ -62,6 +62,7 @@ from chapters._helpers import (
     framed_portrait_clean,
     rtl_grid,
     rtl_row,
+    orbital_telemetry_ring,
     rtl_stack,
     smartphone_mockup,
     timeline_nodes_rtl,
@@ -77,8 +78,6 @@ from components.layout import (
     centered_stack,
     divider,
     flow_conduit,
-    mark_lint_ignore as _mark_lint_ignore,
-    orbital_telemetry_ring as _ch07_orbital_telemetry_ring,
     rtl_rail_column,
     scaled_bullet_line as _ch07_bullet_scaled,
     split_columns,
@@ -626,7 +625,7 @@ class S50YasiriWarning(ShotScene):
         for idx, n3 in enumerate(tier3):
             parent = tier2[min(4, idx // 3)]
             links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.3, stroke_opacity=0.85))
-        org_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, links[2], color=GOLD, count=2, radius=0.042, speed=0.55))
+        org_pkts = attach_fg_flow_packets(self, links[2], color=GOLD, count=2, radius=0.042, speed=0.55)
         org_tree = VGroup(links, apex, tier2, tier3, org_pkts)
 
         dept_row = rtl_row(
@@ -1445,7 +1444,7 @@ class S53CArticle19Retain80(ShotScene):
             subtitle_size=28,
             tilt_deg=(18.0, 0.0),
         )
-        orbit_ring = _mark_lint_ignore(_ch07_orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0))
+        orbit_ring = orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
         gauge_unit = VGroup(orbit_ring, gauge)
 
         # Secondary LEFT: Article 19 draft budget breakdown + live 80%/20% retention split bar
@@ -1459,7 +1458,7 @@ class S53CArticle19Retain80(ShotScene):
         bar_80 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.80, height=0.10, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
         bar_20 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.18, height=0.10, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
         flow_ln = flow_conduit(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, lint_ignore=False)
-        flow_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58))
+        flow_pkts = attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58)
         split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, flow_pkts)
 
         detail_stack = rtl_stack(art_title, detail_hl, p1, p2, split_bar, buff=0.28, aligned_edge=RIGHT)

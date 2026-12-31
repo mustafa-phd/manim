@@ -1064,6 +1064,26 @@ def _split_logo_svg_layers(svg_text: str) -> tuple[str, str, str, str] | None:
     )
 
 
+def _load_cached_logo_layers(paths: dict[str, Path], layers_meta: Path) -> dict | None:
+    if not (all(p.is_file() and p.stat().st_size > 0 for p in (*paths.values(), layers_meta))):
+        return None
+    try:
+        meta = json.loads(layers_meta.read_text(encoding="utf-8"))
+        crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
+        if (
+            isinstance(meta, dict)
+            and isinstance(crop_box, list)
+            and len(crop_box) == 4
+            and all(isinstance(v, (int, float)) for v in crop_box)
+            and meta.get("render_size") == _LOGO_RENDER_SIZE
+            and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
+        ):
+            return {**paths, **meta}
+    except (OSError, ValueError):
+        pass
+    return None
+
+
 def _rasterize_logo_layers() -> dict | None:
     """Rasterize and cache the 4 aligned transparent PNG layers of assets/brand/logo_nobg.svg."""
     if not LOGO_SVG.exists():
@@ -1074,99 +1094,47 @@ def _rasterize_logo_layers() -> dict | None:
         return None
     back_svg, emblem_svg, front_svg, sat_svg = layers_svg
 
-    cache_hasher = hashlib.sha256()
-    cache_hasher.update(svg_bytes)
-    cache_hasher.update(b"|")
-    cache_hasher.update(back_svg.encode("utf-8"))
-    cache_hasher.update(b"|")
-    cache_hasher.update(emblem_svg.encode("utf-8"))
-    cache_hasher.update(b"|")
-    cache_hasher.update(front_svg.encode("utf-8"))
-    cache_hasher.update(b"|")
-    cache_hasher.update(sat_svg.encode("utf-8"))
-    cache_hasher.update(
-        (
-            f"|{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}"
-            f"|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"
-        ).encode()
-    )
-    cache_digest = cache_hasher.hexdigest()[:16]
+    cache_hasher = hashlib.sha256(svg_bytes)
+    for part in (*layers_svg, f"{_LOGO_RENDER_SIZE}|{_LOGO_SAT_RENDER_SIZE}|{_LOGO_SVG_VIEWBOX}|{_LOGO_SAT_VIEWBOX}"):
+        cache_hasher.update(b"|")
+        cache_hasher.update(part.encode("utf-8"))
+    digest = cache_hasher.hexdigest()[:16]
 
-    back_arc_png = LOGO_CACHE_DIR / f"logo_nobg_back_arc_{cache_digest}.png"
-    emblem_core_png = LOGO_CACHE_DIR / f"logo_nobg_emblem_core_{cache_digest}.png"
-    front_arc_png = LOGO_CACHE_DIR / f"logo_nobg_front_arc_{cache_digest}.png"
-    sat_png = LOGO_CACHE_DIR / f"logo_nobg_satellite_{cache_digest}.png"
-    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{cache_digest}.json"
-
-    if (
-        back_arc_png.is_file()
-        and back_arc_png.stat().st_size > 0
-        and emblem_core_png.is_file()
-        and emblem_core_png.stat().st_size > 0
-        and front_arc_png.is_file()
-        and front_arc_png.stat().st_size > 0
-        and sat_png.is_file()
-        and sat_png.stat().st_size > 0
-        and layers_meta.is_file()
-        and layers_meta.stat().st_size > 0
-    ):
-        try:
-            meta = json.loads(layers_meta.read_text(encoding="utf-8"))
-            crop_box = meta.get("crop_box") if isinstance(meta, dict) else None
-            if (
-                isinstance(meta, dict)
-                and isinstance(crop_box, list)
-                and len(crop_box) == 4
-                and all(isinstance(v, (int, float)) for v in crop_box)
-                and meta.get("render_size") == _LOGO_RENDER_SIZE
-                and meta.get("sat_render_size") == _LOGO_SAT_RENDER_SIZE
-            ):
-                return {
-                    "back_arc": back_arc_png,
-                    "emblem_core": emblem_core_png,
-                    "front_arc": front_arc_png,
-                    "satellite": sat_png,
-                    **meta,
-                }
-        except (OSError, ValueError):
-            pass
+    paths = {
+        "back_arc": LOGO_CACHE_DIR / f"logo_nobg_back_arc_{digest}.png",
+        "emblem_core": LOGO_CACHE_DIR / f"logo_nobg_emblem_core_{digest}.png",
+        "front_arc": LOGO_CACHE_DIR / f"logo_nobg_front_arc_{digest}.png",
+        "satellite": LOGO_CACHE_DIR / f"logo_nobg_satellite_{digest}.png",
+    }
+    layers_meta = LOGO_CACHE_DIR / f"logo_nobg_layers_meta_{digest}.json"
+    if cached := _load_cached_logo_layers(paths, layers_meta):
+        return cached
 
     LOGO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     tmp_files: list[Path] = []
     try:
-        def _tmp_file(prefix: str, suffix: str) -> Path:
-            with tempfile.NamedTemporaryFile(
-                dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False
-            ) as f:
+        def _tmp(prefix: str, suffix: str) -> Path:
+            with tempfile.NamedTemporaryFile(dir=LOGO_CACHE_DIR, prefix=prefix, suffix=suffix, delete=False) as f:
                 p = Path(f.name)
             tmp_files.append(p)
             return p
 
-        full_raw = _tmp_file("._logo_full_raw.", ".png")
-        back_svg_p = _tmp_file("._logo_back.", ".svg")
-        emblem_svg_p = _tmp_file("._logo_emblem.", ".svg")
-        front_svg_p = _tmp_file("._logo_front.", ".svg")
-        sat_svg_p = _tmp_file("._logo_sat.", ".svg")
-        back_raw = _tmp_file("._logo_back_raw.", ".png")
-        emblem_raw = _tmp_file("._logo_emblem_raw.", ".png")
-        front_raw = _tmp_file("._logo_front_raw.", ".png")
-        sat_raw = _tmp_file("._logo_sat_raw.", ".png")
-
-        back_svg_p.write_text(back_svg, encoding="utf-8")
-        emblem_svg_p.write_text(emblem_svg, encoding="utf-8")
-        front_svg_p.write_text(front_svg, encoding="utf-8")
-        sat_svg_p.write_text(sat_svg, encoding="utf-8")
-
+        full_raw = _tmp("._logo_full_raw.", ".png")
         if not _rasterize_svg_to_png(LOGO_SVG, full_raw, size=_LOGO_RENDER_SIZE):
             return None
-        if not _rasterize_svg_to_png(back_svg_p, back_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(emblem_svg_p, emblem_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(front_svg_p, front_raw, size=_LOGO_RENDER_SIZE):
-            return None
-        if not _rasterize_svg_to_png(sat_svg_p, sat_raw, size=_LOGO_SAT_RENDER_SIZE):
-            return None
+        specs = (
+            ("back_arc", back_svg, _LOGO_RENDER_SIZE, True),
+            ("emblem_core", emblem_svg, _LOGO_RENDER_SIZE, True),
+            ("front_arc", front_svg, _LOGO_RENDER_SIZE, True),
+            ("satellite", sat_svg, _LOGO_SAT_RENDER_SIZE, False),
+        )
+        raw_pngs: list[tuple[str, Path, bool]] = []
+        for key, svg_txt, rsize, do_crop in specs:
+            svg_p, raw_p = _tmp(f"._logo_{key}.", ".svg"), _tmp(f"._logo_{key}_raw.", ".png")
+            svg_p.write_text(svg_txt, encoding="utf-8")
+            if not _rasterize_svg_to_png(svg_p, raw_p, size=rsize):
+                return None
+            raw_pngs.append((key, raw_p, do_crop))
 
         with safe_open_image(full_raw) as im_full:
             full_rgba = im_full.convert("RGBA")
@@ -1174,40 +1142,26 @@ def _rasterize_logo_layers() -> dict | None:
             if not bbox:
                 return None
             pad = 12
-            x0 = max(0, bbox[0] - pad)
-            y0 = max(0, bbox[1] - pad)
-            x1 = min(full_rgba.width, bbox[2] + pad)
-            y1 = min(full_rgba.height, bbox[3] + pad)
+            crop = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(full_rgba.width, bbox[2] + pad), min(full_rgba.height, bbox[3] + pad))
             render_w = full_rgba.width
 
-        with safe_open_image(back_raw) as im_b:
-            atomic_save_image(im_b.convert("RGBA").crop((x0, y0, x1, y1)), back_arc_png)
-        with safe_open_image(emblem_raw) as im_e:
-            atomic_save_image(im_e.convert("RGBA").crop((x0, y0, x1, y1)), emblem_core_png)
-        with safe_open_image(front_raw) as im_f:
-            atomic_save_image(im_f.convert("RGBA").crop((x0, y0, x1, y1)), front_arc_png)
-        with safe_open_image(sat_raw) as im_s:
-            atomic_save_image(im_s.convert("RGBA"), sat_png)
+        for key, raw_p, do_crop in raw_pngs:
+            with safe_open_image(raw_p) as im:
+                rgba = im.convert("RGBA")
+                atomic_save_image(rgba.crop(crop) if do_crop else rgba, paths[key])
 
         meta = {
-            "crop_box": [x0, y0, x1, y1],
+            "crop_box": list(crop),
             "render_size": render_w,
             "sat_render_size": _LOGO_SAT_RENDER_SIZE,
             "svg_viewbox": _LOGO_SVG_VIEWBOX,
             "sat_viewbox": _LOGO_SAT_VIEWBOX,
         }
-        meta_tmp = _tmp_file("._logo_meta.", ".json")
+        meta_tmp = _tmp("._logo_meta.", ".json")
         meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
         os.replace(meta_tmp, layers_meta)
         tmp_files.remove(meta_tmp)
-
-        return {
-            "back_arc": back_arc_png,
-            "emblem_core": emblem_core_png,
-            "front_arc": front_arc_png,
-            "satellite": sat_png,
-            **meta,
-        }
+        return {**paths, **meta}
     except Exception:
         return None
     finally:

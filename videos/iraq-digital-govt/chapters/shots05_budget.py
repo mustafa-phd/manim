@@ -55,6 +55,7 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
+    orbital_telemetry_ring,
     shot_bignum,
 )
 from chapters._helpers import (
@@ -69,8 +70,6 @@ from components.layout import (
     balance_scale,
     divider,
     flow_conduit,
-    mark_lint_ignore as _mark_lint_ignore,
-    orbital_telemetry_ring as _orbital_telemetry_ring,
     rtl_rail_column,
     scaled_ar_label,
     scaled_bullet_line as _scaled_bullet_line,
@@ -275,7 +274,7 @@ class S32OilShare(ShotScene):
             value_weight="BOLD",
             tilt_deg=(18.0, 0.0),
         )
-        orbit_ring = _mark_lint_ignore(_orbital_telemetry_ring(radius=1.88, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0))
+        orbit_ring = orbital_telemetry_ring(radius=1.88, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
         gauge_unit = VGroup(orbit_ring, oil_gauge)
 
         sec_hdr = ar_title("إيرادات 2025 بالدينار", size=SIZE.card_title, color=GOLD, max_width=6.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
@@ -287,7 +286,7 @@ class S32OilShare(ShotScene):
             track = rtl_bar_track(6.10, 0.10, corner_radius=0.05)
             fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 6.10 * frac), height=0.10, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(track, RIGHT)
             flow_ln = flow_conduit(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, lint_ignore=False)
-            pkts = _mark_lint_ignore(attach_fg_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65))
+            pkts = attach_fg_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65)
             return VGroup(top, VGroup(track, fill, flow_ln, pkts)).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
         oil_block = _flow_metric("109", "تريليون · النفط", 0.88, GOLD)
