@@ -34,7 +34,6 @@ from manim import (
     Arc,
     Arrow,
     Circle,
-    Cylinder,
     Dot,
     Group,
     Indicate,
@@ -93,6 +92,7 @@ from components.three_d import (
     _apply_tilt,
     block_3d,
     cabinet_3d,
+    cylinder_3d,
     dossier_3d,
     frame_3d_safe,
     pedestal_3d,
@@ -141,15 +141,16 @@ def _station_monolith_3d(width: float, height: float, accent: str, *, band_accen
 
 
 def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
-    """Extruded true-3D encrypted data vault with glowing dial core, orbital rings & live access packets."""
-    plinth = pedestal_3d(width=2.45, height=0.16, depth=1.35, top_color=accent, tilt_deg=(16, 0))
-    chassis = cabinet_3d(width=1.95, height=1.85, depth=0.72, accent=accent, bays=0, tilt_deg=(16, 0))
-    dial = Cylinder(radius=0.52, height=0.20, fill_color=GOLD, fill_opacity=0.94, stroke_width=0)
-    dial.set_shade_in_3d(False)
-    _apply_tilt(dial, (16, 0))
+    """Extruded true-3D encrypted data vault with front-mounted glowing dial core, orbital rings & live access packets."""
+    from manim import OUT
+
+    plinth = pedestal_3d(width=2.45, height=0.16, depth=1.35, top_color=accent, tilt_deg=None)
+    chassis = cabinet_3d(width=1.95, height=1.85, depth=0.72, accent=accent, bays=0, tilt_deg=None)
     chassis.next_to(plinth, UP, buff=-0.04)
-    dial.match_x(chassis).match_y(chassis)
+    dial = cylinder_3d(radius=0.52, height=0.22, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9)
+    dial.move_to([float(chassis.get_x()), float(chassis.get_y()), 0.72 / 2.0 + 0.22 / 2.0 + 0.02])
     vault_3d = Group(plinth, chassis, dial)
+    _apply_tilt(vault_3d, (16, 0))
     frame_3d_safe(vault_3d)
 
     ring_outer = _mark_lint_ignore(
@@ -174,17 +175,18 @@ def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
 
 
 def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
-    """Extruded true-3D locked archive cabinet with 3 drawer bands and padlock cylinder."""
-    plinth = pedestal_3d(width=2.05, height=0.14, depth=0.95, top_color=accent, tilt_deg=(16, 0))
-    cabinet_body = cabinet_3d(width=1.68, height=1.52, depth=0.72, accent=accent, bays=3, tilt_deg=(16, 0))
+    """Extruded true-3D locked archive cabinet with 3 drawer bands and front-mounted padlock cylinder."""
+    from manim import OUT
+
+    plinth = pedestal_3d(width=2.05, height=0.14, depth=0.95, top_color=accent, tilt_deg=None)
+    cabinet_body = cabinet_3d(width=1.68, height=1.52, depth=0.72, accent=accent, bays=3, tilt_deg=None)
     cabinet_body.next_to(plinth, UP, buff=-0.04)
-    cabinet = Group(plinth, cabinet_body)
+    lock = cylinder_3d(radius=0.22, height=0.16, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9)
+    lock.move_to([float(cabinet_body.get_x()), float(cabinet_body.get_y()), 0.72 / 2.0 + 0.16 / 2.0 + 0.03])
+    cabinet = Group(plinth, cabinet_body, lock)
+    _apply_tilt(cabinet, (16, 0))
     frame_3d_safe(cabinet)
-    lock = Cylinder(radius=0.22, height=0.14, fill_color=GOLD, fill_opacity=0.96, stroke_width=0)
-    lock.set_shade_in_3d(False)
-    _apply_tilt(lock, (16, 0))
-    lock.match_x(cabinet_body).match_y(cabinet_body)
-    grp = Group(cabinet, lock)
+    grp = Group(cabinet)
     grp.lock = lock
     grp.cabinet = cabinet
     return grp
@@ -223,7 +225,7 @@ class S111ThreeTests(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=52)
+        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=SIZE.main_title)
 
         # Concrete 3D domain objects atop level plinths (zero bare Bootstrap icons)
         ledger_base = pedestal_3d(width=1.48, height=0.12, depth=0.52, top_color=GOLD, tilt_deg=(16, -16))
@@ -338,7 +340,7 @@ class S112FeasibilityStudy(ShotScene):
             scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.62)),
         ).set_z_index(-10)
         g = rtl_grid()
-        hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT: Shared 1:1.414 Portrait 3D 133-page study dossier + crisp single-line status
         r_doc = dossier_3d(
@@ -439,7 +441,7 @@ class S113DraftDeadline(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=52)
+        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT: Detailed 12-tick Countdown Clock Dial centered over '3 أشهر' (animated 0 -> 3)
         clock_ring = _mark_lint_ignore(Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0))
@@ -553,7 +555,7 @@ class S114HundredDayPlan(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=52)
+        hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=SIZE.main_title)
 
         def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
             t_mob = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
@@ -570,12 +572,9 @@ class S114HundredDayPlan(ShotScene):
         labels = rtl_row(s1, d1, s2, d2, s3, buff=0.34, aligned_edge=UP)
         align_rtl_columns([s1, s2, s3])
 
-        # Extruded 3D milestone track rail + 3 cylindrical station beacons aligned directly over each column
-        def _cyl_node(accent: str) -> Cylinder:
-            c = Cylinder(radius=0.28, height=0.22, fill_color=accent, fill_opacity=0.96, stroke_width=0)
-            c.set_shade_in_3d(False)
-            _apply_tilt(c, (24, 0))
-            return c
+        # Extruded 3D milestone track rail + 3 directionally-shaded cylindrical station beacons aligned directly over each column
+        def _cyl_node(accent: str):
+            return cylinder_3d(radius=0.28, height=0.22, color=accent, fill_opacity=0.96, tilt_deg=(24, 0))
 
         n1 = _cyl_node(GOLD)
         n2 = _cyl_node(CORAL)
@@ -657,7 +656,7 @@ class S115DraftMustSettle(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=52)
+        hdr = g.header_zone("القانون يحسم الصلاحيات", accent=GOLD, title_size=SIZE.main_title)
 
         def _agency_pillar_3d(ttl: str, sub: str, col: str) -> Group:
             blk = tower_3d(
@@ -760,7 +759,7 @@ class S116DataAndResearchers(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=52)
+        hdr = g.header_zone("حماية بنص قانوني صريح", accent=TEAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D Encrypted Data Vault with animated access rings & flow packets
         vault_rig = _build_encrypted_vault_3d(self, TEAL)
@@ -834,7 +833,7 @@ class S117PrepareNotPublish(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Shared 1:1.414 Portrait 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
         r_dossier = dossier_3d(
@@ -940,7 +939,7 @@ class S117bHundredDayRequirements(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مطلوب خطة المئة يوم", accent=SKY, title_size=52)
+        hdr = g.header_zone("مطلوب خطة المئة يوم", accent=SKY, title_size=SIZE.main_title)
 
         # 3 stepped rising 3D monoliths (RIGHT -> LEFT: البداية -> النهاية -> النتائج)
         m1 = _station_monolith_3d(1.30, 0.85, TEAL)
@@ -1014,7 +1013,7 @@ class S118TransparentAccount(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=52)
+        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=SIZE.main_title)
 
         # TOP BAND: Concrete 3D $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3D extruded ledger bars atop plinth)
         savings_metric = fit_arabic_text(
@@ -1171,7 +1170,7 @@ class S119RealTransaction(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=52)
+        hdr = g.header_zone("اختبار واحد يكفي", accent=TEAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 smartphone mockup atop 3D plinth
         ur_logo_phone = load_product_logo("ur_portal.png", height=0.46)
@@ -1261,7 +1260,7 @@ class S120CommentsQuestion(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=52)
+        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Interactive Viewer Comment Thread Mockup with live pulse highlight
         thread_shell = _mark_lint_ignore(
@@ -1384,7 +1383,7 @@ class S121DocumentedFollowUp(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=52)
+        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=SIZE.main_title)
 
         def _dossier_parts(t: str, s: str, col: str, mw: float):
             doc = dossier_3d(
@@ -1489,7 +1488,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("منو يدفع ومنو يستفيد؟", accent=GOLD, title_size=SIZE.main_title)
 
         scale_mob = _build_balance_scale(tilt_rad=-0.08)
         scale_plinth = plinth_3d(2.20, GOLD)
@@ -1556,7 +1555,7 @@ class S122Verdict(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=52)
+        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=SIZE.main_title)
 
         def _verdict_parts(title: str, sub: str, col: str):
             gauge = speedometer_gauge(
@@ -1672,7 +1671,7 @@ class S123Year2015(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=52)
+        hdr = g.header_zone("سابقة دمج العلوم", accent=CORAL, title_size=SIZE.main_title)
 
         def _hist_col(num_str: str, label: str, col: str, *, max_w: float = 3.1, is_num: bool = True, pier_h: float = 0.72) -> Group:
             pier = _station_monolith_3d(0.76, pier_h, col)

@@ -25,7 +25,6 @@ from manim import (
     ORIGIN,
     RIGHT,
     UP,
-    Cylinder,
     Group,
     Indicate,
     LaggedStart,
@@ -49,7 +48,6 @@ from components.badges import bignum, fit_arabic_text
 from components.charts import animate_speedometer_gauge, speedometer_gauge
 from components.cards import editorial_line as _editorial_line
 from components.layout import (
-    animate_bar_chart_growth as _animate_bar_chart_growth,
     centered_stack,
     divider as _divider,
     mark_lint_ignore as _mark_lint_ignore,
@@ -61,8 +59,8 @@ from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
-    _apply_tilt,
     block_3d,
+    cylinder_3d,
     frame_3d_safe,
     pedestal_3d,
     plinth_3d,
@@ -73,6 +71,27 @@ from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
 GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
+
+
+def _animate_bar_chart_growth(chart, *, run_time: float = 1.15):
+    """Return a LaggedStart animation growing every 3D RTL bar fill from right to left."""
+    from manim import LaggedStart, UpdateFromAlphaFunc
+
+    anims = []
+    for row in getattr(chart, "rows", ()):
+        fill = getattr(row, "fill", None)
+        if fill is None or len(fill) == 0 or float(getattr(fill, "width", 0.0)) <= 1e-4:
+            continue
+        target_w = max(float(fill.width), 0.04)
+        right_edge = fill.get_right().copy()
+
+        def _grow_bar(mob, alpha, _tw=target_w, _re=right_edge):
+            w = max(0.04, _tw * max(0.02, float(alpha)))
+            mob.stretch_to_fit_width(w)
+            mob.align_to(_re, RIGHT)
+
+        anims.append(UpdateFromAlphaFunc(fill, _grow_bar, run_time=run_time, rate_func=EASE.expressive))
+    return LaggedStart(*anims, lag_ratio=0.16)
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -90,9 +109,7 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     """3D architectural unified ministry hub: stepped podium, pillared central tower, dome crown, merged wings & conduits."""
     base_plinth = pedestal_3d(width=2.70, height=0.18, depth=1.48, color=C.SURFACE_DEEP, top_color=C.SURFACE_ELEVATED, tilt_deg=(16, 0))
     core = tower_3d(width=1.36, height=1.24, depth=0.88, color=C.SURFACE_DEEP, accent=GOLD, floors=3, tilt_deg=(16, 0))
-    crown = Cylinder(radius=0.46, height=0.26, fill_color=C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
-    crown.set_shade_in_3d(False)
-    _apply_tilt(crown, (16, 0))
+    crown = cylinder_3d(radius=0.46, height=0.26, color=C.GOLD_LIGHT, fill_opacity=0.96, tilt_deg=(16, 0))
 
     core.next_to(base_plinth, UP, buff=-0.02)
     crown.next_to(core, UP, buff=0.02)
@@ -208,7 +225,7 @@ class S102bCore60(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=52)
+        hdr = g.header_zone("الأنظمة الأساسية", accent=SKY, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             60.48,
@@ -294,7 +311,7 @@ class S103Services64(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=52)
+        hdr = g.header_zone("تقديم الخدمات: الأقوى", accent=TEAL, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             63.88,
@@ -371,7 +388,7 @@ class S104Enablers36(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=52)
+        hdr = g.header_zone("الممكنات: متأخرة", accent=VIOLET, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             36.31,
@@ -389,7 +406,7 @@ class S104Enablers36(ShotScene):
         )
         g_plinth = plinth_3d(2.45, VIOLET, height=0.07, depth=0.22, fill_opacity=0.88)
         right_col = Group(g_mob, g_plinth).arrange(DOWN, buff=0.14)
-        divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.72)
 
         lead = fit_arabic_text(
             "خمسة ممكنات",
@@ -474,7 +491,7 @@ class S105Engagement25(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=52)
+        hdr = g.header_zone("مشاركة المواطنين: الأضعف", accent=CORAL, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             25.04,
@@ -559,7 +576,7 @@ class S106CoreAndTotal(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=52)
+        hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,
@@ -630,7 +647,7 @@ class S107RealProblem(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=SIZE.main_title)
 
         chart = bar_chart_rtl(
             [
@@ -810,7 +827,7 @@ class S109JordanOneEntity(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=52)
+        hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D Unified Ministry Hub Mockup with converging telecom conduits
         hub_3d = _build_unified_ministry_hub_3d(self)
@@ -918,7 +935,7 @@ class S110Benchmark(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=52)
+        hdr = g.header_zone("خط الأساس قبل الحكم", accent=GOLD, title_size=SIZE.main_title)
 
         g_mob = speedometer_gauge(
             GTMI_IRAQ_SCORE,

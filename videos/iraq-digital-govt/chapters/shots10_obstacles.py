@@ -52,6 +52,7 @@ from manim import (
     VMobject,
 )
 
+from components.badges import bignum, fit_arabic_text
 from chapters._helpers import (
     ar_paragraph,
     ar_title,
@@ -77,7 +78,6 @@ plate = partial(
 from components import ShotScene
 from components.arabic import ar, ar_body_line, ar_numeric_expr
 from components.badges import build_inline_metric_unit
-from components.cards import bank_card_mockup, browser_screen_mockup
 from components.charts import animate_speedometer_gauge, gauge_rtl, speedometer_gauge
 from components.icons import brand_lockup, load_brand_icon, load_product_logo
 from components.layout import (
@@ -103,6 +103,280 @@ CREAM = C.CREAM
 SOFT = C.TEXT_SOFT
 HAIRLINE = C.BORDER
 PANEL_BG = C.PANEL_DARK
+
+
+def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
+    """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
+    from manim import Arc
+
+    chip_grp = None
+    if show_chip:
+        cw, ch = eff_w * 0.145, eff_h * 0.185
+        chip_rect = RoundedRectangle(
+            corner_radius=ch * 0.18, width=cw, height=ch,
+            fill_color=C.GOLD, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * (cw * 0.42), RIGHT * (cw * 0.42), color=C.BG_DEEP, stroke_width=1.2)
+        chip_v1 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(LEFT * (cw * 0.16))
+        chip_v2 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(RIGHT * (cw * 0.16))
+        chip_grp = VGroup(chip_rect, chip_h, chip_v1, chip_v2).move_to(
+            [float(body.get_right()[0]) - eff_w * 0.18, float(body.get_center()[1]) + eff_h * 0.04, 0.0]
+        )
+
+    contactless = None
+    if show_contactless:
+        contactless = VGroup(
+            *[
+                Arc(
+                    radius=eff_h * (0.060 + idx * 0.045), start_angle=-0.65, angle=1.30,
+                    color=C.TEXT_SOFT, stroke_width=1.7, stroke_opacity=0.84 - idx * 0.12,
+                )
+                for idx in range(3)
+            ]
+        ).move_to([float(body.get_left()[0]) + eff_w * 0.16, float(body.get_center()[1]) + eff_h * 0.04, 0.0])
+    return chip_grp, contactless
+
+
+def bank_card_mockup(
+    *,
+    width: float | None = 3.80,
+    height: float | None = None,
+    accent: str = C.GOLD,
+    card_color: str = C.SURFACE_ELEVATED,
+    brand_text: str | None = None,
+    holder_text: str | None = None,
+    number_text: str | None = None,
+    show_chip: bool = True,
+    show_contactless: bool = True,
+    show_stripe: bool = False,
+    bg: str = C.BG,
+):
+    """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
+    from components.cards import BANK_CARD_ASPECT_RATIO
+    from components.layout import mark_lint_ignore
+    from components.tokens import MIN_FONT_SIZE, ui_color as _ui_color
+
+    if height is not None and width is None:
+        eff_h = max(0.90, float(height))
+        eff_w = eff_h * BANK_CARD_ASPECT_RATIO
+    else:
+        eff_w = max(1.40, float(width if width is not None else 3.80))
+        eff_h = eff_w / BANK_CARD_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = eff_h * 0.085
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
+        fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
+    ).shift(RIGHT * 0.08 + DOWN * 0.09)
+    body = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=card_color, fill_opacity=0.96, stroke_color=safe_accent, stroke_width=2.6,
+    )
+    accent_band = RoundedRectangle(
+        corner_radius=0.02, width=eff_w * 0.90, height=eff_h * 0.045,
+        fill_color=safe_accent, fill_opacity=0.88, stroke_width=0,
+    ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
+
+    parts: list = [drop_shadow, body, accent_band]
+    chrome_mobs: list = [drop_shadow, body, accent_band]
+
+    if show_stripe:
+        stripe = Rectangle(
+            width=eff_w * 0.99, height=eff_h * 0.18,
+            fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0,
+        ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(stripe)
+        chrome_mobs.append(stripe)
+
+    chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
+    for item in (chip_grp, contactless):
+        if item is not None:
+            parts.append(item)
+            chrome_mobs.append(item)
+
+    brand_mob = number_mob = holder_mob = None
+    if brand_text:
+        brand_mob = fit_arabic_text(
+            str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(brand_mob)
+    if number_text:
+        number_mob = bignum(str(number_text), size=MIN_FONT_SIZE, color=C.TEXT, bg=card_color, weight="NORMAL")
+        if float(number_mob.width) > eff_w * 0.80:
+            number_mob.scale_to_fit_width(eff_w * 0.80)
+        number_mob.move_to([0.0, float(body.get_center()[1]) - eff_h * 0.16, 0.0])
+        parts.append(number_mob)
+    if holder_text:
+        holder_mob = fit_arabic_text(
+            str(holder_text), max_width=eff_w * 0.78, size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
+        parts.append(holder_mob)
+
+    for m in chrome_mobs:
+        mark_lint_ignore(m)
+    card = Group(*parts)
+    card.card_body, card.drop_shadow = body, drop_shadow
+    card.chip, card.contactless = chip_grp, contactless
+    card.brand_mob, card.number_mob, card.holder_mob = brand_mob, number_mob, holder_mob
+    card.card_width, card.card_height, card.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return card
+
+
+def browser_screen_mockup(
+    *,
+    width: float | None = 5.60,
+    height: float | None = None,
+    accent: str = C.TEAL,
+    url_text: str | None = None,
+    title_text: str | None = None,
+    content_mob=None,
+    show_controls: bool = True,
+    show_url_bar: bool = True,
+    bg: str = C.BG,
+):
+    """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
+    from components.cards import BROWSER_SCREEN_ASPECT_RATIO
+    from components.layout import mark_lint_ignore
+    from components.tokens import MIN_FONT_SIZE, ui_color as _ui_color
+
+    if height is not None and width is None:
+        eff_h = max(1.60, float(height))
+        eff_w = eff_h * BROWSER_SCREEN_ASPECT_RATIO
+    else:
+        eff_w = max(2.40, float(width if width is not None else 5.60))
+        eff_h = eff_w / BROWSER_SCREEN_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = min(0.18, eff_h * 0.045)
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02,
+        width=eff_w + 0.08,
+        height=eff_h + 0.08,
+        fill_color=C.SHADOW,
+        fill_opacity=0.46,
+        stroke_width=0,
+    ).shift(RIGHT * 0.09 + DOWN * 0.10)
+    frame = RoundedRectangle(
+        corner_radius=corner_r,
+        width=eff_w,
+        height=eff_h,
+        fill_color=C.SURFACE_DEEP,
+        fill_opacity=0.98,
+        stroke_color=safe_accent,
+        stroke_width=2.6,
+    )
+    chrome_h = max(0.32, eff_h * 0.12)
+    chrome_bar = Rectangle(
+        width=eff_w - 0.06,
+        height=chrome_h,
+        fill_color=C.SURFACE_ELEVATED,
+        fill_opacity=0.96,
+        stroke_width=0,
+    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
+    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
+        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+    )
+
+    parts: list = [drop_shadow, frame, chrome_bar, chrome_div]
+    chrome_mobs: list = [drop_shadow, frame, chrome_bar, chrome_div]
+
+    if show_controls:
+        dot_r = min(0.055, chrome_h * 0.16)
+        ctrl_dots = VGroup(
+            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
+        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
+            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
+        )
+        parts.append(ctrl_dots)
+        chrome_mobs.append(ctrl_dots)
+
+    url_bar = None
+    url_mob = None
+    if show_url_bar:
+        url_w = eff_w * 0.62
+        url_h = chrome_h * 0.56
+        url_bar = RoundedRectangle(
+            corner_radius=url_h / 2.0,
+            width=url_w,
+            height=url_h,
+            fill_color=C.BG_DEEP,
+            fill_opacity=0.94,
+            stroke_color=C.BORDER,
+            stroke_width=1.0,
+            stroke_opacity=0.72,
+        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
+        parts.append(url_bar)
+        chrome_mobs.append(url_bar)
+        if url_text:
+            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
+            if float(url_mob.width) > url_w * 0.86:
+                url_mob.scale_to_fit_width(url_w * 0.86)
+            if float(url_mob.height) > url_h * 0.72:
+                url_mob.scale_to_fit_height(url_h * 0.72)
+            url_mob.move_to(url_bar.get_center())
+            parts.append(url_mob)
+
+    vp_w = eff_w - 0.16
+    vp_h = max(0.80, eff_h - chrome_h - 0.18)
+    viewport = Rectangle(
+        width=vp_w,
+        height=vp_h,
+        fill_color=C.BG_DEEP,
+        fill_opacity=0.96,
+        stroke_color=C.BORDER,
+        stroke_width=0.9,
+        stroke_opacity=0.75,
+    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
+    parts.append(viewport)
+    chrome_mobs.append(viewport)
+
+    title_mob = None
+    inner_items: list = []
+    if title_text:
+        title_mob = fit_arabic_text(
+            str(title_text),
+            max_width=vp_w * 0.86,
+            size=SIZE.subhead,
+            color=C.CREAM,
+            bg=C.BG_DEEP,
+            max_lines=1,
+            aligned_edge=ORIGIN,
+            strict_single_line=True,
+            weight="Bold",
+        )
+        inner_items.append(title_mob)
+    if content_mob is not None:
+        inner_items.append(content_mob)
+    if inner_items:
+        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
+        if float(inner.width) > vp_w * 0.88:
+            inner.scale_to_fit_width(vp_w * 0.88)
+        if float(inner.height) > vp_h * 0.86:
+            inner.scale_to_fit_height(vp_h * 0.86)
+        inner.move_to(viewport.get_center())
+        parts.append(inner)
+
+    for m in chrome_mobs:
+        mark_lint_ignore(m)
+    browser = Group(*parts)
+    browser.frame = frame
+    browser.drop_shadow = drop_shadow
+    browser.chrome_bar = chrome_bar
+    browser.url_bar = url_bar
+    browser.viewport = viewport
+    browser.screen = viewport
+    browser.url_mob = url_mob
+    browser.title_mob = title_mob
+    browser.content_mob = content_mob
+    browser.screen_width = eff_w
+    browser.screen_height = eff_h
+    browser.aspect_ratio = eff_w / eff_h
+    return browser
 PANEL_ALT = C.PANEL_SURFACE
 
 play_rehook_beat = partial(
@@ -189,7 +463,7 @@ class S77AppBreaksDayOne(ShotScene):
         hdr = grid.header_zone(
             "معاملتك تنقطع بنص الطريق",
             accent=CORAL,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
@@ -199,8 +473,8 @@ class S77AppBreaksDayOne(ShotScene):
             accent=CORAL,
             status_color=CORAL,
             badge_text="انقطاع",
-            title_text="توقّف الرفع",
-            sub_text="انقطع الاتصال",
+            title_text="فشل الرفع",
+            sub_text=None,
             icon_name="wifi-off",
             show_qr=False,
             show_chip=False,
@@ -209,6 +483,7 @@ class S77AppBreaksDayOne(ShotScene):
             show_scan_arc=False,
             show_status_chrome=True,
             badge_size=38,
+            title_size=34,
         )
 
         # LEFT (Secondary): Stalled Upload Telemetry + Narrative + Wide Progress Bar + standalone documentary inset
@@ -279,7 +554,7 @@ class S78ThreeObstacles(ShotScene):
         hdr = grid.header_zone(
             "ثلاث عقبات على الأرض",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # 1. RIGHT: Bandwidth Speedometer Gauge (الإنترنت)
@@ -421,7 +696,7 @@ class S79ElectronicThenPaper(ShotScene):
         hdr = grid.header_zone(
             "من الموبايل… ترجع للورق",
             accent=CORAL,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Unified tall ~9:19.5 Digital Smartphone Node (إلكتروني أولاً) — height balanced with 3D dossier
@@ -431,7 +706,8 @@ class S79ElectronicThenPaper(ShotScene):
             accent=TEAL,
             status_color=TEAL,
             title_text="معاملة",
-            sub_text="رفع رقمي",
+            sub_text=None,
+            title_size=40,
             icon_name=None,
             show_bio_header=False,
             show_qr=False,
@@ -517,7 +793,7 @@ class S80GatewaysUnavailable(ShotScene):
         hdr = grid.header_zone(
             "بوابات الدفع العالمية مغلقة",
             accent=CORAL,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT (Primary): Boxless Global Gateways Column with Blocked Stripe (#A5A0FF APCA-safe) & PayPal rows
@@ -844,7 +1120,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         hdr = grid.header_zone(
             "سقف البوابة والمصغّر",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Concrete 3D Gateway Card + Cap Meter («الدفع بواسطة كي» via brand_lockup)
@@ -1068,7 +1344,7 @@ class S81d2Small(ShotScene):
         hdr = grid.header_zone(
             "ثالثاً: العمليات الصغيرة",
             accent=TEAL,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Glowing Zero-Fee Shield + Threshold Slider
@@ -1182,7 +1458,7 @@ class S81eQiMerchantChannels(ShotScene):
         hdr = grid.header_zone(
             "قنوات كي للتاجر",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
@@ -1215,9 +1491,11 @@ class S81eQiMerchantChannels(ShotScene):
                 accent=accent,
                 status_color=accent,
                 icon_name=None,
-                show_qr=False,
-                show_chip=False,
-                show_bars=False,
+                show_bio_header=False,
+                show_qr=True,
+                show_chip=True,
+                show_bars=True,
+                bar_values=((0.84, accent), (0.58, GOLD)),
                 show_scan_arc=False,
                 show_status_chrome=False,
             )
@@ -1442,10 +1720,10 @@ class S83NoDisputeMechanism(ShotScene):
             status_color=SKY,
             icon_name=None,
             show_bio_header=False,
-            show_qr=False,
-            show_chip=False,
+            show_qr=True,
+            show_chip=True,
             show_bars=True,
-            bar_values=((0.72, SKY), (0.44, GOLD)),
+            bar_values=((0.78, SKY), (0.52, GOLD)),
             show_scan_arc=False,
             show_status_chrome=False,
         )
@@ -1515,7 +1793,7 @@ class S84AiNeedsGround(ShotScene):
         hdr = grid.header_zone(
             "الذكاء يحتاج أرضية فعلية",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # CENTER: 3D Isometric AI Server Rack with Spinning Cooling Fans & Cloud Uplink
@@ -1584,7 +1862,7 @@ class S85WhoIsResponsible(ShotScene):
         hdr = grid.header_zone(
             "منو يقود المنظومة الرقمية؟",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # CENTER: Open Governance Radar with Rotating Sweep Sector + Bold Uncircled Arabic '؟'
@@ -1660,7 +1938,7 @@ class S86SameSlogan(ShotScene):
         hdr = grid.header_zone(
             "السيادة الرقمية… منو يقود؟",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         sanad_portrait = framed_portrait_clean(

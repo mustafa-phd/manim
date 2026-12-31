@@ -18,14 +18,12 @@ from manim import (
     Dot,
     FadeIn,
     Group,
-    LaggedStart,
     Line,
     Polygon,
     MarkupText,
     Rectangle,
     RoundedRectangle,
     Text,
-    UpdateFromAlphaFunc,
     VGroup,
     VMobject,
 )
@@ -33,7 +31,6 @@ from manim import (
 from components.arabic import (
     _default_kufi_weight,
     ar,
-    ar_body_line,
     ar_decimal_number,
     ar_title,
     get_active_word_timestamps,
@@ -68,12 +65,12 @@ from components.tokens import (
     SAFE_Y_DEFAULT,
     SAFE_ZONES,
     SIDE_MARGIN,
-    SIZE,
     SMPTE_SAFE_RATIO,
     SMPTE_ST_2046_1_ACTION_SAFE,
     LayoutOverflowError,
-    clear_fg_motion_updaters,
+    clear_scene_fg_motion,
     fit,
+    is_text_mobject,
     rtl_row,
     safe_ui_opacity as _safe_ui_opacity,
     tag_ui_contrast,
@@ -101,11 +98,7 @@ def _clear_scene_fg_motion(scene, *extra_mobs) -> None:
 
     Preserves the persistent brand logo's orbital updater (`_is_brand_logo`).
     """
-    ctrl = getattr(scene, "_shot_motion_controller", None)
-    if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
-        ctrl.clear_scope(None, *extra_mobs)
-        return
-    clear_fg_motion_updaters(*extra_mobs)
+    clear_scene_fg_motion(scene, *extra_mobs)
 
 
 def _dissolve_plate(scene, plate, run_time=0.55, sweep_stray=True):
@@ -194,13 +187,7 @@ def store_shot(scene, group):
 
 def _is_leaf_text_mobject(mob) -> bool:
     """Return True if `mob` is an atomic text block that `write_rtl()` animates directly."""
-    if mob is None:
-        return False
-    if isinstance(mob, (Text, MarkupText)):
-        return True
-    if getattr(mob, "_is_ar_multiline", False) or getattr(mob, "_is_multiline_text", False):
-        return True
-    return False
+    return is_text_mobject(mob, text_types=(Text, MarkupText), check_multiline=True)
 
 
 def _collect_reveal_parts(mob) -> tuple[list, list]:
@@ -959,25 +946,6 @@ def counter_num(
     )
 
 
-def animate_bar_chart_growth(chart, *, run_time: float = 1.15):
-    """Return a LaggedStart animation growing every 3D RTL bar fill from right to left."""
-    anims = []
-    for row in getattr(chart, "rows", ()):
-        fill = getattr(row, "fill", None)
-        if fill is None or len(fill) == 0 or float(getattr(fill, "width", 0.0)) <= 1e-4:
-            continue
-        target_w = max(float(fill.width), 0.04)
-        right_edge = fill.get_right().copy()
-
-        def _grow_bar(mob, alpha, _tw=target_w, _re=right_edge):
-            w = max(0.04, _tw * max(0.02, float(alpha)))
-            mob.stretch_to_fit_width(w)
-            mob.align_to(_re, RIGHT)
-
-        anims.append(UpdateFromAlphaFunc(fill, _grow_bar, run_time=run_time, rate_func=EASE.expressive))
-    return LaggedStart(*anims, lag_ratio=0.16)
-
-
 def scaled_ar_label(
     text: str,
     *,
@@ -1086,18 +1054,6 @@ def bullet_line(
         use_ui_color=use_ui_color, fit_via_scale=False, bg=bg, color=C.CREAM,
         weight=weight if weight is not None else "NORMAL", role="body",
     )
-
-
-def takeaway_strip(text: str, accent: str, width: float = 11.10, *, size: int = SIZE.body) -> VGroup:
-    """Full-width bottom editorial takeaway anchored by a crisp right accent bar (light-weight body)."""
-    lbl = ar_body_line(
-        text, size=int(size), color=C.CREAM, max_width=width - 0.55,
-        alignment="RIGHT", strict_single_line=True,
-    )
-    bar = divider(accent, width=0.08, height=max(0.54, float(lbl.height) + 0.12), orientation="v", style="bar", opacity=0.95)
-    row = rtl_row(bar, lbl, buff=0.22)
-    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
-    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
@@ -1273,7 +1229,6 @@ __all__ = [
     "LayoutOverflowError", "register_card_compactor",
     "fit", "clamp_safe",
     "mark_lint_ignore", "divider", "mini_meter", "counter_num",
-    "animate_bar_chart_growth",
-    "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line", "takeaway_strip",
+    "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line",
     "orbital_telemetry_ring", "flow_conduit", "balance_scale",
 ]

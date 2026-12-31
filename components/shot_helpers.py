@@ -88,7 +88,15 @@ from components.plates import (
     ChapterPlateEngine as ChapterPlateEngine,
 )
 from components.sync import THREE_D_PRIMITIVE_TYPES
-from components.tokens import C, EASE, clear_fg_motion_updaters, filter_pure_2d_hud_targets
+from components.tokens import (
+    C,
+    EASE,
+    clear_fg_motion_updaters,
+    clear_scene_fg_motion,
+    filter_pure_2d_hud_targets,
+    is_text_mobject,
+    is_world_3d_mob,
+)
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
 W, H = DEFAULT_W, DEFAULT_H
@@ -140,16 +148,12 @@ def shot_bignum(text: str, size: int = 180, color: str = GOLD):
 
 def _is_fg_text_mobject(mob) -> bool:
     """Return True if `mob` itself is a 2D text mobject (never animate text)."""
-    if mob is None:
-        return False
-    if isinstance(mob, (Text, MarkupText)):
-        return True
-    if getattr(mob, "_is_ar_multiline", False):
-        return True
-    fs = getattr(mob, "_font_size", None) or getattr(mob, "font_size", None)
-    if isinstance(fs, (int, float)) and fs > 0:
-        return True
-    return False
+    return is_text_mobject(
+        mob,
+        text_types=(Text, MarkupText),
+        check_multiline=True,
+        check_font_size=True,
+    )
 
 
 def _contains_arabic_text(mob) -> bool:
@@ -441,15 +445,7 @@ def attach_fg_float(
 
 def _is_world_3d_mob(mob) -> bool:
     """Return True if `mob` or any descendant is true-3D geometry or flagged `_world_3d`."""
-    if mob is None:
-        return False
-    if (
-        getattr(mob, "_is_3d", False)
-        or getattr(mob, "_world_3d", False)
-        or isinstance(mob, THREE_D_PRIMITIVE_TYPES)
-    ):
-        return True
-    return any(_is_world_3d_mob(c) for c in (getattr(mob, "submobjects", ()) or ()))
+    return is_world_3d_mob(mob, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=True)
 
 
 def attach_fg_flow_packets(
@@ -604,17 +600,40 @@ def attach_fg_pulse(
     sc_amp = max(0.0, float(scale_amp))
     updaters = []
     for target in targets:
-        state = {"t": phase_f, "prev_scale": 1.0}
+        target_is_3d = is_world_3d_mob(target, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=True) or hasattr(
+            target, "_faceted_face_colors"
+        )
+        leaf_specs = []
+        family = target.get_family() if hasattr(target, "get_family") else (target,)
+        for leaf in family:
+            if _is_fg_text_mobject(leaf):
+                continue
+            subs = getattr(leaf, "submobjects", ())
+            if subs and not isinstance(leaf, THREE_D_PRIMITIVE_TYPES):
+                continue
+            sw = float(getattr(leaf, "stroke_width", 0.0) or 0.0)
+            s_op = float(leaf.get_stroke_opacity()) if hasattr(leaf, "get_stroke_opacity") else 0.0
+            f_op = float(leaf.get_fill_opacity()) if hasattr(leaf, "get_fill_opacity") else 0.0
+            has_stroke = sw > 1e-4 and s_op > 0.01
+            is_3d_leaf = (
+                target_is_3d
+                or is_world_3d_mob(leaf, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=False)
+                or hasattr(leaf, "_faceted_face_colors")
+            )
+            leaf_specs.append((leaf, has_stroke, f_op, is_3d_leaf))
+
+        state = {"t": phase_f, "prev_scale": 1.0, "specs": leaf_specs}
 
         def _make_upd(st):
             def _upd(m, dt):
                 st["t"] += float(dt) * freq_f
                 s = math.sin(st["t"])
                 op = max(0.05, min(0.98, base_f + amp_f * s))
-                if hasattr(m, "set_stroke"):
-                    m.set_stroke(opacity=op)
-                if hasattr(m, "get_fill_opacity") and m.get_fill_opacity() > 0.01:
-                    m.set_fill(opacity=max(0.05, min(0.95, op * 0.65)))
+                for leaf, has_stroke, init_fill_op, is_3d_leaf in st["specs"]:
+                    if has_stroke and hasattr(leaf, "set_stroke"):
+                        leaf.set_stroke(opacity=op)
+                    if not is_3d_leaf and init_fill_op > 0.01 and hasattr(leaf, "set_fill"):
+                        leaf.set_fill(opacity=max(0.05, min(0.95, op * 0.65)))
                 if sc_amp > 0.0:
                     target_scale = 1.0 + sc_amp * s
                     ratio = target_scale / st["prev_scale"]
@@ -630,11 +649,7 @@ def attach_fg_pulse(
 
 def clear_fg_motion(scene, *mobs, scope_id: int | None = None) -> None:
     """Cleanly remove tracked foreground motion updaters for `scope_id` (or active shot) before `store_shot`."""
-    ctrl = getattr(scene, "_shot_motion_controller", None)
-    if isinstance(ctrl, ShotMotionController):
-        ctrl.clear_scope(scope_id, *mobs)
-        return
-    clear_fg_motion_updaters(*mobs)
+    clear_scene_fg_motion(scene, *mobs, scope_id=scope_id)
 
 
 def _apply_fg_motion_specs(scene, fg_motion) -> list:

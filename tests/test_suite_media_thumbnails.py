@@ -586,19 +586,15 @@ def test_portrait_2x3_dimensions_and_kufam_cover_font(tmp_path: Path):
 @pytest.mark.requires_manim
 @pytest.mark.requires_pil
 def test_framed_portrait_2x3_pair_and_equalization(tmp_path: Path, pil_image):
-    """framed_portrait, framed_portrait_pair, and equalize_card_heights preserve exact 2:3 aspect ratio."""
+    """framed_portrait and equalize_card_heights preserve exact 2:3 aspect ratio."""
     from components.cards import equalize_card_heights
-    from components.realmedia import framed_portrait, framed_portrait_pair
+    from components.realmedia import framed_portrait
 
     p_img = tmp_path / "official_portrait_2x3.png"
     pil_image.new("RGB", (1024, 1536), (34, 48, 72)).save(p_img)
 
     card_single = framed_portrait(p_img.name, people_dir=tmp_path)
     assert abs((card_single.width / card_single.height) - (2.0 / 3.0)) < 0.02
-
-    pair = framed_portrait_pair([p_img.name, p_img.name], people_dir=tmp_path)
-    assert abs(pair[0].width - pair[1].width) < 1e-3 and abs(pair[0].height - pair[1].height) < 1e-3
-    assert abs((pair[0].width / pair[0].height) - (2.0 / 3.0)) < 0.02
 
     c_a = framed_portrait(p_img.name, width=2.4, height=None, people_dir=tmp_path)
     c_b = framed_portrait(p_img.name, width=3.0, height=None, people_dir=tmp_path)

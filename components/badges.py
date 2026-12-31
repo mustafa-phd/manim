@@ -36,8 +36,10 @@ from components.tokens import (
     enforce_typography_hierarchy,
     ensure_contrast,
     fit as _fit_mob,
+    fit_box_with_font_tracking,
     resolve_card_opacity,
     safe_ui_opacity as _safe_ui_opacity,
+    set_effective_font_size,
     text_color as _text_color,
     ui_color as _ui_color,
 )
@@ -298,7 +300,7 @@ def _bidi_range_group(start: str, sep: str, end: str, *, size: float, color: str
     grp.end_mob = end_mob
     grp.source_text = f"{start_s}{sep}{end_s}"
     grp._base_font_size = float(size)
-    grp._effective_font_size = float(size)
+    set_effective_font_size(grp, size)
     return grp
 
 
@@ -317,7 +319,7 @@ def _bidi_signed_group(sign: str, value: str, *, size: float, color: str, bg=Non
     grp.value_mob = val_mob
     grp.source_text = f"{sign}{val_s}"
     grp._base_font_size = float(size)
-    grp._effective_font_size = float(size)
+    set_effective_font_size(grp, size)
     return grp
 
 
@@ -448,7 +450,7 @@ def pct_num(text, size=138, color=GOLD, bg=C.BG, *, weight="NORMAL"):
     grp.mark_mob = mark
     grp.source_text = f"{clean}%"
     grp._base_font_size = float(getattr(digits, "_base_font_size", size))
-    grp._effective_font_size = float(getattr(digits, "_effective_font_size", size))
+    set_effective_font_size(grp, getattr(digits, "_effective_font_size", size))
     return grp
 
 
@@ -615,10 +617,8 @@ def build_inline_metric_unit(
             )
         else:
             unit_mob = big(clean_unit, size=u_pt, color=safe_unit_color, bg=eff_bg)
-        if unit_max_width is not None and float(unit_max_width) > 0 and float(unit_mob.width) > float(unit_max_width):
-            sc = float(unit_max_width) / float(unit_mob.width)
-            unit_mob.scale(sc)
-            unit_mob._effective_font_size = float(u_pt) * sc
+        if unit_max_width is not None and float(unit_max_width) > 0:
+            fit_box_with_font_tracking(unit_mob, max_width=float(unit_max_width), base_font_size=float(u_pt))
         if aligned_edge is not None:
             metric_line = VGroup(unit_mob, val_mob).arrange(RIGHT, buff=buff, aligned_edge=aligned_edge)
         else:
@@ -698,7 +698,7 @@ def fit_arabic_text(
                 DOWN, buff=buff, aligned_edge=aligned_edge
             )
             grp._base_font_size = line_pt
-            grp._effective_font_size = line_pt
+            set_effective_font_size(grp, line_pt)
             grp._orig_height = float(grp.height)
             grp._orig_width = float(grp.width)
             grp._is_multiline_text = True

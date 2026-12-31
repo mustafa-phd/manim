@@ -23,7 +23,6 @@ from manim import (
     RIGHT,
     UP,
     Arrow,
-    Cylinder,
     DashedLine,
     Dot,
     Group,
@@ -49,7 +48,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_body_line
-from components.badges import bignum, fit_arabic_text, safe_deep_icon
+from components.badges import bignum, fit_arabic_text
 from components.cards import (
     editorial_line as _editorial_line,
     editorial_list as _editorial_list,
@@ -68,18 +67,77 @@ from components.shot_helpers import (
     play_rehook_beat as _play_rehook_beat,
 )
 from components.three_d import (
-    _apply_tilt,
     cabinet_3d,
+    cylinder_3d,
     dossier_3d,
     pedestal_3d,
     plinth_3d,
     radial_gauge_3d,
 )
-from components.tokens import C, EASE, SIZE
+from components.tokens import C, EASE, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
+
+
+def _geo_db_stack(color: str, *, height: float = 0.56) -> VGroup:
+    """Clean geometric 3-tier database stack glyph."""
+    from manim import Ellipse, RoundedRectangle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    tiers = VGroup()
+    for _ in range(3):
+        body = RoundedRectangle(corner_radius=0.05, width=0.52, height=0.14, fill_opacity=0.0, stroke_color=col, stroke_width=2.4)
+        cap = Ellipse(width=0.52, height=0.08, color=col, fill_color=col, fill_opacity=0.92, stroke_width=0).move_to(body.get_top())
+        tiers.add(VGroup(body, cap))
+    tiers.arrange(DOWN, buff=0.05)
+    tiers.scale_to_fit_height(height)
+    return tiers
+
+
+def _geo_oversight_eye(color: str, *, height: float = 0.54) -> VGroup:
+    """Clean geometric oversight eye glyph."""
+    import math
+    from manim import Arc, Circle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    upper = Arc(radius=0.44, start_angle=math.pi / 4, angle=math.pi / 2, color=col, stroke_width=3.2).shift(DOWN * 0.28)
+    lower = Arc(radius=0.44, start_angle=-3 * math.pi / 4, angle=math.pi / 2, color=col, stroke_width=3.2).shift(UP * 0.28)
+    iris = Circle(radius=0.13, color=col, fill_opacity=0.0, stroke_width=2.6)
+    pupil = Dot(radius=0.055, color=col, fill_opacity=0.98)
+    g = VGroup(upper, lower, iris, pupil)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_slashed_shield(color: str, *, height: float = 1.06) -> VGroup:
+    """Clean geometric shield with diagonal absence slash."""
+    from manim import Line, Polygon
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    hull = Polygon(
+        [0.0, 0.50, 0], [0.42, 0.32, 0], [0.36, -0.16, 0], [0.0, -0.50, 0], [-0.36, -0.16, 0], [-0.42, 0.32, 0],
+        fill_opacity=0.0, stroke_color=col, stroke_width=3.6,
+    )
+    slash = Line([-0.44, 0.44, 0], [0.44, -0.44, 0], color=col, stroke_width=5.0)
+    g = VGroup(hull, slash)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_missing_calendar(color: str, *, height: float = 0.86) -> VGroup:
+    """Clean geometric calendar frame with X mark."""
+    from manim import Line, RoundedRectangle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    frame = RoundedRectangle(corner_radius=0.08, width=0.78, height=0.78, fill_opacity=0.0, stroke_color=col, stroke_width=3.2)
+    hdr_bar = RoundedRectangle(corner_radius=0.04, width=0.78, height=0.18, fill_color=col, fill_opacity=0.92, stroke_width=0).align_to(frame, UP)
+    ring_l = RoundedRectangle(corner_radius=0.02, width=0.06, height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0).move_to(frame.get_top() + LEFT * 0.20 + UP * 0.03)
+    ring_r = RoundedRectangle(corner_radius=0.02, width=0.06, height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0).move_to(frame.get_top() + RIGHT * 0.20 + UP * 0.03)
+    x_mark = VGroup(
+        Line([-0.16, -0.16, 0], [0.16, 0.16, 0], color=col, stroke_width=4.2),
+        Line([-0.16, 0.16, 0], [0.16, -0.16, 0], color=col, stroke_width=4.2),
+    ).shift(DOWN * 0.10)
+    g = VGroup(frame, hdr_bar, ring_l, ring_r, x_mark)
+    g.scale_to_fit_height(height)
+    return g
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -128,7 +186,7 @@ class S87SensitiveTransfer(ShotScene):
         vault_cabinet.next_to(vault_pedestal, UP, buff=0.0)
         vault_3d = Group(vault_pedestal, vault_cabinet)
 
-        vault_ic = safe_deep_icon("database-fill", GOLD, C.BG, height=0.58, max_width=0.58)
+        vault_ic = _geo_db_stack(GOLD, height=0.56)
         vault_leds = _mark_lint_ignore(
             VGroup(
                 Dot(radius=0.065, color=TEAL),
@@ -249,7 +307,7 @@ class S88FearNotTransfer(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=52)
+        hdr = g.header_zone("مو النقل… الحماية", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT: True-3D extruded 0% general-law protection gauge atop 3D plinth
         law_gauge = radial_gauge_3d(
@@ -361,7 +419,7 @@ class S89WhoSeesData(ShotScene):
             bg=C.BG,
         )
 
-        eye_ic = safe_deep_icon("eye-fill", GOLD, C.BG, height=0.60, max_width=0.60)
+        eye_ic = _geo_oversight_eye(GOLD, height=0.54)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
         probe_dot = _mark_lint_ignore(Dot(access_line.get_center(), radius=0.09, color=CREAM))
         probe_dot.set_stroke(CORAL, width=2.8)
@@ -451,7 +509,7 @@ class S90OneRoofOneApp(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=52)
+        hdr = g.header_zone("التطبيق الموحد للهوية", accent=TEAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary / Hero in RTL): Commanding tall (~9:19.5) عراق باس smartphone mockup atop 3D pedestal plinth
         phone = _build_iraq_pass_phone(
@@ -567,7 +625,7 @@ class S91AppWithoutLaw(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=52)
+        hdr = g.header_zone("تطبيق موعود… قانون غائب", accent=CORAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary / Hero in RTL): Large commanding (~9:19.5) عراق باس smartphone mockup atop slim 3D plinth
         phone = _build_iraq_pass_phone(
@@ -611,7 +669,7 @@ class S91AppWithoutLaw(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        missing_shield = safe_deep_icon("shield-slash-fill", CORAL, C.BG, height=1.10, max_width=1.10)
+        missing_shield = _geo_slashed_shield(CORAL, height=1.06)
         book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
         book = _centered_stack(book_top, book_plinth, buff=0.14)
@@ -677,7 +735,7 @@ class S92NoDate(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=52)
+        hdr = g.header_zone("شوكت تبدي الحماية؟", accent=CORAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Concrete 3D unwritten legal dossier + uncircled missing-date calendar icon atop stepped pedestal
         law_doc = dossier_3d(
@@ -689,7 +747,7 @@ class S92NoDate(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        cal_ic = safe_deep_icon("calendar-x-fill", CORAL, C.BG, height=0.88, max_width=0.88)
+        cal_ic = _geo_missing_calendar(CORAL, height=0.86)
         doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
         doc_pedestal = pedestal_3d(
             width=3.65,
@@ -778,13 +836,10 @@ class S92NoDate(ShotScene):
         )
 
 
-def _build_governance_flow_3d() -> tuple[Group, Cylinder, Dot, VGroup]:
+def _build_governance_flow_3d() -> tuple[Group, VGroup, Dot, VGroup]:
     """Build 3-node 3D data-governance flow diagram atop a tilted plinth for S92bDataGovernance."""
-    def _gov_node(col: str) -> Cylinder:
-        cyl = Cylinder(radius=0.25, height=0.20, fill_color=col, fill_opacity=0.96, stroke_width=0)
-        cyl.set_shade_in_3d(False)
-        _apply_tilt(cyl, (24, 0))
-        return cyl
+    def _gov_node(col: str) -> VGroup:
+        return cylinder_3d(radius=0.25, height=0.20, color=col, fill_opacity=0.96, tilt_deg=(24, 0))
 
     n_committee = _gov_node(GOLD)
     n_framework = _gov_node(SKY)

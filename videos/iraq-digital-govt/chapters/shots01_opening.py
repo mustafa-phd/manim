@@ -496,8 +496,8 @@ def ch01_institutional_charter_3d():
     """Concrete 3D institutional charter / parliamentary decree object for S07NameShrink
     built cleanly with `components/three_d.py` builders (`block_3d`, `plinth_3d`)."""
     from manim import (
-        DOWN, LEFT, RIGHT, UP,
-        Circle, Cylinder, DashedVMobject, Dot, Line, RoundedRectangle, VGroup,
+        DOWN, LEFT, OUT, RIGHT, UP,
+        Circle, DashedVMobject, Dot, Line, RoundedRectangle, VGroup,
     )
     from components.layout import divider
     from components.three_d import block_3d, plinth_3d
@@ -554,14 +554,19 @@ def ch01_institutional_charter_3d():
     clauses.arrange(DOWN, buff=0.22)
     clauses.next_to(hdr_lines, DOWN, buff=0.34).match_x(tablet_face)
 
-    seal_cyl = Cylinder(
-        radius=0.40, height=0.18, direction=[0, 0, 1],
-        fill_color=gold_c, fill_opacity=0.92, stroke_width=0, resolution=(1, 24),
+    from components.three_d import cylinder_3d
+
+    seal_cyl = cylinder_3d(
+        radius=0.40,
+        height=0.18,
+        color=gold_c,
+        direction=[0, 0, 1],
+        fill_opacity=0.94,
+        resolution=(1, 24),
+        tilt_deg=(14, -10),
     )
-    seal_cyl.set_shade_in_3d(False)
-    seal_cyl.rotate(0.24, axis=RIGHT).rotate(-0.18, axis=UP)
-    seal_ring = Circle(radius=0.30, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82)
-    seal_core = Dot(radius=0.075, color=teal_c)
+    seal_ring = Circle(radius=0.30, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82).shift(OUT * 0.10)
+    seal_core = Dot(radius=0.075, color=teal_c).shift(OUT * 0.11)
     seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
     seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT).shift(UP * 0.28 + RIGHT * 0.12)
 
@@ -722,10 +727,10 @@ def _ch01_s08_visual_contactless_card():
     card_grp = VGroup(card, sheen, chip, num_groups, bottom_row)
 
     nfc_waves = VGroup(
-        Arc(radius=0.14, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
-        Arc(radius=0.23, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=2.2, stroke_opacity=0.74),
-        Arc(radius=0.32, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=1.7, stroke_opacity=0.48),
-    ).next_to(card_grp, RIGHT, buff=0.05).match_y(card_grp)
+        Arc(radius=0.15, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
+        Arc(radius=0.27, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=2.2, stroke_opacity=0.76),
+        Arc(radius=0.39, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=1.7, stroke_opacity=0.52),
+    ).next_to(card_grp, RIGHT, buff=0.09).match_y(card_grp)
 
     card_unit = VGroup(card_grp, nfc_waves)
     guide = Rectangle(width=float(card_unit.width), height=1.36, fill_opacity=0.0, stroke_opacity=0.0)

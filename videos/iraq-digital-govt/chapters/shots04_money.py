@@ -65,7 +65,7 @@ from components import ShotScene
 from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import pct_num
 from components.cards import layout_portrait_shot
-from components.icons import load_brand_icon, load_icon
+from components.icons import load_brand_icon
 from components.layout import (
     ar_single_label as _ch04_lbl,
     divider,
@@ -86,6 +86,117 @@ _ch04_scaled_bullet = partial(
     use_ui_color=True,
     fit_via_scale=False,
 )
+
+
+def _geo_truck(color: str, *, height: float = 0.72) -> VGroup:
+    """Clean geometric delivery truck glyph."""
+    from manim import Circle, Polygon, RoundedRectangle
+    cargo = RoundedRectangle(corner_radius=0.05, width=0.62, height=0.42, fill_color=color, fill_opacity=0.26, stroke_color=color, stroke_width=2.4)
+    cab = Polygon(
+        [0.0, -0.21, 0], [0.28, -0.21, 0], [0.28, 0.04, 0], [0.14, 0.16, 0], [0.0, 0.16, 0],
+        fill_color=color, fill_opacity=0.38, stroke_color=color, stroke_width=2.2,
+    ).next_to(cargo, RIGHT, buff=0.03, aligned_edge=DOWN)
+    w1 = Circle(radius=0.09, color=color, fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_width=2.4).move_to(cargo.get_bottom() + LEFT * 0.14 + DOWN * 0.03)
+    w2 = Circle(radius=0.09, color=color, fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_width=2.4).move_to(cab.get_bottom() + RIGHT * 0.02 + DOWN * 0.03)
+    g = VGroup(cargo, cab, w1, w2)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_wallet(color: str, *, height: float = 0.72) -> VGroup:
+    """Clean geometric wallet glyph."""
+    from manim import Dot, RoundedRectangle
+    body = RoundedRectangle(corner_radius=0.08, width=0.82, height=0.58, fill_color=color, fill_opacity=0.24, stroke_color=color, stroke_width=2.6)
+    flap = RoundedRectangle(corner_radius=0.05, width=0.30, height=0.20, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=color, stroke_width=2.2).align_to(body, RIGHT).shift(RIGHT * 0.03)
+    clasp = Dot(radius=0.045, color=color, fill_opacity=0.98).move_to(flap.get_center() + LEFT * 0.03)
+    g = VGroup(body, flap, clasp)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_shield(color: str, *, alert: bool = False, height: float = 0.62) -> VGroup:
+    """Clean geometric shield glyph."""
+    from manim import Circle, Dot, Polygon, RoundedRectangle
+    hull = Polygon(
+        [0.0, 0.28, 0], [0.23, 0.18, 0], [0.20, -0.09, 0], [0.0, -0.28, 0], [-0.20, -0.09, 0], [-0.23, 0.18, 0],
+        fill_color=color, fill_opacity=0.24, stroke_color=color, stroke_width=2.6,
+    )
+    if alert:
+        mark = VGroup(
+            RoundedRectangle(corner_radius=0.015, width=0.05, height=0.18, fill_color=color, fill_opacity=0.96, stroke_width=0).shift(UP * 0.05),
+            Dot(radius=0.032, color=color, fill_opacity=0.96).shift(DOWN * 0.12),
+        )
+    else:
+        mark = VGroup(
+            RoundedRectangle(corner_radius=0.02, width=0.16, height=0.13, fill_color=color, fill_opacity=0.92, stroke_width=0).shift(DOWN * 0.03),
+            Circle(radius=0.052, color=color, stroke_width=2.2).shift(UP * 0.06),
+        )
+    g = VGroup(hull, mark)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_building(color: str, *, height: float = 0.44) -> VGroup:
+    """Clean geometric ministry building glyph."""
+    from manim import Polygon, Rectangle
+    roof = Polygon([-0.24, 0.0, 0], [0.24, 0.0, 0], [0.0, 0.13, 0], fill_color=color, fill_opacity=0.88, stroke_width=0)
+    cols = VGroup(*[Rectangle(width=0.055, height=0.20, fill_color=color, fill_opacity=0.88, stroke_width=0) for _ in range(3)]).arrange(RIGHT, buff=0.075)
+    base = Rectangle(width=0.48, height=0.05, fill_color=color, fill_opacity=0.95, stroke_width=0)
+    g = VGroup(roof, cols, base).arrange(DOWN, buff=0.03)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_statute_book(color: str, *, height: float = 0.44) -> VGroup:
+    """Clean geometric open statute book glyph."""
+    from manim import Line, Polygon
+    left_pg = Polygon([-0.24, 0.16, 0], [-0.02, 0.12, 0], [-0.02, -0.16, 0], [-0.24, -0.12, 0], fill_color=color, fill_opacity=0.26, stroke_color=color, stroke_width=2.0)
+    right_pg = Polygon([0.02, 0.12, 0], [0.24, 0.16, 0], [0.24, -0.12, 0], [0.02, -0.16, 0], fill_color=color, fill_opacity=0.26, stroke_color=color, stroke_width=2.0)
+    spine = Line([0.0, 0.12, 0], [0.0, -0.16, 0], color=color, stroke_width=2.4)
+    g = VGroup(left_pg, right_pg, spine)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_globe(color: str, *, height: float = 0.42) -> VGroup:
+    """Clean geometric wireframe globe glyph."""
+    from manim import Circle, Ellipse, Line
+    outer = Circle(radius=0.21, color=color, fill_color=color, fill_opacity=0.14, stroke_width=2.2)
+    merid = Ellipse(width=0.20, height=0.42, color=color, stroke_width=1.8)
+    eq = Line([-0.21, 0.0, 0], [0.21, 0.0, 0], color=color, stroke_width=1.8)
+    g = VGroup(outer, merid, eq)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_banknotes(color: str, *, height: float = 0.46) -> VGroup:
+    """Clean geometric layered banknotes glyph."""
+    from manim import Dot, RoundedRectangle
+    back = RoundedRectangle(corner_radius=0.04, width=0.62, height=0.34, fill_color=color, fill_opacity=0.26, stroke_color=color, stroke_width=1.8)
+    front = RoundedRectangle(corner_radius=0.04, width=0.62, height=0.34, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=color, stroke_width=2.2).shift(RIGHT * 0.05 + UP * 0.05)
+    emblem = Dot(radius=0.075, color=color, fill_opacity=0.94).move_to(front.get_center())
+    g = VGroup(back, front, emblem)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_mini_phone(color: str, *, height: float = 0.58) -> VGroup:
+    """Clean geometric smartphone outline glyph."""
+    from manim import RoundedRectangle
+    body = RoundedRectangle(corner_radius=0.06, width=0.30, height=0.56, fill_color=color, fill_opacity=0.22, stroke_color=color, stroke_width=2.2)
+    scr = RoundedRectangle(corner_radius=0.03, width=0.22, height=0.38, fill_color=C.SURFACE_DEEP, fill_opacity=0.92, stroke_color=color, stroke_width=1.2)
+    bar = RoundedRectangle(corner_radius=0.01, width=0.10, height=0.02, fill_color=color, fill_opacity=0.90, stroke_width=0).next_to(scr, DOWN, buff=0.035)
+    g = VGroup(body, scr, bar)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
 
 
 # ------------------------------------------------------------------ S21
@@ -243,7 +354,6 @@ def ch04_build_s25_settlement_chain():
     """3-stage financial settlement chain for S25WhoPays (uses `bank_card_3d` + `plinth_3d`, zero raw Prism)."""
     from manim import DOWN, LEFT, ORIGIN, RIGHT, UP, Arrow, VGroup
     from components.cards import boxless_callout
-    from components.icons import load_icon
     from components.layout import divider
     from components.three_d import bank_card_3d, plinth_3d
     from components.tokens import text_color, ui_color
@@ -259,7 +369,7 @@ def ch04_build_s25_settlement_chain():
 
     arr1 = Arrow(ORIGIN, LEFT * 0.96, buff=0.04, color=gold_c, stroke_width=2.6, max_tip_length_to_length_ratio=0.30)
 
-    s2_ico = load_icon("truck", pack="bootstrap", color=coral_c, height=0.84)
+    s2_ico = _geo_truck(coral_c, height=0.78)
     s2_num = shot_bignum("2", size=54, color=C.CORAL_TINT)
     s2_lbl = ar_body_line("شحن وتوصيل أغلى", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
     s2_plinth = plinth_3d(width=2.45, color=coral_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
@@ -267,7 +377,7 @@ def ch04_build_s25_settlement_chain():
 
     arr2 = Arrow(ORIGIN, LEFT * 0.96, buff=0.04, color=gold_c, stroke_width=2.6, max_tip_length_to_length_ratio=0.30)
 
-    s3_ico = load_icon("wallet2", pack="bootstrap", color=teal_c, height=0.84)
+    s3_ico = _geo_wallet(teal_c, height=0.78)
     s3_num = shot_bignum("3", size=54, color=C.TEAL_LIGHT)
     s3_lbl = ar_body_line("جيب المواطن", size=26, color=text_color(C.TEXT_SOFT, C.BG), max_width=2.95, alignment="CENTER", max_lines=1, strict_single_line=True, weight="NORMAL")
     s3_plinth = plinth_3d(width=2.45, color=teal_c, height=0.08, depth=0.14, fill_opacity=0.88, tilt_deg=None)
@@ -557,7 +667,7 @@ class S22OutsideTax(ShotScene):
         r_sub = _ch04_scaled_lbl("بلا تمثيل محلي", max_width=4.20, color=C.CREAM, size=SIZE.body, alignment="CENTER", weight=NORMAL)
         r_unit = VGroup(r_title, rack_unit, r_sub).arrange(DOWN, buff=0.22)
 
-        bypass_node = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.78)
+        bypass_node = _geo_shield(coral_c, alert=True, height=0.76)
         a_top = Arrow(ORIGIN, LEFT * 1.95, buff=0.04, color=sky_c, stroke_width=2.4, max_tip_length_to_length_ratio=0.20)
         a_bot = DashedLine(ORIGIN, LEFT * 1.95, color=coral_c, stroke_width=2.0, dash_length=0.12)
         center_bridge = VGroup(a_top, bypass_node, a_bot).arrange(DOWN, buff=0.26)
@@ -655,7 +765,7 @@ class S23AppTaxLaw(ShotScene):
             show_dock=True,
             show_status_chrome=True,
         )
-        r_icon = load_icon("building-fill", pack="bootstrap", color=gold_c, height=0.44)
+        r_icon = _geo_building(gold_c, height=0.44)
         r_head = _ch04_lbl("توجّه الوزارة", max_width=2.95, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight=BOLD)
         r_hdr_row = rtl_row(r_icon, r_head, buff=0.16)
         r_bar = divider(color=gold_c, width=3.10, stroke_width=2.0, opacity=0.85)
@@ -665,11 +775,11 @@ class S23AppTaxLaw(ShotScene):
         right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
         div_top = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
-        stop_badge = load_icon("shield-lock-fill", pack="bootstrap", color=coral_c, height=0.62)
+        stop_badge = _geo_shield(coral_c, alert=False, height=0.62)
         div_bot = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
         center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.28)
 
-        l_icon = load_icon("book-fill", pack="bootstrap", color=coral_c, height=0.44)
+        l_icon = _geo_statute_book(coral_c, height=0.42)
         l_head = _ch04_lbl("نص الدستور", max_width=2.95, color=C.CORAL_TINT, size=42, alignment="RIGHT", weight=BOLD)
         l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
         l_bar = divider(color=coral_c, width=3.10, stroke_width=2.0, opacity=0.85)
@@ -754,7 +864,7 @@ class S24SocialAds(ShotScene):
 
         out_arr = Arrow(ORIGIN, LEFT * 0.86, buff=0.04, color=coral_c, stroke_width=2.8, max_tip_length_to_length_ratio=0.28)
 
-        offshore_ic = load_icon("globe2", pack="bootstrap", color=coral_c, height=0.42)
+        offshore_ic = _geo_globe(coral_c, height=0.42)
         offshore_rule = divider(color=coral_c, width=2.85, stroke_width=2.4, opacity=0.90)
         offshore_t1 = _ch04_scaled_lbl("خارج العراق", max_width=2.85, color=C.CREAM, size=28, alignment="CENTER", weight=BOLD)
         offshore_t2 = _ch04_scaled_lbl("بلا مكاتب محلية", max_width=2.85, color=C.CREAM, size=SIZE.body, alignment="CENTER", weight=NORMAL)
@@ -889,17 +999,17 @@ class S26MarketReality(ShotScene):
         dinar_path = Path(__file__).resolve().parents[3] / "assets" / "products" / "iraqi_dinar_banknote.jpg"
         dinar_raw = ImageMobject(str(dinar_path)).scale_to_fit_width(5.05)
         dinar_rule = divider(color=gold_c, width=float(dinar_raw.width), stroke_width=3.0, opacity=0.92)
-        cash_ic = load_icon("cash-stack", pack="bootstrap", color=gold_c, height=0.42)
+        cash_ic = _geo_banknotes(gold_c, height=0.38)
         cash_txt = _ch04_lbl("الدفع بالكاش", max_width=4.20, color=C.GOLD_LIGHT, size=36, alignment="RIGHT", weight=BOLD)
         dinar_cap = rtl_row(cash_ic, cash_txt, buff=0.18)
         dinar_photo = Group(dinar_raw, dinar_rule, dinar_cap).arrange(DOWN, buff=0.18)
 
-        # Boxless uncircled COD icon flow (zero rounded-rect chip boxes)
-        c_phone = load_icon("phone-fill", pack="bootstrap", color=sky_c, height=0.58)
+        # Boxless uncircled COD geometric flow (zero rounded-rect chip boxes)
+        c_phone = _geo_mini_phone(sky_c, height=0.58)
         a1 = Arrow(ORIGIN, LEFT * 0.72, buff=0.04, color=gold_c, stroke_width=2.6, max_tip_length_to_length_ratio=0.28)
-        c_truck = load_icon("truck", pack="bootstrap", color=teal_c, height=0.58)
+        c_truck = _geo_truck(teal_c, height=0.56)
         a2 = Arrow(ORIGIN, LEFT * 0.72, buff=0.04, color=gold_c, stroke_width=2.6, max_tip_length_to_length_ratio=0.28)
-        c_cash = load_icon("cash-stack", pack="bootstrap", color=gold_c, height=0.58)
+        c_cash = _geo_banknotes(gold_c, height=0.50)
         cod_flow = rtl_row(c_phone, a1, c_truck, a2, c_cash, buff=0.20)
 
         panel_w = 5.25

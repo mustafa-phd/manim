@@ -21,12 +21,10 @@ from manim import (
     UP,
     AnnularSector,
     Circle,
-    Cylinder,
     Group,
     Line,
     Line3D,
     Polygon,
-    Prism,
     Rectangle,
     RoundedRectangle,
     Sphere,
@@ -39,7 +37,7 @@ from manim import (
 from components.arabic import ar as _ar_core, ar_numeric_markup
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
 from components.layout import LayoutOverflowError, fit as _fit_mob
-from components.three_d import _apply_level_tilt, _faceted_prism, radial_gauge_3d
+from components.three_d import _apply_level_tilt, _faceted_prism, _shade_hex_tone, cylinder_3d, radial_gauge_3d
 from components.tokens import (
     C,
     EASE,
@@ -47,6 +45,8 @@ from components.tokens import (
     SIZE,
     enforce_typography_hierarchy,
     ensure_contrast,
+    fit_box_with_font_tracking,
+    scale_with_font_tracking,
     tag_ui_contrast,
     text_color as _text_color,
     ui_color as _ui_color,
@@ -188,12 +188,9 @@ def _render_chart_label(
     target_pt = max(20.0, float(size))
     mob = _ar_core(str(text).strip(), size=max(base_pt, target_pt), color=lbl_fg, weight=eff_weight)
     if target_pt < base_pt:
-        mob.scale(target_pt / base_pt)
-        mob._effective_font_size = target_pt
-    if max_width and float(max_width) > 0 and float(mob.width) > float(max_width):
-        fit_scale = float(max_width) / float(mob.width)
-        mob.scale(fit_scale)
-        mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
+        scale_with_font_tracking(mob, target_pt / base_pt, base_font_size=base_pt)
+    if max_width and float(max_width) > 0:
+        fit_box_with_font_tracking(mob, max_width=float(max_width), base_font_size=target_pt)
     return mob
 
 
@@ -403,20 +400,52 @@ def _horizontal_timeline_3d(
     safe_track = _ui_color(rail_color, bg)
     safe_border = _ui_color(C.BORDER, bg)
     label_fg = _text_color(C.CREAM, bg)
+    safe_accent = _ui_color(accent, bg)
 
-    rail = Prism(dimensions=[width, 0.10, depth], fill_color=safe_track, fill_opacity=1.0, stroke_width=0)
-    rail_trim = Prism(
-        dimensions=[width * 0.98, 0.03, depth * 1.06],
-        fill_color=_ui_color(accent, bg), fill_opacity=1.0, stroke_width=0,
-    ).move_to([0.0, 0.05, 0.0])
+    def _unshaded_sphere(radius: float, col: str, opacity: float):
+        sph = Sphere(
+            radius=radius,
+            resolution=(10, 18),
+            fill_color=col,
+            fill_opacity=opacity,
+            checkerboard_colors=[col, col],
+            stroke_width=0,
+        )
+        sph.set_shade_in_3d(False)
+        ctr = sph.get_center()
+        inv_r = 1.0 / max(1e-6, float(radius))
+        for quad in sph.submobjects:
+            d = quad.get_center() - ctr
+            light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
+            quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=opacity)
+            quad.set_shade_in_3d(False)
+        return sph
+
+    rail = _faceted_prism(
+        [width, 0.10, depth],
+        safe_track,
+        fill_opacity=1.0,
+        edge_color=safe_border,
+        edge_stroke_width=0.9,
+        edge_stroke_opacity=0.82,
+    )
+    rail_trim = _faceted_prism(
+        [width * 0.98, 0.035, depth * 1.06],
+        safe_accent,
+        fill_opacity=1.0,
+        edge_color=_shade_hex_tone(safe_accent, 0.30),
+        edge_stroke_width=0.8,
+        edge_stroke_opacity=0.85,
+    ).move_to([0.0, 0.055, 0.0])
     rail_grp = VGroup(rail, rail_trim)
+    rail_grp._is_3d = True
 
     pillars_grp, nodes_grp, connectors_grp, labels_grp = VGroup(), VGroup(), VGroup(), VGroup()
     usable_w = max(2.0, min(width - 1.4, 2.0 * 5.69 - 3.8))
     xs = [0.0] if n == 1 else [usable_w / 2.0 - i * (usable_w / (n - 1)) for i in range(n)]
     step_w = usable_w / max(1, n - 1) if n > 1 else usable_w
     max_lbl_w = max(2.6, min((step_w * 2.0 * 0.92) if n >= 3 else (step_w * 0.90), 5.0))
-    eff_pillar_h = 0.28
+    eff_pillar_h = 0.36
 
     label_specs = []
     for i, (tag_txt, lbl_txt, node_col) in enumerate(parsed):
@@ -432,20 +461,21 @@ def _horizontal_timeline_3d(
         sign = 1.0 if above else -1.0
         p_y = sign * (eff_pillar_h / 2.0 + 0.08)
         node_pos = np.array([x, sign * (eff_pillar_h + 0.08), 0.0])
-        pillars_grp.add(
-            Cylinder(
-                radius=0.045, height=eff_pillar_h, direction=UP, resolution=(1, 14),
-                fill_color=node_col, fill_opacity=_dark_ui_opacity(node_col, 0.92, bg=bg),
-                checkerboard_colors=[node_col, node_col], stroke_width=0,
-            ).move_to([x, p_y, 0.0])
-        )
-        node = Sphere(
-            radius=0.12, resolution=(10, 18),
-            fill_color=node_col, fill_opacity=_dark_ui_opacity(node_col, 0.98, bg=bg),
-            checkerboard_colors=[node_col, node_col], stroke_width=0,
-        ).move_to(node_pos)
+        pillar = cylinder_3d(
+            radius=0.045,
+            height=eff_pillar_h,
+            color=node_col,
+            direction=UP,
+            fill_opacity=_dark_ui_opacity(node_col, 0.94, bg=bg),
+            resolution=(1, 14),
+            bg=bg,
+        ).move_to([x, p_y, 0.0])
+        pillars_grp.add(pillar)
+        node = _unshaded_sphere(0.12, node_col, _dark_ui_opacity(node_col, 0.98, bg=bg)).move_to(node_pos)
         nodes_grp.add(node)
-        connectors_grp.add(Line3D(start=np.array([x, sign * 0.08, 0.0]), end=node_pos, thickness=0.018, color=safe_border))
+        conn = Line3D(start=np.array([x, sign * 0.08, 0.0]), end=node_pos, thickness=0.018, color=safe_border)
+        conn.set_shade_in_3d(False)
+        connectors_grp.add(conn)
         if lbl_grp is not None:
             label_specs.append((node, above, lbl_grp))
 
@@ -456,13 +486,17 @@ def _horizontal_timeline_3d(
     for node, above, lbl_grp in label_specs:
         lbl_grp.next_to(node, UP if above else DOWN, buff=0.22)
         lbl_grp.set_z(depth * 0.70)
+        lbl_grp.set_shade_in_3d(False)
         labels_grp.add(lbl_grp)
 
     bundled_nodes = VGroup(
         *[VGroup(p, c, s) for p, c, s in zip(pillars_grp.submobjects, connectors_grp.submobjects, nodes_grp.submobjects)]
     )
-    tl = VGroup(rail_grp, bundled_nodes, labels_grp)
-    tl._is_3d = True
+    bundled_nodes._is_3d = True
+    geom_3d = VGroup(rail_grp, bundled_nodes)
+    geom_3d._is_3d = True
+    tl = VGroup(geom_3d, labels_grp)
+    tl.geom_3d = geom_3d
     tl.rail, tl.nodes, tl.labels = rail_grp, bundled_nodes, labels_grp
     tl.pillars, tl.connectors = pillars_grp, connectors_grp
     return tl
@@ -507,11 +541,21 @@ def timeline_nodes_rtl(
     rail_d = max(0.14, float(depth))
 
     for tag, label, col in parsed:
+        node_op = _dark_ui_opacity(col, 0.98, bg=bg)
         node = Sphere(
             radius=0.14, resolution=(10, 18),
-            fill_color=col, fill_opacity=_dark_ui_opacity(col, 0.98, bg=bg),
+            fill_color=col, fill_opacity=node_op,
             checkerboard_colors=[col, col], stroke_width=0,
         )
+        node.set_shade_in_3d(False)
+        ctr = node.get_center()
+        inv_r = 1.0 / 0.14
+        for quad in node.submobjects:
+            d = quad.get_center() - ctr
+            light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
+            quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=node_op)
+            quad.set_shade_in_3d(False)
+        node._is_3d = True
         txt = _build_timeline_label(
             tag, label, col,
             max_width=text_max_w, tag_size=safe_tag_pt, label_size=safe_lbl_pt,
@@ -520,6 +564,7 @@ def timeline_nodes_rtl(
         txt.next_to(node, LEFT, buff=0.32)
         node.set_y(txt.submobjects[0].get_center()[1] if txt.submobjects else txt.get_center()[1])
         txt.set_z(rail_d * 0.65)
+        txt.set_shade_in_3d(False)
         row = VGroup(txt, node)
         row.node, row.text_mob = node, txt
         rows.append(row)
@@ -536,19 +581,20 @@ def timeline_nodes_rtl(
         top_y = float(node_mobs[0].get_center()[1])
         bot_y = float(node_mobs[-1].get_center()[1])
         rail_h = max(0.20, abs(top_y - bot_y))
-        # Keep vertical Prism spine strictly upright along x=rail_x through all Sphere centers
-        # (never call _apply_level_tilt on a vertical rail independently of its nodes).
-        rail = Prism(
-            dimensions=[0.07, rail_h, rail_d * 0.60],
-            fill_color=safe_rail,
-            fill_opacity=_dark_ui_opacity(safe_rail, 0.88, bg=bg),
-            stroke_width=0,
+        # Keep vertical faceted spine strictly upright along x=rail_x through all Sphere centers
+        rail = _faceted_prism(
+            [0.07, rail_h, rail_d * 0.60],
+            safe_rail,
+            fill_opacity=_dark_ui_opacity(safe_rail, 0.92, bg=bg),
+            edge_color=_shade_hex_tone(safe_rail, 0.28),
+            edge_stroke_width=0.8,
+            edge_stroke_opacity=0.82,
         ).move_to([rail_x, (top_y + bot_y) / 2.0, -rail_d * 0.25])
+        rail._is_3d = True
     else:
         rail = VGroup()
 
     tl = VGroup(rail, stack)
-    tl._is_3d = True
     tl.rail = rail
     tl.nodes = VGroup(*node_mobs)
     tl.rows = rows
@@ -732,15 +778,10 @@ def gauge_rtl(
     max_inner_w = inner_r * 1.20
     max_inner_h = inner_r * 0.82
     _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
-    if float(val_mob.width) > max_inner_w and float(val_mob.width) > 1e-6:
-        sc_w = max_inner_w / float(val_mob.width)
-        val_mob.scale(sc_w)
-        val_mob._effective_font_size = float(getattr(val_mob, "_effective_font_size", val_pt)) * sc_w
-    if float(val_mob.height) > max_inner_h and float(val_mob.height) > 1e-6:
-        sc_h = max_inner_h / float(val_mob.height)
-        val_mob.scale(sc_h)
-        val_mob._effective_font_size = float(getattr(val_mob, "_effective_font_size", val_pt)) * sc_h
+    fit_box_with_font_tracking(val_mob, max_width=max_inner_w, max_height=max_inner_h, base_font_size=val_pt)
     val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
+    for _m in (val_mob, *val_mob.submobjects, *val_mob.family_members_with_points()):
+        _m._gauge_readout_of = id(ring_grp)
 
     lbl_mob = None
     if label is not None and str(label).strip():
@@ -801,9 +842,9 @@ def _speedometer_build_ticks(
             Line(
                 p0,
                 p1,
-                color=C.CREAM if is_major else C.BORDER,
+                color=C.CREAM if is_major else _ui_color(C.BORDER, C.SURFACE_ELEVATED),
                 stroke_width=1.5 if is_major else 0.95,
-                stroke_opacity=0.92 if is_major else 0.65,
+                stroke_opacity=0.92 if is_major else 0.85,
             )
         )
     return ticks_grp

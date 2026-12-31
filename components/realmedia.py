@@ -449,45 +449,6 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
     return items
 
 
-def framed_portrait_pair(
-    names_or_keys,
-    width: float | None = DEFAULT_PORTRAIT_PAIR_WIDTH,
-    height: float | None = DEFAULT_PORTRAIT_PAIR_HEIGHT,
-    *,
-    border: str = C.GOLD,
-    borders=None,
-    border_width: int = 10,
-    radius: int = 44,
-    focus: tuple[float, float] = (0.5, 0.22),
-    people_dir: Path | None = None,
-):
-    """Build multiple framed 2:3 person portraits with guaranteed identical width and height."""
-    eff_w, eff_h = resolve_portrait_dimensions(
-        width,
-        height,
-        default_width=DEFAULT_PORTRAIT_PAIR_WIDTH,
-        default_height=DEFAULT_PORTRAIT_PAIR_HEIGHT,
-    )
-    keys = list(names_or_keys)
-    border_list = list(borders) if borders is not None else [border] * len(keys)
-    if len(border_list) != len(keys):
-        raise ValueError("`borders` length must match `names_or_keys` length.")
-    portraits = [
-        framed_portrait(
-            k,
-            width=eff_w,
-            height=eff_h,
-            border=b,
-            border_width=border_width,
-            radius=radius,
-            focus=focus,
-            people_dir=people_dir,
-        )
-        for k, b in zip(keys, border_list)
-    ]
-    return enforce_uniform_portrait_dimensions(portraits, width=eff_w, height=eff_h)
-
-
 def _get_real_dir() -> Path:
     """Resolve REAL directory."""
     return REAL
@@ -634,19 +595,6 @@ def _assemble_rgba(
     return canvas
 
 
-def visible_card_bounds(mob) -> tuple[float, float, float, float]:
-    """Return `(x0, x1, y0, y1)` for the visible card frame (excluding drop-shadow RGBA padding)."""
-    getter = getattr(mob, "get_visible_bounds", None)
-    if callable(getter):
-        return getter()
-    return (
-        float(mob.get_left()[0]),
-        float(mob.get_right()[0]),
-        float(mob.get_bottom()[1]),
-        float(mob.get_top()[1]),
-    )
-
-
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
          rim=(240, 180, 41), tilt=0, target_size=None):
     """Foreground photo card: rounded mask, scaled gold rim, soft drop shadow, padding-compensated width."""
@@ -762,12 +710,10 @@ __all__ = [
     "card",
     "enforce_uniform_portrait_dimensions",
     "framed_portrait",
-    "framed_portrait_pair",
     "load_portrait_registry",
     "render_bg_plate",
     "render_framed_portrait_plate",
     "render_glow_plate",
     "resolve_portrait_dimensions",
     "resolve_portrait_path",
-    "visible_card_bounds",
 ]

@@ -55,7 +55,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import auto_isolate_bidi
-from components.icons import load_brand_icon, load_icon
+from components.icons import load_brand_icon
 from components.layout import (
     align_rtl_columns,
     ar_single_label as _ar_single_label,
@@ -73,9 +73,60 @@ from components.badges import CORAL, GOLD, TEAL
 _ch03_plate = partial(chapter_plate, sat=1.12)
 _IRAQ_INDIGO_FILL = C.INDIGO_MAP
 
-_ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=56, alignment="RIGHT", weight=BOLD)
+_ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=SIZE.card_title, alignment="RIGHT", weight=BOLD)
 _ch03_secondary_lbl = partial(_scaled_ar_label, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL)
 _ch03_secondary_bullet = partial(_scaled_bullet_line, dot_radius=0.056, text_pad=0.30, use_ui_color=True, weight=NORMAL, fit_via_scale=False)
+
+
+def _geo_rack_glyph(color: str, *, height: float = 0.42) -> VGroup:
+    """Clean geometric 3-blade server rack glyph."""
+    from manim import Dot
+    blades = VGroup()
+    for _ in range(3):
+        bar = RoundedRectangle(corner_radius=0.025, width=0.44, height=0.10, fill_color=color, fill_opacity=0.28, stroke_color=color, stroke_width=1.8)
+        led = Dot(radius=0.024, color=color, fill_opacity=0.96).move_to(bar.get_right() + LEFT * 0.08)
+        blades.add(VGroup(bar, led))
+    blades.arrange(DOWN, buff=0.04)
+    blades.scale_to_fit_height(height)
+    blades.lint_ignore = True
+    return blades
+
+
+def _geo_doc_glyph(color: str, *, height: float = 0.42) -> VGroup:
+    """Clean geometric folded-corner document glyph."""
+    from manim import Polygon
+    body = Polygon([-0.16, 0.21, 0], [0.06, 0.21, 0], [0.16, 0.11, 0], [0.16, -0.21, 0], [-0.16, -0.21, 0], fill_color=color, fill_opacity=0.24, stroke_color=color, stroke_width=2.0)
+    lines = VGroup(
+        RoundedRectangle(corner_radius=0.015, width=0.20, height=0.032, fill_color=color, fill_opacity=0.90, stroke_width=0),
+        RoundedRectangle(corner_radius=0.015, width=0.16, height=0.032, fill_color=color, fill_opacity=0.72, stroke_width=0),
+    ).arrange(DOWN, buff=0.055).shift(DOWN * 0.04)
+    g = VGroup(body, lines)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
+
+
+def _geo_shield_glyph(color: str, *, alert: bool = False, height: float = 0.44) -> VGroup:
+    """Clean geometric shield glyph (lock dot or warning bar)."""
+    from manim import Polygon, Dot
+    hull = Polygon(
+        [0.0, 0.24, 0], [0.20, 0.15, 0], [0.17, -0.08, 0], [0.0, -0.24, 0], [-0.17, -0.08, 0], [-0.20, 0.15, 0],
+        fill_color=color, fill_opacity=0.24, stroke_color=color, stroke_width=2.4,
+    )
+    if alert:
+        mark = VGroup(
+            RoundedRectangle(corner_radius=0.015, width=0.045, height=0.15, fill_color=color, fill_opacity=0.96, stroke_width=0).shift(UP * 0.04),
+            Dot(radius=0.028, color=color, fill_opacity=0.96).shift(DOWN * 0.10),
+        )
+    else:
+        mark = VGroup(
+            RoundedRectangle(corner_radius=0.02, width=0.14, height=0.11, fill_color=color, fill_opacity=0.90, stroke_width=0).shift(DOWN * 0.03),
+            Circle(radius=0.045, color=color, stroke_width=2.0).shift(UP * 0.05),
+        )
+    g = VGroup(hull, mark)
+    g.scale_to_fit_height(height)
+    g.lint_ignore = True
+    return g
 
 
 # ------------------------------------------------------------------ S18
@@ -127,7 +178,6 @@ def ch03_build_server_rack_column(
     width: float = 4.8,
 ):
     """Server rack column returning 4-element VGroup(top_row, rule, rack, sub_lbl) matching ch03_build_mou_column."""
-    from components.icons import load_icon
     from components.layout import ar_single_label, divider, scaled_ar_label
     from components.three_d import server_rack
     from components.tokens import ui_color
@@ -135,7 +185,7 @@ def ch03_build_server_rack_column(
 
     col = ui_color(accent, C.BG)
     yr_ttl = ar_single_label(year_txt, max_width=width - 0.65, color=col, size=40, alignment="RIGHT", weight=BOLD)
-    srv_ic = load_icon("hdd-rack-fill", pack="bootstrap", color=col, height=0.44)
+    srv_ic = _geo_rack_glyph(col, height=0.42)
     top_row = rtl_row(srv_ic, yr_ttl, buff=0.18)
     rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
     rack = server_rack(width=width, accent=accent, blade_count=3, mode="2d")
@@ -151,13 +201,12 @@ def ch03_build_mou_column(
 ):
     """LEFT (Secondary): Compact 2026 non-binding MOU portrait A4 sheet (1:1.414)."""
     from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, RIGHT, DashedLine, Polygon, Rectangle, RoundedRectangle, VGroup
-    from components.icons import load_icon
     from components.layout import ar_single_label, divider, scaled_ar_label
     from components.tokens import ui_color
 
     col = ui_color(accent, C.BG)
     doc_ttl = ar_single_label(title, max_width=width - 0.65, color=title_color, size=40, alignment="RIGHT", weight=BOLD)
-    doc_ic = load_icon("file-earmark-text-fill", pack="bootstrap", color=col, height=0.44)
+    doc_ic = _geo_doc_glyph(col, height=0.42)
     top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
     rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
 
@@ -230,7 +279,7 @@ def ch03_build_s18_iraq_map_stage(indigo_fill: str = C.INDIGO_MAP):
     streams = VGroup(s_top_l, s_mid_l, s_bot_l)
 
     map_stage = VGroup(iraq_group, streams, server_nodes)
-    inside = ar_single_label("داخل العراق", max_width=5.20, color=C.GOLD_LIGHT, size=56, alignment="CENTER", weight=BOLD)
+    inside = ar_single_label("داخل العراق", max_width=5.20, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER", weight=BOLD)
     map_col = VGroup(map_stage, inside).arrange(DOWN, buff=0.18)
     map_col.iraq_group = iraq_group
     map_col.streams = streams
@@ -243,7 +292,7 @@ def ch03_build_s18_iraq_map_stage(indigo_fill: str = C.INDIGO_MAP):
 
 class S18CloudPromise(ShotScene):
     """Data localization & sovereign national cloud — complete, uncropped accessible indigo
-    Iraq map + 56pt BOLD primary caption on RIGHT, paired with 26pt NORMAL secondary context on LEFT."""
+    Iraq map + 42pt BOLD primary caption on RIGHT, paired with 26pt NORMAL secondary context on LEFT."""
 
     def construct(self):
         plate_mob = _ch03_plate(
@@ -263,7 +312,7 @@ class S18CloudPromise(ShotScene):
         v_div = _divider(color=violet_c, height=min(map_col.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
 
         col_title = _ch03_primary_lbl("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT")
-        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=ui_color(C.SKY_LIGHT, C.BG), height=0.44)
+        shield_ic = _geo_shield_glyph(ui_color(C.SKY_LIGHT, C.BG), alert=False, height=0.44)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.58)
         b1 = _ch03_secondary_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
@@ -574,7 +623,7 @@ class S20CloudQuestion(ShotScene):
         x2_mob = shot_bignum("×2", size=42, color=text_color(C.GOLD_LIGHT, C.BG))
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.22)
 
-        shield_ic = load_icon("shield-lock-fill", pack="bootstrap", color=gold_c, height=0.46)
+        shield_ic = _geo_shield_glyph(gold_c, alert=False, height=0.46)
         r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT")
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.18)
         r_rule = _divider(color=teal_c, width=5.05, stroke_width=2.6, opacity=0.84)
@@ -582,7 +631,7 @@ class S20CloudQuestion(ShotScene):
         r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        dup_ic = load_icon("shield-fill-exclamation", pack="bootstrap", color=coral_c, height=0.46)
+        dup_ic = _geo_shield_glyph(coral_c, alert=True, height=0.46)
         l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT")
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
         l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.72)

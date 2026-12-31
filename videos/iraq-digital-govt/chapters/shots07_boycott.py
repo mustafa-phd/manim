@@ -1178,7 +1178,7 @@ class S53BBudgetTax10(ShotScene):
         phone = smartphone_mockup(
             accent=TEAL,
             badge_text="10%",
-            title_text="نقال وإنترنت",
+            title_text="النقال",
             sub_text=None,
             icon_name="phone-fill",
             width=1.80,
@@ -1362,18 +1362,18 @@ class S53FCelebrityAdFees(ShotScene):
         # Natural ~9:19.5 smartphone proportions (1.88 / 4.08 = 0.4608) with crisp, non-cramped text
         phone = smartphone_mockup(
             accent=CORAL,
-            badge_text="غير معلنة",
-            title_text="إعلان ممول",
-            sub_text="بلا نسبة",
+            badge_text="؟",
+            title_text="إعلان",
+            sub_text=None,
             icon_name="megaphone-fill",
             width=1.88,
             height=4.08,
             show_qr=False,
             show_chip=False,
             show_bars=False,
-            title_size=30,
+            title_size=34,
             sub_size=24,
-            badge_size=32,
+            badge_size=36,
         )
 
         hero_row = rtl_row(

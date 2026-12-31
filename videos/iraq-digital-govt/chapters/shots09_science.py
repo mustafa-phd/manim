@@ -490,7 +490,7 @@ class S71FourThousand(ShotScene):
         hdr = grid.header_zone(
             "هيئة البحث لم تستقر بعد",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
