@@ -128,7 +128,7 @@ MIN_TEXT_OPACITY = 0.85
 LARGE_TEXT_FONT_SIZE = 52
 APCA_LARGE_MIN_LC = APCA_LC_LARGE         # 45.0 (WCAG 3.0 APCA floor for large text >= 52pt)
 APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body text < 52pt)
-APCA_NON_TEXT_MIN_LC = 20.0               # WCAG 3.0 APCA non-text floor for UI tracks & borders
+APCA_NON_TEXT_MIN_LC = APCA_LC_LARGE      # 45.0 (WCAG 3.0 APCA non-text floor matching WCAG 2.2 3:1)
 WCAG_AA_NORMAL = 4.5                      # WCAG 2.2 AA normal text contrast floor
 WCAG_AA_LARGE = 3.0                       # WCAG 2.2 AA large text contrast floor
 WCAG_AAA_NORMAL = 7.0                     # WCAG 2.2 AAA normal text contrast floor
@@ -1758,6 +1758,59 @@ class FrameLinter:
                         wcag="WCAG 2.2 SC 1.4.11",
                     )
 
+    def _lint_flat_3d_shading(self, record) -> None:
+        """Verify multi-face 3D primitives have genuine 3D shading (either shade_in_3d=True
+        or >= 2 distinct directional facet fill colors, never flat uniform single-color 3D)."""
+        logo = getattr(self, "_logo_mob", None)
+        seen: set[int] = set()
+        for top_mob in list(self.mobjects):
+            if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
+                continue
+            z_val = getattr(top_mob, "z_index", 0)
+            if z_val >= 1000 or z_val < 0:
+                continue
+            for mob, _is_text in _walk_mobjects([top_mob]):
+                if id(mob) in seen or getattr(mob, "lint_ignore", False):
+                    continue
+                if not isinstance(mob, THREE_D_PRIMITIVE_TYPES) or type(mob).__name__ == "Line3D":
+                    continue
+                seen.add(id(mob))
+                filled_subs = []
+                for sub in getattr(mob, "submobjects", ()):
+                    if getattr(sub, "lint_ignore", False):
+                        continue
+                    try:
+                        op = (
+                            float(sub.get_fill_opacity() or 0.0)
+                            if hasattr(sub, "get_fill_opacity")
+                            else float(getattr(sub, "fill_opacity", 0.0) or 0.0)
+                        )
+                    except Exception:
+                        op = 0.0
+                    if op > 0.05:
+                        filled_subs.append(sub)
+                if len(filled_subs) < 2:
+                    continue
+                if any(bool(getattr(sub, "shade_in_3d", False)) for sub in filled_subs):
+                    continue
+                colors: set[str] = set()
+                for sub in filled_subs:
+                    raw_c = sub.get_fill_color() if hasattr(sub, "get_fill_color") else getattr(sub, "color", None)
+                    hx = _to_hex(raw_c)
+                    if hx:
+                        colors.add(hx)
+                if len(colors) <= 1:
+                    label = _describe_mobject(mob)
+                    record(
+                        "flat_3d_shading",
+                        mob,
+                        label,
+                        f"3D primitive {type(mob).__name__} ({label}) has {len(filled_subs)} filled faces "
+                        f"with shade_in_3d=False and uniform flat fill {sorted(colors)} (lacks 3D depth shading)",
+                        face_count=len(filled_subs),
+                        distinct_colors=len(colors),
+                    )
+
     def _prepare_lint_caches(self, targets: dict, check_contrast: bool, record):
         """Build cached photo plate bounds, z-ordered shape backing cache, and text bbox lookup."""
         photo_cache: list[tuple] = []
@@ -1902,6 +1955,7 @@ class FrameLinter:
                 draw_order=targets["draw_order"],
                 record=_record,
             )
+        self._lint_flat_3d_shading(_record)
 
         is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:

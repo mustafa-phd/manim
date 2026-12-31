@@ -380,6 +380,27 @@ def card_row(
     return row
 
 
+def _center_shorter_column_vertically(a_mobs, b_mobs, y_bot: float, y_top: float) -> None:
+    """Auto-center the shorter of two side-by-side column mobject lists against the taller within [y_bot, y_top]."""
+    def _span(mobs):
+        top = max(float(m.get_top()[1]) for m in mobs)
+        bot = min(float(m.get_bottom()[1]) for m in mobs)
+        return bot, top, top - bot, (top + bot) / 2.0
+
+    ab, at, ah, acy = _span(a_mobs)
+    bb, bt, bh, bcy = _span(b_mobs)
+    if ah > bh + 1e-4:
+        shorter, sb, st, target_cy, cur_cy = b_mobs, bb, bt, acy, bcy
+    elif bh > ah + 1e-4:
+        shorter, sb, st, target_cy, cur_cy = a_mobs, ab, at, bcy, acy
+    else:
+        return
+    dy = max(y_bot - sb, min(y_top - st, target_cy - cur_cy))
+    if abs(dy) > 1e-4:
+        for m in shorter:
+            m.shift(UP * dy)
+
+
 def layout_portrait_shot(
     first,
     second,
@@ -413,7 +434,7 @@ def layout_portrait_shot(
         if full_width_header:
             logo_safe_title_w = max(4.0, safe_x - grid.LOGO_CLEAR_LEFT_X)
             if float(title_mob.width) > logo_safe_title_w + 1e-4:
-                title_mob.scale_to_fit_width(logo_safe_title_w)
+                fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
             title_mob._is_header_text = True
             title_mob._is_main_title = True
             title_accent = divider(
@@ -435,7 +456,7 @@ def layout_portrait_shot(
             body_top = float(title_group.get_bottom()[1]) - float(header_gap)
             body_avail_h = max(1.0, body_top - safe_bot)
             if float(portrait.height) > body_avail_h and float(portrait.height) > 1e-6:
-                portrait.scale_to_fit_height(body_avail_h)
+                fit_box_with_font_tracking(portrait, max_height=body_avail_h)
             portrait.next_to(
                 [safe_x - float(portrait.width) / 2.0, body_top - float(portrait.height) / 2.0, 0.0],
                 ORIGIN,
@@ -446,10 +467,7 @@ def layout_portrait_shot(
 
             col_right = float(portrait.get_left()[0]) - float(portrait_gap)
             col_w = max(2.0, col_right - col_left)
-            if float(secondary_block.width) > col_w:
-                secondary_block.scale_to_fit_width(col_w)
-            if float(secondary_block.height) > body_avail_h:
-                secondary_block.scale_to_fit_height(body_avail_h)
+            fit_box_with_font_tracking(secondary_block, max_width=col_w, max_height=body_avail_h)
             secondary_block.next_to(
                 [col_right - float(secondary_block.width) / 2.0, body_top - float(secondary_block.height) / 2.0, 0.0],
                 ORIGIN,
@@ -459,6 +477,7 @@ def layout_portrait_shot(
                 secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
             if float(secondary_block.get_left()[0]) < col_left:
                 secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
+            _center_shorter_column_vertically((portrait,), (secondary_block,), safe_bot, body_top)
             title_group.full_width_header = True
             return title_group, secondary_block
 
@@ -473,7 +492,7 @@ def layout_portrait_shot(
         col_w = max(2.0, col_right - col_left)
         logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
         if title_mob.width > logo_safe_title_w:
-            title_mob.scale_to_fit_width(logo_safe_title_w)
+            fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
         title_accent = divider(
             color=accent,
             width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
@@ -487,10 +506,7 @@ def layout_portrait_shot(
 
         sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
         sec_avail_h = max(1.0, sec_top_limit - safe_bot)
-        if secondary_block.width > col_w:
-            secondary_block.scale_to_fit_width(col_w)
-        if secondary_block.height > sec_avail_h:
-            secondary_block.scale_to_fit_height(sec_avail_h)
+        fit_box_with_font_tracking(secondary_block, max_width=col_w, max_height=sec_avail_h)
         secondary_block.next_to(
             [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
             ORIGIN,
@@ -500,6 +516,7 @@ def layout_portrait_shot(
             secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
         if secondary_block.get_left()[0] < col_left:
             secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
+        _center_shorter_column_vertically((portrait,), (title_group, secondary_block), safe_bot, safe_top)
         title_group.full_width_header = False
         return title_group, secondary_block
 
@@ -515,7 +532,7 @@ def layout_portrait_shot(
             if float(portrait_mob.width) * scale_up > cap_w:
                 scale_up = max(1.0, cap_w / max(1e-4, float(portrait_mob.width)))
             if scale_up > 1.02:
-                portrait_mob.scale(scale_up)
+                scale_with_font_tracking(portrait_mob, scale_up)
     ordered = [content_mob, portrait_mob] if side == "RIGHT" else [portrait_mob, content_mob]
     kw = {"aligned_edge": aligned_edge} if aligned_edge is not None else {}
     row = Group(*ordered).arrange(RIGHT, buff=float(buff), **kw)
@@ -1218,7 +1235,7 @@ def _phone_text_sections(
         else:
             badge_mob = bignum(badge_str, size=eff_badge_size, color=accent, bg=C.BG_DEEP)
         if float(badge_mob.width) > inner_max_w:
-            badge_mob.scale_to_fit_width(inner_max_w)
+            fit_box_with_font_tracking(badge_mob, max_width=inner_max_w)
         sections.append(badge_mob)
     if title_text:
         title_str = str(title_text)
@@ -1235,7 +1252,7 @@ def _phone_text_sections(
             weight="Bold",
         )
         if float(title_mob.width) > inner_max_w:
-            title_mob.scale_to_fit_width(inner_max_w)
+            fit_box_with_font_tracking(title_mob, max_width=inner_max_w)
         sections.append(title_mob)
     if sub_text:
         sub_str = str(sub_text)
@@ -1252,7 +1269,7 @@ def _phone_text_sections(
             weight="NORMAL",
         )
         if float(sub_mob.width) > inner_max_w:
-            sub_mob.scale_to_fit_width(inner_max_w)
+            fit_box_with_font_tracking(sub_mob, max_width=inner_max_w)
         sections.append(sub_mob)
     return sections, badge_mob, title_mob, sub_mob
 
@@ -1343,7 +1360,7 @@ def _phone_assemble_body(
         else Group(bezel, screen, status_pill, inner_stack, home_bar)
     )
     if target_height is not None:
-        phone_body.scale_to_fit_height(float(target_height))
+        fit_box_with_font_tracking(phone_body, max_height=float(target_height))
 
     caption_mob = None
     if caption_text:
@@ -1424,7 +1441,7 @@ def smartphone_mockup(
 
     if extra_content is not None:
         if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
-            extra_content.scale_to_fit_width(inner_max_w)
+            fit_box_with_font_tracking(extra_content, max_width=inner_max_w)
         ui_sections.append(extra_content)
 
     qr_grp, bars, qr_bar_section = _phone_qr_and_bars(inner_max_w, accent, show_qr, show_bars, bar_values, custom_bars)

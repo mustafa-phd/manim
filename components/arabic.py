@@ -325,11 +325,12 @@ _NUM_CORE_NO_LATIN = (
 _NUM_ATOM_NO_LATIN = rf"{_CMP_PREFIX}{_NUM_CORE_NO_LATIN}"
 _NUM_CORE_WITH_LATIN = (
     r"(?:[+-]?[$€£¥%٪]\d+(?:[.,:/]\d+)*[A-Za-z]*"
-    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+|[%٪$€£¥]|\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z]))?"
+    r"|[+-]?\d+(?:[.,:/]\d+)*(?:[A-Za-z]+(?:-[A-Za-z0-9]+)*|[%٪$€£¥]|\+(?!\s*[+-]?[\d%٪$€£¥A-Za-z]))?"
     r"|[%٪$€£¥][+-]?\d+(?:[.,:/]\d+)*[A-Za-z]*"
-    r"|[A-Za-z](?:[A-Za-z0-9._:/+-]*[A-Za-z0-9%$])?)"
+    r"|[A-Za-z](?:[A-Za-z0-9._:/&+-]*[A-Za-z0-9%$])?)"
 )
 _NUM_ATOM_WITH_LATIN = rf"{_CMP_PREFIX}{_NUM_CORE_WITH_LATIN}"
+_BIN_OP_WITH_LATIN = r"(?:>=|<=|!=|==|[+–—×÷=≥≤><]|(?<=\s)-(?=\s)|(?<=[0-9%٪$€£¥])-(?=[0-9%٪$€£¥]))"
 _BIDI_AUTO_NO_LATIN_RE = re.compile(
     rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
     rf"|(?P<expr>{_NUM_ATOM_NO_LATIN}(?:\s*{_BIN_OP}\s*{_NUM_CORE_NO_LATIN})+)"
@@ -337,8 +338,8 @@ _BIDI_AUTO_NO_LATIN_RE = re.compile(
 )
 _BIDI_AUTO_WITH_LATIN_RE = re.compile(
     rf"(?P<date_start>\d+(?:[./-]\d+)*)\s*(?P<arrow>[←→])\s*(?P<date_end>\d+(?:[./-]\d+)*)"
-    rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:{_BIN_OP}|(?<=\s)/(?=\s))\s*{_NUM_CORE_WITH_LATIN})+)"
-    rf"|(?P<phrase>{_NUM_ATOM_WITH_LATIN}(?:[ \t]+{_NUM_CORE_WITH_LATIN})+)"
+    rf"|(?P<expr>{_NUM_ATOM_WITH_LATIN}(?:\s*(?:{_BIN_OP_WITH_LATIN}|(?<=\s)/(?=\s))\s*{_NUM_CORE_WITH_LATIN})+)"
+    rf"|(?P<phrase>{_NUM_ATOM_WITH_LATIN}(?:(?:[ \t]+(?:&[ \t]+)?|[ \t]*&[ \t]*){_NUM_CORE_WITH_LATIN})+)"
     rf"|(?P<atom>{_NUM_ATOM_WITH_LATIN})"
 )
 
@@ -459,6 +460,11 @@ def ar_numeric_expr(
             full = m.group(0)
             if op == "/" and not any(ch.isspace() for ch in full):
                 return "/"
+            if op == "-" and not any(ch.isspace() for ch in full):
+                prev_ch = raw[m.start() - 1] if m.start() > 0 else ""
+                next_ch = raw[m.end()] if m.end() < len(raw) else ""
+                if (prev_ch.isascii() and prev_ch.isalpha()) or (next_ch.isascii() and next_ch.isalpha()):
+                    return "-"
             return f"\u00a0{op}\u00a0"
 
         raw = _BINARY_OP_SPACE_RE.sub(_bind_op, raw)
@@ -892,26 +898,20 @@ def ar_decimal_number(
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
     from manim import BOLD, DecimalNumber
-    from manim.mobject.text import numbers as _numbers_mod
 
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
     eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
-    saved_map = dict(_numbers_mod.string_to_mob_map)
-    try:
-        dn = DecimalNumber(
-            value,
-            num_decimal_places=num_decimal_places,
-            group_with_commas=group_with_commas,
-            font_size=eff_size,
-            color=eff_color,
-            mob_class=_make_kufi_decimal_mob_class(AR_FONT, eff_weight, eff_size, eff_color),
-            **kw,
-        )
-    finally:
-        _numbers_mod.string_to_mob_map.clear()
-        _numbers_mod.string_to_mob_map.update(saved_map)
+    dn = DecimalNumber(
+        value,
+        num_decimal_places=num_decimal_places,
+        group_with_commas=group_with_commas,
+        font_size=eff_size,
+        color=eff_color,
+        mob_class=_make_kufi_decimal_mob_class(AR_FONT, eff_weight, eff_size, eff_color),
+        **kw,
+    )
     dn.font = AR_FONT
     dn._final_value = value
     dn._base_font_size = float(eff_size)

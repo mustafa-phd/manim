@@ -72,9 +72,11 @@ from components.tokens import (
     LayoutOverflowError,
     clear_scene_fg_motion,
     fit,
+    fit_box_with_font_tracking,
     is_text_mobject,
     rtl_row,
     safe_ui_opacity as _safe_ui_opacity,
+    scale_with_font_tracking,
     tag_ui_contrast,
     text_color as _text_color,
     ui_color as _ui_color,
@@ -855,16 +857,17 @@ def divider(
     opacity: float = 0.90,
     bg: str | None = None,
 ):
-    """Canonical boxless divider / accent rule / accent rail primitive (`lint_ignore=True`).
+    """Canonical boxless divider / accent rule / accent rail primitive.
 
     - `orientation="h"` (default): horizontal `Line` of length `width` (or filled `Rectangle`
       when `style="rule"` with height `height or 0.04`).
     - `orientation="v"`: vertical `Line` of length `height or width` (or filled `Rectangle`
       when `style="rule"` with width `width` and height `height or 0.48`).
-    - When `bg` is provided, enforces WCAG UI contrast via `ui_color` and `safe_ui_opacity`.
+    - Always enforces WCAG 2.2 AA (>= 3.0:1) & APCA (|Lc| >= 45) contrast on `bg` (defaults to `C.BG`).
     """
-    eff_color = _ui_color(color, bg) if bg is not None else color
-    eff_op = _safe_ui_opacity(eff_color, bg, opacity) if bg is not None else float(opacity)
+    eff_bg = C.BG if bg is None else bg
+    eff_color = _ui_color(color, eff_bg)
+    eff_op = _safe_ui_opacity(eff_color, eff_bg, opacity)
     orient = str(orientation or "h").strip().lower()
     if str(style or "line").strip().lower() in ("rule", "bar"):
         if orient.startswith("v"):
@@ -873,17 +876,17 @@ def divider(
         else:
             rw = float(width)
             rh = float(height) if height is not None else 0.04
-        return mark_lint_ignore(
-            Rectangle(width=rw, height=rh, fill_color=eff_color, fill_opacity=eff_op, stroke_width=0)
-        )
+        return Rectangle(width=rw, height=rh, fill_color=eff_color, fill_opacity=eff_op, stroke_width=0)
     if orient.startswith("v"):
         span = float(height) if height is not None else float(width)
-        return mark_lint_ignore(
-            Line(UP * (span / 2.0), DOWN * (span / 2.0), color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op)
+        return Line(
+            UP * (span / 2.0), DOWN * (span / 2.0),
+            color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
         )
     span = float(width)
-    return mark_lint_ignore(
-        Line(LEFT * (span / 2.0), RIGHT * (span / 2.0), color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op)
+    return Line(
+        LEFT * (span / 2.0), RIGHT * (span / 2.0),
+        color=eff_color, stroke_width=stroke_width, stroke_opacity=eff_op,
     )
 
 
@@ -973,9 +976,9 @@ def scaled_ar_label(
             allow_latin=allow_latin, weight=eff_weight,
         )
         if float(eff_size) < float(base_pt):
-            mob.scale(float(eff_size) / float(base_pt))
+            scale_with_font_tracking(mob, float(eff_size) / float(base_pt))
         if mob.width > max_width and mob.width > 0:
-            mob.scale_to_fit_width(max_width)
+            fit_box_with_font_tracking(mob, max_width=max_width)
         return VGroup(mob)
 
     target = max(18, eff_size)
@@ -987,7 +990,7 @@ def scaled_ar_label(
         allow_latin=allow_latin, weight=eff_weight,
     )
     if scale_ratio < 1.0:
-        lbl.scale(scale_ratio)
+        scale_with_font_tracking(lbl, scale_ratio)
     return lbl
 
 

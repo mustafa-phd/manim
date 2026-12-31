@@ -547,24 +547,19 @@ def _apply_bt709_tonemap_shoulder(img, weight: float):
     if np is None:
         wr, wg, wb = BT709_LUMA_WEIGHTS
         rgb = img if img.mode == "RGB" else img.convert("RGB")
-        src_bytes = rgb.tobytes()
-        out_bytes = bytearray(src_bytes)
+        luma_img = rgb.convert("L", (wr, wg, wb, 0.0))
+        if luma_img.getextrema()[1] <= BG_PLATE_TONEMAP_KNEE:
+            return rgb
         knee = BG_PLATE_TONEMAP_KNEE
-        for idx in range(0, len(src_bytes), 3):
-            r = src_bytes[idx]
-            g = src_bytes[idx + 1]
-            b = src_bytes[idx + 2]
-            luma = r * wr + g * wg + b * wb
-            if luma > knee and luma > 1e-6:
-                target = _tone_map_shoulder_luma(luma, weight)
-                scale = target / luma
-                nr = int(r * scale + 0.5)
-                ng = int(g * scale + 0.5)
-                nb = int(b * scale + 0.5)
-                out_bytes[idx] = 255 if nr > 255 else (0 if nr < 0 else nr)
-                out_bytes[idx + 1] = 255 if ng > 255 else (0 if ng < 0 else ng)
-                out_bytes[idx + 2] = 255 if nb > 255 else (0 if nb < 0 else nb)
-        return Image.frombytes("RGB", rgb.size, bytes(out_bytes))
+        scale_lut = [
+            255
+            if (lv <= knee or lv <= 0)
+            else max(0, min(255, int(round(255.0 * _tone_map_shoulder_luma(float(lv), weight) / float(lv)))))
+            for lv in range(256)
+        ]
+        scale_img = luma_img.point(scale_lut)
+        scale_rgb = Image.merge("RGB", (scale_img, scale_img, scale_img))
+        return ImageChops.multiply(rgb, scale_rgb)
     wr, wg, wb = BT709_LUMA_WEIGHTS
     arr = np.asarray(img, dtype=np.float32)
     luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
@@ -816,8 +811,9 @@ def _shadow_blur_pad(blur: float) -> int:
 
 def rounded_mask(w, h, radius, blur=0):
     """L-mode rounded rectangle alpha mask with optional fast Gaussian feather."""
-    mask = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w, h], radius, fill=255)
+    iw, ih = max(1, int(w)), max(1, int(h))
+    mask = Image.new("L", (iw, ih), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, iw - 1, ih - 1], radius, fill=255)
     return fast_gaussian_blur(mask, blur) if blur else mask
 
 
