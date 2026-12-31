@@ -6,12 +6,13 @@
     ttp:timeBase="media">
   <head>
     <styling>
-      <style xml:id="defaultStyle"
+      <style xml:id="bodyStyle"
              tts:fontFamily="&quot;Inter&quot;, &quot;Segoe UI&quot;, &quot;Roboto&quot;, Arial, sans-serif"
              tts:color="#F4F6FA"
-             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:textAlign="center"
-             tts:direction="ltr"
+             tts:direction="ltr"/>
+      <style xml:id="defaultStyle"
+             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:unicodeBidi="normal"/>
     </styling>
     <layout>
@@ -21,7 +22,7 @@
               tts:displayAlign="after"/>
     </layout>
   </head>
-  <body region="bottomRegion" style="defaultStyle">
+  <body region="bottomRegion" style="bodyStyle">
     <div>
       <p begin="00:00:00.000" end="00:00:02.315" style="defaultStyle">Your paperwork &amp; wallet: today's test.</p>
       <p begin="00:00:02.415" end="00:00:03.525" style="defaultStyle">[SFX: Intro music]</p>

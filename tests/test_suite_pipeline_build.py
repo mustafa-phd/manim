@@ -1372,7 +1372,8 @@ def test_hevc_8k60_sdr_routing_and_qc_core_encoding_enforcement(tmp_path: Path, 
     ok_vid = {
         "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main",
         "level": 186, "pix_fmt": "yuv420p", "field_order": "progressive", "width": 7680, "height": 4320,
-        "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709",
+        "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "16:9", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709",
         "color_transfer": "bt709", "color_range": "tv", "bit_rate": str(80_000_000), "duration": "10.0",
     }
     ok_au = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "10.0"}
@@ -1731,7 +1732,8 @@ def test_strict_verify_master_export_atoms_gop_and_cadence_parity(tmp_path: Path
             "codec_type": "video", "codec_name": "hevc" if is_yt else "h264", "codec_tag_string": "hvc1" if is_yt else "avc1",
             "profile": "Main" if is_yt else "High", "level": 186 if is_yt else 42, "field_order": "progressive",
             "pix_fmt": "yuv420p", "width": 7680 if is_yt else 1920, "height": 4320 if is_yt else 1080,
-            "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709",
+            "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1",
+            "display_aspect_ratio": "16:9", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709",
             "color_transfer": "bt709", "color_range": "tv", "bit_rate": "80000000" if is_yt else "10000000", "duration": "60.0",
         }
         v_st.update(overrides)
@@ -3270,7 +3272,7 @@ def test_verify_master_export_default_loudness_fail_closed_and_short_term_propag
     def _probe_with_tags(tags: dict[str, str]) -> str:
         return json.dumps({
             "streams": [
-                {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+                {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
                 {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "12.0"},
             ],
             "format": {"duration": "12.0", "bit_rate": "10256000", "tags": tags},
@@ -3769,7 +3771,7 @@ def test_verify_master_export_c2pa_provenance_policies_and_cli_forwarding(
 
     probe_json = json.dumps({
         "streams": [
-            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
             {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "12.0"},
         ],
         "format": {"duration": "12.0", "bit_rate": "10256000", "tags": {}},
@@ -5046,5 +5048,73 @@ def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Pa
     with pytest.raises(subprocess.TimeoutExpired):
         qc_core._stream_hevc_trace_headers(tmp_path / "hang.mkv", str(tmp_path / "hang.mkv"), timeout=-1.0)
     assert killed == [True] and closed == [True]
+
+
+def test_ttml10_element_scoped_styles_and_english_readability_qc(tmp_path: Path):
+    """TTML 1.0 separates bodyStyle/defaultStyle, rejects body/div non-inheritable attrs, and validates English TTML."""
+    import xml.etree.ElementTree as ET
+    from pipeline import captions as cap_mod, qc_core, qc_local
+
+    cues_ar = [{"start": 0.0, "end": 2.0, "lines": [cap_mod.apply_rtl_marks("مرحبا بالعالم")]}]
+    xml_ar = cap_mod.render_ttml_xml(cues_ar, language="ar", direction="rtl", apply_rtl=False)
+    root_ar = ET.fromstring(xml_ar)
+    body_ar = root_ar.find("{http://www.w3.org/ns/ttml}body")
+    assert body_ar is not None and body_ar.attrib.get("style") == "bodyStyle"
+    assert cap_mod.validate_ttml_xml(xml_ar, expected_language="ar", expected_direction="rtl")["ok"] is True
+    assert qc_core.validate_ttml_paragraph_styles(root_ar, expected_direction="rtl") == []
+
+    # Reject non-inheritable backgroundColor/unicodeBidi attached to <body>
+    bad_body = xml_ar.replace('style="bodyStyle"', 'style="bodyStyle defaultStyle"')
+    rep_body = cap_mod.validate_ttml_xml(bad_body, expected_language="ar", expected_direction="rtl")
+    assert rep_body["ok"] is False and any("TTML_BODY_STYLE" in v for v in rep_body["violations"])
+    assert any("TTML_BODY_STYLE" in v for v in qc_core.validate_ttml_paragraph_styles(ET.fromstring(bad_body), expected_direction="rtl"))
+
+    # Reject unstyled <p> cues and non-embed RTL <p> cues, and survive cyclic <style> refs
+    bare_p = xml_ar.replace('style="defaultStyle">', ">")
+    assert cap_mod.validate_ttml_xml(bare_p, expected_language="ar", expected_direction="rtl")["ok"] is False
+    bad_rtl = xml_ar.replace('tts:unicodeBidi="embed"', 'tts:unicodeBidi="normal"')
+    assert cap_mod.validate_ttml_xml(bad_rtl, expected_language="ar", expected_direction="rtl")["ok"] is False
+    cyclic = (
+        '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang="en">'
+        '<head><styling><style xml:id="a" style="b" tts:backgroundColor="#000000"/>'
+        '<style xml:id="b" style="a" tts:unicodeBidi="normal"/></styling></head>'
+        '<body><div><p begin="00:00:00.000" end="00:00:02.000" style="a">Cycle safe.</p></div></body></tt>'
+    )
+    assert cap_mod.validate_ttml_xml(cyclic, require_rtl_marks=False, expected_language="en")["ok"] is True
+
+    # check_captions_readability validates BOTH captions.ar.ttml and captions.en.ttml
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    rep_live = qc_local.check_captions_readability(ep_dir)
+    assert rep_live["ok"] is True
+    assert "captions.ar.ttml" in rep_live["files_checked"] and "captions.en.ttml" in rep_live["files_checked"]
+
+    # Broken English TTML alone fails check_captions_readability
+    mini = tmp_path / "ep"
+    (mini / "captions").mkdir(parents=True)
+    bad_en = cap_mod.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["Hello."]}], language="en").replace('style="bodyStyle"', 'style="defaultStyle"')
+    (mini / "captions" / "captions.en.ttml").write_text(bad_en, encoding="utf-8")
+    rep_bad_en = qc_local.check_captions_readability(mini)
+    assert rep_bad_en["ok"] is False and "captions.en.ttml" in rep_bad_en["files_checked"]
+    assert any("captions.en.ttml" in v and "TTML_BODY_STYLE" in v for v in rep_bad_en["violations"])
+
+
+def test_x264_bitstream_parity_flags_match_hevc_sdr_profile(tmp_path: Path):
+    """_build_x264_video_args emits chromaloc=0, aud=1, nal-hrd=vbr, range=tv, and chroma_sample_loc_type=0."""
+    fb_spec = audio_master.get_export_profile("facebook-1080p60")
+    for args in (
+        audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb_spec),
+        audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=None),
+    ):
+        x264_params = args[args.index("-x264-params") + 1]
+        for flag in ("chromaloc=0", "aud=1", "nal-hrd=vbr", "range=tv"):
+            assert flag in x264_params, f"Missing {flag!r} in {x264_params!r}"
+        bsf = args[args.index("-bsf:v") + 1]
+        assert "chroma_sample_loc_type=0" in bsf
+
+    pass1 = audio_master._build_x264_video_args(
+        preset="veryfast", gop_frames=120, spec=fb_spec, pass_num=1, passlogfile=tmp_path / "p1"
+    )
+    assert "-bsf:v" not in pass1 and "nal-hrd=vbr" in pass1[pass1.index("-x264-params") + 1]
+
 
 

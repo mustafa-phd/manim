@@ -4033,3 +4033,51 @@ def test_choreography_custom_early_fg_motion_and_focus_push_budget():
     assert _maybe_run_extra_focus_push(s_focus, "s37.sep", plate) == 0.0
     assert pushes == ["S37Timeline:s37.sep"]
 
+
+def test_webvtt_safe_margin_settings_validation_and_shipped_tracks(tmp_path):
+    """WebVTT enforces 10% safe margins (line:90%,end position:50% size:80% align:center) with check_regions opt-out."""
+    from pipeline import audio_master, captions, qc_local
+
+    assert captions.WEBVTT_CUE_SETTINGS == "line:90%,end position:50% size:80% align:center"
+    cue_obj = [captions.SubtitleCue(1, "00:00:00,000", "00:00:02,000", "Safe margin test.")]
+    vtt_text = captions.format_vtt(cue_obj, language="en")
+    assert captions.WEBVTT_CUE_SETTINGS in vtt_text
+    assert captions.validate_vtt_headers(vtt_text, expected_language="en") == []
+
+    ar_vtt_out = tmp_path / "fallback.ar.vtt"
+    audio_master.write_vtt_ar([{"start": 0.0, "end": 2.0, "lines": [captions.apply_rtl_marks("اختبار الهوامش")]}], ar_vtt_out)
+    assert captions.WEBVTT_CUE_SETTINGS in ar_vtt_out.read_text(encoding="utf-8")
+    assert captions.validate_vtt_headers(ar_vtt_out.read_text(encoding="utf-8"), expected_language="ar") == []
+
+    bad_cases = (
+        ("line:85% align:center", ",end"),
+        ("line:95%,end position:50% size:80% align:center", "90% bottom safe margin"),
+        ("line:90%,end position:50% size:90% align:center", "80% max width"),
+        ("line:90%,end position:40% size:80% align:center", "left safe margin"),
+        ("line:90%,end position:60% size:80% align:center", "right safe margin"),
+    )
+    for bad_settings, expected_sub in bad_cases:
+        bad_vtt = f"WEBVTT\nKind: captions\nLanguage: en\n\n00:00:00.000 --> 00:00:02.000 {bad_settings}\nHello world.\n"
+        hdr_errs = captions.validate_vtt_headers(bad_vtt, expected_language="en")
+        assert any(expected_sub in e for e in hdr_errs), f"Expected {expected_sub!r} in {hdr_errs}"
+        assert captions.validate_vtt_headers(bad_vtt, expected_language="en", check_regions=False) == []
+
+        p = tmp_path / "bad.vtt"
+        p.write_text(bad_vtt, encoding="utf-8")
+        _, probs = captions.validate_file(p, require_rtl_marks=False)
+        assert any(expected_sub in msg for _, msg in probs), f"Expected {expected_sub!r} in {probs}"
+        _, probs_opt = captions.validate_file(p, require_rtl_marks=False, check_regions=False)
+        assert not any("safe margin" in msg for _, msg in probs_opt)
+
+    cap_dir = Path(__file__).resolve().parents[1] / "videos" / "iraq-digital-govt" / "captions"
+    for fname, lang in (("captions.ar.vtt", "ar"), ("captions.en.vtt", "en")):
+        fpath = cap_dir / fname
+        raw = fpath.read_text(encoding="utf-8")
+        assert captions.validate_vtt_headers(raw, expected_language=lang) == []
+        cues, probs = captions.validate_file(fpath, require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"))
+        assert len(cues) == 403 and probs == []
+    readability = qc_local.check_captions_readability(cap_dir.parent)
+    assert readability["ok"] is True
+    assert "captions.ar.vtt" in readability["files_checked"] and "captions.en.vtt" in readability["files_checked"]
+
+

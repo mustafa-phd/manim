@@ -223,6 +223,9 @@ def make_ffprobe_payload():
         duration: str = "10.0",
         fps: str = "60/1",
         avg_frame_rate: str | None = None,
+        sample_aspect_ratio: str | None = "1:1",
+        display_aspect_ratio: str | None = "16:9",
+        chroma_location: str | None = "left",
         audio_channels: int | None = 2,
         audio_bitrate_bps: int | None = None,
         format_tags: dict | None = None,
@@ -236,6 +239,7 @@ def make_ffprobe_payload():
             "width": w,
             "height": h,
             "r_frame_rate": fps,
+            "avg_frame_rate": fps if avg_frame_rate is None else avg_frame_rate,
             "level": level,
             "field_order": "progressive",
             "pix_fmt": pix_fmt,
@@ -247,8 +251,12 @@ def make_ffprobe_payload():
         }
         if color_range is not None:
             v_stream["color_range"] = color_range
-        if avg_frame_rate is not None:
-            v_stream["avg_frame_rate"] = avg_frame_rate
+        if sample_aspect_ratio is not None:
+            v_stream["sample_aspect_ratio"] = sample_aspect_ratio
+        if display_aspect_ratio is not None:
+            v_stream["display_aspect_ratio"] = display_aspect_ratio
+        if chroma_location is not None:
+            v_stream["chroma_location"] = chroma_location
         eff_audio_bitrate = (384000 if hevc else 256000) if audio_bitrate_bps is None else audio_bitrate_bps
         a_stream = {
             "codec_type": "audio",
