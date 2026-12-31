@@ -2633,6 +2633,10 @@ def _score_candidate_keyword_overlap(
     return keyword_score
 
 
+def _ms_append_err(err_list: list, stage: str, error_type: str, reason: str, *, url: str = "") -> None:
+    err_list.append({"stage": stage, "url": url, "error_type": error_type, "reason": reason})
+
+
 def score_candidate_relevance(
     query,
     candidate,
@@ -2652,31 +2656,23 @@ def score_candidate_relevance(
     license_name = str(cand.get("license") or "")
     url = str(cand.get("url") or cand.get("source_url") or "")
     cand_path = str(cand.get("path") or "")
-    width = int(cand.get("width") or 0)
-    height = int(cand.get("height") or 0)
-    rejection_reasons = []
+    width, height = int(cand.get("width") or 0), int(cand.get("height") or 0)
+    rejection_reasons: list[str] = []
 
     license_ok = is_commercial_derivative_open_license(license_name)
     if not license_ok:
         rejection_reasons.append("restricted_or_missing_license")
-    clean = is_metadata_clean(
-        title=title, description=description, license_name=None, categories=categories, url=url,
-    )
+    clean = is_metadata_clean(title=title, description=description, license_name=None, categories=categories, url=url)
     if not clean:
         rejection_reasons.append("editorial_denylist")
 
-    is_4k = _is_native_4k(width, height)
-    is_8k = _is_native_8k(width, height)
+    is_4k, is_8k = _is_native_4k(width, height), _is_native_8k(width, height)
     aspect = width / max(height, 1) if height > 0 else 0.0
     if width < min_width or height < min_height:
         rejection_reasons.append("below_min_resolution")
         res_score = 0.0
-    elif is_8k:
-        res_score = 1.0
-    elif is_4k:
-        res_score = 0.90
     else:
-        res_score = 0.75
+        res_score = 1.0 if is_8k else (0.90 if is_4k else 0.75)
 
     if width <= height or aspect < MIN_REMOTE_ASPECT:
         rejection_reasons.append("non_landscape_aspect")
@@ -2688,49 +2684,22 @@ def score_candidate_relevance(
     en_q_tokens = _tokenize_semantic(query, include_arabic=False)
     ar_mapped_tokens = _tokenize_semantic(context_ar, include_arabic=True) - _ARABIC_STOP_EMPTY
     cand_title_tokens = _tokenize_semantic(title, include_arabic=True)
-    cand_body_tokens = _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
-    cand_all_tokens = cand_title_tokens | cand_body_tokens
+    cand_all_tokens = cand_title_tokens | _tokenize_semantic(f"{description} {categories} {unquote(url)}", include_arabic=True)
     cand_title_url_tokens = _tokenize_semantic(f"{title} {unquote(url)}", include_arabic=True)
 
     semantic_mismatch, abstract_mismatch = _check_candidate_semantic_mismatch(
-        query=query,
-        context_ar=context_ar,
-        motif=motif,
-        title=title,
-        description=description,
-        categories=categories,
-        url=url,
-        aspect=aspect,
-        q_tokens=q_tokens,
-        en_q_tokens=en_q_tokens,
-        ar_mapped_tokens=ar_mapped_tokens,
-        cand_all_tokens=cand_all_tokens,
-        cand_title_url_tokens=cand_title_url_tokens,
-        rejection_reasons=rejection_reasons,
+        query=query, context_ar=context_ar, motif=motif, title=title, description=description,
+        categories=categories, url=url, aspect=aspect, q_tokens=q_tokens, en_q_tokens=en_q_tokens,
+        ar_mapped_tokens=ar_mapped_tokens, cand_all_tokens=cand_all_tokens,
+        cand_title_url_tokens=cand_title_url_tokens, rejection_reasons=rejection_reasons,
     )
-
     keyword_score = _score_candidate_keyword_overlap(
-        query=query,
-        title=title,
-        description=description,
-        categories=categories,
-        url=url,
-        q_tokens=q_tokens,
-        en_q_tokens=en_q_tokens,
-        ar_mapped_tokens=ar_mapped_tokens,
-        cand_title_tokens=cand_title_tokens,
-        cand_all_tokens=cand_all_tokens,
-        rejection_reasons=rejection_reasons,
+        query=query, title=title, description=description, categories=categories, url=url,
+        q_tokens=q_tokens, en_q_tokens=en_q_tokens, ar_mapped_tokens=ar_mapped_tokens,
+        cand_title_tokens=cand_title_tokens, cand_all_tokens=cand_all_tokens, rejection_reasons=rejection_reasons,
     )
-
     anchor_reasons = verify_positive_geo_and_domain_anchors(
-        query,
-        title=title,
-        description=description,
-        categories=categories,
-        url=url,
-        context_ar=context_ar,
-        motif=motif,
+        query, title=title, description=description, categories=categories, url=url, context_ar=context_ar, motif=motif,
     )
     for ar_reason in anchor_reasons:
         if ar_reason not in rejection_reasons:
@@ -2743,35 +2712,22 @@ def score_candidate_relevance(
 
     lic_clean_score = 1.0 if (clean and license_ok and not anchor_reasons) else 0.0
     hard_reject = (
-        not license_ok
-        or not clean
-        or bool(anchor_reasons)
-        or semantic_mismatch
-        or abstract_mismatch
-        or "weak_semantic_overlap" in rejection_reasons
-        or "below_min_resolution" in rejection_reasons
-        or "non_landscape_aspect" in rejection_reasons
+        not license_ok or not clean or bool(anchor_reasons) or semantic_mismatch or abstract_mismatch
+        or any(r in rejection_reasons for r in ("weak_semantic_overlap", "below_min_resolution", "non_landscape_aspect"))
     )
     if hard_reject:
-        final_score = 0.0
-        accepted = False
+        final_score, accepted = 0.0, False
     else:
         raw_score = 0.45 * keyword_score + 0.25 * res_score + 0.15 * aspect_score + 0.15 * lic_clean_score - uniqueness_penalty
         final_score = round(max(0.0, min(1.0, raw_score)), 4)
         accepted = (not rejection_reasons) and (final_score >= 0.45)
 
     return {
-        "score": final_score,
-        "accepted": accepted,
-        "is_4k": is_4k,
-        "is_8k": is_8k,
+        "score": final_score, "accepted": accepted, "is_4k": is_4k, "is_8k": is_8k,
         "components": {
-            "keyword_overlap": round(keyword_score, 4),
-            "resolution_tier": round(res_score, 4),
-            "aspect_fit": round(aspect_score, 4),
-            "editorial_clean": round(lic_clean_score, 4),
-            "uniqueness_penalty": round(uniqueness_penalty, 4),
-            "semantic_mismatch": semantic_mismatch,
+            "keyword_overlap": round(keyword_score, 4), "resolution_tier": round(res_score, 4),
+            "aspect_fit": round(aspect_score, 4), "editorial_clean": round(lic_clean_score, 4),
+            "uniqueness_penalty": round(uniqueness_penalty, 4), "semantic_mismatch": semantic_mismatch,
         },
         "rejection_reasons": rejection_reasons,
     }
@@ -2942,11 +2898,16 @@ def scan_ocr_foreign_text(
     if not ocr_text or not ocr_text.strip():
         return []
     flags: list[str] = []
-    for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
-        tok = re.sub(r"\s+", "_", m.group(1).lower())
-        flag = f"ocr_watermark:{tok}"
+
+    def _add(flag: str) -> bool:
         if flag not in flags:
             flags.append(flag)
+        return len(flags) >= max_flags
+
+    for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
+        tok = re.sub(r"\s+", "_", m.group(1).lower())
+        if f"ocr_watermark:{tok}" not in flags:
+            flags.append(f"ocr_watermark:{tok}")
 
     allowed_tokens = set(APPROVED_ENGLISH_TERMS)
     if approved_terms:
@@ -2959,70 +2920,35 @@ def scan_ocr_foreign_text(
             if p:
                 cleaned = re.sub(rf"\b{re.escape(p)}\b", " ", cleaned, flags=re.IGNORECASE)
 
-    for m in _CYRILLIC_WORD_RE.finditer(cleaned):
-        flag = f"ocr_foreign_cyrillic:{m.group(0).lower()}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
-            return flags
-
-    for m in _HEBREW_WORD_RE.finditer(cleaned):
-        flag = f"ocr_foreign_hebrew:{m.group(0)}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
-            return flags
-
-    for m in _CJK_WORD_RE.finditer(cleaned):
-        flag = f"ocr_foreign_cjk:{m.group(0)}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
-            return flags
-
-    for m in _INDIC_WORD_RE.finditer(cleaned):
-        flag = f"ocr_foreign_indic:{m.group(0)}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
-            return flags
-
-    for m in _OCR_AGENCY_RE.finditer(cleaned):
-        tok = re.sub(r"\s+", "_", m.group(0).lower())
-        flag = f"ocr_agency_logo:{tok}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
-            return flags
+    script_patterns = (
+        (_CYRILLIC_WORD_RE, "ocr_foreign_cyrillic", lambda s: s.lower()),
+        (_HEBREW_WORD_RE, "ocr_foreign_hebrew", lambda s: s),
+        (_CJK_WORD_RE, "ocr_foreign_cjk", lambda s: s),
+        (_INDIC_WORD_RE, "ocr_foreign_indic", lambda s: s),
+        (_OCR_AGENCY_RE, "ocr_agency_logo", lambda s: re.sub(r"\s+", "_", s.lower())),
+    )
+    for pat, prefix, norm_fn in script_patterns:
+        for m in pat.finditer(cleaned):
+            if _add(f"{prefix}:{norm_fn(m.group(0))}"):
+                return flags
 
     for m in _OCR_URL_RE.finditer(cleaned):
         tok = m.group(0).lower()
-        if any(term in tok for term in allowed_tokens if len(term) >= 4):
-            continue
-        flag = f"ocr_url:{tok}"
-        if flag not in flags:
-            flags.append(flag)
-        if len(flags) >= max_flags:
+        if not any(term in tok for term in allowed_tokens if len(term) >= 4) and _add(f"ocr_url:{tok}"):
             return flags
 
     has_pan = False
     for m in _OCR_PAN_CANDIDATE_RE.finditer(ocr_text):
-        digits = re.sub(r"\D", "", m.group(0))
-        if _is_valid_luhn_pan(digits):
+        if _is_valid_luhn_pan(re.sub(r"\D", "", m.group(0))):
             has_pan = True
-            if "ocr_payment_card_pan" not in flags:
-                flags.append("ocr_payment_card_pan")
-            if len(flags) >= max_flags:
+            if _add("ocr_payment_card_pan"):
                 return flags
     if _OCR_CARD_EXPIRY_RE.search(ocr_text) and (has_pan or _OCR_CARD_CONTEXT_RE.search(ocr_text)):
-        if "ocr_payment_card_expiry" not in flags:
-            flags.append("ocr_payment_card_expiry")
-        if len(flags) >= max_flags:
+        if _add("ocr_payment_card_expiry"):
             return flags
 
-    latin_tokens = _LATIN_WORD_RE.findall(cleaned)
     unapproved_streak = 0
-    for raw_tok in latin_tokens:
+    for raw_tok in _LATIN_WORD_RE.findall(cleaned):
         norm = re.sub(r"[^a-z0-9]", "", raw_tok.lower())
         alpha_only = re.sub(r"[^a-z]", "", raw_tok.lower())
         if not alpha_only or norm in allowed_tokens or alpha_only in allowed_tokens:
@@ -3033,21 +2959,15 @@ def scan_ocr_foreign_text(
             or (len(alpha_only) >= 3 and raw_tok.isupper())
         )
         if is_meaningful_single:
-            flag = f"ocr_foreign_latin:{alpha_only}"
-            if flag not in flags:
-                flags.append(flag)
             unapproved_streak += 1
+            if _add(f"ocr_foreign_latin:{alpha_only}"):
+                return flags
         elif len(alpha_only) >= 3:
             unapproved_streak += 1
-            if unapproved_streak >= 2:
-                flag = f"ocr_foreign_latin:{alpha_only}"
-                if flag not in flags:
-                    flags.append(flag)
+            if unapproved_streak >= 2 and _add(f"ocr_foreign_latin:{alpha_only}"):
+                return flags
         else:
             unapproved_streak = 0
-        if len(flags) >= max_flags:
-            return flags
-
     return flags
 
 
@@ -3498,69 +3418,6 @@ def _measure_text_density(work_rgb) -> float:
     return round(min(1.0, float(transitions) / float(len(px))), 4)
 
 
-def compute_vision_semantic_score(
-    query: str,
-    candidate: dict,
-    *,
-    context_ar: str = "",
-    motif: str = "",
-    screening_result: dict | None = None,
-) -> float:
-    """Compute a deterministic [0.0, 1.0] vision-semantic score combining OCR cleanliness,
-    text density, positive geographic/domain anchor verification, and semantic relevance.
-
-    Fails closed (returns 0.0) when OCR is unavailable, screening failed, or positive anchors fail.
-    """
-    cand = candidate or {}
-    anchor_reasons = verify_positive_geo_and_domain_anchors(
-        query,
-        title=str(cand.get("title") or cand.get("attribution") or ""),
-        description=str(cand.get("description") or ""),
-        categories=str(cand.get("categories") or ""),
-        url=str(cand.get("url") or cand.get("source_url") or ""),
-        context_ar=context_ar,
-        motif=motif,
-    )
-    if anchor_reasons:
-        return 0.0
-
-    if screening_result is not None:
-        if not screening_result.get("passed") or not screening_result.get("ocr_used"):
-            return 0.0
-        ocr_score = float(screening_result.get("score") or 0.0)
-        text_density = float((screening_result.get("metrics") or {}).get("text_density", 0.0))
-    else:
-        if cand.get("screening_passed") is False or bool(cand.get("screening_flags")):
-            return 0.0
-        ocr_score = float(cand.get("screening_score") if cand.get("screening_score") is not None else 0.0)
-        text_density = float(cand.get("text_density") or 0.0)
-
-    if ocr_score <= 0.0:
-        return 0.0
-
-    rel = score_candidate_relevance(
-        query,
-        {
-            "title": str(cand.get("title") or cand.get("attribution") or ""),
-            "description": str(cand.get("description") or ""),
-            "categories": str(cand.get("categories") or ""),
-            "license": str(cand.get("license") or ""),
-            "url": str(cand.get("url") or cand.get("source_url") or ""),
-            "width": int(cand.get("source_width") or cand.get("width") or 0),
-            "height": int(cand.get("source_height") or cand.get("height") or 0),
-        },
-        context_ar=context_ar,
-        motif=motif,
-    )
-    rel_score = float(rel.get("score") or 0.0)
-    if not rel.get("accepted"):
-        return round(max(0.0, min(0.45, rel_score * 0.5)), 4)
-
-    density_penalty = max(0.0, (text_density - 0.25) * 0.8)
-    combined = 0.50 * rel_score + 0.40 * ocr_score + 0.10 - density_penalty
-    return round(max(0.0, min(1.0, combined)), 4)
-
-
 def screen_image_for_watermarks_and_logos(
     img_or_path,
     *,
@@ -3568,27 +3425,8 @@ def screen_image_for_watermarks_and_logos(
     check_foreign_script: bool = True,
     approved_terms=None,
 ):
-    """Deterministic pre-acceptance visual + full-frame foreign-script OCR screening gate.
-
-    Inspects an image (PIL.Image or file path) for:
-      1. Corner/edge TV bugs, corporate logos, and bottom/top watermark banners.
-      2. Diagonal or tiled repeating stock watermarks across center & quadrants.
-      3. Full-frame + regional multi-script OCR detection of stock agency watermarks
-         and unapproved foreign Latin, Cyrillic, and Hebrew strings (allowing approved
-         English technical/brand terms in `APPROVED_ENGLISH_TERMS`).
-
-    Returns a dict:
-      {
-        "passed": bool,        # True if clean and safe for acceptance
-        "score": float,        # Cleanliness score in [0.0, 1.0] (1.0 = cleanest)
-        "flags": list[str],    # Non-empty list of triggered rejection/warning flags
-        "ocr_used": bool,      # Whether pytesseract or tesseract CLI ran
-        "ocr_text": str,       # Extracted OCR text (when OCR ran)
-        "metrics": dict,       # Diagnostic metrics for auditing
-      }
-    """
+    """Deterministic pre-acceptance visual + full-frame foreign-script OCR screening gate."""
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
-
     if np is not None:
         arr = np.asarray(work, dtype=np.uint8)
         corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
@@ -3599,35 +3437,21 @@ def screen_image_for_watermarks_and_logos(
         diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
         border_flags, border_risk, border_metrics = [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
 
-    ocr_used = False
-    ocr_text = ""
-    ocr_flags: list[str] = []
+    ocr_used, ocr_text, ocr_flags = False, "", []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
-        # Full-frame + 4 corners + top/bottom-center strips + center crop + higher-res tile crops
         w, h = work.size
-        cw, ch = max(80, int(w * 0.25)), max(50, int(h * 0.18))
-        strip_h = max(56, int(h * 0.15))
-        ocr_crops = [
-            work,
-            work.crop((0, 0, cw, ch)),
-            work.crop((w - cw, 0, w, ch)),
-            work.crop((0, h - ch, cw, h)),
-            work.crop((w - cw, h - ch, w, h)),
-            work.crop((int(w * 0.18), 0, int(w * 0.82), strip_h)),
-            work.crop((int(w * 0.18), h - strip_h, int(w * 0.82), h)),
-            work.crop((int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70))),
-        ]
-        # Add 2x2 higher-resolution tile crops (up to 1920px wide) to catch small signs, book spines & hardware logos
+        cw, ch, strip_h = max(80, int(w * 0.25)), max(50, int(h * 0.18)), max(56, int(h * 0.15))
+        crop_boxes = (
+            (0, 0, cw, ch), (w - cw, 0, w, ch), (0, h - ch, cw, h), (w - cw, h - ch, w, h),
+            (int(w * 0.18), 0, int(w * 0.82), strip_h), (int(w * 0.18), h - strip_h, int(w * 0.82), h),
+            (int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70)),
+        )
+        ocr_crops = [work, *(work.crop(b) for b in crop_boxes)]
         if _native_w > 960:
             hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(_native_w, 1920))
             hw, hh = hi_work.size
-            mid_x, mid_y = hw // 2, hh // 2
-            ocr_crops.extend([
-                hi_work.crop((0, 0, mid_x, mid_y)),
-                hi_work.crop((mid_x, 0, hw, mid_y)),
-                hi_work.crop((0, mid_y, mid_x, hh)),
-                hi_work.crop((mid_x, mid_y, hw, hh)),
-            ])
+            mx, my = hw // 2, hh // 2
+            ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
         ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
         if not ocr_used:
             ocr_flags.append("ocr_unavailable")
@@ -3635,41 +3459,26 @@ def screen_image_for_watermarks_and_logos(
             if check_foreign_script:
                 ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
             else:
-                for m in OCR_FORBIDDEN_RE.finditer(ocr_text):
-                    tok = re.sub(r"\s+", "_", m.group(1).lower())
-                    flag = f"ocr_watermark:{tok}"
-                    if flag not in ocr_flags:
-                        ocr_flags.append(flag)
+                ocr_flags = list(dict.fromkeys(
+                    "ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)
+                ))
 
     flags = corner_flags + diag_flags + border_flags + ocr_flags
     text_density = _measure_text_density(work)
     ocr_risk = 1.0 if ocr_flags else 0.0
     pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
-    penalty = min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))
-    clean_score = round(max(0.0, 1.0 - penalty), 4)
+    clean_score = round(max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))), 4)
     passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used)
-    if not ocr_used:
-        ocr_summary = "ocr_unavailable"
-    elif ocr_flags:
-        ocr_summary = f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})"
-    else:
-        ocr_summary = f"clean (0 flags, text_density={text_density:.3f})"
-
+    ocr_summary = (
+        "ocr_unavailable" if not ocr_used
+        else (f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})" if ocr_flags else f"clean (0 flags, text_density={text_density:.3f})")
+    )
     return {
-        "passed": passed,
-        "score": clean_score,
-        "flags": flags,
-        "ocr_used": ocr_used,
-        "ocr_text": ocr_text,
-        "ocr_summary": ocr_summary,
+        "passed": passed, "score": clean_score, "flags": flags,
+        "ocr_used": ocr_used, "ocr_text": ocr_text, "ocr_summary": ocr_summary,
         "metrics": {
-            "corner_risk": corner_risk,
-            "diag_risk": diag_risk,
-            "border_risk": border_risk,
-            "text_density": text_density,
-            "pii_clean": pii_clean,
-            **border_metrics,
-            **diag_metrics,
+            "corner_risk": corner_risk, "diag_risk": diag_risk, "border_risk": border_risk,
+            "text_density": text_density, "pii_clean": pii_clean, **border_metrics, **diag_metrics,
         },
     }
 
@@ -6282,16 +6091,13 @@ def _try_tier1_real_photo(
         min_width=min_width, min_height=min_height,
     )
     if not candidates and not err_list:
-        err_list.append({
-            "stage": "multidomain_search",
-            "url": "https://commons.wikimedia.org/w/api.php",
-            "error_type": "NoCandidates",
-            "reason": f"No allowlisted, clean multi-domain candidates matched query {query!r}",
-        })
+        _ms_append_err(
+            err_list, "multidomain_search", "NoCandidates",
+            f"No allowlisted, clean multi-domain candidates matched query {query!r}",
+            url="https://commons.wikimedia.org/w/api.php",
+        )
     for cand in candidates:
-        if cand.get("_rel_accepted") is False:
-            continue
-        if used_urls is not None and cand.get("url") in used_urls:
+        if cand.get("_rel_accepted") is False or (used_urls is not None and cand.get("url") in used_urls):
             continue
         try:
             dl_ctx: dict = {}
@@ -6300,54 +6106,36 @@ def _try_tier1_real_photo(
                 return_verdict=True, min_width=min_width, min_height=min_height,
                 min_aspect=min_aspect, out_context=dl_ctx,
             )
-            harmony_src = dl_ctx.get("working_image", dest)
             harmony = (
                 evaluate_aesthetic_harmony(
-                    harmony_src,
-                    motif=motif,
-                    min_harmony_score=min_harmony_score,
-                    allow_studio_indigo=False,
+                    dl_ctx.get("working_image", dest), motif=motif,
+                    min_harmony_score=min_harmony_score, allow_studio_indigo=False,
                 )
                 if check_aesthetic_harmony
                 else {"harmonious": True, "score": 1.0, "reasons": []}
             )
             if not harmony["harmonious"]:
                 aesthetic_notes.append(f"real_photo_disharmonious:{','.join(harmony['reasons'])}:{cand['url']}")
-                try:
-                    dest.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                dest.unlink(missing_ok=True)
                 continue
             actual_eval = score_candidate_relevance(
-                query,
-                {**cand, "width": w, "height": h},
-                context_ar=ar_desc,
-                motif=motif,
-                used_urls=used_urls,
-                min_width=min_width,
-                min_height=min_height,
+                query, {**cand, "width": w, "height": h}, context_ar=ar_desc, motif=motif,
+                used_urls=used_urls, min_width=min_width, min_height=min_height,
             )
             if not actual_eval.get("accepted", False):
                 rej = ",".join(actual_eval.get("rejection_reasons") or ("unaccepted_candidate",))
-                err_list.append({
-                    "stage": "candidate_relevance",
-                    "url": cand.get("url", ""),
-                    "error_type": "CandidateRejected",
-                    "reason": f"Post-download candidate rejected ({rej})",
-                })
-                try:
-                    dest.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                _ms_append_err(err_list, "candidate_relevance", "CandidateRejected", f"Post-download candidate rejected ({rej})", url=cand.get("url", ""))
+                dest.unlink(missing_ok=True)
                 continue
             if used_urls is not None:
                 used_urls.add(cand["url"])
             screening_method, screening_notes = _build_screening_telemetry(verdict)
             raw_cats = cand.get("categories")
-            if isinstance(raw_cats, (list, tuple)):
-                categories_str = ", ".join(str(c).strip() for c in raw_cats if str(c or "").strip())
-            else:
-                categories_str = str(raw_cats or "")
+            categories_str = (
+                ", ".join(str(c).strip() for c in raw_cats if str(c or "").strip())
+                if isinstance(raw_cats, (list, tuple))
+                else str(raw_cats or "")
+            )
             return {
                 "path": norm_rel, "query": query, "context_ar": ar_desc,
                 "source_type": remote_source_type, "source_category": "real_photo",
@@ -6366,13 +6154,63 @@ def _try_tier1_real_photo(
                 "fallback_used": False, "fallback_reason": "", "fallback_errors": [],
             }
         except Exception as exc:
-            err_list.append({
-                "stage": "candidate_download",
-                "url": cand.get("url", ""),
-                "error_type": type(exc).__name__,
-                "reason": str(exc),
-            })
+            _ms_append_err(err_list, "candidate_download", type(exc).__name__, str(exc), url=cand.get("url", ""))
             logger.warning("Tier 1 real photo candidate failed for %s (%s): %s", norm_rel, cand.get("url", ""), exc)
+    return None
+
+
+def _ms_try_tier2_ai_plate(
+    norm_rel: str,
+    dest: Path,
+    *,
+    query: str,
+    ar_desc: str,
+    motif: str,
+    is_transparent: bool,
+    effective_ai_provider: str | None,
+    min_width: int,
+    min_height: int,
+    timeout: int,
+    allow_procedural_fallback: bool,
+    procedural_source_type: str,
+    fallback_reason: str,
+    check_aesthetic_harmony: bool,
+    min_harmony_score: float,
+    err_list: list,
+    aesthetic_notes: list,
+) -> dict | None:
+    try:
+        ai_meta = generate_ai_4k_plate(
+            norm_rel, dest, prompt=query, context_ar=ar_desc,
+            width=max(DEFAULT_W, int(min_width or DEFAULT_W)),
+            height=max(DEFAULT_H, int(min_height or DEFAULT_H)),
+            provider=effective_ai_provider, timeout=max(timeout, 15),
+            use_env_provider=False, allow_procedural_fallback=allow_procedural_fallback,
+        )
+    except Exception as exc:
+        _ms_append_err(err_list, "ai_provider", "AIProviderError", f"{type(exc).__name__}: {exc}")
+        logger.warning("Tier 2 AI plate generation failed for %s (%s); falling through to Tier 3 backdrop", norm_rel, exc)
+        return None
+    if ai_meta is None:
+        return None
+    if not ai_meta.get("provider_used"):
+        ai_meta["source_type"] = procedural_source_type
+        ai_meta["fallback_reason"] = fallback_reason
+        ai_meta["is_8k"] = False
+    ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
+    if is_transparent:
+        return ai_meta
+    if not check_aesthetic_harmony:
+        ai_meta.update(aesthetic_tier=2, aesthetic_harmonious=True, background_color=INDIGO_BG_HEX, is_error=False)
+        return ai_meta
+    harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
+    if harmony["harmonious"]:
+        ai_meta.update(
+            aesthetic_tier=2, aesthetic_harmonious=True, aesthetic_score=harmony["score"],
+            background_color=INDIGO_BG_HEX, is_error=False,
+        )
+        return ai_meta
+    aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
     return None
 
 
@@ -6438,64 +6276,27 @@ def resolve_aesthetic_background(
         fallback_reason = "no_remote_candidates"
 
     resolved_ai_provider = resolve_ai_4k_provider_arg(ai_provider)
-    effective_ai_provider = resolved_ai_provider
-    if resolved_ai_provider == "env":
-        effective_ai_provider = resolve_env_ai_4k_provider()
-        if effective_ai_provider is None:
-            err_list.append({
-                "stage": "ai_provider",
-                "url": "",
-                "error_type": "AIProviderError",
-                "reason": "RuntimeError: AI_IMAGE_PROVIDER not configured in environment",
-            })
+    effective_ai_provider = resolve_env_ai_4k_provider() if resolved_ai_provider == "env" else resolved_ai_provider
+    if resolved_ai_provider == "env" and effective_ai_provider is None:
+        _ms_append_err(err_list, "ai_provider", "AIProviderError", "RuntimeError: AI_IMAGE_PROVIDER not configured in environment")
+
     if is_transparent or effective_ai_provider is not None or allow_procedural_fallback:
-        ai_meta = None
-        try:
-            ai_meta = generate_ai_4k_plate(
-                norm_rel, dest, prompt=query, context_ar=ar_desc,
-                width=max(DEFAULT_W, int(min_width or DEFAULT_W)),
-                height=max(DEFAULT_H, int(min_height or DEFAULT_H)),
-                provider=effective_ai_provider,
-                timeout=max(timeout, 15),
-                use_env_provider=False,
-                allow_procedural_fallback=allow_procedural_fallback,
-            )
-        except Exception as exc:
-            err_list.append({
-                "stage": "ai_provider",
-                "url": "",
-                "error_type": "AIProviderError",
-                "reason": f"{type(exc).__name__}: {exc}",
-            })
-            logger.warning("Tier 2 AI plate generation failed for %s (%s); falling through to Tier 3 backdrop", norm_rel, exc)
-        if ai_meta is not None:
-            if not ai_meta.get("provider_used"):
-                ai_meta["source_type"] = procedural_source_type
-                ai_meta["fallback_reason"] = fallback_reason
-                ai_meta["is_8k"] = False
-            ai_meta["fallback_errors"] = err_list + ai_meta.get("fallback_errors", [])
-            if is_transparent:
-                return ai_meta
-            if not check_aesthetic_harmony:
-                ai_meta.update(aesthetic_tier=2, aesthetic_harmonious=True, background_color=INDIGO_BG_HEX, is_error=False)
-                return ai_meta
-            harmony = evaluate_aesthetic_harmony(dest, motif=motif, min_harmony_score=min_harmony_score)
-            if harmony["harmonious"]:
-                ai_meta.update(
-                    aesthetic_tier=2, aesthetic_harmonious=True, aesthetic_score=harmony["score"],
-                    background_color=INDIGO_BG_HEX, is_error=False,
-                )
-                return ai_meta
-            aesthetic_notes.append(f"tier2_plate_disharmonious:{','.join(harmony['reasons'])}")
+        tier2 = _ms_try_tier2_ai_plate(
+            norm_rel, dest, query=query, ar_desc=ar_desc, motif=motif, is_transparent=is_transparent,
+            effective_ai_provider=effective_ai_provider, min_width=min_width, min_height=min_height,
+            timeout=timeout, allow_procedural_fallback=allow_procedural_fallback,
+            procedural_source_type=procedural_source_type, fallback_reason=fallback_reason,
+            check_aesthetic_harmony=check_aesthetic_harmony, min_harmony_score=min_harmony_score,
+            err_list=err_list, aesthetic_notes=aesthetic_notes,
+        )
+        if tier2 is not None:
+            return tier2
 
     if not allow_procedural_fallback:
         detail = "; ".join(aesthetic_notes) if aesthetic_notes else (
-            "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list)
-            or fallback_reason
+            "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list) or fallback_reason
         )
-        raise RuntimeError(
-            f"No accepted Tier 1/Tier 2 asset resolved for {norm_rel!r} and procedural fallback is disabled: {detail}"
-        )
+        raise RuntimeError(f"No accepted Tier 1/Tier 2 asset resolved for {norm_rel!r} and procedural fallback is disabled: {detail}")
 
     indigo_meta = generate_indigo_backdrop_plate(
         norm_rel, dest, prompt=query, context_ar=ar_desc, width=DEFAULT_W, height=DEFAULT_H,
@@ -6847,108 +6648,60 @@ def _resolve_cached_asset(
         return None
     file_size, content_sha256 = _compute_file_sha256_and_size(dest)
     if file_size > MAX_IMAGE_BYTES:
-        logger.warning(
-            "Cached asset %s exceeds MAX_IMAGE_BYTES (%d > %d); rejecting and re-resolving.",
-            norm_rel, file_size, MAX_IMAGE_BYTES,
-        )
-        fallback_errors.append({
-            "stage": "cached_byte_cap",
-            "url": "",
-            "error_type": "FileTooLarge",
-            "reason": f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})",
-        })
+        logger.warning("Cached asset %s exceeds MAX_IMAGE_BYTES (%d > %d); rejecting and re-resolving.", norm_rel, file_size, MAX_IMAGE_BYTES)
+        _ms_append_err(fallback_errors, "cached_byte_cap", "FileTooLarge", f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})")
         return None
-    idx = manifest_index if manifest_index is not None else _load_manifest_index()
-    cached_rec = idx.get(norm_rel)
+    cached_rec = (manifest_index if manifest_index is not None else _load_manifest_index()).get(norm_rel)
     if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
         w, h = int(cached_rec["source_width"]), int(cached_rec["source_height"])
-        src_cat = cached_rec["source_category"]
-        tier = cached_rec["aesthetic_tier"]
-        is_ai_fb = bool(cached_rec["ai_fallback"])
-        screening_passed = bool(cached_rec["screening_passed"])
-        screening_score = float(cached_rec["screening_score"])
-        screening_flags = list(cached_rec["screening_flags"])
+        src_cat, tier, is_ai_fb = cached_rec["source_category"], cached_rec["aesthetic_tier"], bool(cached_rec["ai_fallback"])
+        screening_passed, screening_score, screening_flags = bool(cached_rec["screening_passed"]), float(cached_rec["screening_score"]), list(cached_rec["screening_flags"])
     else:
         work_img, w, h = _prepare_working_rgb_image(dest, 960)
         verdict = screen_image_for_watermarks_and_logos(work_img)
-        src_cat, tier, is_ai_fb = classify_cached_asset_category(
-            dest, is_transparent=is_transparent, working_image=work_img
-        )
-        screening_passed = verdict["passed"]
-        screening_score = verdict["score"]
-        screening_flags = verdict["flags"]
+        src_cat, tier, is_ai_fb = classify_cached_asset_category(dest, is_transparent=is_transparent, working_image=work_img)
+        screening_passed, screening_score, screening_flags = verdict["passed"], verdict["score"], verdict["flags"]
 
-    is_manifest_pinned_match = (
+    if not is_transparent:
+        if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT:
+            logger.warning("Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.", norm_rel, w, h, MIN_REMOTE_WIDTH, MIN_REMOTE_HEIGHT)
+            _ms_append_err(fallback_errors, "cached_resolution_floor", "ResolutionTooSmall", f"cached {w}x{h} below {MIN_REMOTE_WIDTH}x{MIN_REMOTE_HEIGHT} floor")
+            return None
+        if w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT:
+            logger.warning("Cached asset %s failed landscape aspect ratio (%dx%d, %.2f < %.2f); rejecting.", norm_rel, w, h, w / max(h, 1), MIN_REMOTE_ASPECT)
+            _ms_append_err(fallback_errors, "cached_aspect_ratio", "NonLandscapeAspect", f"cached {w}x{h} aspect {w / max(h, 1):.2f} < {MIN_REMOTE_ASPECT}")
+            return None
+
+    pinned = (
         isinstance(cached_rec, dict)
         and bool(cached_rec.get("visual_verified"))
-        and bool(cached_rec.get("content_sha256"))
-        and str(cached_rec.get("content_sha256")).strip().lower() == content_sha256.lower()
+        and str(cached_rec.get("content_sha256") or "").strip().lower() == content_sha256.lower()
     )
-    min_w = MIN_REMOTE_WIDTH
-    min_h = MIN_REMOTE_HEIGHT
-    if not is_transparent and (w < min_w or h < min_h):
-        logger.warning(
-            "Cached asset %s is undersized (%dx%d < %dx%d); rejecting and re-resolving.",
-            norm_rel, w, h, min_w, min_h,
-        )
-        fallback_errors.append({
-            "stage": "cached_resolution_floor",
-            "url": "",
-            "error_type": "ResolutionTooSmall",
-            "reason": f"cached {w}x{h} below {min_w}x{min_h} floor",
-        })
-        return None
-    if not is_transparent and (w <= h or (w / max(h, 1)) < MIN_REMOTE_ASPECT):
-        logger.warning(
-            "Cached asset %s failed landscape aspect ratio (%dx%d, %.2f < %.2f); rejecting.",
-            norm_rel, w, h, w / max(h, 1), MIN_REMOTE_ASPECT,
-        )
-        fallback_errors.append({
-            "stage": "cached_aspect_ratio",
-            "url": "",
-            "error_type": "NonLandscapeAspect",
-            "reason": f"cached {w}x{h} aspect {w / max(h, 1):.2f} < {MIN_REMOTE_ASPECT}",
-        })
-        return None
-    src_w = int(cached_rec.get("source_width") or w) if is_manifest_pinned_match else w
-    src_h = int(cached_rec.get("source_height") or h) if is_manifest_pinned_match else h
+    src_w = int(cached_rec.get("source_width") or w) if pinned else w
+    src_h = int(cached_rec.get("source_height") or h) if pinned else h
+    plate_w, plate_h = (w, h) if is_transparent else (DEFAULT_W, DEFAULT_H)
     base_meta = {
-        "path": norm_rel,
-        "query": query,
-        "context_ar": ar_desc,
-        "source_type": "remote" if is_manifest_pinned_match else "cached",
-        "source_category": src_cat,
-        "source_domain": str(cached_rec.get("source_domain") or "local-cache") if is_manifest_pinned_match else "local-cache",
-        "source_url": str(cached_rec.get("source_url") or "") if is_manifest_pinned_match else "",
+        "path": norm_rel, "query": query, "context_ar": ar_desc,
+        "source_type": "remote" if pinned else "cached", "source_category": src_cat,
+        "source_domain": str(cached_rec.get("source_domain") or "local-cache") if pinned else "local-cache",
+        "source_url": str(cached_rec.get("source_url") or "") if pinned else "",
         "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
-        "scrim_color": REAL_PHOTO_SCRIM_HEX,
-        "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-        "aesthetic_tier": tier,
-        "aesthetic_harmonious": True,
-        "is_error": False,
-        "license": str(cached_rec.get("license") or "Existing verified asset") if is_manifest_pinned_match else "Existing verified asset",
-        "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if is_manifest_pinned_match else "Cached in assets/real/",
-        "source_width": src_w,
-        "source_height": src_h,
-        "plate_width": w if is_transparent else DEFAULT_W,
-        "plate_height": h if is_transparent else DEFAULT_H,
-        "resolution": f"{w if is_transparent else DEFAULT_W}x{h if is_transparent else DEFAULT_H}",
-        "is_8k": _is_native_8k(src_w, src_h),
-        "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if is_manifest_pinned_match else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
-        "ai_fallback": is_ai_fb,
-        "screening_passed": screening_passed,
-        "screening_score": screening_score,
+        "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
+        "aesthetic_tier": tier, "aesthetic_harmonious": True, "is_error": False,
+        "license": str(cached_rec.get("license") or "Existing verified asset") if pinned else "Existing verified asset",
+        "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if pinned else "Cached in assets/real/",
+        "source_width": src_w, "source_height": src_h, "plate_width": plate_w, "plate_height": plate_h,
+        "resolution": f"{plate_w}x{plate_h}", "is_8k": _is_native_8k(src_w, src_h),
+        "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if pinned else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
+        "ai_fallback": is_ai_fb, "screening_passed": screening_passed, "screening_score": screening_score,
         "screening_flags": screening_flags,
-        "screening_method": str(cached_rec.get("screening_method") or "") if is_manifest_pinned_match else "",
-        "screening_notes": str(cached_rec.get("screening_notes") or "") if is_manifest_pinned_match else "",
-        "content_sha256": content_sha256,
-        "file_size": file_size,
+        "screening_method": str(cached_rec.get("screening_method") or "") if pinned else "",
+        "screening_notes": str(cached_rec.get("screening_notes") or "") if pinned else "",
+        "content_sha256": content_sha256, "file_size": file_size,
         "screening_schema_version": SCREENING_SCHEMA_VERSION,
-        "fallback_used": False,
-        "fallback_reason": "",
-        "fallback_errors": [],
+        "fallback_used": False, "fallback_reason": "", "fallback_errors": [],
     }
-    if is_manifest_pinned_match:
+    if pinned:
         base_meta["visual_verified"] = True
         if cached_rec.get("subject_tag"):
             base_meta["subject_tag"] = str(cached_rec["subject_tag"])
@@ -7295,41 +7048,28 @@ def resolve_all_assets(
 ):
     """Resolve all referenced assets across shots01..14 and realmedia.py."""
     discovered = discover_referenced_assets()
-    allowed = load_allowed_domains()
-    manifest_index = _load_manifest_index()
-    stem_cache = {}
-    used_urls = _ThreadSafeSet()
+    ensure_kw = dict(
+        fetch_remote=fetch_remote, allowed_domains=load_allowed_domains(), strict=strict,
+        ai_provider=ai_provider, used_urls=_ThreadSafeSet(), manifest_index=_load_manifest_index(),
+        allow_curation_search=allow_curation_search,
+    )
+    stem_cache: dict = {}
     cache_lock = threading.Lock()
-
-    if workers is None:
-        effective_workers = DEFAULT_RESOLVE_WORKERS
-    else:
-        effective_workers = max(1, min(int(workers), MAX_RESOLVE_WORKERS))
-
+    effective_workers = DEFAULT_RESOLVE_WORKERS if workers is None else max(1, min(int(workers), MAX_RESOLVE_WORKERS))
     ordered_items = list(discovered.items())
     results_by_rel: dict[str, dict] = {}
 
+    def _resolve_one(rel_path: str, shots, cache_obj: dict) -> dict:
+        meta = ensure_asset(rel_path, cache=cache_obj, **ensure_kw)
+        _attach_file_hash_metadata(meta, rel_path)
+        meta["shots"] = shots
+        return meta
+
     if effective_workers <= 1:
         for rel_path, shots in ordered_items:
-            meta = ensure_asset(
-                rel_path,
-                fetch_remote=fetch_remote,
-                allowed_domains=allowed,
-                cache=stem_cache,
-                strict=strict,
-                ai_provider=ai_provider,
-                used_urls=used_urls,
-                manifest_index=manifest_index,
-                allow_curation_search=allow_curation_search,
-            )
-            _attach_file_hash_metadata(meta, rel_path)
-            meta["shots"] = shots
-            results_by_rel[rel_path] = meta
+            results_by_rel[rel_path] = _resolve_one(rel_path, shots, stem_cache)
     else:
-        # Deduplicate logical stems before dispatching so sibling paths never fetch the same asset twice
-        primary_items = []
-        sibling_items = []
-        seen_stems = set()
+        primary_items, sibling_items, seen_stems = [], [], set()
         for rel_path, shots in ordered_items:
             stem = Path(rel_path).stem
             if stem not in seen_stems:
@@ -7340,20 +7080,8 @@ def resolve_all_assets(
 
         def _resolve_primary(item):
             rel_path, shots, stem = item
-            local_cache = {}
-            meta = ensure_asset(
-                rel_path,
-                fetch_remote=fetch_remote,
-                allowed_domains=allowed,
-                cache=local_cache,
-                strict=strict,
-                ai_provider=ai_provider,
-                used_urls=used_urls,
-                manifest_index=manifest_index,
-                allow_curation_search=allow_curation_search,
-            )
-            _attach_file_hash_metadata(meta, rel_path)
-            meta["shots"] = shots
+            local_cache: dict = {}
+            meta = _resolve_one(rel_path, shots, local_cache)
             if stem in local_cache:
                 with cache_lock:
                     stem_cache[stem] = local_cache[stem]
@@ -7370,25 +7098,10 @@ def resolve_all_assets(
         with concurrent.futures.ThreadPoolExecutor(max_workers=effective_workers) as pool:
             for rel_path, meta in pool.map(_resolve_primary, primary_items):
                 results_by_rel[rel_path] = meta
-
         for rel_path, shots, _stem in sibling_items:
-            meta = ensure_asset(
-                rel_path,
-                fetch_remote=fetch_remote,
-                allowed_domains=allowed,
-                cache=stem_cache,
-                strict=strict,
-                ai_provider=ai_provider,
-                used_urls=used_urls,
-                manifest_index=manifest_index,
-                allow_curation_search=allow_curation_search,
-            )
-            _attach_file_hash_metadata(meta, rel_path)
-            meta["shots"] = shots
-            results_by_rel[rel_path] = meta
+            results_by_rel[rel_path] = _resolve_one(rel_path, shots, stem_cache)
 
     records = [results_by_rel[rel_path] for rel_path, _shots in ordered_items]
-
     if write_manifest:
         _atomic_write_manifest(records, MANIFEST_JSON)
     return records
@@ -7954,24 +7667,11 @@ def validate_canonical_manifest(
     max_series_reuse: int = 2,
     fail_on_weak_overlap: bool = True,
 ) -> dict:
-    """Shared canonical manifest validation engine invoked by both `preflight_media_manifest`
-    and `qc_local.check_media_manifest_native_resolution`."""
-    schema_audit = _audit_manifest_schema(records) if check_schema else {
-        "schema_uniform": bool(records),
-        "legacy_field_paths": [],
-        "schema_drift_paths": [],
-    }
-    themes_audit = (
-        audit_manifest_themes_parity(records, root=root, episode=episode)
-        if check_themes
-        else {"ep_dir": None, "themes_data": {}, "violations": [], "theme_drift_paths": []}
-    )
+    """Shared canonical manifest validation engine for preflight and qc_local."""
+    schema_audit = _audit_manifest_schema(records) if check_schema else {"schema_uniform": bool(records), "legacy_field_paths": [], "schema_drift_paths": []}
+    themes_audit = audit_manifest_themes_parity(records, root=root, episode=episode) if check_themes else {"ep_dir": None, "themes_data": {}, "violations": [], "theme_drift_paths": []}
     themes_map = themes_audit["themes_data"]
-    series_violations = (
-        _audit_manifest_series_reuse_entries(records, max_series_reuse=max_series_reuse)
-        if check_series
-        else []
-    )
+    series_violations = _audit_manifest_series_reuse_entries(records, max_series_reuse=max_series_reuse) if check_series else []
     cross_chapter_miswiring_paths, cross_chapter_violations = _audit_manifest_cross_chapter_wiring(records)
 
     invalid_note_paths: list[str] = []
@@ -7987,84 +7687,46 @@ def validate_canonical_manifest(
             continue
         rel = str(rec.get("path") or f"entry[{idx}]").strip()
         if check_notes:
-            req_non_empty = require_non_empty_notes_on_verified and (
-                "screening_notes" in rec or check_schema
-            )
             note_issues = _audit_manifest_provenance_notes(
-                rec, require_non_empty_on_verified=req_non_empty
+                rec, require_non_empty_on_verified=require_non_empty_notes_on_verified and ("screening_notes" in rec or check_schema),
             )
             if note_issues:
                 invalid_note_paths.append(rel)
-                for issue in note_issues:
-                    note_violations.append(f"{rel}: {issue}")
+                note_violations.extend(f"{rel}: {issue}" for issue in note_issues)
         if check_relevance:
-            stem = Path(rel).stem
-            t_entry = themes_map.get(stem) if isinstance(themes_map.get(stem), dict) else None
-            rel_ev = _audit_manifest_entry_relevance(rec, theme_entry=t_entry)
+            t_raw = themes_map.get(Path(rel).stem)
+            rel_ev = _audit_manifest_entry_relevance(rec, theme_entry=t_raw if isinstance(t_raw, dict) else None)
             if rel_ev.get("query_echo_stuffed"):
                 query_echo_stuffed_paths.append(rel)
-                relevance_violations.append(
-                    f"{rel}: query_echo_stuffed in description/attribution metadata"
-                )
+                relevance_violations.append(f"{rel}: query_echo_stuffed in description/attribution metadata")
             if rel_ev["domain_mismatch"]:
                 domain_mismatch_paths.append(rel)
-                relevance_violations.append(
-                    f"{rel}: semantic_domain_mismatch ({', '.join(rel_ev['rejection_reasons'])})"
-                )
+                relevance_violations.append(f"{rel}: semantic_domain_mismatch ({', '.join(rel_ev['rejection_reasons'])})")
             if rel_ev["score_drift"]:
                 semantic_score_drift_paths.append(rel)
-                relevance_violations.append(
-                    f"{rel}: semantic_score drift (manifest={rec.get('semantic_score')!r}, "
-                    f"computed={rel_ev['computed_score']:.4f})"
-                )
+                relevance_violations.append(f"{rel}: semantic_score drift (manifest={rec.get('semantic_score')!r}, computed={rel_ev['computed_score']:.4f})")
             if rel_ev["weak_overlap"]:
                 weak_semantic_overlap_paths.append(rel)
 
     schema_violations: list[str] = []
     if check_schema:
         if schema_audit["legacy_field_paths"]:
-            schema_violations.append(
-                f"legacy manifest fields (width/height/is_4k) on {len(schema_audit['legacy_field_paths'])} entry(s): "
-                + ", ".join(schema_audit["legacy_field_paths"][:5])
-            )
+            schema_violations.append(f"legacy manifest fields (width/height/is_4k) on {len(schema_audit['legacy_field_paths'])} entry(s): " + ", ".join(schema_audit["legacy_field_paths"][:5]))
         if schema_audit["schema_drift_paths"]:
-            schema_violations.append(
-                f"manifest schema drift vs CANONICAL_MANIFEST_KEYS on {len(schema_audit['schema_drift_paths'])} entry(s): "
-                + ", ".join(schema_audit["schema_drift_paths"][:5])
-            )
+            schema_violations.append(f"manifest schema drift vs CANONICAL_MANIFEST_KEYS on {len(schema_audit['schema_drift_paths'])} entry(s): " + ", ".join(schema_audit["schema_drift_paths"][:5]))
 
-    violations = (
-        schema_violations
-        + note_violations
-        + relevance_violations
-        + series_violations
-        + cross_chapter_violations
-        + themes_audit["violations"]
-    )
+    violations = schema_violations + note_violations + relevance_violations + series_violations + cross_chapter_violations + themes_audit["violations"]
     warnings: list[str] = []
     if weak_semantic_overlap_paths:
-        weak_msg = (
-            f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) "
-            f"(first: {', '.join(weak_semantic_overlap_paths[:5])})"
-        )
-        if fail_on_weak_overlap:
-            violations.append(weak_msg)
-        else:
-            warnings.append(weak_msg)
+        weak_msg = f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) (first: {', '.join(weak_semantic_overlap_paths[:5])})"
+        (violations if fail_on_weak_overlap else warnings).append(weak_msg)
     return {
-        "schema_audit": schema_audit,
-        "themes_audit": themes_audit,
-        "invalid_note_paths": invalid_note_paths,
-        "series_reuse_violations": series_violations,
-        "cross_chapter_miswiring_paths": cross_chapter_miswiring_paths,
-        "theme_drift_paths": themes_audit["theme_drift_paths"],
-        "domain_mismatch_paths": domain_mismatch_paths,
-        "query_echo_stuffed_paths": query_echo_stuffed_paths,
-        "semantic_score_drift_paths": semantic_score_drift_paths,
-        "weak_semantic_overlap_paths": weak_semantic_overlap_paths,
-        "weak_semantic_overlap_count": len(weak_semantic_overlap_paths),
-        "violations": violations,
-        "warnings": warnings,
+        "schema_audit": schema_audit, "themes_audit": themes_audit, "invalid_note_paths": invalid_note_paths,
+        "series_reuse_violations": series_violations, "cross_chapter_miswiring_paths": cross_chapter_miswiring_paths,
+        "theme_drift_paths": themes_audit["theme_drift_paths"], "domain_mismatch_paths": domain_mismatch_paths,
+        "query_echo_stuffed_paths": query_echo_stuffed_paths, "semantic_score_drift_paths": semantic_score_drift_paths,
+        "weak_semantic_overlap_paths": weak_semantic_overlap_paths, "weak_semantic_overlap_count": len(weak_semantic_overlap_paths),
+        "violations": violations, "warnings": warnings,
     }
 
 
@@ -8286,28 +7948,23 @@ def _audit_single_manifest_record(
     src_url = str(rec.get("source_url") or "").strip()
     if src_domain:
         state["source_domains"][src_domain] = state["source_domains"].get(src_domain, 0) + 1
-
     if src_url:
         if not is_url_allowed(src_url, allowed_domains) or is_blacklisted_media_url(src_url):
             state["invalid_url_paths"].append(rel)
-        if src_url in seen_urls:
-            state["duplicate_url_paths"].append(rel)
-        else:
-            seen_urls[src_url] = rel
+        (state["duplicate_url_paths"].append(rel) if src_url in seen_urls else seen_urls.__setitem__(src_url, rel))
         if "/thumb/" in src_url.lower():
             state["thumb_url_paths"].append(rel)
     elif is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
         state["invalid_url_paths"].append(rel)
 
-    legacy_w = int(rec.get("width") or 0)
-    legacy_h = int(rec.get("height") or 0)
-    plate_w = int(rec.get("plate_width") or legacy_w or 0)
-    plate_h = int(rec.get("plate_height") or legacy_h or 0)
-    sw_raw = rec.get("source_width")
-    sh_raw = rec.get("source_height")
-    has_native_dims = sw_raw is not None and sh_raw is not None
-    eff_w = int(sw_raw or 0) if has_native_dims else legacy_w
-    eff_h = int(sh_raw or 0) if has_native_dims else legacy_h
+    legacy_w, legacy_h = int(rec.get("width") or 0), int(rec.get("height") or 0)
+    plate_w, plate_h = int(rec.get("plate_width") or legacy_w or 0), int(rec.get("plate_height") or legacy_h or 0)
+    sw_raw, sh_raw = rec.get("source_width"), rec.get("source_height")
+    eff_w, eff_h = (int(sw_raw or 0), int(sh_raw or 0)) if (sw_raw is not None and sh_raw is not None) else (legacy_w, legacy_h)
+
+    def _add_cap_viol() -> None:
+        if rel not in state["cap_violation_paths"]:
+            state["cap_violation_paths"].append(rel)
 
     live = live_meta.get(rel) if verify_live else None
     if live is not None:
@@ -8317,36 +7974,25 @@ def _audit_single_manifest_record(
             lw, lh, lsz = live.get("width"), live.get("height"), live.get("size")
             if lw and lh and (int(lw) != eff_w or int(lh) != eff_h):
                 state["dimension_drift_paths"].append(rel)
-            if lsz is not None and int(lsz) > MAX_IMAGE_BYTES:
-                state["cap_violation_paths"].append(rel)
-            if lw and lh and int(lw) * int(lh) > MAX_IMAGE_PIXELS and rel not in state["cap_violation_paths"]:
-                state["cap_violation_paths"].append(rel)
-
-    if eff_w * eff_h > MAX_IMAGE_PIXELS and rel not in state["cap_violation_paths"]:
-        state["cap_violation_paths"].append(rel)
+            if (lsz is not None and int(lsz) > MAX_IMAGE_BYTES) or (lw and lh and int(lw) * int(lh) > MAX_IMAGE_PIXELS):
+                _add_cap_viol()
     declared_bytes = rec.get("source_bytes") if rec.get("source_bytes") is not None else rec.get("file_size")
-    if declared_bytes is not None and int(declared_bytes) > MAX_IMAGE_BYTES and rel not in state["cap_violation_paths"]:
-        state["cap_violation_paths"].append(rel)
+    if eff_w * eff_h > MAX_IMAGE_PIXELS or (declared_bytes is not None and int(declared_bytes) > MAX_IMAGE_BYTES):
+        _add_cap_viol()
 
     if not is_metadata_clean(
-        title=str(rec.get("attribution") or ""),
-        description=str(rec.get("description") or ""),
-        license_name=str(rec.get("license") or ""),
-        categories=str(rec.get("categories") or ""),
-        url=src_url,
+        title=str(rec.get("attribution") or ""), description=str(rec.get("description") or ""),
+        license_name=str(rec.get("license") or ""), categories=str(rec.get("categories") or ""), url=src_url,
     ):
         state["denylist_violation_paths"].append(rel)
-
-    vv_flag = rec.get("visual_verified")
     sm_val = str(rec.get("screening_method") or "").strip().lower()
-    if vv_flag is True and (not sm_val or sm_val.startswith("automated_")):
+    if rec.get("visual_verified") is True and (not sm_val or sm_val.startswith("automated_")):
         state["invalid_provenance_paths"].append(rel)
 
     is_ai_8k = _is_verified_ai_8k_plate_record(rec)
     actual_4k = True if is_ai_8k else _is_native_4k(eff_w, eff_h)
     actual_8k = True if is_ai_8k else _is_native_8k(eff_w, eff_h)
-    declared_4k = rec.get("is_4k")
-    declared_8k = rec.get("is_8k")
+    declared_4k, declared_8k = rec.get("is_4k"), rec.get("is_8k")
     if declared_4k is False and declared_8k is True:
         state["flag_contradiction_paths"].append(rel)
     if declared_4k is not None and bool(declared_4k) != actual_4k:
@@ -8364,7 +8010,6 @@ def _audit_single_manifest_record(
         state["native_8k_count"] += 1
     elif not is_transparent:
         state["sub_8k_paths"].append(rel)
-
     if check_unused and rel not in referenced_paths:
         state["unused_paths"].append(rel)
 

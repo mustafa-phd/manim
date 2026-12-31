@@ -145,6 +145,18 @@ def _episode_output_stem(
     return _episode_slug(episode, repo_root=repo_root)
 
 
+def _bv_resolve_ep_dir(episode_or_dir: str | Path | None = None, *, repo_root: Path) -> Path:
+    return Path(episode_or_dir) if isinstance(episode_or_dir, Path) else resolve_episode_dir(episode_or_dir, repo_root=repo_root)
+
+
+def _bv_is_default_ep_dir(ep_dir: Path, root: Path) -> bool:
+    default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
+    try:
+        return ep_dir.resolve() == default_ep
+    except OSError:
+        return ep_dir.name == DEFAULT_EPISODE_SLUG
+
+
 def discover_episode_script(
     episode_dir: str | Path | None = None,
     *,
@@ -153,15 +165,10 @@ def discover_episode_script(
     """Locate the canonical script file for an episode directory without cross-episode fallback."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(repo_root=root)
-    default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
-    try:
-        is_default = ep_dir.resolve() == default_ep
-    except OSError:
-        is_default = ep_dir.name == DEFAULT_EPISODE_SLUG
+    is_default = _bv_is_default_ep_dir(ep_dir, root)
 
     try:
-        configured = resolve_episode_script_path(ep_dir.name, repo_root=root)
-        preferred = ep_dir / configured.name
+        preferred = ep_dir / resolve_episode_script_path(ep_dir.name, repo_root=root).name
     except ValueError:
         preferred = ep_dir / "script.txt"
     if preferred.is_file():
@@ -173,9 +180,7 @@ def discover_episode_script(
             matches = sorted(search_dir.glob(pattern))
             if matches:
                 return matches[0]
-    if is_default:
-        return preferred
-    return ep_dir / "script.txt"
+    return preferred if is_default else (ep_dir / "script.txt")
 
 
 def discover_episode_chapters(
@@ -183,18 +188,10 @@ def discover_episode_chapters(
     *,
     repo_root: str | Path = REPO_ROOT,
 ) -> list[tuple[int, str, str, str]]:
-    """Return ordered `(chapter_num, rel_anim_path, scene_class, title)` tuples for an episode.
-
-    Non-default episodes never silently fall back to `iraq-digital-govt`'s `CHAPTERS`.
-    """
+    """Return ordered `(chapter_num, rel_anim_path, scene_class, title)` tuples for an episode."""
     root = Path(repo_root)
     ep_dir = Path(episode_dir) if episode_dir is not None else resolve_episode_dir(repo_root=root)
-    default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
-    try:
-        is_default = ep_dir.resolve() == default_ep
-    except OSError:
-        is_default = ep_dir.name == DEFAULT_EPISODE_SLUG
-    if is_default:
+    if _bv_is_default_ep_dir(ep_dir, root):
         return list(CHAPTERS)
 
     chapters_dir = ep_dir / "chapters" if (ep_dir / "chapters").is_dir() else ep_dir
@@ -1736,6 +1733,45 @@ def _project_alignment_manifest_for_chapter(
     return json.dumps(projected, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def _bv_hash_single_dep(
+    dep: Path,
+    *,
+    root: Path,
+    chapter_num: int,
+    episode: str | Path | None,
+    shared_dep_set: set[Path],
+    media_manifest_dep: Path,
+    align_deps: set[Path],
+    hash_context: ChapterHashContext | None,
+) -> bytes:
+    if dep in shared_dep_set:
+        if hash_context is not None and dep in hash_context.shared_digests:
+            return hash_context.shared_digests[dep]
+        return _digest_dep_file(dep)
+    if dep == media_manifest_dep:
+        if hash_context is not None and hash_context.media_manifest_path == dep:
+            if hash_context.media_manifest_raw is None:
+                return b"<missing>\n"
+            return _project_media_manifest_for_chapter(
+                dep, chapter_num, root, episode=episode,
+                parsed_data=hash_context.media_manifest_parsed,
+                raw_fallback=hash_context.media_manifest_raw,
+                tokens_by_chapter=hash_context.tokens_by_chapter,
+                all_mapped=hash_context.all_mapped_tokens,
+            )
+        return _project_media_manifest_for_chapter(dep, chapter_num, root, episode=episode) if dep.is_file() else b"<missing>\n"
+    if dep in align_deps:
+        if hash_context is not None and dep in hash_context.align_manifests_raw:
+            raw_a = hash_context.align_manifests_raw[dep]
+            if raw_a is None:
+                return b"<missing>\n"
+            return _project_alignment_manifest_for_chapter(
+                dep, chapter_num, parsed_data=hash_context.align_manifests_parsed.get(dep), raw_fallback=raw_a,
+            )
+        return _project_alignment_manifest_for_chapter(dep, chapter_num) if dep.is_file() else b"<missing>\n"
+    return dep.read_bytes() if dep.is_file() else b"<missing>\n"
+
+
 def compute_chapter_content_hash(
     chapter_num: int,
     mode: str = "preview",
@@ -1746,18 +1782,10 @@ def compute_chapter_content_hash(
     hash_context: ChapterHashContext | None = None,
     lossless: bool = True,
 ) -> str:
-    """Compute a deterministic SHA-256 content hash for a chapter build, including
-    shared rendering modules (`episode_config.py`, `theme.py`, `arabic_text.py`,
-    `common.py`, `episode_facts.py`, `realmedia.py`, `components/*.py`) and
-    chapter-scoped projections of `assets/media_manifest.json` and
-    `build/alignment-manifest.json`."""
+    """Compute a deterministic SHA-256 content hash for a chapter build."""
     if hash_context is not None:
-        root = hash_context.repo_root
-        ep_dir = hash_context.ep_dir
-        ep_slug = hash_context.ep_slug
-        ep_build_dir = hash_context.ep_build_dir
-        ep_chapters = hash_context.ep_chapters
-        shared_deps = hash_context.shared_dep_files
+        root, ep_dir, ep_slug = hash_context.repo_root, hash_context.ep_dir, hash_context.ep_slug
+        ep_build_dir, ep_chapters, shared_deps = hash_context.ep_build_dir, hash_context.ep_chapters, hash_context.shared_dep_files
     else:
         root, ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
         ep_build_dir = _episode_build_dir(episode, repo_root=root)
@@ -1770,27 +1798,24 @@ def compute_chapter_content_hash(
 
     eff_plate_res = os.environ.get("MANIM_PLATE_RESOLUTION", "").strip() or _plate_resolution_for_mode(mode)
     h = hashlib.sha256()
-    h.update(
-        f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}|plate_res={eff_plate_res}|lossless={int(bool(lossless))}\n".encode()
-    )
+    h.update(f"episode={ep_slug}|chapter={chapter_num}|cls={cls_name}|mode={mode}|plate_res={eff_plate_res}|lossless={int(bool(lossless))}\n".encode())
 
     media_manifest_dep = root / "assets" / "media_manifest.json"
     default_align_dep = ep_build_dir / "alignment-manifest.json"
     explicit_align_dep = Path(alignment_path) if alignment_path is not None else None
+    align_deps = {default_align_dep} | ({explicit_align_dep} if explicit_align_dep is not None else set())
     shared_dep_set = set(shared_deps)
 
-    shot_deps = discover_chapter_shot_deps(chapter_num, episode=episode, repo_root=root)
     dep_files: list[Path] = [
         root / anim_fname,
-        *[root / sname for sname in shot_deps],
+        *[root / sname for sname in discover_chapter_shot_deps(chapter_num, episode=episode, repo_root=root)],
         *shared_deps,
         media_manifest_dep,
         default_align_dep,
         ep_build_dir / f"cues-ch{chapter_num:02d}-asr.json",
         ep_build_dir / f"cues-ch{chapter_num:02d}.json",
+        *([explicit_align_dep] if explicit_align_dep is not None else []),
     ]
-    if explicit_align_dep is not None:
-        dep_files.append(explicit_align_dep)
 
     seen_deps: set[Path] = set()
     for dep in dep_files:
@@ -1802,59 +1827,17 @@ def compute_chapter_content_hash(
         except ValueError:
             rel_label = dep.name
         h.update(f"file={rel_label}\n".encode())
-        if dep in shared_dep_set:
-            if hash_context is not None and dep in hash_context.shared_digests:
-                h.update(hash_context.shared_digests[dep])
-            else:
-                h.update(_digest_dep_file(dep))
-        elif dep == media_manifest_dep:
-            if hash_context is not None and hash_context.media_manifest_path == dep:
-                if hash_context.media_manifest_raw is None:
-                    h.update(b"<missing>\n")
-                else:
-                    h.update(
-                        _project_media_manifest_for_chapter(
-                            dep,
-                            chapter_num,
-                            root,
-                            episode=episode,
-                            parsed_data=hash_context.media_manifest_parsed,
-                            raw_fallback=hash_context.media_manifest_raw,
-                            tokens_by_chapter=hash_context.tokens_by_chapter,
-                            all_mapped=hash_context.all_mapped_tokens,
-                        )
-                    )
-            elif dep.is_file():
-                h.update(_project_media_manifest_for_chapter(dep, chapter_num, root, episode=episode))
-            else:
-                h.update(b"<missing>\n")
-        elif dep == default_align_dep or (explicit_align_dep is not None and dep == explicit_align_dep):
-            if hash_context is not None and dep in hash_context.align_manifests_raw:
-                raw_a = hash_context.align_manifests_raw[dep]
-                if raw_a is None:
-                    h.update(b"<missing>\n")
-                else:
-                    h.update(
-                        _project_alignment_manifest_for_chapter(
-                            dep,
-                            chapter_num,
-                            parsed_data=hash_context.align_manifests_parsed.get(dep),
-                            raw_fallback=raw_a,
-                        )
-                    )
-            elif dep.is_file():
-                h.update(_project_alignment_manifest_for_chapter(dep, chapter_num))
-            else:
-                h.update(b"<missing>\n")
-        elif dep.is_file():
-            h.update(dep.read_bytes())
-        else:
-            h.update(b"<missing>\n")
+        h.update(_bv_hash_single_dep(
+            dep, root=root, chapter_num=chapter_num, episode=episode,
+            shared_dep_set=shared_dep_set, media_manifest_dep=media_manifest_dep,
+            align_deps=align_deps, hash_context=hash_context,
+        ))
     h.update(b"visual_assets_digest\x00")
-    if hash_context is not None and hash_context.visual_assets_digest is not None:
-        h.update(hash_context.visual_assets_digest)
-    else:
-        h.update(_shared_visual_assets_digest(root, episode_dir=ep_dir))
+    h.update(
+        hash_context.visual_assets_digest
+        if (hash_context is not None and hash_context.visual_assets_digest is not None)
+        else _shared_visual_assets_digest(root, episode_dir=ep_dir)
+    )
     return h.hexdigest()
 
 
@@ -2061,8 +2044,7 @@ def render_chapters_parallel(
     render_fn: Callable[..., Path] | None = None,
     lossless: bool = True,
 ) -> list[Path]:
-    """Render chapters with bounded parallelism (`ProcessPoolExecutor`), deterministic
-    ordering, episode-scoped atomic `--resume` state tracking, and clean error aggregation."""
+    """Render chapters with bounded parallelism, deterministic ordering, and atomic `--resume` tracking."""
     root, _ep_dir, ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
     nums = list(chapter_nums) if chapter_nums is not None else [c[0] for c in ep_chapters]
     _bv_validate_workers(workers)
@@ -2073,25 +2055,14 @@ def render_chapters_parallel(
     results: dict[int, Path] = {}
     hashes: dict[int, str] = {}
     to_build: list[int] = []
-
-    hash_ctx = build_chapter_hash_context(
-        repo_root=root,
-        episode=episode,
-        alignment_path=alignment_path,
-    )
+    hash_ctx = build_chapter_hash_context(repo_root=root, episode=episode, alignment_path=alignment_path)
     for num in nums:
         ch_hash = compute_chapter_content_hash(
-            num,
-            mode=mode,
-            alignment_path=alignment_path,
-            repo_root=root,
-            episode=episode,
-            hash_context=hash_ctx,
-            lossless=lossless,
+            num, mode=mode, alignment_path=alignment_path, repo_root=root,
+            episode=episode, hash_context=hash_ctx, lossless=lossless,
         )
         hashes[num] = ch_hash
-        s_key = _state_key(num, mode, episode=episode, lossless=lossless)
-        rec = state["chapters"].get(s_key)
+        rec = state["chapters"].get(_state_key(num, mode, episode=episode, lossless=lossless))
         if resume and _bv_is_resume_hit(rec, ch_hash, lossless=lossless):
             print(f"[build_video] resume: skipping up-to-date Chapter{num:02d} ({mode})")
             results[num] = Path(rec["output"])
@@ -2100,75 +2071,60 @@ def render_chapters_parallel(
 
     failures: dict[int, str] = {}
 
-    def _finish_ok(num: int, out_path: Path, ch_hash: str) -> None:
-        results[num] = out_path
-        _record_chapter_state(
-            state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
-            episode=episode, content_hash=ch_hash, status="ok", output=out_path, lossless=lossless,
-        )
-
-    def _finish_err(num: int, exc: Exception) -> None:
-        failures[num] = str(exc)
-        _record_chapter_state(
-            state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode,
-            episode=episode, content_hash=hashes[num], status="failed", error=str(exc), lossless=lossless,
-        )
+    def _record(num: int, *, ok_path: Path | None = None, ch_hash: str | None = None, err: Exception | None = None) -> None:
+        if ok_path is not None:
+            results[num] = ok_path
+            _record_chapter_state(
+                state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode,
+                content_hash=ch_hash or hashes[num], status="ok", output=ok_path, lossless=lossless,
+            )
+        else:
+            failures[num] = str(err)
+            _record_chapter_state(
+                state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode,
+                content_hash=hashes[num], status="failed", error=str(err), lossless=lossless,
+            )
 
     if to_build:
         if workers == 1:
             for num in to_build:
                 try:
-                    if render_fn is not None:
-                        vp = Path(render_fn(num, mode=mode))
-                    else:
-                        vp = render_chapter(
-                            num,
-                            mode=mode,
-                            resume=False,
-                            alignment_path=alignment_path,
-                            state_path=None,
-                            output_dir=out_dir,
-                            timeout=timeout,
-                            repo_root=root,
-                            episode=episode,
-                            precomputed_hash=hashes[num],
-                            lossless=lossless,
+                    vp = (
+                        Path(render_fn(num, mode=mode))
+                        if render_fn is not None
+                        else render_chapter(
+                            num, mode=mode, resume=False, alignment_path=alignment_path,
+                            state_path=None, output_dir=out_dir, timeout=timeout, repo_root=root,
+                            episode=episode, precomputed_hash=hashes[num], lossless=lossless,
                         )
-                    _finish_ok(num, vp, hashes[num])
+                    )
+                    _record(num, ok_path=vp, ch_hash=hashes[num])
                 except Exception as exc:
-                    _finish_err(num, exc)
+                    _record(num, err=exc)
         else:
-            pool_workers = min(int(workers), len(to_build))
-            pool_cls = (
-                concurrent.futures.ProcessPoolExecutor
-                if render_fn is None
-                else concurrent.futures.ThreadPoolExecutor
-            )
-            with pool_cls(max_workers=pool_workers) as pool:
-                if render_fn is None:
-                    fut_map = {
-                        pool.submit(
-                            _render_chapter_worker,
-                            (num, mode, alignment_path, out_dir, timeout, root, hashes[num], lossless, episode),
-                        ): num
+            pool_cls = concurrent.futures.ProcessPoolExecutor if render_fn is None else concurrent.futures.ThreadPoolExecutor
+            with pool_cls(max_workers=min(int(workers), len(to_build))) as pool:
+                fut_map = (
+                    {
+                        pool.submit(_render_chapter_worker, (num, mode, alignment_path, out_dir, timeout, root, hashes[num], lossless, episode)): num
                         for num in to_build
                     }
-                else:
-                    fut_map = {pool.submit(render_fn, num, mode=mode): num for num in to_build}
+                    if render_fn is None
+                    else {pool.submit(render_fn, num, mode=mode): num for num in to_build}
+                )
                 for fut in concurrent.futures.as_completed(fut_map):
                     num = fut_map[fut]
                     try:
                         if render_fn is None:
                             _n, out_str, ch_hash = fut.result()
-                            _finish_ok(num, Path(out_str), ch_hash)
+                            _record(num, ok_path=Path(out_str), ch_hash=ch_hash)
                         else:
-                            _finish_ok(num, Path(fut.result()), hashes[num])
+                            _record(num, ok_path=Path(fut.result()), ch_hash=hashes[num])
                     except Exception as exc:
-                        _finish_err(num, exc)
+                        _record(num, err=exc)
 
     if failures:
         raise ChapterBuildError(failures)
-
     return [results[num] for num in nums]
 
 
@@ -3050,6 +3006,17 @@ def _atomic_save_exact_hd_png(
     return atomic_write_bytes(dest, tagged)
 
 
+def _bv_build_clip_render_env(root: Path, ep_dir: Path, plate_resolution: str) -> dict[str, str]:
+    base_env = dict(os.environ)
+    extra_py_paths = [str(root), str(ep_dir)]
+    if base_env.get("PYTHONPATH"):
+        extra_py_paths.append(base_env["PYTHONPATH"])
+    base_env["PYTHONPATH"] = os.pathsep.join(extra_py_paths)
+    if plate_resolution and not base_env.get("MANIM_PLATE_RESOLUTION"):
+        base_env["MANIM_PLATE_RESOLUTION"] = str(plate_resolution)
+    return base_env
+
+
 def export_episode_clips(
     *,
     episode: str | Path | None = None,
@@ -3064,51 +3031,18 @@ def export_episode_clips(
     repo_root: str | Path = REPO_ROOT,
     media_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Render every Manim shot `Scene` across all chapters (`shots01..shots14`) at exact HD
-    (`1280x720`) PNG into `videos/<video-name>/clips/` using deterministic `<chapter>_<SceneName>.png` names.
-
-    Defaults `MANIM_PLATE_RESOLUTION=720p` in child render processes unless already set in the
-    environment so full-episode HD clip exports stay fast and low-memory.
-    """
+    """Render Manim shot scenes at exact HD (`1280x720`) PNG into `videos/<video-name>/clips/`."""
     _bv_validate_workers(workers)
     root = Path(repo_root)
     ep_slug = _episode_slug(episode, repo_root=root)
-    dest_dir = (
-        Path(out_dir)
-        if out_dir is not None
-        else resolve_episode_clips_dir(episode, repo_root=root)
-    )
+    dest_dir = Path(out_dir) if out_dir is not None else resolve_episode_clips_dir(episode, repo_root=root)
     dest_dir.mkdir(parents=True, exist_ok=True)
-
-    targets = discover_episode_clip_targets(
-        repo_root=root,
-        episode=episode,
-        chapter=chapter,
-        shots=shots,
-    )
+    targets = discover_episode_clip_targets(repo_root=root, episode=episode, chapter=chapter, shots=shots)
     if not targets:
-        return {
-            "episode": ep_slug,
-            "clips_dir": str(dest_dir),
-            "resolution": PREVIEW_PNG_RESOLUTION,
-            "total": 0,
-            "exported": [],
-            "skipped": [],
-            "files": [],
-        }
+        return {"episode": ep_slug, "clips_dir": str(dest_dir), "resolution": PREVIEW_PNG_RESOLUTION, "total": 0, "exported": [], "skipped": [], "files": []}
 
     ep_dir = resolve_episode_dir(episode, repo_root=root)
-    base_env = dict(os.environ)
-    extra_py_paths = [str(root), str(ep_dir)]
-    existing_py_path = base_env.get("PYTHONPATH", "")
-    if existing_py_path:
-        extra_py_paths.append(existing_py_path)
-    base_env["PYTHONPATH"] = os.pathsep.join(extra_py_paths)
-    if plate_resolution and not base_env.get("MANIM_PLATE_RESOLUTION"):
-        base_env["MANIM_PLATE_RESOLUTION"] = str(plate_resolution)
-
-    # Partition targets into already-cached HD PNGs vs pending shots grouped by chapter file
-    # so Manim is invoked once per chapter file instead of once per shot (~10x fewer startups).
+    base_env = _bv_build_clip_render_env(root, ep_dir, plate_resolution)
     skipped_set: set[str] = set()
     pending_by_file: dict[Path, list[tuple[str, Path]]] = {}
     target_dests: list[tuple[str, Path]] = []
@@ -3119,18 +3053,15 @@ def export_episode_clips(
             skipped_set.add(cls_name)
             continue
         src_path = Path(rel_fname)
-        if not src_path.is_absolute():
-            src_path = root / src_path
-        pending_by_file.setdefault(src_path, []).append((cls_name, dest))
+        pending_by_file.setdefault(src_path if src_path.is_absolute() else (root / src_path), []).append((cls_name, dest))
 
     shared_visual_digest = _shared_visual_assets_digest(root, episode_dir=ep_dir)
 
     def _export_chapter_batch(batch: tuple[Path, list[tuple[str, Path]]]) -> list[tuple[str, Path]]:
         src_path, shot_items = batch
-        scene_names = [cls_name for cls_name, _dest in shot_items]
 
         def _render_into(m_dir: Path) -> list[tuple[str, Path]]:
-            cmd = _bv_manim_still_cmd(src_path, *scene_names, resolution=resolution, media_dir=m_dir)
+            cmd = _bv_manim_still_cmd(src_path, *(c for c, _ in shot_items), resolution=resolution, media_dir=m_dir)
             run_subprocess(cmd, cwd=str(root), env=base_env, check=True, capture_output=False, on_error="raise", timeout=timeout)
             src_digest = _clip_source_digest(src_path, root, shared_visual_digest=shared_visual_digest)
             return [
@@ -3138,8 +3069,7 @@ def export_episode_clips(
                     cls_name,
                     _atomic_save_exact_hd_png(
                         _bv_latest_png(m_dir, cls_name, f"Clip PNG not found for {cls_name} in {m_dir}"),
-                        dest,
-                        metadata={"source_digest": src_digest},
+                        dest, metadata={"source_digest": src_digest},
                     ),
                 )
                 for cls_name, dest in shot_items
@@ -3152,31 +3082,13 @@ def export_episode_clips(
 
     chapter_batches = list(pending_by_file.items())
     if chapter_batches:
-        _run_batch_parallel(
-            chapter_batches,
-            _export_chapter_batch,
-            workers=workers,
-            key_fn=lambda item: item[0].stem,
-        )
+        _run_batch_parallel(chapter_batches, _export_chapter_batch, workers=workers, key_fn=lambda item: item[0].stem)
 
-    exported: list[str] = []
-    skipped: list[str] = []
-    files: list[str] = []
-    for cls_name, dest in target_dests:
-        files.append(str(dest))
-        if cls_name in skipped_set:
-            skipped.append(cls_name)
-        else:
-            exported.append(cls_name)
-
+    exported = [c for c, _ in target_dests if c not in skipped_set]
+    skipped = [c for c, _ in target_dests if c in skipped_set]
     return {
-        "episode": ep_slug,
-        "clips_dir": str(dest_dir),
-        "resolution": PREVIEW_PNG_RESOLUTION,
-        "total": len(targets),
-        "exported": exported,
-        "skipped": skipped,
-        "files": files,
+        "episode": ep_slug, "clips_dir": str(dest_dir), "resolution": PREVIEW_PNG_RESOLUTION,
+        "total": len(targets), "exported": exported, "skipped": skipped, "files": [str(d) for _, d in target_dests],
     }
 
 
@@ -3678,6 +3590,43 @@ def _resolve_requested_mode(args: argparse.Namespace) -> str | None:
     return None
 
 
+def _bv_add_profile_to_dry_run_plan(
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser,
+    ctx: dict[str, Any],
+    dry_mode: str | None,
+    plan: dict[str, Any],
+) -> None:
+    try:
+        profile_spec = audio_master.get_export_profile(args.profile)
+    except ValueError as exc:
+        parser.error(str(exc))
+    single_video = _resolve_single_cli_video(args, parser, stage_flag="--profile")
+    if (args.master or args.render_8k) and not single_video:
+        planned_src = resolve_mezzanine_path(
+            ctx["ep_build_dir"], ctx["ep_stem"],
+            mode="8k" if dry_mode == "8k" else "master", mezzanine_codec=args.mezzanine_codec,
+        )
+        plan["skip_lossy_finalize"] = True
+        plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
+    else:
+        planned_src = Path(single_video) if single_video else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+        if args.finalize:
+            plan["skip_lossy_finalize"] = True
+            plan["single_pass_finalize_profile"] = True
+    planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
+    plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
+    if args.two_pass:
+        pass_stem = "x265_2pass" if str(profile_spec.get("video_codec") or "").lower() == "libx265" else "x264_2pass"
+        with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as pass_dir:
+            p1, p2 = audio_master.build_export_profile_two_pass_cmds(
+                planned_src, planned_out, args.profile, passlogfile=Path(pass_dir) / pass_stem, audio_path=args.voice,
+            )
+        plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
+    else:
+        plan["export_cmd"] = audio_master.build_export_profile_cmd(planned_src, planned_out, args.profile, audio_path=args.voice)
+
+
 def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     dry_mode = _resolve_requested_mode(args)
     planned_shots = parse_shot_list(args.shots)
@@ -3686,8 +3635,7 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         if not planned_shots:
             parser.error(f"--section {args.section!r} matched no shot classes")
     elif not planned_shots and args.modified_only:
-        mod_shots = detect_modified_shots(base_ref=args.base_ref, repo_root=REPO_ROOT, episode=args.episode)
-        planned_shots = [cls_name for _, cls_name in mod_shots]
+        planned_shots = [cls_name for _, cls_name in detect_modified_shots(base_ref=args.base_ref, repo_root=REPO_ROOT, episode=args.episode)]
 
     planned_chapters: list[int] = []
     render_commands: list[list[str]] = []
@@ -3696,15 +3644,10 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         by_name, _ = discover_shot_classes(repo_root=REPO_ROOT, episode=args.episode)
         render_commands = [
             _bv_manim_cmd(eff_mode, REPO_ROOT / by_name[sname][0], sname, save_sections=bool(args.section))
-            for sname in planned_shots
-            if sname in by_name
+            for sname in planned_shots if sname in by_name
         ]
     elif args.chapter is not None or (dry_mode is not None and not args.modified_only):
-        selected_chapters = (
-            [c for c in ctx["ep_chapters"] if c[0] == args.chapter]
-            if args.chapter is not None
-            else ctx["ep_chapters"]
-        )
+        selected_chapters = [c for c in ctx["ep_chapters"] if c[0] == args.chapter] if args.chapter is not None else ctx["ep_chapters"]
         planned_chapters = [int(args.chapter)] if args.chapter is not None else [num for num, *_ in selected_chapters]
         render_commands = [
             _bv_manim_cmd(eff_mode, REPO_ROOT / fname, cls_name, lossless=bool(args.lossless_intermediates))
@@ -3712,109 +3655,36 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
         ]
 
     plan: dict[str, Any] = {
-        "dry_run": True,
-        "episode": ctx["ep_slug"],
-        "episode_dir": str(ctx["episode_dir"]),
-        "log_level": args.log_level,
-        "mode": dry_mode,
-        "plate_resolution": _plate_resolution_for_mode(dry_mode or "preview", profile=args.profile),
-        "profile": args.profile,
-        "two_pass": bool(args.two_pass),
-        "tts_mastering": bool(args.tts_mastering),
-        "voice_pcm": bool(args.voice_pcm),
-        "watch": bool(args.watch),
-        "chapter": args.chapter,
-        "chapters": planned_chapters,
-        "section": args.section,
-        "modified_only": bool(args.modified_only),
-        "shots": planned_shots,
-        "render_commands": render_commands,
-        "workers": args.workers,
+        "dry_run": True, "episode": ctx["ep_slug"], "episode_dir": str(ctx["episode_dir"]),
+        "log_level": args.log_level, "mode": dry_mode,
+        "plate_resolution": _plate_resolution_for_mode(eff_mode, profile=args.profile),
+        "profile": args.profile, "two_pass": bool(args.two_pass), "tts_mastering": bool(args.tts_mastering),
+        "voice_pcm": bool(args.voice_pcm), "watch": bool(args.watch), "chapter": args.chapter,
+        "chapters": planned_chapters, "section": args.section, "modified_only": bool(args.modified_only),
+        "shots": planned_shots, "render_commands": render_commands, "workers": args.workers,
         "stems_dir": args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems"),
-        "package": bool(args.package),
-        "frame": args.frame,
-        "visual_diff": args.visual_diff,
-        "diff_threshold": args.diff_threshold,
+        "package": bool(args.package), "frame": args.frame, "visual_diff": args.visual_diff, "diff_threshold": args.diff_threshold,
     }
     if args.export_clips:
         clip_dir = Path(args.out) if args.out else resolve_episode_clips_dir(args.episode, repo_root=REPO_ROOT)
-        clip_targets = discover_episode_clip_targets(
-            repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, shots=args.shots,
-        )
-        clip_cmds = [
-            _bv_manim_still_cmd(REPO_ROOT / rel_fname, cls_name, resolution=PREVIEW_PNG_MANIM_RES)
-            for rel_fname, cls_name, _out_name in clip_targets
-        ]
+        clip_targets = discover_episode_clip_targets(repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, shots=args.shots)
         plan.update({
-            "export_clips": True,
-            "clips_dir": str(clip_dir),
-            "clips_resolution": PREVIEW_PNG_RESOLUTION,
+            "export_clips": True, "clips_dir": str(clip_dir), "clips_resolution": PREVIEW_PNG_RESOLUTION,
             "clip_count": len(clip_targets),
-            "clips_targets": [
-                {"source": rel_fname, "scene": cls_name, "filename": out_name}
-                for rel_fname, cls_name, out_name in clip_targets
-            ],
+            "clips_targets": [{"source": r, "scene": c, "filename": o} for r, c, o in clip_targets],
         })
         if dry_mode is None or not render_commands:
-            plan["render_commands"] = clip_cmds
-
+            plan["render_commands"] = [_bv_manim_still_cmd(REPO_ROOT / r, c, resolution=PREVIEW_PNG_MANIM_RES) for r, c, _ in clip_targets]
     if args.smoke:
         smoke_targets = resolve_smoke_targets(
-            shots=args.shots,
-            modified_only=bool(args.modified_only),
-            all_smoke=bool(args.all_smoke),
-            base_ref=args.base_ref,
-            repo_root=REPO_ROOT,
-            episode=args.episode,
+            shots=args.shots, modified_only=bool(args.modified_only), all_smoke=bool(args.all_smoke),
+            base_ref=args.base_ref, repo_root=REPO_ROOT, episode=args.episode,
         )
-        smoke_cmds = [
-            _bv_manim_still_cmd(REPO_ROOT / rel_fname, cls_name, low_quality=True)
-            for rel_fname, cls_name, _png in smoke_targets
-        ]
-        plan.update({
-            "smoke": True,
-            "smoke_targets": [
-                {"source": rel_fname, "scene": cls_name, "png": png}
-                for rel_fname, cls_name, png in smoke_targets
-            ],
-        })
+        plan.update({"smoke": True, "smoke_targets": [{"source": r, "scene": c, "png": p} for r, c, p in smoke_targets]})
         if dry_mode is None or not render_commands:
-            plan["render_commands"] = smoke_cmds
-
+            plan["render_commands"] = [_bv_manim_still_cmd(REPO_ROOT / r, c, low_quality=True) for r, c, _ in smoke_targets]
     if args.profile:
-        try:
-            profile_spec = audio_master.get_export_profile(args.profile)
-        except ValueError as exc:
-            parser.error(str(exc))
-        single_video = _resolve_single_cli_video(args, parser, stage_flag="--profile")
-        if (args.master or args.render_8k) and not single_video:
-            planned_mode = "8k" if dry_mode == "8k" else "master"
-            planned_src = resolve_mezzanine_path(
-                ctx["ep_build_dir"], ctx["ep_stem"], mode=planned_mode, mezzanine_codec=args.mezzanine_codec,
-            )
-            plan["skip_lossy_finalize"] = True
-            plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
-        else:
-            planned_src = Path(single_video) if single_video else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
-            if args.finalize:
-                plan["skip_lossy_finalize"] = True
-                plan["single_pass_finalize_profile"] = True
-        planned_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
-        plan.update({"export_profile": profile_spec, "export_source": str(planned_src), "export_out": str(planned_out)})
-        if args.two_pass:
-            is_x265 = str(profile_spec.get("video_codec") or "").lower() == "libx265"
-            pass_stem = "x265_2pass" if is_x265 else "x264_2pass"
-            with tempfile.TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_") as pass_dir:
-                p1, p2 = audio_master.build_export_profile_two_pass_cmds(
-                    planned_src, planned_out, args.profile,
-                    passlogfile=Path(pass_dir) / pass_stem,
-                    audio_path=args.voice,
-                )
-            plan["export_cmds"], plan["export_cmd"] = [p1, p2], p2
-        else:
-            plan["export_cmd"] = audio_master.build_export_profile_cmd(
-                planned_src, planned_out, args.profile, audio_path=args.voice,
-            )
+        _bv_add_profile_to_dry_run_plan(args, parser, ctx, dry_mode, plan)
     print(json.dumps(plan, ensure_ascii=False, indent=2))
 
 
@@ -3926,6 +3796,44 @@ def _prepare_profile_audio_mix(
     return out_audio
 
 
+def _bv_assemble_full_episode_render(args: argparse.Namespace, ctx: dict[str, Any], mode: str, vids: list[Path]) -> None:
+    _, mode_fps = _manim_quality_spec(mode)
+    if mode not in ("master", "8k"):
+        out = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_{mode}.mp4"
+        concat_chapters_crossfade(vids, out, mezzanine=False, fps=mode_fps)
+        ctx["produced_video"] = out
+        print(f"[build_video] assembled {len(ctx['ep_chapters'])} chapters ({mode}): {out}")
+        return
+    mezz_out = resolve_mezzanine_path(ctx["ep_build_dir"], ctx["ep_stem"], mode=mode, mezzanine_codec=args.mezzanine_codec)
+    concat_chapters_crossfade(vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec, fps=mode_fps)
+    merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
+    print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
+    ctx["produced_video"] = mezz_out
+    if args.voice and args.profile:
+        if not args.keep_intermediates:
+            ctx["temp_intermediates"].append(mezz_out)
+        if args.export_stems:
+            audio_master.export_dubbing_stems(
+                args.voice, args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems"),
+                timeline_path=args.timeline or merged_tl_path, music_path=args.music, reference_media=mezz_out,
+                standard=args.standard, voice_pcm=bool(args.voice_pcm), tts_mastering=bool(args.tts_mastering),
+            )
+        ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
+        print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
+    elif args.voice:
+        final_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+        if args.out:
+            ctx["out_used_by_video_stage"] = True
+        audio_master.finalize_master(
+            mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
+            music_path=args.music, standard=args.standard, codec=args.codec,
+            export_stems_dir=args.stems_dir if args.export_stems else None,
+            voice_pcm=bool(args.voice_pcm), tts_mastering=bool(args.tts_mastering), two_pass=bool(args.two_pass),
+        )
+        ctx["produced_video"], ctx["produced_has_audio"] = final_out, True
+        print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
+
+
 def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     mode = _resolve_requested_mode(args)
     if mode is None:
@@ -3969,84 +3877,38 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
                 [num for num, *_ in ctx["ep_chapters"]], mode=mode, workers=args.workers, resume=args.resume,
                 alignment_path=args.alignment, episode=args.episode, lossless=bool(args.lossless_intermediates),
             )
-            _, mode_fps = _manim_quality_spec(mode)
-            if mode in ("master", "8k"):
-                mezz_out = resolve_mezzanine_path(
-                    ctx["ep_build_dir"], ctx["ep_stem"], mode=mode, mezzanine_codec=args.mezzanine_codec,
-                )
-                concat_chapters_crossfade(
-                    vids, mezz_out, mezzanine=True, mezzanine_codec=args.mezzanine_codec, fps=mode_fps,
-                )
-                merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
-                print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
-                ctx["produced_video"] = mezz_out
-                if args.voice and args.profile:
-                    if not args.keep_intermediates:
-                        ctx["temp_intermediates"].append(mezz_out)
-                    if args.export_stems:
-                        stems_target = args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems")
-                        audio_master.export_dubbing_stems(
-                            args.voice, stems_target, timeline_path=args.timeline or merged_tl_path,
-                            music_path=args.music, reference_media=mezz_out, standard=args.standard,
-                            voice_pcm=bool(args.voice_pcm),
-                            tts_mastering=bool(args.tts_mastering),
-                        )
-                    ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
-                    print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
-                elif args.voice:
-                    final_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
-                    if args.out:
-                        ctx["out_used_by_video_stage"] = True
-                    audio_master.finalize_master(
-                        mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
-                        music_path=args.music, standard=args.standard, codec=args.codec,
-                        export_stems_dir=args.stems_dir if args.export_stems else None,
-                        voice_pcm=bool(args.voice_pcm),
-                        tts_mastering=bool(args.tts_mastering),
-                        two_pass=bool(args.two_pass),
-                    )
-                    ctx["produced_video"] = final_out
-                    ctx["produced_has_audio"] = True
-                    print(f"[build_video] finalized master ({args.standard}/{args.codec}): {final_out}")
-            else:
-                out = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_{mode}.mp4"
-                concat_chapters_crossfade(vids, out, mezzanine=False, fps=mode_fps)
-                ctx["produced_video"] = out
-                print(f"[build_video] assembled {len(ctx['ep_chapters'])} chapters ({mode}): {out}")
+            _bv_assemble_full_episode_render(args, ctx, mode, vids)
 
-    if args.watch:
-        watch_err_path = ctx["ep_build_dir"] / "last_error.json"
-        try:
-            _execute_render_pass()
-        except Exception as exc:
-            save_error_state(exc, stage="watch_initial_render", state_path=watch_err_path)
-            print(f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); entering watch loop...")
-        else:
-            clear_error_state(watch_err_path)
-        watch_targets = resolve_watch_targets(
-            repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
-        )
-
-        def _on_watch_change(changed: list[Path]) -> None:
-            inc = resolve_incremental_watch_targets(
-                changed, repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots,
-            )
-            if inc["scope"] == "shots":
-                _execute_render_pass(override_shots=inc["shots"])
-            elif inc["scope"] == "chapters":
-                _execute_render_pass(override_chapters=inc["chapters"])
-            elif inc["scope"] == "mixed":
-                if inc["shots"]:
-                    _execute_render_pass(override_shots=inc["shots"])
-                if inc["chapters"]:
-                    _execute_render_pass(override_chapters=inc["chapters"])
-            else:
-                _execute_render_pass()
-
-        print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
-        watch_and_rerender(watch_targets, _on_watch_change, poll_interval=args.watch_interval, error_state_path=watch_err_path)
-    else:
+    if not args.watch:
         _execute_render_pass()
+        return
+
+    watch_err_path = ctx["ep_build_dir"] / "last_error.json"
+    try:
+        _execute_render_pass()
+    except Exception as exc:
+        save_error_state(exc, stage="watch_initial_render", state_path=watch_err_path)
+        print(f"[build_video] initial watch render failed ({type(exc).__name__}: {exc}); entering watch loop...")
+    else:
+        clear_error_state(watch_err_path)
+    watch_targets = resolve_watch_targets(repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots)
+
+    def _on_watch_change(changed: list[Path]) -> None:
+        inc = resolve_incremental_watch_targets(changed, repo_root=REPO_ROOT, episode=args.episode, chapter=args.chapter, explicit_shots=explicit_shots)
+        if inc["scope"] == "shots":
+            _execute_render_pass(override_shots=inc["shots"])
+        elif inc["scope"] == "chapters":
+            _execute_render_pass(override_chapters=inc["chapters"])
+        elif inc["scope"] == "mixed":
+            if inc["shots"]:
+                _execute_render_pass(override_shots=inc["shots"])
+            if inc["chapters"]:
+                _execute_render_pass(override_chapters=inc["chapters"])
+        else:
+            _execute_render_pass()
+
+    print(f"[build_video] watch mode active ({len(watch_targets)} targets, interval={args.watch_interval}s)")
+    watch_and_rerender(watch_targets, _on_watch_change, poll_interval=args.watch_interval, error_state_path=watch_err_path)
 
 
 def _handle_frame_stage(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
