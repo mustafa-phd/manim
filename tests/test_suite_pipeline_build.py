@@ -5443,5 +5443,260 @@ def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
         assert "ALLOW_MISSING_MASTERS=1" in mk_help.stdout and "VIDEOS=" in mk_help.stdout
 
 
+def test_icons_assets_digest_deterministic_content_hashing_and_in_place_invalidation(tmp_path: Path):
+    """Wave 72B: _icons_assets_digest must ignore directory mtime touches and detect in-place edits/adds/deletes."""
+    import hashlib
+
+    root = tmp_path / "repo"
+    icons_dir = root / "assets" / "icons"
+    sub_dir = icons_dir / "brands"
+    ep_dir = root / "videos" / "ep_test"
+    chapters_dir = ep_dir / "chapters"
+    chapters_dir.mkdir(parents=True)
+
+    # 1. Missing assets/icons/ preserves canonical sentinel digest
+    assert build_video._icons_assets_digest(root) == hashlib.sha256(b"icons:missing").digest()
+    assert build_video._icons_assets_digest(root, episode_dir=ep_dir) == hashlib.sha256(b"icons:missing").digest()
+
+    # 2. Populate > _LARGE_ICONS_THRESHOLD (256) icons to exercise the large-tree paths
+    sub_dir.mkdir(parents=True)
+    for idx in range(build_video._LARGE_ICONS_THRESHOLD + 8):
+        (icons_dir / f"ic_{idx}.svg").write_text(f"<svg id='v0_{idx}'/>", encoding="utf-8")
+    extra_brand = sub_dir / "brand_ref.svg"
+    extra_brand.write_text("<svg id='brand_v0'/>", encoding="utf-8")
+    (chapters_dir / "ch01.py").write_text(
+        'ICON_A = "ic_0"\nICON_B = "brands/brand_ref.svg"\n',
+        encoding="utf-8",
+    )
+
+    scoped_0 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
+    unscoped_0 = build_video._icons_assets_digest(root, episode_dir=None)
+    shared_scoped_0 = build_video._shared_visual_assets_digest(root, episode_dir=ep_dir)
+    shared_unscoped_0 = build_video._shared_visual_assets_digest(root, episode_dir=None)
+
+    # 3. Directory mtime changes (os.utime on icons dirs) must leave both scoped and unscoped digests identical
+    new_ts = 1_700_000_123
+    os.utime(icons_dir, (new_ts, new_ts))
+    os.utime(sub_dir, (new_ts + 7, new_ts + 7))
+    assert build_video._icons_assets_digest(root, episode_dir=ep_dir) == scoped_0
+    assert build_video._icons_assets_digest(root, episode_dir=None) == unscoped_0
+    assert build_video._shared_visual_assets_digest(root, episode_dir=ep_dir) == shared_scoped_0
+    assert build_video._shared_visual_assets_digest(root, episode_dir=None) == shared_unscoped_0
+
+    # 4. In-place edit of a referenced icon (preserving parent dir mtime) must invalidate BOTH digests
+    ref_icon = icons_dir / "ic_0.svg"
+    st_before = ref_icon.stat()
+    dir_st_before = icons_dir.stat()
+    ref_icon.write_text("<svg id='v1_0_edited_in_place'/>", encoding="utf-8")
+    os.utime(ref_icon, ns=(st_before.st_atime_ns, st_before.st_mtime_ns + 1_000_000))
+    os.utime(icons_dir, ns=(dir_st_before.st_atime_ns, dir_st_before.st_mtime_ns))
+
+    scoped_1 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
+    unscoped_1 = build_video._icons_assets_digest(root, episode_dir=None)
+    assert scoped_1 != scoped_0
+    assert unscoped_1 != unscoped_0
+
+    # 5. In-place edit of an unreferenced icon must invalidate unscoped digest (no stale dir-sig cache)
+    unref_icon = icons_dir / "ic_5.svg"
+    st_unref = unref_icon.stat()
+    unref_icon.write_text("<svg id='v1_5_edited'/>", encoding="utf-8")
+    os.utime(unref_icon, ns=(st_unref.st_atime_ns, st_unref.st_mtime_ns + 1_000_000))
+    os.utime(icons_dir, ns=(dir_st_before.st_atime_ns, dir_st_before.st_mtime_ns))
+    unscoped_2 = build_video._icons_assets_digest(root, episode_dir=None)
+    assert unscoped_2 != unscoped_1
+    assert build_video._icons_assets_digest(root, episode_dir=ep_dir) == scoped_1
+
+    # 6. File additions invalidate unscoped (and scoped when referenced)
+    added_icon = icons_dir / "ic_added.svg"
+    added_icon.write_text("<svg id='added'/>", encoding="utf-8")
+    unscoped_3 = build_video._icons_assets_digest(root, episode_dir=None)
+    assert unscoped_3 != unscoped_2
+    (chapters_dir / "ch01.py").write_text(
+        'ICON_A = "ic_0"\nICON_B = "brands/brand_ref.svg"\nICON_C = "ic_added"\n',
+        encoding="utf-8",
+    )
+    scoped_2 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
+    assert scoped_2 != scoped_1
+
+    # 7. File deletions invalidate both scoped and unscoped digests cleanly
+    added_icon.unlink()
+    scoped_3 = build_video._icons_assets_digest(root, episode_dir=ep_dir)
+    unscoped_4 = build_video._icons_assets_digest(root, episode_dir=None)
+    assert scoped_3 != scoped_2
+    assert unscoped_4 != unscoped_3
+    assert scoped_3 == scoped_1
+
+
+def test_ffmpeg_per_input_protocol_whitelist_all_ten_call_sites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Wave 72B: Verify every local -i across all 10 FFmpeg/ffprobe call sites has -protocol_whitelist file,pipe."""
+    from collections import OrderedDict
+
+    from pipeline import common, package_delivery
+
+    assert common.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
+    assert "FFMPEG_LOCAL_PROTOCOL_WHITELIST" in common.__all__
+    assert audio_master.FFMPEG_LOCAL_PROTOCOL_WHITELIST == "file,pipe"
+
+    def _assert_per_input_whitelist(cmd: list[object], *, label: str, allow_lavfi: bool = False) -> None:
+        tokens = [str(tok) for tok in cmd]
+        input_indices = [idx for idx, tok in enumerate(tokens) if tok == "-i"]
+        assert input_indices, f"{label}: expected at least one -i input in {tokens}"
+        prev = 0
+        for i_pos in input_indices:
+            segment = tokens[prev:i_pos]
+            is_lavfi = False
+            for j in range(len(segment) - 1):
+                if segment[j] == "-f" and segment[j + 1] == "lavfi":
+                    is_lavfi = True
+                    break
+            has_wl = any(
+                segment[j] == "-protocol_whitelist" and segment[j + 1] == "file,pipe"
+                for j in range(len(segment) - 1)
+            )
+            if is_lavfi:
+                assert allow_lavfi, f"{label}: unexpected lavfi input in {tokens}"
+                assert not has_wl, f"{label}: lavfi input must not have file,pipe whitelist: {segment}"
+            else:
+                assert has_wl, f"{label}: missing -protocol_whitelist file,pipe before -i {tokens[i_pos + 1]} (segment={segment})"
+            prev = i_pos + 2
+
+    media_mp4 = tmp_path / "sample.mp4"
+    media_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+    voice_wav = tmp_path / "voice.wav"
+    sfx1_wav = tmp_path / "sfx1.wav"
+    sfx2_wav = tmp_path / "sfx2.wav"
+    music_wav = tmp_path / "music.wav"
+    out_wav = tmp_path / "out.wav"
+    for p in (voice_wav, sfx1_wav, sfx2_wav, music_wav):
+        p.write_bytes(b"RIFF\x24\x00\x00\x00WAVE")
+
+    # 1 & 2. pipeline.common: ffprobe_field & ffprobe_json
+    common_cmds: list[list[object]] = []
+
+    def _fake_common_runner(cmd, **kwargs):
+        common_cmds.append(list(cmd))
+        stdout = '{"streams": [], "format": {}}' if "json" in cmd else "48000"
+        return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
+
+    assert common.ffprobe_field(media_mp4, "stream=sample_rate", runner=_fake_common_runner) == "48000"
+    assert common.ffprobe_json(media_mp4, show_format=True, runner=_fake_common_runner) == {"streams": [], "format": {}}
+    assert len(common_cmds) == 2
+    _assert_per_input_whitelist(common_cmds[0], label="common.ffprobe_field")
+    _assert_per_input_whitelist(common_cmds[1], label="common.ffprobe_json")
+
+    # 3. pipeline.localization_and_publish: verify_master_export
+    lap_cmds: list[list[object]] = []
+
+    def _fake_lap_run(cmd, **kwargs):
+        lap_cmds.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="mocked stop")
+
+    monkeypatch.setattr(lap, "run_subprocess", _fake_lap_run)
+    lap.verify_master_export(media_mp4)
+    assert len(lap_cmds) == 1
+    _assert_per_input_whitelist(lap_cmds[0], label="localization_and_publish.verify_master_export")
+
+    # 4, 5, 6 & 7. pipeline.package_delivery: _strip_c2pa_mp4 (3 calls) & media_facts (1 call)
+    pkg_cmds: list[list[object]] = []
+    scan_calls = {"n": 0}
+
+    def _fake_inspect_c2pa(_path):
+        scan_calls["n"] += 1
+        if scan_calls["n"] == 1:
+            return {"has_c2pa": True, "markers": ["c2pa"]}
+        return {"has_c2pa": False, "markers": []}
+
+    def _fake_pkg_run(cmd, **kwargs):
+        pkg_cmds.append(list(cmd))
+        cmd_strs = [str(c) for c in cmd]
+        if "ffprobe" in Path(cmd_strs[0]).name:
+            return subprocess.CompletedProcess(
+                cmd, 0,
+                stdout='{"streams":[{"index":0,"codec_name":"h264","codec_type":"video","tags":{"language":"ara"}}],"format":{"duration":"5.0"}}',
+                stderr="",
+            )
+        if "-movflags" in cmd_strs:
+            Path(cmd_strs[-1]).write_bytes(b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(package_delivery.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(package_delivery, "inspect_c2pa_jumbf", _fake_inspect_c2pa)
+    monkeypatch.setattr(package_delivery, "run_subprocess", _fake_pkg_run)
+
+    dst_mp4 = tmp_path / "stripped.mp4"
+    assert package_delivery._strip_c2pa_mp4(media_mp4, dst_mp4, timeout=30) is True
+    assert len(pkg_cmds) == 3
+    for idx, sub_cmd in enumerate(pkg_cmds):
+        _assert_per_input_whitelist(sub_cmd, label=f"package_delivery._strip_c2pa_mp4[{idx}]")
+
+    facts = package_delivery.media_facts(media_mp4)
+    assert facts is not None and facts["duration"] == "5.0"
+    assert len(pkg_cmds) == 4
+    _assert_per_input_whitelist(pkg_cmds[3], label="package_delivery.media_facts")
+
+    # 8. pipeline.audio_master: _am_append_deduped_sfx & _render_sfx_bus_stem (lavfi preserved)
+    dedup_cmd: list[str] = ["ffmpeg", "-y"]
+    dedup_graph: list[str] = []
+    dedup_labels: list[str] = []
+    audio_master._am_append_deduped_sfx(
+        dedup_cmd,
+        dedup_graph,
+        dedup_labels,
+        OrderedDict([(str(sfx1_wav), [(500, -24.0)]), (str(sfx2_wav), [(1200, -22.0)])]),
+        "aresample=48000",
+    )
+    _assert_per_input_whitelist(dedup_cmd, label="audio_master._am_append_deduped_sfx")
+
+    stem_cmds: list[list[object]] = []
+    monkeypatch.setattr(
+        audio_master,
+        "run_subprocess",
+        lambda cmd, **kwargs: (stem_cmds.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
+    )
+    audio_master._render_sfx_bus_stem(
+        [{"file": str(sfx1_wav), "t": 0.5, "gain_db": -24.0}],
+        out_wav,
+        duration=4.0,
+        timeout=30,
+        use_soxr=False,
+    )
+    assert len(stem_cmds) == 1
+    _assert_per_input_whitelist(stem_cmds[0], label="audio_master._render_sfx_bus_stem", allow_lavfi=True)
+
+    # 9. pipeline.audio_master: build_dynamic_ducked_mix_cmd (voice + SFX + music)
+    dyn_cmd = audio_master.build_dynamic_ducked_mix_cmd(
+        voice_wav,
+        out_wav,
+        duration=10.0,
+        music_path=music_wav,
+        sounds=[
+            {"file": str(sfx1_wav), "t": 1.0, "gain_db": -24.0},
+            {"file": str(sfx2_wav), "t": 3.0, "gain_db": -22.0},
+        ],
+        base_dir=tmp_path,
+        use_soxr=False,
+    )
+    assert dyn_cmd.count("-i") == 4
+    _assert_per_input_whitelist(dyn_cmd, label="audio_master.build_dynamic_ducked_mix_cmd")
+
+    # 10. pipeline.audio_master: build_mix_cmd (voice + SFX + music)
+    mix_cmd = audio_master.build_mix_cmd(
+        voice_wav,
+        [
+            {"file": str(sfx1_wav), "t": 1.0, "gain_db": -24.0},
+            {"file": str(sfx2_wav), "t": 3.0, "gain_db": -22.0},
+        ],
+        music_wav,
+        -24.0,
+        10.0,
+        out_wav,
+        base_dir=tmp_path,
+        use_soxr=False,
+    )
+    assert mix_cmd.count("-i") == 4
+    _assert_per_input_whitelist(mix_cmd, label="audio_master.build_mix_cmd")
+
+
+
 
 
