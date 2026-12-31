@@ -3445,3 +3445,239 @@ def test_ocr_fail_closed_and_manifest_cross_chapter_wiring(tmp_path: Path, monke
     assert "s118_savings_150m_dollars" in media_selector._RETIRED_THEME_KEYS
 
 
+def test_ocr_extract_text_fail_closed_and_thread_safe_env(monkeypatch):
+    """_ocr_extract_text passes OMP_THREAD_LIMIT via subprocess env without mutating os.environ and fails closed."""
+    import builtins
+    import os
+    import subprocess
+
+    class _FakeCrop:
+        def save(self, fp, **_kw):
+            Path(fp).write_bytes(b"\x89PNG\r\n\x1a\n")
+
+    real_import = builtins.__import__
+
+    def _block_pytesseract(name, *args, **kwargs):
+        if name == "pytesseract":
+            raise ImportError("forced CLI fallback")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_pytesseract)
+    monkeypatch.setattr(media_selector.shutil, "which", lambda _cmd: "/usr/bin/tesseract")
+    monkeypatch.setattr(media_selector, "_crop_has_text_energy", lambda _c: True)
+    monkeypatch.setattr(media_selector, "_prepare_ocr_variants", lambda c: [c])
+    monkeypatch.delenv("OMP_THREAD_LIMIT", raising=False)
+
+    captured_envs: list[dict] = []
+
+    def _ok_run(cmd, **_kw):
+        captured_envs.append(dict(_kw.get("env") or {}))
+        tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t0\t0\t10\t10\t92\tCLEAN\n"
+        return subprocess.CompletedProcess(cmd, 0, stdout=tsv, stderr="")
+
+    monkeypatch.setattr(media_selector, "run_subprocess", _ok_run)
+    ok, text = media_selector._ocr_extract_text([_FakeCrop()])
+    assert ok is True and "CLEAN" in text
+    assert captured_envs and captured_envs[-1].get("OMP_THREAD_LIMIT") == "1"
+    assert "OMP_THREAD_LIMIT" not in os.environ
+
+    # Non-zero exit code must fail closed
+    monkeypatch.setattr(
+        media_selector,
+        "run_subprocess",
+        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 1, stdout="partial", stderr="error"),
+    )
+    assert media_selector._ocr_extract_text([_FakeCrop()]) == (False, "")
+
+    # Timeout must fail closed
+    def _timeout_run(cmd, **_kw):
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=5)
+
+    monkeypatch.setattr(media_selector, "run_subprocess", _timeout_run)
+    assert media_selector._ocr_extract_text([_FakeCrop()]) == (False, "")
+
+    # Generic exception must fail closed
+    def _err_run(cmd, **_kw):
+        raise OSError("exec failed")
+
+    monkeypatch.setattr(media_selector, "run_subprocess", _err_run)
+    assert media_selector._ocr_extract_text([_FakeCrop()]) == (False, "")
+
+
+def test_v6_disk_ocr_no_suppression_and_cache_hygiene(tmp_path: Path, monkeypatch):
+    """Self-attested v6 entries never suppress on-disk screening failures, and cache keys encode numpy availability."""
+    plate_dir = tmp_path / "ch02_04"
+    plate_dir.mkdir(parents=True, exist_ok=True)
+    img_path = plate_dir / "plate.jpg"
+    payload = b"fake-jpeg-bytes-for-screening"
+    img_path.write_bytes(payload)
+    sha = hashlib.sha256(payload).hexdigest()
+
+    rec = {
+        "path": "ch02_04/plate.jpg",
+        "content_sha256": sha,
+        "screening_schema_version": 6,
+        "ocr_summary": "clean_ocr_verified_v6",
+    }
+
+    cache_file = tmp_path / "qc_disk_ocr_cache.json"
+    monkeypatch.setattr(media_selector, "_disk_ocr_cache_path", lambda _root=None: cache_file)
+    monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_LOADED", False)
+    monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_MEM", {})
+
+    for failure_flags in (
+        ["corner_logo:top_right"],
+        ["edge_banner:bottom"],
+        ["archival_film_border:black"],
+        ["ocr_foreign_cjk:漢字"],
+        ["high_text_density:0.42"],
+    ):
+        if cache_file.exists():
+            cache_file.unlink()
+        monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_LOADED", False)
+        monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_MEM", {})
+        viols: list[str] = []
+        media_selector.validate_manifest_entry_sha256_and_disk_ocr(
+            rec,
+            "ch02_04/plate.jpg",
+            rel_path_raw="ch02_04/plate.jpg",
+            root=tmp_path,
+            root_resolved=tmp_path.resolve(),
+            require_provenance=True,
+            check_disk_ocr=True,
+            screen_image_fn=lambda _p, _f=failure_flags: {"passed": False, "score": 0.1, "flags": list(_f), "ocr_used": True},
+            violations=viols,
+        )
+        assert viols, f"Expected violation for v6 entry with flags {failure_flags}"
+
+    # Cache key must vary with numpy availability and save/load must be atomic
+    monkeypatch.setattr(media_selector, "np", None)
+    key_no_np = media_selector._disk_ocr_cache_key(sha)
+    assert ":np0" in key_no_np
+    monkeypatch.setattr(media_selector, "np", object())
+    key_with_np = media_selector._disk_ocr_cache_key(sha)
+    assert ":np1" in key_with_np and key_with_np != key_no_np
+
+    media_selector._DISK_OCR_CACHE_MEM[key_with_np] = {"passed": True, "flags": [], "numpy_available": True}
+    media_selector._save_disk_ocr_cache(tmp_path.resolve())
+    monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_LOADED", False)
+    monkeypatch.setattr(media_selector, "_DISK_OCR_CACHE_MEM", {})
+    loaded = media_selector._load_disk_ocr_cache(tmp_path.resolve())
+    assert key_with_np in loaded and loaded[key_with_np]["numpy_available"] is True
+
+
+def test_missing_provenance_keys_enforced_and_real_vision_score():
+    """Missing screening_schema_version or ocr_summary fails provenance audit; vision_semantic_score is non-synthetic."""
+    missing_v6 = {
+        "path": "ch02_04/missing_v6.jpg",
+        "visual_verified": True,
+        "screening_method": "auto_screen_v6",
+        "screening_notes": "Checked clean.",
+        "vision_semantic_score": 0.90,
+        "content_sha256": "a" * 64,
+    }
+    bad_viols: list[str] = []
+    media_selector.audit_manifest_visual_verification(
+        missing_v6,
+        "ch02_04/missing_v6.jpg",
+        require_provenance=True,
+        violations=bad_viols,
+    )
+    assert any("screening_schema_version" in v or "ocr_summary" in v for v in bad_viols), bad_viols
+
+    # Real pixel/OCR/harmony vision_semantic_score behavior
+    clean_v = {"passed": True, "ocr_used": True, "score": 0.95, "flags": [], "metrics": {"text_density": 0.02}}
+    vss_clean = media_selector._compute_vision_semantic_score(0.84, clean_v, harmony={"score": 0.88})
+    assert 0.80 <= vss_clean <= 0.98
+    assert abs(vss_clean - round(0.5 + 0.5 * 0.84, 4)) > 1e-4
+
+    no_ocr_v = {"passed": True, "ocr_used": False, "score": 0.95, "flags": [], "metrics": {"text_density": 0.02}}
+    assert media_selector._compute_vision_semantic_score(0.95, no_ocr_v, harmony={"score": 0.95}) <= 0.55
+
+    dense_v = {"passed": True, "ocr_used": True, "score": 0.90, "flags": ["high_text_density:0.45"], "metrics": {"text_density": 0.45}}
+    assert media_selector._compute_vision_semantic_score(0.90, dense_v, harmony={"score": 0.90}) < 0.70
+
+
+def test_loc_attribution_and_series_reuse_detection():
+    """Library of Congress attribution prefix is not false-rejected; foreign venues and adjacent reuse are caught."""
+    # Clean Library of Congress attribution on Baghdad photo should NOT trigger archival_document_scan
+    loc_reasons = media_selector.verify_positive_geo_and_domain_anchors(
+        "baghdad historic bridge architecture",
+        title="Library of Congress (Baghdad Tigris Bridge, Iraq)",
+        description="Historic masonry bridge crossing the Tigris river in Baghdad, Iraq.",
+        categories="Baghdad|Bridges|Iraq",
+    )
+    assert not any(r.startswith("archival_document_scan") for r in loc_reasons), loc_reasons
+
+    # Genuine archival scan patterns must still be rejected
+    scan_reasons = media_selector.verify_positive_geo_and_domain_anchors(
+        "baghdad historic bridge architecture",
+        title="Library of Congress (Baghdad Tigris Bridge glass negative)",
+        description="Harris & Ewing glass negative scan.",
+        categories="Baghdad|Bridges",
+    )
+    assert any(r.startswith("archival_document_scan") for r in scan_reasons), scan_reasons
+
+    # Foreign venue / official tokens must be rejected on Iraq/institutional queries
+    for title in (
+        "Oslo City Hall plenary chamber Norway",
+        "Isabella Lovin addressing European Parliament Strasbourg",
+        "Yatomi City Library reading hall Japan",
+    ):
+        f_reasons = media_selector.verify_positive_geo_and_domain_anchors(
+            "iraq government council hall",
+            title=title,
+            description=title,
+        )
+        assert f_reasons, f"Expected rejection for {title!r}"
+
+    # Exact plate reuse across adjacent shots must be caught
+    adj_exact = [
+        {"path": "ch05_07/same.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Unique_A.jpg", "content_sha256": "1" * 64, "shots": ["S60"]},
+        {"path": "ch05_07/same.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Unique_A.jpg", "content_sha256": "1" * 64, "shots": ["S61"]},
+    ]
+    exact_hits = media_selector._audit_manifest_series_reuse_entries(adj_exact)
+    assert any("exact plate reuse" in h or "consecutive" in h for h in exact_hits), exact_hits
+
+    # Split-plate shot sharing stem with adjacent shot must be caught
+    split_recs = [
+        {"path": "ch05_07/s70a.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ministry_Building_01.jpg", "content_sha256": "2" * 64, "shots": ["S70"]},
+        {"path": "ch05_07/s70b.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Other_Plaza_01.jpg", "content_sha256": "3" * 64, "shots": ["S70"]},
+        {"path": "ch05_07/s71.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Ministry_Building_02.jpg", "content_sha256": "4" * 64, "shots": ["S71"]},
+    ]
+    split_hits = media_selector._audit_manifest_series_reuse_entries(split_recs)
+    assert any("ministry_building" in h for h in split_hits), split_hits
+
+
+def test_manifest_and_themes_hygiene_invariants(repo_ast_cache):
+    """Committed manifest and media_themes.json satisfy v6 screening and manifest hygiene invariants."""
+    records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
+    by_path = {r["path"]: r for r in records}
+
+    # 1. Zero duplicate content_sha256 across distinct entries
+    shas = [r.get("content_sha256") for r in records if r.get("content_sha256")]
+    assert len(shas) == len(set(shas)), "Duplicate content_sha256 detected in media_manifest.json"
+
+    # 2. All aesthetic_tier values are integer 1 (no string 'real_photo')
+    assert all(isinstance(r.get("aesthetic_tier"), int) and not isinstance(r.get("aesthetic_tier"), bool) for r in records)
+
+    # 3. Missing shot name S112FeasibilityStudy restored on ch11_14/s112_draft_law_signing.jpg
+    assert "S112FeasibilityStudy" in (by_path["ch11_14/s112_draft_law_signing.jpg"].get("shots") or [])
+
+    # 4. Zero synthetic linear vision_semantic_score = round(0.5 + 0.5 * semantic_score, 4)
+    synthetic = [
+        r["path"]
+        for r in records
+        if r.get("semantic_score") is not None
+        and r.get("vision_semantic_score") is not None
+        and abs(float(r["vision_semantic_score"]) - round(0.5 + 0.5 * float(r["semantic_score"]), 4)) < 1e-4
+    ]
+    assert synthetic == [], f"Synthetic linear vision_semantic_score found on: {synthetic[:5]}"
+
+    # 5. Zero hardcoded foreign venue queries in media_themes.json
+    themes_text = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json").lower()
+    for banned_q in ("oslo city hall", "yatomi", "stadtbibliothek", "teti", "mining and chemical combine", "houmt souk"):
+        assert banned_q not in themes_text, f"Hardcoded foreign venue query {banned_q!r} still in media_themes.json"
+
+
+
