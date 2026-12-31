@@ -162,7 +162,6 @@ def ch02_build_ur_portal_phone():
     from components.tokens import ui_color
 
     ur_logo = load_product_logo("ur_portal.png", height=0.62)
-    ur_logo.lint_ignore = True
     phone = smartphone_mockup(
         width=2.36,
         height=4.85,
@@ -221,7 +220,6 @@ def ch02_build_s12_total_1048():
 
     tab_bezel = RoundedRectangle(corner_radius=0.14, width=2.28, height=1.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.TEAL_LIGHT, stroke_width=2.4)
     tab_ur_logo = load_product_logo("ur_portal.png", height=0.28)
-    tab_ur_logo.lint_ignore = True
     tab_ur_logo.move_to(tab_bezel.get_top() + DOWN * 0.22)
     tab_tiles = VGroup(
         *[
@@ -238,7 +236,6 @@ def ch02_build_s12_total_1048():
     tot_frame = RoundedRectangle(corner_radius=0.14, width=1.96, height=1.56, fill_color=C.AMBER_SURFACE, fill_opacity=0.97, stroke_color=C.GOLD_LIGHT, stroke_width=2.4)
     tot_bar = RoundedRectangle(corner_radius=0.03, width=1.56, height=0.08, fill_color=C.GOLD_LIGHT, fill_opacity=0.90, stroke_width=0).move_to(tot_frame.get_top() + DOWN * 0.20)
     tot_icon = load_product_logo("ur_portal.png", height=0.56).move_to(tot_frame.get_center() + UP * 0.02)
-    tot_icon.lint_ignore = True
     mini_pa_w = 1.30 * (457.0 / 1048.0)
     tot_mini_bar = rtl_row(
         RoundedRectangle(corner_radius=0.04, width=mini_pa_w, height=0.10, fill_color=C.CORAL_TINT, fill_opacity=0.94, stroke_width=0),
@@ -286,54 +283,34 @@ def ch02_build_s12_total_1048():
     return body, paper_obj, elec_obj, total_obj, meter, k_pa, plus_op, k_el, eq_op, k_tot, caveat_bar
 
 
-def ch02_build_merge_vs_silo_diagram():
-    """Boxless RTL architectural comparison for S14UnifyOrRepeat: Unified Gateway (RIGHT)
-    vs Duplicated Silos (LEFT) with zero circled icons (replaces `check-circle-fill` with
-    a boxless uncircled `shield-check` + architectural plinth bar)."""
-    from manim import BOLD, DOWN, LEFT, NORMAL, RIGHT, UP, Arrow, DashedLine, Group, Line, Polygon, VGroup
+def _ch02_merge_entity(label: str, accent_col: str, *, is_ur: bool):
+    """Build a boxless Ur Portal or IraqPass entity badge (emblem + title + accent rule)."""
     from components.arabic import ar as _ar_core
-    from components.icons import load_product_logo
-    from components.layout import ar_single_label, divider as _divider, scaled_ar_label
-    from components.tokens import text_color, ui_color
-    from components.badges import CORAL
+    from components.tokens import text_color
 
-    teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
-    col_w = 5.10
+    emblem = (
+        load_product_logo("ur_portal.png", height=0.54)
+        if is_ur
+        else _ar_core("؟", size=54, color=accent_col, weight=BOLD).scale_to_fit_height(0.68)
+    )
+    cap = _ar_core(label, size=38.0, color=text_color(C.CREAM, C.BG), weight=BOLD, allow_latin=label.isascii())
+    cap.scale(27.0 / 38.0)
+    cap._effective_font_size = 27.0
+    if cap.width > 1.90:
+        fit_scale = 1.90 / float(cap.width)
+        cap.scale(fit_scale)
+        cap._effective_font_size *= fit_scale
+    bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
+    grp = Group(emblem, cap, bar).arrange(DOWN, buff=0.14)
+    grp.emblem, grp.cap, grp.bar = emblem, cap, bar
+    return grp
 
-    def _entity_title(text: str, *, max_width: float = 1.90, size: int = 27):
-        t_col = text_color(C.CREAM, C.BG)
-        base_pt = 38.0
-        target_pt = max(24.0, float(size))
-        mob = _ar_core(str(text).strip(), size=base_pt, color=t_col, weight=BOLD, allow_latin=str(text).strip().isascii())
-        if target_pt < base_pt:
-            mob.scale(target_pt / base_pt)
-            mob._effective_font_size = target_pt
-        if max_width and mob.width > float(max_width):
-            fit_scale = float(max_width) / float(mob.width)
-            mob.scale(fit_scale)
-            mob._effective_font_size = float(getattr(mob, "_effective_font_size", target_pt)) * fit_scale
-        return mob
 
-    def _ur_entity(accent_col: str):
-        ur_emblem = load_product_logo("ur_portal.png", height=0.54)
-        ur_emblem.lint_ignore = True
-        ur_cap = _entity_title("بوابة أور")
-        ur_bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
-        grp = Group(ur_emblem, ur_cap, ur_bar).arrange(DOWN, buff=0.14)
-        grp.emblem, grp.cap, grp.bar = ur_emblem, ur_cap, ur_bar
-        return grp
+def _ch02_merge_entity_rows(teal_c: str, coral_c: str):
+    """Build aligned top entity pairs for the unified (RIGHT) and duplicated (LEFT) columns."""
+    from manim import Line
 
-    def _qmark_entity(accent_col: str):
-        q_fg = _ar_core("؟", size=54, color=accent_col, weight=BOLD)
-        q_fg.scale_to_fit_height(0.68)
-        q_fg.lint_ignore = True
-        ip_cap = _entity_title("عراق باس")
-        ip_bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
-        grp = Group(q_fg, ip_cap, ip_bar).arrange(DOWN, buff=0.14)
-        grp.emblem, grp.cap, grp.bar = q_fg, ip_cap, ip_bar
-        return grp
-
-    def _align_entity_pair(left_ent, right_ent, mid_glyph=None, *, buff: float = 0.92):
+    def _align_pair(left_ent, right_ent, mid_glyph=None, *, buff: float = 0.92):
         items = [left_ent, right_ent] if mid_glyph is None else [left_ent, mid_glyph, right_ent]
         row = Group(*items).arrange(RIGHT, buff=buff, aligned_edge=DOWN)
         right_ent.emblem.match_y(left_ent.emblem)
@@ -341,23 +318,34 @@ def ch02_build_merge_vs_silo_diagram():
             mid_glyph.match_y(left_ent.emblem)
         return row
 
-    r_hdr_txt = ar_single_label("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
-    r_hdr_rule = _divider(color=teal_c, width=col_w, stroke_width=2.4, opacity=0.90)
-    l_hdr_txt = ar_single_label("خيار التكرار", max_width=col_w, color=C.CORAL_TINT, size=44, alignment="RIGHT", weight="BOLD")
-    l_hdr_rule = _divider(color=coral_c, width=col_w, stroke_width=2.4, opacity=0.90)
-
-    s_ur, s_ip = _ur_entity(coral_c), _qmark_entity(coral_c)
+    s_ur, s_ip = _ch02_merge_entity("بوابة أور", coral_c, is_ur=True), _ch02_merge_entity("عراق باس", coral_c, is_ur=False)
     x_ic = VGroup(
         Line([-0.16, -0.16, 0], [0.16, 0.16, 0], color=coral_c, stroke_width=4.6),
         Line([-0.16, 0.16, 0], [0.16, -0.16, 0], color=coral_c, stroke_width=4.6),
     )
-    l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.42)
+    l_top_nodes = _align_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.42)
 
-    n_ur, n_ip = _ur_entity(teal_c), _qmark_entity(teal_c)
+    n_ur, n_ip = _ch02_merge_entity("بوابة أور", teal_c, is_ur=True), _ch02_merge_entity("عراق باس", teal_c, is_ur=False)
     pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
-    r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
+    r_top_nodes = _align_pair(n_ip, n_ur, buff=pair_span)
+    return r_top_nodes, l_top_nodes, n_ur, n_ip, s_ur, s_ip, x_ic
 
-    # Boxless uncircled unified-gateway outcome (geometric diamond beacon + accent rule)
+
+def ch02_build_merge_vs_silo_diagram():
+    """Boxless RTL architectural comparison for S14UnifyOrRepeat: Unified Gateway (RIGHT)
+    vs Duplicated Silos (LEFT) with zero circled icons."""
+    from manim import DashedLine, Polygon
+
+    teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
+    col_w, col_gap = 5.10, 0.46
+
+    r_hdr_txt = _ch02_lbl("خيار التوحيد", max_width=col_w, color=C.TEAL_LIGHT, size=44, alignment="RIGHT", weight="BOLD")
+    r_hdr_rule = _divider(color=teal_c, width=col_w, stroke_width=2.4, opacity=0.90)
+    l_hdr_txt = _ch02_lbl("خيار التكرار", max_width=col_w, color=C.CORAL_TINT, size=44, alignment="RIGHT", weight="BOLD")
+    l_hdr_rule = _divider(color=coral_c, width=col_w, stroke_width=2.4, opacity=0.90)
+
+    r_top_nodes, l_top_nodes, n_ur, n_ip, s_ur, s_ip, x_ic = _ch02_merge_entity_rows(teal_c, coral_c)
+
     n_hub_lbl = scaled_ar_label("بوابة واحدة", max_width=col_w - 0.70, color=C.GOLD_LIGHT, size=28, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
     n_hub_ic = VGroup(
         Polygon([0, 0.20, 0], [0.18, 0, 0], [0, -0.20, 0], [-0.18, 0, 0], fill_color=teal_c, fill_opacity=0.26, stroke_color=teal_c, stroke_width=2.6),
@@ -372,10 +360,8 @@ def ch02_build_merge_vs_silo_diagram():
     s_out_lbl = scaled_ar_label("تشتيت المواطن", max_width=col_w, color=C.CREAM, size=28, alignment="RIGHT", fit_via_scale=True, weight=NORMAL)
     s_out_rule = _divider(color=coral_c, width=col_w, stroke_width=3.0, opacity=0.88)
 
-    col_gap = 0.46
     icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
     v_div = _divider(color=C.CREAM, height=4.4, orientation="v", stroke_width=3.0, opacity=0.72)
-
     r_top_nodes.next_to(v_div, RIGHT, buff=icon_gap)
     l_top_nodes.next_to(v_div, LEFT, buff=icon_gap).match_y(r_top_nodes)
     icon_row = Group(r_top_nodes, l_top_nodes).match_y(v_div)
@@ -383,10 +369,11 @@ def ch02_build_merge_vs_silo_diagram():
     hdr_y = float(icon_row.get_top()[1]) + 0.82
     r_hdr_rule.next_to(v_div, RIGHT, buff=col_gap).set_y(hdr_y)
     l_hdr_rule.next_to(v_div, LEFT, buff=col_gap).set_y(hdr_y)
-    taller_hdr = r_hdr_txt if float(r_hdr_txt.height) >= float(l_hdr_txt.height) else l_hdr_txt
-    shorter_hdr = l_hdr_txt if taller_hdr is r_hdr_txt else r_hdr_txt
-    taller_rule = r_hdr_rule if taller_hdr is r_hdr_txt else l_hdr_rule
-    shorter_rule = l_hdr_rule if taller_hdr is r_hdr_txt else r_hdr_rule
+    taller_hdr, shorter_hdr, taller_rule, shorter_rule = (
+        (r_hdr_txt, l_hdr_txt, r_hdr_rule, l_hdr_rule)
+        if float(r_hdr_txt.height) >= float(l_hdr_txt.height)
+        else (l_hdr_txt, r_hdr_txt, l_hdr_rule, r_hdr_rule)
+    )
     taller_hdr.next_to(taller_rule, UP, buff=0.14).align_to(taller_rule, RIGHT)
     shorter_hdr.align_to(taller_hdr, UP).align_to(shorter_rule, RIGHT)
     r_hdr, l_hdr = VGroup(r_hdr_txt, r_hdr_rule), VGroup(l_hdr_txt, l_hdr_rule)
@@ -400,13 +387,11 @@ def ch02_build_merge_vs_silo_diagram():
     r_target_y, r_target_x = float(n_hub_row.get_top()[1]) + 0.14, float(n_hub_row.get_center()[0])
     a_r1 = Arrow(n_ur.get_bottom() + DOWN * 0.06, RIGHT * (r_target_x + 0.34) + UP * r_target_y, color=teal_c, buff=0.06, stroke_width=2.6, tip_length=0.22)
     a_r2 = Arrow(n_ip.get_bottom() + DOWN * 0.06, RIGHT * (r_target_x - 0.34) + UP * r_target_y, color=teal_c, buff=0.06, stroke_width=2.6, tip_length=0.22)
-
     l_target_y = float(s_out_lbl.get_top()[1]) + 0.14
     d_l1 = DashedLine(RIGHT * float(s_ur.get_center()[0]) + UP * (float(s_ur.get_bottom()[1]) - 0.08), RIGHT * float(s_ur.get_center()[0]) + UP * l_target_y, color=coral_c, stroke_width=2.4, dash_length=0.11)
     d_l2 = DashedLine(RIGHT * float(s_ip.get_center()[0]) + UP * (float(s_ip.get_bottom()[1]) - 0.08), RIGHT * float(s_ip.get_center()[0]) + UP * l_target_y, color=coral_c, stroke_width=2.4, dash_length=0.11)
 
-    right_panel = Group(r_hdr, r_top_nodes, n_hub, a_r1, a_r2)
-    left_panel = Group(l_hdr, l_top_nodes, s_out, d_l1, d_l2)
+    right_panel, left_panel = Group(r_hdr, r_top_nodes, n_hub, a_r1, a_r2), Group(l_hdr, l_top_nodes, s_out, d_l1, d_l2)
     div_top = max(float(right_panel.get_top()[1]), float(left_panel.get_top()[1]))
     div_bot = min(float(right_panel.get_bottom()[1]), float(left_panel.get_bottom()[1]))
     v_div.put_start_and_end_on(RIGHT * float(v_div.get_x()) + UP * div_top, RIGHT * float(v_div.get_x()) + UP * div_bot)

@@ -137,7 +137,6 @@ def ch01_ministry_emblem(height: float = 4.45):
     traces_img = _build_ministry_emblem_traces_image()
     traces_mob = ImageMobject(np.asarray(traces_img))
     traces_mob.scale_to_fit_height(base_h)
-    traces_mob.lint_ignore = True
 
     inner_w = float(traces_mob.width) * 0.66
     line1 = ar_title(
@@ -181,32 +180,22 @@ def ch01_ministry_emblem(height: float = 4.45):
     return emblem
 
 
-def ch01_decree_vs_law_diagram():
-    """Concrete animated visual diagram for S02NoLaw:
-    layered ministerial decree folio with embossed wax seal, tilting balance beam,
-    and dashed hollow missing statute-book silhouette with warning cross."""
-    from manim import (
-        DL, DOWN, LEFT, RIGHT, UP,
-        Circle, DashedLine, DashedVMobject, Dot, Line, Polygon, RegularPolygon, RoundedRectangle, VGroup,
-    )
-    from components.layout import divider
-    from components.badges import CORAL
+def _ch01_decree_folio_and_seal():
+    """Build the layered ministerial decree folio sheets and embossed wax seal."""
+    from manim import DL, Circle, Dot, Polygon, RegularPolygon
 
     folio_shadow = RoundedRectangle(
         width=2.16, height=1.12, corner_radius=0.07,
         fill_color=C.BG_VOID, fill_opacity=0.65, stroke_width=0,
-    )
-    folio_shadow.shift(RIGHT * 0.08 + DOWN * 0.08)
+    ).shift(RIGHT * 0.08 + DOWN * 0.08)
     page_edge_2 = RoundedRectangle(
         width=2.10, height=1.06, corner_radius=0.06,
         fill_color=C.SURFACE, fill_opacity=0.92, stroke_color=C.BORDER, stroke_width=1.4,
-    )
-    page_edge_2.shift(RIGHT * 0.05 + DOWN * 0.05)
+    ).shift(RIGHT * 0.05 + DOWN * 0.05)
     page_edge_1 = RoundedRectangle(
         width=2.10, height=1.06, corner_radius=0.06,
         fill_color=C.SURFACE_ALT, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.5,
-    )
-    page_edge_1.shift(RIGHT * 0.025 + DOWN * 0.025)
+    ).shift(RIGHT * 0.025 + DOWN * 0.025)
     cover = RoundedRectangle(
         width=2.12, height=1.08, corner_radius=0.07,
         fill_color=C.SURFACE_ELEVATED, fill_opacity=0.98, stroke_color=GOLD, stroke_width=2.4,
@@ -247,8 +236,16 @@ def ch01_decree_vs_law_diagram():
     seal = VGroup(ribbon_l, ribbon_r, seal_outer, seal_inner, seal_dot).move_to(
         cover.get_corner(DL) + RIGHT * 0.24 + UP * 0.16
     )
-    seal.lint_ignore = True
-    decree_stack = VGroup(sheets, seal)
+    return VGroup(sheets, seal), sheets, seal
+
+
+def ch01_decree_vs_law_diagram():
+    """Concrete animated visual diagram for S02NoLaw:
+    layered ministerial decree folio with embossed wax seal, tilting balance beam,
+    and dashed hollow missing statute-book silhouette with warning cross."""
+    from manim import DashedLine, DashedVMobject, Dot, Line, Polygon
+
+    decree_stack, sheets, seal = _ch01_decree_folio_and_seal()
 
     pivot_base = RoundedRectangle(
         width=0.58, height=0.08, corner_radius=0.03, fill_color=GOLD, fill_opacity=0.85, stroke_width=0,
@@ -260,9 +257,7 @@ def ch01_decree_vs_law_diagram():
     pivot_base.next_to(pivot_tri, DOWN, buff=0.0)
     pivot = VGroup(pivot_tri, pivot_base)
     beam = divider(color=GOLD, width=2.16, stroke_width=2.4, opacity=1.0)
-    right_pan = Dot(point=beam.get_right(), radius=0.085, color=GOLD)
-    left_pan = Dot(point=beam.get_left(), radius=0.085, color=CORAL)
-    scale_arm = VGroup(beam, right_pan, left_pan)
+    scale_arm = VGroup(beam, Dot(point=beam.get_right(), radius=0.085, color=GOLD), Dot(point=beam.get_left(), radius=0.085, color=CORAL))
     scale_arm.next_to(pivot_tri, UP, buff=0.02)
     scale_grp = VGroup(scale_arm, pivot)
 
@@ -279,18 +274,15 @@ def ch01_decree_vs_law_diagram():
         color=CORAL, stroke_width=2.0, stroke_opacity=0.68, dash_length=0.10,
     )
     law_slot = VGroup(book_outline, book_spine)
-    slash_a = Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=2.8)
-    slash_b = Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=2.8)
-    warning_x = VGroup(slash_a, slash_b).move_to(book_outline.get_center() + LEFT * 0.14)
+    warning_x = VGroup(
+        Line([-0.26, 0.26, 0.0], [0.26, -0.26, 0.0], color=CORAL, stroke_width=2.8),
+        Line([-0.26, -0.26, 0.0], [0.26, 0.26, 0.0], color=CORAL, stroke_width=2.8),
+    ).move_to(book_outline.get_center() + LEFT * 0.14)
     missing_law = VGroup(law_slot, warning_x)
 
     diagram = VGroup(decree_stack, scale_grp, connector, missing_law).arrange(DOWN, buff=0.16)
-    diagram.sheets = sheets
-    diagram.seal = seal
-    diagram.scale_arm = scale_arm
-    diagram.connector = connector
-    diagram.law_slot = law_slot
-    diagram.warning_x = warning_x
+    diagram.sheets, diagram.seal, diagram.scale_arm = sheets, seal, scale_arm
+    diagram.connector, diagram.law_slot, diagram.warning_x = connector, law_slot, warning_x
     return diagram
 
 
@@ -470,15 +462,12 @@ def ch01_s06_institutional_bridge(safe_width: float = 11.38):
     nodes = VGroup()
     for target_mob, col in ((right_wing, gold_c), (pedestal, C.GOLD_LIGHT), (left_wing, teal_c)):
         d = Dot(radius=0.075, color=col, fill_opacity=0.98)
-        d.lint_ignore = True
         d.match_x(target_mob).match_y(bridge_rail)
         nodes.add(d)
 
     # Subtle telemetry chips flanking the pedestal
     chip_r = RoundedRectangle(width=0.44, height=0.08, corner_radius=0.03, fill_color=gold_c, fill_opacity=0.88, stroke_width=0)
     chip_l = RoundedRectangle(width=0.44, height=0.08, corner_radius=0.03, fill_color=teal_c, fill_opacity=0.88, stroke_width=0)
-    chip_r.lint_ignore = True
-    chip_l.lint_ignore = True
     chip_r.next_to(emblem, RIGHT, buff=0.22).match_y(emblem)
     chip_l.next_to(emblem, LEFT, buff=0.22).match_y(emblem)
 
@@ -826,7 +815,6 @@ def ch01_build_four_goals_colonnade(grid, hdr):
     max_hdr_h = max(float(b.height) for b in headers)
     for idx, h_block in enumerate(headers):
         slot_guide = Rectangle(width=col_w, height=max_hdr_h, fill_opacity=0.0, stroke_opacity=0.0)
-        slot_guide.lint_ignore = True
         h_block.align_to(slot_guide, UP).align_to(slot_guide, RIGHT)
         header_slots.append(VGroup(slot_guide, h_block))
         if idx < len(headers) - 1:
@@ -841,7 +829,6 @@ def ch01_build_four_goals_colonnade(grid, hdr):
     visual_floor_ref = Rectangle(
         width=float(top_band.width), height=max(float(v.height) for v in visuals), fill_opacity=0.0, stroke_opacity=0.0,
     )
-    visual_floor_ref.lint_ignore = True
     visual_floor_ref.next_to(VGroup(*header_slots), DOWN, buff=0.34)
     for slot, vis in zip(header_slots, visuals):
         vis.match_x(slot).align_to(visual_floor_ref, DOWN)
@@ -858,7 +845,6 @@ def ch01_build_four_goals_colonnade(grid, hdr):
     for (_, _, _, accent, _, _), vis in zip(specs, visuals):
         acc_c = _ui_color(accent, C.BG)
         node = Dot(radius=0.075, color=acc_c, fill_opacity=0.98)
-        node.lint_ignore = True
         node.match_x(vis).match_y(bus_rail)
         stem_h = max(0.08, abs(float(visual_floor_ref.get_bottom()[1]) - float(bus_rail.get_center()[1])))
         stem = divider(color=acc_c, height=stem_h, orientation="v", stroke_width=2.2, opacity=0.82)
@@ -874,7 +860,6 @@ def ch01_build_four_goals_colonnade(grid, hdr):
         width=0.07, height=max(0.28, float(synth_txt.height) * 0.85), corner_radius=0.03,
         fill_color=_ui_color(GOLD, C.BG), fill_opacity=0.96, stroke_width=0,
     )
-    synth_bar.lint_ignore = True
     synth_strip = rtl_row(synth_bar, synth_txt, buff=0.20)
     synth_strip.next_to(bus_grp, DOWN, buff=0.26).align_to(bus_rail, RIGHT)
 
