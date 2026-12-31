@@ -65,7 +65,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import pct_num
-from components.cards import layout_portrait_shot
+from components.cards import boxless_callout, layout_portrait_shot
 from components.icons import load_brand_icon
 from components.layout import (
     ar_single_label as _ch04_lbl,
@@ -1182,40 +1182,29 @@ class S29TheMath(ShotScene):
     + boxless hypothetical margin-scenario strip over a subject-matched e-commerce plate."""
 
     def construct(self):
-        from components.cards import boxless_callout
-
-        plate_mob = _ch04_plate(
-            "card_laptop.jpg",
-            darken=0.42,
-            tint=0.34,
-            focus=(0.50, 0.50),
-            blur=2,
-        )
+        plate_mob = _ch04_plate("card_laptop.jpg", darken=0.42, tint=0.34, focus=(0.50, 0.50), blur=2)
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR,
-            accent=GOLD,
-            title_size=SIZE.main_title,
-        )
+        hdr = grid.header_zone(PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR, accent=GOLD, title_size=SIZE.main_title)
         teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
         tax_pct = ar_numeric_expr(f"{CORPORATE_TAX_RATE_PERCENT}%")
 
-        t_low = tower_3d(height=0.40, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.95, tilt_deg=(16, -20))
-        t_high = tower_3d(height=0.76, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
-        t_ceil = tower_3d(height=2.48, width=0.68, depth=0.38, color=coral_c, fill_opacity=0.96, tilt_deg=(16, -20))
-        towers = VGroup(t_low, t_high, t_ceil).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
+        specs = [
+            (0.40, teal_c, 0.95, str(PROFIT_TAX_LOW_MILLIONS), C.TEAL_LIGHT, 0.76),
+            (0.76, gold_c, 0.95, str(PROFIT_TAX_HIGH_MILLIONS), C.GOLD_LIGHT, 0.76),
+            (2.48, coral_c, 0.96, str(IMPOSSIBLE_TAX_CEILING_MILLIONS), C.CORAL_TINT, 0.82),
+        ]
+        towers = VGroup(*[
+            tower_3d(height=h, width=0.68, depth=0.38, color=col, fill_opacity=op, tilt_deg=(16, -20))
+            for h, col, op, _, _, _ in specs
+        ]).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
         plinth = plinth_3d(
-            width=3.20,
-            color=gold_c,
-            height=0.14,
-            depth=0.44,
-            fill_opacity=0.82,
-            tilt_deg=(16, -20),
+            width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, -20),
         ).next_to(towers, DOWN, buff=0.04)
-        l1 = shot_bignum(str(PROFIT_TAX_LOW_MILLIONS), size=38, color=C.TEAL_LIGHT).scale(0.76).next_to(t_low, UP, buff=0.10)
-        l2 = shot_bignum(str(PROFIT_TAX_HIGH_MILLIONS), size=38, color=C.GOLD_LIGHT).scale(0.76).next_to(t_high, UP, buff=0.10)
-        l3 = shot_bignum(str(IMPOSSIBLE_TAX_CEILING_MILLIONS), size=38, color=C.CORAL_TINT).scale(0.82).next_to(t_ceil, UP, buff=0.10)
-        ledger_3d = VGroup(plinth, towers, l1, l2, l3)
+        labels = [
+            shot_bignum(val, size=38, color=lcol).scale(sc).next_to(t, UP, buff=0.10)
+            for t, (_, _, _, val, lcol, sc) in zip(towers, specs)
+        ]
+        ledger_3d = VGroup(plinth, towers, *labels)
         ledger_3d.towers = towers
         ledger_3d.plinth = plinth
 
@@ -1226,27 +1215,16 @@ class S29TheMath(ShotScene):
                 (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", CORAL),
             ],
             max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
-            width=7.10,
-            bar_height=0.12,
-            depth=0.08,
-            row_buff=0.32,
-            label_size=26,
-            value_size=38,
-            value_weight="BOLD",
+            width=7.10, bar_height=0.12, depth=0.08, row_buff=0.32,
+            label_size=26, value_size=38, value_weight="BOLD",
         )
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
                 _row.value_mob.set_color(C.CREAM)
 
         formula_strip = boxless_callout(
-            PROFIT_TAX_MARGIN_SCENARIO_FULL_AR,
-            TEAL,
-            icon_name="graph-up-arrow",
-            max_width=10.4,
-            size=26,
-            text_col=C.CREAM,
-            underline=False,
-            secondary=True,
+            PROFIT_TAX_MARGIN_SCENARIO_FULL_AR, TEAL, icon_name="graph-up-arrow",
+            max_width=10.4, size=26, text_col=C.CREAM, underline=False, secondary=True,
         )
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
         top_split = rtl_row(ledger_3d, v_div, bars, buff=0.34, aligned_edge=ORIGIN)
@@ -1262,15 +1240,11 @@ class S29TheMath(ShotScene):
                 Indicate(ledger_3d.towers[0], scale_factor=1.10, color=teal_c),
                 Indicate(bars.rows[0], scale_factor=1.04, color=teal_c),
                 Indicate(bars.rows[1], scale_factor=1.04, color=gold_c),
-                run_time=1.15,
-                rate_func=EASE.expressive,
+                run_time=1.15, rate_func=EASE.expressive,
             )
 
         show(
-            self,
-            "S29",
-            plate_mob,
-            hdr,
+            self, "S29", plate_mob, hdr,
             [
                 ("هامش", Group(ledger_3d.plinth, ledger_3d.towers[0], ledger_3d[2], v_div, bars.rows[0]), "rise"),
                 ("ضريبة", None, "none"),
@@ -1278,9 +1252,7 @@ class S29TheMath(ShotScene):
                 ("مليون", None, "none"),
                 ("عشرين", Group(ledger_3d.towers[2], ledger_3d[4], bars.rows[2], formula_strip), "pop"),
             ],
-            place_head=False,
-            head_cue="خمسة",
-            fg_motion=_s29_motion,
+            place_head=False, head_cue="خمسة", fg_motion=_s29_motion,
         )
 
 

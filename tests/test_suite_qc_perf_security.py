@@ -6302,7 +6302,7 @@ def test_qc_fail_closed_corrupt_png_logo_palette_boilerplate_and_clip_ocr(tmp_pa
 
     bad_viols, good_viols = [], []
     media_selector.audit_manifest_visual_verification({"path": "ch02_04/x.jpg", "visual_verified": True, "screening_method": "visual_inspection_wave63", "screening_notes": "ok"}, "ch02_04/x.jpg", require_provenance=True, violations=bad_viols)
-    media_selector.audit_manifest_visual_verification({"path": "ch02_04/y.jpg", "visual_verified": True, "screening_method": "manual_visual_check", "screening_notes": "Clean Baghdad skyline 8K plate verified visually."}, "ch02_04/y.jpg", require_provenance=True, violations=good_viols)
+    media_selector.audit_manifest_visual_verification({"path": "ch02_04/y.jpg", "visual_verified": True, "screening_method": "manual_visual_check", "screening_notes": "Clean Baghdad skyline 8K plate verified visually.", "vision_semantic_score": 0.90}, "ch02_04/y.jpg", require_provenance=True, violations=good_viols)
     assert bad_viols and good_viols == []
 
     ep_dir = tmp_path / "videos" / "demo"

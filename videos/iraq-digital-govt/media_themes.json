@@ -216,13 +216,6 @@
     "query": "town hall council chamber table desk interior",
     "transparent": false
   },
-  "kirkuk_bazaar": {
-    "accent": "GOLD",
-    "context_ar": "السوق التجاري وحساب التجارة الإلكترونية",
-    "motif": "market",
-    "query": "bazaar market stalls Iraq commerce",
-    "transparent": false
-  },
   "kirkuk_bazaar2": {
     "accent": "CORAL",
     "context_ar": "المتاجر الصغيرة وحركة البيع بالسوق وتكاليف التوصيل",
