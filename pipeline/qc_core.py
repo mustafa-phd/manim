@@ -167,6 +167,11 @@ _VIDEO_SAMPLE_ENTRY_TYPES = frozenset({
 DEFAULT_MAX_SPEECH_LRA_LU = 11.0
 DEFAULT_MAX_SHORT_TERM_LUFS = -8.5
 DEFAULT_MAX_MOMENTARY_LUFS = -6.0
+DEFAULT_MIN_PHASE_CORRELATION = 0.0
+DEFAULT_WARN_PHASE_CORRELATION = 0.25
+DEFAULT_MAX_DC_OFFSET = 0.01
+DEFAULT_MAX_FLAT_FACTOR = 3.0
+DEFAULT_CLIPPING_PEAK_DB = -0.1
 FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 
@@ -1548,6 +1553,82 @@ def _check_export_mp4_atoms(mp4_info, record):
     return fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata
 
 
+def _check_export_signal_integrity(
+    loudness_info,
+    *,
+    true_peak: float | None,
+    audio_channels: int | None,
+    record,
+    warnings: list[str] | None = None,
+) -> tuple[float | None, float | None, float | None, float | None]:
+    """Evaluate stereo phase correlation, DC offset, and flat-top clipping from single-pass audio metrics."""
+    if not isinstance(loudness_info, Mapping):
+        return None, None, None, None
+    phase_corr = safe_float(loudness_info.get("phase_correlation_mean"))
+    dc_offset = safe_float(loudness_info.get("dc_offset"))
+    flat_factor = safe_float(loudness_info.get("flat_factor"))
+    peak_level_db = safe_float(loudness_info.get("peak_level_db"))
+    is_silent = bool(loudness_info.get("is_silent", False))
+    is_mono = audio_channels is not None and int(audio_channels) == 1
+
+    if phase_corr is not None and math.isfinite(phase_corr) and not is_mono and not is_silent:
+        ok_phase = phase_corr >= DEFAULT_MIN_PHASE_CORRELATION
+        if not ok_phase:
+            detail = (
+                f"audio_phase_correlation: stereo phase correlation mean {phase_corr:.3f} "
+                f"< {DEFAULT_MIN_PHASE_CORRELATION:.2f} (mono fold-down cancellation risk)"
+            )
+        elif phase_corr < DEFAULT_WARN_PHASE_CORRELATION:
+            detail = (
+                f"phase correlation mean {phase_corr:.3f} < {DEFAULT_WARN_PHASE_CORRELATION:.2f} "
+                f"warning threshold (narrow mono compatibility margin)"
+            )
+            if warnings is not None:
+                warnings.append(f"audio_phase_correlation warning: {detail}")
+        else:
+            detail = f"stereo phase correlation mean {phase_corr:.3f} >= {DEFAULT_MIN_PHASE_CORRELATION:.2f}"
+        record(
+            "audio_phase_correlation",
+            ok_phase,
+            detail,
+            actual=round(phase_corr, 4),
+            expected=f">= {DEFAULT_MIN_PHASE_CORRELATION:.2f} (warn < {DEFAULT_WARN_PHASE_CORRELATION:.2f})",
+        )
+
+    if dc_offset is not None and math.isfinite(dc_offset):
+        ok_dc = abs(dc_offset) <= DEFAULT_MAX_DC_OFFSET
+        record(
+            "audio_dc_offset",
+            ok_dc,
+            (
+                f"audio_dc_offset: |DC offset| {abs(dc_offset):.4f} > {DEFAULT_MAX_DC_OFFSET:.2f}"
+                if not ok_dc
+                else f"|DC offset| {abs(dc_offset):.4f} <= {DEFAULT_MAX_DC_OFFSET:.2f}"
+            ),
+            actual=round(dc_offset, 6),
+            expected=f"abs <= {DEFAULT_MAX_DC_OFFSET:.2f}",
+        )
+
+    if flat_factor is not None and math.isfinite(flat_factor) and not is_silent:
+        eff_peak = peak_level_db if (peak_level_db is not None and math.isfinite(peak_level_db)) else true_peak
+        peak_clipping = eff_peak is None or (math.isfinite(eff_peak) and eff_peak >= DEFAULT_CLIPPING_PEAK_DB)
+        ok_clip = not (flat_factor >= DEFAULT_MAX_FLAT_FACTOR and peak_clipping)
+        record(
+            "audio_clipping",
+            ok_clip,
+            (
+                f"audio_clipping: flat_factor {flat_factor:.2f} >= {DEFAULT_MAX_FLAT_FACTOR:.1f} "
+                f"with peak {eff_peak} dBFS (consecutive flat-top clipped samples)"
+                if not ok_clip
+                else f"flat_factor {flat_factor:.2f} < {DEFAULT_MAX_FLAT_FACTOR:.1f}"
+            ),
+            actual={"flat_factor": round(flat_factor, 4), "peak_level_db": eff_peak},
+            expected=f"flat_factor < {DEFAULT_MAX_FLAT_FACTOR:.1f}",
+        )
+
+    return phase_corr, dc_offset, flat_factor, peak_level_db
+
+
 def _check_export_loudness(
     loudness_info,
     *,
@@ -1558,6 +1639,8 @@ def _check_export_loudness(
     loudness_max_lra_lu,
     loudness_max_short_term_lufs,
     loudness_max_momentary_lufs=None,
+    audio_channels=None,
+    warnings=None,
     record,
 ):
     if loudness_info is None:
@@ -1606,6 +1689,13 @@ def _check_export_loudness(
             "lra": f"<= {max_lra}", "short_term_max_lufs": f"<= {max_st}",
             "momentary_max_lufs": f"<= {max_mom}",
         },
+    )
+    _check_export_signal_integrity(
+        loudness_info,
+        true_peak=true_peak,
+        audio_channels=audio_channels,
+        record=record,
+        warnings=warnings,
     )
     return lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max
 
@@ -1720,7 +1810,8 @@ def _qcc_check_export_audio_and_av(
 def _check_export_delivery(
     fmt, v, au, spec, *, fps, keyframe_info, mp4_info, loudness_info, standard, check_bitrate,
     require_av_parity, max_av_drift_s, loudness_target_lufs, loudness_tolerance_lu, true_peak_max_dbtp,
-    loudness_max_lra_lu=None, loudness_max_short_term_lufs=None, loudness_max_momentary_lufs=None, record,
+    loudness_max_lra_lu=None, loudness_max_short_term_lufs=None, loudness_max_momentary_lufs=None,
+    warnings=None, record,
 ):
     """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
     raw_br = safe_float(v.get("bit_rate"))
@@ -1745,8 +1836,13 @@ def _check_export_delivery(
         loudness_info, standard=standard, loudness_target_lufs=loudness_target_lufs,
         loudness_tolerance_lu=loudness_tolerance_lu, true_peak_max_dbtp=true_peak_max_dbtp,
         loudness_max_lra_lu=loudness_max_lra_lu, loudness_max_short_term_lufs=loudness_max_short_term_lufs,
-        loudness_max_momentary_lufs=loudness_max_momentary_lufs, record=record,
+        loudness_max_momentary_lufs=loudness_max_momentary_lufs, audio_channels=a_ch,
+        warnings=warnings, record=record,
     )
+    sig_phase = safe_float(loudness_info.get("phase_correlation_mean")) if isinstance(loudness_info, Mapping) else None
+    sig_dc = safe_float(loudness_info.get("dc_offset")) if isinstance(loudness_info, Mapping) else None
+    sig_flat = safe_float(loudness_info.get("flat_factor")) if isinstance(loudness_info, Mapping) else None
+    sig_peak_db = safe_float(loudness_info.get("peak_level_db")) if isinstance(loudness_info, Mapping) else None
     return {
         "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
         "fast_start": fast_start, "edit_list": edit_list,
@@ -1755,6 +1851,7 @@ def _check_export_delivery(
         "audio_codec": a_codec, "audio_sample_rate": a_sr, "audio_channels": a_ch, "audio_bitrate_bps": a_br,
         "lufs": lufs, "true_peak": true_peak, "lra": lra, "lra_applicable": lra_applicable,
         "short_term_max_lufs": short_term_max, "momentary_max_lufs": momentary_max,
+        "phase_correlation_mean": sig_phase, "dc_offset": sig_dc, "flat_factor": sig_flat, "peak_level_db": sig_peak_db,
         "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff, "video_bitrate_mbps": v_br_mbps,
     }
 
@@ -1803,6 +1900,7 @@ def evaluate_export_encoding(
     au = au or {}
     checks: dict[str, dict[str, object]] = {}
     violations: list[str] = []
+    warnings: list[str] = []
 
     def record(name, ok, detail, *, actual=None, expected=None):
         checks[name] = {"ok": bool(ok), "detail": detail, "actual": actual, "expected": expected}
@@ -1849,6 +1947,7 @@ def evaluate_export_encoding(
         loudness_max_lra_lu=loudness_max_lra_lu,
         loudness_max_short_term_lufs=loudness_max_short_term_lufs,
         loudness_max_momentary_lufs=loudness_max_momentary_lufs,
+        warnings=warnings,
         record=record,
     )
     report = {
@@ -1856,6 +1955,7 @@ def evaluate_export_encoding(
         "profile": spec["name"] if spec else None,
         "checks": checks,
         "violations": violations,
+        "warnings": warnings,
         "metrics": {**video_metrics, **delivery_metrics},
     }
     return [("FAIL", msg) for msg in violations], report
@@ -1872,6 +1972,42 @@ _FREEZE_START_RE = re.compile(r"freeze_start: ([\d.]+)")
 _FREEZE_DUR_RE = re.compile(r"freeze_duration: ([\d.]+)")
 _SILENCE_START_RE = re.compile(r"silence_start: (-?[\d.]+)")
 _SILENCE_DUR_RE = re.compile(r"silence_duration: ([\d.]+)")
+_PHASE_META_RE = re.compile(r"lavfi\.aphasemeter\.phase\s*=\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_DC_RE = re.compile(r"DC offset:\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_FLAT_RE = re.compile(r"Flat factor:\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_PEAK_RE = re.compile(r"Peak level dB:\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_META_DC_RE = re.compile(r"lavfi\.astats\.Overall\.DC_offset\s*=\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_META_FLAT_RE = re.compile(r"lavfi\.astats\.Overall\.Flat_factor\s*=\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+_ASTATS_META_PEAK_RE = re.compile(r"lavfi\.astats\.Overall\.Peak_level\s*=\s*" + _EBUR128_NUM_PATTERN, re.IGNORECASE)
+
+
+def _parse_audio_signal_integrity_stderr(err: str) -> dict[str, float | None]:
+    """Parse stereo phase correlation mean, overall DC offset, flat factor, and peak level from single-pass stderr."""
+    phases: list[float] = []
+    for raw in _PHASE_META_RE.findall(err):
+        val = _parse_raw_loudness_float(raw)
+        if val is not None and math.isfinite(val):
+            phases.append(val)
+    phase_mean = (sum(phases) / len(phases)) if phases else None
+
+    overall_idx = err.rfind("Overall")
+    overall_tail = err[overall_idx:] if overall_idx >= 0 else ""
+
+    def _finite_match(primary_re: re.Pattern[str], fallback_re: re.Pattern[str]) -> float | None:
+        m = primary_re.search(overall_tail) if overall_tail else None
+        raw_val = m.group(1) if m else None
+        if raw_val is None:
+            hits = fallback_re.findall(err)
+            raw_val = hits[-1] if hits else None
+        parsed_val = _parse_raw_loudness_float(raw_val)
+        return parsed_val if (parsed_val is not None and math.isfinite(parsed_val)) else None
+
+    return {
+        "phase_correlation_mean": phase_mean,
+        "dc_offset": _finite_match(_ASTATS_DC_RE, _ASTATS_META_DC_RE),
+        "flat_factor": _finite_match(_ASTATS_FLAT_RE, _ASTATS_META_FLAT_RE),
+        "peak_level_db": _finite_match(_ASTATS_PEAK_RE, _ASTATS_META_PEAK_RE),
+    }
 
 
 def _parse_ebur128_stderr(err):
@@ -1973,6 +2109,14 @@ def _build_unparsed_loudness_result(
         "within_lra": False,
         "within_short_term": False,
         "within_momentary": False,
+        "phase_correlation_mean": None,
+        "dc_offset": None,
+        "flat_factor": None,
+        "peak_level_db": None,
+        "within_phase": True,
+        "phase_warning": False,
+        "within_dc_offset": True,
+        "within_clipping": True,
         "within_target": False,
         "parsed": False,
     }
@@ -2000,8 +2144,12 @@ def _qcc_build_loudness_report(
     max_lra_lu: float,
     max_short_term_lufs: float,
     max_momentary_lufs: float,
+    phase_correlation_mean: float | None = None,
+    dc_offset: float | None = None,
+    flat_factor: float | None = None,
+    peak_level_db: float | None = None,
 ) -> dict[str, object]:
-    """Assemble the canonical loudness compliance dictionary from parsed EBU R128 / loudnorm values."""
+    """Assemble the canonical loudness and signal-integrity dictionary from single-pass FFmpeg values."""
     finite = (
         integrated is not None and math.isfinite(integrated)
         and true_peak is not None and math.isfinite(true_peak)
@@ -2014,8 +2162,16 @@ def _qcc_build_loudness_report(
     within_short_term = True if short_term_max is None else (math.isfinite(short_term_max) and short_term_max <= float(max_short_term_lufs))
     within_momentary = True if momentary_max is None else (math.isfinite(momentary_max) and momentary_max <= float(max_momentary_lufs))
 
-    def _fmt(val: float | None) -> float | None:
-        return None if val is None else (round(val, 3) if math.isfinite(val) else val)
+    eff_phase = None if (is_silent or phase_correlation_mean is None or not math.isfinite(phase_correlation_mean)) else phase_correlation_mean
+    within_phase = True if eff_phase is None else (eff_phase >= DEFAULT_MIN_PHASE_CORRELATION)
+    phase_warning = eff_phase is not None and (DEFAULT_MIN_PHASE_CORRELATION <= eff_phase < DEFAULT_WARN_PHASE_CORRELATION)
+    within_dc_offset = True if (dc_offset is None or not math.isfinite(dc_offset)) else (abs(dc_offset) <= DEFAULT_MAX_DC_OFFSET)
+    eff_peak = peak_level_db if (peak_level_db is not None and math.isfinite(peak_level_db)) else true_peak
+    clip_peak_active = eff_peak is None or (math.isfinite(eff_peak) and eff_peak >= DEFAULT_CLIPPING_PEAK_DB)
+    within_clipping = True if (is_silent or flat_factor is None or not math.isfinite(flat_factor)) else not (flat_factor >= DEFAULT_MAX_FLAT_FACTOR and clip_peak_active)
+
+    def _fmt(val: float | None, digits: int = 3) -> float | None:
+        return None if val is None else (round(val, digits) if math.isfinite(val) else val)
 
     return {
         "standard": standard,
@@ -2026,9 +2182,18 @@ def _qcc_build_loudness_report(
         "target_lufs": target_lufs, "target_tp": target_tp,
         "max_lra_lu": float(max_lra_lu), "max_short_term_lufs": float(max_short_term_lufs),
         "max_momentary_lufs": float(max_momentary_lufs), "lra_applicable": lra_applicable,
+        "phase_correlation_mean": _fmt(eff_phase, 4),
+        "dc_offset": _fmt(dc_offset, 6),
+        "flat_factor": _fmt(flat_factor, 4),
+        "peak_level_db": _fmt(peak_level_db, 3),
         "is_silent": is_silent, "finite": finite, "within_lufs": within_lufs, "within_tp": within_tp,
         "within_lra": within_lra, "within_short_term": within_short_term, "within_momentary": within_momentary,
-        "within_target": within_lufs and within_tp and within_lra and within_short_term and within_momentary,
+        "within_phase": within_phase, "phase_warning": phase_warning,
+        "within_dc_offset": within_dc_offset, "within_clipping": within_clipping,
+        "within_target": (
+            within_lufs and within_tp and within_lra and within_short_term and within_momentary
+            and within_phase and within_dc_offset and within_clipping
+        ),
         "parsed": True,
     }
 
@@ -2061,7 +2226,11 @@ def measure_loudness(
     target_lufs, target_tp, default_tol = STANDARDS[standard]
     tol_lu = float(default_tol if tolerance_lu is None else tolerance_lu)
 
-    af_chain = f"ebur128=peak=true,silencedetect=n=-50dB:d={float(silence_d):g}" if include_silence else "ebur128=peak=true"
+    base_af = (
+        "ebur128=peak=true,aphasemeter=video=0,"
+        "ametadata=mode=print:key=lavfi.aphasemeter.phase,astats=metadata=1:reset=0"
+    )
+    af_chain = f"{base_af},silencedetect=n=-50dB:d={float(silence_d):g}" if include_silence else base_af
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-nostats", "-vn",
@@ -2072,6 +2241,7 @@ def measure_loudness(
     )
     err = proc.stderr or ""
     parsed = _parse_ebur128_stderr(err)
+    sig = _parse_audio_signal_integrity_stderr(err)
     thresh = offset = short_term_max = momentary_max = None
     lra_applicable = True
     if parsed is not None:
@@ -2098,6 +2268,10 @@ def measure_loudness(
         thresh=thresh, offset=offset, target_lufs=target_lufs, target_tp=target_tp, tol_lu=tol_lu,
         tp_tolerance_db=tp_tolerance_db, max_lra_lu=max_lra_lu,
         max_short_term_lufs=max_short_term_lufs, max_momentary_lufs=max_momentary_lufs,
+        phase_correlation_mean=sig["phase_correlation_mean"],
+        dc_offset=sig["dc_offset"],
+        flat_factor=sig["flat_factor"],
+        peak_level_db=sig["peak_level_db"],
     )
     if include_silence:
         _, _, silence = _parse_detector_stderr(err, 0.0)
@@ -2718,15 +2892,37 @@ DEFAULT_FLASH_SCREEN = flash_screen
 _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
-def _qcc_measure_stem_loudness(stem_wav: Path, measure_fn) -> tuple[float | None, float | None, bool]:
-    """Measure a single dubbing stem and return (lufs, true_peak, is_silent)."""
+def _qcc_measure_stem_loudness(stem_wav: Path, measure_fn) -> tuple[float | None, float | None, bool, dict[str, object]]:
+    """Measure a single dubbing stem and return (lufs, true_peak, is_silent, raw_res)."""
     res = measure_fn(stem_wav) or {}
     raw_lufs = res.get("integrated_lufs") if res.get("integrated_lufs") is not None else res.get("lufs")
     raw_tp = res.get("true_peak_dbtp") if res.get("true_peak_dbtp") is not None else res.get("true_peak")
     lufs = safe_float(raw_lufs)
     tp = safe_float(raw_tp)
     is_silent = bool(res.get("is_silent")) or lufs is None or not math.isfinite(lufs)
-    return lufs, tp, is_silent
+    return lufs, tp, is_silent, dict(res)
+
+
+def _qcc_check_stem_signal_integrity(stem_name: str, res: Mapping[str, object], *, true_peak: float | None, violations: list[str]) -> None:
+    """Enforce stereo phase correlation, DC offset, and flat-top clipping on a non-silent stereo dubbing stem."""
+    phase_corr = safe_float(res.get("phase_correlation_mean"))
+    if phase_corr is not None and math.isfinite(phase_corr) and phase_corr < DEFAULT_MIN_PHASE_CORRELATION:
+        violations.append(
+            f"{stem_name}: stereo phase correlation mean {phase_corr:.3f} < {DEFAULT_MIN_PHASE_CORRELATION:.2f}"
+        )
+    dc_offset = safe_float(res.get("dc_offset"))
+    if dc_offset is not None and math.isfinite(dc_offset) and abs(dc_offset) > DEFAULT_MAX_DC_OFFSET:
+        violations.append(f"{stem_name}: |DC offset| {abs(dc_offset):.4f} > {DEFAULT_MAX_DC_OFFSET:.2f}")
+    flat_factor = safe_float(res.get("flat_factor"))
+    if flat_factor is not None and math.isfinite(flat_factor):
+        peak_db = safe_float(res.get("peak_level_db"))
+        eff_peak = peak_db if (peak_db is not None and math.isfinite(peak_db)) else true_peak
+        peak_clipping = eff_peak is None or (math.isfinite(eff_peak) and eff_peak >= DEFAULT_CLIPPING_PEAK_DB)
+        if flat_factor >= DEFAULT_MAX_FLAT_FACTOR and peak_clipping:
+            violations.append(
+                f"{stem_name}: flat_factor {flat_factor:.2f} >= {DEFAULT_MAX_FLAT_FACTOR:.1f} "
+                f"(peak {eff_peak} dBFS; flat-top clipping)"
+            )
 
 
 def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudness_fn=None):
@@ -2776,7 +2972,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
     dlg_silent = True
     if "dialogue_ar_iq.wav" in stems_by_name:
         try:
-            dlg_lufs, dlg_tp, dlg_silent = _qcc_measure_stem_loudness(stems_by_name["dialogue_ar_iq.wav"], _measure)
+            dlg_lufs, dlg_tp, dlg_silent, dlg_res = _qcc_measure_stem_loudness(stems_by_name["dialogue_ar_iq.wav"], _measure)
             if dlg_silent:
                 violations.append("dialogue_ar_iq.wav: silent or unmeasurable dialogue audio (expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)")
             else:
@@ -2784,6 +2980,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
                     violations.append(f"dialogue_ar_iq.wav: integrated loudness {dlg_lufs:.2f} LUFS outside -14.0 +/- 1.0 LUFS")
                 if dlg_tp is None or not math.isfinite(dlg_tp) or dlg_tp > -1.0 + 1e-6:
                     violations.append(f"dialogue_ar_iq.wav: true peak {dlg_tp!r} dBTP > -1.0 dBTP")
+                _qcc_check_stem_signal_integrity("dialogue_ar_iq.wav", dlg_res, true_peak=dlg_tp, violations=violations)
         except Exception as exc:
             violations.append(f"dialogue_ar_iq.wav: loudness error: {exc}")
 
@@ -2792,11 +2989,12 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         if stem_name == "dialogue_ar_iq.wav":
             continue
         try:
-            st_lufs, st_tp, st_silent = _qcc_measure_stem_loudness(stem_wav, _measure)
+            st_lufs, st_tp, st_silent, st_res = _qcc_measure_stem_loudness(stem_wav, _measure)
             if st_silent:
                 continue
             if st_tp is None or not math.isfinite(st_tp) or st_tp > -1.0 + 1e-6:
                 violations.append(f"{stem_name}: true peak {st_tp!r} dBTP > -1.0 dBTP")
+            _qcc_check_stem_signal_integrity(stem_name, st_res, true_peak=st_tp, violations=violations)
             if stem_name in ("me_stem_48khz.wav", "sfx_bus_48khz.wav") and not dlg_silent and dlg_lufs is not None:
                 if (sep_db := dlg_lufs - st_lufs) < min_sep_db - 1e-6:
                     violations.append(

@@ -455,12 +455,16 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
         "short_term_max_lufs": res.get("short_term_max_lufs"),
         "momentary_max_lufs": res.get("momentary_max_lufs"),
         "lra_applicable": bool(res.get("lra_applicable", True)),
+        "phase_correlation_mean": res.get("phase_correlation_mean"),
+        "dc_offset": res.get("dc_offset"),
+        "flat_factor": res.get("flat_factor"),
+        "peak_level_db": res.get("peak_level_db"),
         "silence": list(res.get("silence") or []),
     }
 
 
 def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, True Peak (dBTP), 3s short-term max, and 400ms momentary max via canonical `pipeline.qc_core.measure_loudness`."""
+    """Measure integrated LUFS, LRA, True Peak, short-term/momentary max, phase, DC offset, and clipping via `qc_core`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
         "lufs": res["lufs"],
@@ -469,6 +473,10 @@ def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
         "short_term_max_lufs": res.get("short_term_max_lufs"),
         "momentary_max_lufs": res.get("momentary_max_lufs"),
         "lra_applicable": bool(res.get("lra_applicable", True)),
+        "phase_correlation_mean": res.get("phase_correlation_mean"),
+        "dc_offset": res.get("dc_offset"),
+        "flat_factor": res.get("flat_factor"),
+        "peak_level_db": res.get("peak_level_db"),
     }
 
 
@@ -1005,6 +1013,7 @@ def evaluate_export_media(
         "profile": core_report["profile"],
         "checks": checks,
         "violations": violations,
+        "warnings": list(core_report.get("warnings") or []),
         "metrics": {**core_report["metrics"], **extra_metrics},
     }
 
@@ -3623,7 +3632,7 @@ def _validate_png_color_chunks(
     chunks: dict[str, object],
     *,
     require_cicp: bool = False,
-    require_srgb_fallback: bool = False,
+    require_srgb_fallback: bool = True,
 ) -> list[str]:
     """Return color-chunk violations for missing/invalid cICP, sRGB fallback, or illegal dual iCCP+sRGB."""
     errs: list[str] = []
@@ -3650,7 +3659,7 @@ def audit_rendered_pngs(
     *,
     min_indigo_ratio=0.35,
     require_cicp=False,
-    require_srgb_fallback=False,
+    require_srgb_fallback=True,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
@@ -5816,7 +5825,7 @@ def _inspect_clip_png_single_pass(
     check_flat_background=True,
     check_visual_qc=False,
     check_cicp=True,
-    check_srgb_fallback=False,
+    check_srgb_fallback=True,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
@@ -5881,7 +5890,7 @@ def _clip_qc_options_signature(
     check_flat_background,
     include_visual_qc,
     check_cicp,
-    check_srgb_fallback=False,
+    check_srgb_fallback=True,
     check_logo_palette,
     logo_reference_path,
     logo_reference_palette,
@@ -5975,7 +5984,7 @@ def _scan_clips_pngs_parallel(
     check_flat_background,
     include_visual_qc,
     check_cicp=True,
-    check_srgb_fallback=False,
+    check_srgb_fallback=True,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
@@ -6053,7 +6062,7 @@ def _audit_clips_ocr_screening(pngs: list[Path], violations: list[str]) -> list[
 def audit_clips_directory(
     episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True, require_full_coverage=False, check_flat_background=True,
-    include_visual_qc=False, check_cicp=True, check_srgb_fallback=False, check_logo_palette=None,
+    include_visual_qc=False, check_cicp=True, check_srgb_fallback=True, check_logo_palette=None,
     check_clip_ocr=False, max_workers=None,
 ):
     """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP/sRGB, texture, and scene coverage."""
@@ -8261,7 +8270,7 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
     }
 
 
-def check_captions_readability(deliver_dir):
+def check_captions_readability(deliver_dir, *, shot_cuts=None):
     """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT checks."""
     cap_mod = _captions_mod
     d_dir = Path(deliver_dir)
@@ -8331,6 +8340,7 @@ def check_captions_readability(deliver_dir):
             min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
             max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9,
             gap=MIN_CAPTION_GAP_S, require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"),
+            shot_cuts=shot_cuts,
         )
         for cue_idx, msg in val_problems:
             if not any(f"{prefix} cue {cue_idx}:" in existing and msg in existing for existing in violations):
@@ -9296,9 +9306,16 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
             tmp_en_srt, tmp_en_vtt = tmp_dir / "captions.en.srt", tmp_dir / "captions.en.vtt"
             tmp_manifest = tmp_dir / "localization_manifest.json"
 
+            dry_cuts = None
+            try:
+                from pipeline import build_video as _bv_mod
+                dry_cuts = _bv_mod.extract_episode_shot_cuts(ep_dir.name, repo_root=root) or None
+            except Exception:
+                dry_cuts = None
             ar_res = loc_mod.compile_ar_captions_from_script(
                 script_path=tmp_script, ar_srt_path=tmp_ar_srt, ar_vtt_path=tmp_ar_vtt,
                 segments_path=segments_path, write_script=True, episode_slug=ep_dir.name,
+                shot_cuts=dry_cuts,
             )
             en_manifest = loc_mod.export_en_captions(
                 ar_srt_path=tmp_ar_srt, en_srt_path=tmp_en_srt, en_vtt_path=tmp_en_vtt,

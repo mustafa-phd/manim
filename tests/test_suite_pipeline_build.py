@@ -592,12 +592,13 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
 
 def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path, repo_ast_cache):
     """Deterministic segment compilation into SRT/VTT with hard-fail on unmatched Arabic cues."""
-    from pipeline import localization_and_publish as loc
+    from pipeline import build_video as bv, localization_and_publish as loc
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     segments_path, script_path = ep_dir / "script_segments.json", ep_dir / "script-round36.txt"
     assert segments_path.is_file() and not (ep_dir / "script_ar_iq_v1.md").exists()
     manifest = loc.load_script_segments(segments_path)
-    ar_cues, en_cues, cue_rows = loc.compile_bilingual_captions_from_segments(manifest)
+    ep_cuts = bv.extract_episode_shot_cuts("iraq-digital-govt")
+    ar_cues, en_cues, cue_rows = loc.compile_bilingual_captions_from_segments(manifest, shot_cuts=ep_cuts)
     assert len(ar_cues) == 403 and len(en_cues) == 403 and len(cue_rows) == 403
     assert sum(1 for seg in manifest["segments"] if seg.get("kind") == "sdh") == 5
     assert sum(1 for c in ar_cues if "[" in c.text and "]" in c.text) == 5
@@ -4124,24 +4125,43 @@ def test_captions_17_cps_default_and_shot_cut_alignment():
 
 
 def test_verify_master_flash_parity_and_package_delivery_qc_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
-    """verify_master_export fails on WCAG flash violations and package_delivery handles QC JSON without status key."""
+    """verify_master_export evaluates canonical flash_screen schema across pass, strobe, decode_error, and exception."""
     from pipeline import localization_and_publish as lap, package_delivery as pd_mod
     mp4 = tmp_path / "strobe.mp4"
-    mp4.write_bytes(make_mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isom") + make_mp4_box(b"moov", b"") + make_mp4_box(b"mdat", b"\x00" * 16))
+    colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr))
+    mdia = make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", stsd))
+    mp4.write_bytes(make_mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isom") + make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", mdia))) + make_mp4_box(b"mdat", b"\x00" * 16))
     probe_json = json.dumps({
         "format": {"duration": "2.0", "bit_rate": "10000000"},
         "streams": [
-            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "pix_fmt": "yuv420p", "profile": "High", "level": 42, "field_order": "progressive", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "9700000"},
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "width": 1920, "height": 1080, "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "pix_fmt": "yuv420p", "profile": "High", "level": 42, "field_order": "progressive", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "9700000"},
             {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "2.0"},
         ],
     })
     monkeypatch.setattr(lap, "run_subprocess", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=probe_json, stderr=""))
     monkeypatch.setattr(lap, "_collect_master_loudness_info", lambda *_a, **_kw: ({"lufs": -14.0, "true_peak": -1.5, "lra": 4.0, "short_term_max_lufs": -11.0, "momentary_max_lufs": -9.0, "lra_applicable": True}, -14.0, -1.5, 4.0, -11.0, -9.0, True))
     monkeypatch.setattr(lap._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
-    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: {"ok": False, "peak_general_transitions_per_s": 20, "peak_red_transitions_per_s": 0})
-    rep = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
-    assert rep["passed"] is False and rep["checks"]["flash_safety"]["ok"] is False
-    assert any("flash/strobe" in e for e in rep["errors"])
+    monkeypatch.setattr(lap._qc_core, "inspect_mp4", lambda *_a, **_kw: {"fast_start": True, "edit_list": False, "colr_bt709_limited": True, "track_languages": ["ara", "ara"], "has_leaked_metadata": False, "meta_atoms": []})
+    # 1. Clean passing master (canonical flash_screen schema)
+    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: {"pass": True, "frames_analyzed": 60, "max_transitions_in_1s": 0, "limit": 6, "at": 0.0, "general_flash": {"max_transitions_in_1s": 0}, "red_flash": {"max_transitions_in_1s": 0}})
+    rep_ok = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
+    assert rep_ok["passed"] is True and rep_ok["checks"]["flash_safety"]["ok"] is True
+    # 2. Strobe violation
+    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: {"pass": False, "frames_analyzed": 60, "max_transitions_in_1s": 10, "limit": 6, "at": 1.25, "general_flash": {"max_transitions_in_1s": 10}, "red_flash": {"max_transitions_in_1s": 2}})
+    rep_fail = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
+    assert rep_fail["passed"] is False and rep_fail["checks"]["flash_safety"]["ok"] is False
+    assert any("10/6 opposing transitions" in e and "general_flash=10" in e for e in rep_fail["errors"])
+    # 3. Zero-frame decode_error fails closed even if pass=True
+    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: {"pass": True, "frames_analyzed": 0, "decode_error": "truncated stream"})
+    rep_dec = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
+    assert rep_dec["passed"] is False and rep_dec["checks"]["flash_safety"]["ok"] is False
+    assert any("decode failure" in e and "truncated stream" in e for e in rep_dec["errors"])
+    # 4. Raised exception fails closed with frames_analyzed=0 and decode_error
+    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("ffmpeg crashed")))
+    rep_exc = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
+    assert rep_exc["passed"] is False and rep_exc["checks"]["flash_safety"]["frames_analyzed"] == 0
+    assert "ffmpeg crashed" in str(rep_exc["checks"]["flash_safety"].get("decode_error"))
     qc_file = tmp_path / "export_qc.json"
     qc_file.write_text(json.dumps({"ok": True, "violations": []}), encoding="utf-8")
     asset = tmp_path / "clip.png"
@@ -4150,6 +4170,44 @@ def test_verify_master_flash_parity_and_package_delivery_qc_status(tmp_path: Pat
     pd_mod.main(["--out", str(out_dir), "--files", str(asset), "--qc", str(qc_file), "--allow-missing-masters"])
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["qc_status"] == "PASS" and manifest["qc_findings"] == []
+
+
+def test_captions_shot_cuts_post_snap_guards_and_cli_cases_a_to_d(tmp_path: Path):
+    """Cases A-D: post-snap guard preserves min_dur/max_cps/gap, validate flags crossings, CLI & extractor work."""
+    from pipeline import build_video as bv, captions as cap_mod, qc_local
+    doc = cap_mod.__doc__ or ""
+    assert "17.0" in doc and "--max-cps 20" not in doc and "<= 20 characters" not in doc
+    # Case A: Single cue straddling a tight cut (clamping would shrink to 0.30s -> must refuse unsafe clamp)
+    words_a = [{"word": "الكلمة", "start": 0.0, "end": 0.2}, {"word": "الاولى", "start": 0.25, "end": 0.5}, {"word": "الثانية", "start": 0.55, "end": 0.9}]
+    cues_a = cap_mod.build_cues(words_a, shot_cuts=[0.30])
+    assert not cap_mod.validate(cues_a, shot_cuts=None), f"Case A broke readability: {cues_a}"
+    # Case B: Dense phrase near a cut (must never exceed 17.0 CPS or drop below 0.833s)
+    words_b = [{"word": "منصة", "start": 0.0, "end": 0.2}, {"word": "الخدمات", "start": 0.22, "end": 0.42}, {"word": "الرقمية", "start": 0.44, "end": 0.64}, {"word": "الموحدة", "start": 0.66, "end": 0.95}]
+    cues_b = cap_mod.build_cues(words_b, shot_cuts=[0.45])
+    assert not cap_mod.validate(cues_b, shot_cuts=None), f"Case B broke readability: {cues_b}"
+    # Case C: Consecutive cues packed around a cut (post-snap + gap push must stay valid)
+    words_c = [{"word": "أولا", "start": 0.0, "end": 0.3}, {"word": "ثانيا", "start": 0.35, "end": 0.7}, {"word": "ثالثا", "start": 0.85, "end": 1.2}, {"word": "رابعا", "start": 1.25, "end": 1.8}]
+    cues_c = cap_mod.build_cues(words_c, shot_cuts=[0.75])
+    assert not cap_mod.validate(cues_c, shot_cuts=None), f"Case C broke readability: {cues_c}"
+    # Case D: validate, validate_file, and check_captions_readability flag a cue crossing a shot cut
+    crossing = [{"start": 0.0, "end": 2.5, "lines": [cap_mod.apply_rtl_marks("نص يعبر القطع البصري")]}]
+    probs_d = cap_mod.validate(crossing, shot_cuts=[1.0])
+    assert any("crosses shot cut at 1.000s" in m for _, m in probs_d), probs_d
+    cap_dir = tmp_path / "captions"
+    cap_dir.mkdir()
+    srt_p = cap_dir / "captions.ar.srt"
+    cap_mod.write_srt(crossing, srt_p)
+    _, f_probs = cap_mod.validate_file(srt_p, shot_cuts=[1.0])
+    assert any("crosses shot cut at 1.000s" in m for _, m in f_probs)
+    read_rep = qc_local.check_captions_readability(tmp_path, shot_cuts=[1.0])
+    assert read_rep["ok"] is False and any("crosses shot cut at 1.000s" in v for v in read_rep["violations"])
+    # CLI --shot-cuts and deterministic episode shot-cut extraction
+    cuts_json = tmp_path / "cuts.json"
+    cuts_json.write_text(json.dumps([1.0]), encoding="utf-8")
+    assert cap_mod.parse_shot_cuts_arg(cuts_json) == [1.0]
+    assert cap_mod.parse_shot_cuts_arg("1.5, 4.2") == [1.5, 4.2]
+    ep_cuts = bv.extract_episode_shot_cuts("iraq-digital-govt")
+    assert len(ep_cuts) >= 50 and ep_cuts == sorted(set(ep_cuts)) and ep_cuts[0] > 0.0
 
 
 def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tmp_path: Path, repo_ast_cache):

@@ -2151,7 +2151,7 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     assert_audit_violations(av_bad, ("stroke-width=4.0px", "radial occupancy"))
     pil_image.new("RGB", (512, 512), (18, 0, 43)).save(tmp_path / "logo_avatar_1080.png")
     masters_bad = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
-    assert_audit_violations(masters_bad, ("expected 1080x1080", "missing embedded sRGB ICC profile", "cICP"))
+    assert_audit_violations(masters_bad, ("expected 1080x1080", "missing PNG sRGB fallback chunk or embedded sRGB ICC profile", "cICP"))
     assert brand_assets.main(["--brand-dir", str(tmp_path), "--qc", "--json"]) == 1
 
 
@@ -5783,12 +5783,15 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(tmp_pat
 
 
 def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path):
-    """PNG metadata audit verifies sRGB fallback chunks and always rejects invalid dual iCCP + sRGB chunks."""
-    import zlib
+    """PNG metadata audit enforces sRGB fallback by default, rejects dual iCCP+sRGB, and passes brand cICP+sRGB round-trips."""
+    import inspect, shutil, zlib
+    assert inspect.signature(qc_local._validate_png_color_chunks).parameters["require_srgb_fallback"].default is True
+    assert inspect.signature(qc_local.audit_rendered_pngs).parameters["require_srgb_fallback"].default is True
+    assert inspect.signature(qc_local.audit_clips_directory).parameters["check_srgb_fallback"].default is True
     def _chunk(ctype: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
-    def _make_png(*extra_chunks: tuple[bytes, bytes]) -> bytes:
-        ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+    def _make_png(w: int, h: int, color_type: int, *extra_chunks: tuple[bytes, bytes]) -> bytes:
+        ihdr = struct.pack(">IIBBBBB", w, h, 8, color_type, 0, 0, 0)
         parts = [b"\x89PNG\r\n\x1a\n", _chunk(b"IHDR", ihdr)]
         parts.extend(_chunk(ct, pl) for ct, pl in extra_chunks)
         parts.extend([_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")), _chunk(b"IEND", b"")])
@@ -5796,20 +5799,124 @@ def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path)
     cicp_chunk = (b"cICP", bytes(qc_local.PNG_CICP_SRGB_PAYLOAD))
     srgb_chunk = (b"sRGB", b"\x00")
     iccp_chunk = (b"iCCP", b"sRGB\x00\x00" + zlib.compress(b"icc"))
-    ep_valid = tmp_path / "videos" / "ep_valid"
-    ep_no_srgb = tmp_path / "videos" / "ep_no_srgb"
-    ep_dual = tmp_path / "videos" / "ep_dual"
+    ep_valid, ep_no_srgb, ep_dual = tmp_path / "videos" / "ep_valid", tmp_path / "videos" / "ep_no_srgb", tmp_path / "videos" / "ep_dual"
     for d, chs in ((ep_valid, (cicp_chunk, srgb_chunk)), (ep_no_srgb, (cicp_chunk,)), (ep_dual, (cicp_chunk, iccp_chunk, srgb_chunk))):
         (d / "clips").mkdir(parents=True)
-        (d / "clips" / "ch01_S01.png").write_bytes(_make_png(*chs))
-    r_ok = qc_local.audit_clips_directory(ep_valid, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
-    assert r_ok["ok"] is True
-    r_miss = qc_local.audit_clips_directory(ep_no_srgb, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
+        (d / "clips" / "ch01_S01.png").write_bytes(_make_png(1280, 720, 2, *chs))
+    assert qc_local.audit_clips_directory(ep_valid, repo_root=tmp_path, check_flat_background=False)["ok"] is True
+    r_miss = qc_local.audit_clips_directory(ep_no_srgb, repo_root=tmp_path, check_flat_background=False)
     assert_audit_violations(r_miss, "missing or invalid PNG sRGB fallback chunk")
     r_dual = qc_local.audit_clips_directory(ep_dual, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=False)
     assert_audit_violations(r_dual, "both iCCP and sRGB chunks")
-    bad_intent_errs = qc_local._validate_png_color_chunks("x.png", {"cicp": bytes(qc_local.PNG_CICP_SRGB_PAYLOAD), "has_iccp": False, "has_srgb": True, "srgb_intent": 9, "dual_iccp_srgb": False}, require_srgb_fallback=True)
+    bad_intent_errs = qc_local._validate_png_color_chunks("x.png", {"cicp": bytes(qc_local.PNG_CICP_SRGB_PAYLOAD), "has_iccp": False, "has_srgb": True, "srgb_intent": 9, "dual_iccp_srgb": False})
     assert any("rendering intent 0..3" in e for e in bad_intent_errs)
+    # Brand cICP + sRGB round-trip on a temp copy passes while dual iCCP+sRGB and bad intent fail
+    bdir = tmp_path / "brand_copy"
+    bdir.mkdir()
+    for _svg, png_name, _w, _h, _alpha in brand_assets.BRAND_PNG_SPECS:
+        shutil.copy2(REPO_ROOT / "assets" / "brand" / png_name, bdir / png_name)
+    brand_assets._brand_inject_png_cicp(bdir / "logo_avatar_1080.png")
+    assert brand_assets.brand_audit_png_masters_and_downscale(bdir)["ok"] is True
+    (bdir / "logo_nobg.png").write_bytes(_make_png(1080, 1080, 6, cicp_chunk, iccp_chunk, srgb_chunk))
+    assert_audit_violations(brand_assets.brand_audit_png_masters_and_downscale(bdir), "both iCCP and sRGB chunks")
+    (bdir / "logo_nobg.png").write_bytes(_make_png(1080, 1080, 6, cicp_chunk, (b"sRGB", b"\x09")))
+    assert_audit_violations(brand_assets.brand_audit_png_masters_and_downscale(bdir), "rendering intent")
+
+
+def _synth_audio_qc_stderr(left_samples, right_samples) -> str:
+    """Compute real 48 kHz stereo phase correlation, DC offset, peak dBFS, and flat factor as FFmpeg stderr."""
+    import math
+    n = len(left_samples)
+    dc_l, dc_r = sum(left_samples) / n, sum(right_samples) / n
+    dc_overall = 0.5 * (dc_l + dc_r)
+    num = sum(a * b for a, b in zip(left_samples, right_samples))
+    den = math.sqrt(sum(a * a for a in left_samples) * sum(b * b for b in right_samples))
+    phase = (num / den) if den > 1e-12 else 1.0
+    peak_lin = max(max(abs(x) for x in left_samples), max(abs(x) for x in right_samples))
+    peak_db = 20.0 * math.log10(peak_lin) if peak_lin > 0.0 else float("-inf")
+    flat_runs = sum(1 for ch in (left_samples, right_samples) for i in range(1, n) if abs(ch[i]) >= peak_lin - 1e-6 and abs(ch[i - 1]) >= peak_lin - 1e-6)
+    flat_factor = float(flat_runs) / 100.0 if peak_lin >= 0.999 else 0.0
+    return (
+        f"[ametadata] lavfi.aphasemeter.phase={phase:.6f}\n"
+        f"[ametadata] lavfi.aphasemeter.phase={phase:.6f}\n"
+        "[astats] Overall\n"
+        f"[astats] DC offset: {dc_overall:.6f}\n"
+        f"[astats] Peak level dB: {peak_db:.6f}\n"
+        f"[astats] Flat factor: {flat_factor:.6f}\n"
+        "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:         3.0 LU\n"
+        f"  True peak:\n    Peak:       {min(peak_db, -1.5) if peak_lin < 0.999 else 0.0:.2f} dBFS\n"
+    )
+
+
+def test_single_pass_audio_phase_dc_clipping_measure_loudness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Single-pass measure_loudness detects clean in-phase, inverted phase, +0.15 DC bias, and flat-top clipping."""
+    import math
+    wav = tmp_path / "syn.wav"
+    wav.write_bytes(b"RIFF")
+    n = 48000
+    sine = [0.25 * math.sin(2.0 * math.pi * 440.0 * i / 48000.0) for i in range(n)]
+    cases = {
+        "clean": (sine, sine),
+        "inverted": (sine, [-x for x in sine]),
+        "dc_bias": ([x + 0.15 for x in sine], [x + 0.15 for x in sine]),
+        "clipped": ([max(-1.0, min(1.0, 8.0 * x)) for x in sine], [max(-1.0, min(1.0, 8.0 * x)) for x in sine]),
+    }
+    calls = 0
+    for name, (l_ch, r_ch) in cases.items():
+        stderr = _synth_audio_qc_stderr(l_ch, r_ch)
+        def _fake_run(cmd, **_kw):
+            nonlocal calls
+            calls += 1
+            assert "aphasemeter=video=0" in " ".join(cmd) and "astats=metadata=1:reset=0" in " ".join(cmd)
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr=stderr)
+        monkeypatch.setattr(qc_core, "run_subprocess", _fake_run)
+        rep = qc_core.measure_loudness(wav)
+        assert rep["parsed"] is True and rep["phase_correlation_mean"] is not None
+        if name == "clean":
+            assert rep["within_phase"] is True and rep["within_dc_offset"] is True and rep["within_clipping"] is True
+        elif name == "inverted":
+            assert rep["phase_correlation_mean"] < 0.0 and rep["within_phase"] is False
+        elif name == "dc_bias":
+            assert abs(rep["dc_offset"]) > 0.10 and rep["within_dc_offset"] is False
+        elif name == "clipped":
+            assert rep["flat_factor"] >= 3.0 and rep["within_clipping"] is False
+    assert calls == 4
+
+
+def test_audio_signal_integrity_export_and_dubbing_stems_gates(tmp_path: Path):
+    """Export QC and audit_dubbing_stems enforce phase/DC/clipping gates, warn <0.25, and keep legacy compat."""
+    from pipeline import localization_and_publish as lp
+    probe_stereo = {
+        "format": {"duration": "10.0", "bit_rate": "10000000"},
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "width": 1920, "height": 1080, "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "pix_fmt": "yuv420p", "profile": "High", "level": 42, "field_order": "progressive", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "10.0", "bit_rate": "9700000"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "10.0"},
+        ],
+    }
+    base_loud = {"lufs": -14.0, "true_peak": -1.5, "lra": 5.0, "short_term_max_lufs": -11.0, "momentary_max_lufs": -9.0, "lra_applicable": True}
+    # Legacy payload without new keys remains passing
+    assert qc_local.evaluate_export_media(probe_stereo, loudness_info=base_loud, profile="facebook-1080p60")["ok"] is True
+    # Phase warning between 0.0 and 0.25 is non-blocking
+    warn_rep = qc_local.evaluate_export_media(probe_stereo, loudness_info={**base_loud, "phase_correlation_mean": 0.12, "dc_offset": 0.0, "flat_factor": 0.0, "peak_level_db": -1.5}, profile="facebook-1080p60")
+    assert warn_rep["ok"] is True and any("phase correlation" in w for w in warn_rep["warnings"])
+    # Hard failures emit violations + fix hints
+    bad_rep = qc_local.evaluate_export_media(probe_stereo, loudness_info={**base_loud, "phase_correlation_mean": -0.5, "dc_offset": 0.15, "flat_factor": 12.0, "peak_level_db": 0.0}, profile="facebook-1080p60")
+    assert_audit_violations(bad_rep, ("audio_phase_correlation", "audio_dc_offset", "audio_clipping"))
+    for prefix in ("audio_phase_correlation", "audio_dc_offset", "audio_clipping"):
+        assert "Re-encode master" not in lp._fix_hint_for_export_violation(f"{prefix}: bad", "facebook-1080p60")
+    # Mono stream safely skips phase check
+    probe_mono = {**probe_stereo, "streams": [probe_stereo["streams"][0], {**probe_stereo["streams"][1], "channels": 1}]}
+    mono_rep = qc_local.evaluate_export_media(probe_mono, loudness_info={**base_loud, "phase_correlation_mean": -0.9}, profile="facebook-1080p60")
+    assert "audio_phase_correlation" not in mono_rep["checks"]
+    # Dubbing stems audit fails closed on inverted phase / DC / clipping
+    stems_dir = tmp_path / "stems"
+    stems_dir.mkdir()
+    for name in qc_core.REQUIRED_DUBBING_STEMS:
+        (stems_dir / name).write_bytes(b"RIFF")
+    _probe = lambda _p: ({}, {}, {"codec_name": "pcm_s24le", "sample_rate": "48000", "channels": 2})
+    _meas = lambda p: {"lufs": -14.0 if "dialogue" in p.name else -36.0, "true_peak": -1.5, "phase_correlation_mean": -0.4 if "dialogue" in p.name else 0.9, "dc_offset": 0.05 if "me_stem" in p.name else 0.0, "flat_factor": 8.0 if "sfx_bus" in p.name else 0.0, "peak_level_db": 0.0 if "sfx_bus" in p.name else -2.0}
+    stem_rep = qc_core.audit_dubbing_stems(stems_dir, probe_fn=_probe, loudness_fn=_meas)
+    assert_audit_violations(stem_rep, ("dialogue_ar_iq.wav: stereo phase", "me_stem_48khz.wav: |DC offset|", "sfx_bus_48khz.wav: flat_factor"))
 
 
 def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):

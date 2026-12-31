@@ -987,7 +987,104 @@ def build_chapter_alignment_manifest(
 FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 
-def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episode=None):
+def extract_episode_shot_cuts(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    total_duration_s: float | None = None,
+) -> list[float]:
+    """Deterministically extract global shot-cut timestamps from chapter drivers and episode timeline.
+
+    Combines chapter boundaries with interior ``*.plate`` word-cue timestamps from each chapter
+    driver (e.g. ``videos/<slug>/chapters/drivers.py``) without importing Manim.
+    """
+    root, ep_dir, _ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
+    if not ep_chapters:
+        return []
+    bdir = _episode_build_dir(episode, repo_root=root)
+
+    chapter_plates: dict[int, list[float]] = {}
+    chapter_local_max: dict[int, float] = {}
+    for ch_num, fname, cls_name, _title in ep_chapters:
+        drv_path = (root / fname) if (root / fname).is_file() else (ep_dir / fname)
+        raw_cues = _extract_chapter_word_cues(drv_path, ch_num=ch_num, class_name=cls_name)
+        plates: list[float] = []
+        max_t = 0.0
+        prev_shot_id = ""
+        for item in raw_cues:
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            key, t_val = str(item[0]), float(item[2])
+            if t_val > max_t:
+                max_t = t_val
+            shot_id = key.split(":", 1)[0] if ":" in key else key.split(".", 1)[0]
+            if (key.endswith(".plate") or (prev_shot_id and shot_id != prev_shot_id)) and t_val > 0.0:
+                plates.append(t_val)
+            prev_shot_id = shot_id
+        chapter_plates[ch_num] = sorted(set(plates))
+        chapter_local_max[ch_num] = max(max_t + 2.0, 1.0)
+
+    offsets: dict[int, tuple[float, float]] = {}
+    align_path = bdir / "chapter_alignment.json"
+    if align_path.is_file():
+        try:
+            align_data = json.loads(align_path.read_text(encoding="utf-8"))
+            for ch_entry in (align_data.get("chapters") or ()):
+                if isinstance(ch_entry, dict) and ch_entry.get("chapter") is not None:
+                    c_num = int(ch_entry["chapter"])
+                    t0 = float(ch_entry.get("start_s", ch_entry.get("offset_s", 0.0)))
+                    t1 = float(ch_entry.get("end_s", t0 + chapter_local_max.get(c_num, 1.0)))
+                    if t1 > t0:
+                        offsets[c_num] = (t0, t1)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            offsets = {}
+
+    if not offsets:
+        seg_path = ep_dir / "script_segments.json"
+        if seg_path.is_file():
+            try:
+                seg_data = json.loads(seg_path.read_text(encoding="utf-8"))
+                eff_total = float(total_duration_s if total_duration_s is not None else seg_data.get("timeline_duration_s", 0.0))
+                ch_chars: dict[int, int] = {}
+                for seg in (seg_data.get("segments") or ()):
+                    if isinstance(seg, dict) and seg.get("chapter") is not None:
+                        c_num = int(seg["chapter"])
+                        ch_chars[c_num] = ch_chars.get(c_num, 0) + max(1, len(str(seg.get("ar") or "")))
+                total_ch = sum(ch_chars.values())
+                if eff_total > 0.0 and total_ch > 0:
+                    cursor = 0.0
+                    for ch_num, _f, _c, _t in ep_chapters:
+                        dur = eff_total * (ch_chars.get(ch_num, 0) / total_ch)
+                        offsets[ch_num] = (cursor, cursor + dur)
+                        cursor += dur
+            except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                offsets = {}
+
+    if not offsets:
+        raw_total = sum(chapter_local_max.values())
+        scale = (float(total_duration_s) / raw_total) if (total_duration_s and raw_total > 0) else 1.0
+        cursor = 0.0
+        for ch_num, _f, _c, _t in ep_chapters:
+            dur = chapter_local_max.get(ch_num, 1.0) * scale
+            offsets[ch_num] = (cursor, cursor + dur)
+            cursor += dur
+
+    cuts: set[float] = set()
+    for ch_num, _f, _c, _t in ep_chapters:
+        t0, t1 = offsets.get(ch_num, (0.0, 0.0))
+        if t0 > 0.0:
+            cuts.add(round(t0, 3))
+        local_span = chapter_local_max.get(ch_num, 1.0)
+        ch_dur = max(0.0, t1 - t0)
+        ratio = (ch_dur / local_span) if (local_span > 0 and ch_dur > 0) else 1.0
+        for pt in chapter_plates.get(ch_num, ()):
+            g_t = t0 + pt * ratio
+            if t0 + 1e-3 < g_t < t1 - 1e-3:
+                cuts.add(round(g_t, 3))
+    return sorted(cuts)
+
+
+def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episode=None, shot_cuts=None):
     """Build canonical bilingual AR+EN SRT, WebVTT, and TTML 1.0 captions.
 
     When ``script_segments.json`` exists alongside ``script_path`` (or for ``episode``),
@@ -1005,6 +1102,12 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
         cand = _episode_dist_dir(episode, repo_root=REPO_ROOT) / "script_segments.json"
         if cand.is_file():
             seg_path = cand
+    eff_shot_cuts = shot_cuts
+    if eff_shot_cuts is None and (episode is not None or seg_path.is_file()):
+        try:
+            eff_shot_cuts = extract_episode_shot_cuts(ep_slug, repo_root=REPO_ROOT) or None
+        except Exception:
+            eff_shot_cuts = None
     if seg_path.is_file():
         from pipeline import localization_and_publish as lap
 
@@ -1021,6 +1124,7 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
             ar_ttml_path=ar_ttml,
             segments_path=seg_path,
             episode_slug=ep_slug,
+            shot_cuts=eff_shot_cuts,
         )
         ep_dir = seg_path.parent
         is_episode_captions_dir = target_dir.resolve().parent == ep_dir.resolve()
@@ -1045,7 +1149,7 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
     return audio_master.generate_captions_for_profile(
         script_path=script_path, out_dir=target_dir, stem="captions",
         max_cpl=42, max_cps=17.0, wps=wps, max_sec=None, para_pause=0.65,
-        episode_slug=ep_slug,
+        episode_slug=ep_slug, shot_cuts=eff_shot_cuts,
     )
 
 
@@ -3603,10 +3707,12 @@ def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentPars
             sys.exit(1)
     if args.captions:
         ep_script = discover_episode_script(ctx["episode_dir"], repo_root=REPO_ROOT)
+        ep_cuts = extract_episode_shot_cuts(ctx["ep_slug"], repo_root=REPO_ROOT) or None
         srt, vtt, n_cues, problems = generate_captions(
             script_path=ep_script,
             out_dir=ctx["ep_dist_dir"] / "captions",
             episode=ctx["ep_slug"],
+            shot_cuts=ep_cuts,
         )
         ttml = srt.with_suffix(".ttml")
         en_srt = srt.with_name("captions.en.srt")
