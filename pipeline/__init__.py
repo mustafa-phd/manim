@@ -32,6 +32,7 @@ _SUBMODULES = frozenset({
     "qc_core",
     "qc_local",
     "shot_discovery",
+    "sources_tool",
     "thumbnail_gen",
 })
 

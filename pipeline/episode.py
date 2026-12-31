@@ -28,7 +28,7 @@ from pipeline.common import (
     DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
     DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
-    _atomic_write_text,
+    atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     is_bare_homepage_url as is_bare_homepage_url,
 )
@@ -46,7 +46,7 @@ DELIVER_DIR = DIST_DIR
 DEFAULT_DUBBING_STEMS_DIR = DIST_DIR / "dubbing_stems"
 SCRIPT_PATH = EPISODE_DIR / "script.txt"
 
-_EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _EPISODE_CONFIG_CACHE: dict[tuple[str, str], ModuleType] = {}
 _EPISODE_FACTS_CACHE: dict[tuple[str, str], ModuleType] = {}
 _EPISODE_PLUGIN_CACHE: dict[tuple[str, str], EpisodePlugin] = {}
@@ -346,7 +346,7 @@ def resolve_episode_dist_dir(
     return resolve_episode_dir(episode, repo_root=repo_root)
 
 
-def _resolve_contained_episode_file(
+def resolve_contained_episode_file(
     ep_dir: Path,
     filename: str,
     *,
@@ -369,7 +369,7 @@ def _resolve_contained_episode_file(
 
 def _validate_slug(name: str) -> str:
     cleaned = str(name or "").strip()
-    if not _EPISODE_SLUG_RE.match(cleaned):
+    if not EPISODE_SLUG_RE.match(cleaned):
         raise ValueError(
             f"Project name {name!r} must match ^[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}$ (letters, digits, _, -)."
         )
@@ -575,7 +575,7 @@ def load_episode_plugin(
         stripped = episode.strip()
         if not stripped:
             fast_slug = DEFAULT_EPISODE_SLUG
-        elif _EPISODE_SLUG_RE.match(stripped):
+        elif EPISODE_SLUG_RE.match(stripped):
             fast_slug = stripped
     if fast_slug is not None:
         cached = _EPISODE_PLUGIN_CACHE.get((str(repo_root), fast_slug))
@@ -589,7 +589,7 @@ def load_episode_plugin(
     cached = _EPISODE_PLUGIN_CACHE.get(cache_key)
     if cached is not None:
         return cached
-    manifest_path = _resolve_contained_episode_file(ep_dir, "episode.json", label="episode manifest")
+    manifest_path = resolve_contained_episode_file(ep_dir, "episode.json", label="episode manifest")
     if not manifest_path.is_file():
         if required:
             raise FileNotFoundError(f"Episode plugin manifest not found for {slug!r}: {manifest_path}")
@@ -617,7 +617,7 @@ def _load_episode_python_module(
     cleaned = _validate_slug(slug)
     root = Path(repo_root).resolve()
     ep_dir = resolve_episode_dir(cleaned, repo_root=root)
-    mod_path = _resolve_contained_episode_file(ep_dir, filename, label=label)
+    mod_path = resolve_contained_episode_file(ep_dir, filename, label=label)
     cache_key = (str(root), cleaned)
     cached = cache.get(cache_key)
     if cached is not None:
@@ -666,14 +666,14 @@ def resolve_episode_script_path(
     ep_dir = resolve_episode_dir(slug, repo_root=repo_root)
     plugin = load_episode_plugin(slug, repo_root=repo_root, required=False)
     if plugin is not None and plugin.script_filename:
-        return _resolve_contained_episode_file(ep_dir, plugin.script_filename, label="episode script")
+        return resolve_contained_episode_file(ep_dir, plugin.script_filename, label="episode script")
     cfg = load_episode_config(slug, repo_root=repo_root, required=False)
     script_name = (
         str(getattr(cfg, "CANONICAL_SCRIPT_FILENAME", "script.txt"))
         if cfg is not None
         else "script.txt"
     )
-    return _resolve_contained_episode_file(ep_dir, script_name, label="episode script")
+    return resolve_contained_episode_file(ep_dir, script_name, label="episode script")
 
 
 def load_episode_portrait_registry(
@@ -1216,8 +1216,8 @@ def _render_engagement_kit(slug: str, title: str) -> str:
     )
 
 
-def _render_analytics_cadence(slug: str) -> str:
-    """Return a clean, parameterized starter ``analytics_cadence.json`` for main 16:9 long-form video only."""
+def _analytics_cadence_export_profiles() -> dict[str, dict[str, object]]:
+    """Return canonical YouTube 8K60 and Facebook 1080p60 export profile specs for analytics_cadence.json."""
     tts_mastering_yt = {
         "source_model": "gemini-3.8-flash-tts",
         "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
@@ -1233,6 +1233,212 @@ def _render_analytics_cadence(slug: str) -> str:
         **tts_mastering_yt,
         "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k",
     }
+    return {
+        "youtube-8k60": {
+            "platform": "YouTube",
+            "aspect_ratio": "16:9",
+            "resolution": "7680x4320",
+            "fps": 60,
+            "scan_type": "progressive",
+            "video_codec": "libx265",
+            "video_tag": "hvc1",
+            "video_profile": "main",
+            "video_level": "6.2",
+            "entropy_coding": "cabac",
+            "rate_control": "constrained_vbr",
+            "supports_two_pass": True,
+            "pix_fmt": "yuv420p",
+            "min_bitrate": "2M",
+            "target_bitrate": "80M",
+            "max_bitrate": "120M",
+            "bufsize": "240M",
+            "closed_gop": True,
+            "gop_seconds": 2,
+            "gop_frames": 120,
+            "color": "BT.709",
+            "color_space": "bt709",
+            "color_primaries": "bt709",
+            "color_transfer": "bt709",
+            "color_range": "tv",
+            "faststart": True,
+            "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
+            "tts_mastering": tts_mastering_yt,
+        },
+        "facebook-1080p60": {
+            "platform": "Facebook",
+            "aspect_ratio": "16:9",
+            "resolution": "1920x1080",
+            "fps": 60,
+            "scan_type": "progressive",
+            "video_codec": "libx264",
+            "video_tag": "avc1",
+            "video_profile": "high",
+            "video_level": "4.2",
+            "entropy_coding": "cabac",
+            "rate_control": "constrained_vbr",
+            "supports_two_pass": True,
+            "pix_fmt": "yuv420p",
+            "min_bitrate": "0.5M",
+            "target_bitrate": "10M",
+            "max_bitrate": "12M",
+            "bufsize": "20M",
+            "closed_gop": True,
+            "gop_seconds": 2,
+            "gop_frames": 120,
+            "color": "BT.709",
+            "color_space": "bt709",
+            "color_primaries": "bt709",
+            "color_transfer": "bt709",
+            "color_range": "tv",
+            "faststart": True,
+            "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
+            "tts_mastering": tts_mastering_fb,
+        },
+    }
+
+
+def _analytics_cadence_checklists(slug: str) -> tuple[dict[str, object], dict[str, object]]:
+    """Return YouTube 8K60 and Facebook 1080p60 pre-upload checklist blocks."""
+    yt_checklist: dict[str, object] = {
+        "initial_visibility": "Private",
+        "required_steps": [
+            {
+                "step_id": "upload_private",
+                "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private ahead of the 16:00 Asia/Baghdad slot.",
+            },
+            {
+                "step_id": "verify_sdr_4320p60",
+                "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation.",
+            },
+            {
+                "step_id": "verify_audio_loudness",
+                "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping.",
+            },
+            {
+                "step_id": "verify_captions_and_chapters",
+                "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve.",
+            },
+        ],
+        "automated_pre_upload_gate": (
+            "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
+        ),
+    }
+    fb_checklist: dict[str, object] = {
+        "platform": "Facebook",
+        "aspect_ratio": "16:9",
+        "export_profile": "facebook-1080p60",
+        "initial_visibility": "Draft",
+        "required_steps": [
+            {
+                "step_id": "verify_facebook_1080p60_master",
+                "description": (
+                    "Run --verify-master <facebook_video_path> --profile facebook-1080p60 to verify "
+                    "1920x1080@60fps H.264 High@L4.2 BT.709 SDR and -14 LUFS audio."
+                ),
+            },
+            {
+                "step_id": "upload_draft_with_captions",
+                "description": (
+                    f"Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach "
+                    f"videos/{slug}/captions/captions.ar.srt, and select the approved 16:9 thumbnail."
+                ),
+            },
+            {
+                "step_id": "publish_and_pin_comment",
+                "description": (
+                    "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the first comment with "
+                    "the clean tracking-free YouTube watch URL placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>)."
+                ),
+            },
+        ],
+        "automated_pre_upload_gate": (
+            "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
+        ),
+    }
+    return yt_checklist, fb_checklist
+
+
+def _analytics_cadence_iteration_schema() -> dict[str, object]:
+    """Return the 48h/7d single-variable analytics iteration schema."""
+    return {
+        "policy": {
+            "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect remain measurable.",
+            "editorial_guardrail": "Never cut substantive facts, sources, or caveats to chase short-term metrics.",
+        },
+        "review_windows": {
+            "48h": {
+                "window_hours": 48,
+                "purpose": "Early packaging (CTR), 0:30 intro retention, and initial APV signal.",
+                "metrics": {
+                    "ctr": {
+                        "label": "Click-Through Rate (CTR)",
+                        "unit": "percent",
+                        "floor_threshold": 4.5,
+                        "target_threshold": 6.5,
+                        "single_variable_action_if_below_floor": (
+                            "Keep the approved thumbnail locked and test only a clearer Arabic title phrasing."
+                        ),
+                    },
+                    "retention_0_30": {
+                        "label": "0:30 Intro Retention",
+                        "unit": "percent",
+                        "floor_threshold": 60.0,
+                        "target_threshold": 75.0,
+                        "single_variable_action_if_below_floor": (
+                            "Tighten the opening 0-15s visual-to-question pacing in the next episode."
+                        ),
+                    },
+                    "apv": {
+                        "label": "Average Percentage Viewed (APV)",
+                        "unit": "percent",
+                        "floor_threshold": 26.0,
+                        "target_threshold": 45.0,
+                        "single_variable_action_if_below_floor": (
+                            "Add a clearer visual transition at the steepest mid-video drop-off point in the next episode."
+                        ),
+                    },
+                },
+            },
+            "7d": {
+                "window_hours": 168,
+                "purpose": "Sustained browse/suggested performance and long-form APV durability.",
+                "metrics": {
+                    "ctr": {
+                        "label": "7-Day Browse & Suggested CTR",
+                        "unit": "percent",
+                        "floor_threshold": 4.0,
+                        "target_threshold": 6.0,
+                        "single_variable_action_if_below_floor": (
+                            "Iterate strictly on search-intent clarity in the next episode title."
+                        ),
+                    },
+                    "retention_0_30": {
+                        "label": "7-Day 0:30 Intro Retention",
+                        "unit": "percent",
+                        "floor_threshold": 60.0,
+                        "target_threshold": 75.0,
+                        "single_variable_action_if_below_floor": (
+                            "Provide earlier visual context in seconds 5-15 of the next episode."
+                        ),
+                    },
+                    "apv": {
+                        "label": "7-Day Average Percentage Viewed (APV)",
+                        "unit": "percent",
+                        "floor_threshold": 26.0,
+                        "target_threshold": 45.0,
+                        "single_variable_action_if_below_floor": (
+                            "Upgrade visual pacing in the single lowest-retention chapter template on the next episode."
+                        ),
+                    },
+                },
+            },
+        },
+    }
+
+
+def _render_analytics_cadence(slug: str) -> str:
+    """Return a clean, parameterized starter ``analytics_cadence.json`` for main 16:9 long-form video only."""
+    yt_checklist, fb_checklist = _analytics_cadence_checklists(slug)
     payload = {
         "schema_version": "1.0.0",
         "platform_brand": "Alfarqadi Aliraqi",
@@ -1245,200 +1451,12 @@ def _render_analytics_cadence(slug: str) -> str:
                 "publish_time_local": "16:00",
                 "timezone": "Asia/Baghdad",
                 "format": "16:9 Main Long-Form Video — YouTube 8K60 SDR BT.709 & Facebook 1080p60 SDR BT.709",
-                "export_profiles": {
-                    "youtube-8k60": {
-                        "platform": "YouTube",
-                        "aspect_ratio": "16:9",
-                        "resolution": "7680x4320",
-                        "fps": 60,
-                        "scan_type": "progressive",
-                        "video_codec": "libx265",
-                        "video_tag": "hvc1",
-                        "video_profile": "main",
-                        "video_level": "6.2",
-                        "entropy_coding": "cabac",
-                        "rate_control": "constrained_vbr",
-                        "supports_two_pass": True,
-                        "pix_fmt": "yuv420p",
-                        "min_bitrate": "2M",
-                        "target_bitrate": "80M",
-                        "max_bitrate": "120M",
-                        "bufsize": "240M",
-                        "closed_gop": True,
-                        "gop_seconds": 2,
-                        "gop_frames": 120,
-                        "color": "BT.709",
-                        "color_space": "bt709",
-                        "color_primaries": "bt709",
-                        "color_transfer": "bt709",
-                        "color_range": "tv",
-                        "faststart": True,
-                        "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
-                        "tts_mastering": tts_mastering_yt,
-                    },
-                    "facebook-1080p60": {
-                        "platform": "Facebook",
-                        "aspect_ratio": "16:9",
-                        "resolution": "1920x1080",
-                        "fps": 60,
-                        "scan_type": "progressive",
-                        "video_codec": "libx264",
-                        "video_tag": "avc1",
-                        "video_profile": "high",
-                        "video_level": "4.2",
-                        "entropy_coding": "cabac",
-                        "rate_control": "constrained_vbr",
-                        "supports_two_pass": True,
-                        "pix_fmt": "yuv420p",
-                        "min_bitrate": "0.5M",
-                        "target_bitrate": "10M",
-                        "max_bitrate": "12M",
-                        "bufsize": "20M",
-                        "closed_gop": True,
-                        "gop_seconds": 2,
-                        "gop_frames": 120,
-                        "color": "BT.709",
-                        "color_space": "bt709",
-                        "color_primaries": "bt709",
-                        "color_transfer": "bt709",
-                        "color_range": "tv",
-                        "faststart": True,
-                        "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
-                        "tts_mastering": tts_mastering_fb,
-                    },
-                },
+                "export_profiles": _analytics_cadence_export_profiles(),
             }
         },
-        "private_upload_8k60_checklist": {
-            "initial_visibility": "Private",
-            "required_steps": [
-                {
-                    "step_id": "upload_private",
-                    "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private ahead of the 16:00 Asia/Baghdad slot.",
-                },
-                {
-                    "step_id": "verify_sdr_4320p60",
-                    "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation.",
-                },
-                {
-                    "step_id": "verify_audio_loudness",
-                    "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping.",
-                },
-                {
-                    "step_id": "verify_captions_and_chapters",
-                    "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve.",
-                },
-            ],
-            "automated_pre_upload_gate": (
-                "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
-            ),
-        },
-        "facebook_1080p60_publish_checklist": {
-            "platform": "Facebook",
-            "aspect_ratio": "16:9",
-            "export_profile": "facebook-1080p60",
-            "initial_visibility": "Draft",
-            "required_steps": [
-                {
-                    "step_id": "verify_facebook_1080p60_master",
-                    "description": (
-                        "Run --verify-master <facebook_video_path> --profile facebook-1080p60 to verify "
-                        "1920x1080@60fps H.264 High@L4.2 BT.709 SDR and -14 LUFS audio."
-                    ),
-                },
-                {
-                    "step_id": "upload_draft_with_captions",
-                    "description": (
-                        f"Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach "
-                        f"videos/{slug}/captions/captions.ar.srt, and select the approved 16:9 thumbnail."
-                    ),
-                },
-                {
-                    "step_id": "publish_and_pin_comment",
-                    "description": (
-                        "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the first comment with "
-                        "the clean tracking-free YouTube watch URL placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>)."
-                    ),
-                },
-            ],
-            "automated_pre_upload_gate": (
-                "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
-            ),
-        },
-        "analytics_iteration_schema": {
-            "policy": {
-                "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect remain measurable.",
-                "editorial_guardrail": "Never cut substantive facts, sources, or caveats to chase short-term metrics.",
-            },
-            "review_windows": {
-                "48h": {
-                    "window_hours": 48,
-                    "purpose": "Early packaging (CTR), 0:30 intro retention, and initial APV signal.",
-                    "metrics": {
-                        "ctr": {
-                            "label": "Click-Through Rate (CTR)",
-                            "unit": "percent",
-                            "floor_threshold": 4.5,
-                            "target_threshold": 6.5,
-                            "single_variable_action_if_below_floor": (
-                                "Keep the approved thumbnail locked and test only a clearer Arabic title phrasing."
-                            ),
-                        },
-                        "retention_0_30": {
-                            "label": "0:30 Intro Retention",
-                            "unit": "percent",
-                            "floor_threshold": 60.0,
-                            "target_threshold": 75.0,
-                            "single_variable_action_if_below_floor": (
-                                "Tighten the opening 0-15s visual-to-question pacing in the next episode."
-                            ),
-                        },
-                        "apv": {
-                            "label": "Average Percentage Viewed (APV)",
-                            "unit": "percent",
-                            "floor_threshold": 26.0,
-                            "target_threshold": 45.0,
-                            "single_variable_action_if_below_floor": (
-                                "Add a clearer visual transition at the steepest mid-video drop-off point in the next episode."
-                            ),
-                        },
-                    },
-                },
-                "7d": {
-                    "window_hours": 168,
-                    "purpose": "Sustained browse/suggested performance and long-form APV durability.",
-                    "metrics": {
-                        "ctr": {
-                            "label": "7-Day Browse & Suggested CTR",
-                            "unit": "percent",
-                            "floor_threshold": 4.0,
-                            "target_threshold": 6.0,
-                            "single_variable_action_if_below_floor": (
-                                "Iterate strictly on search-intent clarity in the next episode title."
-                            ),
-                        },
-                        "retention_0_30": {
-                            "label": "7-Day 0:30 Intro Retention",
-                            "unit": "percent",
-                            "floor_threshold": 60.0,
-                            "target_threshold": 75.0,
-                            "single_variable_action_if_below_floor": (
-                                "Provide earlier visual context in seconds 5-15 of the next episode."
-                            ),
-                        },
-                        "apv": {
-                            "label": "7-Day Average Percentage Viewed (APV)",
-                            "unit": "percent",
-                            "floor_threshold": 26.0,
-                            "target_threshold": 45.0,
-                            "single_variable_action_if_below_floor": (
-                                "Upgrade visual pacing in the single lowest-retention chapter template on the next episode."
-                            ),
-                        },
-                    },
-                },
-            },
-        },
+        "private_upload_8k60_checklist": yt_checklist,
+        "facebook_1080p60_publish_checklist": fb_checklist,
+        "analytics_iteration_schema": _analytics_cadence_iteration_schema(),
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
@@ -1519,7 +1537,7 @@ def scaffold_project(
         target.mkdir(parents=True, exist_ok=True)
         gitkeep = target / ".gitkeep"
         if not gitkeep.exists():
-            _atomic_write_text(gitkeep, "", encoding="utf-8")
+            atomic_write_text(gitkeep, "", encoding="utf-8")
 
     chapters_dir = dest / "chapters"
     starter_files = {
@@ -1536,7 +1554,7 @@ def scaffold_project(
     }
     for path, content in starter_files.items():
         if not path.exists() or force:
-            _atomic_write_text(path, content, encoding="utf-8")
+            atomic_write_text(path, content, encoding="utf-8")
 
     captions_dir = dest / "captions"
     ar_srt = captions_dir / "captions.ar.srt"

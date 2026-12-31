@@ -28,11 +28,17 @@ if __package__ in (None, ""):
     site.addsitedir(str(REPO_ROOT))
 
 from pipeline.common import (
-    _atomic_write_text,
+    atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     is_bare_homepage_url,
 )
-from pipeline.episode import DEFAULT_EPISODE_SLUG, resolve_episode_dir
+from pipeline.episode import DEFAULT_EPISODE_SLUG, parse_timestamp_seconds, resolve_episode_dir
+from pipeline.localization_and_publish import (
+    YT_HASHTAG_RE,
+    YT_PINNED_ENGAGEMENT_RE,
+    lint_yt_paste_block,
+    update_localized_description_chapters,
+)
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -416,17 +422,6 @@ _SRT_CUE_END_RE = re.compile(
     r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})"
 )
 _CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$", re.MULTILINE)
-_YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
-_YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
-_YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
-_YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
-_YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
-_YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
-_YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
-_YT_PINNED_ENGAGEMENT_RE = re.compile(
-    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
-    flags=re.MULTILINE | re.DOTALL,
-)
 
 DOMAIN_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"
@@ -1127,7 +1122,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
     md_text = source_md.read_text(encoding="utf-8")
     catalog, report = build_catalog(md_text, log_path)
-    _atomic_write_text(
+    atomic_write_text(
         out_json, json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
 
@@ -1141,7 +1136,7 @@ def cmd_generate_markdown(args: argparse.Namespace) -> int:
     catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
     rendered = render_markdown(catalog)
     out_md = pathlib.Path(args.output)
-    _atomic_write_text(out_md, rendered, encoding="utf-8")
+    atomic_write_text(out_md, rendered, encoding="utf-8")
     print(f"Generated {out_md} ({len(rendered.splitlines())} lines, {len(catalog['sources'])} domains)")
     return 0
 
@@ -1273,22 +1268,6 @@ def render_metadata_sources_block(
         "أو متاحة للاستخدام المفتوح وفق سياسات مصادرها الأصلية."
     )
     return "\n".join(lines)
-
-
-def parse_timestamp_mmss(ts: str) -> int:
-    """Parse MM:SS or HH:MM:SS chapter timestamp into integer seconds."""
-    parts = ts.strip().split(":")
-    if len(parts) == 2:
-        mm, ss = int(parts[0]), int(parts[1])
-        if mm < 0 or not (0 <= ss < 60):
-            raise ValueError(f"Invalid MM:SS timestamp: {ts!r}")
-        return mm * 60 + ss
-    if len(parts) == 3:
-        hh, mm, ss = int(parts[0]), int(parts[1]), int(parts[2])
-        if hh < 0 or not (0 <= mm < 60) or not (0 <= ss < 60):
-            raise ValueError(f"Invalid HH:MM:SS timestamp: {ts!r}")
-        return hh * 3600 + mm * 60 + ss
-    raise ValueError(f"Unsupported timestamp format: {ts!r}")
 
 
 def format_timestamp_mmss(seconds: int) -> str:
@@ -1593,30 +1572,6 @@ def _verify_chapter_title_parity(
                         en_titles_by_idx[idx] = exp_en
 
 
-_EN_CHAPTERS_BLOCK_RE = re.compile(
-    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
-)
-
-
-def _update_localized_description_chapters(localized_description: str, chapters_en_text: str) -> str:
-    """Replace embedded English ``Chapters`` block inside ``localized_description`` when timestamps shift."""
-    desc = localized_description.strip()
-    clean_chapters = chapters_en_text.strip()
-    if not desc or not clean_chapters:
-        return localized_description
-    chapters_block = f"Chapters\n{clean_chapters}"
-    if _EN_CHAPTERS_BLOCK_RE.search(desc):
-        updated = _EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
-        return re.sub(r"\n{3,}", "\n\n", updated)
-    if clean_chapters in desc:
-        return localized_description
-    marker = "Primary Institutional Sources"
-    if marker in desc:
-        head, tail = desc.split(marker, 1)
-        return f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
-    return f"{desc}\n\n{chapters_block}"
-
-
 def _load_episode_sync_bundle(
     episode: str | pathlib.Path | None = None,
     *,
@@ -1664,7 +1619,7 @@ def sync_chapters_to_files(
     and episode_config.py."""
     if srt_path is not None and srt_path.exists():
         srt_end_sec, srt_end_str = parse_srt_end_seconds(srt_path)
-        last_sec = parse_timestamp_mmss(chapters[-1][0])
+        last_sec = parse_timestamp_seconds(chapters[-1][0])
         if last_sec >= srt_end_sec:
             raise ValueError(
                 f"Cannot sync chapters: last chapter ({chapters[-1][0]} = {last_sec}s) "
@@ -1713,7 +1668,7 @@ def sync_chapters_to_files(
     if eff_sources_cfg is not None and eff_sources_cfg.is_file():
         cfg_data = json.loads(eff_sources_cfg.read_text(encoding="utf-8"))
         cfg_data["canonical_chapters"] = [ts_str for ts_str, _title_ar in chapters]
-        _atomic_write_text(
+        atomic_write_text(
             eff_sources_cfg,
             json.dumps(cfg_data, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -1724,13 +1679,13 @@ def sync_chapters_to_files(
     if not _CHAPTERS_SECTION_RE.search(meta_text):
         raise ValueError(f"Chapters heading not found in {meta_path}")
     updated_meta = _CHAPTERS_SECTION_RE.sub(lambda _: block, meta_text, count=1)
-    _atomic_write_text(meta_path, updated_meta, encoding="utf-8")
+    atomic_write_text(meta_path, updated_meta, encoding="utf-8")
 
     structured: list[dict[str, Any]] = [
         {
             "index": idx,
             "timestamp": ts_str,
-            "start_seconds": parse_timestamp_mmss(ts_str),
+            "start_seconds": parse_timestamp_seconds(ts_str),
             "title_ar": title_ar,
         }
         for idx, (ts_str, title_ar) in enumerate(chapters, start=1)
@@ -1766,13 +1721,13 @@ def sync_chapters_to_files(
         )
         manifest["chapters_en_text"] = chapters_en_text
         if isinstance(manifest.get("localized_description"), str) and manifest["localized_description"].strip():
-            manifest["localized_description"] = _update_localized_description_chapters(
+            manifest["localized_description"] = update_localized_description_chapters(
                 manifest["localized_description"],
                 chapters_en_text,
             )
         if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
             manifest["captions_sync"]["last_timestamp"] = srt_end_str
-        _atomic_write_text(
+        atomic_write_text(
             manifest_path,
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
@@ -1780,7 +1735,7 @@ def sync_chapters_to_files(
 
     if chapters_txt_path is not None:
         chapters_txt_path.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write_text(chapters_txt_path, render_chapters_txt(chapters), encoding="utf-8")
+        atomic_write_text(chapters_txt_path, render_chapters_txt(chapters), encoding="utf-8")
 
     return structured
 
@@ -1846,7 +1801,7 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
         ch_block = render_metadata_chapters_block(eff_chapters)
         updated = _CHAPTERS_SECTION_RE.sub(lambda _: ch_block, updated, count=1)
 
-    _atomic_write_text(meta_path, updated, encoding="utf-8")
+    atomic_write_text(meta_path, updated, encoding="utf-8")
     print(
         f"Synced {len(eff_curated)} verified deep institutional sources "
         f"and {len(eff_chapters)} canonical chapters into {meta_path}"
@@ -2176,22 +2131,6 @@ def _lint_metadata_urls(
             errors.append(f"{meta_path}: {registry_label} is not registered as a verified citation in plan/sources.json: {clean_u}")
 
 
-_YT_PASTE_CHECKS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (_YT_BACKTICK_TS_RE, "contains backticked chapter timestamp (must be plain MM:SS Title)"),
-    (_YT_BULLET_CHAPTER_RE, "contains legacy bulleted chapter line (must start directly with MM:SS)"),
-    (_YT_BACKTICK_URL_RE, "contains backticked URL (breaks YouTube Studio auto-linking)"),
-    (_YT_MD_HEADING_RE, "contains raw Markdown heading (###) inside YouTube copy block"),
-    (_YT_BOLD_RE, "contains raw Markdown **bold** marker inside YouTube copy block"),
-    (_YT_BLOCKQUOTE_RE, "contains leading '>' blockquote inside YouTube copy block"),
-)
-
-
-def _lint_yt_paste_block(label: str, body_text: str, errors: list[str]) -> None:
-    for pat, msg in _YT_PASTE_CHECKS:
-        if pat.search(body_text):
-            errors.append(f"{label}: {msg}")
-
-
 def _lint_metadata_and_chapters(
     meta_path: pathlib.Path,
     catalog: dict[str, Any],
@@ -2254,11 +2193,11 @@ def _lint_metadata_and_chapters(
         return "\n".join(s_lines[1:]).strip() if len(s_lines) > 1 else ""
 
     if (sec3_body := _yt_body(sec3_raw)):
-        _lint_yt_paste_block(f"{meta_path} (Section 3)", sec3_body, errors)
-        sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
+        lint_yt_paste_block(f"{meta_path} (Section 3)", sec3_body, errors)
+        sec3_hashtags = YT_HASHTAG_RE.findall(sec3_body)
         m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
         m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", m_sec5.group(0)) if m_sec5 else None
-        required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
+        required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
         if required_hashtags:
             missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
             if missing_ht:
@@ -2268,11 +2207,11 @@ def _lint_metadata_and_chapters(
 
     sec4_body = _yt_body(m_sec4.group(0)) if m_sec4 else ""
     if sec4_body:
-        _lint_yt_paste_block(f"{meta_path} (Section 4)", sec4_body, errors)
+        lint_yt_paste_block(f"{meta_path} (Section 4)", sec4_body, errors)
 
-    if eng_text and (m_eng_pin := _YT_PINNED_ENGAGEMENT_RE.search(eng_text)):
+    if eng_text and (m_eng_pin := YT_PINNED_ENGAGEMENT_RE.search(eng_text)):
         eng_pin_body = m_eng_pin.group(1).strip()
-        _lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
+        lint_yt_paste_block(f"{engagement_path} (Section 2 pinned comment)", eng_pin_body, errors)
         if sec4_body and eng_pin_body != sec4_body:
             errors.append(f"{engagement_path}: Section 2 YouTube pinned comment does not match {meta_path} Section 4 verbatim")
 

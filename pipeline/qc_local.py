@@ -29,8 +29,8 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import weakref
 from pathlib import Path
-from urllib.parse import unquote as _url_unquote
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -55,6 +55,14 @@ from pipeline import audio_master as _audio_master_mod
 from pipeline import build_video as _build_video_mod
 from pipeline import captions as _captions_mod
 from pipeline import localization_and_publish as _loc_publish_mod
+from pipeline.localization_and_publish import (
+    audit_localized_description_parity as _audit_localized_description_parity,
+    audit_youtube_paste_readiness as _audit_youtube_paste_readiness,
+    extract_metadata_seo_section as _extract_metadata_seo_section,
+    extract_primary_title_and_opening as _extract_primary_title_and_opening,
+    extract_tags_from_metadata as _extract_tags_from_metadata,
+    validate_youtube_upload_limits,
+)
 from pipeline import media_selector as _media_selector_mod
 from pipeline.audio_master import escape_ffmpeg_filter_path
 from pipeline.brand_assets import brand_run_qc as _brand_run_qc
@@ -66,7 +74,6 @@ from pipeline.captions import (
 from pipeline.common import (
     BIDI_CONTROL_CHARS_RE as _BIDI_CTRL_RE,
     CANONICAL_EXPORT_PROFILES,
-    CHAPTER_LINE_RE as _CHAPTER_LINE_RE,
     DEFAULT_FFPROBE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT,
     MAX_CAPTION_DUR_S,
@@ -76,11 +83,11 @@ from pipeline.common import (
     MIN_MANIFEST_NATIVE_HEIGHT,
     MIN_MANIFEST_NATIVE_WIDTH,
     PNG_CICP_SRGB_PAYLOAD,
-    STRICT_8K_NATIVE_HEIGHT,
-    STRICT_8K_NATIVE_WIDTH,
+    STRICT_8K_NATIVE_HEIGHT,  # noqa: F401
+    STRICT_8K_NATIVE_WIDTH,  # noqa: F401
     URL_STRIP_RE as _URL_STRIP_RE,
-    _ARABIC_DIACRITICS_RE,
-    _atomic_write_text,
+    ARABIC_DIACRITICS_RE,
+    atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature as _common_ffmpeg_has_feature,
     ffprobe_json as _common_ffprobe_json,
@@ -98,7 +105,7 @@ from pipeline.common import (
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     REPO_ROOT,
-    _resolve_contained_episode_file,
+    resolve_contained_episode_file,
     find_sources_qa_leaks as _find_sources_qa_leaks,
     is_bare_homepage_url as _is_bare_homepage_url,
     load_episode_config,
@@ -112,15 +119,15 @@ from pipeline.qc_core import (
     FLASH_LOCAL_BLOCK_AREA_THRESHOLD as FLASH_LOCAL_BLOCK_AREA_THRESHOLD,
     FORBIDDEN_GOOGLE_SPELLING_RE as _FORBIDDEN_GOOGLE_SPELLING_RE,
     VALID_C2PA_POLICIES as VALID_C2PA_POLICIES,
-    _DEFAULT_FLASH_SCREEN as _DEFAULT_FLASH_SCREEN,
-    _SRGB_LIN_LUT as _SRGB_LIN_LUT,
-    _analyze_rgb_frames_numpy as _analyze_rgb_frames_numpy,
-    _grid_block_slices as _grid_block_slices,
-    _iter_episode_term_rules,
-    _resolve_flash_sample_fps as _resolve_flash_sample_fps,
-    _safe_ffmpeg_io_path,
-    _stream_rgb24_frames as _stream_rgb24_frames,
-    _worst_1s_opposing_transitions as _worst_1s_opposing_transitions,
+    DEFAULT_FLASH_SCREEN as DEFAULT_FLASH_SCREEN,
+    SRGB_LIN_LUT as SRGB_LIN_LUT,
+    analyze_rgb_frames_numpy as analyze_rgb_frames_numpy,
+    grid_block_slices as grid_block_slices,
+    iter_episode_term_rules,
+    resolve_flash_sample_fps as resolve_flash_sample_fps,
+    safe_ffmpeg_io_path,
+    stream_rgb24_frames as stream_rgb24_frames,
+    worst_1s_opposing_transitions as worst_1s_opposing_transitions,
     analyze_rgb_frames as analyze_rgb_frames,
     evaluate_export_encoding as _core_evaluate_export_encoding,
     flash_screen as flash_screen,
@@ -190,17 +197,6 @@ def _get_available_icon_stems(icons_dir: Path) -> frozenset[str] | None:
 REQUIRED_THUMB_BG = "#12002B"
 DEFAULT_INDIGO_BG_RGB = (18, 0, 43)
 _WORD_TOKEN_RE = re.compile(r"[\u0621-\u064A\u0660-\u0669A-Za-z0-9]+")
-_YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
-_YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
-_YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
-_YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
-_YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
-_YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
-_YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
-_YT_PINNED_ENGAGEMENT_RE = re.compile(
-    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
-    flags=re.MULTILINE | re.DOTALL,
-)
 _URL_RE = re.compile(r"https?://[^\s\)\]>»\"'`]+")
 
 MAX_CAPTION_LINES = 2
@@ -663,11 +659,11 @@ def measure_video_vmaf(
                 "-protocol_whitelist",
                 "file,pipe",
                 "-i",
-                _safe_ffmpeg_io_path(d_path),
+                safe_ffmpeg_io_path(d_path),
                 "-protocol_whitelist",
                 "file,pipe",
                 "-i",
-                _safe_ffmpeg_io_path(r_path),
+                safe_ffmpeg_io_path(r_path),
                 "-lavfi",
                 lavfi,
                 "-f",
@@ -765,11 +761,11 @@ def measure_video_xpsnr(
         "-protocol_whitelist",
         "file,pipe",
         "-i",
-        _safe_ffmpeg_io_path(r_path),
+        safe_ffmpeg_io_path(r_path),
         "-protocol_whitelist",
         "file,pipe",
         "-i",
-        _safe_ffmpeg_io_path(d_path),
+        safe_ffmpeg_io_path(d_path),
         "-lavfi",
         "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr",
         "-f",
@@ -1120,14 +1116,14 @@ def inspect_export_media(
             has_video
             and (
                 _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
-                or flash_screen is not _DEFAULT_FLASH_SCREEN
+                or flash_screen is not DEFAULT_FLASH_SCREEN
             )
         )
     )
     flash_info = None
     if should_flash and has_video:
         v_fps = _common_parse_frame_rate(v_stream.get("r_frame_rate") or v_stream.get("avg_frame_rate"))
-        eff_fps = _resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
+        eff_fps = resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
         flash_info = flash_screen(p, sample_fps=eff_fps, timeout=loudness_timeout)
 
     vmaf_info = None
@@ -1818,6 +1814,7 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
     classes: list[ast.ClassDef] = []
     functions: list[ast.FunctionDef] = []
     calls: list[ast.Call] = []
+    assigns: list[ast.Assign] = []
     str_constants: list[ast.Constant] = []
     joined_strs: list[ast.JoinedStr] = []
     imports_facts = False
@@ -1831,6 +1828,8 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             calls.append(node)
+        elif isinstance(node, ast.Assign):
+            assigns.append(node)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
             str_constants.append(node)
         elif isinstance(node, ast.JoinedStr):
@@ -1850,6 +1849,7 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
         "classes": classes,
         "functions": functions,
         "calls": calls,
+        "assigns": assigns,
         "str_constants": str_constants,
         "joined_strs": joined_strs,
         "imports_facts": imports_facts,
@@ -1896,14 +1896,27 @@ def _is_line_primitive_expr(node) -> bool:
     return False
 
 
+def _is_truthy_lint_ignore_expr(node: ast.AST) -> bool:
+    """Return True if an AST value node represents a truthy lint_ignore flag (e.g. True, 1)."""
+    return isinstance(node, ast.Constant) and bool(node.value) is True
+
+
+def _call_has_truthy_lint_ignore_kw(call_node: ast.Call) -> bool:
+    """Return True if `call_node` passes `lint_ignore=True` (or `_lint_ignore=True`)."""
+    return any(
+        kw.arg in ("lint_ignore", "_lint_ignore") and _is_truthy_lint_ignore_expr(kw.value)
+        for kw in call_node.keywords
+    )
+
+
 def _is_lint_ignored_line_expr(node) -> bool:
-    """Return True if AST expression directly wraps a Line/DashedLine/Arrow/divider in _mark_lint_ignore."""
+    """Return True if AST expression wraps a Line/DashedLine/Arrow/divider in _mark_lint_ignore or lint_ignore=True."""
     if not isinstance(node, ast.Call):
         return False
     name = _call_func_name(node)
     if name in ("_mark_lint_ignore", "mark_lint_ignore") and node.args:
         return _is_line_primitive_expr(node.args[0])
-    return False
+    return _is_line_primitive_expr(node) and _call_has_truthy_lint_ignore_kw(node)
 
 
 class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
@@ -2025,21 +2038,31 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
         self._visit_function(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:
-        if self._scopes and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+        if self._scopes and len(node.targets) == 1:
             scope = self._scopes[-1]
-            var_name = node.targets[0].id
+            tgt = node.targets[0]
             val = node.value
-            if _is_lint_ignored_line_expr(val):
-                scope["line_vars"].add(var_name)  # type: ignore[union-attr]
-                scope["lint_ignored_line_vars"].add(var_name)  # type: ignore[union-attr]
-            elif _is_line_primitive_expr(val):
-                scope["line_vars"].add(var_name)  # type: ignore[union-attr]
-            elif isinstance(val, ast.Call):
-                cname = _call_func_name(val) or ""
-                if cname in self._TEXT_CREATOR_CALLS or cname.endswith(("_lbl", "_bullet_line")):
-                    scope["text_vars"].add(var_name)  # type: ignore[union-attr]
-                elif cname in self._SHAPE_ONLY_CALLS:
-                    scope["shape_only_vars"].add(var_name)  # type: ignore[union-attr]
+            if isinstance(tgt, ast.Name):
+                var_name = tgt.id
+                if _is_lint_ignored_line_expr(val):
+                    scope["line_vars"].add(var_name)  # type: ignore[union-attr]
+                    scope["lint_ignored_line_vars"].add(var_name)  # type: ignore[union-attr]
+                elif _is_line_primitive_expr(val):
+                    scope["line_vars"].add(var_name)  # type: ignore[union-attr]
+                elif isinstance(val, ast.Call):
+                    cname = _call_func_name(val) or ""
+                    if cname in self._TEXT_CREATOR_CALLS or cname.endswith(("_lbl", "_bullet_line")):
+                        scope["text_vars"].add(var_name)  # type: ignore[union-attr]
+                    elif cname in self._SHAPE_ONLY_CALLS:
+                        scope["shape_only_vars"].add(var_name)  # type: ignore[union-attr]
+            elif (
+                isinstance(tgt, ast.Attribute)
+                and tgt.attr in ("lint_ignore", "_lint_ignore")
+                and isinstance(tgt.value, ast.Name)
+                and tgt.value.id in scope["line_vars"]  # type: ignore[operator]
+                and _is_truthy_lint_ignore_expr(val)
+            ):
+                scope["lint_ignored_line_vars"].add(tgt.value.id)  # type: ignore[union-attr]
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -2050,6 +2073,16 @@ class _ConduitLintIgnoreVisitor(ast.NodeVisitor):
                 arg0 = node.args[0]
                 if isinstance(arg0, ast.Name) and arg0.id in scope["line_vars"]:  # type: ignore[operator]
                     scope["lint_ignored_line_vars"].add(arg0.id)  # type: ignore[union-attr]
+            elif (
+                cname == "setattr"
+                and len(node.args) >= 3
+                and isinstance(node.args[0], ast.Name)
+                and node.args[0].id in scope["line_vars"]  # type: ignore[operator]
+                and isinstance(node.args[1], ast.Constant)
+                and node.args[1].value in ("lint_ignore", "_lint_ignore")
+                and _is_truthy_lint_ignore_expr(node.args[2])
+            ):
+                scope["lint_ignored_line_vars"].add(node.args[0].id)  # type: ignore[union-attr]
             elif (
                 isinstance(node.func, ast.Attribute)
                 and node.func.attr == "add"
@@ -3042,6 +3075,22 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     self.layout_icon_violations.append(
                         f"{self.rel}:{node.lineno}: {cname}() must not suppress lint on loaded SVG assets"
                     )
+        elif cname in ("SVGMobject", "load_icon", "deep_icon") and _call_has_truthy_lint_ignore_kw(node):
+            self.layout_icon_violations.append(
+                f"{self.rel}:{node.lineno}: {cname}(..., lint_ignore=True) must not suppress lint on loaded SVG assets"
+            )
+        elif (
+            cname == "setattr"
+            and len(node.args) >= 3
+            and isinstance(node.args[0], ast.Name)
+            and "svg" in node.args[0].id.lower()
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value in ("lint_ignore", "_lint_ignore")
+            and _is_truthy_lint_ignore_expr(node.args[2])
+        ):
+            self.layout_icon_violations.append(
+                f"{self.rel}:{node.lineno}: setattr({node.args[0].id}, {node.args[1].value!r}, True) must not suppress lint on loaded SVG assets"
+            )
 
     def visit_Call(self, node: ast.Call) -> None:
         fn = node.func
@@ -4641,24 +4690,9 @@ def _audit_module_pacing(py_path, limit):
 
 def _non_docstring_string_literals(py_path):
     """Yield (lineno, value) for all non-docstring string literals in a Python module."""
-    tree = _parse_ast_cached(py_path, filename=str(py_path))
-    docstring_nodes = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            if (
-                node.body
-                and isinstance(node.body[0], ast.Expr)
-                and isinstance(node.body[0].value, ast.Constant)
-                and isinstance(node.body[0].value.value, str)
-            ):
-                docstring_nodes.add(id(node.body[0].value))
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and id(node) not in docstring_nodes
-        ):
-            yield getattr(node, "lineno", 0), node.value
+    snap = _get_chapter_ast_snapshot(Path(py_path), filename=str(py_path))
+    for node in snap["str_constants"]:
+        yield getattr(node, "lineno", 0), node.value
 
 
 def _find_premature_closing_promises(root, episode_dir=None):
@@ -5159,49 +5193,73 @@ _HERO_LINT_IGNORE_BUILDERS = _THREE_D_BUILDER_NAMES | frozenset({
 _LEGACY_NEW_3D_HUD_LOCK_BASELINE = frozenset({("shots01_opening.py", "arch")})
 
 
+def _hero_bypass_target_label(expr: ast.AST, hero_vars: set[str]) -> str | None:
+    """Return a label if `expr` is a hero builder call or a variable bound to one."""
+    if isinstance(expr, ast.Call):
+        inner = _call_func_name(expr) or ""
+        if inner in _HERO_LINT_IGNORE_BUILDERS or "_3d" in inner.lower():
+            return f"{inner}(...)"
+    elif isinstance(expr, ast.Name) and expr.id in hero_vars:
+        return expr.id
+    return None
+
+
 def _audit_hero_lint_ignore_bypasses(
     chapters_dir: Path,
     root: Path,
     *,
     strict: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Flag FrameLinter `mark_lint_ignore`/`_mark_lint_ignore` bypasses on hero assemblies.
-
-    Returns `(violations, warnings)`. Enforces zero new hero bypasses above the legacy baseline on
-    the canonical repo (reporting baseline entries as warnings) and fails on any hero bypass when
-    `strict=True` or on non-canonical repos.
-    """
+    """Flag FrameLinter `mark_lint_ignore`, direct `.lint_ignore`/`._lint_ignore` attribute,
+    `setattr(...)`, and `lint_ignore=True` keyword bypasses on hero assemblies."""
     violations: list[str] = []
     warnings: list[str] = []
     if not chapters_dir.is_dir():
         return violations, warnings
     for shot_file in sorted(chapters_dir.glob("shots*.py")):
         snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
-        tree = snap["tree"]
         rel = shot_file.relative_to(root).as_posix()
         hero_vars: set[str] = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
+        for node in snap["assigns"]:
+            if isinstance(node.value, ast.Call):
                 cname = _call_func_name(node.value) or ""
                 if cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower():
                     for tgt in node.targets:
                         if isinstance(tgt, ast.Name):
                             hero_vars.add(tgt.id)
+        for node in snap["assigns"]:
+            if not _is_truthy_lint_ignore_expr(node.value):
+                continue
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Attribute) and tgt.attr in ("lint_ignore", "_lint_ignore"):
+                    hit_label = _hero_bypass_target_label(tgt.value, hero_vars)
+                    if hit_label is not None:
+                        violations.append(
+                            f"{rel}:{node.lineno}: FrameLinter {hit_label}.{tgt.attr} = True bypass on hero assembly is forbidden"
+                        )
         for call in snap["calls"]:
             cname = _call_func_name(call) or ""
-            if cname not in ("mark_lint_ignore", "_mark_lint_ignore") or not call.args:
-                continue
-            arg0 = call.args[0]
-            hit_label = None
-            if isinstance(arg0, ast.Call):
-                inner = _call_func_name(arg0) or ""
-                if inner in _HERO_LINT_IGNORE_BUILDERS or "_3d" in inner.lower():
-                    hit_label = f"{inner}(...)"
-            elif isinstance(arg0, ast.Name) and arg0.id in hero_vars:
-                hit_label = arg0.id
-            if hit_label is not None:
+            if cname in ("mark_lint_ignore", "_mark_lint_ignore") and call.args:
+                hit_label = _hero_bypass_target_label(call.args[0], hero_vars)
+                if hit_label is not None:
+                    violations.append(
+                        f"{rel}:{call.lineno}: FrameLinter {cname}({hit_label}) bypass on hero assembly is forbidden"
+                    )
+            elif (
+                cname == "setattr"
+                and len(call.args) >= 3
+                and isinstance(call.args[1], ast.Constant)
+                and call.args[1].value in ("lint_ignore", "_lint_ignore")
+                and _is_truthy_lint_ignore_expr(call.args[2])
+            ):
+                hit_label = _hero_bypass_target_label(call.args[0], hero_vars)
+                if hit_label is not None:
+                    violations.append(
+                        f"{rel}:{call.lineno}: FrameLinter setattr({hit_label}, {call.args[1].value!r}, True) bypass on hero assembly is forbidden"
+                    )
+            elif (cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower()) and _call_has_truthy_lint_ignore_kw(call):
                 violations.append(
-                    f"{rel}:{call.lineno}: FrameLinter {cname}({hit_label}) bypass on hero assembly is forbidden"
+                    f"{rel}:{call.lineno}: FrameLinter {cname}(..., lint_ignore=True) bypass on hero assembly is forbidden"
                 )
     return violations, warnings
 
@@ -5216,30 +5274,28 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
         src = shot_file.read_text(encoding="utf-8")
         if "_is_2d_hud" in src:
             violations.append(f"{shot_file.relative_to(root)}: legacy _is_2d_hud tag forbidden")
-        tree = _parse_ast_cached(shot_file, filename=str(shot_file))
+        snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
         # Identify module-level helper functions whose body builds 3D geometry
         three_d_helpers: set[str] = set()
-        for node in tree.body:
-            if isinstance(node, ast.FunctionDef):
-                if "_3d" in node.name.lower():
-                    three_d_helpers.add(node.name)
-                    continue
-                for sub in ast.walk(node):
-                    if isinstance(sub, ast.Call):
-                        cname = _call_func_name(sub) or ""
-                        if cname in _THREE_D_BUILDER_NAMES or cname == "frame_3d_safe":
-                            three_d_helpers.add(node.name)
-                            break
-
-        for cls in tree.body:
-            if not isinstance(cls, ast.ClassDef):
+        for node in snap["functions"]:
+            if "_3d" in node.name.lower():
+                three_d_helpers.add(node.name)
                 continue
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call):
+                    cname = _call_func_name(sub) or ""
+                    if cname in _THREE_D_BUILDER_NAMES or cname == "frame_3d_safe":
+                        three_d_helpers.add(node.name)
+                        break
+
+        for cls in snap["classes"]:
             # Track 3D variables per class (including build() return tuple propagation into construct())
             three_d_vars: set[str] = set()
             build_3d_indices: set[int] = set()
             build_fn = next((n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "build"), None)
             if build_fn is not None:
                 b_vars: set[str] = set()
+                build_returns: list[ast.Return] = []
                 for n in ast.walk(build_fn):
                     if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
                         cname = _call_func_name(n.value) or ""
@@ -5250,8 +5306,10 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
                     elif isinstance(n, ast.Call) and (_call_func_name(n) == "frame_3d_safe") and n.args:
                         if isinstance(n.args[0], ast.Name):
                             b_vars.add(n.args[0].id)
-                for n in ast.walk(build_fn):
-                    if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and len(n.value.elts) >= 3:
+                    elif isinstance(n, ast.Return):
+                        build_returns.append(n)
+                for n in build_returns:
+                    if isinstance(n.value, ast.Tuple) and len(n.value.elts) >= 3:
                         third = n.value.elts[2]
                         if isinstance(third, ast.Tuple):
                             for idx, elt in enumerate(third.elts):
@@ -5261,6 +5319,7 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
             for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
                 local_3d = set(three_d_vars)
                 list_contains_3d: dict[str, set[str]] = {}
+                fn_calls: list[ast.Call] = []
                 for n in ast.walk(fn):
                     if isinstance(n, ast.Assign):
                         if isinstance(n.value, ast.Call):
@@ -5286,8 +5345,9 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
                                 for t in n.targets:
                                     if isinstance(t, ast.Name):
                                         list_contains_3d[t.id] = hits
-                    elif isinstance(n, ast.Call) and (_call_func_name(n) == "frame_3d_safe") and n.args:
-                        if isinstance(n.args[0], ast.Name):
+                    elif isinstance(n, ast.Call):
+                        fn_calls.append(n)
+                        if (_call_func_name(n) == "frame_3d_safe") and n.args and isinstance(n.args[0], ast.Name):
                             local_3d.add(n.args[0].id)
 
                 def _expr_3d_hits(expr: ast.AST) -> set[str]:
@@ -5305,9 +5365,7 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
                         return acc
                     return set()
 
-                for n in ast.walk(fn):
-                    if not isinstance(n, ast.Call):
-                        continue
+                for n in fn_calls:
                     cname = _call_func_name(n) or ""
                     if cname == "lock_2d_hud":
                         for arg in n.args[1:]:
@@ -5746,17 +5804,8 @@ def _run_subprocess(cmd, *, cwd=None, env=None, timeout=DEFAULT_PYTEST_TIMEOUT):
 
 def _strip_diacritics_tokens(text):
     """Strip Arabic diacritics/tatweel and return normalized lowercase word tokens."""
-    cleaned = _ARABIC_DIACRITICS_RE.sub("", str(text or ""))
+    cleaned = ARABIC_DIACRITICS_RE.sub("", str(text or ""))
     return {tok.lower() for tok in _WORD_TOKEN_RE.findall(cleaned)}
-
-
-def _parse_chapter_timestamp_seconds(ts_str):
-    parts = [int(p) for p in str(ts_str).strip().split(":")]
-    if len(parts) == 2:
-        return parts[0] * 60 + parts[1]
-    if len(parts) == 3:
-        return parts[0] * 3600 + parts[1] * 60 + parts[2]
-    raise ValueError(f"Invalid chapter timestamp: {ts_str!r}")
 
 
 def _is_portable_repo_posix_path(path_str):
@@ -5771,115 +5820,6 @@ def _is_portable_repo_posix_path(path_str):
     if ".." in parts:
         return False
     return True
-
-
-def _extract_primary_title_and_opening(meta_text):
-    """Extract primary YouTube title (from ## 1.), opening description lines (from ## 3.),
-    and chapter `(ts_str, seconds, label)` entries from `videos/<episode>/metadata_seo.md`."""
-    title = ""
-    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
-    if m_sec1:
-        m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
-        if m_bt:
-            title = m_bt.group(1).strip()
-
-    opening_lines = []
-    m_sec3 = re.search(
-        r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    if m_sec3:
-        for raw_ln in m_sec3.group(0).splitlines()[1:]:
-            ln = raw_ln.strip()
-            if not ln or ln == "---":
-                continue
-            if ln.startswith(">"):
-                ln = ln.lstrip(">").strip()
-            if ln:
-                opening_lines.append(ln)
-
-    chapters = []
-    m_sec3_full = re.search(
-        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    chapter_scan_text = m_sec3_full.group(0) if m_sec3_full else meta_text
-    for raw_ln in chapter_scan_text.splitlines():
-        m_ch = _CHAPTER_LINE_RE.match(raw_ln)
-        if m_ch:
-            ts_str = m_ch.group(1)
-            chapters.append((ts_str, _parse_chapter_timestamp_seconds(ts_str), m_ch.group(2).strip()))
-
-    return title, opening_lines, chapters
-
-
-def _extract_tags_from_metadata(meta_text):
-    """Extract YouTube tags text from section 5 of `videos/<episode>/metadata_seo.md`."""
-    m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
-    if not m_sec5:
-        return ""
-    sec5 = m_sec5.group(0)
-    m_fence = re.search(r"```[^\n]*\n(.*?)```", sec5, flags=re.DOTALL)
-    if m_fence:
-        return m_fence.group(1).strip()
-    for m_bt in re.finditer(r"`([^`]+)`", sec5):
-        cand = m_bt.group(1).strip()
-        if "," in cand or "،" in cand:
-            return cand
-    return ""
-
-
-def validate_youtube_upload_limits(
-    *,
-    title="",
-    description="",
-    tags="",
-    chapters=(),
-    thumbnail_size_bytes=None,
-    max_thumbnail_bytes=MAX_YT_THUMBNAIL_BYTES,
-):
-    """Validate YouTube Studio hard upload limits (title<=70, description<=5000, tags<=500, thumbnail<=2MB, concise chapters)."""
-    violations = []
-    if title and len(title) > MAX_YT_TITLE_CHARS:
-        violations.append(f"YouTube title length {len(title)} > {MAX_YT_TITLE_CHARS} chars")
-    if description and len(description) > MAX_YT_DESCRIPTION_CHARS:
-        violations.append(
-            f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
-        )
-    if tags:
-        tag_items = [t.strip() for t in re.split(r"[,،]", str(tags)) if t.strip()]
-        quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
-        yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(str(tags))
-        if yt_quoted_len > MAX_YT_TAGS_CHARS:
-            violations.append(
-                f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})"
-            )
-        elif len(tags) > MAX_YT_TAGS_CHARS:
-            violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
-    if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
-        size_mb = int(thumbnail_size_bytes) / (1024 * 1024)
-        max_mb = int(max_thumbnail_bytes) / (1024 * 1024)
-        violations.append(
-            f"YouTube thumbnail upload size {size_mb:.2f} MB ({int(thumbnail_size_bytes)} bytes) > {max_mb:.2f} MB limit"
-        )
-    if chapters:
-        if chapters[0][1] != 0:
-            violations.append(f"First YouTube chapter must start at 00:00 (got {chapters[0][0]})")
-        for idx in range(1, len(chapters)):
-            if chapters[idx][1] <= chapters[idx - 1][1]:
-                violations.append(
-                    f"YouTube chapters not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}"
-                )
-        for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
-            clean = ch_label.strip()
-            words = len(clean.split())
-            if words > MAX_CHAPTER_TITLE_WORDS or len(clean) > MAX_CHAPTER_TITLE_CHARS:
-                violations.append(
-                    f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}"
-                )
-    return violations
 
 
 def _read_png_dimensions(png_path):
@@ -6165,7 +6105,7 @@ def _save_clip_qc_disk_cache(cache_path: Path | None, entries: dict[str, dict]) 
             {"version": _CLIP_QC_DISK_CACHE_VERSION, "entries": entries},
             separators=(",", ":"),
         )
-        _atomic_write_text(cache_path, payload)
+        atomic_write_text(cache_path, payload)
     except OSError:
         return
 
@@ -7094,7 +7034,7 @@ def _save_portrait_audit_cache(cache_path: Path | None, entries: dict[str, dict]
             {"version": _PORTRAIT_AUDIT_CACHE_VERSION, "entries": entries},
             separators=(",", ":"),
         )
-        _atomic_write_text(cache_path, payload)
+        atomic_write_text(cache_path, payload)
     except OSError:
         return
 
@@ -7316,7 +7256,7 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
 
 
 _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
-_ADVISORY_COMPONENT_FILES = frozenset({
+_VISUAL_COMPONENT_FILES = frozenset({
     "arabic.py",
     "badges.py",
     "charts.py",
@@ -7325,6 +7265,10 @@ _ADVISORY_COMPONENT_FILES = frozenset({
     "realmedia.py",
     "three_d.py",
 })
+_ADVISORY_COMPONENT_FILES: frozenset[str] = frozenset()
+# Canonical baseline commit timestamp (0f10e374) prior to promoting the 7 visual modules from advisory
+# to strict per-shot/symbol freshness tracking; untouched commits <= this timestamp stay green on origin/main.
+_CANONICAL_VISUAL_MODULES_BASELINE_TS = 1798698197
 
 
 def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
@@ -7352,19 +7296,31 @@ def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
     }
 
 
-_FRESHNESS_AST_DUMP_CACHE: dict[tuple[int, bool], str] = {}
+_FRESHNESS_AST_DUMP_CACHE: dict[tuple[int, bool], tuple[weakref.ReferenceType[ast.AST], str]] = {}
 
 
 def _freshness_ast_dump_cached(node: ast.AST, *, include_attributes: bool = False) -> str:
-    """Cache `ast.dump` strings by `(id(node), include_attributes)` to eliminate repeated serialization in freshness checks."""
+    """Cache `ast.dump` strings keyed by `(id(node), include_attributes)` with weakref identity validation.
+
+    Auto-evicts entries when `node` is garbage-collected and verifies `ref() is node` on hit so
+    reused object IDs after GC can never return a stale dump for a different AST node.
+    """
     key = (id(node), bool(include_attributes))
-    cached = _FRESHNESS_AST_DUMP_CACHE.get(key)
-    if cached is not None:
-        return cached
+    entry = _FRESHNESS_AST_DUMP_CACHE.get(key)
+    if entry is not None:
+        ref, cached = entry
+        if ref() is node:
+            return cached
     dumped = ast.dump(node, include_attributes=include_attributes)
     if len(_FRESHNESS_AST_DUMP_CACHE) >= 8192:
         _FRESHNESS_AST_DUMP_CACHE.clear()
-    _FRESHNESS_AST_DUMP_CACHE[key] = dumped
+
+    def _evict(_dead_ref, _key=key) -> None:
+        cur = _FRESHNESS_AST_DUMP_CACHE.get(_key)
+        if cur is not None and cur[0] is _dead_ref:
+            _FRESHNESS_AST_DUMP_CACHE.pop(_key, None)
+
+    _FRESHNESS_AST_DUMP_CACHE[key] = (weakref.ref(node, _evict), dumped)
     return dumped
 
 
@@ -7805,6 +7761,61 @@ def _freshness_is_narrowable_helper_dep(dep_rel: str) -> bool:
     )
 
 
+def _freshness_mtime_visual_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str,
+    own_path: Path,
+    shot_name: str,
+    *,
+    root: Path,
+    cur_ast_cache: dict[str, dict | None],
+) -> bool:
+    """In mtime mode, return True if a visual component module is not imported/referenced by `shot_name`."""
+    if Path(dep_rel).name not in _VISUAL_COMPONENT_FILES:
+        return False
+    ch_refs = _freshness_load_chapter_refs(own_rel, own_path, cur_ast_cache)
+    if ch_refs is None:
+        return False
+    mod_stem = Path(dep_rel).stem
+    all_symbols: set[str] = set()
+    cur_key = f"helper::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_helper_module(
+                _parse_ast_cached(root / dep_rel, filename=dep_rel)
+            )
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_helper = cur_ast_cache[cur_key]
+    if cur_helper is not None:
+        all_symbols.update(cur_helper["func_dumps"])
+    all_symbols.update(ch_refs["module_aliases"].get(mod_stem, {}).keys())
+    for helper_path in (root / "components" / "shot_helpers.py", own_path.parent / "_helpers.py"):
+        if helper_path.is_file():
+            h_idx = _freshness_load_cached_helper_index(helper_path, root=root, cur_ast_cache=cur_ast_cache)
+            if h_idx is None:
+                return False
+            all_symbols.update(h_idx["import_aliases"].get(mod_stem, {}).keys())
+    all_symbols.discard("*")
+    local_changed = _freshness_tainted_chapter_locals(
+        dep_rel=dep_rel,
+        changed_fns=all_symbols,
+        own_path=own_path,
+        root=root,
+        ch_refs=ch_refs,
+        cur_ast_cache=cur_ast_cache,
+    )
+    if local_changed is None:
+        return False
+    if not local_changed:
+        return True
+    tainted = _freshness_expand_tainted(local_changed, ch_refs["mod_helper_names"])
+    shot_refs = ch_refs["class_names"].get(shot_name)
+    if shot_refs is None:
+        return False
+    return not bool(shot_refs & tainted)
+
+
 def _freshness_helper_dep_unused_by_shot(
     dep_rel: str,
     own_rel: str | None,
@@ -7821,9 +7832,15 @@ def _freshness_helper_dep_unused_by_shot(
     hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
     """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed functions unused by `shot_name`."""
-    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+    if own_rel is None or own_path is None:
         return False
     if not _freshness_is_narrowable_helper_dep(dep_rel):
+        return False
+    if not use_git:
+        return _freshness_mtime_visual_dep_unused_by_shot(
+            dep_rel, own_rel, own_path, shot_name, root=root, cur_ast_cache=cur_ast_cache,
+        )
+    if clip_rel in dirty_paths:
         return False
     clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
@@ -8233,12 +8250,22 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     strict_deps_ts: list[tuple[str, float, bool]] = []
     seen_strict_rels: set[str] = set()
     newest_comp: tuple[str, float, bool] | None = None
+    is_canonical_root = root.resolve() == REPO_ROOT.resolve()
     for df in strict_global_files:
         drel = rel_posix(df)
         if drel in seen_strict_rels:
             continue
         seen_strict_rels.add(drel)
         dts, d_from_git = _effective_ts(df)
+        if (
+            is_canonical_root
+            and df.name in _VISUAL_COMPONENT_FILES
+            and d_from_git
+            and drel not in dirty_paths
+            and dts is not None
+            and dts <= _CANONICAL_VISUAL_MODULES_BASELINE_TS
+        ):
+            continue
         if dts is not None:
             entry = (drel, dts, d_from_git)
             strict_deps_ts.append(entry)
@@ -8558,785 +8585,12 @@ def check_clip_freshness(
     }
 
 
-def _validate_manifest_entry_resolution_and_caps(
-    entry,
-    label,
-    *,
-    root,
-    root_resolved,
-    min_source_width,
-    min_source_height,
-    min_aspect_ratio,
-    require_source_dims,
-    max_image_pixels,
-    max_image_bytes,
-    byte_fields,
-    violations,
-    warn_min_aspect_ratio=None,
-    warnings_out=None,
-):
-    """Validate native dimensions, 4K/8K flags, and pixel/byte caps for a single manifest entry."""
-    sw = _safe_int(entry.get("source_width"))
-    sh = _safe_int(entry.get("source_height"))
-    w = _safe_int(entry.get("width"))
-    h = _safe_int(entry.get("height"))
-    pw = _safe_int(entry.get("plate_width"))
-    ph = _safe_int(entry.get("plate_height"))
-    has_native_dims = False
-
-    if sw is None or sh is None:
-        if require_source_dims:
-            violations.append(f"{label}: missing native source_width/source_height metadata")
-    else:
-        has_native_dims = True
-        if sw < int(min_source_width) or sh < int(min_source_height):
-            violations.append(
-                f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
-                f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
-            )
-        if sw > 0 and sh > 0:
-            ar_ratio = float(sw) / float(sh)
-            if min_aspect_ratio is not None and ar_ratio < float(min_aspect_ratio):
-                violations.append(
-                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
-                )
-            elif (
-                warn_min_aspect_ratio is not None
-                and warnings_out is not None
-                and ar_ratio < float(warn_min_aspect_ratio)
-            ):
-                warnings_out.append(
-                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(warn_min_aspect_ratio):.2f}"
-                )
-
-    is_8k = bool(entry.get("is_8k"))
-    if is_8k:
-        if sw is None or sh is None or sw < STRICT_8K_NATIVE_WIDTH or sh < STRICT_8K_NATIVE_HEIGHT:
-            violations.append(
-                f"{label}: false is_8k=True (requires native source >= "
-                f"{STRICT_8K_NATIVE_WIDTH}x{STRICT_8K_NATIVE_HEIGHT}, got {sw}x{sh})"
-            )
-        if entry.get("is_4k") is False:
-            violations.append(f"{label}: contradictory flags is_8k=True with is_4k=False")
-
-    for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
-        if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > max_image_pixels:
-            violations.append(
-                f"{label}: {dim_kind} pixel count {dw}x{dh} ({dw * dh:,} px) exceeds MAX_IMAGE_PIXELS ({max_image_pixels:,})"
-            )
-
-    for bk in byte_fields:
-        bval = _safe_int(entry.get(bk))
-        if bval is not None and bval > max_image_bytes:
-            violations.append(
-                f"{label}: recorded {bk}={bval:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})"
-            )
-    rel_path_raw = str(entry.get("path") or "").strip()
-    if rel_path_raw and not Path(rel_path_raw).is_absolute():
-        for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
-            try:
-                resolved = cand.resolve()
-                resolved.relative_to(root_resolved)
-            except (OSError, ValueError):
-                continue
-            if resolved.is_file():
-                sz = resolved.stat().st_size
-                if sz > max_image_bytes:
-                    violations.append(
-                        f"{label}: on-disk size {sz:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})"
-                    )
-                break
-    return has_native_dims
-
-
-_UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
-_BOILERPLATE_SCREENING_METHODS = frozenset({
-    "visual_inspection_wave51a",
-    "visual_inspection_wave54d",
-    "wave55a_verified_photo_v5",
-    "visual_inspection_wave55a",
-})
-_WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
-_BOILERPLATE_SCREENING_NOTE_RE = re.compile(
-    r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
-    r"(?:plate|replacement)\s*\(\s*\d+\s*[x×]\s*\d+\s*,[^)]+\)\s*,?\s*verified\s+sha-?256\s*(?:&|and)\s*zero\b",
-    re.IGNORECASE,
-)
-_SCREENING_NOTE_NORM_DIM_RE = re.compile(r"\b\d{3,5}\s*[x×]\s*\d{3,5}\b", re.IGNORECASE)
-_SCREENING_NOTE_NORM_LIC_RE = re.compile(
-    r"\b(?:cc\s*by(?:-sa)?\s*[\d.]+|cc0(?:\s*[\d.]+)?|public\s+domain|pd-[a-z0-9-]+|unsplash|pexels)\b",
-    re.IGNORECASE,
-)
-_SCREENING_NOTE_NORM_WAVE_RE = re.compile(r"\bwave\s*\d+[a-z]?\b", re.IGNORECASE)
-
-
-def _normalize_screening_note_template(note: str) -> str:
-    """Normalize a screening note by stripping dimensions, licenses, and wave tags to detect repeated boilerplate."""
-    text = str(note or "").strip().lower()
-    text = _SCREENING_NOTE_NORM_DIM_RE.sub("<dim>", text)
-    text = _SCREENING_NOTE_NORM_LIC_RE.sub("<lic>", text)
-    text = _SCREENING_NOTE_NORM_WAVE_RE.sub("<wave>", text)
-    return re.sub(r"[^a-z0-9<>]+", " ", text).strip()
-
-
-def _audit_manifest_visual_verification(entry, label, *, require_provenance, violations):
-    """Reject missing/automated/boilerplate visual verification stamps and generic screening_notes templates."""
-    vv_val = entry.get("visual_verified")
-    if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
-        violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
-        return
-    if require_provenance and vv_val is not True:
-        violations.append(f"{label}: missing required visual_verified=true provenance flag")
-        return
-    if vv_val is True:
-        notes = str(entry.get("screening_notes") or "").strip()
-        if "screening_method" in entry:
-            sm = str(entry.get("screening_method") or "").strip()
-            sm_low = sm.lower()
-            is_unconditional_bad = (
-                not sm
-                or sm_low.startswith("automated_")
-                or sm_low in _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
-            )
-            is_mass_stamped_wave = sm_low in _BOILERPLATE_SCREENING_METHODS or bool(
-                _WAVE_MASS_STAMP_METHOD_RE.match(sm_low)
-            )
-            has_specific_notes = bool(notes) and len(notes) >= 40 and not _BOILERPLATE_SCREENING_NOTE_RE.match(notes)
-            if is_unconditional_bad or (is_mass_stamped_wave and not has_specific_notes):
-                violations.append(
-                    f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
-                    "(genuine asset-specific visual inspection provenance required)"
-                )
-        if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
-            violations.append(
-                f"{label}: boilerplate screening_notes template is forbidden "
-                "(distinct asset-specific visual verification note required)"
-            )
-        if entry.get("border_clean") is False:
-            violations.append(f"{label}: border_clean=false forbids visual_verified=true")
-        if entry.get("pii_clean") is False:
-            violations.append(f"{label}: pii_clean=false forbids visual_verified=true")
-        if entry.get("safety_clean") is False:
-            violations.append(f"{label}: safety_clean=false forbids visual_verified=true")
-        if "vision_semantic_score" in entry and entry.get("vision_semantic_score") is not None:
-            try:
-                vscore = float(entry["vision_semantic_score"])
-                if vscore < 0.35:
-                    violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum 0.35")
-            except (TypeError, ValueError):
-                violations.append(f"{label}: invalid vision_semantic_score ({entry.get('vision_semantic_score')!r})")
-
-
-def _audit_manifest_query_stuffing(
-    entries,
-    violations,
-    *,
-    max_query_tokens: int = 18,
-    max_query_reuse: int = 3,
-):
-    """Detect keyword/query-stuffed `query` fields and repeated boilerplate queries across unrelated manifest entries."""
-    query_groups: dict[str, list[tuple[str, str]]] = {}
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            continue
-        q = str(entry.get("query") or "").strip()
-        if not q:
-            continue
-        label = str(entry.get("path") or f"entry[{idx}]").strip()
-        url = str(entry.get("source_url") or "").strip()
-        toks = [t.lower() for t in re.findall(r"[A-Za-z0-9\u0600-\u06FF]+", q)]
-        if len(toks) > max_query_tokens:
-            violations.append(
-                f"{label}: query-stuffing detected ({len(toks)} tokens > {max_query_tokens} cap)"
-            )
-        elif q.count(",") >= 4:
-            violations.append(
-                f"{label}: query-stuffing detected (comma-delimited tag list in query)"
-            )
-        elif len(toks) >= 4 and (len(toks) - len(set(toks))) >= 2:
-            violations.append(
-                f"{label}: query-stuffing detected (repeated duplicate tokens in query {q[:48]!r})"
-            )
-        norm_q = " ".join(toks)
-        if norm_q:
-            query_groups.setdefault(norm_q, []).append((label, url))
-
-    for _norm_q, items in query_groups.items():
-        distinct_urls = {u for _, u in items if u}
-        if len(items) > max_query_reuse and (len(distinct_urls) > max_query_reuse or not distinct_urls):
-            labels = [lbl for lbl, _ in items]
-            violations.append(
-                f"repeated boilerplate manifest query across {len(items)} unrelated entries "
-                f"(first: {', '.join(labels[:5])})"
-            )
-
-
-def _audit_manifest_boilerplate_notes(entries, violations, *, max_template_reuse: int = 2):
-    """Reject repeated boilerplate screening_notes templates across unrelated manifest entries."""
-    template_groups: dict[str, list[tuple[str, str]]] = {}
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict) or entry.get("visual_verified") is not True:
-            continue
-        notes = str(entry.get("screening_notes") or "").strip()
-        if not notes:
-            continue
-        label = str(entry.get("path") or f"entry[{idx}]").strip()
-        url = str(entry.get("source_url") or "").strip()
-        norm = _normalize_screening_note_template(notes)
-        if norm:
-            template_groups.setdefault(norm, []).append((label, url))
-
-    for _tmpl, items in template_groups.items():
-        distinct_urls = {u for _, u in items if u}
-        if len(items) > max_template_reuse and (len(distinct_urls) > max_template_reuse or not distinct_urls):
-            labels = [lbl for lbl, _ in items]
-            violations.append(
-                f"repeated boilerplate screening_notes template across {len(items)} unrelated manifest entries "
-                f"(first: {', '.join(labels[:5])})"
-            )
-
-
-def _validate_manifest_entry_sha256_and_disk_ocr(
-    entry,
-    label,
-    *,
-    rel_path_raw,
-    root,
-    root_resolved,
-    require_provenance,
-    check_disk_ocr,
-    screen_image_fn,
-    violations,
-):
-    """Validate content_sha256 digest format, on-disk hash match, and optional OCR/watermark screening."""
-    sha_raw = entry.get("content_sha256")
-    sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
-    if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
-        violations.append(f"{label}: invalid content_sha256 digest ({sha_raw!r})")
-    elif require_provenance and not sha_str:
-        violations.append(f"{label}: missing required content_sha256 provenance digest")
-    elif sha_str and rel_path_raw and not Path(rel_path_raw).is_absolute():
-        for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
-            try:
-                resolved = cand.resolve()
-                resolved.relative_to(root_resolved)
-            except (OSError, ValueError):
-                continue
-            if resolved.is_file():
-                h_sha = hashlib.sha256()
-                with resolved.open("rb") as fh:
-                    for chunk in iter(lambda: fh.read(65536), b""):
-                        h_sha.update(chunk)
-                actual_sha = h_sha.hexdigest()
-                if actual_sha != sha_str:
-                    violations.append(
-                        f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
-                    )
-                try:
-                    from PIL import Image as _PilImage
-                    with _PilImage.open(resolved) as _raw_exif_im:
-                        _exif = _raw_exif_im.getexif() if hasattr(_raw_exif_im, "getexif") else None
-                        _orient = _exif.get(274) if _exif else None
-                        if _orient in (2, 3, 4, 5, 6, 7, 8):
-                            violations.append(
-                                f"{label}: hydrated plate has unnormalized EXIF orientation={_orient} "
-                                "(re-save with ImageOps.exif_transpose)"
-                            )
-                except Exception:
-                    pass
-                if check_disk_ocr and callable(screen_image_fn):
-                    try:
-                        ocr_res = screen_image_fn(str(resolved))
-                        if isinstance(ocr_res, dict) and (
-                            ocr_res.get("passed") is False or bool(ocr_res.get("flags"))
-                        ):
-                            violations.append(
-                                f"{label}: on-disk OCR/watermark screening failed "
-                                f"(flags={ocr_res.get('flags')!r})"
-                            )
-                    except (ImportError, ModuleNotFoundError) as exc:
-                        is_missing_pil = (
-                            getattr(exc, "name", "") == "PIL"
-                            or "PIL" in str(exc)
-                            or importlib.util.find_spec("PIL") is None
-                        )
-                        if not is_missing_pil:
-                            violations.append(
-                                f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})"
-                            )
-                    except Exception as exc:
-                        is_tiny_stub = (
-                            type(exc).__name__ == "UnidentifiedImageError"
-                            and resolved.stat().st_size < 512
-                        )
-                        if not is_tiny_stub:
-                            violations.append(
-                                f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})"
-                            )
-                break
-
-_IRAQI_AR_GEO_MINISTRY_TOKENS = frozenset({
-    "العراق", "العراقي", "العراقية", "عراق", "عراقي", "بغداد", "البصرة", "كركوك",
-    "الموصل", "أربيل", "اربيل", "دجلة", "الفرات", "الناصرية", "وزارة", "الوزارة",
-    "وزارات", "الحكومة", "حكومة", "الحكومي", "الحكومية", "الوزراء", "ديوان", "مجلس",
-    "الدولة", "محافظة", "هيئة", "بوابة", "أور",
-})
-_INSTITUTIONAL_SKYLINE_QUERY_TOKENS = frozenset({
-    "ministry", "government", "institutional", "office", "corporate", "headquarters",
-    "skyline", "cityscape", "baghdad", "parliament", "building", "architecture",
-    "downtown", "district", "finance", "economic", "budget", "expansion", "company",
-    "agency", "authority", "bureau", "boardroom", "administration", "council", "tower",
-    "commercial", "business", "enterprise", "municipal", "civic", "federal", "state",
-})
-_INSTITUTIONAL_AR_QUERY_TOKENS = frozenset({
-    "وزارة", "الحكومة", "شركة", "بغداد", "مقر", "مبنى", "المؤسسات",
-})
-_OFF_SUBJECT_INSTITUTIONAL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("residential interior", ("home office", "living room", "bedroom", "homeoffice", "livingroom", "kitchen interior")),
-    ("traffic sign", ("traffic sign", "road sign", "street sign", "highway sign", "no parking", "airport street")),
-    ("rural riverbank", ("riverbank", "river bank", "shatt al", "fishing boat", "rural river")),
-)
-
-
-def _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations):
-    """Enforce subject & geographic coherence guards on a manifest entry."""
-    _ms_coh = _media_selector_mod
-    _unquote_coh = _url_unquote
-
-    query_text = str(entry.get("query") or "")
-    ar_ctx = str(entry.get("context_ar") or "")
-    ctx_text = f"{query_text} {ar_ctx}"
-    q_tokens = _ms_coh._tokenize_semantic(ctx_text, include_arabic=True)
-    en_q_tokens = _ms_coh._tokenize_semantic(query_text, include_arabic=False)
-    q_raw_alpha = _ms_coh._extract_raw_alpha_tokens(ctx_text)
-    q_norm = re.sub(r"[_/\\-]+", " ", query_text.lower())
-    cand_raw = _unquote_coh(
-        f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} "
-        f"{entry.get('title') or ''} {entry.get('description') or ''} {entry.get('categories') or ''}"
-    )
-    cand_low = cand_raw.lower()
-    cand_norm = re.sub(r"[_/\\-]+", " ", cand_low)
-    cand_tokens = _ms_coh._tokenize_semantic(cand_raw, include_arabic=True)
-    cand_raw_alpha = _ms_coh._extract_raw_alpha_tokens(cand_raw)
-    sw_c = _common_safe_int(entry.get("source_width")) or 0
-    sh_c = _common_safe_int(entry.get("source_height")) or 0
-    ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
-    if not (en_q_tokens & _ms_coh.ORBITAL_SPACE_QUERY_TOKENS):
-        if (
-            ar_c >= _ms_coh.MAX_NON_ORBITAL_ASPECT
-            or bool(cand_tokens & _ms_coh.EQUIRECTANGULAR_PANORAMA_TOKENS)
-            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
-            or ("panorama" in cand_low and ar_c >= 1.85)
-        ):
-            violations.append(
-                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
-            )
-    if (en_q_tokens & _ms_coh.SERVER_TECH_QUERY_TOKENS) and (
-        bool(cand_tokens & _ms_coh.VINTAGE_HARDWARE_TOKENS)
-        or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
-    ):
-        violations.append(
-            f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query"
-        )
-    brand_hits = (cand_raw_alpha & _ms_coh.CORPORATE_BRAND_TOKENS) - q_raw_alpha
-    if brand_hits:
-        violations.append(
-            f"{label}: corporate brand token ({sorted(brand_hits)[0]!r}) forbidden on manifest asset"
-        )
-    foreign_hits = ((cand_tokens | cand_raw_alpha) & _ms_coh.FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
-    has_iraqi_or_mena_ctx = bool(q_tokens & _ms_coh.MENA_GEO_TOKENS) or any(
-        tok in ar_ctx for tok in _IRAQI_AR_GEO_MINISTRY_TOKENS
-    )
-    if has_iraqi_or_mena_ctx and foreign_hits:
-        violations.append(
-            f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene"
-        )
-    # Enforce geographic token matching when a location-specific MENA query is paired with
-    # an unrelated scenic landscape lacking any MENA geographic anchor.
-    query_geo_anchors = (en_q_tokens | q_raw_alpha) & _ms_coh.MENA_GEO_TOKENS
-    cand_is_scenic = bool(cand_tokens & _ms_coh.SCENIC_LANDSCAPE_TOKENS)
-    if query_geo_anchors and cand_is_scenic and not ((cand_tokens | cand_raw_alpha) & _ms_coh.MENA_GEO_TOKENS):
-        violations.append(
-            f"{label}: geographic mismatch (location-specific query {sorted(query_geo_anchors)[0]!r} "
-            "matched unrelated scenic landscape without Iraqi/MENA geographic anchor)"
-        )
-    is_institutional_or_skyline = bool(en_q_tokens & _INSTITUTIONAL_SKYLINE_QUERY_TOKENS) or any(
-        tok in ar_ctx for tok in _INSTITUTIONAL_AR_QUERY_TOKENS
-    )
-    if is_institutional_or_skyline:
-        for category, patterns in _OFF_SUBJECT_INSTITUTIONAL_PATTERNS:
-            hit = next((pat for pat in patterns if pat in cand_norm and pat not in q_norm), None)
-            if hit:
-                violations.append(
-                    f"{label}: off-subject {category} token ({hit!r}) forbidden on institutional/skyline query"
-                )
-
-def _validate_manifest_entry_editorial_and_coherence(
-    entry,
-    label,
-    *,
-    editorial_fields,
-    editorial_denylist_substrings,
-    editorial_denylist_regexes,
-    violations,
-):
-    """Validate Arabic spelling, editorial denylist, and subject/geographic coherence for a manifest entry."""
-    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
-    for k, v in entry.items():
-        if isinstance(v, str) and forbidden_google_ar in v:
-            violations.append(
-                f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-            )
-        elif isinstance(v, list):
-            for item in v:
-                if isinstance(item, str) and forbidden_google_ar in item:
-                    violations.append(
-                        f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)"
-                    )
-                    break
-
-    editorial_parts = [
-        str(entry[fk]).strip()
-        for fk in editorial_fields
-        if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
-    ]
-    if editorial_parts:
-        editorial_text = _url_unquote(" ".join(editorial_parts))
-        editorial_lower = editorial_text.lower()
-        editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
-        for sub in editorial_denylist_substrings:
-            if sub in editorial_lower or sub in editorial_norm:
-                violations.append(
-                    f"{label}: editorial denylist term {sub!r} matched in manifest metadata"
-                )
-                break
-        for rx in editorial_denylist_regexes:
-            m = rx.search(editorial_norm)
-            if m:
-                violations.append(
-                    f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata"
-                )
-                break
-
-    _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
-
-
-def _validate_manifest_entry_provenance_and_editorial(
-    entry,
-    label,
-    *,
-    root,
-    root_resolved,
-    seen_urls,
-    require_provenance,
-    require_screening_passed,
-    blocked_military_domains,
-    editorial_fields,
-    editorial_denylist_substrings,
-    editorial_denylist_regexes,
-    violations,
-    check_disk_ocr=True,
-    screen_image_fn=None,
-):
-    """Validate URL hygiene, provenance/SHA-256, Arabic spelling, and editorial denylist for a manifest entry."""
-    rel_path_raw = str(entry.get("path") or "").strip()
-    src_url = str(entry.get("source_url") or "").strip()
-    src_domain = str(entry.get("source_domain") or "").strip().lower()
-    if src_domain in blocked_military_domains or any(d in src_url.lower() for d in blocked_military_domains):
-        violations.append(f"{label}: blocked military domain in manifest ({src_domain or src_url})")
-    if src_url:
-        if "/thumb/" in src_url.lower():
-            violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
-        if src_url in seen_urls:
-            violations.append(
-                f"{label}: duplicate source_url (already used by {seen_urls[src_url]}): {src_url}"
-            )
-        else:
-            seen_urls[src_url] = label
-
-    sp_val = entry.get("screening_passed")
-    if sp_val is False and require_screening_passed:
-        violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
-    flags_raw = entry.get("screening_flags")
-    if require_screening_passed and isinstance(flags_raw, list):
-        non_empty_flags = [str(f).strip() for f in flags_raw if str(f).strip()]
-        if non_empty_flags:
-            violations.append(
-                f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest"
-            )
-    _audit_manifest_visual_verification(
-        entry, label, require_provenance=require_provenance, violations=violations
-    )
-    _validate_manifest_entry_sha256_and_disk_ocr(
-        entry,
-        label,
-        rel_path_raw=rel_path_raw,
-        root=root,
-        root_resolved=root_resolved,
-        require_provenance=require_provenance,
-        check_disk_ocr=check_disk_ocr,
-        screen_image_fn=screen_image_fn,
-        violations=violations,
-    )
-    subj_raw = entry.get("subject_tag")
-    if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
-        violations.append(f"{label}: missing required non-empty subject_tag metadata")
-    _validate_manifest_entry_editorial_and_coherence(
-        entry,
-        label,
-        editorial_fields=editorial_fields,
-        editorial_denylist_substrings=editorial_denylist_substrings,
-        editorial_denylist_regexes=editorial_denylist_regexes,
-        violations=violations,
-    )
-
-
-def _check_portrait_registry_files(root, episode, violations):
-    """Verify every portrait in the episode's PORTRAIT_REGISTRY exists in assets/people/."""
-    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
-    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
-    if not portrait_registry:
-        return
-    people_dir = root / "assets" / "people"
-    checked_portraits: set[str] = set()
-    for alias, fname in portrait_registry.items():
-        fname_str = str(fname or "").strip()
-        if not fname_str:
-            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
-            continue
-        if fname_str in checked_portraits:
-            continue
-        checked_portraits.add(fname_str)
-        if not (people_dir / fname_str).is_file():
-            violations.append(
-                f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}"
-            )
-
-
-def _resolve_manifest_local_plate(rel_path_raw: str, root: Path, root_resolved: Path) -> Path | None:
-    """Resolve an on-disk local plate for a manifest entry if present and contained within `root`."""
-    if not rel_path_raw or Path(rel_path_raw).is_absolute():
-        return None
-    for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
-        try:
-            resolved = cand.resolve()
-            resolved.relative_to(root_resolved)
-        except (OSError, ValueError):
-            continue
-        if resolved.is_file():
-            return resolved
-    return None
-
-
-def _audit_manifest_coverage_and_themes(
-    entries: list[dict],
-    *,
-    root: Path,
-    episode: str | None,
-    discover_referenced_assets_fn,
-    violations: list[str],
-    check_themes: bool = True,
-) -> None:
-    """Audit manifest-vs-code asset coverage and `videos/<episode>/media_themes.json` stem, `query`, and `context_ar` parity.
-
-    Defaults to the active episode (`DEFAULT_EPISODE_SLUG`) when `episode` is omitted at repo root.
-    """
-    _ms_cov = _media_selector_mod
-
-    eff_episode = str(episode).strip() if episode else ""
-    if not eff_episode and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir():
-        eff_episode = DEFAULT_EPISODE_SLUG
-    if not eff_episode:
-        return
-    ep_dir = root / "videos" / eff_episode
-    if not ep_dir.is_dir():
-        return
-    manifest_paths = {
-        str(e.get("path") or "").strip()
-        for e in entries
-        if isinstance(e, dict) and str(e.get("path") or "").strip()
-    }
-
-    # Manifest-vs-code coverage (only when episode chapters exist under this repo_root)
-    if (ep_dir / "chapters").is_dir() and root.resolve() == REPO_ROOT.resolve():
-        try:
-            code_refs = set(discover_referenced_assets_fn(eff_episode))
-        except Exception:
-            code_refs = set()
-        unmanifested = sorted(code_refs - manifest_paths)
-        if unmanifested:
-            violations.append(
-                f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
-            )
-
-    if check_themes:
-        themes_audit = _ms_cov._audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
-        violations.extend(themes_audit["violations"])
-
-
-def _load_media_manifest_entries(mpath: Path):
-    """Load and validate JSON list structure of `media_manifest.json`.
-    Returns `(entries, None)` on success or `(None, early_result_dict)` on missing/invalid file."""
-    base = {
-        "checked_count": 0,
-        "native_dims_count": 0,
-        "native_8k_count": 0,
-        "native_8k_ratio": 0.0,
-        "hydrated_count": 0,
-        "missing_local_count": 0,
-        "hydration_status": "unhydrated",
-    }
-    if not mpath.is_file():
-        return None, {"ok": True, "status": "SKIPPED_MISSING", **base, "violations": []}
-    try:
-        entries = json.loads(mpath.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return None, {"ok": False, "status": "FAIL", **base, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
-    if not isinstance(entries, list):
-        return None, {
-            "ok": False,
-            "status": "FAIL",
-            **base,
-            "violations": [f"{mpath.name}: expected JSON list of asset entries"],
-        }
-    return entries, None
-
-
-def _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations) -> bool:
-    """Validate manifest entry URL via canonical ``media_selector.is_url_allowed`` (rejecting empty
-    source_url on remote/real-photo records) and return True if native 8K."""
-    _ms = _media_selector_mod
-
-    src_url = str(entry.get("source_url") or "").strip()
-    if not src_url:
-        if _ms._is_remote_or_real_photo_record(entry):
-            violations.append(f"{label}: missing/empty source_url on remote/real-photo record")
-    elif allowed_domains:
-        if not _ms.is_url_allowed(src_url, allowed_domains=allowed_domains):
-            violations.append(
-                f"{label}: source_url {src_url!r} rejected by strict HTTPS allowlist/security guard "
-                "(requires https://, allowlisted host, default port 443, no userinfo/backslashes/literal IPs)"
-            )
-    sw = _common_safe_int(entry.get("source_width"))
-    sh = _common_safe_int(entry.get("source_height"))
-    return bool(
-        sw is not None
-        and sh is not None
-        and sw >= STRICT_8K_NATIVE_WIDTH
-        and sh >= STRICT_8K_NATIVE_HEIGHT
-        and entry.get("is_8k") is not False
-    )
-
-
-# Coherence-first resolution policy: require real native 8K (7680x4320) wherever a clean
-# subject-matched plate exists (>=50% floor), and permit verified native 4K (>=3840x2160)
-# photography scaled through components/plates.py when no clean 8K photo exists.
 CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
 
-def check_media_manifest_native_resolution(
-    manifest_path=None, *, repo_root=REPO_ROOT,
-    min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-    min_aspect_ratio=1.25, warn_min_aspect_ratio=None, require_source_dims=False,
-    require_provenance=False, require_screening_passed=True, min_native_8k_ratio=None,
-    check_disk_ocr=True, require_hydrated=False, episode=None,
-    require_canonical_schema=None, fail_on_weak_overlap=None,
-):
-    """Validate `assets/media_manifest.json` using the shared canonical manifest validation engine."""
-    _ms = _media_selector_mod
-    root = Path(repo_root)
-    mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
-    entries, early_res = _load_media_manifest_entries(mpath)
-    if early_res is not None:
-        return early_res
-
-    editorial_fields = (
-        "path", "source_url", "query", "attribution", "context_ar", "title", "source_title",
-        "description", "categories", "credit", "license", "source_category", "source_domain", "caption", "notes",
-    )
-    byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
-    domains_json_path = root / "assets" / "image-source-domains.json"
-    allowed_domains = _ms.load_allowed_domains(domains_json_path) if domains_json_path.is_file() else set()
-    violations, warnings, missing_local_files = [], [], []
-    native_dims_count = native_8k_count = hydrated_count = sha256_skipped_unhydrated_count = ocr_skipped_unhydrated_count = 0
-    seen_urls: dict[str, str] = {}
-    root_resolved = root.resolve()
-
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            continue
-        label = str(entry.get("path") or f"entry[{idx}]")
-        rel_path_raw = str(entry.get("path") or "").strip()
-        is_local_hydrated = False
-        if rel_path_raw:
-            if _resolve_manifest_local_plate(rel_path_raw, root, root_resolved) is not None:
-                hydrated_count += 1
-                is_local_hydrated = True
-            else:
-                missing_local_files.append(rel_path_raw)
-                sha256_skipped_unhydrated_count += int(bool(str(entry.get("content_sha256") or "").strip()))
-                ocr_skipped_unhydrated_count += int(bool(check_disk_ocr))
-        if _qc_check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
-            native_8k_count += 1
-        if _validate_manifest_entry_resolution_and_caps(
-            entry, label, root=root, root_resolved=root_resolved,
-            min_source_width=min_source_width, min_source_height=min_source_height,
-            min_aspect_ratio=min_aspect_ratio, require_source_dims=require_source_dims,
-            max_image_pixels=_ms.MAX_IMAGE_PIXELS, max_image_bytes=_ms.MAX_IMAGE_BYTES,
-            byte_fields=byte_fields, violations=violations,
-            warn_min_aspect_ratio=warn_min_aspect_ratio, warnings_out=warnings,
-        ):
-            native_dims_count += 1
-        _validate_manifest_entry_provenance_and_editorial(
-            entry, label, root=root, root_resolved=root_resolved, seen_urls=seen_urls,
-            require_provenance=require_provenance, require_screening_passed=require_screening_passed,
-            blocked_military_domains=_ms.BLOCKED_MILITARY_DOMAINS, editorial_fields=editorial_fields,
-            editorial_denylist_substrings=_ms.EDITORIAL_DENYLIST_SUBSTRINGS,
-            editorial_denylist_regexes=_ms.EDITORIAL_DENYLIST_REGEXES, violations=violations,
-            check_disk_ocr=(check_disk_ocr and is_local_hydrated),
-            screen_image_fn=_ms.screen_image_for_watermarks_and_logos,
-        )
-
-    is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
-    is_canonical_repo = is_root_manifest and (root_resolved == REPO_ROOT.resolve())
-    eff_min_8k_ratio = CANONICAL_MANIFEST_NATIVE_8K_RATIO if (min_native_8k_ratio is None and is_canonical_repo) else min_native_8k_ratio
-    native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
-    if eff_min_8k_ratio is not None and entries and native_8k_ratio < float(eff_min_8k_ratio):
-        violations.append(f"manifest native 8K coverage {native_8k_count}/{len(entries)} ({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(eff_min_8k_ratio):.1%})")
-    missing_local_count = len(missing_local_files)
-    hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
-    if require_hydrated and missing_local_count > 0:
-        violations.append(f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ (first: {', '.join(missing_local_files[:5])})")
-
-    eff_schema = is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema)
-    eff_check_themes = bool(episode is not None or is_root_manifest)
-    eff_fail_weak = is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap)
-    eff_episode = str(episode).strip() if episode else (DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None)
-    canonical_audit = _ms.validate_canonical_manifest(
-        entries, root=root, episode=eff_episode, check_schema=eff_schema,
-        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True, fail_on_weak_overlap=eff_fail_weak,
-    )
-    violations.extend(canonical_audit["violations"])
-    warnings.extend(canonical_audit["warnings"])
-    if eff_check_themes:
-        _audit_manifest_coverage_and_themes(entries, root=root, episode=eff_episode, discover_referenced_assets_fn=_ms.discover_referenced_assets, violations=violations, check_themes=False)
-    _audit_manifest_boilerplate_notes(entries, violations)
-    _audit_manifest_query_stuffing(entries, violations)
-    _check_portrait_registry_files(root, episode, violations)
-    is_unhydrated = bool(entries) and (hydrated_count == 0 or missing_local_count > 0)
-    status = "FAIL" if violations else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
-    res = {
-        "ok": not violations, "status": status, "checked_count": len(entries),
-        "native_dims_count": native_dims_count, "native_8k_count": native_8k_count,
-        "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
-        "missing_local_count": missing_local_count, "hydration_status": hydration_status,
-        "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
-        "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
-        "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
-    }
-    if warnings:
-        res["warnings"] = warnings
-    return res
+def check_media_manifest_native_resolution(*args, **kwargs):
+    """Delegate manifest native-resolution and provenance audit directly to ``pipeline.media_selector``."""
+    return _media_selector_mod.audit_media_manifest_native_resolution(*args, **kwargs)
 
 
 def discover_pytest_command():
@@ -9414,12 +8668,6 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
         "sample_rate": int(st.get("sample_rate") or 0),
         "channels": int(st.get("channels") or 0),
     }
-
-
-def _validate_ar_webvtt(vtt_text):
-    """Validate Arabic WebVTT headers and timed-cue structure via canonical `pipeline.captions.validate_vtt_headers`."""
-    errors = _validate_vtt_headers(vtt_text, expected_language="ar")
-    return {"ok": not errors, "errors": errors}
 
 
 def check_captions_readability(deliver_dir):
@@ -10094,92 +9342,6 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     return violations
 
 
-def _extract_metadata_seo_section(meta_text: str, section_num: int) -> str:
-    """Single-source extractor for numbered `## <N>.` sections in `metadata_seo.md`."""
-    next_pat = rf"^##\s*{section_num + 1}\." if section_num in (3, 4) else r"^##\s*\d+\."
-    m = re.search(
-        rf"^##\s*{section_num}\..*?(?={next_pat}|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    return m.group(0).strip() if m else ""
-
-
-def _audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text):
-    """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
-    violations = []
-
-    def _body_after_heading(section_text):
-        lines = section_text.splitlines()
-        return "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
-
-    def _check_block(block_label, body_text):
-        if _YT_BACKTICK_TS_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains backticked timestamp (must be plain MM:SS Title for YouTube Key Moments)"
-            )
-        if _YT_BULLET_CHAPTER_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains legacy bulleted chapter line (must start directly with MM:SS)"
-            )
-        if _YT_BACKTICK_URL_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains backticked URL (breaks YouTube Studio auto-linking)"
-            )
-        if _YT_MD_HEADING_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains raw Markdown heading (###) inside YouTube copy block"
-            )
-        if _YT_BOLD_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains raw Markdown **bold** marker inside YouTube copy block"
-            )
-        if _YT_BLOCKQUOTE_RE.search(body_text):
-            violations.append(
-                f"{deliver_label} {block_label} contains leading '>' blockquote inside YouTube copy block"
-            )
-
-    sec3_raw = _extract_metadata_seo_section(meta_text, 3)
-    sec3_body = _body_after_heading(sec3_raw) if sec3_raw else ""
-    if sec3_body:
-        _check_block("metadata_seo.md Section 3", sec3_body)
-        sec3_hashtags = _YT_HASHTAG_RE.findall(sec3_body)
-        sec5_raw = _extract_metadata_seo_section(meta_text, 5)
-        required_hashtags = []
-        if sec5_raw:
-            m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", sec5_raw)
-            if m_yt_ht:
-                required_hashtags = _YT_HASHTAG_RE.findall(m_yt_ht.group(1))
-        if required_hashtags:
-            missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
-            if missing_ht:
-                violations.append(
-                    f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
-                )
-        elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
-            violations.append(
-                f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
-            )
-
-    sec4_raw = _extract_metadata_seo_section(meta_text, 4)
-    sec4_body = _body_after_heading(sec4_raw) if sec4_raw else ""
-    if sec4_body:
-        _check_block("metadata_seo.md Section 4", sec4_body)
-
-    eng_path = deliver_dir / "engagement_kit.md"
-    if eng_path.is_file():
-        eng_text = eng_path.read_text(encoding="utf-8")
-        m_eng_pin = _YT_PINNED_ENGAGEMENT_RE.search(eng_text)
-        if m_eng_pin:
-            eng_pin_body = m_eng_pin.group(1).strip()
-            _check_block("engagement_kit.md Section 2 pinned comment", eng_pin_body)
-            if sec4_body and eng_pin_body != sec4_body:
-                violations.append(
-                    f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim"
-                )
-    return violations
-
-
 def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
     meta_violations = []
@@ -10246,7 +9408,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
 
     editorial_rules = _metadata_resolve_editorial_rules(deliver_dir)
     pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
-    for pat, label, preferred in _iter_episode_term_rules(
+    for pat, label, preferred in iter_episode_term_rules(
         editorial_rules,
         field="metadata_opening_forbidden_terms",
     ):
@@ -10790,7 +9952,7 @@ def _audit_script_manifest_parity(ep_dir, deliver_label, loc_mod):
     raw_ep_cfg = ep_dir / "episode_config.py"
     if raw_ep_cfg.exists() or raw_ep_cfg.is_symlink():
         try:
-            ep_cfg_path = _resolve_contained_episode_file(ep_dir, "episode_config.py")
+            ep_cfg_path = resolve_contained_episode_file(ep_dir, "episode_config.py")
         except ValueError as exc:
             violations.append(f"{deliver_label}/episode_config.py security violation: {exc}")
         else:
@@ -11284,33 +10446,6 @@ def _audit_driver_word_cues(
     return res
 
 
-def _audit_localized_description_parity(loc_data: dict, deliver_label: str) -> list[str]:
-    """Validate `localized_description` presence, length cap, YouTube paste-readiness, and chapter timestamp parity."""
-    hits: list[str] = []
-    desc = str(loc_data.get("localized_description") or "").strip()
-    if not desc:
-        return [f"{deliver_label}/localization_manifest.json missing or empty localized_description"]
-    if len(desc) > MAX_YT_DESCRIPTION_CHARS:
-        hits.append(
-            f"{deliver_label}/localization_manifest.json localized_description length "
-            f"{len(desc)} > {MAX_YT_DESCRIPTION_CHARS} chars"
-        )
-    if _YT_BACKTICK_TS_RE.search(desc) or _YT_MD_HEADING_RE.search(desc) or _YT_BOLD_RE.search(desc):
-        hits.append(
-            f"{deliver_label}/localization_manifest.json localized_description contains raw Markdown formatting"
-        )
-    ch_list = loc_data.get("chapters_en") or loc_data.get("chapters") or []
-    expected_ts = [str(ch.get("timestamp") or "").strip() for ch in ch_list if isinstance(ch, dict) and ch.get("timestamp")]
-    if expected_ts:
-        desc_ts = re.findall(r"(?m)^(\d{1,2}:\d{2}(?::\d{2})?)\s+\S+", desc)
-        if desc_ts != expected_ts:
-            hits.append(
-                f"{deliver_label}/localization_manifest.json localized_description chapter timestamps "
-                f"{desc_ts} do not match manifest chapters {expected_ts}"
-            )
-    return hits
-
-
 def _audit_title_en_parity(ep_dir, deliver_label):
     """Verify exact cross-file title_en parity and <= 60-char mobile cap across episode metadata files."""
     violations = []
@@ -11327,7 +10462,7 @@ def _audit_title_en_parity(ep_dir, deliver_label):
     raw_ep_cfg = ep_dir / "episode_config.py"
     if raw_ep_cfg.exists() or raw_ep_cfg.is_symlink():
         try:
-            _resolve_contained_episode_file(ep_dir, "episode_config.py")
+            resolve_contained_episode_file(ep_dir, "episode_config.py")
             mod = load_episode_config(ep_dir.name, repo_root=ep_dir.parent.parent)
             if mod is not None:
                 titles["episode_config.py"] = str(getattr(mod, "LOCALIZED_TITLE_EN", "") or "").strip()
@@ -11845,7 +10980,14 @@ def check_live_delivery_readiness(
         "clips_hd": clips_res,
         "media_manifest_native": manifest_res,
         "shot_photo_diversity": _audit_shot_photo_diversity_gate(ep_dir.name, root),
-        "portraits": _reuse_or(precomputed_portraits_audit, lambda: audit_portraits(episode=ep_dir.name, repo_root=root)),
+        "portraits": _reuse_or(
+            precomputed_portraits_audit,
+            lambda: audit_portraits(
+                episode=ep_dir.name,
+                repo_root=root,
+                cache_path=root / "build" / f"qc_portrait_audit_cache_{ep_dir.name}.json",
+            ),
+        ),
         "clip_freshness": freshness_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),
@@ -12405,7 +11547,7 @@ def _run_qc_subcommands(args, ep_dir):
             json_payload = next(iter(ran_results.values()))
         else:
             json_payload = {"ok": overall_ok, "subcommands": ran_results}
-        _atomic_write_text(
+        atomic_write_text(
             args.score_json,
             json.dumps(json_payload, ensure_ascii=False, indent=2),
             encoding="utf-8",
@@ -12485,7 +11627,7 @@ def main(argv=None):
     report["live_audit"] = live_audit
 
     if args.score_json:
-        _atomic_write_text(
+        atomic_write_text(
             args.score_json,
             json.dumps(report, ensure_ascii=False, indent=2),
             encoding="utf-8",

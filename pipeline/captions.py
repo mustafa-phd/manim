@@ -39,7 +39,7 @@ from pipeline.common import (
     TTML_LTR_FONT_FAMILY,
     TTML_RTL_FONT_FAMILY,
     TTML_RTL_LANGUAGES,
-    _atomic_write_text,
+    atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
 )
 
@@ -1304,7 +1304,7 @@ def write_srt(cues, path):
         f"{i}\n{ts(c['start'], ',')} --> {ts(c['end'], ',')}\n" + "\n".join(c["lines"]) + "\n"
         for i, c in enumerate(cues, 1)
     ]
-    _atomic_write_text(path, "\n".join(out), encoding="utf-8")
+    atomic_write_text(path, "\n".join(out), encoding="utf-8")
 
 
 def write_vtt(
@@ -1324,7 +1324,7 @@ def write_vtt(
         f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n"
         for c in cues
     )
-    _atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
+    atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
 
 
 def ttml_font_family_for_language(language: str = "ar") -> str:
@@ -1394,7 +1394,7 @@ def write_ttml(
 ) -> Path:
     """Write YouTube-compatible TTML 1.0 XML timed-text file with language-aware fonts and RTL BiDi isolates."""
     out_p = Path(path)
-    _atomic_write_text(
+    atomic_write_text(
         out_p,
         render_ttml_xml(
             cues,
