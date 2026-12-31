@@ -1527,11 +1527,12 @@ def _render_dialogue_stem(
     safe_out = safe_ffmpeg_io_path(out_wav, label="out_wav")
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_path, voice_pcm=voice_pcm) else []
     dlg_fmt = _mix_format_filter(use_soxr=use_soxr)
-    trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
+    trim_stage = f"apad=whole_dur={duration:.6f},atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
 
-    # For short stems (< 3.0s), loop the trimmed speech segment during Pass-1 measurement
-    # instead of padding with trailing digital silence (which dilutes EBU R128 boundary blocks
-    # and causes Pass-2 to overshoot -14.0 +/- 1.0 LUFS once trimmed back to `duration`).
+    # For short stems (< 3.0s), pad shorter voice clips with digital silence to `duration`
+    # first in `trim_stage`, then loop that full `duration` segment (speech + trailing silence)
+    # to `LOUDNORM_SHORT_STEM_PAD_S` so EBU R128 Pass-1/Pass-2 measurement stays accurate
+    # without repeating speech over the silent tail.
     needs_pad = duration < MIN_LOUDNORM_STEM_DURATION_S
     pad_target_s = max(duration, LOUDNORM_SHORT_STEM_PAD_S) if needs_pad else None
     if pad_target_s is not None:

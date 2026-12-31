@@ -669,10 +669,12 @@ def compute_gop_stats_from_packets(packets):
 
 
 _HEVC_NAL_TYPE_RE = re.compile(r"\bnal_unit_type\s+(?:[01]+\s+)?=\s*(\d+)")
+_H264_RECOVERY_POINT_RE = re.compile(r"(?:^|\]\s*)Recovery Point\s*$")
 REQUIRED_DUBBING_STEMS: tuple[str, ...] = ("dialogue_ar_iq.wav", "me_stem_48khz.wav", "sfx_bus_48khz.wav",)
 
 
 _HEVC_SAMPLE_ENTRY_TYPES = frozenset({b"hvc1", b"hev1"})
+_H264_SAMPLE_ENTRY_TYPES = frozenset({b"avc1", b"avc3"})
 _MAX_MP4_HEVC_SAMPLES = 2_000_000
 _STSC_ENTRY_STRUCT = struct.Struct(">III")
 _STSZ_HDR_STRUCT = struct.Struct(">4sII")
@@ -704,8 +706,77 @@ def _build_hevc_nal_summary(
     }
 
 
-def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, handler_is_vide: bool) -> tuple[str, int]:
-    """Inspect ``stsd`` to classify the video track as ``('hevc', nal_len_size)`` or ``('non_hevc', 0)``."""
+def _build_h264_nal_summary(
+    idr_count: int,
+    recovery_point_count: int,
+    first_vcl_nal: int | None,
+) -> dict[str, object]:
+    first_au_is_idr = first_vcl_nal == 5
+    closed_gop = recovery_point_count == 0 and idr_count > 0 and first_au_is_idr
+    return {
+        "codec_name": "h264",
+        "idr_count": idr_count,
+        "recovery_point_count": recovery_point_count,
+        "first_au_is_idr": first_au_is_idr,
+        "closed_gop": closed_gop,
+    }
+
+
+def _unescape_rbsp(data: bytes) -> bytes:
+    """Remove H.264/HEVC emulation prevention bytes (``0x00 0x00 0x03`` -> ``0x00 0x00``)."""
+    if b"\x00\x00\x03" not in data:
+        return data
+    out = bytearray()
+    zeros = 0
+    for b in data:
+        if zeros >= 2 and b == 0x03:
+            zeros = 0
+            continue
+        out.append(b)
+        zeros = zeros + 1 if b == 0 else 0
+    return bytes(out)
+
+
+def _count_h264_sei_recovery_points(sei_payload: bytes) -> int:
+    """Count H.264 SEI Recovery Point messages (``payloadType == 6``) in an SEI NAL payload."""
+    rbsp = _unescape_rbsp(sei_payload)
+    n = len(rbsp)
+    i = 0
+    count = 0
+    while i < n:
+        if rbsp[i] == 0x80 and all(b == 0 for b in rbsp[i + 1 :]):
+            break
+        payload_type = 0
+        while i < n and rbsp[i] == 0xFF:
+            payload_type += 255
+            i += 1
+        if i >= n:
+            break
+        payload_type += rbsp[i]
+        i += 1
+        payload_size = 0
+        while i < n and rbsp[i] == 0xFF:
+            payload_size += 255
+            i += 1
+        if i >= n:
+            break
+        payload_size += rbsp[i]
+        i += 1
+        if payload_type == 6:
+            count += 1
+        i += payload_size
+    return count
+
+
+def _extract_video_nal_length_size(
+    fh: BinaryIO,
+    stsd_ds: int,
+    stsd_end: int,
+    *,
+    handler_is_vide: bool,
+    target_codec: str | None = None,
+) -> tuple[str, int]:
+    """Inspect ``stsd`` to classify the video track as ``('hevc'|'h264', nal_len_size)`` or ``('non_target', 0)``."""
     if stsd_end - stsd_ds < 8:
         raise RuntimeError("Malformed MP4 stsd box (truncated header)")
     fh.seek(stsd_ds)
@@ -721,7 +792,7 @@ def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, 
         seen += 1
         if seen > entry_count:
             break
-        if entry_type in _HEVC_SAMPLE_ENTRY_TYPES:
+        if entry_type in _HEVC_SAMPLE_ENTRY_TYPES and target_codec in (None, "hevc"):
             child_start = entry_ds + _VISUAL_SAMPLE_ENTRY_FIXED_BYTES
             if child_start + 8 > entry_end:
                 raise RuntimeError("Malformed MP4 HEVC sample entry (truncated visual header)")
@@ -733,14 +804,33 @@ def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, 
                     raw_len_byte = fh.read(1)
                     if len(raw_len_byte) != 1:
                         raise RuntimeError("Truncated MP4 hvcC lengthSizeMinusOne byte")
-                    nal_length_size = (raw_len_byte[0] & 0x03) + 1
-                    return "hevc", nal_length_size
+                    return "hevc", (raw_len_byte[0] & 0x03) + 1
             raise RuntimeError("Malformed MP4 HEVC sample entry (missing hvcC configuration box)")
+        if entry_type in _H264_SAMPLE_ENTRY_TYPES and target_codec in (None, "h264"):
+            child_start = entry_ds + _VISUAL_SAMPLE_ENTRY_FIXED_BYTES
+            if child_start + 8 > entry_end:
+                raise RuntimeError("Malformed MP4 H.264 sample entry (truncated visual header)")
+            for child_type, _cbs, c_ds, c_end in iter_boxes(fh, child_start, entry_end):
+                if child_type == b"avcC":
+                    if c_end - c_ds < 5:
+                        raise RuntimeError("Malformed MP4 avcC configuration box (< 5 bytes)")
+                    fh.seek(c_ds + 4)
+                    raw_len_byte = fh.read(1)
+                    if len(raw_len_byte) != 1:
+                        raise RuntimeError("Truncated MP4 avcC lengthSizeMinusOne byte")
+                    return "h264", (raw_len_byte[0] & 0x03) + 1
+            raise RuntimeError("Malformed MP4 H.264 sample entry (missing avcC configuration box)")
         if handler_is_vide or entry_type in _VIDEO_SAMPLE_ENTRY_TYPES:
             saw_video_entry = True
     if saw_video_entry:
-        return "non_hevc", 0
+        return "non_target", 0
     raise RuntimeError("Malformed MP4 stsd box (no readable video sample entry)")
+
+
+def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, handler_is_vide: bool) -> tuple[str, int]:
+    """Inspect ``stsd`` to classify the video track as ``('hevc', nal_len_size)`` or ``('non_hevc', 0)``."""
+    kind, nal_len = _extract_video_nal_length_size(fh, stsd_ds, stsd_end, handler_is_vide=handler_is_vide, target_codec="hevc")
+    return (kind, nal_len) if kind == "hevc" else ("non_hevc", 0)
 
 
 def _iter_stsz_sample_sizes(
@@ -914,16 +1004,16 @@ def _iter_stsc_entries(fh: BinaryIO, ds: int, end: int) -> tuple[int, Iterator[t
     return entry_count, _stsc_iter()
 
 
-def _audit_mp4_hevc_stbl(
+def _resolve_mp4_stbl_samples(
     fh: BinaryIO,
     stbl_ds: int,
     stbl_end: int,
     *,
     file_size: int,
-    nal_length_size: int,
     has_mvex: bool,
-) -> dict[str, object] | None:
-    """Walk MP4 ``stbl`` sample tables and seek directly across HEVC NAL headers in O(1) RAM."""
+    codec_label: str,
+) -> Iterator[tuple[int, int, int]] | None:
+    """Validate ``stbl`` sample tables and return an O(1)-RAM iterator of ``(sample_idx, offset, end)``."""
     stsz_box: tuple[bytes, int, int] | None = None
     stsc_span: tuple[int, int] | None = None
     stco_box: tuple[bytes, int, int] | None = None
@@ -937,86 +1027,153 @@ def _audit_mp4_hevc_stbl(
     if stsz_box is None:
         if has_mvex:
             return None
-        raise RuntimeError("Malformed MP4 HEVC track: missing stsz/stz2 sample size table")
+        raise RuntimeError(f"Malformed MP4 {codec_label} track: missing stsz/stz2 sample size table")
     sample_count, size_iter = _iter_stsz_sample_sizes(fh, *stsz_box)
     if sample_count == 0:
         if has_mvex:
             return None
-        raise RuntimeError("Malformed MP4 HEVC track: stsz declares 0 samples")
+        raise RuntimeError(f"Malformed MP4 {codec_label} track: stsz declares 0 samples")
     if stsc_span is None or stco_box is None:
-        raise RuntimeError("Malformed MP4 HEVC track: missing stsc or stco/co64 table")
+        raise RuntimeError(f"Malformed MP4 {codec_label} track: missing stsc or stco/co64 table")
 
     chunk_count, chunk_iter = _iter_chunk_offsets(fh, *stco_box)
     _, stsc_iter = _iter_stsc_entries(fh, *stsc_span)
     first_chunk, cur_spc = next(stsc_iter)
     if first_chunk != 1:
         raise RuntimeError(f"Malformed MP4 stsc: first entry starts at chunk {first_chunk} != 1")
-    next_stsc = next(stsc_iter, None)
 
-    idr_w_radl = idr_n_lp = cra_count = bla_count = 0
-    first_vcl_nal: int | None = None
-    sample_idx = 0
-
-    for chunk_idx, chunk_offset in enumerate(chunk_iter, start=1):
-        while next_stsc is not None and chunk_idx >= next_stsc[0]:
-            cur_spc = next_stsc[1]
-            next_stsc = next(stsc_iter, None)
-        sample_offset = chunk_offset
-        for _ in range(cur_spc):
+    def _sample_iter() -> Iterator[tuple[int, int, int]]:
+        spc = cur_spc
+        next_stsc = next(stsc_iter, None)
+        sample_idx = 0
+        for chunk_idx, chunk_offset in enumerate(chunk_iter, start=1):
+            while next_stsc is not None and chunk_idx >= next_stsc[0]:
+                spc = next_stsc[1]
+                next_stsc = next(stsc_iter, None)
+            sample_offset = chunk_offset
+            for _ in range(spc):
+                if sample_idx >= sample_count:
+                    break
+                sample_size = next(size_iter)
+                sample_end = sample_offset + sample_size
+                if sample_offset < 0 or sample_size <= 0 or sample_end > file_size:
+                    raise RuntimeError(
+                        f"Malformed MP4 {codec_label} sample #{sample_idx} out of bounds "
+                        f"(offset={sample_offset}, size={sample_size}, file_size={file_size})"
+                    )
+                yield sample_idx, sample_offset, sample_end
+                sample_offset = sample_end
+                sample_idx += 1
             if sample_idx >= sample_count:
                 break
-            sample_size = next(size_iter)
-            sample_end = sample_offset + sample_size
-            if sample_offset < 0 or sample_size <= 0 or sample_end > file_size:
-                raise RuntimeError(
-                    f"Malformed MP4 HEVC sample #{sample_idx} out of bounds "
-                    f"(offset={sample_offset}, size={sample_size}, file_size={file_size})"
-                )
-            pos = sample_offset
-            while pos < sample_end:
-                if pos + nal_length_size > sample_end:
-                    raise RuntimeError(f"Truncated HEVC NAL length prefix in sample #{sample_idx}")
-                fh.seek(pos)
-                len_bytes = fh.read(nal_length_size)
-                if len(len_bytes) != nal_length_size:
-                    raise RuntimeError(f"Short read on HEVC NAL length prefix in sample #{sample_idx}")
-                nal_len = int.from_bytes(len_bytes, "big")
-                nal_start = pos + nal_length_size
-                nal_end = nal_start + nal_len
-                if nal_len < 2 or nal_end > sample_end:
-                    raise RuntimeError(
-                        f"Malformed HEVC NAL unit in sample #{sample_idx} (nal_len={nal_len}, sample_end={sample_end})"
-                    )
-                hdr = fh.read(2)
-                if len(hdr) != 2:
-                    raise RuntimeError(f"Short read on HEVC NAL header in sample #{sample_idx}")
-                nal_type = (hdr[0] >> 1) & 0x3F
-                if first_vcl_nal is None and 0 <= nal_type <= 31:
-                    first_vcl_nal = nal_type
-                if nal_type == 19:
-                    idr_w_radl += 1
-                elif nal_type == 20:
-                    idr_n_lp += 1
-                elif nal_type == 21:
-                    cra_count += 1
-                elif nal_type in (16, 17, 18):
-                    bla_count += 1
-                pos = nal_end
-            sample_offset = sample_end
-            sample_idx += 1
-        if sample_idx >= sample_count:
-            break
+        if sample_idx < sample_count:
+            raise RuntimeError(
+                f"Malformed MP4 {codec_label} tables: chunks ({chunk_count}) cover only {sample_idx} of {sample_count} samples"
+            )
 
-    if sample_idx < sample_count:
-        raise RuntimeError(f"Malformed MP4 HEVC tables: chunks ({chunk_count}) cover only {sample_idx} of {sample_count} samples")
+    return _sample_iter()
+
+
+def _audit_mp4_hevc_stbl(
+    fh: BinaryIO,
+    stbl_ds: int,
+    stbl_end: int,
+    *,
+    file_size: int,
+    nal_length_size: int,
+    has_mvex: bool,
+) -> dict[str, object] | None:
+    """Walk MP4 ``stbl`` sample tables and seek directly across HEVC NAL headers in O(1) RAM."""
+    samples = _resolve_mp4_stbl_samples(fh, stbl_ds, stbl_end, file_size=file_size, has_mvex=has_mvex, codec_label="HEVC")
+    if samples is None:
+        return None
+    idr_w_radl = idr_n_lp = cra_count = bla_count = 0
+    first_vcl_nal: int | None = None
+    for sample_idx, sample_offset, sample_end in samples:
+        pos = sample_offset
+        while pos < sample_end:
+            if pos + nal_length_size > sample_end:
+                raise RuntimeError(f"Truncated HEVC NAL length prefix in sample #{sample_idx}")
+            fh.seek(pos)
+            len_bytes = fh.read(nal_length_size)
+            if len(len_bytes) != nal_length_size:
+                raise RuntimeError(f"Short read on HEVC NAL length prefix in sample #{sample_idx}")
+            nal_len = int.from_bytes(len_bytes, "big")
+            nal_end = pos + nal_length_size + nal_len
+            if nal_len < 2 or nal_end > sample_end:
+                raise RuntimeError(f"Malformed HEVC NAL unit in sample #{sample_idx} (nal_len={nal_len}, sample_end={sample_end})")
+            hdr = fh.read(2)
+            if len(hdr) != 2:
+                raise RuntimeError(f"Short read on HEVC NAL header in sample #{sample_idx}")
+            nal_type = (hdr[0] >> 1) & 0x3F
+            if first_vcl_nal is None and 0 <= nal_type <= 31:
+                first_vcl_nal = nal_type
+            if nal_type == 19:
+                idr_w_radl += 1
+            elif nal_type == 20:
+                idr_n_lp += 1
+            elif nal_type == 21:
+                cra_count += 1
+            elif nal_type in (16, 17, 18):
+                bla_count += 1
+            pos = nal_end
     return _build_hevc_nal_summary(idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal)
 
 
-def _probe_mp4_hevc_nal_pure_python(path: Path) -> tuple[str, dict[str, object] | None]:
-    """Inspect ISO BMFF MP4/MOV HEVC NAL headers in O(1) RAM.
+def _audit_mp4_h264_stbl(
+    fh: BinaryIO,
+    stbl_ds: int,
+    stbl_end: int,
+    *,
+    file_size: int,
+    nal_length_size: int,
+    has_mvex: bool,
+) -> dict[str, object] | None:
+    """Walk MP4 ``stbl`` sample tables and seek directly across H.264 NAL headers and SEI units in O(1) RAM."""
+    samples = _resolve_mp4_stbl_samples(fh, stbl_ds, stbl_end, file_size=file_size, has_mvex=has_mvex, codec_label="H.264")
+    if samples is None:
+        return None
+    idr_count = recovery_point_count = 0
+    first_vcl_nal: int | None = None
+    for sample_idx, sample_offset, sample_end in samples:
+        pos = sample_offset
+        while pos < sample_end:
+            if pos + nal_length_size > sample_end:
+                raise RuntimeError(f"Truncated H.264 NAL length prefix in sample #{sample_idx}")
+            fh.seek(pos)
+            len_bytes = fh.read(nal_length_size)
+            if len(len_bytes) != nal_length_size:
+                raise RuntimeError(f"Short read on H.264 NAL length prefix in sample #{sample_idx}")
+            nal_len = int.from_bytes(len_bytes, "big")
+            nal_end = pos + nal_length_size + nal_len
+            if nal_len < 1 or nal_end > sample_end:
+                raise RuntimeError(f"Malformed H.264 NAL unit in sample #{sample_idx} (nal_len={nal_len}, sample_end={sample_end})")
+            hdr = fh.read(1)
+            if len(hdr) != 1:
+                raise RuntimeError(f"Short read on H.264 NAL header in sample #{sample_idx}")
+            nal_type = hdr[0] & 0x1F
+            if first_vcl_nal is None and 1 <= nal_type <= 5:
+                first_vcl_nal = nal_type
+            if nal_type == 5:
+                idr_count += 1
+            elif nal_type == 6 and nal_len > 1:
+                sei_payload = fh.read(nal_len - 1)
+                if len(sei_payload) != nal_len - 1:
+                    raise RuntimeError(f"Short read on H.264 SEI payload in sample #{sample_idx}")
+                recovery_point_count += _count_h264_sei_recovery_points(sei_payload)
+            pos = nal_end
+    return _build_h264_nal_summary(idr_count, recovery_point_count, first_vcl_nal)
 
-    Returns ``('hevc', summary)``, ``('non_hevc', None)``, or ``('fallback', None)``.
-    Raises ``RuntimeError`` on malformed/truncated HEVC MP4 atoms (fail-closed).
+
+def _probe_mp4_video_nal_pure_python(
+    path: Path,
+    *,
+    target_codec: str | None = None,
+) -> tuple[str, dict[str, object] | None]:
+    """Inspect ISO BMFF MP4/MOV HEVC or H.264 NAL headers in O(1) RAM.
+
+    Returns ``('hevc', summary)``, ``('h264', summary)``, ``('non_target', None)``, or ``('fallback', None)``.
+    Raises ``RuntimeError`` on malformed/truncated MP4 atoms (fail-closed).
     """
     try:
         file_size = path.stat().st_size
@@ -1069,23 +1226,25 @@ def _probe_mp4_hevc_nal_pure_python(path: Path) -> tuple[str, dict[str, object] 
                     )
                     if stsd_span is None:
                         raise RuntimeError("Malformed MP4 video stbl box (missing stsd)")
-                    codec_kind, nal_length_size = _extract_hvcc_nal_length_size(
-                        fh, stsd_span[0], stsd_span[1], handler_is_vide=(handler_type == b"vide"),
+                    codec_kind, nal_length_size = _extract_video_nal_length_size(
+                        fh, stsd_span[0], stsd_span[1], handler_is_vide=(handler_type == b"vide"), target_codec=target_codec,
                     )
-                    if codec_kind == "non_hevc":
-                        return "non_hevc", None
-                    summary = _audit_mp4_hevc_stbl(
-                        fh,
-                        stbl_ds,
-                        stbl_end,
-                        file_size=file_size,
-                        nal_length_size=nal_length_size,
-                        has_mvex=has_mvex,
+                    if codec_kind == "non_target":
+                        return "non_target", None
+                    auditor = _audit_mp4_hevc_stbl if codec_kind == "hevc" else _audit_mp4_h264_stbl
+                    summary = auditor(
+                        fh, stbl_ds, stbl_end, file_size=file_size, nal_length_size=nal_length_size, has_mvex=has_mvex,
                     )
                     if summary is None:
                         return "fallback", None
-                    return "hevc", summary
+                    return codec_kind, summary
     return "fallback", None
+
+
+def _probe_mp4_hevc_nal_pure_python(path: Path) -> tuple[str, dict[str, object] | None]:
+    """Inspect ISO BMFF MP4/MOV HEVC NAL headers in O(1) RAM."""
+    status, summary = _probe_mp4_video_nal_pure_python(path, target_codec="hevc")
+    return ("non_hevc", None) if status == "non_target" else (status, summary)
 
 
 def _qcc_drain_stderr_with_deadline(stderr, cmd: list[str], timeout: float, deadline: float, consume_line) -> None:
@@ -1131,11 +1290,14 @@ def _qcc_drain_stderr_with_deadline(stderr, cmd: list[str], timeout: float, dead
                 raise subprocess.TimeoutExpired(cmd, timeout)
 
 
-def _stream_hevc_trace_headers(
+def _run_trace_headers_stream(
     path: object,
     safe_path: str,
-    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
-) -> dict[str, object]:
+    *,
+    codec_label: str,
+    timeout: float,
+    on_line,
+) -> None:
     """Stream FFmpeg ``trace_headers`` stderr line-by-line in O(1) RAM with strict timeout cleanup."""
     cmd = [
         "ffmpeg", "-hide_banner", "-v", "info", "-nostats",
@@ -1146,31 +1308,17 @@ def _stream_hevc_trace_headers(
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     except FileNotFoundError as exc:
-        raise RuntimeError(f"ffmpeg binary not found on PATH while auditing HEVC NAL units for {path}") from exc
+        raise RuntimeError(f"ffmpeg binary not found on PATH while auditing {codec_label} NAL units for {path}") from exc
 
     deadline = time.monotonic() + float(timeout)
-    idr_w_radl = idr_n_lp = cra_count = bla_count = 0
-    first_vcl_nal: int | None = None
     err_tail: deque[str] = deque(maxlen=40)
     timed_out = False
 
     def _consume_line(raw_line: bytes | str) -> None:
-        nonlocal idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal
         line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, (bytes, bytearray)) else str(raw_line)
         if (stripped := line.strip()):
             err_tail.append(stripped[:240])
-        for match in _HEVC_NAL_TYPE_RE.finditer(line):
-            nal_type = int(match.group(1))
-            if first_vcl_nal is None and 0 <= nal_type <= 31:
-                first_vcl_nal = nal_type
-            if nal_type == 19:
-                idr_w_radl += 1
-            elif nal_type == 20:
-                idr_n_lp += 1
-            elif nal_type == 21:
-                cra_count += 1
-            elif nal_type in (16, 17, 18):
-                bla_count += 1
+        on_line(line)
 
     stderr = getattr(proc, "stderr", None)
     try:
@@ -1203,14 +1351,64 @@ def _stream_hevc_trace_headers(
 
     if proc.returncode != 0:
         raise RuntimeError(
-            f"ffmpeg trace_headers exited with code {proc.returncode} while auditing HEVC NAL units for {path}: {' | '.join(err_tail)}"
+            f"ffmpeg trace_headers exited with code {proc.returncode} while auditing {codec_label} NAL units for {path}: {' | '.join(err_tail)}"
         )
+
+
+def _stream_hevc_trace_headers(
+    path: object,
+    safe_path: str,
+    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
+) -> dict[str, object]:
+    """Stream FFmpeg ``trace_headers`` stderr line-by-line in O(1) RAM for HEVC NAL units."""
+    idr_w_radl = idr_n_lp = cra_count = bla_count = 0
+    first_vcl_nal: int | None = None
+
+    def _on_line(line: str) -> None:
+        nonlocal idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal
+        for match in _HEVC_NAL_TYPE_RE.finditer(line):
+            nal_type = int(match.group(1))
+            if first_vcl_nal is None and 0 <= nal_type <= 31:
+                first_vcl_nal = nal_type
+            if nal_type == 19:
+                idr_w_radl += 1
+            elif nal_type == 20:
+                idr_n_lp += 1
+            elif nal_type == 21:
+                cra_count += 1
+            elif nal_type in (16, 17, 18):
+                bla_count += 1
+
+    _run_trace_headers_stream(path, safe_path, codec_label="HEVC", timeout=timeout, on_line=_on_line)
     return _build_hevc_nal_summary(idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal)
 
 
-def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
-    """Audit HEVC bitstream NAL unit types in O(1) RAM via pure-Python MP4 parsing with streaming FFmpeg fallback."""
-    safe_path = safe_ffmpeg_io_path(path)
+def _stream_h264_trace_headers(
+    path: object,
+    safe_path: str,
+    timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
+) -> dict[str, object]:
+    """Stream FFmpeg ``trace_headers`` stderr line-by-line in O(1) RAM for H.264 NAL and SEI Recovery Point units."""
+    idr_count = recovery_point_count = 0
+    first_vcl_nal: int | None = None
+
+    def _on_line(line: str) -> None:
+        nonlocal idr_count, recovery_point_count, first_vcl_nal
+        for match in _HEVC_NAL_TYPE_RE.finditer(line):
+            nal_type = int(match.group(1))
+            if first_vcl_nal is None and 1 <= nal_type <= 5:
+                first_vcl_nal = nal_type
+            if nal_type == 5:
+                idr_count += 1
+        if _H264_RECOVERY_POINT_RE.search(line):
+            recovery_point_count += 1
+
+    _run_trace_headers_stream(path, safe_path, codec_label="H.264", timeout=timeout, on_line=_on_line)
+    return _build_h264_nal_summary(idr_count, recovery_point_count, first_vcl_nal)
+
+
+def _probe_video_codec_name(safe_path: str, timeout: float) -> str:
+    """Probe the primary video stream codec name via ffprobe; return empty string on error."""
     try:
         c_proc = run_subprocess(
             [
@@ -1225,13 +1423,18 @@ def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, 
             timeout=timeout,
         )
     except FileNotFoundError:
-        return None
+        return ""
     if c_proc.returncode != 0:
-        return None
-    codec_name = (c_proc.stdout or "").strip().splitlines()[0].strip().lower() if (c_proc.stdout or "").strip() else ""
+        return ""
+    return (c_proc.stdout or "").strip().splitlines()[0].strip().lower() if (c_proc.stdout or "").strip() else ""
+
+
+def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
+    """Audit HEVC bitstream NAL unit types in O(1) RAM via pure-Python MP4 parsing with streaming FFmpeg fallback."""
+    safe_path = safe_ffmpeg_io_path(path)
+    codec_name = _probe_video_codec_name(safe_path, timeout)
     if codec_name not in ("hevc", "h265"):
         return None
-
     status, mp4_summary = _probe_mp4_hevc_nal_pure_python(Path(path))
     if status == "hevc":
         return mp4_summary
@@ -1240,8 +1443,28 @@ def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, 
     return _stream_hevc_trace_headers(path, safe_path, timeout=timeout)
 
 
+def _probe_video_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
+    """Dispatch O(1)-RAM NAL auditing for HEVC (``hevc``/``h265``) and H.264 (``h264``/``avc``) streams."""
+    safe_path = safe_ffmpeg_io_path(path)
+    codec_name = _probe_video_codec_name(safe_path, timeout)
+    if codec_name in ("hevc", "h265"):
+        target = "hevc"
+    elif codec_name in ("h264", "avc"):
+        target = "h264"
+    else:
+        return None
+    status, mp4_summary = _probe_mp4_video_nal_pure_python(Path(path), target_codec=target)
+    if status == target:
+        return mp4_summary
+    if status == "non_target":
+        return None
+    if target == "hevc":
+        return _stream_hevc_trace_headers(path, safe_path, timeout=timeout)
+    return _stream_h264_trace_headers(path, safe_path, timeout=timeout)
+
+
 def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Run compact CSV packet-level ffprobe to compute video keyframe indices, max GOP length, and HEVC NAL audit."""
+    """Run compact CSV packet-level ffprobe to compute video keyframe indices, max GOP length, and HEVC/H.264 NAL audit."""
     try:
         proc = run_subprocess(
             [
@@ -1279,9 +1502,9 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
             for parts in [raw_line.strip().split(",")]
         ]
         stats = compute_gop_stats_from_packets(csv_packets)
-    hevc_nal = _probe_hevc_nal_units(path, timeout=timeout)
-    if hevc_nal is not None:
-        stats.update(hevc_nal)
+    video_nal = _probe_video_nal_units(path, timeout=timeout)
+    if video_nal is not None:
+        stats.update(video_nal)
     return stats
 
 
@@ -1710,15 +1933,33 @@ def _check_export_gop_interval(v, fps, keyframe_info, record):
     kf_idx = list(keyframe_info.get("keyframe_indices") or [])
     total_frames = safe_int(keyframe_info.get("total_frames"))
     v_codec = str(v.get("codec_name") or "").strip().lower() if v else ""
-    has_hevc_nal = any(k in keyframe_info for k in ("closed_gop", "cra_count", "bla_count", "first_au_is_idr"))
+    nal_codec = str(keyframe_info.get("codec_name") or "").strip().lower()
+    is_h264_nal = (
+        "recovery_point_count" in keyframe_info
+        or nal_codec in ("h264", "avc")
+        or (v_codec in ("h264", "avc") and any(k in keyframe_info for k in ("closed_gop", "first_au_is_idr", "idr_count")))
+    )
+    has_hevc_nal = (not is_h264_nal) and any(
+        k in keyframe_info for k in ("closed_gop", "cra_count", "bla_count", "first_au_is_idr")
+    )
+    has_h264_nal = is_h264_nal and any(
+        k in keyframe_info for k in ("recovery_point_count", "closed_gop", "first_au_is_idr", "idr_count")
+    )
     cra_count = safe_int(keyframe_info.get("cra_count")) or 0
     bla_count = safe_int(keyframe_info.get("bla_count")) or 0
+    recovery_point_count = safe_int(keyframe_info.get("recovery_point_count")) or 0
     idr_count = safe_int(keyframe_info.get("idr_count"))
     first_au_is_idr = keyframe_info.get("first_au_is_idr")
     closed_gop = keyframe_info.get("closed_gop")
     hevc_open_gop = (v_codec == "hevc" or has_hevc_nal) and has_hevc_nal and (
         cra_count > 0
         or bla_count > 0
+        or closed_gop is False
+        or first_au_is_idr is False
+        or (idr_count is not None and idr_count <= 0)
+    )
+    h264_open_gop = has_h264_nal and (
+        recovery_point_count > 0
         or closed_gop is False
         or first_au_is_idr is False
         or (idr_count is not None and idr_count <= 0)
@@ -1735,11 +1976,19 @@ def _check_export_gop_interval(v, fps, keyframe_info, record):
             actual={"cra_count": cra_count, "bla_count": bla_count, "idr_count": idr_count, "first_au_is_idr": first_au_is_idr, "closed_gop": bool(closed_gop)},
             expected={"cra_count": 0, "bla_count": 0, "first_au_is_idr": True, "closed_gop": True},
         )
+    elif h264_open_gop:
+        record(
+            "gop_interval",
+            False,
+            f"gop_interval: open-GOP H.264 detected (RecoveryPoint_SEI={recovery_point_count}, IDR={idr_count}, first_au_is_idr={first_au_is_idr}); re-encode with open-gop=0 for closed-GOP IDR keyframes",
+            actual={"recovery_point_count": recovery_point_count, "idr_count": idr_count, "first_au_is_idr": first_au_is_idr, "closed_gop": bool(closed_gop)},
+            expected={"recovery_point_count": 0, "first_au_is_idr": True, "closed_gop": True},
+        )
     elif max_gop_limit is None or max_gop_limit <= 0:
         record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
     else:
         ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
-        nal_note = f", closed_gop=True (IDR={idr_count})" if has_hevc_nal else ""
+        nal_note = f", closed_gop=True (IDR={idr_count})" if (has_hevc_nal or has_h264_nal) else ""
         record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps{nal_note})", actual=max_gop_frames, expected=max_gop_limit)
     return max_gop_frames, max_gop_limit
 
