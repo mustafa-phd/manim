@@ -12,6 +12,7 @@ Covers core component defect groups:
 from __future__ import annotations
 
 import ast
+import importlib
 import math
 import re
 import sys
@@ -23,7 +24,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-from conftest import FakeImageMobject, FakeMobject, FakeMotionController, StubScene, load_badges_with_stub_manim  # noqa: E402
+from conftest import FakeMobject, FakeVec, StubScene, _DEFAULT_FRAME_HEIGHT, _DEFAULT_FRAME_WIDTH  # noqa: E402
 import components
 from components import arabic, tokens as tok
 from components.arabic import ar_numeric_expr, auto_isolate_bidi
@@ -628,7 +629,6 @@ def test_wcag30_working_draft_fluent_apca_hierarchy_and_cognitive_budget():
 def test_apca_frame_linter_enforcement():
     """FrameLinter enforces unified WCAG 3.0 APCA (Lc >= 45 large, Lc >= 60 body) + WCAG 2.2 AA."""
     from manim import ORIGIN
-    from conftest import make_headless_frame_linter
     from components.arabic import ar
     from components.sync import APCA_BODY_MIN_LC, APCA_LARGE_MIN_LC
     from components.tokens import APCA_LC_BODY, APCA_LC_LARGE, contrast_ok
@@ -1799,15 +1799,11 @@ def test_tokens_dual_wcag_and_three_d_natural_proportions(repo_ast_cache):
 
     # 3. components/three_d.py natural proportions (dossier_3d 1:1.414 portrait, bank_card_3d 1.586:1 ID-1)
     repo_root = Path(__file__).resolve().parents[1]
-    td_src, td_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "three_d.py")
+    td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
     fns = {n.name: n for n in td_tree.body if isinstance(n, ast.FunctionDef)}
     assert "dossier_3d" in fns and "bank_card_3d" in fns
-    dossier_src = ast.get_source_segment(td_src, fns["dossier_3d"]) or ""
-    card_src = ast.get_source_segment(td_src, fns["bank_card_3d"]) or ""
-    assert "A4_PORTRAIT_ASPECT" in dossier_src
-    assert "_apply_tilt" in dossier_src
-    assert "ID1_CARD_ASPECT" in card_src
-    assert "_apply_tilt" in card_src
+    assert {"A4_PORTRAIT_ASPECT", "_apply_tilt"} <= repo_ast_cache.names_used(fns["dossier_3d"])
+    assert {"ID1_CARD_ASPECT", "_apply_tilt"} <= repo_ast_cache.names_used(fns["bank_card_3d"])
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5
     assert abs((85.60 / 53.98) - 1.5857725) < 1e-5
 
@@ -1915,15 +1911,21 @@ def test_components_asr_budget_and_sfx_contracts(repo_ast_cache):
     repo_root = Path(__file__).resolve().parents[1]
 
     # 1. components/layout.py: reveal_text preserves/slices word_timestamps
-    layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
+    layout_tree = repo_ast_cache.get_tree(repo_root / "components" / "layout.py")
     layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
     assert "reveal_text" in layout_fns
-    reveal_src = ast.get_source_segment(layout_src, layout_fns["reveal_text"]) or ""
-    assert "child_ts = None" not in reveal_src, "Multi-part reveal_text must not null out child_ts"
-    assert "word_timestamps" in reveal_src
+    reveal_fn = layout_fns["reveal_text"]
+    assert not any(
+        isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "child_ts" for t in n.targets)
+        and isinstance(n.value, ast.Constant)
+        and n.value.value is None
+        for n in ast.walk(reveal_fn)
+    ), "Multi-part reveal_text must not null out child_ts"
+    assert "word_timestamps" in repo_ast_cache.names_used(reveal_fn)
 
     # 2. components/shot_helpers.py: unified _cine_engine, _run_live_beats, and mode helpers budget-guarded
-    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
+    sh_tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     for req_fn in (
         "_play_cine_step",
@@ -1937,25 +1939,19 @@ def test_components_asr_budget_and_sfx_contracts(repo_ast_cache):
     ):
         assert req_fn in sh_fns, f"Missing {req_fn} in components/shot_helpers.py"
     assert "play_live_beats" not in sh_fns
-    beats_src = ast.get_source_segment(sh_src, sh_fns["_run_live_beats"]) or ""
-    assert "max_budget" in beats_src and "_derive_live_beats_budget" in beats_src
-    step_src = ast.get_source_segment(sh_src, sh_fns["_play_cine_step"]) or ""
-    assert "reveal_text" in step_src and "cue_word_timestamps" in step_src
-    cued_src = ast.get_source_segment(sh_src, sh_fns["_reveal_cued_group"]) or ""
-    assert "reveal_text" in cued_src and "write_rtl" in cued_src
-    eng_src = ast.get_source_segment(sh_src, sh_fns["_cine_engine"]) or ""
-    assert "_run_budgeted_micro_beats" in eng_src and "_bounded_kinetic_hold" in eng_src
+    assert {"max_budget", "_derive_live_beats_budget"} <= repo_ast_cache.names_used(sh_fns["_run_live_beats"])
+    assert {"reveal_text", "cue_word_timestamps"} <= repo_ast_cache.names_used(sh_fns["_play_cine_step"])
+    assert {"reveal_text", "write_rtl"} <= repo_ast_cache.names_used(sh_fns["_reveal_cued_group"])
+    assert {"_run_budgeted_micro_beats", "_bounded_kinetic_hold"} <= repo_ast_cache.names_used(sh_fns["_cine_engine"])
 
     # 3. components/sync.py: cue_sound records local_t/global_t and export_sfx_timeline normalizes coordinates
-    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
+    sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
     cls_node = next(
         n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene"
     )
     methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
-    cue_sound_src = ast.get_source_segment(sync_src, methods["cue_sound"]) or ""
-    export_src = ast.get_source_segment(sync_src, methods["export_sfx_timeline"]) or ""
-    assert '"local_t"' in cue_sound_src and '"global_t"' in cue_sound_src and '"is_global"' in cue_sound_src
-    assert '"local_t"' in export_src and '"global_t"' in export_src and '"is_global"' in export_src
+    assert {"local_t", "global_t", "is_global"} <= set(repo_ast_cache.string_constants(methods["cue_sound"]))
+    assert {"local_t", "global_t", "is_global"} <= set(repo_ast_cache.string_constants(methods["export_sfx_timeline"]))
 
 
 @pytest.mark.requires_manim
@@ -2111,8 +2107,6 @@ def test_split_align_y_target_centers_indicators_on_gauge_ring():
 
 def _build_camera_focus_harness(monkeypatch):
     """Build a SyncedChapterScene harness and mobject factory for camera focus push tests."""
-    from conftest import build_camera_focus_harness
-
     return build_camera_focus_harness(monkeypatch)
 
 
@@ -2890,11 +2884,29 @@ def test_components_dead_symbols_removed_and_plate_drift_preserved(repo_ast_cach
         for sym in symbols:
             assert sym not in defined, f"Dead symbol {sym!r} still defined in components/{fname}"
 
-    helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(comp_dir / "shot_helpers.py")
+    helpers_tree = repo_ast_cache.get_tree(comp_dir / "shot_helpers.py")
     show_fn = next(n for n in helpers_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_reveal_show_body")
-    show_src = ast.get_source_segment(helpers_src, show_fn) or ""
-    assert "with _keep_plate_drifting(plate_mob):" in show_src
-    assert "plate_mob.clear_updaters()" not in show_src
+    assert any(
+        isinstance(n, ast.With)
+        and any(
+            isinstance(item.context_expr, ast.Call)
+            and isinstance(item.context_expr.func, ast.Name)
+            and item.context_expr.func.id == "_keep_plate_drifting"
+            and len(item.context_expr.args) == 1
+            and isinstance(item.context_expr.args[0], ast.Name)
+            and item.context_expr.args[0].id == "plate_mob"
+            for item in n.items
+        )
+        for n in ast.walk(show_fn)
+    )
+    assert not any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "plate_mob"
+        and n.func.attr == "clear_updaters"
+        for n in ast.walk(show_fn)
+    )
 
 
 @pytest.mark.requires_pil
@@ -2989,12 +3001,25 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     # Verify _bounded_kinetic_hold always dispatches pending focus pushes even when hold == 0.0
     # and _run_live_beats suspends conflicting updaters without clearing fg_motion prematurely
     repo_root = Path(__file__).resolve().parents[1]
-    helpers_src, tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
+    tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
     bkh_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_bounded_kinetic_hold")
     rlb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_live_beats")
-    rlb_src = ast.get_source_segment(helpers_src, rlb_node) or ""
-    assert "clear_fg_motion" not in rlb_src
-    assert "with ctrl.suspended_targets(beat_targets):" in rlb_src
+    assert "clear_fg_motion" not in repo_ast_cache.names_used(rlb_node)
+    assert any(
+        isinstance(n, ast.With)
+        and any(
+            isinstance(item.context_expr, ast.Call)
+            and isinstance(item.context_expr.func, ast.Attribute)
+            and isinstance(item.context_expr.func.value, ast.Name)
+            and item.context_expr.func.value.id == "ctrl"
+            and item.context_expr.func.attr == "suspended_targets"
+            and len(item.context_expr.args) == 1
+            and isinstance(item.context_expr.args[0], ast.Name)
+            and item.context_expr.args[0].id == "beat_targets"
+            for item in n.items
+        )
+        for n in ast.walk(rlb_node)
+    )
 
     push_calls: list[str] = []
     ns = {
@@ -3090,7 +3115,7 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
 def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
     """Verify _preroll_wait_on_prev_plate sequencing and chapter-end FG motion cleanup in SyncedChapterScene."""
     prev_plate, prev_fg, next_plate = FakeMobject(name="prev_plate"), FakeMobject(name="prev_fg"), FakeMobject(name="next_plate")
-    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     waits: list[tuple] = []
     sh_ns = {"_scene_now": lambda _s: 2.0, "_kinetic_wait_until": lambda _s, pm, target, cue_key=None: waits.append((pm.name, round(target, 3), cue_key))}
@@ -3098,18 +3123,22 @@ def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
     sh_ns["_preroll_wait_on_prev_plate"](SimpleNamespace(_prev_shot_group=SimpleNamespace(submobjects=[prev_plate, prev_fg])), next_plate, 7.0, 0.7, cue_key="s1:head")
     assert waits == [("prev_plate", 6.3, "s1:head")]
 
-    prelude_src = ast.get_source_segment(sh_src, sh_fns["_reveal_shot_prelude"]) or ""
-    assert "_preroll_wait_on_prev_plate" in prelude_src
-    assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("crossfade_plate")
-    assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("transition_plate")
+    prelude_calls = {
+        (sub.func.id if isinstance(sub.func, ast.Name) else sub.func.attr): sub.lineno
+        for sub in ast.walk(sh_fns["_reveal_shot_prelude"])
+        if isinstance(sub, ast.Call) and isinstance(sub.func, (ast.Name, ast.Attribute))
+    }
+    assert "_preroll_wait_on_prev_plate" in prelude_calls
+    assert prelude_calls["_preroll_wait_on_prev_plate"] < prelude_calls["crossfade_plate"]
+    assert prelude_calls["_preroll_wait_on_prev_plate"] < prelude_calls["transition_plate"]
     for fn_name in ("_reveal_show_body", "_reveal_graph_body", "_reveal_linear_body"):
-        assert "_reveal_shot_prelude" in (ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""), fn_name
+        assert "_reveal_shot_prelude" in repo_ast_cache.call_names(sh_fns[fn_name]), fn_name
 
-    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "sync.py")
+    sync_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")
     cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
     methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
     for m_name in ("run_chapter_shots", "construct", "tear_down"):
-        assert "_clear_fg_motion" in (ast.get_source_segment(sync_src, methods[m_name]) or ""), m_name
+        assert "_clear_fg_motion" in repo_ast_cache.call_names(methods[m_name]), m_name
 
 
 def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path, repo_ast_cache, write_files):
@@ -3355,7 +3384,7 @@ def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
         assert wcag_ratio >= (tok.WCAG_AAA_NORMAL if is_body else tok.WCAG_AAA_LARGE)
 
     repo_root = Path(__file__).resolve().parents[1]
-    charts_src, charts_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "charts.py")
+    charts_tree = repo_ast_cache.get_tree(repo_root / "components" / "charts.py")
     fns = {n.name: n for n in charts_tree.body if isinstance(n, ast.FunctionDef)}
     bar_fn = fns["bar_chart_rtl"]
     kw_defaults = {
@@ -3366,8 +3395,16 @@ def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
     assert kw_defaults["value_weight"] == "'BOLD'"
     assert kw_defaults["label_size"] == "SIZE.body"
     assert kw_defaults["label_weight"] == "'Regular'"
-    sp_src = ast.get_source_segment(charts_src, fns["_speedometer_build_readout_and_label"]) or ""
-    assert 'eff_val_weight = "BOLD" if value_weight is None else value_weight' in sp_src
+    assert any(
+        isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "eff_val_weight" for t in n.targets)
+        and isinstance(n.value, ast.IfExp)
+        and isinstance(n.value.body, ast.Constant)
+        and n.value.body.value == "BOLD"
+        and isinstance(n.value.orelse, ast.Name)
+        and n.value.orelse.id == "value_weight"
+        for n in ast.walk(fns["_speedometer_build_readout_and_label"])
+    )
 
 
 def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
@@ -3375,7 +3412,7 @@ def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
 
     repo_root = Path(__file__).resolve().parents[1]
     helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
-    helpers_src, helpers_tree = repo_ast_cache.get_source_and_tree(helpers_path)
+    helpers_tree = repo_ast_cache.get_tree(helpers_path)
     fns = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
     emblem_fn = fns["ch01_ministry_emblem"]
     doc_node = (
@@ -3396,8 +3433,12 @@ def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
     joined_literals = "\n".join(code_str_literals)
     assert "وزارة الاقتصاد" in joined_literals and "الرقمي" in joined_literals
     assert "والحوكمة" not in joined_literals and "MODEG" not in joined_literals
-    emblem_src = ast.get_source_segment(helpers_src, emblem_fn) or ""
-    assert "(255, 255, 255, 255)" not in emblem_src
+    assert not any(
+        isinstance(n, ast.Tuple)
+        and len(n.elts) == 4
+        and all(isinstance(e, ast.Constant) and e.value == 255 for e in n.elts)
+        for n in ast.walk(emblem_fn)
+    )
 
 
 @pytest.mark.requires_pil
@@ -3818,8 +3859,6 @@ def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_num
 def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkeypatch, repo_ast_cache):
     """dispatch_retention_beats registers 4th-element visual configs (skipping 'custom'),
     and ChapterDriver scopes _fired_extra_focus_cues per shot."""
-    from conftest import load_sync_module_with_stub_manim
-
     repo_root = Path(__file__).resolve().parents[1]
     sync_mod, _stubs = load_sync_module_with_stub_manim(monkeypatch)
     scene = sync_mod.SyncedChapterScene()
@@ -3930,6 +3969,465 @@ def test_bidi_hyphens_ampersands_plates_mask_tonemap_and_cache_bounds(monkeypatc
         monkeypatch.setattr(plates, "np", None)
         out = plates._apply_bt709_tonemap_shoulder(plates.Image.new("RGB", (64, 64), (240, 190, 48)), 1.0)
         assert all(abs(a - b) <= 2 for a, b in zip(out.getpixel((0, 0)), (96, 76, 19)))
+
+
+# ---------------------------------------------------------------------------
+# Local Component-Only Fixtures & Headless Stub Helpers
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def patch_reveal_text_stubs(monkeypatch):
+    """Patch `write_rtl` and `pop_in` on `components.layout` and `components.arabic`, returning recorded events."""
+
+    def _patch(*, include_duration: bool = False):
+        from components import arabic as ar_mod
+        from components import layout as layout_mod
+
+        events: list[tuple] = []
+
+        def _fake_write_rtl(mob, run_time=0.9, word_timestamps=None, total_duration=None, **_kw):
+            dur = float(total_duration if total_duration is not None else run_time)
+            if include_duration:
+                events.append(("write_rtl", word_timestamps, dur))
+                return ("WRITE", mob)
+            events.append(("write_rtl", word_timestamps))
+            return ("WRITE", mob, dur)
+
+        def _fake_pop_in(mob, run_time=0.35, **_kw):
+            if include_duration:
+                events.append(("pop_in", None, float(run_time)))
+                return ("POP", mob)
+            events.append(("pop_in", None))
+            return ("POP", mob, run_time)
+
+        for mod in (layout_mod, ar_mod):
+            monkeypatch.setattr(mod, "write_rtl", _fake_write_rtl)
+            monkeypatch.setattr(mod, "pop_in", _fake_pop_in)
+        return events
+
+    return _patch
+
+
+class FakeMotionController:
+    """Lightweight ShotMotionController stub for headless scene/dissolve tests."""
+
+    def __init__(self, *, on_clear_scope=None, suspended=(), events: list | None = None):
+        self._on_clear_scope = on_clear_scope
+        self._suspended = list(suspended)
+        self._events = events
+        self.cleared_scopes: list[tuple] = []
+
+    def suspended_targets(self, mobs=(), *_a, **_kw):
+        from contextlib import contextmanager
+
+        mobs_list = list(mobs)
+
+        @contextmanager
+        def _cm():
+            if self._events is not None:
+                self._events.append(("enter", len(mobs_list)))
+            try:
+                yield self._suspended
+            finally:
+                if self._events is not None:
+                    self._events.append(("exit", len(mobs_list)))
+
+        return _cm()
+
+    def clear_scope(self, scope_id=None, *extra_mobs):
+        if self._events is not None:
+            self._events.append("ctrl.clear_scope")
+        if callable(self._on_clear_scope):
+            self._on_clear_scope(scope_id, *extra_mobs)
+        self.cleared_scopes.append((scope_id, len(extra_mobs)))
+        for m in extra_mobs:
+            if m is not None and not getattr(m, "_is_brand_logo", False) and getattr(m, "updaters", None):
+                m.clear_updaters()
+
+
+class FakeImageMobject:
+    """Minimal ImageMobject opacity double (has pixel_array/set_opacity without VMobject fill/stroke methods)."""
+
+    def __init__(self, opacity: float = 1.0):
+        self.opacity = float(opacity)
+        self.pixel_array = [255, 255, 255, int(round(255 * self.opacity))]
+        self.submobjects: list = []
+
+    def get_family(self):
+        return [self]
+
+    def set_opacity(self, alpha: float):
+        self.opacity = float(alpha)
+        self.pixel_array = [255, 255, 255, int(round(255 * self.opacity))]
+        return self
+
+
+def load_sync_module_with_stub_manim(monkeypatch):
+    """Import `components.sync` directly if Manim is installed, or with a geometry-accurate stub."""
+    if "manim" in sys.modules:
+        return importlib.import_module("components.sync"), None
+    try:
+        importlib.import_module("manim")
+        return importlib.import_module("components.sync"), None
+    except Exception:
+        pass
+
+    if "numpy" not in sys.modules:
+        try:
+            importlib.import_module("numpy")
+        except Exception:
+            stub_np = types.ModuleType("numpy")
+            stub_np.array = lambda vals, dtype=float: FakeVec(vals)
+            stub_np.linalg = types.SimpleNamespace(
+                norm=lambda v: math.sqrt(sum(float(x) * float(x) for x in v))
+            )
+            monkeypatch.setitem(sys.modules, "numpy", stub_np)
+
+    class _StubPrism(FakeMobject):
+        pass
+
+    class _StubText(FakeMobject):
+        def __init__(self, text="نص", **kw):
+            super().__init__(width=kw.pop("width", 2.0), height=kw.pop("height", 1.0), source_text=text, **kw)
+
+    class _StubImage(FakeMobject):
+        pass
+
+    class _StubThreeDScene(StubScene):
+        def __init__(self, *args, **kwargs):
+            super().__init__()
+            self._fixed_in_frame = self.fixed
+
+    stub_manim = types.ModuleType("manim")
+    stub_manim.config = types.SimpleNamespace(
+        frame_rate=30.0,
+        frame_width=_DEFAULT_FRAME_WIDTH,
+        frame_height=_DEFAULT_FRAME_HEIGHT,
+    )
+    for name in (
+        "Cube", "Cylinder", "DashedLine", "DecimalNumber", "Line", "Line3D",
+        "MarkupText", "MathTex", "Paragraph", "Sphere", "Surface", "SVGMobject", "Tex", "Torus",
+    ):
+        setattr(stub_manim, name, type(name, (FakeMobject,), {}))
+    stub_manim.Prism = _StubPrism
+    stub_manim.Text = _StubText
+    stub_manim.ImageMobject = _StubImage
+    stub_manim.ThreeDScene = _StubThreeDScene
+
+    stub_arabic = types.ModuleType("components.arabic")
+    stub_arabic.active_word_timestamps = lambda *a, **k: None
+    stub_arabic.resolve_word_timestamps_for_text = lambda *a, **k: None
+    stub_arabic.set_active_word_timestamps = lambda *a, **k: None
+
+    stub_layout = types.ModuleType("components.layout")
+    stub_layout.REPO_ROOT = Path(REPO_ROOT)
+    stub_layout.SAFE_X = _DEFAULT_FRAME_WIDTH * 0.4
+    stub_layout.SAFE_Y = _DEFAULT_FRAME_HEIGHT * 0.4
+    stub_layout.SAFE_Y_BOTTOM = -_DEFAULT_FRAME_HEIGHT * 0.4
+
+    from components.tokens import (
+        MAIN_TITLE_DEFAULT_PT,
+        SCALE_HIERARCHY,
+        SFX_MAX_GAIN_DB,
+        SFX_PRESETS,
+        clear_fg_motion_updaters,
+        clear_scene_fg_motion,
+        filter_pure_2d_hud_targets,
+        is_text_mobject,
+        is_world_3d_mob,
+    )
+
+    stub_tokens = types.ModuleType("components.tokens")
+    stub_tokens.APCA_LC_BODY = 60.0
+    stub_tokens.APCA_LC_LARGE = 45.0
+    stub_tokens.C = types.SimpleNamespace(BG="#0A0E1A")
+    stub_tokens.EASE = types.SimpleNamespace(standard=lambda t: t, exit=lambda t: t, enter=lambda t: t)
+    stub_tokens.FONT = "Noto Kufi Arabic"
+    stub_tokens.MAIN_TITLE_DEFAULT_PT = MAIN_TITLE_DEFAULT_PT
+    stub_tokens.MIN_FONT_SIZE = 38
+    stub_tokens.REPO_ROOT = Path(REPO_ROOT)
+    stub_tokens.SCALE_HIERARCHY = SCALE_HIERARCHY
+    stub_tokens.SFX_MAX_GAIN_DB = SFX_MAX_GAIN_DB
+    stub_tokens.SFX_PRESETS = SFX_PRESETS
+    stub_tokens._atomic_write_text = lambda *a, **k: None
+    stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
+    stub_tokens.apca_contrast = lambda *a, **k: 80.0
+    stub_tokens.clear_fg_motion_updaters = clear_fg_motion_updaters
+    stub_tokens.clear_scene_fg_motion = clear_scene_fg_motion
+    stub_tokens.contrast_ratio = lambda *a, **k: 10.0
+    stub_tokens.filter_pure_2d_hud_targets = filter_pure_2d_hud_targets
+    stub_tokens.is_text_mobject = is_text_mobject
+    stub_tokens.is_world_3d_mob = is_world_3d_mob
+    stub_tokens.luminance = lambda *a, **k: 0.5
+    stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
+    stub_tokens.wcag_ok = lambda *a, **k: True
+
+    for mod_name, mod_obj in (
+        ("manim", stub_manim),
+        ("components.arabic", stub_arabic),
+        ("components.layout", stub_layout),
+        ("components.tokens", stub_tokens),
+    ):
+        monkeypatch.setitem(sys.modules, mod_name, mod_obj)
+    monkeypatch.delitem(sys.modules, "components.sync", raising=False)
+    sync_mod = importlib.import_module("components.sync")
+    monkeypatch.setitem(sys.modules, "components.sync", sync_mod)
+    return sync_mod, types.SimpleNamespace(Mob=FakeMobject, Prism=_StubPrism, Text=_StubText, Image=_StubImage)
+
+
+def build_camera_focus_harness(monkeypatch):
+    """Build a SyncedChapterScene harness and mobject factory for camera focus push tests."""
+    sync_mod, stubs = load_sync_module_with_stub_manim(monkeypatch)
+    SyncedChapterScene = sync_mod.SyncedChapterScene
+
+    class _HarnessScene(SyncedChapterScene):
+        def __init__(self):
+            super().__init__()
+            self._harness_time = 0.0
+            self.played: list[tuple[list, float]] = []
+            self.move_calls: list[dict] = []
+            self.orient_calls: list[dict] = []
+
+        @property
+        def time(self) -> float:
+            return self._harness_time
+
+        @time.setter
+        def time(self, val: float) -> None:
+            self._harness_time = float(val)
+
+        def play(self, *anims, **kw):
+            rt = float(kw.get("run_time", 0.0))
+            for anim in anims:
+                if hasattr(anim, "apply"):
+                    anim.apply()
+                elif hasattr(anim, "mobject") and hasattr(anim, "target_mobject"):
+                    anim.mobject.become(anim.target_mobject)
+            self.time += rt
+            self.played.append((list(anims), rt))
+
+        def move_camera(self, **kw):
+            self.time += float(kw.get("run_time", 0.0))
+            self.move_calls.append(dict(kw))
+
+        def set_camera_orientation(self, **kw):
+            self.orient_calls.append(dict(kw))
+
+    def _make_mob(w, h, center=(0.0, 0.0, 0.0), z_index=0, kind="rect"):
+        if stubs is not None:
+            if kind == "prism":
+                m = stubs.Prism(width=w, height=h, center=center, z_index=z_index)
+                m._is_3d = True
+            elif kind == "text":
+                m = stubs.Text("عنوان تجريبي", width=w, height=h, center=center, z_index=z_index)
+            elif kind == "image":
+                m = stubs.Image(width=w, height=h, center=center, z_index=z_index)
+            else:
+                m = stubs.Mob(width=w, height=h, center=center, z_index=z_index)
+            return m
+        import numpy as np
+        from manim import ImageMobject, Prism, Rectangle, Text
+
+        if kind == "prism":
+            m = Prism(dimensions=[w, h, 1.0]).move_to(center)
+            m._is_3d = True
+        elif kind == "text":
+            m = Text("Test", font_size=38).move_to(center)
+            m.source_text = "عنوان تجريبي"
+        elif kind == "image":
+            m = ImageMobject(np.zeros((16, 16, 3), dtype=np.uint8)).stretch_to_fit_width(w).stretch_to_fit_height(h).move_to(center)
+        else:
+            m = Rectangle(width=w, height=h).move_to(center)
+        m.set_z_index(z_index)
+        return m
+
+    return sync_mod, _HarnessScene, _make_mob
+
+
+def load_badges_with_stub_manim(monkeypatch, *, prefer_real_manim: bool = False):
+    """Import `components.badges` with real Manim (when requested & available) or lightweight headless stubs."""
+    if prefer_real_manim:
+        try:
+            import manim  # noqa: F401
+            return importlib.import_module("components.badges")
+        except ImportError:
+            pass
+
+    def _mk(text: str = "", width: float = 0.5, height: float = 0.5) -> FakeMobject:
+        m = FakeMobject(width=width, height=height, text=text, label=text, source_text=text)
+
+        def _shift(vec):
+            m._x += float(vec[0])
+            m._y += float(vec[1])
+            for s in m.submobjects:
+                s.shift(vec)
+            return m
+
+        def _match_y(other):
+            dy = other.get_center()[1] - m._y
+            m._y += dy
+            for s in m.submobjects:
+                s.shift((0.0, dy, 0.0))
+            return m
+
+        m.shift = _shift
+        m.match_y = _match_y
+        m.align_to = lambda other, _edge: _match_y(other)
+        return m
+
+    def _grp(*items):
+        g = _mk("", width=0.0, height=0.0)
+        g.submobjects = list(items)
+
+        def _recompute():
+            if not g.submobjects:
+                g._w = g._h = g._x = g._y = 0.0
+                return
+            left = min(m.get_left()[0] for m in g.submobjects)
+            right = max(m.get_right()[0] for m in g.submobjects)
+            bottom = min(m.get_bottom()[1] for m in g.submobjects)
+            top = max(m.get_top()[1] for m in g.submobjects)
+            g._w, g._h = right - left, top - bottom
+            g._x, g._y = (left + right) / 2.0, (bottom + top) / 2.0
+
+        def _arrange(direction, buff: float = 0.2, **_kw):
+            if direction == (0.0, -1.0, 0.0):
+                cursor = 0.0
+                for m in g.submobjects:
+                    m.shift((0.0, (cursor - m.height / 2.0) - m.get_center()[1], 0.0))
+                    cursor -= m.height + float(buff)
+            else:
+                cursor = 0.0
+                for m in g.submobjects:
+                    m.shift(((cursor + m.width / 2.0) - m.get_center()[0], 0.0, 0.0))
+                    cursor += m.width + float(buff)
+            _recompute()
+            return g
+
+        g.arrange = _arrange
+        _recompute()
+        return g
+
+    fake_manim = types.ModuleType("manim")
+    fake_manim.UP, fake_manim.DOWN = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
+    fake_manim.LEFT, fake_manim.RIGHT, fake_manim.ORIGIN = (-1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+    fake_manim.VGroup = fake_manim.Group = _grp
+    fake_manim.Circle = lambda radius=0.1, **_kw: _mk("%o", width=radius * 2, height=radius * 2)
+    fake_manim.Line = lambda start, end, **_kw: _mk("/", width=abs(end[0] - start[0]), height=abs(end[1] - start[1]))
+    fake_manim.RoundedRectangle = lambda width=1.0, height=1.0, **_kw: _mk("rect", width=width, height=height)
+    fake_manim.BOLD = "BOLD"
+    fake_manim.MarkupText = lambda text, **_kw: _mk(text, width=max(0.25, 0.22 * len(str(text))), height=0.5)
+    monkeypatch.setitem(sys.modules, "manim", fake_manim)
+
+    fake_icons = types.ModuleType("components.icons")
+    fake_icons.DEFAULT_ICON_SECONDARY_FALLBACKS = {}
+    fake_icons.ICONS_ROOT = Path(".")
+    fake_icons._harmonious_secondary_color = lambda c, bg: c
+    fake_icons.flatten_icon_layers = lambda m: m
+    fake_icons.load_icon = lambda *a, **kw: _mk("icon")
+    fake_icons.paired_icon_height = lambda *a, **kw: 0.5
+    fake_icons.resolve_icon_path = lambda *a, **kw: Path(".")
+    monkeypatch.setitem(sys.modules, "components.icons", fake_icons)
+
+    fake_layout = types.ModuleType("components.layout")
+    fake_layout.LayoutOverflowError = RuntimeError
+    fake_layout.divider = lambda *a, **kw: _mk("divider")
+    fake_layout.fit = lambda m, **_kw: m
+    fake_layout.centered_stack = lambda *items, buff=0.22, **_kw: _grp(*items).arrange(fake_manim.DOWN, buff=buff)
+    monkeypatch.setitem(sys.modules, "components.layout", fake_layout)
+    monkeypatch.delitem(sys.modules, "components.badges", raising=False)
+
+    badges = importlib.import_module("components.badges")
+    monkeypatch.setattr(
+        badges,
+        "ar_numeric_markup",
+        lambda text, size=24, color=None, **_kw: _mk(str(text), width=max(0.25, 0.22 * len(str(text))), height=0.5),
+    )
+    return badges
+
+
+def make_headless_frame_linter(mobjects, bg_color: str | None = None):
+    """Build a headless FrameLinter instance over the provided mobjects."""
+    from components.sync import FrameLinter
+    from components.tokens import C
+
+    class _HeadlessLinter(FrameLinter):
+        def __init__(self, mobs, bg):
+            self.mobjects = list(mobs)
+            self.camera = types.SimpleNamespace(background_color=bg)
+            self._layout_violations = []
+            self._current_shot_name = "test_apca"
+
+        @property
+        def now(self) -> float:
+            return 0.0
+
+        def _ensure_sync_state(self):
+            if not hasattr(self, "_layout_violations"):
+                self._layout_violations = []
+
+    return _HeadlessLinter(mobjects, C.BG if bg_color is None else bg_color)
+
+
+@pytest.fixture
+def framelinter_helpers(repo_ast_cache):
+    """Extract FrameLinter contrast/background helpers from components/sync.py without importing Manim."""
+    from components.tokens import (
+        APCA_LC_BODY,
+        APCA_LC_LARGE,
+        WCAG_AA_LARGE,
+        WCAG_AA_NORMAL,
+        WCAG_AAA_LARGE,
+        WCAG_AAA_NORMAL,
+        alpha_composite_hex,
+        apca_contrast,
+        contrast_ratio,
+        wcag_ok,
+    )
+
+    sync_tree = repo_ast_cache.get_tree(Path(REPO_ROOT) / "components" / "sync.py")
+    top_fns = {n.name: n for n in sync_tree.body if isinstance(n, ast.FunctionDef)}
+    fl_cls = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "FrameLinter")
+    fl_methods = {n.name: n for n in fl_cls.body if isinstance(n, ast.FunctionDef)}
+    ns = {
+        "_bbox": lambda m: m._bbox,
+        "_to_hex": lambda v: str(v).upper() if v else None,
+        "_blend_hex": alpha_composite_hex,
+        "_describe_mobject": lambda m: m.source_text,
+        "_sample_photo_bg_hex": lambda *a, **k: None,
+        "contrast_ratio": contrast_ratio,
+        "apca_contrast": apca_contrast,
+        "wcag_ok": wcag_ok,
+        "LARGE_TEXT_FONT_SIZE": 52,
+        "APCA_LARGE_MIN_LC": APCA_LC_LARGE,
+        "APCA_BODY_MIN_LC": APCA_LC_BODY,
+        "APCA_NON_TEXT_MIN_LC": 20.0,
+        "WCAG_NON_TEXT_MIN_RATIO": WCAG_AA_LARGE,
+        "WCAG_AA_LARGE": WCAG_AA_LARGE,
+        "WCAG_AA_NORMAL": WCAG_AA_NORMAL,
+        "WCAG_AAA_LARGE": WCAG_AAA_LARGE,
+        "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL,
+        "THREE_D_PRIMITIVE_TYPES": (),
+    }
+    exec(
+        compile(
+            ast.Module(
+                body=[
+                    top_fns["_precompute_shape_cache"],
+                    top_fns["_effective_bg_from_cache"],
+                    fl_methods["_extract_ui_element_colors"],
+                    fl_methods["_lint_text_contrast"],
+                    fl_methods["_lint_non_text_ui_contrast"],
+                ],
+                type_ignores=[],
+            ),
+            "<sync_framelinter>",
+            "exec",
+        ),
+        ns,
+    )
+    return ns
 
 
 

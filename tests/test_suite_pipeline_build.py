@@ -13,6 +13,7 @@ import subprocess
 import sys
 import urllib.error
 import wave
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
@@ -825,7 +826,9 @@ def _write_test_wav(path: Path, *, channels: int = 2, rate: int = 48000, seconds
             wf.writeframes(data)
 
 
-def test_tts_mastering_runs_strictly_two_loudnorm_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_tts_mastering_runs_strictly_two_loudnorm_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
+):
     """Mix builders omit loudnorm when tts_mastering=True so finalize_master runs strictly 2 passes."""
     voice_wav, music_wav, stereo_wav = tmp_path / "voice.wav", tmp_path / "music.wav", tmp_path / "stereo_48k.wav"
     _write_test_wav(voice_wav, channels=1, rate=24000, seconds=1.0, silent=True)
@@ -850,20 +853,16 @@ def test_tts_mastering_runs_strictly_two_loudnorm_passes(tmp_path: Path, monkeyp
     audio_master.synthesize_sfx_wav("transition", sfx_wav, sample_rate=48000)
     tl_json.write_text(json.dumps({"sounds": [{"t": 0.2, "file": str(sfx_wav), "gain_db": -20.0, "preset": "transition"}]}), encoding="utf-8")
 
-    ln_cmds: list[list[str]] = []
-
-    def _fake_run_finalize(argv, **_kw):
-        if any("loudnorm=" in str(a) for a in argv):
-            ln_cmds.append(list(argv))
-        return subprocess.CompletedProcess(argv, 0, stdout="3.0\n", stderr=fake_ln_json)
-
-    monkeypatch.setattr(audio_master.subprocess, "run", _fake_run_finalize)
-    monkeypatch.setattr(audio_master, "_run_cmd", lambda argv, **_kw: _fake_run_finalize(argv))
+    all_cmds: list[list[str]] = []
+    fake_runner = make_fake_subprocess_run(stdout="3.0\n", stderr=fake_ln_json, record_cmds=all_cmds)
+    monkeypatch.setattr(audio_master.subprocess, "run", fake_runner)
+    monkeypatch.setattr(audio_master, "_run_cmd", lambda argv, **_kw: fake_runner(argv))
     monkeypatch.setattr(audio_master, "probe_media", lambda *_a, **_kw: {"duration": 3.0, "pix_fmt": "yuv420p", "color_space": "bt709", "video": {"width": 1920, "height": 1080, "fps": 60.0, "color_space": "bt709", "color_range": "tv", "pix_fmt": "yuv420p"}, "format": {"duration": "3.0"}})
     monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda *_a, **_kw: 3.0)
     monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda *_a, **_kw: False)
     audio_master.finalize_master(vid, voice_wav, tmp_path / "final.mp4", timeline_path=tl_json, music_path=music_wav, tts_mastering=True, tension_ducking=True)
-    assert len(ln_cmds) == 2 and any("print_format=json" in str(a) for a in ln_cmds[0]) and any("linear=true" in str(a) for a in ln_cmds[1])
+    ln_cmds = [c for c in all_cmds if any("loudnorm=" in a for a in c)]
+    assert len(ln_cmds) == 2 and any("print_format=json" in a for a in ln_cmds[0]) and any("linear=true" in a for a in ln_cmds[1])
 
 
 def test_tts_stems_voice_pcm_cli_and_mla_stereo_wav(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -2120,12 +2119,8 @@ def test_build_video_atomic_hd_png_save_emits_srgb_cicp(tmp_path: Path, pil_imag
     assert common.has_srgb_cicp(dst_direct) is True
 
 
-def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: Path, make_mp4_box):
-    """Verify HEVC pass-1 null muxer, H.265 VUI/HRD/SAR, H.264 8x8dct=1, metadata hygiene, and MP4 mdhd/udta QC."""
-    import io
-    import os
-    from pipeline import qc_core
-
+def test_hevc_pass1_null_vui_hrd_sar_and_x264_8x8dct_flags(tmp_path: Path):
+    """Verify HEVC pass-1 null muxer, H.265 VUI/HRD/SAR, H.264 8x8dct=1, and Arabic stream metadata flags."""
     p1_cmd, p2_cmd = audio_master.build_export_profile_two_pass_cmds(
         tmp_path / "in.mp4", tmp_path / "out.mp4", "youtube-8k60",
         passlogfile=tmp_path / "x265_pass", input_color_space="bt709", input_color_range="tv",
@@ -2159,6 +2154,9 @@ def test_hevc_pass1_null_vui_hrd_sar_x264_8x8dct_and_mp4_metadata_qc(tmp_path: P
         s = " ".join(cmd)
         assert "-map_metadata -1" in s and "-metadata:s:v:0 language=ara" in s and "-metadata:s:a:0 language=ara" in s
 
+
+def test_mp4_mdhd_track_languages_and_udta_metadata_qc(make_mp4_box):
+    """Verify MP4 mdhd track language decoding and udta leaked-metadata QC checks."""
     def _pack_lang(code: str) -> bytes:
         v = ((ord(code[0]) - 0x60) << 10) | ((ord(code[1]) - 0x60) << 5) | (ord(code[2]) - 0x60)
         return struct.pack(">H", v)
@@ -4797,11 +4795,11 @@ def test_verify_master_flash_parity_and_package_delivery_qc_status(tmp_path: Pat
     assert manifest["qc_status"] == "PASS" and manifest["qc_findings"] == []
 
 
-def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tmp_path: Path):
+def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tmp_path: Path, repo_ast_cache):
     """Verify synthetic disclosure, end-screen config, sources_tool checks/timestamp sync, boxless starter shot, and PR branch cleanup."""
     from pipeline import localization_and_publish as lap, sources_tool as st
 
-    manifest = json.loads((EPISODE_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads(repo_ast_cache.get_text(EPISODE_DIR / "localization_manifest.json"))
     assert manifest["containsSyntheticMedia"] is True
     assert "Gemini 3.8 Flash TTS" in manifest["synthetic_media_disclosure"]["rationale"]
     assert manifest["synthetic_media_disclosure"]["c2pa_policy"] == "forbid"
@@ -4820,7 +4818,7 @@ def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tm
     starter_code = episode._render_starter_shot_intro("demo-ep", "عنوان")
     assert "RoundedRectangle" not in starter_code and ".add_updater(" not in starter_code and "Rotate(" in starter_code
 
-    wf_text = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
+    wf_text = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml")
     assert "contents: write" in wf_text and "git/refs/heads/" in wf_text and "head.ref != 'main'" in wf_text
     assert "pytest" not in wf_text
 
@@ -4832,6 +4830,48 @@ def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tm
     )
     assert "volume=10.50dB" in af_chain and audio_master.PREMIX_SAFETY_LIMITER_FILTER in af_chain
     assert lap.validate_kit()["passed"] is True
+
+
+# ---------------------------------------------------------------------------
+# Local Pipeline-Build-Only Fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def make_bt709_mp4(make_mp4_box):
+    """Return a factory building minimal BT.709 nclx ISO-BMFF MP4 bytes with optional trailing boxes."""
+
+    def _build(codec_tag: bytes = b"avc1", extra_boxes: bytes = b"") -> bytes:
+        colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+        stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(codec_tag, b"\x00" * 78 + colr))
+        mdia = make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", stsd))
+        moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", mdia)))
+        return make_mp4_box(b"ftyp") + moov + make_mp4_box(b"mdat") + extra_boxes
+
+    return _build
+
+
+@pytest.fixture(scope="session")
+def live_sources_lint_result() -> tuple[int, str]:
+    """Session-scoped baseline `pipeline.sources_tool.cmd_lint` result on the live repository."""
+    import argparse
+
+    import pipeline.sources_tool as st
+
+    args = argparse.Namespace(
+        schema=str(st.DEFAULT_SCHEMA),
+        catalog=str(st.DEFAULT_CATALOG),
+        markdown=str(st.DEFAULT_MARKDOWN),
+        metadata=str(EPISODE_DIR / "metadata_seo.md"),
+        episode="iraq-digital-govt",
+        srt=str(EPISODE_DIR / "captions" / "captions.ar.srt"),
+        manifest=str(EPISODE_DIR / "localization_manifest.json"),
+        log=None,
+    )
+    buf = io.StringIO()
+    with redirect_stdout(buf), redirect_stderr(buf):
+        rc = st.cmd_lint(args)
+    return rc, buf.getvalue()
 
 
 

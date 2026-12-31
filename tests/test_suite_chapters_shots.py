@@ -1050,7 +1050,7 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
         "shots14_tests.py",
     ]
     for fname in ch08_14_files:
-        src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
+        tree = repo_ast_cache.get_tree(CHAPTERS_DIR / fname)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -1059,7 +1059,7 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
             )
             if fn_name == "DecimalNumber":
                 mob_cls_kw = next((kw for kw in node.keywords if kw.arg == "mob_class"), None)
-                assert mob_cls_kw is not None and "AR_FONT" in (ast.get_source_segment(src, mob_cls_kw.value) or "")
+                assert mob_cls_kw is not None and "AR_FONT" in repo_ast_cache.names_used(mob_cls_kw.value)
             elif fn_name == "ar_title":
                 mw_kw = next((kw for kw in node.keywords if kw.arg == "max_width"), None)
                 if mw_kw is not None and isinstance(mw_kw.value, ast.Constant) and isinstance(mw_kw.value.value, (int, float)):
@@ -1069,19 +1069,41 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
                 if sz_kw is not None and isinstance(sz_kw.value, ast.Constant) and isinstance(sz_kw.value.value, (int, float)):
                     assert float(sz_kw.value.value) >= 38.0
 
-    phone_specs = [
-        ("shots10_obstacles.py", "S77AppBreaksDayOne", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots10_obstacles.py", "S79ElectronicThenPaper", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots11_data.py", "S90OneRoofOneApp", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots11_data.py", "S91AppWithoutLaw", r"_build_iraq_pass_phone\(\s*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots14_tests.py", "S119RealTransaction", r"smartphone_mockup\([^)]*width=([0-9.]+),\s*height=([0-9.]+)"),
-        ("shots14_tests.py", "S124EndBridge", r"phone_w,\s*phone_h\s*=\s*([0-9.]+),\s*([0-9.]+)"),
+    s124_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S124EndBridge")
+    s124_dims = [
+        (float(sub.value.elts[0].value), float(sub.value.elts[1].value))
+        for sub in ast.walk(s124_node)
+        if isinstance(sub, ast.Assign)
+        and any(isinstance(t, ast.Tuple) and [getattr(e, "id", "") for e in t.elts] == ["phone_w", "phone_h"] for t in sub.targets)
+        and isinstance(sub.value, ast.Tuple)
+        and len(sub.value.elts) == 2
+        and all(isinstance(e, ast.Constant) and isinstance(e.value, (int, float)) for e in sub.value.elts)
     ]
-    for fname, cls_name, pattern in phone_specs:
-        src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
-        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
-        m = re.search(pattern, ast.get_source_segment(src, cls_node) or "")
-        assert m is not None and float(m.group(2)) / float(m.group(1)) >= 1.85
+    assert s124_dims and s124_dims[0][1] / s124_dims[0][0] >= 1.85
+
+
+@pytest.mark.parametrize(
+    ("fname", "cls_name", "helper_name"),
+    [
+        ("shots10_obstacles.py", "S77AppBreaksDayOne", "smartphone_mockup"),
+        ("shots10_obstacles.py", "S79ElectronicThenPaper", "smartphone_mockup"),
+        ("shots11_data.py", "S90OneRoofOneApp", "_build_iraq_pass_phone"),
+        ("shots11_data.py", "S91AppWithoutLaw", "_build_iraq_pass_phone"),
+        ("shots14_tests.py", "S119RealTransaction", "smartphone_mockup"),
+    ],
+)
+def test_ch10_ch14_tall_phone_aspect_ratio_ast(repo_ast_cache, fname: str, cls_name: str, helper_name: str):
+    """Ch10-14 phone mockups enforce tall smartphone aspect ratio (h/w >= 1.85)."""
+    cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
+    dims = []
+    for sub in ast.walk(cls_node):
+        if isinstance(sub, ast.Call):
+            cname = sub.func.id if isinstance(sub.func, ast.Name) else (sub.func.attr if isinstance(sub.func, ast.Attribute) else "")
+            if cname == helper_name:
+                kw = {k.arg: k.value for k in sub.keywords}
+                if isinstance(kw.get("width"), ast.Constant) and isinstance(kw.get("height"), ast.Constant):
+                    dims.append((float(kw["width"].value), float(kw["height"].value)))
+    assert dims and all(h / w >= 1.85 for w, h in dims), f"{cls_name}: {dims}"
 
 
 _REBUILT_VISUAL_QC_CLIPS = (
@@ -1163,21 +1185,27 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
     assert checked_header_shots == 57
 
     for fname, cls_name in (("shots02_promises.py", "S16DigitalDinar"), ("shots04_money.py", "S24SocialAds"), ("shots04_money.py", "S27SavingClaim")):
-        src, _ = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
-        cls_src = ast.get_source_segment(src, repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)) or ""
-        assert "place_head=False" in cls_src, f"{cls_name} must preserve place_head=False"
+        cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
+        has_place_head_false = any(
+            isinstance(sub, ast.keyword) and sub.arg == "place_head" and isinstance(sub.value, ast.Constant) and sub.value.value is False
+            for sub in ast.walk(cls_node)
+        )
+        assert has_place_head_false, f"{cls_name} must preserve place_head=False"
 
     motion_files = (
         "shots01_opening.py", "shots02_promises.py", "shots03_cloud.py", "shots04_money.py",
         "shots08_structure.py", "shots09_science.py", "shots10_obstacles.py",
         "shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py",
     )
+    fg_attach_calls = {"attach_fg_float", "attach_fg_orbit", "attach_fg_pulse", "attach_fg_flow_packets"}
     missing_motion = [
         f"{fname}:{node.name}"
         for fname in motion_files
-        for src, tree in [repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)]
-        for node in _shot_classes(tree)
-        if not re.search(r"\bfg_motion\s*=|\battach_fg_(float|orbit|pulse|flow_packets)\s*\(", ast.get_source_segment(src, node) or "")
+        for node in _shot_classes(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
+        if not (
+            any(isinstance(sub, ast.keyword) and sub.arg == "fg_motion" for sub in ast.walk(node))
+            or bool(repo_ast_cache.call_names(node) & fg_attach_calls)
+        )
     ]
     assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
 
@@ -1438,6 +1466,7 @@ _THREE_COL_DIVIDER_SHOTS = (
 
 
 @pytest.mark.requires_manim
+@pytest.mark.requires_pil
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     """Verify all 19 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
     import importlib
@@ -1525,28 +1554,36 @@ def _parse_driver_chapters_and_cues(repo_ast_cache) -> tuple[str, ast.Module, di
 
 def test_drivers_outro_focus_kwargs_and_push_targets(repo_ast_cache):
     """Verify outro_focus_kwargs tail clamping and that all 63 CAMERA_FOCUS_PUSHES route through cine()."""
-    src, tree, _word_cues, chapters = _parse_driver_chapters_and_cues(repo_ast_cache)
+    _src, tree, _word_cues, chapters = _parse_driver_chapters_and_cues(repo_ast_cache)
     base_cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ChapterDriver")
     outro_fn = next(n for n in base_cls.body if isinstance(n, ast.FunctionDef) and n.name == "outro_focus_kwargs")
-    outro_src = ast.get_source_segment(src, outro_fn) or ""
-    assert 'cfg["next_shot_end"]' in outro_src
-    assert 'cfg["max_budget"]' not in outro_src
+    cfg_keys = {
+        sub.slice.value
+        for sub in ast.walk(outro_fn)
+        if isinstance(sub, ast.Subscript)
+        and isinstance(sub.value, ast.Name)
+        and sub.value.id == "cfg"
+        and isinstance(sub.slice, ast.Constant)
+        and isinstance(sub.slice.value, str)
+    }
+    assert "next_shot_end" in cfg_keys
+    assert "max_budget" not in cfg_keys
 
     assert len(chapters) == 14
     assert sum(len(info["pushes"]) for info in chapters.values()) >= 80
 
-    shot_sources: dict[str, str] = {}
+    shot_calls: dict[str, set[str]] = {}
     for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
-        s_text, p_tree = repo_ast_cache.get_source_and_tree(p)
+        p_tree = repo_ast_cache.get_tree(p)
         for n in p_tree.body:
             if isinstance(n, ast.ClassDef):
-                shot_sources[n.name] = ast.get_source_segment(s_text, n) or ""
+                shot_calls[n.name] = repo_ast_cache.call_names(n)
 
-    cine_tokens = ("cine(", "show_cued(", "show(", "cine_graph_hud(", "cine_linear(", "show_shot(", "cine_cued(", "cine_graph(")
+    cine_funcs = {"cine", "show_cued", "show", "cine_graph_hud", "cine_linear", "show_shot", "cine_cued", "cine_graph"}
     for ch_num, info in sorted(chapters.items()):
         for sname in info["pushes"]:
             assert sname in info["shots"], f"Ch{ch_num:02d}: push shot {sname} missing from SHOTS"
-            assert any(tok in shot_sources.get(sname, "") for tok in cine_tokens), (
+            assert shot_calls.get(sname, set()) & cine_funcs, (
                 f"Ch{ch_num:02d}: push shot {sname} does not route through cine()"
             )
 
@@ -1686,16 +1723,48 @@ def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cach
 
 def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, repo_ast_cache, write_files):
     """Headless AST regression guard for S07NameShrink 3D HUD exclusion, rebuilt shot hierarchy, and camera/HUD contracts."""
-    def _cls_src(fname: str, cls_name: str) -> str:
-        src, _ = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
-        return ast.get_source_segment(src, repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)) or ""
+    s07 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S07NameShrink")
+    assert any(
+        isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "hud_2d" for t in n.targets)
+        and isinstance(n.value, ast.List)
+        and [getattr(e, "id", "") for e in n.value.elts] == ["hdr", "parl_col", "site_col"]
+        for n in ast.walk(s07)
+    )
+    assert any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "lock_2d_hud"
+        and any(isinstance(a, ast.Starred) and isinstance(a.value, ast.Name) and a.value.id == "hud_2d" for a in n.args)
+        for n in ast.walk(s07)
+    )
+    assert any(
+        isinstance(n, ast.keyword) and n.arg == "hud_mobs" and isinstance(n.value, ast.Name) and n.value.id == "hud_2d"
+        for n in ast.walk(s07)
+    )
 
-    s07_src = _cls_src("shots01_opening.py", "S07NameShrink")
-    assert all(tok in s07_src for tok in ("hud_2d = [hdr, parl_col, site_col]", "lock_2d_hud(scene, plate, *hud_2d)", "hud_mobs=hud_2d"))
-    assert "grid.split(\n            legal_diagram,\n            metrics_col," in _cls_src("shots01_opening.py", "S02NoLaw")
-    assert _cls_src("shots10_obstacles.py", "S78ThreeObstacles").count("SIZE.card_title") >= 3
+    s02 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S02NoLaw")
+    assert any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr == "split"
+        and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "grid"
+        and len(n.args) >= 2
+        and [getattr(n.args[0], "id", ""), getattr(n.args[1], "id", "")] == ["legal_diagram", "metrics_col"]
+        for n in ast.walk(s02)
+    )
+    s78 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots10_obstacles.py", "S78ThreeObstacles")
+    assert sum(
+        1 for n in ast.walk(s78)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SIZE" and n.attr == "card_title"
+    ) >= 3
     for cls_name in ("S89WhoSeesData", "S91AppWithoutLaw"):
-        assert "size=42" not in _cls_src("shots11_data.py", cls_name)
+        cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots11_data.py", cls_name)
+        assert not any(
+            isinstance(n, ast.keyword) and n.arg == "size" and isinstance(n.value, ast.Constant) and n.value.value == 42
+            for n in ast.walk(cls_node)
+        )
 
     assert qc_local.check_camera_and_hud_contracts(REPO_ROOT)["ok"]
     write_files({"chapters/shots99_bad.py": (
