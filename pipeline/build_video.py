@@ -1086,7 +1086,7 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
         return ar_srt, ar_vtt, int(ar_rep["cue_count"]), []
     return audio_master.generate_captions_for_profile(
         script_path=script_path, out_dir=target_dir, stem="captions",
-        max_cpl=42, max_cps=20.0, wps=wps, max_sec=None, para_pause=0.65,
+        max_cpl=42, max_cps=17.0, wps=wps, max_sec=None, para_pause=0.65,
         episode_slug=ep_slug,
     )
 

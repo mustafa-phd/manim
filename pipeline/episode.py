@@ -937,14 +937,16 @@ import math
 
 from manim import (
     ORIGIN,
+    PI,
     UP,
     Circle,
     Dot,
     GrowFromCenter,
     Line,
-    RoundedRectangle,
+    Rotate,
     VGroup,
     config,
+    linear,
 )
 
 from components.arabic import pop_in
@@ -964,44 +966,33 @@ INTRO_SUBTITLE_AR = {subtitle_ar}
 
 
 class S01Intro(ShotScene):
-    """Opening title shot with 52pt RTL header, safe-zone orbital visual, and continuous motion."""
+    """Opening title shot with 52pt RTL header, boxless high-contrast orbital visual, and smooth motion."""
 
     audio_duration = 4.0
 
     def _build_orbital_visual(self) -> tuple[VGroup, VGroup, Circle]:
-        """Construct a concrete 2D institutional data-ring emblem strictly inside the body canvas."""
-        card = RoundedRectangle(
-            corner_radius=0.22,
-            width=7.4,
-            height=3.4,
-            fill_color=C.SURFACE_ELEVATED,
-            fill_opacity=0.88,
-            stroke_color=C.BORDER,
-            stroke_width=1.6,
-        )
-        outer_ring = Circle(radius=1.18, color=C.GOLD, stroke_width=2.6)
-        inner_ring = Circle(radius=0.72, color=C.TEAL, stroke_width=2.0)
-        accent_ring = Circle(radius=0.95, color=C.ACCENT, stroke_width=1.4)
-        accent_ring.set_stroke(opacity=0.45)
+        """Construct a boxless, high-contrast 2D institutional data-ring emblem inside the body canvas."""
+        outer_ring = Circle(radius=1.28, color=C.GOLD, stroke_width=3.2)
+        inner_ring = Circle(radius=0.78, color=C.TEAL, stroke_width=2.6)
+        accent_ring = Circle(radius=1.03, color=C.ACCENT, stroke_width=2.0)
+        accent_ring.set_stroke(opacity=0.65)
 
-        axis_h = Line([-1.35, 0.0, 0.0], [1.35, 0.0, 0.0], color=C.BORDER, stroke_width=1.2)
-        axis_v = Line([0.0, -1.35, 0.0], [0.0, 1.35, 0.0], color=C.BORDER, stroke_width=1.2)
-        core = Dot(ORIGIN, radius=0.11, color=C.GOLD)
+        axis_h = Line([-1.52, 0.0, 0.0], [1.52, 0.0, 0.0], color=C.TEXT_MUTED, stroke_width=1.6)
+        axis_v = Line([0.0, -1.52, 0.0], [0.0, 1.52, 0.0], color=C.TEXT_MUTED, stroke_width=1.6)
+        core = Dot(ORIGIN, radius=0.13, color=C.GOLD)
 
         orbit_nodes = VGroup(
             *[
                 Dot(
-                    [1.18 * math.cos(angle), 1.18 * math.sin(angle), 0.0],
-                    radius=0.075,
+                    [1.28 * math.cos(angle), 1.28 * math.sin(angle), 0.0],
+                    radius=0.09,
                     color=C.TEAL if idx % 2 else C.GOLD,
                 )
                 for idx, angle in enumerate((0.0, math.pi * 0.5, math.pi, math.pi * 1.5))
             ]
         )
         orbit_ring = VGroup(outer_ring, orbit_nodes)
-        emblem = VGroup(axis_h, axis_v, inner_ring, accent_ring, orbit_ring, core)
-        emblem.move_to(card.get_center())
-        visual = VGroup(card, emblem)
+        visual = VGroup(axis_h, axis_v, inner_ring, accent_ring, orbit_ring, core)
         return visual, orbit_ring, accent_ring
 
     def build(self):
@@ -1036,10 +1027,13 @@ class S01Intro(ShotScene):
             GrowFromCenter(visual),
             run_time=0.8,
         )
-        orbit_ring.add_updater(lambda mob, dt: mob.rotate(0.32 * dt))
         attach_fg_float(self, visual, amp=0.035, freq=1.4)
-        attach_fg_pulse(self, accent_ring, base_opacity=0.45, amp=0.20, freq=2.0)
-        self.wait(max(0.5, float(self.audio_duration) - 0.8))
+        attach_fg_pulse(self, accent_ring, base_opacity=0.65, amp=0.20, freq=2.0)
+        rem = max(0.5, float(self.audio_duration) - 0.8)
+        self.play(
+            Rotate(orbit_ring, angle=0.32 * rem * PI / 2.0, rate_func=linear),
+            run_time=rem,
+        )
 
 
 __all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "INTRO_SUBTITLE_AR", "S01Intro"]
@@ -1318,7 +1312,24 @@ def _analytics_cadence_checklists(slug: str) -> tuple[dict[str, object], dict[st
                 "step_id": "verify_captions_and_chapters",
                 "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve.",
             },
+            {
+                "step_id": "configure_youtube_end_screen",
+                "description": "Configure the YouTube Studio end screen (final 15-20s): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure.",
+            },
         ],
+        "youtube_end_screen": {
+            "enabled": True,
+            "window_seconds_before_end": 20,
+            "elements": [
+                {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
+                {"type": "subscribe", "channel_handle": "@alfarqadiiraq", "position": "bottom_right"},
+            ],
+            "avoid_caption_overlap": True,
+        },
+        "synthetic_media_disclosure": {
+            "containsSyntheticMedia": True,
+            "rationale": "Narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA metadata remains forbidden (c2pa_policy='forbid').",
+        },
         "automated_pre_upload_gate": (
             "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
         ),

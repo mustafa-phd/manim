@@ -422,7 +422,7 @@ def test_scaffold_project_round_trip_qc_live_delivery_readiness(tmp_path: Path):
 
     intro_src = (dest / "chapters" / "shots01_intro.py").read_text(encoding="utf-8")
     compile(intro_src, str(dest / "chapters" / "shots01_intro.py"), "exec")
-    assert all(tok in intro_src for tok in ("from episode_facts import EPISODE_FACTS", "rtl_grid()", "header_zone(", "title_size=SIZE.main_title", "sub_size=SIZE.body", "place_in_body(", "add_updater(", "attach_fg_float("))
+    assert all(tok in intro_src for tok in ("from episode_facts import EPISODE_FACTS", "rtl_grid()", "header_zone(", "title_size=SIZE.main_title", "sub_size=SIZE.body", "place_in_body(", "Rotate(", "attach_fg_float("))
     assert "size=64" not in intro_src
 
     disk_script = (dest / "script.txt").read_text(encoding="utf-8")
@@ -549,9 +549,9 @@ def test_audio_mastering_mla_two_pass_raw_pcm_ducking_and_short_stem_padding(tmp
     monkeypatch.setattr(audio_master.subprocess, "run", lambda argv, **_kw: short_cmds.append(list(argv)) or subprocess.CompletedProcess(argv, 0, stdout="", stderr=fake_ln_json))
     audio_master._render_dialogue_stem(voice, tmp_path / "short_stem.wav", duration=1.2, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False)
     assert len(short_cmds) == 3
-    assert any("ebur128" in str(a) and "apad=whole_dur=3.100000" in str(a) for a in short_cmds[0])
-    assert any("apad=whole_dur=3.100000" in str(a) for a in short_cmds[1])
-    assert any("apad=whole_dur=3.100000" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[2])
+    assert any("ebur128" in str(a) and "apad=whole_dur=3.100000" not in str(a) for a in short_cmds[0])
+    assert any("aloop=" in str(a) and "atrim=0:3.100000" in str(a) for a in short_cmds[1])
+    assert any("aloop=" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[2])
 
 
 def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path, write_files, repo_ast_cache):
@@ -4479,15 +4479,22 @@ def test_ttml10_element_scoped_styles_and_english_readability_qc(tmp_path: Path)
 
 
 def test_x264_bitstream_parity_flags_match_hevc_sdr_profile(tmp_path: Path):
-    """_build_x264_video_args emits chromaloc=0, aud=1, nal-hrd=vbr, range=tv, and chroma_sample_loc_type=0."""
+    """_build_x264_video_args emits chromaloc=0, aud=1, nal-hrd=vbr, fullrange=off, and facebook-1080p60 is H.264-only."""
+    from pipeline import common as pcommon
     fb_spec = audio_master.get_export_profile("facebook-1080p60")
+    fb_canon = pcommon.CANONICAL_EXPORT_PROFILES["facebook-1080p60"]
+    assert fb_canon["accepted_secondary_codecs"] == ()
+    assert "hevc" not in fb_canon["accepted_pre_upload_codecs"]
+    assert "h264" in fb_canon["accepted_pre_upload_codecs"]
+    assert audio_master.OPTIMAL_MASTERING_STACK["facebook_1080p60"]["accepted_secondary_codecs"] == ()
     for args in (
         audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=fb_spec),
         audio_master._build_x264_video_args(preset="veryfast", gop_frames=120, spec=None),
     ):
         x264_params = args[args.index("-x264-params") + 1]
-        for flag in ("chromaloc=0", "aud=1", "nal-hrd=vbr", "range=tv"):
+        for flag in ("chromaloc=0", "aud=1", "nal-hrd=vbr", "fullrange=off"):
             assert flag in x264_params, f"Missing {flag!r} in {x264_params!r}"
+        assert "range=tv" not in x264_params
         bsf = args[args.index("-bsf:v") + 1]
         assert "chroma_sample_loc_type=0" in bsf
 
@@ -4712,6 +4719,120 @@ def test_ffmpeg_per_input_protocol_whitelist_audio_master_call_sites(tmp_path: P
     ):
         assert cmd.count("-i") == 4
         _assert_per_input_whitelist(cmd, label=f"audio_master.{label}")
+
+
+def test_png_cicp_srgb_fallback_and_no_dual_iccp_srgb(make_png_bytes):
+    """inject_png_cicp_bytes injects cICP + 13-byte sRGB fallback and strips iCCP to forbid dual iCCP/sRGB."""
+    import struct
+    import zlib
+    from pipeline import common as pcommon
+
+    base_png = make_png_bytes()
+    iccp_data = b"fake\x00\x00" + zlib.compress(b"profile")
+    iccp_chunk = struct.pack(">I", len(iccp_data)) + b"iCCP" + iccp_data + struct.pack(">I", zlib.crc32(b"iCCP" + iccp_data) & 0xFFFFFFFF)
+    ihdr_end = 8 + 12 + struct.unpack(">I", base_png[8:12])[0]
+    with_iccp = base_png[:ihdr_end] + iccp_chunk + base_png[ihdr_end:]
+
+    out = pcommon.inject_png_cicp_bytes(with_iccp)
+    pos, chunks = 8, []
+    while pos + 12 <= len(out):
+        ln = struct.unpack(">I", out[pos : pos + 4])[0]
+        ct = out[pos + 4 : pos + 8]
+        chunks.append((ct, ln))
+        pos += 12 + ln
+    types = [c[0] for c in chunks]
+    assert b"cICP" in types and b"sRGB" in types and b"iCCP" not in types
+    assert (b"sRGB", 1) in chunks
+
+
+def test_captions_17_cps_default_and_shot_cut_alignment():
+    """captions.py defaults to 17.0 CPS and splits/clamps cues at interior shot_cuts."""
+    import inspect
+    from pipeline import captions as cap_mod
+
+    assert inspect.signature(cap_mod.build_cues).parameters["max_cps"].default == 17.0
+    assert inspect.signature(cap_mod.validate).parameters["max_cps"].default == 17.0
+    assert inspect.signature(cap_mod.validate_file).parameters["max_cps"].default == 17.0
+
+    words = [
+        {"word": "الكلمة", "start": 0.0, "end": 0.8},
+        {"word": "الأولى", "start": 0.9, "end": 1.8},
+        {"word": "الثانية", "start": 2.2, "end": 3.0},
+        {"word": "الثالثة", "start": 3.1, "end": 4.0},
+    ]
+    cues = cap_mod.build_cues(words, shot_cuts=[2.0])
+    assert len(cues) >= 2
+    for c in cues:
+        assert not (c["start"] + 1e-3 < 2.0 < c["end"] - 1e-3), f"Cue crossed shot cut 2.0: {c}"
+
+
+def test_verify_master_flash_parity_and_package_delivery_qc_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+    """verify_master_export fails on WCAG flash violations and package_delivery handles QC JSON without status key."""
+    from pipeline import localization_and_publish as lap, package_delivery as pd_mod
+
+    mp4 = tmp_path / "strobe.mp4"
+    mp4.write_bytes(make_mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isom") + make_mp4_box(b"moov", b"") + make_mp4_box(b"mdat", b"\x00" * 16))
+    probe_json = json.dumps({
+        "format": {"duration": "2.0", "bit_rate": "10000000"},
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "pix_fmt": "yuv420p", "profile": "High", "level": 42, "field_order": "progressive", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "9700000"},
+            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "2.0"},
+        ],
+    })
+    monkeypatch.setattr(lap, "run_subprocess", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=probe_json, stderr=""))
+    monkeypatch.setattr(lap, "_collect_master_loudness_info", lambda *_a, **_kw: ({"lufs": -14.0, "true_peak": -1.5, "lra": 4.0, "short_term_max_lufs": -11.0, "momentary_max_lufs": -9.0, "lra_applicable": True}, -14.0, -1.5, 4.0, -11.0, -9.0, True))
+    monkeypatch.setattr(lap._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
+    monkeypatch.setattr(lap._qc_core, "flash_screen", lambda *_a, **_kw: {"ok": False, "peak_general_transitions_per_s": 20, "peak_red_transitions_per_s": 0})
+    rep = lap.verify_master_export(mp4, profile="facebook-1080p60", check_flash=True)
+    assert rep["passed"] is False and rep["checks"]["flash_safety"]["ok"] is False
+    assert any("flash/strobe" in e for e in rep["errors"])
+
+    qc_file = tmp_path / "export_qc.json"
+    qc_file.write_text(json.dumps({"ok": True, "violations": []}), encoding="utf-8")
+    asset = tmp_path / "clip.png"
+    asset.write_bytes(b"\x89PNG\r\n\x1a\n")
+    out_dir = tmp_path / "pkg_out"
+    pd_mod.main(["--out", str(out_dir), "--files", str(asset), "--qc", str(qc_file), "--allow-missing-masters"])
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["qc_status"] == "PASS" and manifest["qc_findings"] == []
+
+
+def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tmp_path: Path):
+    """Verify synthetic disclosure, end-screen config, sources_tool checks/timestamp sync, boxless starter shot, and PR branch cleanup."""
+    from pipeline import localization_and_publish as lap, sources_tool as st
+
+    manifest = json.loads((EPISODE_DIR / "localization_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["containsSyntheticMedia"] is True
+    assert "Gemini 3.8 Flash TTS" in manifest["synthetic_media_disclosure"]["rationale"]
+    assert manifest["synthetic_media_disclosure"]["c2pa_policy"] == "forbid"
+    assert manifest["youtube_end_screen"]["enabled"] is True
+
+    assert st.is_generic_index_url("https://almaghza.com/law/iraq/") is True
+    assert st.is_generic_index_url("https://example.com/blog/tag/iraq") is True
+    assert st.is_generic_index_url("https://nooraisolutions.com/blog/iraq-ai-data-rules-2026/") is False
+
+    eng = tmp_path / "engagement_kit.md"
+    eng.write_text("- `00:00` **المقدمة:** نص (`https://youtu.be/<YOUTUBE_VIDEO_ID>?t=0`)\n- `02:00` **الأهداف:** نص (`https://youtu.be/<YOUTUBE_VIDEO_ID>?t=120`)\n", encoding="utf-8")
+    assert st.sync_engagement_shareable_timestamps(eng, (("00:00", "المقدمة"), ("02:15", "الأهداف"))) is True
+    synced = eng.read_text(encoding="utf-8")
+    assert "`02:15`" in synced and "?t=135`" in synced
+
+    starter_code = episode._render_starter_shot_intro("demo-ep", "عنوان")
+    assert "RoundedRectangle" not in starter_code and ".add_updater(" not in starter_code and "Rotate(" in starter_code
+
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "cache-cleanup.yml").read_text(encoding="utf-8")
+    assert "contents: write" in wf_text and "git/refs/heads/" in wf_text and "head.ref != 'main'" in wf_text
+    assert "pytest" not in wf_text
+
+    # Pre-loudnorm alignment/limiting is wired into _build_export_audio_filter when gain != 0
+    af_chain, _ = audio_master._build_export_audio_filter(
+        apply_loudnorm=True, lufs=-14.0, tp=-1.0, use_soxr=False,
+        measured_loudnorm={"input_i": -14.0, "input_tp": -3.0, "input_lra": 5.0, "input_thresh": -24.0, "target_offset": 0.0},
+        loudnorm_pad_duration_s=None, audio_duration=5.0, video_duration=5.0, pre_loudnorm_gain_db=10.5,
+    )
+    assert "volume=10.50dB" in af_chain and audio_master.PREMIX_SAFETY_LIMITER_FILTER in af_chain
+    assert lap.validate_kit()["passed"] is True
+
 
 
 

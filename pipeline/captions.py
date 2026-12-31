@@ -402,8 +402,19 @@ def _push_start(cues, idx: int, new_start: float, gap: float, max_cps: float, mi
     return True
 
 
-def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=0.083, lead=0.0, apply_rtl=True):
-    """Build Netflix-Arabic-compliant cues from word timestamps."""
+def build_cues(
+    words,
+    max_cpl=42,
+    max_cps=17.0,
+    min_dur=5 / 6,
+    max_dur=7.0,
+    gap=0.083,
+    lead=0.0,
+    apply_rtl=True,
+    shot_cuts=None,
+):
+    """Build Netflix-Arabic-compliant cues from word timestamps, optionally aligned to shot cuts."""
+    cuts = sorted({float(t) for t in (shot_cuts or ()) if float(t) > 0.0})
     raw_groups = []
     cur = []
 
@@ -413,20 +424,26 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
         raw_groups.append(list(cur))
         cur.clear()
 
+    def _crosses_cut(t0: float, t1: float) -> bool:
+        return any(t0 + 1e-3 < cut < t1 - 1e-3 for cut in cuts)
+
     max_cue_chars = max_cps * max_dur
     for w in words:
         trial = cur + [w]
         trial_words = [x["word"] for x in trial]
         chars = visible_len(" ".join(trial_words))
         dur = trial[-1]["end"] - trial[0]["start"]
+        cut_crossed = bool(cur and cuts and _crosses_cut(cur[0]["start"], w["end"]))
         if cur and (
-            not fits(trial_words, max_cpl)
+            cut_crossed
+            or not fits(trial_words, max_cpl)
             or dur > max_dur
             or chars > max_cue_chars
         ):
             carry = []
-            while len(cur) > 1 and _is_banned_line_end_word(cur[-1]["word"]):
-                carry.insert(0, cur.pop())
+            if not cut_crossed:
+                while len(cur) > 1 and _is_banned_line_end_word(cur[-1]["word"]):
+                    carry.insert(0, cur.pop())
             flush()
             cur.extend(carry)
         cur.append(w)
@@ -442,6 +459,15 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
         lines = split_lines(text_words, max_cpl)
         needed = _needed_dur(lines, max_cps, min_dur)
         end = min(start + max_dur, max(grp[-1]["end"], start + needed))
+        if cuts:
+            for cut in cuts:
+                if start < cut <= grp[0]["start"] + 1e-3:
+                    start = cut
+                if start + 1e-3 < cut < end - 1e-3:
+                    if grp[-1]["end"] <= cut + 1e-3 or (cut - start) >= (end - cut):
+                        end = max(start + 0.05, cut)
+                    else:
+                        start = min(end - 0.05, cut)
         cues.append({
             "start": start,
             "end": end,
@@ -454,12 +480,25 @@ def build_cues(words, max_cpl=42, max_cps=20.0, min_dur=5 / 6, max_dur=7.0, gap=
         if a["end"] > b["start"] - gap + 1e-9:
             a_needed = _needed_dur(a["lines"], max_cps, min_dur)
             a_min_end = a["start"] + a_needed
+            if cuts:
+                next_cut = next((cut for cut in cuts if cut > a["start"] + 1e-3), None)
+                if next_cut is not None and a_min_end > next_cut:
+                    a_min_end = max(a["start"] + 0.05, next_cut)
             if a_min_end <= b["start"] - gap + 1e-9:
                 a["end"] = b["start"] - gap
-            elif _push_start(cues, idx + 1, a_min_end + gap, gap, max_cps, min_dur, max_dur):
+            elif not cuts and _push_start(cues, idx + 1, a_min_end + gap, gap, max_cps, min_dur, max_dur):
                 a["end"] = a_min_end
             else:
                 a["end"] = max(a["start"] + 0.05, b["start"] - gap)
+
+    if cuts:
+        for c in cues:
+            for cut in cuts:
+                if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
+                    if (cut - c["start"]) >= (c["end"] - cut):
+                        c["end"] = max(c["start"] + 0.05, cut)
+                    else:
+                        c["start"] = min(c["end"] - 0.05, cut)
 
     final_cues = []
     for c in cues:
@@ -550,7 +589,7 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
 def validate(
     cues,
     max_cpl=42,
-    max_cps=20.0,
+    max_cps=17.0,
     min_dur=5 / 6,
     max_dur=7.0,
     gap=0.083,
@@ -1262,7 +1301,7 @@ def _validate_ttml_file(path: Path, *, check_regions: bool = True, **validate_kw
 def validate_file(
     path,
     max_cpl=42,
-    max_cps=20.0,
+    max_cps=17.0,
     min_dur=5 / 6,
     max_dur=7.0,
     gap=0.083,
@@ -1417,7 +1456,7 @@ def main(argv=None):
     a.add_argument("--ttml", help="Optional output YouTube-compatible TTML 1.0 XML file path")
     a.add_argument("--language", default="ar", help="WebVTT/TTML Language header (default: ar)")
     a.add_argument("--max-cpl", type=int, default=42)
-    a.add_argument("--max-cps", type=float, default=20.0)
+    a.add_argument("--max-cps", type=float, default=17.0)
     a.add_argument("--no-rtl-marks", action="store_true", help="Disable automatic RTL directional mark injection/checking")
     args = a.parse_args(argv)
 
