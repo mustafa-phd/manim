@@ -11,7 +11,13 @@ from __future__ import annotations
 
 import math
 
-from episode_facts import ESIGN_LAW_GAP_YEARS_AR, ESIGN_LAW_SPAN_AR
+from episode_facts import (
+    ESIGN_INSTRUCTIONS_DATE_AR,
+    ESIGN_INSTRUCTIONS_ISSUER_AR,
+    ESIGN_INSTRUCTIONS_NUMBER_AR,
+    ESIGN_LAW_GAP_YEARS_AR,
+    ESIGN_LAW_SPAN_AR,
+)
 from manim import (
     DOWN,
     LEFT,
@@ -742,7 +748,7 @@ class S98Instructions2025(ShotScene):
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
         )
         gazette_num = ar_body_line(
-            "رقم 1 لسنة 2025",
+            f"{ESIGN_INSTRUCTIONS_NUMBER_AR} · {ESIGN_INSTRUCTIONS_DATE_AR}",
             size=SIZE.body,
             weight="NORMAL",
             color=C.TEAL_LIGHT,
@@ -751,7 +757,7 @@ class S98Instructions2025(ShotScene):
             strict_single_line=True,
         )
         r_cap = ar_body_line(
-            "تعليمات · أيار 2025",
+            ESIGN_INSTRUCTIONS_ISSUER_AR,
             size=SIZE.body,
             weight="NORMAL",
             color=CREAM,

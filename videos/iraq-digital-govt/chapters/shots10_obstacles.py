@@ -17,6 +17,8 @@ import math
 
 import numpy as np
 from episode_facts import (
+    DISPUTE_MECHANISM_CAVEAT_AR,
+    DISPUTE_PROTECTION_HEDGED_AR,
     QI_INTL_COMMISSION_HIGH_PCT,
     QI_INTL_COMMISSION_LOW_PCT,
     QI_LOCAL_COMMISSION_PCT,
@@ -1448,7 +1450,7 @@ class S83NoDisputeMechanism(ShotScene):
         r_screen = Rectangle(width=1.32, height=0.62, fill_color=GOLD, fill_opacity=0.26, stroke_color=GOLD, stroke_width=2.2).match_x(r_term).match_y(r_term)
         r_model = VGroup(VGroup(r_term, r_screen), r_plinth).arrange(DOWN, buff=0.06)
         r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        r_body = ar_body_line("بلا مسار تحكيم", size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
+        r_body = ar_body_line(DISPUTE_PROTECTION_HEDGED_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         r_txt = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
 
         # CENTER: 3D Broken Escrow Bridge (two fractured 3D piers + bold uncircled Arabic '؟' emblem)
@@ -1478,7 +1480,7 @@ class S83NoDisputeMechanism(ShotScene):
         )
         l_model = Group(l_phone, l_plinth).arrange(DOWN, buff=0.06)
         l_head = ar_title("المشتري", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
-        l_body = ar_body_line("استرجاع غامض", size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
+        l_body = ar_body_line(DISPUTE_MECHANISM_CAVEAT_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         l_txt = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
 
         # Anchor both terminal models directly to center bridge with exact plinth-bottom alignment and equal horizontal gap

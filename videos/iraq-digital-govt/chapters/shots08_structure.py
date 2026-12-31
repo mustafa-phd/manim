@@ -14,11 +14,17 @@ import math
 import numpy as np
 from episode_facts import (
     CABINET_DECISION_AR,
+    DIRECTORATE_MERGED_OPTION_AR,
+    DIRECTORATE_STANDALONE_OPTION_AR,
+    DIRECTORATE_STRUCTURE_CAVEAT_AR,
     MERGED_ENTITIES_CAVEAT_AR,
     MERGED_ENTITIES_COUNT,
     MERGED_ENTITIES_COUNT_AR,
     MINISTRY_FIELDS_COUNT,
     MINISTRY_FIELDS_COUNT_AR,
+    MINISTRY_GROUP_MONEY_SERVICES_AR,
+    MINISTRY_GROUP_PROTECTION_AR,
+    MINISTRY_GROUP_TECH_AR,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
 )
@@ -316,9 +322,9 @@ class S55SevenDirectorates(ShotScene):
 
         # RIGHT: Radial Org-Chart Wheel (3 color-coded sectors: 3/7 TEAL, 2/7 SKY, 2/7 CORAL)
         sector_specs = [
-            ("المالية", 3, TEAL, ["اقتصاد", "دفع", "حوكمة"]),
-            ("التقنية", 2, SKY, ["الذكاء", "الابتكار"]),
-            ("الحماية", 2, CORAL, ["السيبراني", "البيانات"]),
+            (MINISTRY_GROUP_MONEY_SERVICES_AR, 3, TEAL, ["اقتصاد", "دفع", "حوكمة"]),
+            (MINISTRY_GROUP_TECH_AR, 2, SKY, ["الذكاء", "الابتكار"]),
+            (MINISTRY_GROUP_PROTECTION_AR, 2, CORAL, ["السيبراني", "البيانات"]),
         ]
         wheel_arcs = VGroup()
         wheel_nodes = VGroup()
@@ -363,7 +369,7 @@ class S55SevenDirectorates(ShotScene):
             bar_w = 1.02 * count
             prism = block_3d(bar_w, 0.16, 0.14, col, fill_opacity=0.94, tilt_deg=(12, -16))
             pillar_prisms.append(prism)
-            h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=2.8, alignment="RIGHT", strict_single_line=True)
+            h_lbl = ar_title(name, size=SIZE.card_title, color=_label_colors[col], max_width=3.2, alignment="RIGHT", strict_single_line=True)
             item_str = " · ".join(items)
             i_lbl = ar_body_line(item_str, size=SIZE.body, color=C.CREAM, max_width=6.2, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
             top_line = rtl_row(h_lbl, prism, buff=0.34)
@@ -703,7 +709,7 @@ class S59WhereFrom(ShotScene):
 
 
 class S60StandaloneOrMerged(ShotScene):
-    """Animated Interlocking Toothed Mechanical Gears over Clean Boxless Split Columns (جهات قائمة vs مدموجة؟)."""
+    """Animated Interlocking Toothed Mechanical Gears over Clean Boxless Split Columns (standalone vs merged question)."""
 
     def construct(self):
         p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.46, tint=0.44)
@@ -754,8 +760,8 @@ class S60StandaloneOrMerged(ShotScene):
             bar = divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95)
             return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
 
-        r_col = _split_col("جهات قائمة", "الذكاء والأمن السيبراني", "بملاكات وهياكل مستقلة", C.VIOLET_TINT, VIOLET)
-        l_col = _split_col("مدموجة؟", "البيانات والابتكار", "بهيكل غير منشور بعد", C.GOLD_LIGHT, GOLD)
+        r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET)
+        l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, DIRECTORATE_STRUCTURE_CAVEAT_AR, C.GOLD_LIGHT, GOLD)
         vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         cols_row = rtl_row(r_col, vdiv, l_col, buff=0.38, aligned_edge=UP)
 

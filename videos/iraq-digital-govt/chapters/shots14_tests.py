@@ -23,6 +23,9 @@ from episode_facts import (
     RESEARCH_AUTHORITY_STAFF_2015_AR,
     SCIENCE_MERGER_YEAR_AR,
     SCIENCE_NO_LAW_YEARS_AR,
+    VERDICT_NO_ANNOUNCED_COST_AR,
+    VERDICT_NO_LAW_AR,
+    VERDICT_NO_SETTLED_AUTHORITY_AR,
 )
 from manim import (
     DOWN,
@@ -1454,7 +1457,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
 
 
 class S122Verdict(ShotScene):
-    """P0 Rebuild: 3-pillar verdict speedometer gauges atop 3D pedestals with accurate 0% needles & generous divider spacing."""
+    """3-pillar verdict speedometer gauges atop 3D pedestals with accurate 0% needles & generous divider spacing."""
 
     @staticmethod
     def _build_verdict_row():
@@ -1467,9 +1470,9 @@ class S122Verdict(ShotScene):
             )
             return gauge, plinth_3d(2.25, col)
 
-        g1, p1 = _verdict_parts("القانون", "بلا نص منشور", C.CORAL_TINT)
-        g2, p2 = _verdict_parts("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
-        g3, p3 = _verdict_parts("القيادة", "بلا صلاحيات", C.VIOLET_TINT)
+        g1, p1 = _verdict_parts("القانون", VERDICT_NO_LAW_AR, C.CORAL_TINT)
+        g2, p2 = _verdict_parts("الكلفة", VERDICT_NO_ANNOUNCED_COST_AR, C.GOLD_LIGHT)
+        g3, p3 = _verdict_parts("القيادة", VERDICT_NO_SETTLED_AUTHORITY_AR, C.VIOLET_TINT)
 
         d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
