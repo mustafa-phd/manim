@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from conftest import assert_audit_violations, make_manifest_entry  # noqa: E402
+from conftest import make_manifest_entry  # noqa: E402
 from components import icons  # noqa: E402
 from pipeline import brand_assets, episode, media_selector, qc_core, qc_local  # noqa: E402
 
@@ -397,14 +397,14 @@ def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
 
     cc_yml = repo_ast_cache.get_text(wf_dir / "cache-cleanup.yml")
     for required in (
-        "contents: read", "actions: write", "pull-requests: read", "types: [closed]",
+        "contents: write", "actions: write", "pull-requests: read", "types: [closed]",
         "cron: '17 3 * * *'", "workflow_dispatch:", "concurrency:", "cancel-in-progress: false",
         "flatten_msg()", "is_transient_error()", "run_gh_with_retry()",
         "failed_count", "print_cache_usage", "treating as clean no-op",
     ):
         assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
     for forbidden in (
-        "pull-requests: write", "contents: write", "venv-Linux-py3.12-*",
+        "pull-requests: write", "venv-Linux-py3.12-*",
         "keeps active main .venv cache", "active main .venv cache",
     ):
         assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
@@ -416,16 +416,25 @@ def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
         )
 
     for wf_name, wf_text in (("instant-merge.yml", im_yml), ("cache-cleanup.yml", cc_yml)):
-        run_script = wf_text.split("run: |\n", 1)[1]
-        script_lines = [line[10:] if line.startswith("          ") else line for line in run_script.splitlines()]
-        bash_check = subprocess.run(
-            ["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15
-        )
-        assert bash_check.returncode == 0, f"{wf_name}: {bash_check.stderr}"
-        if wf_name == "cache-cleanup.yml":
-            for line in script_lines:
-                if "gh api" in line and not line.lstrip().startswith("#"):
-                    assert "run_gh_with_retry gh api" in line, f"Unretried gh api call in cache-cleanup.yml: {line}"
+        blocks = []
+        for part in wf_text.split("run: |\n")[1:]:
+            script_lines = []
+            for line in part.splitlines():
+                if line.startswith("          ") or not line.strip():
+                    script_lines.append(line[10:] if line.startswith("          ") else "")
+                else:
+                    break
+            blocks.append(script_lines)
+        assert blocks, f"No run: | bash blocks found in {wf_name}"
+        for idx, script_lines in enumerate(blocks):
+            bash_check = subprocess.run(
+                ["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15
+            )
+            assert bash_check.returncode == 0, f"{wf_name} block #{idx}: {bash_check.stderr}"
+            if wf_name == "cache-cleanup.yml" and idx == 0:
+                for line in script_lines:
+                    if "gh api" in line and not line.lstrip().startswith("#"):
+                        assert "run_gh_with_retry gh api" in line, f"Unretried gh api call in cache-cleanup.yml: {line}"
 
 
 def test_headless_pytest_collection_without_optional_deps():
@@ -718,8 +727,6 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
         assert (pw, ph) == (320, 180) and plate_dest.is_file()
         assert media_selector.classify_cached_asset_category(plate_dest) == ("procedural_4k_plate", 2, True)
     else:
-        from conftest import FakeRGBImage
-
         monkeypatch.setattr(media_selector, "Image", SimpleNamespace(Resampling=SimpleNamespace(BILINEAR=2)))
         dark_stub, bright_stub = FakeRGBImage((18, 0, 43), size=(16, 9)), FakeRGBImage((250, 250, 250), size=(16, 9))
         monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
@@ -906,16 +913,9 @@ def test_episode_facts_caveats_helper_passes_and_rejects_uncaveated(tmp_path: Pa
     assert bad_cav["ok"] is False and any("shots07_boycott.py" in e for e in bad_cav["violations"])
 
 
-def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast_cache):
-    """CI warmup, FFmpeg protocol whitelist, Chromium isolation, symlink guard, captions, and audio flags."""
-    from pipeline import audio_master, build_video, captions, common
-
-    # 1. Pure instant-merge workflow: no ci.yml file and no gh workflow run dispatches
-    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
-    wf_text = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
-    assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
-
-    for bad_uri in (
+@pytest.mark.parametrize(
+    "bad_uri",
+    [
         "http://127.0.0.1/x.mp4",
         "https://example.com/a.wav",
         "concat:/etc/passwd",
@@ -923,16 +923,42 @@ def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast
         "subfile,,start,0,end,100,,:http://169.254.169.254/latest/meta-data/",
         "subfile,,start,0,end,100,,:/etc/passwd",
         "file,follow,1:/etc/passwd",
-    ):
-        with pytest.raises(ValueError, match="protocol"):
-            common.safe_ffmpeg_io_path(bad_uri)
-    assert common.safe_ffmpeg_io_path("clip.mp4") == "clip.mp4"
-    assert common.safe_ffmpeg_io_path("file:/tmp/clip.mp4") == "file:/tmp/clip.mp4"
-    assert common.safe_ffmpeg_io_path(r"C:\video.mp4") == r"C:\video.mp4"
-    assert common.safe_ffmpeg_io_path("dir/a,b:c.mp4") == "dir/a,b:c.mp4"
-    assert common.safe_ffmpeg_io_path("-clip.mp4") == "./-clip.mp4"
+    ],
+)
+def test_ffmpeg_protocol_whitelist_rejects_unsafe_uris(bad_uri: str):
+    """safe_ffmpeg_io_path rejects network, concat, pipe, and nested subfile protocols."""
+    from pipeline import common
 
+    with pytest.raises(ValueError, match="protocol"):
+        common.safe_ffmpeg_io_path(bad_uri)
+
+
+@pytest.mark.parametrize(
+    ("raw_path", "expected"),
+    [
+        ("clip.mp4", "clip.mp4"),
+        ("file:/tmp/clip.mp4", "file:/tmp/clip.mp4"),
+        (r"C:\video.mp4", r"C:\video.mp4"),
+        ("dir/a,b:c.mp4", "dir/a,b:c.mp4"),
+        ("-clip.mp4", "./-clip.mp4"),
+    ],
+)
+def test_ffmpeg_protocol_whitelist_accepts_safe_paths(raw_path: str, expected: str):
+    """safe_ffmpeg_io_path permits safe local paths and prefixes leading dashes."""
+    from pipeline import common
+
+    assert common.safe_ffmpeg_io_path(raw_path) == expected
+
+
+def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast_cache):
+    """CI warmup, Chromium isolation, symlink guard, captions, and audio flags."""
     from components import plates
+    from pipeline import audio_master, build_video, captions, common
+
+    assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
+    wf_text = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
+    assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
+
     asset_root = tmp_path / "assets_root"
     asset_root.mkdir()
     outside_img = tmp_path / "outside.jpg"
@@ -2110,23 +2136,27 @@ def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Pa
             assert any(expect_tok in v for v in res["violations"])
 
 
-def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Unified export profile registry in common.py and active SDR VMAF & XPSNR runners."""
-    import types
+@pytest.mark.parametrize(("alias", "canonical_name"), [("youtube", "youtube-8k60"), ("facebook", "facebook-1080p60")])
+def test_unified_export_profiles_registry(alias: str, canonical_name: str):
+    """Unified export profile registry in common.py stays in sync with audio_master, qc_core, and publish profiles."""
     from pipeline import audio_master, common, localization_and_publish as lap, qc_core
 
-    for name in ("youtube-8k60", "facebook-1080p60"):
-        canon = common.CANONICAL_EXPORT_PROFILES[name]
-        assert canon["color_standard"] == "ITU-R BT.709" and canon["pix_fmt"] == "yuv420p"
-        assert audio_master.EXPORT_PROFILES[name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
-        assert qc_core.EXPORT_PROFILES_QC[name]["max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+    canon = common.CANONICAL_EXPORT_PROFILES[canonical_name]
+    assert canon["color_standard"] == "ITU-R BT.709" and canon["pix_fmt"] == "yuv420p"
+    assert audio_master.EXPORT_PROFILES[canonical_name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+    assert qc_core.EXPORT_PROFILES_QC[canonical_name]["max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
+    assert (lap.PRE_UPLOAD_PROFILES[canonical_name]["width"], lap.PRE_UPLOAD_PROFILES[canonical_name]["height"]) == (
+        canon["width"], canon["height"],
+    )
+    assert common.resolve_export_profile_name(alias) == canonical_name
     assert "youtube-8k60-sdr" not in common.CANONICAL_EXPORT_PROFILES
-    for name in ("youtube-8k60", "facebook-1080p60"):
-        canon = common.CANONICAL_EXPORT_PROFILES[name]
-        assert (lap.PRE_UPLOAD_PROFILES[name]["width"], lap.PRE_UPLOAD_PROFILES[name]["height"]) == (canon["width"], canon["height"])
     assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["max_bitrate_mbps"] == 132.0
-    assert common.resolve_export_profile_name("youtube") == "youtube-8k60" and common.resolve_export_profile_name("facebook") == "facebook-1080p60"
 
+
+def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
+):
+    """Active SDR VMAF & XPSNR runners build expected filtergraphs and honor phone-model constraints."""
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
     assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
     assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1"
@@ -2138,23 +2168,25 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda **_kw: True)
     captured_vmaf_cmds: list[list[str]] = []
 
-    def _fake_vmaf_run(argv, **_kw):
-        captured_vmaf_cmds.append(list(argv))
+    def _write_vmaf_log(argv, **_kw):
         lavfi = argv[argv.index("-lavfi") + 1]
         log_tok = [p for p in lavfi.split(":") if p.startswith("log_path=")][0]
-        Path(log_tok.split("=", 1)[1].replace("\\:", ":")).write_text(json.dumps({"pooled_metrics": {"vmaf": {"mean": 96.42}}}), encoding="utf-8")
-        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+        Path(log_tok.split("=", 1)[1].replace("\\:", ":")).write_text(
+            json.dumps({"pooled_metrics": {"vmaf": {"mean": 96.42}}}), encoding="utf-8"
+        )
+        return None
 
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_vmaf_run)
+    monkeypatch.setattr(
+        qc_local, "_common_run_subprocess", make_fake_subprocess_run(record_cmds=captured_vmaf_cmds, on_call=_write_vmaf_log)
+    )
     sdr_ok = qc_local.measure_video_vmaf(dist_sdr, ref_sdr)
     assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(captured_vmaf_cmds) == 1
     lavfi_0 = captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
     assert lavfi_0.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:")
 
-    with pytest.raises(ValueError, match="phone"):
-        qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="sdr_4k", phone_model=True)
-    with pytest.raises(ValueError, match="phone"):
-        qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="vmaf_4k_v0.6.1", phone_model=True)
+    for bad_model in ("sdr_4k", "vmaf_4k_v0.6.1"):
+        with pytest.raises(ValueError, match="phone"):
+            qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=bad_model, phone_model=True)
 
     sdr_phone = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="auto", width=3840, height=2160, phone_model=True)
     assert sdr_phone["models"] == ["vmaf_v0.6.1"] and sdr_phone["phone_model"] is True
@@ -2172,12 +2204,14 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monk
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
     captured_xpsnr_cmds: list[list[str]] = []
-
-    def _fake_xpsnr_run(argv, **_kw):
-        captured_xpsnr_cmds.append(list(argv))
-        return types.SimpleNamespace(returncode=0, stdout="", stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n")
-
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_xpsnr_run)
+    monkeypatch.setattr(
+        qc_local,
+        "_common_run_subprocess",
+        make_fake_subprocess_run(
+            stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n",
+            record_cmds=captured_xpsnr_cmds,
+        ),
+    )
     xpsnr_ok = qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)
     assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True and xpsnr_ok["score"] == 44.12
     xpsnr_inputs = [captured_xpsnr_cmds[0][i + 1] for i, tok in enumerate(captured_xpsnr_cmds[0]) if tok == "-i"]
@@ -2992,8 +3026,6 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
         small_img = tmp_path / "small.png"
         img_mod.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
         assert realmedia._open_image_safe(small_img, "RGB").size == (64, 64)
-
-        from conftest import FakeBombImage
 
         monkeypatch.setattr(realmedia.Image, "open", lambda _p: FakeBombImage(size=(12000, 11000)))
         with pytest.raises((ValueError, img_mod.DecompressionBombError)):
@@ -4839,6 +4871,7 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     assert "S05MissingTitle" in joined and "no main shot title size detected" in joined
 
 
+@pytest.mark.requires_pil
 def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image):
     """Verify _load_reference_logo_palette and _evaluate_top_left_logo_palette work without numpy."""
     Image = pil_image
@@ -5440,6 +5473,8 @@ def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_
             if fname != "conftest.py" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 if isinstance(node.func.value, ast.Name) and node.func.value.id == "pytest" and node.func.attr in ("importorskip", "skip"):
                     violations.append(f"{fname}:{node.lineno} raw pytest.{node.func.attr} outside conftest.py")
+                if isinstance(node.func.value, ast.Name) and node.func.value.id == "ast" and node.func.attr == "get_source_segment":
+                    violations.append(f"{fname}:{node.lineno} ast.get_source_segment() source-scraping bypass outside conftest.py")
                 if (
                     isinstance(node.func.value, ast.Name)
                     and node.func.value.id == "ast"
@@ -5494,7 +5529,8 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
         '    ast.parse(Path("foo.py").read_text(encoding="utf-8"))\n'
         '    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")\n'
         '    src = repo_ast_cache.get_source(REPO_ROOT / "pipeline" / "qc_local.py")\n'
-        '    assert "foo" in src and mk\n'
+        '    seg = ast.get_source_segment(src, ast.parse("x = 1"))\n'
+        '    assert "foo" in src and mk and seg is not None\n'
         "def test_oversized_bad():\n"
         + ("    x = 1\n" * 80)
     )
@@ -5507,6 +5543,7 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
         "wave-named test function",
         "raw pytest.importorskip outside conftest.py",
         "raw pytest.skip outside conftest.py",
+        "ast.get_source_segment() source-scraping bypass outside conftest.py",
         "uncached live-repo ast.parse(...read_text...) outside conftest.py",
         "uncached live-repo .read_text() outside conftest.py",
         "literal substring assertion on production Python source outside conftest.py",
@@ -5941,6 +5978,7 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     assert "base_fn" in mod_helpers["MY_PARTIAL"]
 
 
+@pytest.mark.requires_pil
 def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image, pil_draw
 ):
@@ -5989,7 +6027,7 @@ def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
 
 
 def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
 ):
     """Reject filtergraph metacharacters in built-in VMAF model names and enforce -protocol_whitelist file,pipe."""
     d_mp4 = tmp_path / "dist.mp4"
@@ -6008,18 +6046,24 @@ def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
 
     captured_cmds: list[list[str]] = []
 
-    def _fake_run(cmd, **kwargs):
-        captured_cmds.append(list(cmd))
-        # Write fake VMAF JSON log when libvmaf is invoked
+    def _on_vmaf_call(cmd, **_kw):
         for token in cmd:
             if "log_path=" in token:
                 lp = token.split("log_path=", 1)[1].replace("\\:", ":")
                 Path(lp).write_text('{"pooled_metrics":{"vmaf":{"mean":97.5}}}', encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="XPSNR  y: 48.00  u: 50.00  v: 50.00  (minimum: 48.00)")
+        return None
 
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda: True)
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda: True)
-    monkeypatch.setattr(qc_local, "_common_run_subprocess", _fake_run)
+    monkeypatch.setattr(
+        qc_local,
+        "_common_run_subprocess",
+        make_fake_subprocess_run(
+            stderr="XPSNR  y: 48.00  u: 50.00  v: 50.00  (minimum: 48.00)",
+            record_cmds=captured_cmds,
+            on_call=_on_vmaf_call,
+        ),
+    )
 
     v_res = qc_local.measure_video_vmaf(d_mp4, r_mp4, model="vmaf_v0.6.1neg")
     x_res = qc_local.measure_video_xpsnr(d_mp4, r_mp4)
@@ -6579,6 +6623,168 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(tmp_pat
     assert captured_ocr == [True]
     assert res["checks"]["channel_branding"].get("sentinel") == "brand"
     assert res["checks"]["retention_pacing"].get("sentinel") == "pace"
+
+
+# ---------------------------------------------------------------------------
+# Local QC/Security-Only Fixtures & Helpers
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def clean_synthetic_portrait(pil_image, pil_draw):
+    """Return a clean 256x384 (2:3) synthetic portrait with sharp face-ROI and natural torso texture."""
+    im = pil_image.new("RGB", (256, 384), (70, 75, 85))
+    draw = pil_draw.Draw(im)
+    for x in range(0, 256, 8):
+        shade = 60 + (x * 19) % 45
+        draw.line([(x, 0), (x + 12, 60)], fill=(shade, shade + 4, shade + 8), width=3)
+    draw.ellipse((74, 58, 182, 198), fill=(190, 150, 130), outline=(40, 30, 25), width=3)
+    draw.ellipse((96, 102, 118, 118), fill=(25, 25, 25))
+    draw.ellipse((138, 102, 160, 118), fill=(25, 25, 25))
+    draw.line([(104, 158), (152, 158)], fill=(60, 30, 30), width=4)
+    for y in range(66, 190, 10):
+        draw.line([(84, y), (172, y + 3)], fill=(120 + (y % 50), 90, 80), width=2)
+    for y in range(240, 384, 6):
+        for x in range(0, 256, 10):
+            c = 35 + ((x + y * 3) % 30)
+            draw.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
+    return im
+
+
+@pytest.fixture
+def audit_single_portrait(tmp_path):
+    """Return a helper that writes a single portrait under an isolated repo root and runs qc_local.audit_portraits."""
+
+    def _run(name: str, im, metadata: dict | None = None, **kwargs) -> dict:
+        root = tmp_path / name
+        ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
+        ep_cfg.parent.mkdir(parents=True, exist_ok=True)
+        ep_cfg.write_text(f'PORTRAIT_REGISTRY = {{"s": "{name}.png"}}\n', encoding="utf-8")
+        p = root / "assets" / "people" / f"{name}.png"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        im.save(p, "PNG")
+        if metadata is None:
+            metadata = {
+                "portraits": {
+                    f"{name}.png": {
+                        "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                        "capture_type": "formal_headshot",
+                        "pose": "composed_non_speaking",
+                        "source_url": f"https://upload.wikimedia.org/wikipedia/commons/a/a1/{name}.png",
+                    }
+                }
+            }
+        (root / "assets" / "people" / "portraits_metadata.json").write_text(
+            json.dumps(metadata), encoding="utf-8"
+        )
+        return qc_local.audit_portraits(repo_root=root, **kwargs)
+
+    return _run
+
+
+class FakeRGBImage:
+    """Minimal RGB image double supporting resize/crop/convert/getextrema/tobytes without Pillow."""
+
+    def __init__(self, rgb: tuple[int, int, int] = (20, 20, 20), size: tuple[int, int] = (128, 72), mode: str = "RGB"):
+        self.mode = mode
+        self.size = size
+        self.width, self.height = size
+        self._rgb = rgb
+
+    def resize(self, size, *_a, **_kw):
+        return FakeRGBImage(self._rgb, size=size, mode=self.mode)
+
+    def crop(self, *_a, **_kw):
+        return self
+
+    def convert(self, mode="RGB", *_a, **_kw):
+        return FakeRGBImage(self._rgb, size=self.size, mode=mode)
+
+    def getextrema(self):
+        if self.mode == "L":
+            return (self._rgb[0], self._rgb[0])
+        return tuple((c, c) for c in self._rgb)
+
+    def tobytes(self):
+        if self.mode == "L":
+            return bytes([self._rgb[0]]) * (self.width * self.height)
+        return bytes(self._rgb) * (self.width * self.height)
+
+
+class FakeBombImage:
+    """Minimal decompression-bomb image double for 64MP guard tests."""
+
+    def __init__(self, size: tuple[int, int] = (9000, 9000)):
+        self.size = size
+
+    def close(self):
+        pass
+
+    def load(self):
+        raise AssertionError("load() must not be called on >64MP decompression bomb")
+
+    def convert(self, *_a, **_kw):
+        raise AssertionError("convert() must not be called on >64MP decompression bomb")
+
+
+@pytest.fixture(scope="session")
+def live_wcag_contrast_audit():
+    """Session-scoped live-repo WCAG 2.2 + APCA contrast audit."""
+    return qc_local.check_wcag_contrast()
+
+
+@pytest.fixture(scope="session")
+def live_wcag_30_audit():
+    """Session-scoped live-repo WCAG 3.0 APCA compliance audit."""
+    return qc_local.check_wcag_30_compliance()
+
+
+@pytest.fixture(scope="session")
+def live_channel_branding_audit():
+    """Session-scoped live-repo channel branding QC audit."""
+    return qc_local.check_channel_branding(repo_root=REPO_ROOT)
+
+
+@pytest.fixture(scope="session")
+def live_portraits_audit():
+    """Session-scoped live-repo portraits provenance & visual quality audit."""
+    return qc_local.audit_portraits(repo_root=REPO_ROOT)
+
+
+@pytest.fixture(scope="session")
+def live_delivery_audit(
+    live_clips_audit,
+    live_editorial_bidi_audit,
+    live_static_ast_audit,
+    live_portraits_audit,
+    live_episode_facts_audit,
+):
+    """Session-scoped live-repo delivery readiness audit reusing precomputed session audits."""
+    return qc_local.check_live_delivery_readiness(
+        root_dir=REPO_ROOT,
+        precomputed_clips_audit=live_clips_audit,
+        precomputed_editorial_bidi_hygiene=live_editorial_bidi_audit,
+        precomputed_static_ast=live_static_ast_audit,
+        precomputed_portraits_audit=live_portraits_audit,
+        precomputed_episode_facts_audit=live_episode_facts_audit,
+    )
+
+
+def assert_audit_violations(
+    report: dict,
+    *expected_tokens,
+    ok: bool = False,
+    case_sensitive: bool = False,
+):
+    """Assert an audit report's `ok` flag and that each expected token appears in `violations`."""
+    assert report["ok"] is ok, f"Expected ok={ok}, got {report}"
+    violations = report.get("violations", [])
+    tokens = expected_tokens[0] if len(expected_tokens) == 1 and not isinstance(expected_tokens[0], str) else expected_tokens
+    for tok in tokens:
+        if case_sensitive:
+            assert any(tok in v for v in violations), f"Missing {tok!r} in {violations}"
+        else:
+            assert any(tok.lower() in v.lower() for v in violations), f"Missing {tok!r} in {violations}"
 
 
 

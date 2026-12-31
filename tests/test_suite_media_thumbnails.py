@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import io
 import json
@@ -18,8 +19,6 @@ if str(REPO_ROOT) not in sys.path:
 from conftest import (  # noqa: E402
     FakeHttpResponse,
     make_manifest_entry,
-    make_preflight_manifest_entries,
-    setup_ai_8k_manifest_fixture,
 )
 from pipeline import media_selector, qc_local, thumbnail_gen  # noqa: E402
 from pipeline.common import read_png_dimensions, safe_open_image  # noqa: E402
@@ -2907,7 +2906,7 @@ def test_pinned_https_pool_idn_matching_and_fail_closed_mismatch(monkeypatch):
     try:
         from urllib3.connection import HTTPSConnection
     except ImportError:
-        from conftest import FakeUrllib3HTTPSConnection as HTTPSConnection
+        HTTPSConnection = FakeUrllib3HTTPSConnection
 
         u3_conn = types.ModuleType("urllib3.connection")
         u3_conn.HTTPSConnection = HTTPSConnection
@@ -3678,6 +3677,172 @@ def test_manifest_and_themes_hygiene_invariants(repo_ast_cache):
     themes_text = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json").lower()
     for banned_q in ("oslo city hall", "yatomi", "stadtbibliothek", "teti", "mining and chemical combine", "houmt souk"):
         assert banned_q not in themes_text, f"Hardcoded foreign venue query {banned_q!r} still in media_themes.json"
+
+
+# ---------------------------------------------------------------------------
+# Local Media/Thumbnails-Only Fixtures & Helpers
+# ---------------------------------------------------------------------------
+
+
+class FakeUrllib3HTTPSConnection:
+    """Minimal urllib3 HTTPSConnection stub for SSRF/pinned-IP tests."""
+
+    def __init__(self, host, port=443, timeout=None, source_address=None, socket_options=None, **kw):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.source_address = source_address
+        self.socket_options = socket_options
+
+    def _new_conn(self):
+        return ("real", self.host, self.port)
+
+
+@pytest.fixture
+def make_fake_resolve_background():
+    """Return a factory building `resolve_aesthetic_background` or DNS-resolve stubs."""
+
+    def _factory(
+        *,
+        result_builder=None,
+        record_dims: list | None = None,
+        record_kwargs: dict | None = None,
+        write_bytes: bytes | None = None,
+        dns_ip: str | None = None,
+    ):
+        if dns_ip is not None:
+            def _dns(url, _allowed, resolve_dns: bool = True):
+                return url, (dns_ip,), ()
+
+            return _dns
+
+        def _resolve(norm_rel, dest_path, **kwargs):
+            if record_dims is not None:
+                record_dims.append((kwargs.get("min_width"), kwargs.get("min_height")))
+            if record_kwargs is not None:
+                record_kwargs.update(kwargs)
+            if write_bytes is not None:
+                Path(dest_path).write_bytes(write_bytes)
+            if callable(result_builder):
+                return result_builder(norm_rel, dest_path, **kwargs)
+            return {"path": norm_rel}
+
+        return _resolve
+
+    return _factory
+
+
+@pytest.fixture(scope="session")
+def _cached_live_media_manifest_preflight() -> dict:
+    """Session-scoped live `assets/media_manifest.json` preflight audit (manifest-only)."""
+    return media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=True)
+
+
+@pytest.fixture
+def live_media_manifest_preflight(_cached_live_media_manifest_preflight: dict) -> dict:
+    """Isolated copy of the session-cached manifest-only preflight audit."""
+    return copy.deepcopy(_cached_live_media_manifest_preflight)
+
+
+@pytest.fixture(scope="session")
+def _cached_live_media_manifest_preflight_disk() -> dict:
+    """Session-scoped live `assets/media_manifest.json` preflight audit (including local disk status)."""
+    return media_selector.preflight_media_manifest(verify_live=False, check_unused=True, manifest_only=False)
+
+
+@pytest.fixture
+def live_media_manifest_preflight_disk(_cached_live_media_manifest_preflight_disk: dict) -> dict:
+    """Isolated copy of the session-cached disk+manifest preflight audit."""
+    return copy.deepcopy(_cached_live_media_manifest_preflight_disk)
+
+
+@pytest.fixture(scope="session")
+def _cached_live_media_manifest_qc() -> dict:
+    """Session-scoped live `assets/media_manifest.json` qc_local native-resolution & provenance audit."""
+    return qc_local.check_media_manifest_native_resolution(require_provenance=True, check_disk_ocr=False)
+
+
+@pytest.fixture
+def live_media_manifest_qc(_cached_live_media_manifest_qc: dict) -> dict:
+    """Isolated copy of the session-cached qc_local manifest audit."""
+    return copy.deepcopy(_cached_live_media_manifest_qc)
+
+
+def make_preflight_manifest_entries() -> list[dict]:
+    """Build standard preflight test manifest entries exercising caps, contradictions, denylist, duplicates, and unused."""
+    base = {
+        "source_type": "remote",
+        "source_category": "real_photo",
+        "source_domain": "upload.wikimedia.org",
+        "width": 3840,
+        "height": 2160,
+    }
+    return [
+        make_manifest_entry(
+            "cap.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
+            source_width=12288, source_height=8192, is_4k=True, is_8k=True,
+            attribution="Wikimedia Commons (Cap.jpg)",
+        ),
+        make_manifest_entry(
+            "contradict.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
+            source_width=2880, source_height=1515, is_4k=False, is_8k=True,
+            attribution="Wikimedia Commons (Sub.jpg)",
+        ),
+        make_manifest_entry(
+            "porc.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            source_width=4608, source_height=3456, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
+        ),
+        make_manifest_entry(
+            "dup.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            source_width=5184, source_height=3456, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (Clean.jpg)",
+        ),
+        make_manifest_entry(
+            "unused.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
+            source_width=4000, source_height=2667, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (Unused.jpg)",
+        ),
+    ]
+
+
+def setup_ai_8k_manifest_fixture(tmp_path: Path, monkeypatch):
+    """Prepare isolated real-media dir, sub-8K canonical manifest, and stub AI plate resolver."""
+    real_dir = tmp_path / "real"
+    (real_dir / "ch02_04").mkdir(parents=True)
+    manifest_path = tmp_path / "media_manifest.json"
+    initial_entry = make_manifest_entry(
+        "ch02_04/ai_upgrade_demo.jpg",
+        canonical=True,
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_sub8k.jpg",
+        source_width=3840,
+        source_height=2160,
+        content_sha256="b" * 64,
+    )
+    manifest_path.write_text(json.dumps([initial_entry], indent=2), encoding="utf-8")
+    calls = {"n": 0}
+
+    def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
+        calls["n"] += 1
+        Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x11" * 256 + b"\xff\xd9")
+        return {
+            "path": norm_rel, "query": "Baghdad skyline", "context_ar": "بغداد",
+            "source_type": "ai_4k_plate", "source_category": "ai_4k_plate",
+            "source_domain": "ai://alfarqadi-4k-plate", "source_url": "",
+            "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
+            "attribution": "Alfarqadi AI 4K Plate (skyline)",
+            "source_width": 1536, "source_height": 1024, "plate_width": 7680, "plate_height": 4320,
+            "is_8k": False, "provider_used": True, "screening_passed": True,
+            "screening_score": 1.0, "screening_flags": [], "screening_method": "", "screening_notes": "",
+        }
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
+    return real_dir, manifest_path, calls
 
 
 
