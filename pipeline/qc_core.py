@@ -1950,27 +1950,31 @@ def evaluate_export_encoding(
     return [("FAIL", msg) for msg in violations], report
 
 
+_EBUR128_NUM_PATTERN = r"(-?[\d.]+|-?inf|nan)"
+_EBUR128_I_RE = re.compile(r"I:\s+" + _EBUR128_NUM_PATTERN + r"\s+LUFS", re.IGNORECASE)
+_EBUR128_LRA_RE = re.compile(r"LRA:\s+" + _EBUR128_NUM_PATTERN + r"\s+LU", re.IGNORECASE)
+_EBUR128_TP_RE = re.compile(r"Peak:\s+" + _EBUR128_NUM_PATTERN + r"\s+dBFS", re.IGNORECASE)
+_EBUR128_SHORT_TERM_RE = re.compile(r"\bt:\s*([\d.]+)\b.*?\bS:\s*" + _EBUR128_NUM_PATTERN + r"\b", re.IGNORECASE)
+_EBUR128_MOMENTARY_RE = re.compile(r"\bt:\s*([\d.]+)\b.*?\bM:\s*" + _EBUR128_NUM_PATTERN + r"\b", re.IGNORECASE)
+_BLACKDETECT_RE = re.compile(r"black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)")
+_FREEZE_START_RE = re.compile(r"freeze_start: ([\d.]+)")
+_FREEZE_DUR_RE = re.compile(r"freeze_duration: ([\d.]+)")
+_SILENCE_START_RE = re.compile(r"silence_start: (-?[\d.]+)")
+_SILENCE_DUR_RE = re.compile(r"silence_duration: ([\d.]+)")
+
+
 def _parse_ebur128_stderr(err):
     """Parse integrated LUFS, LRA, True Peak, 3s short-term S_max, 400ms momentary M_max,
     and EBU Tech 3342 LRA applicability from ffmpeg ``ebur128=peak=true`` stderr."""
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
-    num = r"(-?[\d.]+|-?inf|nan)"
-    m_i = re.search(r"I:\s+" + num + r"\s+LUFS", tail, re.IGNORECASE)
-    m_lra = re.search(r"LRA:\s+" + num + r"\s+LU", tail, re.IGNORECASE)
-    m_tp = re.search(r"Peak:\s+" + num + r"\s+dBFS", tail, re.IGNORECASE)
+    m_i = _EBUR128_I_RE.search(tail)
+    m_lra = _EBUR128_LRA_RE.search(tail)
+    m_tp = _EBUR128_TP_RE.search(tail)
     if not m_i or not m_tp:
         return None
-    frame_matches = re.findall(
-        r"\bt:\s*([\d.]+)\b.*?\bS:\s*" + num + r"\b",
-        err,
-        re.IGNORECASE,
-    )
-    momentary_matches = re.findall(
-        r"\bt:\s*([\d.]+)\b.*?\bM:\s*" + num + r"\b",
-        err,
-        re.IGNORECASE,
-    )
+    frame_matches = _EBUR128_SHORT_TERM_RE.findall(err)
+    momentary_matches = _EBUR128_MOMENTARY_RE.findall(err)
     has_frames = bool(frame_matches or momentary_matches)
     t_vals: list[float] = []
     valid_s_vals: list[float] = []
@@ -2206,7 +2210,7 @@ def measure_loudness(
 
 
 def loudness(path, timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Return ``{"lufs", "lra", "true_peak"}`` from canonical `measure_loudness`."""
+    """Return integrated, LRA, true-peak, 3s short-term max, 400ms momentary max, and LRA applicability."""
     res = measure_loudness(path, timeout=timeout)
     if not res.get("parsed"):
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {path}")
@@ -2214,20 +2218,23 @@ def loudness(path, timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT):
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
+        "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "momentary_max_lufs": res.get("momentary_max_lufs"),
+        "lra_applicable": bool(res.get("lra_applicable", True)),
     }
 
 
 def _parse_detector_stderr(err, total):
     """Parse blackdetect, freezedetect, and silencedetect intervals from ffmpeg stderr."""
     black = [{"start": float(a), "end": float(b), "duration": float(c)} for a, b, c in
-             re.findall(r"black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)", err)]
-    f_start = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", err)]
-    f_dur = [float(x) for x in re.findall(r"freeze_duration: ([\d.]+)", err)]
+             _BLACKDETECT_RE.findall(err)]
+    f_start = [float(x) for x in _FREEZE_START_RE.findall(err)]
+    f_dur = [float(x) for x in _FREEZE_DUR_RE.findall(err)]
     if len(f_start) > len(f_dur):                      # a freeze that lasts until the end prints no duration
         f_dur.append(max(0.0, float(total) - f_start[-1]))
     freeze = [{"start": s, "duration": d} for s, d in zip(f_start, f_dur)]
-    s_start = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
-    s_dur = [float(x) for x in re.findall(r"silence_duration: ([\d.]+)", err)]
+    s_start = [float(x) for x in _SILENCE_START_RE.findall(err)]
+    s_dur = [float(x) for x in _SILENCE_DUR_RE.findall(err)]
     silence = [{"start": s, "duration": d} for s, d in zip(s_start, s_dur)]
     return black, freeze, silence
 
