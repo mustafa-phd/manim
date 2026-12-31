@@ -59,6 +59,7 @@ from manim import (
 )
 
 from chapters._helpers import (
+    speedometer_gauge,
     ar_paragraph,
     ar_title,
     ch08_10_plate as plate,
@@ -69,7 +70,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar, ar_body_line
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge
 from components.layout import (
     balance_scale,
     bounded_scan_line,
@@ -141,7 +142,7 @@ def _make_gear(
                 np.array([r_in * 0.92 * math.cos(ang), r_in * 0.92 * math.sin(ang), 0.0]),
                 color=color,
                 stroke_width=2.4,
-                stroke_opacity=0.78,
+                stroke_opacity=0.92,
             )
         )
     return VGroup(body, spokes, hub, center_pin)
@@ -153,7 +154,11 @@ def _s59_hub_assembly() -> tuple[VGroup, VGroup, VGroup, VGroup]:
     mid_core = block_3d(2.65, 0.24, 0.32, GOLD, fill_opacity=0.92, tilt_deg=(14, 0))
     top_cap = block_3d(1.95, 0.18, 0.24, TEAL, fill_opacity=0.92, tilt_deg=(14, 0))
     hub_tower = VGroup(top_cap, mid_core, base_plinth).arrange(DOWN, buff=0.08)
-    hub_ring = orbital_telemetry_ring(radius=1.14, color=GOLD, accent=TEAL)
+    hub_ring = orbital_telemetry_ring(radius=1.14, color=GOLD, accent=C.TEAL_LIGHT)
+    hub_ring[0].set_stroke(color=C.GOLD_LIGHT, opacity=0.92)
+    for _sub in hub_ring.submobjects[1:]:
+        if hasattr(_sub, "set_stroke"):
+            _sub.set_stroke(color=C.TEAL_LIGHT, opacity=0.95)
     hub_ring_grp = VGroup(hub_ring, hub_tower)
     hub_tower.match_x(hub_ring).match_y(hub_ring)
 
@@ -170,16 +175,16 @@ def _s62_browser_redaction(browser_h: float) -> VGroup:
     from components.tokens import tag_ui_contrast
     l_win = RoundedRectangle(corner_radius=0.12, width=2.85, height=browser_h, fill_color=C.PANEL_DARK, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.2)
     l_chrome = tag_ui_contrast(
-        RoundedRectangle(corner_radius=0.08, width=2.62, height=0.34, fill_color=C.SURFACE_ALT, fill_opacity=0.96, stroke_color=C.BORDER, stroke_width=1.0, stroke_opacity=0.80),
+        RoundedRectangle(corner_radius=0.08, width=2.62, height=0.34, fill_color=C.SURFACE_ALT, fill_opacity=0.96, stroke_color=C.CREAM, stroke_width=1.0, stroke_opacity=0.85),
         check_stroke=True,
     ).next_to(l_win.get_top(), DOWN, buff=0.10).match_x(l_win)
     l_dots = VGroup(Dot(radius=0.05, color=CORAL), Dot(radius=0.05, color=GOLD), Dot(radius=0.05, color=TEAL)).arrange(RIGHT, buff=0.09).next_to(l_chrome.get_left(), RIGHT, buff=0.14).match_y(l_chrome)
     l_url_pill = tag_ui_contrast(
-        RoundedRectangle(corner_radius=0.06, width=1.60, height=0.16, fill_color=C.PANEL_DARK, fill_opacity=0.92, stroke_color=C.BORDER, stroke_width=1.2, stroke_opacity=0.88),
+        RoundedRectangle(corner_radius=0.06, width=1.60, height=0.16, fill_color=C.PANEL_DARK, fill_opacity=0.92, stroke_color=C.CREAM, stroke_width=1.2, stroke_opacity=0.88),
         check_stroke=True,
     ).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
-    l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0)
-    l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=CORAL, fill_opacity=0.65, stroke_width=0)
+    l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=C.CREAM, fill_opacity=0.85, stroke_width=0)
+    l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=C.CORAL_TINT, fill_opacity=0.92, stroke_width=0)
     l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=2.6)
     l_bar_x.intentional_strikethrough = True
     l_bars = VGroup(l_bar1, VGroup(l_bar2, l_bar_x)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
@@ -193,7 +198,7 @@ class S54NotFromZero(ShotScene):
     def _build_convergence_network(self):
         hub_outer = Circle(radius=1.16, color=GOLD, fill_color=C.PANEL_DARK, fill_opacity=0.94, stroke_width=2.2)
         hub_orbit = Arc(radius=1.30, start_angle=0.2, angle=math.pi * 1.45, color=TEAL, stroke_width=2.8, stroke_opacity=0.82)
-        hub_lbl = ar_title("الوزارة", size=40, color=C.GOLD_LIGHT, max_width=1.78, alignment="CENTER", strict_single_line=True)
+        hub_lbl = ar_title("الوزارة", size=SIZE.subhead, color=C.GOLD_LIGHT, max_width=1.78, alignment="CENTER", strict_single_line=True)
         hub_lbl.match_x(hub_outer).match_y(hub_outer)
         hub = VGroup(hub_orbit, hub_outer, hub_lbl)
 
@@ -354,7 +359,7 @@ class S55SevenDirectorates(ShotScene):
                 wheel_nodes.add(VGroup(spoke, dot))
             start_a += span
 
-        orbit_ring = Arc(radius=1.84, start_angle=0.0, angle=math.pi * 1.65, color=GOLD, stroke_width=2.4, stroke_opacity=0.72)
+        orbit_ring = Arc(radius=1.84, start_angle=0.0, angle=math.pi * 1.65, color=GOLD, stroke_width=2.4, stroke_opacity=0.92)
         hub_bg = Circle(radius=0.82, color=GOLD, fill_color=C.PANEL_DARK, fill_opacity=0.98, stroke_width=3.0)
         hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
         wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.96)
@@ -664,10 +669,10 @@ class S59WhereFrom(ShotScene):
         other_grp, other_rows = _source_group("الأمن والتعليم", ["البيانات الجغرافية", "البحث العلمي"], GOLD, C.GOLD_LIGHT)
         sources_col = rtl_stack(pmo_grp, other_grp, buff=0.34, aligned_edge=RIGHT)
         all_rows = [*pmo_rows, *other_rows]
-        conduit_colors = (TEAL, TEAL, TEAL, GOLD, GOLD)
+        conduit_colors = (C.TEAL_LIGHT, C.TEAL_LIGHT, C.TEAL_LIGHT, GOLD, GOLD)
 
         conduit_tracks = VGroup(*[
-            Line(LEFT * 0.72, RIGHT * 0.72, color=col, stroke_width=3.2, stroke_opacity=0.84)
+            Line(LEFT * 0.72, RIGHT * 0.72, color=col, stroke_width=3.2, stroke_opacity=0.95)
             for col in conduit_colors
         ]).arrange(DOWN, buff=0.42)
 

@@ -967,7 +967,7 @@ class Chapter09(ChapterDriver):
         "S69NineYears": focus(18.0, -12.0, 1.07, 0.65),
         "S71FourThousand": focus(20.0, 12.0, 1.08, 0.70),
         "S74CourtCase": focus(22.0, -14.0, 1.08, 0.70),
-        "S76ResearchFuture": focus(16.0, 10.0, 1.06, 0.65),
+        "S76ResearchFuture": focus(16.0, 10.0, 1.06, 0.65, extra_cues=("s76.long_term",)),
     }
     SHOTS = (
         _s09.S67Founded2003, _s09.S68Merged2015, _s09.S69NineYears,

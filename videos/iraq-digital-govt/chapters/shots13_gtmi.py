@@ -24,6 +24,7 @@ from manim import (
     ORIGIN,
     RIGHT,
     UP,
+    DashedLine,
     Group,
     Indicate,
     LaggedStart,
@@ -33,6 +34,7 @@ from manim import (
 )
 
 from chapters._helpers import (
+    speedometer_gauge,
     CH11_PLATES,
     bar_chart_rtl,
     cine_linear_hud as cine,
@@ -44,9 +46,9 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import ar_body_line
+from components.arabic import ar_body_line, ar_title
 from components.badges import bignum, fit_arabic_text
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge
 from components.cards import editorial_line as _editorial_line
 from components.layout import (
     centered_stack,
@@ -60,6 +62,7 @@ from components.three_d import (
     cylinder_3d,
     frame_3d_safe,
     pedestal_3d,
+    plinth_3d,
     tower_3d,
 )
 from components.tokens import C, EASE, SIZE
@@ -533,7 +536,7 @@ class S105Engagement25(ShotScene):
 
 
 class S106CoreAndTotal(ShotScene):
-    """Large animated 46.42 speedometer gauge on RIGHT + growing 4-pillar 3D bar chart on LEFT."""
+    """3D Core-vs-Total comparative towers on RIGHT + strong-vs-weak drag breakdown & 50% threshold meter on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -548,52 +551,66 @@ class S106CoreAndTotal(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=SIZE.main_title)
 
-        g_mob = speedometer_gauge(
-            GTMI_IRAQ_SCORE,
-            GTMI_SCALE_LABEL_AR,
-            max_value=100.0,
-            value_text=GTMI_2DP,
-            is_percent=False,
-            radius=1.48,
-            size="hero",
+        # RIGHT (Primary): 3D Core-vs-Total comparative towers on pedestal (distinct from S102GtmiRecall)
+        core_avg = round((63.88 + 60.48) / 2.0, 2)
+        t_core = block_3d(1.10, 2.30, 0.36, TEAL, fill_opacity=0.95, tilt_deg=(14, -18))
+        t_total = block_3d(1.10, 1.72, 0.36, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
+        towers = VGroup(t_total, t_core).arrange(RIGHT, buff=1.18, aligned_edge=DOWN)
+        plinth = plinth_3d(3.95, GOLD, height=0.14, depth=0.44, fill_opacity=0.86, tilt_deg=(14, -18)).next_to(towers, DOWN, buff=0.05)
+        n_core = bignum(f"{core_avg:.1f}", size=42, color=C.TEAL_LIGHT, bg=C.BG).next_to(t_core, UP, buff=0.12)
+        n_total = bignum(GTMI_2DP, size=44, color=C.GOLD_LIGHT, bg=C.BG).next_to(t_total, UP, buff=0.12)
+        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=2.15, alignment="CENTER", strict_single_line=True).next_to(plinth, DOWN, buff=0.14).match_x(t_core)
+        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=2.15, alignment="CENTER", strict_single_line=True).next_to(plinth, DOWN, buff=0.14).match_x(t_total)
+        drag_line = DashedLine(
+            [float(t_core.get_left()[0]) - 0.08, float(t_total.get_top()[1]), 0.0],
+            [float(t_total.get_right()[0]) + 0.08, float(t_total.get_top()[1]), 0.0],
+            color=CORAL,
+            stroke_width=2.6,
+            dash_length=0.12,
+        )
+        right_stage = Group(plinth, towers, n_core, n_total, lbl_core, lbl_total, drag_line)
+
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+
+        # LEFT (Secondary): Strong pillars vs Weak pillars drag breakdown + 50% threshold meter
+        strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.45, alignment="RIGHT", strict_single_line=True)
+        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.45, alignment="RIGHT", strict_single_line=True)
+        weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.45, alignment="RIGHT", strict_single_line=True)
+        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.45, alignment="RIGHT", strict_single_line=True)
+        half_bar = progress_bar_rtl(
+            "أقل من النصف",
+            GTMI_IRAQ_SCORE / 100.0,
+            value_text=f"{GTMI_2DP} / 100",
             color=GOLD,
-            value_size=62,
-            value_weight="Bold",
-            label_size=SIZE.body,
-            label_weight="Regular",
-        )
-        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
-        chart = bar_chart_rtl(
-            [
-                ("الخدمات", 63.88, "63.88", TEAL),
-                ("الأنظمة", 60.48, "60.48", SKY),
-                ("الممكنات", 36.31, "36.31", VIOLET),
-                ("المشاركة", 25.04, "25.04", CORAL),
-            ],
-            max_value=100.0,
-            width=6.20,
-            bar_height=0.10,
+            width=5.45,
+            height=0.11,
             depth=0.08,
-            row_buff=0.20,
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        body = rtl_row(g_mob, divider, chart, buff=0.44)
-        g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
+        h_rule = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
+        left_col = rtl_stack(strong_hdr, strong_sub, h_rule, weak_hdr, weak_sub, half_bar, buff=0.22, aligned_edge=RIGHT)
+
+        body = rtl_row(right_stage, divider, left_col, buff=0.46)
+        g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
         cine(
             self,
             p,
             hdr,
-            [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
-            fg_motion=_fg_hub_motion(g_mob),
+            [(right_stage, "pop"), (divider, "fade"), (left_col, "rise")],
+            fg_motion=[
+                ("float", towers, {"amp": 0.03, "freq": 1.45}),
+                ("pulse", n_total, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
+            ],
             grid=g,
             live_beats=lambda: [
                 (
                     [
-                        animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.20),
-                        _animate_bar_chart_growth(chart, run_time=1.15),
+                        Indicate(t_core, scale_factor=1.06, color=TEAL),
+                        Indicate(t_total, scale_factor=1.08, color=GOLD),
+                        Indicate(half_bar.value_mob, scale_factor=1.10, color=GOLD),
                     ],
-                    1.20,
+                    1.15,
                     EASE.expressive,
                 ),
             ],
@@ -601,46 +618,21 @@ class S106CoreAndTotal(ShotScene):
 
 
 class S107RealProblem(ShotScene):
-    """Animated 4-pillar 3D chart spotlighting weak bars (36.3 & 25.0) on RIGHT + governance gap dial on LEFT."""
+    """Hero governance-gap dial (30.7) on RIGHT (Primary-on-Right RTL) + 4-pillar 3D chart on LEFT."""
 
     def construct(self):
         p = CH11_PLATES.plate(
             "s107_governance_real_problem.jpg",
-            darken=0.84,
-            tint=0.66,
+            darken=0.52,
+            tint=0.42,
             blur=3,
-            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.56)),
+            scrims=(("top", 0.94, 0.46), ("bottom", 0.94, 0.56), ("left", 0.90, 0.52)),
             z_index=-10,
         )
         g = rtl_grid()
         hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=SIZE.main_title)
 
-        chart = bar_chart_rtl(
-            [
-                ("الخدمات", 63.88, "63.88", C.TEAL_TINT),
-                ("الأنظمة", 60.48, "60.48", C.SKY_TINT),
-                ("الممكنات", 36.31, "36.31", C.VIOLET_TINT),
-                ("المشاركة", 25.04, "25.04", C.CORAL_SOFT),
-            ],
-            max_value=100.0,
-            width=5.40,
-            bar_height=0.10,
-            depth=0.08,
-            row_buff=0.20,
-            label_size=28,
-            label_weight="Regular",
-        )
-        for strong_row in (chart.rows[0], chart.rows[1]):
-            for bar_part in (getattr(strong_row, "fill", None), getattr(strong_row, "track", None)):
-                if bar_part is not None:
-                    for sub in bar_part.family_members_with_points():
-                        sub.set_opacity(0.72)
-            for txt_part in (getattr(strong_row, "label_mob", None), getattr(strong_row, "value_mob", None)):
-                if txt_part is not None:
-                    txt_part.set_color(C.TEXT_SOFT)
-                    txt_part.set_opacity(0.96)
-
-        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+        # RIGHT (Primary): Governance Gap Hero Gauge (30.7)
         diag_title = fit_arabic_text(
             "فجوة الحوكمة",
             max_width=5.20,
@@ -657,10 +649,10 @@ class S107RealProblem(ShotScene):
             max_value=100.0,
             value_text="30.7",
             is_percent=False,
-            radius=1.08,
-            size="compact",
+            radius=1.24,
+            size="hero",
             color=CORAL,
-            value_size=48,
+            value_size=54,
             value_weight="Bold",
             label_size=SIZE.body,
             label_weight="Regular",
@@ -671,25 +663,54 @@ class S107RealProblem(ShotScene):
             weight="NORMAL",
             color=CREAM,
             max_width=5.20,
-            alignment="RIGHT",
+            alignment="CENTER",
             strict_single_line=True,
         )
-        left_diag = centered_stack(diag_title, gap_gauge, diag_body, buff=0.22)
+        right_diag = centered_stack(diag_title, gap_gauge, diag_body, buff=0.20)
 
-        body = rtl_row(chart, divider, left_diag, buff=0.46)
+        divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
+
+        # LEFT (Secondary): 4-pillar 3D chart spotlighting weak bars (36.31 & 25.04)
+        chart = bar_chart_rtl(
+            [
+                ("الخدمات", 63.88, "63.88", C.TEAL_TINT),
+                ("الأنظمة", 60.48, "60.48", C.SKY_TINT),
+                ("الممكنات", 36.31, "36.31", C.VIOLET_TINT),
+                ("المشاركة", 25.04, "25.04", C.CORAL_SOFT),
+            ],
+            max_value=100.0,
+            width=5.40,
+            bar_height=0.10,
+            depth=0.08,
+            row_buff=0.20,
+            label_size=28,
+            label_weight="Regular",
+            show_scale_axis=False,
+        )
+        for strong_row in (chart.rows[0], chart.rows[1]):
+            bar_part = getattr(strong_row, "fill", None)
+            if bar_part is not None:
+                for sub in bar_part.family_members_with_points():
+                    sub.set_opacity(0.90)
+            for txt_part in (getattr(strong_row, "label_mob", None), getattr(strong_row, "value_mob", None)):
+                if txt_part is not None:
+                    txt_part.set_color(C.TEXT_SOFT)
+                    txt_part.set_opacity(0.96)
+
+        body = rtl_row(right_diag, divider, chart, buff=0.46)
         g.place_in_body(body, header_mob=hdr, gap=0.38, fill_safe_width=True)
         cine(
             self,
             p,
             hdr,
-            [(r, "rise") for r in chart.rows] + [(divider, "fade"), (left_diag, "pop")],
+            [(right_diag, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
             fg_motion=_fg_hub_motion(gap_gauge, pulse_freq=2.2),
             grid=g,
             live_beats=lambda: [
                 (
                     [
-                        _animate_bar_chart_growth(chart, run_time=1.15),
                         animate_speedometer_gauge(gap_gauge, 30.68, start_value=0.0, run_time=1.15),
+                        _animate_bar_chart_growth(chart, run_time=1.15),
                     ],
                     1.20,
                     EASE.expressive,
@@ -704,7 +725,7 @@ class S108SaudiJordan(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "riyadh.jpg",
-            darken=0.86,
+            darken=0.45,
             tint=0.66,
             blur=3,
             scrims=(("top", 0.94, 0.48), ("bottom", 0.96, 0.58)),
@@ -831,7 +852,7 @@ class S109JordanOneEntity(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "amman.jpg",
-            darken=0.78,
+            darken=0.45,
             tint=0.60,
             zoom=1.5,
             focus=(0.5, 0.42),

@@ -46,6 +46,7 @@ from manim import (
 from manim.utils.rate_functions import ease_out_cubic, smooth
 
 from chapters._helpers import (
+    speedometer_gauge,
     ChapterPlateEngine,
     ar_title,
     centered_stack,
@@ -63,7 +64,7 @@ from components import ShotScene
 from components.arabic import pop_in
 from components.badges import build_inline_metric_unit
 from components.cards import editorial_list, layout_portrait_shot
-from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
+from components.charts import animate_speedometer_gauge, rtl_bar_track
 from components.layout import divider, reveal_text, scaled_ar_label
 from components.shot_helpers import (
     attach_fg_float,
@@ -84,13 +85,6 @@ _ROOT_PLATES = ChapterPlateEngine("", cache_subdir="graded", center_mode=False)
 # ---------------------------------------------------------------------------
 # Chapter 01 (Opening) Episode-Scoped Visual Builders
 # ---------------------------------------------------------------------------
-
-def _mark_decorative_tree(mob):
-    """Recursively mark decorative vector primitives as lint_ignore."""
-    mob.lint_ignore = True
-    for sub in mob.submobjects:
-        _mark_decorative_tree(sub)
-    return mob
 
 
 def _build_ministry_emblem_traces_image(emblem_path=None):
@@ -138,40 +132,48 @@ def ch01_ministry_emblem(height: float = 4.45):
     traces_mob = ImageMobject(np.asarray(traces_img))
     traces_mob.scale_to_fit_height(base_h)
 
-    inner_w = float(traces_mob.width) * 0.66
-    line1 = ar_title(
-        "وزارة الاقتصاد",
-        size=SIZE.h2,
-        color=C.GOLD_LIGHT,
-        max_width=inner_w,
-        alignment="CENTER",
-        max_lines=1,
-        strict_single_line=True,
-        weight="Bold",
-    )
-    line2 = ar_title(
-        "الرقمي",
-        size=SIZE.h2,
-        color=C.CREAM,
-        max_width=inner_w,
-        alignment="CENTER",
-        max_lines=1,
-        strict_single_line=True,
-        weight="Bold",
-    )
-    title_grp = centered_stack(line1, line2, buff=max(0.06, base_h * 0.022))
-    max_title_h = float(traces_mob.height) * 0.25
-    if float(title_grp.height) > max_title_h and float(title_grp.height) > 1e-6:
-        title_grp.scale_to_fit_height(max_title_h)
-    if float(title_grp.width) > inner_w and float(title_grp.width) > 1e-6:
-        title_grp.scale_to_fit_width(inner_w)
-    title_grp.move_to(traces_mob.get_center())
+    if float(height) >= 3.6:
+        inner_w = float(traces_mob.width) * 0.66
+        line1 = ar_title(
+            "وزارة الاقتصاد",
+            size=SIZE.h2,
+            color=C.GOLD_LIGHT,
+            max_width=inner_w,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+            weight="Bold",
+        )
+        line2 = ar_title(
+            "الرقمي",
+            size=SIZE.h2,
+            color=C.CREAM,
+            max_width=inner_w,
+            alignment="CENTER",
+            max_lines=1,
+            strict_single_line=True,
+            weight="Bold",
+        )
+        title_grp = centered_stack(line1, line2, buff=max(0.06, base_h * 0.022))
+        max_title_h = float(traces_mob.height) * 0.25
+        if float(title_grp.height) > max_title_h and float(title_grp.height) > 1e-6:
+            title_grp.scale_to_fit_height(max_title_h)
+        if float(title_grp.width) > inner_w and float(title_grp.width) > 1e-6:
+            title_grp.scale_to_fit_width(inner_w)
+        title_grp.move_to(traces_mob.get_center())
+    else:
+        from manim import Circle, Dot, RegularPolygon, VGroup
+
+        r_outer = float(traces_mob.height) * 0.17
+        title_grp = VGroup(
+            Circle(radius=r_outer, color=C.GOLD_LIGHT, stroke_width=3.2, fill_color=C.NAVY_DEEP, fill_opacity=0.88),
+            RegularPolygon(n=8, radius=r_outer * 0.72, color=C.TEAL_LIGHT, stroke_width=2.2, fill_opacity=0.14),
+            Dot(radius=r_outer * 0.18, color=C.GOLD_LIGHT),
+        ).move_to(traces_mob.get_center())
 
     emblem = Group(traces_mob, title_grp)
     if float(height) < base_h:
         emblem.scale_to_fit_height(float(height))
-        if float(height) < 2.6:
-            title_grp.lint_ignore = True
     emblem.traces = traces_mob
     emblem.title_mob = title_grp
     emblem.is_boxless = True
@@ -514,7 +516,7 @@ def ch01_institutional_charter_3d():
 
     hdr_lines = VGroup(
         RoundedRectangle(corner_radius=0.03, width=2.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
-        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.07, fill_color=gold_c, fill_opacity=0.62, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.07, fill_color=gold_c, fill_opacity=0.90, stroke_width=0),
     ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
     hdr_lines.next_to(cornice, DOWN, buff=0.22).align_to(cornice, RIGHT)
 
@@ -586,7 +588,7 @@ def _ch01_s08_visual_iraq_pass_id():
     teal_c, teal_hi, gold_c = _ui_color(TEAL, C.BG), C.TEAL_LIGHT, _ui_color(GOLD, C.BG)
     card_depth = RoundedRectangle(
         width=2.16, height=1.36, corner_radius=0.11,
-        fill_color=C.NAVY_DEEP, fill_opacity=0.88, stroke_color=teal_c, stroke_width=1.0, stroke_opacity=0.40,
+        fill_color=C.NAVY_DEEP, fill_opacity=0.88, stroke_width=0,
     ).shift(RIGHT * 0.06 + DOWN * 0.06)
     card = RoundedRectangle(
         width=2.16, height=1.36, corner_radius=0.11,
@@ -621,8 +623,8 @@ def _ch01_s08_visual_iraq_pass_id():
 
     data_lines = VGroup(
         RoundedRectangle(width=1.04, height=0.055, corner_radius=0.025, fill_color=C.CREAM, fill_opacity=0.82, stroke_width=0),
-        RoundedRectangle(width=0.78, height=0.050, corner_radius=0.025, fill_color=teal_hi, fill_opacity=0.76, stroke_width=0),
-        RoundedRectangle(width=0.56, height=0.045, corner_radius=0.02, fill_color=C.CREAM, fill_opacity=0.52, stroke_width=0),
+        RoundedRectangle(width=0.78, height=0.050, corner_radius=0.025, fill_color=teal_hi, fill_opacity=0.88, stroke_width=0),
+        RoundedRectangle(width=0.56, height=0.045, corner_radius=0.02, fill_color=C.CREAM, fill_opacity=0.84, stroke_width=0),
     ).arrange(DOWN, buff=0.075, aligned_edge=RIGHT)
     left_col = VGroup(chip, data_lines).arrange(DOWN, buff=0.14, aligned_edge=LEFT)
     mid_row = VGroup(left_col, bio_frame).arrange(RIGHT, buff=0.18, aligned_edge=UP).next_to(top_bar, DOWN, buff=0.12).match_x(card)
@@ -631,13 +633,12 @@ def _ch01_s08_visual_iraq_pass_id():
     mrz_bars = VGroup(
         *[
             Rectangle(width=bw, height=0.13, fill_color=teal_hi if idx % 3 == 0 else C.CREAM,
-                      fill_opacity=0.68 if idx % 2 == 0 else 0.42, stroke_width=0)
+                      fill_opacity=0.88 if idx % 2 == 0 else 0.80, stroke_width=0)
             for idx, bw in enumerate(bar_widths)
         ]
     ).arrange(RIGHT, buff=0.055).next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
 
     vis = VGroup(card_depth, card, top_bar, mid_row, mrz_bars)
-    _mark_decorative_tree(vis)
     vis.glow_target = VGroup(top_bar, chip)
     return vis
 
@@ -660,12 +661,12 @@ def _ch01_s08_visual_non_oil_chart():
 
     bars = VGroup()
     for bh, fill_col, rim_op in (
-        (0.28, C.NAVY_SURFACE, 0.55), (0.44, C.SURFACE, 0.66), (0.62, C.CRIMSON_SURFACE, 0.78),
-        (0.84, C.CRIMSON_SURFACE, 0.88), (1.06, C.DANGER_DEEP, 0.96),
+        (0.28, C.SURFACE_DEEP, 0.90), (0.44, C.SURFACE_DEEP, 0.92), (0.62, coral_c, 0.94),
+        (0.84, coral_c, 0.96), (1.06, coral_hi, 1.0),
     ):
         bar = RoundedRectangle(
             width=0.26, height=bh, corner_radius=0.03,
-            fill_color=fill_col, fill_opacity=0.94, stroke_color=coral_c, stroke_width=1.6, stroke_opacity=rim_op,
+            fill_color=fill_col, fill_opacity=0.92, stroke_color=coral_hi, stroke_width=1.6, stroke_opacity=rim_op,
         )
         cap = Rectangle(width=0.26, height=0.045, fill_color=coral_hi if bh >= 0.80 else coral_c, fill_opacity=rim_op, stroke_width=0)
         cap.align_to(bar, UP).match_x(bar)
@@ -673,15 +674,13 @@ def _ch01_s08_visual_non_oil_chart():
     bars.arrange(RIGHT, buff=0.16, aligned_edge=DOWN).next_to(baseline, UP, buff=0.02).match_x(baseline)
 
     bar_tops = [b.get_top() + UP * 0.14 for b in bars]
-    trend_halo = VMobject(color=gold_c, stroke_width=2.6, stroke_opacity=0.24).set_points_smoothly(bar_tops)
-    trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=2.6, stroke_opacity=0.98).set_points_smoothly(bar_tops)
+    trend_curve = VMobject(color=C.GOLD_LIGHT, stroke_width=3.0, stroke_opacity=0.98).set_points_smoothly(bar_tops)
     peak_dot = VGroup(
         Dot(point=bar_tops[-1], radius=0.11, color=gold_c, fill_opacity=0.30),
         Dot(point=bar_tops[-1], radius=0.055, color=C.GOLD_LIGHT, fill_opacity=1.0),
     )
-    vis = VGroup(guide, grid_lines, baseline, bars, trend_halo, trend_curve, peak_dot)
-    _mark_decorative_tree(vis)
-    vis.glow_target = VGroup(trend_halo, trend_curve, peak_dot)
+    vis = VGroup(guide, grid_lines, baseline, bars, trend_curve, peak_dot)
+    vis.glow_target = VGroup(trend_curve, peak_dot)
     return vis
 
 
@@ -707,10 +706,10 @@ def _ch01_s08_visual_contactless_card():
 
     num_groups = VGroup(
         *[RoundedRectangle(width=0.30, height=0.052, corner_radius=0.025, fill_color=C.CREAM,
-                           fill_opacity=0.78 if i == 3 else 0.52, stroke_width=0) for i in range(4)]
+                           fill_opacity=0.90 if i == 3 else 0.82, stroke_width=0) for i in range(4)]
     ).arrange(RIGHT, buff=0.08).next_to(chip, DOWN, buff=0.15).match_x(card)
 
-    holder_line = RoundedRectangle(width=0.66, height=0.042, corner_radius=0.02, fill_color=gold_hi, fill_opacity=0.58, stroke_width=0)
+    holder_line = RoundedRectangle(width=0.66, height=0.042, corner_radius=0.02, fill_color=gold_hi, fill_opacity=0.88, stroke_width=0)
     ring_l = Circle(radius=0.082, fill_color=coral_c, fill_opacity=0.86, stroke_width=0)
     ring_r = Circle(radius=0.082, fill_color=gold_c, fill_opacity=0.86, stroke_width=0).next_to(ring_l, RIGHT, buff=-0.062)
     bottom_row = VGroup(holder_line, VGroup(ring_l, ring_r)).arrange(RIGHT, buff=0.48).next_to(card.get_bottom(), UP, buff=0.11).match_x(card)
@@ -718,15 +717,14 @@ def _ch01_s08_visual_contactless_card():
 
     nfc_waves = VGroup(
         Arc(radius=0.15, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.8, stroke_opacity=0.96),
-        Arc(radius=0.27, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=2.2, stroke_opacity=0.76),
-        Arc(radius=0.39, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_c, stroke_width=1.7, stroke_opacity=0.52),
+        Arc(radius=0.27, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=2.2, stroke_opacity=0.90),
+        Arc(radius=0.39, start_angle=-PI / 3.2, angle=2 * PI / 3.2, color=gold_hi, stroke_width=1.8, stroke_opacity=0.84),
     ).next_to(card_grp, RIGHT, buff=0.09).match_y(card_grp)
 
     card_unit = VGroup(card_grp, nfc_waves)
     guide = Rectangle(width=float(card_unit.width), height=1.36, fill_opacity=0.0, stroke_opacity=0.0)
     card_unit.align_to(guide, DOWN).match_x(guide)
     vis = VGroup(guide, card_unit)
-    _mark_decorative_tree(vis)
     vis.glow_target = nfc_waves
     return vis
 
@@ -744,7 +742,7 @@ def _ch01_s08_visual_sovereign_cloud():
     for idx in range(3):
         blade = RoundedRectangle(
             width=1.94, height=0.23, corner_radius=0.04,
-            fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=sky_c, stroke_width=1.6, stroke_opacity=0.88,
+            fill_opacity=0.0, stroke_color=sky_c, stroke_width=2.0, stroke_opacity=0.94,
         )
         leds = VGroup(
             Dot(radius=0.030, color=sky_hi if idx != 2 else teal_c, fill_opacity=0.98),
@@ -753,8 +751,8 @@ def _ch01_s08_visual_sovereign_cloud():
         ).arrange(RIGHT, buff=0.075).next_to(blade.get_left(), RIGHT, buff=0.14).match_y(blade)
         led_groups.add(leds)
         slots = VGroup(
-            RoundedRectangle(width=0.62, height=0.036, corner_radius=0.015, fill_color=sky_hi, fill_opacity=0.42, stroke_width=0),
-            RoundedRectangle(width=0.28, height=0.036, corner_radius=0.015, fill_color=sky_c, fill_opacity=0.30, stroke_width=0),
+            RoundedRectangle(width=0.62, height=0.036, corner_radius=0.015, fill_color=sky_hi, fill_opacity=0.86, stroke_width=0),
+            RoundedRectangle(width=0.28, height=0.036, corner_radius=0.015, fill_color=sky_c, fill_opacity=0.84, stroke_width=0),
         ).arrange(RIGHT, buff=0.08).next_to(blade.get_right(), LEFT, buff=0.14).match_y(blade)
         blades.add(VGroup(blade, leds, slots))
     blades.arrange(DOWN, buff=0.075)
@@ -764,7 +762,7 @@ def _ch01_s08_visual_sovereign_cloud():
     rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50).next_to(blades, RIGHT, buff=0.07).match_y(blades)
     rack = VGroup(rail_l, blades, rail_r)
 
-    canopy = VMobject(fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=sky_hi, stroke_width=2.3)
+    canopy = VMobject(fill_opacity=0.0, stroke_color=sky_hi, stroke_width=2.4)
     canopy.start_new_path(np.array([-0.60, 0.0, 0.0]))
     canopy.add_cubic_bezier_curve_to(np.array([-0.74, 0.02, 0.0]), np.array([-0.68, 0.28, 0.0]), np.array([-0.34, 0.25, 0.0]))
     canopy.add_cubic_bezier_curve_to(np.array([-0.24, 0.50, 0.0]), np.array([0.24, 0.50, 0.0]), np.array([0.34, 0.25, 0.0]))
@@ -778,7 +776,6 @@ def _ch01_s08_visual_sovereign_cloud():
     ).arrange(RIGHT, buff=0.34).next_to(blades, UP, buff=0.0).match_x(blades)
 
     vis = VGroup(rack, uplinks, canopy)
-    _mark_decorative_tree(vis)
     vis.glow_target = VGroup(canopy, led_groups)
     return vis
 
@@ -1321,6 +1318,7 @@ class S06Title(ShotScene):
     def construct(self):
         plate, tagline, (arch, eyebrow, horizon_rail) = self.build()
         chunks = [arch, eyebrow, horizon_rail, tagline]
+        hud_2d = [eyebrow, horizon_rail, tagline]
 
         def _animate(scene, _placed_head):
             kb_wait(scene, plate, "s06.clay")
@@ -1356,7 +1354,7 @@ class S06Title(ShotScene):
                 run_time=0.65,
                 rate_func=smooth,
             )
-            lock_2d_hud(scene, plate, *chunks)
+            lock_2d_hud(scene, plate, *hud_2d)
 
         def _s06_motion(scene):
             attach_fg_float(scene, arch.emblem, amp=0.032, freq=1.35)
@@ -1371,7 +1369,7 @@ class S06Title(ShotScene):
 
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s06.plate", end_cue="s06.out",
-            animate_fn=_animate, hud_mobs=chunks, fg_motion=_s06_motion,
+            animate_fn=_animate, hud_mobs=hud_2d, fg_motion=_s06_motion,
         )
 
 
@@ -1386,7 +1384,7 @@ class S07NameShrink(ShotScene):
         charter = ch01_institutional_charter_3d()
 
         col_w = 6.95
-        parl_head = ar_title("تصويت البرلمان", size=44, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
+        parl_head = ar_title("تصويت البرلمان", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
         parl_rule = divider(color=TEAL, width=col_w, stroke_width=3.0, opacity=0.88)
         parl_l1 = scaled_ar_label("الاقتصاد الرقمي والحوكمة", size=28, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
         parl_l2 = scaled_ar_label("والعلوم والتكنولوجيا", size=28, color=C.TEAL_LIGHT, max_width=col_w, bg=C.BG, weight=NORMAL)
@@ -1394,7 +1392,7 @@ class S07NameShrink(ShotScene):
         parl_rail = Rectangle(width=0.085, height=float(parl_block.height), fill_color=_ui_color(TEAL, C.BG), fill_opacity=0.92, stroke_width=0)
         parl_col = rtl_row(parl_rail, parl_block, buff=0.22, aligned_edge=UP)
 
-        site_head = ar_title("الموقع الرسمي", size=44, color=C.CREAM, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
+        site_head = ar_title("الموقع الرسمي", size=SIZE.card_title, color=C.CREAM, max_width=col_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight=BOLD)
         site_rule = divider(color=CORAL, width=col_w, stroke_width=3.0, opacity=0.88)
         site_l1 = scaled_ar_label("وزارة الاقتصاد الرقمي", size=28, color=C.CREAM, max_width=col_w, bg=C.BG, weight=NORMAL)
         site_l2 = scaled_ar_label("حذف «العلوم والتكنولوجيا» من الاسم", size=28, color=C.GOLD_LIGHT, max_width=col_w, bg=C.BG, weight=NORMAL)

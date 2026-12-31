@@ -117,7 +117,6 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
     """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
     + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
     from manim import DOWN, NORMAL, RIGHT, UP, VGroup
-    from components.arabic import ar_numeric_expr
     from components.layout import divider, scaled_ar_label
     from components.three_d import plinth_3d, tower_3d
     from components.tokens import ui_color
@@ -150,15 +149,15 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
     chart = bar_chart_rtl(
         [
             ("كمارك 2025 (أكثر من)", customs_m, f"{customs_usd_floor_b:.1f} مليار دولار", C.GOLD_LIGHT),
-            ("توفير منقول (ليس إيراداً)", savings_m, f"{savings_m} مليون دولار", C.TEAL_LIGHT),
-            (f"ضريبة افتراضية (هامش {ar_numeric_expr('10%')})", profit_tax_low_m, f"{profit_tax_low_m} مليون دولار", C.SKY_TINT),
+            ("توفير منقول", savings_m, f"{savings_m} مليون دولار", C.TEAL_LIGHT),
+            ("ضريبة افتراضية", profit_tax_low_m, f"{profit_tax_low_m} مليون دولار", C.SKY_TINT),
         ],
         max_value=float(customs_m),
-        width=7.10,
+        width=5.95,
         bar_height=0.12,
         depth=0.08,
         row_buff=0.30,
-        label_size=26,
+        label_size=SIZE.body,
         value_size=36,
         value_weight="BOLD",
     )
@@ -193,12 +192,12 @@ class S31ExchangeRate1310(ShotScene):
         live_dot = Dot(radius=0.075, color=TEAL).align_to(top_bar, LEFT)
         live_dot.next_to(live_dot.get_center() + RIGHT * 0.24 + UP * (float(top_bar.get_y()) - float(live_dot.get_y())), ORIGIN, buff=0)
         live_ring = Circle(radius=0.14, stroke_color=TEAL, stroke_width=1.8, stroke_opacity=0.78).next_to(live_dot, ORIGIN, buff=0)
-        bar_lbl = ar_title("السعر 2025", size=34, color=C.TEAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        bar_lbl = ar_title("السعر 2025", size=SIZE.h2, color=C.TEAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         bar_lbl.align_to(top_bar, RIGHT)
         bar_lbl.next_to(bar_lbl.get_center() + LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())), ORIGIN, buff=0)
 
         hero_num = bignum(CBI_OFFICIAL_RATE_2025_AR, size=80, color=GOLD)
-        hero_unit = ar_title("دينار لكل دولار", size=36, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        hero_unit = ar_title("دينار لكل دولار", size=SIZE.h2, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
         ticker_grp = rtl_stack(hero_num, hero_unit, buff=0.14, aligned_edge=RIGHT).next_to(bezel.get_center() + UP * 0.20, ORIGIN, buff=0)
 
         node_iqd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2)
@@ -215,10 +214,10 @@ class S31ExchangeRate1310(ShotScene):
             bezel.get_bottom() + UP * 1.12 + LEFT * 2.55 + RIGHT * (i * 0.64) + UP * (0.04 * math.sin(i * 1.3))
             for i in range(9)
         ]
-        sparkline = VGroup(*[Line(spark_pts[i], spark_pts[i + 1], color=TEAL, stroke_width=2.4, stroke_opacity=0.65) for i in range(len(spark_pts) - 1)])
+        sparkline = VGroup(*[Line(spark_pts[i], spark_pts[i + 1], color=C.TEAL_LIGHT, stroke_width=2.4, stroke_opacity=0.92) for i in range(len(spark_pts) - 1)])
         terminal = VGroup(bezel, top_bar, live_ring, live_dot, bar_lbl, ticker_grp, sparkline, badge_iqd, badge_usd, conduit, fx_packets)
 
-        sec_title = ar_title("أساس الحساب", size=44, color=C.TEAL_TINT, max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        sec_title = ar_title("أساس الحساب", size=SIZE.card_title, color=C.TEAL_TINT, max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
         sec_line1 = _scaled_bullet_line("تحويل للدولار", TEAL, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
         sec_line2 = _scaled_bullet_line("مقياس موحّد", GOLD, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
         sec_stack = rtl_stack(sec_title, divider(color=TEAL, width=4.3, opacity=0.5, stroke_width=1.6), sec_line1, sec_line2, buff=0.34, aligned_edge=RIGHT)
@@ -277,12 +276,9 @@ class S32OilShare(ShotScene):
             tilt_deg=(18.0, 0.0),
         )
         orbit_ring = _mark_lint_ignore(_orbital_telemetry_ring(radius=1.88, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0))
-        for _gm in oil_gauge.get_family():
-            if type(_gm).__name__ == "ThreeDVMobject":
-                _gm.lint_ignore = True
         gauge_unit = VGroup(orbit_ring, oil_gauge)
 
-        sec_hdr = ar_title("إيرادات 2025 بالدينار", size=42, color=GOLD, max_width=6.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        sec_hdr = ar_title("إيرادات 2025 بالدينار", size=SIZE.card_title, color=GOLD, max_width=6.2, alignment="RIGHT", max_lines=1, strict_single_line=True)
 
         def _flow_metric(num_txt: str, lbl_txt: str, frac: float, col: str):
             num_m = bignum(num_txt, size=50, color=col, weight="BOLD")
@@ -426,11 +422,11 @@ class S33bHalfOilDay(ShotScene):
         plate_mob = CH05_PLATES.plate2(
             "s33b_half_oil_day_export.jpg",
             focus=(0.5, 0.45),
-            darken=0.58,
+            darken=0.38,
             tint=0.40,
             sat=0.76,
             blur=2.8,
-            scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.56), ("left", 0.92, 0.62)),
+            scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.56), ("left", 0.92, 0.62), ("right", 0.84, 0.55)),
             glow=(0.62, 0.40, (240, 180, 41), 18),
         )
         grid = rtl_grid()
@@ -531,7 +527,7 @@ class S34CustomsAlone(ShotScene):
         c_bot2 = _ship_container(1.82, 0.68, C.TEAL_DEEP).next_to(c_bot1, LEFT, buff=0.12)
         c_mid = _ship_container(1.82, 0.68, GOLD).next_to(c_bot1, UP, buff=0.06)
         c_lift = _ship_container(1.82, 0.68, TEAL).next_to(c_bot2, UP, buff=0.44)
-        quay = Rectangle(width=4.05, height=0.14, fill_color=GOLD, fill_opacity=0.75, stroke_width=0).next_to(VGroup(c_bot1, c_bot2), DOWN, buff=0.04)
+        quay = Rectangle(width=4.05, height=0.14, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to(VGroup(c_bot1, c_bot2), DOWN, buff=0.04)
 
         boom_y = c_lift.get_top()[1] + 0.48
         boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=2.8)
@@ -608,14 +604,14 @@ class S35FarFromSecond(ShotScene):
         gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
 
         t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
-        t_saving = tower_3d(height=0.38, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        t_tax = tower_3d(height=0.26, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.22, aligned_edge=DOWN)
-        plinth = plinth_3d(width=3.05, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+        t_saving = tower_3d(height=0.42, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        t_tax = tower_3d(height=0.28, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.78, aligned_edge=DOWN)
+        plinth = plinth_3d(width=4.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.75, color=C.SKY_TINT, size=24, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.08).align_to(plinth, LEFT)
-        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.75, color=C.TEAL_LIGHT, size=24, alignment="CENTER", weight="BOLD").next_to(n_tax, UP, buff=0.16).align_to(plinth, LEFT)
-        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.75, color=C.GOLD_LIGHT, size=24, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.08).align_to(plinth, RIGHT)
+        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.65, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.12)
+        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.65, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.52)
+        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.65, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.10)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),

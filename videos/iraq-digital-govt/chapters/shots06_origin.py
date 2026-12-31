@@ -352,7 +352,7 @@ class S38Overlap(ShotScene):
     """Interactive RTL Dual-Track Gantt Scheduler with animated overlap scanner beam (4-5 months)."""
 
     def _build_tracks(self, track_w: float = 11.10):
-        t1_lbl = ar_title("مستشارية الدراجي", size=34, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        t1_lbl = ar_title("مستشارية الدراجي", size=SIZE.h2, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t1_date = ar_body_line("← حتى 9/2025", size=SIZE.body, color=C.TEAL_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
         t1_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t1_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.72, height=0.10, fill_color=TEAL, fill_opacity=0.92, stroke_width=0)
@@ -364,7 +364,7 @@ class S38Overlap(ShotScene):
         t1_head.next_to(t1_bg, UP, buff=0.16)
         track1 = VGroup(t1_head, t1_bg, t1_fill, t1_end_dot)
 
-        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=34, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        t2_lbl = ar_title("نقاش الوزارة (تقديراً)", size=SIZE.h2, color=C.TEXT_SOFT, max_width=5.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t2_date = ar_body_line("← من 5/2025", size=SIZE.body, color=C.GOLD_LIGHT, max_width=4.2, alignment="LEFT", strict_single_line=True)
         t2_bg = rtl_bar_track(track_w, 0.10, corner_radius=0.04)
         t2_fill = RoundedRectangle(corner_radius=0.04, width=track_w * 0.68, height=0.10, fill_color=GOLD, fill_opacity=0.92, stroke_width=0)
@@ -413,8 +413,8 @@ class S38Overlap(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "planning_desk.jpg", focus=(0.5, 0.45), darken=0.70, tint=0.44, sat=0.68, blur=3.2,
-            scrims=(("top", 0.90, 0.52), ("bottom", 0.92, 0.54)),
+            "planning_desk.jpg", focus=(0.5, 0.45), darken=0.42, tint=0.44, sat=0.68, blur=3.2,
+            scrims=(("top", 0.90, 0.52), ("bottom", 0.92, 0.54), ("left", 0.72, 0.48), ("right", 0.72, 0.48)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone("تداخل المستشارية والنقاش", accent=GOLD, title_size=SIZE.main_title)
@@ -535,7 +535,7 @@ class S40TwoStories(ShotScene):
     """Dual Broadcast Split-Screen: large uniform 2:3 portraits + refined RTL labels & live audio waveforms."""
 
     def _build_speaker_panel(self, portrait, name: str, tag: str, body_txt: str, *, color: str, fg_color: str, phase: float, row_buff: float):
-        n_mob = ar_title(name, size=38, color=fg_color, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        n_mob = ar_title(name, size=SIZE.h2, color=fg_color, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t_mob = ar_body_line(tag, size=30, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
         b_mob = ar_body_line(body_txt, size=30, color=CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
         wave = _audio_waveform(self, color, width=2.10, bars=9, phase_offset=phase)
@@ -559,9 +559,9 @@ class S40TwoStories(ShotScene):
             tamimi_p, "رياض التميمي", "الرواية الثانية", "حصة خدمات",
             color=VIOLET, fg_color=C.TEXT_LAVENDER, phase=1.7, row_buff=0.18,
         )
-        sep_top = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
+        sep_top = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
         vs_txt = ar_body_line("مقابل", size=30, color=C.GOLD_LIGHT, max_width=1.40, alignment="CENTER", strict_single_line=True)
-        sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.55)
+        sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
         split = rtl_row(right_half, sep, left_half, buff=0.28)

@@ -207,7 +207,7 @@ class S45BoycottBlocs(ShotScene):
             crop=(0.02, 0.30, 0.98, 1.0),
             focus=(0.5, 0.5),
             flip=True,
-            darken=0.54,
+            darken=0.38,
             tint=0.38,
             sat=0.72,
             scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.54), ("right", 0.88, 0.58), ("left", 0.86, 0.54)),
@@ -381,7 +381,7 @@ class S47Attendance261(ShotScene):
             return rtl_row(
                 divider(color=col, width=0.055, height=0.60, orientation="v", style="bar", opacity=0.95),
                 bignum(val, size=sz, color=CREAM),
-                ar_title(lbl, size=34, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD"),
+                ar_title(lbl, size=SIZE.h2, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD"),
                 buff=0.24,
             )
 
@@ -554,18 +554,18 @@ class S49QuotaFear(ShotScene):
         frame = RoundedRectangle(corner_radius=0.14, width=1.65, height=2.80, fill_color=_SURFACE_DARK, fill_opacity=0.90, stroke_color=GOLD, stroke_width=2.8)
         door_leaf = Polygon([-0.60, -1.14, 0], [0.16, -0.92, 0], [0.16, 0.92, 0], [-0.60, 1.14, 0], fill_color=CORAL, fill_opacity=0.28, stroke_color=CORAL, stroke_width=2.4)
         knob = Dot([0.02, 0.0, 0], radius=0.08, color=GOLD)
-        glow_ring = Circle(radius=0.40, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.55).next_to([0.34, 0.0, 0], ORIGIN, buff=0)
+        glow_ring = Circle(radius=0.40, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.90).next_to([0.34, 0.0, 0], ORIGIN, buff=0)
         gate_prop = VGroup(frame, glow_ring, door_leaf, knob)
 
         # Primary RIGHT (CORAL) — generously separated from center door frame
-        r_head = ar_title("مخاوف الكتل", size=38, color=CORAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_head = ar_title("مخاوف الكتل", size=SIZE.h2, color=CORAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_b1 = _ch07_bullet_line("درجات خاصة", CORAL, max_width=3.85, size=26)
         r_b2 = _ch07_bullet_line("توسيع المحاصصة", CORAL, max_width=3.85, size=26)
         r_stack = rtl_stack(r_head, divider(color=CORAL, width=3.45, opacity=0.5, stroke_width=1.6), r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_col = rtl_row(divider(color=CORAL, width=0.10, height=float(r_stack.height), orientation="v", style="bar", opacity=0.95), r_stack, buff=0.18, aligned_edge=UP)
 
         # Secondary LEFT (TEAL)
-        l_head = ar_title("المطلب المعلن", size=38, color=TEAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_head = ar_title("المطلب المعلن", size=SIZE.h2, color=TEAL, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch07_bullet_line("تقليل المناصب", TEAL, max_width=3.85, size=26)
         l_b2 = _ch07_bullet_line("ضبط الإنفاق", TEAL, max_width=3.85, size=26)
         l_stack = rtl_stack(l_head, divider(color=TEAL, width=3.45, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
@@ -622,7 +622,7 @@ class S50YasiriWarning(ShotScene):
         ])
         links = VGroup()
         for n2 in tier2:
-            links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.6, stroke_opacity=0.65))
+            links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.6, stroke_opacity=0.90))
         for idx, n3 in enumerate(tier3):
             parent = tier2[min(4, idx // 3)]
             links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.3, stroke_opacity=0.85))
@@ -755,7 +755,7 @@ class S51CountingUnits(ShotScene):
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.8, size=SIZE.body)
         l_rule = divider(color=CORAL, width=4.7, opacity=0.48, stroke_width=1.6)
 
-        sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95).set_fill(opacity=0.38)
+        sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95)
         r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
         l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
         r_body = centered_stack(r_top, grid25, r_sub, buff=0.28)
@@ -1071,7 +1071,7 @@ class S53PostsBeforeBudget(ShotScene):
             clause_lines=4,
             tilt_deg=(14, -20),
         )
-        r_hero = ar_title("بلا ميزانية", size=42, color=C.GOLD_LIGHT, max_width=3.80, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_hero = ar_title("بلا ميزانية", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.80, alignment="RIGHT", max_lines=1, strict_single_line=True)
         redact_lbl = ar("؟؟؟ د.ع", size=38, color=CREAM)
         redact_rail = divider(color=CORAL, width=0.07, height=max(0.50, float(redact_lbl.height) + 0.08), orientation="v", style="bar", opacity=0.95)
         redact_row = rtl_row(redact_rail, redact_lbl, buff=0.18)
@@ -1082,7 +1082,7 @@ class S53PostsBeforeBudget(ShotScene):
         ledger_prop = rtl_row(ledger_doc, r_meta, buff=0.28, aligned_edge=ORIGIN)
 
         # Secondary LEFT (Boxless CORAL 3 single-line bullets spanning full 80% safe width)
-        l_head = ar_title("كلفة مجهولة", size=36, color=C.CORAL_TINT, max_width=4.40, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_head = ar_title("كلفة مجهولة", size=SIZE.h2, color=C.CORAL_TINT, max_width=4.40, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch07_bullet_line("مناصب ورواتب", CORAL, max_width=4.40, size=26)
         l_b2 = _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.40, size=26)
         l_b3 = _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.40, size=26)
@@ -1258,10 +1258,10 @@ class S53EBudgetSessionDates(ShotScene):
         )
 
         # Secondary LEFT: Boxless Draft Budget Status Column with Date-Qualified Dec 29, 2026 Cutoff
-        s_head = ar_title("حالة موازنة 2027", size=40, color=CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        s_head = ar_title("حالة موازنة 2027", size=SIZE.subhead, color=CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         s_b1 = _ch07_bullet_line(BUDGET_2027_UNVOTED_SHORT_AR, CORAL, max_width=4.8, size=26)
         s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.8, size=26)
-        stamp_t = ar_title("بلا تصويت — 29/12", size=34, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        stamp_t = ar_title("بلا تصويت — 29/12", size=SIZE.h2, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
         stamp_bg = divider(color=CORAL, width=3.80, opacity=0.85, stroke_width=1.6)
         stamp = rtl_stack(stamp_t, stamp_bg, buff=0.10, aligned_edge=RIGHT)
         doc_content = rtl_stack(s_head, divider(color=CORAL, width=4.4, opacity=0.55, stroke_width=1.6), s_b1, s_b2, stamp, buff=0.26, aligned_edge=RIGHT)
@@ -1446,13 +1446,10 @@ class S53CArticle19Retain80(ShotScene):
             tilt_deg=(18.0, 0.0),
         )
         orbit_ring = _mark_lint_ignore(_ch07_orbital_telemetry_ring(radius=1.84, color=GOLD, accent=TEAL).next_to(gauge.get_center() + UP * 0.44, ORIGIN, buff=0))
-        for _gm in gauge.get_family():
-            if type(_gm).__name__ == "ThreeDVMobject":
-                _gm.lint_ignore = True
         gauge_unit = VGroup(orbit_ring, gauge)
 
         # Secondary LEFT: Article 19 draft budget breakdown + live 80%/20% retention split bar
-        art_title = ar_title(BUDGET_2027_ARTICLE19_TITLE_AR, size=34, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        art_title = ar_title(BUDGET_2027_ARTICLE19_TITLE_AR, size=SIZE.h2, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
         detail_hl = divider(color=GOLD, width=5.8, opacity=0.48, stroke_width=1.6)
         p1 = _ch07_bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=26)
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=26)

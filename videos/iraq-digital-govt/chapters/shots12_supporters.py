@@ -79,52 +79,11 @@ from components.three_d import (
     radial_gauge_3d,
     tower_3d,
 )
-from components.tokens import C, EASE, SIZE, ui_color
+from components.icons import load_icon
+from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
-
-
-def _geo_ministry_temple(color: str, *, height: float = 0.68) -> VGroup:
-    """Clean geometric ministry building glyph."""
-    from manim import Polygon
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    roof = Polygon([-0.34, 0.0, 0], [0.34, 0.0, 0], [0.0, 0.18, 0], fill_color=col, fill_opacity=0.94, stroke_width=0)
-    cols = VGroup(*[Rectangle(width=0.08, height=0.28, fill_color=col, fill_opacity=0.94, stroke_width=0) for _ in range(3)]).arrange(RIGHT, buff=0.10)
-    base = Rectangle(width=0.68, height=0.07, fill_color=col, fill_opacity=0.96, stroke_width=0)
-    g = VGroup(roof, cols, base).arrange(DOWN, buff=0.04)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_network_server(color: str, *, height: float = 0.68) -> VGroup:
-    """Clean geometric 3-blade network server glyph."""
-    from manim import RoundedRectangle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    blades = VGroup()
-    for _ in range(3):
-        bar = RoundedRectangle(corner_radius=0.03, width=0.58, height=0.13, fill_opacity=0.0, stroke_color=col, stroke_width=2.4)
-        led = Dot(radius=0.032, color=col, fill_opacity=0.98).move_to(bar.get_right() + LEFT * 0.10)
-        blades.add(VGroup(bar, led))
-    blades.arrange(DOWN, buff=0.05)
-    stem = Line(blades.get_bottom(), blades.get_bottom() + DOWN * 0.10, color=col, stroke_width=2.6)
-    bus = Line(LEFT * 0.24, RIGHT * 0.24, color=col, stroke_width=2.6).move_to(stem.get_end())
-    node = Dot(radius=0.042, color=col, fill_opacity=0.98).move_to(bus.get_center())
-    g = VGroup(blades, stem, bus, node)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_warn_tri(color: str, *, height: float = 0.44) -> VGroup:
-    """Clean geometric warning triangle with exclamation mark."""
-    from manim import Polygon, RoundedRectangle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    tri = Polygon([-0.26, -0.20, 0], [0.26, -0.20, 0], [0.0, 0.26, 0], fill_opacity=0.0, stroke_color=col, stroke_width=2.8)
-    bar = RoundedRectangle(corner_radius=0.015, width=0.05, height=0.16, fill_color=col, fill_opacity=0.96, stroke_width=0).shift(UP * 0.03)
-    dot = Dot(radius=0.032, color=col, fill_opacity=0.96).shift(DOWN * 0.11)
-    g = VGroup(tri, bar, dot)
-    g.scale_to_fit_height(height)
-    return g
 
 
 def _node_pillar(
@@ -402,10 +361,17 @@ class S93bAhmedKazem(ShotScene):
         sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
 
-        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, buff=0.26, aligned_edge=RIGHT)
-        hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.52, full_width_header=True)
+        # Concrete 3D consolidation pillars: 3 agencies merging into 1 unified mandate bar
+        p_a = block_3d(1.65, 0.18, 0.14, TEAL, fill_opacity=0.92, tilt_deg=(10, 0))
+        p_b = block_3d(1.65, 0.18, 0.14, SKY, fill_opacity=0.92, tilt_deg=(10, 0))
+        p_c = block_3d(1.65, 0.18, 0.14, GOLD, fill_opacity=0.92, tilt_deg=(10, 0))
+        mandate_rig = rtl_row(p_a, p_b, p_c, buff=0.24)
+
+        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24, aligned_edge=RIGHT)
+        hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.48, full_width_header=True)
         _fg = [
             ("float", speaker, {"amp": 0.025, "freq": 1.35}),
+            ("float", mandate_rig, {"amp": 0.025, "freq": 1.5, "phase": 0.7}),
             ("pulse", pt1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
             ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
         ]
@@ -413,7 +379,7 @@ class S93bAhmedKazem(ShotScene):
             self,
             p,
             None,
-            [(hdr, "rise"), (portrait, "grow"), (caption, "rise"), (role_sub, "rise"), (blk1, "rise"), (sep_mid, "fade"), (blk2, "pop")],
+            [(hdr, "rise"), (portrait, "grow"), (caption, "rise"), (role_sub, "rise"), (blk1, "rise"), (sep_mid, "fade"), (blk2, "pop"), (mandate_rig, "grow")],
             fg_motion=_fg,
             live_beats=lambda: [
                 (
@@ -560,10 +526,17 @@ class S95MinisterSolved(ShotScene):
         b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.60, size=SIZE.body, color=CREAM)
         b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.60, size=SIZE.body, color=C.CORAL_SOFT)
 
-        left_block = rtl_stack(hdr_row, hdr_rule, b1, b2, b3, buff=0.30, aligned_edge=RIGHT)
-        hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.56, title_gap=0.52, full_width_header=True)
+        # Concrete 3-indicator 3D status bar (1 solved TEAL + 2 unresolved GOLD/CORAL)
+        ind1 = block_3d(1.85, 0.20, 0.14, TEAL, fill_opacity=0.95, tilt_deg=(10, 0))
+        ind2 = block_3d(1.85, 0.20, 0.14, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.88, tilt_deg=(10, 0))
+        ind3 = block_3d(1.85, 0.20, 0.14, C.SURFACE_ELEVATED, accent=CORAL, fill_opacity=0.88, tilt_deg=(10, 0))
+        status_rig = rtl_row(ind1, ind2, ind3, buff=0.28)
+
+        left_block = rtl_stack(hdr_row, hdr_rule, status_rig, b1, b2, b3, buff=0.26, aligned_edge=RIGHT)
+        hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.56, title_gap=0.48, full_width_header=True)
         _fg = [
             ("float", minister, {"amp": 0.025, "freq": 1.35}),
+            ("float", status_rig, {"amp": 0.025, "freq": 1.5, "phase": 0.8}),
             ("pulse", b1.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 0.0}),
             ("pulse", b3.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2, "phase": 1.4}),
         ]
@@ -571,7 +544,7 @@ class S95MinisterSolved(ShotScene):
             self,
             p,
             None,
-            [(hdr, "rise"), (minister_portrait, "grow"), (minister_caption, "rise"), (hdr_row, "rise"), (hdr_rule, "fade"), (b1, "rise"), (b2, "rise"), (b3, "pop")],
+            [(hdr, "rise"), (minister_portrait, "grow"), (minister_caption, "rise"), (hdr_row, "rise"), (hdr_rule, "fade"), (status_rig, "grow"), (b1, "rise"), (b2, "rise"), (b3, "pop")],
             fg_motion=_fg,
             live_beats=lambda: [
                 (
@@ -591,8 +564,8 @@ class S96DedicatedMinistry(ShotScene):
     """Animated data-bridge connecting ministries on RIGHT + legislative blueprint schematic on LEFT."""
 
     def _build_bridge_and_blueprint(self):
-        min_a = _geo_ministry_temple(TEAL, height=0.68)
-        min_b = _geo_network_server(SKY, height=0.68)
+        min_a = load_icon("bank2", height=0.68, color=TEAL, bg=C.SURFACE_ELEVATED)
+        min_b = load_icon("hdd-network-fill", height=0.68, color=SKY, bg=C.SURFACE_ELEVATED)
         bridge_line = _divider(color=TEAL, width=2.30, orientation="h", stroke_width=2.6, opacity=0.95)
         bridge_arc = _mark_lint_ignore(Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6)).next_to(bridge_line, UP, buff=-0.12)
         bridge_pkt = _mark_lint_ignore(Dot(bridge_line.get_center(), radius=0.10, color=CREAM))
@@ -988,8 +961,8 @@ class S101PowersUnsettled(ShotScene):
         col3.visual = obj_draft
         col3.title_mob = c3_txt
 
-        warn1 = _geo_warn_tri(GOLD, height=0.44)
-        warn2 = _geo_warn_tri(CORAL, height=0.44)
+        warn1 = load_icon("exclamation-triangle-fill", height=0.44, color=GOLD, bg=C.SURFACE_ELEVATED)
+        warn2 = load_icon("exclamation-triangle-fill", height=0.44, color=CORAL, bg=C.SURFACE_ELEVATED)
         d1 = centered_stack(warn1, _divider(color=GOLD, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
         d2 = centered_stack(warn2, _divider(color=CORAL, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
 
