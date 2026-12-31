@@ -29,9 +29,7 @@ FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 _BANNED_DISCLAIMER = "رسم" + " " + "توضيحي"
 SHOT_FILES = sorted(CHAPTERS_DIR.glob("shots*.py"))
 DRIVERS_FILE = CHAPTERS_DIR / "drivers.py"
-_RELATIONAL_METHODS = frozenset({
-    "next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner",
-})
+_RELATIONAL_METHODS = frozenset({"next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner"})
 _RAW_POSITION_METHODS = frozenset({"move_to", "shift", "set_x", "set_y"})
 
 
@@ -65,14 +63,12 @@ def test_all_14_chapters_shots_and_drivers_integrity(repo_ast_cache):
     assert len(SHOT_FILES) == 14, f"Expected 14 shots*.py files, found {len(SHOT_FILES)}"
     assert DRIVERS_FILE.is_file(), "Consolidated chapters/drivers.py must exist"
     assert not list(CHAPTERS_DIR.glob("anim[0-9][0-9]_*.py")), "Legacy anim01..14 wrappers must be consolidated"
-
     drivers_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     driver_classes = {
         n.name for n in drivers_tree.body
         if isinstance(n, ast.ClassDef) and any(isinstance(b, ast.Name) and b.id == "ChapterDriver" for b in n.bases)
     }
     assert driver_classes == {f"Chapter{i:02d}" for i in range(1, 15)}
-
     rel_calls, raw_pos_calls = 0, 0
     static_raw_violations: list[str] = []
     for shot_path in SHOT_FILES:
@@ -86,9 +82,7 @@ def test_all_14_chapters_shots_and_drivers_integrity(repo_ast_cache):
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and node.name.startswith("S"):
                 bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
-                assert bases == {"ShotScene"}, (
-                    f"{shot_path.name}:{node.name} must inherit exclusively from ShotScene (got {sorted(bases)})"
-                )
+                assert bases == {"ShotScene"}, (f"{shot_path.name}:{node.name} must inherit exclusively from ShotScene (got {sorted(bases)})")
                 for sub in ast.walk(node):
                     if isinstance(sub, ast.Call):
                         name = sub.func.attr if isinstance(sub.func, ast.Attribute) else (sub.func.id if isinstance(sub.func, ast.Name) else "")
@@ -98,9 +92,7 @@ def test_all_14_chapters_shots_and_drivers_integrity(repo_ast_cache):
                             raw_pos_calls += 1
                             if not _is_animate_chain(sub.func):
                                 static_raw_violations.append(f"{shot_path.name}:L{sub.lineno}:{name}")
-    assert not static_raw_violations, (
-        f"Static raw coordinate calls forbidden in shots*.py: {static_raw_violations}"
-    )
+    assert not static_raw_violations, (f"Static raw coordinate calls forbidden in shots*.py: {static_raw_violations}")
     assert rel_calls > 0 and rel_calls / (rel_calls + raw_pos_calls) >= 0.85, (
         f"Pure Manim relational layout share below 85% (relational={rel_calls}, raw_pos={raw_pos_calls})"
     )
@@ -127,9 +119,7 @@ def test_3d_prism_zero_stroke_and_level_base_plinths(repo_ast_cache):
                 )
         if rel_path == "components/charts.py":
             assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
-
     from components.charts import progress_bar_rtl, timeline_nodes_rtl
-
     def _assert_level(mob, label: str):
         pts = mob.get_all_points()
         assert len(pts) > 0, f"{label} has no geometry points"
@@ -137,7 +127,6 @@ def test_3d_prism_zero_stroke_and_level_base_plinths(repo_ast_cache):
         left_y = pts[pts[:, 0] <= x_min + 1e-3][:, 1].min()
         right_y = pts[pts[:, 0] >= x_max - 1e-3][:, 1].min()
         assert abs(left_y - right_y) < 1e-2, f"{label} base tilted: left_y={left_y:.4f} vs right_y={right_y:.4f}"
-
     pb = progress_bar_rtl("جاهزية", 0.65, value_text="65%", tilt_deg=18)
     _assert_level(pb.track, "progress_bar_rtl.track")
     tl_h = timeline_nodes_rtl([("2024", "البداية"), ("2026", "التطبيق")], orientation="horizontal", tilt_deg=18)
@@ -179,7 +168,6 @@ def test_components_tokens_wcag_aa_and_sc_1_4_11():
     assert len(pairs) >= 12
     for fg_name, bg_name, ratio, is_large in pairs:
         assert ratio >= (3.0 if is_large else 4.5), f"{fg_name}/{bg_name}: {ratio:.2f}"
-
     # Alpha-composited track/border contrast meets WCAG 2.2 SC 1.4.11 (>= 3.0:1)
     for bg in (C.BG, C.SURFACE, C.INDIGO):
         comp = alpha_composite_hex(C.BORDER, bg, 1.0)
@@ -189,7 +177,6 @@ def test_components_tokens_wcag_aa_and_sc_1_4_11():
 def test_components_arabic_normalizer_and_icons_containment(tmp_path: Path):
     assert arabic._norm_ar_match_token("إِنَّ") == arabic._norm_ar_match_token("إن")
     assert arabic.AR_FONT == "Noto Kufi Arabic"
-
     # Direct icon resolution & containment security
     resolved = icons.resolve_icon_path("shield-check", pack="bootstrap")
     assert resolved.is_file() and resolved.suffix == ".svg"
@@ -204,7 +191,6 @@ def test_components_arabic_normalizer_and_icons_containment(tmp_path: Path):
 @pytest.mark.requires_pil
 def test_components_plates_grading_when_numpy_available(pil_image):
     from components import plates
-
     img = pil_image.new("RGB", (320, 180), (180, 120, 60))
     graded = plates.grade_image(img)
     assert graded.size == (320, 180)
@@ -215,7 +201,6 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     from components.arabic import ar, ar_lines, ar_paragraph
     from components.badges import fit_arabic_text
     from components.layout import SAFE_X, SAFE_Y, SAFE_Y_BOTTOM, place_rtl, rtl_stack
-
     # 1. Multi-line ar() defaults to RIGHT alignment (not Pango LTR left)
     ml = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40)
     assert getattr(ml, "_is_ar_multiline", False) and len(ml.submobjects) == 2
@@ -223,11 +208,9 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
     l0, l1 = ml.submobjects[0].get_left()[0], ml.submobjects[1].get_left()[0]
     assert abs(r0 - r1) < 1e-2, f"Expected right-aligned lines, got rights {r0:.3f} vs {r1:.3f}"
     assert abs(l0 - l1) > 0.3, "Unequal-length lines should not share a left edge"
-
     # Explicit CENTER alignment centers lines
     ml_c = ar("السطر الأول أطول بكثير من الثاني\nقصير", size=40, alignment="CENTER")
     assert abs(ml_c.submobjects[0].get_center()[0] - ml_c.submobjects[1].get_center()[0]) < 1e-2
-
     # 2. ar_lines, ar_paragraph, fit_arabic_text all right-align by default
     for mob in (
         ar_lines(["عنوان طويل جداً للتجربة", "قصير"], size=40),
@@ -237,7 +220,6 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
         assert len(mob.submobjects) >= 2
         rights = [m.get_right()[0] for m in mob.submobjects]
         assert max(rights) - min(rights) < 1e-2, f"Expected right-aligned stack, got rights={rights}"
-
     # 3. rtl_stack defaults to aligned_edge=RIGHT and place_rtl respects SMPTE + caption floor
     stack = rtl_stack(ar("سطر طويل جداً في الأعلى", size=40), ar("قصير", size=40))
     assert abs(stack.submobjects[0].get_right()[0] - stack.submobjects[1].get_right()[0]) < 1e-2
@@ -256,34 +238,28 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
     from components.sync import effective_font_size_for_mobject
     from components.tokens import SIZE
     from manim import Cylinder, Prism, Sphere, Surface
-
     assert not hasattr(shot_helpers, "gauge") and "gauge" not in shot_helpers.__all__
     assert SIZE.hero_kpi > SIZE.headline > SIZE.h1 > SIZE.subhead > SIZE.body >= MIN_FONT_SIZE
     assert SAFE_Y_BOTTOM == -3.20
-
     pbar = _helpers.progress_bar_rtl("جاهزية البنية التحتية", 0.72, value_text="72%", width=6.6)
     assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
     assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
-
     tl_v = _helpers.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
     assert not getattr(tl_v, "_is_3d", False) and getattr(tl_v.rail, "_is_3d", False)
     assert all(isinstance(n, Sphere) for n in tl_v.nodes) and len(tl_v.labels) == 2
     for row in tl_v.rows:
         assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
-
     tl_h = _helpers.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
     assert not getattr(tl_h, "_is_3d", False) and getattr(tl_h.geom_3d, "_is_3d", False) and len(tl_h.labels) == 2
     assert any(isinstance(m, Prism) for m in tl_h.rail.get_family())
     assert any(isinstance(m, Sphere) for m in tl_h.nodes.get_family())
     assert any(isinstance(m, Cylinder) for m in tl_h.nodes.get_family())
     assert tl_h.nodes[0].get_center()[0] > tl_h.nodes[-1].get_center()[0]
-
     bchart = _helpers.bar_chart_rtl([("بغداد", 82), ("البصرة", 64), ("نينوى", 48)], is_percent=True)
     assert getattr(bchart, "_is_3d", False) and len(bchart.rows) == 3
     assert all(isinstance(r.track, Prism) and isinstance(r.fill, Prism) for r in bchart.rows)
     assert bchart.rows[0].fill.width > bchart.rows[2].fill.width
-
     gauge = _helpers.gauge_rtl(76, "نسبة التغطية الرقمية")
     assert getattr(gauge, "_is_3d", False) and isinstance(gauge.arc, Surface) and isinstance(gauge.core, Cylinder)
     assert effective_font_size_for_mobject(gauge.label_mob) >= MIN_FONT_SIZE - 0.1
@@ -297,12 +273,10 @@ def test_rtl_grid_header_2x2_and_exports():
     import components
     from chapters import _helpers
     from components.layout import SAFE_X, SAFE_Y_BOTTOM
-
     grid = _helpers.rtl_grid()
     full_hdr = grid.header_zone("التحول الرقمي في العراق", kicker="الفصل الأول", subtitle="نظرة شاملة")
     assert full_hdr.get_right()[0] <= SAFE_X + 1e-2
     assert full_hdr.get_left()[0] >= grid.LOGO_CLEAR_LEFT_X - 0.05
-
     hdr = grid.header_zone("ركائز التحول الرقمي", title_size=50)
     assert hdr.get_top()[1] <= 4.0 and hdr.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-2
     for sym in components.__all__:
@@ -313,14 +287,11 @@ def test_rtl_grid_header_2x2_and_exports():
 def test_fail_fast_plates_never_write_indigo_cache(tmp_path, monkeypatch):
     """Missing photographic assets raise FileNotFoundError and never write an indigo fallback to cache."""
     from components import plates, realmedia
-
     with pytest.raises(FileNotFoundError, match="missing_photo.jpg"):
         plates.open_asset_rgb(tmp_path, "ch01", "missing_photo.jpg", allow_remote=False)
-
     engine = plates.ChapterPlateEngine("ch01", real_root=tmp_path, offline=True)
     with pytest.raises(FileNotFoundError, match="nonexistent_plate.jpg"):
         engine.open("nonexistent_plate.jpg")
-
     cache_dir = tmp_path / "bg_cache"
     monkeypatch.setattr(realmedia, "GRADED", cache_dir)
     monkeypatch.setattr(realmedia, "REAL", tmp_path / "bgs")
@@ -332,7 +303,6 @@ def test_fail_fast_plates_never_write_indigo_cache(tmp_path, monkeypatch):
 def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
     """Verify decoupling, FrameLinter/ShotScene hierarchy, zero dangling lazy exports, and truthful % bar scale."""
     import components
-
     plates_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "plates.py")
     assert not any(
         (isinstance(n, ast.ImportFrom) and n.module and "pipeline.media_selector" in n.module)
@@ -340,10 +310,8 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
         for n in ast.walk(plates_tree)
     )
     assert not any("pipeline.media_selector" in s for s in repo_ast_cache.string_constants(plates_tree))
-
     rm_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")
     assert not any("iraq-digital-govt" in s for s in repo_ast_cache.string_constants(rm_tree))
-
     sync_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")
     classes = {n.name: n for n in sync_tree.body if isinstance(n, ast.ClassDef)}
     assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
@@ -355,7 +323,6 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
         for n in ast.walk(classes["ShotScene"])
     )
     assert "ShotScene" in components._EXPORT_MAP
-
     for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()},):
         for sym, mod_name in export_map.items():
             mod_tree = repo_ast_cache.get_tree(REPO_ROOT / (mod_name.replace(".", "/") + ".py"))
@@ -372,7 +339,6 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
                 elif isinstance(node, (ast.Import, ast.ImportFrom)):
                     defined.update(a.asname or a.name for a in node.names)
             assert sym in defined, f"Dangling lazy export {sym!r} -> {mod_name}"
-
     charts_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "charts.py")
     fn_node = next(n for n in charts_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_resolve_bar_scale_max")
     ns: dict = {}
@@ -388,36 +354,24 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
 @pytest.mark.requires_numpy
 def test_bidi_percents_dead_api_removal_and_headless_imports():
     """Verify BiDi decimal percents, dead-API removal, and headless import safety without PIL/numpy."""
-    import subprocess
-
     import components
     from components import arabic, plates, realmedia
-
     # 1. Arabic BiDi decimal percents: consistent ASCII % after digits (N%) inside LRI..PDI, idempotent
-    for raw, expected_token in (
-        ("1.5%", "1.5%"),
-        ("2.5٪", "2.5%"),
-        ("1.5 %", "1.5%"),
-        ("-15%", "-15%"),
-        ("%1.5", "1.5%"),
-    ):
+    for raw, expected_token in (("1.5%", "1.5%"), ("2.5٪", "2.5%"), ("1.5 %", "1.5%"), ("-15%", "-15%"), ("%1.5", "1.5%")):
         expr = arabic.ar_numeric_expr(raw)
         assert expected_token in expr and "٪" not in expr
         assert expr.startswith(arabic.LRI) and expr.endswith(arabic.PDI)
         assert arabic.ar_numeric_expr(expr) == expr
-
     prep = arabic.prepare_arabic_text("سقف العمولة 1.5% إلى 2.5٪ لكل عملية")
     assert f"{arabic.LRI}1.5%{arabic.PDI}" in prep
     assert f"{arabic.LRI}2.5%{arabic.PDI}" in prep
     assert "٪" not in prep
-
     # 2. Dead indigo backdrop removed; no private _ exports in realmedia.__all__; 8K plate default
     assert not hasattr(plates, "make_clean_indigo_backdrop")
     assert not hasattr(realmedia, "make_clean_indigo_backdrop")
     assert "make_clean_indigo_backdrop" not in components._EXPORT_MAP
     assert all(not name.startswith("_") for name in realmedia.__all__)
     assert (plates.DEFAULT_W, plates.DEFAULT_H) == (7680, 4320)
-
     # 3. Headless import safety without PIL / numpy AND standalone components/sync.py execution
     headless_code = (
         "import sys; sys.modules['PIL'] = None; sys.modules['PIL.Image'] = None; "
@@ -425,15 +379,8 @@ def test_bidi_percents_dead_api_removal_and_headless_imports():
         "import components.realmedia, pipeline.qc_local; "
         "print('OK')"
     )
-    proc = subprocess.run(
-        [sys.executable, "-c", headless_code],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    proc = subprocess.run([sys.executable, "-c", headless_code], cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
     assert proc.returncode == 0 and "OK" in proc.stdout, proc.stderr
-
     sync_proc = subprocess.run(
         [sys.executable, str(REPO_ROOT / "components" / "sync.py")],
         cwd=str(REPO_ROOT),
@@ -452,9 +399,7 @@ def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
         from PIL import Image
     except ImportError:
         Image = None
-
     from pipeline import qc_local, thumbnail_gen
-
     # 1. Emblem cache invalidation on content change (requires Pillow)
     if Image is not None:
         emblem_path = tmp_path / "emblem.png"
@@ -464,17 +409,12 @@ def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
         Image.new("RGBA", (64, 64), (0, 255, 0, 255)).save(emblem_path)
         img_b = thumbnail_gen._load_clean_official_emblem(emblem_path, 32, 32)
         assert img_b.getpixel((16, 16))[:3] == (0, 255, 0)
-
     # 2. Local QC: discover_pytest_command, orphan-word punctuation stripping, 2 MB YouTube cover gate
     cmd = qc_local.discover_pytest_command()
     assert cmd[:3] == [sys.executable, "-m", "pytest"]
-
     srt_dir = tmp_path / "deliver_srt"
     srt_dir.mkdir()
-    (srt_dir / "captions.ar.srt").write_text(
-        "1\n00:00:00,000 --> 00:00:03,000\nالتحول الرقمي في،\nالعراق الحديث\n",
-        encoding="utf-8",
-    )
+    (srt_dir / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:03,000\nالتحول الرقمي في،\nالعراق الحديث\n", encoding="utf-8")
     cap_bad = qc_local.check_captions_readability(srt_dir)
     assert not cap_bad["ok"] and any("orphan" in v.lower() or "في" in v for v in cap_bad["violations"]), cap_bad
     (srt_dir / "captions.ar.srt").write_text(
@@ -483,7 +423,6 @@ def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
     )
     cap_good = qc_local.check_captions_readability(srt_dir)
     assert not any("orphan" in v.lower() or "ends with" in v.lower() for v in cap_good["violations"]), cap_good
-
     thumbs_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "thumbnails"
     img_files = sorted(p.name for p in thumbs_dir.iterdir() if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
     assert img_files == ["facebook_1080p.png", "youtube_4k.png"]
@@ -491,9 +430,7 @@ def test_emblem_cache_invalidation_caption_orphans_and_cover_qc(tmp_path):
     if Image is not None:
         with Image.open(yt_path) as yt_img:
             assert yt_img.size == (3840, 2160)
-    yt_audit = qc_local._audit_youtube_thumb_upload_limit(
-        REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt", None
-    )
+    yt_audit = qc_local._audit_youtube_thumb_upload_limit(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt", None)
     assert yt_audit["ok"] is True
     assert yt_audit["status"] in ("PASS", "WARN")
 
@@ -503,7 +440,6 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     """Verify 3D gauge WCAG, adapted icons, typography hierarchy, card_row alignment, and FrameLinter."""
     import numpy as np
     from manim import Group, ImageMobject, SVGMobject
-
     from components.arabic import ar_paragraph, ar_title
     from components.badges import fit_arabic_text, icon_badge
     from components.cards import card_row
@@ -511,12 +447,10 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     from components.sync import ShotScene, effective_font_size_for_mobject
     from components.three_d import radial_gauge_3d
     from components.tokens import C, MIN_FONT_SIZE, SIZE, contrast_ratio, luminance
-
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEAL)
     assert not gauge.core.shade_in_3d
     assert not gauge.readout.shade_in_3d
     assert contrast_ratio(gauge.readout.color.to_hex(), C.BG_DEEP) >= 4.5
-
     # Adapted icons never render raw black and icon_badge wraps icons cleanly inside dark glass
     adapted_black = load_icon("shield-slash-fill", color="#000000", height=0.6)
     assert getattr(adapted_black, "_is_adapted_icon", False) is True
@@ -524,7 +458,6 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     ib = icon_badge("shield-slash-fill", C.CORAL, size=0.80, shape="rounded")
     assert getattr(ib, "_is_styled_icon", False) is True
     assert ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
-
     # Typography hierarchy: ar_title/ar_paragraph & fit_arabic_text preserve visual hierarchy on wrap
     assert SIZE.hero_kpi > SIZE.headline > SIZE.h1 > SIZE.card_title > SIZE.subhead > SIZE.body >= MIN_FONT_SIZE
     h_mob = ar_title("التحول الرقمي في العراق", size=SIZE.headline, max_width=8.0)
@@ -532,12 +465,10 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
     wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
     assert effective_font_size_for_mobject(wrapped_title) >= 46.0
-
     c_short = make_panel_box(5.2, 1.4, C.TEAL)
     c_tall = make_panel_box(5.2, 2.4, C.GOLD)
     row = card_row([c_short, c_tall], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
-
     # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
     linter = ShotScene()
     arr = np.full((64, 64, 3), 200, dtype=np.uint8)
@@ -546,7 +477,6 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     linter.mobjects = [Group(fg1), Group(fg2)]
     issues = linter.lint_frame(strict=False)
     assert any("overlap" in str(i).lower() for i in issues), f"Expected overlap issue, got {issues}"
-
     # FrameLinter catches raw unmodified black SVGMobjects while passing styled icon_badge
     raw_svg = SVGMobject(str(resolve_icon_path("shield-slash-fill", pack="bootstrap")))
     raw_svg.set_fill("#000000", opacity=1.0).scale_to_fit_height(0.8).move_to([0.0, 0.0, 0.0])
@@ -554,7 +484,6 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     icon_linter.mobjects = [raw_svg]
     raw_issues = icon_linter.lint_frame(strict=False, require_logo=False)
     assert any(i.get("kind") == "raw_icon_unadapted" for i in raw_issues), f"Expected raw_icon_unadapted, got {raw_issues}"
-
     clean_linter = ShotScene()
     clean_linter.mobjects = [ib.move_to([0.0, 0.0, 0.0])]
     clean_issues = clean_linter.lint_frame(strict=False, require_logo=False)
@@ -565,11 +494,8 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
 def test_paired_icon_sizing_and_styled_badges():
     """Verify paired icons scale to ~1.33x (4/3) of paired text height and use styled icon_badge."""
     from types import SimpleNamespace
-
     from components.icons import PAIRED_ICON_SCALE, paired_icon_height
-
     assert abs(PAIRED_ICON_SCALE - (4.0 / 3.0)) < 1e-9
-
     # Headless-safe sizing & clamping
     fake_single = SimpleNamespace(height=0.60)
     assert abs(paired_icon_height(fake_single) - 0.80) < 1e-6
@@ -578,16 +504,12 @@ def test_paired_icon_sizing_and_styled_badges():
     assert abs(paired_icon_height(SimpleNamespace(height=0.10), min_height=0.42) - 0.42) < 1e-6
     assert abs(paired_icon_height(SimpleNamespace(height=1.50), max_height=0.90) - 0.90) < 1e-6
     assert abs(paired_icon_height(None, font_size=48) - ((48.0 / 72.0) * PAIRED_ICON_SCALE)) < 1e-6
-
     from components.badges import big, icon_badge
     from components.icons import load_icon
-    from components.tokens import C
-
     sample_lbl = big("اختبار أيقونة", size=44, color=C.CREAM)
     paired_badge = icon_badge("bank", C.GOLD, paired_text=sample_lbl)
     assert getattr(paired_badge, "_is_styled_icon", False) is True
     assert abs((paired_badge.icon_mob.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
-
     paired_raw = load_icon("bank", color=C.GOLD, paired_text=sample_lbl)
     assert getattr(paired_raw, "_is_adapted_icon", False) is True
     assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
@@ -596,10 +518,8 @@ def test_paired_icon_sizing_and_styled_badges():
 def test_ch01_07_portraits_floor_and_commercis_factual_fix(repo_ast_cache):
     """Commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
-
     assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_PAIR_HEIGHT >= 3.8
-
     cloud_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots03_cloud.py"))
     assert not any("WooCommerce" in s for s in cloud_strings)
     assert any("Commercis" in s for s in cloud_strings)
@@ -608,7 +528,6 @@ def test_ch01_07_portraits_floor_and_commercis_factual_fix(repo_ast_cache):
 def test_all_chapters_bind_episode_facts_and_qi_arabic_copy(repo_ast_cache):
     """All 14/14 chapter shot modules bind episode_facts.py, caveated staff counts, and Arabic Qi localization."""
     import episode_facts as ef
-
     shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
     assert len(shot_files) == 14
     for sf in shot_files:
@@ -619,7 +538,6 @@ def test_all_chapters_bind_episode_facts_and_qi_arabic_copy(repo_ast_cache):
             for n in ast.walk(tree)
         )
         assert imports_ef, f"{sf.name} must import episode_facts.py"
-
     assert (ef.RESEARCH_AUTHORITY_STAFF_AR, ef.RESEARCH_AUTHORITY_STAFF_EN) == ("حوالي 4,000", "~4,000")
     assert (ef.CABINET_DECISION_AR, ef.CITED_DECISION_AR) == ("590", "950")
     for fname in ("shots07_boycott.py", "shots08_structure.py", "shots09_science.py"):
@@ -627,7 +545,6 @@ def test_all_chapters_bind_episode_facts_and_qi_arabic_copy(repo_ast_cache):
         assert "RESEARCH_AUTHORITY_STAFF_AR" in repo_ast_cache.names_used(tree)
         consts = set(repo_ast_cache.string_constants(tree))
         assert "4,000" not in consts and "4000" not in consts
-
     s10_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py"))
     s10_joined = "\n".join(s10_strings)
     for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل", "Pay By Qi", "Qi Gateway", "Qi Wallet", "بوابة كي"):
@@ -645,8 +562,6 @@ def test_single_line_overflow_inline_metrics_and_panel_parity(make_panel_box):
     from components.cards import RTLGrid, card_row
     from components.charts import bar_chart_rtl, progress_bar_rtl
     from components.layout import LayoutOverflowError
-    from components.tokens import C
-
     assert not hasattr(_badges_mod, "headline")
     assert not hasattr(_cards_mod, "panel")
     long_ar = "هذا عنوان عربي طويل جداً يتجاوز عرض البطاقة بشكل متعمد لاختبار منع الالتفاف"
@@ -659,15 +574,12 @@ def test_single_line_overflow_inline_metrics_and_panel_parity(make_panel_box):
     ):
         with pytest.raises(LayoutOverflowError):
             call()
-
     ok_bar = progress_bar_rtl("معدل التحول الرقمي", 0.60, value_text="60%", width=6.8)
     assert not getattr(ok_bar.label_mob, "_is_ar_multiline", False)
     assert ok_bar.label_mob.get_left()[0] > ok_bar.value_mob.get_right()[0]
-
     _ml, val_mob, unit_mob = build_inline_metric_unit("2,000", "دينار", value_color=C.TEAL)
     assert val_mob.get_center()[0] > unit_mob.get_center()[0]
     assert abs(val_mob.get_center()[1] - unit_mob.get_center()[1]) < 0.20
-
     c1 = make_panel_box(4.2, 1.4, C.GOLD)
     c2 = make_panel_box(4.2, 2.2, C.GOLD)
     row = card_row([c1, c2], buff=0.3)
@@ -677,8 +589,6 @@ def test_single_line_overflow_inline_metrics_and_panel_parity(make_panel_box):
 @pytest.mark.requires_numpy
 def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, live_static_ast_audit, repo_ast_cache):
     """Verify the 5 rebuilt shots pass HD clip audit, static AST audit, and RTL/clearance structural invariants."""
-    from pipeline.common import read_png_dimensions
-
     rebuilt_clips = (
         "ch04_S26MarketReality.png",
         "ch06_S39Study133.png",
@@ -691,13 +601,10 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
         assert p.is_file(), f"Missing rebuilt HD clip: {fname}"
         dims = read_png_dimensions(p)
         assert dims == (1280, 720), f"{fname} expected 1280x720, got {dims}"
-
     clips_res = live_clips_audit
     assert clips_res["ok"] is True and clips_res["checked_count"] == 138
-
     ast_res = live_static_ast_audit
     assert ast_res["ok"] is True, f"AST violations: {ast_res['violations']}"
-
     # Structural source invariants for the 5 rebuilt ShotScene classes
     def _class_src(filename: str, cls_name: str) -> str:
         text, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / filename)
@@ -706,20 +613,15 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
             if isinstance(n, ast.ClassDef) and n.name == cls_name:
                 return "\n".join(lines[n.lineno - 1 : n.end_lineno])
         raise AssertionError(f"{cls_name} not found in {filename}")
-
     s26 = _class_src("shots04_money.py", "S26MarketReality")
     assert re.search(r"grid\.split\(\s*dinar_photo\s*,\s*supporting_panel", s26), "S26 must place dinar_photo on RIGHT"
-
     s39 = _class_src("shots06_origin.py", "S39Study133")
     assert "scan_track" in s39 and "dossier_scan" in s39
-
     s62 = _class_src("shots08_structure.py", "S62NameShrunk")
     assert "intentional_strikethrough = True" in s62 and ".next_to(l_dropped, DOWN" not in s62
-
     s89 = _class_src("shots11_data.py", "S89WhoSeesData")
     assert re.search(r"rtl_row\(\s*eye_diagram\s*,\s*divider\s*,\s*q_list", s89), "S89 must place eye_diagram on RIGHT"
     assert "CH11_PLATES.bleed(" not in s89
-
     s93 = _class_src("shots12_supporters.py", "S93ScatteredFields")
     assert "_mark_lint_ignore" not in s93
     assert "buff=0.24" in s93 and "buff=0.22" in s93
@@ -729,17 +631,13 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
 @pytest.mark.requires_numpy
 def test_cues_script_parity_and_retention_beats(repo_ast_cache):
     """Every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
-    import importlib
     from components.cues import _normalize_ar_token
-
     ep_dir = CHAPTERS_DIR.parent
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
     drivers = importlib.import_module("chapters.drivers")
-
     script_text = repo_ast_cache.get_text(ep_dir / "script-round36.txt")
     norm_script = " ".join(_normalize_ar_token(w) for w in script_text.split() if _normalize_ar_token(w))
-
     # Collect all CHxx_WORD_CUES across drivers
     ch_cue_maps: dict[int, dict[str, str]] = {}
     for ch_idx in range(1, 15):
@@ -750,24 +648,18 @@ def test_cues_script_parity_and_retention_beats(repo_ast_cache):
         for key, phrase, _fallback in cues:
             cmap[key] = phrase
         ch_cue_maps[ch_idx] = cmap
-
     # 1. s04.unit aligned inside S04SecondAfterOil on 'بالمدخلات المالية'
     assert ch_cue_maps[1].get("s04.unit") == "بالمدخلات المالية"
     assert ch_cue_maps[1].get("s04.unit") != "المحك"
-
     # 2. ch03 & ch05 re-hook keys present
     assert "rehook.ch03_google_reality" in ch_cue_maps[3]
     assert "rehook.ch05_customs_reality" in ch_cue_maps[5]
-
     # 3. Every ChapterXX.RETENTION_BEATS key exists in its chapter's CHxx_WORD_CUES
     for ch_num in range(1, 15):
         ch_cls = getattr(drivers, f"Chapter{ch_num:02d}")
         for beat in getattr(ch_cls, "RETENTION_BEATS", ()):
             cue_key = beat[0]
-            assert cue_key in ch_cue_maps[ch_num], (
-                f"Chapter{ch_num:02d}.RETENTION_BEATS key {cue_key!r} missing from CH{ch_num:02d}_WORD_CUES"
-            )
-
+            assert cue_key in ch_cue_maps[ch_num], (f"Chapter{ch_num:02d}.RETENTION_BEATS key {cue_key!r} missing from CH{ch_num:02d}_WORD_CUES")
     # 4. Every cue phrase matches normalized script-round36.txt (allowing Arabic clitic prefixes)
     for ch_num, cmap in ch_cue_maps.items():
         for key, phrase in cmap.items():
@@ -787,11 +679,7 @@ def test_opening_timing_and_ch10_pre_motion_ast(repo_ast_cache):
         isinstance(kw, ast.keyword) and kw.arg == "cap" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.50
         for kw in ast.walk(s01_cls)
     )
-    assert any(
-        isinstance(n, ast.IfExp) and isinstance(n.orelse, ast.Constant) and n.orelse.value == 0.50
-        for n in ast.walk(s01_cls)
-    )
-
+    assert any(isinstance(n, ast.IfExp) and isinstance(n.orelse, ast.Constant) and n.orelse.value == 0.50 for n in ast.walk(s01_cls))
     s10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
     assert "play_rehook_beat" not in repo_ast_cache.call_names(s10_tree)
     drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
@@ -804,7 +692,6 @@ def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch, make_stub_scene
     """_cine_cued / cine(mode='cued') executes motion callback only when animate_mode=True."""
     from manim import Mobject
     from components import shot_helpers
-
     for attr, fn in (
         ("store_shot", lambda *a, **k: None),
         ("header", lambda *a, **k: object()),
@@ -813,7 +700,6 @@ def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch, make_stub_scene
         ("crossfade_plate", lambda *a, **k: None),
     ):
         monkeypatch.setattr(shot_helpers, attr, fn)
-
     called_static: list[str] = []
     called_anim: list[str] = []
     shot_helpers.cine(make_stub_scene(False), Mobject(), [], mode="cued", motion=lambda sc: called_static.append("ran"))
@@ -823,11 +709,7 @@ def test_cine_cued_motion_runs_only_in_animate_mode(monkeypatch, make_stub_scene
 
 def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
     """All 30 ShotScene classes across ch05, ch06, ch07 wire a motion= callback to cine()."""
-    expected_counts = {
-        "shots05_budget.py": 7,
-        "shots06_origin.py": 8,
-        "shots07_boycott.py": 15,
-    }
+    expected_counts = {"shots05_budget.py": 7, "shots06_origin.py": 8, "shots07_boycott.py": 15}
     total_checked = 0
     for fname, expected in expected_counts.items():
         src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
@@ -850,24 +732,19 @@ def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
 @pytest.mark.requires_manim
 def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch, repo_ast_cache):
     """Replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
-    import importlib
-
     # 1. Replaced media_manifest plates block old off-subject Wikimedia filenames
     manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
     by_path = {item["path"]: item for item in manifest}
     s93_entry = by_path["ch11_14/s93_digital_transform_hub.jpg"]
     assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("source_url", "")
     assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("attribution", "")
-
     stamp_entry = by_path["ch05_07/stamp_office.jpg"]
     assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("source_url", "")
     assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("attribution", "")
-
     # 2. S53PostsBeforeBudget uses Arabic '؟؟؟ د.ع' (single space via ar()) and not Latin '???'
     ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
     assert any("؟؟؟ د.ع" in s for s in ch07_strings)
     assert not any("???  د.ع" in s or "؟؟؟  د.ع" in s for s in ch07_strings)
-
     # 3. S81eQiMerchantChannels uses '2% إلى 6%' via ar_numeric_expr
     ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
     num_expr_args = {
@@ -877,18 +754,13 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch,
         and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
     }
     assert {"2%", "6%"}.issubset(num_expr_args)
-
     # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
     ep_dir = CHAPTERS_DIR.parent
     if str(ep_dir) not in sys.path:
         sys.path.insert(0, str(ep_dir))
     shots14 = importlib.import_module("chapters.shots14_tests")
     # Gitignored assets/real/ photos are not checked into CI; stub the background plate only.
-    monkeypatch.setattr(
-        shots14.CH11_PLATES,
-        "plate",
-        lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0),
-    )
+    monkeypatch.setattr(shots14.CH11_PLATES, "plate", lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0))
     end_scene = shots14.S124EndBridge()
     assert float(end_scene.MIN_ACTIVE_DURATION) >= 6.0
     _plate, foreground = end_scene.build()
@@ -910,18 +782,13 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
     and Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
     three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
-
     for fname in ("shots02_promises.py", "shots04_money.py"):
         src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
         motion_hits = 0
         three_d_hits = 0
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
-                fn = (
-                    node.func.attr
-                    if isinstance(node.func, ast.Attribute)
-                    else (node.func.id if isinstance(node.func, ast.Name) else "")
-                )
+                fn = (node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else ""))
                 if fn in motion_tokens:
                     motion_hits += 1
                 if fn in three_d_tokens:
@@ -930,7 +797,6 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
                     motion_hits += 1
         assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
-
     ch04_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py")
     ch04_num_args = {
         c.args[0].value
@@ -939,10 +805,8 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
         and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
     }
     assert {"10%", "20%"}.issubset(ch04_num_args)
-
     ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
     assert not any("% ؟" in s for s in ch07_strings)
-
     ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
     assert not any(isinstance(n, ast.FunctionDef) and n.name == "_deduction_split_bar" for n in ast.walk(ch10_tree))
     block_dims = {
@@ -958,27 +822,18 @@ def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
     (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
     three_d_tokens = {"Prism", "Cylinder", "cylinder_3d", "Surface", "radial_gauge_3d"}
-
     for fname in ("shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"):
         src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
         motion_hits = 0
         three_d_hits = 0
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
-                fn = (
-                    node.func.attr
-                    if isinstance(node.func, ast.Attribute)
-                    else (node.func.id if isinstance(node.func, ast.Name) else "")
-                )
+                fn = (node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else ""))
                 if fn in motion_tokens:
                     motion_hits += 1
                 if fn in three_d_tokens:
                     three_d_hits += 1
-                if any(
-                    kw.arg == "fg_motion"
-                    and not (isinstance(kw.value, ast.Constant) and kw.value.value is None)
-                    for kw in node.keywords
-                ):
+                if any(kw.arg == "fg_motion" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in node.keywords):
                     motion_hits += 1
         assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
@@ -987,15 +842,12 @@ def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
 def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(repo_ast_cache):
     """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
     import episode_facts as ef
-    from pipeline.common import read_png_dimensions
-
     assert ef.CBI_OFFICIAL_RATE_IQD == 1510
     assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
     assert ef.CBI_OFFICIAL_RATE_2025_IQD == 1310
     assert ef.CBI_OFFICIAL_RATE_2025_AR == "1,310"
     assert ef.DINAR_CONVERSION_USD_MILLIONS == 3.7
     assert ef.DINAR_CONVERSION_USD_AR == "3.7"
-
     s21b_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots04_money.py", "S21bDinarConversion")
     assert s21b_cls is not None
     s21b_names = repo_ast_cache.names_used(s21b_cls)
@@ -1006,13 +858,11 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(repo_ast_cache):
     assert "_pill_badge" not in s21b_calls, "S21bDinarConversion must be boxless (no _pill_badge)"
     assert any(isinstance(kw, ast.keyword) and kw.arg == "icon_height" for kw in ast.walk(s21b_cls))
     assert not any("1,310" in s or "4.3" in s for s in s21b_strings)
-
     # Chapter 5 historical 2025 fiscal-year actuals must retain 1,310
     s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
     assert "CBI_OFFICIAL_RATE_2025_AR" in repo_ast_cache.names_used(s05_tree) or any(
         "1,310" in s for s in repo_ast_cache.string_constants(s05_tree)
     )
-
     clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
     assert clip_path.is_file()
     assert read_png_dimensions(clip_path) == (1280, 720)
@@ -1025,9 +875,7 @@ def test_ch01_ch07_bignum_floor_and_title_width_ast(repo_ast_cache):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            fn = node.func.id if isinstance(node.func, ast.Name) else (
-                node.func.attr if isinstance(node.func, ast.Attribute) else ""
-            )
+            fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
             if fn in ("bignum", "shot_bignum"):
                 for kw in node.keywords:
                     if kw.arg == "size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
@@ -1054,9 +902,7 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            fn_name = node.func.id if isinstance(node.func, ast.Name) else (
-                node.func.attr if isinstance(node.func, ast.Attribute) else ""
-            )
+            fn_name = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
             if fn_name == "DecimalNumber":
                 mob_cls_kw = next((kw for kw in node.keywords if kw.arg == "mob_class"), None)
                 assert mob_cls_kw is not None and "AR_FONT" in repo_ast_cache.names_used(mob_cls_kw.value)
@@ -1068,7 +914,6 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
                 sz_kw = next((kw for kw in node.keywords if kw.arg == "size"), None)
                 if sz_kw is not None and isinstance(sz_kw.value, ast.Constant) and isinstance(sz_kw.value.value, (int, float)):
                     assert float(sz_kw.value.value) >= 38.0
-
     s124_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S124EndBridge")
     s124_dims = [
         (float(sub.value.elts[0].value), float(sub.value.elts[1].value))
@@ -1142,7 +987,6 @@ def test_rebuilt_hd_clips_structural_and_dimensions(repo_ast_cache):
     assert "chart_unit" in repo_ast_cache.names_used(ch09_tree)
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
         assert "ar_paragraph" not in repo_ast_cache.call_names(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
-
     dim_only = ("ch08_S54NotFromZero.png", "ch09_S68Merged2015.png", "ch09_S69NineYears.png", "ch10_S81dLocal.png", "ch13_S110Benchmark.png")
     for clip_name in dim_only + _REBUILT_VISUAL_QC_CLIPS:
         clip_path = CLIPS_DIR / clip_name
@@ -1183,7 +1027,6 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
         assert wired == expected_count, f"{fname}: expected {expected_count} wired headers, got {wired}"
         checked_header_shots += wired
     assert checked_header_shots == 57
-
     for fname, cls_name in (("shots02_promises.py", "S16DigitalDinar"), ("shots04_money.py", "S24SocialAds"), ("shots04_money.py", "S27SavingClaim")):
         cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
         has_place_head_false = any(
@@ -1191,7 +1034,6 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
             for sub in ast.walk(cls_node)
         )
         assert has_place_head_false, f"{cls_name} must preserve place_head=False"
-
     motion_files = (
         "shots01_opening.py", "shots02_promises.py", "shots03_cloud.py", "shots04_money.py",
         "shots08_structure.py", "shots09_science.py", "shots10_obstacles.py",
@@ -1215,7 +1057,6 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
     from components.cues import align_chapters_word_cues, summarize_alignment_matches
     import chapters.drivers as drv
-
     data = repo_ast_cache.get_json(EPISODE_DIR / "script_segments.json")
     gap_s, segs = float(data.get("gap_s", 0.1)), data["segments"]
     sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
@@ -1236,13 +1077,11 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
         span = chapter_spans.setdefault(ch_id, [seg_start, seg_end])
         span[0], span[1] = min(span[0], seg_start), max(span[1], seg_end)
         cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
-
     span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
     ch_cues = {f"ch{i:02d}": list(getattr(drv, f"CH{i:02d}_WORD_CUES")) for i in range(1, 15)}
     aligned = align_chapters_word_cues(ch_cues, words, chapter_spans=span_tuples)
     summary = summarize_alignment_matches(aligned)
     assert summary["match_rate"] == 1.0 and summary["unmatched_cues"] == 0, summary
-
     forbidden_ar = set("پچگژڤ")
     gaps_gt_8, tails_gt_8, inversions = [], [], []
     for i in range(1, 15):
@@ -1280,7 +1119,6 @@ def test_s05_gtmi_no_iraq_sublabel_and_math_layout(repo_ast_cache):
     str_literals = set(repo_ast_cache.string_constants(s05_cls))
     assert "العراق" not in str_literals and "من 100" not in str_literals
     assert {"السعودية", "الأردن"}.issubset(str_literals)
-
     seen_peer_headers: set[str] = set()
     for node in ast.walk(s05_cls):
         if isinstance(node, ast.Call) and _call_name(node) == "scaled_ar_label" and node.args:
@@ -1320,7 +1158,6 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
     assert len(opening_classes) == 8
     for cls in opening_classes:
         assert {"reveal_text", "cue_word_timestamps"}.issubset(repo_ast_cache.call_names(cls)), cls.name
-
     total_shots, ch11_14_live_beat_shots = 0, 0
     for shot_path in SHOT_FILES:
         tree = repo_ast_cache.get_tree(shot_path)
@@ -1337,23 +1174,16 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
 
 def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_pacing_audit, repo_ast_cache):
     """Verify drivers.py beat clusters are monotonic/non-overrunning and all 14 chapter tail holds <= 8.0s."""
-    from pipeline import qc_local
-
     # 1. Pure-AST check of CH01_WORD_CUES..CH14_WORD_CUES beat clusters in drivers.py
     tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     word_cues: dict[str, list] = {}
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:
-                if (
-                    isinstance(target, ast.Name)
-                    and target.id.endswith("_WORD_CUES")
-                    and isinstance(node.value, (ast.List, ast.Tuple))
-                ):
+                if (isinstance(target, ast.Name) and target.id.endswith("_WORD_CUES") and isinstance(node.value, (ast.List, ast.Tuple))):
                     ch_name = target.id.removesuffix("_WORD_CUES")
                     word_cues[ch_name] = ast.literal_eval(node.value)
     assert len(word_cues) == 14, f"Expected 14 chapter *_WORD_CUES lists, got {len(word_cues)}"
-
     beat_re = re.compile(r"^(.+?[.:]beat)(\d+)$")
     beat_violations: list[str] = []
     for ch, cues in word_cues.items():
@@ -1377,7 +1207,6 @@ def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_p
                 if cur_t - prev_t < 0.40 - 1e-6:
                     beat_violations.append(f"{ch}:{prefix} spacing < 0.40s: {prev_k}({prev_t}) -> {cur_k}({cur_t})")
     assert not beat_violations, f"Beat cluster violations: {beat_violations}"
-
     # 2. Full qc_local pacing (session-cached) + driver word-cue alignment checks
     pacing = live_retention_pacing_audit
     assert pacing["ok"] is True, f"check_retention_pacing failed: {pacing.get('violations')}"
@@ -1385,7 +1214,6 @@ def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_p
     assert len(tail_holds) == 14
     for ch, hold_s in tail_holds.items():
         assert hold_s <= 8.0, f"{ch} tail hold {hold_s:.3f}s exceeds 8.0s"
-
     audit = qc_local._audit_driver_word_cues(EPISODE_DIR, "iraq-digital-govt")
     assert audit["ok"] is True and not audit.get("violations"), f"_audit_driver_word_cues failed: {audit}"
 
@@ -1406,32 +1234,23 @@ def test_rebuilt_chapter_drivers_semantic_order_and_keys(repo_ast_cache):
             if m:
                 for stmt in node.body:
                     if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
-                        shots[int(m.group(1))] = [
-                            e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts
-                        ]
-
+                        shots[int(m.group(1))] = [e.attr if isinstance(e, ast.Attribute) else e.id for e in stmt.value.elts]
     # Chapter 01: spoken order, s04.unit inside s04.*, no s06.beat* stretch
-    assert shots[1] == [
-        "S01Hook", "S03ExpansionCost", "S05Gtmi", "S06Title",
-        "S04SecondAfterOil", "S02NoLaw", "S07NameShrink", "S08FourGoals",
-    ]
+    assert shots[1] == ["S01Hook", "S03ExpansionCost", "S05Gtmi", "S06Title", "S04SecondAfterOil", "S02NoLaw", "S07NameShrink", "S08FourGoals"]
     ch01_keys = [k for k, _, _ in cues[1]]
     assert ch01_keys.index("s04.plate") < ch01_keys.index("s04.unit") < ch01_keys.index("s04.out")
     assert not any(k.startswith("s06.beat") for k in ch01_keys)
-
     # Chapter 06: no s37.lead*/beat* or s44.beat*, s43 on 'ومنو يقودها', s44.digital first in s44.*
     ch06_map = {k: p for k, p, _ in cues[6]}
     ch06_keys = [k for k, _, _ in cues[6]]
     assert not any(k.startswith(("s37.lead", "s37.beat", "s44.beat")) for k in ch06_keys)
     assert ch06_map["s43.name"] == "ومنو يقودها"
     assert ch06_keys.index("s44.digital") < ch06_keys.index("s44.military") < ch06_keys.index("s44.adviser")
-
     # Chapters 10 & 11: S84..S86 moved to start of Chapter 11; Chapter 10 ends after S83; no s87.lead*
     assert shots[10][-1] == "S83NoDisputeMechanism"
     assert not any(s in shots[10] for s in ("S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"))
     assert shots[11][:3] == ["S84AiNeedsGround", "S85WhoIsResponsible", "S86SameSlogan"]
     assert not any(k.startswith("s87.lead") for k, _, _ in cues[11])
-
     # Chapter 14: S113/S114 in Test 2, S120 on 'بالتعليقات', S121aBudgetVotePostponed removed
     assert "S121aBudgetVotePostponed" not in shots[14]
     assert not any(k.startswith("s121a.") for k, _, _ in cues[14])
@@ -1469,29 +1288,22 @@ _THREE_COL_DIVIDER_SHOTS = (
 @pytest.mark.requires_pil
 def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
     """Verify all 19 split-divider and 3-column divider shots share exact icon Y and divider gaps."""
-    import importlib
-
     import manim
     from PIL import Image
-
     from components import plates as _plates, realmedia as _realmedia
-
     dummy_png = tmp_path / "dummy_plate.png"
     Image.new("RGB", (640, 360), (14, 18, 38)).save(dummy_png)
     real_open, real_bg = _plates.open_asset_rgb, _realmedia.render_bg_plate
-
     def _safe_open(rel_path, *args, **kwargs):
         try:
             return real_open(rel_path, *args, **kwargs)
         except FileNotFoundError:
             return Image.new("RGB", (640, 360), (14, 18, 38))
-
     def _safe_bg(name, *args, **kwargs):
         try:
             return real_bg(name, *args, **kwargs)
         except FileNotFoundError:
             return str(dummy_png)
-
     monkeypatch.setattr(_plates, "open_asset_rgb", _safe_open)
     monkeypatch.setattr(_realmedia, "render_bg_plate", _safe_bg)
     cfg = {"dry_run": True, "write_to_movie": False, "save_last_frame": False, "disable_caching": True, "verbosity": "ERROR"}
@@ -1568,30 +1380,24 @@ def test_drivers_outro_focus_kwargs_and_push_targets(repo_ast_cache):
     }
     assert "next_shot_end" in cfg_keys
     assert "max_budget" not in cfg_keys
-
     assert len(chapters) == 14
     assert sum(len(info["pushes"]) for info in chapters.values()) >= 80
-
     shot_calls: dict[str, set[str]] = {}
     for p in sorted(CHAPTERS_DIR.glob("shots*.py")):
         p_tree = repo_ast_cache.get_tree(p)
         for n in p_tree.body:
             if isinstance(n, ast.ClassDef):
                 shot_calls[n.name] = repo_ast_cache.call_names(n)
-
     cine_funcs = {"cine", "show_cued", "show", "cine_graph_hud", "cine_linear", "show_shot", "cine_cued", "cine_graph"}
     for ch_num, info in sorted(chapters.items()):
         for sname in info["pushes"]:
             assert sname in info["shots"], f"Ch{ch_num:02d}: push shot {sname} missing from SHOTS"
-            assert shot_calls.get(sname, set()) & cine_funcs, (
-                f"Ch{ch_num:02d}: push shot {sname} does not route through cine()"
-            )
+            assert shot_calls.get(sname, set()) & cine_funcs, (f"Ch{ch_num:02d}: push shot {sname} does not route through cine()")
 
 
 def test_chapter_camera_push_budget_simulation(repo_ast_cache):
     """Simulate shot-local camera push budget across all 14 chapters to verify zero cue-budget theft."""
     import math
-
     _src, _tree, word_cues, chapters = _parse_driver_chapters_and_cues(repo_ast_cache)
     dt = 1.0 / 30.0
     for ch_num, info in sorted(chapters.items()):
@@ -1639,12 +1445,10 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
                 if m:
                     cues_by_ch[int(m.group(1))] = list(ast.literal_eval(node.value))
     assert len(cues_by_ch) == 14
-
     # 1. CH01 shot 4 (s04.*) cues are contiguous and never sit inside the opening sentence
     ch01_s04_idx = [i for i, (k, _p, _t) in enumerate(cues_by_ch[1]) if k.startswith("s04.")]
     assert ch01_s04_idx and ch01_s04_idx == list(range(min(ch01_s04_idx), max(ch01_s04_idx) + 1))
     assert cues_by_ch[1][ch01_s04_idx[0]][2] > 20.0
-
     # 2. Every adjacent cue pair across all 14 chapters respects >= 0.75s animation floor
     tight_pairs: list[str] = []
     for ch_num, cues in sorted(cues_by_ch.items()):
@@ -1653,20 +1457,15 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
             if dt < 0.75 - 1e-6:
                 tight_pairs.append(f"CH{ch_num:02d}:{cues[i][0]}->{cues[i + 1][0]} ({dt:.2f}s)")
     assert not tight_pairs, f"Adjacent cue pairs below 0.75s floor: {tight_pairs}"
-
     # 3. Aligned narration timeline: re-hook windows, <=180s retention intervals,
     #    multi-word Arabic phrases, <=8.0s inter-cue gaps, and <=45.0s focus deserts.
-    from pipeline import qc_local
-
     all_cues = {k: phrase for cues in cues_by_ch.values() for k, phrase, _t in cues}
     for req_beat in ("rehook.ch02_zero_cash", "rehook.ch04_math_twist", "rehook.ch07_cost_stakes", "rehook.ch10_real_cost"):
         assert req_beat in all_cues, f"Missing required retention beat {req_beat!r}"
         assert len(str(all_cues[req_beat]).split()) >= 2, f"{req_beat} must be multi-word: {all_cues[req_beat]!r}"
-
     checked, pacing_viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, EPISODE_DIR)
     assert checked > 0
     assert pacing_viols == [], f"Aligned retention/pacing violations: {pacing_viols}"
-
     s01_strings = set(repo_ast_cache.string_constants(repo_ast_cache.get_tree(EPISODE_DIR / "chapters" / "shots01_opening.py")))
     for cue_key in ("s01.plate", "s01.iraq_pass", "s01.cloud", "s01.google_cloud", "s01.loop"):
         assert cue_key in s01_strings, f"S01Hook missing progressive cue {cue_key!r}"
@@ -1675,7 +1474,6 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
 def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cache):
     """Headless AST guard enforcing zero raw .add_updater() bypasses, zero _is_2d_hud, and >=24pt typography floor."""
     ch_dir = EPISODE_DIR / "chapters"
-
     # 1. Zero raw .add_updater() calls and zero legacy _is_2d_hud across all chapter shot modules
     raw_updaters: list[str] = []
     min_font_bypasses: list[str] = []
@@ -1705,7 +1503,6 @@ def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cach
                     min_font_bypasses.append(f"{path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
     assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
     assert not min_font_bypasses, f"min_font_size < {MIN_FONT_SIZE} overrides remain: {min_font_bypasses}"
-
     # 2. Zero min_font_size < 24 overrides or sub-24pt text sizes across Chapters 1, 2, 4, 6, 7
     sub24_hits: list[str] = []
     for fn in ("shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"):
@@ -1742,7 +1539,6 @@ def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, rep
         isinstance(n, ast.keyword) and n.arg == "hud_mobs" and isinstance(n.value, ast.Name) and n.value.id == "hud_2d"
         for n in ast.walk(s07)
     )
-
     s02 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S02NoLaw")
     assert any(
         isinstance(n, ast.Call)
@@ -1765,7 +1561,6 @@ def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, rep
             isinstance(n, ast.keyword) and n.arg == "size" and isinstance(n.value, ast.Constant) and n.value.value == 42
             for n in ast.walk(cls_node)
         )
-
     assert qc_local.check_camera_and_hud_contracts(REPO_ROOT)["ok"]
     write_files({"chapters/shots99_bad.py": (
         "class S99Bad:\n    def construct(self):\n        box = dossier_3d(width=1.5)\n"
@@ -1779,7 +1574,6 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_as
     """Verify orphan S121a removal, foreground bindings, Category B caveats, grammar, and parliament quotes."""
     assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S121aBudgetVotePostponed") is None
     assert not (CLIPS_DIR / "ch14_S121aBudgetVotePostponed.png").exists()
-
     s13_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots02_promises.py", "S13SameName")
     assert s13_cls is not None
     assert any(
@@ -1788,11 +1582,9 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_as
         for c in ast.walk(s13_cls)
     )
     assert not any("heart-pulse-fill" in s for s in repo_ast_cache.string_constants(s13_cls))
-
     s04_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py"))
     assert any("iraqi_dinar_banknote.jpg" in s for s in s04_strings)
     assert not any("iraqi_dinar_bundles_crop.jpg" in s for s in s04_strings)
-
     s07_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py")
     s07_names = repo_ast_cache.names_used(s07_tree)
     assert {
@@ -1802,13 +1594,11 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_as
         "YASIRI_SECONDARY_SOURCE_CAVEAT_AR",
     }.issubset(s07_names)
     assert not any("قسماً بالحد الأدنى" in s for s in repo_ast_cache.string_constants(s07_tree))
-
     s08_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots08_structure.py"))
     assert any("سبعة مجالات بثلاث مجموعات" in s for s in s08_strings)
     assert not any("سبع مجالات بثلاث مجموعات" in s for s in s08_strings)
     for req in ("الاقتصاد الرقمي والحوكمة", "وزارة الاقتصاد الرقمي", "بالوزارة واختفى بلا تفسير رسمي"):
         assert any(req in s for s in s08_strings), f"shots08_structure.py missing {req!r}"
-
     s09_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots09_science.py")
     assert any(
         isinstance(n, ast.JoinedStr)
@@ -1823,34 +1613,28 @@ def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch, make_
     """S124EndBridge consumes s124.end_bridge, s124.followup, and s124.out in order and keeps FG motion alive until s124.out."""
     shots14 = importlib.import_module("chapters.shots14_tests")
     events: list[tuple[str, object]] = []
-
     def _on_play(*_anims, **kw):
         rt = float(kw.get("run_time", 0.5))
         scene.now += rt
         events.append(("play", round(rt, 3)))
-
     scene = make_stub_scene(
         on_play=_on_play,
         cue_times={"s124.end_bridge": 128.89, "s124.followup": 133.68, "s124.out": 137.39},
         now=128.0,
         _consumed_cues=set(),
     )
-
     def _fake_kb_wait(sc, _plate, cue_key: str):
         events.append(("kb_wait", cue_key))
         if cue_key in sc.cue_times:
             sc.now = max(sc.now, float(sc.cue_times[cue_key]))
             sc._consumed_cues.add(cue_key)
-
     monkeypatch.setattr(shots14, "kb_wait", _fake_kb_wait)
     monkeypatch.setattr(shots14, "attach_fg_float", lambda *a, **k: events.append(("attach_fg_float", True)))
     monkeypatch.setattr(shots14, "clear_fg_motion", lambda *a, **k: events.append(("clear_fg_motion", True)))
     monkeypatch.setattr(shots14, "_lock_2d_hud", lambda *a, **k: events.append(("lock_2d_hud", True)))
     monkeypatch.setattr(shots14.CH11_PLATES, "plate", lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0))
-
     plate, foreground = shots14.S124EndBridge().build()
     dur = shots14.S124EndBridge.play_closing_bridge_beat(scene, plate, foreground)
-
     assert [v for k, v in events if k == "kb_wait"] == ["s124.end_bridge", "s124.followup", "s124.out"]
     assert scene._consumed_cues == {"s124.end_bridge", "s124.followup", "s124.out"}
     attach_idx = next(i for i, (k, _) in enumerate(events) if k == "attach_fg_float")
@@ -1863,10 +1647,7 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
     """Regression checks for S88FearNotTransfer, S53PostsBeforeBudget, S118TransparentAccount, S69NineYears, and S16DigitalDinar."""
     s88_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots11_data.py", "S88FearNotTransfer")
     assert s88_cls is not None
-    s88_assigns = {
-        t.id: n.value for n in ast.walk(s88_cls)
-        if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)
-    }
+    s88_assigns = {t.id: n.value for n in ast.walk(s88_cls) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
     for var_name in ("sec_title", "gen_title"):
         call = s88_assigns.get(var_name)
         assert isinstance(call, ast.Call) and any(
@@ -1874,7 +1655,6 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
             for kw in call.keywords
         ), f"S88FearNotTransfer.{var_name} must pass weight='Bold'"
     assert isinstance(s88_assigns["sec_title"].args[0], ast.Constant) and s88_assigns["sec_title"].args[0].value == "ضوابط قطاعية"
-
     s53_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots07_boycott.py", "S53PostsBeforeBudget")
     assert s53_cls is not None
     assert any(
@@ -1887,12 +1667,10 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
         and c.args and isinstance(c.args[0], ast.Constant) and "؟؟؟" in str(c.args[0].value)
         for c in ast.walk(s53_cls)
     )
-
     s118_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S118TransparentAccount")
     assert s118_cls is not None
     s118_kws = [(kw.arg, kw.value.value) for kw in ast.walk(s118_cls) if isinstance(kw, ast.keyword) and isinstance(kw.value, ast.Constant)]
     assert ("max_lines", 1) in s118_kws and ("strict_single_line", True) in s118_kws and ("max_lines", 2) not in s118_kws
-
     s69_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S69NineYears")
     assert s69_cls is not None
     s69_assigns = {t.id: n.value for n in ast.walk(s69_cls) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
@@ -1900,7 +1678,6 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
         call = s69_assigns.get(var_name)
         assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "centered_stack"
         assert any(kw.arg == "buff" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.28 for kw in call.keywords)
-
     s16_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots02_promises.py", "S16DigitalDinar")
     assert s16_cls is not None
     assert any(
@@ -1914,14 +1691,12 @@ def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
 def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
     """Shared rtl_bar_track helper meets WCAG 2.2 + APCA, C.TRACK is deleted, and all 7 target shots use rtl_bar_track."""
     from components import charts, tokens as tok
-
     assert not hasattr(tok.C, "TRACK"), "Legacy C.TRACK must be deleted cleanly"
     assert all(pair[0] != "TRACK" for pair in tok.UI_PAIRS)
     assert len(tok.validate_all_apca_pairs()) > 0
     typo_results = tok.validate_typography_token_contrast()
     checked_surfaces = {row[2] for row in typo_results}
     assert {"BG", "SURFACE", "INDIGO", "SURFACE_ELEVATED", "SURFACE_ALT"}.issubset(checked_surfaces)
-
     for bg_hex in (tok.C.BG, tok.C.SURFACE, tok.C.INDIGO, "#12092B"):
         tr = charts.rtl_bar_track(4.0, 0.12, corner_radius=0.05, bg=bg_hex)
         stroke_hex = str(tr.get_stroke_color())
@@ -1930,7 +1705,6 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
         comp = tok.alpha_composite_hex(stroke_hex, bg_hex, stroke_op)
         assert tok.contrast_ratio(comp, bg_hex) >= 3.0
         assert abs(tok.apca_contrast(comp, bg_hex)) >= 45.0
-
     for fname, cls_name in (
         ("shots01_opening.py", "S02NoLaw"),
         ("shots05_budget.py", "S32OilShare"),
@@ -1945,9 +1719,7 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
             if cls_name.startswith("_")
             else repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
         )
-        assert node is not None and "rtl_bar_track" in repo_ast_cache.call_names(node), (
-            f"{fname}:{cls_name} must use shared rtl_bar_track()"
-        )
+        assert node is not None and "rtl_bar_track" in repo_ast_cache.call_names(node), (f"{fname}:{cls_name} must use shared rtl_bar_track()")
 
 
 def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
@@ -1958,19 +1730,12 @@ def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
             return -float(node.operand.value) if isinstance(node.operand.value, (int, float)) else None
         return None
-
     def _is_gold(node) -> bool:
-        return (isinstance(node, ast.Name) and node.id == "GOLD") or (
-            isinstance(node, ast.Attribute) and node.attr == "GOLD"
-        )
-
+        return (isinstance(node, ast.Name) and node.id == "GOLD") or (isinstance(node, ast.Attribute) and node.attr == "GOLD")
     errors: list[str] = []
     for path in sorted(CHAPTERS_DIR.glob("shots*.py")):
         tree = repo_ast_cache.get_tree(path)
-        scopes = [
-            n for n in tree.body
-            if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)
-        ]
+        scopes = [n for n in tree.body if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)]
         for scope in scopes:
             is_shot = isinstance(scope, ast.ClassDef)
             has_fg = not is_shot
@@ -2020,7 +1785,6 @@ def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
 def test_ch03_server_rack_column_4_element_contract():
     """ch03_build_server_rack_column returns 4-element VGroup matching ch03_build_mou_column with .blades/.leds."""
     from chapters.shots03_cloud import ch03_build_mou_column, ch03_build_server_rack_column
-
     rack_col = ch03_build_server_rack_column("2023", "سحابة سيادية", C.TEAL)
     mou_col = ch03_build_mou_column("2026", "مذكرة تفاهم", C.GOLD)
     assert len(rack_col) == 4 and len(mou_col) == 4
@@ -2042,7 +1806,6 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
         and c.args[1].func.id == "Group" and any(isinstance(a, ast.Starred) for a in c.args[1].args)
         for c in ast.walk(s01_tree)
     )
-
     s10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
     lockup_calls = [c for c in ast.walk(s10_tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "brand_lockup"]
     assert any(
@@ -2054,7 +1817,6 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
         any(kw.arg == "rtl" and isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.Not) for kw in c.keywords)
         for c in lockup_calls
     )
-
     s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
     s05_strings = repo_ast_cache.string_constants(s05_tree)
     assert not any("s36.not_second" in s for s in s05_strings)
@@ -2067,13 +1829,10 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
         and any(isinstance(v, ast.Constant) and v.value in {"M", "B"} for v in n.values)
         for n in ast.walk(s05_tree)
     )
-
     assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S66NoExplanation") is None
-
     s13_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots13_gtmi.py"))
     assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings))
     assert any("العراق · الفئة B" in s for s in s13_strings)
-
     drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     drv_strings = set(repo_ast_cache.string_constants(drv_tree))
     assert "S26:beat1" not in drv_strings and "s38.invention" not in drv_strings
@@ -2094,7 +1853,6 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
         vis = b[3]
         assert len(b) >= 4 and (vis == "custom" or (isinstance(vis, dict) and isinstance(vis.get("text"), str) and vis["text"].strip() and "\n" not in vis["text"]))
     assert "S10:أور" in {str(item[0]) for item in ch_cues.get("ch02", ())}
-
     forbidden_rehooks = {"play_rehook_beat", "_play_rehook_beat", "play_pill_rehook", "_play_cta_beat"}
     forbidden_helpers = {"_ch05_body_takeaway", "_ch06_body_takeaway", "_ch07_body_takeaway", "_ar_scaled", "_ch07_ar_scaled"}
     oversized = []
@@ -2109,7 +1867,6 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
                     if isinstance(item, ast.FunctionDef) and item.name == "construct" and (item.end_lineno - item.lineno + 1) >= 100:
                         oversized.append((sf.name, cls.name, item.end_lineno - item.lineno + 1))
     assert oversized == []
-
     helpers_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "_helpers.py")
     assert not ({"play_pill_rehook", "CH01_IRAQ_GAUGE_LABEL"} & repo_ast_cache.names_used(helpers_tree))
     assert {"ar_scaled", "ch08_10_plate"}.issubset({t.id for n in helpers_tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)})
