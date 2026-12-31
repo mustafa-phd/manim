@@ -7543,7 +7543,6 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
                 func_dumps[target_name] = _freshness_ast_dump_cached(stmt, include_attributes=False)
                 func_refs[target_name] = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
             continue
-        other_nodes.append(stmt)
         if isinstance(stmt, ast.ImportFrom) and stmt.module:
             stem = _freshness_module_stem_from_import(stmt.module)
             if stem is not None:
@@ -7553,7 +7552,19 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
                         amap["*"] = {"*"}
                     else:
                         amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
-        elif isinstance(stmt, ast.Import):
+            local_names = [a.asname or a.name for a in stmt.names]
+            if (
+                stmt.module != "__future__"
+                and stmt.names
+                and len(set(local_names)) == len(local_names)
+                and all(a.name != "*" and (a.asname or a.name) not in func_dumps for a in stmt.names)
+            ):
+                for alias, local_name in zip(stmt.names, local_names):
+                    func_dumps[local_name] = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
+                    func_refs[local_name] = set()
+                continue
+        other_nodes.append(stmt)
+        if isinstance(stmt, ast.Import):
             for alias in stmt.names:
                 stem = _freshness_module_stem_from_import(alias.name)
                 if stem is not None:

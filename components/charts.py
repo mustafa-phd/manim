@@ -842,9 +842,9 @@ def _speedometer_build_ticks(
             Line(
                 p0,
                 p1,
-                color=C.CREAM if is_major else _ui_color(C.BORDER, C.SURFACE_ELEVATED),
+                color=C.CREAM,
                 stroke_width=1.5 if is_major else 0.95,
-                stroke_opacity=0.92 if is_major else 0.85,
+                stroke_opacity=0.90,
             )
         )
     return ticks_grp

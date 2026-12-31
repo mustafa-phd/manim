@@ -15,6 +15,7 @@ from components.charts import (
     bar_chart_rtl,
     gauge_rtl,
     progress_bar_rtl,
+    speedometer_gauge,
     timeline_nodes_rtl,
 )
 from components.layout import (
@@ -195,18 +196,6 @@ def framed_portrait_clean(
         border_width=bw,
         focus=focus,
     )
-
-
-def speedometer_gauge(*args, **kwargs):
-    """Wrap components.charts.speedometer_gauge so dial ticks clear APCA |Lc|>=45 on dark plates."""
-    from components.charts import speedometer_gauge as _base_speedometer_gauge
-
-    gauge = _base_speedometer_gauge(*args, **kwargs)
-    ticks = getattr(gauge, "ticks", None)
-    if ticks is not None:
-        for tick in ticks:
-            tick.set_stroke(color=C.CREAM, opacity=0.90)
-    return gauge
 
 
 __all__ = [
