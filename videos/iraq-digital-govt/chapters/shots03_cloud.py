@@ -82,7 +82,7 @@ def _geo_rack_glyph(color: str, *, height: float = 0.42) -> VGroup:
     from manim import Dot
     blades = VGroup()
     for _ in range(3):
-        bar = RoundedRectangle(corner_radius=0.025, width=0.44, height=0.10, fill_color=color, fill_opacity=0.28, stroke_color=color, stroke_width=1.8)
+        bar = RoundedRectangle(corner_radius=0.025, width=0.44, height=0.10, fill_color=color, fill_opacity=0.78, stroke_color=color, stroke_width=1.8)
         led = Dot(radius=0.024, color=color, fill_opacity=0.96).move_to(bar.get_right() + LEFT * 0.08)
         blades.add(VGroup(bar, led))
     blades.arrange(DOWN, buff=0.04)
