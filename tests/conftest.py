@@ -1220,7 +1220,10 @@ def load_sync_module_with_stub_manim(monkeypatch):
         SFX_MAX_GAIN_DB,
         SFX_PRESETS,
         clear_fg_motion_updaters,
+        clear_scene_fg_motion,
         filter_pure_2d_hud_targets,
+        is_text_mobject,
+        is_world_3d_mob,
     )
 
     stub_tokens = types.ModuleType("components.tokens")
@@ -1239,8 +1242,11 @@ def load_sync_module_with_stub_manim(monkeypatch):
     stub_tokens.alpha_composite_hex = lambda fg, bg, a: fg
     stub_tokens.apca_contrast = lambda *a, **k: 80.0
     stub_tokens.clear_fg_motion_updaters = clear_fg_motion_updaters
+    stub_tokens.clear_scene_fg_motion = clear_scene_fg_motion
     stub_tokens.contrast_ratio = lambda *a, **k: 10.0
     stub_tokens.filter_pure_2d_hud_targets = filter_pure_2d_hud_targets
+    stub_tokens.is_text_mobject = is_text_mobject
+    stub_tokens.is_world_3d_mob = is_world_3d_mob
     stub_tokens.luminance = lambda *a, **k: 0.5
     stub_tokens.rgb_to_hex = lambda *a, **k: "#FFFFFF"
     stub_tokens.wcag_ok = lambda *a, **k: True

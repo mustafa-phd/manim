@@ -4220,5 +4220,67 @@ def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_num
     assert arabic._kufi_decimal_glyph_template.cache_info().maxsize == 256
 
 
+def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkeypatch):
+    """dispatch_retention_beats registers 4th-element visual configs (skipping 'custom'),
+    and ChapterDriver scopes _fired_extra_focus_cues per shot."""
+    from conftest import load_sync_module_with_stub_manim
+
+    repo_root = Path(__file__).resolve().parents[1]
+    sync_mod, _stubs = load_sync_module_with_stub_manim(monkeypatch)
+    scene = sync_mod.SyncedChapterScene()
+    scene.cue_times = {"s01.loop": 1.0, "s05.hook": 4.2}
+    scene._sfx_events = []
+    scene.RETENTION_BEATS = (
+        ("s01.loop", "opening loop", "open_loop", "custom"),
+        ("s05.hook", "mid hook", "rehook_pattern_interrupt", {"text": "أين الميزانية؟", "accent": "#E8B931"}),
+    )
+    scene.dispatch_retention_beats()
+    pending = {spec["cue_key"]: spec for spec in getattr(scene, "_pending_visual_rehooks", ())}
+    assert "s01.loop" not in pending
+    assert "s05.hook" in pending
+    assert pending["s05.hook"]["text"] == "أين الميزانية؟"
+
+    # Per-shot _fired_extra_focus_cues reset check on ChapterDriver source
+    sync_src = (repo_root / "components" / "sync.py").read_text(encoding="utf-8")
+    assert "_fired_extra_focus_cues = set()" in sync_src
+
+
+def test_shot_helpers_rehook_plate_mob_contract_reveal_modes_and_grid_kw():
+    """Verify play_rehook_beat requires plate_mob, all 4 reveal bodies call _complete_revealed_cue,
+    and cine() accepts grid= directly without _hdr_kw."""
+    import ast
+
+    repo_root = Path(__file__).resolve().parents[1]
+    sh_path = repo_root / "components" / "shot_helpers.py"
+    sh_src = sh_path.read_text(encoding="utf-8")
+    sh_tree = ast.parse(sh_src)
+    fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+
+    assert "_hdr_kw" not in fn_map, "_hdr_kw helper must be deleted"
+    assert "play_rehook_beat" in fn_map
+    pr_args = fn_map["play_rehook_beat"].args
+    kwonly_names = [a.arg for a in pr_args.kwonlyargs]
+    assert "plate_mob" in kwonly_names
+    pm_idx = kwonly_names.index("plate_mob")
+    assert pr_args.kw_defaults[pm_idx] is None, "plate_mob must be a required keyword-only argument"
+    pr_src = ast.get_source_segment(sh_src, fn_map["play_rehook_beat"]) or ""
+    assert "if plate_mob is None:" in pr_src and "raise ValueError" in pr_src
+
+    for fn_name in ("_reveal_show_body", "_reveal_cued_body", "_reveal_graph_body", "_reveal_linear_body"):
+        assert fn_name in fn_map, f"Missing reveal body {fn_name}"
+        calls = [
+            (n.func.id if isinstance(n.func, ast.Name) else (n.func.attr if isinstance(n.func, ast.Attribute) else ""))
+            for n in ast.walk(fn_map[fn_name])
+            if isinstance(n, ast.Call)
+        ]
+        assert "_complete_revealed_cue" in calls, f"{fn_name} must call _complete_revealed_cue"
+
+    cine_kwonly = [a.arg for a in fn_map["cine"].args.kwonlyargs]
+    assert "grid" in cine_kwonly
+    assert "def _fire_pending_visual_rehooks(" in sh_src
+    assert "def _normalize_cue_candidates(" in sh_src
+
+
+
 
 

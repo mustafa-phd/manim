@@ -31,6 +31,7 @@ from manim import (
 from components.arabic import (
     _default_kufi_weight,
     ar,
+    ar_body_line,
     ar_decimal_number,
     ar_title,
     get_active_word_timestamps,
@@ -58,6 +59,7 @@ from components.tokens import (
     EBU_R95_SIDE_MARGIN_RATIO,
     EBU_R95_TITLE_SAFE_RATIO,
     HEADLINE_MAX_WIDTH,
+    SIZE,
     MIN_FONT_SIZE,
     REPO_ROOT,
     SAFE_CONTENT_WIDTH,
@@ -1214,6 +1216,35 @@ def balance_scale(
     return mark_lint_ignore(scale_mob) if lint_ignore else scale_mob
 
 
+def takeaway_strip(
+    text: str,
+    accent: str,
+    width: float = 11.10,
+    *,
+    size: int = SIZE.body,
+) -> VGroup:
+    """Full-width bottom editorial takeaway strip anchored by a crisp right accent bar."""
+    lbl = ar_body_line(
+        text,
+        size=int(size),
+        color=C.CREAM,
+        max_width=width - 0.55,
+        alignment="RIGHT",
+        strict_single_line=True,
+    )
+    bar = divider(
+        accent,
+        width=0.08,
+        height=max(0.54, float(lbl.height) + 0.12),
+        orientation="v",
+        style="bar",
+        opacity=0.95,
+    )
+    row = rtl_row(bar, lbl, buff=0.22)
+    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
+    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+
+
 __all__ = [
     "REPO_ROOT", "LOGO_SVG", "LOGO_BUNDLED_PNG", "LOGO_CACHE_DIR",
     "SAFE_X", "SAFE_Y", "SAFE_Y_BOTTOM",
@@ -1230,5 +1261,5 @@ __all__ = [
     "fit", "clamp_safe",
     "mark_lint_ignore", "divider", "mini_meter", "counter_num",
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line",
-    "orbital_telemetry_ring", "flow_conduit", "balance_scale",
+    "orbital_telemetry_ring", "flow_conduit", "balance_scale", "takeaway_strip",
 ]

@@ -44,7 +44,6 @@ from manim import (
 from chapters._helpers import (
     CH02_PLATES,
     chapter_plate,
-    play_pill_rehook as _play_rehook_beat,
     rtl_grid,
     rtl_row,
     rtl_stack,
@@ -88,7 +87,6 @@ def _geo_rack_glyph(color: str, *, height: float = 0.42) -> VGroup:
         blades.add(VGroup(bar, led))
     blades.arrange(DOWN, buff=0.04)
     blades.scale_to_fit_height(height)
-    blades.lint_ignore = True
     return blades
 
 
@@ -102,7 +100,6 @@ def _geo_doc_glyph(color: str, *, height: float = 0.42) -> VGroup:
     ).arrange(DOWN, buff=0.055).shift(DOWN * 0.04)
     g = VGroup(body, lines)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -125,7 +122,6 @@ def _geo_shield_glyph(color: str, *, alert: bool = False, height: float = 0.44) 
         )
     g = VGroup(hull, mark)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -456,7 +452,6 @@ class S19CloudExists(ShotScene):
             head_cue="انفتح",
             fg_motion=_s19_motion,
         )
-        _play_rehook_beat(self, "rehook.ch03_google_reality", "بس هل كوكل فعلاً وقّعت؟", word_timestamps=None)
 
 
 # ------------------------------------------------------------------ S19b
@@ -466,21 +461,7 @@ class S19bGoogleCommerce(ShotScene):
     """Dec 13–14, 2026 RTL timeline (كوكل & Commercis) on RIGHT with BOLD dates and 26pt NORMAL body
     paired with 3D MOU Dossier != Operating Cloud Server Rack visual and >= 3 continuous motion layers."""
 
-    def construct(self):
-        plate_mob = _ch03_plate(
-            "s19b_cloud_timeline_infrastructure.jpg",
-            darken=0.24,
-            tint=0.44,
-            focus=(0.50, 0.50),
-            crop=(0.24, 0.26, 0.82, 0.76),
-            blur=5.0,
-        )
-        grid = rtl_grid()
-        hdr = grid.header_zone("المذكرة ليست مركزاً مشتغلاً", accent=GOLD, title_size=SIZE.main_title)
-        teal_c = ui_color(TEAL, C.BG)
-        coral_c = ui_color(CORAL, C.BG)
-        gold_c = ui_color(GOLD, C.BG)
-
+    def _build_timeline(self):
         items = [
             ("13 كانون الأول", "لقاء كوكل و Commercis", TEAL, C.TEAL_LIGHT, C.CREAM, True),
             ("14 كانون الأول", "مذكرة Commercis فقط", GOLD, C.GOLD_LIGHT, C.CREAM, False),
@@ -513,16 +494,15 @@ class S19bGoogleCommerce(ShotScene):
             txt = rtl_stack(tag_mob, lbl_line, buff=0.10, aligned_edge=RIGHT)
             rows.append(rtl_row(node, txt, buff=0.20, aligned_edge=UP))
             nodes.append(node)
-
         stack = rtl_stack(*rows, buff=0.38, aligned_edge=RIGHT)
         rail_h = abs(float(nodes[0].get_center()[1]) - float(nodes[-1].get_center()[1]))
         rail = _divider(color=ui_color(C.BORDER, C.BG), height=rail_h, orientation="v", stroke_width=2.4, opacity=0.78)
         rail.next_to((nodes[0].get_center() + nodes[-1].get_center()) / 2.0, ORIGIN, buff=0)
         tl = VGroup(rail, stack)
         tl.rail, tl.rows = rail, rows
+        return tl, nodes, google_logos
 
-        v_div = _divider(color=gold_c, height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
-
+    def _build_mou_vs_rack(self, coral_c):
         mou_doc = dossier_3d(width=1.24, accent=GOLD, cover_color=C.SURFACE_ELEVATED, clause_lines=3, tilt_deg=(14, -18))
         neq_sym = shot_bignum("≠", size=46, color=C.CORAL_TINT)
         rack_blades = VGroup(*[server_rack(1.80, CORAL, mode="blade") for _ in range(3)]).arrange(DOWN, buff=0.10)
@@ -532,11 +512,28 @@ class S19bGoogleCommerce(ShotScene):
         )
         rack_blades.next_to(rack_chassis, ORIGIN, buff=0)
         rack_model = VGroup(rack_chassis, rack_blades)
-
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
         vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER")
         vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color=C.CORAL_TINT, size=SIZE.body, alignment="CENTER")
         vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
+        return vs_col, mou_doc, neq_sym, rack_model, rack_blades, vs_lbl1
+
+    def construct(self):
+        plate_mob = _ch03_plate(
+            "s19b_cloud_timeline_infrastructure.jpg",
+            darken=0.24,
+            tint=0.44,
+            focus=(0.50, 0.50),
+            crop=(0.24, 0.26, 0.82, 0.76),
+            blur=5.0,
+        )
+        grid = rtl_grid()
+        hdr = grid.header_zone("المذكرة ليست مركزاً مشتغلاً", accent=GOLD, title_size=SIZE.main_title)
+        teal_c, coral_c, gold_c = ui_color(TEAL, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
+
+        tl, nodes, google_logos = self._build_timeline()
+        v_div = _divider(color=gold_c, height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
+        vs_col, mou_doc, neq_sym, rack_model, rack_blades, vs_lbl1 = self._build_mou_vs_rack(coral_c)
 
         # Strict RTL Primary-on-RIGHT: hero 3D server/MOU visual on RIGHT, timeline on LEFT
         composition = split_columns(vs_col, tl, buff=0.44, aligned_edge=ORIGIN, divider=v_div, symmetric=True)

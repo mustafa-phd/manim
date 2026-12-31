@@ -60,9 +60,6 @@ from chapters._helpers import (
 from chapters._helpers import (
     cine_cued_hud as cine,
 )
-from chapters._helpers import (
-    play_pill_rehook as _play_cta_beat,
-)
 from components import ShotScene
 from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import bignum, fit_arabic_text
@@ -78,6 +75,7 @@ from components.layout import (
     scaled_ar_label,
     scaled_bullet_line as _scaled_bullet_line,
     split_columns,
+    takeaway_strip,
 )
 from components.shot_helpers import attach_fg_flow_packets, attach_fg_updater
 from components.three_d import plinth_3d, radial_gauge_3d, tower_3d
@@ -87,18 +85,6 @@ from components.badges import CORAL, GOLD, SKY, TEAL
 CREAM = C.CREAM
 _SURFACE_DARK = C.PANEL_DARK
 _SURFACE_CARD = C.PANEL_SURFACE
-
-
-def _ch05_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
-    """Boxless editorial takeaway strip at SIZE.body (26pt Regular via ar_body_line)."""
-    lbl = ar_body_line(
-        text, size=SIZE.body, color=CREAM, max_width=width - 0.55,
-        alignment="RIGHT", strict_single_line=True,
-    )
-    bar = divider(accent, width=0.07, height=max(0.50, float(lbl.height) + 0.10), orientation="v", style="bar", opacity=0.95)
-    row = rtl_row(bar, lbl, buff=0.22)
-    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
-    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 # ------------------------------------------------------------------ S31
@@ -125,21 +111,6 @@ def ch05_attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, ph
         state["prev_a"] = a
 
     attach_fg_updater(scene, mob, _upd, kind="sway")
-
-
-def _takeaway_strip(text: str, accent: str, width: float = 11.10, *, size: int = SIZE.body) -> VGroup:
-    """Full-width bottom editorial takeaway anchored by a crisp right accent bar (light-weight body)."""
-    from components.arabic import ar_body_line
-    from components.layout import divider
-
-    lbl = ar_body_line(
-        text, size=int(size), color=C.CREAM, max_width=width - 0.55,
-        alignment="RIGHT", strict_single_line=True,
-    )
-    bar = divider(accent, width=0.08, height=max(0.54, float(lbl.height) + 0.12), orientation="v", style="bar", opacity=0.95)
-    row = rtl_row(bar, lbl, buff=0.22)
-    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
-    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
 
 
 def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int, profit_tax_low_m: int):
@@ -191,7 +162,7 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
         value_size=36,
         value_weight="BOLD",
     )
-    note = _takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
+    note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
     sep = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
     return tower_stage, sep, chart, note
 
@@ -529,7 +500,6 @@ class S33bHalfOilDay(ShotScene):
             motion=go,
             fg_motion=[("float", clock_dial, {"amp": 0.03, "freq": 1.5})],
         )
-        _play_cta_beat(self, "rehook.ch05_customs_reality", "والكمارك وحدها شكد تطلع؟", word_timestamps=None)
 
 
 # ------------------------------------------------------------------ S34
@@ -587,7 +557,7 @@ class S34CustomsAlone(ShotScene):
         metrics_col = rtl_row(divider(color=GOLD, width=0.10, height=float(metrics_stack.height), orientation="v", style="bar", opacity=0.95), metrics_stack, buff=0.28, aligned_edge=UP)
 
         main_split = rtl_row(crane_scene, metrics_col, buff=0.44)
-        threshold_note = _ch05_body_takeaway("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
+        threshold_note = takeaway_strip("العتبة الأولى التي يجب تجاوزها بعد النفط", GOLD, width=11.10)
         body = rtl_stack(main_split, threshold_note, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
@@ -662,7 +632,7 @@ class S35FarFromSecond(ShotScene):
             REPORTED_SAVINGS_MILLIONS,
             PROFIT_TAX_LOW_MILLIONS,
         )
-        note = _ch05_body_takeaway("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
+        note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
         top_split = rtl_row(tower_stage, sep, chart, buff=0.24, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
@@ -691,7 +661,6 @@ class S35FarFromSecond(ShotScene):
                 ("pulse", tower_stage.gap_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.3}),
             ],
         )
-        _play_cta_beat(self, "cta.midroll_subscribe", "اشتركوا من هسه للمقارنة", word_timestamps=None)
 
 
 # ------------------------------------------------------------------ S36
@@ -753,7 +722,7 @@ class S36WhyMinistry(ShotScene):
         split = rtl_row(right_col, scale_prop, left_col, buff=0.38, aligned_edge=UP)
         align_rtl_columns([right_col, left_col])
         scale_prop.match_y(right_col)
-        verdict = _ch05_body_takeaway("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
+        verdict = takeaway_strip("هل تحتاج هذه النتيجة وزارة مستقلة؟", GOLD, width=11.10)
         body = rtl_stack(split, verdict, buff=0.30, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 

@@ -11,7 +11,6 @@ and animated closing CTA preserving YouTube End-Screen safe zones strictly above
 """
 from __future__ import annotations
 
-from functools import partial
 import math
 
 from episode_facts import (
@@ -79,13 +78,11 @@ from components.layout import (
     split_columns,
 )
 from components.shot_helpers import (
-    _hdr_kw,
     attach_fg_float,
     attach_fg_flow_packets,
     attach_fg_pulse,
     clear_fg_motion,
     kb_wait,
-    play_rehook_beat as _play_rehook_beat,
     shot_big as big,
 )
 from components.three_d import (
@@ -104,15 +101,6 @@ from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 from components.layout import balance_scale, clamp_safe, fit
 
 CREAM = C.CREAM
-
-play_rehook_beat = partial(
-    _play_rehook_beat,
-    cue_key="s117.transparency",
-    text="المعيار: النشر والشفافية",
-    accent=GOLD,
-    icon_name="file-earmark-check-fill",
-    bottom_buff=1.55,
-)
 
 
 def _bridge_word_timestamps(scene, text: str, run_time: float):
@@ -215,19 +203,9 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
 class S111ThreeTests(ShotScene):
     """Animated 3-instrument test rig atop 3D plinths with generous divider spacing."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s111_three_practical_tests.jpg",
-            darken=0.36,
-            tint=0.48,
-            blur=3,
-            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=SIZE.main_title)
-
-        # Concrete 3D domain objects atop level plinths (zero bare Bootstrap icons)
+    @staticmethod
+    def _build_test_columns():
+        """Build the 3D test rig visuals and aligned RTL test columns."""
         ledger_base = pedestal_3d(width=1.48, height=0.12, depth=0.52, top_color=GOLD, tilt_deg=(16, -16))
         lb1 = block_3d(width=0.28, height=0.98, depth=0.26, color=GOLD, fill_opacity=0.95, tilt_deg=(16, -16))
         lb2 = block_3d(width=0.28, height=0.68, depth=0.26, color=SKY, fill_opacity=0.95, tilt_deg=(16, -16))
@@ -246,7 +224,6 @@ class S111ThreeTests(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-
         vis3 = smartphone_mockup(
             width=0.84,
             height=1.82,
@@ -281,6 +258,21 @@ class S111ThreeTests(ShotScene):
         c1 = _test_col("1", vis1, "الحساب", "كشف الكلفة", GOLD, C.GOLD_LIGHT, 3.20)
         c2 = _test_col("2", vis2, "القانون", "نشر المسودة", TEAL, C.TEAL_LIGHT, 3.20)
         c3 = _test_col("3", vis3, "الموبايل", "بلا ورق", VIOLET, C.TEXT_LAVENDER, 3.10)
+        return c1, c2, c3
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s111_three_practical_tests.jpg",
+            darken=0.36,
+            tint=0.48,
+            blur=3,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=SIZE.main_title)
+
+        c1, c2, c3 = self._build_test_columns()
         d1 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
@@ -305,7 +297,7 @@ class S111ThreeTests(ShotScene):
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (bottom, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -413,7 +405,7 @@ class S112FeasibilityStudy(ShotScene):
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "rise"), (bottom, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -430,20 +422,9 @@ class S112FeasibilityStudy(ShotScene):
 class S113DraftDeadline(ShotScene):
     """Animated countdown/calendar clock dial (3 أشهر) + 0% live stalled progress bar."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s113_draft_three_month_deadline.jpg",
-            darken=0.84,
-            tint=0.66,
-            focus=(0.62, 0.45),
-            blur=6,
-            scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=SIZE.main_title)
-
-        # RIGHT: Detailed 12-tick Countdown Clock Dial centered over '3 أشهر' (animated 0 -> 3)
+    @staticmethod
+    def _build_clock_hero():
+        """Build the 12-tick countdown dial and '3 أشهر' hero stack."""
         clock_ring = _mark_lint_ignore(Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0))
         clock_ticks = VGroup()
         for k in range(12):
@@ -467,7 +448,22 @@ class S113DraftDeadline(ShotScene):
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
         hero_sub = ar_body_line("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
         right_hero = centered_stack(clock_dial, hero_top, hero_sub, buff=0.14)
+        return right_hero, clock_dial, clock_arc, clock_hand, clock_pivot, num
 
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s113_draft_three_month_deadline.jpg",
+            darken=0.84,
+            tint=0.66,
+            focus=(0.62, 0.45),
+            blur=6,
+            scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=SIZE.main_title)
+
+        right_hero, clock_dial, clock_arc, clock_hand, clock_pivot, num = self._build_clock_hero()
         divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
         q_title = fit_arabic_text(
             "أين نص المسودة وموعدها؟",
@@ -479,24 +475,8 @@ class S113DraftDeadline(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        q_sub = ar_body_line(
-            "وعد سياسي بلا جدول نافذ",
-            size=SIZE.body,
-            weight="NORMAL",
-            color=CREAM,
-            max_width=7.25,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
-        q_caveat = ar_body_line(
-            DRAFT_LAW_DEADLINE_CAVEAT_AR,
-            size=SIZE.body,
-            weight="NORMAL",
-            color=C.CORAL_TINT,
-            max_width=7.25,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
+        q_sub = ar_body_line("وعد سياسي بلا جدول نافذ", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=7.25, alignment="RIGHT", strict_single_line=True)
+        q_caveat = ar_body_line(DRAFT_LAW_DEADLINE_CAVEAT_AR, size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=7.25, alignment="RIGHT", strict_single_line=True)
         left_q = rtl_stack(q_title, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
         top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
 
@@ -528,7 +508,7 @@ class S113DraftDeadline(ShotScene):
             hdr,
             [(right_hero, "pop"), (divider, "fade"), (left_q, "rise"), (published_bar, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -624,7 +604,7 @@ class S114HundredDayPlan(ShotScene):
             hdr,
             [(track_grp, "create"), (labels, "rise"), (bottom, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -731,7 +711,7 @@ class S115DraftMustSettle(ShotScene):
             hdr,
             [(center_hub, "grow"), (right_agencies, "pop"), (link_r, "create"), (left_agencies, "pop"), (link_l, "create"), (bottom, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -805,7 +785,7 @@ class S116DataAndResearchers(ShotScene):
             hdr,
             [(right_col, "grow"), (divider, "fade"), (sec_hdr, "rise"), (i1, "rise"), (i2, "rise"), (i3, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -822,20 +802,9 @@ class S116DataAndResearchers(ShotScene):
 class S117PrepareNotPublish(ShotScene):
     """3D sealed draft dossier (RIGHT) vs 3D locked archive cabinet (LEFT) with full 80% safe framing."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s111_test_transparent_account.jpg",
-            darken=0.86,
-            tint=0.68,
-            blur=3,
-            focus=(0.5, 0.45),
-            scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=SIZE.main_title)
-
-        # RIGHT (Primary): Shared 1:1.414 Portrait 3D Sealed Draft Dossier + clear Primary > Secondary hierarchy
+    @staticmethod
+    def _build_contrast_columns():
+        """Build the sealed dossier vs locked archive cabinet contrast columns."""
         r_dossier = dossier_3d(
             width=1.32,
             cover_color=C.SURFACE_DEEP,
@@ -859,8 +828,6 @@ class S117PrepareNotPublish(ShotScene):
         r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
         divider = _divider(color=GOLD, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
-
-        # LEFT (Secondary): 3D Locked Archive Cabinet + clear Primary > Secondary hierarchy
         l_cabinet = _build_archive_cabinet_3d(CORAL)
         l_ttl = fit_arabic_text(
             "انكتبت بلا نشر",
@@ -884,6 +851,22 @@ class S117PrepareNotPublish(ShotScene):
             symmetric=True,
             pair_buff=0.22,
         )
+        return cols, divider, r_dossier, l_cabinet
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s111_test_transparent_account.jpg",
+            darken=0.86,
+            tint=0.68,
+            blur=3,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.94, 0.48), ("bottom", 0.94, 0.58)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("المسودة: وين الدليل؟", accent=GOLD, title_size=SIZE.main_title)
+
+        cols, divider, r_dossier, l_cabinet = self._build_contrast_columns()
         right_col, left_col = cols[0], cols[2]
         bottom = _bottom_strip(
             "النشر العلني معيار الشفافية الحقيقي",
@@ -901,17 +884,17 @@ class S117PrepareNotPublish(ShotScene):
         self.right_icon = r_dossier
         self.left_icon = l_cabinet
         _fg = [
-                ("float", r_dossier, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", l_cabinet, {"amp": 0.035, "freq": 1.5, "phase": 1.3}),
-                ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
-            ]
+            ("float", r_dossier, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+            ("float", l_cabinet, {"amp": 0.035, "freq": 1.5, "phase": 1.3}),
+            ("pulse", l_cabinet.lock, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(right_col, "rise"), (divider, "fade"), (left_col, "pop"), (bottom, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -923,7 +906,6 @@ class S117PrepareNotPublish(ShotScene):
                 ),
             ],
         )
-        play_rehook_beat(self, cue_key="s117.transparency")
 
 
 class S117bHundredDayRequirements(ShotScene):
@@ -981,7 +963,7 @@ class S117bHundredDayRequirements(ShotScene):
             hdr,
             [(rail_grp, "create"), (st1, "pop"), (a1, "fade"), (st2, "pop"), (a2, "fade"), (st3, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -1002,20 +984,9 @@ class S117bHundredDayRequirements(ShotScene):
 class S118TransparentAccount(ShotScene):
     """Animated $150M financial ledger & breakdown bars with live counter vs 3 audit questions."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s118_transparent_savings_audit.jpg",
-            darken=0.30,
-            tint=0.46,
-            blur=6,
-            focus=(0.5, 0.45),
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=SIZE.main_title)
-
-        # TOP BAND: Concrete 3D $150M Financial Ledger (RIGHT: single-line Cairo 150 مليون دولار + subtitle, LEFT: 3D extruded ledger bars atop plinth)
+    @staticmethod
+    def _build_ledger_band():
+        """Build the $150M financial ledger metric and 3D breakdown bars."""
         savings_metric = fit_arabic_text(
             REPORTED_SAVINGS_AR,
             max_width=5.40,
@@ -1056,49 +1027,26 @@ class S118TransparentAccount(ShotScene):
             _mark_lint_ignore(m)
         bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.48, aligned_edge=DOWN)
         bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
-        b_lbl1 = fit_arabic_text(
-            "الوفورات", max_width=1.28, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
-        b_lbl2 = fit_arabic_text(
-            "الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.SKY_TINT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col2)
-        b_lbl3 = fit_arabic_text(
-            "الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.CORAL_TINT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        ).next_to(bar_base, DOWN, buff=0.10).match_x(b_col3)
-        bar_labels = Group(b_lbl1, b_lbl2, b_lbl3)
-        ledger_bars = Group(bar_base, bars_3d, bar_labels)
+        b_lbl1 = fit_arabic_text("الوفورات", max_width=1.28, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
+        b_lbl2 = fit_arabic_text("الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.SKY_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col2)
+        b_lbl3 = fit_arabic_text("الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.CORAL_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col3)
+        ledger_bars = Group(bar_base, bars_3d, Group(b_lbl1, b_lbl2, b_lbl3))
         frame_3d_safe(bars_3d)
-
         divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.48)
         ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.52)
-        ledger_sep = _divider(color=GOLD, width=11.0, orientation="h", stroke_width=1.4, opacity=0.42)
+        return ledger, ledger_bars, savings_metric, (b_col1, b_col2, b_col3)
 
-        # BOTTOM BAND: 3 symmetric single-line audit question columns filling the full 80% safe width
+    @staticmethod
+    def _build_audit_questions():
+        """Build the 3 symmetric single-line audit question columns."""
         def _audit_col(num_str: str, text: str, accent: str, light_col: str, *, max_width: float = 3.20) -> Group:
             badge = bignum(num_str, size=42, color=light_col, bg=C.BG)
             bar = _mark_lint_ignore(
-                RoundedRectangle(
-                    corner_radius=0.04,
-                    width=0.90,
-                    height=0.07,
-                    fill_color=accent,
-                    fill_opacity=0.95,
-                    stroke_width=0,
-                )
+                RoundedRectangle(corner_radius=0.04, width=0.90, height=0.07, fill_color=accent, fill_opacity=0.95, stroke_width=0)
             )
             lbl = fit_arabic_text(
-                text,
-                max_width=max_width,
-                size=SIZE.body,
-                weight="Regular",
-                color=CREAM,
-                bg=C.BG,
-                max_lines=1,
-                aligned_edge=RIGHT,
-                strict_single_line=True,
+                text, max_width=max_width, size=SIZE.body, weight="Regular", color=CREAM, bg=C.BG,
+                max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
             )
             col = rtl_stack(badge, bar, lbl, buff=0.14, aligned_edge=RIGHT)
             col.bar = bar
@@ -1109,7 +1057,37 @@ class S118TransparentAccount(ShotScene):
         q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, C.CORAL_TINT, max_width=3.05)
         qd1 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
         qd2 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
-        questions = rtl_row(q1, qd1, q2, qd2, q3, buff=0.26, aligned_edge=UP)
+        return rtl_row(q1, qd1, q2, qd2, q3, buff=0.26, aligned_edge=UP), (q1, qd1, q2, qd2, q3)
+
+    @staticmethod
+    def _grow_bar(bar_mob):
+        base_pt = bar_mob.get_bottom().copy()
+        prev = [1.0]
+
+        def _upd(mob, alpha):
+            t = max(0.08, float(alpha))
+            mob.stretch_to_fit_height(max(0.04, mob.height * (t / prev[0])))
+            mob.align_to(base_pt, DOWN)
+            prev[0] = t
+
+        return UpdateFromAlphaFunc(bar_mob, _upd)
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s118_transparent_savings_audit.jpg",
+            darken=0.30,
+            tint=0.46,
+            blur=6,
+            focus=(0.5, 0.45),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.92, 0.54)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=SIZE.main_title)
+
+        ledger, ledger_bars, savings_metric, (b_col1, b_col2, b_col3) = self._build_ledger_band()
+        ledger_sep = _divider(color=GOLD, width=11.0, orientation="h", stroke_width=1.4, opacity=0.42)
+        questions, (q1, qd1, q2, qd2, q3) = self._build_audit_questions()
 
         body = centered_stack(ledger, ledger_sep, questions, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
@@ -1117,33 +1095,20 @@ class S118TransparentAccount(ShotScene):
             ("float", ledger_bars, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
             ("pulse", q3.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2, "phase": 0.7}),
         ]
-
-        def _grow_bar(bar_mob):
-            base_pt = bar_mob.get_bottom().copy()
-            prev = [1.0]
-
-            def _upd(mob, alpha):
-                t = max(0.08, float(alpha))
-                mob.stretch_to_fit_height(max(0.04, mob.height * (t / prev[0])))
-                mob.align_to(base_pt, DOWN)
-                prev[0] = t
-
-            return UpdateFromAlphaFunc(bar_mob, _upd)
-
         cine(
             self,
             p,
             hdr,
             [(ledger, "grow"), (ledger_sep, "fade"), (q1, "rise"), (qd1, "fade"), (q2, "rise"), (qd2, "fade"), (q3, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
                         LaggedStart(
-                            _grow_bar(b_col1),
-                            _grow_bar(b_col2),
-                            _grow_bar(b_col3),
+                            self._grow_bar(b_col1),
+                            self._grow_bar(b_col2),
+                            self._grow_bar(b_col3),
                             lag_ratio=0.18,
                         ),
                         Indicate(savings_metric, scale_factor=1.08, color=GOLD),
@@ -1227,7 +1192,7 @@ class S119RealTransaction(ShotScene):
             hdr,
             [(right_col, "grow"), (divider, "fade"), (r1, "rise"), (r2, "rise"), (r3, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -1249,20 +1214,9 @@ class S119RealTransaction(ShotScene):
 class S120CommentsQuestion(ShotScene):
     """Interactive viewer comment thread mockup (RIGHT) + primary question & mobile test CTA (LEFT)."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
-            darken=0.82,
-            tint=0.62,
-            blur=4,
-            focus=(0.50, 0.50),
-            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=SIZE.main_title)
-
-        # RIGHT (Primary): Interactive Viewer Comment Thread Mockup with live pulse highlight
+    @staticmethod
+    def _build_thread_mockup():
+        """Build the interactive viewer comment thread mockup."""
         thread_shell = _mark_lint_ignore(
             RoundedRectangle(
                 corner_radius=0.18,
@@ -1280,34 +1234,21 @@ class S120CommentsQuestion(ShotScene):
         top_bar.next_to(thread_shell.get_top() + DOWN * 0.04, DOWN, buff=0).match_x(thread_shell)
 
         def _comment_row(txt: str, col: str, *, active: bool = False) -> Group:
-            av = _mark_lint_ignore(
-                Circle(radius=0.22, fill_color=col, fill_opacity=0.28, stroke_color=col, stroke_width=2.6)
-            )
+            av = _mark_lint_ignore(Circle(radius=0.22, fill_color=col, fill_opacity=0.28, stroke_color=col, stroke_width=2.6))
             av_dot = _mark_lint_ignore(Dot(radius=0.07, color=col))
             av_dot.match_x(av).match_y(av)
             avatar = VGroup(av, av_dot)
             lbl = fit_arabic_text(
-                txt,
-                max_width=4.15,
-                size=SIZE.body,
-                weight="Regular",
-                color=CREAM if active else C.TEXT_SOFT,
-                bg=C.SURFACE_DEEP,
-                max_lines=1,
-                aligned_edge=RIGHT,
-                strict_single_line=True,
+                txt, max_width=4.15, size=SIZE.body, weight="Regular",
+                color=CREAM if active else C.TEXT_SOFT, bg=C.SURFACE_DEEP,
+                max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
             )
             row = rtl_row(avatar, lbl, buff=0.20)
             if active:
                 hl = _mark_lint_ignore(
                     RoundedRectangle(
-                        corner_radius=0.12,
-                        width=4.95,
-                        height=0.86,
-                        fill_color=TEAL,
-                        fill_opacity=0.16,
-                        stroke_color=GOLD,
-                        stroke_width=2.2,
+                        corner_radius=0.12, width=4.95, height=0.86,
+                        fill_color=TEAL, fill_opacity=0.16, stroke_color=GOLD, stroke_width=2.2,
                     )
                 )
                 row.align_to(hl.get_right() + LEFT * 0.16, RIGHT).match_y(hl)
@@ -1319,16 +1260,26 @@ class S120CommentsQuestion(ShotScene):
         cm1 = _comment_row("الجواز والبطاقة", GOLD, active=True)
         cm2 = _comment_row("إجازة السوق", SKY, active=False)
         cm3 = _comment_row("التسجيل العقاري", TEAL, active=False)
-        cursor_bar = _mark_lint_ignore(
-            Rectangle(width=4.70, height=0.08, fill_color=GOLD, fill_opacity=0.82, stroke_width=0)
-        )
+        cursor_bar = _mark_lint_ignore(Rectangle(width=4.70, height=0.08, fill_color=GOLD, fill_opacity=0.82, stroke_width=0))
         thread_inner = rtl_stack(cm1, cm2, cm3, cursor_bar, buff=0.24, aligned_edge=RIGHT)
         thread_inner.match_x(thread_shell).match_y(thread_shell)
-        thread_mockup = Group(thread_shell, top_bar, thread_inner)
+        return Group(thread_shell, top_bar, thread_inner), cm1
 
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
+            darken=0.82,
+            tint=0.62,
+            blur=4,
+            focus=(0.50, 0.50),
+            scrims=(("top", 0.92, 0.46), ("bottom", 0.94, 0.56)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=SIZE.main_title)
+
+        thread_mockup, cm1 = self._build_thread_mockup()
         divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
-
-        # LEFT (Secondary): Clear Primary question strictly below 52pt main title + compact CTA
         primary_q = fit_arabic_text(
             "أي معاملة تعبتكم؟",
             max_width=4.95,
@@ -1346,16 +1297,16 @@ class S120CommentsQuestion(ShotScene):
         body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         _fg = [
-                ("float", thread_mockup, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
-            ]
+            ("float", thread_mockup, {"amp": 0.03, "freq": 1.4}),
+            ("pulse", cm1.highlight, {"base_opacity": 0.45, "amp": 0.35, "freq": 2.4}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(thread_mockup, "grow"), (divider, "fade"), (primary_q, "pop"), (cta1, "rise"), (cta2, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -1372,33 +1323,17 @@ class S120CommentsQuestion(ShotScene):
 class S121DocumentedFollowUp(ShotScene):
     """Concrete 3D Rebuild: Three 3D document dossiers connected by an animated timeline conduit anchored to وزارة الاقتصاد الرقمي."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s121_subscribe_january_return.jpg",
-            darken=0.80,
-            tint=0.68,
-            focus=(0.5, 0.55),
-            sat=1.08,
-            scrims=(("top", 0.96, 0.58), ("bottom", 0.96, 0.64)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=SIZE.main_title)
-
+    @staticmethod
+    def _build_dossiers_row():
+        """Build the 3 symmetrically spaced 3D document dossiers and dividers."""
         def _dossier_parts(t: str, s: str, col: str, mw: float):
             doc = dossier_3d(
-                width=1.24,
-                cover_color=C.SURFACE_DEEP,
-                page_color=C.CREAM,
-                accent=col,
-                clause_lines=4,
-                tilt_deg=(16, -20),
-                bg=C.BG,
+                width=1.24, cover_color=C.SURFACE_DEEP, page_color=C.CREAM,
+                accent=col, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
             )
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             sub = ar_body_line(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
-            txt = Group(ttl, sub).arrange(DOWN, buff=0.14)
-            return doc, txt
+            return doc, Group(ttl, sub).arrange(DOWN, buff=0.14)
 
         doc1, txt1 = _dossier_parts("المسودة", "نص القانون", C.GOLD_TINT, 3.10)
         doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", C.SKY_TINT, 3.10)
@@ -1406,7 +1341,6 @@ class S121DocumentedFollowUp(ShotScene):
         d1 = _divider(color=GOLD, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
         d2 = _divider(color=SKY, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
         icon_gap = 1.04
-        # Anchor all 3 dossiers on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(doc2, RIGHT, buff=icon_gap)
         doc1.next_to(d1, RIGHT, buff=icon_gap)
         d2.next_to(doc2, LEFT, buff=icon_gap)
@@ -1421,19 +1355,27 @@ class S121DocumentedFollowUp(ShotScene):
         txt2.next_to(icon_row, DOWN, buff=0.18).match_x(doc2).align_to(txt1, UP)
         txt3.next_to(icon_row, DOWN, buff=0.18).match_x(doc3).align_to(txt1, UP)
 
-        m1 = Group(doc1, txt1)
-        m1.doc = doc1
-        m2 = Group(doc2, txt2)
-        m2.doc = doc2
-        m3 = Group(doc3, txt3)
-        m3.doc = doc3
-        dossiers_row = Group(m1, d1, m2, d2, m3)
+        m1, m2, m3 = Group(doc1, txt1), Group(doc2, txt2), Group(doc3, txt3)
+        m1.doc, m2.doc, m3.doc = doc1, doc2, doc3
+        return Group(m1, d1, m2, d2, m3), (m1, d1, m2, d2, m3), (doc1, doc2, doc3)
 
-        # Animated timeline conduit beneath the 3D dossiers
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s121_subscribe_january_return.jpg",
+            darken=0.80,
+            tint=0.68,
+            focus=(0.5, 0.55),
+            sat=1.08,
+            scrims=(("top", 0.96, 0.58), ("bottom", 0.96, 0.64)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=SIZE.main_title)
+
+        dossiers_row, (m1, d1, m2, d2, m3), (doc1, doc2, doc3) = self._build_dossiers_row()
         conduit = _mark_lint_ignore(_divider(color=GOLD, width=9.6, orientation="h", stroke_width=2.4, opacity=0.80))
         pkts = attach_fg_flow_packets(self, conduit, color=TEAL, count=4, radius=0.07, speed=0.45)
         conduit_grp = Group(conduit, pkts)
-
         return_strip = _bottom_strip(
             "متابعة بالوثائق لوزارة الاقتصاد الرقمي",
             C.GOLD_LIGHT,
@@ -1446,17 +1388,17 @@ class S121DocumentedFollowUp(ShotScene):
         self.dividers = (d1, d2)
         self.row_icons = (doc1, doc2, doc3)
         _fg = [
-                ("float", m1.doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
-                ("float", m2.doc, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
-                ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
-            ]
+            ("float", m1.doc, {"amp": 0.035, "freq": 1.5, "phase": 0.0}),
+            ("float", m2.doc, {"amp": 0.035, "freq": 1.5, "phase": 1.0}),
+            ("float", m3.doc, {"amp": 0.035, "freq": 1.5, "phase": 2.0}),
+        ]
         cine(
             self,
             p,
             hdr,
             [(m1, "pop"), (d1, "fade"), (m2, "pop"), (d2, "fade"), (m3, "pop"), (conduit_grp, "create"), (return_strip, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -1526,7 +1468,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
             hdr,
             [(scale_rig, "grow"), (right_col, "rise"), (divider, "fade"), (left_col, "rise"), (condition_strip, "pop")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [Rotate(scale_mob.beam, angle=0.16, about_point=scale_mob.pivot.get_center())],
@@ -1545,36 +1487,16 @@ class S121bWhoPaysWhoBenefits(ShotScene):
 class S122Verdict(ShotScene):
     """P0 Rebuild: 3-pillar verdict speedometer gauges atop 3D pedestals with accurate 0% needles & generous divider spacing."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s122_final_verdict_no_law.jpg",
-            darken=0.40,
-            tint=0.62,
-            blur=4,
-            scrims=(("top", 0.96, 0.56), ("bottom", 0.96, 0.64)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=SIZE.main_title)
-
+    @staticmethod
+    def _build_verdict_row():
+        """Build the 3 symmetrically spaced verdict speedometer gauges on 3D plinths."""
         def _verdict_parts(title: str, sub: str, col: str):
             gauge = speedometer_gauge(
-                0.0,
-                sub,
-                max_value=100.0,
-                value_text=title,
-                is_percent=False,
-                radius=0.86,
-                size="compact",
-                color=col,
-                value_size=SIZE.card_title,
-                label_size=SIZE.body,
-                label_weight="Regular",
-                label_buff=0.42,
-                start_at_zero=True,
+                0.0, sub, max_value=100.0, value_text=title, is_percent=False,
+                radius=0.86, size="compact", color=col, value_size=SIZE.card_title,
+                label_size=SIZE.body, label_weight="Regular", label_buff=0.42, start_at_zero=True,
             )
-            plinth = plinth_3d(2.25, col)
-            return gauge, plinth
+            return gauge, plinth_3d(2.25, col)
 
         g1, p1 = _verdict_parts("القانون", "بلا نص منشور", C.CORAL_TINT)
         g2, p2 = _verdict_parts("الكلفة", "بلا ميزانية", C.GOLD_LIGHT)
@@ -1583,7 +1505,6 @@ class S122Verdict(ShotScene):
         d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
         d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
         icon_gap = 0.42
-        # Anchor all 3 speedometer gauges on exact same Y with exact equal horizontal gaps across d1 and d2
         d1.next_to(g2, RIGHT, buff=icon_gap)
         g1.next_to(d1, RIGHT, buff=icon_gap)
         d2.next_to(g2, LEFT, buff=icon_gap)
@@ -1598,16 +1519,25 @@ class S122Verdict(ShotScene):
         p2.next_to(icon_row, DOWN, buff=0.18).match_x(g2).match_y(p1)
         p3.next_to(icon_row, DOWN, buff=0.18).match_x(g3).match_y(p1)
 
-        c1 = Group(g1, p1)
-        c1.gauge = g1
-        c1.plinth = p1
-        c2 = Group(g2, p2)
-        c2.gauge = g2
-        c2.plinth = p2
-        c3 = Group(g3, p3)
-        c3.gauge = g3
-        c3.plinth = p3
-        row = Group(c1, d1, c2, d2, c3)
+        c1, c2, c3 = Group(g1, p1), Group(g2, p2), Group(g3, p3)
+        c1.gauge, c1.plinth = g1, p1
+        c2.gauge, c2.plinth = g2, p2
+        c3.gauge, c3.plinth = g3, p3
+        return Group(c1, d1, c2, d2, c3), (c1, d1, c2, d2, c3), (g1, g2, g3)
+
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s122_final_verdict_no_law.jpg",
+            darken=0.40,
+            tint=0.62,
+            blur=4,
+            scrims=(("top", 0.96, 0.56), ("bottom", 0.96, 0.64)),
+            z_index=-10,
+        )
+        g = rtl_grid()
+        hdr = g.header_zone("الحكم بالنتائج لا بالنية", accent=GOLD, title_size=SIZE.main_title)
+
+        row, (c1, d1, c2, d2, c3), (g1, g2, g3) = self._build_verdict_row()
         verdict_strip = _bottom_strip(
             "النجاح يُقاس بالمنجز الفعلي لا بالوعود",
             C.GOLD_LIGHT,
@@ -1633,7 +1563,7 @@ class S122Verdict(ShotScene):
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (verdict_strip, "rise")],
             fg_motion=_fg,
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [
@@ -1717,7 +1647,7 @@ class S123Year2015(ShotScene):
             p,
             hdr,
             [(c1, "pop"), (d1, "fade"), (c2, "pop"), (d2, "fade"), (c3, "pop"), (gap_grp, "rise")],
-            **_hdr_kw(g, hdr),
+            grid=g,
             live_beats=lambda: [
                 (
                     [

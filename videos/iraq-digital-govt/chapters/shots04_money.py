@@ -50,7 +50,6 @@ from chapters._helpers import (
     CH02_PLATES,
     chapter_plate,
     framed_portrait_clean,
-    play_pill_rehook as _play_rehook_beat,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
@@ -100,7 +99,6 @@ def _geo_truck(color: str, *, height: float = 0.72) -> VGroup:
     w2 = Circle(radius=0.09, color=color, fill_color=C.SURFACE_DEEP, fill_opacity=1.0, stroke_width=2.4).move_to(cab.get_bottom() + RIGHT * 0.02 + DOWN * 0.03)
     g = VGroup(cargo, cab, w1, w2)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -112,7 +110,6 @@ def _geo_wallet(color: str, *, height: float = 0.72) -> VGroup:
     clasp = Dot(radius=0.045, color=color, fill_opacity=0.98).move_to(flap.get_center() + LEFT * 0.03)
     g = VGroup(body, flap, clasp)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -135,7 +132,6 @@ def _geo_shield(color: str, *, alert: bool = False, height: float = 0.62) -> VGr
         )
     g = VGroup(hull, mark)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -147,7 +143,6 @@ def _geo_building(color: str, *, height: float = 0.44) -> VGroup:
     base = Rectangle(width=0.48, height=0.05, fill_color=color, fill_opacity=0.95, stroke_width=0)
     g = VGroup(roof, cols, base).arrange(DOWN, buff=0.03)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -159,7 +154,6 @@ def _geo_statute_book(color: str, *, height: float = 0.44) -> VGroup:
     spine = Line([0.0, 0.12, 0], [0.0, -0.16, 0], color=color, stroke_width=2.4)
     g = VGroup(left_pg, right_pg, spine)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -171,7 +165,6 @@ def _geo_globe(color: str, *, height: float = 0.42) -> VGroup:
     eq = Line([-0.21, 0.0, 0], [0.21, 0.0, 0], color=color, stroke_width=1.8)
     g = VGroup(outer, merid, eq)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -183,7 +176,6 @@ def _geo_banknotes(color: str, *, height: float = 0.46) -> VGroup:
     emblem = Dot(radius=0.075, color=color, fill_opacity=0.94).move_to(front.get_center())
     g = VGroup(back, front, emblem)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -195,7 +187,6 @@ def _geo_mini_phone(color: str, *, height: float = 0.58) -> VGroup:
     bar = RoundedRectangle(corner_radius=0.01, width=0.10, height=0.02, fill_color=color, fill_opacity=0.90, stroke_width=0).next_to(scr, DOWN, buff=0.035)
     g = VGroup(body, scr, bar)
     g.scale_to_fit_height(height)
-    g.lint_ignore = True
     return g
 
 
@@ -916,7 +907,6 @@ class S24SocialAds(ShotScene):
             head_cue="إعلانات",
             fg_motion=_s24_motion,
         )
-        _play_rehook_beat(self, "rehook.ch04_math_twist", "المفاجأة اللي تغيّر الحساب", word_timestamps=None)
 
 
 # ------------------------------------------------------------------ S25

@@ -6455,17 +6455,17 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     idx = qc_local._freshness_index_helper_module(ast.parse(helpers_src))
     assert idx is not None
     func_dumps, func_refs, other_dump = idx["func_dumps"], idx["func_refs"], idx["other_dump"]
-    partials = ("lock_2d_hud", "show_cued", "cine_cued_hud", "cine_graph_hud", "cue_word_timestamps", "play_pill_rehook")
+    partials = ("lock_2d_hud", "show_cued", "cine_cued_hud", "cine_graph_hud", "cue_word_timestamps")
     for name in partials:
         assert name in func_dumps and name in func_refs, f"{name} missing from _helpers AST index"
     assert "_cine" in func_refs["cine_cued_hud"] and "_show_shot" in func_refs["show_cued"]
-    assert "_play_rehook_beat" in func_refs["play_pill_rehook"]
+    assert "ch08_10_plate" in func_dumps and "play_pill_rehook" not in func_dumps
     assert all(f"id='{name}'" not in other_dump for name in partials), "partial bindings must not spill into other_dump"
 
     # Taint propagation through partial binding into transitive callers
     tainted = qc_local._freshness_expand_tainted({"_cine"}, func_refs)
     assert "cine_cued_hud" in tainted and "cine_graph_hud" in tainted
-    assert "show_cued" not in tainted and "play_pill_rehook" not in tainted
+    assert "show_cued" not in tainted
 
     # Synthetic helper module: simple Assign + AnnAssign indexed, complex targets stay in other_dump
     synth = (
@@ -7061,6 +7061,77 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
     joined_rtl = "\n".join(rtl_res["violations"])
     assert "load_icon(..., lint_ignore=True)" in joined_rtl
     assert "setattr(my_svg, 'lint_ignore', True)" in joined_rtl
+
+
+def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: Path):
+    """Positive & negative QC tests for declarative re-hooks, dead extra_cues, reveal-mode hooks, and step cues."""
+    import ast
+    import json
+
+    # 1. Canonical episode passes _audit_aligned_retention_and_pacing and removes ch08 legacy focus desert
+    assert "ch08:S59WhereFrom -> ch08:S55SevenDirectorates" not in qc_local._LEGACY_END_OF_SHOT_DESERTS
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, ep_dir)
+    assert checks > 0 and viols == [], f"Canonical retention/pacing audit failed: {viols}"
+
+    # 2. Synthetic episode catching audio-only beat, imperative play_rehook_beat, dead extra_cue, missing reveal hook, and unmatched step cue
+    syn_ep = tmp_path / "videos" / "demo"
+    syn_ch = syn_ep / "chapters"
+    syn_ch.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "components").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "components" / "shot_helpers.py").write_text(
+        "def _reveal_show_body(): pass\n"
+        "def _reveal_cued_body(): _complete_revealed_cue()\n"
+        "def _reveal_graph_body(): _complete_revealed_cue()\n"
+        "def _reveal_linear_body(): _complete_revealed_cue()\n",
+        encoding="utf-8",
+    )
+    (syn_ep / "script_segments.json").write_text(
+        json.dumps({
+            "timeline_duration_s": 12.0,
+            "gap_s": 0.1,
+            "segments": [
+                {"chapter": 1, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة"},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    drivers_src = (
+        "CH01_WORD_CUES = [\n"
+        "    ('S01:valid', 'كلمة اولى', 0.5),\n"
+        "    ('s01.rehook', 'كلمة ثانية', 4.0),\n"
+        "]\n"
+        "class Chapter01:\n"
+        "    SHOTS = (S01Demo,)\n"
+        "    RETENTION_BEATS = (\n"
+        "        ('s01.rehook', 'audio only', 'rehook_pattern_interrupt'),\n"
+        "    )\n"
+        "    CAMERA_FOCUS_PUSHES = {\n"
+        "        'S01Demo': focus(extra_cues=('S01:dead_cue',)),\n"
+        "    }\n"
+    )
+    (syn_ch / "drivers.py").write_text(drivers_src, encoding="utf-8")
+    (syn_ch / "shots01_demo.py").write_text(
+        "class S01Demo:\n"
+        "    def construct(self):\n"
+        "        play_rehook_beat(self, cue_key='s01.rehook')\n"
+        "        self.wait_until('S01:missing_step')\n",
+        encoding="utf-8",
+    )
+
+    _c, syn_viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, syn_ep)
+    joined = "\n".join(syn_viols)
+    assert "missing declarative visual config" in joined, syn_viols
+    assert "imperative re-hook call play_rehook_beat()" in joined, syn_viols
+    assert "extra_cue 'S01:dead_cue' not found" in joined, syn_viols
+    assert "_reveal_show_body missing _complete_revealed_cue" in joined, syn_viols
+
+    cue_viols, _cue_warns = qc_local._audit_driver_cue_keys_orphans_and_micro_shots(
+        syn_ep, ast.parse(drivers_src), "videos/demo", {},
+    )
+    joined_cues = "\n".join(cue_viols)
+    assert "unknown ch01 cue key 'S01:missing_step'" in joined_cues, cue_viols
+
 
 
 

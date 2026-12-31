@@ -1965,11 +1965,14 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         self._fixed_hud_mobjects = []
         self._camera_focus_history = []
         self._active_shot_focus_push = None
+        self._fired_extra_focus_cues = set()
         self._static_hold_breaks = []
         self._active_word_timestamps = []
         self._consumed_cues = set()
         self._current_shot_name = ""
         self._dispatched_retention_beats = []
+        self._pending_visual_rehooks = []
+        self._fired_visual_rehooks = set()
 
     def _ensure_sync_state(self):
         if not hasattr(self, "_sfx_events"):
@@ -2356,21 +2359,35 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             (rec.get("cue_key"), rec.get("label"))
             for rec in self._dispatched_retention_beats
         }
+        pending_visual_keys = {
+            spec.get("cue_key")
+            for spec in getattr(self, "_pending_visual_rehooks", ())
+            if isinstance(spec, dict)
+        }
         for beat in raw_beats:
             explicit_preset = None
             explicit_at = None
+            visual_cfg = None
             if isinstance(beat, dict):
                 cue_key = str(beat.get("cue_key") or beat.get("cue") or "")
                 sfx_label = str(beat.get("label") or beat.get("sfx_label") or cue_key or "retention_beat")
                 beat_kind = str(beat.get("beat_kind") or beat.get("kind") or "stinger")
                 explicit_preset = beat.get("preset")
                 explicit_at = beat.get("at")
+                visual_cfg = beat.get("visual")
             elif isinstance(beat, (tuple, list)) and len(beat) >= 3:
                 cue_key = str(beat[0])
                 sfx_label = str(beat[1])
                 beat_kind = str(beat[2])
-                if len(beat) >= 4 and beat[3]:
-                    explicit_preset = str(beat[3])
+                if len(beat) >= 4 and beat[3] is not None:
+                    if isinstance(beat[3], dict):
+                        visual_cfg = dict(beat[3])
+                    elif str(beat[3]) == "custom":
+                        visual_cfg = "custom"
+                    else:
+                        explicit_preset = str(beat[3])
+                if len(beat) >= 5 and beat[4] is not None:
+                    visual_cfg = dict(beat[4]) if isinstance(beat[4], dict) else str(beat[4])
             else:
                 continue
 
@@ -2403,6 +2420,18 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                     cue_key=cue_key or None,
                 )
 
+            if isinstance(visual_cfg, dict) and visual_cfg.get("text") and cue_key and cue_key not in pending_visual_keys:
+                self._pending_visual_rehooks.append({
+                    "cue_key": cue_key,
+                    "t": float(event["t"]),
+                    "text": str(visual_cfg["text"]),
+                    "accent": visual_cfg.get("accent", "GOLD"),
+                    "icon_name": visual_cfg.get("icon_name"),
+                    "style": str(visual_cfg.get("style", "plate")),
+                    "bottom_buff": visual_cfg.get("bottom_buff"),
+                })
+                pending_visual_keys.add(cue_key)
+
             rec = {
                 "cue_key": cue_key,
                 "label": sfx_label,
@@ -2411,6 +2440,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 "t": event["t"],
                 "global_t": event.get("global_t", event["t"]),
                 "timestamp_mode": event.get("timestamp_mode", "local"),
+                "visual": visual_cfg,
             }
             self._dispatched_retention_beats.append(rec)
             already_dispatched.add((cue_key, sfx_label))
@@ -3181,6 +3211,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 old_build = getattr(self, "build", None) if had_build else None
                 prev_shot_name = getattr(self, "_current_shot_name", None)
                 prev_focus_push = getattr(self, "_active_shot_focus_push", None)
+                prev_fired_extra = getattr(self, "_fired_extra_focus_cues", None)
                 self._current_shot_name = cls.__name__
                 push_spec = focus_map.get(cls.__name__)
                 self._active_shot_focus_push = (
@@ -3188,6 +3219,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                     if push_spec
                     else None
                 )
+                self._fired_extra_focus_cues = set()
                 if hasattr(cls, "build") and callable(getattr(cls, "build")):
                     self.build = lambda _cls=cls: _cls.build(self)
                 try:
@@ -3195,6 +3227,9 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                 finally:
                     self._current_shot_name = prev_shot_name
                     self._active_shot_focus_push = prev_focus_push
+                    self._fired_extra_focus_cues = (
+                        prev_fired_extra if prev_fired_extra is not None else set()
+                    )
                     if had_build:
                         self.build = old_build
                     elif hasattr(self, "build"):

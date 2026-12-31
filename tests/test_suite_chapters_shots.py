@@ -754,17 +754,16 @@ def test_cues_script_parity_and_retention_beats():
 
 
 def test_opening_timing_and_ch10_pre_motion_ast(repo_ast_cache):
-    """S01Hook caps frame1_rt <= 0.50 and S77AppBreaksDayOne runs play_rehook_beat inside pre_motion."""
+    """S01Hook caps frame1_rt <= 0.50 and Ch10 re-hook is declared in Chapter10.RETENTION_BEATS."""
     s01_src, s01_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots01_opening.py")
     s01_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
     s01_body = "\n".join(s01_src.splitlines()[s01_cls.lineno - 1 : s01_cls.end_lineno])
     assert "cap=0.50" in s01_body and "else 0.50" in s01_body
 
-    s10_src, s10_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots10_obstacles.py")
-    s77_cls = next(n for n in s10_tree.body if isinstance(n, ast.ClassDef) and n.name == "S77AppBreaksDayOne")
-    s77_body = "\n".join(s10_src.splitlines()[s77_cls.lineno - 1 : s77_cls.end_lineno])
-    assert "pre_motion=" in s77_body and 'cue_key="rehook.ch10_peak_payoff"' in s77_body
-    assert s77_body.index("def pre_go") < s77_body.index("play_rehook_beat") < s77_body.index("def go")
+    s10_src, _s10_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    assert "play_rehook_beat(" not in s10_src
+    drv_src = DRIVERS_FILE.read_text(encoding="utf-8")
+    assert '"rehook.ch10_peak_payoff"' in drv_src or "'rehook.ch10_peak_payoff'" in drv_src
 
 
 @pytest.mark.requires_manim
@@ -2098,4 +2097,54 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts():
     assert 'extra_cues=("s37.sep", "s37.revenue_q")' in drv_src
     assert 'extra_cues=("S24:beat2",)' in drv_src
     assert 'extra_cues=("s55.three_groups",)' in drv_src
+
+
+def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast_cache):
+    """Verify all 26 RETENTION_BEATS declare visual configs, zero imperative re-hooks exist,
+    S10:أور is defined, chapter helpers are deduplicated, and every Scene.construct() is < 100 LOC."""
+    from pipeline import qc_local
+
+    drv_src, drv_tree = repo_ast_cache.get_source_and_tree(DRIVERS_FILE)
+    ch_cues, ret_beats_map, _focus_map = qc_local._extract_drivers_pacing_metadata(drv_tree)
+    all_beats = [b for beats in ret_beats_map.values() for b in beats]
+    assert len(all_beats) == 26, f"Expected 26 RETENTION_BEATS, got {len(all_beats)}"
+    for b in all_beats:
+        assert len(b) >= 4, f"Retention beat {b[0]!r} missing 4th-element visual config"
+        vis = b[3]
+        assert vis == "custom" or (isinstance(vis, dict) and isinstance(vis.get("text"), str) and vis["text"].strip() and "\n" not in vis["text"]), (
+            f"Invalid visual config on retention beat {b[0]!r}: {vis!r}"
+        )
+    ch02_keys = {str(item[0]) for item in ch_cues.get("ch02", ())}
+    assert "S10:أور" in ch02_keys
+
+    forbidden_rehook_calls = {"play_rehook_beat", "_play_rehook_beat", "play_pill_rehook", "_play_cta_beat"}
+    forbidden_helper_defs = {"_ch05_body_takeaway", "_ch06_body_takeaway", "_ch07_body_takeaway", "_ar_scaled", "_ch07_ar_scaled"}
+    oversized_constructs = []
+    for sf in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        src, tree = repo_ast_cache.get_source_and_tree(sf)
+        assert "_hdr_kw(" not in src, f"Deprecated _hdr_kw call remains in {sf.name}"
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+                assert fn not in forbidden_rehook_calls, f"Imperative re-hook {fn}() in {sf.name}:{node.lineno}"
+            elif isinstance(node, ast.FunctionDef) and node.name in forbidden_helper_defs:
+                raise AssertionError(f"Duplicated chapter helper {node.name} remains in {sf.name}")
+        for cls in tree.body:
+            if isinstance(cls, ast.ClassDef):
+                for item in cls.body:
+                    if isinstance(item, ast.FunctionDef) and item.name == "construct":
+                        loc = item.end_lineno - item.lineno + 1
+                        if loc >= 100:
+                            oversized_constructs.append((sf.name, cls.name, loc))
+    assert oversized_constructs == [], f"Oversized Scene.construct() methods (>=100 LOC): {oversized_constructs}"
+
+    helpers_src = (CHAPTERS_DIR / "_helpers.py").read_text(encoding="utf-8")
+    assert "play_pill_rehook" not in helpers_src
+    assert "CH01_IRAQ_GAUGE_LABEL" not in helpers_src
+    assert "ar_scaled =" in helpers_src
+    assert "ch08_10_plate =" in helpers_src
+    assert "def plinth_with_mob(" in helpers_src
+    assert "def fg_float_pulse(" in helpers_src
+    assert "CH01_IRAQ_GAUGE_LABEL" in (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+
 
