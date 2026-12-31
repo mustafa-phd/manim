@@ -93,7 +93,6 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     crown = Cylinder(radius=0.46, height=0.26, fill_color=C.GOLD_LIGHT, fill_opacity=0.96, stroke_width=0)
     crown.set_shade_in_3d(False)
     _apply_tilt(crown, (16, 0))
-    _mark_lint_ignore(crown)
 
     core.next_to(base_plinth, UP, buff=-0.02)
     crown.next_to(core, UP, buff=0.02)
@@ -645,7 +644,7 @@ class S107RealProblem(ShotScene):
             bar_height=0.10,
             depth=0.08,
             row_buff=0.20,
-            label_size=SIZE.body,
+            label_size=28,
             label_weight="Regular",
         )
         for strong_row in (chart.rows[0], chart.rows[1]):
@@ -753,13 +752,13 @@ class S108SaudiJordan(ShotScene):
         sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
         saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.22", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        saudi_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
+        saudi_unit = ar_body_line("نقطة", size=28, color=CREAM, max_width=2.2, alignment="RIGHT")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
         saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
         jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("44.98", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        jordan_unit = ar_body_line("نقطة", size=SIZE.body, color=CREAM, max_width=2.2, alignment="RIGHT")
+        jordan_unit = ar_body_line("نقطة", size=28, color=CREAM, max_width=2.2, alignment="RIGHT")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
         jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)

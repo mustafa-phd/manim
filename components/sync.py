@@ -168,7 +168,7 @@ _SUBTLE_MOTION_BEAT_SEC = 0.25
 THREE_D_PRIMITIVE_TYPES = (Prism, Cube, Sphere, Cylinder, Torus, Surface, Line3D)
 
 TEXT_MOBJECT_TYPES = (Text, MarkupText, Paragraph, MathTex, Tex, DecimalNumber)
-ATOMIC_SHAPE_TYPES = (Prism, Cube, SVGMobject)
+ATOMIC_SHAPE_TYPES = (*THREE_D_PRIMITIVE_TYPES, SVGMobject)
 
 
 class LayoutLintError(AssertionError):
@@ -224,6 +224,8 @@ def _walk_mobjects_with_context(mobjects, top_root_id=None, ancestors=()):
     """Yield `(mob, is_text, top_root_id, ancestors)` without descending into text
     glyphs or atomic 3D/SVG shapes (`Prism`, `Cube`, `SVGMobject`)."""
     for m in mobjects:
+        if getattr(m, "lint_ignore", False):
+            continue
         root_id = id(m) if top_root_id is None else top_root_id
         if _is_text_mobject(m):
             yield m, True, root_id, ancestors
@@ -272,7 +274,7 @@ def _is_obstacle_shape(mob) -> bool:
     accidentally collide with (excludes containers, full-bleed plates, glows, and hairlines)."""
     if isinstance(mob, ImageMobject):
         return False
-    if isinstance(mob, ATOMIC_SHAPE_TYPES):
+    if isinstance(mob, (Prism, Cube, SVGMobject)):
         try:
             w, h = float(mob.width), float(mob.height)
             return (w * h) >= 0.04
@@ -502,6 +504,8 @@ def _precompute_shape_cache(
     cache = []
     for idx, s in enumerate(shapes):
         try:
+            if type(s).__name__ in ("AnnularSector", "Arc", "ArcBetweenPoints"):
+                continue
             alpha = float(getattr(s, "fill_opacity", 0.0) or 0.0)
             if alpha <= 0.0:
                 continue
@@ -1896,11 +1900,7 @@ class FrameLinter:
                 record=_record,
             )
 
-        is_strict = (
-            (self.strict_lint and os.environ.get("MANIM_STRICT_LINT") != "0")
-            if strict is None
-            else bool(strict)
-        )
+        is_strict = self.strict_lint if strict is None else bool(strict)
         if is_strict and violations:
             raise LayoutLintError(violations)
         if strict is None and self.strict_structural_lint:

@@ -1676,7 +1676,7 @@ def browser_screen_mockup(
         fill_opacity=0.96,
         stroke_color=C.BORDER,
         stroke_width=0.9,
-        stroke_opacity=0.45,
+        stroke_opacity=0.75,
     ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
     parts.append(viewport)
     chrome_mobs.append(viewport)
@@ -1887,35 +1887,6 @@ def boxless_callout(
     return row
 
 
-def instrument_col(
-    num_str: str,
-    icon_name: str,
-    title: str,
-    desc: str,
-    accent: str,
-    *,
-    title_color: str | None = None,
-    max_width: float = 3.35,
-) -> Group:
-    """Numbered test/instrument column with inline 1.33x direct icon + bold single-line title & lighter subtitle."""
-    num = bignum(num_str, size=56, color=title_color or accent, bg=C.BG)
-    rule = divider(color=accent, width=min(1.4, max_width * 0.42), height=0.055, style="bar", opacity=0.92)
-    top = rtl_row(num, rule, buff=0.20)
-    ttl = fit_arabic_text(
-        title, max_width=max(1.8, max_width - 0.80), size=SIZE.card_title,
-        color=title_color or accent, bg=C.BG, max_lines=1, aligned_edge=RIGHT,
-        strict_single_line=True, weight="Bold",
-    )
-    ttl_row = icon_text_row(icon_name, ttl, accent, buff=0.18, bg=C.BG, circle=False, with_badge=False, aligned_edge=ORIGIN)
-    sub = ar_title(
-        desc, size=SIZE.body, weight="NORMAL", color=C.CREAM,
-        max_width=max_width, alignment="RIGHT", strict_single_line=True,
-    )
-    col = rtl_stack(top, ttl_row, sub, buff=0.22, aligned_edge=RIGHT)
-    col.ic = ttl_row.icon_mob
-    return col
-
-
 __all__ = [
     "CARD_MIN_PAD_Y",
     "CARD_DEFAULT_TOP_PAD",
@@ -1934,5 +1905,4 @@ __all__ = [
     "bottom_strip",
     "editorial_context",
     "boxless_callout",
-    "instrument_col",
 ]

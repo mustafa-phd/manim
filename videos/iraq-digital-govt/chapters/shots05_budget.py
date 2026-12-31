@@ -201,12 +201,12 @@ class S31ExchangeRate1310(ShotScene):
         )
         top_bar = RoundedRectangle(
             corner_radius=0.12, width=5.75, height=0.68,
-            fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.45,
+            fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=1.4, stroke_opacity=0.80,
         ).align_to(bezel, UP)
         top_bar.next_to(top_bar.get_center() + DOWN * 0.16, ORIGIN, buff=0)
         live_dot = Dot(radius=0.075, color=TEAL).align_to(top_bar, LEFT)
         live_dot.next_to(live_dot.get_center() + RIGHT * 0.24 + UP * (float(top_bar.get_y()) - float(live_dot.get_y())), ORIGIN, buff=0)
-        live_ring = Circle(radius=0.14, stroke_color=TEAL, stroke_width=1.8, stroke_opacity=0.55).next_to(live_dot, ORIGIN, buff=0)
+        live_ring = Circle(radius=0.14, stroke_color=TEAL, stroke_width=1.8, stroke_opacity=0.78).next_to(live_dot, ORIGIN, buff=0)
         bar_lbl = ar_title("السعر 2025", size=34, color=C.TEAL, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         bar_lbl.align_to(top_bar, RIGHT)
         bar_lbl.next_to(bar_lbl.get_center() + LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())), ORIGIN, buff=0)
@@ -230,7 +230,7 @@ class S31ExchangeRate1310(ShotScene):
             for i in range(9)
         ]
         sparkline = VGroup(*[Line(spark_pts[i], spark_pts[i + 1], color=TEAL, stroke_width=2.4, stroke_opacity=0.65) for i in range(len(spark_pts) - 1)])
-        terminal = VGroup(bezel, top_bar, live_dot, live_ring, bar_lbl, ticker_grp, sparkline, badge_iqd, badge_usd, conduit, fx_packets)
+        terminal = VGroup(bezel, top_bar, live_ring, live_dot, bar_lbl, ticker_grp, sparkline, badge_iqd, badge_usd, conduit, fx_packets)
 
         sec_title = ar_title("أساس الحساب", size=44, color=C.TEAL_TINT, max_width=4.5, alignment="RIGHT", max_lines=1, strict_single_line=True)
         sec_line1 = _scaled_bullet_line("تحويل للدولار", TEAL, max_width=4.5, size=26, weight=NORMAL, fit_via_scale=False)
@@ -354,7 +354,7 @@ class S33NonOilTotal(ShotScene):
             glow=(0.5, 0.38, (45, 212, 191), 28),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("الإيرادات غير النفطية والمقارنة", accent=TEAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone("غير النفطية: حجم المقارنة", accent=TEAL, title_size=SIZE.main_title)
 
         iqd_str = f"{NON_OIL_REVENUE_IQD_TRILLIONS:.3f}"
         usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
@@ -369,7 +369,11 @@ class S33NonOilTotal(ShotScene):
         s_unit = ar_body_line("مليار دولار (معادل)", size=26, color=C.TEXT_SOFT, max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         secondary_node = rtl_row(l_bar, rtl_stack(s_val, s_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
-        rate_box = RoundedRectangle(corner_radius=0.10, width=2.05, height=0.62, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0)
+        from components.tokens import tag_ui_contrast
+        rate_box = tag_ui_contrast(
+            RoundedRectangle(corner_radius=0.10, width=2.05, height=0.62, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0),
+            check_stroke=True,
+        )
         rate_badge = VGroup(rate_box, bignum(CBI_OFFICIAL_RATE_2025_AR, size=38, color=C.GOLD_TINT).next_to(rate_box, ORIGIN, buff=0))
         bridge_line = Line(RIGHT * 1.05, LEFT * 1.05, color=GOLD, stroke_width=3.2, stroke_opacity=0.86)
         bridge_grp = VGroup(rate_badge, bridge_line).arrange(DOWN, buff=0.20)
@@ -444,7 +448,7 @@ class S33bHalfOilDay(ShotScene):
             glow=(0.62, 0.40, (240, 180, 41), 18),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("أقل من نصف يوم نفطي واحد", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone("أقل من نصف يوم نفطي", accent=GOLD, title_size=SIZE.main_title)
 
         dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
         half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=2.4, stroke_opacity=0.88)

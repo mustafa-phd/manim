@@ -136,7 +136,6 @@ def _station_monolith_3d(width: float, height: float, accent: str, *, band_accen
     col.next_to(base, UP, buff=-0.04)
     mono = Group(base, col)
     frame_3d_safe(mono)
-    _mark_lint_ignore(mono)
     mono.cap = col.crown
     return mono
 
@@ -152,7 +151,6 @@ def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
     dial.match_x(chassis).match_y(chassis)
     vault_3d = Group(plinth, chassis, dial)
     frame_3d_safe(vault_3d)
-    _mark_lint_ignore(vault_3d)
 
     ring_outer = _mark_lint_ignore(
         Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
@@ -186,8 +184,6 @@ def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
     lock.set_shade_in_3d(False)
     _apply_tilt(lock, (16, 0))
     lock.match_x(cabinet_body).match_y(cabinet_body)
-    _mark_lint_ignore(cabinet)
-    _mark_lint_ignore(lock)
     grp = Group(cabinet, lock)
     grp.lock = lock
     grp.cabinet = cabinet
@@ -238,7 +234,6 @@ class S111ThreeTests(ShotScene):
         lb_row.next_to(ledger_base, UP, buff=-0.02).match_x(ledger_base)
         vis1 = Group(ledger_base, lb_row)
         frame_3d_safe(vis1)
-        _mark_lint_ignore(vis1)
 
         vis2 = dossier_3d(
             width=1.18,
@@ -249,7 +244,6 @@ class S111ThreeTests(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(vis2)
 
         vis3 = smartphone_mockup(
             width=0.84,
@@ -271,7 +265,7 @@ class S111ThreeTests(ShotScene):
                 max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
             )
             hdr_line = rtl_row(badge, ttl, buff=0.16, aligned_edge=ORIGIN)
-            sub_m = _editorial_line(sub, accent, max_width=mw, size=SIZE.body, color=CREAM)
+            sub_m = _editorial_line(sub, accent, max_width=mw, size=28, color=CREAM)
             txt_blk = rtl_stack(hdr_line, sub_m, buff=0.16, aligned_edge=RIGHT)
             pl = plinth_3d(2.85, accent)
             footer = centered_stack(txt_blk, pl, buff=0.22)
@@ -356,7 +350,6 @@ class S112FeasibilityStudy(ShotScene):
             tilt_deg=(16, -22),
             bg=C.BG,
         )
-        _mark_lint_ignore(r_doc)
         r_ttl = fit_arabic_text(
             f"دراسة {FEASIBILITY_STUDY_PAGES_AR}", max_width=4.65, size=SIZE.card_title, color=C.TEAL_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
@@ -376,7 +369,6 @@ class S112FeasibilityStudy(ShotScene):
             tilt_deg=(16, -22),
             bg=C.BG,
         )
-        _mark_lint_ignore(l_doc)
         l_ttl = fit_arabic_text(
             "جدوى حزيران 2026", max_width=4.65, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
@@ -463,7 +455,6 @@ class S113DraftDeadline(ShotScene):
                 stroke_width=2.4 if k % 3 == 0 else 1.4,
             )
             clock_ticks.add(tick)
-        _mark_lint_ignore(clock_ticks)
         clock_arc = _mark_lint_ignore(Arc(radius=0.56, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.4))
         clock_hand = _mark_lint_ignore(Line([0.0, 0.0, 0.0], [0.0, 0.36, 0.0], color=CREAM, stroke_width=3.2))
         clock_pivot = _mark_lint_ignore(Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD))
@@ -584,7 +575,6 @@ class S114HundredDayPlan(ShotScene):
             c = Cylinder(radius=0.28, height=0.22, fill_color=accent, fill_opacity=0.96, stroke_width=0)
             c.set_shade_in_3d(False)
             _apply_tilt(c, (24, 0))
-            _mark_lint_ignore(c)
             return c
 
         n1 = _cyl_node(GOLD)
@@ -602,7 +592,6 @@ class S114HundredDayPlan(ShotScene):
             fill_opacity=0.86,
             tilt_deg=(16, 0),
         )
-        _mark_lint_ignore(rail_3d)
         rail_3d.match_x(labels).match_y(n2)
         for nd in (n1, n2, n3):
             nd.match_y(rail_3d)
@@ -680,7 +669,6 @@ class S115DraftMustSettle(ShotScene):
                 floors=2,
                 tilt_deg=(14, -18),
             )
-            _mark_lint_ignore(blk)
             t = fit_arabic_text(ttl, max_width=3.35, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             s = ar_body_line(sub, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=3.35, alignment="RIGHT", strict_single_line=True)
             return rtl_row(blk, rtl_stack(t, s, buff=0.10, aligned_edge=RIGHT), buff=0.14)
@@ -700,7 +688,6 @@ class S115DraftMustSettle(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(law_folio)
         folio_cap = ar_body_line(
             "المسودة",
             size=SIZE.body,
@@ -859,7 +846,6 @@ class S117PrepareNotPublish(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(r_dossier)
         r_ttl = fit_arabic_text(
             "بلا إعلان إعداد",
             max_width=4.85,
@@ -1410,7 +1396,6 @@ class S121DocumentedFollowUp(ShotScene):
                 tilt_deg=(16, -20),
                 bg=C.BG,
             )
-            _mark_lint_ignore(doc)
             ttl = fit_arabic_text(t, max_width=mw, size=SIZE.card_title, color=col, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
             sub = ar_body_line(s, size=SIZE.body, weight="NORMAL", color=CREAM, max_width=mw, alignment="RIGHT", strict_single_line=True)
             txt = Group(ttl, sub).arrange(DOWN, buff=0.14)
@@ -1806,16 +1791,20 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
     ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
     ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
     # Crisp vector verification bar (no circled generic Bootstrap icon)
-    badge_bg = RoundedRectangle(
-        corner_radius=0.12, width=0.92, height=0.26,
-        fill_color=TEAL, fill_opacity=0.24, stroke_color=TEAL, stroke_width=2.0,
+    from components.tokens import tag_ui_contrast
+    badge_bg = tag_ui_contrast(
+        RoundedRectangle(
+            corner_radius=0.12, width=0.92, height=0.26,
+            fill_color=TEAL, fill_opacity=0.24, stroke_color=TEAL, stroke_width=2.0,
+        ),
+        check_stroke=True,
     )
     badge_bar = RoundedRectangle(
         corner_radius=0.05, width=0.52, height=0.08,
         fill_color=C.TEAL_LIGHT, fill_opacity=0.95, stroke_width=0,
     )
     badge_bar.match_x(badge_bg).match_y(badge_bg)
-    status_badge = _mark_lint_ignore(VGroup(badge_bg, badge_bar))
+    status_badge = VGroup(badge_bg, badge_bar)
     home_bar = _mark_lint_ignore(
         RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
     )
@@ -1865,7 +1854,7 @@ def _build_endbridge_left_panel() -> Group:
 
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
-    sep_conj = ar_body_line("و", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
+    sep_conj = ar_body_line("و", size=28, weight="NORMAL", color=CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
     promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.22, aligned_edge=ORIGIN)
 
     sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.48)

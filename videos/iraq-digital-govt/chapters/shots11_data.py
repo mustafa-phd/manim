@@ -267,7 +267,7 @@ class S88FearNotTransfer(ShotScene):
         for _gm in law_gauge.get_family():
             if type(_gm).__name__ == "ThreeDVMobject":
                 _gm.lint_ignore = True
-        gauge_plinth = _mark_lint_ignore(plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0)))
+        gauge_plinth = plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
         # LEFT: Boxless editorial status hierarchy (no unlabeled decorative mini-meter strips)
@@ -359,7 +359,6 @@ class S89WhoSeesData(ShotScene):
             tilt_deg=(16, -18),
             bg=C.BG,
         )
-        _mark_lint_ignore(law_dossier)
 
         eye_ic = safe_deep_icon("eye-fill", GOLD, C.BG, height=0.60, max_width=0.60)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
@@ -611,7 +610,6 @@ class S91AppWithoutLaw(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(statute_doc)
         missing_shield = safe_deep_icon("shield-slash-fill", CORAL, C.BG, height=1.10, max_width=1.10)
         book_plinth = plinth_3d(5.10, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
@@ -690,7 +688,6 @@ class S92NoDate(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(law_doc)
         cal_ic = safe_deep_icon("calendar-x-fill", CORAL, C.BG, height=0.88, max_width=0.88)
         doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
         doc_pedestal = pedestal_3d(
@@ -786,7 +783,6 @@ def _build_governance_flow_3d() -> tuple[Group, Cylinder, Dot, VGroup]:
         cyl = Cylinder(radius=0.25, height=0.20, fill_color=col, fill_opacity=0.96, stroke_width=0)
         cyl.set_shade_in_3d(False)
         _apply_tilt(cyl, (24, 0))
-        _mark_lint_ignore(cyl)
         return cyl
 
     n_committee = _gov_node(GOLD)
@@ -823,7 +819,7 @@ class S92bDataGovernance(ShotScene):
             "علي الزيدي.png", width=3.36, height=5.04, border=GOLD, border_width=10, focus=(0.5, 0.22),
         )
         chair_caption = ar_body_line(
-            "علي الزيدي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT,
+            "علي الزيدي", size=30, weight="NORMAL", color=C.GOLD_LIGHT,
             max_width=3.40, alignment="CENTER", strict_single_line=True,
         )
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)

@@ -208,7 +208,7 @@ class S45BoycottBlocs(ShotScene):
                 fill_opacity=0.92,
                 stroke_color=CREAM,
                 stroke_width=1.0,
-                stroke_opacity=0.35,
+                stroke_opacity=0.80,
             )
             tile.next_to([(4.0 - c) * 0.58, (0.5 - r) * 0.44, 0], ORIGIN, buff=0)
             seat_tiles.add(tile)
@@ -302,7 +302,7 @@ class S46WhyBoycott(ShotScene):
 
         # Concrete Visual Object: Full-width 26-Portfolio Cabinet Schematic + 3 Deputy PM Nodes
         dep_nodes = VGroup(*[
-            RoundedRectangle(corner_radius=0.08, width=1.15, height=0.34, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.4, stroke_opacity=0.45)
+            RoundedRectangle(corner_radius=0.08, width=1.15, height=0.34, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.4, stroke_opacity=0.85)
             for _ in range(3)
         ]).arrange(RIGHT, buff=0.24)
         cab_tiles = VGroup()
@@ -318,7 +318,7 @@ class S46WhyBoycott(ShotScene):
                 fill_opacity=0.22 if is_vacant else 0.88,
                 stroke_color=GOLD if is_vacant else CREAM,
                 stroke_width=2.6 if is_vacant else 1.0,
-                stroke_opacity=0.95 if is_vacant else 0.30,
+                stroke_opacity=0.95 if is_vacant else 0.78,
             )
             t.next_to([(6 - c) * 0.78, -r * 0.48, 0], ORIGIN, buff=0)
             if is_vacant:
@@ -1537,7 +1537,7 @@ class S53DTax20CancelledVs10(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "فرق النسبتين وأساس الحساب",
+            "النسبتان وأساس الحساب",
             accent=GOLD,
             title_size=SIZE.main_title,
         )

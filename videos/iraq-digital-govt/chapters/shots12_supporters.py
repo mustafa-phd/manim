@@ -158,12 +158,10 @@ def _build_broken_link_3d(accent: str = CORAL) -> Group:
 
     cab_r = _divider(color=accent, width=0.68, orientation="h", stroke_width=2.6, opacity=0.95)
     cab_l = _divider(color=accent, width=0.68, orientation="h", stroke_width=2.6, opacity=0.95)
-    spark = _mark_lint_ignore(
-        VGroup(
-            Line([-0.22, -0.22, 0.0], [0.22, 0.22, 0.0], color=accent, stroke_width=2.6),
-            Line([-0.22, 0.22, 0.0], [0.22, -0.22, 0.0], color=accent, stroke_width=2.6),
-            Dot(radius=0.09, color=GOLD),
-        )
+    spark = VGroup(
+        Line([-0.22, -0.22, 0.0], [0.22, 0.22, 0.0], color=accent, stroke_width=2.6),
+        Line([-0.22, 0.22, 0.0], [0.22, -0.22, 0.0], color=accent, stroke_width=2.6),
+        Dot(radius=0.09, color=GOLD),
     )
     rig = rtl_row(blk_r, cab_r, spark, cab_l, blk_l, buff=0.10)
     frame_3d_safe(rig)
@@ -193,7 +191,6 @@ def _build_statute_ledger_3d(accent: str = GOLD) -> Group:
         tilt_deg=(16, -16),
         bg=C.BG,
     )
-    _mark_lint_ignore(ledger_3d)
     plinth = plinth_3d(2.30, accent, height=0.08, depth=0.38, fill_opacity=0.88, tilt_deg=(16, 0))
     year_lbl = bignum("2012", size=44, color=C.GOLD_LIGHT, bg=C.BG)
     grp = centered_stack(ledger_3d, plinth, year_lbl, buff=0.10)
@@ -274,7 +271,7 @@ class S93ScatteredFields(ShotScene):
             sub_m = fit_arabic_text(
                 sub,
                 max_width=3.10,
-                size=SIZE.body,
+                size=28,
                 weight="Regular",
                 color=C.TEXT_SOFT,
                 bg=C.BG,
@@ -386,7 +383,7 @@ class S93bAhmedKazem(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        caption = ar("أحمد كاظم", size=SIZE.body, color=C.TEAL_LIGHT, weight="NORMAL")
+        caption = ar("أحمد كاظم", size=30, color=C.TEAL_LIGHT, weight="NORMAL")
         speaker = centered_stack(portrait, caption, buff=0.10)
 
         role_sub = fit_arabic_text(
@@ -589,7 +586,7 @@ class S95MinisterSolved(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=SIZE.body, color=C.GOLD_LIGHT, weight="NORMAL", max_width=4.1, alignment="CENTER", strict_single_line=True)
+        minister_caption = ar_body_line("الوزير محمد الدراجي · 2026", size=30, color=C.GOLD_LIGHT, weight="NORMAL", max_width=4.8, alignment="CENTER", strict_single_line=True)
         minister = centered_stack(minister_portrait, minister_caption, buff=0.10)
 
         status_hdr = fit_arabic_text(
@@ -690,7 +687,6 @@ class S96DedicatedMinistry(ShotScene):
             tilt_deg=(16, -22),
             bg=C.BG,
         )
-        _mark_lint_ignore(bp_viz)
 
         l_ttl = fit_arabic_text(
             "التشريعات", max_width=4.70, size=SIZE.card_title, color=C.VIOLET_TINT, bg=C.BG,
@@ -898,7 +894,6 @@ class S98Instructions2025(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(gazette)
         gazette_ttl = fit_arabic_text(
             "الوقائع العراقية", max_width=4.85, size=SIZE.card_title, color=C.GOLD_LIGHT, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
@@ -996,7 +991,6 @@ class S99MarketActivation(ShotScene):
             tilt_deg=(16, -20),
             bg=C.BG,
         )
-        _mark_lint_ignore(leg_doc)
         leg_plinth = plinth_3d(2.50, TEAL, height=0.07, depth=0.22, fill_opacity=0.88)
         leg_3d = centered_stack(leg_doc, leg_plinth, buff=0.10)
         r_ttl = fit_arabic_text(
@@ -1193,7 +1187,6 @@ class S101PowersUnsettled(ShotScene):
         obj_telecom = tower_3d(width=0.92, height=1.55, depth=0.64, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(16, -16))
         obj_bank = cabinet_3d(width=1.22, height=1.55, depth=0.66, color=C.SURFACE_ELEVATED, accent=TEAL, bays=3, tilt_deg=(16, -16))
         obj_draft = dossier_3d(width=1.12, cover_color=C.SURFACE_ELEVATED, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG)
-        _mark_lint_ignore(obj_draft)
 
         c1_txt = _node_pillar(None, "الاتصالات", "الشبكات", C.SKY_TINT, max_width=3.15, title_size=SIZE.card_title)
         c2_txt = _node_pillar(None, "المركزي", "المدفوعات", C.TEAL_LIGHT, max_width=3.15, title_size=SIZE.card_title)

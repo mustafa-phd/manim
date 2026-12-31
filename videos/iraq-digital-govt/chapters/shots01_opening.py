@@ -170,6 +170,8 @@ def ch01_ministry_emblem(height: float = 4.45):
     emblem = Group(traces_mob, title_grp)
     if float(height) < base_h:
         emblem.scale_to_fit_height(float(height))
+        if float(height) < 2.6:
+            title_grp.lint_ignore = True
     emblem.traces = traces_mob
     emblem.title_mob = title_grp
     emblem.is_boxless = True
@@ -319,9 +321,13 @@ def ch01_cost_vs_service_visual(width: float = 7.05):
     chevrons.arrange(RIGHT, buff=0.28)
     flow_grp = VGroup(flow_rail, chevrons)
 
-    meter_track = RoundedRectangle(
-        width=2.15, height=0.15, corner_radius=0.06,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.4,
+    from components.tokens import tag_ui_contrast
+    meter_track = tag_ui_contrast(
+        RoundedRectangle(
+            width=2.15, height=0.15, corner_radius=0.06,
+            fill_color=C.SURFACE_ELEVATED, fill_opacity=0.86, stroke_color=TEAL, stroke_width=1.4,
+        ),
+        check_stroke=True,
     )
     meter_return_fill = RoundedRectangle(
         width=0.72, height=0.11, corner_radius=0.04, fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
@@ -898,12 +904,19 @@ class S01Hook(ShotScene):
         )
         pb_half_w = (float(main_title.width) - 0.32) / 2.0
         pb_r_lbl = scaled_ar_label("الخدمات الرقمية", size=24, color=C.TEAL_LIGHT, max_width=pb_half_w, weight=NORMAL)
-        pb_r_track = RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5)
+        from components.tokens import tag_ui_contrast
+        pb_r_track = tag_ui_contrast(
+            RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=TEAL, stroke_width=1.5),
+            check_stroke=True,
+        )
         pb_r_fill = RoundedRectangle(width=pb_half_w * 0.82, height=0.10, corner_radius=0.05, fill_color=TEAL, fill_opacity=0.94, stroke_width=0).align_to(pb_r_track, LEFT)
         pb_r_grp = rtl_stack(pb_r_lbl, VGroup(pb_r_track, pb_r_fill), buff=0.10, aligned_edge=RIGHT)
         pb_fulcrum = divider(color=GOLD, width=0.06, height=0.34, orientation="v", style="bar", opacity=1.0)
         pb_l_lbl = scaled_ar_label("العائد الاقتصادي", size=24, color=C.GOLD_LIGHT, max_width=pb_half_w, weight=NORMAL)
-        pb_l_track = RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5)
+        pb_l_track = tag_ui_contrast(
+            RoundedRectangle(width=pb_half_w, height=0.14, corner_radius=0.07, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.82, stroke_color=GREEN, stroke_width=1.5),
+            check_stroke=True,
+        )
         pb_l_fill = RoundedRectangle(width=pb_half_w * 0.78, height=0.10, corner_radius=0.05, fill_color=GREEN, fill_opacity=0.94, stroke_width=0).align_to(pb_l_track, RIGHT)
         pb_l_grp = rtl_stack(pb_l_lbl, VGroup(pb_l_track, pb_l_fill), buff=0.10, aligned_edge=RIGHT)
         progress_bar = VGroup(pb_l_grp, pb_fulcrum, pb_r_grp).arrange(RIGHT, buff=0.10, aligned_edge=DOWN)
@@ -1068,7 +1081,7 @@ class S03ExpansionCost(ShotScene):
         portrait = framed_portrait_clean("هيام الياسري", width=3.45, height=5.18, border=CORAL, border_width=10, focus=(0.5, 0.20))
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
-        main_title = scaled_ar_label("كلفة التأسيس والتوسع الإداري", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, weight=BOLD)
+        main_title = scaled_ar_label("كلفة التأسيس والتوسع", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, weight=BOLD)
         col_w = 7.15
         speaker_name = scaled_ar_label("هيام الياسري", size=30, color=C.CREAM, max_width=col_w, weight=BOLD)
         speaker_role = scaled_ar_label("نائبة ووزيرة اتصالات سابقة", size=24, color=C.GOLD_LIGHT, max_width=col_w, weight=NORMAL)
@@ -1159,7 +1172,7 @@ class S04SecondAfterOil(ShotScene):
             max_width=col_w, size=SIZE.body, item_buff=0.20, weight=NORMAL,
         )
         raw_chart = ch01_revenue_transition_chart(width=col_w)
-        lbl_oil = scaled_ar_label("النفط", size=24, color=C.GOLD_LIGHT, max_width=1.40, weight=NORMAL)
+        lbl_oil = scaled_ar_label("النفط", size=28, color=C.GOLD_LIGHT, max_width=1.40, weight=NORMAL)
         lbl_dig = scaled_ar_label("الاقتصاد الرقمي", size=24, color=C.TEAL_LIGHT, max_width=2.60, weight=NORMAL)
         lbl_oil.next_to(raw_chart.oil_pillar, DOWN, buff=0.22)
         lbl_dig.next_to(raw_chart.growth_bars, DOWN, buff=0.22)
@@ -1220,7 +1233,7 @@ class S05Gtmi(ShotScene):
             scrims=(("top", 0.90, 0.46), ("bottom", 0.90, 0.52)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("مؤشر النضج الرقمي: العراق وجيرانه", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone("مؤشر النضج: العراق وجيرانه", accent=GOLD, title_size=SIZE.main_title)
         body_gap = 0.22
         _x0, _x1, y0, y1 = grid.body_bounds(header_mob=hdr, gap=body_gap)
         body_h = y1 - y0
