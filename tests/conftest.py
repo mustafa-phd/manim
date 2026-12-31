@@ -608,6 +608,20 @@ def make_mp4_box():
 
 
 @pytest.fixture
+def make_bt709_mp4():
+    """Return a factory building minimal BT.709 nclx ISO-BMFF MP4 bytes with optional trailing boxes."""
+
+    def _build(codec_tag: bytes = b"avc1", extra_boxes: bytes = b"") -> bytes:
+        colr = _pack_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+        stsd = _pack_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + _pack_mp4_box(codec_tag, b"\x00" * 78 + colr))
+        mdia = _pack_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + _pack_mp4_box(b"minf", _pack_mp4_box(b"stbl", stsd))
+        moov = _pack_mp4_box(b"moov", _pack_mp4_box(b"trak", _pack_mp4_box(b"mdia", mdia)))
+        return _pack_mp4_box(b"ftyp") + moov + _pack_mp4_box(b"mdat") + extra_boxes
+
+    return _build
+
+
+@pytest.fixture
 def make_panel_box():
     """Return a shared Manim card/panel bounding-box stub factory (lazy-imports Manim)."""
 
@@ -1995,4 +2009,119 @@ def setup_ai_8k_manifest_fixture(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
     return real_dir, manifest_path, calls
+
+
+@pytest.fixture
+def write_files(tmp_path: Path):
+    """Write a mapping of relative paths -> str|bytes under tmp_path (or custom root), creating parent dirs."""
+
+    def _write(files: dict[str, str | bytes], root: Path | None = None) -> Path:
+        base = root or tmp_path
+        for rel, content in files.items():
+            dest = base / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(content, bytes):
+                dest.write_bytes(content)
+            else:
+                dest.write_text(content, encoding="utf-8")
+        return base
+
+    return _write
+
+
+@pytest.fixture
+def write_json(tmp_path: Path):
+    """Write a JSON payload to a relative or absolute path with UTF-8 encoding."""
+
+    def _write(target: str | Path, payload) -> Path:
+        dest = Path(target) if isinstance(target, Path) and target.is_absolute() else tmp_path / target
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return dest
+
+    return _write
+
+
+@pytest.fixture
+def scaffold_episode(tmp_path: Path):
+    """Build a minimal episode tree under tmp_path with optional chapters, drivers, manifest, and files."""
+
+    def _build(
+        slug: str = "ep-demo",
+        *,
+        files: dict[str, str | bytes] | None = None,
+        manifest: list[dict] | None = None,
+        drivers_src: str | None = None,
+    ) -> Path:
+        ep = tmp_path / "videos" / slug
+        (ep / "chapters").mkdir(parents=True, exist_ok=True)
+        if drivers_src is not None:
+            (ep / "chapters" / "drivers.py").write_text(drivers_src, encoding="utf-8")
+        if manifest is not None:
+            (ep / "media_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        for rel, content in (files or {}).items():
+            dest = ep / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(content, bytes):
+                dest.write_bytes(content)
+            else:
+                dest.write_text(content, encoding="utf-8")
+        return ep
+
+    return _build
+
+
+@pytest.fixture
+def make_ffprobe_ffmpeg_runner():
+    """Return a factory building a subprocess.run stub handling ffprobe JSON payloads and ffmpeg stub outputs."""
+
+    def _factory(
+        *,
+        ffprobe_payload: dict | str | None = None,
+        ffmpeg_stderr: str = "",
+        ffmpeg_stdout: str = "",
+        touch_output: bool = True,
+        output_bytes: bytes = b"stub",
+        record_cmds: list | None = None,
+        on_call=None,
+    ):
+        def _run(cmd, **kw):
+            cmd_list = [str(c) for c in cmd]
+            if record_cmds is not None:
+                record_cmds.append(cmd_list)
+            if callable(on_call):
+                res = on_call(cmd_list, **kw)
+                if res is not None:
+                    return res
+            exe = Path(cmd_list[0]).name.lower() if cmd_list else ""
+            if "ffprobe" in exe:
+                out = ffprobe_payload if isinstance(ffprobe_payload, str) else json.dumps(ffprobe_payload or {})
+                return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+            if touch_output and len(cmd_list) >= 2 and not cmd_list[-1].startswith("-") and cmd_list[-1] != "-":
+                out_p = Path(cmd_list[-1])
+                if out_p.parent.exists():
+                    out_p.write_bytes(output_bytes)
+            return subprocess.CompletedProcess(cmd, 0, stdout=ffmpeg_stdout, stderr=ffmpeg_stderr)
+
+        return _run
+
+    return _factory
+
+
+def assert_audit_violations(
+    report: dict,
+    *expected_tokens,
+    ok: bool = False,
+    case_sensitive: bool = False,
+):
+    """Assert an audit report's `ok` flag and that each expected token appears in `violations`."""
+    assert report["ok"] is ok, f"Expected ok={ok}, got {report}"
+    violations = report.get("violations", [])
+    tokens = expected_tokens[0] if len(expected_tokens) == 1 and not isinstance(expected_tokens[0], str) else expected_tokens
+    for tok in tokens:
+        if case_sensitive:
+            assert any(tok in v for v in violations), f"Missing {tok!r} in {violations}"
+        else:
+            assert any(tok.lower() in v.lower() for v in violations), f"Missing {tok!r} in {violations}"
+
 
