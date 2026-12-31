@@ -378,7 +378,7 @@ class S39Study133(ShotScene):
 
         # RIGHT (Primary): True-3D ISO A4 portrait dossier (1:1.414) + boxless editorial metadata
         dossier_obj = dossier_3d(
-            width=2.15,
+            width=1.95,
             depth=0.28,
             cover_color=C.SURFACE,
             accent=GOLD,

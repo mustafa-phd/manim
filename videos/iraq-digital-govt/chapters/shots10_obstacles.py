@@ -1248,7 +1248,7 @@ class S81eQiMerchantChannels(ShotScene):
             txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.14, aligned_edge=RIGHT)
             dev_slot = Rectangle(width=1.12, height=0.96, fill_opacity=0, stroke_opacity=0)
             dev_mob.match_x(dev_slot).match_y(dev_slot)
-            right_inner = rtl_row(VGroup(dev_slot, dev_mob), txt_and_bar, buff=0.24, aligned_edge=ORIGIN)
+            right_inner = rtl_row(Group(dev_slot, dev_mob), txt_and_bar, buff=0.24, aligned_edge=ORIGIN)
             brand_slot = Rectangle(width=5.85, height=1.14, fill_opacity=0, stroke_opacity=0)
             right_inner.align_to(brand_slot, RIGHT).match_y(brand_slot)
             right_cell = Group(brand_slot, right_inner)

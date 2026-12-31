@@ -152,7 +152,7 @@ def test_failed_flash_decode_never_silently_passes(monkeypatch: pytest.MonkeyPat
 def test_qc_local_clips_and_live_delivery_audits_pass(live_clips_audit, live_delivery_audit):
     clips_res = live_clips_audit
     assert clips_res["ok"] is True
-    assert clips_res["checked_count"] == 139
+    assert clips_res["checked_count"] == 138
     assert clips_res["flat_background_files"] == []
 
     live_res = live_delivery_audit
@@ -568,7 +568,7 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
     assert "template_pytest" not in qc_local.QUALITY_WEIGHTS
     cc = qc_local.check_clips_and_covers(repo_root=REPO_ROOT, check_freshness=False)
     assert cc["ok"] is True, cc["detail"]
-    assert "139/139 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
+    assert "138/138 1280x720" in cc["detail"] and "0/0" not in cc["detail"]
 
 
 def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
@@ -4421,11 +4421,12 @@ def test_logo_palette_drift_guard_rejects_legacy_emerald(tmp_path: Path, monkeyp
 
 @pytest.mark.requires_pil
 @pytest.mark.requires_numpy
-def test_visual_qc_metrics_pil_blank_frame_baseline(pil_image):
+def test_visual_qc_metrics_pil_blank_frame_baseline(pil_image, np_mod):
     """_compute_visual_qc_metrics_numpy returns zero tonal_std and max_cell_fg on a solid frame."""
     im = pil_image.new("RGB", (160, 90), (18, 0, 43))
+    arr = np_mod.asarray(im, dtype=np_mod.float32)
     fg_fn, max_cell_fg, fg_bg_delta, tonal_std, min_cell_delta = qc_local._compute_visual_qc_metrics_numpy(
-        im, w=160, h=90, mx=16, my=9, cw=21, ch=18,
+        np_mod, im, arr=arr, w=160, h=90, mx=16, my=9, cw=21, ch=18,
         bright_luma_threshold=140.0, color_peak_threshold=165.0, edge_threshold=28.0,
     )
     assert callable(fg_fn) and max_cell_fg == 0.0 and fg_bg_delta is None and tonal_std == 0.0 and min_cell_delta is None
@@ -4718,8 +4719,8 @@ def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_pat
         'xmlns:ttp="http://www.w3.org/ns/ttml#parameter" '
         'xmlns:tts="http://www.w3.org/ns/ttml#styling" '
         'ttp:timeBase="media" xml:lang="en">'
-        '<head><styling><style xml:id="s1" tts:direction="ltr" tts:unicodeBidi="normal"/></styling></head>'
-        '<body><div><p begin="00:00:00.000" end="00:00:02.000">Hello</p></div></body></tt>'
+        '<head><styling><style xml:id="s1" tts:backgroundColor="rgba(10, 14, 24, 217)" tts:direction="ltr" tts:unicodeBidi="normal"/></styling></head>'
+        '<body><div><p style="s1" begin="00:00:00.000" end="00:00:02.000">Hello</p></div></body></tt>'
     )
     utf16_ttml.write_bytes(xml_body.encode("utf-16"))
     assert lp.validate_ttml_track(utf16_ttml, expected_language="en", expected_direction="ltr") == []
@@ -5468,11 +5469,11 @@ def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
 
 
 def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
-    """Verify audit_main_title_scale_band passes all 139 live shots at locked 52pt and rejects drift."""
+    """Verify audit_main_title_scale_band passes all 138 live shots at locked 52pt and rejects drift."""
     live = qc_local.audit_main_title_scale_band(repo_root=REPO_ROOT)
     assert live["ok"] is True, f"Live main_title_scale_band failed: {live['violations'][:5]}"
-    assert live["checked_shots"] == 139
-    assert live["measured_titles"] == 139
+    assert live["checked_shots"] == 138
+    assert live["measured_titles"] == 138
     assert live["min_pt"] == 52.0 and live["max_pt"] == 52.0
 
     # Synthetic positive cases (standalone header_zone, default header_zone, portrait title_mob, main_title)

@@ -132,9 +132,10 @@ def ch01_ministry_emblem(height: float = 4.45):
     from manim import Group, ImageMobject
     from components.tokens import SIZE
 
+    base_h = max(float(height), 4.45)
     traces_img = _build_ministry_emblem_traces_image()
     traces_mob = ImageMobject(np.asarray(traces_img))
-    traces_mob.scale_to_fit_height(float(height))
+    traces_mob.scale_to_fit_height(base_h)
     traces_mob.lint_ignore = True
 
     inner_w = float(traces_mob.width) * 0.66
@@ -158,7 +159,7 @@ def ch01_ministry_emblem(height: float = 4.45):
         strict_single_line=True,
         weight="Bold",
     )
-    title_grp = centered_stack(line1, line2, buff=max(0.06, float(height) * 0.022))
+    title_grp = centered_stack(line1, line2, buff=max(0.06, base_h * 0.022))
     max_title_h = float(traces_mob.height) * 0.25
     if float(title_grp.height) > max_title_h and float(title_grp.height) > 1e-6:
         title_grp.scale_to_fit_height(max_title_h)
@@ -167,6 +168,8 @@ def ch01_ministry_emblem(height: float = 4.45):
     title_grp.move_to(traces_mob.get_center())
 
     emblem = Group(traces_mob, title_grp)
+    if float(height) < base_h:
+        emblem.scale_to_fit_height(float(height))
     emblem.traces = traces_mob
     emblem.title_mob = title_grp
     emblem.is_boxless = True

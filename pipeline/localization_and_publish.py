@@ -31,7 +31,6 @@ import re
 import site
 import subprocess
 import xml.etree.ElementTree as ET
-from xml.sax.saxutils import escape as _xml_escape
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -830,88 +829,8 @@ def _lp_subcues_to_ttml_dicts(cues: Sequence[SubtitleCue]) -> list[dict[str, obj
     ]
 
 
-def render_ttml_xml(
-    cues: Sequence[Mapping[str, object]],
-    *,
-    language: str = "ar",
-    direction: str | None = None,
-    apply_rtl: bool = True,
-) -> str:
-    """Render cues to W3C TTML 1.0 XML attaching ``style="defaultStyle"`` directly to every ``<p>``.
-
-    Per W3C TTML 1.0 Section 8.2, ``tts:unicodeBidi`` and ``tts:backgroundColor`` are
-    non-inheritable properties and therefore must be referenced on each ``<p>`` cue element
-    rather than relying solely on ``<body>``.
-    """
-    lang = str(language or "ar").strip()
-    is_rtl = (
-        direction or ("rtl" if lang.lower().startswith(_canonical_captions.TTML_RTL_LANGUAGES) else "ltr")
-    ).strip().lower()
-    text_dir = "rtl" if is_rtl == "rtl" else "ltr"
-    unicode_bidi = "embed" if text_dir == "rtl" else "normal"
-    font_family = _xml_escape(_canonical_captions.ttml_font_family_for_language(lang), {'"': "&quot;"})
-    lines_out = [
-        '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<tt xmlns="{_canonical_captions.TTML_1_0_NAMESPACE}"',
-        f'    xmlns:ttp="{_canonical_captions.TTML_1_0_PARAMETER_NAMESPACE}"',
-        f'    xmlns:tts="{_canonical_captions.TTML_1_0_STYLING_NAMESPACE}"',
-        f'    xml:lang="{_xml_escape(lang)}"',
-        '    ttp:timeBase="media">',
-        "  <head>",
-        "    <styling>",
-        '      <style xml:id="defaultStyle"',
-        f'             tts:fontFamily="{font_family}"',
-        '             tts:color="#F4F6FA"',
-        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
-        '             tts:textAlign="center"',
-        f'             tts:direction="{text_dir}"',
-        f'             tts:unicodeBidi="{unicode_bidi}"/>',
-        "    </styling>",
-        "    <layout>",
-        '      <region xml:id="bottomRegion"',
-        '              tts:origin="10% 75%"',
-        '              tts:extent="80% 15%"',
-        '              tts:displayAlign="after"/>',
-        "    </layout>",
-        "  </head>",
-        '  <body region="bottomRegion" style="defaultStyle">',
-        "    <div>",
-    ]
-    for c in cues:
-        begin = _canonical_captions.ts(float(c["start"]), ".")
-        end = _canonical_captions.ts(float(c["end"]), ".")
-        cue_lines = c["lines"]
-        raw_lines = [
-            _canonical_captions.apply_rtl_marks(str(ln)) if (apply_rtl and text_dir == "rtl") else str(ln)
-            for ln in cue_lines  # type: ignore[union-attr]
-        ]
-        escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
-        lines_out.append(f'      <p begin="{begin}" end="{end}" style="defaultStyle">{escaped}</p>')
-    lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
-    return "\n".join(lines_out)
-
-
-def write_ttml(
-    cues: Sequence[Mapping[str, object]],
-    path: str | Path,
-    *,
-    language: str = "ar",
-    direction: str | None = None,
-    apply_rtl: bool = True,
-) -> Path:
-    """Write W3C TTML 1.0 XML timed-text file with paragraph-level ``style="defaultStyle"``."""
-    out_p = Path(path)
-    _atomic_write_text(
-        out_p,
-        render_ttml_xml(
-            cues,
-            language=language,
-            direction=direction,
-            apply_rtl=apply_rtl,
-        ),
-        encoding="utf-8",
-    )
-    return out_p
+render_ttml_xml = _canonical_captions.render_ttml_xml
+write_ttml = _canonical_captions.write_ttml
 
 
 def compile_bilingual_captions_from_segments(

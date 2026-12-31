@@ -274,9 +274,10 @@ class S111ThreeTests(ShotScene):
             sub_m = _editorial_line(sub, accent, max_width=mw, size=SIZE.body, color=CREAM)
             txt_blk = rtl_stack(hdr_line, sub_m, buff=0.16, aligned_edge=RIGHT)
             pl = plinth_3d(2.85, accent)
-            col = centered_stack(vis, txt_blk, pl, buff=0.22)
+            footer = centered_stack(txt_blk, pl, buff=0.22)
+            col = centered_stack(vis, footer, buff=0.22)
             col.visual_mob = vis
-            col.title_mob = ttl
+            col.title_mob = footer
             col.plinth_mob = pl
             col.ic = vis
             return col
@@ -330,15 +331,18 @@ class S112FeasibilityStudy(ShotScene):
     """Animated 3D 133-page study dossier & June 2026 feasibility dossier with generous divider spacing."""
 
     def construct(self):
-        p = CH11_PLATES.plate(
+        p = CH11_PLATES.split_rel(
             "archive.jpg",
-            darken=0.74,
-            tint=0.62,
-            blur=4,
-            focus=(0.5, 0.45),
+            "s112_draft_law_signing.jpg",
+            darken=0.40,
+            tint=0.52,
+            seam=0.5,
+            rfocus=(0.5, 0.45),
+            lfocus=(0.5, 0.45),
+            rblur=4,
+            lblur=4,
             scrims=(("top", 0.92, 0.48), ("bottom", 0.94, 0.62)),
-            z_index=-10,
-        )
+        ).set_z_index(-10)
         g = rtl_grid()
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=52)
 
