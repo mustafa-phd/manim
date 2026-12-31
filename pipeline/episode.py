@@ -982,12 +982,27 @@ __all__ = ["Chapter01", "EPISODE_SLUG", "EPISODE_TITLE", "S01Intro"]
 '''
 
 
+_STARTER_NARRATION_AR = "مرحبا بكم في هذه الحلقة التحليلية."
+_STARTER_NARRATION_EN = "Welcome to this analytical episode."
+_STARTER_SDH_AR = "[موسيقى تمهيدية]"
+_STARTER_SDH_EN = "[SFX: Intro music]"
+
+
 def _render_episode_config(slug: str, title: str) -> str:
     """Return a starter ``episode_config.py`` compatible with ``pipeline.episode.load_episode_config``."""
     stem = slug.replace("-", "_")
     safe_slug = json.dumps(slug, ensure_ascii=False)
     safe_stem = json.dumps(stem, ensure_ascii=False)
     safe_title = json.dumps(title, ensure_ascii=False)
+    safe_en_title = json.dumps(f"Analytical Episode: {slug}", ensure_ascii=False)
+    safe_en_desc = json.dumps(
+        f"Data-driven institutional analysis episode ({slug}).",
+        ensure_ascii=False,
+    )
+    safe_ar_nar = json.dumps(_STARTER_NARRATION_AR, ensure_ascii=False)
+    safe_en_nar = json.dumps(_STARTER_NARRATION_EN, ensure_ascii=False)
+    safe_ar_sdh = json.dumps(_STARTER_SDH_AR, ensure_ascii=False)
+    safe_en_sdh = json.dumps(_STARTER_SDH_EN, ensure_ascii=False)
     return f'''"""Episode-specific configuration and localization metadata for ``{slug}``."""
 from __future__ import annotations
 
@@ -1001,14 +1016,17 @@ CANONICAL_SCRIPT_FILENAME = "script.txt"
 DEFAULT_OUTPUT_STEM = {safe_stem}
 
 CANONICAL_PRIMARY_TITLE_AR = {safe_title}
-LOCALIZED_TITLE_EN = {safe_title}
-LOCALIZED_DESCRIPTION_EN = {safe_title}
+LOCALIZED_TITLE_EN = {safe_en_title}
+LOCALIZED_DESCRIPTION_EN = {safe_en_desc}
 
 CHAPTER_TITLES_EN: tuple[str, ...] = (
     "Intro",
 )
 
-CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = ()
+CANONICAL_EN_BY_AR_KEY_PAIRS: tuple[tuple[str, str], ...] = (
+    ({safe_ar_nar}, {safe_en_nar}),
+    ({safe_ar_sdh}, {safe_en_sdh}),
+)
 '''
 
 
@@ -1034,6 +1052,325 @@ EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
 '''
 
 
+def _render_metadata_seo(slug: str, title: str) -> str:
+    """Return a clean, parameterized starter ``metadata_seo.md`` within all YouTube/Facebook limits."""
+    return (
+        f"# بيانات النشر وتحسين البحث — {slug}\n\n"
+        "## 1. العنوان الرئيسي على يوتيوب\n\n"
+        f"`{title}`\n\n"
+        "## 2. ملخص الحلقة\n\n"
+        f"حلقة تحليلية مبنية على البيانات والوثائق الرسمية حول موضوع: {title}.\n\n"
+        "## 3. وصف الحلقة على يوتيوب\n\n"
+        f"{title}\n\n"
+        "تحليل مؤسسي هادئ يعتمد على المصادر الرسمية والبيانات الموثقة لفهم السياق والنتائج العملية.\n\n"
+        "الفصول الزمنية (YouTube Chapters)\n"
+        "00:00 المقدمة\n\n"
+        "المصادر الموثّقة\n"
+        "- تضاف الروابط الرسمية المباشرة هنا بعد تثبيت نص الحلقة.\n\n"
+        "---\n\n"
+        "## 4. الوسوم المقترحة\n\n"
+        "#العراق #تحليل_البيانات #الاقتصاد #الحوكمة\n\n"
+        "---\n\n"
+        "## 5. الكلمات المفتاحية\n\n"
+        "YouTube Tags\n"
+        "`تحليل بيانات, العراق, اقتصاد, حوكمة, قراءة مؤسسية`\n\n"
+        "---\n\n"
+        "## 6. منشور فيسبوك (16:9)\n\n"
+        "عنوان منشور فيسبوك\n"
+        f"`{title}`\n\n"
+        "نص منشور فيسبوك المرافق:\n"
+        f"{title} — عرض مرئي تحليلي بصيغة 16:9 مع ترجمة عربية كاملة ومصادر موثقة.\n"
+    )
+
+
+def _render_engagement_kit(slug: str, title: str) -> str:
+    """Return a clean, parameterized starter ``engagement_kit.md`` with Facebook 1080p60 funnel guidance."""
+    return (
+        f"# دليل التفاعل المجتمعي — {slug}\n\n"
+        f"العنوان المعتمد للحلقة: {title}\n\n"
+        "## 1. Facebook 1080p60 Cross-Platform Funnel & Meta Business Suite\n\n"
+        "- ارفع نسخة العرض الرئيسية 16:9 بصيغة Facebook 1080p60 كمسودة داخل Meta Business Suite.\n"
+        f"- أرفق ملف الترجمة العربية `videos/{slug}/captions/captions.ar.srt` مع إشارات المؤثرات الصوتية.\n"
+        "- استخدم روابط نظيفة خالية من معاملات التتبع عند الإحالة إلى نسخة يوتيوب 8K60.\n\n"
+        "### التعليق الأول المثبّت على فيسبوك (Pinned First Comment)\n\n"
+        "أهلا بكم في هذا التحليل. يمكنكم مشاهدة النسخة الكاملة بدقة 8K60 على يوتيوب عبر الرابط الرسمي للحلقة:\n"
+        "`https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>`\n\n"
+        "## 2. Pinned Community Follow-Up Prompts\n\n"
+        "- ما الجانب العملي الأكثر أهمية برأيكم في هذا الموضوع؟\n"
+        "- هل لديكم مؤشرات رسمية أو تجارب ميدانية تودون مناقشتها في التعليقات؟\n\n"
+        "## 3. Viewer Satisfaction Survey\n\n"
+        "- تقييم وضوح الرسوم البيانية وسلاسة الشرح (من 1 إلى 5).\n"
+        "- تقييم كفاية المصادر الرسمية والأرقام المعروضة.\n\n"
+        "## 4. Comment-Reply Playbook\n\n"
+        "### Technical Questions\n"
+        "- أجب بدقة مع الإشارة إلى المصدر الرسمي ورقم الفصل الزمني داخل الحلقة.\n\n"
+        "### Skeptic & Data-Source Challenges\n"
+        "- رحّب بالتدقيق، واذكر الوثيقة الرسمية وتاريخها مع توضيح حدود البيانات.\n\n"
+        "### Appreciation Replies\n"
+        "- اشكر المتابع بهدوء واطرح سؤالا مفتوحا يعزز النقاش البناء.\n\n"
+        "### Next-Episode Suggestions\n"
+        "- دوّن المقترحات في قائمة البحث التحريري دون إعطاء مواعيد نشر ثابتة مسبقا.\n"
+    )
+
+
+def _render_analytics_cadence(slug: str) -> str:
+    """Return a clean, parameterized starter ``analytics_cadence.json`` for main 16:9 long-form video only."""
+    tts_mastering_yt = {
+        "source_model": "gemini-3.8-flash-tts",
+        "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
+        "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
+        "voice_chain": (
+            "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor "
+            "-> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm "
+            "(-14.0 LUFS / -1.5 dBTP AAC headroom) -> -1.5 dBFS AAC peak alimiter"
+        ),
+        "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k",
+    }
+    tts_mastering_fb = {
+        **tts_mastering_yt,
+        "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k",
+    }
+    payload = {
+        "schema_version": "1.0.0",
+        "platform_brand": "Alfarqadi Aliraqi",
+        "handle": "@alfarqadiiraq",
+        "timezone": "Asia/Baghdad",
+        "episode_id": slug,
+        "publishing_cadence": {
+            "long_form": {
+                "days": ["Tuesday", "Saturday"],
+                "publish_time_local": "16:00",
+                "timezone": "Asia/Baghdad",
+                "format": "16:9 Main Long-Form Video — YouTube 8K60 SDR BT.709 & Facebook 1080p60 SDR BT.709",
+                "export_profiles": {
+                    "youtube-8k60": {
+                        "platform": "YouTube",
+                        "aspect_ratio": "16:9",
+                        "resolution": "7680x4320",
+                        "fps": 60,
+                        "scan_type": "progressive",
+                        "video_codec": "libx265",
+                        "video_tag": "hvc1",
+                        "video_profile": "main",
+                        "video_level": "6.2",
+                        "entropy_coding": "cabac",
+                        "rate_control": "constrained_vbr",
+                        "supports_two_pass": True,
+                        "pix_fmt": "yuv420p",
+                        "min_bitrate": "2M",
+                        "target_bitrate": "80M",
+                        "max_bitrate": "120M",
+                        "bufsize": "240M",
+                        "closed_gop": True,
+                        "gop_seconds": 2,
+                        "gop_frames": 120,
+                        "color": "BT.709",
+                        "color_space": "bt709",
+                        "color_primaries": "bt709",
+                        "color_transfer": "bt709",
+                        "color_range": "tv",
+                        "faststart": True,
+                        "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
+                        "tts_mastering": tts_mastering_yt,
+                    },
+                    "facebook-1080p60": {
+                        "platform": "Facebook",
+                        "aspect_ratio": "16:9",
+                        "resolution": "1920x1080",
+                        "fps": 60,
+                        "scan_type": "progressive",
+                        "video_codec": "libx264",
+                        "video_tag": "avc1",
+                        "video_profile": "high",
+                        "video_level": "4.2",
+                        "entropy_coding": "cabac",
+                        "rate_control": "constrained_vbr",
+                        "supports_two_pass": True,
+                        "pix_fmt": "yuv420p",
+                        "min_bitrate": "0.5M",
+                        "target_bitrate": "10M",
+                        "max_bitrate": "12M",
+                        "bufsize": "20M",
+                        "closed_gop": True,
+                        "gop_seconds": 2,
+                        "gop_frames": 120,
+                        "color": "BT.709",
+                        "color_space": "bt709",
+                        "color_primaries": "bt709",
+                        "color_transfer": "bt709",
+                        "color_range": "tv",
+                        "faststart": True,
+                        "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
+                        "tts_mastering": tts_mastering_fb,
+                    },
+                },
+            }
+        },
+        "private_upload_8k60_checklist": {
+            "initial_visibility": "Private",
+            "required_steps": [
+                {
+                    "step_id": "upload_private",
+                    "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private ahead of the 16:00 Asia/Baghdad slot.",
+                },
+                {
+                    "step_id": "verify_sdr_4320p60",
+                    "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation.",
+                },
+                {
+                    "step_id": "verify_audio_loudness",
+                    "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping.",
+                },
+                {
+                    "step_id": "verify_captions_and_chapters",
+                    "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve.",
+                },
+            ],
+            "automated_pre_upload_gate": (
+                "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
+            ),
+        },
+        "facebook_1080p60_publish_checklist": {
+            "platform": "Facebook",
+            "aspect_ratio": "16:9",
+            "export_profile": "facebook-1080p60",
+            "initial_visibility": "Draft",
+            "required_steps": [
+                {
+                    "step_id": "verify_facebook_1080p60_master",
+                    "description": (
+                        "Run --verify-master <facebook_video_path> --profile facebook-1080p60 to verify "
+                        "1920x1080@60fps H.264 High@L4.2 BT.709 SDR and -14 LUFS audio."
+                    ),
+                },
+                {
+                    "step_id": "upload_draft_with_captions",
+                    "description": (
+                        f"Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach "
+                        f"videos/{slug}/captions/captions.ar.srt, and select the approved 16:9 thumbnail."
+                    ),
+                },
+                {
+                    "step_id": "publish_and_pin_comment",
+                    "description": (
+                        "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the first comment with "
+                        "the clean tracking-free YouTube watch URL placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>)."
+                    ),
+                },
+            ],
+            "automated_pre_upload_gate": (
+                "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
+            ),
+        },
+        "analytics_iteration_schema": {
+            "policy": {
+                "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect remain measurable.",
+                "editorial_guardrail": "Never cut substantive facts, sources, or caveats to chase short-term metrics.",
+            },
+            "review_windows": {
+                "48h": {
+                    "window_hours": 48,
+                    "purpose": "Early packaging (CTR), 0:30 intro retention, and initial APV signal.",
+                    "metrics": {
+                        "ctr": {
+                            "label": "Click-Through Rate (CTR)",
+                            "unit": "percent",
+                            "floor_threshold": 4.5,
+                            "target_threshold": 6.5,
+                            "single_variable_action_if_below_floor": (
+                                "Keep the approved thumbnail locked and test only a clearer Arabic title phrasing."
+                            ),
+                        },
+                        "retention_0_30": {
+                            "label": "0:30 Intro Retention",
+                            "unit": "percent",
+                            "floor_threshold": 60.0,
+                            "target_threshold": 75.0,
+                            "single_variable_action_if_below_floor": (
+                                "Tighten the opening 0-15s visual-to-question pacing in the next episode."
+                            ),
+                        },
+                        "apv": {
+                            "label": "Average Percentage Viewed (APV)",
+                            "unit": "percent",
+                            "floor_threshold": 26.0,
+                            "target_threshold": 45.0,
+                            "single_variable_action_if_below_floor": (
+                                "Add a clearer visual transition at the steepest mid-video drop-off point in the next episode."
+                            ),
+                        },
+                    },
+                },
+                "7d": {
+                    "window_hours": 168,
+                    "purpose": "Sustained browse/suggested performance and long-form APV durability.",
+                    "metrics": {
+                        "ctr": {
+                            "label": "7-Day Browse & Suggested CTR",
+                            "unit": "percent",
+                            "floor_threshold": 4.0,
+                            "target_threshold": 6.0,
+                            "single_variable_action_if_below_floor": (
+                                "Iterate strictly on search-intent clarity in the next episode title."
+                            ),
+                        },
+                        "retention_0_30": {
+                            "label": "7-Day 0:30 Intro Retention",
+                            "unit": "percent",
+                            "floor_threshold": 60.0,
+                            "target_threshold": 75.0,
+                            "single_variable_action_if_below_floor": (
+                                "Provide earlier visual context in seconds 5-15 of the next episode."
+                            ),
+                        },
+                        "apv": {
+                            "label": "7-Day Average Percentage Viewed (APV)",
+                            "unit": "percent",
+                            "floor_threshold": 26.0,
+                            "target_threshold": 45.0,
+                            "single_variable_action_if_below_floor": (
+                                "Upgrade visual pacing in the single lowest-retention chapter template on the next episode."
+                            ),
+                        },
+                    },
+                },
+            },
+        },
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+def _render_script_segments(slug: str) -> str:
+    """Return a starter ``script_segments.json`` sized to ``Chapter01.audio_duration`` (4.0s)."""
+    payload = {
+        "schema_version": 1,
+        "episode_slug": slug,
+        "source_language": "ar-IQ",
+        "target_language": "en",
+        "timeline_duration_s": 4.0,
+        "gap_s": 0.1,
+        "segments": [
+            {
+                "segment_id": "seg_0001",
+                "kind": "narration",
+                "chapter": 1,
+                "paragraph": 1,
+                "ar": _STARTER_NARRATION_AR,
+                "en": _STARTER_NARRATION_EN,
+            },
+            {
+                "segment_id": "sdh_01",
+                "kind": "sdh",
+                "chapter": 1,
+                "duration_s": 1.1,
+                "ar": _STARTER_SDH_AR,
+                "en": _STARTER_SDH_EN,
+            },
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
 def scaffold_project(
     dest_dir: str | Path,
     *,
@@ -1054,6 +1391,11 @@ def scaffold_project(
     clean_title = " ".join((title or "حلقة جديدة بالقالب المؤسسي").splitlines()).strip()
     if "\u063a\u0648\u063a\u0644" in clean_title:
         raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
+    from pipeline.qc_core import scan_editorial_policy_text
+
+    title_policy_hits = scan_editorial_policy_text(clean_title, location="episode title")
+    if title_policy_hits:
+        raise ValueError(title_policy_hits[0])
 
     if dest.exists():
         if not dest.is_dir():
@@ -1079,10 +1421,52 @@ def scaffold_project(
         dest / "episode_config.py": _render_episode_config(validated_name, clean_title),
         dest / "episode_facts.py": _render_episode_facts(validated_name, clean_title),
         dest / "script.txt": f"S01Intro\t{clean_title}\n",
+        dest / "metadata_seo.md": _render_metadata_seo(validated_name, clean_title),
+        dest / "engagement_kit.md": _render_engagement_kit(validated_name, clean_title),
+        dest / "analytics_cadence.json": _render_analytics_cadence(validated_name),
+        dest / "script_segments.json": _render_script_segments(validated_name),
     }
     for path, content in starter_files.items():
         if not path.exists() or force:
             _atomic_write_text(path, content, encoding="utf-8")
+
+    captions_dir = dest / "captions"
+    ar_srt = captions_dir / "captions.ar.srt"
+    ar_vtt = captions_dir / "captions.ar.vtt"
+    ar_ttml = captions_dir / "captions.ar.ttml"
+    en_srt = captions_dir / "captions.en.srt"
+    en_vtt = captions_dir / "captions.en.vtt"
+    en_ttml = captions_dir / "captions.en.ttml"
+    manifest_path = dest / "localization_manifest.json"
+    required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
+    if force or any(not p.is_file() for p in required_compiled):
+        # Lazy import avoids circular top-level imports between episode.py and localization_and_publish.py.
+        from pipeline.localization_and_publish import (
+            compile_ar_captions_from_script,
+            export_en_captions,
+        )
+
+        compile_ar_captions_from_script(
+            script_path=dest / "script.txt",
+            ar_srt_path=ar_srt,
+            ar_vtt_path=ar_vtt,
+            ar_ttml_path=ar_ttml,
+            segments_path=dest / "script_segments.json",
+            episode_slug=validated_name,
+        )
+        export_en_captions(
+            ar_srt_path=ar_srt,
+            en_srt_path=en_srt,
+            en_vtt_path=en_vtt,
+            manifest_path=manifest_path,
+            metadata_seo_path=dest / "metadata_seo.md",
+            ar_vtt_path=ar_vtt,
+            ar_ttml_path=ar_ttml,
+            en_ttml_path=en_ttml,
+            episode_slug=validated_name,
+            segments_path=dest / "script_segments.json",
+            repo_root=root_dir,
+        )
 
     return dest
 

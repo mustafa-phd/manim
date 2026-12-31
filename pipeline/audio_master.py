@@ -6072,6 +6072,7 @@ measure_loudness = _qc_core.measure_loudness
 
 def package_release(out_dir, files, qc_json=None, meta=None,
                     chapters=None, metadata=None, sources=None,
+                    allow_missing_masters=False,
                     timeout=DEFAULT_PACKAGE_TIMEOUT):
     """Bundle final deliverables with SHA-256 checksums, chapters, metadata, sources & manifest.json."""
     cmd = [
@@ -6087,6 +6088,8 @@ def package_release(out_dir, files, qc_json=None, meta=None,
         cmd.extend(["--sources", str(sources)])
     if qc_json:
         cmd.extend(["--qc", str(qc_json)])
+    if allow_missing_masters:
+        cmd.append("--allow-missing-masters")
     for k, v in (meta or {}).items():
         cmd.extend(["--meta", f"{k}={v}"])
     run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)

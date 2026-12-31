@@ -1017,7 +1017,7 @@ def compile_ar_captions_from_script(
     ar_srt_path: Path = DEFAULT_AR_SRT,
     ar_vtt_path: Path = DEFAULT_AR_VTT,
     target_cues: int = 398,
-    total_duration_s: float = 1771.6,
+    total_duration_s: float | None = None,
     max_cpl: int = 42,
     max_cps: float = AR_MAX_CPS,
     gap_s: float = 0.100,
@@ -1064,7 +1064,7 @@ def compile_ar_captions_from_script(
         sub_cues = _compile_ar_cues_from_plain_script(
             script_path,
             target_cues=target_cues,
-            total_duration_s=total_duration_s,
+            total_duration_s=1771.6 if total_duration_s is None else total_duration_s,
             max_cpl=max_cpl,
             max_cps=max_cps,
             gap_s=gap_s,
@@ -1679,8 +1679,16 @@ def _compose_localized_description_en(
     return desc
 
 
-def _rel_repo_str(p: Path) -> str:
-    return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else str(p)
+def _rel_repo_str(p: Path, *, base_dir: Path | None = None) -> str:
+    resolved = p.resolve()
+    repo_res = REPO_ROOT.resolve()
+    if resolved.is_relative_to(repo_res):
+        return str(resolved.relative_to(repo_res))
+    if base_dir is not None:
+        base_res = base_dir.resolve()
+        if resolved.is_relative_to(base_res):
+            return str(resolved.relative_to(base_res))
+    return str(p)
 
 
 def _build_caption_tracks_manifest(
@@ -1692,18 +1700,19 @@ def _build_caption_tracks_manifest(
     en_vtt_path: Path,
     resolved_en_ttml: Path,
     cue_count: int,
+    base_dir: Path | None = None,
 ) -> dict[str, object]:
     caption_tracks: dict[str, object] = {
-        "ar_srt": _rel_repo_str(ar_srt_path),
-        "ar_vtt": _rel_repo_str(ar_vtt_path),
+        "ar_srt": _rel_repo_str(ar_srt_path, base_dir=base_dir),
+        "ar_vtt": _rel_repo_str(ar_vtt_path, base_dir=base_dir),
     }
     if resolved_ar_ttml.is_file():
-        caption_tracks["ar_ttml"] = _rel_repo_str(resolved_ar_ttml)
+        caption_tracks["ar_ttml"] = _rel_repo_str(resolved_ar_ttml, base_dir=base_dir)
     caption_tracks["ar_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: ar"]
-    caption_tracks["en_srt"] = _rel_repo_str(en_srt_path)
-    caption_tracks["en_vtt"] = _rel_repo_str(en_vtt_path)
+    caption_tracks["en_srt"] = _rel_repo_str(en_srt_path, base_dir=base_dir)
+    caption_tracks["en_vtt"] = _rel_repo_str(en_vtt_path, base_dir=base_dir)
     if resolved_en_ttml.is_file():
-        caption_tracks["en_ttml"] = _rel_repo_str(resolved_en_ttml)
+        caption_tracks["en_ttml"] = _rel_repo_str(resolved_en_ttml, base_dir=base_dir)
     caption_tracks["en_vtt_headers"] = ["WEBVTT", "Kind: captions", "Language: en"]
     caption_tracks["cue_count"] = cue_count
     return caption_tracks
@@ -1721,12 +1730,20 @@ def export_en_captions(
     en_ttml_path: Path | None = None,
     episode_slug: str = DEFAULT_EPISODE_SLUG,
     segments_path: Path | None = None,
+    repo_root: Path | None = None,
 ) -> dict[str, object]:
     """Generate and validate EN SRT, EN VTT, and localization_manifest.json deterministically."""
-    ep_cfg = load_episode_config(episode_slug, required=False)
+    inferred_root = repo_root
+    if inferred_root is None:
+        m_parent = Path(manifest_path).resolve().parent
+        if (m_parent / "episode_config.py").is_file() and m_parent.parent.name == "videos":
+            inferred_root = m_parent.parent.parent
+        else:
+            inferred_root = REPO_ROOT
+    ep_cfg = load_episode_config(episode_slug, repo_root=inferred_root, required=False)
     resolved_segments = segments_path
     if resolved_segments is None:
-        candidate = resolve_script_segments_path(episode_slug)
+        candidate = resolve_script_segments_path(episode_slug, repo_root=inferred_root)
         if candidate.is_file():
             resolved_segments = candidate
 
@@ -1737,7 +1754,7 @@ def export_en_captions(
         seg_list = [s for s in seg_manifest["segments"] if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
-        ep_cfg = load_episode_config(episode_slug, repo_root=REPO_ROOT, required=False)
+        ep_cfg = load_episode_config(episode_slug, repo_root=inferred_root, required=False)
         ep_pairs = tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ())
         ep_cue_map = {normalize_ar_cue_key(ar): en for ar, en in ep_pairs}
 
@@ -1795,6 +1812,12 @@ def export_en_captions(
         if metadata_seo_path.is_file()
         else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
     )
+    manifest_parent = Path(manifest_path).parent
+    track_base_dir = (
+        manifest_parent
+        if (repo_root is not None or (manifest_parent / "episode.json").is_file())
+        else None
+    )
     caption_tracks = _build_caption_tracks_manifest(
         ar_srt_path=ar_srt_path,
         ar_vtt_path=ar_vtt_path,
@@ -1803,6 +1826,7 @@ def export_en_captions(
         en_vtt_path=en_vtt_path,
         resolved_en_ttml=resolved_en_ttml,
         cue_count=len(en_cues),
+        base_dir=track_base_dir,
     )
     chapters_en_text = format_chapters_en_text(chapters)
     base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", ""))
@@ -2347,7 +2371,16 @@ def validate_kit(
     if cadence and eng_text and not funnel_report["ok"]:
         errors.extend(funnel_report["errors"])  # type: ignore[arg-type]
 
-    ep_cfg = load_episode_config(episode_slug or DEFAULT_EPISODE_SLUG, required=False)
+    ep_cfg = None
+    cadence_parent = Path(cadence_path).resolve().parent
+    if (cadence_parent / "episode_config.py").is_file() and cadence_parent.parent.name == "videos":
+        ep_cfg = load_episode_config(
+            episode_slug or cadence_parent.name,
+            repo_root=cadence_parent.parent.parent,
+            required=False,
+        )
+    if ep_cfg is None:
+        ep_cfg = load_episode_config(episode_slug or DEFAULT_EPISODE_SLUG, required=False)
     canonical_title_ar = str(getattr(ep_cfg, "LOCKED_CANONICAL_PRIMARY_TITLE_AR", "") or getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", "") or CANONICAL_PRIMARY_TITLE_AR)
 
     def _check_optional(explicit: Path | None, sibling_name: str, missing_label: str, validator) -> Path | None:

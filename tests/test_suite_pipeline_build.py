@@ -353,26 +353,114 @@ def test_profile_aliases_and_single_pass_finalize_profile(tmp_path: Path, monkey
 
 
 def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_path: Path):
+    from pipeline import captions as cap_mod, localization_and_publish as lp
+
     dest = episode.scaffold_project(
         "ep99-test",
         title="حلقة اختبارية",
         in_videos=True,
         repo_root=tmp_path,
     )
-    assert (dest / "episode.json").is_file()
-    assert (dest / "chapters" / "shots01_intro.py").is_file()
-    assert (dest / "chapters" / "drivers.py").is_file()
+    for req_rel in (
+        "episode.json",
+        "chapters/shots01_intro.py",
+        "chapters/drivers.py",
+        "episode_config.py",
+        "episode_facts.py",
+        "script.txt",
+        "clips/.gitkeep",
+        "metadata_seo.md",
+        "engagement_kit.md",
+        "analytics_cadence.json",
+        "script_segments.json",
+        "localization_manifest.json",
+        "captions/captions.ar.srt",
+        "captions/captions.ar.vtt",
+        "captions/captions.ar.ttml",
+        "captions/captions.en.srt",
+        "captions/captions.en.vtt",
+        "captions/captions.en.ttml",
+    ):
+        assert (dest / req_rel).is_file(), f"Missing scaffolded artifact: {req_rel}"
     assert not (dest / "chapters" / "anim01_intro.py").exists()
-    assert (dest / "episode_config.py").is_file()
-    assert (dest / "episode_facts.py").is_file()
-    assert (dest / "clips" / ".gitkeep").is_file()
 
     plugin = episode.load_episode_plugin("ep99-test", repo_root=tmp_path, required=True)
     assert plugin.slug == "ep99-test"
     assert len(plugin.chapters) == 1
 
+    ep_cfg = episode.load_episode_config("ep99-test", repo_root=tmp_path, required=True)
+    assert len(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ())) >= 2
+
     chapters = build_video.discover_episode_chapters(dest, repo_root=tmp_path)
     assert len(chapters) == 1 and chapters[0][2] == "Chapter01"
+
+    # Kit, MLA, TTML 1.0 parity, and all 6 caption tracks pass immediately with zero manual edits
+    kit_rep = lp.validate_kit(
+        dest / "analytics_cadence.json",
+        dest / "engagement_kit.md",
+        episode_slug="ep99-test",
+    )
+    assert kit_rep["passed"] is True, kit_rep["errors"]
+    assert kit_rep["facebook_to_youtube_funnel"]["ok"] is True
+
+    mla_rep = lp.verify_mla_packaging(
+        dest / "localization_manifest.json",
+        dest / "analytics_cadence.json",
+    )
+    assert mla_rep["passed"] is True, mla_rep["errors"]
+    assert mla_rep["checks"].get("ttml_1_0_parity") is True
+
+    # compile_ar_captions_from_script respects timeline_duration_s=4.0s from script_segments.json by default
+    ar_cues = lp.parse_srt((dest / "captions" / "captions.ar.srt").read_text(encoding="utf-8"))
+    assert len(ar_cues) == 2 and ar_cues[-1].end_srt == "00:00:04,000"
+
+    # Validate all 6 caption tracks with pipeline/captions.py CLI rules (--max-cpl 42 --max-cps 20)
+    for rel_cap, extra_flags in (
+        ("captions/captions.ar.srt", []),
+        ("captions/captions.ar.vtt", []),
+        ("captions/captions.ar.ttml", []),
+        ("captions/captions.en.srt", ["--no-rtl-marks"]),
+        ("captions/captions.en.vtt", ["--no-rtl-marks"]),
+        ("captions/captions.en.ttml", ["--no-rtl-marks"]),
+    ):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(REPO_ROOT / "pipeline" / "captions.py"),
+                "--validate",
+                str(dest / rel_cap),
+                "--max-cpl",
+                "42",
+                "--max-cps",
+                "20",
+                *extra_flags,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, f"{rel_cap} failed captions.py --validate: {proc.stdout}\n{proc.stderr}"
+
+    # Verify zero iraq-digital-govt leakage, tracking params, Shorts keys, or forbidden Arabic chars
+    cadence_data = json.loads((dest / "analytics_cadence.json").read_text(encoding="utf-8"))
+    assert "shorts_to_long_funnel" not in cadence_data
+    assert "vertical_shorts" not in cadence_data["publishing_cadence"]
+    forbidden_chars = ("پ", "چ", "گ", "ژ", "ڤ", "غوغل")
+    for fpath in sorted(dest.rglob("*")):
+        if not fpath.is_file() or "__pycache__" in fpath.parts or fpath.suffix == ".pyc":
+            continue
+        text = fpath.read_text(encoding="utf-8")
+        assert "iraq-digital-govt" not in text, f"Leaked iraq-digital-govt in {fpath}"
+        assert "utm_" not in text.lower() and "fbclid=" not in text.lower() and "gclid=" not in text.lower()
+        for bad in forbidden_chars:
+            assert bad not in text, f"Forbidden token {bad!r} in {fpath}"
+    assert cap_mod is not None
+
+    # Scaffolder rejects forbidden Arabic letters / clickbait in --title
+    with pytest.raises(ValueError):
+        episode.scaffold_project("ep99-bad-char", title="حلقة پ تجربة", in_videos=True, repo_root=tmp_path)
+    with pytest.raises(ValueError):
+        episode.scaffold_project("ep99-bad-google", title="حلقة غوغل", in_videos=True, repo_root=tmp_path)
 
 
 def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, repo_ast_cache):
@@ -5115,6 +5203,168 @@ def test_x264_bitstream_parity_flags_match_hevc_sdr_profile(tmp_path: Path):
         preset="veryfast", gop_frames=120, spec=fb_spec, pass_num=1, passlogfile=tmp_path / "p1"
     )
     assert "-bsf:v" not in pass1 and "nal-hrd=vbr" in pass1[pass1.index("-x264-params") + 1]
+
+
+def test_multi_platform_release_packaging_end_to_end(tmp_path: Path):
+    """Real non-monkeypatched build_video.py --package -> package_delivery.py integration,
+    canonical 16:9 master auto-discovery, repeated --video validation, and Makefile parity."""
+    import shutil as _shutil
+
+    # 1. Canonical 16:9 master auto-discovery order, deduplication, and strict Shorts exclusion
+    ep_slug = "ep_pkg_disc"
+    ep_dir = tmp_path / "videos" / ep_slug
+    ep_dir.mkdir(parents=True)
+    yt_master = ep_dir / f"{ep_slug}_youtube_8k60.mp4"
+    fb_master = ep_dir / f"{ep_slug}_facebook_1080p60.mp4"
+    main_master = ep_dir / f"{ep_slug}_master.mp4"
+    shorts_file = ep_dir / f"{ep_slug}_shorts_9x16.mp4"
+    for fp in (yt_master, fb_master, main_master, shorts_file):
+        fp.write_bytes(b"stub")
+
+    discovered = build_video.discover_default_package_files(
+        repo_root=tmp_path,
+        episode=ep_slug,
+        extra_files=[yt_master, fb_master],
+    )
+    discovered_names = [p.name for p in discovered]
+    assert discovered_names[:3] == [
+        f"{ep_slug}_youtube_8k60.mp4",
+        f"{ep_slug}_facebook_1080p60.mp4",
+        f"{ep_slug}_master.mp4",
+    ]
+    assert discovered_names.count(f"{ep_slug}_youtube_8k60.mp4") == 1
+    assert discovered_names.count(f"{ep_slug}_facebook_1080p60.mp4") == 1
+    assert f"{ep_slug}_shorts_9x16.mp4" not in discovered_names
+
+    # 2. Non-packaging stages reject repeated --video with clear CLI error (exit code 2)
+    parser = build_video._build_cli_parser()
+    base_ctx = {
+        "ep_build_dir": tmp_path / "build",
+        "ep_dist_dir": ep_dir,
+        "ep_stem": ep_slug,
+        "produced_video": None,
+        "produced_has_audio": False,
+        "profile_audio_override": None,
+        "temp_intermediates": [],
+    }
+    for stage_argv, handler in (
+        (["--frame", "0", "--video", str(yt_master), "--video", str(fb_master)], build_video._handle_frame_stage),
+        (
+            ["--finalize", "--video", str(yt_master), "--video", str(fb_master), "--voice", str(tmp_path / "v.wav"), "--out", str(tmp_path / "o.mp4")],
+            build_video._handle_finalize_and_stems,
+        ),
+        (
+            ["--profile", "youtube-8k60", "--video", str(yt_master), "--video", str(fb_master)],
+            build_video._handle_profile_export,
+        ),
+    ):
+        with pytest.raises(SystemExit) as exc_info:
+            handler(parser.parse_args(stage_argv), parser, dict(base_ctx))
+        assert exc_info.value.code == 2
+
+    # Repeated --video is accepted by --package parser
+    pkg_parsed = parser.parse_args(
+        ["--package", "--video", str(yt_master), "--video", str(fb_master), "--allow-missing-masters"]
+    )
+    assert pkg_parsed.video == [str(yt_master), str(fb_master)]
+    assert pkg_parsed.allow_missing_masters is True
+
+    # 3. Real end-to-end build_video.py --package --allow-missing-masters -> package_delivery.py
+    pkg_allow_out = tmp_path / "pkg_allow_e2e"
+    proc_allow = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "pipeline" / "build_video.py"),
+            "--package",
+            "--episode",
+            "iraq-digital-govt",
+            "--out",
+            str(pkg_allow_out),
+            "--allow-missing-masters",
+        ],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_allow.returncode == 0, f"STDOUT:\n{proc_allow.stdout}\nSTDERR:\n{proc_allow.stderr}"
+    assert (pkg_allow_out / "manifest.json").is_file()
+    assert (pkg_allow_out / "checksums.sha256").is_file()
+    allow_manifest = json.loads((pkg_allow_out / "manifest.json").read_text(encoding="utf-8"))
+    assert allow_manifest["files"] and allow_manifest["chapters"]
+
+    # 4. Real end-to-end fail-closed rejection when no video master exists and --allow-missing-masters is omitted
+    pkg_fail_out = tmp_path / "pkg_fail_e2e"
+    proc_fail = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "pipeline" / "build_video.py"),
+            "--package",
+            "--episode",
+            "iraq-digital-govt",
+            "--out",
+            str(pkg_fail_out),
+        ],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_fail.returncode != 0
+    assert "--allow-missing-masters" in (proc_fail.stdout + proc_fail.stderr)
+    assert not (pkg_fail_out / "manifest.json").exists()
+
+    # 5. Real repeated --video bundling into package_delivery.py when ffmpeg/ffprobe are available
+    if _shutil.which("ffmpeg") and _shutil.which("ffprobe"):
+        v1 = tmp_path / "custom_yt.mp4"
+        v2 = tmp_path / "custom_fb.mp4"
+        for vp in (v1, v2):
+            subprocess.run(
+                [
+                    "ffmpeg", "-hide_banner", "-v", "error", "-y",
+                    "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=5",
+                    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                    "-t", "5", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "128k", str(vp),
+                ],
+                check=True,
+                timeout=30,
+            )
+        ep_real = episode.scaffold_project("ep_real_pkg", title="حلقة اختبار حزمة", in_videos=True, repo_root=tmp_path)
+        pkg_multi_out = tmp_path / "pkg_multi_e2e"
+        build_video.run_delivery_packaging(
+            pkg_multi_out,
+            run_localization=False,
+            verify_master_video=[v1, v2],
+            repo_root=tmp_path,
+            episode=ep_real.name,
+        )
+        multi_manifest = json.loads((pkg_multi_out / "manifest.json").read_text(encoding="utf-8"))
+        bundled_names = {entry["name"] for entry in multi_manifest["files"]}
+        assert "custom_yt.mp4" in bundled_names and "custom_fb.mp4" in bundled_names
+
+    # 6. Makefile package target forwarding & help parity
+    if _shutil.which("make"):
+        mk_dry = subprocess.run(
+            ["make", "-n", "package", "ALLOW_MISSING_MASTERS=1", "VIDEO=a.mp4", "VIDEOS=b.mp4 c.mp4"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "--video a.mp4" in mk_dry.stdout
+        assert "--video b.mp4" in mk_dry.stdout
+        assert "--video c.mp4" in mk_dry.stdout
+        assert "--allow-missing-masters" in mk_dry.stdout
+        mk_help = subprocess.run(
+            ["make", "help"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "ALLOW_MISSING_MASTERS=1" in mk_help.stdout and "VIDEOS=" in mk_help.stdout
+
 
 
 
