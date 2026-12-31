@@ -60,10 +60,8 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_c
     lower = icons.sanitize_svg_markup(dirty).lower()
     assert all(tok not in lower for tok in ("<script", "evilns", "xml:base", "base=", "onload", "onclick", "evil.test", "@import", "image-set"))
     assert "<rect" in lower
-
     from components import arabic, realmedia
     from pipeline import common
-
     icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
     assert any(
         isinstance(n, ast.Call)
@@ -79,7 +77,6 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_c
     assert any(isinstance(n, ast.List) and any(isinstance(el, ast.Constant) and el.value == "--" for el in n.elts) and any(isinstance(sub, ast.Name) and sub.id == "tmp_svg_path" for sub in ast.walk(n)) for n in ast.walk(icons_tree))
     src_tool_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "sources_tool.py")
     assert any(isinstance(n, ast.List) and {"--schemafile", "--"}.issubset({el.value for el in n.elts if isinstance(el, ast.Constant)}) for n in ast.walk(src_tool_tree))
-
     with pytest.raises(ValueError, match="weight"):
         arabic.resolve_kufi_font_path("../etc/passwd")
     arabic.resolve_kufi_font_path.cache_clear()
@@ -99,7 +96,6 @@ def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly(repo_ast_cache):
     assert logo.is_file()
     cleaned = icons.sanitize_svg_markup(repo_ast_cache.get_text(logo))
     assert "<svg" in cleaned.lower()
-
     from components import layout, realmedia
     assert layout._rasterize_svg_to_png is realmedia._rasterize_svg_to_png
     with pytest.raises(ValueError):
@@ -115,16 +111,13 @@ def test_flash_screener_60fps_strobes_seam_and_deduplication():
     assert qc_local.analyze_rgb_frames is qc_core.analyze_rgb_frames
     assert qc_local.flash_screen is qc_core.flash_screen
     assert qc_local.resolve_flash_sample_fps() >= 60
-
     w, h = 16, 16
     black = bytes([0, 0, 0] * (w * h))
     white = bytes([255, 255, 255] * (w * h))
-
     # 10 Hz strobe at 60fps must fail
     strobe = [white if (i // 3) % 2 == 0 else black for i in range(60)]
     res = qc_core.analyze_rgb_frames(strobe, sample_fps=60, width=w, height=h)
     assert res["pass"] is False
-
     # Seam-straddling flashes across 1-second boundary (frames 50..70) must fail
     seam = [black] * 48 + [white if i % 2 == 0 else black for i in range(16)] + [black] * 56
     seam_res = qc_core.analyze_rgb_frames(seam, sample_fps=60, width=w, height=h)
@@ -134,10 +127,8 @@ def test_flash_screener_60fps_strobes_seam_and_deduplication():
 def test_failed_flash_decode_never_silently_passes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     dummy_mp4 = tmp_path / "broken.mp4"
     dummy_mp4.write_bytes(b"not a video")
-
     def _boom(*_a, **_kw):
         raise RuntimeError("ffmpeg decode failed")
-
     monkeypatch.setattr(qc_core, "stream_rgb24_frames", _boom)
     with pytest.raises(RuntimeError, match="ffmpeg decode failed"):
         qc_core.flash_screen(dummy_mp4)
@@ -153,7 +144,6 @@ def test_qc_local_clips_and_live_delivery_audits_pass(live_clips_audit, live_del
     assert clips_res["ok"] is True
     assert clips_res["checked_count"] == 138
     assert clips_res["flat_background_files"] == []
-
     live_res = live_delivery_audit
     assert live_res["ok"] is True, f"Live delivery audit failed: {live_res}"
 
@@ -163,13 +153,11 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
     import builtins
     import random
     from pipeline.common import inject_png_cicp
-
     ep_dir = tmp_path / "videos" / "demo"
     (ep_dir / "clips").mkdir(parents=True)
     clip_path = ep_dir / "clips" / "ch01_S01Demo.png"
     real_import = builtins.__import__
     no_numpy = lambda name, *a, **kw: (_ for _ in ()).throw(ImportError("no numpy")) if name == "numpy" or name.startswith("numpy.") else real_import(name, *a, **kw)
-
     pil_image.new("RGB", (1280, 720), (18, 0, 43)).save(clip_path)
     for disable_np in (False, True):
         if disable_np:
@@ -177,7 +165,6 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
         res = qc_local.audit_clips_directory(episode_dir=ep_dir, repo_root=tmp_path)
         assert res["ok"] is False and [f["file"] for f in res["flat_background_files"]] == ["ch01_S01Demo.png"]
     monkeypatch.undo()
-
     rng = random.Random(42)
     row = bytes(c for _ in range(1280) for c in (max(0, min(255, 22 + rng.randint(-6, 6))), max(0, min(255, 8 + rng.randint(-6, 6))), max(0, min(255, 44 + rng.randint(-6, 6)))))
     pil_image.frombytes("RGB", (1280, 720), row * 720).save(clip_path)
@@ -190,7 +177,6 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
 
 
 def _run_manifest_check(tmp_path: Path, entries: list[dict]) -> dict:
-
     mpath = tmp_path / "assets" / "media_manifest.json"
     mpath.parent.mkdir(parents=True, exist_ok=True)
     mpath.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
@@ -228,10 +214,8 @@ def test_media_manifest_disk_size_and_portrait_registry(tmp_path: Path, write_fi
         fh.truncate(media_selector.MAX_IMAGE_BYTES + 1024)
     assert_audit_violations(_run_manifest_check(tmp_path, [make_manifest_entry(path="oversized.jpg")]), ("on-disk size",))
     big_file.unlink()
-
     write_files({f"videos/{qc_local.DEFAULT_EPISODE_SLUG}/episode_config.py": 'PORTRAIT_REGISTRY = {"demo": "missing_person.png"}\n'})
     assert_audit_violations(_run_manifest_check(tmp_path, [make_manifest_entry()]), ("missing_person.png",))
-
     write_files({"assets/people/missing_person.png": b"PNG"})
     assert _run_manifest_check(tmp_path, [make_manifest_entry()])["ok"] is True
 
@@ -239,7 +223,6 @@ def test_media_manifest_disk_size_and_portrait_registry(tmp_path: Path, write_fi
 @pytest.mark.requires_pil
 def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path: Path, pil_image, pil_draw):
     pil_img = pil_image
-
     # 1. Clean dark indigo frame with persistent top-left logo & smooth warm bg highlight passes
     clean = tmp_path / "clean.png"
     im = pil_img.new("RGB", (1280, 720), (18, 0, 43))
@@ -249,7 +232,6 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     im.save(clean)
     clean_res = qc_local.audit_rendered_pngs([clean])["results"][0]["visual_qc"]
     assert clean_res["ok"] is True, clean_res["violations"]
-
     # 2. Bright white frame fails 10% SMPTE margins, bottom-2% clipping, and bottom-10% caption band
     bright = tmp_path / "bright.png"
     pil_img.new("RGB", (1280, 720), (255, 255, 255)).save(bright)
@@ -258,14 +240,8 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     assert any("10% SMPTE" in v for v in res["violations"])
     assert any("bottom-2%" in v for v in res["violations"])
     assert any("bottom-10%" in v for v in res["violations"])
-
     # 3. 10% SMPTE breach on each side (left, right, top, bottom) is caught
-    side_rects = {
-        "top": (400, 10, 880, 50),
-        "bottom": (400, 660, 880, 695),
-        "left": (10, 260, 110, 440),
-        "right": (1170, 260, 1265, 440),
-    }
+    side_rects = {"top": (400, 10, 880, 50), "bottom": (400, 660, 880, 695), "left": (10, 260, 110, 440), "right": (1170, 260, 1265, 440)}
     for side, rect in side_rects.items():
         p_side = tmp_path / f"smpte_{side}.png"
         im_s = pil_img.new("RGB", (1280, 720), (18, 0, 43))
@@ -273,7 +249,6 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
         im_s.save(p_side)
         r_side = qc_local.audit_rendered_pngs([p_side])["results"][0]["visual_qc"]
         assert r_side["ok"] is False and any(f"on {side} side" in v for v in r_side["violations"])
-
     # 4. Bottom-2% frame-edge clipping caught
     p_clip = tmp_path / "bottom_clip.png"
     im_c = pil_img.new("RGB", (1280, 720), (18, 0, 43))
@@ -281,7 +256,6 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     im_c.save(p_clip)
     r_clip = qc_local.audit_rendered_pngs([p_clip])["results"][0]["visual_qc"]
     assert r_clip["ok"] is False and any("bottom-2%" in v for v in r_clip["violations"])
-
     # 5. Bottom-10% safe margin band: y in [616, 644] (above bottom 10%) is safe; y in [652, 680] is caught
     p_safe_low = tmp_path / "safe_above_bottom10.png"
     im_safe_low = pil_img.new("RGB", (1280, 720), (18, 0, 43))
@@ -289,7 +263,6 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
     im_safe_low.save(p_safe_low)
     r_safe_low = qc_local.audit_rendered_pngs([p_safe_low])["results"][0]["visual_qc"]
     assert r_safe_low["ok"] is True, r_safe_low["violations"]
-
     p_cap = tmp_path / "caption_band.png"
     im_cap = pil_img.new("RGB", (1280, 720), (18, 0, 43))
     pil_draw.Draw(im_cap).rectangle((320, 652, 960, 680), fill=(248, 250, 252))
@@ -300,7 +273,6 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
 
 def _scan_chapter_ast(src_or_tree, rel: str = "shots99.py", *, is_chapter: bool = True, editorial_rules=None) -> list[str]:
     """Run the production single-pass _UnifiedStaticAuditVisitor + chapter post-checks on synthetic code."""
-
     tree = ast.parse(src_or_tree, filename=rel) if isinstance(src_or_tree, str) else src_or_tree
     visitor = qc_local._UnifiedStaticAuditVisitor(
         rel=rel,
@@ -326,7 +298,6 @@ def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path, 
     assert prod["bidi_numeral_violations"] == 0
     assert prod["scene_inheritance_violations"] == 0
     assert prod["scene_coverage_pct"] == 100.0
-
     # 2. Injected violations fail with file and line numbers
     ep_ch = tmp_path / "videos" / "demo" / "chapters"
     ep_ch.mkdir(parents=True)
@@ -358,7 +329,6 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
     assert "\\:" in escaped and "\\'" in escaped
     with pytest.raises(ValueError):
         qc_local.escape_ffmpeg_filter_path("bad\npath.srt")
-
     # 8K60 upload checklist rejects legacy 4K-only text
     bad_seo = tmp_path / "metadata_seo.md"
     bad_seo.write_text("# SEO\nUpload 4K60 master.\n", encoding="utf-8")
@@ -367,54 +337,36 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
 
 
 def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
-    import re
-
     wf_dir = REPO_ROOT / ".github" / "workflows"
     wf_files = {p.name for p in wf_dir.iterdir() if p.is_file()}
-    assert wf_files == {"instant-merge.yml", "cache-cleanup.yml"}, (
-        f"Unexpected workflows in .github/workflows/: {sorted(wf_files)}"
-    )
+    assert wf_files == {"instant-merge.yml", "cache-cleanup.yml"}, f"Unexpected workflows: {sorted(wf_files)}"
     assert not (wf_dir / "ci.yml").exists(), "ci.yml must be removed"
-
     im_yml = repo_ast_cache.get_text(wf_dir / "instant-merge.yml")
-    assert "concurrency:" in im_yml and "cancel-in-progress: false" in im_yml
-    assert "-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}" in im_yml
-    assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
-    assert "contents: write" in im_yml and "pull-requests: write" in im_yml and "actions: write" in im_yml
-    assert "checks: read" not in im_yml
-    for forbidden in (
-        "ci.yml", "wait_for_ci_checks", "warm_main_ci_cache", "dispatch_ci_after_behind_update",
-        "workflow_run", "check-runs", 'try_merge "--admin"',
-    ):
-        assert forbidden not in im_yml, f"Forbidden CI/legacy reference in instant-merge.yml: {forbidden}"
-    for required in (
-        "update-branch", '"BEHIND"', "--squash", "--merge", "--rebase",
-        "--delete-branch", "headRefName", "delete_head_branch", "git/refs/heads/",
-        "cleanup_pr_caches", "actions/cache/usage", "1073741824",
-        '"MERGED"', '"CLOSED"', "is_draft", '"CONFLICTING"',
-    ):
-        assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
-
     cc_yml = repo_ast_cache.get_text(wf_dir / "cache-cleanup.yml")
-    for required in (
+    for req in (
+        "concurrency:", "cancel-in-progress: false",
+        "-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}",
+        "branches: [main]", "github.event.pull_request.base.ref == 'main'",
+        "contents: write", "pull-requests: write", "actions: write",
+        "update-branch", '"BEHIND"', "--squash", "--merge", "--rebase", "--delete-branch",
+        "headRefName", "delete_head_branch", "git/refs/heads/", "cleanup_pr_caches",
+        "actions/cache/usage", "1073741824", '"MERGED"', '"CLOSED"', "is_draft", '"CONFLICTING"',
+    ):
+        assert req in im_yml, f"Missing in instant-merge.yml: {req}"
+    for forb in ("checks: read", "ci.yml", "wait_for_ci_checks", "warm_main_ci_cache",
+                 "dispatch_ci_after_behind_update", "workflow_run", "check-runs", 'try_merge "--admin"'):
+        assert forb not in im_yml, f"Forbidden in instant-merge.yml: {forb}"
+    for req in (
         "contents: write", "actions: write", "pull-requests: read", "types: [closed]",
         "cron: '17 3 * * *'", "workflow_dispatch:", "concurrency:", "cancel-in-progress: false",
         "flatten_msg()", "is_transient_error()", "run_gh_with_retry()",
         "failed_count", "print_cache_usage", "treating as clean no-op",
     ):
-        assert required in cc_yml, f"Missing cache-cleanup capability in cache-cleanup.yml: {required}"
-    for forbidden in (
-        "pull-requests: write", "venv-Linux-py3.12-*",
-        "keeps active main .venv cache", "active main .venv cache",
-    ):
-        assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
-
+        assert req in cc_yml, f"Missing in cache-cleanup.yml: {req}"
+    for forb in ("pull-requests: write", "venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
+        assert forb not in cc_yml, f"Forbidden in cache-cleanup.yml: {forb}"
     for wf_path in sorted(wf_dir.glob("*.yml")):
-        wf_content = repo_ast_cache.get_text(wf_path)
-        assert not re.search(r"cron:\s*['\"]?0\s+", wf_content), (
-            f"Top-of-hour :00 cron minute is forbidden in {wf_path.name}"
-        )
-
+        assert not re.search(r"cron:\s*['\"]?0\s+", repo_ast_cache.get_text(wf_path)), f":00 cron forbidden in {wf_path.name}"
     for wf_name, wf_text in (("instant-merge.yml", im_yml), ("cache-cleanup.yml", cc_yml)):
         blocks = []
         for part in wf_text.split("run: |\n")[1:]:
@@ -427,14 +379,12 @@ def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
             blocks.append(script_lines)
         assert blocks, f"No run: | bash blocks found in {wf_name}"
         for idx, script_lines in enumerate(blocks):
-            bash_check = subprocess.run(
-                ["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15
-            )
+            bash_check = subprocess.run(["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15)
             assert bash_check.returncode == 0, f"{wf_name} block #{idx}: {bash_check.stderr}"
             if wf_name == "cache-cleanup.yml" and idx == 0:
                 for line in script_lines:
                     if "gh api" in line and not line.lstrip().startswith("#"):
-                        assert "run_gh_with_retry gh api" in line, f"Unretried gh api call in cache-cleanup.yml: {line}"
+                        assert "run_gh_with_retry gh api" in line, f"Unretried gh api call: {line}"
 
 
 def test_headless_pytest_collection_without_optional_deps():
@@ -450,29 +400,23 @@ def test_headless_pytest_collection_without_optional_deps():
 
 @pytest.mark.requires_numpy
 def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffprobe_payload, repo_ast_cache):
-    from pipeline import qc_core
-
     # 1. Zero circular import from qc_core -> qc_local
     tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "qc_core.py")
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and any(alias.name == "qc_local" for alias in node.names):
             raise AssertionError("pipeline/qc_core.py must not import qc_local")
-
     # 2. Constrained VBR non-zero bitrate floors (2.0 Mbps YouTube 8K60, 0.5 Mbps Facebook 1080p60)
     assert not hasattr(qc_local, "EXPORT_QC_PROFILES")
     assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["min_bitrate_mbps"] == 2.0
     assert qc_core.EXPORT_PROFILES_QC["facebook-1080p60"]["min_bitrate_mbps"] == 0.5
-
     # Under-floor bitrates fail both qc_local and qc_core
     low_yt = qc_local.evaluate_export_media(make_ffprobe_payload(7680, 4320, 186, 1_500_000, hevc=True), profile="youtube-8k60")
     assert low_yt["ok"] is False and any("video_bitrate_bounds" in v for v in low_yt["violations"])
     low_fb = qc_local.evaluate_export_media(make_ffprobe_payload(1920, 1080, 42, 300_000, hevc=False), profile="facebook-1080p60")
     assert low_fb["ok"] is False and any("video_bitrate_bounds" in v for v in low_fb["violations"])
-
     # Full-range 'pc' color_range fails limited BT.709 SDR check
     bad_range = qc_local.evaluate_export_media(make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True, color_range="pc"), profile="youtube")
     assert bad_range["ok"] is False and any("color_range" in v for v in bad_range["violations"])
-
     # 10-bit yuv420p10le / BT.2020 HDR signaling on YouTube SDR or Facebook SDR must FAIL
     hdr_on_yt = qc_local.evaluate_export_media(
         make_ffprobe_payload(7680, 4320, 186, 25_000_000, hevc=True, pix_fmt="yuv420p10le", profile="Main 10", color_space="bt2020nc", color_primaries="bt2020", color_transfer="smpte2084"),
@@ -484,7 +428,6 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
         profile="facebook",
     )
     assert hdr_on_fb["ok"] is False and hdr_on_fb["checks"]["color_bt709"]["ok"] is False
-
     # In-range bitrates pass for YouTube 8K60 HEVC Main SDR BT.709 and Facebook 1080p60 H.264 SDR BT.709
     ok_yt = qc_local.evaluate_export_media(make_ffprobe_payload(7680, 4320, 186, 25_000_000, hevc=True), profile="youtube")
     assert ok_yt["ok"] is True and ok_yt["checks"]["color_bt709"]["ok"] is True, ok_yt["violations"]
@@ -494,7 +437,6 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
     assert missing_tag["ok"] is False and missing_tag["checks"]["video_codec_tag"]["ok"] is False
     ok_fb = qc_local.evaluate_export_media(make_ffprobe_payload(1920, 1080, 42, 4_000_000, hevc=False), profile="facebook")
     assert ok_fb["ok"] is True and ok_fb["checks"]["color_bt709"]["ok"] is True, ok_fb["violations"]
-
     # 3. QUALITY_WEIGHTS includes clips_and_covers and episode_contract (no template_pytest) and sums to 100
     assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100
     assert "clips_and_covers" in qc_local.QUALITY_WEIGHTS
@@ -508,21 +450,18 @@ def test_qc_bitrate_floors_zero_circular_import_and_clips_covers_gate(make_ffpro
 def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
     from collections import defaultdict
     from pipeline import align, audio_master, build_video, captions, common, episode, localization_and_publish, qc_core, thumbnail_gen
-
     pipeline_files = sorted((REPO_ROOT / "pipeline").glob("*.py"))
     component_files = sorted((REPO_ROOT / "components").glob("*.py"))
     video_files = sorted((REPO_ROOT / "videos").rglob("*.py"))
     checked_files = pipeline_files + [REPO_ROOT / "components" / "plates.py", REPO_ROOT / "components" / "realmedia.py"]
     missing_timeout: list[str] = []
     top_level_defs: dict[str, list[str]] = defaultdict(list)
-
     for path in pipeline_files + component_files + video_files:
         tree = repo_ast_cache.get_tree(path)
         rel = path.relative_to(REPO_ROOT).as_posix()
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name not in ("main", "__getattr__", "__dir__"):
                 top_level_defs[node.name].append(rel)
-
     for path in checked_files:
         tree = repo_ast_cache.get_tree(path)
         rel = path.relative_to(REPO_ROOT).as_posix()
@@ -537,7 +476,6 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
                 t_val = {k.arg: k.value for k in node.keywords if k.arg is not None}.get("timeout")
                 if t_val is None or (isinstance(t_val, ast.Constant) and t_val.value is None):
                     missing_timeout.append(f"{rel}:{node.lineno} subprocess.{node.func.attr}")
-
     assert not missing_timeout, f"Unbounded subprocess calls without timeout=: {missing_timeout}"
     layer0_component_migration = {
         "is_offline_mode": {"pipeline/common.py", "components/tokens.py"},
@@ -550,13 +488,8 @@ def test_subprocess_timeouts_and_canonical_pipeline_dedup(repo_ast_cache):
         "_svg_sanitization_regexes": {"pipeline/common.py", "components/icons.py"},
         "validate_and_sanitize_svg_strict": {"pipeline/common.py", "components/icons.py"},
     }
-    dups = {
-        fn: files
-        for fn, files in top_level_defs.items()
-        if len(files) > 1 and set(files) != layer0_component_migration.get(fn)
-    }
+    dups = {fn: files for fn, files in top_level_defs.items() if len(files) > 1 and set(files) != layer0_component_migration.get(fn)}
     assert not dups, f"Duplicate top-level functions across pipeline/, components/ & videos/: {dups}"
-
     assert not (REPO_ROOT / "pipeline" / "finalize.py").exists()
     assert qc_core.run is common.run and qc_core.probe is common.probe
     assert callable(audio_master.build_export_profile_cmd) and callable(audio_master.build_encode_cmd) and callable(audio_master.build_mix_cmd)
@@ -575,14 +508,12 @@ def test_smpte_clamp_safe_and_overflow_rejection():
     from components.cards import RTLGrid, _build_card_shell
     from components.layout import SAFE_Y, SAFE_Y_BOTTOM, LayoutOverflowError, clamp_safe
     from components.tokens import C, MIN_FONT_SIZE
-
     assert SAFE_Y_BOTTOM == -3.20
     assert qc_local.VISUAL_QC_BOTTOM_CAPTION_FRAC == 0.10
     low_box = Rectangle(width=2.0, height=1.0).move_to([0.0, -3.5, 0.0])
     clamp_safe(low_box)
     assert low_box.get_bottom()[1] >= SAFE_Y_BOTTOM - 1e-3
     assert low_box.get_top()[1] <= SAFE_Y + 1e-3
-
     wide_cards = Group(
         Group(_build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD), ar_title("عنوان أول", size=MIN_FONT_SIZE, max_width=5.4)),
         Group(_build_card_shell(6.2, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD), ar_title("عنوان ثاني", size=MIN_FONT_SIZE, max_width=5.4)),
@@ -591,7 +522,6 @@ def test_smpte_clamp_safe_and_overflow_rejection():
         clamp_safe(wide_cards)
     with pytest.raises(LayoutOverflowError):
         RTLGrid().place_in_body(wide_cards.copy())
-
     tall_stack = Group(
         Group(
             _build_card_shell(5.4, 3.8, 0.22, C.SURFACE_CARD, 0.90, C.GOLD),
@@ -611,13 +541,11 @@ def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
     from manim import Rectangle, ThreeDScene
     from components.cards import RTLGrid
     from components.sync import LayoutLintError, ShotScene, SyncedChapterScene
-
     grid = RTLGrid()
     short_c = make_panel_box(4.6, 1.6)
     tall_c = make_panel_box(4.6, 2.8)
     grid.split(short_c, tall_c)
     assert abs(float(short_c.shell.bg.height) - float(tall_c.shell.bg.height)) < 1e-2
-
     assert SyncedChapterScene.strict_lint is True
     assert issubclass(ShotScene, ThreeDScene)
     assert ShotScene.lint_enabled is True and ShotScene.strict_lint is True
@@ -630,7 +558,6 @@ def test_rtl_grid_row_equalization_and_shot_scene_strict_lint(make_panel_box):
 def test_portrait_loader_symlink_guard_and_4k_admission_floor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Portrait loader rejects symlink escape; media_selector enforces 4K floor and no procedural fallback."""
     from components import realmedia
-
     outside_cfg = tmp_path / "evil_config.py"
     outside_cfg.write_text('PORTRAIT_REGISTRY = {"pwn": "x.png"}\n', encoding="utf-8")
     ep_dir = tmp_path / "videos" / "demo-ep"
@@ -638,19 +565,16 @@ def test_portrait_loader_symlink_guard_and_4k_admission_floor(tmp_path: Path, mo
     (ep_dir / "episode_config.py").symlink_to(outside_cfg)
     with pytest.raises(ValueError, match="(?i)escapes|symlink"):
         realmedia.load_portrait_registry("demo-ep", repo_root=tmp_path)
-
     sym_ep = tmp_path / "videos" / "sym-ep"
     sym_ep.symlink_to(tmp_path)
     with pytest.raises(ValueError, match="escapes"):
         realmedia.load_portrait_registry("sym-ep", repo_root=tmp_path)
-
     assert media_selector.MIN_REMOTE_WIDTH == 3840 and media_selector.MIN_REMOTE_HEIGHT == 2160
     sub4k_eval = media_selector.score_candidate_relevance(
         "Baghdad night skyline",
         {"url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad.jpg", "title": "Baghdad night skyline", "width": 1920, "height": 1080},
     )
     assert "below_min_resolution" in sub4k_eval["rejection_reasons"]
-
     fake_real = tmp_path / "assets" / "real"
     fake_real.mkdir(parents=True)
     monkeypatch.setattr(media_selector, "REAL_DIR", fake_real)
@@ -668,7 +592,6 @@ def test_media_manifest_ssrf_redirects_and_containment_guards(tmp_path: Path, mo
     def _fake_head(url, **kwargs):
         assert kwargs.get("allow_redirects") is False
         return SimpleNamespace(status_code=302, headers={"Location": "http://169.254.169.254/latest/meta-data/"}, close=lambda: None)
-
     monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(
         api=SimpleNamespace(head=object(), get=object()), head=_fake_head,
         get=lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("GET should not be called")),
@@ -688,7 +611,6 @@ def test_media_manifest_ssrf_redirects_and_containment_guards(tmp_path: Path, mo
     ], timeout=5)
     assert not live_res["ssrf_ip.jpg"]["ok"] and not live_res["ssrf_host.jpg"]["ok"]
     assert not live_res["ssrf_redir.jpg"]["ok"] and "Blocked unsafe URL" in live_res["ssrf_redir.jpg"]["error"]
-
     write_files({"preflight_real/ch02_04/ok.jpg": b"\xff\xd8\xff\xd9", "outside.jpg": b"\xff\xd8\xff\xd9"})
     rdir = tmp_path / "preflight_real"
     (rdir / "escape_link.jpg").symlink_to(tmp_path / "outside.jpg")
@@ -706,12 +628,9 @@ def test_media_manifest_ssrf_redirects_and_containment_guards(tmp_path: Path, mo
 
 def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Headless np=None guards in media_selector never crash with AttributeError."""
-    from types import SimpleNamespace
-
     monkeypatch.setattr(media_selector, "np", None)
     assert media_selector._detect_corner_and_edge_logos(None) == ([], 0.0)
     assert media_selector._detect_diagonal_and_tiled_watermarks(None)[0] == []
-
     if media_selector.Image is not None:
         pil_img = media_selector.Image
         dark_im = pil_img.new("RGB", (320, 180), (18, 0, 43))
@@ -721,7 +640,6 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
         assert media_selector.evaluate_aesthetic_harmony(bright_im)["harmonious"] is False
         assert isinstance(media_selector._prepare_ocr_variants(dark_im), list)
         assert media_selector._crop_has_text_energy(dark_im) is False
-
         plate_dest = tmp_path / "np_none_plate.jpg"
         pw, ph = media_selector.generate_cinematic_plate("ch01/demo.jpg", plate_dest, width=320, height=180)
         assert (pw, ph) == (320, 180) and plate_dest.is_file()
@@ -743,14 +661,10 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
 
 def test_episode_plugin_path_traversal_rejection(tmp_path: Path):
     """EpisodePlugin rejects absolute paths, '..' traversal, and control chars across all path fields."""
-
-    from pipeline import episode
-
     # Valid episode loads cleanly with Kufam cover font
     ep_iq = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT)
     assert ep_iq.thumbnail is not None
     assert ep_iq.thumbnail.font_family == "Kufam"
-
     def _make_base_manifest() -> dict:
         return {
             "slug": "sec-ep",
@@ -767,13 +681,11 @@ def test_episode_plugin_path_traversal_rejection(tmp_path: Path):
                 "banner_path": "assets/banner.jpg",
             },
         }
-
     # Verify the unmutated baseline manifest loads cleanly
     ok_dir = tmp_path / "videos" / "sec-ep"
     ok_dir.mkdir(parents=True, exist_ok=True)
     (ok_dir / "episode.json").write_text(json.dumps(_make_base_manifest()), encoding="utf-8")
     assert episode.load_episode_plugin("sec-ep", repo_root=tmp_path).slug == "sec-ep"
-
     bad_mutations = [
         lambda d: d["thumbnail"].__setitem__("emblem_path", "/etc/passwd"),
         lambda d: d["thumbnail"].__setitem__("emblem_path", "../../secret.png"),
@@ -787,7 +699,6 @@ def test_episode_plugin_path_traversal_rejection(tmp_path: Path):
         lambda d: d.__setitem__("media_asset_bases", {"ch01": "../../outside"}),
         lambda d: d["thumbnail"].__setitem__("emblem_path", "assets/bad\nname.png"),
     ]
-
     for idx, mutate in enumerate(bad_mutations):
         ep_slug = f"sec-ep-{idx}"
         ep_dir = tmp_path / "videos" / ep_slug
@@ -802,14 +713,11 @@ def test_episode_plugin_path_traversal_rejection(tmp_path: Path):
 
 def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path):
     """Manifest provenance/SHA-256/military-domain QC and canonical rendered PNG OCR gate."""
-    import json
-
     real_dir = tmp_path / "assets" / "real"
     (real_dir / "ch01").mkdir(parents=True)
     ok_bytes = b"\xff\xd8\xff\xe0" + (b"\x00" * 64) + b"\xff\xd9"
     (real_dir / "ch01" / "ok.jpg").write_bytes(ok_bytes)
     ok_sha = hashlib.sha256(ok_bytes).hexdigest()
-
     good_manifest = tmp_path / "good_manifest.json"
     good_manifest.write_text(json.dumps([{
         "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo",
@@ -823,7 +731,6 @@ def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path):
     }]), encoding="utf-8")
     good_rep = qc_local.check_media_manifest_native_resolution(manifest_path=good_manifest, repo_root=tmp_path, require_provenance=True)
     assert good_rep["ok"] is True and good_rep["violations"] == []
-
     legacy_stamp_manifest = tmp_path / "legacy_stamp_manifest.json"
     legacy_stamp_manifest.write_text(json.dumps([{
         "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo",
@@ -838,7 +745,6 @@ def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path):
     }]), encoding="utf-8")
     legacy_rep = qc_local.check_media_manifest_native_resolution(manifest_path=legacy_stamp_manifest, repo_root=tmp_path, require_provenance=True)
     assert legacy_rep["ok"] is False
-
     bad_manifest = tmp_path / "bad_manifest.json"
     bad_manifest.write_text(json.dumps([{
         "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo",
@@ -851,25 +757,20 @@ def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path):
     joined_reasons = " ".join(str(v) for v in bad_rep["violations"])
     for tok in ("blocked military domain", "visual_verified", "SHA-256 mismatch", "subject_tag"):
         assert tok in joined_reasons
-
     assert not hasattr(qc_local, "check_rendered_png_visual_qc")
     assert not hasattr(qc_local, "_check_rendered_png_ocr_foreign_text")
 
 
 def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
     """Offline QC gates pass on live repo and fail deterministically on injected drift."""
-    import shutil
     from pipeline import localization_and_publish as loc
-
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     label = "videos/iraq-digital-govt"
-
     assert qc_local._audit_caption_compiler_dry_run(REPO_ROOT, ep_dir, label, loc)["ok"] is True
     assert qc_local._audit_script_manifest_parity(ep_dir, label, loc)["ok"] is True
     drv_live = qc_local._audit_driver_word_cues(ep_dir, label)
     assert drv_live["ok"] is True and drv_live["checked_anchors"] >= 405
     assert qc_local._audit_title_en_parity(ep_dir, label)["ok"] is True
-
     syn_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
@@ -878,17 +779,14 @@ def test_offline_qc_gates_live_and_injected_drift(tmp_path: Path):
     shutil.copy2(ep_dir / "chapters" / "drivers.py", syn_ep / "chapters" / "drivers.py")
     for cap in (ep_dir / "captions").glob("captions.*"):
         shutil.copy2(cap, syn_ep / "captions" / cap.name)
-
     (syn_ep / "script_ar_iq_v1.md").write_text("duplicate", encoding="utf-8")
     res_par = qc_local._audit_script_manifest_parity(syn_ep, label, loc)
     assert res_par["ok"] is False and any("script_ar_iq_v1.md" in e for e in res_par["violations"])
     (syn_ep / "script_ar_iq_v1.md").unlink()
-
     drv_txt = (syn_ep / "chapters" / "drivers.py").read_text(encoding="utf-8")
     (syn_ep / "chapters" / "drivers.py").write_text(drv_txt.replace("بالوثائق المنشورة", "نص كانون الثاني غير الموجود"), encoding="utf-8")
     res_drv = qc_local._audit_driver_word_cues(syn_ep, label)
     assert res_drv["ok"] is False and any("نص كانون الثاني غير الموجود" in e for e in res_drv["violations"])
-
     ep_data = json.loads((syn_ep / "episode.json").read_text(encoding="utf-8"))
     ep_data["title_en"] = "A" * 75
     (syn_ep / "episode.json").write_text(json.dumps(ep_data), encoding="utf-8")
@@ -907,58 +805,38 @@ def test_episode_facts_caveats_helper_passes_and_rejects_uncaveated(tmp_path: Pa
         )
     ok_cav = qc_local.check_episode_facts_caveats(caveat_ep, repo_root=tmp_path)
     assert ok_cav["ok"] is True and ok_cav["violations"] == []
-
     (caveat_ep / "chapters" / "shots07_boycott.py").write_text('LABEL = "4,000 موظف"\n', encoding="utf-8")
     bad_cav = qc_local.check_episode_facts_caveats(caveat_ep, repo_root=tmp_path)
     assert bad_cav["ok"] is False and any("shots07_boycott.py" in e for e in bad_cav["violations"])
 
 
 @pytest.mark.parametrize(
-    "bad_uri",
-    [
-        "http://127.0.0.1/x.mp4",
-        "https://example.com/a.wav",
-        "concat:/etc/passwd",
-        "pipe:0",
-        "subfile,,start,0,end,100,,:http://169.254.169.254/latest/meta-data/",
-        "subfile,,start,0,end,100,,:/etc/passwd",
-        "file,follow,1:/etc/passwd",
-    ],
-)
-def test_ffmpeg_protocol_whitelist_rejects_unsafe_uris(bad_uri: str):
-    """safe_ffmpeg_io_path rejects network, concat, pipe, and nested subfile protocols."""
-    from pipeline import common
-
-    with pytest.raises(ValueError, match="protocol"):
-        common.safe_ffmpeg_io_path(bad_uri)
-
-
-@pytest.mark.parametrize(
     ("raw_path", "expected"),
     [
-        ("clip.mp4", "clip.mp4"),
-        ("file:/tmp/clip.mp4", "file:/tmp/clip.mp4"),
-        (r"C:\video.mp4", r"C:\video.mp4"),
-        ("dir/a,b:c.mp4", "dir/a,b:c.mp4"),
-        ("-clip.mp4", "./-clip.mp4"),
+        ("http://127.0.0.1/x.mp4", None), ("https://example.com/a.wav", None), ("concat:/etc/passwd", None),
+        ("pipe:0", None), ("subfile,,start,0,end,100,,:http://169.254.169.254/latest/meta-data/", None),
+        ("subfile,,start,0,end,100,,:/etc/passwd", None), ("file,follow,1:/etc/passwd", None),
+        ("clip.mp4", "clip.mp4"), ("file:/tmp/clip.mp4", "file:/tmp/clip.mp4"),
+        (r"C:\video.mp4", r"C:\video.mp4"), ("dir/a,b:c.mp4", "dir/a,b:c.mp4"), ("-clip.mp4", "./-clip.mp4"),
     ],
 )
-def test_ffmpeg_protocol_whitelist_accepts_safe_paths(raw_path: str, expected: str):
-    """safe_ffmpeg_io_path permits safe local paths and prefixes leading dashes."""
+def test_ffmpeg_protocol_whitelist_paths(raw_path: str, expected: str | None):
+    """safe_ffmpeg_io_path rejects unsafe protocols and normalizes safe local paths."""
     from pipeline import common
-
-    assert common.safe_ffmpeg_io_path(raw_path) == expected
+    if expected is None:
+        with pytest.raises(ValueError, match="protocol"):
+            common.safe_ffmpeg_io_path(raw_path)
+    else:
+        assert common.safe_ffmpeg_io_path(raw_path) == expected
 
 
 def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast_cache):
     """CI warmup, Chromium isolation, symlink guard, captions, and audio flags."""
     from components import plates
     from pipeline import audio_master, build_video, captions, common
-
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     wf_text = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
     assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
-
     asset_root = tmp_path / "assets_root"
     asset_root.mkdir()
     outside_img = tmp_path / "outside.jpg"
@@ -974,7 +852,6 @@ def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast
     logo_p = tmp_path / "logo.png"
     common.atomic_write_bytes(logo_p, b"\x89PNG\r\n\x1a\nDATA")
     assert logo_p.read_bytes() == b"\x89PNG\r\n\x1a\nDATA"
-
     ep_tmp = tmp_path / "ep_sym"
     ep_tmp.mkdir()
     outside = tmp_path / "outside.py"
@@ -982,13 +859,11 @@ def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast
     (ep_tmp / "episode_config.py").symlink_to(outside)
     with pytest.raises(ValueError, match="[Ss]ymlink"):
         episode.resolve_contained_episode_file(ep_tmp, "episode_config.py")
-
     assert captions._is_banned_line_end_word("في،") is True
     assert captions._is_banned_line_end_word("من.") is True
     assert captions._is_banned_line_end_word("العراق،") is False
     cue_err = captions.validate([{"start": 0.0, "end": 2.0, "lines": ["مشاريع التحول في،", "العراق اليوم"]}], require_rtl_marks=False)
     assert any("banned function word" in msg and "في،" in msg for _, msg in cue_err)
-
     vf = audio_master._build_video_filter_chain(width=1920, height=1080, fps=60, pix_fmt="yuv420p", input_color_space="bt709", input_color_range="pc")
     assert "in_range=full" in vf and "out_range=tv" in vf
     assert audio_master._is_valid_loudnorm_stats({"input_i": "-inf", "input_tp": "-inf", "input_lra": "0", "input_thresh": "-70", "target_offset": "0"}) is False
@@ -1007,11 +882,9 @@ def test_qc_local_cli_flags_manifest_screening_and_srt_chapters(
 ):
     """Pure-Python: QC CLI flag rejection, skip-adjusted pytest score, manifest screening, stem guard, and SRT chapters."""
     from pipeline import sources_tool
-
     with pytest.raises(SystemExit) as exc_info:
         qc_local.parse_args(["--unknown-flag-xyz"])
     assert exc_info.value.code == 2
-
     for attr, val in (
         ("check_wcag_contrast", live_wcag_contrast_audit),
         ("check_retention_pacing", live_retention_pacing_audit),
@@ -1025,19 +898,16 @@ def test_qc_local_cli_flags_manifest_screening_and_srt_chapters(
     gate = qc_local.evaluate_quality_gate(env={}, repo_root=REPO_ROOT, run_fn=lambda *a, **kw: fake_pytest)
     rp = next(b for b in gate["breakdown"] if b["name"] == "root_pytest")
     assert rp["ok"] is False and rp["points"] < rp["max_points"] and "10 skipped" in rp["detail"]
-
     mpath = write_json(tmp_path / "m.json", [{
         "path": "a.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/A.jpg",
         "source_width": 2560, "source_height": 1440, "width": 2560, "height": 1440,
         "screening_passed": False, "visual_verified": True, "is_4k": False, "is_8k": False,
     }])
     assert_audit_violations(qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path), "3840x2160", "screening_passed=False")
-
     sib_file = tmp_path / "sib.jpg"
     sib_file.write_bytes(b"fake")
     sib_cache = {"shared": {"file": str(sib_file), "meta": {"source_url": "https://example.org/a.jpg"}}}
     assert media_selector._reuse_sibling_cache("sub/shared.jpg", tmp_path / "out.jpg", "shared", sib_cache, manifest_index={"sub/shared.jpg": {"source_url": "https://example.org/b.jpg"}}) is None
-
     resolved = sources_tool.resolve_chapters_from_srt(REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / "captions.ar.srt")
     assert len(resolved) == len(sources_tool.CANONICAL_CHAPTERS)
     assert all(abs(episode.parse_timestamp_seconds(rt) - episode.parse_timestamp_seconds(ct)) <= 2 for (ct, _), (rt, _) in zip(sources_tool.CANONICAL_CHAPTERS, resolved))
@@ -1059,7 +929,6 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(
     """Headless PNG IHDR fallback without PIL, portrait geometry, clip freshness, and manifest aspect-ratio gate."""
     import importlib.util
     from pipeline import common
-
     png_hd = make_png_bytes(1280, 720, include_idat=False)
     write_files({
         "clip_hd.png": png_hd,
@@ -1074,17 +943,14 @@ def test_headless_png_fallback_portraits_freshness_and_aspect_ratio(
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **kw: None if name == "PIL" else orig_find_spec(name, *a, **kw))
     rec = qc_local._inspect_clip_png_single_pass(clip_png, check_flat_background=True, check_visual_qc=True)
     assert (rec["width"], rec["height"]) == (1280, 720) and rec["visual_qc"] is None
-
     assert live_portraits_audit["ok"] is True
     assert_audit_violations(qc_local.audit_portraits(repo_root=tmp_path), "malformed portrait geometry")
-
     ep_dir = tmp_path / "ep"
     os.utime(ep_dir / "clips" / "ch01_S01.png", (1_000_000, 1_000_000))
     os.utime(ep_dir / "chapters" / "shots01_demo.py", (1_000_500, 1_000_500))
     fresh_warn = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, strict=False)
     assert fresh_warn["ok"] is True and fresh_warn["status"] == "WARN" and fresh_warn["warnings"]
     assert qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, strict=True)["ok"] is False
-
     mpath = write_json(tmp_path / "manifest_ar.json", [make_manifest_entry(
         path="sq.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Sq.jpg",
         source_width=4000, source_height=4000, width=4000, height=4000, is_4k=True, is_8k=False,
@@ -1096,7 +962,6 @@ def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypat
     """AST rotated-Arabic/missing-icon audit and ffprobe -i path sanitization guards."""
     import inspect
     from pipeline import build_video, common
-
     long_ar = "العراق الرقمي والهوية الموحدة " * 6
     write_files({
         "assets/icons/bank2.svg": "<svg/>",
@@ -1109,15 +974,12 @@ def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypat
     with pytest.raises(ValueError):
         common.safe_ffmpeg_io_path("http://127.0.0.1/evil.mp4", label="ffprobe path")
     assert any(a.startswith("--host-resolver-rules=MAP * ~NOTFOUND") for a in common.CHROMIUM_SVG_ISOLATION_ARGS)
-
     captured_cmds: list[list[str]] = []
-
     def _cap_runner(cmd, **_kw):
         cmd_s = [str(x) for x in cmd]
         captured_cmds.append(cmd_s)
         out = json.dumps({"format": {"duration": "1.5"}, "streams": [{"codec_type": "video", "duration": "1.5"}]}) if "json" in cmd_s else "1.5\n"
         return subprocess.CompletedProcess(cmd_s, 0, stdout=out, stderr="")
-
     assert common.ffprobe_field("-vf", "format=duration", runner=_cap_runner) == "1.5"
     assert common.ffprobe_json("-vf", show_format=True, runner=_cap_runner)["format"]["duration"] == "1.5"
     monkeypatch.setattr(common, "run_subprocess", _cap_runner)
@@ -1125,7 +987,6 @@ def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypat
     assert all("--" not in c and c[c.index("-i") + 1] == "./-vf" for c in captured_cmds)
     assert common.ffprobe_json("clip.mp4", check=False, runner=lambda c, **_k: subprocess.CompletedProcess(c, 1, "", "")) == {}
     monkeypatch.undo()
-
     if shutil.which("ffmpeg") and shutil.which("ffprobe"):
         sample_mp4 = tmp_path / "probe_real.mp4"
         subprocess.run(["ffmpeg", "-hide_banner", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1", "-frames:v", "1", str(sample_mp4)], check=True, capture_output=True, timeout=30)
@@ -1134,14 +995,11 @@ def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypat
 
 def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo_ast_cache):
     """SSRF internal-host blocking, manifest track containment, C2PA dash-path resolution, and workflow guards."""
-    import shutil
     import socket
     from pipeline import localization_and_publish
-
     # 1. SSRF: resolve_and_validate_ai_url blocks internal/metadata hosts before DNS lookup
     def _no_dns(*_a, **_kw):
         raise AssertionError("DNS lookup must not be triggered for internal/private hosts")
-
     monkeypatch.setattr(socket, "getaddrinfo", _no_dns)
     for bad_host in (
         "metadata.google.internal", "metadata.goog", "api.internal", "printer.lan",
@@ -1150,7 +1008,6 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, m
         with pytest.raises(ValueError, match="SSRF blocked"):
             media_selector.resolve_and_validate_ai_url(f"https://{bad_host}/v1", resolve_dns=True)
     monkeypatch.undo()
-
     # 2. Manifest track path containment & _verify_manifest_ttml_tracks error handling
     manifest_dir = tmp_path / "ep_manifest"
     manifest_dir.mkdir(parents=True, exist_ok=True)
@@ -1170,7 +1027,6 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, m
         {"ar_ttml": "/etc/passwd", "en_ttml": "../../../../etc/passwd"}, manifest_path, ttml_errors,
     ) is False
     assert len(ttml_errors) == 2 and all("Invalid" in e for e in ttml_errors)
-
     # 3. C2PA CLI safety: dash-prefixed video path is resolved to an absolute path before c2patool
     dash_vid = tmp_path / "-help.mp4"
     dash_vid.write_bytes(b"fake-mp4-no-c2pa")
@@ -1186,7 +1042,6 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, m
     assert c2pa_res["ok"] is True and len(c2pa_cmds) == 1
     assert c2pa_cmds[0][1] == str(dash_vid.resolve()) and not c2pa_cmds[0][1].startswith("-")
     monkeypatch.undo()
-
     # 4. Workflow guards
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
     im_yml = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
@@ -1199,7 +1054,6 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, m
 def test_fused_finish_plate_image_and_fast_blur_masks(pil_image):
     """Fused finish_plate_image and fast_gaussian_blur in rounded_mask/shadow_layer preserve geometry and vignette."""
     from components import plates as plates_mod
-
     sample_img = pil_image.new("RGB", (640, 360), (90, 110, 140))
     pil_out = plates_mod.finish_plate_image(sample_img)
     assert pil_out.size == sample_img.size and pil_out.mode == sample_img.mode
@@ -1211,8 +1065,6 @@ def test_fused_finish_plate_image_and_fast_blur_masks(pil_image):
 
 def test_apca_wcag_contrast_and_safe_margin_visual_qc(tmp_path, live_wcag_contrast_audit):
     """APCA perceptual contrast, WCAG 2.2 AA, and EBU R95 / SMPTE ST 2046-1 safe margins."""
-    import shutil
-
     assert abs(qc_local.apca_contrast_lc("#FFFFFF", "#12002B")) >= 100.0
     assert qc_local.apca_ok("#FFFFFF", "#12002B", large_title=False) is True
     assert qc_local.apca_ok("#56B4E9", "#12002B", large_title=True) is True
@@ -1221,19 +1073,16 @@ def test_apca_wcag_contrast_and_safe_margin_visual_qc(tmp_path, live_wcag_contra
     assert len(apca_pairs) >= 20
     wcag_gate = live_wcag_contrast_audit
     assert wcag_gate["ok"] is True and wcag_gate["main_pairs"] >= 50 and wcag_gate["apca_pairs"] == len(apca_pairs) and "APCA" in wcag_gate["detail"]
-
     assert qc_local.SAFE_MARGIN_STANDARDS == ("EBU R95", "SMPTE ST 2046-1")
     assert qc_local.SAFE_MARGIN_SIDE_FRAC == 0.10 and qc_local.SAFE_WIDTH_FRAC == 0.80
     assert qc_local.LOSSLESS_IMAGE_FORMAT == "PNG"
     assert not hasattr(qc_local, "THUMBNAIL_DIMENSIONS")
-
     clean_png = tmp_path / "clean_plate.png"
     if shutil.which("ffmpeg"):
         subprocess.run(
             ["ffmpeg", "-hide_banner", "-y", "-f", "lavfi", "-i", "color=c=#12002B:s=320x180:d=0.1", "-vf", "drawbox=x=80:y=45:w=160:h=80:color=#F4F6FA:t=8", "-frames:v", "1", str(clean_png)],
             check=True, capture_output=True, timeout=30,
         )
-
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -1274,14 +1123,12 @@ def test_vmaf_perceptual_hook_and_sc147_speech_sfx_separation(tmp_path, monkeypa
     assert res_vmaf_pass["checks"]["video_vmaf"]["ok"] is True and res_vmaf_pass["metrics"]["vmaf_score"] == 96.4
     assert qc_local.evaluate_export_media(probe_sdr, profile="facebook", vmaf_info={"available": True, "skipped": False, "score": 81.2, "min_vmaf": 93.0})["checks"]["video_vmaf"]["ok"] is False
     assert qc_local.evaluate_export_media(probe_sdr, profile="facebook", vmaf_info={"available": False, "skipped": True, "score": None, "min_vmaf": 93.0})["checks"]["video_vmaf"]["ok"] is True
-
     dummy_a, dummy_b = tmp_path / "a.mp4", tmp_path / "b.mp4"
     dummy_a.write_bytes(b"0")
     dummy_b.write_bytes(b"0")
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda *a, **k: False)
     skipped = qc_local.measure_video_vmaf(dummy_a, dummy_b)
     assert skipped["available"] is False and skipped["skipped"] is True and skipped["ok"] is True
-
     assert qc_local.evaluate_export_media(probe_sdr, profile="facebook", speech_sfx_separation_db=21.5)["checks"]["audio_speech_sfx_separation"]["ok"] is True
     assert qc_local.evaluate_export_media(probe_sdr, profile="facebook", speech_sfx_separation_db=14.0)["checks"]["audio_speech_sfx_separation"]["ok"] is False
 
@@ -1289,7 +1136,6 @@ def test_vmaf_perceptual_hook_and_sc147_speech_sfx_separation(tmp_path, monkeypa
 def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
     """Enforced dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA contrast gate and SDR BT.709 color readiness."""
     from components import tokens as tok
-
     assert tok.APCA_LC_FLUENT_BODY == 75.0
     assert tok.apca_contrast_ok(tok.C.TEXT, tok.C.BG, fluent=True) is True
     assert tok.apca_contrast_ok(tok.C.ACCENT, tok.C.BG, fluent=True) is False
@@ -1303,11 +1149,9 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
     assert w30["ok"] is True and w30["standard"] == "W3C WCAG 3.0 Working Draft" and "WCAG 2.2" in w30["paired_baseline"]
     assert "apca_advisory_only" not in w30 and "apca_advisory_only" not in qc_local.WCAG_30_STANDARDS
     assert w30["fluent_body_pairs"] >= 2 and w30["cognitive_budget"]["max_focal_groups"] == 3
-
     cm = qc_local.inspect_color_management_readiness()
     assert cm["ok"] is True and cm["standard"] == "ITU-R BT.709" and cm["pix_fmt"] == "yuv420p" and cm["color_range"] == "tv"
     assert cm["profiles"]["youtube-8k60"]["ok"] is True and cm["profiles"]["facebook-1080p60"]["ok"] is True
-
     probe_sdr = {
         "streams": [
             {
@@ -1329,7 +1173,6 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
 def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     """Canonical codec readiness, JXL/AVIF image format guards, audio codec readiness, and TTML 1.0 QC."""
     from pipeline import captions
-
     codec_caps = qc_local.detect_experimental_video_codecs()
     assert codec_caps["hevc_main"]["encoder"] == "libx265"
     assert set(codec_caps.keys()) == {
@@ -1343,14 +1186,12 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
         "facebook_canonical_codec",
     }
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
-
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"}
     yt_base = {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}
     fb_base = {**yt_base, "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "width": 1920, "height": 1080, "avg_frame_rate": "60/1", "bit_rate": "10000000"}
     assert qc_local.evaluate_export_media({"streams": [{**yt_base, "codec_name": "av1"}, audio_st], "format": {"duration": "2.0"}}, profile="youtube-8k60")["checks"]["video_codec"]["ok"] is False
     assert qc_local.evaluate_export_media({"streams": [fb_base, audio_st], "format": {"duration": "2.0"}}, profile="facebook-1080p60")["ok"] is True
     assert qc_local.evaluate_export_media({"streams": [{**fb_base, "codec_name": "av1"}, audio_st], "format": {"duration": "2.0"}}, profile="facebook-1080p60")["checks"]["video_codec"]["ok"] is False
-
     exp_dir = tmp_path / "plates"
     exp_dir.mkdir()
     jxl_file, avif_file = exp_dir / "sample.jxl", exp_dir / "sample.avif"
@@ -1358,7 +1199,6 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     avif_file.write_bytes(b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avif")
     assert qc_local.inspect_experimental_image_format(jxl_file)["format"] == "JXL" and qc_local.inspect_experimental_image_format(jxl_file)["ok"] is True
     assert qc_local.inspect_experimental_image_format(avif_file)["format"] == "AVIF" and qc_local.inspect_experimental_image_format(avif_file)["ok"] is True
-
     clips_dir = tmp_path / "clips"
     clips_dir.mkdir()
     bad_clip, good_clip = clips_dir / "shot.jxl", clips_dir / "shot.png"
@@ -1366,14 +1206,12 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     good_clip.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
     assert qc_local.inspect_experimental_image_format(bad_clip)["ok"] is False
     assert qc_local.inspect_experimental_image_format(good_clip)["ok"] is True
-
     probe_opus = {"streams": [{"codec_type": "audio", "codec_name": "opus", "profile": "", "sample_rate": "48000"}]}
     opus_arch = qc_local.inspect_audio_codec_readiness(probe_opus, platform="archival")
     assert opus_arch["ok"] is True and opus_arch["is_opus"] is True and ("xhe" + "_aac_support") not in opus_arch and ("is_xhe" + "_aac") not in opus_arch
     assert qc_local.inspect_audio_codec_readiness(probe_opus, platform="youtube")["ok"] is False
     assert qc_local.inspect_audio_codec_readiness(probe_opus, platform="facebook")["ok"] is False
     assert qc_local.inspect_audio_codec_readiness({"streams": [yt_base, audio_st]}, platform="youtube")["ok"] is True
-
     xml_ttml = captions.render_ttml_xml([{"start": 0.0, "end": 2.0, "lines": ["اختبار المعيار TTML 1.0"]}], language="ar")
     res_ttml = qc_local.validate_ttml_xml(xml_ttml)
     assert res_ttml["ok"] is True and res_ttml["ttml_version"] == "TTML 1.0"
@@ -1382,16 +1220,13 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
 
 def test_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path):
     """Pure-Python: common.sanitize_svg_markup(reject_dtd=True) & common.safe_open_image 64MP header cap."""
-    import struct
     from pipeline import common
-
     for bad_dtd in (
         '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
         '<!ENTITY boom "payload"><svg xmlns="http://www.w3.org/2000/svg"/>',
     ):
         with pytest.raises(ValueError):
             common.sanitize_svg_markup(bad_dtd, reject_dtd=True)
-
     dirty_svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
         "<defs><circle id=\"dot\" r=\"4\"/></defs>"
@@ -1405,20 +1240,16 @@ def test_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path):
     clean_svg = common.sanitize_svg_markup(dirty_svg, reject_dtd=True)
     lower = clean_svg.lower()
     assert "<script" not in lower and "evil.example" not in lower and "file://" not in lower and "#dot" in clean_svg
-
     def _write_png_hdr(path: Path, w: int, h: int) -> Path:
         ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
         path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
         return path
-
     bomb_64m = _write_png_hdr(tmp_path / "bomb_64m.png", 8001, 8001)
     with pytest.raises(ValueError, match="max pixel cap"):
         common.safe_open_image(bomb_64m, max_pixels=64_000_000)
-
     bomb_400m = _write_png_hdr(tmp_path / "bomb_400m.png", 20000, 20000)
     with pytest.raises(ValueError, match="max pixel cap"):
         common.safe_open_image(bomb_400m, max_pixels=64_000_000)
-
     with pytest.raises(ValueError, match="positive"):
         common.safe_open_image(bomb_64m, max_pixels=0)
 
@@ -1427,7 +1258,6 @@ def test_security_svg_and_64mp_decompression_bomb_cap(tmp_path: Path):
 def test_safe_open_image_loads_valid_png_under_cap(tmp_path: Path, pil_image):
     """common.safe_open_image opens a valid PNG within the 64 MP cap."""
     from pipeline import common
-
     small_png = tmp_path / "small.png"
     pil_image.new("RGB", (64, 36), (18, 0, 43)).save(small_png)
     with common.safe_open_image(small_png, max_pixels=64_000_000) as im:
@@ -1446,7 +1276,6 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
     assert std_rep["video_codecs"]["hevc_main"]["profile"] == "Main" and std_rep["video_codecs"]["hevc_main"]["pix_fmt"] == "yuv420p"
     assert std_rep["audio_codecs"]["mandatory_delivery_codec"] == "AAC-LC 48 kHz"
     assert std_rep["c2pa_provenance"]["ok"] is True and std_rep["lossless_images_checked"] >= 140
-
     probe_sdr = {
         "streams": [
             {
@@ -1467,7 +1296,6 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
     )
     assert ok_sdr["ok"] is True
     assert all(ok_sdr["checks"][k]["ok"] for k in ("video_codec_tag", "color_bt709", "video_xpsnr", "c2pa_provenance"))
-
     probe_hev1 = {"streams": [{**probe_sdr["streams"][0], "codec_tag_string": "hev1"}, probe_sdr["streams"][1]], "format": {"duration": "2.0"}}
     bad_tag = qc_local.evaluate_export_media(probe_hev1, xpsnr_info={"available": True, "skipped": False, "score": 31.5, "min_xpsnr": 40.0}, profile="youtube-8k60")
     assert bad_tag["ok"] is False and bad_tag["checks"]["video_codec_tag"]["ok"] is False and bad_tag["checks"]["video_xpsnr"]["ok"] is False
@@ -1475,9 +1303,7 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
 
 def test_dual_wcag22_apca_enforcement_and_headless_tool_resilience(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, live_wcag_contrast_audit):
     """Dual WCAG 2.2 + APCA enforcement and headless resilience when ffmpeg/ffprobe/c2patool are missing."""
-    from types import SimpleNamespace
     from components import tokens as tok
-
     assert qc_local.apca_ok("#FFFFFF", "#12002B", fluent_body=True) is True
     assert qc_local.apca_ok("#777777", "#12002B", heading=True) is False
     assert qc_local.apca_ok("#999999", "#12002B", fluent_body=True) is False
@@ -1489,7 +1315,6 @@ def test_dual_wcag22_apca_enforcement_and_headless_tool_resilience(tmp_path: Pat
         qc_local.validate_apca_contrast_pairs(palette=wcag_pass_apca_miss)
     with pytest.raises(ValueError, match="APCA/WCAG contrast failures"):
         tok.validate_all_apca_pairs(palette=wcag_pass_apca_miss)
-
     low_wcag_palette = SimpleNamespace(
         BG="#12002B", SURFACE="#1A0A35", INDIGO="#221045", DANGER="#5A1020", DANGER_DEEP="#3E0814", DANGER_FILL="#5A1020",
         TEXT="#555555", CREAM="#555555", TEXT_MUTED="#555555", ACCENT="#555555", WARN="#555555", GOOD="#555555", BAD="#555555", DANGER_LIGHT="#555555",
@@ -1499,7 +1324,6 @@ def test_dual_wcag22_apca_enforcement_and_headless_tool_resilience(tmp_path: Pat
         tok.validate_all_wcag_pairs(palette=low_wcag_palette)
     wcag_check = live_wcag_contrast_audit
     assert wcag_check["ok"] is True and wcag_check["main_pairs"] > 0 and wcag_check["apca_pairs"] > 0 and "apca_advisory_only" not in wcag_check["wcag_3_0"]
-
     monkeypatch.setattr(qc_local.subprocess, "run", lambda *_a, **_kw: (_ for _ in ()).throw(FileNotFoundError("binary missing")))
     monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
     img_a = tmp_path / "a.png"
@@ -1517,15 +1341,12 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
     repo_ast_cache,
 ):
     """Static editorial/BiDi hygiene gate and ANSI-aware pytest skip-rate parsing."""
-    import re
-
     live_ed = live_editorial_bidi_audit
     assert live_ed["ok"] is True, live_ed["violations"]
     v36_txt = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md")
     assert not re.search(r"[\u067E\u0686\u06AF\u0698\u06A4]", v36_txt) and "وزارة الحوكمة والاقتصاد الرقمي" not in v36_txt
     mt_txt = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json")
     assert not re.search(r"على\s+(?:ال)?محك|على\s+هلاك", mt_txt)
-
     syn_ep = tmp_path / "videos" / "demo"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "captions").mkdir(parents=True)
@@ -1537,7 +1358,6 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
     )
     (syn_ep / "chapters" / "shots01_ok.py").write_text('class S01Ok(ShotScene):\n    LABEL = "شركة Commercis البريطانية وخدمات كوكل و WooCommerce بنسبة 88%"\n', encoding="utf-8")
     assert qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)["ok"] is True
-
     (syn_ep / "chapters" / "shots02_bad.py").write_text(
         'class S02Bad(ShotScene):\n    A = "تطبيق گيم وپورتال"\n    B = "وزارة الحوكمة والاقتصاد الرقمي"\n'
         '    C = "المستقبل على المحك"\n    D = "خدمات غوغل ومنصة ووكوميرس"\n    E = "نسبة %88 بتاريخ 2025/11/03 في بغداد"\n',
@@ -1548,12 +1368,10 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
     joined = "\n".join(bad_ed["violations"])
     for tok_str in ("Persian Arabic letter", "legacy ministry name", "doom/clickbait", "غوغل", "WooCommerce", "broken numeric percentage", "reversed numeric date"):
         assert tok_str in joined
-
     noisy_ansi = "tests/a.py::test_one PASSED  # logged 0 skipped earlier\n\x1b[32m42 passed\x1b[0m, \x1b[33m3 skipped\x1b[0m in 4.12s\n"
     assert qc_local._parse_pytest_counts(noisy_ansi) == (42, 3)
     assert qc_local._parse_pytest_counts("5 skipped in 0.12s\n") == (0, 5)
     assert qc_local._parse_pytest_counts("tests/a.py::test_x PASSED\ntests/a.py::test_y SKIPPED\n") == (1, 1)
-
     monkeypatch.setattr(qc_local, "check_wcag_contrast", lambda **_kw: live_wcag_contrast_audit)
     monkeypatch.setattr(qc_local, "check_retention_pacing", lambda **_kw: live_retention_pacing_audit)
     monkeypatch.setattr(qc_local, "audit_episode_editorial_and_bidi_hygiene", lambda **_kw: live_editorial_bidi_audit)
@@ -1568,8 +1386,6 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
 
 def test_git_log_clip_freshness_immune_to_equal_mtimes(tmp_path: Path):
     """Git-based clip_freshness uses commit history (git log -1 --format=%ct), immune to equal mtimes."""
-    import struct
-
     git_repo = tmp_path / "git_ep_repo"
     git_ep = git_repo / "videos" / "demo"
     (git_ep / "clips").mkdir(parents=True)
@@ -1579,14 +1395,12 @@ def test_git_log_clip_freshness_immune_to_equal_mtimes(tmp_path: Path):
     clip_p.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
     shot_p = git_ep / "chapters" / "shots01_demo.py"
     shot_p.write_text("class S01: pass\n", encoding="utf-8")
-
     git_env = {**os.environ, "GIT_AUTHOR_NAME": "QC Test", "GIT_AUTHOR_EMAIL": "qc@example.test", "GIT_COMMITTER_NAME": "QC Test", "GIT_COMMITTER_EMAIL": "qc@example.test"}
     subprocess.run(["git", "init", "-q"], cwd=str(git_repo), check=True, timeout=15)
     subprocess.run(["git", "add", "."], cwd=str(git_repo), check=True, timeout=15)
     subprocess.run(["git", "commit", "-q", "-m", "initial clip and shot"], cwd=str(git_repo), env={**git_env, "GIT_AUTHOR_DATE": "1700000000 +0000", "GIT_COMMITTER_DATE": "1700000000 +0000"}, check=True, timeout=15)
     fresh_ok = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo, strict=True)
     assert fresh_ok["ok"] is True and fresh_ok["source"] == "git_log"
-
     shot_p.write_text("class S01:\n    x = 1\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=str(git_repo), check=True, timeout=15)
     subprocess.run(["git", "commit", "-q", "-m", "update shot without re-rendering clip"], cwd=str(git_repo), env={**git_env, "GIT_AUTHOR_DATE": "1700003600 +0000", "GIT_COMMITTER_DATE": "1700003600 +0000"}, check=True, timeout=15)
@@ -1600,7 +1414,6 @@ def test_git_log_clip_freshness_immune_to_equal_mtimes(tmp_path: Path):
 def test_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
     """validate_ttml_xml rejects DOCTYPE/ENTITY & synthesize_gemini_tts rejects injected model slugs."""
     from pipeline import audio_master
-
     # 1. validate_ttml_xml rejects XML DOCTYPE and ENTITY declarations before ET.fromstring
     for malicious_ttml in (
         '<?xml version="1.0"?><!DOCTYPE tt [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><tt/>',
@@ -1609,15 +1422,12 @@ def test_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
         res = qc_local.validate_ttml_xml(malicious_ttml)
         assert res["ok"] is False
         assert any("security violation" in v.lower() and "doctype" in v.lower() for v in res["violations"])
-
     # 2. synthesize_gemini_tts rejects invalid/injected model identifiers before URL/network calls
     called = False
-
     def _never_called(*_a, **_kw):
         nonlocal called
         called = True
         return {}
-
     for bad_model in (
         "",
         "../v1/evil",
@@ -1627,12 +1437,7 @@ def test_security_ttml_dtd_and_gemini_tts_model_validation(tmp_path: Path):
         "models/gemini-3.8-flash-tts#frag",
     ):
         with pytest.raises(ValueError, match="Invalid Gemini TTS model"):
-            audio_master.synthesize_gemini_tts(
-                tmp_path / "out.wav",
-                text="اختبار أمني",
-                model=bad_model,
-                transport=_never_called,
-            )
+            audio_master.synthesize_gemini_tts(tmp_path / "out.wav", text="اختبار أمني", model=bad_model, transport=_never_called)
     assert called is False
 
 
@@ -1641,7 +1446,6 @@ def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path
     # 1. Production repository passes with zero violations
     repo_res = live_static_ast_audit
     assert repo_res["ok"] is True, f"Unexpected AST violations: {repo_res['violations']}"
-
     # 2. Synthetic chapter with tight vertical clearance (buff=0.06 < 0.16) fails
     ep_tight = tmp_path / "ep_tight"
     ch_tight = ep_tight / "chapters"
@@ -1657,7 +1461,6 @@ def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path
     tight_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_tight, repo_root=tmp_path)
     assert tight_res["ok"] is False
     assert any("tight vertical conduit/line clearance" in v for v in tight_res["violations"])
-
     # 3. Synthetic chapter with lint-ignored foreground conduit adjacent to Arabic text/pillar fails
     ep_ign = tmp_path / "ep_ign"
     ch_ign = ep_ign / "chapters"
@@ -1673,7 +1476,6 @@ def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path
     ign_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=ep_ign, repo_root=tmp_path)
     assert ign_res["ok"] is False
     assert any("lint-ignored foreground divider/conduit" in v for v in ign_res["violations"])
-
     # 4. Clean conduit with buff >= 0.20 and zero _mark_lint_ignore passes
     ep_ok = tmp_path / "ep_ok"
     ch_ok = ep_ok / "chapters"
@@ -1694,10 +1496,8 @@ def test_ast_guard_flags_tight_conduit_clearance_and_lint_ignore_bypass(tmp_path
 def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
     """lint_frame flags untagged or off-center foreground lines crossing Arabic text while allowing centered strike-throughs."""
     from manim import DOWN, LEFT, ORIGIN, RIGHT, Line
-
     from components.arabic import ar
     from components.sync import ShotScene
-
     def _run_lint_with_line(line_mob, *, txt_text="بلا نص منشور"):
         sc = ShotScene()
         sc.require_logo_lint = False
@@ -1706,13 +1506,11 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
         txt = ar(txt_text, size=42)
         sc.add(txt, line_mob)
         return sc.lint_frame(require_logo=False, check_contrast=False, strict=False)
-
     # 1. Untagged foreground scan line intersecting Arabic text -> flagged
     txt_ref = ar("بلا نص منشور", size=42)
     bad_scan = Line(txt_ref.get_left() + LEFT * 0.2, txt_ref.get_right() + RIGHT * 0.2, stroke_width=3.0)
     v_bad = _run_lint_with_line(bad_scan)
     assert any(v["kind"] == "text_element_collision" and v.get("element_type") == "Line" for v in v_bad)
-
     # 2. Tagged intentional_strikethrough centered on target Arabic text vertical midpoint -> allowed
     txt_strike = ar("والعلوم والتكنولوجيا", size=42)
     good_strike = Line(
@@ -1723,7 +1521,6 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
     good_strike.intentional_strikethrough = True
     v_good = _run_lint_with_line(good_strike, txt_text="والعلوم والتكنولوجيا")
     assert not any(v["kind"] == "text_element_collision" for v in v_good), v_good
-
     # 3. Tagged intentional_strikethrough off-center near descenders -> flagged
     off_center = Line(
         txt_strike.get_left() + LEFT * 0.1,
@@ -1733,7 +1530,6 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
     off_center.intentional_strikethrough = True
     v_off = _run_lint_with_line(off_center, txt_text="والعلوم والتكنولوجيا")
     assert any(v["kind"] == "text_element_collision" and "off-center" in v["detail"] for v in v_off)
-
     # 4. Line placed cleanly clear of text -> allowed
     clear_line = Line(txt_ref.get_left(), txt_ref.get_right(), stroke_width=3.0).next_to(txt_ref, DOWN, buff=0.45)
     v_clear = _run_lint_with_line(clear_line)
@@ -1742,20 +1538,15 @@ def test_lint_frame_foreground_line_over_arabic_text_and_strikethrough_guard():
 
 def test_qc_editorial_guard_flags_latin_question_mark_adjacent_to_arabic():
     """_scan_editorial_and_bidi_text flags Latin '?' adjacent to Arabic copy while allowing '؟' and URLs."""
-    from pipeline import qc_local
-
     # 1. Latin '???' adjacent to Arabic currency -> flagged
     v_redacted = qc_local._scan_editorial_and_bidi_text("S53.py", "???  د.ع", line_no=10)
     assert any("Latin '?'" in v for v in v_redacted), v_redacted
-
     # 2. Trailing Latin '?' after Arabic question -> flagged
     v_trail = qc_local._scan_editorial_and_bidi_text("S01.py", "هل هذا صحيح?", line_no=20)
     assert any("Latin '?'" in v for v in v_trail), v_trail
-
     # 3. Arabic question marks '؟' -> allowed
     v_ar = qc_local._scan_editorial_and_bidi_text("S53.py", "؟؟؟  د.ع", line_no=10)
     assert not any("Latin '?'" in v for v in v_ar), v_ar
-
     # 4. URL query string with '?' alongside Arabic -> allowed
     v_url = qc_local._scan_editorial_and_bidi_text("S02.py", "المصدر https://example.com/doc?id=590&lang=ar", line_no=30)
     assert not any("Latin '?'" in v for v in v_url), v_url
@@ -1767,7 +1558,6 @@ def test_shipped_portraits_audit_and_delivery_diversity_gate(live_portraits_audi
     shipped = live_portraits_audit
     assert shipped["ok"] is True, shipped["violations"]
     assert shipped["status"] == "PASS" and shipped["checked_count"] == 12
-
     delivery = live_delivery_audit
     assert "shot_photo_diversity" in delivery["checks"]
     assert delivery["checks"]["shot_photo_diversity"]["ok"] is True
@@ -1776,30 +1566,24 @@ def test_shipped_portraits_audit_and_delivery_diversity_gate(live_portraits_audi
 
 
 @pytest.mark.requires_pil
-def test_audit_portraits_rejects_face_blur_seam_mirror_and_lapel_smudge(
-    clean_synthetic_portrait, audit_single_portrait, pil_image, pil_draw
-):
+def test_audit_portraits_rejects_face_blur_seam_mirror_and_lapel_smudge(clean_synthetic_portrait, audit_single_portrait, pil_image, pil_draw):
     """audit_portraits() rejects face-ROI blur, top-15% seams, mirrored top padding, and lapel smudges."""
     assert audit_single_portrait("clean", clean_synthetic_portrait)["ok"] is True
-
     blurry_im = clean_synthetic_portrait.copy()
     pil_draw.Draw(blurry_im).rectangle((50, 40, 206, 220), fill=(140, 120, 110))
     res_blur = audit_single_portrait("blurry_roi", blurry_im)
     assert res_blur["ok"] is False and any("face-ROI sharpness" in v for v in res_blur["violations"])
-
     seam_im = clean_synthetic_portrait.copy()
     draw_s = pil_draw.Draw(seam_im)
     draw_s.rectangle((0, 0, 255, 38), fill=(245, 245, 245))
     draw_s.rectangle((0, 39, 255, 45), fill=(30, 30, 30))
     res_seam = audit_single_portrait("top_seam", seam_im)
     assert res_seam["ok"] is False and any("top-15% horizontal seam" in v for v in res_seam["violations"])
-
     mir_im = clean_synthetic_portrait.copy()
     left_band = mir_im.crop((0, 0, 128, 36))
     mir_im.paste(left_band.transpose(pil_image.Transpose.FLIP_LEFT_RIGHT), (128, 0))
     res_mir = audit_single_portrait("mirrored_top", mir_im)
     assert res_mir["ok"] is False and any("mirrored padding seam" in v for v in res_mir["violations"])
-
     smudge_im = clean_synthetic_portrait.copy()
     sm_draw = pil_draw.Draw(smudge_im)
     for x in range(48, 64):
@@ -1813,14 +1597,12 @@ def test_per_clip_freshness_isolation_and_8k_manifest_floor(tmp_path: Path, writ
     """Per-clip/per-chapter freshness isolation and strict 8K manifest floor."""
     assert (qc_local.MIN_MANIFEST_NATIVE_WIDTH, qc_local.MIN_MANIFEST_NATIVE_HEIGHT) == (media_selector.MIN_MANIFEST_NATIVE_WIDTH, media_selector.MIN_MANIFEST_NATIVE_HEIGHT) == (3840, 2160)
     assert (qc_local.STRICT_8K_NATIVE_WIDTH, qc_local.STRICT_8K_NATIVE_HEIGHT) == (media_selector.STRICT_8K_NATIVE_WIDTH, media_selector.STRICT_8K_NATIVE_HEIGHT) == (7680, 4320)
-
     sub8k_manifest = write_json(tmp_path / "sub8k_manifest.json", [{
         "path": "ch01/four_k_only.jpg", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/FourK.jpg",
         "source_width": 3840, "source_height": 2160, "width": 7680, "height": 4320,
         "is_4k": True, "is_8k": True, "screening_passed": True, "visual_verified": True,
     }])
     assert_audit_violations(qc_local.check_media_manifest_native_resolution(manifest_path=sub8k_manifest, repo_root=tmp_path), "7680x4320")
-
     git_repo = tmp_path / "fresh_git_repo"
     git_ep = git_repo / "videos" / "demo"
     png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0) + b"\x00\x00\x00\x00"
@@ -1833,17 +1615,14 @@ def test_per_clip_freshness_isolation_and_8k_manifest_floor(tmp_path: Path, writ
     _git_commit_at(git_repo, 1700000000, "initial baseline", init=True)
     r0 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
     assert r0["ok"] is True and r0["status"] == "PASS" and r0["stale_clips"] == []
-
     write_files({"videos/demo/chapters/shots01_alpha.py": "class S01Alpha:\n    v = 2\nclass S02Beta:\n    v = 2\n", "videos/demo/chapters/shots02_gamma.py": "class S09Gamma:\n    v = 2\n"}, root=git_repo)
     _git_commit_at(git_repo, 1700003600, "edit ch01 and ch02")
     (git_ep / "clips" / "ch01_S01Alpha.png").write_bytes(png_bytes + b"\x01")
     _git_commit_at(git_repo, 1700007200, "re-render only ch01_S01Alpha")
-
     r1 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
     assert r1["ok"] is False and r1["status"] == "FAIL" and "ch01_S01Alpha.png" not in r1["stale_clips"]
     assert {"ch01_S02Beta.png", "ch02_S09Gamma.png"}.issubset(r1["stale_clips"]) and {"S02Beta", "S09Gamma"}.issubset(r1["stale_shot_names"])
     assert_audit_violations(qc_local.check_clips_and_covers(episode_dir=git_ep, repo_root=git_repo), "ch02_S09Gamma.png")
-
     (git_repo / "components" / "shot_helpers.py").write_text("_CFG = {}\n_CFG['x'] = 2\n", encoding="utf-8")
     _git_commit_at(git_repo, 1700010800, "update shared component (complex top-level stmt fails closed)")
     r2 = qc_local.check_clip_freshness(episode_dir=git_ep, repo_root=git_repo)
@@ -1862,7 +1641,6 @@ def test_visual_ast_percentage_inversion_clamp_and_safe_margin_guards(tmp_path: 
     ast_bad = qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ep, repo_root=tmp_path)
     ast_joined = "\n".join(ast_bad["violations"])
     assert ast_bad["ok"] is False and "inverted compound percentage range" in ast_joined and "% ؟" in ast_joined and "proportional bar minimum-clamp floor" in ast_joined
-
     ed_bad = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ep, repo_root=tmp_path)
     ed_joined = "\n".join(ed_bad["violations"])
     assert ed_bad["ok"] is False and "inverted compound percentage range" in ed_joined and "% ؟" in ed_joined
@@ -1873,13 +1651,11 @@ def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
     tmp_path: Path, clean_synthetic_portrait, audit_single_portrait, pil_image, pil_draw, live_portraits_audit, repo_ast_cache
 ):
     """Hardened audit_portraits() rejects cutout halos, neon chroma streaks, framing outliers, and bad metadata."""
-
     shipped = live_portraits_audit
     assert shipped["ok"] is True and shipped["checked_count"] == 12
     meta_path = REPO_ROOT / "assets" / "people" / "portraits_metadata.json"
     assert meta_path.is_file() and len(repo_ast_cache.get_json(meta_path)["portraits"]) == 12
     assert audit_single_portrait("clean_ok", clean_synthetic_portrait)["ok"] is True
-
     halo_im = pil_image.new("RGB", (256, 384), (225, 225, 225))
     hd = pil_draw.Draw(halo_im)
     hd.ellipse((50, 36, 206, 224), fill=(35, 35, 35))
@@ -1894,14 +1670,12 @@ def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
             hd.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
     res_halo = audit_single_portrait("cutout_halo", halo_im)
     assert res_halo["ok"] is False and any("cutout-halo" in v for v in res_halo["violations"])
-
     chroma_im = clean_synthetic_portrait.copy()
     cd = pil_draw.Draw(chroma_im)
     for x in range(0, 256, 16):
         cd.rectangle((x, 0, x + 7, 72), fill=(240, 20, 210) if (x // 16) % 2 == 0 else (15, 220, 245))
     res_chroma = audit_single_portrait("chroma_streak", chroma_im)
     assert res_chroma["ok"] is False and any("chroma-streak" in v for v in res_chroma["violations"])
-
     tiny_im = pil_image.new("RGB", (256, 384), (70, 75, 85))
     td = pil_draw.Draw(tiny_im)
     for x in range(0, 256, 8):
@@ -1916,7 +1690,6 @@ def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
             td.rectangle((x, y, x + 5, y + 3), fill=(c, c + 3, c + 8))
     res_tiny = audit_single_portrait("tiny_head", tiny_im)
     assert res_tiny["ok"] is False and any("face-height framing" in v for v in res_tiny["violations"])
-
     tmp_png = tmp_path / "meta_probe.png"
     clean_synthetic_portrait.save(tmp_png, "PNG")
     good_sha = hashlib.sha256(tmp_png.read_bytes()).hexdigest()
@@ -1931,7 +1704,6 @@ def test_progress_bar_rtl_enforces_single_line_labels():
     """progress_bar_rtl raises LayoutOverflowError on wrapped labels and passes adequate widths."""
     from components.charts import progress_bar_rtl
     from components.layout import LayoutOverflowError
-
     with pytest.raises(LayoutOverflowError):
         progress_bar_rtl("الأنظمة الأساسية", 0.605, value_text="60.5", width=3.80, label_size=38)
     with pytest.raises(LayoutOverflowError):
@@ -1944,7 +1716,6 @@ def test_episode_facts_caveats_ast_drift_detection(tmp_path: Path, live_episode_
     """AST caveat/drift checks pass live repo and fail on uncaveated synthetic chapter facts."""
     live_res = live_episode_facts_audit
     assert live_res["ok"] is True and live_res["violations"] == [] and live_res["checked_files"] >= 14
-
     syn_ep = tmp_path / "videos" / "syn-ep"
     ch_dir = syn_ep / "chapters"
     ch_dir.mkdir(parents=True)
@@ -1970,7 +1741,6 @@ def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(live_source
     disc["citations"] = []
     ver = next(e for e in payload["sources"] if e.get("status") == "verified" and e.get("citations"))
     ver["citations"][0]["status"] = "discovery_domain"
-
     rc, out = run_sources_lint("discovery_provenance_drift", payload)
     assert rc == 1
     assert "discovery_domain carries verification_refs" in out
@@ -1979,8 +1749,6 @@ def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(live_source
 
 def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_ast_cache):
     """Section 3 >5000 overflow, EN ellipsis, chapter drift, YouTube paste-readiness, and pinned comment parity."""
-    import shutil
-
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     syn_meta_ep = tmp_path / "videos" / "iraq-digital-govt"
     (syn_meta_ep / "captions").mkdir(parents=True)
@@ -1989,7 +1757,6 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
     for f in ("captions.ar.srt", "captions.en.srt"):
         shutil.copy2(ep_dir / "captions" / f, syn_meta_ep / "captions" / f)
     assert qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])["ok"] is True
-
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
     _ch3 = repo_ast_cache.get_json(ep_dir / "sources_config.json")["canonical_chapters"][2]
     ch3_ts = _ch3 if isinstance(_ch3, str) else _ch3[0]
@@ -2006,7 +1773,6 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
     bad_meta = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
     bad_meta_str = "\n".join(bad_meta["violations"])
     assert bad_meta["ok"] is False and all(t in bad_meta_str for t in ("5000", "وزارة الاقتصاد الرقمي والحوكمة", "ellipsis", "drifts from captions.ar.srt"))
-
     reg_meta = (
         orig_meta
         .replace("\n00:00 المقدمة", "\n- `00:00` المقدمة", 1)
@@ -2023,7 +1789,6 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
     assert reg_res["ok"] is False
     for expected_tok in ("backticked timestamp", "legacy bulleted chapter", "backticked URL", "raw Markdown heading", "**bold**", "blockquote", "missing required YouTube hashtag"):
         assert expected_tok in reg_str, f"Expected {expected_tok!r} in {reg_str}"
-
     (syn_meta_ep / "metadata_seo.md").write_text(orig_meta, encoding="utf-8")
     (syn_meta_ep / "captions" / "captions.en.srt").write_text(repo_ast_cache.get_text(ep_dir / "captions" / "captions.en.srt"), encoding="utf-8")
     (syn_meta_ep / "engagement_kit.md").write_text(
@@ -2037,14 +1802,12 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_as
 
 def test_editorial_brand_transliteration_and_per_clip_mtime_freshness(tmp_path: Path):
     """Editorial brand transliteration hygiene and per-clip mtime freshness isolation."""
-
     ed_ep = tmp_path / "videos" / "ed_demo"
     (ed_ep / "chapters").mkdir(parents=True)
     (ed_ep / "engagement_kit.md").write_text("سترايب وباي بال وسوبر كي ووكوميرس وPayPal و SuperQi، — future is on the line\n", encoding="utf-8")
     bad_ed = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=ed_ep, repo_root=tmp_path)
     bad_ed_str = "\n".join(bad_ed["violations"])
     assert bad_ed["ok"] is False and ("brand transliteration" in bad_ed_str.lower() or "سترايب" in bad_ed_str) and "WooCommerce" in bad_ed_str and "joined" in bad_ed_str.lower() and ("doom" in bad_ed_str.lower() or "on the line" in bad_ed_str.lower())
-
     fresh_root = tmp_path / "fresh_repo"
     fresh_ep = fresh_root / "videos" / "demo"
     (fresh_ep / "chapters").mkdir(parents=True)
@@ -2066,11 +1829,9 @@ def test_editorial_brand_transliteration_and_per_clip_mtime_freshness(tmp_path: 
 
 def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     """Chapter-scoped _audit_driver_word_cues passes live repo and rejects wrong-chapter/inverted cues."""
-
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     live_cues = qc_local._audit_driver_word_cues(ep_dir, "videos/iraq-digital-govt")
     assert live_cues["ok"] is True and live_cues["checked_anchors"] >= 405
-
     cue_ep = tmp_path / "videos" / "cue_demo"
     (cue_ep / "chapters").mkdir(parents=True)
     (cue_ep / "script.txt").write_text("الجملة الأولى تبدأ هنا ثم الثانية بعدها.\nالفصل الثاني يتحدث عن موضوع مختلف تماماً.\n", encoding="utf-8")
@@ -2080,7 +1841,6 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
     )
     (cue_ep / "chapters" / "drivers.py").write_text('CH01_WORD_CUES = [\n    ("c1", "الجملة الأولى", 0.0),\n    ("c2", "ثم الثانية", 4.0),\n]\n', encoding="utf-8")
     assert qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")["ok"] is True
-
     (cue_ep / "chapters" / "drivers.py").write_text('CH01_WORD_CUES = [\n    ("c1", "ثم الثانية", 4.0),\n    ("c2", "الجملة الأولى", 5.0),\n    ("c3", "موضوع مختلف", 6.0),\n]\n', encoding="utf-8")
     bad_cues = qc_local._audit_driver_word_cues(cue_ep, "videos/cue_demo")
     bad_cues_str = "\n".join(bad_cues["violations"])
@@ -2089,7 +1849,6 @@ def test_chapter_scoped_driver_word_cues_order_and_drift(tmp_path: Path):
 
 def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Path):
     """_audit_driver_word_cues enforces shot-prefix contiguity, SHOTS order parity, filler caps, and token spans."""
-
     cue_ep = tmp_path / "videos" / "sem_demo"
     (cue_ep / "chapters").mkdir(parents=True)
     text = " ".join(f"كلمة{i}" for i in range(160))
@@ -2098,7 +1857,6 @@ def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Pa
         json.dumps({"segments": [{"segment_id": "seg_0001", "chapter": 1, "ar": text}]}, ensure_ascii=False),
         encoding="utf-8",
     )
-
     cases = [
         (
             'CH01_WORD_CUES = [("s01.plate", "كلمة0", 0.0), ("s01.out", "كلمة10", 2.0), ("s02.plate", "كلمة20", 4.0), ("s02.out", "كلمة30", 6.0)]\n'
@@ -2140,7 +1898,6 @@ def test_driver_word_cues_semantic_contiguity_order_and_filler_caps(tmp_path: Pa
 def test_unified_export_profiles_registry(alias: str, canonical_name: str):
     """Unified export profile registry in common.py stays in sync with audio_master, qc_core, and publish profiles."""
     from pipeline import audio_master, common, localization_and_publish as lap, qc_core
-
     canon = common.CANONICAL_EXPORT_PROFILES[canonical_name]
     assert canon["color_standard"] == "ITU-R BT.709" and canon["pix_fmt"] == "yuv420p"
     assert audio_master.EXPORT_PROFILES[canonical_name]["qc_max_bitrate_mbps"] == canon["qc_max_bitrate_mbps"]
@@ -2153,105 +1910,67 @@ def test_unified_export_profiles_registry(alias: str, canonical_name: str):
     assert qc_core.EXPORT_PROFILES_QC["youtube-8k60"]["max_bitrate_mbps"] == 132.0
 
 
-def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run
-):
+def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_fake_subprocess_run):
     """Active SDR VMAF & XPSNR runners build expected filtergraphs and honor phone-model constraints."""
     assert not hasattr(qc_local, "HDR_VMAF_4K_MODEL") and not hasattr(qc_local, "HDR_VMAF_MOBILE_MODEL")
-    assert qc_local.SDR_VMAF_HD_MODEL == "vmaf_v0.6.1neg"
-    assert qc_local.SDR_VMAF_4K_MODEL == "vmaf_4k_v0.6.1"
-    assert qc_local.SDR_VMAF_PHONE_MODEL == "vmaf_v0.6.1"
+    assert (qc_local.SDR_VMAF_HD_MODEL, qc_local.SDR_VMAF_4K_MODEL, qc_local.SDR_VMAF_PHONE_MODEL) == (
+        "vmaf_v0.6.1neg", "vmaf_4k_v0.6.1", "vmaf_v0.6.1"
+    )
     dist_sdr, ref_sdr = tmp_path / "dist_sdr.mp4", tmp_path / "ref_sdr.mp4"
     dist_sdr.write_bytes(b"sdr")
     ref_sdr.write_bytes(b"ref")
-
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda **_kw: True)
-    captured_vmaf_cmds: list[list[str]] = []
-
+    vmaf_cmds: list[list[str]] = []
     def _write_vmaf_log(argv, **_kw):
-        lavfi = argv[argv.index("-lavfi") + 1]
-        log_tok = [p for p in lavfi.split(":") if p.startswith("log_path=")][0]
-        Path(log_tok.split("=", 1)[1].replace("\\:", ":")).write_text(
-            json.dumps({"pooled_metrics": {"vmaf": {"mean": 96.42}}}), encoding="utf-8"
-        )
-        return None
-
-    monkeypatch.setattr(
-        qc_local, "_common_run_subprocess", make_fake_subprocess_run(record_cmds=captured_vmaf_cmds, on_call=_write_vmaf_log)
-    )
+        log_tok = next(p for p in argv[argv.index("-lavfi") + 1].split(":") if p.startswith("log_path="))
+        Path(log_tok.split("=", 1)[1].replace("\\:", ":")).write_text(json.dumps({"pooled_metrics": {"vmaf": {"mean": 96.42}}}), encoding="utf-8")
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", make_fake_subprocess_run(record_cmds=vmaf_cmds, on_call=_write_vmaf_log))
     sdr_ok = qc_local.measure_video_vmaf(dist_sdr, ref_sdr)
-    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(captured_vmaf_cmds) == 1
-    lavfi_0 = captured_vmaf_cmds[0][captured_vmaf_cmds[0].index("-lavfi") + 1]
-    assert lavfi_0.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:")
-
+    assert sdr_ok["skipped"] is False and sdr_ok["ok"] is True and sdr_ok["score"] == 96.42 and sdr_ok["models"] == ["vmaf_v0.6.1neg"] and len(vmaf_cmds) == 1
+    assert vmaf_cmds[0][vmaf_cmds[0].index("-lavfi") + 1].startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:")
     for bad_model in ("sdr_4k", "vmaf_4k_v0.6.1"):
         with pytest.raises(ValueError, match="phone"):
             qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=bad_model, phone_model=True)
-
     sdr_phone = qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model="auto", width=3840, height=2160, phone_model=True)
     assert sdr_phone["models"] == ["vmaf_v0.6.1"] and sdr_phone["phone_model"] is True
-    lavfi_1 = captured_vmaf_cmds[1][captured_vmaf_cmds[1].index("-lavfi") + 1]
-    assert "|enable_transform=true" not in lavfi_1
-    assert lavfi_1.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model='version=vmaf_v0.6.1\\:enable_transform=true':log_fmt=json:")
-
-    custom_model_path = str(tmp_path / "custom's_vmaf.json")
-    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=custom_model_path, phone_model=True)
-    lavfi_2 = captured_vmaf_cmds[2][captured_vmaf_cmds[2].index("-lavfi") + 1]
-    assert "|enable_transform=true" not in lavfi_2
-    assert "[dist][ref]libvmaf=model='path=" in lavfi_2 and "\\:enable_transform=true':log_fmt=json:" in lavfi_2
-    assert "custom'\\''s_vmaf.json" in lavfi_2
+    lavfi_1 = vmaf_cmds[1][vmaf_cmds[1].index("-lavfi") + 1]
+    assert "|enable_transform=true" not in lavfi_1 and lavfi_1.startswith("[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=model='version=vmaf_v0.6.1\\:enable_transform=true':log_fmt=json:")
+    qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=str(tmp_path / "custom's_vmaf.json"), phone_model=True)
+    lavfi_2 = vmaf_cmds[2][vmaf_cmds[2].index("-lavfi") + 1]
+    assert "|enable_transform=true" not in lavfi_2 and "[dist][ref]libvmaf=model='path=" in lavfi_2 and "\\:enable_transform=true':log_fmt=json:" in lavfi_2 and "custom'\\''s_vmaf.json" in lavfi_2
     assert qc_local.parse_args(["--vmaf-phone-model"]).vmaf_phone_model is True
-
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: True)
-    captured_xpsnr_cmds: list[list[str]] = []
-    monkeypatch.setattr(
-        qc_local,
-        "_common_run_subprocess",
-        make_fake_subprocess_run(
-            stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n",
-            record_cmds=captured_xpsnr_cmds,
-        ),
-    )
+    xpsnr_cmds: list[list[str]] = []
+    monkeypatch.setattr(qc_local, "_common_run_subprocess", make_fake_subprocess_run(stderr="XPSNR  y: 44.12  u: 46.50  v: 47.00  (minimum: 44.12)\n", record_cmds=xpsnr_cmds))
     xpsnr_ok = qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)
     assert xpsnr_ok["available"] is True and xpsnr_ok["skipped"] is False and xpsnr_ok["ok"] is True and xpsnr_ok["score"] == 44.12
-    xpsnr_inputs = [captured_xpsnr_cmds[0][i + 1] for i, tok in enumerate(captured_xpsnr_cmds[0]) if tok == "-i"]
-    assert xpsnr_inputs == [str(ref_sdr), str(dist_sdr)]
-    xpsnr_lavfi = captured_xpsnr_cmds[0][captured_xpsnr_cmds[0].index("-lavfi") + 1]
-    assert xpsnr_lavfi == "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr"
+    assert [xpsnr_cmds[0][i + 1] for i, tok in enumerate(xpsnr_cmds[0]) if tok == "-i"] == [str(ref_sdr), str(dist_sdr)]
+    assert xpsnr_cmds[0][xpsnr_cmds[0].index("-lavfi") + 1] == "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr"
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
     assert qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)["skipped"] is True
 
 
 def test_mp4_colr_nclx_and_ebu_lra_quality_gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_ffprobe_payload, make_mp4_box):
     """Verify MP4 colr/nclx inspection and EBU Tech 3342 LRA bound in measure_loudness and export QC."""
-    import struct
-    import types
-    from pipeline import qc_core
-
     def _mk_mp4_with_colr(colr_payload: bytes | None) -> bytes:
         v_children = make_mp4_box(b"colr", colr_payload) if colr_payload is not None else b""
         stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"hvc1", b"\x00" * 78 + v_children))
         mdia = make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", stsd)))
         return make_mp4_box(b"ftyp") + make_mp4_box(b"moov", make_mp4_box(b"trak", mdia)) + make_mp4_box(b"mdat", b"\x00" * 32)
-
     ok_mp4_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))))
     assert ok_mp4_info["fast_start"] is True and ok_mp4_info["colr_bt709_limited"] is True
     assert ok_mp4_info["colr"] == {"colour_type": "nclx", "colour_primaries": 1, "transfer_characteristics": 1, "matrix_coefficients": 1, "full_range_flag": 0}
-
     no_colr_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(None)))
     assert no_colr_info["colr"] is None and no_colr_info["colr_bt709_limited"] is False
-
     full_range_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0x80))))
     assert full_range_info["colr"]["full_range_flag"] == 1 and full_range_info["colr_bt709_limited"] is False
     assert qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclx" + struct.pack(">HHHB", 9, 16, 9, 0))))["colr_bt709_limited"] is False
     nclc_info = qc_core.inspect_mp4_stream(io.BytesIO(_mk_mp4_with_colr(b"nclc" + struct.pack(">HHH", 1, 1, 1))))
     assert nclc_info["colr"]["colour_type"] == "nclc" and nclc_info["colr_bt709_limited"] is False
-
     probe_ok = make_ffprobe_payload(7680, 4320, 186, 80_000_000, hevc=True)
     assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=ok_mp4_info)[1]["checks"]["container_colr_bt709"]["ok"] is True
     bad_colr_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", mp4_info=no_colr_info)[1]
     assert bad_colr_rep["ok"] is False and bad_colr_rep["checks"]["container_colr_bt709"]["ok"] is False
-
     sample_wav = tmp_path / "speech.wav"
     sample_wav.write_bytes(b"RIFF")
     ebur_ok = "Summary:\n  Integrated loudness:\n    I:         -14.0 LUFS\n  Loudness range:\n    LRA:         8.5 LU\n  True peak:\n    Peak:       -1.5 dBFS\n"
@@ -2262,7 +1981,6 @@ def test_mp4_colr_nclx_and_ebu_lra_quality_gates(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="", stderr=ebur_hi))
     loud_hi = qc_core.measure_loudness(sample_wav)
     assert loud_hi["within_lra"] is False and loud_hi["within_target"] is False
-
     assert qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 8.5})[1]["checks"]["audio_loudness"]["ok"] is True
     lra_fail_rep = qc_core.evaluate_export_encoding(probe_ok, profile="youtube-8k60", loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": 14.2})[1]
     assert lra_fail_rep["ok"] is False and lra_fail_rep["checks"]["audio_loudness"]["ok"] is False
@@ -2270,7 +1988,6 @@ def test_mp4_colr_nclx_and_ebu_lra_quality_gates(tmp_path: Path, monkeypatch: py
 
 def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify QUALITY_WEIGHTS and evaluate_quality_gate scoring on C2PA and SSIMULACRA2 pass/fail paths."""
-
     assert "c2pa_provenance" in qc_local.QUALITY_WEIGHTS and sum(qc_local.QUALITY_WEIGHTS.values()) == 100
     assert "camera_and_hud_contracts" in qc_local.QUALITY_WEIGHTS
     monkeypatch.setattr(qc_local, "check_wcag_contrast", lambda: {"name": "wcag_contrast", "ok": True, "detail": "ok"})
@@ -2285,7 +2002,6 @@ def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: 
     monkeypatch.setattr(qc_local, "discover_root_test_suites", lambda _r: ["tests/test_dummy.py"])
     monkeypatch.setattr(qc_local, "discover_pytest_command", lambda: ["pytest"])
     ok_run = lambda *_a, **_kw: types.SimpleNamespace(returncode=0, stdout="1 passed in 0.1s\n", stderr="")
-
     monkeypatch.setattr(
         qc_local, "_audit_c2pa_and_ssimulacra2_gates",
         lambda *_a, **_kw: (
@@ -2295,7 +2011,6 @@ def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: 
     )
     rep_clean = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path, repo_root=tmp_path, run_fn=ok_run)
     assert rep_clean["passed"] is True and rep_clean["score"] == 100
-
     monkeypatch.setattr(
         qc_local, "_audit_c2pa_and_ssimulacra2_gates",
         lambda *_a, **_kw: (
@@ -2307,7 +2022,6 @@ def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: 
     assert rep_c2pa_fail["passed"] is False and rep_c2pa_fail["score"] < 100
     c2pa_entry = next(b for b in rep_c2pa_fail["breakdown"] if b["name"] == "c2pa_provenance")
     assert c2pa_entry["ok"] is False and c2pa_entry["points"] == 0
-
     monkeypatch.setattr(
         qc_local, "_audit_c2pa_and_ssimulacra2_gates",
         lambda *_a, **_kw: (
@@ -2324,8 +2038,6 @@ def test_quality_gate_c2pa_and_ssimulacra2_scoring(tmp_path: Path, monkeypatch: 
 
 def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Active SSIMULACRA2 runner and pure-Python C2PA JUMBF forbid/audit/require policies."""
-    import struct
-
     img_a, img_b = tmp_path / "ref.png", tmp_path / "dist.png"
     img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
     img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
@@ -2335,14 +2047,12 @@ def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, 
     assert s2_ok["available"] is True and s2_ok["skipped"] is False and s2_ok["ok"] is True and s2_ok["score"] == 87.65
     monkeypatch.setattr(qc_local, "ssimulacra2_available", lambda **_kw: None)
     assert qc_local.measure_image_ssimulacra2(img_b, img_a)["skipped"] is True
-
     monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
     clean_png, c2pa_png = tmp_path / "clean_no_c2pa.png", tmp_path / "signed_c2pa.png"
     clean_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0))
     cabx = b"c2pa.claim"
     c2pa_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(cabx)) + b"caBX" + cabx + struct.pack(">I", 0) + struct.pack(">I", 0) + b"IEND" + struct.pack(">I", 0))
     from pipeline import localization_and_publish as lp, qc_core
-
     assert qc_core.VALID_C2PA_POLICIES == ("forbid", "audit", "require")
     assert qc_local.VALID_C2PA_POLICIES is qc_core.VALID_C2PA_POLICIES
     assert lp.VALID_C2PA_POLICIES is qc_core.VALID_C2PA_POLICIES
@@ -2364,13 +2074,11 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
     """Pure-Python: verify rebuilt channel brand SVGs, safe zones, contrast, emblem parity, and CLI wiring."""
     assert live_channel_branding_audit["ok"] is True, f"Channel branding QC failed: {live_channel_branding_audit['violations']}"
     report = live_channel_branding_audit["report"]
-
     for svg_name in brand_assets.BRAND_SVG_FILES:
         hyg = report["hygiene"][svg_name]
         assert hyg["ok"] is True and hyg["unused_defs"] == [] and hyg["live_text_count"] == 0
         svg_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / svg_name).lower()
         assert "#4da6ff" not in svg_raw and all(ob.lower() not in svg_raw for ob in brand_assets.BRAND_FORBIDDEN_OFF_PALETTE_HEX)
-
     for plat in ("youtube", "facebook"):
         assert report["safe_zones"][plat]["ok"] is True
         leg = report["safe_zones"][plat]["mobile_legibility_360px"]
@@ -2382,7 +2090,6 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
         assert all(t not in b_raw for t in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR)
         assert all(f.lower() not in b_raw.lower() for f in ("linearGradient", "radialGradient", "ziggurat", "goldBannerGlow", "metopeFrames", "heroTitleExtrusion"))
     assert "scale(0.640625)" not in repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "banner_facebook.svg")
-
     final_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "logo_final.svg")
     assert 'id="fivePointStarOuter"' in final_raw and 'id="satelliteStar"' in final_raw
     assert 'id="fivePointStarInner"' not in final_raw and 'id="polarBeaconStar"' not in final_raw
@@ -2394,7 +2101,6 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
     nobg_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "logo_nobg.svg")
     assert "#12002B" not in nobg_raw.upper() and all(t not in nobg_raw.lower() for t in ("radialgradient", "lineargradient", "ziggurat"))
     assert all(t in nobg_raw for t in ("<mask", 'id="orbitBack"', 'id="emblemCore"', 'id="satelliteNode"'))
-
     assert report["contrast"]["ok"] is True and report["emblem_parity"]["ok"] is True
     pair_map = {p["pair"]: p for p in report["contrast"]["pairs"]}
     assert pair_map["avatar_backdrop_on_light_ui"]["ok"] is True
@@ -2404,7 +2110,6 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
     for fill in ("0000ff", "c6b4fc", "ffd166"):
         assert all(pair_map[f"avatar_fill_{fill}_on_{bg}"]["ok"] is True for bg in ("bg", "youtube_dark", "facebook_dark"))
     assert pair_map["avatar_fill_0000ff_on_bg"].get("exempt") is True
-
     makefile_src = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src and "pipeline/brand_assets.py --compile-svgs --export" in makefile_src
     assert 'manim-brand = "pipeline.brand_assets:main"' in repo_ast_cache.get_text(REPO_ROOT / "pyproject.toml")
@@ -2418,7 +2123,6 @@ def test_channel_branding_png_masters_and_avatar_raster_qc(live_channel_branding
     assert av["ok"] is True and av["radial_occupancy_pct"] <= 85.0 and av["vertical_offset_pct"] <= 3.0
     assert av["min_stroke_px"] is not None and av["min_stroke_px"] >= 30.0
     assert av["min_star_satellite_clearance_px"] is not None and av["min_star_satellite_clearance_px"] > 0.0
-
     masters = report["png_masters"]
     assert masters["ok"] is True, masters["violations"]
     expected_sizes = {
@@ -2436,7 +2140,6 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     code = "import sys; sys.modules['manim'] = None; import pipeline.brand_assets as ba; assert callable(ba.brand_run_qc)"
     res = subprocess.run([sys.executable, "-c", code], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
-
     thin_svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">'
         '<circle cx="540" cy="540" r="200" fill="none" stroke="#fff" stroke-width="4" /></svg>'
@@ -2446,7 +2149,6 @@ def test_channel_branding_negative_injections_and_headless_safety(tmp_path: Path
     pil_image.new("RGBA", (1080, 1080), (200, 180, 250, 255)).save(full_png)
     av_bad = brand_assets.brand_audit_avatar_geometry_and_strokes(tmp_path / "logo_final.svg", tmp_path / "logo_nobg.svg", full_png)
     assert_audit_violations(av_bad, ("stroke-width=4.0px", "radial occupancy"))
-
     pil_image.new("RGB", (512, 512), (18, 0, 43)).save(tmp_path / "logo_avatar_1080.png")
     masters_bad = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
     assert_audit_violations(masters_bad, ("expected 1080x1080", "missing embedded sRGB ICC profile", "cICP"))
@@ -2471,7 +2173,6 @@ def test_channel_branding_avatar_geometry_negative_injections(
         REPO_ROOT / "assets" / "brand" / "logo_nobg.png",
     )
     assert live_geo["ok"] is True and live_geo["min_star_satellite_clearance_px"] > 0.0
-
     base_svg = brand_assets.brand_compile_avatar_svg(transparent=False)
     mutated = re.sub(pattern, replacement, base_svg, count=1, flags=flags)
     assert mutated != base_svg
@@ -2489,7 +2190,6 @@ def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypa
     for mod in ("PIL", "PIL.Image", "PIL.ImageFilter"):
         monkeypatch.setitem(sys.modules, mod, None)
     assert brand_assets._brand_has_pil() is False
-
     rep = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
     assert rep["ok"] is True and rep["raster_checks_skipped_no_pil"] is True
     assert rep["avatar_geometry"]["ok"] is True and rep["avatar_geometry"]["raster_checks_skipped_no_pil"] is True
@@ -2498,10 +2198,8 @@ def test_channel_branding_headless_without_pil_and_full_raster_with_pil(monkeypa
     assert pm["ok"] is True and pm["raster_checks_skipped_no_pil"] is True and pm["downscale"] == {}
     assert pm["files"]["logo_avatar_1080.png"]["size"] == [1080, 1080] and pm["files"]["logo_avatar_1080.png"]["cicp_srgb"] is True
     assert pm["files"]["logo_nobg.png"]["mode"] == "RGBA" and rep["contrast"]["ok"] is True and rep["emblem_parity"]["ok"] is True
-
     qc_headless = qc_local.check_channel_branding(repo_root=REPO_ROOT)
     assert qc_headless["ok"] is True and qc_headless["report"]["raster_checks_skipped_no_pil"] is True
-
     monkeypatch.undo()
     if brand_assets._brand_has_pil():
         full = brand_assets.brand_run_qc(REPO_ROOT / "assets" / "brand")
@@ -2631,20 +2329,16 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
     """Ensure Black/Bold Kufi font resolution never degrades to Regular and instances variable fonts when available."""
     import importlib.util
     from components import arabic as arabic_mod
-
     reg_src, _ = _resolve_or_synth_kufi_font(arabic_mod, "Regular", tmp_path, 400)
     bold_src, bold_is_real = _resolve_or_synth_kufi_font(arabic_mod, "Bold", tmp_path, 700)
     assert arabic_mod._inspect_sfnt_weight(reg_src) == (400, False) and arabic_mod._inspect_sfnt_weight(bold_src) == (700, False)
-
     arabic_mod.resolve_kufi_font_path.cache_clear()
     monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(reg_src))
-    with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
-        arabic_mod.resolve_kufi_font_path("Bold")
-    with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
-        brand_assets._brand_find_kufi_font("Black")
+    for fn, w in ((arabic_mod.resolve_kufi_font_path, "Bold"), (brand_assets._brand_find_kufi_font, "Black")):
+        with pytest.raises(ValueError, match="usWeightClass=400 < 700"):
+            fn(w)
     assert Path(arabic_mod.resolve_kufi_font_path("Regular")) == reg_src
     monkeypatch.delenv("NOTO_KUFI_FONT_PATH", raising=False)
-
     only_reg_dir = tmp_path / "only_reg"
     only_reg_dir.mkdir()
     only_reg = only_reg_dir / "NotoKufiArabic-Regular.ttf"
@@ -2655,44 +2349,33 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
     arabic_mod.resolve_kufi_font_path.cache_clear()
     with pytest.raises(FileNotFoundError):
         arabic_mod.resolve_kufi_font_path("Black")
-
     empty_dir = tmp_path / "empty_fonts"
     empty_dir.mkdir()
     monkeypatch.setattr(arabic_mod, "_portable_font_dirs", lambda: [empty_dir])
-    monkeypatch.setattr(
-        arabic_mod.subprocess, "run",
-        lambda cmd, **_kw: SimpleNamespace(stdout=f"{bold_src if cmd[-1].endswith('style=Bold') else only_reg}\nNoto Kufi Arabic\n", returncode=0),
-    )
+    monkeypatch.setattr(arabic_mod.subprocess, "run", lambda cmd, **_kw: SimpleNamespace(stdout=f"{bold_src if cmd[-1].endswith('style=Bold') else only_reg}\nNoto Kufi Arabic\n", returncode=0))
     arabic_mod.resolve_kufi_font_path.cache_clear()
     resolved = Path(arabic_mod.resolve_kufi_font_path("Black"))
     assert resolved == bold_src and (arabic_mod._inspect_sfnt_weight(resolved)[0] or 0) >= 700
-
     if bold_is_real and importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
         import fontTools.varLib.instancer as ft_instancer
         import uharfbuzz as hb
         from fontTools.ttLib import TTFont
-
         calls: dict[str, object] = {}
         orig_ttfont, orig_hb_font = TTFont, hb.Font
-
         def _ttfont_with_fvar(*args, **kwargs):
             font = orig_ttfont(*args, **kwargs)
             font["fvar"] = SimpleNamespace(axes=[SimpleNamespace(axisTag="wght", minValue=100.0, maxValue=900.0)])
             return font
-
         def _fake_instantiate(font, axis_limits, inplace=False):
             calls["instancer_limits"] = dict(axis_limits)
             del font["fvar"]
             return font
-
-        _SpyHbFont = type("_SpyHbFont", (orig_hb_font,), {"set_variations": lambda self, v: calls.__setitem__("hb_variations", dict(v))})
         monkeypatch.setattr("fontTools.ttLib.TTFont", _ttfont_with_fvar)
         monkeypatch.setattr(ft_instancer, "instantiateVariableFont", _fake_instantiate)
-        monkeypatch.setattr(hb, "Font", _SpyHbFont)
+        monkeypatch.setattr(hb, "Font", type("_SpyHbFont", (orig_hb_font,), {"set_variations": lambda self, v: calls.__setitem__("hb_variations", dict(v))}))
         monkeypatch.setattr(brand_assets, "_brand_find_kufi_font", lambda _w: bold_src)
         paths, bbox = brand_assets.brand_shape_arabic_to_svg_paths(brand_assets.BRAND_CHANNEL_TITLE_AR, font_weight="Black", font_size=98.0)
-        assert len(paths) > 0 and bbox[2] > bbox[0]
-        assert calls.get("hb_variations") == {"wght": 900.0} and calls.get("instancer_limits") == {"wght": 900.0}
+        assert len(paths) > 0 and bbox[2] > bbox[0] and calls.get("hb_variations") == {"wght": 900.0} and calls.get("instancer_limits") == {"wght": 900.0}
     arabic_mod.resolve_kufi_font_path.cache_clear()
 
 
@@ -2700,11 +2383,9 @@ def test_channel_branding_banner_positive_layout_and_alignment(repo_ast_cache):
     """Verify canonical YouTube & Facebook banners pass inset, symmetry, weight, baseline, dot clearance, width, and mobile scale."""
     import importlib.util
     import xml.etree.ElementTree as ET
-
     assert len(brand_assets.BRAND_PILLARS_AR) == 3
     assert all(old not in brand_assets.BRAND_PILLARS_AR for old in ("الذكاء الاصطناعي", "البرمجة", "الأمن السيبراني"))
     assert all(f not in brand_assets.BRAND_PILLARS_LABEL_AR for f in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR)
-
     for plat, fname in (("youtube", "banner_youtube.svg"), ("facebook", "banner_facebook.svg")):
         svg_path = REPO_ROOT / "assets" / "brand" / fname
         res = brand_assets.brand_audit_banner_safe_zones(svg_path, plat)
@@ -2725,7 +2406,6 @@ def test_channel_branding_banner_positive_layout_and_alignment(repo_ast_cache):
             assert bal["left_inset_px"] >= 32.0 and bal["right_inset_px"] >= 32.0 and bal["asymmetry_px"] <= 1.0
             exp_mob = round((p_bb[3] - p_bb[1]) * 360.0 / 1280.0, 2)
             assert res["mobile_legibility_360px"]["editorialPillarsText"] == exp_mob >= brand_assets.MOBILE_MIN_GLYPH_HEIGHT_PX
-
     if importlib.util.find_spec("uharfbuzz") and importlib.util.find_spec("fontTools"):
         p_a, _ = brand_assets.brand_shape_arabic_to_svg_paths("الدفع الإلكتروني", font_weight="Bold", font_size=42.0, baseline_y=500.0)
         p_b, _ = brand_assets.brand_shape_arabic_to_svg_paths("المنصات", font_weight="Bold", font_size=42.0, baseline_y=500.0)
@@ -2794,7 +2474,6 @@ def test_channel_branding_banner_safe_zone_negative_injections(tmp_path: Path, r
 def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tmp_path, live_static_ast_audit, write_files):
     """Automated AST QC guards catch squat smartphones, raw DecimalNumber, sub-38pt bignum, max_width > 10.4, and inverted hierarchy."""
     assert live_static_ast_audit["ok"] is True, live_static_ast_audit["violations"]
-
     bad_src = (
         "from manim import DecimalNumber, RoundedRectangle, Text\n"
         "from chapters._helpers import ShotScene, ar_title, bignum, smartphone_mockup\n"
@@ -2818,11 +2497,9 @@ def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tm
         "title weight title_weight='NORMAL'", "headline(weight='NORMAL')", "ar_title(size=38, weight='NORMAL')",
     ):
         assert tok in hits, hits
-
     write_files({"videos/demo/chapters/shots99_bad.py": bad_src})
     res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=tmp_path / "videos" / "demo", repo_root=tmp_path)
     assert res["ok"] is False and any("DecimalNumber" in v and "Noto Kufi Arabic" in v for v in res["violations"])
-
     good_src = (
         "from manim import RoundedRectangle\nfrom chapters._helpers import ShotScene, ar_title, bignum, smartphone_mockup\n"
         "class S99Good(ShotScene):\n    def construct(self):\n"
@@ -2836,11 +2513,9 @@ def test_final_sweep_smartphone_decimal_bignum_width_and_hierarchy_ast_guards(tm
 def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
     """Unified APCA (60/45) thresholds and AST typography rules including ar_paragraph max_lines=2."""
     from components import tokens as tok
-
     assert qc_local.APCA_BODY_MIN_LC == tok.APCA_LC_BODY == 60.0
     assert qc_local.APCA_LARGE_TITLE_MIN_LC == tok.APCA_LC_LARGE == 45.0
     assert len(qc_local.validate_apca_contrast_pairs()) == len(tok.validate_all_apca_pairs())
-
     bad_ep = tmp_path / "videos" / "bad_ep"
     (bad_ep / "chapters").mkdir(parents=True)
     (bad_ep / "chapters" / "shots01_bad.py").write_text(
@@ -2856,7 +2531,6 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
     assert "DecimalNumber(..., mob_class=Text)" in joined_bad
     assert "max_width=11.2 exceeds 10.4" in joined_bad
     assert f"bignum() size=18 < {tok.MIN_FONT_SIZE}pt" in joined_bad
-
     ok_ep = tmp_path / "videos" / "ok_ep"
     (ok_ep / "chapters").mkdir(parents=True)
     (ok_ep / "chapters" / "shots01_ok.py").write_text(
@@ -2867,7 +2541,6 @@ def test_apca_thresholds_alignment_and_ast_typography_rules(tmp_path: Path):
         encoding="utf-8",
     )
     assert qc_local.audit_static_scene_and_rtl_ast(episode_dir=ok_ep, repo_root=tmp_path)["ok"] is True
-
     bad_para = ast.parse('r_body = ar_paragraph("تكامل وتوحيد المنصات", max_width=4.45, size=38, max_lines=2)\n')
     bad_viols = _scan_chapter_ast(bad_para, "synthetic_ch.py", is_chapter=True)
     assert any("ar_paragraph" in v and "max_lines=2" in v for v in bad_viols), bad_viols
@@ -2880,7 +2553,6 @@ def test_apca_thresholds_sync_module_parity():
     """components.sync APCA thresholds stay aligned with components.tokens."""
     from components import sync as sync_mod
     from components import tokens as tok
-
     assert sync_mod.APCA_BODY_MIN_LC == tok.APCA_LC_BODY == 60.0
     assert sync_mod.APCA_LARGE_MIN_LC == tok.APCA_LC_LARGE == 45.0
 
@@ -2888,18 +2560,15 @@ def test_apca_thresholds_sync_module_parity():
 def test_standards_readiness_requires_dual_track_ttml(tmp_path: Path):
     """standards_readiness requires valid AR + EN TTML 1.0 (fails when missing or single-track)."""
     from pipeline import captions
-
     no_ttml_ep = tmp_path / "videos" / "no_ttml"
     (no_ttml_ep / "captions").mkdir(parents=True)
     std_missing = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
     assert std_missing["ok"] is False and std_missing["ttml_files_checked"] == 0
     assert any("captions.ar.ttml" in v for v in std_missing["violations"])
     assert any("captions.en.ttml" in v for v in std_missing["violations"])
-
     captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي 2026"]}], no_ttml_ep / "captions" / "captions.ar.ttml", language="ar", apply_rtl=True)
     std_half = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
     assert std_half["ok"] is False and any("captions.en.ttml" in v for v in std_half["violations"])
-
     captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["English test 2026"]}], no_ttml_ep / "captions" / "captions.en.ttml", language="en", apply_rtl=False)
     std_ok = qc_local.check_standards_readiness(episode_dir=no_ttml_ep, repo_root=tmp_path)
     assert std_ok["ok"] is True and std_ok["ttml_files_checked"] == 2
@@ -2933,27 +2602,20 @@ def test_visual_qc_top_left_logo_clearance_24px(tmp_path: Path, pil_image, pil_d
 
 def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypatch):
     """Verify Chromium isolation flags, ImageMagick --/svg: guard, and rasterize_svg_chromium."""
-    import shutil
     from components import realmedia
     from pipeline import common
-
     iso = common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-bypass-list=<-loopback>" in iso
     assert "--proxy-bypass-list=" not in iso
     assert all(not (a.startswith("--proxy-bypass-list=") and "*" in a) for a in iso)
     assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
-
     im_cmds: list[list[str]] = []
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/magick" if name == "magick" else None)
-    monkeypatch.setattr(
-        subprocess, "run",
-        lambda cmd, **kw: (im_cmds.append(list(cmd)), subprocess.CompletedProcess(cmd, 1))[1],
-    )
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: (im_cmds.append(list(cmd)), subprocess.CompletedProcess(cmd, 1))[1])
     realmedia._try_cli_svg_rasterizers(tmp_path / "in.svg", tmp_path / "out.png", 128, 10)
     assert im_cmds and "--" not in im_cmds[0] and "-resize" in im_cmds[0]
     assert any(arg.startswith("svg:") for arg in im_cmds[0])
     monkeypatch.undo()
-
     bad_svgs = [
         '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"/>',
         '<!ENTITY xxe SYSTEM "file:///etc/passwd"><svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -2967,11 +2629,9 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
         bad_p.write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
             common.rasterize_svg(bad_p, tmp_path / f"evil_{idx}.png", backends=("chromium",), chromium_bin="/bin/true")
-
     good_svg = tmp_path / "good.svg"
     good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', encoding="utf-8")
     seen_tmp_paths: list[Path] = []
-
     def _fake_chromium_run(cmd, **kw):
         uri = str(cmd[-1])
         assert uri != good_svg.resolve().as_uri()
@@ -2981,7 +2641,6 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
         shot_arg = next(a for a in cmd if str(a).startswith("--screenshot="))
         Path(shot_arg.split("=", 1)[1]).write_bytes(b"\x89PNG\r\n\x1a\nFAKEPNG")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
     monkeypatch.setattr(common, "run_subprocess", _fake_chromium_run)
     out_png = common.rasterize_svg(good_svg, tmp_path / "good.png", backends=("chromium",), chromium_bin="/usr/bin/chromium")
     assert out_png.is_file() and seen_tmp_paths and not seen_tmp_paths[0].exists()
@@ -2990,17 +2649,14 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
 def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkeypatch):
     """_rasterize_svg_to_png writes atomically via os.replace and _open_image_safe enforces the 64MP cap."""
     from components import realmedia
-
     good_svg = tmp_path / "good.svg"
     good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#F0B429"/></svg>', encoding="utf-8")
     out_png = tmp_path / "good.png"
     replace_calls: list[tuple[Path, Path]] = []
     real_replace = os.replace
-
     def _spy_replace(src, dst):
         replace_calls.append((Path(src), Path(dst)))
         return real_replace(src, dst)
-
     def _fake_cli(_tmp_svg: Path, target_tmp_png: Path, _size: int, _timeout: int) -> bool:
         assert target_tmp_png != out_png and target_tmp_png.parent == out_png.parent
         if realmedia.Image is not None:
@@ -3008,17 +2664,14 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
         else:
             target_tmp_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
         return True
-
     monkeypatch.setattr(realmedia.os, "replace", _spy_replace)
     monkeypatch.setattr(realmedia, "_try_cli_svg_rasterizers", _fake_cli)
     monkeypatch.setattr(realmedia, "_try_browser_svg_rasterizers", lambda *a, **k: False)
     monkeypatch.setitem(sys.modules, "cairosvg", None)
-
     assert realmedia._rasterize_svg_to_png(good_svg, out_png, size=64) is True
     assert out_png.exists() and out_png.stat().st_size > 0 and len(replace_calls) == 1
     assert replace_calls[0][1] == out_png.resolve() and replace_calls[0][0].parent == out_png.resolve().parent
     assert not replace_calls[0][0].exists()
-
     assert realmedia.MAX_IMAGE_PIXELS == 120_000_000
     if realmedia.Image is not None:
         img_mod = realmedia.Image
@@ -3026,7 +2679,6 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
         small_img = tmp_path / "small.png"
         img_mod.new("RGB", (64, 64), (18, 0, 43)).save(small_img)
         assert realmedia._open_image_safe(small_img, "RGB").size == (64, 64)
-
         monkeypatch.setattr(realmedia.Image, "open", lambda _p: FakeBombImage(size=(12000, 11000)))
         with pytest.raises((ValueError, img_mod.DecompressionBombError)):
             realmedia._open_image_safe(small_img, "RGB")
@@ -3036,18 +2688,14 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
 @pytest.mark.requires_numpy
 def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, monkeypatch):
     """Verify load_product_logo path containment and iraq_map_mob strict SVG sanitization."""
-    import sys
     from components.icons import load_product_logo
-
     ep_root = str(REPO_ROOT / "videos" / "iraq-digital-govt")
     if ep_root not in sys.path:
         sys.path.insert(0, ep_root)
-
     with pytest.raises(ValueError):
         load_product_logo("../brand/logo_nobg.svg")
     with pytest.raises(ValueError):
         load_product_logo("/etc/passwd")
-
     bad_svgs = [
         '<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
         '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -3061,7 +2709,6 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
         (prod_tmp / f"bad_{idx}.svg").write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
             load_product_logo(f"bad_{idx}.svg", products_dir=prod_tmp)
-
     fake_real = tmp_path / "real"
     (fake_real / "extra-sources").mkdir(parents=True)
     fake_cache = tmp_path / "cache"
@@ -3073,7 +2720,6 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
         (fake_real / "extra-sources" / "s18-iraq-map-nordnordwest.svg").write_text(payload, encoding="utf-8")
         with pytest.raises(ValueError):
             shots03_cloud.iraq_map_mob()
-
     benign_svg = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'
@@ -3091,20 +2737,16 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
 @pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
     """132 MP (12000x11000) PNG is rejected before full decode across all pipeline/component image loaders."""
-    import struct
     from components import layout, plates, realmedia
-
     real_dir = tmp_path / "real"
     real_dir.mkdir(parents=True)
     bomb_png = real_dir / "bomb_132mp.png"
     ihdr = struct.pack(">IIBBBBB", 12000, 11000, 8, 2, 0, 0, 0)
     bomb_png.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + b"\x00\x00\x00\x00")
-
     with pytest.raises(ValueError, match="max pixel cap"):
         plates.open_asset_rgb(real_dir, "real", "bomb_132mp.png", allow_remote=False)
     with pytest.raises((ValueError, realmedia.Image.DecompressionBombError), match="max pixel cap"):
         realmedia._open_image_safe(bomb_png)
-
     ch_dir = real_dir / "ch01"
     ch_dir.mkdir(parents=True)
     (ch_dir / "bomb.png").write_bytes(bomb_png.read_bytes())
@@ -3124,7 +2766,6 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
     import base64
     import urllib.request
     from pipeline import audio_master, common
-
     monkeypatch.setenv("MANIM_OFFLINE", "1")
     assert common.is_offline_mode() is True
     allowed = {"commons.wikimedia.org", "api.openverse.org", "www.loc.gov", "images-api.nasa.gov",
@@ -3152,7 +2793,6 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
     with pytest.raises(common.OfflineModeError):
         audio_master.synthesize_gemini_tts(tmp_path / "tts.wav", text="مرحبا")
     monkeypatch.delenv("MANIM_OFFLINE", raising=False)
-
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9999")
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9999")
     opener = audio_master._build_gemini_tts_opener()
@@ -3166,13 +2806,10 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
         )
     monkeypatch.delenv("HTTP_PROXY", raising=False)
     monkeypatch.delenv("HTTPS_PROXY", raising=False)
-
     pcm_b64 = base64.b64encode(b"\x00\x00" * 240).decode("ascii")
     res = audio_master.synthesize_gemini_tts(
         tmp_path / "ok.wav", text="اختبار التوليد الصوتي",
-        transport=lambda url, payload, headers, timeout: {
-            "candidates": [{"content": {"parts": [{"inlineData": {"data": pcm_b64}}]}}]
-        },
+        transport=lambda url, payload, headers, timeout: {"candidates": [{"content": {"parts": [{"inlineData": {"data": pcm_b64}}]}}]},
     )
     assert Path(res["out_wav"]).is_file() and res["chunk_count"] == 1
 
@@ -3182,7 +2819,6 @@ def test_manim_offline_env_and_gemini_tts_opener_hardening(tmp_path: Path, monke
 def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: Path, pil_image, repo_ast_cache):
     """Zero non-atomic write_text/write_bytes in hardened modules, private temp dirs, and atomic PNG saves."""
     from pipeline import build_video
-
     for rel_path in (
         "components/sync.py",
         "pipeline/package_delivery.py",
@@ -3196,10 +2832,7 @@ def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: P
         tree = repo_ast_cache.get_tree(REPO_ROOT / rel_path)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                assert node.func.attr not in ("write_text", "write_bytes"), (
-                    f"Direct {node.func.attr}() found in {rel_path}:{node.lineno}"
-                )
-
+                assert node.func.attr not in ("write_text", "write_bytes"), (f"Direct {node.func.attr}() found in {rel_path}:{node.lineno}")
     bv_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "build_video.py")
     assert any(
         isinstance(n, ast.Call)
@@ -3220,7 +2853,6 @@ def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: P
         and any(kw.arg == "prefix" and isinstance(kw.value, ast.Constant) and kw.value.value == "c2pa_clean_" for kw in n.keywords)
         for n in ast.walk(pd_tree)
     )
-
     p_a = tmp_path / "a.png"
     p_b = tmp_path / "b.png"
     pil_image.new("RGB", (64, 36), (20, 10, 50)).save(p_a)
@@ -3233,11 +2865,9 @@ def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: P
 def test_qc_local_headless_score_5_suite_registry_and_sources_tool_episode_config(tmp_path: Path, write_json):
     """Verify 5-suite ROOT_TEST_SUITES, headless-aware scoring, and episode.json-parameterized sources_tool."""
     from pipeline import sources_tool
-
     assert not hasattr(qc_local, "ROOT_TEST_SUITES")
     discovered_suites = qc_local.discover_root_test_suites(REPO_ROOT)
     assert len(discovered_suites) == 5 and "tests/test_suite_chapters_shots.py" in discovered_suites
-
     score_info = qc_local.compute_quality_score([
         {"name": "static_lint", "ok": True, "detail": "ok"},
         {"name": "root_pytest", "ok": False, "environment_skipped": True, "skipped_count": 8, "points_override": 12, "detail": "8 skipped (headless)"},
@@ -3245,14 +2875,12 @@ def test_qc_local_headless_score_5_suite_registry_and_sources_tool_episode_confi
     assert score_info["skipped_checks"] == ["root_pytest"] and score_info["score"] == 32 and score_info["max_score"] == 40
     report_txt = qc_local.format_quality_score_report(score_info)
     assert "headless" in report_txt.lower() and "[SKIP]" in report_txt
-
     ver_cfg = sources_tool.load_episode_verification_config("iraq-digital-govt")
     assert ver_cfg["log_filename"] == "verification-round36.md"
     assert frozenset(ver_cfg["unresolved_item_numbers"]) == sources_tool.UNRESOLVED_ITEM_NUMBERS
     assert frozenset(ver_cfg["unresolved_category_b_numbers"]) == sources_tool.UNRESOLVED_CATEGORY_B_NUMBERS
     assert frozenset(ver_cfg["single_source_pending_numbers"]) == sources_tool.SINGLE_SOURCE_PENDING_NUMBERS
     assert len(sources_tool.METADATA_FORBIDDEN_CAT_B_PATTERNS) >= 5
-
     write_json(tmp_path / "videos" / "custom-ep" / "episode.json", {
         "slug": "custom-ep",
         "verification": {"log_filename": "custom-ver.md", "unresolved_item_numbers": [1, 2], "unresolved_category_b_numbers": [1], "single_source_pending_numbers": [2]},
@@ -3276,7 +2904,6 @@ def test_clip_freshness_mtime_scope_and_visual_module_tracking(tmp_path: Path, w
     """Verify mtime-based clip freshness excludes linter modules and tracks visual/chapter/helper modules per-shot."""
     expected_visual = {"arabic.py", "badges.py", "charts.py", "layout.py", "plates.py", "realmedia.py", "three_d.py"}
     assert expected_visual <= qc_local._VISUAL_COMPONENT_FILES and not (expected_visual & qc_local._ADVISORY_COMPONENT_FILES)
-
     png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0) + b"\x00\x00\x00\x00"
     files = {
         "videos/demo/clips/ch01_S01Alpha.png": png_bytes,
@@ -3293,7 +2920,6 @@ def test_clip_freshness_mtime_scope_and_visual_module_tracking(tmp_path: Path, w
     for rel in files:
         os.utime(repo / rel, (base_t, base_t))
     os.utime(repo / touch_rel, (base_t + 900, base_t + 900))
-
     res = qc_local.check_clip_freshness(episode_dir=repo / "videos" / "demo", repo_root=repo, strict=True)
     assert res["ok"] is expected_ok and set(res["stale_clips"]) == expected_stale and res["warnings"] == []
 
@@ -3301,7 +2927,6 @@ def test_clip_freshness_mtime_scope_and_visual_module_tracking(tmp_path: Path, w
 def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
     """brand_assets SVG audits reject DTD/ENTITY/XXE before XML parsing, and parse_ast_cached invalidates on edit."""
     from pipeline import brand_assets, common
-
     xxe_svg = tmp_path / "evil.svg"
     xxe_svg.write_text(
         '<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
@@ -3314,7 +2939,6 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
     assert r_safe["ok"] is False
     r_av = brand_assets.brand_audit_avatar_geometry_and_strokes(xxe_svg, xxe_svg, tmp_path / "missing.png")
     assert r_av["ok"] is False
-
     py_file = tmp_path / "sample.py"
     py_file.write_text("x = 1\n", encoding="utf-8")
     t1 = common.parse_ast_cached(py_file)
@@ -3323,7 +2947,6 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
     py_file.write_text("x = 12345\n", encoding="utf-8")
     t3 = common.parse_ast_cached(py_file)
     assert t3 is not t1
-
     bad_src = (
         "def build_deduction_bar(fee_frac):\n"
         "    clamped = max(0.08, fee_frac)\n"
@@ -3339,12 +2962,10 @@ def test_brand_assets_xml_xxe_rejection_and_shared_ast_cache(tmp_path):
 def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
     """Verify canonical primitives in common.py, zero legacy wrappers in brand_assets.py, and <150 LOC cap."""
     from pipeline import brand_assets, common
-
     assert hasattr(common, "rasterize_svg") and not hasattr(common, "rasterize_svg_chromium")
     assert hasattr(common, "project_export_profile") and hasattr(common, "resolve_export_profile")
     assert not hasattr(brand_assets, "_brand_atomic_write_text")
     assert not hasattr(brand_assets, "_brand_rasterize_svg_exact")
-
     brand_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "brand_assets.py")
     assert not any(
         isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "run"
@@ -3359,7 +2980,6 @@ def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and (n.end_lineno - n.lineno + 1) >= 150
         ]
         assert oversized == [], f"Oversized functions in {fname}: {oversized}"
-
     for view in ("mastering", "pre_upload", "qc_core", "qc_local"):
         prof = common.resolve_export_profile("youtube-8k60", view=view, allow_auto=False)
         assert prof["name"] == "youtube-8k60"
@@ -3367,30 +2987,20 @@ def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
 
 def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path, repo_ast_cache):
     """Verify ministry naming rules live in episode.json rather than hardcoded in qc_core.py / qc_local.py."""
-    from pipeline import episode, qc_core
-
     for fname in ("pipeline/qc_core.py", "pipeline/qc_local.py"):
         strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(REPO_ROOT / fname))
         assert not any("وزارة\\s+الحوكمة" in s or "وزارة الحوكمة والاقتصاد الرقمي" in s for s in strings)
         assert not any("وزارة\\s+الاقتصاد\\s+الرقمي\\s+والحوكمة" in s for s in strings)
-
     iraq_plugin = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT)
     assert iraq_plugin is not None and iraq_plugin.editorial_rules.forbidden_terms
     assert qc_core.scan_editorial_policy_text(
         "أعلنت وزارة الحوكمة والاقتصاد الرقمي عن مبادرة جديدة",
         editorial_rules=iraq_plugin.editorial_rules,
     )
-    assert qc_core.scan_editorial_policy_text(
-        "أعلنت وزارة الحوكمة والاقتصاد الرقمي عن مبادرة جديدة",
-        editorial_rules=None,
-    ) == []
-
+    assert qc_core.scan_editorial_policy_text("أعلنت وزارة الحوكمة والاقتصاد الرقمي عن مبادرة جديدة", editorial_rules=None) == []
     ep_dir = tmp_path / "videos" / "generic-episode"
     ep_dir.mkdir(parents=True)
-    (ep_dir / "episode.json").write_text(
-        json.dumps({"slug": "generic-episode", "title_ar": "حلقة عامة", "chapters": []}),
-        encoding="utf-8",
-    )
+    (ep_dir / "episode.json").write_text(json.dumps({"slug": "generic-episode", "title_ar": "حلقة عامة", "chapters": []}), encoding="utf-8")
     (ep_dir / "metadata_seo.md").write_text(
         "## 1. Title\n- **العنوان الأساسي:** تجربة عامة لوزارة الاقتصاد الرقمي والحوكمة\n"
         "## 3. Description\nوصف تفصيلي كافٍ للاختبار يتجاوز أربعين حرفاً بوضوح تام.\n"
@@ -3398,42 +3008,29 @@ def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path, repo_ast_ca
         encoding="utf-8",
     )
     (ep_dir / "captions").mkdir()
-    (ep_dir / "captions" / "captions.ar.srt").write_text(
-        "1\n00:00:00,000 --> 00:00:05,000\nالمقدمة\n",
-        encoding="utf-8",
-    )
+    (ep_dir / "captions" / "captions.ar.srt").write_text("1\n00:00:00,000 --> 00:00:05,000\nالمقدمة\n", encoding="utf-8")
     res = qc_local._audit_metadata_seo(ep_dir, "videos/generic-episode", [])
     assert not any("non-canonical term" in v for v in res["violations"])
 
 
-def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
-    tmp_path: Path, monkeypatch
-):
+def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(tmp_path: Path, monkeypatch):
     """Pure-Python: verify min_native_8k_ratio gate, non-empty screening_flags rejection, and on-disk OCR screening."""
-    import json
-    from pipeline import media_selector
-
     assert qc_local.MAX_IMAGE_PIXELS == 120_000_000
     assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.45
-
     entries = [
         make_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_A8k.jpg"),
         make_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_B4k.jpg"),
     ]
     mpath = tmp_path / "m.json"
     mpath.write_text(json.dumps(entries), encoding="utf-8")
-
     ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.44)
     assert ok_res["ok"] is True and ok_res["native_8k_count"] == 1 and ok_res["native_8k_ratio"] == 0.5
-
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.60)
     assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
-
     flagged = [make_manifest_entry(path="flagged.jpg", screening_flags=["ocr_watermark:dci"])]
     mpath.write_text(json.dumps(flagged), encoding="utf-8")
     flag_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
     assert flag_res["ok"] is False and any("screening_flags" in v for v in flag_res["violations"])
-
     disk_img = tmp_path / "assets" / "real" / "ocr_bad.jpg"
     disk_img.parent.mkdir(parents=True, exist_ok=True)
     disk_img.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 32 + b"\xff\xd9")
@@ -3445,12 +3042,8 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
 
 
 @pytest.mark.requires_pil
-def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
-    tmp_path: Path, clean_synthetic_portrait
-):
+def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(tmp_path: Path, clean_synthetic_portrait):
     """Verify audit_portraits defaults require_metadata=True, rejects self-referential URLs, and enforces shot layout parity."""
-    import json
-
     root = tmp_path / "p_repo"
     ep_dir = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG
     (ep_dir / "chapters").mkdir(parents=True)
@@ -3458,10 +3051,8 @@ def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
     p = root / "assets" / "people" / "speaker.png"
     p.parent.mkdir(parents=True)
     clean_synthetic_portrait.save(p, "PNG")
-
     res_missing = qc_local.audit_portraits(repo_root=root)
     assert res_missing["ok"] is False and any("portraits_metadata.json" in v for v in res_missing["violations"])
-
     sha = hashlib.sha256(p.read_bytes()).hexdigest()
     meta_path = root / "assets" / "people" / "portraits_metadata.json"
     meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
@@ -3470,7 +3061,6 @@ def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
     }}}), encoding="utf-8")
     res_selfref = qc_local.audit_portraits(repo_root=root)
     assert res_selfref["ok"] is False and any("self-referential" in v for v in res_selfref["violations"])
-
     meta_path.write_text(json.dumps({"portraits": {"speaker.png": {
         "sha256": sha, "capture_type": "formal_headshot", "pose": "composed_non_speaking",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Speaker.jpg",
@@ -3494,19 +3084,14 @@ def test_audit_portraits_default_metadata_self_ref_url_and_shot_layout_parity(
 @pytest.mark.requires_pil
 def test_image_bomb_120mp_cap_in_media_selector_and_brand_assets(tmp_path):
     """Verify 120 MP decompression-bomb cap in media_selector and brand_assets."""
-    import struct
     import zlib
-    from pipeline import brand_assets
-
     def _make_fake_png_header(w: int, h: int) -> bytes:
         ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
         crc = zlib.crc32(b"IHDR" + ihdr) & 0xFFFFFFFF
         return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + ihdr + struct.pack(">I", crc) + b"\x00\x00\x00\x00IEND\xaeB`\x82"
-
     for dims in ((12000, 12000), (14000, 14000)):
         with pytest.raises(ValueError):
             media_selector.decode_validated_image_bytes(_make_fake_png_header(*dims))
-
     bomb_png = tmp_path / "logo_nobg.png"
     bomb_png.write_bytes(_make_fake_png_header(12000, 12000))
     for name in ("logo_master_4096.png", "banner_youtube_2560x1440.png", "banner_facebook_1640x924.png", "logo_avatar_1080.png"):
@@ -3517,8 +3102,6 @@ def test_image_bomb_120mp_cap_in_media_selector_and_brand_assets(tmp_path):
 
 def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, monkeypatch, live_static_ast_audit):
     """Pure-Python headless checks: BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
-    from pipeline import brand_assets
-
     valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000" tts:backgroundColor="#000000" tts:unicodeBidi="normal">Valid cue</p></div></body></tt>'
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-16"))["ok"] is True
@@ -3527,7 +3110,6 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
         res = qc_local.validate_ttml_xml(dtd_xml.encode(enc))
         assert res["ok"] is False, f"Expected DTD rejection for {enc}: {res}"
     assert qc_local.validate_ttml_xml(b"<tt>\x00</tt>")["ok"] is False
-
     fdir = tmp_path / "fonts"
     fdir.mkdir()
     bold_f = fdir / "NotoKufiArabic-Bold.ttf"
@@ -3535,7 +3117,6 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
     bold_f.write_bytes(b"TTF")
     xbold_f.write_bytes(b"TTF")
     from components import arabic as arabic_mod
-
     arabic_mod.resolve_kufi_font_path.cache_clear()
     monkeypatch.setenv("NOTO_KUFI_FONT_PATH", str(bold_f))
     assert brand_assets._brand_find_kufi_font("Bold") == bold_f
@@ -3545,7 +3126,6 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
     assert brand_assets._brand_find_kufi_font("Bold") == bold_f
     assert brand_assets._brand_find_kufi_font("ExtraBold") == xbold_f
     arabic_mod.resolve_kufi_font_path.cache_clear()
-
     repo_ast = live_static_ast_audit
     assert not any("raw Image.open" in v for v in repo_ast["violations"])
     fake_repo = tmp_path / "fake_repo"
@@ -3559,14 +3139,11 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
 def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monkeypatch, repo_ast_cache):
     """Verify single-pass AST scan, zero per-clip git log -n 1, portrait Pillow fallback parity, and content-hashed logo cache."""
     from PIL import Image
-
     parse_calls: list[str] = []
     orig_parse = ast.parse
-
     def _counting_parse(src, *args, **kwargs):
         parse_calls.append("x")
         return orig_parse(src, *args, **kwargs)
-
     fake_repo = tmp_path / "ast_repo"
     ch_dir = fake_repo / "videos" / "iraq-digital-govt" / "chapters"
     ch_dir.mkdir(parents=True)
@@ -3578,18 +3155,14 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
     assert len(parse_calls) == 2 and not any("bypass" in v for v in ast_res["violations"])
     assert _scan_chapter_ast(orig_parse("x = 1\n"), "a.py", is_chapter=False) == []
     monkeypatch.setattr(ast, "parse", orig_parse)
-
     git_cmds: list[list[str]] = []
     orig_run = qc_local._common_run_subprocess
-
     def _spy_run(cmd, *args, **kwargs):
         git_cmds.append(list(cmd))
         return orig_run(cmd, *args, **kwargs)
-
     monkeypatch.setattr(qc_local, "_common_run_subprocess", _spy_run)
     qc_local.check_clip_freshness(repo_root=REPO_ROOT)
     assert not any(c[:4] == ["git", "log", "-n", "1"] for c in git_cmds)
-
     img = Image.new("RGB", (120, 120), (14, 17, 23))
     for y in range(25, 95):
         for x in range(35, 85):
@@ -3601,7 +3174,6 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
         img, "demo.jpg", max_cutout_halo_score=2.0, max_backdrop_chroma_std=18.0, min_face_height_ratio=0.18, max_face_height_ratio=0.72
     )
     assert v_default == v_pillow
-
     icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
     icons_names = repo_ast_cache.names_used(icons_tree)
     assert "_MTIME_TOLERANCE_SEC" not in icons_names
@@ -3615,7 +3187,6 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
 def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_fake_svg_rasterizer):
     """Verify _rasterize_logo_layers invalidates on 0-byte cache, render_size change, or modified SVG bytes."""
     from components import icons as icons_mod
-
     svg_a = tmp_path / "logo_a.svg"
     svg_a.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>', encoding="utf-8")
     cache_dir = tmp_path / "cache"
@@ -3623,7 +3194,6 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
     monkeypatch.setattr(icons_mod, "LOGO_CACHE_DIR", cache_dir)
     monkeypatch.setattr(icons_mod, "_split_logo_svg_layers", lambda s: (s, s, s, s))
     render_calls = {"n": 0}
-
     monkeypatch.setattr(
         icons_mod,
         "_rasterize_svg_to_png",
@@ -3650,12 +3220,10 @@ def test_logo_layer_cache_content_hash_invalidation(tmp_path, monkeypatch, make_
 def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
     """Verify qc_local color_transfer projection, hydration_status/require_hydrated, domain allowlist, and themes parity."""
     from pipeline import common
-
     yt_qc = common.project_export_profile(common.CANONICAL_EXPORT_PROFILES["youtube-8k60"], view="qc_local")
     assert yt_qc["color_transfer"] == "bt709"
     cm_ok = qc_local.inspect_color_management_readiness()
     assert cm_ok["ok"] is True
-
     fake_root = tmp_path / "media_repo"
     (fake_root / "assets" / "real" / "ch01").mkdir(parents=True)
     (fake_root / "assets" / "image-source-domains.json").write_text(
@@ -3680,21 +3248,17 @@ def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
     }
     mpath = fake_root / "assets" / "media_manifest.json"
     mpath.write_text(json.dumps([entry]), encoding="utf-8")
-
     unhyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=False)
     assert unhyd["ok"] is True and unhyd["hydration_status"] == "unhydrated" and unhyd["missing_local_count"] == 1
     req_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
     assert req_fail["ok"] is False and any("unhydrated" in v for v in req_fail["violations"])
-
     (fake_root / "assets" / "real" / "ch01" / "plate_a.jpg").write_bytes(b"img")
     hyd = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, require_hydrated=True)
     assert hyd["ok"] is True and hyd["hydration_status"] == "hydrated" and hyd["missing_local_count"] == 0
-
     bad_dom = dict(entry, source_url="https://untrusted.example.com/a.jpg")
     mpath.write_text(json.dumps([bad_dom]), encoding="utf-8")
     dom_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root)
     assert dom_fail["ok"] is False and any("allowlist" in v for v in dom_fail["violations"])
-
     mpath.write_text(json.dumps([entry]), encoding="utf-8")
     (ep_dir / "media_themes.json").write_text(json.dumps({"orphan_key": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
     theme_fail = qc_local.check_media_manifest_native_resolution(mpath, repo_root=fake_root, episode="iraq-digital-govt")
@@ -3704,13 +3268,11 @@ def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
 def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path, repo_ast_cache):
     """Verify YouTube quoted tag length > 500 is rejected even when raw <= 500, and validate_kit rejects plan/مصادر.md."""
     from pipeline import localization_and_publish as lap
-
     # 25 multi-word tags of length 18 => raw = 25*18 + 24*2 = 498 <= 500, quoted = 25*20 + 24 = 524 > 500
     multi_word_tags = ", ".join(f"tagword{i:02d} secondxx" for i in range(25))
     assert len(multi_word_tags) <= 500
     violations = lap.validate_youtube_upload_limits(tags=multi_word_tags)
     assert any("quoted length" in v for v in violations)
-
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     cadence_copy = tmp_path / "analytics_cadence.json"
     cadence_text = repo_ast_cache.get_text(ep_dir / "analytics_cadence.json")
@@ -3728,17 +3290,11 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(live_sources_payloads
             for cit in src["citations"]:
                 if cit["status"] == "single_source_pending":
                     cit["claim_ar"] = "فحص آلي على script-round36.txt (SHA-256 مطابق)"
-
     meta_text = live_sources_payloads.metadata_seo_text
-    bad_meta = meta_text.replace(
-        "https://stripe.com/global",
-        "https://example.org/unregistered-source-page",
-        1,
-    )
+    bad_meta = meta_text.replace("https://stripe.com/global", "https://example.org/unregistered-source-page", 1)
     rc_unreg, out_unreg = run_sources_lint("unreg_and_qa_leak", cat, meta_text=bad_meta)
     assert rc_unreg == 1
     assert "unregistered" in out_unreg.lower() or "not found" in out_unreg.lower()
-
     bad_backtick_meta = meta_text.replace("https://stripe.com/global", "`https://stripe.com/global`", 1)
     rc_bt, _out_bt = run_sources_lint("backticked_url", live_sources_payloads.catalog_copy(), meta_text=bad_backtick_meta)
     assert rc_bt == 1
@@ -3765,7 +3321,6 @@ def test_qc_local_facts_caveats_and_editorial_brand_guards(
         "unsourced percentage literal '28%'", "DATA_GOVERNANCE_COMMITTEE_AR",
     )
     assert live_episode_facts_audit["ok"] is True and live_episode_facts_audit["violations"] == []
-
     syn_ed = tmp_path / "videos" / "syn-brand"
     ep_manifest = repo_ast_cache.get_json(REPO_ROOT / "videos" / "iraq-digital-govt" / "episode.json")
     write_json(syn_ed / "episode.json", {"slug": "syn-brand", "episode_id": "syn-brand", "title_ar": "حلقة اختبار", "editorial_rules": ep_manifest["editorial_rules"]})
@@ -3779,7 +3334,6 @@ def test_qc_local_facts_caveats_and_editorial_brand_guards(
         "English 'IraqPass' forbidden on screen", "Arabic Commercis transliteration forbidden",
         "shots01_brand.py", "script.txt", "captions.ar.srt",
     )
-
     syn_ok = tmp_path / "videos" / "syn-brand-ok"
     write_files({"chapters/shots01_ok.py": 'class S01Ok(ShotScene):\n    A = "تطبيق عراق باس"\n'}, root=syn_ok)
     ok_brand = qc_local.audit_episode_editorial_and_bidi_hygiene(episode_dir=syn_ok, repo_root=tmp_path)
@@ -3787,9 +3341,7 @@ def test_qc_local_facts_caveats_and_editorial_brand_guards(
     assert live_editorial_bidi_audit["ok"] is True and live_editorial_bidi_audit["violations"] == []
 
 
-def test_qc_local_ast_typography_and_wcag30_guards(
-    tmp_path: Path, write_files, live_static_ast_audit, live_wcag_30_audit
-):
+def test_qc_local_ast_typography_and_wcag30_guards(tmp_path: Path, write_files, live_static_ast_audit, live_wcag_30_audit):
     """AST typography/bignum/Circle/orphan-mobject guards + WCAG 2.2 AA/AAA and WCAG 3.0 APCA compliance."""
     bad_ast_src = (
         "class S99Bad(ShotScene):\n"
@@ -3806,19 +3358,16 @@ def test_qc_local_ast_typography_and_wcag30_guards(
     jd = "\n".join(_scan_chapter_ast(ast.parse(bad_ast_src), "shots99_bad.py", is_chapter=True))
     for tok in ("'2.4–2.6'", "'4–5'", "'+25'", "'+1.8'", "'<5%'", "'10-20%'", "exceeds <= 2/3", "sub_weight='BOLD'", "uses BOLD on secondary", "ar_paragraph(..., max_lines=2)", "icon/logo wrapped inside Circle", "stall_dot"):
         assert tok in jd, f"Missing expected AST violation {tok!r} in:\n{jd}"
-
     ok_para_src = (
         "p_long = ar_paragraph('هذه فقرة عربية طويلة تتجاوز خمس كلمات بوضوح تام', max_width=6.0, size=SIZE.body, max_lines=2)\n"
         "p_single = ar_paragraph('عنوان قصير', max_width=6.0, size=SIZE.body, max_lines=1)\n"
         "hdr_ok = card(title_size=SIZE.card_title, sub_size=SIZE.body, sub_weight='Regular')\n"
     )
     assert _scan_chapter_ast(ast.parse(ok_para_src), "shots99_ok.py", is_chapter=True) == []
-
     syn_ast_ep = tmp_path / "videos" / "syn-ast"
     write_files({"chapters/shots01_bad.py": bad_ast_src}, root=syn_ast_ep)
     assert_audit_violations(qc_local.audit_static_scene_and_rtl_ast(episode_dir=syn_ast_ep, repo_root=tmp_path), "stall_dot", "Circle", "2.4–2.6")
     assert live_static_ast_audit["ok"] is True and live_static_ast_audit["violations"] == []
-
     w30 = live_wcag_30_audit
     assert w30["ok"] is True and w30["violations"] == []
     assert w30["wcag_2_2_aa_pairs"] >= 40 and w30["wcag_2_2_aaa_pairs"] >= 80 and w30["apca_pairs"] >= 40
@@ -3842,21 +3391,17 @@ def test_freshness_graph_dependency_invalidation(tmp_path: Path, write_files):
     for rel in deps_map:
         os.utime(tmp_path / rel, (base_t, base_t))
     os.utime(ep_dir / "clips" / "ch01_S01Demo.png", (base_t + 200.0, base_t + 200.0))
-
     assert qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, mtime_slack_s=10.0)["ok"] is True
-
     for rel in ("assets/brand/logo_nobg.png", "assets/brand/logo_nobg.svg", "assets/people/portrait.jpg", "assets/media_manifest.json", "videos/demo/chapters/_helpers.py", "videos/demo/episode_facts.py"):
         dep = tmp_path / rel
         os.utime(dep, (base_t + 400.0, base_t + 400.0))
         assert_audit_violations(qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, mtime_slack_s=10.0), dep.name)
         os.utime(dep, (base_t, base_t))
-
     for rel, dt in (("components/tokens.py", 400.0), ("components/cards.py", 500.0)):
         os.utime(tmp_path / rel, (base_t + dt, base_t + dt))
     assert_audit_violations(qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, mtime_slack_s=10.0), "components/tokens.py", "components/cards.py")
     for rel in ("components/tokens.py", "components/cards.py"):
         os.utime(tmp_path / rel, (base_t, base_t))
-
     for rel in ("components/layout.py", "components/sync.py"):
         os.utime(tmp_path / rel, (base_t + 400.0, base_t + 400.0))
     adv = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=tmp_path, mtime_slack_s=10.0)
@@ -3866,13 +3411,11 @@ def test_freshness_graph_dependency_invalidation(tmp_path: Path, write_files):
 @pytest.mark.requires_pil
 def test_logo_palette_drift_guard_rejects_legacy_emerald(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image, pil_draw):
     """Logo palette drift guard catches legacy emerald watermark in freshness and visual QC."""
-
     root = tmp_path
     ep_dir = root / "videos" / "demo"
     ch_dir, clips_dir, brand_dir = ep_dir / "chapters", ep_dir / "clips", root / "assets" / "brand"
     for d in (ch_dir, clips_dir, brand_dir):
         d.mkdir(parents=True)
-
     ref_logo = brand_dir / "logo_nobg.png"
     ref_im = pil_image.new("RGBA", (100, 100), (0, 0, 0, 0))
     ref_draw = pil_draw.Draw(ref_im)
@@ -3881,24 +3424,19 @@ def test_logo_palette_drift_guard_rejects_legacy_emerald(tmp_path: Path, monkeyp
     ref_im.save(ref_logo)
     ch01_py = ch_dir / "shots01_demo.py"
     ch01_py.write_text("class S01Demo:\n    pass\n", encoding="utf-8")
-
     clip_path = clips_dir / "ch01_S01Demo.png"
     im = pil_image.new("RGB", (1280, 720), (18, 0, 43))
     pil_draw.Draw(im).rectangle((20, 20, 70, 70), fill=(16, 185, 129))
     im.save(clip_path)
-
     base_t = 1_700_000_000.0
     for p in (ref_logo, ch01_py):
         os.utime(p, (base_t, base_t))
     os.utime(clip_path, (base_t + 600.0, base_t + 600.0))
-
     drift = qc_local.check_clip_freshness(episode_dir=ep_dir, repo_root=root, mtime_slack_s=10.0)
     assert drift["ok"] is False and any("palette drift" in v and "legacy emerald" in v for v in drift["violations"])
-
     with pil_image.open(clip_path) as drift_im:
         vqc_drift = qc_local._evaluate_png_visual_qc(drift_im, clip_path, check_logo_palette=True, logo_reference_path=ref_logo)
     assert vqc_drift["ok"] is False and any("palette drift" in v for v in vqc_drift["violations"])
-
     with pil_image.open(clip_path) as bad_im:
         pal_np = qc_local._evaluate_top_left_logo_palette(bad_im, logo_reference_path=ref_logo)
     assert pal_np is not None and pal_np["ok"] is False and any("legacy emerald" in r for r in pal_np["reasons"])
@@ -3919,12 +3457,10 @@ def test_visual_qc_metrics_pil_blank_frame_baseline(pil_image, np_mod):
 
 def test_qc_cli_multi_subcommand_fstring_ast_and_color_trc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo_ast_cache):
     """Pure-Python: color_transfer=bt709, multi-subcommand CLI --score-json, f-string AST scan, and FrameLinter lint_error."""
-
     cm = qc_local.inspect_color_management_readiness()
     assert cm["ok"] is True
     for prof_name in ("youtube-8k60", "facebook-1080p60"):
         assert cm["profiles"][prof_name]["color_transfer"] == "bt709"
-
     score_out = tmp_path / "score.json"
     calls: list[str] = []
     monkeypatch.setattr(qc_local, "audit_clips_directory", lambda **_kw: (calls.append("clips") or {"ok": True, "status": "PASS", "violations": [], "visual_qc": {"ok": True, "violations": []}}))
@@ -3937,7 +3473,6 @@ def test_qc_cli_multi_subcommand_fstring_ast_and_color_trc(tmp_path: Path, monke
     assert exc.value.code == 1 and calls == ["clips", "deliver"] and score_out.is_file()
     payload = json.loads(score_out.read_text(encoding="utf-8"))
     assert payload["ok"] is False and set(payload["subcommands"].keys()) == {"audit_clips", "audit_deliver"}
-
     syn_ep = tmp_path / "videos" / "syn-fstr"
     (syn_ep / "chapters").mkdir(parents=True)
     (syn_ep / "chapters" / "shots01_fstr.py").write_text(
@@ -3957,9 +3492,7 @@ def test_frame_linter_structural_lint_error_and_clearance(monkeypatch: pytest.Mo
     """Verify FrameLinter surfaces lint_error as structural violation, checks logo clearance, and uses bottom-10% band."""
     import components.sync as _sync_mod
     from components.sync import STRUCTURAL_VIOLATION_KINDS, FrameLinter
-
     assert "lint_error" in STRUCTURAL_VIOLATION_KINDS
-
     bad_t = make_fake_mobject(
         width=1.0, height=0.5, z_index=10, color="#FFFFFF",
         get_fill_color=lambda: "#FFFFFF", get_color=lambda: "#FFFFFF", get_fill_opacity=lambda: 1.0,
@@ -3973,12 +3506,10 @@ def test_frame_linter_structural_lint_error_and_clearance(monkeypatch: pytest.Mo
         get_fill_opacity=lambda: 1.0, get_stroke_opacity=lambda: 1.0,
     )
     broken_obs = make_fake_mobject(z_index=10, get_left=lambda: (_ for _ in ()).throw(RuntimeError("boom-caption-bounds")))
-
     linter = FrameLinter()
     linter.mobjects = []
     recorded: list[tuple[str, str]] = []
     record = lambda kind, _mob, _label, detail, **_kw: recorded.append((kind, detail))
-
     monkeypatch.setattr(_sync_mod, "contrast_ratio", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boom-text-contrast")))
     linter._lint_text_mobjects(
         [bad_t], {id(bad_t): id(bad_t)}, set(), eff_min_pt=12.0, min_opacity=0.2, check_contrast=True,
@@ -3986,15 +3517,12 @@ def test_frame_linter_structural_lint_error_and_clearance(monkeypatch: pytest.Mo
         cached_bbox=lambda _m: (-1.0, 1.0, -0.5, 0.5), record=record,
     )
     assert any(k == "lint_error" and "boom-text-contrast" in d for k, d in recorded)
-
     recorded.clear()
     linter._lint_caption_obstacles([(broken_obs, id(broken_obs), set(), False)], set(), set(), caption_zone_y=None, record=record)
     assert any(k == "lint_error" and "boom-caption-bounds" in d for k, d in recorded)
-
     recorded.clear()
     linter._lint_caption_obstacles([(low_obs, id(low_obs), set(), False)], set(), set(), caption_zone_y=None, record=record)
     assert any("bottom-10%" in d and "bottom-15%" not in d for _k, d in recorded)
-
     recorded.clear()
     linter._lint_logo_clearance([], [(intruder, id(intruder), set(), False)], record=record)
     assert any(k == "logo_clearance_collision" for k, _d in recorded)
@@ -4003,14 +3531,12 @@ def test_frame_linter_structural_lint_error_and_clearance(monkeypatch: pytest.Mo
 def test_freshness_opt_out_and_emblems_manifest_digests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify check_freshness=False opt-out and assets/emblems + media_manifest.json digest invalidation."""
     from pipeline import build_video
-
     ep_dir = tmp_path / "videos" / "ep"
     (ep_dir / "clips").mkdir(parents=True)
     monkeypatch.setattr(qc_local, "audit_clips_directory", lambda **_kw: {"ok": True, "checked_count": 0, "non_hd_files": [], "violations": [], "visual_qc": {"ok": True, "violations": []}})
     monkeypatch.setattr(qc_local, "check_clip_freshness", lambda **_kw: (_ for _ in ()).throw(AssertionError("check_clip_freshness should not run when check_freshness=False")))
     cc_res = qc_local.check_clips_and_covers(episode_dir=ep_dir, repo_root=tmp_path, check_freshness=False)
     assert cc_res["ok"] is True and cc_res["freshness_audit"]["status"] == "SKIPPED_DISABLED"
-
     emb = tmp_path / "assets" / "emblems" / "modeg.png"
     emb.parent.mkdir(parents=True, exist_ok=True)
     emb.write_bytes(b"emblem-v1")
@@ -4019,7 +3545,6 @@ def test_freshness_opt_out_and_emblems_manifest_digests(tmp_path: Path, monkeypa
     chap_p = ep_dir / "chapters" / "shots01_intro.py"
     chap_p.parent.mkdir(parents=True, exist_ok=True)
     chap_p.write_text("class S01(ShotScene):\n    pass\n", encoding="utf-8")
-
     assert emb in {p for _, p, _, _ in build_video._iter_visual_asset_entries(tmp_path)}
     d0 = build_video._clip_source_digest(chap_p, tmp_path)
     emb.write_bytes(b"emblem-v2")
@@ -4027,7 +3552,6 @@ def test_freshness_opt_out_and_emblems_manifest_digests(tmp_path: Path, monkeypa
     assert d1 != d0
     manifest_p.write_text('[{"path": "ch01/b.jpg"}]', encoding="utf-8")
     assert build_video._clip_source_digest(chap_p, tmp_path) != d1
-
     deps = qc_local._freshness_collect_dependency_timestamps(ep_dir, tmp_path, [], lambda p: p.relative_to(tmp_path).as_posix())
     strict_rels = {r for r, _ts, _git in deps["strict_deps_ts"]}
     assert "assets/emblems/modeg.png" in strict_rels and "assets/media_manifest.json" in strict_rels
@@ -4035,15 +3559,12 @@ def test_freshness_opt_out_and_emblems_manifest_digests(tmp_path: Path, monkeypa
 
 def test_headless_smoke_and_manifest_disk_ocr_pil_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify headless FFmpeg opt-out in check_core_and_smoke and missing-PIL resilience in manifest OCR screening."""
-    import json
     from pipeline import build_video, media_selector
-
     monkeypatch.setattr(qc_local, "_detect_headless_environment", lambda: {"headless": True, "has_ffmpeg": False, "has_ffprobe": False, "has_display": False, "missing_binaries": ["ffmpeg", "ffprobe"]})
     monkeypatch.setattr(qc_local, "check_media_mastering_readiness", lambda **_kw: {"ok": False, "detail": "ffmpeg unavailable", "errors": ["ffmpeg unavailable: missing", "ffprobe unavailable: missing"]})
     monkeypatch.setattr(build_video, "resolve_smoke_targets", lambda **_kw: [])
     cs_res = qc_local.check_core_and_smoke(repo_root=tmp_path)
     assert cs_res["ok"] is True and cs_res.get("environment_skipped") is True
-
     real_f = tmp_path / "assets" / "real" / "ch01" / "ok.jpg"
     real_f.parent.mkdir(parents=True, exist_ok=True)
     raw = b"\xff\xd8\xff\xe0" + b"\x00" * 64 + b"\xff\xd9"
@@ -4066,17 +3587,14 @@ def test_headless_smoke_and_manifest_disk_ocr_pil_fallback(tmp_path: Path, monke
 def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sources_payloads, run_sources_lint):
     """Verify cmd_lint rejects audit-run phrasing, stale urlless_domain_notes, and missing curated URLs in مصادر.md."""
     import pipeline.sources_tool as st
-
     live_cat = live_sources_payloads.catalog
     live_cfg = live_sources_payloads.config
-
     # 1. Multi-URL parity: render_markdown emits all 25 curated URLs and deterministic multi-link rows
     rendered = st.render_markdown(live_cat)
     assert rendered == st.render_markdown(live_cat)
     for row in live_cfg["metadata_curated_specs"]:
         assert row[1] in rendered, f"Curated URL missing from rendered مصادر.md: {row[1]}"
     assert "[رابط 1](" in rendered and "[رابط 2](" in rendered
-
     # 2. Export audit leaks, Category B contradictions, stale urlless_domain_notes, and unencoded apostrophes
     cat_audit = live_sources_payloads.catalog_copy()
     next(s for s in cat_audit["sources"] if s["domain"] == "britannica.com")["proof_summary_ar"] = (
@@ -4101,7 +3619,6 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sour
     assert "stale urlless_domain_notes entry for already-verified domain: cbi.iq" in out_audit
     assert "stale urlless_domain_notes entry for URL-bearing domain: mof.gov.iq" in out_audit
     assert "URL contains unencoded apostrophe" in out_audit
-
     # 3. Curated URL missing from مصادر.md is rejected
     missing_url = live_cfg["metadata_curated_specs"][0][1]
     rc_miss, out_miss = run_sources_lint(
@@ -4113,38 +3630,29 @@ def test_sources_registry_audit_leaks_stale_notes_and_multi_url_parity(live_sour
 
 
 @pytest.mark.requires_pil
-def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
-    tmp_path: Path, monkeypatch, pil_image
-):
+def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(tmp_path: Path, monkeypatch, pil_image):
     """Verify panorama, vintage hardware, foreign landmark, theme query parity, and non-silent OCR error guards."""
-    import json
-    from pipeline import media_selector
-
     # 1. score_candidate_relevance rejects 360 panoramas, vintage boards, and foreign landmarks on Iraq
     pano_ev = media_selector.score_candidate_relevance(
         "modern ministerial conference boardroom table",
         {"title": "NOIRLab HQ Conference Room 360 Panorama", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Room_360.jpg", "width": 12832, "height": 6416, "license": "CC BY 4.0"},
     )
     assert pano_ev["accepted"] is False and "equirectangular_panorama" in pano_ev["rejection_reasons"]
-
     vintage_ev = media_selector.score_candidate_relevance(
         "modern cloud datacenter server racks aisle",
         {"title": "Goldstar IDE Plus V3 005 solder side", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_IDE_Plus_V3_005_solder_side.jpg", "width": 10630, "height": 6500, "license": "CC BY 4.0"},
     )
     assert vintage_ev["accepted"] is False and "vintage_hardware_mismatch" in vintage_ev["rejection_reasons"]
-
     foreign_ev = media_selector.score_candidate_relevance(
         "Central Bank of Iraq tower Baghdad architecture",
         {"title": "Mainzerhofstrasse 10 Erfurt 2025", "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Mainzerhof_Erfurt.jpg", "width": 8257, "height": 5504, "license": "CC BY 4.0"},
     )
     assert foreign_ev["accepted"] is False and "geographic_mismatch" in foreign_ev["rejection_reasons"]
-
     # 2. check_media_manifest_native_resolution rejects all 3 coherence violations + query drift + OCR exceptions
     ep_dir = tmp_path / "videos" / "iraq-digital-govt"
     ep_dir.mkdir(parents=True)
     (ep_dir / "media_themes.json").write_text(json.dumps({"p1": {"query": "Baghdad skyline canonical"}}), encoding="utf-8")
     mpath = tmp_path / "m.json"
-
     bad_entries = [
         make_manifest_entry(path="p1.jpg", query="Baghdad skyline drifted", source_width=12800, source_height=6400, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Hall_360_Panorama.jpg"),
         make_manifest_entry(path="p2.jpg", query="cloud server rack datacenter", source_width=9248, source_height=6944, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_gs520_motherboard.jpg"),
@@ -4158,17 +3666,14 @@ def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
     assert "vintage 1980s-90s hardware board" in joined
     assert "foreign city/landmark mismatch" in joined
     assert "media_themes.json query drift" in joined
-
     # 3. On-disk OCR screening exception is NOT silently swallowed
     disk_img = tmp_path / "assets" / "real" / "err_plate.jpg"
     disk_img.parent.mkdir(parents=True, exist_ok=True)
     pil_image.new("RGB", (64, 36), (10, 20, 30)).save(disk_img, "JPEG")
     sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
     mpath.write_text(json.dumps([make_manifest_entry(path="err_plate.jpg", content_sha256=sha)]), encoding="utf-8")
-
     def _boom(_path):
         raise RuntimeError("tesseract crashed")
-
     monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", _boom)
     ocr_err = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
     assert ocr_err["ok"] is False and any("screening error" in v for v in ocr_err["violations"])
@@ -4178,7 +3683,6 @@ def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_pat
     """Unified manifest URL guard rejects userinfo, non-443 ports, and backslashes; TTML validator is
     canonical and encoding-safe; raw Image.open exemption is strictly line-scoped."""
     from pipeline import captions, localization_and_publish as lp
-
     # 1. Strict manifest URL security guard parity with media_selector.is_url_allowed
     allowed = {"upload.wikimedia.org"}
     for bad_url in (
@@ -4194,7 +3698,6 @@ def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_pat
         {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg"}, "e", allowed, ok_viols
     )
     assert not ok_viols
-
     # 2. Single canonical TTML 1.0 validator + encoding-safe validate_ttml_track (UTF-16 & malformed bytes)
     assert qc_local.validate_ttml_xml is captions.validate_ttml_xml
     utf16_ttml = tmp_path / "utf16.ttml"
@@ -4208,32 +3711,23 @@ def test_security_manifest_url_ttml_encoding_and_scoped_image_open_guard(tmp_pat
     )
     utf16_ttml.write_bytes(xml_body.encode("utf-16"))
     assert lp.validate_ttml_track(utf16_ttml, expected_language="en", expected_direction="ltr") == []
-
     bad_enc = tmp_path / "bad_enc.ttml"
     bad_enc.write_bytes(b"\xff\xfe\x00")
     errs = lp.validate_ttml_track(bad_enc, expected_language="en", expected_direction="ltr")
     assert errs and any("invalid XML encoding" in e for e in errs)
-
     # 3. Line-scoped shots01_opening.py exemption catches raw Image.open on any other line
     fake_repo = tmp_path / "scoped_repo"
     ch = fake_repo / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
     ch.parent.mkdir(parents=True)
     ch.write_text("from PIL import Image\ndef bad():\n    return Image.open('x.png')\n", encoding="utf-8")
-    ast_res = qc_local.audit_static_scene_and_rtl_ast(
-        episode_dir=fake_repo / "videos" / "iraq-digital-govt", repo_root=fake_repo
-    )
+    ast_res = qc_local.audit_static_scene_and_rtl_ast(episode_dir=fake_repo / "videos" / "iraq-digital-govt", repo_root=fake_repo)
     assert ast_res["ok"] is False and any("120 MP cap" in v for v in ast_res["violations"])
 
 
 def test_qc_main_gates_exit_on_live_audit_and_includes_live_audit_in_score_json(tmp_path: Path, monkeypatch):
     """Default qc_local.main() exits non-zero when live_audit fails and embeds live_audit in --score-json."""
-
     score_out = tmp_path / "score.json"
-    monkeypatch.setattr(
-        qc_local,
-        "evaluate_quality_gate",
-        lambda **_kw: {"score": 100, "passed": True, "categories": []},
-    )
+    monkeypatch.setattr(qc_local, "evaluate_quality_gate", lambda **_kw: {"score": 100, "passed": True, "categories": []})
     monkeypatch.setattr(qc_local, "format_quality_score_report", lambda _r: "100/100")
     monkeypatch.setattr(
         qc_local,
@@ -4241,7 +3735,6 @@ def test_qc_main_gates_exit_on_live_audit_and_includes_live_audit_in_score_json(
         lambda **_kw: {"ok": False, "violations": ["portraits: 6 layout violations"], "checks": {}},
     )
     monkeypatch.setattr(qc_local, "format_live_delivery_report", lambda _a: "LIVE FAIL")
-
     with pytest.raises(SystemExit) as exc_info:
         qc_local.main(["--score-json", str(score_out)])
     assert exc_info.value.code == 1
@@ -4253,7 +3746,6 @@ def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Pa
     """_shared_chapter_dep_files and _clip_source_digest track assets/brand, assets/people, assets/icons,
     episode_config.py, episode_facts.py, and chapters/_helpers.py."""
     from pipeline import build_video
-
     ep_dir = tmp_path / "videos" / "demo"
     (ep_dir / "chapters").mkdir(parents=True)
     ch_file = ep_dir / "chapters" / "shots01_intro.py"
@@ -4273,11 +3765,9 @@ def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Pa
     icon = tmp_path / "assets" / "icons" / "ic.svg"
     icon.parent.mkdir(parents=True)
     icon.write_text("<svg/>", encoding="utf-8")
-
     assert not hasattr(build_video, "_shared_chapter_dep_files")
     shared = set(build_video._shared_python_dep_files(tmp_path, ep_dir)) | {p for _, p, _, _ in build_video._iter_visual_asset_entries(tmp_path)}
     assert brand_logo in shared and portrait in shared and icon in shared
-
     d0 = build_video._clip_source_digest(ch_file, tmp_path)
     for target, new_content in (
         (brand_logo, b"v2"),
@@ -4299,33 +3789,26 @@ def test_build_and_clip_caches_track_visual_assets_and_episode_deps(tmp_path: Pa
 def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatch, make_png_bytes):
     """brand_assets enforces YouTube 6 MB banner and 4 MB avatar byte caps; Eclipsa IAMF uses v1.0.0 / v1.1.0."""
     from pipeline import audio_master, brand_assets
-
     assert brand_assets.YOUTUBE_BANNER_MAX_BYTES == 6 * 1024 * 1024
     assert brand_assets.YOUTUBE_AVATAR_MAX_BYTES == 4 * 1024 * 1024
     assert audio_master.ECLIPSA_AUDIO_STANDARD == "AOMedia IAMF v1.0.0 / v1.1.0"
-
     monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: (_ for _ in ()).throw(FileNotFoundError("no ffmpeg")))
     codec_rep = qc_local.inspect_audio_codec_readiness()
     assert codec_rep["eclipsa_audio_standard"] == "AOMedia IAMF v1.0.0 / v1.1.0"
     assert "v2.0.0" not in codec_rep["eclipsa_audio_standard"]
-
     # Oversized banner (> 6 MB) & avatar (> 4 MB) must fail brand_audit_png_masters_and_downscale (headless PNG IHDR path)
     monkeypatch.setattr(brand_assets, "_brand_has_pil", lambda: False)
     cicp = bytes(brand_assets.BRAND_PNG_CICP_SRGB)
-
     (tmp_path / "logo_avatar_1080.png").write_bytes(
         make_png_bytes(1080, 1080, pad_bytes=4 * 1024 * 1024 + 1024, include_iccp=True, cicp=cicp, include_idat=False)
     )
     (tmp_path / "banner_youtube.png").write_bytes(
         make_png_bytes(2560, 1440, pad_bytes=6 * 1024 * 1024 + 1024, include_iccp=True, cicp=cicp, include_idat=False)
     )
-    (tmp_path / "banner_facebook.png").write_bytes(
-        make_png_bytes(1640, 924, pad_bytes=16, include_iccp=True, cicp=cicp, include_idat=False)
-    )
+    (tmp_path / "banner_facebook.png").write_bytes(make_png_bytes(1640, 924, pad_bytes=16, include_iccp=True, cicp=cicp, include_idat=False))
     (tmp_path / "logo_nobg.png").write_bytes(
         make_png_bytes(1080, 1080, alpha=True, pad_bytes=16, include_iccp=True, cicp=cicp, include_idat=False)
     )
-
     res = brand_assets.brand_audit_png_masters_and_downscale(tmp_path)
     assert res["ok"] is False
     joined = "\n".join(res["violations"])
@@ -4335,15 +3818,12 @@ def test_branding_size_caps_and_eclipsa_iamf_standard(tmp_path: Path, monkeypatc
 
 def test_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path, live_retention_pacing_audit):
     """check_retention_pacing validates real 14-chapter tail holds <= 8.0s and catches synthetic regressions."""
-    from pipeline import qc_local
-
     # 1. Real repository passes with <= 8.0s tail hold across all 14 chapters
     res = live_retention_pacing_audit
     assert res["ok"] is True, f"Expected passing retention pacing, got: {res.get('violations')}"
     tail_holds = res["chapter_tail_holds"]
     assert len(tail_holds) == 14
     assert max(tail_holds.values()) <= 8.0
-
     # 2. Synthetic mis-ordered and overrunning .beat* cluster is caught by _audit_word_cues_beat_clusters
     bad_drivers = tmp_path / "drivers.py"
     bad_drivers.write_text(
@@ -4359,7 +3839,6 @@ def test_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path, live
     beat_checked, beat_viols = qc_local._audit_word_cues_beat_clusters(bad_drivers)
     assert beat_checked >= 1
     assert beat_viols, "Expected synthetic mis-ordered/overrunning beat cluster to produce violations"
-
     # 3. Tight max_tail_hold threshold on real repo flags chapters exceeding the threshold
     strict_res = qc_local.check_retention_pacing(max_tail_hold=1.0)
     assert strict_res["ok"] is False
@@ -4368,7 +3847,6 @@ def test_retention_pacing_tail_hold_and_beat_cluster_audits(tmp_path: Path, live
 
 def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path):
     """QC gates catch dynamic f-string percent-range reversals and heavy secondary weights while allowing BOLD titles."""
-
     # 1. Dynamic f-string percent-range reversal & leading-% ar_numeric_expr caught by editorial/bidi audit
     syn_ep = tmp_path / "videos" / "syn-bidi"
     (syn_ep / "chapters").mkdir(parents=True)
@@ -4382,7 +3860,6 @@ def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path
     assert bidi_res["ok"] is False
     j_bidi = "\n".join(bidi_res["violations"])
     assert "reversed dynamic percentage range" in j_bidi and "leading '%N'" in j_bidi
-
     # 2. Secondary label heavy weight gates flag body/strip/chart calls while allowing BOLD on ar_title
     bad_w_src = (
         "t = ar_title('عنوان رئيسي', size=48, weight='BOLD')\n"
@@ -4401,7 +3878,6 @@ def test_qc_bidi_dynamic_percent_range_and_secondary_weight_gates(tmp_path: Path
 
 def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify resolution-aware auto VMAF 4K/8K selection, ssimulacra2_rs image subcommand, and loudness short-term/LRA propagation."""
-
     assert qc_local._resolve_vmaf_models("auto") == ["vmaf_v0.6.1neg"]
     assert qc_local._resolve_vmaf_models("auto", width=1920, height=1080) == ["vmaf_v0.6.1neg"]
     assert qc_local._resolve_vmaf_models("auto", width=3840, height=2160) == ["vmaf_4k_v0.6.1"]
@@ -4413,12 +3889,10 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
         qc_local._resolve_vmaf_models("sdr_4k", phone_model=True)
     with pytest.raises(ValueError, match="phone"):
         qc_local._resolve_vmaf_models("vmaf_4k_v0.6.1", phone_model=True)
-
     dist_v, ref_v = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
     dist_v.write_bytes(b"mp4")
     ref_v.write_bytes(b"ref")
     captured_dims: dict[str, object] = {}
-
     def _spy_vmaf(_d, _r, **kw):
         captured_dims.update(kw)
         return {
@@ -4433,7 +3907,6 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
                 phone_model=bool(kw.get("phone_model", False)),
             ),
         }
-
     monkeypatch.setattr(qc_local, "_probe_export_streams", lambda *_a, **_kw: {
         "streams": [{"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}],
         "format": {"duration": "2.0"},
@@ -4444,7 +3917,6 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
     rep_8k = qc_local.inspect_export_media(dist_v, profile="youtube-8k60", reference_video=ref_v, check_keyframes=False, check_loudness=False, check_flash=False, check_c2pa=False)
     assert (captured_dims["width"], captured_dims["height"]) == (7680, 4320)
     assert rep_8k["vmaf"]["models"] == ["vmaf_4k_v0.6.1"]
-
     img_a, img_b = tmp_path / "ref.png", tmp_path / "dist.png"
     img_a.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
     img_b.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16)
@@ -4458,7 +3930,6 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
             assert s2_cmds[-1] == [bin_name, "image", str(img_a), str(img_b)]
         else:
             assert s2_cmds[-1] == [bin_name, str(img_a), str(img_b)]
-
     monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, **_kw: {"parsed": True, "lufs": -14.0, "lra": 14.5, "true_peak": -1.5, "short_term_max_lufs": -7.8, "momentary_max_lufs": -5.2, "lra_applicable": False, "silence": []})
     meas_full = qc_local.measure_audio_loudness_and_silence(dist_v)
     assert meas_full["short_term_max_lufs"] == -7.8 and meas_full["momentary_max_lufs"] == -5.2 and meas_full["lra_applicable"] is False
@@ -4468,18 +3939,14 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
 
 def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """check_standards_readiness propagates codec, C2PA, and ISO 9241 failures and distinguishes missing ffmpeg vs missing encoders."""
-    from types import SimpleNamespace
     from pipeline import audio_master, captions
-
     ep = tmp_path / "videos" / "std_ep"
     (ep / "captions").mkdir(parents=True)
     captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي 2026"]}], ep / "captions" / "captions.ar.ttml", language="ar", apply_rtl=True)
     captions.write_ttml([{"start": 0.0, "end": 2.0, "lines": ["English test 2026"]}], ep / "captions" / "captions.en.ttml", language="en", apply_rtl=False)
-
     iso_ok = qc_local.check_iso_9241_ergonomics()
     assert iso_ok["ok"] is True and iso_ok["standards"] == ("ISO 9241-11", "ISO 9241-210")
     assert iso_ok["dimensions"] == {"effectiveness": True, "efficiency": True, "satisfaction": True}
-
     # 1. Missing ffmpeg: passes with warning when require_runtime_encoders=False, fails when True
     monkeypatch.setattr(qc_local.shutil, "which", lambda *_a, **_kw: None)
     v_skip = qc_local.detect_experimental_video_codecs()
@@ -4490,7 +3957,6 @@ def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp
     assert std_headless["ok"] is True and std_headless["warnings"] and "runtime encoders unverified" in std_headless["detail"]
     std_strict = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=True)
     assert std_strict["ok"] is False and any("libx265" in v for v in std_strict["violations"]) and any("aac" in v.lower() for v in std_strict["violations"])
-
     # 2. Present ffmpeg missing libx265 or aac always fails even with require_runtime_encoders=False
     monkeypatch.setattr(qc_local.shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
     monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: False)
@@ -4498,23 +3964,19 @@ def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp
     std_broken_enc = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path, require_runtime_encoders=False)
     assert std_broken_enc["ok"] is False and std_broken_enc["video_codecs"]["ok"] is False and std_broken_enc["audio_codecs"]["ok"] is False
     assert any("libx265" in v for v in std_broken_enc["violations"]) and any("aac" in v.lower() for v in std_broken_enc["violations"])
-
     # 3. Present ffmpeg with both encoders passes with dynamic verified detail; C2PA & ISO 9241 failures propagate
     monkeypatch.setattr(audio_master, "ffmpeg_supports_libx265", lambda **_kw: True)
     monkeypatch.setattr(audio_master, "detect_youtube_audio_codec_readiness", lambda **_kw: {"aac_lc_available": True, "opus_available": True, "eclipsa_iamf_muxer_available": False, "eclipsa_audio_standard": audio_master.ECLIPSA_AUDIO_STANDARD})
     std_verified = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
     assert std_verified["ok"] is True and not std_verified["warnings"] and "HEVC/AAC-LC encoders verified" in std_verified["detail"]
-
     with monkeypatch.context() as mp:
         mp.setattr(qc_local, "inspect_c2pa_provenance_readiness", lambda *_a, **_kw: {"ok": False, "tool_available": False, "detail": "C2PA failed"})
         std_c2pa = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
         assert std_c2pa["ok"] is False and any("C2PA failed" in v for v in std_c2pa["violations"])
-
     with monkeypatch.context() as mp:
         mp.setattr(qc_local, "check_iso_9241_ergonomics", lambda: {"ok": False, "violations": ["ISO 9241-11 violation"]})
         std_iso = qc_local.check_standards_readiness(episode_dir=ep, repo_root=tmp_path)
         assert std_iso["ok"] is False and any("ISO 9241-11 violation" in v for v in std_iso["violations"])
-
     # Also verify broken token fails check_iso_9241_ergonomics directly
     from components import tokens as tok
     with monkeypatch.context() as mp:
@@ -4527,14 +3989,12 @@ def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp
 def test_offline_url_hardening_ssimulacra2_and_asset_digest_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):
     """Offline URL hardening, SSIMULACRA2 path resolution, and visual asset digest caching/freshness."""
     from pipeline import build_video as bv
-
     for blocked in (
         "https://0x7f000001/a.png", "https://2130706433/a.png", "https://0177.0.0.1/a.png",
         "https://127.1/a.png", "https://localhost/a.png", "https://printer.local/a.png",
         "https://metadata.google.internal/computeMetadata", "https://intranet/logo.svg",
     ):
         assert media_selector.is_url_allowed(blocked) is False, f"Expected {blocked} to be rejected offline"
-
     assert not hasattr(qc_local, "_RAW_IMAGE_OPEN_EXEMPT_LINES")
     (tmp_path / "sub").mkdir()
     write_files({"ref.png": b"png", "dist.png": b"png"}, root=tmp_path)
@@ -4544,7 +4004,6 @@ def test_offline_url_hardening_ssimulacra2_and_asset_digest_caching(tmp_path: Pa
     monkeypatch.setattr(qc_local.subprocess, "run", lambda cmd, **_kw: seen_cmd.__setitem__(slice(None), list(cmd)) or SimpleNamespace(returncode=0, stdout="92.5\n", stderr=""))
     ssim_res = qc_local.measure_image_ssimulacra2(dist_p, ref_p)
     assert ssim_res["ok"] is True and ssim_res["score"] == 92.5 and seen_cmd == ["/usr/bin/ssimulacra2", str(ref_p.resolve()), str(dist_p.resolve())]
-
     assert {"brand", "emblems", "people", "products", "fonts", "icons"}.issubset(bv._VISUAL_ASSET_SUBDIRS)
     ep = tmp_path / "videos" / "ep"
     write_files({
@@ -4558,7 +4017,6 @@ def test_offline_url_hardening_ssimulacra2_and_asset_digest_caching(tmp_path: Pa
     prod_f.write_bytes(b"v2-updated")
     os.utime(prod_f, (prod_f.stat().st_atime + 5, prod_f.stat().st_mtime + 5))
     assert bv._shared_visual_assets_digest(tmp_path) != d1
-
     old_ts = 1_700_000_000.0
     for rel in ("videos/ep/chapters/shots01_demo.py", "assets/products/item.png", "assets/fonts/cairo.ttf", "assets/icons/badge.svg", "videos/ep/clips/S01Demo.png"):
         os.utime(tmp_path / rel, (old_ts, old_ts))
@@ -4569,7 +4027,6 @@ def test_offline_url_hardening_ssimulacra2_and_asset_digest_caching(tmp_path: Pa
 def test_iraq_pass_ast_editorial_rules_and_8k_plate_scaling():
     """IraqPass phone emblem/icon/scan_arc AST rules, fit_width > 10.4 cap, and 8K foreground plate scaling."""
     from components import realmedia as rm_mod
-
     bad_src = (
         "class S01Bad(ShotScene):\n"
         "    def construct(self):\n"
@@ -4579,12 +4036,10 @@ def test_iraq_pass_ast_editorial_rules_and_8k_plate_scaling():
         "        y = fit_width(p2, max_w=11.0)\n"
     )
     from pipeline import episode as ep_mod
-
     ep_rules = ep_mod.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT).editorial_rules
     jv = "\n".join(_scan_chapter_ast(bad_src, rel="videos/demo/chapters/shots01_bad.py", editorial_rules=ep_rules))
     for tok in ("IraqPass", "fingerprint", "show_scan_arc", "؟", "10.4"):
         assert tok in jv
-
     w_1080, s_1080 = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(1920, 1080))
     w_8k, s_8k = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(7680, 4320))
     assert w_8k > w_1080 and s_8k > s_1080
@@ -4597,16 +4052,13 @@ def test_canonical_manifest_qc_series_camera_prefixes_themes_notes_and_relevance
     assert {media_selector.normalize_wikimedia_series_stem(u) for u in tsub_urls} == {"tsubame4.0"}
     for prefix in ("P", "DSC", "DSCF", "DSCN", "IMG", "PXL", "DJI", "SAM", "CIMG", "MVIMG"):
         assert media_selector.normalize_wikimedia_series_stem(f"https://upload.wikimedia.org/wikipedia/commons/b/b1/Baghdad_Bridge_{prefix}04219.jpg") == "baghdad_bridge"
-
     url_viols: list[str] = []
     media_selector._check_manifest_entry_allowlist_and_8k({"source_type": "remote", "source_category": "real_photo", "source_url": ""}, "ch02/empty.jpg", {"upload.wikimedia.org"}, url_viols)
     assert any("empty source_url" in v for v in url_viols)
-
     write_json(tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "media_themes.json", {"p1": {"query": "Baghdad skyline", "context_ar": "سياق بغداد الرسمي"}})
     theme_viols: list[str] = []
     media_selector.audit_manifest_coverage_and_themes([{"path": "ch01/p1.jpg", "query": "Baghdad skyline", "context_ar": "سياق مختلف"}], root=tmp_path, episode=None, discover_referenced_assets_fn=lambda _ep: {}, violations=theme_viols)
     assert any("context_ar drift" in v for v in theme_viols)
-
     mpath = write_json(tmp_path / "assets" / "media_manifest.json", [make_manifest_entry(
         path="ch01/p1.jpg", query="Baghdad skyline", context_ar="سياق بغداد الرسمي",
         source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Intel_Server_Room.jpg",
@@ -4630,7 +4082,6 @@ def _git_commit_at(repo: Path, ts: int | str, msg: str = "initial", *, init: boo
 def test_clip_freshness_git_narrowing_and_manifest_diffs(tmp_path: Path, write_files):
     """Per-shot freshness narrows shot_helpers.py direct/transitive callers, ignores non-visual manifest edits, and fails closed on bad JSON."""
     png_bytes = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0) + b"\x00\x00\x00\x00"
-
     # 1. Direct & transitive caller narrowing on shot_helpers.py
     repo = write_files({
         "videos/demo/clips/ch01_S01Direct.png": png_bytes,
@@ -4648,13 +4099,11 @@ def test_clip_freshness_git_narrowing_and_manifest_diffs(tmp_path: Path, write_f
     ep = repo / "videos" / "demo"
     _git_commit_at(repo, 1700000000, "initial", init=True)
     assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)["ok"] is True
-
     (repo / "components" / "shot_helpers.py").write_text("def changed_fn(): return 99\ndef untouched_fn(): return 2\n", encoding="utf-8")
     _git_commit_at(repo, 1700003600, "edit changed_fn")
     res = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
     joined = "\n".join(res["violations"])
     assert not res["ok"] and "ch01_S01Direct.png" in joined and "ch01_S02Transitive.png" in joined and "ch01_S03Clean.png" not in joined
-
     # 2. Manifest visual vs non-visual diffs and malformed JSON fail-closed
     base_entries = [
         {"path": "a.jpg", "shots": ["S01A"], "content_sha256": "a" * 64, "scrim_opacity": 0.6, "screening_notes": "v1"},
@@ -4667,18 +4116,15 @@ def test_clip_freshness_git_narrowing_and_manifest_diffs(tmp_path: Path, write_f
     }, root=tmp_path / "repo_manifest")
     mep, manifest = mrepo / "videos" / "demo", mrepo / "assets" / "media_manifest.json"
     _git_commit_at(mrepo, 1700000000, "initial", init=True)
-
     non_vis = [dict(base_entries[0], screening_notes="v2 note"), dict(base_entries[1])]
     manifest.write_text(json.dumps(non_vis), encoding="utf-8")
     _git_commit_at(mrepo, 1700003600, "non-vis")
     assert qc_local.check_clip_freshness(episode_dir=mep, repo_root=mrepo, strict=True)["ok"] is True
-
     manifest.write_text(json.dumps([dict(non_vis[0], content_sha256="c" * 64), dict(non_vis[1])]), encoding="utf-8")
     _git_commit_at(mrepo, 1700007200, "vis")
     res_vis = qc_local.check_clip_freshness(episode_dir=mep, repo_root=mrepo, strict=True)
     jv = "\n".join(res_vis["violations"])
     assert not res_vis["ok"] and "ch01_S01A.png" in jv and "ch01_S02B.png" not in jv
-
     manifest.write_text("{broken json", encoding="utf-8")
     _git_commit_at(mrepo, 1700010800, "broken")
     res_bad = qc_local.check_clip_freshness(episode_dir=mep, repo_root=mrepo, strict=True)
@@ -4688,7 +4134,6 @@ def test_clip_freshness_git_narrowing_and_manifest_diffs(tmp_path: Path, write_f
 
 def test_ast_bold_headings_and_fit_width_guards():
     """AST rules enforce BOLD on heading editorial_line (>=42pt), scaled_ar_label (>=34pt), and fit_width <= 10.4."""
-
     bad_src = (
         "class S99Heading(ShotScene):\n"
         "    def construct(self):\n"
@@ -4709,7 +4154,6 @@ def test_ast_bold_headings_and_fit_width_guards():
     assert "fit_width(..., 11.2) exceeds HEADLINE_MAX_WIDTH" in bad_hits
     assert "fit_width(..., 10.8) exceeds HEADLINE_MAX_WIDTH" in bad_hits
     assert "fit_width(..., 10.6) exceeds HEADLINE_MAX_WIDTH" in bad_hits
-
     ok_src = (
         "class S99HeadingOk(ShotScene):\n"
         "    def construct(self):\n"
@@ -4727,10 +4171,8 @@ def test_ast_bold_headings_and_fit_width_guards():
 
 def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path):
     """Manifest QC enforces 0.50 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and domestic/sign/riverbank plates."""
-
     assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
     mpath = tmp_path / "m.json"
-
     # 1. Ratio floor 0.50 rejects 1/3 (33.3%) and accepts 1/2 (50.0%)
     ratio_entries = [
         make_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_P1.jpg"),
@@ -4740,11 +4182,9 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
     mpath.write_text(json.dumps(ratio_entries), encoding="utf-8")
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
     assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
-
     mpath.write_text(json.dumps(ratio_entries[:2]), encoding="utf-8")
     ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
     assert ok_res["ok"] is True
-
     # 2. Corporate brand, Iraqi Arabic ministry foreign US lab (no English MENA tokens), residential interior, traffic sign, rural riverbank
     bad_entries = [
         make_manifest_entry(path="b1.jpg", query="corporate office architecture", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Kolb_home_office_interior_design_by_Zalaba.jpg"),
@@ -4774,7 +4214,6 @@ def test_qc_local_offline_phone_svg_and_camera_hud_guards(tmp_path: Path, write_
 
 
 def test_check_retention_pacing_rejects_injected_defects(tmp_path: Path):
-
     ep_dir = tmp_path / "videos" / "demo"
     (ep_dir / "chapters").mkdir(parents=True)
     (ep_dir / "script_segments.json").write_text(
@@ -4816,7 +4255,6 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     assert live["checked_shots"] == 138
     assert live["measured_titles"] == 138
     assert live["min_pt"] == 52.0 and live["max_pt"] == 52.0
-
     # Synthetic positive cases (standalone header_zone, default header_zone, portrait title_mob, main_title)
     good_ch = tmp_path / "good" / "videos" / "demo" / "chapters"
     good_ch.mkdir(parents=True)
@@ -4838,7 +4276,6 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
     good_res = qc_local.audit_main_title_scale_band(episode_dir=good_ch.parent, repo_root=tmp_path / "good")
     assert good_res["ok"] is True, f"Unexpected violations: {good_res['violations']}"
     assert good_res["checked_shots"] == 4 and good_res["measured_titles"] == 4
-
     # Synthetic negative cases (oversized standalone header, oversized SIZE.headline portrait, cramped portrait, missing)
     bad_ch = tmp_path / "bad" / "videos" / "demo" / "chapters"
     bad_ch.mkdir(parents=True)
@@ -4875,12 +4312,10 @@ def test_audit_main_title_scale_band_positive_and_negative(tmp_path: Path):
 def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image):
     """Verify _load_reference_logo_palette and _evaluate_top_left_logo_palette work without numpy."""
     Image = pil_image
-
     ref_logo = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
     qc_local._LOGO_PALETTE_REF_CACHE.clear()
     ref_with_np = qc_local._load_reference_logo_palette(ref_logo)
     assert ref_with_np is not None and ref_with_np["blue_ratio"] >= 0.0
-
     # Build a synthetic 320x180 PNG with gold/blue pixels in the top-left logo box
     img = Image.new("RGBA", (320, 180), (14, 17, 26, 255))
     for y in range(6, 28):
@@ -4890,7 +4325,6 @@ def test_logo_palette_pil_fallback_when_numpy_unavailable(monkeypatch: pytest.Mo
             img.putpixel((x, y), (56, 130, 224, 255))  # blue
     with_np_eval = qc_local._evaluate_top_left_logo_palette(img, logo_reference_path=ref_logo)
     assert with_np_eval is not None
-
     # Now block numpy import and clear cache so the pure-PIL path executes
     monkeypatch.setitem(sys.modules, "numpy", None)
     qc_local._LOGO_PALETTE_REF_CACHE.clear()
@@ -4932,7 +4366,6 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     assert qc_local.QUALITY_WEIGHTS.get("camera_and_hud_contracts") == 5
     assert qc_local.QUALITY_WEIGHTS.get("root_pytest") == 25
     assert sum(qc_local.QUALITY_WEIGHTS.values()) == 100
-
     # 1. Failing camera_and_hud_contracts deducts 5 points and fails gate
     all_pass = [{"name": k, "ok": True, "detail": "ok"} for k in qc_local.QUALITY_WEIGHTS]
     cam_fail = [
@@ -4942,17 +4375,13 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     rep_cam_fail = qc_local.compute_quality_score(cam_fail)
     assert rep_cam_fail["passed"] is False and rep_cam_fail["score"] == 95
     assert "camera_and_hud_contracts" in qc_local.format_quality_score_report(rep_cam_fail)
-
     # 2. Unweighted failing check forces passed=False and is recorded (never silently 100/100 PASS)
-    rep_unweighted = qc_local.compute_quality_score(
-        [*all_pass, {"name": "extra_unweighted_guard", "ok": False, "detail": "broken"}]
-    )
+    rep_unweighted = qc_local.compute_quality_score([*all_pass, {"name": "extra_unweighted_guard", "ok": False, "detail": "broken"}])
     assert rep_unweighted["score"] == 100
     assert rep_unweighted["passed"] is False
     assert len(rep_unweighted["unweighted_failures"]) == 1
     assert rep_unweighted["unweighted_failures"][0]["name"] == "extra_unweighted_guard"
     assert "extra_unweighted_guard" in qc_local.format_quality_score_report(rep_unweighted)
-
     # 3. check_live_delivery_readiness enforces camera_and_hud_contracts (including precomputed failure)
     ep_dir = tmp_path / "videos" / "demo"
     ep_dir.mkdir(parents=True)
@@ -4972,7 +4401,6 @@ def test_camera_hud_weighted_gate_unweighted_fail_closed_and_delivery_audit(tmp_
     assert audit["checks"]["camera_and_hud_contracts"]["ok"] is False
     assert audit["ok"] is False
     assert any("synthetic 3D HUD violation" in v for v in audit["violations"])
-
     # 4. WCAG track audit catches dark hardcoded track_color overrides in chapter AST
     bad_repo = tmp_path / "wcag_override_repo"
     ch_dir = bad_repo / "videos" / "demo" / "chapters"
@@ -5018,11 +4446,9 @@ def _setup_freshness_git_repo(tmp_path: Path):
     (repo / "assets" / "fonts" / "Kufam.ttf").write_bytes(b"TTF0")
     for cname in ("ch01_S01Direct.png", "ch01_S02Transitive.png", "ch01_S03Untouched.png", "ch02_S04NoCards.png"):
         (ep / "clips" / cname).write_bytes(b"PNG")
-
     def _git(*args: str, ts: str = "1700000000 +0000") -> None:
         env = {"GIT_AUTHOR_DATE": ts, "GIT_COMMITTER_DATE": ts, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True, env=env)
-
     _git_commit_at(repo, 1700000000, "initial", init=True)
     return repo, ep, _git
 
@@ -5030,7 +4456,6 @@ def _setup_freshness_git_repo(tmp_path: Path):
 def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: Path):
     """Non-visual asset metadata is excluded from freshness deps and strict components/*.py narrow per shot."""
     repo, ep, _git = _setup_freshness_git_repo(tmp_path)
-
     # 1. Editing non-visual metadata & license files triggers 0 stale clips
     (repo / "assets" / "people" / "portraits_metadata.json").write_text('{"v": 2}\n', encoding="utf-8")
     (repo / "assets" / "fonts" / "Kufam-OFL.txt").write_text("OFL v2\n", encoding="utf-8")
@@ -5038,7 +4463,6 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     _git("commit", "-m", "meta", ts="1700001000 +0000")
     res_meta = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
     assert res_meta["ok"] is True and res_meta["stale_shots"] == []
-
     # 2. Editing only editorial_line in components/cards.py flags only direct + transitive callers
     (repo / "components" / "cards.py").write_text(
         "CONST_A = 1\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
@@ -5049,7 +4473,6 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
     res_narrow = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
     assert res_narrow["ok"] is False
     assert sorted(res_narrow["stale_shots"]) == ["ch01_S01Direct.png", "ch01_S02Transitive.png"]
-
     # 3. Editing an unused simple top-level constant stays narrowed; complex top-level stmt fails closed
     (repo / "components" / "cards.py").write_text(
         "CONST_A = 2\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n    return editorial_line()\n\ndef unused_card():\n    return 2\n",
@@ -5072,7 +4495,6 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
 def test_episode_plugin_warm_cache_zero_resolve_and_traversal_rejection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """load_episode_plugin warm string-slug cache hit performs 0 Path.resolve calls while rejecting traversal."""
     from pipeline import episode as ep_mod
-
     ep_root = tmp_path / "ep_cache_repo"
     ep_dir = ep_root / "videos" / "fast-slug"
     ep_dir.mkdir(parents=True)
@@ -5081,20 +4503,16 @@ def test_episode_plugin_warm_cache_zero_resolve_and_traversal_rejection(tmp_path
     try:
         loaded = ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root)
         assert loaded is not None and loaded.slug == "fast-slug"
-
         resolve_calls = 0
         orig_resolve = Path.resolve
-
         def _counting_resolve(self, *a, **kw):
             nonlocal resolve_calls
             resolve_calls += 1
             return orig_resolve(self, *a, **kw)
-
         monkeypatch.setattr(Path, "resolve", _counting_resolve)
         assert ep_mod.load_episode_plugin("fast-slug", repo_root=resolved_ep_root) is loaded
         assert ep_mod.load_episode_plugin("fast-slug", repo_root=str(resolved_ep_root)) is loaded
         assert resolve_calls == 0
-
         with pytest.raises(ValueError):
             ep_mod.load_episode_plugin("../outside", repo_root=resolved_ep_root)
         with pytest.raises(ValueError):
@@ -5120,7 +4538,6 @@ def test_audit_clips_loads_reference_logo_palette_once(tmp_path: Path, monkeypat
     ref_draw.rectangle((4, 4, 44, 44), fill=(55, 70, 220, 255))
     ref_draw.rectangle((44, 4, 60, 44), fill=(220, 170, 40, 255))
     ref_logo.save(pal_repo / "assets" / "brand" / "logo_nobg.png")
-
     for cname in ("ch01_S01A.png", "ch01_S02B.png", "ch01_S03C.png"):
         im = pil_image.new("RGB", (128, 72), (18, 0, 43))
         d = pil_draw.Draw(im)
@@ -5128,15 +4545,12 @@ def test_audit_clips_loads_reference_logo_palette_once(tmp_path: Path, monkeypat
         d.rectangle((10, 2, 14, 10), fill=(220, 170, 40))
         d.rectangle((32, 20, 96, 52), fill=(240, 240, 245))
         im.save(pal_ep / "clips" / cname)
-
     palette_load_calls = 0
     orig_load_palette = qc_local._load_reference_logo_palette
-
     def _counting_load_palette(path):
         nonlocal palette_load_calls
         palette_load_calls += 1
         return orig_load_palette(path)
-
     monkeypatch.setattr(qc_local, "_load_reference_logo_palette", _counting_load_palette)
     clips_res = qc_local.audit_clips_directory(
         episode_dir=pal_ep, repo_root=pal_repo, expected_size=(128, 72),
@@ -5182,7 +4596,6 @@ def test_visual_qc_sat_mask_ratio_numpy_and_pil_parity(pil_image, pil_draw, np_m
     for x0, y0, x1, y1 in boxes:
         expected_np = round(float(np.count_nonzero(fg_ref[y0:y1, x0:x1])) / float((y1 - y0) * (x1 - x0)), 4)
         assert np_mask_ratio((x0, y0, x1, y1)) == expected_np
-
     pil_fg_ref = qc_local._build_visual_qc_foreground_mask(
         test_im, luma_threshold=qc_local.VISUAL_QC_LUMA_THRESHOLD,
         color_peak_threshold=qc_local.VISUAL_QC_COLOR_PEAK_THRESHOLD, edge_threshold=qc_local.VISUAL_QC_EDGE_THRESHOLD,
@@ -5203,14 +4616,12 @@ def test_check_clip_freshness_batched_git_cat_file_and_zero_git_show(tmp_path: P
         **{f"videos/demo-ep/clips/{c}": b"PNG" for c in ("ch01_S01Changed.png", "ch01_S02Manifest.png", "ch01_S03Clean.png", "ch02_S04Other.png")},
     }, root=git_repo)
     _git_commit_at(git_repo, 1700000000, "init", init=True)
-
     write_files({
         "components/cards.py": "def fn_a():\n    return 99\n\ndef fn_b():\n    return 2\n",
         "videos/demo-ep/chapters/shots01_intro.py": "from components.cards import fn_a, fn_b\nclass S01Changed:\n    def build(self): return fn_a() + 1\nclass S02Manifest:\n    def build(self): return fn_b()\nclass S03Clean:\n    def build(self): return fn_b()\n",
         "assets/media_manifest.json": json.dumps([{"shots": ["S02Manifest"], "path": "a.jpg", "content_sha256": "222"}]),
     }, root=git_repo)
     _git_commit_at(git_repo, 1700002000, "update deps")
-
     git_cmds: list[list[str]] = []
     orig_run_sub = qc_local._common_run_subprocess
     monkeypatch.setattr(qc_local, "_common_run_subprocess", lambda cmd, *a, **kw: (git_cmds.append([str(x) for x in cmd]) if cmd and str(cmd[0]) == "git" else None) or orig_run_sub(cmd, *a, **kw))
@@ -5238,7 +4649,6 @@ def test_qc_local_main_forwards_precomputed_audits_to_live_delivery(monkeypatch:
 
 def test_pipeline_import_dag_and_zero_dual_import_shims(repo_ast_cache):
     """Verify strict Layer-0 DAG in pipeline/common.py and zero dual-import shims across actionable pipeline/ modules."""
-
     common_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "common.py")
     common_comp_imports = [
         node.lineno
@@ -5249,7 +4659,6 @@ def test_pipeline_import_dag_and_zero_dual_import_shims(repo_ast_cache):
         )
     ]
     assert not common_comp_imports, f"pipeline/common.py must not import components.*: lines {common_comp_imports}"
-
     excluded_pipeline_files = {"thumbnail_gen.py", "brand_assets.py"}
     sibling_names = {p.stem for p in (REPO_ROOT / "pipeline").glob("*.py")}
     shim_hits: list[str] = []
@@ -5283,7 +4692,6 @@ def test_pipeline_import_dag_and_zero_dual_import_shims(repo_ast_cache):
 def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache):
     """Verify config-driven rules, declarative media provider specs, and headless pipeline import safety without Manim."""
     from pipeline import audio_master, common, media_selector
-
     qc_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "qc_local.py")
     plan_imports = [
         node.lineno
@@ -5305,10 +4713,8 @@ def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache)
         assert not hasattr(qc_local, dead_sym), f"Dead symbol still exported on qc_local: {dead_sym}"
     for dead_helper in ("cine_cued", "cine_graph", "cine_linear"):
         assert dead_helper not in qc_local._PRODUCTION_PACING_HELPERS
-
     assert len(media_selector._MEDIA_PROVIDER_SPECS) >= 10
     assert callable(common.ffprobe_typed) and callable(audio_master.probe_media_duration)
-
     proc = subprocess.run(
         [
             sys.executable, "-c",
@@ -5350,12 +4756,10 @@ _BANNED_SHARED_HELPER_PREFIXES = (
 
 
 def _expr_uses_any_name(expr, names: set[str] | frozenset[str]) -> bool:
-
     return any(isinstance(sub, ast.Name) and sub.id in names for sub in ast.walk(expr))
 
 
 def _expr_is_live_repo_path(expr, live_vars: set[str]) -> bool:
-
     if _expr_uses_any_name(expr, _TMP_PATH_ROOTS):
         return False
     if _expr_uses_any_name(expr, _LIVE_REPO_PATH_ROOTS | live_vars):
@@ -5370,93 +4774,59 @@ def _expr_is_live_repo_path(expr, live_vars: set[str]) -> bool:
 
 
 def _expr_targets_py_file(expr) -> bool:
-
-    return any(
-        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.endswith(".py")
-        for sub in ast.walk(expr)
-    )
+    return any(isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.endswith(".py") for sub in ast.walk(expr))
 
 
 def _audit_scope_reads_and_source_scraping(fname: str, scope_node) -> list[str]:
-
     violations: list[str] = []
     live_vars: set[str] = set()
     py_src_vars: set[str] = set()
-
-    # Two-pass taint propagation for local path aliases derived from live repo roots
     for _ in range(2):
         for n in ast.walk(scope_node):
-            if isinstance(n, ast.Assign):
-                if _expr_is_live_repo_path(n.value, live_vars):
-                    for t in n.targets:
-                        if isinstance(t, ast.Name):
-                            live_vars.add(t.id)
-            elif isinstance(n, ast.For):
-                if _expr_is_live_repo_path(n.iter, live_vars) and isinstance(n.target, ast.Name):
-                    live_vars.add(n.target.id)
-
+            if isinstance(n, ast.Assign) and _expr_is_live_repo_path(n.value, live_vars):
+                live_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
+            elif isinstance(n, ast.For) and _expr_is_live_repo_path(n.iter, live_vars) and isinstance(n.target, ast.Name):
+                live_vars.add(n.target.id)
     for n in ast.walk(scope_node):
         if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute):
             attr = n.value.func.attr
             if attr in ("get_source", "get_source_lower", "getsource"):
-                for t in n.targets:
-                    if isinstance(t, ast.Name):
-                        py_src_vars.add(t.id)
+                py_src_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
             elif attr == "get_source_and_tree":
-                for t in n.targets:
-                    if isinstance(t, ast.Tuple) and t.elts and isinstance(t.elts[0], ast.Name):
-                        py_src_vars.add(t.elts[0].id)
-            elif attr == "read_text" and _expr_targets_py_file(n.value.func.value) and _expr_is_live_repo_path(n.value.func.value, live_vars):
-                for t in n.targets:
-                    if isinstance(t, ast.Name):
-                        py_src_vars.add(t.id)
-            elif attr == "get_text" and n.value.args and _expr_targets_py_file(n.value.args[0]):
-                for t in n.targets:
-                    if isinstance(t, ast.Name):
-                        py_src_vars.add(t.id)
-
+                py_src_vars.update(t.elts[0].id for t in n.targets if isinstance(t, ast.Tuple) and t.elts and isinstance(t.elts[0], ast.Name))
+            elif (
+                (attr == "read_text" and _expr_targets_py_file(n.value.func.value) and _expr_is_live_repo_path(n.value.func.value, live_vars))
+                or (attr == "get_text" and n.value.args and _expr_targets_py_file(n.value.args[0]))
+            ):
+                py_src_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
     for n in ast.walk(scope_node):
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "read_text":
-            if _expr_is_live_repo_path(n.func.value, live_vars):
-                violations.append(f"{fname}:{n.lineno} uncached live-repo .read_text() outside conftest.py")
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "read_text" and _expr_is_live_repo_path(n.func.value, live_vars):
+            violations.append(f"{fname}:{n.lineno} uncached live-repo .read_text() outside conftest.py")
         if isinstance(n, ast.Assert):
             for sub in ast.walk(n.test):
                 if not (isinstance(sub, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in sub.ops)):
                     continue
-                is_literal_left = isinstance(sub.left, (ast.Constant, ast.JoinedStr)) and (
-                    not isinstance(sub.left, ast.Constant) or isinstance(sub.left.value, str)
-                )
-                if not is_literal_left:
+                if not (isinstance(sub.left, (ast.Constant, ast.JoinedStr)) and (not isinstance(sub.left, ast.Constant) or isinstance(sub.left.value, str))):
                     continue
                 for comp in sub.comparators:
-                    is_py_src = (
-                        (isinstance(comp, ast.Name) and comp.id in py_src_vars)
-                        or (
-                            isinstance(comp, ast.Call)
-                            and isinstance(comp.func, ast.Attribute)
-                            and (
-                                comp.func.attr in ("get_source", "get_source_lower", "getsource")
-                                or (comp.func.attr == "read_text" and _expr_targets_py_file(comp.func.value) and _expr_is_live_repo_path(comp.func.value, live_vars))
-                            )
+                    is_py_src = (isinstance(comp, ast.Name) and comp.id in py_src_vars) or (
+                        isinstance(comp, ast.Call) and isinstance(comp.func, ast.Attribute) and (
+                            comp.func.attr in ("get_source", "get_source_lower", "getsource")
+                            or (comp.func.attr == "read_text" and _expr_targets_py_file(comp.func.value) and _expr_is_live_repo_path(comp.func.value, live_vars))
                         )
                     )
                     if is_py_src:
-                        violations.append(
-                            f"{fname}:{sub.lineno} literal substring assertion on production Python source outside conftest.py"
-                        )
+                        violations.append(f"{fname}:{sub.lineno} literal substring assertion on production Python source outside conftest.py")
     return violations
 
 
 def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_re) -> list[str]:
     """Audit test file sources/ASTs for canonical file set, raw skips, uncached live reads, source scraping, duplicates, and LOC."""
-    import io
     import tokenize
-
     violations: list[str] = []
     if len(file_map) > 6 or set(file_map.keys()) != _CANONICAL_TEST_FILES:
         extra = sorted(set(file_map.keys()) - _CANONICAL_TEST_FILES)
         violations.append(f"tests/ must contain strictly the 6 canonical .py files (got {len(file_map)}, extra={extra})")
-
     for fname, (src, tree) in sorted(file_map.items()):
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -5508,16 +4878,12 @@ def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_
 
 def test_local_test_suite_hygiene_guard(repo_ast_cache):
     """Fast local guard enforcing canonical test files, zero raw skips, cached reads, AST checks, and <80 LOC cap."""
-    import re
-
     stale_token = "template" + "/"
     wave_re = re.compile(r"\bWave\s*(?:\d+[A-Za-z0-9\-]*|[A-Z]\d+[A-Za-z0-9\-]*)\b", re.IGNORECASE)
-
     tests_dir = REPO_ROOT / "tests"
     live_map = {p.name: repo_ast_cache.get_source_and_tree(p) for p in sorted(tests_dir.glob("*.py"))}
     live_violations = _audit_test_suite_hygiene_sources(live_map, stale_token=stale_token, wave_re=wave_re)
     assert not live_violations, "Test-suite hygiene violations:\n" + "\n".join(live_violations)
-
     bad_src = (
         f'"""Legacy {stale_token}brand helper for W' + 'ave 99A."""\n'
         f"# stale {stale_token} and W" + "ave 42B comment\n"
@@ -5558,13 +4924,10 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
         assert expected in bad_violations, f"Missing expected hygiene violation {expected!r} in:\n{bad_violations}"
 
 
-def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(
-    tmp_path: Path, live_episode_facts_audit, live_editorial_bidi_audit
-):
+def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(tmp_path: Path, live_episode_facts_audit, live_editorial_bidi_audit):
     """Scene-fact parity & non-paragraph newline gates pass live repo and fail on all 6 contradiction patterns."""
     assert live_episode_facts_audit["ok"] is True
     assert live_editorial_bidi_audit["ok"] is True
-
     demo = tmp_path / "videos" / "parity_demo"
     (demo / "chapters").mkdir(parents=True)
     bad_shot = (
@@ -5590,7 +4953,6 @@ def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(
     assert facts_res["ok"] is False
     for tok in ("mismatched 100-day plan", "يختلف كلياً", "المستشار الاقتصادي", "Jordan former", "Jordan current", "missing tanween"):
         assert tok in facts_str, f"Expected {tok!r} in {facts_str}"
-
     bidi_res = qc_local.audit_episode_editorial_and_bidi_hygiene(demo, repo_root=tmp_path)
     bidi_str = "\n".join(bidi_res["violations"])
     assert bidi_res["ok"] is False and "_ar_scaled" in bidi_str and "ar_paragraph" not in bidi_str
@@ -5599,7 +4961,6 @@ def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(
 def test_nine_shot_fact_parity_rules_positive_and_negative(tmp_path: Path, live_episode_facts_audit):
     """All nine audited shot fact-parity rules and S29 plate ban pass compliant scenes and catch regressions."""
     assert live_episode_facts_audit["ok"] is True
-
     good_ep, bad_ep = tmp_path / "videos" / "parity_nine_good", tmp_path / "videos" / "parity_nine_bad"
     (good_ep / "chapters").mkdir(parents=True)
     (bad_ep / "chapters").mkdir(parents=True)
@@ -5622,7 +4983,6 @@ def test_nine_shot_fact_parity_rules_positive_and_negative(tmp_path: Path, live_
     (good_ep / "chapters" / "shots01_good.py").write_text(good_src, encoding="utf-8")
     good_res = qc_local.check_episode_facts_caveats(good_ep, repo_root=tmp_path)
     assert good_res["ok"] is True and good_res["violations"] == [], good_res["violations"]
-
     bad_src = "\n".join([
         "from episode_facts import CANONICAL_MINISTRY_NAME_AR",
         'class S29TheMath:\n    def construct(self): x = ("kirkuk_bazaar.jpg", "ضريبة الأرباح الواقعية")',
@@ -5650,7 +5010,6 @@ def test_nine_shot_fact_parity_rules_positive_and_negative(tmp_path: Path, live_
 
 def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
     """_audit_driver_word_cues enforces provisional-to-SRT drift bounds and minimum inter-shot token span floor."""
-
     ep = tmp_path / "videos" / "drift_demo"
     (ep / "chapters").mkdir(parents=True)
     (ep / "captions").mkdir(parents=True)
@@ -5666,7 +5025,6 @@ def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
         encoding="utf-8",
     )
     (ep / "captions" / "captions.ar.srt").write_text(f"1\n00:00:00,000 --> 00:00:20,000\n{text}\n", encoding="utf-8")
-
     # Good: >= 5 token inter-shot span and provisional timestamps matching SRT
     (ep / "chapters" / "drivers.py").write_text(
         'CH01_WORD_CUES = [("s01.a", "بغداد", 0.0), ("s02.a", "ميسان", 10.0)]\n'
@@ -5674,7 +5032,6 @@ def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
         encoding="utf-8",
     )
     assert qc_local._audit_driver_word_cues(ep, "videos/drift_demo")["ok"] is True
-
     # Bad: provisional timestamp drifts > 3.0s from SRT AND inter-shot span is only 3 tokens (< 5 floor)
     (ep / "chapters" / "drivers.py").write_text(
         'CH01_WORD_CUES = [("s01.a", "بغداد", 0.0), ("s02.a", "أربيل", 12.0)]\n'
@@ -5688,7 +5045,6 @@ def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
 
 def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Path):
     """_audit_sources_export passes --episode and --log when configured log exists, and skips --log when absent."""
-
     (tmp_path / "pipeline").mkdir(parents=True)
     (tmp_path / "pipeline" / "sources_tool.py").write_text("# stub\n", encoding="utf-8")
     ep = tmp_path / "videos" / "demo-ep"
@@ -5696,19 +5052,15 @@ def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Pat
     log_file = ep / "verification-demo.md"
     log_file.write_text("# log\n", encoding="utf-8")
     (ep / "episode.json").write_text(json.dumps({"verification": {"log_filename": log_file.name}}), encoding="utf-8")
-
     calls: list[list[str]] = []
-
     def _runner(sub_args, *, root, tool_path):
         calls.append(list(sub_args))
         if sub_args and sub_args[0] == "export-youtube":
             return 0, "https://example.org/deep/article\n", ""
         return 0, "OK\n", ""
-
     res_with_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
     assert res_with_log["ok"] is True
     assert ["lint", "--episode", "demo-ep", "--log", str(log_file)] in calls
-
     calls.clear()
     log_file.unlink()
     res_no_log = qc_local._audit_sources_export(tmp_path, strict_lint=True, sources_runner=_runner, episode_dir=ep)
@@ -5720,13 +5072,9 @@ def test_audit_sources_export_passes_episode_verification_log_flag(tmp_path: Pat
 def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify measure_video_vmaf phone-model filtergraph parses and scores higher in live libavfilter."""
     import ctypes
-    import types
-
     import av
-
     libs = list(Path(av.__file__).resolve().parent.parent.glob("av.libs/libavfilter*"))
     assert libs, "Bundled libavfilter shared library expected when requires_pyav passes"
-
     lib = ctypes.CDLL(str(libs[0]))
     lib.avfilter_graph_alloc.restype = ctypes.c_void_p
     lib.avfilter_graph_free.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
@@ -5736,12 +5084,10 @@ def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch
     lib.avfilter_graph_config.restype = ctypes.c_int
     lib.avfilter_graph_request_oldest.argtypes = [ctypes.c_void_p]
     lib.avfilter_graph_request_oldest.restype = ctypes.c_int
-
     dist, ref = tmp_path / "dist.mp4", tmp_path / "ref.mp4"
     dist.write_bytes(b"ftyp")
     ref.write_bytes(b"ftyp")
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda **_kw: True)
-
     def _run_in_libavfilter(argv, **_kw):
         lavfi = argv[argv.index("-lavfi") + 1]
         vmaf_part = lavfi.split("[dist][ref]", 1)[1]
@@ -5758,7 +5104,6 @@ def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch
             pass
         lib.avfilter_graph_free(ctypes.byref(g))
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-
     monkeypatch.setattr(qc_local, "_common_run_subprocess", _run_in_libavfilter)
     base = qc_local.measure_video_vmaf(dist, ref, model="vmaf_v0.6.1", phone_model=False)
     phone = qc_local.measure_video_vmaf(dist, ref, model="vmaf_v0.6.1", phone_model=True)
@@ -5771,31 +5116,25 @@ def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch
 def test_clip_qc_disk_cache_invalidation_and_pil_fast_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify _scan_clips_pngs_parallel disk cache hit/invalidation and PIL visual QC fast path."""
     from PIL import Image, ImageDraw
-
     clips = [tmp_path / "c1.png", tmp_path / "c2.png"]
     for idx, p in enumerate(clips):
         im = Image.new("RGB", (160, 90), (14, 18, 36))
         draw = ImageDraw.Draw(im)
         draw.rectangle((30, 20, 120, 68), fill=(220 - idx * 20, 210, 240))
         im.save(p)
-
     cache_file = tmp_path / "build" / "qc_clip_visual_cache.json"
     calls: list[str] = []
     orig_inspect = qc_local._inspect_clip_png_single_pass
-
     def _counting_inspect(png_path, **kw):
         calls.append(Path(png_path).name)
         return orig_inspect(png_path, **kw)
-
     monkeypatch.setattr(qc_local, "_inspect_clip_png_single_pass", _counting_inspect)
     kw = dict(expected_size=(160, 90), check_flat_background=True, include_visual_qc=True, check_cicp=False, max_workers=1, cache_path=cache_file)
     res1 = qc_local._scan_clips_pngs_parallel(clips, **kw)
     assert sorted(calls) == ["c1.png", "c2.png"] and cache_file.is_file()
-
     calls.clear()
     res2 = qc_local._scan_clips_pngs_parallel(clips, **kw)
     assert calls == [] and res2[clips[0]][0]["visual_qc"] == res1[clips[0]][0]["visual_qc"]
-
     # Mutate only c1.png -> only c1.png is re-scanned
     im_mod = Image.new("RGB", (160, 90), (14, 18, 36))
     ImageDraw.Draw(im_mod).rectangle((40, 25, 110, 60), fill=(250, 245, 220))
@@ -5804,7 +5143,6 @@ def test_clip_qc_disk_cache_invalidation_and_pil_fast_path(tmp_path: Path, monke
     os.utime(clips[0], ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
     res3 = qc_local._scan_clips_pngs_parallel(clips, **kw)
     assert calls == ["c1.png"] and res3[clips[0]][0]["visual_qc"] is not None
-
     # Option change invalidates cache entries cleanly
     calls.clear()
     qc_local._scan_clips_pngs_parallel(clips, **{**kw, "include_visual_qc": False})
@@ -5814,7 +5152,6 @@ def test_clip_qc_disk_cache_invalidation_and_pil_fast_path(tmp_path: Path, monke
 def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify single-pass _audit_portrait_shots_layout (no ast.walk) and zero-is_file icon discovery."""
     from pipeline import build_video
-
     ep = tmp_path / "videos" / "demo"
     (ep / "chapters").mkdir(parents=True)
     ch = ep / "chapters" / "ch01_demo.py"
@@ -5825,15 +5162,12 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path
         "class S03Multi:\n    def construct(self):\n        framed_portrait_clean('a', height=3.0)\n        framed_portrait_clean('b', height=3.0)\n",
         encoding="utf-8",
     )
-
     walk_calls = 0
     orig_walk = ast.walk
-
     def _forbid_walk(node):
         nonlocal walk_calls
         walk_calls += 1
         return orig_walk(node)
-
     monkeypatch.setattr(ast, "walk", _forbid_walk)
     hits = qc_local._audit_portrait_shots_layout(ep, min_single_speaker_height=4.8)
     assert walk_calls == 0
@@ -5842,7 +5176,6 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path
     assert any("_boxless_portrait` called" in h for h in hits)
     assert any("(S01Bad)" in h and "omits explicit height=" in h for h in hits)
     assert any("(S02Short)" in h and "height=3.20 < 4.80" in h for h in hits)
-
     icons = tmp_path / "assets" / "icons"
     (icons / "bootstrap").mkdir(parents=True)
     (icons / "brands").mkdir(parents=True)
@@ -5851,18 +5184,15 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path
     bank_svg.write_text("<svg/>", encoding="utf-8")
     brand_png.write_bytes(b"\x89PNG\r\n\x1a\n")
     ch.write_text("ICONS = ['bank', 'brands/zain', 'assets/icons/bootstrap/bank.svg', 'missing_icon']\n", encoding="utf-8")
-
     build_video._ICONS_DIR_INDEX_CACHE.clear()
     build_video._EPISODE_REFERENCED_ICONS_CACHE.clear()
     orig_is_file = Path.is_file
     icon_is_file_calls = 0
-
     def _spy_is_file(self):
         nonlocal icon_is_file_calls
         if "assets/icons" in self.as_posix():
             icon_is_file_calls += 1
         return orig_is_file(self)
-
     monkeypatch.setattr(Path, "is_file", _spy_is_file)
     found = build_video._discover_episode_referenced_icon_files(tmp_path, ep)
     assert icon_is_file_calls == 0
@@ -5874,7 +5204,6 @@ def test_portrait_layout_single_pass_ast_and_icon_index_zero_stat(tmp_path: Path
 def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
     """Verify clip luminance/entropy/border_std gates and manifest EXIF/border/PII provenance checks."""
     from PIL import Image as pil_image
-
     # 1. Near-black / flat-entropy clip PNG fails audit_clips_directory backdrop gates
     ep_dir = tmp_path / "ep"
     clips_dir = ep_dir / "clips"
@@ -5885,10 +5214,7 @@ def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
     assert bm["mean_luminance"] < qc_local.CLIP_MIN_MEAN_LUMINANCE
     assert bm["luminance_entropy"] < qc_local.CLIP_MIN_ENTROPY_BITS
     assert bm["border_std"] < qc_local.CLIP_MIN_BORDER_STD
-
     # 2. _audit_manifest_visual_verification rejects failing border_clean / pii_clean / safety_clean / low vision score
-    from pipeline import media_selector
-
     for bad_fields, needle in (
         ({"border_clean": False}, "border_clean=false"),
         ({"pii_clean": False}, "pii_clean=false"),
@@ -5904,7 +5230,6 @@ def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
         }
         media_selector.audit_manifest_visual_verification(entry, "ch01/test.jpg", require_provenance=True, violations=viols)
         assert any(needle in v for v in viols), f"Expected {needle!r} in {viols}"
-
     # 3. validate_manifest_entry_sha256_and_disk_ocr flags hydrated JPEG with unnormalized EXIF orientation=3
     real_dir = tmp_path / "assets" / "real"
     real_dir.mkdir(parents=True)
@@ -5931,7 +5256,6 @@ def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
 
 def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: Path, repo_ast_cache):
     """Top-level simple Assign/AnnAssign bindings (including functools.partial) index cleanly without failing closed."""
-
     helpers_tree = repo_ast_cache.get_tree(REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py")
     idx = qc_local._freshness_index_helper_module(helpers_tree)
     assert idx is not None
@@ -5942,26 +5266,17 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     assert "_cine" in func_refs["cine_cued_hud"] and "_show_shot" in func_refs["show_cued"]
     assert "ch08_10_plate" in func_dumps and "play_pill_rehook" not in func_dumps
     assert all(f"id='{name}'" not in other_dump for name in partials), "partial bindings must not spill into other_dump"
-
     # Taint propagation through partial binding into transitive callers
     tainted = qc_local._freshness_expand_tainted({"_cine"}, func_refs)
     assert "cine_cued_hud" in tainted and "cine_graph_hud" in tainted
     assert "show_cued" not in tainted
-
     # Synthetic helper module: simple Assign + AnnAssign indexed, complex targets stay in other_dump
-    synth = (
-        "X: int = 1\n"
-        "Y = helper_a(X)\n"
-        "a, b = 1, 2\n"
-        "obj.attr = 3\n"
-        "def helper_a(v): return v\n"
-    )
+    synth = ("X: int = 1\n" "Y = helper_a(X)\n" "a, b = 1, 2\n" "obj.attr = 3\n" "def helper_a(v): return v\n")
     s_idx = qc_local._freshness_index_helper_module(ast.parse(synth))
     assert s_idx is not None
     assert {"X", "Y", "helper_a"} <= set(s_idx["func_dumps"])
     assert "X" in s_idx["func_refs"]["Y"] and "helper_a" in s_idx["func_refs"]["Y"]
     assert s_idx["other_dump"].count("Assign(") == 2
-
     # Chapter-level Assign/AnnAssign bindings indexed in _freshness_load_chapter_refs
     ch_file = tmp_path / "shots99_demo.py"
     ch_file.write_text(
@@ -5979,12 +5294,9 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
 
 
 @pytest.mark.requires_pil
-def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image, pil_draw
-):
+def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pil_image, pil_draw):
     """Verify PIL-only visual QC, Laplacian sharpness, portrait metrics, versioned cache, and diacritics hygiene."""
     monkeypatch.setitem(sys.modules, "numpy", None)
-
     # 1. Pure-PIL visual QC on a synthetic 320x180 frame with clean spaced interior graphics
     img = pil_image.new("RGB", (320, 180), (14, 17, 26))
     draw = pil_draw.Draw(img)
@@ -5994,22 +5306,17 @@ def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
     assert vis_res["ok"] is True
     assert vis_res["interior_fg_ratio"] > 0.1
     assert vis_res["tonal_std"] > 10.0
-
     # 2. Pure-PIL Laplacian variance & portrait metrics
     gray_sharp = pil_image.new("L", (40, 40), 20)
     gdraw = pil_draw.Draw(gray_sharp)
     for y in range(4, 36, 4):
         gdraw.line([(4, y), (36, y)], fill=230, width=1)
     assert qc_local._laplacian_variance_pil(gray_sharp) > 50.0
-
     portrait_im = pil_image.new("RGB", (256, 384), (24, 30, 46))
     pdraw = pil_draw.Draw(portrait_im)
     pdraw.ellipse([86, 54, 170, 194], fill=(208, 158, 132))
-    bg_std, halo, rb_std, skin_rows = qc_local._portrait_compute_metrics_pil(
-        portrait_im, portrait_im.convert("L"), 256, 384
-    )
+    bg_std, halo, rb_std, skin_rows = qc_local._portrait_compute_metrics_pil(portrait_im, portrait_im.convert("L"), 256, 384)
     assert bg_std < 5.0 and halo == 0.0 and rb_std >= 0.0 and len(skin_rows) > 30
-
     # 3. Versioned portrait cache verification (hit on matching version, invalidation on stale version)
     cache_file = tmp_path / "portrait_cache.json"
     qc_local._save_portrait_audit_cache(cache_file, {"p.png": {"sig": "abc", "size": 1, "mtime_ns": 2}})
@@ -6018,7 +5325,6 @@ def test_pil_only_visual_qc_laplacian_portrait_cache_and_diacritics(
     cache_file.write_text('{"version": 999, "entries": {"p.png": {}}}', encoding="utf-8")
     loaded_stale, valid_stale = qc_local._load_portrait_audit_cache(cache_file)
     assert valid_stale is False and loaded_stale == {}
-
     # 4. Arabic diacritics hygiene
     assert qc_local._check_arabic_diacritics_hygiene("وزارة الاقتصاد الرقمي", "shot:1", check_tatweel=True) == []
     assert any("duplicate Arabic diacritics" in h for h in qc_local._check_arabic_diacritics_hygiene("وََزارة", "shot:2"))
@@ -6034,25 +5340,16 @@ def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
     r_mp4 = tmp_path / "ref.mp4"
     d_mp4.write_bytes(b"mp4")
     r_mp4.write_bytes(b"mp4")
-
-    for payload in (
-        "vmaf_v0.6.1:log_path=/tmp/pwn.json",
-        "vmaf_v0.6.1';drawtext=text=x",
-        "vmaf_v0.6.1;[0:v]null",
-        "vmaf v0.6.1",
-    ):
+    for payload in ("vmaf_v0.6.1:log_path=/tmp/pwn.json", "vmaf_v0.6.1';drawtext=text=x", "vmaf_v0.6.1;[0:v]null", "vmaf v0.6.1"):
         with pytest.raises(ValueError, match="Invalid built-in VMAF model identifier"):
             qc_local.measure_video_vmaf(d_mp4, r_mp4, model=payload)
-
     captured_cmds: list[list[str]] = []
-
     def _on_vmaf_call(cmd, **_kw):
         for token in cmd:
             if "log_path=" in token:
                 lp = token.split("log_path=", 1)[1].replace("\\:", ":")
                 Path(lp).write_text('{"pooled_metrics":{"vmaf":{"mean":97.5}}}', encoding="utf-8")
         return None
-
     monkeypatch.setattr(qc_local, "ffmpeg_supports_libvmaf", lambda: True)
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda: True)
     monkeypatch.setattr(
@@ -6064,7 +5361,6 @@ def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
             on_call=_on_vmaf_call,
         ),
     )
-
     v_res = qc_local.measure_video_vmaf(d_mp4, r_mp4, model="vmaf_v0.6.1neg")
     x_res = qc_local.measure_video_xpsnr(d_mp4, r_mp4)
     assert v_res["ok"] is True and x_res["ok"] is True
@@ -6073,9 +5369,7 @@ def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
         assert "-protocol_whitelist" in cmd and "file,pipe" in cmd
 
 
-def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Verify single-pass chapter AST snapshot caching, freshness ast.dump caching, and delivery audit reuse."""
     ch = tmp_path / "shots01_demo.py"
     ch.write_text("from episode_facts import X\nclass S01Demo:\n    def build(self): return 'ok'\n", encoding="utf-8")
@@ -6083,13 +5377,11 @@ def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
     snap1 = qc_local._get_chapter_ast_snapshot(ch)
     snap2 = qc_local._get_chapter_ast_snapshot(ch)
     assert snap1 is snap2 and snap1["imports_facts"] is True and len(snap1["classes"]) == 1
-
     # ast.dump caching in freshness helper
     qc_local._FRESHNESS_AST_DUMP_CACHE.clear()
     d1 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
     d2 = qc_local._freshness_ast_dump_cached(snap1["classes"][0])
     assert d1 == d2 and (id(snap1["classes"][0]), False) in qc_local._FRESHNESS_AST_DUMP_CACHE
-
     # Precomputed reuse in check_live_delivery_readiness
     ep = tmp_path / "videos" / "demo"
     ep.mkdir(parents=True)
@@ -6118,7 +5410,6 @@ def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
 def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp_path: Path, write_files):
     """Verify 5 newer 3D builders, hero bypass audit, end-of-shot pacing, driver QC, and localized_description parity."""
     from pipeline import localization_and_publish as lap_mod
-
     words_ar = "كلمة اولى ثانية ثالثة رابعة خامسة سادسة سابعة ثامنة تاسعة عاشرة"
     ep = tmp_path / "videos" / "demo"
     ch_dir = ep / "chapters"
@@ -6144,12 +5435,10 @@ def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp
     assert all(v in hud_joined for v in ("'a'", "'b'", "'c'", "'d'", "'e'"))
     bypass_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path, strict=True)
     assert any("FrameLinter _mark_lint_ignore(a) bypass on hero assembly" in v for v in bypass_viols)
-
     drv_res = qc_local._audit_driver_word_cues(ep, "videos/demo", strict_orphans=True, strict_micro_shots=True)
     assert_audit_violations(drv_res, "unknown cue key 's01.missing_key'", "unknown extra_cue 's01.bad_extra'", "orphan scene class 'S02Orphan'", "micro-shot 's1'->'s2'")
     _, pace_viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, ep, max_focus_desert=35.0, strict_end_of_shot=True)
     assert any("aligned focus-push desert" in v for v in pace_viols)
-
     assert lap_mod.audit_localized_description_parity({"localized_description": "Summary text.\n\nChapters\n00:00 Intro\n02:00 Goals\n", "chapters_en": [{"timestamp": "00:00"}, {"timestamp": "02:00"}]}, "videos/demo") == []
     bad_hits = "\n".join(lap_mod.audit_localized_description_parity({"localized_description": "### Raw Heading\n00:00 Intro\n09:99 Wrong\n", "chapters_en": [{"timestamp": "00:00"}, {"timestamp": "02:00"}]}, "videos/demo"))
     assert "raw Markdown formatting" in bad_hits and "chapter timestamps" in bad_hits
@@ -6158,7 +5447,6 @@ def test_three_d_builders_hero_bypass_end_of_shot_pacing_driver_and_loc_desc(tmp
 def test_manifest_query_stuffing_and_metadata_section_extractor():
     """Verify manifest query-stuffing/boilerplate detector and deduplicated metadata section extractor."""
     from pipeline import localization_and_publish as lap_mod
-
     viols: list[str] = []
     entries = [
         {"path": "a.jpg", "source_url": "https://ex.com/1", "query": " ".join(f"w{i}" for i in range(20))},
@@ -6175,7 +5463,6 @@ def test_manifest_query_stuffing_and_metadata_section_extractor():
     assert "b.jpg: query-stuffing detected (comma-delimited" in joined
     assert "c.jpg: query-stuffing detected (repeated duplicate" in joined
     assert "repeated boilerplate manifest query across 4 unrelated entries" in joined
-
     sample_md = "## 3. Description\nLine A\n## 4. Pinned\nLine B\n## 5. Tags\nLine C\n"
     assert "Line A" in lap_mod.extract_metadata_seo_section(sample_md, 3)
     assert "Line B" in lap_mod.extract_metadata_seo_section(sample_md, 4)
@@ -6184,10 +5471,7 @@ def test_manifest_query_stuffing_and_metadata_section_extractor():
 
 def test_momentary_loudness_gate_propagation_qc_and_publish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
     """400ms momentary loudness propagates through inspect_export_media and verify_master_export, failing above -6.0 LUFS and passing when None."""
-    import struct
-    from types import SimpleNamespace
     from pipeline import localization_and_publish as lp
-
     colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
     moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr)))))))
     mp4 = tmp_path / "fb_mom.mp4"
@@ -6203,16 +5487,13 @@ def test_momentary_loudness_gate_propagation_qc_and_publish(tmp_path: Path, monk
     monkeypatch.setattr(qc_local, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
     monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=json.dumps(probe_payload), stderr=""))
     monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
-
     for mom_val, expect_ok in ((-2.4, False), (None, True)):
         mock_loud = {"parsed": True, "lufs": -14.0, "integrated_lufs": -14.0, "lra": 6.0, "lra_lu": 6.0, "true_peak": -1.5, "true_peak_dbtp": -1.5, "short_term_max_lufs": -10.5, "momentary_max_lufs": mom_val, "lra_applicable": True, "silence": []}
         monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, _m=mock_loud, **_kw: _m)
         monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, _m=mock_loud, **_kw: _m)
-
         rep_qc = qc_local.inspect_export_media(mp4, profile="facebook-1080p60", check_flash=False, check_c2pa=False)
         assert rep_qc["ok"] is expect_ok
         assert rep_qc["checks"]["audio_loudness"]["actual"]["momentary_max_lufs"] == mom_val
-
         rep_pub = lp.verify_master_export(mp4, profile="facebook-1080p60")
         assert rep_pub["passed"] is expect_ok
         peak_chk = rep_pub["checks"]["audio_loudness_peak"]
@@ -6229,11 +5510,9 @@ def test_flash_screener_60fps_multiframe_ramps_and_safe_fades():
     """O(1)-RAM extremum state machine catches 60fps multi-frame luminance/red ramps while passing <3Hz fades and >=0.80 bright ripples."""
     w, h = 16, 16
     n_pix = w * h
-
     def _lin_to_srgb(y: float) -> int:
         v = 12.92 * y if y <= 0.0031308 else 1.055 * (y ** (1.0 / 2.4)) - 0.055
         return max(0, min(255, int(round(v * 255.0))))
-
     def _tri_wave(n_frames: int, half_period: int, lo: float, hi: float) -> list[float]:
         period = 2 * half_period
         out = []
@@ -6242,30 +5521,24 @@ def test_flash_screener_60fps_multiframe_ramps_and_safe_fades():
             frac = ph / half_period if ph <= half_period else (period - ph) / half_period
             out.append(lo + (hi - lo) * frac)
         return out
-
     # 1. 6 Hz full-screen luminance ramp (half-period=5 frames, delta_Y=0.4508, max single-frame step ~0.0908 < 0.10)
     ramp_6hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 5, 0.0, 0.4508)]
     res_6hz = qc_core.analyze_rgb_frames(ramp_6hz, sample_fps=60, width=w, height=h)
     assert res_6hz["pass"] is False and res_6hz["general_flash"]["pass"] is False
-
     # 2. 15 Hz triangle strobe (half-period=2 frames, delta_Y=0.1812, max step ~0.0908 < 0.10)
     tri_15hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 2, 0.0, 0.1812)]
     res_15hz = qc_core.analyze_rgb_frames(tri_15hz, sample_fps=60, width=w, height=h)
     assert res_15hz["pass"] is False and res_15hz["general_flash"]["pass"] is False
-
     # 3. 10 Hz saturated-red ramp (half-period=3 frames, delta_red=47.99, max step ~16.06 < 20.0)
     red_10hz = [bytes([_lin_to_srgb(r), 0, 0] * n_pix) for r in _tri_wave(120, 3, 0.05, 0.20)]
     res_red = qc_core.analyze_rgb_frames(red_10hz, sample_fps=60, width=w, height=h)
     assert res_red["pass"] is False and res_red["red_flash"]["pass"] is False
-
     # 4. 2 Hz smooth full-screen luminance ramp (safe: <= 4 transitions/sec <= 6)
     safe_2hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 15, 0.0, 0.50)]
     assert qc_core.analyze_rgb_frames(safe_2hz, sample_fps=60, width=w, height=h)["pass"] is True
-
     # 5. Bright-only 10 Hz oscillation above 0.80 relative luminance (darker state >= 0.80 -> safe)
     bright_10hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 3, 0.82, 0.99)]
     assert qc_core.analyze_rgb_frames(bright_10hz, sample_fps=60, width=w, height=h)["pass"] is True
-
     # 6. Localized 10 Hz ramp confined to top-left 4x4 patch (>25% of top-left 3x3 block) must fail
     local_frames = []
     for y in _tri_wave(120, 3, 0.0, 0.27):
@@ -6282,10 +5555,7 @@ def test_flash_screener_60fps_multiframe_ramps_and_safe_fades():
 
 def test_export_qc_cfr_sar_dar_and_chroma_location_gates(make_ffprobe_payload):
     """_check_export_video enforces CFR (r_frame_rate vs avg_frame_rate), SAR 1:1, DAR 16:9, and chroma_location left."""
-    for prof, args in (
-        ("youtube-8k60", (7680, 4320, 186, 80_000_000, True)),
-        ("facebook-1080p60", (1920, 1080, 42, 10_000_000, False)),
-    ):
+    for prof, args in (("youtube-8k60", (7680, 4320, 186, 80_000_000, True)), ("facebook-1080p60", (1920, 1080, 42, 10_000_000, False))):
         w, h, lvl, br, hevc = args
         ok_rep = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc), profile=prof)
         assert ok_rep["ok"] is True
@@ -6294,26 +5564,14 @@ def test_export_qc_cfr_sar_dar_and_chroma_location_gates(make_ffprobe_payload):
         assert ok_rep["metrics"]["display_aspect_ratio"] == "16:9"
         assert ok_rep["metrics"]["chroma_location"] == "left"
         assert ok_rep["metrics"]["r_fps"] == 60.0 and ok_rep["metrics"]["avg_fps"] == 60.0
-
-        vfr_rep = qc_local.evaluate_export_media(
-            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, avg_frame_rate="37/1"), profile=prof
-        )
+        vfr_rep = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc, avg_frame_rate="37/1"), profile=prof)
         assert vfr_rep["ok"] is False and vfr_rep["checks"]["video_cfr"]["ok"] is False
-
-        bad_sar = qc_local.evaluate_export_media(
-            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, sample_aspect_ratio="4:3"), profile=prof
-        )
+        bad_sar = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc, sample_aspect_ratio="4:3"), profile=prof)
         assert bad_sar["ok"] is False and bad_sar["checks"]["video_sar"]["ok"] is False
-
-        bad_dar = qc_local.evaluate_export_media(
-            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, display_aspect_ratio="64:27"), profile=prof
-        )
+        bad_dar = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc, display_aspect_ratio="64:27"), profile=prof)
         assert bad_dar["ok"] is False and bad_dar["checks"]["video_dar"]["ok"] is False
-
         for bad_chroma in ("center", "", "N/A", None):
-            bad_ch = qc_local.evaluate_export_media(
-                make_ffprobe_payload(w, h, lvl, br, hevc=hevc, chroma_location=bad_chroma), profile=prof
-            )
+            bad_ch = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc, chroma_location=bad_chroma), profile=prof)
             assert bad_ch["ok"] is False and bad_ch["checks"]["chroma_location"]["ok"] is False
 
 
@@ -6324,11 +5582,9 @@ def test_qc_fail_closed_corrupt_png_logo_palette_boilerplate_and_clip_ocr(tmp_pa
     bad_png.write_bytes(b"not-a-valid-png")
     logo_ref = tmp_path / "logo_nobg.png"
     pil_image.new("RGBA", (64, 64), (20, 180, 160, 255)).save(logo_ref)
-
     meta = {"corrupt.png": {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.png", "license": "CC0", "attribution": "A"}}
     p_viols = qc_local._portrait_validate_provenance(bad_png, "corrupt.png", meta, require_dimensions=True)
     assert any("corrupt.png" in v and any(k in v.lower() for k in ("unreadable", "decode", "corrupt")) for v in p_viols)
-
     fresh_res = qc_local._freshness_evaluate_single_clip(
         bad_png,
         deps={"chapter_ts_cache": {}, "newest_any_chapter": None, "chapter_map": {}, "strict_deps_ts": [], "advisory_comp_ts": [], "use_git": False, "dirty_paths": set()},
@@ -6336,19 +5592,16 @@ def test_qc_fail_closed_corrupt_png_logo_palette_boilerplate_and_clip_ocr(tmp_pa
         advisory_newer_counts={}, cur_ast_cache={}, hist_ast_cache={}, clip_sha_cache={}, precomputed_clip_ts=(1000.0, False),
     )
     assert fresh_res is not None and any(any(k in str(r).lower() for k in ("corrupt.png", "decode", "unreadable")) for r in fresh_res[1])
-
     sample_png = tmp_path / "frame.png"
     pil_image.new("RGB", (320, 180), (15, 25, 35)).save(sample_png)
     captured_palettes, orig_eval = [], qc_local._evaluate_png_visual_qc
     monkeypatch.setattr(qc_local, "_evaluate_png_visual_qc", lambda *a, **kw: (captured_palettes.append(kw.get("logo_reference_palette")), orig_eval(*a, **kw))[1])
     qc_local.audit_rendered_pngs([sample_png], check_logo_palette=True, logo_reference_path=logo_ref)
     assert len(captured_palettes) == 1 and captured_palettes[0] is not None
-
     bad_viols, good_viols = [], []
     media_selector.audit_manifest_visual_verification({"path": "ch02_04/x.jpg", "visual_verified": True, "screening_method": "visual_inspection_wave63", "screening_notes": "ok"}, "ch02_04/x.jpg", require_provenance=True, violations=bad_viols)
     media_selector.audit_manifest_visual_verification({"path": "ch02_04/y.jpg", "visual_verified": True, "screening_method": "manual_visual_check", "screening_notes": "Clean Baghdad skyline 8K plate verified visually.", "vision_semantic_score": 0.90}, "ch02_04/y.jpg", require_provenance=True, violations=good_viols)
     assert bad_viols and good_viols == []
-
     ep_dir = tmp_path / "videos" / "demo"
     write_files({"videos/demo/chapters/shots01_demo.py": "class S01Demo:\n    pass\n"})
     (ep_dir / "clips").mkdir(parents=True)
@@ -6360,7 +5613,6 @@ def test_qc_fail_closed_corrupt_png_logo_palette_boilerplate_and_clip_ocr(tmp_pa
 def test_freshness_ast_dump_cache_gc_safe_no_id_collision():
     """Freshness AST dump cache evicts GC'd nodes and never returns a stale dump on reused object IDs."""
     import gc
-
     qc_local._FRESHNESS_AST_DUMP_CACHE.clear()
     n1 = ast.parse("x = 1")
     k1 = (id(n1), False)
@@ -6369,7 +5621,6 @@ def test_freshness_ast_dump_cache_gc_safe_no_id_collision():
     del n1
     gc.collect()
     assert k1 not in qc_local._FRESHNESS_AST_DUMP_CACHE
-
     n2, n3 = ast.parse("y = 2"), ast.parse("z = 3")
     qc_local._FRESHNESS_AST_DUMP_CACHE[(id(n3), False)] = (qc_local.weakref.ref(n2), "STALE_WRONG_DUMP")
     d3 = qc_local._freshness_ast_dump_cached(n3, include_attributes=False)
@@ -6401,7 +5652,6 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
     ch_dir = tmp_path / "videos" / "demo" / "chapters"
     joined_hero = "\n".join(qc_local._audit_hero_lint_ignore_bypasses(ch_dir, tmp_path)[0])
     assert all(tok in joined_hero for tok in ("hero.lint_ignore = True", "hero._lint_ignore = True", "setattr(hero, 'lint_ignore', True)", "bank_card_3d(..., lint_ignore=True)"))
-
     conduit_vis = qc_local._ConduitLintIgnoreVisitor("videos/demo/chapters/shots01_bypass.py")
     conduit_vis.visit(ast.parse(shot_src, filename=str(ch_dir / "shots01_bypass.py")))
     assert len(conduit_vis.violations) >= 2
@@ -6413,7 +5663,6 @@ def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: 
     assert "ch08:S59WhereFrom -> ch08:S55SevenDirectorates" not in qc_local._LEGACY_END_OF_SHOT_DESERTS
     checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
     assert checks > 0 and viols == [], viols
-
     drivers_src = (
         "CH01_WORD_CUES = [('S01:valid', 'كلمة اولى', 0.5), ('s01.rehook', 'كلمة ثانية', 4.0)]\n"
         "class Chapter01:\n    SHOTS = (S01Demo,)\n"
@@ -6435,8 +5684,6 @@ def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: 
 
 def test_qc_core_loudness_fallback_short_term_and_momentary_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Fallback qc_core.loudness() returns short-term and momentary maxima and feeds export ceiling checks."""
-    from types import SimpleNamespace
-
     sample = tmp_path / "sample.mp4"
     sample.write_bytes(b"mp4")
     ebur_stderr = (
@@ -6448,7 +5695,6 @@ def test_qc_core_loudness_fallback_short_term_and_momentary_parity(tmp_path: Pat
     res = qc_core.loudness(sample)
     assert res["lufs"] == -14.1 and res["lra"] == 4.2 and res["true_peak"] == -1.5
     assert res["short_term_max_lufs"] == -7.1 and res["momentary_max_lufs"] == -5.2 and res["lra_applicable"] is True
-
     fmt = {"duration": "10.0", "bit_rate": "10000000", "size": "12500000", "format_name": "mov,mp4"}
     v = {"codec_name": "hevc", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "duration": "10.0", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv"}
     au = {"codec_name": "aac", "sample_rate": "48000", "channels": 2, "duration": "10.0"}
@@ -6460,28 +5706,21 @@ def test_qc_core_loudness_fallback_short_term_and_momentary_parity(tmp_path: Pat
 
 def test_qc_local_dedup_wcag_alignment_and_precomputed_gate_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):
     """Eliminate duplicate APCA/WCAG passes, duplicate cue alignment passes, and populate gate precomputed keys."""
-    from types import SimpleNamespace
-
     apca_calls = 0
     orig_apca = qc_local._theme_tokens.validate_all_apca_pairs
-
     def _counting_apca(*a, **kw):
         nonlocal apca_calls
         apca_calls += 1
         return orig_apca(*a, **kw)
-
     monkeypatch.setattr(qc_local._theme_tokens, "validate_all_apca_pairs", _counting_apca)
     w30 = qc_local.check_wcag_30_compliance()
     assert w30["ok"] is True and apca_calls == 1
-
     align_calls = 0
     orig_align = qc_local._align_chapters_word_cues
-
     def _counting_align(*a, **kw):
         nonlocal align_calls
         align_calls += 1
         return orig_align(*a, **kw)
-
     monkeypatch.setattr(qc_local, "_align_chapters_word_cues", _counting_align)
     write_files({
         "videos/demo/script_segments.json": json.dumps({"timeline_duration_s": 8.0, "gap_s": 0.1, "segments": [{"chapter": 1, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة"}]}),
@@ -6490,14 +5729,11 @@ def test_qc_local_dedup_wcag_alignment_and_precomputed_gate_cache(tmp_path: Path
     })
     pacing = qc_local.check_retention_pacing(repo_root=tmp_path, episode_dir=tmp_path / "videos" / "demo")
     assert pacing["ok"] is True and align_calls == 1
-
     w30_calls = 0
-
     def _counting_w30(*_a, **_kw):
         nonlocal w30_calls
         w30_calls += 1
         return {"ok": True, "wcag_2_2_pairs": 10, "apca_pairs": 10, "violations": [], "detail": "ok"}
-
     monkeypatch.setattr(qc_local, "check_wcag_30_compliance", _counting_w30)
     monkeypatch.setattr(qc_local, "check_clips_and_covers", lambda **_kw: {"name": "clips_and_covers", "ok": True, "detail": "ok", "clips_audit": {"ok": True}, "freshness_audit": {"ok": True}})
     monkeypatch.setattr(qc_local, "check_standards_readiness", lambda **_kw: {"ok": True, "violations": [], "wcag_3_0": _counting_w30()})
@@ -6522,7 +5758,6 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(tmp_pat
     """Stale focus desert waivers & orphan exemption are pruned, and headless contrast audits fail closed on 0 checks."""
     assert qc_local._LEGACY_END_OF_SHOT_DESERTS == frozenset({"ch09:S74CourtCase -> ch09:S76ResearchFuture"})
     assert not hasattr(qc_local, "_LEGACY_ORPHAN_SCENE_CLASSES")
-
     write_files({
         "videos/demo/script_segments.json": json.dumps({"timeline_duration_s": 50.0, "gap_s": 0.1, "segments": [{"chapter": 4, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة كلمة خامسة كلمة سادسة"}]}),
         "videos/demo/chapters/drivers.py": (
@@ -6533,14 +5768,12 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(tmp_pat
     })
     _, viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo", strict_end_of_shot=False)
     assert any("aligned focus-push desert" in v and "ch04:S22OutsideTax -> ch04:S24SocialAds" in v for v in viols)
-
     empty_root = tmp_path / "empty_repo"
     empty_root.mkdir()
     orig_find = qc_local.importlib.util.find_spec
     monkeypatch.setattr(qc_local.importlib.util, "find_spec", lambda name, *a, **kw: None if name == "manim" else orig_find(name, *a, **kw))
     track_res = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=empty_root)
     assert track_res["ok"] is False and any("checked 0 files" in v for v in track_res["violations"])
-
     monkeypatch.setattr(qc_local._theme_tokens, "validate_all_wcag_pairs", lambda: [])
     monkeypatch.setattr(qc_local, "validate_apca_contrast_pairs", lambda: [])
     w30 = qc_local.check_wcag_30_compliance(repo_root=REPO_ROOT)
@@ -6551,34 +5784,24 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(tmp_pat
 
 def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path):
     """PNG metadata audit verifies sRGB fallback chunks and always rejects invalid dual iCCP + sRGB chunks."""
-    import struct
     import zlib
-
     def _chunk(ctype: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
-
     def _make_png(*extra_chunks: tuple[bytes, bytes]) -> bytes:
         ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
         parts = [b"\x89PNG\r\n\x1a\n", _chunk(b"IHDR", ihdr)]
         parts.extend(_chunk(ct, pl) for ct, pl in extra_chunks)
         parts.extend([_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")), _chunk(b"IEND", b"")])
         return b"".join(parts)
-
     cicp_chunk = (b"cICP", bytes(qc_local.PNG_CICP_SRGB_PAYLOAD))
     srgb_chunk = (b"sRGB", b"\x00")
     iccp_chunk = (b"iCCP", b"sRGB\x00\x00" + zlib.compress(b"icc"))
-
     ep_valid = tmp_path / "videos" / "ep_valid"
     ep_no_srgb = tmp_path / "videos" / "ep_no_srgb"
     ep_dual = tmp_path / "videos" / "ep_dual"
-    for d, chs in (
-        (ep_valid, (cicp_chunk, srgb_chunk)),
-        (ep_no_srgb, (cicp_chunk,)),
-        (ep_dual, (cicp_chunk, iccp_chunk, srgb_chunk)),
-    ):
+    for d, chs in ((ep_valid, (cicp_chunk, srgb_chunk)), (ep_no_srgb, (cicp_chunk,)), (ep_dual, (cicp_chunk, iccp_chunk, srgb_chunk))):
         (d / "clips").mkdir(parents=True)
         (d / "clips" / "ch01_S01.png").write_bytes(_make_png(*chs))
-
     r_ok = qc_local.audit_clips_directory(ep_valid, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
     assert r_ok["ok"] is True
     r_miss = qc_local.audit_clips_directory(ep_no_srgb, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
@@ -6593,11 +5816,9 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(tmp_pat
     """Verify --check-clip-ocr CLI/delivery wiring, AnnAssign hero lint_ignore guard, and branding/pacing delivery checks."""
     assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is False
     assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
-
     write_files({"videos/demo/chapters/shots01_ann.py": "class S01Ann:\n    def construct(self):\n        hero: VGroup = hero_card()\n        hero.lint_ignore = True\n"})
     hero_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
     assert any("hero.lint_ignore = True" in v for v in hero_viols)
-
     captured_ocr: list[bool] = []
     monkeypatch.setattr(
         qc_local, "audit_clips_directory",
@@ -6654,7 +5875,6 @@ def clean_synthetic_portrait(pil_image, pil_draw):
 @pytest.fixture
 def audit_single_portrait(tmp_path):
     """Return a helper that writes a single portrait under an isolated repo root and runs qc_local.audit_portraits."""
-
     def _run(name: str, im, metadata: dict | None = None, **kwargs) -> dict:
         root = tmp_path / name
         ep_cfg = root / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
@@ -6674,11 +5894,8 @@ def audit_single_portrait(tmp_path):
                     }
                 }
             }
-        (root / "assets" / "people" / "portraits_metadata.json").write_text(
-            json.dumps(metadata), encoding="utf-8"
-        )
+        (root / "assets" / "people" / "portraits_metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
         return qc_local.audit_portraits(repo_root=root, **kwargs)
-
     return _run
 
 
@@ -6752,13 +5969,7 @@ def live_portraits_audit():
 
 
 @pytest.fixture(scope="session")
-def live_delivery_audit(
-    live_clips_audit,
-    live_editorial_bidi_audit,
-    live_static_ast_audit,
-    live_portraits_audit,
-    live_episode_facts_audit,
-):
+def live_delivery_audit(live_clips_audit, live_editorial_bidi_audit, live_static_ast_audit, live_portraits_audit, live_episode_facts_audit):
     """Session-scoped live-repo delivery readiness audit reusing precomputed session audits."""
     return qc_local.check_live_delivery_readiness(
         root_dir=REPO_ROOT,
@@ -6770,12 +5981,7 @@ def live_delivery_audit(
     )
 
 
-def assert_audit_violations(
-    report: dict,
-    *expected_tokens,
-    ok: bool = False,
-    case_sensitive: bool = False,
-):
+def assert_audit_violations(report: dict, *expected_tokens, ok: bool = False, case_sensitive: bool = False):
     """Assert an audit report's `ok` flag and that each expected token appears in `violations`."""
     assert report["ok"] is ok, f"Expected ok={ok}, got {report}"
     violations = report.get("violations", [])
