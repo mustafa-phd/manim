@@ -49,15 +49,9 @@ _bootstrap_cli_package(__package__, __file__)
 
 RESERVED_NAMES = frozenset({"checksums.sha256", "manifest.json"})
 CHAPTERS_FILENAME = "chapters.txt"
-VIDEO_EXTENSIONS = frozenset({
-    ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
-})
-IMAGE_EXTENSIONS = frozenset({
-    ".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl",
-})
-MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | frozenset({
-    ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus",
-})
+VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"})
+IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".avif", ".jxl"})
+MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | frozenset({".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"})
 C2PA_POLICIES = ("strip", "preserve")
 
 
@@ -129,9 +123,7 @@ def _strip_c2pa_jpeg(src: Path, dst: Path) -> bool:
 def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
-        raise RuntimeError(
-            "ffmpeg not found on PATH: install FFmpeg to strip C2PA metadata from MP4/MOV deliverables"
-        )
+        raise RuntimeError("ffmpeg not found on PATH: install FFmpeg to strip C2PA metadata from MP4/MOV deliverables")
     ffprobe_bin = ensure_ffprobe()
     scan = inspect_c2pa_jumbf(src)
     if not scan["has_c2pa"]:
@@ -182,9 +174,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
             raise RuntimeError(f"FFmpeg C2PA remux produced no output for {src.name}")
         post_scan = inspect_c2pa_jumbf(tmp_remux)
         if post_scan["has_c2pa"]:
-            raise RuntimeError(
-                f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}"
-            )
+            raise RuntimeError(f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}")
         run_subprocess(
             [
                 ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror",
@@ -295,20 +285,14 @@ def validate_package_files(files, extra_reserved=()):
         if name in reserved:
             raise ValueError(f"Filename collision with reserved package metadata file: {name!r}")
         if name in seen_names:
-            raise ValueError(
-                f"Duplicate deliverable filename collision {name!r}: {seen_names[name]} and {src}"
-            )
+            raise ValueError(f"Duplicate deliverable filename collision {name!r}: {seen_names[name]} and {src}")
         seen_names[name] = src
         resolved.append(src)
     return resolved
 
 
 def _summarize_sources_file(src_path: Path, digest: str, size_bytes: int) -> dict[str, object]:
-    summary: dict[str, object] = {
-        "name": src_path.name,
-        "bytes": size_bytes,
-        "sha256": digest,
-    }
+    summary: dict[str, object] = {"name": src_path.name, "bytes": size_bytes, "sha256": digest}
     if src_path.suffix.lower() == ".json":
         try:
             data = json.loads(src_path.read_text(encoding="utf-8"))
@@ -320,9 +304,7 @@ def _summarize_sources_file(src_path: Path, digest: str, size_bytes: int) -> dic
             if isinstance(data.get("sources"), list):
                 srcs = data["sources"]
                 summary["source_count"] = len(srcs)
-                summary["verified_count"] = sum(
-                    1 for s in srcs if isinstance(s, dict) and s.get("status") == "verified"
-                )
+                summary["verified_count"] = sum(1 for s in srcs if isinstance(s, dict) and s.get("status") == "verified")
     return summary
 
 
@@ -454,24 +436,14 @@ def _stage_auxiliary_files(
     return metadata_entry, sources_entry, chapters_file_name
 
 
-def main(argv=None):
-    a = _build_package_arg_parser().parse_args(argv)
-    out = Path(a.out)
-    if out.exists():
-        raise SystemExit(f"{out} exists: use a new package name per version")
-
+def _pkg_validate_inputs_and_chapters(a) -> tuple[list[Path], list[Path], list[dict]]:
+    """Validate CLI inputs, master deliverables, ffprobe availability, and chapter-vs-subtitle timing."""
     extra_reserved = (CHAPTERS_FILENAME,) if a.chapters else ()
-    all_inputs = list(a.files)
-    if a.metadata:
-        all_inputs.append(a.metadata)
-    if a.sources:
-        all_inputs.append(a.sources)
-
+    all_inputs = list(a.files) + ([a.metadata] if a.metadata else []) + ([a.sources] if a.sources else [])
     try:
         validated_all = validate_package_files(all_inputs, extra_reserved=extra_reserved)
         chapters = parse_chapters_file(a.chapters) if a.chapters else []
-        n_primary = len(a.files)
-        primary_sources = validated_all[:n_primary]
+        primary_sources = validated_all[: len(a.files)]
         if not any(is_video_file(src) for src in primary_sources) and not a.allow_missing_masters:
             raise ValueError(
                 "Missing required video master deliverable (.mp4/.mov/.mkv/.webm/.avi/.m4v) in --files; "
@@ -495,11 +467,38 @@ def main(argv=None):
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {last_ch_sec}s) "
                         f">= bundled caption end ({sub_end:.3f}s) in {src.name}"
                     )
+    return validated_all, primary_sources, chapters
 
-    cursor = n_primary
+
+def _pkg_parse_qc_summary(qc_arg: str | None) -> tuple[object, object]:
+    """Load optional QC JSON report and normalize its status and findings."""
+    qc = json.loads(Path(qc_arg).read_text(encoding="utf-8")) if qc_arg and Path(qc_arg).exists() else None
+    if not isinstance(qc, dict):
+        return None, None
+    if qc.get("status") is not None:
+        qc_status = qc["status"]
+    elif "ok" in qc:
+        qc_status = "PASS" if qc["ok"] else "FAIL"
+    elif "passed" in qc:
+        qc_status = "PASS" if qc["passed"] else "FAIL"
+    else:
+        qc_status = "UNKNOWN"
+    qc_findings = qc.get("findings")
+    if qc_findings is None:
+        qc_findings = qc.get("violations", qc.get("errors", []))
+    return qc_status, qc_findings
+
+
+def main(argv=None):
+    a = _build_package_arg_parser().parse_args(argv)
+    out = Path(a.out)
+    if out.exists():
+        raise SystemExit(f"{out} exists: use a new package name per version")
+
+    validated_all, primary_sources, chapters = _pkg_validate_inputs_and_chapters(a)
+    cursor = len(a.files)
     metadata_src = validated_all[cursor] if a.metadata else None
-    cursor += int(bool(a.metadata))
-    sources_src = validated_all[cursor] if a.sources else None
+    sources_src = validated_all[cursor + int(bool(a.metadata))] if a.sources else None
 
     out.mkdir(parents=True)
     entries: list[dict[str, object]] = []
@@ -519,27 +518,8 @@ def main(argv=None):
         shutil.rmtree(out, ignore_errors=True)
         raise SystemExit(str(exc)) from exc
 
-    atomic_write_text(
-        out / "checksums.sha256",
-        "".join(f"{e['sha256']}  {e['name']}\n" for e in entries),
-        encoding="utf-8",
-    )
-    qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
-    if isinstance(qc, dict):
-        if qc.get("status") is not None:
-            qc_status = qc["status"]
-        elif "ok" in qc:
-            qc_status = "PASS" if qc["ok"] else "FAIL"
-        elif "passed" in qc:
-            qc_status = "PASS" if qc["passed"] else "FAIL"
-        else:
-            qc_status = "UNKNOWN"
-        qc_findings = qc.get("findings")
-        if qc_findings is None:
-            qc_findings = qc.get("violations", qc.get("errors", []))
-    else:
-        qc_status = None
-        qc_findings = None
+    atomic_write_text(out / "checksums.sha256", "".join(f"{e['sha256']}  {e['name']}\n" for e in entries), encoding="utf-8")
+    qc_status, qc_findings = _pkg_parse_qc_summary(a.qc)
     manifest = {
         "schema_version": "1.1.0",
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -561,11 +541,7 @@ def main(argv=None):
         },
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
-    atomic_write_text(
-        out / "manifest.json",
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    atomic_write_text(out / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"packaged {len(entries)} files -> {out} (chapters: {len(chapters)}, qc: {manifest['qc_status']})")
 
 

@@ -125,16 +125,10 @@ _FORBIDDEN_LEGACY_FILE = "IMAGE-" + "SOURCES.md"
 _FORBIDDEN_INTERNAL_PATHS: tuple[str, ...] = ("plan/" + "مصادر.md",)
 
 _DEFAULT_EPISODE_CFG = load_episode_config(DEFAULT_EPISODE_SLUG, required=False)
-CANONICAL_PRIMARY_TITLE_AR: str = str(
-    getattr(_DEFAULT_EPISODE_CFG, "CANONICAL_PRIMARY_TITLE_AR", "")
-)
+CANONICAL_PRIMARY_TITLE_AR: str = str(getattr(_DEFAULT_EPISODE_CFG, "CANONICAL_PRIMARY_TITLE_AR", ""))
 LOCALIZED_TITLE_EN: str = str(getattr(_DEFAULT_EPISODE_CFG, "LOCALIZED_TITLE_EN", ""))
-LOCALIZED_DESCRIPTION_EN: str = str(
-    getattr(_DEFAULT_EPISODE_CFG, "LOCALIZED_DESCRIPTION_EN", "")
-)
-CHAPTER_TITLES_EN: tuple[str, ...] = tuple(
-    getattr(_DEFAULT_EPISODE_CFG, "CHAPTER_TITLES_EN", ())
-)
+LOCALIZED_DESCRIPTION_EN: str = str(getattr(_DEFAULT_EPISODE_CFG, "LOCALIZED_DESCRIPTION_EN", ""))
+CHAPTER_TITLES_EN: tuple[str, ...] = tuple(getattr(_DEFAULT_EPISODE_CFG, "CHAPTER_TITLES_EN", ()))
 
 
 # Canonical SubtitleCue, parse_srt, format_srt, and format_vtt are imported from pipeline.captions above.
@@ -148,14 +142,10 @@ def verify_caption_sync(
     """Verify strict 1:1 cue index and millisecond timestamp parity between AR and EN cues."""
     errors: list[str] = []
     if len(ar_cues) != len(en_cues):
-        errors.append(
-            f"Cue count mismatch: Arabic has {len(ar_cues)} cues, English has {len(en_cues)} cues."
-        )
+        errors.append(f"Cue count mismatch: Arabic has {len(ar_cues)} cues, English has {len(en_cues)} cues.")
     for ar_cue, en_cue in zip(ar_cues, en_cues):
         if ar_cue.index != en_cue.index:
-            errors.append(
-                f"Cue index mismatch: Arabic {ar_cue.index} vs English {en_cue.index}."
-            )
+            errors.append(f"Cue index mismatch: Arabic {ar_cue.index} vs English {en_cue.index}.")
         if ar_cue.start_srt != en_cue.start_srt or ar_cue.end_srt != en_cue.end_srt:
             errors.append(
                 f"Cue {ar_cue.index} timing drift: Arabic "
@@ -436,15 +426,11 @@ def wrap_english_caption_text(
 _ORPHAN_AR_PUNCT = "،.,؟?!؛:…\"'»«)]}"
 _CANONICAL_EN_BY_AR_KEY_CACHE: dict[str, str] | None = None
 
-BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = tuple(
-    getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ())
-)
+BILINGUAL_ENTITY_ANCHORS: tuple[tuple[str, str, str], ...] = tuple(getattr(_DEFAULT_EPISODE_CFG, "BILINGUAL_ENTITY_ANCHORS", ()))
 BANNED_CAPTION_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "BANNED_CAPTION_CLAIM_PATTERNS", ())
 )
-WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = tuple(
-    getattr(_DEFAULT_EPISODE_CFG, "WAVE9_REQUIRED_AR_PHRASES", ())
-)
+WAVE9_REQUIRED_AR_PHRASES: tuple[str, ...] = tuple(getattr(_DEFAULT_EPISODE_CFG, "WAVE9_REQUIRED_AR_PHRASES", ()))
 _FIXED_FUTURE_PROMISE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     getattr(_DEFAULT_EPISODE_CFG, "FIXED_FUTURE_PROMISE_PATTERNS", ())
 )
@@ -520,14 +506,10 @@ def load_script_segments(
         combined = f"{ar_text}\n{en_text}"
         for label, pat in _FIXED_FUTURE_PROMISE_PATTERNS:
             if pat.search(combined):
-                raise ValueError(
-                    f"{path} segment {seg_id!r} contains forbidden future-date promise {label!r}."
-                )
+                raise ValueError(f"{path} segment {seg_id!r} contains forbidden future-date promise {label!r}.")
         for label, pat in BANNED_CAPTION_CLAIM_PATTERNS:
             if pat.search(combined):
-                raise ValueError(
-                    f"{path} segment {seg_id!r} contains banned caption claim pattern {label!r}."
-                )
+                raise ValueError(f"{path} segment {seg_id!r} contains banned caption claim pattern {label!r}.")
     _SCRIPT_SEGMENTS_CACHE[cache_key] = data
     return data
 
@@ -576,9 +558,7 @@ def _wrap_ar_segment_lines(
         reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
     )
     if best is None:
-        raise ValueError(
-            f"Unable to wrap Arabic segment within {max_cpl} CPL without NO_LINE_END violation: {cleaned!r}"
-        )
+        raise ValueError(f"Unable to wrap Arabic segment within {max_cpl} CPL without NO_LINE_END violation: {cleaned!r}")
     return best
 
 
@@ -714,9 +694,7 @@ def translate_cues_to_english(
             seg_ar_key = normalize_ar_cue_key(str(seg.get("ar") or ""))
             cue_ar_key = normalize_ar_cue_key(cue.text)
             if seg_ar_key != cue_ar_key:
-                missing.append(
-                    f"Cue {cue.index} ({seg.get('segment_id')}): AR mismatch {cue_ar_key!r} != {seg_ar_key!r}"
-                )
+                missing.append(f"Cue {cue.index} ({seg.get('segment_id')}): AR mismatch {cue_ar_key!r} != {seg_ar_key!r}")
             else:
                 raw_matches.append((cue, str(seg.get("en") or "")))
     else:
@@ -734,9 +712,7 @@ def translate_cues_to_english(
 
     if missing:
         preview = "; ".join(missing[:10])
-        raise ValueError(
-            f"Unmatched Arabic cue(s) missing vetted English translation ({len(missing)}): {preview}"
-        )
+        raise ValueError(f"Unmatched Arabic cue(s) missing vetted English translation ({len(missing)}): {preview}")
 
     en_cues: list[SubtitleCue] = []
     for cue, raw_text in raw_matches:
@@ -752,20 +728,8 @@ def translate_cues_to_english(
         ):
             en_text = "\n".join(raw_lines)
         else:
-            en_text = _fit_en_without_word_drop(
-                raw_text,
-                max_cpl=max_cpl,
-                max_lines=EN_MAX_LINES,
-                max_chars=max_chars,
-            )
-        en_cues.append(
-            SubtitleCue(
-                index=cue.index,
-                start_srt=cue.start_srt,
-                end_srt=cue.end_srt,
-                text=en_text,
-            )
-        )
+            en_text = _fit_en_without_word_drop(raw_text, max_cpl=max_cpl, max_lines=EN_MAX_LINES, max_chars=max_chars)
+        en_cues.append(SubtitleCue(index=cue.index, start_srt=cue.start_srt, end_srt=cue.end_srt, text=en_text))
     return en_cues
 
 
@@ -835,6 +799,46 @@ render_ttml_xml = _canonical_captions.render_ttml_xml
 write_ttml = _canonical_captions.write_ttml
 
 
+def _lp_prepare_bilingual_segment_budgets(
+    raw_segments: Sequence[object],
+    *,
+    max_cpl: int,
+    max_cps: float,
+) -> tuple[list[list[str]], list[list[str]], list[float | None], list[int], list[float], list[float]]:
+    """Wrap AR/EN lines per segment and compute fixed vs flexible duration bounds."""
+    cap_mod = _canonical_captions
+    ar_lines_list: list[list[str]] = []
+    en_lines_list: list[list[str]] = []
+    fixed_durs: list[float | None] = []
+    eff_chars_list: list[int] = []
+    mins: list[float] = []
+    maxs: list[float] = []
+
+    for seg in raw_segments:
+        if not isinstance(seg, Mapping):
+            raise ValueError("Segment entry must be a mapping.")
+        is_sdh = str(seg.get("kind") or "") == "sdh"
+        ar_lines = _wrap_ar_segment_lines(str(seg["ar"]), max_cpl=max_cpl, is_sdh=is_sdh)
+        en_lines = _wrap_en_segment_lines(str(seg["en"]), max_cpl=max_cpl, max_lines=EN_MAX_LINES)
+        ar_lines_list.append(ar_lines)
+        en_lines_list.append(en_lines)
+        if is_sdh:
+            sdh_dur = max(MIN_CAPTION_DUR_S, min(MAX_CAPTION_DUR_S - 0.05, float(seg.get("duration_s") or 1.10)))
+            fixed_durs.append(sdh_dur)
+            eff_chars_list.append(0)
+            mins.append(sdh_dur)
+            maxs.append(sdh_dur)
+        else:
+            ar_ch = cap_mod._cue_visible_chars(ar_lines)
+            en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
+            eff_ch = max(ar_ch, en_ch, 1)
+            fixed_durs.append(None)
+            eff_chars_list.append(eff_ch)
+            mins.append(max(0.90, eff_ch / (max_cps - 0.15)))
+            maxs.append(6.95)
+    return ar_lines_list, en_lines_list, fixed_durs, eff_chars_list, mins, maxs
+
+
 def compile_bilingual_captions_from_segments(
     manifest: Mapping[str, object],
     *,
@@ -856,61 +860,22 @@ def compile_bilingual_captions_from_segments(
         raise ValueError("Segment manifest contains zero segments.")
 
     eff_gap = float(gap_s if gap_s is not None else manifest.get("gap_s", 0.100))
-    eff_total = float(
-        total_duration_s if total_duration_s is not None else manifest.get("timeline_duration_s", 1771.6)
-    )
+    eff_total = float(total_duration_s if total_duration_s is not None else manifest.get("timeline_duration_s", 1771.6))
     n_total = len(raw_segments)
+    ar_lines_list, en_lines_list, fixed_durs, eff_chars_list, mins, maxs = _lp_prepare_bilingual_segment_budgets(
+        raw_segments, max_cpl=max_cpl, max_cps=max_cps
+    )
 
-    ar_lines_list: list[list[str]] = []
-    en_lines_list: list[list[str]] = []
-    is_sdh_list: list[bool] = []
-    fixed_durs: list[float | None] = []
-    eff_chars_list: list[int] = []
-    mins: list[float] = []
-    maxs: list[float] = []
-
-    for seg in raw_segments:
-        if not isinstance(seg, Mapping):
-            raise ValueError("Segment entry must be a mapping.")
-        is_sdh = str(seg.get("kind") or "") == "sdh"
-        ar_lines = _wrap_ar_segment_lines(str(seg["ar"]), max_cpl=max_cpl, is_sdh=is_sdh)
-        en_lines = _wrap_en_segment_lines(str(seg["en"]), max_cpl=max_cpl, max_lines=EN_MAX_LINES)
-        ar_lines_list.append(ar_lines)
-        en_lines_list.append(en_lines)
-        is_sdh_list.append(is_sdh)
-
-        if is_sdh:
-            sdh_dur = float(seg.get("duration_s") or 1.10)
-            sdh_dur = max(MIN_CAPTION_DUR_S, min(MAX_CAPTION_DUR_S - 0.05, sdh_dur))
-            fixed_durs.append(sdh_dur)
-            eff_chars_list.append(0)
-            mins.append(sdh_dur)
-            maxs.append(sdh_dur)
-        else:
-            ar_ch = cap_mod._cue_visible_chars(ar_lines)
-            en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
-            eff_ch = max(ar_ch, en_ch, 1)
-            lo = max(0.90, eff_ch / (max_cps - 0.15))
-            fixed_durs.append(None)
-            eff_chars_list.append(eff_ch)
-            mins.append(lo)
-            maxs.append(6.95)
-
-    total_gap_s = eff_gap * max(0, n_total - 1)
-    sdh_total_s = sum(d for d in fixed_durs if d is not None)
-    narration_budget_s = eff_total - total_gap_s - sdh_total_s
+    narration_budget_s = eff_total - eff_gap * max(0, n_total - 1) - sum(d for d in fixed_durs if d is not None)
     narration_indices = [i for i, fixed in enumerate(fixed_durs) if fixed is None]
     total_eff_chars = sum(eff_chars_list[i] for i in narration_indices)
     if total_eff_chars <= 0 or narration_budget_s <= 0:
         raise ValueError("Invalid timeline budget or zero narration characters in segment manifest.")
 
-    durs = [0.0] * n_total
-    for i in range(n_total):
-        if fixed_durs[i] is not None:
-            durs[i] = float(fixed_durs[i])  # type: ignore[arg-type]
-        else:
-            durs[i] = narration_budget_s * eff_chars_list[i] / total_eff_chars
-
+    durs = [
+        float(fixed_durs[i]) if fixed_durs[i] is not None else narration_budget_s * eff_chars_list[i] / total_eff_chars
+        for i in range(n_total)
+    ]
     ms_durs, ms_gap = _lp_balance_ms_durations(
         durs, mins, maxs, narration_indices, narration_budget_s, eff_total, eff_gap,
         iterations=30, clamp_ms_adjustable=True,
@@ -921,37 +886,23 @@ def compile_bilingual_captions_from_segments(
     ar_cap_cues: list[dict[str, object]] = []
     t_ms = 0
     for idx in range(n_total):
-        start_s = t_ms / 1000.0
-        end_s = (t_ms + ms_durs[idx]) / 1000.0
-        start_srt = format_srt_timestamp(start_s)
-        end_srt = format_srt_timestamp(end_s)
+        start_s, end_s = t_ms / 1000.0, (t_ms + ms_durs[idx]) / 1000.0
+        start_srt, end_srt = format_srt_timestamp(start_s), format_srt_timestamp(end_s)
         rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in ar_lines_list[idx]]
-        ar_sub_cues.append(
-            SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines))
-        )
-        en_sub_cues.append(
-            SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx]))
-        )
+        ar_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines)))
+        en_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx])))
         ar_cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
         t_ms += ms_durs[idx] + ms_gap
 
     ar_problems = cap_mod.validate(
-        ar_cap_cues,
-        max_cpl=max_cpl,
-        max_cps=max_cps,
-        min_dur=MIN_CAPTION_DUR_S,
-        max_dur=MAX_CAPTION_DUR_S,
-        gap=MIN_CAPTION_GAP_S,
-        require_rtl_marks=True,
-        check_line_end=True,
+        ar_cap_cues, max_cpl=max_cpl, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S,
+        gap=MIN_CAPTION_GAP_S, require_rtl_marks=True, check_line_end=True,
     )
     if ar_problems:
         raise ValueError(f"Compiled Arabic captions failed validation: {ar_problems[:5]}")
-
     en_problems = validate_en_captions(en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES)
     if en_problems:
         raise ValueError(f"Compiled English captions failed validation: {en_problems[:5]}")
-
     return ar_sub_cues, en_sub_cues, ar_cap_cues
 
 
@@ -1002,13 +953,7 @@ def _compile_ar_cues_from_plain_script(
         )
         cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
         t_ms += ms_durs[idx] + ms_gap
-    problems = cap_mod.validate(
-        cap_cues,
-        max_cpl=max_cpl,
-        max_cps=max_cps,
-        require_rtl_marks=True,
-        check_line_end=True,
-    )
+    problems = cap_mod.validate(cap_cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True, check_line_end=True)
     if problems:
         raise ValueError(f"Compiled Arabic captions failed Netflix Arabic validation: {problems[:5]}")
     return sub_cues
@@ -1084,19 +1029,8 @@ def compile_ar_captions_from_script(
     atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
-    write_ttml(
-        _lp_subcues_to_ttml_dicts(sub_cues),
-        resolved_ar_ttml,
-        language="ar",
-        direction="rtl",
-        apply_rtl=True,
-    )
-    ttml_errors = validate_ttml_track(
-        resolved_ar_ttml,
-        expected_language="ar",
-        expected_direction="rtl",
-        reference_cues=sub_cues,
-    )
+    write_ttml(_lp_subcues_to_ttml_dicts(sub_cues), resolved_ar_ttml, language="ar", direction="rtl", apply_rtl=True)
+    ttml_errors = validate_ttml_track(resolved_ar_ttml, expected_language="ar", expected_direction="rtl", reference_cues=sub_cues)
     if ttml_errors:
         raise ValueError("Compiled Arabic TTML 1.0 invalid: " + "; ".join(ttml_errors))
 
@@ -1131,9 +1065,7 @@ YT_PINNED_ENGAGEMENT_RE = re.compile(
     r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
     flags=re.MULTILINE | re.DOTALL,
 )
-EN_CHAPTERS_BLOCK_RE = re.compile(
-    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
-)
+EN_CHAPTERS_BLOCK_RE = re.compile(r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+")
 YT_PASTE_CHECKS: tuple[tuple[re.Pattern[str], str], ...] = (
     (YT_BACKTICK_TS_RE, "contains backticked timestamp (must be plain MM:SS Title)"),
     (YT_BULLET_CHAPTER_RE, "contains legacy bulleted chapter line (must start directly with MM:SS)"),
@@ -1147,11 +1079,7 @@ YT_PASTE_CHECKS: tuple[tuple[re.Pattern[str], str], ...] = (
 def extract_metadata_seo_section(meta_text: str, section_num: int) -> str:
     """Single-source extractor for numbered ``## <N>.`` sections in ``metadata_seo.md``."""
     next_pat = rf"^##\s*{section_num + 1}\." if section_num in (3, 4) else r"^##\s*\d+\."
-    m = re.search(
-        rf"^##\s*{section_num}\..*?(?={next_pat}|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    m = re.search(rf"^##\s*{section_num}\..*?(?={next_pat}|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     return m.group(0).strip() if m else ""
 
 
@@ -1166,11 +1094,7 @@ def extract_primary_title_and_opening(meta_text: str) -> tuple[str, list[str], l
             title = m_bt.group(1).strip()
 
     opening_lines: list[str] = []
-    m_sec3 = re.search(
-        r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    m_sec3 = re.search(r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     if m_sec3:
         for raw_ln in m_sec3.group(0).splitlines()[1:]:
             ln = raw_ln.strip()
@@ -1182,11 +1106,7 @@ def extract_primary_title_and_opening(meta_text: str) -> tuple[str, list[str], l
                 opening_lines.append(ln)
 
     chapters: list[tuple[str, int, str]] = []
-    m_sec3_full = re.search(
-        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
-        meta_text,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    m_sec3_full = re.search(r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     chapter_scan_text = m_sec3_full.group(0) if m_sec3_full else meta_text
     for raw_ln in chapter_scan_text.splitlines():
         m_ch = CHAPTER_LINE_RE.match(raw_ln)
@@ -1286,17 +1206,13 @@ def validate_youtube_upload_limits(
     if title and len(title) > max_title_chars:
         violations.append(f"YouTube title length {len(title)} > {max_title_chars} chars")
     if description and len(description) > MAX_YT_DESCRIPTION_CHARS:
-        violations.append(
-            f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
-        )
+        violations.append(f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars")
     if tags:
         tag_items = [t.strip() for t in re.split(r"[,،]", str(tags)) if t.strip()]
         quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
         yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(str(tags))
         if yt_quoted_len > MAX_YT_TAGS_CHARS:
-            violations.append(
-                f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})"
-            )
+            violations.append(f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})")
         elif len(tags) > MAX_YT_TAGS_CHARS:
             violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
     if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
@@ -1310,16 +1226,12 @@ def validate_youtube_upload_limits(
             violations.append(f"First YouTube chapter must start at 00:00 (got {chapters[0][0]})")
         for idx in range(1, len(chapters)):
             if chapters[idx][1] <= chapters[idx - 1][1]:
-                violations.append(
-                    f"YouTube chapters not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}"
-                )
+                violations.append(f"YouTube chapters not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}")
         for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
             clean = ch_label.strip()
             words = len(clean.split())
             if words > MAX_CHAPTER_TITLE_WORDS or len(clean) > MAX_CHAPTER_TITLE_CHARS:
-                violations.append(
-                    f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}"
-                )
+                violations.append(f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}")
     return violations
 
 
@@ -1354,9 +1266,7 @@ def audit_localized_description_parity(loc_data: Mapping[str, object], deliver_l
             f"{len(desc)} > {MAX_YT_DESCRIPTION_CHARS} chars"
         )
     if YT_BACKTICK_TS_RE.search(desc) or YT_MD_HEADING_RE.search(desc) or YT_BOLD_RE.search(desc):
-        hits.append(
-            f"{deliver_label}/localization_manifest.json localized_description contains raw Markdown formatting"
-        )
+        hits.append(f"{deliver_label}/localization_manifest.json localized_description contains raw Markdown formatting")
     ch_list = loc_data.get("chapters_en") or loc_data.get("chapters") or []
     expected_ts = [
         str(ch.get("timestamp") or "").strip()
@@ -1510,9 +1420,7 @@ def validate_ttml_track(
 
     if reference_cues is not None:
         if len(p_nodes) != len(reference_cues):
-            errors.append(
-                f"{ttml_path.name}: cue count mismatch (TTML={len(p_nodes)} vs SRT={len(reference_cues)})."
-            )
+            errors.append(f"{ttml_path.name}: cue count mismatch (TTML={len(p_nodes)} vs SRT={len(reference_cues)}).")
         else:
             for idx, (p_el, ref_cue) in enumerate(zip(p_nodes, reference_cues), start=1):
                 begin = str(p_el.attrib.get("begin") or "").strip()
@@ -1594,9 +1502,7 @@ def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str])
         or float(tol) <= 0.0
         or float(tol) > LUFS_TOLERANCE
     ):
-        errors.append(
-            f"dubbing_me_stem_spec loudness_tolerance_lu={tol!r} must be in (0, {LUFS_TOLERANCE}] LU."
-        )
+        errors.append(f"dubbing_me_stem_spec loudness_tolerance_lu={tol!r} must be in (0, {LUFS_TOLERANCE}] LU.")
         ok = False
     tp = me_spec.get("true_peak_max_dbtp")
     if (
@@ -1605,9 +1511,7 @@ def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str])
         or not math.isfinite(float(tp))
         or float(tp) > MAX_TRUE_PEAK_DBTP
     ):
-        errors.append(
-            f"dubbing_me_stem_spec true_peak_max_dbtp={tp!r} must be <= {MAX_TRUE_PEAK_DBTP} dBTP."
-        )
+        errors.append(f"dubbing_me_stem_spec true_peak_max_dbtp={tp!r} must be <= {MAX_TRUE_PEAK_DBTP} dBTP.")
         ok = False
     stems = me_spec.get("stems") if isinstance(me_spec.get("stems"), list) else []
     by_id = {str(s.get("stem_id")): s for s in stems if isinstance(s, Mapping)}
@@ -1619,9 +1523,7 @@ def _verify_dubbing_wcag_spec(manifest: Mapping[str, object], errors: list[str])
     else:
         hd = me_stem.get("ducking_headroom_db")
         if not isinstance(hd, (int, float)) or float(hd) > WCAG_BG_HEADROOM_DB:
-            errors.append(
-                f"me_stem_48khz ducking_headroom_db={hd!r} violates WCAG 2.2 SC 1.4.7 (<= {WCAG_BG_HEADROOM_DB} dB)."
-            )
+            errors.append(f"me_stem_48khz ducking_headroom_db={hd!r} violates WCAG 2.2 SC 1.4.7 (<= {WCAG_BG_HEADROOM_DB} dB).")
             ok = False
     if not isinstance(sfx_stem, Mapping):
         errors.append("dubbing_me_stem_spec missing 'sfx_bus_48khz'.")
@@ -1714,10 +1616,7 @@ def _verify_manifest_ttml_tracks(
     errors: list[str],
 ) -> bool:
     ok = True
-    for ttml_key, srt_key, exp_lang, exp_dir in (
-        ("ar_ttml", "ar_srt", "ar", "rtl"),
-        ("en_ttml", "en_srt", "en", "ltr"),
-    ):
+    for ttml_key, srt_key, exp_lang, exp_dir in (("ar_ttml", "ar_srt", "ar", "rtl"), ("en_ttml", "en_srt", "en", "ltr"),):
         raw_ttml = caption_tracks.get(ttml_key)
         if not raw_ttml:
             errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
@@ -1740,9 +1639,7 @@ def _verify_manifest_ttml_tracks(
                 continue
             if srt_file.is_file():
                 ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
-        ttml_errs = validate_ttml_track(
-            ttml_file, expected_language=exp_lang, expected_direction=exp_dir, reference_cues=ref_cues
-        )
+        ttml_errs = validate_ttml_track(ttml_file, expected_language=exp_lang, expected_direction=exp_dir, reference_cues=ref_cues)
         if ttml_errs:
             errors.extend(ttml_errs)
             ok = False
@@ -1877,11 +1774,7 @@ def check_facebook_to_youtube_funnel(
         no_shorts_ok = False
     checks["no_shorts_funnel_regression"] = no_shorts_ok
 
-    return {
-        "ok": len(errors) == 0,
-        "checks": checks,
-        "errors": errors,
-    }
+    return {"ok": len(errors) == 0, "checks": checks, "errors": errors}
 
 
 def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
@@ -2011,6 +1904,75 @@ def _resolve_existing_localized_description(manifest_path: Path, ep_cfg: object,
     return base_desc_en
 
 
+def _lp_build_localization_manifest(
+    *,
+    ep_cfg,
+    episode_slug: str,
+    manifest_path: Path,
+    metadata_seo_path: Path,
+    sync_report: dict[str, object],
+    caption_tracks: dict[str, object],
+) -> dict[str, object]:
+    """Assemble the canonical localization_manifest.json payload from episode config and tracks."""
+    chapters = (
+        parse_chapters_from_metadata_seo(metadata_seo_path, chapter_titles_en=tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ())))
+        if metadata_seo_path.is_file()
+        else []
+    )
+    chapters_en = [
+        {"index": c["index"], "timestamp": c["timestamp"], "start_seconds": c["start_seconds"], "title": c["title_en"]}
+        for c in chapters
+    ]
+    primary_title_ar = (
+        parse_primary_title_from_metadata_seo(metadata_seo_path)
+        if metadata_seo_path.is_file()
+        else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
+    )
+    chapters_en_text = format_chapters_en_text(chapters)
+    base_desc_en = _resolve_existing_localized_description(manifest_path, ep_cfg, episode_slug)
+    localized_description = _compose_localized_description_en(
+        base_desc_en,
+        chapters_en_text,
+        str(getattr(ep_cfg, "LOCALIZED_SOURCES_EN", "")),
+        str(getattr(ep_cfg, "LOCALIZED_HASHTAGS_EN", "")),
+    )
+    return {
+        "schema_version": "1.0.0",
+        "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
+        "episode_id": str(getattr(ep_cfg, "EPISODE_ID", episode_slug)),
+        "channel": str(getattr(ep_cfg, "CHANNEL_NAME", "")),
+        "handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "")),
+        "source_language": str(getattr(ep_cfg, "SOURCE_LANGUAGE", "ar-IQ")),
+        "target_language": str(getattr(ep_cfg, "TARGET_LANGUAGE", "en")),
+        "master_locked": True,
+        "containsSyntheticMedia": True,
+        "synthetic_media_disclosure": {
+            "containsSyntheticMedia": True,
+            "rationale": "Arabic narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA provenance metadata remains forbidden (c2pa_policy='forbid').",
+            "c2pa_policy": "forbid",
+        },
+        "youtube_end_screen": {
+            "enabled": True,
+            "window_seconds_before_end": 20,
+            "elements": [
+                {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
+                {"type": "subscribe", "channel_handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "@alfarqadiiraq")), "position": "bottom_right"},
+            ],
+            "avoid_caption_overlap": True,
+        },
+        "primary_title_ar": primary_title_ar,
+        "localized_title": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")),
+        "localized_description": localized_description,
+        "chapters": chapters,
+        "chapters_en": chapters_en,
+        "chapters_en_text": chapters_en_text,
+        "captions_sync": sync_report,
+        "caption_tracks": caption_tracks,
+        "mla_audio_spec": build_mla_audio_spec(episode_slug=episode_slug),
+        "dubbing_me_stem_spec": build_dubbing_me_stem_spec(episode_slug=episode_slug),
+    }
+
+
 def export_en_captions(
     ar_srt_path: Path = DEFAULT_AR_SRT,
     en_srt_path: Path = DEFAULT_EN_SRT,
@@ -2055,93 +2017,24 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        write_ttml(
-            _lp_subcues_to_ttml_dicts(en_cues), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False
-        )
+        write_ttml(_lp_subcues_to_ttml_dicts(en_cues), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False)
         en_ttml_errors = validate_ttml_track(
-            resolved_en_ttml,
-            expected_language="en",
-            expected_direction="ltr",
-            reference_cues=en_cues,
+            resolved_en_ttml, expected_language="en", expected_direction="ltr", reference_cues=en_cues,
         )
         if en_ttml_errors:
             raise ValueError("Generated English TTML 1.0 invalid: " + "; ".join(en_ttml_errors))
 
-    chapters = (
-        parse_chapters_from_metadata_seo(
-            metadata_seo_path, chapter_titles_en=tuple(getattr(ep_cfg, "CHAPTER_TITLES_EN", ()))
-        )
-        if metadata_seo_path.is_file()
-        else []
-    )
-    chapters_en = [
-        {"index": c["index"], "timestamp": c["timestamp"], "start_seconds": c["start_seconds"], "title": c["title_en"]}
-        for c in chapters
-    ]
-    primary_title_ar = (
-        parse_primary_title_from_metadata_seo(metadata_seo_path)
-        if metadata_seo_path.is_file()
-        else str(getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", ""))
-    )
     manifest_parent = Path(manifest_path).parent
-    track_base_dir = (
-        manifest_parent
-        if (repo_root is not None or (manifest_parent / "episode.json").is_file())
-        else None
-    )
+    track_base_dir = manifest_parent if (repo_root is not None or (manifest_parent / "episode.json").is_file()) else None
     caption_tracks = _build_caption_tracks_manifest(
-        ar_srt_path=ar_srt_path,
-        ar_vtt_path=ar_vtt_path,
-        resolved_ar_ttml=resolved_ar_ttml,
-        en_srt_path=en_srt_path,
-        en_vtt_path=en_vtt_path,
-        resolved_en_ttml=resolved_en_ttml,
-        cue_count=len(en_cues),
-        base_dir=track_base_dir,
+        ar_srt_path=ar_srt_path, ar_vtt_path=ar_vtt_path, resolved_ar_ttml=resolved_ar_ttml,
+        en_srt_path=en_srt_path, en_vtt_path=en_vtt_path, resolved_en_ttml=resolved_en_ttml,
+        cue_count=len(en_cues), base_dir=track_base_dir,
     )
-    chapters_en_text = format_chapters_en_text(chapters)
-    base_desc_en = _resolve_existing_localized_description(manifest_path, ep_cfg, episode_slug)
-    localized_description = _compose_localized_description_en(
-        base_desc_en,
-        chapters_en_text,
-        str(getattr(ep_cfg, "LOCALIZED_SOURCES_EN", "")),
-        str(getattr(ep_cfg, "LOCALIZED_HASHTAGS_EN", "")),
+    manifest = _lp_build_localization_manifest(
+        ep_cfg=ep_cfg, episode_slug=episode_slug, manifest_path=manifest_path,
+        metadata_seo_path=metadata_seo_path, sync_report=sync_report, caption_tracks=caption_tracks,
     )
-    manifest: dict[str, object] = {
-        "schema_version": "1.0.0",
-        "episode_slug": str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug)),
-        "episode_id": str(getattr(ep_cfg, "EPISODE_ID", episode_slug)),
-        "channel": str(getattr(ep_cfg, "CHANNEL_NAME", "")),
-        "handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "")),
-        "source_language": str(getattr(ep_cfg, "SOURCE_LANGUAGE", "ar-IQ")),
-        "target_language": str(getattr(ep_cfg, "TARGET_LANGUAGE", "en")),
-        "master_locked": True,
-        "containsSyntheticMedia": True,
-        "synthetic_media_disclosure": {
-            "containsSyntheticMedia": True,
-            "rationale": "Arabic narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA provenance metadata remains forbidden (c2pa_policy='forbid').",
-            "c2pa_policy": "forbid",
-        },
-        "youtube_end_screen": {
-            "enabled": True,
-            "window_seconds_before_end": 20,
-            "elements": [
-                {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
-                {"type": "subscribe", "channel_handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "@alfarqadiiraq")), "position": "bottom_right"},
-            ],
-            "avoid_caption_overlap": True,
-        },
-        "primary_title_ar": primary_title_ar,
-        "localized_title": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")),
-        "localized_description": localized_description,
-        "chapters": chapters,
-        "chapters_en": chapters_en,
-        "chapters_en_text": chapters_en_text,
-        "captions_sync": sync_report,
-        "caption_tracks": caption_tracks,
-        "mla_audio_spec": build_mla_audio_spec(episode_slug=episode_slug),
-        "dubbing_me_stem_spec": build_dubbing_me_stem_spec(episode_slug=episode_slug),
-    }
     atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
@@ -2244,16 +2137,14 @@ _DEFAULT_SUBPROCESS_RUN = subprocess.run
 _DEFAULT_FLASH_SCREEN = _qc_core.flash_screen
 
 
-def verify_master_export(
-    video_path: Path | str, *, profile: str = "auto",
-    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
-    c2pa_policy: str = "forbid",
-    check_flash: bool | None = None,
-) -> dict[str, object]:
-    """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
-    ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms, 2s closed GOP,
-    WCAG 2.2 SC 2.3.1 flash screening, and pure-Python C2PA JUMBF provenance scanning)."""
-    path = Path(video_path)
+def _lp_probe_master_video(
+    path: Path,
+    *,
+    profile: str,
+    c2pa_policy: str,
+    timeout: float,
+) -> tuple[dict[str, object] | None, str, str, dict[str, object] | None]:
+    """Validate master-export arguments, run ffprobe safely, and return (fail_report, norm_profile, norm_c2pa, probe_data)."""
     raw_profile = str(profile or "auto").strip().lower()
 
     def _fail(err: str, fix: str, chk: dict[str, object] | None = None, *, prof: str = raw_profile) -> dict[str, object]:
@@ -2268,40 +2159,112 @@ def verify_master_export(
             norm_profile = ""
         if norm_profile not in PRE_UPLOAD_PROFILES:
             supported = sorted(PRE_UPLOAD_PROFILES)
-            return _fail(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {', '.join(supported)}).", f"Pass --profile auto|{'|'.join(supported)}.")
-    norm_c2pa_policy = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
-    if norm_c2pa_policy not in VALID_C2PA_POLICIES:
+            return _fail(f"Unsupported pre-upload profile {profile!r} (expected 'auto' or one of: {', '.join(supported)}).", f"Pass --profile auto|{'|'.join(supported)}."), "", "", None
+    norm_c2pa = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
+    if norm_c2pa not in VALID_C2PA_POLICIES:
         return _fail(
             f"Unsupported C2PA policy {c2pa_policy!r} (expected one of: {', '.join(VALID_C2PA_POLICIES)}).",
             f"Pass --c2pa-policy {'|'.join(VALID_C2PA_POLICIES)}.",
-            {"c2pa_provenance": {"ok": False, "policy": norm_c2pa_policy, "has_c2pa": False, "markers": [], "triggers_youtube_ai_label": False}},
+            {"c2pa_provenance": {"ok": False, "policy": norm_c2pa, "has_c2pa": False, "markers": [], "triggers_youtube_ai_label": False}},
             prof=norm_profile,
-        )
+        ), "", "", None
     if not path.is_file():
-        return _fail(f"Video file does not exist: {path}", "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.", prof=norm_profile)
+        return _fail(f"Video file does not exist: {path}", "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.", prof=norm_profile), "", "", None
     try:
         safe_path = safe_ffmpeg_io_path(path, label="video_path")
     except ValueError as exc:
-        return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False}, prof=norm_profile)
+        return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False}, prof=norm_profile), "", "", None
 
-    cmd = [
-        "ffprobe", "-v", "error", "-print_format", "json",
-        "-show_format", "-show_streams",
-        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", safe_path,
-    ]
+    cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_path]
     try:
         proc = run_subprocess(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False}, prof=norm_profile)
+        return _fail(f"ffprobe timed out after {timeout}s on {path}.", "Inspect the container for corruption or increase --timeout for very large files.", {"ffprobe_timeout": False}, prof=norm_profile), "", "", None
     except FileNotFoundError:
-        return _fail("ffprobe binary not found in PATH.", "Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`).", {"ffprobe_available": False}, prof=norm_profile)
+        return _fail("ffprobe binary not found in PATH.", "Install FFmpeg/ffprobe (e.g. `apt-get install ffmpeg`).", {"ffprobe_available": False}, prof=norm_profile), "", "", None
     if proc.returncode != 0:
-        return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode}, prof=norm_profile)
+        return _fail(f"ffprobe exited with code {proc.returncode}: {proc.stderr.strip()}", "Verify the input file is a valid readable MP4/WebM/MKV media container.", {"ffprobe_exit_code": proc.returncode}, prof=norm_profile), "", "", None
     try:
         probe_data = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False}, prof=norm_profile)
+        return _fail(f"ffprobe returned malformed JSON: {exc}", "Re-run ffprobe manually to inspect stderr/stdout output.", {"ffprobe_json": False}, prof=norm_profile), "", "", None
+    return None, norm_profile, norm_c2pa, probe_data
+
+
+def _lp_check_master_flash_and_c2pa(
+    path: Path,
+    video_stream: dict | None,
+    *,
+    check_flash: bool | None,
+    norm_c2pa_policy: str,
+    timeout: float,
+    checks: dict[str, object],
+    errors: list[str],
+    fixes: list[str],
+) -> None:
+    """Run WCAG 2.2 SC 2.3.1 flash safety screening and C2PA JUMBF provenance policy checks."""
+    should_flash = (
+        check_flash if check_flash is not None else (
+            video_stream is not None
+            and (
+                (run_subprocess is _DEFAULT_RUN_SUBPROCESS and subprocess.run is _DEFAULT_SUBPROCESS_RUN and _qc_core.subprocess.run is _DEFAULT_SUBPROCESS_RUN)
+                or _qc_core.flash_screen is not _DEFAULT_FLASH_SCREEN
+            )
+        )
+    )
+    if should_flash and video_stream is not None:
+        v_fps = _qc_core.parse_frame_rate(video_stream.get("r_frame_rate") or video_stream.get("avg_frame_rate"))
+        eff_flash_fps = _qc_core.resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
+        try:
+            flash_info: dict[str, object] = _qc_core.flash_screen(
+                path, sample_fps=eff_flash_fps, timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT)),
+            )
+        except Exception as exc:
+            flash_info = {"ok": False, "error": str(exc)}
+        flash_ok = bool(flash_info.get("ok"))
+        checks["flash_safety"] = {**flash_info, "ok": flash_ok}
+        if not flash_ok:
+            flash_detail = str(
+                flash_info.get("error")
+                or f"peak_general_transitions={flash_info.get('peak_general_transitions_per_s')}, "
+                f"peak_red_transitions={flash_info.get('peak_red_transitions_per_s')}"
+            )
+            errors.append(f"WCAG 2.2 SC 2.3.1 flash/strobe safety violation: {flash_detail}")
+            fixes.append("Eliminate rapid luminance or saturated-red flashes (> 3 flashes / 6 transitions per second) and re-render the affected shots.")
+
+    try:
+        c2pa_scan: dict[str, object] = _qc_core.inspect_c2pa_jumbf(path)
+    except OSError:
+        c2pa_scan = {"has_c2pa": False, "markers": []}
+    has_c2pa = bool(c2pa_scan.get("has_c2pa"))
+    c2pa_markers = [str(m) for m in (c2pa_scan.get("markers") or [])]
+    c2pa_ok = (not has_c2pa) if norm_c2pa_policy == "forbid" else (has_c2pa if norm_c2pa_policy == "require" else True)
+    checks["c2pa_provenance"] = {"ok": c2pa_ok, "policy": norm_c2pa_policy, "has_c2pa": has_c2pa, "markers": c2pa_markers, "triggers_youtube_ai_label": has_c2pa}
+    if not c2pa_ok:
+        if norm_c2pa_policy == "forbid":
+            marker_desc = ", ".join(c2pa_markers) if c2pa_markers else "c2pa_jumbf"
+            errors.append(f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label.")
+            fixes.append("Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` or remux into a clean MP4 container (or pass `--c2pa-policy audit` to audit without failing).")
+        else:
+            errors.append("Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected).")
+            fixes.append("Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|audit`.")
+
+
+def verify_master_export(
+    video_path: Path | str, *, profile: str = "auto",
+    timeout: float = DEFAULT_FFPROBE_TIMEOUT,
+    c2pa_policy: str = "forbid",
+    check_flash: bool | None = None,
+) -> dict[str, object]:
+    """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
+    ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms, 2s closed GOP,
+    WCAG 2.2 SC 2.3.1 flash screening, and pure-Python C2PA JUMBF provenance scanning)."""
+    path = Path(video_path)
+    fail_report, norm_profile, norm_c2pa_policy, probe_data = _lp_probe_master_video(
+        path, profile=profile, c2pa_policy=c2pa_policy, timeout=timeout,
+    )
+    if fail_report is not None or probe_data is None:
+        return fail_report or {}
 
     streams = probe_data.get("streams") or []
     video_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
@@ -2325,9 +2288,7 @@ def verify_master_export(
     except OSError:
         mp4_info = {"fast_start": False, "edit_list": False}
     try:
-        keyframe_info: dict[str, object] = _qc_core.probe_keyframes(
-            path, timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT))
-        )
+        keyframe_info: dict[str, object] = _qc_core.probe_keyframes(path, timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT)))
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError, RuntimeError):
         keyframe_info = {"total_frames": 0, "keyframe_indices": [], "max_gop_frames": 0}
 
@@ -2365,60 +2326,10 @@ def verify_master_export(
         errors.append(v_msg)
         fixes.append(_fix_hint_for_export_violation(v_msg, resolved_profile))
 
-    should_flash = (
-        check_flash
-        if check_flash is not None
-        else (
-            video_stream is not None
-            and (
-                (
-                    run_subprocess is _DEFAULT_RUN_SUBPROCESS
-                    and subprocess.run is _DEFAULT_SUBPROCESS_RUN
-                    and _qc_core.subprocess.run is _DEFAULT_SUBPROCESS_RUN
-                )
-                or _qc_core.flash_screen is not _DEFAULT_FLASH_SCREEN
-            )
-        )
+    _lp_check_master_flash_and_c2pa(
+        path, video_stream, check_flash=check_flash, norm_c2pa_policy=norm_c2pa_policy,
+        timeout=timeout, checks=checks, errors=errors, fixes=fixes,
     )
-    if should_flash and video_stream is not None:
-        v_fps = _qc_core.parse_frame_rate(video_stream.get("r_frame_rate") or video_stream.get("avg_frame_rate"))
-        eff_flash_fps = _qc_core.resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
-        try:
-            flash_info: dict[str, object] = _qc_core.flash_screen(
-                path,
-                sample_fps=eff_flash_fps,
-                timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT)),
-            )
-        except Exception as exc:
-            flash_info = {"ok": False, "error": str(exc)}
-        flash_ok = bool(flash_info.get("ok"))
-        checks["flash_safety"] = {**flash_info, "ok": flash_ok}
-        if not flash_ok:
-            flash_detail = str(
-                flash_info.get("error")
-                or f"peak_general_transitions={flash_info.get('peak_general_transitions_per_s')}, "
-                f"peak_red_transitions={flash_info.get('peak_red_transitions_per_s')}"
-            )
-            errors.append(f"WCAG 2.2 SC 2.3.1 flash/strobe safety violation: {flash_detail}")
-            fixes.append("Eliminate rapid luminance or saturated-red flashes (> 3 flashes / 6 transitions per second) and re-render the affected shots.")
-
-    try:
-        c2pa_scan: dict[str, object] = _qc_core.inspect_c2pa_jumbf(path)
-    except OSError:
-        c2pa_scan = {"has_c2pa": False, "markers": []}
-    has_c2pa = bool(c2pa_scan.get("has_c2pa"))
-    c2pa_markers = [str(m) for m in (c2pa_scan.get("markers") or [])]
-    c2pa_ok = (not has_c2pa) if norm_c2pa_policy == "forbid" else (has_c2pa if norm_c2pa_policy == "require" else True)
-    checks["c2pa_provenance"] = {"ok": c2pa_ok, "policy": norm_c2pa_policy, "has_c2pa": has_c2pa, "markers": c2pa_markers, "triggers_youtube_ai_label": has_c2pa}
-    if not c2pa_ok:
-        if norm_c2pa_policy == "forbid":
-            marker_desc = ", ".join(c2pa_markers) if c2pa_markers else "c2pa_jumbf"
-            errors.append(f"C2PA provenance markers detected ({marker_desc}) under policy='forbid': embedded Content Credentials can trigger an automatic uneditable YouTube AI disclosure label.")
-            fixes.append("Strip C2PA JUMBF metadata before upload via `python3 pipeline/package_delivery.py --c2pa-policy strip` or remux into a clean MP4 container (or pass `--c2pa-policy audit` to audit without failing).")
-        else:
-            errors.append("Required C2PA provenance manifest missing under policy='require' (no C2PA JUMBF markers detected).")
-            fixes.append("Embed a valid C2PA Content Credentials JUMBF manifest into the master or pass `--c2pa-policy forbid|audit`.")
-
     return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
 
 
@@ -2473,18 +2384,12 @@ def _scan_forbidden_strings(
     if not allow_internal_paths:
         for internal_path in _FORBIDDEN_INTERNAL_PATHS:
             if internal_path in text:
-                errors.append(
-                    f"{source_label} exposes internal repository path {internal_path!r} in public copy."
-                )
+                errors.append(f"{source_label} exposes internal repository path {internal_path!r} in public copy.")
     for pat in _BANNED_DISCLAIMER_PATTERNS:
         if pat.search(text):
             errors.append(f"{source_label} contains a banned scale disclaimer phrase.")
             break
-    errors.extend(
-        _qc_core.scan_editorial_policy_text(
-            text, location=source_label, editorial_rules=editorial_rules
-        )
-    )
+    errors.extend(_qc_core.scan_editorial_policy_text(text, location=source_label, editorial_rules=editorial_rules))
     return errors
 
 
@@ -2529,12 +2434,7 @@ def _validate_kit_metadata_seo(
     sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
     raw_tags = extract_tags_from_metadata(text)
 
-    for err in validate_youtube_upload_limits(
-        title=yt_title,
-        description=sec3_body,
-        tags=raw_tags,
-        max_title_chars=100,
-    ):
+    for err in validate_youtube_upload_limits(title=yt_title, description=sec3_body, tags=raw_tags, max_title_chars=100):
         errors.append(f"{metadata_seo_path.name}: {err}.")
 
     # YouTube chapter checks (00:00 start, valid count, monotonic, >= 10s spacing)
@@ -2602,9 +2502,7 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
 
     synth_flag = manifest.get("containsSyntheticMedia")
     if not isinstance(synth_flag, bool):
-        errors.append(
-            f"{manifest_path.name}: missing explicit boolean 'containsSyntheticMedia' disclosure field."
-        )
+        errors.append(f"{manifest_path.name}: missing explicit boolean 'containsSyntheticMedia' disclosure field.")
     disclosure = manifest.get("synthetic_media_disclosure")
     if not isinstance(disclosure, dict) or not str(disclosure.get("rationale") or "").strip():
         errors.append(
@@ -2615,9 +2513,7 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
             f"{manifest_path.name}: synthetic_media_disclosure.containsSyntheticMedia does not match top-level containsSyntheticMedia."
         )
     elif disclosure.get("c2pa_policy") not in (None, "forbid"):
-        errors.append(
-            f"{manifest_path.name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'."
-        )
+        errors.append(f"{manifest_path.name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'.")
 
     end_screen = manifest.get("youtube_end_screen")
     if isinstance(end_screen, dict):
@@ -2626,6 +2522,48 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
         elif end_screen["enabled"] and not end_screen.get("elements"):
             errors.append(f"{manifest_path.name}: youtube_end_screen.elements must be non-empty when enabled.")
     return errors
+
+
+def _lp_validate_cadence_payload(cadence: dict[str, object], errors: list[str]) -> None:
+    """Validate publishing cadence, 8K60 upload checklist, and 48h/7d analytics windows."""
+    pub = cadence.get("publishing_cadence") or {}
+    lf = pub.get("long_form") or {}
+    if set(lf.get("days") or []) != {"Tuesday", "Saturday"}:
+        errors.append("Long-form cadence days must be ['Tuesday', 'Saturday'].")
+    for k, expected in (("publish_time_local", "16:00"), ("timezone", "Asia/Baghdad")):
+        if lf.get(k) != expected:
+            errors.append(f"Long-form {k} must be {expected!r}.")
+    if "vertical_shorts" in pub:
+        errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
+    if isinstance(lf.get("export_profiles"), Mapping):
+        errors.extend(_validate_cadence_profile_bufsize(lf["export_profiles"]))
+
+    yt_chk = cadence.get("private_upload_8k60_checklist") or {}
+    if not isinstance(yt_chk, dict) or not yt_chk:
+        errors.append("Missing canonical 8K60 checklist 'private_upload_8k60_checklist' (publish gate must align with 8K60, not legacy 4K60).")
+    else:
+        if yt_chk.get("initial_visibility") != "Private":
+            errors.append("Private-upload checklist initial_visibility must be 'Private'.")
+        steps_blob = json.dumps(yt_chk.get("required_steps") or [], ensure_ascii=False).lower()
+        errors.extend(f"Private-upload 8K60 checklist missing required check for {t!r}." for t in ("vp09", "4320p60", "stats for nerds", "loudness", "caption") if t not in steps_blob)
+
+    windows = (cadence.get("analytics_iteration_schema") or {}).get("review_windows") or {}
+    for win_key in ("48h", "7d"):
+        win = windows.get(win_key)
+        if not isinstance(win, dict):
+            errors.append(f"Missing analytics review window {win_key!r}.")
+            continue
+        metrics = win.get("metrics") or {}
+        for m_key in ("ctr", "retention_0_30", "apv"):
+            m_obj = metrics.get(m_key)
+            if not isinstance(m_obj, dict):
+                errors.append(f"Window {win_key!r} missing metric {m_key!r}.")
+            else:
+                errors.extend(
+                    f"Window {win_key!r} metric {m_key!r} missing {rf!r}."
+                    for rf in ("floor_threshold", "target_threshold", "single_variable_action_if_below_floor")
+                    if rf not in m_obj
+                )
 
 
 def validate_kit(
@@ -2654,46 +2592,8 @@ def validate_kit(
                 cadence = parsed_cadence
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in {cadence_path}: {exc}")
-
         if cadence:
-            pub = cadence.get("publishing_cadence") or {}
-            lf = pub.get("long_form") or {}
-            if set(lf.get("days") or []) != {"Tuesday", "Saturday"}:
-                errors.append("Long-form cadence days must be ['Tuesday', 'Saturday'].")
-            for k, expected in (("publish_time_local", "16:00"), ("timezone", "Asia/Baghdad")):
-                if lf.get(k) != expected:
-                    errors.append(f"Long-form {k} must be {expected!r}.")
-            if "vertical_shorts" in pub:
-                errors.append("vertical_shorts must not be present; workspace targets main 16:9 video only.")
-            if isinstance(lf.get("export_profiles"), Mapping):
-                errors.extend(_validate_cadence_profile_bufsize(lf["export_profiles"]))
-
-            yt_chk = cadence.get("private_upload_8k60_checklist") or {}
-            if not isinstance(yt_chk, dict) or not yt_chk:
-                errors.append("Missing canonical 8K60 checklist 'private_upload_8k60_checklist' (publish gate must align with 8K60, not legacy 4K60).")
-            else:
-                if yt_chk.get("initial_visibility") != "Private":
-                    errors.append("Private-upload checklist initial_visibility must be 'Private'.")
-                steps_blob = json.dumps(yt_chk.get("required_steps") or [], ensure_ascii=False).lower()
-                errors.extend(f"Private-upload 8K60 checklist missing required check for {t!r}." for t in ("vp09", "4320p60", "stats for nerds", "loudness", "caption") if t not in steps_blob)
-
-            windows = (cadence.get("analytics_iteration_schema") or {}).get("review_windows") or {}
-            for win_key in ("48h", "7d"):
-                win = windows.get(win_key)
-                if not isinstance(win, dict):
-                    errors.append(f"Missing analytics review window {win_key!r}.")
-                    continue
-                metrics = win.get("metrics") or {}
-                for m_key in ("ctr", "retention_0_30", "apv"):
-                    m_obj = metrics.get(m_key)
-                    if not isinstance(m_obj, dict):
-                        errors.append(f"Window {win_key!r} missing metric {m_key!r}.")
-                    else:
-                        errors.extend(
-                            f"Window {win_key!r} metric {m_key!r} missing {rf!r}."
-                            for rf in ("floor_threshold", "target_threshold", "single_variable_action_if_below_floor")
-                            if rf not in m_obj
-                        )
+            _lp_validate_cadence_payload(cadence, errors)
 
     if not engagement_path.is_file():
         errors.append(f"Missing engagement kit file: {engagement_path}")
@@ -2716,20 +2616,14 @@ def validate_kit(
     ep_cfg = None
     cadence_parent = Path(cadence_path).resolve().parent
     if (cadence_parent / "episode_config.py").is_file() and cadence_parent.parent.name == "videos":
-        ep_cfg = load_episode_config(
-            episode_slug or cadence_parent.name,
-            repo_root=cadence_parent.parent.parent,
-            required=False,
-        )
+        ep_cfg = load_episode_config(episode_slug or cadence_parent.name, repo_root=cadence_parent.parent.parent, required=False)
     if ep_cfg is None:
         ep_cfg = load_episode_config(episode_slug or DEFAULT_EPISODE_SLUG, required=False)
     canonical_title_ar = str(getattr(ep_cfg, "LOCKED_CANONICAL_PRIMARY_TITLE_AR", "") or getattr(ep_cfg, "CANONICAL_PRIMARY_TITLE_AR", "") or CANONICAL_PRIMARY_TITLE_AR)
 
     def _check_optional(explicit: Path | None, sibling_name: str, missing_label: str, validator) -> Path | None:
-        resolved = explicit
-        if resolved is None:
-            cand = Path(cadence_path).parent / sibling_name
-            resolved = cand if cand.is_file() else None
+        sibling = Path(cadence_path).parent / sibling_name
+        resolved = explicit if explicit is not None else (sibling if sibling.is_file() else None)
         if resolved is not None:
             if not resolved.is_file():
                 errors.append(f"Missing {missing_label}: {resolved}")
@@ -2738,12 +2632,8 @@ def validate_kit(
         return resolved
 
     resolved_meta = _check_optional(
-        metadata_seo_path,
-        "metadata_seo.md",
-        "metadata SEO file",
-        lambda p: _validate_kit_metadata_seo(
-            p, canonical_title_ar=canonical_title_ar, editorial_rules=editorial_rules
-        ),
+        metadata_seo_path, "metadata_seo.md", "metadata SEO file",
+        lambda p: _validate_kit_metadata_seo(p, canonical_title_ar=canonical_title_ar, editorial_rules=editorial_rules),
     )
     resolved_manifest = _check_optional(manifest_path, "localization_manifest.json", "localization manifest file", _validate_kit_localization_manifest)
     return {

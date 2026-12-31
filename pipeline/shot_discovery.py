@@ -19,8 +19,7 @@ _bootstrap_cli_package(__package__, __file__)
 
 _SHOT_AST_CACHE_LOCK = threading.Lock()
 _SHOT_AST_CACHE: dict[
-    tuple[str, tuple[tuple[str, int, int], ...]],
-    tuple[dict[str, tuple[str, int, int]], dict[str, list[tuple[str, int, int]]]],
+    tuple[str, tuple[tuple[str, int, int], ...]], tuple[dict[str, tuple[str, int, int]], dict[str, list[tuple[str, int, int]]]],
 ] = {}
 
 
@@ -121,8 +120,5 @@ def discover_shot_classes(
             by_file[rel_name] = entries
 
     with _SHOT_AST_CACHE_LOCK:
-        _SHOT_AST_CACHE[cache_key] = (
-            dict(by_name),
-            {k: list(v) for k, v in by_file.items()},
-        )
+        _SHOT_AST_CACHE[cache_key] = (dict(by_name), {k: list(v) for k, v in by_file.items()},)
     return by_name, by_file

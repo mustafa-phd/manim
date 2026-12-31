@@ -97,20 +97,12 @@ _ADJACENT_LRI_SPANS_RE = re.compile(rf"{PDI}[ \t\u00a0]+{LRI}")
 _UNISOLATED_UNARY_BEFORE_LRI_RE = re.compile(rf"(?:^|[\s(\[«\"'{RLM}{RLI}])[+-]{LRI}")
 _STRAY_SPACE_BEFORE_AR_PUNCT_RE = re.compile(rf"{PDI}[ \t\u00a0]+([،؛؟:.])")
 _TRAILING_NEUTRAL_RE = re.compile(r"[.,!?؟،؛:…\"'»«)\]\u2069]$")
-_TS_RE = re.compile(
-    r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})"
-)
+_TS_RE = re.compile(r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})")
 
 
 def _isolate_embedded_ltr(text: str) -> str:
     """Delegate embedded LTR phrase/numeric isolation to headless-safe ``components.arabic.auto_isolate_bidi``."""
-    return auto_isolate_bidi(
-        text,
-        allow_latin=True,
-        normalize_digits=False,
-        normalize_percent=False,
-        bind_spaces=False,
-    )
+    return auto_isolate_bidi(text, allow_latin=True, normalize_digits=False, normalize_percent=False, bind_spaces=False)
 
 
 def strip_bidi_controls(text: str) -> str:
@@ -240,23 +232,16 @@ def _cue_visible_chars(lines) -> int:
     return sum(visible_len(line) for line in lines) + max(0, len(lines) - 1)
 
 
-def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_words_per_cue: int = 24):
-    """Fast prefix-sum DP segmentation of ``words`` into ``target_cues`` compliant 1-2 line Arabic cues."""
-    n_words = len(words)
-    if n_words < target_cues:
-        raise ValueError(f"Only {n_words} words provided, fewer than target_cues={target_cues}.")
-
-    wlens = [visible_len(w) for w in words]
-    prefix = [0] * (n_words + 1)
-    for idx, wl in enumerate(wlens):
-        prefix[idx + 1] = prefix[idx] + wl
-
-    no_end_flags = [_is_banned_line_end_word(w) for w in words]
-    strong_bonus = [0.4 if w.endswith(STRONG) else 0.0 for w in words]
-    max_two_line = 2 * max_cpl + 1
-    target_chars = (prefix[n_words] + max(0, n_words - 1)) / target_cues
-    inv_225 = 1.0 / 225.0
-
+def _cap_dp_compute_max_j(
+    n_words: int,
+    prefix: list[int],
+    no_end_flags: list[bool],
+    *,
+    max_cpl: int,
+    max_two_line: int,
+    max_words_per_cue: int,
+) -> list[int]:
+    """Precompute the farthest valid cue end index for each word start index."""
     max_j_for_i = [0] * n_words
     for i in range(n_words):
         pi = prefix[i]
@@ -276,48 +261,67 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
                     break
                 max_j = j
         max_j_for_i[i] = max_j
+    return max_j_for_i
 
-    def _split_slice_strict(i: int, j: int):
-        if i >= j or no_end_flags[j - 1]:
-            return None
-        total_len = (prefix[j] - prefix[i]) + (j - i - 1)
-        if total_len <= max_cpl:
-            return [" ".join(words[i:j])]
-        if total_len > max_two_line:
-            return None
-        pi = prefix[i]
-        n = j - i
-        best_k = None
-        best_score = None
-        for k in range(i + 1, j):
-            v1 = (prefix[k] - pi) + (k - i - 1)
-            if v1 > max_cpl:
-                break
-            if no_end_flags[k - 1]:
-                continue
-            v2 = total_len - v1 - 1
-            if v2 > max_cpl:
-                continue
-            score = abs(v2 - v1) * 0.2
-            if v1 > v2:
-                score += 40.0
-            if j - k == 1 and n > 3:
-                score += 15.0
-            if best_score is None or score < best_score:
-                best_k, best_score = k, score
-        if best_k is None:
-            return None
-        return [" ".join(words[i:best_k]), " ".join(words[best_k:j])]
+
+def _cap_dp_split_slice_strict(
+    words,
+    prefix: list[int],
+    no_end_flags: list[bool],
+    i: int,
+    j: int,
+    *,
+    max_cpl: int,
+    max_two_line: int,
+) -> list[str] | None:
+    """Split word slice [i:j] into 1 or 2 compliant lines respecting max_cpl and banned line ends."""
+    if i >= j or no_end_flags[j - 1]:
+        return None
+    total_len = (prefix[j] - prefix[i]) + (j - i - 1)
+    if total_len <= max_cpl:
+        return [" ".join(words[i:j])]
+    if total_len > max_two_line:
+        return None
+    pi, n = prefix[i], j - i
+    best_k, best_score = None, None
+    for k in range(i + 1, j):
+        v1 = (prefix[k] - pi) + (k - i - 1)
+        if v1 > max_cpl:
+            break
+        if no_end_flags[k - 1]:
+            continue
+        v2 = total_len - v1 - 1
+        if v2 > max_cpl:
+            continue
+        score = abs(v2 - v1) * 0.2 + (40.0 if v1 > v2 else 0.0) + (15.0 if j - k == 1 and n > 3 else 0.0)
+        if best_score is None or score < best_score:
+            best_k, best_score = k, score
+    return None if best_k is None else [" ".join(words[i:best_k]), " ".join(words[best_k:j])]
+
+
+def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_words_per_cue: int = 24):
+    """Fast prefix-sum DP segmentation of ``words`` into ``target_cues`` compliant 1-2 line Arabic cues."""
+    n_words = len(words)
+    if n_words < target_cues:
+        raise ValueError(f"Only {n_words} words provided, fewer than target_cues={target_cues}.")
+
+    prefix = [0] * (n_words + 1)
+    for idx, w in enumerate(words):
+        prefix[idx + 1] = prefix[idx] + visible_len(w)
+    no_end_flags = [_is_banned_line_end_word(w) for w in words]
+    strong_bonus = [0.4 if w.endswith(STRONG) else 0.0 for w in words]
+    max_two_line = 2 * max_cpl + 1
+    target_chars = (prefix[n_words] + max(0, n_words - 1)) / target_cues
+    inv_225 = 1.0 / 225.0
+    max_j_for_i = _cap_dp_compute_max_j(
+        n_words, prefix, no_end_flags, max_cpl=max_cpl, max_two_line=max_two_line, max_words_per_cue=max_words_per_cue
+    )
 
     inf = float("inf")
     cur_states: list[tuple[int, float]] = [(0, 0.0)]
     back_prev: list[list[int]] = []
     back_lo: list[int] = []
     words_per_cue = n_words / target_cues
-    prefix_loc = prefix
-    no_end_loc = no_end_flags
-    strong_loc = strong_bonus
-    max_j_loc = max_j_for_i
 
     for c_idx in range(target_cues):
         rem_cues = target_cues - c_idx - 1
@@ -334,18 +338,16 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
 
         for i, cost_i in cur_states:
             j_start = i + 1 if i + 1 > min_pos else min_pos
-            j_end = max_j_loc[i]
-            if j_end > max_j_cap:
-                j_end = max_j_cap
+            j_end = min(max_j_for_i[i], max_j_cap)
             if j_start > j_end:
                 continue
-            pi = prefix_loc[i]
+            pi = prefix[i]
             offset_base = -min_pos
             for j in range(j_start, j_end + 1):
-                if no_end_loc[j - 1]:
+                if no_end_flags[j - 1]:
                     continue
-                diff = (prefix_loc[j] - pi) + (j - i - 1) - target_chars
-                total_cost = cost_i + diff * diff * inv_225 - strong_loc[j - 1]
+                diff = (prefix[j] - pi) + (j - i - 1) - target_chars
+                total_cost = cost_i + diff * diff * inv_225 - strong_bonus[j - 1]
                 idx = j + offset_base
                 if total_cost < nxt_cost[idx]:
                     nxt_cost[idx] = total_cost
@@ -353,11 +355,7 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
 
         back_prev.append(nxt_prev)
         back_lo.append(min_pos)
-        cur_states = [
-            (min_pos + idx, cost)
-            for idx, cost in enumerate(nxt_cost)
-            if cost < inf
-        ]
+        cur_states = [(min_pos + idx, cost) for idx, cost in enumerate(nxt_cost) if cost < inf]
 
     if not cur_states or cur_states[-1][0] != n_words:
         raise ValueError(f"Could not partition {n_words} words into {target_cues} compliant Arabic cues.")
@@ -372,7 +370,7 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
 
     cue_lines_list: list[list[str]] = []
     for a, b in ranges:
-        lines = _split_slice_strict(a, b)
+        lines = _cap_dp_split_slice_strict(words, prefix, no_end_flags, a, b, max_cpl=max_cpl, max_two_line=max_two_line)
         if lines is None:
             raise ValueError(f"Unexpected invalid cue slice [{a}:{b}]")
         cue_lines_list.append(lines)
@@ -468,12 +466,7 @@ def build_cues(
                         end = max(start + 0.05, cut)
                     else:
                         start = min(end - 0.05, cut)
-        cues.append({
-            "start": start,
-            "end": end,
-            "words": grp,
-            "lines": lines,
-        })
+        cues.append({"start": start, "end": end, "words": grp, "lines": lines})
 
     for idx in range(len(cues) - 1):
         a, b = cues[idx], cues[idx + 1]
@@ -503,11 +496,7 @@ def build_cues(
     final_cues = []
     for c in cues:
         lines = [apply_rtl_marks(line) if apply_rtl else line for line in c["lines"]]
-        final_cues.append({
-            "start": round(c["start"], 3),
-            "end": round(c["end"], 3),
-            "lines": lines,
-        })
+        final_cues.append({"start": round(c["start"], 3), "end": round(c["end"], 3), "lines": lines})
     return final_cues
 
 
@@ -802,9 +791,7 @@ def parse_subtitles(text: str):
     return cues
 
 
-_SRT_STRICT_TIMING_RE = re.compile(
-    r"^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})$"
-)
+_SRT_STRICT_TIMING_RE = re.compile(r"^(\d{2}:\d{2}:\d{2},\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2},\d{3})$")
 
 
 @dataclass(frozen=True)
@@ -844,14 +831,7 @@ def parse_srt(srt_text: str) -> list[SubtitleCue]:
         if not m:
             raise ValueError(f"Invalid SRT timing line at cue {idx}: {lines[1]!r}")
         payload = "\n".join(lines[2:])
-        cues.append(
-            SubtitleCue(
-                index=idx,
-                start_srt=m.group(1),
-                end_srt=m.group(2),
-                text=payload,
-            )
-        )
+        cues.append(SubtitleCue(index=idx, start_srt=m.group(1), end_srt=m.group(2), text=payload))
     if not cues:
         raise ValueError("SRT input contains zero cues.")
     return cues
@@ -881,12 +861,7 @@ def format_vtt(
     """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
     if not cues:
         raise ValueError("Cannot format empty cue list to WebVTT.")
-    out: list[str] = [
-        "WEBVTT",
-        f"Kind: {kind}",
-        f"Language: {language}",
-        "",
-    ]
+    out: list[str] = ["WEBVTT", f"Kind: {kind}", f"Language: {language}", ""]
     if include_style:
         out.append(webvtt_style_block(language).rstrip("\n"))
         out.append("")
@@ -902,12 +877,7 @@ def parse_subtitle_end_seconds(path: str | Path) -> float | None:
     """Return the final cue end time in seconds for an SRT, WebVTT, or TTML file, or None if empty."""
     p = Path(path)
     if p.suffix.lower() == ".ttml":
-        rep = validate_ttml_xml(
-            p,
-            require_rtl_marks=False,
-            check_regions=False,
-            parse_cues=True,
-        )
+        rep = validate_ttml_xml(p, require_rtl_marks=False, check_regions=False, parse_cues=True)
         cues = rep["cues"]
         if not cues:
             fatal_violations = [
@@ -1028,71 +998,8 @@ def _resolve_ttml_style_attrs(elem, styles_by_id: dict[str, dict[str, str]]) -> 
     return resolved
 
 
-def validate_ttml_styles(
-    root,
-    *,
-    lang: str = "",
-    expected_direction: str | None = None,
-) -> list[str]:
-    """Canonical W3C TTML 1.0 element-scoped style validator for ``tts:direction``,
-    ``tts:color``, ``tts:backgroundColor``, and ``tts:unicodeBidi``."""
-    errors: list[str] = []
-    dir_attr = f"{{{_TTML_1_0_TTS_NS}}}direction"
-    bg_attr = f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"
-    bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
-    xml_id_attr = f"{{{_XML_NS}}}id"
-    color_attrs = (
-        ("tts:color", f"{{{_TTML_1_0_TTS_NS}}}color"),
-        ("tts:backgroundColor", bg_attr),
-    )
-
-    styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
-    styles_by_id: dict[str, dict[str, str]] = {}
-    for st in styles:
-        sid = str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip()
-        if sid:
-            styles_by_id[sid] = dict(st.attrib)
-
-    directions = [
-        str(st.attrib.get(dir_attr) or "").strip().lower()
-        for st in styles
-        if dir_attr in st.attrib
-    ]
-    exp_dir = str(expected_direction or "").strip().lower()
-    is_rtl = (
-        exp_dir == "rtl"
-        or (not exp_dir and str(lang or "").strip().lower().startswith(TTML_RTL_LANGUAGES))
-    )
-    if exp_dir:
-        if exp_dir not in directions:
-            errors.append(
-                f"TTML_DIRECTION: missing <style tts:direction={exp_dir!r}> (found {directions!r})"
-            )
-    elif is_rtl and "rtl" not in directions:
-        errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
-
-    for elem in root.iter():
-        for attr_label, attr_key in color_attrs:
-            if attr_key in elem.attrib:
-                raw_col = str(elem.attrib.get(attr_key) or "")
-                if not is_valid_ttml_color(raw_col):
-                    errors.append(
-                        f"TTML_COLOR: invalid W3C TTML 1.0 {attr_label}={raw_col!r} "
-                        "(expected #RRGGBB, #RRGGBBAA, named color, or 0..255 integer rgb/rgba)"
-                    )
-        if bidi_attr in elem.attrib:
-            raw_bidi = str(elem.attrib.get(bidi_attr) or "").strip()
-            if raw_bidi.lower() == "isolate":
-                errors.append(
-                    "TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 "
-                    "(use 'embed' or 'bidiOverride')"
-                )
-            elif raw_bidi not in _TTML_1_0_UNICODE_BIDI_VALUES:
-                errors.append(
-                    f"TTML_UNICODE_BIDI: invalid tts:unicodeBidi={raw_bidi!r} "
-                    "(expected 'normal', 'embed', or 'bidiOverride')"
-                )
-
+def _cap_validate_ttml_p_styles(root, styles_by_id: dict[str, dict[str, str]], *, bg_attr: str, bidi_attr: str, is_rtl: bool, errors: list[str]) -> None:
+    """Validate non-inheritable tts:backgroundColor and tts:unicodeBidi on container and <p> elements."""
     for container_tag in ("body", "div"):
         for c_el in root.findall(f".//{{{_TTML_1_0_NS}}}{container_tag}"):
             c_attrs = _resolve_ttml_style_attrs(c_el, styles_by_id)
@@ -1107,11 +1014,10 @@ def validate_ttml_styles(
                     "tts:unicodeBidi (W3C TTML 1.0 restricts tts:unicodeBidi to <p>/<span>)"
                 )
 
-    p_elements = root.findall(f".//{{{_TTML_1_0_NS}}}p")
     missing_p_bg: list[int] = []
     missing_p_bidi: list[int] = []
     bad_rtl_p_bidi: list[int] = []
-    for idx, p_el in enumerate(p_elements, start=1):
+    for idx, p_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}p"), start=1):
         p_attrs = _resolve_ttml_style_attrs(p_el, styles_by_id)
         if not str(p_attrs.get(bg_attr) or "").strip():
             missing_p_bg.append(idx)
@@ -1121,24 +1027,66 @@ def validate_ttml_styles(
         elif is_rtl and bidi_val not in ("embed", "bidiOverride"):
             bad_rtl_p_bidi.append(idx)
 
-    if missing_p_bg:
-        sample = ", ".join(str(i) for i in missing_p_bg[:5])
-        errors.append(
-            f"TTML_P_STYLE: {len(missing_p_bg)} <p> cue(s) (e.g. #{sample}) missing "
-            "resolved tts:backgroundColor"
-        )
-    if missing_p_bidi:
-        sample = ", ".join(str(i) for i in missing_p_bidi[:5])
-        errors.append(
-            f"TTML_P_STYLE: {len(missing_p_bidi)} <p> cue(s) (e.g. #{sample}) missing "
-            "resolved tts:unicodeBidi"
-        )
-    if bad_rtl_p_bidi:
-        sample = ", ".join(str(i) for i in bad_rtl_p_bidi[:5])
-        errors.append(
-            f"TTML_UNICODE_BIDI: {len(bad_rtl_p_bidi)} RTL <p> cue(s) (e.g. #{sample}) require "
-            "tts:unicodeBidi='embed' or 'bidiOverride'"
-        )
+    for bucket, msg_tpl in (
+        (missing_p_bg, "TTML_P_STYLE: {n} <p> cue(s) (e.g. #{s}) missing resolved tts:backgroundColor"),
+        (missing_p_bidi, "TTML_P_STYLE: {n} <p> cue(s) (e.g. #{s}) missing resolved tts:unicodeBidi"),
+        (bad_rtl_p_bidi, "TTML_UNICODE_BIDI: {n} RTL <p> cue(s) (e.g. #{s}) require tts:unicodeBidi='embed' or 'bidiOverride'"),
+    ):
+        if bucket:
+            errors.append(msg_tpl.format(n=len(bucket), s=", ".join(str(i) for i in bucket[:5])))
+
+
+def validate_ttml_styles(
+    root,
+    *,
+    lang: str = "",
+    expected_direction: str | None = None,
+) -> list[str]:
+    """Canonical W3C TTML 1.0 element-scoped style validator for ``tts:direction``,
+    ``tts:color``, ``tts:backgroundColor``, and ``tts:unicodeBidi``."""
+    errors: list[str] = []
+    dir_attr = f"{{{_TTML_1_0_TTS_NS}}}direction"
+    bg_attr = f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"
+    bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
+    xml_id_attr = f"{{{_XML_NS}}}id"
+    color_attrs = (("tts:color", f"{{{_TTML_1_0_TTS_NS}}}color"), ("tts:backgroundColor", bg_attr))
+
+    styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
+    styles_by_id = {
+        sid: dict(st.attrib)
+        for st in styles
+        if (sid := str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip())
+    }
+    directions = [str(st.attrib.get(dir_attr) or "").strip().lower() for st in styles if dir_attr in st.attrib]
+    exp_dir = str(expected_direction or "").strip().lower()
+    is_rtl = exp_dir == "rtl" or (not exp_dir and str(lang or "").strip().lower().startswith(TTML_RTL_LANGUAGES))
+    if exp_dir:
+        if exp_dir not in directions:
+            errors.append(f"TTML_DIRECTION: missing <style tts:direction={exp_dir!r}> (found {directions!r})")
+    elif is_rtl and "rtl" not in directions:
+        errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
+
+    for elem in root.iter():
+        for attr_label, attr_key in color_attrs:
+            if attr_key in elem.attrib and not is_valid_ttml_color(raw_col := str(elem.attrib.get(attr_key) or "")):
+                errors.append(
+                    f"TTML_COLOR: invalid W3C TTML 1.0 {attr_label}={raw_col!r} "
+                    "(expected #RRGGBB, #RRGGBBAA, named color, or 0..255 integer rgb/rgba)"
+                )
+        if bidi_attr in elem.attrib:
+            raw_bidi = str(elem.attrib.get(bidi_attr) or "").strip()
+            if raw_bidi.lower() == "isolate":
+                errors.append(
+                    "TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 "
+                    "(use 'embed' or 'bidiOverride')"
+                )
+            elif raw_bidi not in _TTML_1_0_UNICODE_BIDI_VALUES:
+                errors.append(
+                    f"TTML_UNICODE_BIDI: invalid tts:unicodeBidi={raw_bidi!r} "
+                    "(expected 'normal', 'embed', or 'bidiOverride')"
+                )
+
+    _cap_validate_ttml_p_styles(root, styles_by_id, bg_attr=bg_attr, bidi_attr=bidi_attr, is_rtl=is_rtl, errors=errors)
     return errors
 
 
@@ -1158,6 +1106,53 @@ def _decode_ttml_input_safe(xml_input: str | bytes | bytearray | Path) -> str:
     raise ValueError(f"Unsupported TTML payload type: {type(xml_input).__name__}")
 
 
+def _cap_validate_ttml_regions(root, violations: list[str]) -> None:
+    """Validate TTML 1.0 <region> origin/extent safe margins (10% left/right/bottom)."""
+    for r_idx, r_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}region"), 1):
+        origin_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}origin", "")
+        extent_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}extent", "")
+        if not (origin_raw and extent_raw):
+            continue
+        m_o = _TTML_REGION_PCT_PAIR_RE.match(origin_raw)
+        m_e = _TTML_REGION_PCT_PAIR_RE.match(extent_raw)
+        if not (m_o and m_e):
+            continue
+        ox, oy = float(m_o.group(1)), float(m_o.group(2))
+        ew, eh = float(m_e.group(1)), float(m_e.group(2))
+        if ox < 10.0 - 1e-6:
+            violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
+        if ox + ew > 90.0 + 1e-6:
+            violations.append(f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin")
+        if oy + eh > 90.0 + 1e-6:
+            violations.append(f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin")
+
+
+def _cap_validate_ttml_cues(root, *, parse_cues: bool, require_rtl_marks: bool, violations: list[str]) -> tuple[list, list[dict]]:
+    """Validate TTML 1.0 <p> cue elements for timing and Arabic RTL BiDi marks."""
+    p_elements = root.findall(f".//{{{_TTML_1_0_NS}}}p")
+    parsed_cues: list[dict] = []
+    if not p_elements:
+        violations.append("TTML 1.0 document contains zero <p> cue elements")
+    for idx, p_el in enumerate(p_elements, 1):
+        begin_raw, end_raw = p_el.attrib.get("begin"), p_el.attrib.get("end")
+        if not begin_raw or not end_raw:
+            violations.append(f"cue {idx}: missing begin/end attributes")
+            continue
+        if parse_cues:
+            try:
+                start_s = _parse_ttml_clock_seconds(begin_raw)
+                end_s = _parse_ttml_clock_seconds(end_raw)
+            except ValueError as exc:
+                violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
+                continue
+            parsed_cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
+        if require_rtl_marks:
+            text = "".join(p_el.itertext())
+            if contains_arabic(text) and not has_valid_rtl_marks(text):
+                violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
+    return p_elements, parsed_cues
+
+
 def validate_ttml_xml(
     xml_input: str | bytes | bytearray | Path,
     *,
@@ -1175,27 +1170,18 @@ def validate_ttml_xml(
     validates root namespace, ``xml:lang``, ``ttp:timeBase``, TTML 1.0 styles, 10% safe-margin
     regions, and ``<p>`` cue timing + RTL BiDi marks.
     """
-
     def _fail(msg: str) -> dict:
         return {
-            "ok": False,
-            "ttml_version": None,
-            "namespace": None,
-            "language": "",
-            "cue_count": 0,
-            "cues": [],
-            "p_elements": [],
-            "violations": [msg],
+            "ok": False, "ttml_version": None, "namespace": None, "language": "",
+            "cue_count": 0, "cues": [], "p_elements": [], "violations": [msg],
         }
 
     try:
         xml_str = _decode_ttml_input_safe(xml_input)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         return _fail(f"invalid XML encoding: {exc}")
-
     if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", xml_str, re.IGNORECASE):
         return _fail("security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
-
     try:
         root = ET.fromstring(xml_str)
     except ET.ParseError as exc:
@@ -1210,66 +1196,21 @@ def validate_ttml_xml(
     if not lang:
         violations.append("missing xml:lang attribute on <tt>")
     elif expected_language:
-        exp_lang = expected_language.strip().lower()
-        actual_lang = lang.lower()
+        exp_lang, actual_lang = expected_language.strip().lower(), lang.lower()
         if actual_lang != exp_lang and not actual_lang.startswith(f"{exp_lang}-"):
             violations.append(f"xml:lang must match {expected_language!r}, got {actual_lang!r}")
 
     if require_time_base:
         time_base = str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()
         if time_base != "media":
-            violations.append(
-                f"TTML_TIMEBASE: expected ttp:timeBase='media' (namespace {_TTML_1_0_TTP_NS}), got {time_base!r}"
-            )
+            violations.append(f"TTML_TIMEBASE: expected ttp:timeBase='media' (namespace {_TTML_1_0_TTP_NS}), got {time_base!r}")
 
-    violations.extend(
-        validate_ttml_styles(root, lang=lang, expected_direction=expected_direction)
-    )
-
+    violations.extend(validate_ttml_styles(root, lang=lang, expected_direction=expected_direction))
     if check_regions:
-        for r_idx, r_el in enumerate(root.findall(f".//{{{_TTML_1_0_NS}}}region"), 1):
-            origin_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}origin", "")
-            extent_raw = r_el.attrib.get(f"{{{_TTML_1_0_TTS_NS}}}extent", "")
-            if origin_raw and extent_raw:
-                m_o = _TTML_REGION_PCT_PAIR_RE.match(origin_raw)
-                m_e = _TTML_REGION_PCT_PAIR_RE.match(extent_raw)
-                if m_o and m_e:
-                    ox, oy = float(m_o.group(1)), float(m_o.group(2))
-                    ew, eh = float(m_e.group(1)), float(m_e.group(2))
-                    if ox < 10.0 - 1e-6:
-                        violations.append(f"region {r_idx}: tts:origin x={ox:g}% < 10% left safe margin")
-                    if ox + ew > 90.0 + 1e-6:
-                        violations.append(
-                            f"region {r_idx}: tts:origin_x + extent_w = {ox + ew:g}% > 90% right safe margin"
-                        )
-                    if oy + eh > 90.0 + 1e-6:
-                        violations.append(
-                            f"region {r_idx}: tts:origin_y + extent_h = {oy + eh:g}% > 90% bottom safe margin"
-                        )
-
-    p_elements = root.findall(f".//{{{_TTML_1_0_NS}}}p")
-    parsed_cues: list[dict] = []
-    if not p_elements:
-        violations.append("TTML 1.0 document contains zero <p> cue elements")
-    for idx, p_el in enumerate(p_elements, 1):
-        begin_raw = p_el.attrib.get("begin")
-        end_raw = p_el.attrib.get("end")
-        if not begin_raw or not end_raw:
-            violations.append(f"cue {idx}: missing begin/end attributes")
-            continue
-        if parse_cues:
-            try:
-                start_s = _parse_ttml_clock_seconds(begin_raw)
-                end_s = _parse_ttml_clock_seconds(end_raw)
-            except ValueError as exc:
-                violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
-                continue
-            parsed_cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
-        if require_rtl_marks:
-            text = "".join(p_el.itertext())
-            if contains_arabic(text) and not has_valid_rtl_marks(text):
-                violations.append(f"cue {idx}: Arabic cue missing valid RTL BiDi marks/isolates")
-
+        _cap_validate_ttml_regions(root, violations)
+    p_elements, parsed_cues = _cap_validate_ttml_cues(
+        root, parse_cues=parse_cues, require_rtl_marks=require_rtl_marks, violations=violations
+    )
     return {
         "ok": len(violations) == 0,
         "ttml_version": TTML_1_0_VERSION if root.tag == expected_root else None,
@@ -1284,13 +1225,7 @@ def validate_ttml_xml(
 
 def _validate_ttml_file(path: Path, *, check_regions: bool = True, **validate_kwargs):
     """Safely parse and validate a W3C TTML 1.0 XML caption file via canonical ``validate_ttml_xml``."""
-    rep = validate_ttml_xml(
-        path,
-        require_rtl_marks=False,
-        require_time_base=True,
-        check_regions=check_regions,
-        parse_cues=True,
-    )
+    rep = validate_ttml_xml(path, require_rtl_marks=False, require_time_base=True, check_regions=check_regions, parse_cues=True)
     problems: list[tuple[int, str]] = [(0, v) for v in rep["violations"]]
     cues: list[dict] = rep["cues"]
     if cues:
@@ -1359,10 +1294,7 @@ def write_vtt(
     if include_style:
         blocks.append(webvtt_style_block(language))
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
-    blocks.extend(
-        f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n"
-        for c in cues
-    )
+    blocks.extend(f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n" for c in cues)
     atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
 
 
@@ -1433,16 +1365,7 @@ def write_ttml(
 ) -> Path:
     """Write YouTube-compatible TTML 1.0 XML timed-text file with language-aware fonts and RTL BiDi isolates."""
     out_p = Path(path)
-    atomic_write_text(
-        out_p,
-        render_ttml_xml(
-            cues,
-            language=language,
-            direction=direction,
-            apply_rtl=apply_rtl,
-        ),
-        encoding="utf-8",
-    )
+    atomic_write_text(out_p, render_ttml_xml(cues, language=language, direction=direction, apply_rtl=apply_rtl), encoding="utf-8")
     return out_p
 
 
@@ -1470,18 +1393,8 @@ def main(argv=None):
             check_line_end=True,
         )
     else:
-        cues = build_cues(
-            load_words(args.words),
-            max_cpl=args.max_cpl,
-            max_cps=args.max_cps,
-            apply_rtl=require_rtl,
-        )
-        problems = validate(
-            cues,
-            max_cpl=args.max_cpl,
-            max_cps=args.max_cps,
-            require_rtl_marks=require_rtl,
-        )
+        cues = build_cues(load_words(args.words), max_cpl=args.max_cpl, max_cps=args.max_cps, apply_rtl=require_rtl)
+        problems = validate(cues, max_cpl=args.max_cpl, max_cps=args.max_cps, require_rtl_marks=require_rtl)
         if args.srt:
             write_srt(cues, args.srt)
         if args.vtt:

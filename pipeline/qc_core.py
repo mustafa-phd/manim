@@ -58,17 +58,9 @@ _bootstrap_cli_package(__package__, __file__)
 PERSIAN_ARABIC_LETTERS_RE = re.compile(r"[\u067E\u0686\u06AF\u0698\u06A4]")
 FORBIDDEN_GOOGLE_SPELLING_RE = re.compile(r"\u063a\u0648\u063a\u0644")
 ARABIC_WOOCOMMERCE_RE = re.compile(r"ووكوميرس|ووكومرس")
-DOOM_CLICKBAIT_RE = re.compile(
-    r"على\s+(?:ال)?محك|على\s+هلاك|\bon\s+the\s+line\b",
-    re.IGNORECASE,
-)
-FORBIDDEN_BRAND_TRANSLITERATIONS_RE = re.compile(
-    r"Pay\s+By\s+Qi|سوبر\s*كي|باي\s*بال|بايبال|سترايب|شوبيفاي",
-    re.IGNORECASE,
-)
-JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
-    r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b"
-)
+DOOM_CLICKBAIT_RE = re.compile(r"على\s+(?:ال)?محك|على\s+هلاك|\bon\s+the\s+line\b", re.IGNORECASE)
+FORBIDDEN_BRAND_TRANSLITERATIONS_RE = re.compile(r"Pay\s+By\s+Qi|سوبر\s*كي|باي\s*بال|بايبال|سترايب|شوبيفاي", re.IGNORECASE)
+JOINED_ARABIC_LATIN_BRAND_RE = re.compile(r"(?:^|(?<=[\s(\[«\"'،؛]))و(?:PayPal|SuperQi|Stripe|Shopify|WooCommerce)\b")
 
 
 def iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_terms"):
@@ -398,15 +390,7 @@ def _inspect_meta_box(
         if child_type in _STRUCTURAL_META_BOXES:
             continue
         if child_type == b"ilst":
-            leaked.extend(
-                _inspect_ilst_box(
-                    fh,
-                    c_ds,
-                    c_end,
-                    prefix=f"{meta_path}/ilst",
-                    allow_encoder_too=allow_encoder_too,
-                )
-            )
+            leaked.extend(_inspect_ilst_box(fh, c_ds, c_end, prefix=f"{meta_path}/ilst", allow_encoder_too=allow_encoder_too))
         elif child_type == b"keys":
             # QuickTime/ISO metadata key table; actual tag values live in sibling `ilst`,
             # but flag if non-empty and top-level/strict inspection disallows metadata.
@@ -431,15 +415,7 @@ def _inspect_moov_udta_box(fh: BinaryIO, udta_ds: int, udta_end: int) -> list[st
         if child_type in (b"free", b"skip"):
             continue
         if child_type == b"meta":
-            leaked.extend(
-                _inspect_meta_box(
-                    fh,
-                    c_ds,
-                    c_end,
-                    prefix="moov/udta",
-                    allow_encoder_too=True,
-                )
-            )
+            leaked.extend(_inspect_meta_box(fh, c_ds, c_end, prefix="moov/udta", allow_encoder_too=True))
         else:
             tag = _format_box_tag(child_type)
             leaked.append("moov/udta" if child_type == b"\x00\x00\x00\x00" else f"moov/udta/{tag}")
@@ -462,15 +438,7 @@ def _inspect_moov_metadata_and_languages(
             metadata_atoms.extend(_inspect_moov_udta_box(fh, child_ds, child_end))
             continue
         if box_type == b"meta":
-            metadata_atoms.extend(
-                _inspect_meta_box(
-                    fh,
-                    child_ds,
-                    child_end,
-                    prefix="moov",
-                    allow_encoder_too=True,
-                )
-            )
+            metadata_atoms.extend(_inspect_meta_box(fh, child_ds, child_end, prefix="moov", allow_encoder_too=True))
             continue
         if box_type != b"trak":
             continue
@@ -481,13 +449,7 @@ def _inspect_moov_metadata_and_languages(
                 continue
             if t_type == b"meta":
                 if t_end > t_ds:
-                    trak_leaks = _inspect_meta_box(
-                        fh,
-                        t_ds,
-                        t_end,
-                        prefix="moov/trak",
-                        allow_encoder_too=False,
-                    )
+                    trak_leaks = _inspect_meta_box(fh, t_ds, t_end, prefix="moov/trak", allow_encoder_too=False)
                     metadata_atoms.extend(trak_leaks or ["moov/trak/meta"])
                 continue
             if t_type != b"mdia":
@@ -542,13 +504,7 @@ def inspect_mp4_stream(fh: BinaryIO) -> dict:
                 metadata_atoms.append("udta")
         elif box_type == b"meta":
             if box_end > data_start:
-                top_leaks = _inspect_meta_box(
-                    fh,
-                    data_start,
-                    box_end,
-                    prefix="",
-                    allow_encoder_too=False,
-                )
+                top_leaks = _inspect_meta_box(fh, data_start, box_end, prefix="", allow_encoder_too=False)
                 metadata_atoms.extend(top_leaks or ["meta"])
 
     fast_start = moov_offset is not None and mdat_offset is not None and moov_offset < mdat_offset
@@ -670,12 +626,7 @@ def inspect_c2pa_jumbf(path: str | Path) -> dict[str, object]:
                         markers.append("jpeg:APP11:c2pa_jumbf")
                 idx += 2 + seg_len
 
-    return {
-        "path": str(p),
-        "format": ext.lstrip("."),
-        "has_c2pa": bool(markers),
-        "markers": sorted(set(markers)),
-    }
+    return {"path": str(p), "format": ext.lstrip("."), "has_c2pa": bool(markers), "markers": sorted(set(markers))}
 
 
 # ---------------------------------------------------------------------------
@@ -697,11 +648,7 @@ def compute_gop_stats_from_packets(packets):
         idx for idx, pkt in enumerate(packets) if "K" in str(pkt.get("flags") or "")
     ]
     if total_frames == 0 or not keyframe_indices:
-        return {
-            "total_frames": total_frames,
-            "keyframe_indices": keyframe_indices,
-            "max_gop_frames": total_frames,
-        }
+        return {"total_frames": total_frames, "keyframe_indices": keyframe_indices, "max_gop_frames": total_frames}
     intervals = [
         keyframe_indices[i] - keyframe_indices[i - 1]
         for i in range(1, len(keyframe_indices))
@@ -717,11 +664,7 @@ def compute_gop_stats_from_packets(packets):
 
 
 _HEVC_NAL_TYPE_RE = re.compile(r"\bnal_unit_type\s+(?:[01]+\s+)?=\s*(\d+)")
-REQUIRED_DUBBING_STEMS: tuple[str, ...] = (
-    "dialogue_ar_iq.wav",
-    "me_stem_48khz.wav",
-    "sfx_bus_48khz.wav",
-)
+REQUIRED_DUBBING_STEMS: tuple[str, ...] = ("dialogue_ar_iq.wav", "me_stem_48khz.wav", "sfx_bus_48khz.wav",)
 
 
 _HEVC_SAMPLE_ENTRY_TYPES = frozenset({b"hvc1", b"hev1"})
@@ -1060,9 +1003,7 @@ def _audit_mp4_hevc_stbl(
             break
 
     if sample_idx < sample_count:
-        raise RuntimeError(
-            f"Malformed MP4 HEVC tables: chunks ({chunk_count}) cover only {sample_idx} of {sample_count} samples"
-        )
+        raise RuntimeError(f"Malformed MP4 HEVC tables: chunks ({chunk_count}) cover only {sample_idx} of {sample_count} samples")
     return _build_hevc_nal_summary(idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal)
 
 
@@ -1142,6 +1083,49 @@ def _probe_mp4_hevc_nal_pure_python(path: Path) -> tuple[str, dict[str, object] 
     return "fallback", None
 
 
+def _qcc_drain_stderr_with_deadline(stderr, cmd: list[str], timeout: float, deadline: float, consume_line) -> None:
+    """Read lines from a subprocess stderr stream with strict wall-clock deadline enforcement."""
+    fd: int | None = None
+    try:
+        fd = stderr.fileno()
+    except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
+        fd = None
+    if fd is not None and os.name != "nt":
+        pending = bytearray()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            ready, _, _ = select.select([fd], [], [], remaining)
+            if not ready:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            pending.extend(chunk)
+            while True:
+                nl_idx = pending.find(b"\n")
+                if nl_idx == -1:
+                    if len(pending) > 1_048_576:
+                        consume_line(bytes(pending))
+                        pending.clear()
+                    break
+                consume_line(bytes(pending[:nl_idx]))
+                del pending[: nl_idx + 1]
+        if pending:
+            consume_line(bytes(pending))
+    else:
+        while True:
+            if time.monotonic() > deadline:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            line = stderr.readline()
+            if not line:
+                break
+            consume_line(line)
+            if time.monotonic() > deadline:
+                raise subprocess.TimeoutExpired(cmd, timeout)
+
+
 def _stream_hevc_trace_headers(
     path: object,
     safe_path: str,
@@ -1151,11 +1135,8 @@ def _stream_hevc_trace_headers(
     cmd = [
         "ffmpeg", "-hide_banner", "-v", "info", "-nostats",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", safe_path,
-        "-map", "0:v:0",
-        "-c:v", "copy", "-an",
-        "-bsf:v", "trace_headers",
-        "-f", "null", "-",
+        "-i", safe_path, "-map", "0:v:0", "-c:v", "copy", "-an",
+        "-bsf:v", "trace_headers", "-f", "null", "-",
     ]
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -1171,8 +1152,7 @@ def _stream_hevc_trace_headers(
     def _consume_line(raw_line: bytes | str) -> None:
         nonlocal idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal
         line = raw_line.decode("utf-8", errors="replace") if isinstance(raw_line, (bytes, bytearray)) else str(raw_line)
-        stripped = line.strip()
-        if stripped:
+        if (stripped := line.strip()):
             err_tail.append(stripped[:240])
         for match in _HEVC_NAL_TYPE_RE.finditer(line):
             nal_type = int(match.group(1))
@@ -1190,45 +1170,7 @@ def _stream_hevc_trace_headers(
     stderr = getattr(proc, "stderr", None)
     try:
         if stderr is not None:
-            fd: int | None = None
-            try:
-                fd = stderr.fileno()
-            except (AttributeError, OSError, io.UnsupportedOperation, ValueError):
-                fd = None
-            if fd is not None and os.name != "nt":
-                pending = bytearray()
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise subprocess.TimeoutExpired(cmd, timeout)
-                    ready, _, _ = select.select([fd], [], [], remaining)
-                    if not ready:
-                        raise subprocess.TimeoutExpired(cmd, timeout)
-                    chunk = os.read(fd, 65536)
-                    if not chunk:
-                        break
-                    pending.extend(chunk)
-                    while True:
-                        nl_idx = pending.find(b"\n")
-                        if nl_idx == -1:
-                            if len(pending) > 1_048_576:
-                                _consume_line(bytes(pending))
-                                pending.clear()
-                            break
-                        _consume_line(bytes(pending[:nl_idx]))
-                        del pending[: nl_idx + 1]
-                if pending:
-                    _consume_line(bytes(pending))
-            else:
-                while True:
-                    if time.monotonic() > deadline:
-                        raise subprocess.TimeoutExpired(cmd, timeout)
-                    line = stderr.readline()
-                    if not line:
-                        break
-                    _consume_line(line)
-                    if time.monotonic() > deadline:
-                        raise subprocess.TimeoutExpired(cmd, timeout)
+            _qcc_drain_stderr_with_deadline(stderr, cmd, timeout, deadline, _consume_line)
     except subprocess.TimeoutExpired:
         timed_out = True
         proc.kill()
@@ -1244,9 +1186,8 @@ def _stream_hevc_trace_headers(
             except OSError:
                 pass
         if not timed_out:
-            remaining = max(0.05, deadline - time.monotonic())
             try:
-                proc.wait(timeout=remaining)
+                proc.wait(timeout=max(0.05, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 proc.kill()
                 try:
@@ -1256,9 +1197,8 @@ def _stream_hevc_trace_headers(
                 raise
 
     if proc.returncode != 0:
-        tail_txt = " | ".join(err_tail)
         raise RuntimeError(
-            f"ffmpeg trace_headers exited with code {proc.returncode} while auditing HEVC NAL units for {path}: {tail_txt}"
+            f"ffmpeg trace_headers exited with code {proc.returncode} while auditing HEVC NAL units for {path}: {' | '.join(err_tail)}"
         )
     return _build_hevc_nal_summary(idr_w_radl, idr_n_lp, cra_count, bla_count, first_vcl_nal)
 
@@ -1321,9 +1261,7 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
         raise RuntimeError(f"ffprobe binary not found on PATH while probing keyframes for {path}") from exc
     if proc.returncode != 0:
         stderr_txt = (proc.stderr or "").strip()
-        raise RuntimeError(
-            f"ffprobe exited with code {proc.returncode} while probing keyframes for {path}: {stderr_txt}"
-        )
+        raise RuntimeError(f"ffprobe exited with code {proc.returncode} while probing keyframes for {path}: {stderr_txt}")
     raw_out = proc.stdout or ""
     if raw_out.lstrip().startswith("{"):
         packets = (json.loads(raw_out)).get("packets") or []
@@ -1716,48 +1654,18 @@ def _check_export_gop_interval(v, fps, keyframe_info, record):
     return max_gop_frames, max_gop_limit
 
 
-def _check_export_delivery(
+def _qcc_check_export_audio_and_av(
     fmt,
     v,
     au,
     spec,
     *,
-    fps,
-    keyframe_info,
-    mp4_info,
-    loudness_info,
-    standard,
-    check_bitrate,
-    require_av_parity,
-    max_av_drift_s,
-    loudness_target_lufs,
-    loudness_tolerance_lu,
-    true_peak_max_dbtp,
-    loudness_max_lra_lu=None,
-    loudness_max_short_term_lufs=None,
-    loudness_max_momentary_lufs=None,
+    check_bitrate: bool,
+    require_av_parity: bool,
+    max_av_drift_s: float,
     record,
-):
-    """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
-    raw_br = safe_float(v.get("bit_rate"))
-    if raw_br is None and isinstance(fmt, Mapping):
-        raw_br = safe_float(fmt.get("bit_rate"))
-    v_br_mbps = round(raw_br / 1_000_000.0, 3) if raw_br is not None else None
-    if check_bitrate and spec is not None:
-        min_mbps, max_mbps = float(spec["min_bitrate_mbps"]), float(spec["max_bitrate_mbps"])
-        br_range = f"[{min_mbps:g}, {max_mbps:g}] Mbps"
-        if v_br_mbps is None:
-            record("video_bitrate_bounds", False, f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r} (expected {br_range})", actual=None, expected=br_range)
-        else:
-            ok_br = min_mbps <= v_br_mbps <= max_mbps
-            record("video_bitrate_bounds", ok_br, f"video_bitrate_bounds: {v_br_mbps:.2f} Mbps outside {br_range} for profile {spec['name']!r}" if not ok_br else f"{v_br_mbps:.2f} Mbps within {br_range}", actual=v_br_mbps, expected=br_range)
-
-    max_gop_frames, max_gop_limit = _check_export_gop_interval(v, fps, keyframe_info, record)
-
-    fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata = (
-        _check_export_mp4_atoms(mp4_info, record)
-    )
-
+) -> tuple[str, int | None, int | None, int | None, float | None, float | None, float | None]:
+    """Validate audio codec/channels/sample-rate/bitrate and A/V duration parity."""
     a_codec = str(au.get("codec_name") or "").strip().lower() if au else ""
     a_profile = str(au.get("profile") or "").strip() if au else ""
     a_sr = safe_int(au.get("sample_rate")) if au else None
@@ -1772,8 +1680,7 @@ def _check_export_delivery(
         bad_aac_lc = bool(a_profile) and a_profile.upper() != "LC"
         ok_au = a_codec == "aac" and a_sr == exp_a_sr and a_ch == exp_a_ch and not bad_aac_lc
         record(
-            "audio_stream",
-            ok_au,
+            "audio_stream", ok_au,
             f"audio_stream: codec={au.get('codec_name')!r}, profile={au.get('profile')!r}, sample_rate={au.get('sample_rate')!r}, channels={au.get('channels')!r} (expected stereo aac LC @ {exp_a_sr} Hz, channels={exp_a_ch})" if not ok_au else f"aac LC @ {exp_a_sr} Hz ({exp_a_ch}ch)",
             actual={"codec_name": a_codec, "profile": a_profile or "LC", "sample_rate": a_sr, "channels": a_ch},
             expected=exp_au,
@@ -1784,21 +1691,13 @@ def _check_export_delivery(
         target_a_br = str(spec.get("audio_bitrate") or f"{min_a_bps // 1000}k")
         exp_a_br = f">= {min_a_bps} bps floor (target {target_a_br})"
         if not au or a_br is None:
-            record(
-                "audio_bitrate_bounds",
-                False,
-                f"audio_bitrate_bounds: missing audio bit_rate for profile {spec['name']!r} (expected {exp_a_br})",
-                actual=None,
-                expected=exp_a_br,
-            )
+            record("audio_bitrate_bounds", False, f"audio_bitrate_bounds: missing audio bit_rate for profile {spec['name']!r} (expected {exp_a_br})", actual=None, expected=exp_a_br)
         else:
             ok_abr = a_br >= min_a_bps
             record(
-                "audio_bitrate_bounds",
-                ok_abr,
+                "audio_bitrate_bounds", ok_abr,
                 f"audio_bitrate_bounds: {a_br} bps < {min_a_bps} bps calibrated floor for profile {spec['name']!r} (target {target_a_br})" if not ok_abr else f"{a_br} bps >= {min_a_bps} bps floor (target {target_a_br})",
-                actual=a_br,
-                expected=exp_a_br,
+                actual=a_br, expected=exp_a_br,
             )
 
     vdur = safe_float(v.get("duration"))
@@ -1815,31 +1714,48 @@ def _check_export_delivery(
             record("av_duration_parity", ok_av, f"av_duration_parity: |video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s > {max_av_drift_s:.2f}s" if not ok_av else f"|video({vdur:.3f}s) - audio({adur:.3f}s)| = {av_diff:.3f}s <= {max_av_drift_s:.2f}s", actual=av_diff, expected=f"<= {max_av_drift_s}s")
         else:
             record("av_duration_parity", False, f"av_duration_parity: missing stream duration (video={vdur!r}, audio={adur!r})", actual=None, expected=f"<= {max_av_drift_s}s")
+    return a_codec, a_sr, a_ch, a_br, vdur, adur, av_diff
 
-    lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max = _check_export_loudness(
-        loudness_info,
-        standard=standard,
-        loudness_target_lufs=loudness_target_lufs,
-        loudness_tolerance_lu=loudness_tolerance_lu,
-        true_peak_max_dbtp=true_peak_max_dbtp,
-        loudness_max_lra_lu=loudness_max_lra_lu,
-        loudness_max_short_term_lufs=loudness_max_short_term_lufs,
-        loudness_max_momentary_lufs=loudness_max_momentary_lufs,
-        record=record,
+
+def _check_export_delivery(
+    fmt, v, au, spec, *, fps, keyframe_info, mp4_info, loudness_info, standard, check_bitrate,
+    require_av_parity, max_av_drift_s, loudness_target_lufs, loudness_tolerance_lu, true_peak_max_dbtp,
+    loudness_max_lra_lu=None, loudness_max_short_term_lufs=None, loudness_max_momentary_lufs=None, record,
+):
+    """Validate bitrate bounds, GOP, MP4 container atoms, audio stream, A/V parity, and loudness."""
+    raw_br = safe_float(v.get("bit_rate"))
+    if raw_br is None and isinstance(fmt, Mapping):
+        raw_br = safe_float(fmt.get("bit_rate"))
+    v_br_mbps = round(raw_br / 1_000_000.0, 3) if raw_br is not None else None
+    if check_bitrate and spec is not None:
+        min_mbps, max_mbps = float(spec["min_bitrate_mbps"]), float(spec["max_bitrate_mbps"])
+        br_range = f"[{min_mbps:g}, {max_mbps:g}] Mbps"
+        if v_br_mbps is None:
+            record("video_bitrate_bounds", False, f"video_bitrate_bounds: missing video bit_rate for profile {spec['name']!r} (expected {br_range})", actual=None, expected=br_range)
+        else:
+            ok_br = min_mbps <= v_br_mbps <= max_mbps
+            record("video_bitrate_bounds", ok_br, f"video_bitrate_bounds: {v_br_mbps:.2f} Mbps outside {br_range} for profile {spec['name']!r}" if not ok_br else f"{v_br_mbps:.2f} Mbps within {br_range}", actual=v_br_mbps, expected=br_range)
+
+    max_gop_frames, max_gop_limit = _check_export_gop_interval(v, fps, keyframe_info, record)
+    fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata = _check_export_mp4_atoms(mp4_info, record)
+    a_codec, a_sr, a_ch, a_br, vdur, adur, av_diff = _qcc_check_export_audio_and_av(
+        fmt, v, au, spec, check_bitrate=check_bitrate, require_av_parity=require_av_parity, max_av_drift_s=max_av_drift_s, record=record,
     )
-
+    lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max = _check_export_loudness(
+        loudness_info, standard=standard, loudness_target_lufs=loudness_target_lufs,
+        loudness_tolerance_lu=loudness_tolerance_lu, true_peak_max_dbtp=true_peak_max_dbtp,
+        loudness_max_lra_lu=loudness_max_lra_lu, loudness_max_short_term_lufs=loudness_max_short_term_lufs,
+        loudness_max_momentary_lufs=loudness_max_momentary_lufs, record=record,
+    )
     return {
         "max_gop_frames": max_gop_frames, "max_gop_limit_frames": max_gop_limit,
         "fast_start": fast_start, "edit_list": edit_list,
         "colr": colr_info, "colr_bt709_limited": colr_bt709_limited,
         "track_languages": track_languages, "has_leaked_metadata": has_leaked_metadata,
-        "audio_codec": a_codec, "audio_sample_rate": a_sr,
-        "audio_channels": a_ch, "audio_bitrate_bps": a_br,
-        "lufs": lufs, "true_peak": true_peak, "lra": lra,
-        "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
-        "momentary_max_lufs": momentary_max,
-        "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff,
-        "video_bitrate_mbps": v_br_mbps,
+        "audio_codec": a_codec, "audio_sample_rate": a_sr, "audio_channels": a_ch, "audio_bitrate_bps": a_br,
+        "lufs": lufs, "true_peak": true_peak, "lra": lra, "lra_applicable": lra_applicable,
+        "short_term_max_lufs": short_term_max, "momentary_max_lufs": momentary_max,
+        "video_duration": vdur, "audio_duration": adur, "av_duration_diff_s": av_diff, "video_bitrate_mbps": v_br_mbps,
     }
 
 
@@ -1895,12 +1811,7 @@ def evaluate_export_encoding(
 
     spec = None
     try:
-        spec = resolve_export_profile(
-            profile,
-            width=safe_int(v.get("width")),
-            height=safe_int(v.get("height")),
-            view="qc_core",
-        )
+        spec = resolve_export_profile(profile, width=safe_int(v.get("width")), height=safe_int(v.get("height")), view="qc_core")
     except ValueError:
         record(
             "export_profile",
@@ -2071,6 +1982,57 @@ def _build_unparsed_loudness_result(
     return result
 
 
+def _qcc_build_loudness_report(
+    *,
+    standard: str,
+    integrated: float | None,
+    true_peak: float | None,
+    lra: float | None,
+    short_term_max: float | None,
+    momentary_max: float | None,
+    lra_applicable: bool,
+    thresh: float | None,
+    offset: float | None,
+    target_lufs: float,
+    target_tp: float,
+    tol_lu: float,
+    tp_tolerance_db: float,
+    max_lra_lu: float,
+    max_short_term_lufs: float,
+    max_momentary_lufs: float,
+) -> dict[str, object]:
+    """Assemble the canonical loudness compliance dictionary from parsed EBU R128 / loudnorm values."""
+    finite = (
+        integrated is not None and math.isfinite(integrated)
+        and true_peak is not None and math.isfinite(true_peak)
+        and lra is not None and math.isfinite(lra)
+    )
+    is_silent = integrated is None or not math.isfinite(integrated) or integrated <= -70.0
+    within_lufs = finite and abs(integrated - target_lufs) <= tol_lu
+    within_tp = finite and true_peak <= (target_tp + float(tp_tolerance_db))
+    within_lra = True if not lra_applicable else (finite and lra <= float(max_lra_lu))
+    within_short_term = True if short_term_max is None else (math.isfinite(short_term_max) and short_term_max <= float(max_short_term_lufs))
+    within_momentary = True if momentary_max is None else (math.isfinite(momentary_max) and momentary_max <= float(max_momentary_lufs))
+
+    def _fmt(val: float | None) -> float | None:
+        return None if val is None else (round(val, 3) if math.isfinite(val) else val)
+
+    return {
+        "standard": standard,
+        "integrated_lufs": _fmt(integrated), "true_peak_dbtp": _fmt(true_peak), "lra_lu": _fmt(lra),
+        "short_term_max_lufs": _fmt(short_term_max), "momentary_max_lufs": _fmt(momentary_max),
+        "lufs": _fmt(integrated), "true_peak": _fmt(true_peak), "lra": _fmt(lra),
+        "threshold_lufs": _fmt(thresh), "target_offset": _fmt(offset),
+        "target_lufs": target_lufs, "target_tp": target_tp,
+        "max_lra_lu": float(max_lra_lu), "max_short_term_lufs": float(max_short_term_lufs),
+        "max_momentary_lufs": float(max_momentary_lufs), "lra_applicable": lra_applicable,
+        "is_silent": is_silent, "finite": finite, "within_lufs": within_lufs, "within_tp": within_tp,
+        "within_lra": within_lra, "within_short_term": within_short_term, "within_momentary": within_momentary,
+        "within_target": within_lufs and within_tp and within_lra and within_short_term and within_momentary,
+        "parsed": True,
+    }
+
+
 def measure_loudness(
     media_path: str | Path,
     *,
@@ -2099,50 +2061,30 @@ def measure_loudness(
     target_lufs, target_tp, default_tol = STANDARDS[standard]
     tol_lu = float(default_tol if tolerance_lu is None else tolerance_lu)
 
-    af_chain = (
-        f"ebur128=peak=true,silencedetect=n=-50dB:d={float(silence_d):g}"
-        if include_silence
-        else "ebur128=peak=true"
-    )
+    af_chain = f"ebur128=peak=true,silencedetect=n=-50dB:d={float(silence_d):g}" if include_silence else "ebur128=peak=true"
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-nostats", "-vn",
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-i", safe_media,
-            "-map", "0:a:0",
-            "-af", af_chain,
-            "-f", "null", "-",
+            "-i", safe_media, "-map", "0:a:0", "-af", af_chain, "-f", "null", "-",
         ],
-        check=True,
-        on_error="raise",
-        timeout=timeout,
+        check=True, on_error="raise", timeout=timeout,
     )
     err = proc.stderr or ""
     parsed = _parse_ebur128_stderr(err)
-    thresh = None
-    offset = None
-    short_term_max: float | None = None
-    momentary_max: float | None = None
+    thresh = offset = short_term_max = momentary_max = None
     lra_applicable = True
     if parsed is not None:
-        integrated: float | None = parsed["lufs"]
-        true_peak: float | None = parsed["true_peak"]
-        lra: float | None = parsed["lra"]
-        short_term_max = parsed.get("short_term_max_lufs")
-        momentary_max = parsed.get("momentary_max_lufs")
+        integrated, true_peak, lra = parsed["lufs"], parsed["true_peak"], parsed["lra"]
+        short_term_max, momentary_max = parsed.get("short_term_max_lufs"), parsed.get("momentary_max_lufs")
         lra_applicable = bool(parsed.get("lra_applicable", True))
     else:
         ln_data = parse_loudnorm_json_stderr(err)
         if ln_data is None:
             return _build_unparsed_loudness_result(
-                standard=standard,
-                target_lufs=target_lufs,
-                target_tp=target_tp,
-                max_lra_lu=max_lra_lu,
-                max_short_term_lufs=max_short_term_lufs,
-                max_momentary_lufs=max_momentary_lufs,
-                include_silence=include_silence,
-                err=err,
+                standard=standard, target_lufs=target_lufs, target_tp=target_tp, max_lra_lu=max_lra_lu,
+                max_short_term_lufs=max_short_term_lufs, max_momentary_lufs=max_momentary_lufs,
+                include_silence=include_silence, err=err,
             )
         integrated = _parse_raw_loudness_float(ln_data.get("input_i"))
         true_peak = _parse_raw_loudness_float(ln_data.get("input_tp"))
@@ -2150,59 +2092,13 @@ def measure_loudness(
         thresh = _parse_raw_loudness_float(ln_data.get("input_thresh"))
         offset = _parse_raw_loudness_float(ln_data.get("target_offset"))
 
-    finite = (
-        integrated is not None and math.isfinite(integrated)
-        and true_peak is not None and math.isfinite(true_peak)
-        and lra is not None and math.isfinite(lra)
+    res = _qcc_build_loudness_report(
+        standard=standard, integrated=integrated, true_peak=true_peak, lra=lra,
+        short_term_max=short_term_max, momentary_max=momentary_max, lra_applicable=lra_applicable,
+        thresh=thresh, offset=offset, target_lufs=target_lufs, target_tp=target_tp, tol_lu=tol_lu,
+        tp_tolerance_db=tp_tolerance_db, max_lra_lu=max_lra_lu,
+        max_short_term_lufs=max_short_term_lufs, max_momentary_lufs=max_momentary_lufs,
     )
-    is_silent = integrated is None or not math.isfinite(integrated) or integrated <= -70.0
-    within_lufs = finite and abs(integrated - target_lufs) <= tol_lu
-    within_tp = finite and true_peak <= (target_tp + float(tp_tolerance_db))
-    within_lra = True if not lra_applicable else (finite and lra <= float(max_lra_lu))
-    within_short_term = (
-        True
-        if short_term_max is None
-        else (math.isfinite(short_term_max) and short_term_max <= float(max_short_term_lufs))
-    )
-    within_momentary = (
-        True
-        if momentary_max is None
-        else (math.isfinite(momentary_max) and momentary_max <= float(max_momentary_lufs))
-    )
-
-    def _fmt(val: float | None) -> float | None:
-        if val is None:
-            return None
-        return round(val, 3) if math.isfinite(val) else val
-
-    res: dict[str, object] = {
-        "standard": standard,
-        "integrated_lufs": _fmt(integrated),
-        "true_peak_dbtp": _fmt(true_peak),
-        "lra_lu": _fmt(lra),
-        "short_term_max_lufs": _fmt(short_term_max),
-        "momentary_max_lufs": _fmt(momentary_max),
-        "lufs": _fmt(integrated),
-        "true_peak": _fmt(true_peak),
-        "lra": _fmt(lra),
-        "threshold_lufs": _fmt(thresh),
-        "target_offset": _fmt(offset),
-        "target_lufs": target_lufs,
-        "target_tp": target_tp,
-        "max_lra_lu": float(max_lra_lu),
-        "max_short_term_lufs": float(max_short_term_lufs),
-        "max_momentary_lufs": float(max_momentary_lufs),
-        "lra_applicable": lra_applicable,
-        "is_silent": is_silent,
-        "finite": finite,
-        "within_lufs": within_lufs,
-        "within_tp": within_tp,
-        "within_lra": within_lra,
-        "within_short_term": within_short_term,
-        "within_momentary": within_momentary,
-        "within_target": within_lufs and within_tp and within_lra and within_short_term and within_momentary,
-        "parsed": True,
-    }
     if include_silence:
         _, _, silence = _parse_detector_stderr(err, 0.0)
         res["silence"] = silence
@@ -2247,10 +2143,7 @@ def detectors(path, black_d, freeze_d, silence_d, total):
     return _parse_detector_stderr(err, total)
 
 
-SRGB_LIN_LUT = tuple(
-    (c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4
-    for c in range(256)
-)
+SRGB_LIN_LUT = tuple((c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4 for c in range(256))
 
 
 DEFAULT_FLASH_SAMPLE_FPS = 60
@@ -2385,6 +2278,38 @@ def _append_flash_block_events_numpy(
             )
 
 
+def _qcc_step_red_flash_state(red_val, sat_red, red_min, red_max, red_min_sat, red_max_sat, prev_red_dir):
+    """Update saturated-red extremum state machine in-place and return (opp_red, red_opp_count)."""
+    pos_red = ((red_val - red_min) >= 20.0) & (sat_red | red_min_sat)
+    neg_red = ((red_max - red_val) >= 20.0) & (sat_red | red_max_sat)
+    opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
+    red_opp_count = int(opp_red.sum())
+    prev_red_dir[pos_red] = 1
+    prev_red_dir[neg_red] = -1
+
+    new_red_min, eq_red_min = red_val < red_min, red_val == red_min
+    if new_red_min.any():
+        red_min[new_red_min] = red_val[new_red_min]
+        red_min_sat[new_red_min] = sat_red[new_red_min]
+    if eq_red_min.any():
+        red_min_sat[eq_red_min] |= sat_red[eq_red_min]
+
+    new_red_max, eq_red_max = red_val > red_max, red_val == red_max
+    if new_red_max.any():
+        red_max[new_red_max] = red_val[new_red_max]
+        red_max_sat[new_red_max] = sat_red[new_red_max]
+    if eq_red_max.any():
+        red_max_sat[eq_red_max] |= sat_red[eq_red_max]
+
+    triggered_red = pos_red | neg_red
+    if triggered_red.any():
+        red_min[triggered_red] = red_val[triggered_red]
+        red_max[triggered_red] = red_val[triggered_red]
+        red_min_sat[triggered_red] = sat_red[triggered_red]
+        red_max_sat[triggered_red] = sat_red[triggered_red]
+    return opp_red, red_opp_count
+
+
 def analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
     """Streaming vectorized RGB24 frame analyzer (O(1) RAM: fixed per-pixel extremum state arrays).
 
@@ -2394,43 +2319,30 @@ def analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=
     Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
     """
     lut = np_mod.array(SRGB_LIN_LUT, dtype=np_mod.float64)
-    prev_raw = None
-    prev_arr = None
-    lum_min = None
-    lum_max = None
-    prev_gen_dir = None
-    red_min = None
-    red_max = None
-    red_min_sat = None
-    red_max_sat = None
-    prev_red_dir = None
-    gen_events = []
-    red_events = []
-    gen_block_events = None
-    red_block_events = None
-    grid_spec = None
+    prev_raw = prev_arr = lum_min = lum_max = prev_gen_dir = None
+    red_min = red_max = red_min_sat = red_max_sat = prev_red_dir = None
+    gen_events: list[int] = []
+    red_events: list[int] = []
+    gen_block_events = red_block_events = grid_spec = None
     frame_count = 0
+
+    def _push_zero() -> None:
+        gen_events.append(0)
+        red_events.append(0)
+        for bi in range(len(gen_block_events)):
+            gen_block_events[bi].append(0)
+            red_block_events[bi].append(0)
 
     for raw in frames:
         if prev_raw is not None and isinstance(raw, bytes) and raw == prev_raw:
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
+            _push_zero()
             frame_count += 1
             continue
-
         arr = np_mod.frombuffer(raw, dtype=np_mod.uint8)
         if arr.size == 0 or arr.size % 3 != 0:
             continue
-
         if prev_arr is not None and arr.size == prev_arr.size and np_mod.array_equal(arr, prev_arr):
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
+            _push_zero()
             frame_count += 1
             continue
 
@@ -2457,7 +2369,6 @@ def analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=
             gen_events.append(1 if (gen_opp_count / n_pix) >= area_threshold else 0)
             prev_gen_dir[pos_gen] = 1
             prev_gen_dir[neg_gen] = -1
-
             lum_min = np_mod.minimum(lum_min, lum)
             lum_max = np_mod.maximum(lum_max, lum)
             triggered_gen = pos_gen | neg_gen
@@ -2465,54 +2376,20 @@ def analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=
                 lum_min[triggered_gen] = lum[triggered_gen]
                 lum_max[triggered_gen] = lum[triggered_gen]
 
-            pos_red = ((red_val - red_min) >= 20.0) & (sat_red | red_min_sat)
-            neg_red = ((red_max - red_val) >= 20.0) & (sat_red | red_max_sat)
-            opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
-            red_opp_count = int(opp_red.sum())
+            opp_red, red_opp_count = _qcc_step_red_flash_state(
+                red_val, sat_red, red_min, red_max, red_min_sat, red_max_sat, prev_red_dir
+            )
             red_events.append(1 if (red_opp_count / n_pix) >= area_threshold else 0)
-            prev_red_dir[pos_red] = 1
-            prev_red_dir[neg_red] = -1
-
-            new_red_min = red_val < red_min
-            eq_red_min = red_val == red_min
-            if new_red_min.any():
-                red_min[new_red_min] = red_val[new_red_min]
-                red_min_sat[new_red_min] = sat_red[new_red_min]
-            if eq_red_min.any():
-                red_min_sat[eq_red_min] |= sat_red[eq_red_min]
-
-            new_red_max = red_val > red_max
-            eq_red_max = red_val == red_max
-            if new_red_max.any():
-                red_max[new_red_max] = red_val[new_red_max]
-                red_max_sat[new_red_max] = sat_red[new_red_max]
-            if eq_red_max.any():
-                red_max_sat[eq_red_max] |= sat_red[eq_red_max]
-
-            triggered_red = pos_red | neg_red
-            if triggered_red.any():
-                red_min[triggered_red] = red_val[triggered_red]
-                red_max[triggered_red] = red_val[triggered_red]
-                red_min_sat[triggered_red] = sat_red[triggered_red]
-                red_max_sat[triggered_red] = sat_red[triggered_red]
-
             _append_flash_block_events_numpy(
                 grid_spec, opp_gen, opp_red, gen_opp_count, red_opp_count, gen_block_events, red_block_events,
             )
         else:
-            lum_min = lum.copy()
-            lum_max = lum.copy()
+            lum_min, lum_max = lum.copy(), lum.copy()
             prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
-            red_min = red_val.copy()
-            red_max = red_val.copy()
-            red_min_sat = sat_red.copy()
-            red_max_sat = sat_red.copy()
+            red_min, red_max = red_val.copy(), red_val.copy()
+            red_min_sat, red_max_sat = sat_red.copy(), sat_red.copy()
             prev_red_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
-            gen_events.append(0)
-            red_events.append(0)
-            for bi in range(len(gen_block_events)):
-                gen_block_events[bi].append(0)
-                red_block_events[bi].append(0)
+            _push_zero()
 
         prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
         prev_arr = arr.copy() if not isinstance(raw, bytes) else arr
@@ -2705,17 +2582,9 @@ def build_single_pass_inspection_cmd(
             else f"silencedetect=n=-50dB:d={silence_d}"
         )
         cmd.extend(["-map", "0:a:0", "-af", af_chain])
-    cmd.extend([
-        "-f", "null", "-",
-        "-map", "[vflash_out]",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
-    ])
+    cmd.extend(["-f", "null", "-", "-map", "[vflash_out]", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
     if frames_dir:
-        cmd.extend([
-            "-map", "[vjpg_out]",
-            "-q:v", "2",
-            safe_ffmpeg_io_path(Path(frames_dir) / "%05d.jpg"),
-        ])
+        cmd.extend(["-map", "[vjpg_out]", "-q:v", "2", safe_ffmpeg_io_path(Path(frames_dir) / "%05d.jpg")])
     return cmd
 
 
@@ -2849,6 +2718,17 @@ DEFAULT_FLASH_SCREEN = flash_screen
 _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
+def _qcc_measure_stem_loudness(stem_wav: Path, measure_fn) -> tuple[float | None, float | None, bool]:
+    """Measure a single dubbing stem and return (lufs, true_peak, is_silent)."""
+    res = measure_fn(stem_wav) or {}
+    raw_lufs = res.get("integrated_lufs") if res.get("integrated_lufs") is not None else res.get("lufs")
+    raw_tp = res.get("true_peak_dbtp") if res.get("true_peak_dbtp") is not None else res.get("true_peak")
+    lufs = safe_float(raw_lufs)
+    tp = safe_float(raw_tp)
+    is_silent = bool(res.get("is_silent")) or lufs is None or not math.isfinite(lufs)
+    return lufs, tp, is_silent
+
+
 def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudness_fn=None):
     """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, loudness, and true peak.
 
@@ -2862,27 +2742,16 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
     stems_path = Path(stems_dir)
     wav_files = sorted(stems_path.glob("*.wav")) if stems_path.is_dir() else []
     if not wav_files:
-        if require_stems:
-            return {
-                "ok": False,
-                "status": "MISSING",
-                "checked_count": 0,
-                "stems_dir": str(stems_path),
-                "violations": [
-                    f"Missing required dubbing stem: {name}" for name in REQUIRED_DUBBING_STEMS
-                ],
-            }
         return {
-            "ok": True,
-            "status": "SKIPPED_MISSING",
+            "ok": not require_stems,
+            "status": "MISSING" if require_stems else "SKIPPED_MISSING",
             "checked_count": 0,
             "stems_dir": str(stems_path),
-            "violations": [],
+            "violations": [f"Missing required dubbing stem: {name}" for name in REQUIRED_DUBBING_STEMS] if require_stems else [],
         }
 
-    _probe = probe_fn or probe
-    _measure = loudness_fn or measure_loudness
-    violations = []
+    _probe, _measure = probe_fn or probe, loudness_fn or measure_loudness
+    violations: list[str] = []
     stems_by_name: dict[str, Path] = {}
     for wav in wav_files:
         stems_by_name[wav.name] = wav
@@ -2891,9 +2760,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
             if not au:
                 violations.append(f"{wav.name}: missing audio stream")
                 continue
-            codec = str(au.get("codec_name") or "").lower()
-            sr = str(au.get("sample_rate") or "")
-            ch = safe_int(au.get("channels"))
+            codec, sr, ch = str(au.get("codec_name") or "").lower(), str(au.get("sample_rate") or ""), safe_int(au.get("channels"))
             if codec != "pcm_s24le":
                 violations.append(f"{wav.name}: codec={codec!r} != 'pcm_s24le' (expected strict 24-bit 48 kHz stereo PCM WAV)")
             if sr != "48000":
@@ -2903,35 +2770,20 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         except Exception as exc:
             violations.append(f"{wav.name}: probe error: {exc}")
 
-    for req_name in REQUIRED_DUBBING_STEMS:
-        if req_name not in stems_by_name:
-            violations.append(f"Missing required dubbing stem: {req_name}")
+    violations.extend(f"Missing required dubbing stem: {r}" for r in REQUIRED_DUBBING_STEMS if r not in stems_by_name)
 
     dlg_lufs: float | None = None
     dlg_silent = True
     if "dialogue_ar_iq.wav" in stems_by_name:
-        dlg_wav = stems_by_name["dialogue_ar_iq.wav"]
         try:
-            dlg_res = _measure(dlg_wav) or {}
-            raw_lufs = dlg_res.get("integrated_lufs") if dlg_res.get("integrated_lufs") is not None else dlg_res.get("lufs")
-            raw_tp = dlg_res.get("true_peak_dbtp") if dlg_res.get("true_peak_dbtp") is not None else dlg_res.get("true_peak")
-            dlg_lufs = safe_float(raw_lufs)
-            dlg_tp = safe_float(raw_tp)
-            dlg_silent = bool(dlg_res.get("is_silent")) or dlg_lufs is None or not math.isfinite(dlg_lufs)
+            dlg_lufs, dlg_tp, dlg_silent = _qcc_measure_stem_loudness(stems_by_name["dialogue_ar_iq.wav"], _measure)
             if dlg_silent:
-                violations.append(
-                    "dialogue_ar_iq.wav: silent or unmeasurable dialogue audio "
-                    "(expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)"
-                )
+                violations.append("dialogue_ar_iq.wav: silent or unmeasurable dialogue audio (expected -14.0 +/- 1.0 LUFS, <= -1.0 dBTP)")
             else:
                 if abs(dlg_lufs - (-14.0)) > 1.0 + 1e-6:
-                    violations.append(
-                        f"dialogue_ar_iq.wav: integrated loudness {dlg_lufs:.2f} LUFS outside -14.0 +/- 1.0 LUFS"
-                    )
+                    violations.append(f"dialogue_ar_iq.wav: integrated loudness {dlg_lufs:.2f} LUFS outside -14.0 +/- 1.0 LUFS")
                 if dlg_tp is None or not math.isfinite(dlg_tp) or dlg_tp > -1.0 + 1e-6:
-                    violations.append(
-                        f"dialogue_ar_iq.wav: true peak {dlg_tp!r} dBTP > -1.0 dBTP"
-                    )
+                    violations.append(f"dialogue_ar_iq.wav: true peak {dlg_tp!r} dBTP > -1.0 dBTP")
         except Exception as exc:
             violations.append(f"dialogue_ar_iq.wav: loudness error: {exc}")
 
@@ -2940,19 +2792,13 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         if stem_name == "dialogue_ar_iq.wav":
             continue
         try:
-            st_res = _measure(stem_wav) or {}
-            raw_lufs = st_res.get("integrated_lufs") if st_res.get("integrated_lufs") is not None else st_res.get("lufs")
-            raw_tp = st_res.get("true_peak_dbtp") if st_res.get("true_peak_dbtp") is not None else st_res.get("true_peak")
-            st_lufs = safe_float(raw_lufs)
-            st_tp = safe_float(raw_tp)
-            st_silent = bool(st_res.get("is_silent")) or st_lufs is None or not math.isfinite(st_lufs)
+            st_lufs, st_tp, st_silent = _qcc_measure_stem_loudness(stem_wav, _measure)
             if st_silent:
                 continue
             if st_tp is None or not math.isfinite(st_tp) or st_tp > -1.0 + 1e-6:
                 violations.append(f"{stem_name}: true peak {st_tp!r} dBTP > -1.0 dBTP")
             if stem_name in ("me_stem_48khz.wav", "sfx_bus_48khz.wav") and not dlg_silent and dlg_lufs is not None:
-                sep_db = dlg_lufs - st_lufs
-                if sep_db < min_sep_db - 1e-6:
+                if (sep_db := dlg_lufs - st_lufs) < min_sep_db - 1e-6:
                     violations.append(
                         f"{stem_name}: WCAG 2.2 AAA SC 1.4.7 separation {sep_db:.2f} dB < {min_sep_db:.1f} dB "
                         f"({st_lufs:.2f} LUFS vs dialogue {dlg_lufs:.2f} LUFS)"
@@ -2960,13 +2806,7 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         except Exception as exc:
             violations.append(f"{stem_name}: loudness error: {exc}")
 
-    return {
-        "ok": not violations,
-        "status": "PASS" if not violations else "FAIL",
-        "checked_count": len(wav_files),
-        "stems_dir": str(stems_path),
-        "violations": violations,
-    }
+    return {"ok": not violations, "status": "PASS" if not violations else "FAIL", "checked_count": len(wav_files), "stems_dir": str(stems_path), "violations": violations}
 
 
 def _build_qc_core_arg_parser() -> argparse.ArgumentParser:
@@ -3116,10 +2956,7 @@ def main():
         for level, text in evaluate_timeline(json.loads(Path(a.timeline).read_text(encoding="utf-8"))):
             add(level, text)
     if a.stems_dir or a.require_stems:
-        stems_res = audit_dubbing_stems(
-            a.stems_dir or (Path(a.file).parent / "dubbing_stems"),
-            require_stems=a.require_stems,
-        )
+        stems_res = audit_dubbing_stems(a.stems_dir or (Path(a.file).parent / "dubbing_stems"), require_stems=a.require_stems)
         facts["dubbing_stems"] = stems_res
         if stems_res["status"] == "SKIPPED_MISSING":
             add("WARN", f"dubbing_stems: SKIPPED_MISSING (0 WAV stems found in {stems_res['stems_dir']})")

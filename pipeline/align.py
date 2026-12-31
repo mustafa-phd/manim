@@ -104,11 +104,7 @@ def load_words(path: str | Path) -> list[dict[str, object]]:
         data = [w for seg in data.get("segments", []) for w in seg.get("words", [])]
     words = [w for w in data if "start" in w and str(w.get("word", "")).strip()]
     return [
-        {
-            "word": str(w["word"]).strip(),
-            "start": float(w["start"]),
-            "end": float(w.get("end", w["start"])),
-        }
+        {"word": str(w["word"]).strip(), "start": float(w["start"]), "end": float(w.get("end", w["start"]))}
         for w in words
     ]
 
@@ -195,13 +191,7 @@ def align(
 
     ends = final_starts[1:] + [float(audio_duration)]
     return [
-        {
-            "text": str(s),
-            "start": round(a, 3),
-            "end": round(b, 3),
-            "matched_words": m,
-            "interpolated": it,
-        }
+        {"text": str(s), "start": round(a, 3), "end": round(b, 3), "matched_words": m, "interpolated": it}
         for s, a, b, m, it in zip(sentences, final_starts, ends, matched, interp)
     ]
 
