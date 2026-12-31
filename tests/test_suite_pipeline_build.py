@@ -4938,3 +4938,113 @@ def test_fail_closed_dubbing_stems_mla_delegation_and_corrupt_mp4_packaging(tmp_
         package_delivery.main(["--out", str(pkg_out), "--files", str(corrupt_mp4)])
     assert not (pkg_out / "manifest.json").exists()
 
+
+def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+    """Pure-Python MP4 HEVC NAL audit handles stco/co64/stz2/multi-NAL without FFmpeg and fails closed on malformed boxes."""
+    from pipeline import qc_core
+
+    def _nal(nal_type: int, payload: bytes = b"\x00\x01", len_size: int = 4) -> bytes:
+        body = bytes([(nal_type & 0x3F) << 1, 0x01]) + payload
+        return len(body).to_bytes(len_size, "big") + body
+
+    def _build_mp4(samples: list[bytes], *, codec_tag: bytes = b"hvc1", use_co64: bool = False, use_stz2: bool = False, hvcc_payload: bytes | None = None, len_size: int = 4, bad_stco: int | None = None) -> bytes:
+        hvcc = make_mp4_box(b"hvcC", (b"\x00" * 21 + bytes([0xFC | (len_size - 1)]) + b"\x00") if hvcc_payload is None else hvcc_payload)
+        entry = make_mp4_box(codec_tag, b"\x00" * 78 + (hvcc if codec_tag in (b"hvc1", b"hev1") else b""))
+        stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00" * 4, 1) + entry)
+        stsc = make_mp4_box(b"stsc", struct.pack(">4sIIII", b"\x00" * 4, 1, 1, len(samples), 1))
+        stsz = make_mp4_box(b"stz2", struct.pack(">4s3sBI", b"\x00" * 4, b"\x00" * 3, 8, len(samples)) + bytes(len(s) for s in samples)) if use_stz2 else make_mp4_box(b"stsz", struct.pack(">4sII", b"\x00" * 4, 0, len(samples)) + b"".join(struct.pack(">I", len(s)) for s in samples))
+        ftyp = make_mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isom")
+        mdat_payload = b"".join(samples)
+        mdat = make_mp4_box(b"mdat", mdat_payload)
+        offset = (len(ftyp) + 8) if bad_stco is None else bad_stco
+        stco = make_mp4_box(b"co64", struct.pack(">4sIQ", b"\x00" * 4, 1, offset)) if use_co64 else make_mp4_box(b"stco", struct.pack(">4sII", b"\x00" * 4, 1, offset))
+        stbl = make_mp4_box(b"stbl", stsd + stsc + stsz + stco)
+        mdia = make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", stbl))
+        return ftyp + mdat + make_mp4_box(b"moov", make_mp4_box(b"trak", mdia))
+
+    from types import SimpleNamespace
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="hevc\n", stderr=""))
+    monkeypatch.setattr(qc_core.subprocess, "Popen", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("unexpected ffmpeg")))
+
+    closed_mp4 = tmp_path / "closed_stco.mp4"
+    closed_mp4.write_bytes(_build_mp4([_nal(32) + _nal(33) + _nal(34) + _nal(19), _nal(1), _nal(20)]))
+    res_closed = qc_core._probe_hevc_nal_units(closed_mp4)
+    assert res_closed == {"codec_name": "hevc", "idr_count": 2, "idr_w_radl_count": 1, "idr_n_lp_count": 1, "cra_count": 0, "bla_count": 0, "first_au_is_idr": True, "closed_gop": True}
+
+    open_mp4 = tmp_path / "open_co64_stz2.mp4"
+    open_mp4.write_bytes(_build_mp4([_nal(20, len_size=2), _nal(21, len_size=2), _nal(16, len_size=2)], codec_tag=b"hev1", use_co64=True, use_stz2=True, len_size=2))
+    res_open = qc_core._probe_hevc_nal_units(open_mp4)
+    assert res_open is not None and res_open["cra_count"] == 1 and res_open["bla_count"] == 1 and res_open["closed_gop"] is False
+
+    avc_mp4 = tmp_path / "h264.mp4"
+    avc_mp4.write_bytes(_build_mp4([_nal(1)], codec_tag=b"avc1"))
+    assert qc_core._probe_hevc_nal_units(avc_mp4) is None
+
+    for name, raw in (
+        ("bad_hvcc.mp4", _build_mp4([_nal(19)], hvcc_payload=b"\x01\x02")),
+        ("bad_stco.mp4", _build_mp4([_nal(19)], bad_stco=999_999)),
+        ("bad_nal.mp4", _build_mp4([b"\x00\x00\x00\xFF\x26\x01"])),
+    ):
+        p = tmp_path / name
+        p.write_bytes(raw)
+        with pytest.raises(RuntimeError):
+            qc_core._probe_hevc_nal_units(p)
+
+
+@pytest.mark.requires_ffmpeg_libx265
+def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Pure-Python MP4 audit matches FFmpeg trace_headers without spawning ffmpeg; MKV/fMP4 use streaming Popen fallback with timeout cleanup."""
+    import io
+    from pipeline import qc_core
+
+    real_popen = qc_core.subprocess.Popen
+    for tag, open_gop in (("closed", 0), ("open", 1)):
+        mp4 = tmp_path / f"parity_{tag}.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=2",
+            "-c:v", "libx265", "-tag:v", "hvc1", "-pix_fmt", "yuv420p",
+            "-x265-params", f"keyint=30:min-keyint=30:scenecut=0:open-gop={open_gop}",
+            str(mp4),
+        ], check=True, timeout=60)
+        ref = qc_core._stream_hevc_trace_headers(mp4, str(mp4), timeout=60)
+        def _no_ffmpeg_popen(cmd, *a, **kw):
+            if cmd and str(cmd[0]) == "ffmpeg":
+                raise AssertionError("MP4 should not spawn ffmpeg")
+            return real_popen(cmd, *a, **kw)
+
+        monkeypatch.setattr(qc_core.subprocess, "Popen", _no_ffmpeg_popen)
+        pure = qc_core._probe_hevc_nal_units(mp4, timeout=60)
+        monkeypatch.setattr(qc_core.subprocess, "Popen", real_popen)
+        assert pure == ref
+        if tag == "open":
+            for ext, extra in (("mkv", []), ("fmp4.mp4", ["-movflags", "frag_keyframe+empty_moov"])):
+                alt = tmp_path / f"open_alt.{ext}"
+                subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(mp4), "-c:v", "copy", *extra, str(alt)], check=True, timeout=60)
+                fb = qc_core._probe_hevc_nal_units(alt, timeout=60)
+                assert fb == ref and fb["cra_count"] >= 1 and fb["closed_gop"] is False
+
+    killed: list[bool] = []
+    closed: list[bool] = []
+
+    class _SlowStderr(io.BytesIO):
+        def readline(self, *_a):
+            return b"nal_unit_type = 19\n"
+        def close(self):
+            closed.append(True)
+            super().close()
+
+    class _HangingProc:
+        returncode = None
+        stderr = _SlowStderr()
+        def kill(self):
+            killed.append(True)
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(qc_core.subprocess, "Popen", lambda *_a, **_kw: _HangingProc())
+    with pytest.raises(subprocess.TimeoutExpired):
+        qc_core._stream_hevc_trace_headers(tmp_path / "hang.mkv", str(tmp_path / "hang.mkv"), timeout=-1.0)
+    assert killed == [True] and closed == [True]
+
+

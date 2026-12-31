@@ -4978,11 +4978,11 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(tmp_pat
         else:
             assert s2_cmds[-1] == [bin_name, str(img_a), str(img_b)]
 
-    monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, **_kw: {"parsed": True, "lufs": -14.0, "lra": 14.5, "true_peak": -1.5, "short_term_max_lufs": -7.8, "lra_applicable": False, "silence": []})
+    monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, **_kw: {"parsed": True, "lufs": -14.0, "lra": 14.5, "true_peak": -1.5, "short_term_max_lufs": -7.8, "momentary_max_lufs": -5.2, "lra_applicable": False, "silence": []})
     meas_full = qc_local.measure_audio_loudness_and_silence(dist_v)
-    assert meas_full["short_term_max_lufs"] == -7.8 and meas_full["lra_applicable"] is False
+    assert meas_full["short_term_max_lufs"] == -7.8 and meas_full["momentary_max_lufs"] == -5.2 and meas_full["lra_applicable"] is False
     meas_exp = qc_local._measure_export_loudness(dist_v)
-    assert meas_exp["short_term_max_lufs"] == -7.8 and meas_exp["lra_applicable"] is False
+    assert meas_exp["short_term_max_lufs"] == -7.8 and meas_exp["momentary_max_lufs"] == -5.2 and meas_exp["lra_applicable"] is False
 
 
 def test_standards_readiness_gate_propagates_codec_c2pa_and_iso9241_failures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -6718,3 +6718,47 @@ def test_manifest_query_stuffing_and_metadata_section_extractor():
     assert "Line A" in qc_local._extract_metadata_seo_section(sample_md, 3)
     assert "Line B" in qc_local._extract_metadata_seo_section(sample_md, 4)
     assert "Line C" in qc_local._extract_metadata_seo_section(sample_md, 5)
+
+
+def test_momentary_loudness_gate_propagation_qc_and_publish(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+    """400ms momentary loudness propagates through inspect_export_media and verify_master_export, failing above -6.0 LUFS and passing when None."""
+    import json
+    import struct
+    from types import SimpleNamespace
+    from pipeline import localization_and_publish as lp
+
+    colr = make_mp4_box(b"colr", b"nclx" + struct.pack(">HHHB", 1, 1, 1, 0))
+    moov = make_mp4_box(b"moov", make_mp4_box(b"trak", make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", make_mp4_box(b"stbl", make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00\x00\x00\x00", 1) + make_mp4_box(b"avc1", b"\x00" * 78 + colr)))))))
+    mp4 = tmp_path / "fb_mom.mp4"
+    mp4.write_bytes(make_mp4_box(b"ftyp") + moov + make_mp4_box(b"mdat"))
+    probe_payload = {
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+            {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "12.0"},
+        ],
+        "format": {"duration": "12.0", "bit_rate": "10256000", "tags": {}},
+    }
+    monkeypatch.setattr(qc_local, "_probe_export_streams", lambda *_a, **_kw: probe_payload)
+    monkeypatch.setattr(qc_local, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
+    monkeypatch.setattr(lp, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=json.dumps(probe_payload), stderr=""))
+    monkeypatch.setattr(lp._qc_core, "probe_keyframes", lambda *_a, **_kw: {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60})
+
+    for mom_val, expect_ok in ((-2.4, False), (None, True)):
+        mock_loud = {"parsed": True, "lufs": -14.0, "integrated_lufs": -14.0, "lra": 6.0, "lra_lu": 6.0, "true_peak": -1.5, "true_peak_dbtp": -1.5, "short_term_max_lufs": -10.5, "momentary_max_lufs": mom_val, "lra_applicable": True, "silence": []}
+        monkeypatch.setattr(qc_local, "_core_measure_loudness", lambda *_a, _m=mock_loud, **_kw: _m)
+        monkeypatch.setattr(lp._qc_core, "measure_loudness", lambda *_a, _m=mock_loud, **_kw: _m)
+
+        rep_qc = qc_local.inspect_export_media(mp4, profile="facebook-1080p60", check_flash=False, check_c2pa=False)
+        assert rep_qc["ok"] is expect_ok
+        assert rep_qc["checks"]["audio_loudness"]["actual"]["momentary_max_lufs"] == mom_val
+
+        rep_pub = lp.verify_master_export(mp4, profile="facebook-1080p60")
+        assert rep_pub["passed"] is expect_ok
+        peak_chk = rep_pub["checks"]["audio_loudness_peak"]
+        assert peak_chk["momentary_max_lufs"] == mom_val
+        assert peak_chk["max_momentary_lufs"] == -6.0
+        assert peak_chk["ok"] is expect_ok
+        if not expect_ok:
+            assert any("momentary" in v.lower() for v in rep_qc["violations"])
+            assert any("momentary" in e.lower() for e in rep_pub["errors"])
+
