@@ -45,7 +45,7 @@ from pipeline.common import (
 
 _bootstrap_cli_package(__package__, __file__)
 
-WEBVTT_CUE_SETTINGS = "line:85% align:center"
+WEBVTT_CUE_SETTINGS = "line:90%,end position:50% size:80% align:center"
 WEBVTT_STYLE_BLOCK = (
     "STYLE\n"
     "::cue {\n"
@@ -613,8 +613,107 @@ def parse_srt_timestamp_seconds(ts: str) -> float:
     return _parse_ts(m.group(1), m.group(2), m.group(3), m.group(4))
 
 
-def validate_vtt_headers(vtt_text: str, expected_language: str = "en") -> list[str]:
-    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`) & timed cues."""
+_VTT_PCT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%$")
+_VTT_LINE_PCT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%(?:,(start|center|end))?$")
+_VTT_POS_PCT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%(?:,(line-left|center|line-right))?$")
+
+
+def _validate_vtt_cue_settings(timing_lines: Sequence[str]) -> list[tuple[int, str]]:
+    """Verify each WebVTT cue timing line satisfies 10% bottom and side safe margins.
+
+    Requires:
+      - ``line`` percentage ``<= 90%`` with ``,end`` alignment (bottom edge anchored <= 90%)
+      - explicit ``size`` percentage ``<= 80%`` (omitted size defaults to 100% width)
+      - ``position`` + ``align`` horizontal span within ``[10%, 90%]``
+    """
+    problems: list[tuple[int, str]] = []
+    for cue_idx, raw_line in enumerate(timing_lines, start=1):
+        m = _TS_RE.search(raw_line)
+        settings_str = raw_line[m.end() :].strip() if m else ""
+        settings: dict[str, str] = {}
+        for tok in settings_str.split():
+            if ":" in tok:
+                k, v = tok.split(":", 1)
+                settings[k.strip().lower()] = v.strip().lower()
+
+        line_raw = settings.get("line")
+        if not line_raw:
+            problems.append((cue_idx, "WebVTT cue missing 'line' setting (expected <= 90%,end for 10% bottom safe margin)"))
+        else:
+            m_line = _VTT_LINE_PCT_RE.match(line_raw)
+            if not m_line or m_line.group(2) != "end":
+                problems.append(
+                    (cue_idx, f"WebVTT line={line_raw!r} must use percentage with ',end' alignment to protect 10% bottom safe margin")
+                )
+            else:
+                line_val = float(m_line.group(1))
+                if line_val > 90.0 + 1e-6:
+                    problems.append((cue_idx, f"WebVTT line={line_val:g}% > 90% bottom safe margin"))
+
+        size_raw = settings.get("size")
+        size_val: float | None = None
+        if not size_raw:
+            problems.append((cue_idx, "WebVTT cue missing explicit 'size' setting (omitted size defaults to 100% width, violating 10% side safe margins)"))
+        else:
+            m_size = _VTT_PCT_RE.match(size_raw)
+            if not m_size:
+                problems.append((cue_idx, f"WebVTT size={size_raw!r} must be a percentage <= 80% for 10% side safe margins"))
+            else:
+                size_val = float(m_size.group(1))
+                if size_val <= 0.0 or size_val > 80.0 + 1e-6:
+                    problems.append((cue_idx, f"WebVTT size={size_val:g}% > 80% max width for 10% side safe margins"))
+
+        if size_val is not None and 0.0 < size_val <= 100.0:
+            align = settings.get("align") or "center"
+            pos_raw = settings.get("position")
+            pos_val: float | None = None
+            pos_align: str | None = None
+            if pos_raw:
+                m_pos = _VTT_POS_PCT_RE.match(pos_raw)
+                if not m_pos:
+                    problems.append((cue_idx, f"WebVTT position={pos_raw!r} is not a valid percentage"))
+                else:
+                    pos_val = float(m_pos.group(1))
+                    pos_align = m_pos.group(2)
+            else:
+                if align == "center":
+                    pos_val, pos_align = 50.0, "center"
+                elif align in ("left", "start"):
+                    pos_val, pos_align = 0.0, "line-left"
+                else:
+                    pos_val, pos_align = 100.0, "line-right"
+
+            if pos_val is not None:
+                if pos_align is None:
+                    if align == "center":
+                        pos_align = "center"
+                    elif align in ("left", "start"):
+                        pos_align = "line-left"
+                    else:
+                        pos_align = "line-right"
+                if pos_align == "center":
+                    left_edge = pos_val - size_val / 2.0
+                    right_edge = pos_val + size_val / 2.0
+                elif pos_align == "line-left":
+                    left_edge = pos_val
+                    right_edge = pos_val + size_val
+                else:
+                    left_edge = pos_val - size_val
+                    right_edge = pos_val
+                if left_edge < 10.0 - 1e-6:
+                    problems.append((cue_idx, f"WebVTT horizontal left edge={left_edge:g}% < 10% left safe margin"))
+                if right_edge > 90.0 + 1e-6:
+                    problems.append((cue_idx, f"WebVTT horizontal right edge={right_edge:g}% > 90% right safe margin"))
+    return problems
+
+
+def validate_vtt_headers(
+    vtt_text: str,
+    expected_language: str = "en",
+    *,
+    check_regions: bool = True,
+) -> list[str]:
+    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`), timed cues, and safe margins."""
     errors: list[str] = []
     lines = [ln.rstrip("\r") for ln in vtt_text.splitlines()]
     if not lines or lines[0].strip() != "WEBVTT":
@@ -631,6 +730,9 @@ def validate_vtt_headers(vtt_text: str, expected_language: str = "en") -> list[s
     timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
     if not timing_lines:
         errors.append("WebVTT contains zero timed cues.")
+    elif check_regions:
+        for cue_idx, msg in _validate_vtt_cue_settings(timing_lines):
+            errors.append(f"cue {cue_idx}: {msg}")
     return errors
 
 
@@ -862,23 +964,56 @@ def is_valid_ttml_color(value: str) -> bool:
     return False
 
 
+def _resolve_ttml_style_attrs(elem, styles_by_id: dict[str, dict[str, str]]) -> dict[str, str]:
+    """Resolve whitespace-separated TTML ``style`` IDs and chained ``<style style="...">`` refs cycle-safely."""
+    resolved: dict[str, str] = {}
+    visiting: set[str] = set()
+
+    def _apply_style_id(sid: str) -> None:
+        if sid in visiting or sid not in styles_by_id:
+            return
+        visiting.add(sid)
+        st_attrs = styles_by_id[sid]
+        for parent_ref in str(st_attrs.get("style") or "").split():
+            _apply_style_id(parent_ref)
+        for k, v in st_attrs.items():
+            if k != "style" and not k.endswith("}id") and k != "id":
+                resolved[k] = v
+        visiting.discard(sid)
+
+    for ref in str(elem.attrib.get("style") or "").split():
+        _apply_style_id(ref)
+    for k, v in elem.attrib.items():
+        if k != "style":
+            resolved[k] = v
+    return resolved
+
+
 def validate_ttml_styles(
     root,
     *,
     lang: str = "",
     expected_direction: str | None = None,
 ) -> list[str]:
-    """Canonical W3C TTML 1.0 style validator for ``tts:direction``, ``tts:color``,
-    ``tts:backgroundColor``, and ``tts:unicodeBidi`` across all elements."""
+    """Canonical W3C TTML 1.0 element-scoped style validator for ``tts:direction``,
+    ``tts:color``, ``tts:backgroundColor``, and ``tts:unicodeBidi``."""
     errors: list[str] = []
     dir_attr = f"{{{_TTML_1_0_TTS_NS}}}direction"
+    bg_attr = f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"
     bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
+    xml_id_attr = f"{{{_XML_NS}}}id"
     color_attrs = (
         ("tts:color", f"{{{_TTML_1_0_TTS_NS}}}color"),
-        ("tts:backgroundColor", f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"),
+        ("tts:backgroundColor", bg_attr),
     )
 
     styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
+    styles_by_id: dict[str, dict[str, str]] = {}
+    for st in styles:
+        sid = str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip()
+        if sid:
+            styles_by_id[sid] = dict(st.attrib)
+
     directions = [
         str(st.attrib.get(dir_attr) or "").strip().lower()
         for st in styles
@@ -897,7 +1032,6 @@ def validate_ttml_styles(
     elif is_rtl and "rtl" not in directions:
         errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
 
-    bidi_values: list[str] = []
     for elem in root.iter():
         for attr_label, attr_key in color_attrs:
             if attr_key in elem.attrib:
@@ -909,7 +1043,6 @@ def validate_ttml_styles(
                     )
         if bidi_attr in elem.attrib:
             raw_bidi = str(elem.attrib.get(bidi_attr) or "").strip()
-            bidi_values.append(raw_bidi)
             if raw_bidi.lower() == "isolate":
                 errors.append(
                     "TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 "
@@ -921,9 +1054,51 @@ def validate_ttml_styles(
                     "(expected 'normal', 'embed', or 'bidiOverride')"
                 )
 
-    if is_rtl and not any(v in ("embed", "bidiOverride") for v in bidi_values):
+    for container_tag in ("body", "div"):
+        for c_el in root.findall(f".//{{{_TTML_1_0_NS}}}{container_tag}"):
+            c_attrs = _resolve_ttml_style_attrs(c_el, styles_by_id)
+            if str(c_attrs.get(bg_attr) or "").strip():
+                errors.append(
+                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
+                    "tts:backgroundColor (attach to <p> cues instead)"
+                )
+            if str(c_attrs.get(bidi_attr) or "").strip():
+                errors.append(
+                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
+                    "tts:unicodeBidi (W3C TTML 1.0 restricts tts:unicodeBidi to <p>/<span>)"
+                )
+
+    p_elements = root.findall(f".//{{{_TTML_1_0_NS}}}p")
+    missing_p_bg: list[int] = []
+    missing_p_bidi: list[int] = []
+    bad_rtl_p_bidi: list[int] = []
+    for idx, p_el in enumerate(p_elements, start=1):
+        p_attrs = _resolve_ttml_style_attrs(p_el, styles_by_id)
+        if not str(p_attrs.get(bg_attr) or "").strip():
+            missing_p_bg.append(idx)
+        bidi_val = str(p_attrs.get(bidi_attr) or "").strip()
+        if not bidi_val:
+            missing_p_bidi.append(idx)
+        elif is_rtl and bidi_val not in ("embed", "bidiOverride"):
+            bad_rtl_p_bidi.append(idx)
+
+    if missing_p_bg:
+        sample = ", ".join(str(i) for i in missing_p_bg[:5])
         errors.append(
-            f"TTML_UNICODE_BIDI: RTL track requires tts:unicodeBidi='embed' or 'bidiOverride' (got {bidi_values!r})"
+            f"TTML_P_STYLE: {len(missing_p_bg)} <p> cue(s) (e.g. #{sample}) missing "
+            "resolved tts:backgroundColor"
+        )
+    if missing_p_bidi:
+        sample = ", ".join(str(i) for i in missing_p_bidi[:5])
+        errors.append(
+            f"TTML_P_STYLE: {len(missing_p_bidi)} <p> cue(s) (e.g. #{sample}) missing "
+            "resolved tts:unicodeBidi"
+        )
+    if bad_rtl_p_bidi:
+        sample = ", ".join(str(i) for i in bad_rtl_p_bidi[:5])
+        errors.append(
+            f"TTML_UNICODE_BIDI: {len(bad_rtl_p_bidi)} RTL <p> cue(s) (e.g. #{sample}) require "
+            "tts:unicodeBidi='embed' or 'bidiOverride'"
         )
     return errors
 
@@ -1103,8 +1278,17 @@ def validate_file(
     )
     if p.suffix.lower() == ".ttml":
         return _validate_ttml_file(p, check_regions=check_regions, **kw)
-    cues = parse_subtitles(p.read_text(encoding="utf-8"))
-    return cues, validate(cues, **kw)
+    raw_text = p.read_text(encoding="utf-8")
+    cues = parse_subtitles(raw_text)
+    problems = validate(cues, **kw)
+    if p.suffix.lower() == ".vtt" and check_regions:
+        lines = [ln.rstrip("\r") for ln in raw_text.splitlines()]
+        idx = 1
+        while idx < len(lines) and lines[idx].strip() != "":
+            idx += 1
+        timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
+        problems.extend(_validate_vtt_cue_settings(timing_lines))
+    return cues, problems
 
 
 def ts(t, sep):
@@ -1171,12 +1355,13 @@ def render_ttml_xml(
         '    ttp:timeBase="media">',
         "  <head>",
         "    <styling>",
-        '      <style xml:id="defaultStyle"',
+        '      <style xml:id="bodyStyle"',
         f'             tts:fontFamily="{font_family}"',
         '             tts:color="#F4F6FA"',
-        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
         '             tts:textAlign="center"',
-        f'             tts:direction="{text_dir}"',
+        f'             tts:direction="{text_dir}"/>',
+        '      <style xml:id="defaultStyle"',
+        '             tts:backgroundColor="rgba(10, 14, 24, 217)"',
         f'             tts:unicodeBidi="{unicode_bidi}"/>',
         "    </styling>",
         "    <layout>",
@@ -1186,7 +1371,7 @@ def render_ttml_xml(
         '              tts:displayAlign="after"/>',
         "    </layout>",
         "  </head>",
-        '  <body region="bottomRegion" style="defaultStyle">',
+        '  <body region="bottomRegion" style="bodyStyle">',
         "    <div>",
     ]
     for c in cues:

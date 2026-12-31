@@ -182,16 +182,44 @@ _TTML_TTS_NS = "http://www.w3.org/ns/ttml#styling"
 _XML_NS = "http://www.w3.org/XML/1998/namespace"
 
 
+def _resolve_ttml_element_styles(
+    elem,
+    styles_by_id: Mapping[str, Mapping[str, str]],
+) -> dict[str, str]:
+    """Resolve TTML ``style`` ID lists and chained ``<style style="...">`` refs cycle-safely."""
+    resolved: dict[str, str] = {}
+    visiting: set[str] = set()
+
+    def _apply_style_id(sid: str) -> None:
+        if sid in visiting or sid not in styles_by_id:
+            return
+        visiting.add(sid)
+        st_attrs = styles_by_id[sid]
+        for parent_ref in str(st_attrs.get("style") or "").split():
+            _apply_style_id(parent_ref)
+        for k, v in st_attrs.items():
+            if k != "style" and not k.endswith("}id") and k != "id":
+                resolved[k] = v
+        visiting.discard(sid)
+
+    for ref in str(elem.attrib.get("style") or "").split():
+        _apply_style_id(ref)
+    for k, v in elem.attrib.items():
+        if k != "style":
+            resolved[k] = v
+    return resolved
+
+
 def validate_ttml_paragraph_styles(
     root,
     *,
     expected_direction: str | None = None,
 ) -> list[str]:
-    """Validate W3C TTML 1.0 paragraph-level attachment of non-inheritable styles.
+    """Validate W3C TTML 1.0 element-scoped attachment of non-inheritable styles.
 
     Per W3C TTML 1.0 Section 8.2, ``tts:unicodeBidi`` and ``tts:backgroundColor`` are
-    non-inheritable properties and must be attached directly to each ``<p>`` cue element
-    (via ``style="defaultStyle"`` or inline attributes), not only on ``<body>``.
+    non-inheritable properties: they must NOT be attached to ``<body>`` or ``<div>``,
+    and must resolve directly on each ``<p>`` cue element.
     """
     errors: list[str] = []
     bg_attr = f"{{{_TTML_TTS_NS}}}backgroundColor"
@@ -204,6 +232,20 @@ def validate_ttml_paragraph_styles(
         if sid:
             styles_by_id[sid] = dict(st.attrib)
 
+    for container_tag in ("body", "div"):
+        for c_el in root.findall(f".//{{{_TTML_NS}}}{container_tag}"):
+            c_attrs = _resolve_ttml_element_styles(c_el, styles_by_id)
+            if str(c_attrs.get(bg_attr) or "").strip():
+                errors.append(
+                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
+                    "tts:backgroundColor (attach to <p> cues instead)"
+                )
+            if str(c_attrs.get(bidi_attr) or "").strip():
+                errors.append(
+                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
+                    "tts:unicodeBidi (W3C TTML 1.0 restricts tts:unicodeBidi to <p>/<span>)"
+                )
+
     p_elements = root.findall(f".//{{{_TTML_NS}}}p")
     exp_dir = str(expected_direction or "").strip().lower()
     missing_style_cues: list[int] = []
@@ -212,11 +254,7 @@ def validate_ttml_paragraph_styles(
 
     for idx, p_el in enumerate(p_elements, start=1):
         style_refs = str(p_el.attrib.get("style") or "").split()
-        merged: dict[str, str] = {}
-        for ref in style_refs:
-            if ref in styles_by_id:
-                merged.update(styles_by_id[ref])
-        merged.update(p_el.attrib)
+        merged = _resolve_ttml_element_styles(p_el, styles_by_id)
         has_bg = bool(str(merged.get(bg_attr) or "").strip())
         bidi_val = str(merged.get(bidi_attr) or "").strip()
         has_bidi = bool(bidi_val)
@@ -1477,7 +1515,27 @@ def _check_export_video(
         record("video_profile", ok_prof, f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_profile)
 
     width, height = safe_int(v.get("width")), safe_int(v.get("height"))
-    fps = parse_frame_rate(v.get("r_frame_rate") or v.get("avg_frame_rate"))
+    r_fps = parse_frame_rate(v.get("r_frame_rate"))
+    avg_fps = parse_frame_rate(v.get("avg_frame_rate"))
+    fps = r_fps if r_fps > 0 else avg_fps
+    fps_drift = abs(r_fps - avg_fps) if (r_fps > 0 and avg_fps > 0) else None
+    ok_cfr = r_fps > 0 and avg_fps > 0 and fps_drift is not None and fps_drift <= 0.5
+    record(
+        "video_cfr",
+        ok_cfr,
+        (
+            f"video_cfr: variable or missing frame rate (r_frame_rate={v.get('r_frame_rate')!r} [{r_fps:.3f}], "
+            f"avg_frame_rate={v.get('avg_frame_rate')!r} [{avg_fps:.3f}], drift={fps_drift!r} > 0.5 fps)"
+            if not ok_cfr
+            else f"CFR r_frame_rate={r_fps:g} avg_frame_rate={avg_fps:g} (drift={fps_drift:.3f} fps)"
+        ),
+        actual={
+            "r_frame_rate": round(r_fps, 3),
+            "avg_frame_rate": round(avg_fps, 3),
+            "drift": round(fps_drift, 3) if fps_drift is not None else None,
+        },
+        expected="r_frame_rate > 0, avg_frame_rate > 0, |r - avg| <= 0.5 fps",
+    )
     v_level = safe_int(v.get("level"))
     if spec is not None:
         pname = spec["name"]
@@ -1491,6 +1549,38 @@ def _check_export_video(
     elif require_level:
         ok_lvl = v_level is not None and v_level > 0
         record("video_level", ok_lvl, f"video_level: missing/invalid codec level={v_level!r}" if not ok_lvl else f"level={v_level}", actual=v_level, expected=">0")
+
+    def _norm_stream_meta(raw_val):
+        text = str(raw_val or "").strip().lower()
+        return "" if text in ("", "n/a", "unknown", "none") else text
+
+    sar = _norm_stream_meta(v.get("sample_aspect_ratio"))
+    dar = _norm_stream_meta(v.get("display_aspect_ratio"))
+    chroma_loc = _norm_stream_meta(v.get("chroma_location"))
+    ok_sar = sar == "1:1"
+    record(
+        "video_sar",
+        ok_sar,
+        f"video_sar: sample_aspect_ratio={v.get('sample_aspect_ratio')!r} (expected '1:1')" if not ok_sar else "sample_aspect_ratio='1:1'",
+        actual=sar or None,
+        expected="1:1",
+    )
+    ok_dar = dar == "16:9"
+    record(
+        "video_dar",
+        ok_dar,
+        f"video_dar: display_aspect_ratio={v.get('display_aspect_ratio')!r} (expected '16:9')" if not ok_dar else "display_aspect_ratio='16:9'",
+        actual=dar or None,
+        expected="16:9",
+    )
+    ok_chroma = chroma_loc == "left"
+    record(
+        "chroma_location",
+        ok_chroma,
+        f"chroma_location: chroma_location={v.get('chroma_location')!r} (expected 'left')" if not ok_chroma else "chroma_location='left'",
+        actual=chroma_loc or None,
+        expected="left",
+    )
 
     field_order = str(v.get("field_order") or "").strip().lower()
     if require_field_order:
@@ -1523,6 +1613,9 @@ def _check_export_video(
     return {
         "codec_name": v_codec, "profile": v_profile, "level": v_level, "field_order": field_order,
         "pix_fmt": pix_fmt, "width": width, "height": height, "fps": round(fps, 3),
+        "r_fps": round(r_fps, 3), "avg_fps": round(avg_fps, 3),
+        "fps_drift": round(fps_drift, 3) if fps_drift is not None else None,
+        "sample_aspect_ratio": sar, "display_aspect_ratio": dar, "chroma_location": chroma_loc,
         "color_standard": color_std, "color_space": c_space, "color_primaries": c_prim,
         "color_transfer": c_trc, "color_range": c_range,
     }, fps
@@ -2283,19 +2376,23 @@ def _worst_1s_opposing_transitions(opposing_events, sample_fps):
 
 
 def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
-    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: keeps only current + previous frame).
+    """Streaming vectorized RGB24 frame analyzer (O(1) RAM: fixed per-pixel extremum state arrays).
 
-    Tracks per-pixel opposing transitions across the whole frame AND localized 3x3 (10-degree field)
-    + 2x2 quadrant blocks so opposite split-screen or localized quadrant flashes never cancel out.
+    Uses a per-pixel monotonic extremum state machine for both general relative luminance and
+    saturated-red transitions (catching multi-frame 60 fps ramps as well as 1-frame strobes)
+    across the whole frame AND localized 3x3 (10-degree field) + 2x2 quadrant blocks.
     Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
     """
     lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
     prev_raw = None
     prev_arr = None
-    prev_lum = None
-    prev_red_val = None
-    prev_sat_red = None
+    lum_min = None
+    lum_max = None
     prev_gen_dir = None
+    red_min = None
+    red_max = None
+    red_min_sat = None
+    red_max_sat = None
     prev_red_dir = None
     gen_events = []
     red_events = []
@@ -2342,26 +2439,52 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
         sat_red[nonzero] = (r[nonzero] / rgb_sum[nonzero]) >= 0.8
         red_val = np_mod.maximum(0.0, r - g - b) * 320.0
 
-        if prev_lum is not None:
-            d_lum = lum - prev_lum
-            darker = np_mod.minimum(lum, prev_lum)
-            pos_gen = (d_lum >= 0.10) & (darker < 0.80)
-            neg_gen = (d_lum <= -0.10) & (darker < 0.80)
+        if lum_min is not None:
+            pos_gen = ((lum - lum_min) >= 0.10) & (lum_min < 0.80)
+            neg_gen = ((lum_max - lum) >= 0.10) & (lum < 0.80)
             opp_gen = (pos_gen & (prev_gen_dir == -1)) | (neg_gen & (prev_gen_dir == 1))
             gen_opp_count = int(opp_gen.sum())
             gen_events.append(1 if (gen_opp_count / n_pix) >= area_threshold else 0)
             prev_gen_dir[pos_gen] = 1
             prev_gen_dir[neg_gen] = -1
 
-            d_red = red_val - prev_red_val
-            red_active = sat_red | prev_sat_red
-            pos_red = (d_red >= 20.0) & red_active
-            neg_red = (d_red <= -20.0) & red_active
+            lum_min = np_mod.minimum(lum_min, lum)
+            lum_max = np_mod.maximum(lum_max, lum)
+            triggered_gen = pos_gen | neg_gen
+            if triggered_gen.any():
+                lum_min[triggered_gen] = lum[triggered_gen]
+                lum_max[triggered_gen] = lum[triggered_gen]
+
+            pos_red = ((red_val - red_min) >= 20.0) & (sat_red | red_min_sat)
+            neg_red = ((red_max - red_val) >= 20.0) & (sat_red | red_max_sat)
             opp_red = (pos_red & (prev_red_dir == -1)) | (neg_red & (prev_red_dir == 1))
             red_opp_count = int(opp_red.sum())
             red_events.append(1 if (red_opp_count / n_pix) >= area_threshold else 0)
             prev_red_dir[pos_red] = 1
             prev_red_dir[neg_red] = -1
+
+            new_red_min = red_val < red_min
+            eq_red_min = red_val == red_min
+            if new_red_min.any():
+                red_min[new_red_min] = red_val[new_red_min]
+                red_min_sat[new_red_min] = sat_red[new_red_min]
+            if eq_red_min.any():
+                red_min_sat[eq_red_min] |= sat_red[eq_red_min]
+
+            new_red_max = red_val > red_max
+            eq_red_max = red_val == red_max
+            if new_red_max.any():
+                red_max[new_red_max] = red_val[new_red_max]
+                red_max_sat[new_red_max] = sat_red[new_red_max]
+            if eq_red_max.any():
+                red_max_sat[eq_red_max] |= sat_red[eq_red_max]
+
+            triggered_red = pos_red | neg_red
+            if triggered_red.any():
+                red_min[triggered_red] = red_val[triggered_red]
+                red_max[triggered_red] = red_val[triggered_red]
+                red_min_sat[triggered_red] = sat_red[triggered_red]
+                red_max_sat[triggered_red] = sat_red[triggered_red]
 
             mode, gw, gh, regions = grid_spec
             if gen_opp_count == 0 and red_opp_count == 0:
@@ -2395,7 +2518,13 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
                         else 0
                     )
         else:
+            lum_min = lum.copy()
+            lum_max = lum.copy()
             prev_gen_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
+            red_min = red_val.copy()
+            red_max = red_val.copy()
+            red_min_sat = sat_red.copy()
+            red_max_sat = sat_red.copy()
             prev_red_dir = np_mod.zeros(lum.shape, dtype=np_mod.int8)
             gen_events.append(0)
             red_events.append(0)
@@ -2405,9 +2534,6 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
 
         prev_raw = raw if isinstance(raw, bytes) else bytes(raw)
         prev_arr = arr.copy() if not isinstance(raw, bytes) else arr
-        prev_lum = lum
-        prev_red_val = red_val
-        prev_sat_red = sat_red
         frame_count += 1
 
     return gen_events, red_events, (gen_block_events or []), (red_block_events or []), frame_count

@@ -1285,10 +1285,10 @@ def script_to_word_timings(script_path=SCRIPT_PATH, wps=3.2, max_sec=None,
 
 
 def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar") -> Path:
-    """Write a WebVTT file with explicit `WEBVTT`, `Kind: captions`, and `Language: <lang>` headers."""
+    """Write a WebVTT file with explicit `WEBVTT`, `Kind: captions`, `Language: <lang>`, and 10% safe-margin cue settings."""
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    cap_mod.write_vtt(cues, dest, language=language, include_style=False, cue_settings="")
+    cap_mod.write_vtt(cues, dest, language=language, include_style=False)
     return dest
 
 
@@ -5505,7 +5505,8 @@ def _build_x264_video_args(
     x264_params = (
         f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:"
         f"aq-mode={int(eff_spec['aq_mode'])}:deblock={eff_spec['deblock']}:ref={refs}:"
-        "colorprim=bt709:transfer=bt709:colormatrix=bt709"
+        "colorprim=bt709:transfer=bt709:colormatrix=bt709:"
+        "chromaloc=0:aud=1:nal-hrd=vbr:range=tv"
     )
     rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(eff_spec["video_bitrate"])]
     tag_args = ["-tag:v", str(eff_spec["video_tag"])] if eff_spec.get("video_tag") else []
@@ -5533,7 +5534,7 @@ def _build_x264_video_args(
     if pass_num != 1:
         args.extend([
             "-bsf:v",
-            "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+            "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0:chroma_sample_loc_type=0",
         ])
     if pass_num is not None:
         args.extend(["-pass", str(pass_num), "-passlogfile", _safe_ffmpeg_io_path(passlogfile, label="passlogfile")])

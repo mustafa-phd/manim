@@ -1405,8 +1405,9 @@ def test_wcag30_dual_contrast_and_sdr_bt709_color_readiness(live_wcag_30_audit):
         "streams": [
             {
                 "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186,
-                "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive",
-                "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709",
+                "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
+                "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left",
+                "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709",
                 "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000",
             },
             {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"},
@@ -1437,7 +1438,7 @@ def test_experimental_codecs_jxl_avif_audio_readiness_and_ttml10_qc(tmp_path):
     assert codec_caps["youtube_fallback_chain"] == ("libx265",) and codec_caps["facebook_canonical_codec"] == "libx264"
 
     audio_st = {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "384000", "duration": "2.0"}
-    yt_base = {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}
+    yt_base = {"codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186, "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "field_order": "progressive", "pix_fmt": "yuv420p", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "duration": "2.0", "bit_rate": "80000000"}
     fb_base = {**yt_base, "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "width": 1920, "height": 1080, "avg_frame_rate": "60/1", "bit_rate": "10000000"}
     assert qc_local.evaluate_export_media({"streams": [{**yt_base, "codec_name": "av1"}, audio_st], "format": {"duration": "2.0"}}, profile="youtube-8k60")["checks"]["video_codec"]["ok"] is False
     assert qc_local.evaluate_export_media({"streams": [fb_base, audio_st], "format": {"duration": "2.0"}}, profile="facebook-1080p60")["ok"] is True
@@ -1543,7 +1544,9 @@ def test_wired_standards_readiness_and_export_hvc1_xpsnr_c2pa():
         "streams": [
             {
                 "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "hvc1", "profile": "Main", "level": 186,
-                "width": 7680, "height": 4320, "r_frame_rate": "60/1", "field_order": "progressive", "pix_fmt": "yuv420p",
+                "width": 7680, "height": 4320, "r_frame_rate": "60/1", "avg_frame_rate": "60/1",
+                "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left",
+                "field_order": "progressive", "pix_fmt": "yuv420p",
                 "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv",
                 "duration": "2.0", "bit_rate": "80000000",
             },
@@ -3974,7 +3977,7 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
     """Pure-Python headless checks: BOM-aware TTML DTD/NUL guard, portable Kufi font resolution, and raw Image.open AST guard."""
     from pipeline import brand_assets
 
-    valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000">Valid cue</p></div></body></tt>'
+    valid_ttml = '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang="en"><body><div><p begin="00:00:00.000" end="00:00:02.000" tts:backgroundColor="#000000" tts:unicodeBidi="normal">Valid cue</p></div></body></tt>'
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-8"))["ok"] is True
     assert qc_local.validate_ttml_xml(valid_ttml.encode("utf-16"))["ok"] is True
     dtd_xml = '<!DOCTYPE tt [<!ENTITY xxe "pwn">]><tt xmlns="http://www.w3.org/ns/ttml"><body><div><p>&xxe;</p></div></body></tt>'
@@ -6733,7 +6736,7 @@ def test_momentary_loudness_gate_propagation_qc_and_publish(tmp_path: Path, monk
     mp4.write_bytes(make_mp4_box(b"ftyp") + moov + make_mp4_box(b"mdat"))
     probe_payload = {
         "streams": [
-            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
+            {"codec_type": "video", "codec_name": "h264", "codec_tag_string": "avc1", "profile": "High", "level": 42, "field_order": "progressive", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "avg_frame_rate": "60/1", "sample_aspect_ratio": "1:1", "display_aspect_ratio": "16:9", "chroma_location": "left", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv", "bit_rate": "10000000", "duration": "12.0"},
             {"codec_type": "audio", "codec_name": "aac", "profile": "LC", "sample_rate": "48000", "channels": 2, "bit_rate": "256000", "duration": "12.0"},
         ],
         "format": {"duration": "12.0", "bit_rate": "10256000", "tags": {}},
@@ -6761,4 +6764,98 @@ def test_momentary_loudness_gate_propagation_qc_and_publish(tmp_path: Path, monk
         if not expect_ok:
             assert any("momentary" in v.lower() for v in rep_qc["violations"])
             assert any("momentary" in e.lower() for e in rep_pub["errors"])
+
+
+@pytest.mark.requires_numpy
+def test_flash_screener_60fps_multiframe_ramps_and_safe_fades():
+    """O(1)-RAM extremum state machine catches 60fps multi-frame luminance/red ramps while passing <3Hz fades and >=0.80 bright ripples."""
+    w, h = 16, 16
+    n_pix = w * h
+
+    def _lin_to_srgb(y: float) -> int:
+        v = 12.92 * y if y <= 0.0031308 else 1.055 * (y ** (1.0 / 2.4)) - 0.055
+        return max(0, min(255, int(round(v * 255.0))))
+
+    def _tri_wave(n_frames: int, half_period: int, lo: float, hi: float) -> list[float]:
+        period = 2 * half_period
+        out = []
+        for i in range(n_frames):
+            ph = i % period
+            frac = ph / half_period if ph <= half_period else (period - ph) / half_period
+            out.append(lo + (hi - lo) * frac)
+        return out
+
+    # 1. 6 Hz full-screen luminance ramp (half-period=5 frames, delta_Y=0.4508, max single-frame step ~0.0908 < 0.10)
+    ramp_6hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 5, 0.0, 0.4508)]
+    res_6hz = qc_core.analyze_rgb_frames(ramp_6hz, sample_fps=60, width=w, height=h)
+    assert res_6hz["pass"] is False and res_6hz["general_flash"]["pass"] is False
+
+    # 2. 15 Hz triangle strobe (half-period=2 frames, delta_Y=0.1812, max step ~0.0908 < 0.10)
+    tri_15hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 2, 0.0, 0.1812)]
+    res_15hz = qc_core.analyze_rgb_frames(tri_15hz, sample_fps=60, width=w, height=h)
+    assert res_15hz["pass"] is False and res_15hz["general_flash"]["pass"] is False
+
+    # 3. 10 Hz saturated-red ramp (half-period=3 frames, delta_red=47.99, max step ~16.06 < 20.0)
+    red_10hz = [bytes([_lin_to_srgb(r), 0, 0] * n_pix) for r in _tri_wave(120, 3, 0.05, 0.20)]
+    res_red = qc_core.analyze_rgb_frames(red_10hz, sample_fps=60, width=w, height=h)
+    assert res_red["pass"] is False and res_red["red_flash"]["pass"] is False
+
+    # 4. 2 Hz smooth full-screen luminance ramp (safe: <= 4 transitions/sec <= 6)
+    safe_2hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 15, 0.0, 0.50)]
+    assert qc_core.analyze_rgb_frames(safe_2hz, sample_fps=60, width=w, height=h)["pass"] is True
+
+    # 5. Bright-only 10 Hz oscillation above 0.80 relative luminance (darker state >= 0.80 -> safe)
+    bright_10hz = [bytes([_lin_to_srgb(y)] * 3 * n_pix) for y in _tri_wave(120, 3, 0.82, 0.99)]
+    assert qc_core.analyze_rgb_frames(bright_10hz, sample_fps=60, width=w, height=h)["pass"] is True
+
+    # 6. Localized 10 Hz ramp confined to top-left 4x4 patch (>25% of top-left 3x3 block) must fail
+    local_frames = []
+    for y in _tri_wave(120, 3, 0.0, 0.27):
+        val = _lin_to_srgb(y)
+        buf = bytearray(n_pix * 3)
+        for ry in range(4):
+            for rx in range(4):
+                off = (ry * w + rx) * 3
+                buf[off : off + 3] = bytes((val, val, val))
+        local_frames.append(bytes(buf))
+    res_local = qc_core.analyze_rgb_frames(local_frames, sample_fps=60, width=w, height=h)
+    assert res_local["pass"] is False and res_local["localized_block_triggered"] is True
+
+
+def test_export_qc_cfr_sar_dar_and_chroma_location_gates(make_ffprobe_payload):
+    """_check_export_video enforces CFR (r_frame_rate vs avg_frame_rate), SAR 1:1, DAR 16:9, and chroma_location left."""
+    for prof, args in (
+        ("youtube-8k60", (7680, 4320, 186, 80_000_000, True)),
+        ("facebook-1080p60", (1920, 1080, 42, 10_000_000, False)),
+    ):
+        w, h, lvl, br, hevc = args
+        ok_rep = qc_local.evaluate_export_media(make_ffprobe_payload(w, h, lvl, br, hevc=hevc), profile=prof)
+        assert ok_rep["ok"] is True
+        assert all(ok_rep["checks"][k]["ok"] for k in ("video_cfr", "video_sar", "video_dar", "chroma_location"))
+        assert ok_rep["metrics"]["sample_aspect_ratio"] == "1:1"
+        assert ok_rep["metrics"]["display_aspect_ratio"] == "16:9"
+        assert ok_rep["metrics"]["chroma_location"] == "left"
+        assert ok_rep["metrics"]["r_fps"] == 60.0 and ok_rep["metrics"]["avg_fps"] == 60.0
+
+        vfr_rep = qc_local.evaluate_export_media(
+            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, avg_frame_rate="37/1"), profile=prof
+        )
+        assert vfr_rep["ok"] is False and vfr_rep["checks"]["video_cfr"]["ok"] is False
+
+        bad_sar = qc_local.evaluate_export_media(
+            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, sample_aspect_ratio="4:3"), profile=prof
+        )
+        assert bad_sar["ok"] is False and bad_sar["checks"]["video_sar"]["ok"] is False
+
+        bad_dar = qc_local.evaluate_export_media(
+            make_ffprobe_payload(w, h, lvl, br, hevc=hevc, display_aspect_ratio="64:27"), profile=prof
+        )
+        assert bad_dar["ok"] is False and bad_dar["checks"]["video_dar"]["ok"] is False
+
+        for bad_chroma in ("center", "", "N/A", None):
+            bad_ch = qc_local.evaluate_export_media(
+                make_ffprobe_payload(w, h, lvl, br, hevc=hevc, chroma_location=bad_chroma), profile=prof
+            )
+            assert bad_ch["ok"] is False and bad_ch["checks"]["chroma_location"]["ok"] is False
+
 

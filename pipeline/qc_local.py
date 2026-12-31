@@ -9384,17 +9384,9 @@ def check_captions_readability(deliver_dir):
         prefix = f"{d_dir.name}/{fname}"
 
         if is_vtt:
-            if lang == "ar":
-                vtt_rep = _validate_ar_webvtt(raw_text)
-                if not vtt_rep.get("ok"):
-                    violations.extend(f"{prefix}: {err}" for err in (vtt_rep.get("errors") or [])[:5])
-            else:
-                head_lines = [ln.strip() for ln in raw_text.splitlines()[:5]]
-                if not head_lines or head_lines[0] != "WEBVTT":
-                    violations.append(f"{prefix}: missing WEBVTT header")
-                for hdr in ("Kind: captions", f"Language: {lang}"):
-                    if hdr not in head_lines:
-                        violations.append(f"{prefix}: missing '{hdr}' header")
+            vtt_errs = _validate_vtt_headers(raw_text, expected_language=lang)
+            if vtt_errs:
+                violations.extend(f"{prefix}: {err}" for err in vtt_errs[:5])
 
         cues = [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in _parse_subtitles_canonical(raw_text)]
         if not cues:
@@ -9447,10 +9439,19 @@ def check_captions_readability(deliver_dir):
             if not any(f"{prefix} cue {cue_idx}:" in existing and msg in existing for existing in violations):
                 violations.append(f"{prefix} cue {cue_idx}: validate_file: {msg}")
 
-    if (ar_ttml := captions_dir / "captions.ar.ttml").is_file():
-        files_checked.append("captions.ar.ttml")
-        ttml_rep = cap_mod.validate_ttml_xml(ar_ttml, require_rtl_marks=True, expected_language="ar", expected_direction="rtl")
-        violations.extend(f"{d_dir.name}/captions.ar.ttml: {msg}" for msg in (ttml_rep.get("violations") or []))
+    for ttml_name, ttml_lang, ttml_dir, req_rtl in (
+        ("captions.ar.ttml", "ar", "rtl", True),
+        ("captions.en.ttml", "en", "ltr", False),
+    ):
+        if (ttml_path := captions_dir / ttml_name).is_file():
+            files_checked.append(ttml_name)
+            ttml_rep = cap_mod.validate_ttml_xml(
+                ttml_path,
+                require_rtl_marks=req_rtl,
+                expected_language=ttml_lang,
+                expected_direction=ttml_dir,
+            )
+            violations.extend(f"{d_dir.name}/{ttml_name}: {msg}" for msg in (ttml_rep.get("violations") or []))
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
     return {"ok": not violations, "files_checked": files_checked, "violations": violations}

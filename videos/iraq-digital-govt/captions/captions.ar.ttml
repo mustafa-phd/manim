@@ -6,12 +6,13 @@
     ttp:timeBase="media">
   <head>
     <styling>
-      <style xml:id="defaultStyle"
+      <style xml:id="bodyStyle"
              tts:fontFamily="Noto Kufi Arabic, sans-serif"
              tts:color="#F4F6FA"
-             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:textAlign="center"
-             tts:direction="rtl"
+             tts:direction="rtl"/>
+      <style xml:id="defaultStyle"
+             tts:backgroundColor="rgba(10, 14, 24, 217)"
              tts:unicodeBidi="embed"/>
     </styling>
     <layout>
@@ -21,7 +22,7 @@
               tts:displayAlign="after"/>
     </layout>
   </head>
-  <body region="bottomRegion" style="defaultStyle">
+  <body region="bottomRegion" style="bodyStyle">
     <div>
       <p begin="00:00:00.000" end="00:00:02.315" style="defaultStyle">⁧‏معاملتك وفلوسك، الاثنين محور الاختبار.‏⁩</p>
       <p begin="00:00:02.415" end="00:00:03.525" style="defaultStyle">⁧‏[موسيقى تمهيدية]‏⁩</p>
