@@ -65,8 +65,15 @@ from components.shot_helpers import (
     attach_fg_scan_line,
     attach_fg_updater,
 )
-from components.three_d import dossier_3d, parliament_hemicycle_3d
-from components.tokens import SIZE
+from components.three_d import (
+    _apply_tilt,
+    _faceted_prism,
+    _resolve_high_contrast_rim,
+    dossier_3d,
+    frame_3d_safe,
+    pedestal_3d,
+)
+from components.tokens import SIZE, ui_color as _ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
@@ -74,6 +81,85 @@ _SURFACE_DARK = C.PANEL_DARK
 _SURFACE_CARD = C.PANEL_SURFACE
 
 _ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
+
+
+def parliament_hemicycle_3d(
+    *,
+    present_ratio: float = 261.0 / 329.0,
+    radius: float = 1.60,
+    present_color: str = C.TEAL,
+    absent_color: str = C.CORAL,
+    podium_color: str = C.GOLD,
+    tilt_deg=(18, 0),
+    bg: str = C.BG,
+):
+    """3D tiered semi-circular parliament hemicycle chamber with central podium dais."""
+    import math as _math
+
+    safe_pres = _ui_color(present_color, bg)
+    safe_abs = _ui_color(absent_color, bg)
+    safe_pod = _ui_color(podium_color, bg)
+    r_base = max(0.75, float(radius))
+
+    dais = pedestal_3d(
+        width=r_base * 2.15,
+        height=0.14,
+        depth=0.52,
+        color=C.SURFACE_ELEVATED,
+        top_color=safe_pod,
+        top_height=0.04,
+        tilt_deg=(0, 0),
+        bg=bg,
+    )
+    dais.move_to([0.0, -0.14, 0.0])
+
+    podium = _faceted_prism(
+        [r_base * 0.42, 0.22, 0.26],
+        safe_pod,
+        fill_opacity=0.96,
+        edge_color=_resolve_high_contrast_rim(C.CREAM, safe_pod, bg),
+        edge_stroke_width=1.1,
+        edge_stroke_opacity=0.90,
+        top_lift=0.22,
+    )
+    podium.move_to([0.0, 0.06, 0.10])
+
+    tiers = (
+        (r_base * 0.56, 9, 0.16),
+        (r_base * 0.80, 13, 0.22),
+        (r_base * 1.04, 17, 0.28),
+    )
+    total_seats = sum(n for _, n, _ in tiers)
+    present_n = max(0, min(total_seats, int(round(total_seats * float(present_ratio)))))
+    seat_blocks = VGroup()
+    seat_idx = 0
+    for tr, count, tier_h in tiers:
+        for i in range(count):
+            ang = _math.pi * (i / max(1, count - 1))
+            sx = tr * _math.cos(ang)
+            sy = tr * _math.sin(ang) * 0.62 + 0.10
+            is_pres = seat_idx < present_n
+            scol = safe_pres if is_pres else safe_abs
+            seat = _faceted_prism(
+                [0.14, tier_h, 0.14],
+                scol,
+                fill_opacity=0.95 if is_pres else 0.72,
+                edge_color=_resolve_high_contrast_rim(C.CREAM, scol, bg),
+                edge_stroke_width=0.75,
+                edge_stroke_opacity=0.85,
+                top_lift=0.24,
+            )
+            seat.move_to([sx, sy, 0.04 + tier_h * 0.25])
+            seat_blocks.add(seat)
+            seat_idx += 1
+
+    mob = VGroup(dais, seat_blocks, podium)
+    _apply_tilt(mob, tilt_deg)
+    frame_3d_safe(mob)
+    mob.dais = dais
+    mob.podium = podium
+    mob.seats = seat_blocks
+    return mob
 
 
 def _ch06_body_takeaway(text: str, accent: str, width: float = 11.10) -> VGroup:
@@ -123,6 +209,53 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
 
 
 
+def framed_portrait_pair(
+    names_or_keys,
+    width: float | None = None,
+    height: float | None = None,
+    *,
+    border: str = C.GOLD,
+    borders=None,
+    border_width: int = 10,
+    radius: int = 44,
+    focus: tuple[float, float] = (0.5, 0.22),
+    people_dir=None,
+):
+    """Build multiple framed 2:3 person portraits with guaranteed identical width and height."""
+    from components.realmedia import (
+        DEFAULT_PORTRAIT_PAIR_HEIGHT,
+        DEFAULT_PORTRAIT_PAIR_WIDTH,
+        enforce_uniform_portrait_dimensions,
+        framed_portrait,
+        resolve_portrait_dimensions,
+    )
+
+    eff_w, eff_h = resolve_portrait_dimensions(
+        width,
+        height,
+        default_width=DEFAULT_PORTRAIT_PAIR_WIDTH,
+        default_height=DEFAULT_PORTRAIT_PAIR_HEIGHT,
+    )
+    keys = list(names_or_keys)
+    border_list = list(borders) if borders is not None else [border] * len(keys)
+    if len(border_list) != len(keys):
+        raise ValueError("`borders` length must match `names_or_keys` length.")
+    portraits = [
+        framed_portrait(
+            k,
+            width=eff_w,
+            height=eff_h,
+            border=b,
+            border_width=border_width,
+            radius=radius,
+            focus=focus,
+            people_dir=people_dir,
+        )
+        for k, b in zip(keys, border_list)
+    ]
+    return enforce_uniform_portrait_dimensions(portraits, width=eff_w, height=eff_h)
+
+
 def portrait_pair_uniform(
     person_keys: list[str] | tuple[str, ...],
     width: float = 2.6,
@@ -132,7 +265,7 @@ def portrait_pair_uniform(
     border_width: int = 10,
 ):
     """Render multiple 2:3 people portraits in the same shot with identical dimensions and clean borders."""
-    from components.realmedia import enforce_uniform_portrait_dimensions, framed_portrait_pair
+    from components.realmedia import enforce_uniform_portrait_dimensions
 
     bw = max(8, int(border_width))
     pair = framed_portrait_pair(

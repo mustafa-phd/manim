@@ -66,9 +66,11 @@ from components.tokens import (
     MIN_FONT_SIZE,
     alpha_composite_hex,
     apca_contrast,
-    clear_fg_motion_updaters,
+    clear_scene_fg_motion,
     contrast_ratio,
     filter_pure_2d_hud_targets,
+    is_text_mobject,
+    is_world_3d_mob,
     luminance,
     rgb_to_hex,
     wcag_ok,
@@ -205,9 +207,7 @@ def _blend_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
 
 
 def _is_text_mobject(mob) -> bool:
-    if isinstance(mob, TEXT_MOBJECT_TYPES):
-        return True
-    return bool(getattr(mob, "_is_text", False))
+    return is_text_mobject(mob, text_types=TEXT_MOBJECT_TYPES)
 
 
 def _walk_mobjects(mobjects):
@@ -274,7 +274,7 @@ def _is_obstacle_shape(mob) -> bool:
     accidentally collide with (excludes containers, full-bleed plates, glows, and hairlines)."""
     if isinstance(mob, ImageMobject):
         return False
-    if isinstance(mob, (Prism, Cube, SVGMobject)):
+    if isinstance(mob, ATOMIC_SHAPE_TYPES):
         try:
             w, h = float(mob.width), float(mob.height)
             return (w * h) >= 0.04
@@ -1372,6 +1372,9 @@ class FrameLinter:
                 t_label = _describe_mobject(tm)
                 for sm, s_root, s_anc, s_in_group, sl, sr, sb, st, s_area in obs_boxes:
                     if sm is tm or id(sm) in t_anc or id(tm) in s_anc:
+                        continue
+                    gauge_ring_id = getattr(tm, "_gauge_readout_of", None)
+                    if gauge_ring_id is not None and gauge_ring_id in s_anc:
                         continue
                     ix, iy, inter, _gx, _gy = _bbox_gap_and_overlap(tl, tr, tb, tt, sl, sr, sb, st)
                     if ix <= 1e-3 or iy <= 1e-3 or inter <= 1e-5:
@@ -2507,16 +2510,11 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
     def _is_world_3d_boundary(self, mob) -> bool:
         """Return True if `mob` is an indivisible 3D or world-space 3D boundary."""
-        return bool(self._is_atomic_3d(mob) or getattr(mob, "_world_3d", False))
+        return is_world_3d_mob(mob, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=False)
 
     def _contains_world_3d(self, mob) -> bool:
         """Return True if `mob` or any descendant is true-3D geometry or flagged `_world_3d`."""
-        if self._is_world_3d_boundary(mob):
-            return True
-        for child in getattr(mob, "submobjects", ()):
-            if self._contains_world_3d(child):
-                return True
-        return False
+        return is_world_3d_mob(mob, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=True)
 
     def _filter_pure_2d_hud_targets(self, *mobs, exclude=None) -> list:
         """Partition `mobs` into highest pure-2D roots, strictly excluding 3D and `_world_3d` geometry."""
@@ -3216,11 +3214,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
 
     def _clear_fg_motion(self, *extra_mobs) -> None:
         """Clear tracked foreground motion updaters on this scene, preserving `_is_brand_logo`."""
-        ctrl = getattr(self, "_shot_motion_controller", None)
-        if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
-            ctrl.clear_scope(None, *extra_mobs)
-            return
-        clear_fg_motion_updaters(*extra_mobs)
+        clear_scene_fg_motion(self, *extra_mobs)
 
     def construct(self):
         """Default chapter driver: load cues and run `self.SHOTS` in sequence."""

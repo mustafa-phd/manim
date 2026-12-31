@@ -792,7 +792,6 @@ def test_consolidated_editorial_and_label_helpers():
         orbital_telemetry_ring,
         scaled_ar_label,
         scaled_bullet_line,
-        takeaway_strip,
     )
 
     assert abs(divider(color=C.GOLD, width=0.045, height=1.2, orientation="v", style="bar").height - 1.2) < 0.02
@@ -804,7 +803,6 @@ def test_consolidated_editorial_and_label_helpers():
     assert scaled_ar_label("تفاصيل ثانوية طويلة جداً", max_width=2.5, size=24, fit_via_scale=True).width <= 2.55
     assert bullet_line("نقطة تحريرية واضحة", C.GOLD, max_width=6.0, use_ui_color=True).width <= 6.05
     assert scaled_bullet_line("نقطة ثانوية", C.TEAL, max_width=5.0, size=24).width <= 5.05
-    assert takeaway_strip("الخلاصة: التنسيق قبل التوسّع", C.GOLD, width=10.8).width <= 10.85
     assert len(orbital_telemetry_ring(1.2).submobjects) == 4
 
 
@@ -1102,7 +1100,7 @@ def test_zero_dead_exports_in_components(repo_ast_cache):
             assert name not in defined, f"Dead API components.{mod_name}.{name} should be deleted"
             assert name not in components._EXPORT_MAP, f"Dead API {name!r} still in components._EXPORT_MAP"
 
-    for sym in ("framed_portrait", "framed_portrait_pair", "enforce_uniform_portrait_dimensions"):
+    for sym in ("framed_portrait", "enforce_uniform_portrait_dimensions"):
         assert sym in module_names["realmedia"], f"Runtime-live symbol components.realmedia.{sym} missing"
     for sym in ("rounded_mask", "shadow_layer"):
         assert sym in module_names["plates"], f"Runtime-live symbol components.plates.{sym} missing"
@@ -2744,25 +2742,11 @@ def test_plate_resolution_respect_manim_config_and_8k_px_scale(tmp_path: Path, m
     monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
     monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
 
-    # 2. _resolve_target_px_scale forwards profile and respect_manim_config -> 540 at 8K
-    assert plates._resolve_target_px_scale(profile="8k") == 540
-    assert plates._resolve_target_px_scale(respect_manim_config=False) == 540
-    assert plates._resolve_target_px_scale(respect_manim_config=True) == 220
-
-    # 3. photo_card_framed and photo_obj on profile='8k' engine resolve px_scale=540
+    # 2. ChapterPlateEngine(profile='8k') resolves 8K target_size
     src_dir = tmp_path / "assets" / "ch02_04"
     src_dir.mkdir(parents=True, exist_ok=True)
     pil_image.new("RGB", (640, 480), (45, 70, 110)).save(src_dir / "sample.jpg")
 
-    seen_scales: list[int] = []
-    orig_resolve_px = plates._resolve_target_px_scale
-
-    def _spy_px(*args, **kwargs):
-        val = orig_resolve_px(*args, **kwargs)
-        seen_scales.append(val)
-        return val
-
-    monkeypatch.setattr(plates, "_resolve_target_px_scale", _spy_px)
     eng_8k = plates.ChapterPlateEngine(
         "ch02_04",
         cache_subdir="graded",
@@ -2770,8 +2754,7 @@ def test_plate_resolution_respect_manim_config_and_8k_px_scale(tmp_path: Path, m
         profile="8k",
         offline=True,
     )
-    assert plates._resolve_target_px_scale(eng_8k.target_size, profile=eng_8k.profile, respect_manim_config=eng_8k.respect_manim_config) == 540
-    assert seen_scales == [540]
+    assert eng_8k.plate_size() == (7680, 4320)
 
 
 @pytest.mark.requires_pil
@@ -2914,17 +2897,7 @@ def test_rgba_padding_compensated_foreground_sizing(tmp_path: Path, monkeypatch,
     assert abs((vis_w / vis_h) - (2.0 / 3.0)) < 0.005
     assert abs((p_mob.width / p_mob.height) - (2.0 / 3.0)) < 0.005
 
-    # 2. framed_portrait_pair preserves padding compensation and uniform dimensions
-    pair = realmedia.framed_portrait_pair(["speaker.png", "speaker.png"], width=3.2, height=4.8, people_dir=people_dir)
-    _rs2, px_w2, px_h2, _px2, _py2, cw2, ch2 = realmedia._portrait_plate_layout(3.2, 4.8)
-    for pm in pair:
-        vw = pm.width * (px_w2 / cw2)
-        vh = pm.height * (px_h2 / ch2)
-        assert abs(vw - 3.2) / 3.2 < 0.01
-        assert abs(vh - 4.8) / 4.8 < 0.01
-        assert abs((vw / vh) - (2.0 / 3.0)) < 0.005
-
-    # 3. realmedia.card compensates for pad_xy (both cached and uncached)
+    # 2. realmedia.card compensates for pad_xy (both cached and uncached)
     c_mob = realmedia.card("demo_card.jpg", width=5.0, ratio=0.72, tilt=0)
     cw, res_scale = realmedia._foreground_raster_scale(5.0, min_px=1100, baseline_px=1100)
     ch = max(200, round(cw * 0.72))
@@ -2991,12 +2964,10 @@ def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch):
     monkeypatch.delenv("MANIM_PLATE_RESOLUTION", raising=False)
     monkeypatch.delenv("PLATE_RESOLUTION", raising=False)
 
-    # 1. Resolution and px_scale
+    # 1. Resolution
     assert plates.ChapterPlateEngine("ch02_04", respect_manim_config=False).plate_size() == (7680, 4320)
     assert plates.resolve_plate_resolution(respect_manim_config=False) == (7680, 4320)
     assert plates.resolve_plate_resolution(respect_manim_config=True) == (1280, 720)
-    assert plates._resolve_target_px_scale(profile="8k") == 540
-    assert plates._resolve_target_px_scale(respect_manim_config=False) == 540
 
     # 2. Filter radius proportionality (720p : 4K : 8K = 1 : 3 : 6)
     assert math.isclose(plates.scale_filter_radius(24.0, 1280), 8.0, rel_tol=1e-6)
@@ -3428,10 +3399,13 @@ def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
         _fixed_hud_mobjects=[logo, prev_plate, prev_fg],
         _shot_motion_controller=ctrl,
     )
+    from components.tokens import clear_scene_fg_motion
+
     layout_ns = {
         "ensure_logo": lambda _s: logo,
         "FadeIn": lambda m: f"FadeIn({m.name})",
         "EASE": types.SimpleNamespace(standard="standard"),
+        "clear_scene_fg_motion": clear_scene_fg_motion,
     }
     exec(
         compile(
@@ -3774,11 +3748,9 @@ def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
     assert 'eff_val_weight = "BOLD" if value_weight is None else value_weight' in sp_src
 
 
-def test_boxless_ministry_emblem_ast_and_card_bounds_headless(repo_ast_cache):
-    """Verify boxless ministry emblem non-docstring AST literals and realmedia visible_card_bounds headlessly."""
+def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
+    """Verify boxless ministry emblem non-docstring AST literals headlessly."""
     import ast
-    from types import SimpleNamespace
-    from components.realmedia import visible_card_bounds
 
     repo_root = Path(__file__).resolve().parents[1]
     helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
@@ -3805,16 +3777,6 @@ def test_boxless_ministry_emblem_ast_and_card_bounds_headless(repo_ast_cache):
     assert "والحوكمة" not in joined_literals and "MODEG" not in joined_literals
     emblem_src = ast.get_source_segment(helpers_src, emblem_fn) or ""
     assert "(255, 255, 255, 255)" not in emblem_src
-
-    stub_card = SimpleNamespace(get_visible_bounds=lambda: (-2.0, 2.0, -1.2, 1.4))
-    assert visible_card_bounds(stub_card) == (-2.0, 2.0, -1.2, 1.4)
-    fallback_mob = SimpleNamespace(
-        get_left=lambda: (-3.0, 0.0, 0.0),
-        get_right=lambda: (3.0, 0.0, 0.0),
-        get_bottom=lambda: (0.0, -2.0, 0.0),
-        get_top=lambda: (0.0, 2.0, 0.0),
-    )
-    assert visible_card_bounds(fallback_mob) == (-3.0, 3.0, -2.0, 2.0)
 
 
 @pytest.mark.requires_pil
@@ -3850,15 +3812,11 @@ def test_ministry_emblem_traces_and_distinct_superqi_png(repo_ast_cache, pil_ima
 @pytest.mark.requires_manim
 def test_shared_layout_portrait_and_device_mockup_primitives():
     """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line,
-    full-width-header layout_portrait_shot, balanced RTLGrid, bank_card_mockup, and browser_screen_mockup."""
+    full-width-header layout_portrait_shot, and balanced RTLGrid."""
     from types import SimpleNamespace
     from manim import Group, Rectangle
     from components.arabic import ar_title
     from components.cards import (
-        BANK_CARD_ASPECT_RATIO,
-        BROWSER_SCREEN_ASPECT_RATIO,
-        bank_card_mockup,
-        browser_screen_mockup,
         layout_portrait_shot,
         rtl_grid,
     )
@@ -3910,10 +3868,6 @@ def test_shared_layout_portrait_and_device_mockup_primitives():
     assert abs(float(title_52.width) - orig_w) < 1e-3
     assert float(portrait.get_top()[1]) < float(tg.get_bottom()[1])
 
-    bc = bank_card_mockup(width=3.80)
-    assert abs(bc.aspect_ratio - BANK_CARD_ASPECT_RATIO) < 1e-3
-    br = browser_screen_mockup(width=5.60, url_text="ur.gov.iq")
-    assert abs(br.aspect_ratio - BROWSER_SCREEN_ASPECT_RATIO) < 1e-3
     bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
     assert bal.safe_width_utilization >= 0.85
     assert isinstance(SimpleNamespace(width=bal.width).width, float)
@@ -3938,8 +3892,6 @@ def test_plates_pil_only_fallbacks_and_portrait_cache_keys(tmp_path, monkeypatch
     assert scrimmed.size == src.size and scrimmed.getpixel((80, 89))[0] < scrimmed.getpixel((80, 0))[0]
     finished = plates.finish_plate_image(src, scrims=(("top", 0.6, 0.35), ("left", 0.5, 0.3)), vignette_strength=0.5)
     assert finished.size == src.size and finished.mode == "RGB"
-    vig = plates.vignette_image(src, strength=0.6)
-    assert vig.size == src.size and vig.mode == "RGB" and vig.getpixel((0, 0))[0] <= src.getpixel((0, 0))[0]
     glow_comp = plates.composite_radial_glow(src, (20, 10, 140, 80), (240, 180, 41), alpha=120)
     assert glow_comp.size == src.size and glow_comp.mode == "RGB"
     glow_rgba = plates.make_radial_glow_image(color=(240, 180, 41), alpha=120, size=64, blur=4)
@@ -4111,6 +4063,162 @@ def test_bt709_tonemap_pure_pil_matches_numpy_and_passthrough(monkeypatch, pil_i
     assert pil_lo == (40, 30, 20)
     assert all(abs(a - b) <= 1 for a, b in zip(pil_hi, np_hi)), f"PIL {pil_hi} vs NumPy {np_hi}"
     assert all(abs(a - b) <= 2 for a, b in zip(pil_hi, (96, 76, 19))), f"Unexpected shoulder RGB {pil_hi}"
+
+
+@pytest.mark.requires_manim
+def test_unshaded_3d_timelines_and_card_plinth_hud_partitioning():
+    """Verify horizontal & vertical 3D timelines and card depth_3d plinth are unshaded,
+    and keep _is_3d strictly on 3D geometry so flat Arabic labels remain 2D HUD."""
+    from components.cards import _build_card_shell
+    from components.charts import timeline_nodes_rtl
+    from components.tokens import filter_pure_2d_hud_targets
+
+    h_tl = timeline_nodes_rtl(
+        [("2024", "مرحلة أولى", C.TEAL), ("2025", "مرحلة ثانية", C.GOLD), ("2026", "مرحلة ثالثة", C.CORAL)],
+        orientation="horizontal",
+        width=9.6,
+    )
+    assert not getattr(h_tl, "_is_3d", False), "Outer mixed timeline VGroup must not carry _is_3d=True"
+    assert getattr(h_tl.geom_3d, "_is_3d", False) is True
+    for leaf in h_tl.geom_3d.get_family():
+        if hasattr(leaf, "shade_in_3d"):
+            assert leaf.shade_in_3d is False
+    pure_2d = filter_pure_2d_hud_targets(h_tl)
+    assert len(pure_2d) > 0, "Flat Arabic timeline labels must be preserved as pure 2D HUD targets"
+
+    v_tl = timeline_nodes_rtl(
+        [("2025", "إقرار الخطة", C.TEAL), ("2026", "التنفيذ الفعلي", C.GOLD)],
+        orientation="vertical",
+        width=6.0,
+    )
+    assert not getattr(v_tl, "_is_3d", False)
+    assert getattr(v_tl.rail, "_is_3d", False) is True
+    for leaf in v_tl.rail.get_family():
+        if hasattr(leaf, "shade_in_3d"):
+            assert leaf.shade_in_3d is False
+
+    shell = _build_card_shell(4.0, 2.4, 0.16, C.SURFACE, 0.94, C.GOLD, depth_3d=True)
+    for leaf in shell.get_family():
+        if hasattr(leaf, "shade_in_3d"):
+            assert leaf.shade_in_3d is False
+
+
+@pytest.mark.requires_manim
+def test_smartphone_mockup_canonical_aspect_and_single_line_containment():
+    """Verify smartphone_mockup preserves canonical 9:19.5 proportions at both hero and compact sizes
+    and keeps single-line text strictly inside the screen bezel."""
+    from components.cards import smartphone_mockup
+
+    canonical_ratio = 9.0 / 19.5
+    for target_h in (2.30, 4.70):
+        ph = smartphone_mockup(
+            target_height=target_h,
+            accent=C.TEAL,
+            title_text="تطبيق دفع إلكتروني",
+            sub_text="بوابة موحدة",
+            badge_text="2026",
+            emblem_text="؟",
+            show_app_grid=True,
+        )
+        body_ratio = float(ph.bezel.width) / float(ph.bezel.height)
+        assert abs(body_ratio - canonical_ratio) < 0.02, f"Expected ~{canonical_ratio:.3f}, got {body_ratio:.3f}"
+        assert abs(float(ph.bezel.height) - target_h) < 0.05
+        assert float(ph.title_mob.width) <= float(ph.screen.width) + 1e-3
+        assert float(ph.title_mob.get_left()[0]) >= float(ph.screen.get_left()[0]) - 0.02
+        assert float(ph.title_mob.get_right()[0]) <= float(ph.screen.get_right()[0]) + 0.02
+
+
+@pytest.mark.requires_manim
+def test_fg_pulse_preserves_opaque_3d_prisms_and_strokeless_shapes():
+    """Verify attach_fg_pulse never turns opaque 3D prisms translucent or adds strokes to stroke-less shapes."""
+    from types import SimpleNamespace
+    from manim import Rectangle
+    from components.shot_helpers import attach_fg_pulse
+    from components.three_d import block_3d
+
+    scene = SimpleNamespace()
+    prism = block_3d(width=1.4, height=0.8, depth=0.3, color=C.GOLD, fill_opacity=0.96)
+    leaf_faces = [m for m in prism.get_family() if not getattr(m, "submobjects", None) and hasattr(m, "fill_opacity")]
+    attach_fg_pulse(scene, prism, base_opacity=0.65, amp=0.25, freq=2.0)
+    for fn in list(prism.updaters):
+        fn(prism, 0.25)
+    after_opacities = [float(m.fill_opacity) for m in leaf_faces]
+    assert len(after_opacities) >= 6 and all(op >= 0.90 for op in after_opacities), f"3D prism turned translucent: {after_opacities}"
+
+    box = Rectangle(width=1.0, height=0.6, fill_color=C.TEAL, fill_opacity=0.90, stroke_width=0)
+    attach_fg_pulse(scene, box, base_opacity=0.75, amp=0.15, freq=2.0)
+    for fn in list(box.updaters):
+        fn(box, 0.25)
+    assert float(box.get_stroke_width()) == 0.0
+
+
+@pytest.mark.requires_manim
+def test_cylinder_3d_radial_gauge_3d_and_tilted_server_rack_3d():
+    """Verify cylinder_3d and radial_gauge_3d are directionally shaded unshaded 3D geometry,
+    and server_rack(mode='3d') applies a 3D tilt."""
+    from components.three_d import cylinder_3d, radial_gauge_3d, server_rack
+
+    cyl = cylinder_3d(radius=0.35, height=0.22, color=C.GOLD, tilt_deg=(20, -14))
+    assert getattr(cyl, "_is_3d", False) is True
+    for leaf in cyl.get_family():
+        if hasattr(leaf, "shade_in_3d"):
+            assert leaf.shade_in_3d is False
+
+    gauge = radial_gauge_3d(0.75, color=C.TEAL, center_label="75%", subtitle="تحقق")
+    assert getattr(gauge.ring, "_is_3d", False) is True
+    for leaf in gauge.ring.get_family():
+        if hasattr(leaf, "shade_in_3d"):
+            assert leaf.shade_in_3d is False
+
+    rack = server_rack(width=3.6, accent=C.SKY_LIGHT, mode="3d")
+    assert getattr(rack, "_is_3d", False) is True
+    z_span = max(float(p[2]) for m in rack.get_family() for p in getattr(m, "points", []) if len(p) == 3) - min(
+        float(p[2]) for m in rack.get_family() for p in getattr(m, "points", []) if len(p) == 3
+    )
+    assert z_span > 0.05, "Tilted 3D server rack must have non-zero Z extent"
+
+
+@pytest.mark.requires_manim
+def test_frame_linter_tracks_all_3d_primitive_obstacles():
+    """Verify _is_obstacle_shape tracks all 7 THREE_D_PRIMITIVE_TYPES."""
+    from manim import Cube, Cylinder, Line3D, Prism, Sphere, Surface, Torus
+    from components.sync import _is_obstacle_shape
+
+    primitives = [
+        Prism(dimensions=[0.5, 0.5, 0.5]),
+        Cube(side_length=0.5),
+        Sphere(radius=0.3, resolution=(4, 4)),
+        Cylinder(radius=0.2, height=0.4, resolution=(1, 6)),
+        Torus(major_radius=0.3, minor_radius=0.1, resolution=(4, 4)),
+        Surface(lambda u, v: [u, v, 0.0], u_range=[0, 1], v_range=[0, 1], resolution=(2, 2)),
+        Line3D(start=[0, 0, 0], end=[1, 0, 0]),
+    ]
+    for mob in primitives:
+        assert _is_obstacle_shape(mob) is True, f"{type(mob).__name__} must be tracked as a 3D obstacle"
+
+
+@pytest.mark.requires_manim
+def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_number():
+    """Verify scale_with_font_tracking updates child text _effective_font_size in pct_num readouts
+    and ar_decimal_number uses public DecimalNumber with bounded lru_cache(maxsize=256)."""
+    import inspect
+    from components import arabic
+    from components.badges import pct_num
+    from components.sync import effective_font_size_for_mobject
+    from components.tokens import scale_with_font_tracking
+
+    num = pct_num("94%", size=54, color=C.GOLD_LIGHT)
+    before_pt = effective_font_size_for_mobject(num)
+    scale_with_font_tracking(num, 0.5)
+    after_pt = effective_font_size_for_mobject(num)
+    assert after_pt < before_pt and abs(after_pt - before_pt * 0.5) < 1.5
+
+    dec = arabic.ar_decimal_number(42.5, num_decimal_places=1, size=48, color=C.CREAM)
+    assert dec.get_value() == 42.5
+    assert not hasattr(arabic, "_KufiDecimalNumber")
+    assert "_string_to_mob" not in inspect.getsource(arabic)
+    assert arabic._kufi_decimal_glyph_template.cache_info().maxsize == 256
+
 
 
 

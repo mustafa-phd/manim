@@ -33,6 +33,7 @@ from components.tokens import (
     LayoutOverflowError,
     _boxes_overlap,
     fit as _fit_mob,
+    set_effective_font_size,
 )
 
 DEFAULT_FONT_MATCH_TIMEOUT = 15
@@ -837,46 +838,46 @@ def ar_numeric_markup(
     mob = MarkupText(escape(shown), font=AR_FONT, weight=weight, font_size=effective_size, color=color, **kw_copy)
     mob.source_text = shown
     mob._base_font_size = effective_size
-    mob._effective_font_size = effective_size
+    set_effective_font_size(mob, effective_size)
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
     return mob
 
 
-_KUFI_DECIMAL_CLS = None
-_KUFI_DECIMAL_GLYPH_CACHE: dict[tuple[str, str, str], object] = {}
+@lru_cache(maxsize=256)
+def _kufi_decimal_glyph_template(font_name: str, weight: str, string: str):
+    """Return a cached Noto Kufi Arabic `Text` glyph template for `ar_decimal_number`."""
+    from manim import Text
+
+    return Text(string, font=font_name, weight=weight)
 
 
-def _get_kufi_decimal_cls():
-    """Return the module-level Noto Kufi Arabic `DecimalNumber` subclass (created once)."""
-    global _KUFI_DECIMAL_CLS
-    if _KUFI_DECIMAL_CLS is None:
-        from manim import DecimalNumber, Text
+def _make_kufi_decimal_mob_class(font_name: str, text_weight, font_size: float, color=None):
+    """Return a public callable `mob_class` factory for `DecimalNumber` backed by a bounded LRU cache."""
+    from manim import Text
 
-        class _KufiDecimalNumber(DecimalNumber):
-            def __init__(self, number=0, *, font_name=AR_FONT, text_weight="BOLD", **kwargs):
-                self._kufi_font = font_name
-                self._kufi_weight = text_weight
-                super().__init__(number, mob_class=Text, **kwargs)
+    weight_key = str(text_weight)
 
-            def _string_to_mob(self, string: str, mob_class=None, **kwargs):
-                font_name = kwargs.pop("font", self._kufi_font)
-                weight = kwargs.pop("weight", self._kufi_weight)
-                cls = Text if mob_class is None else mob_class
-                if cls is Text and not kwargs:
-                    key = (str(font_name), str(weight), str(string))
-                    cached = _KUFI_DECIMAL_GLYPH_CACHE.get(key)
-                    if cached is None:
-                        cached = Text(string, font=font_name, weight=weight)
-                        _KUFI_DECIMAL_GLYPH_CACHE[key] = cached
-                    mob = cached.copy()
-                else:
-                    mob = cls(string, font=font_name, weight=weight, **kwargs)
-                mob.font_size = self._font_size
-                return mob
+    def _kufi_mob_factory(string: str, **kwargs):
+        f_name = kwargs.pop("font", font_name)
+        w_val = kwargs.pop("weight", text_weight)
+        fs = kwargs.pop("font_size", font_size)
+        col = kwargs.pop("color", color)
+        if not kwargs:
+            mob = _kufi_decimal_glyph_template(str(f_name), str(w_val) if w_val is not text_weight else weight_key, str(string)).copy()
+            if fs is not None:
+                mob.font_size = float(fs)
+            if col is not None:
+                mob.set_color(col)
+            return mob
+        mob = Text(string, font=f_name, weight=w_val, **kwargs)
+        if fs is not None:
+            mob.font_size = float(fs)
+        if col is not None:
+            mob.set_color(col)
+        return mob
 
-        _KUFI_DECIMAL_CLS = _KufiDecimalNumber
-    return _KUFI_DECIMAL_CLS
+    return _kufi_mob_factory
 
 
 def ar_decimal_number(
@@ -890,27 +891,31 @@ def ar_decimal_number(
     **kw,
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
-    from manim import BOLD
+    from manim import BOLD, DecimalNumber
+    from manim.mobject.text import numbers as _numbers_mod
 
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
     eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
-    kufi_cls = _get_kufi_decimal_cls()
-    dn = kufi_cls(
-        value,
-        num_decimal_places=num_decimal_places,
-        group_with_commas=group_with_commas,
-        font_size=eff_size,
-        color=eff_color,
-        font_name=AR_FONT,
-        text_weight=eff_weight,
-        **kw,
-    )
+    saved_map = dict(_numbers_mod.string_to_mob_map)
+    try:
+        dn = DecimalNumber(
+            value,
+            num_decimal_places=num_decimal_places,
+            group_with_commas=group_with_commas,
+            font_size=eff_size,
+            color=eff_color,
+            mob_class=_make_kufi_decimal_mob_class(AR_FONT, eff_weight, eff_size, eff_color),
+            **kw,
+        )
+    finally:
+        _numbers_mod.string_to_mob_map.clear()
+        _numbers_mod.string_to_mob_map.update(saved_map)
     dn.font = AR_FONT
     dn._final_value = value
     dn._base_font_size = float(eff_size)
-    dn._effective_font_size = float(eff_size)
+    set_effective_font_size(dn, eff_size)
     return dn
 
 
@@ -942,7 +947,7 @@ def _ar_single_line(text, effective_size, color, allow_latin, keep_diacritics, k
     _nest_kaf_hamza(mob, effective_size)
     mob.source_text = prepared
     mob._base_font_size = effective_size
-    mob._effective_font_size = effective_size
+    set_effective_font_size(mob, effective_size)
     mob._kufi_weight = kufi_weight
     mob._orig_height = float(mob.height)
     mob._orig_width = float(mob.width)
@@ -993,7 +998,7 @@ def ar(
     grp._ar_alignment = alignment if isinstance(alignment, str) else "CUSTOM"
     grp.source_text = "\n".join(m.source_text for m in line_mobs)
     grp._base_font_size = effective_size
-    grp._effective_font_size = effective_size
+    set_effective_font_size(grp, effective_size)
     grp._orig_height = float(grp.height)
     grp._orig_width = float(grp.width)
     return grp
@@ -1283,7 +1288,7 @@ def _ar_paragraph_assemble_multiline(
     grp._is_multiline_text = True
     grp.source_text = "\n".join(lines_list)
     grp._base_font_size = effective_size
-    grp._effective_font_size = effective_size
+    set_effective_font_size(grp, effective_size)
     grp._orig_height = float(grp.height)
     grp._orig_width = float(grp.width)
     grp._line_height = max(float(m.height) for m in mobs) if mobs else float(grp.height)

@@ -859,6 +859,56 @@ def _text_descendants(mob):
     return out
 
 
+def set_effective_font_size(mob, size: float):
+    """Attach canonical `_effective_font_size` metadata onto `mob`."""
+    if mob is not None:
+        mob._effective_font_size = float(size)
+    return mob
+
+
+def scale_with_font_tracking(mob, scale_factor: float, *, base_font_size: float | None = None):
+    """Scale `mob` by `scale_factor` and propagate `_effective_font_size` to `mob` and all text descendants."""
+    sf = float(scale_factor)
+    if mob is None or sf <= 0.0:
+        return mob
+    text_items = _text_descendants(mob)
+    if abs(sf - 1.0) > 1e-12:
+        mob.scale(sf)
+    seen_ids: set[int] = set()
+    for child, fs in text_items:
+        child._effective_font_size = float(fs) * sf
+        seen_ids.add(id(child))
+    if id(mob) not in seen_ids:
+        cur = getattr(mob, "_effective_font_size", None)
+        if cur is None and base_font_size is not None:
+            cur = float(base_font_size)
+        if isinstance(cur, (int, float)) and cur > 0:
+            mob._effective_font_size = float(cur) * sf
+    return mob
+
+
+def fit_box_with_font_tracking(
+    mob,
+    *,
+    max_width: float | None = None,
+    max_height: float | None = None,
+    base_font_size: float | None = None,
+):
+    """Proportionally scale `mob` to fit within `(max_width, max_height)` while updating
+    `_effective_font_size` on both `mob` and every text descendant."""
+    if mob is None:
+        return mob
+    if max_width is not None and max_width > 0:
+        w = float(getattr(mob, "width", 0.0))
+        if w > max_width and w > 1e-6:
+            scale_with_font_tracking(mob, float(max_width) / w, base_font_size=base_font_size)
+    if max_height is not None and max_height > 0:
+        h = float(getattr(mob, "height", 0.0))
+        if h > max_height and h > 1e-6:
+            scale_with_font_tracking(mob, float(max_height) / h, base_font_size=base_font_size)
+    return mob
+
+
 def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
     """Scale mob down proportionally only if it exceeds max_width, enforcing the
     38pt minimum typography floor so text is never silently shrunk below min_font_size."""
@@ -876,9 +926,7 @@ def fit(mob, max_width=HEADLINE_MAX_WIDTH, min_font_size=MIN_FONT_SIZE):
             scale_factor = max(desired, floor_scale)
             clamped = bool(scale_factor > desired + 1e-12)
     if scale_factor < 1.0:
-        mob.scale(scale_factor)
-        for m, fs in text_items:
-            m._effective_font_size = fs * scale_factor
+        scale_with_font_tracking(mob, scale_factor)
     mob._fit_clamped = clamped
     return mob
 
@@ -937,28 +985,68 @@ def clear_fg_motion_updaters(*roots) -> None:
                 child.clear_updaters()
 
 
+def clear_scene_fg_motion(scene, *extra_mobs, scope_id: int | None = None) -> None:
+    """Clear tracked foreground motion updaters on `scene` (preserving `_is_brand_logo`)."""
+    ctrl = getattr(scene, "_shot_motion_controller", None)
+    if ctrl is not None and callable(getattr(ctrl, "clear_scope", None)):
+        ctrl.clear_scope(scope_id, *extra_mobs)
+        return
+    clear_fg_motion_updaters(*extra_mobs)
+
+
+def is_text_mobject(
+    mob,
+    *,
+    text_types=(),
+    check_multiline: bool = False,
+    check_font_size: bool = False,
+) -> bool:
+    """Shared predicate identifying atomic text mobjects without importing Manim eagerly."""
+    if mob is None:
+        return False
+    if text_types and isinstance(mob, text_types):
+        return True
+    if getattr(mob, "_is_text", False):
+        return True
+    if check_multiline and (
+        getattr(mob, "_is_ar_multiline", False) or getattr(mob, "_is_multiline_text", False)
+    ):
+        return True
+    if check_font_size:
+        fs = getattr(mob, "_font_size", None) or getattr(mob, "font_size", None)
+        if isinstance(fs, (int, float)) and fs > 0:
+            return True
+    return False
+
+
+def is_world_3d_mob(mob, *, three_d_types=(), recursive: bool = True) -> bool:
+    """Return True if `mob` (or any descendant when `recursive=True`) is 3D or `_world_3d`."""
+    if mob is None:
+        return False
+    if (
+        getattr(mob, "_is_3d", False)
+        or getattr(mob, "_world_3d", False)
+        or (three_d_types and isinstance(mob, three_d_types))
+    ):
+        return True
+    if not recursive:
+        return False
+    return any(
+        is_world_3d_mob(c, three_d_types=three_d_types, recursive=True)
+        for c in (getattr(mob, "submobjects", ()) or ())
+    )
+
+
 def filter_pure_2d_hud_targets(*mobs, three_d_types=(), exclude=None) -> list:
     """Partition `mobs` into highest pure-2D roots, strictly excluding 3D and `_world_3d` geometry."""
-    def _is_world_3d(node) -> bool:
-        return bool(
-            getattr(node, "_is_3d", False)
-            or getattr(node, "_world_3d", False)
-            or (three_d_types and isinstance(node, three_d_types))
-        )
-
-    def _has_world_3d(node) -> bool:
-        if _is_world_3d(node):
-            return True
-        return any(_has_world_3d(c) for c in (getattr(node, "submobjects", ()) or ()))
-
     out: list = []
 
     def _visit(node):
         if node is None or (exclude is not None and node is exclude):
             return
-        if _is_world_3d(node):
+        if is_world_3d_mob(node, three_d_types=three_d_types, recursive=False):
             return
-        if not _has_world_3d(node):
+        if not is_world_3d_mob(node, three_d_types=three_d_types, recursive=True):
             out.append(node)
             return
         for child in getattr(node, "submobjects", ()) or ():

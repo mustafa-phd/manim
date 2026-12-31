@@ -104,13 +104,14 @@ def test_3d_prism_zero_stroke_and_level_base_plinths(repo_ast_cache):
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
-            if fn != "Prism":
+            if fn not in ("Prism", "_faceted_prism"):
                 continue
             prism_count += 1
-            sw_kw = next((kw for kw in node.keywords if kw.arg == "stroke_width"), None)
-            assert sw_kw is not None and isinstance(sw_kw.value, ast.Constant) and sw_kw.value.value == 0, (
-                f"{rel_path}:L{node.lineno} Prism() must set stroke_width=0"
-            )
+            if fn == "Prism":
+                sw_kw = next((kw for kw in node.keywords if kw.arg == "stroke_width"), None)
+                assert sw_kw is not None and isinstance(sw_kw.value, ast.Constant) and sw_kw.value.value == 0, (
+                    f"{rel_path}:L{node.lineno} Prism() must set stroke_width=0"
+                )
         if rel_path == "components/charts.py":
             assert prism_count > 0, f"Expected Prism() calls in {rel_path}"
 
@@ -258,13 +259,13 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
     assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
 
     tl_v = _helpers.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
-    assert getattr(tl_v, "_is_3d", False) and isinstance(tl_v.rail, Prism)
+    assert not getattr(tl_v, "_is_3d", False) and getattr(tl_v.rail, "_is_3d", False)
     assert all(isinstance(n, Sphere) for n in tl_v.nodes) and len(tl_v.labels) == 2
     for row in tl_v.rows:
         assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
 
     tl_h = _helpers.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
-    assert getattr(tl_h, "_is_3d", False) and len(tl_h.labels) == 2
+    assert not getattr(tl_h, "_is_3d", False) and getattr(tl_h.geom_3d, "_is_3d", False) and len(tl_h.labels) == 2
     assert any(isinstance(m, Prism) for m in tl_h.rail.get_family())
     assert any(isinstance(m, Sphere) for m in tl_h.nodes.get_family())
     assert any(isinstance(m, Cylinder) for m in tl_h.nodes.get_family())
@@ -910,7 +911,7 @@ def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
     """Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
     (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
-    three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
+    three_d_tokens = {"Prism", "Cylinder", "cylinder_3d", "Surface", "radial_gauge_3d"}
 
     for fname in ("shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"):
         src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)

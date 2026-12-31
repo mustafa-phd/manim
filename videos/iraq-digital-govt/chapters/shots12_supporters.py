@@ -47,7 +47,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar_body_line, ar_date_range
-from components.badges import bignum, fit_arabic_text, icon_text_row, safe_deep_icon
+from components.badges import bignum, fit_arabic_text, icon_text_row
 from components.cards import (
     bottom_strip as _bottom_strip,
     editorial_line as _editorial_line,
@@ -76,10 +76,52 @@ from components.three_d import (
     radial_gauge_3d,
     tower_3d,
 )
-from components.tokens import C, EASE, SIZE
+from components.tokens import C, EASE, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
 CREAM = C.CREAM
+
+
+def _geo_ministry_temple(color: str, *, height: float = 0.68) -> VGroup:
+    """Clean geometric ministry building glyph."""
+    from manim import Polygon
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    roof = Polygon([-0.34, 0.0, 0], [0.34, 0.0, 0], [0.0, 0.18, 0], fill_color=col, fill_opacity=0.94, stroke_width=0)
+    cols = VGroup(*[Rectangle(width=0.08, height=0.28, fill_color=col, fill_opacity=0.94, stroke_width=0) for _ in range(3)]).arrange(RIGHT, buff=0.10)
+    base = Rectangle(width=0.68, height=0.07, fill_color=col, fill_opacity=0.96, stroke_width=0)
+    g = VGroup(roof, cols, base).arrange(DOWN, buff=0.04)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_network_server(color: str, *, height: float = 0.68) -> VGroup:
+    """Clean geometric 3-blade network server glyph."""
+    from manim import RoundedRectangle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    blades = VGroup()
+    for _ in range(3):
+        bar = RoundedRectangle(corner_radius=0.03, width=0.58, height=0.13, fill_opacity=0.0, stroke_color=col, stroke_width=2.4)
+        led = Dot(radius=0.032, color=col, fill_opacity=0.98).move_to(bar.get_right() + LEFT * 0.10)
+        blades.add(VGroup(bar, led))
+    blades.arrange(DOWN, buff=0.05)
+    stem = Line(blades.get_bottom(), blades.get_bottom() + DOWN * 0.10, color=col, stroke_width=2.6)
+    bus = Line(LEFT * 0.24, RIGHT * 0.24, color=col, stroke_width=2.6).move_to(stem.get_end())
+    node = Dot(radius=0.042, color=col, fill_opacity=0.98).move_to(bus.get_center())
+    g = VGroup(blades, stem, bus, node)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_warn_tri(color: str, *, height: float = 0.44) -> VGroup:
+    """Clean geometric warning triangle with exclamation mark."""
+    from manim import Polygon, RoundedRectangle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    tri = Polygon([-0.26, -0.20, 0], [0.26, -0.20, 0], [0.0, 0.26, 0], fill_opacity=0.0, stroke_color=col, stroke_width=2.8)
+    bar = RoundedRectangle(corner_radius=0.015, width=0.05, height=0.16, fill_color=col, fill_opacity=0.96, stroke_width=0).shift(UP * 0.03)
+    dot = Dot(radius=0.032, color=col, fill_opacity=0.96).shift(DOWN * 0.11)
+    g = VGroup(tri, bar, dot)
+    g.scale_to_fit_height(height)
+    return g
 
 play_rehook_beat = partial(
     _play_rehook_beat,
@@ -447,7 +489,7 @@ class S94NoMinisterNoBudget(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=52)
+        hdr = g.header_zone("قبل الوزارة: تشكيلات 2025", accent=CORAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D vacant ministerial cabinet chair + flat 2D Arabic labels
         chair_3d = _build_vacant_chair_3d(SKY)
@@ -648,11 +690,11 @@ class S96DedicatedMinistry(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=52)
+        hdr = g.header_zone("ليش وزارة متفرغة؟", accent=GOLD, title_size=SIZE.main_title)
 
-        # RIGHT: Animated Ministry Data-Bridge Diagram (direct unboxed glyphs + flowing packets)
-        min_a = safe_deep_icon("building-fill", TEAL, C.BG, height=0.68, max_width=0.68)
-        min_b = safe_deep_icon("hdd-network-fill", SKY, C.BG, height=0.68, max_width=0.68)
+        # RIGHT: Animated Ministry Data-Bridge Diagram (direct unboxed geometric glyphs + flowing packets)
+        min_a = _geo_ministry_temple(TEAL, height=0.68)
+        min_b = _geo_network_server(SKY, height=0.68)
         bridge_line = _divider(color=TEAL, width=2.30, orientation="h", stroke_width=2.6, opacity=0.95)
         bridge_arc = _mark_lint_ignore(Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6))
         bridge_arc.next_to(bridge_line, UP, buff=-0.12)
@@ -757,7 +799,7 @@ class S97SignatureLaw2012(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=52)
+        hdr = g.header_zone("قانون نام سنين", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D 2012 Statute Ledger + 3D 13-year elapsed dial
         ledger = _build_statute_ledger_3d(GOLD)
@@ -882,7 +924,7 @@ class S98Instructions2025(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=52)
+        hdr = g.header_zone("منو أصدر التعليمات؟", accent=TEAL, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Shared 1:1.414 Portrait 3D Gazette Dossier stacked above full-width Gazette Typography
         gazette = dossier_3d(
@@ -979,7 +1021,7 @@ class S99MarketActivation(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=52)
+        hdr = g.header_zone("التشريع وحده ما يكفي", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D Legislation Dossier atop plinth + calibrated legislative status
         leg_doc = dossier_3d(
@@ -1099,7 +1141,7 @@ class S100CompetitorNotUnifier(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=52)
+        hdr = g.header_zone("إذا وحّد… ما نافس", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): 3D Three-Agency Collision Ring with animated conflict arcs & packets
         collision_ring = _build_collision_ring_3d(self)
@@ -1181,7 +1223,7 @@ class S101PowersUnsettled(ShotScene):
             z_index=-10,
         )
         g = rtl_grid()
-        hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=52)
+        hdr = g.header_zone("الصلاحيات مو محسومة", accent=CORAL, title_size=SIZE.main_title)
 
         # Concrete 3D institutional visual objects aligned directly over each column
         obj_telecom = tower_3d(width=0.92, height=1.55, depth=0.64, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(16, -16))
@@ -1202,8 +1244,8 @@ class S101PowersUnsettled(ShotScene):
         col3.visual = obj_draft
         col3.title_mob = c3_txt
 
-        warn1 = safe_deep_icon("exclamation-triangle-fill", GOLD, C.BG, height=0.44, max_width=0.44)
-        warn2 = safe_deep_icon("exclamation-triangle-fill", CORAL, C.BG, height=0.44, max_width=0.44)
+        warn1 = _geo_warn_tri(GOLD, height=0.44)
+        warn2 = _geo_warn_tri(CORAL, height=0.44)
         d1 = centered_stack(warn1, _divider(color=GOLD, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
         d2 = centered_stack(warn2, _divider(color=CORAL, height=2.60, orientation="v", stroke_width=1.4, opacity=0.52), buff=0.14)
 

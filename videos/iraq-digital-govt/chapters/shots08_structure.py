@@ -336,7 +336,7 @@ class S55SevenDirectorates(ShotScene):
         hdr = grid.header_zone(
             "سبعة مجالات بثلاث مجموعات",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Radial Org-Chart Wheel (3 color-coded sectors: 3/7 TEAL, 2/7 SKY, 2/7 CORAL)
@@ -437,7 +437,7 @@ class S56TheCompany(ShotScene):
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Clean Boxless Rimmed HQ Photo Card + Live Scan Line (no browser window wrapper)
@@ -853,7 +853,7 @@ class S61ToolsExisted(ShotScene):
         hdr = grid.header_zone(
             "أدوات موجودة بسقف واحد",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # Concrete 3D Architectural Roof Truss (3D gold beam + pitched rafters)
@@ -1061,7 +1061,7 @@ class S65NotCosmetic(ShotScene):
         hdr = grid.header_zone(
             "اختفاء الاسم مو شكلي",
             accent=GOLD,
-            title_size=52,
+            title_size=SIZE.main_title,
         )
 
         # RIGHT: Concrete 3D Stepped Workforce Monument + Cleanly Formatted 'حوالي 4,000 موظف وباحث'

@@ -3535,8 +3535,6 @@ def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
 
     with pytest.raises(ValueError, match="max pixel cap"):
         plates.open_asset_rgb(real_dir, "real", "bomb_132mp.png", allow_remote=False)
-    with pytest.raises(ValueError, match="max pixel cap"):
-        plates.make_photo_card(bomb_png, tmp_path / "card_out.jpg", 4.0, 2.5)
     with pytest.raises((ValueError, realmedia.Image.DecompressionBombError), match="max pixel cap"):
         realmedia._open_image_safe(bomb_png)
 
@@ -5110,7 +5108,6 @@ def test_offline_url_hardening_ssimulacra2_and_asset_digest_caching(tmp_path: Pa
 
 def test_iraq_pass_ast_editorial_rules_and_8k_plate_scaling():
     """IraqPass phone emblem/icon/scan_arc AST rules, fit_width > 10.4 cap, and 8K foreground plate scaling."""
-    from components import plates as plates_mod
     from components import realmedia as rm_mod
 
     bad_src = (
@@ -5131,9 +5128,6 @@ def test_iraq_pass_ast_editorial_rules_and_8k_plate_scaling():
     w_1080, s_1080 = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(1920, 1080))
     w_8k, s_8k = rm_mod._foreground_raster_scale(4.0, min_px=400, baseline_px=800, target_size=(7680, 4320))
     assert w_8k > w_1080 and s_8k > s_1080
-    assert plates_mod._resolve_target_px_scale((7680, 4320)) > plates_mod._resolve_target_px_scale((1920, 1080))
-    pw, ph = plates_mod._aspect_locked_card_pixels(1.0, 0.25, px_scale=220)
-    assert ph == 200 and pw == 800 and abs((pw / ph) - (1.0 / 0.25)) < 0.01
 
 
 def test_canonical_manifest_qc_series_camera_prefixes_themes_notes_and_relevance(tmp_path: Path):

@@ -21,7 +21,6 @@ except ImportError:  # pragma: no cover - headless pytest collection guard
     np = None
 
 from components.tokens import (
-    C,
     REPO_ROOT,
     _manim,
     atomic_save_image,
@@ -509,9 +508,6 @@ def cover_crop(img, w, h, focus=(0.5, 0.5), zoom=1.0, center_mode=False):
     return img
 
 
-NEUTRAL_SCRIM_RGB = (6, 9, 20)
-REAL_PHOTO_DEFAULT_DARKEN = 0.50
-REAL_PHOTO_DEFAULT_TINT = 0.12
 # SDR ITU-R BT.709 luminance-preserving background-plate tone-mapping parameters.
 # Smooth C1 transition over [0.60, 0.95] removes the old 0.85 step discontinuity,
 # preserves dark/dusk architectural detail on mobile screens, and keeps bright
@@ -650,29 +646,6 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
         usm_radius = scale_filter_radius(2.2, img.width, min_radius=0.35)
         img = img.filter(ImageFilter.UnsharpMask(usm_radius, 68, 2))
     return img
-
-
-def vignette_image(img, strength=0.5, blur_div=8):
-    """Vectorized/fast soft radial dark-indigo vignette framing the focal center."""
-    w, h = img.size
-    eff_s = max(0.0, min(1.0, float(strength)))
-    if eff_s <= 0:
-        return img.copy()
-    # Compute smooth radial mask at 1/8 (8K) or 1/4 (4K) resolution for speed & low RAM
-    max_dim = max(w, h)
-    scale = 8 if max_dim >= 5000 else (4 if max_dim >= 1600 else 1)
-    mw, mh = max(16, w // scale), max(16, h // scale)
-    mask = Image.new("L", (mw, mh), 0)
-    ImageDraw.Draw(mask).ellipse([-mw * 0.25, -mh * 0.35, mw * 1.25, mh * 1.35], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(max(1, mw // blur_div)))
-    inv_lut = [max(0, min(255, int(round((255 - v) * eff_s)))) for v in range(256)]
-    inv_mask = mask.point(inv_lut)
-    if scale > 1:
-        inv_mask = inv_mask.resize((w, h), Image.Resampling.BILINEAR)
-    fill = DARK_VIGNETTE_RGB + (255,) if img.mode == "RGBA" else DARK_VIGNETTE_RGB
-    out = img.copy()
-    out.paste(fill, (0, 0), inv_mask)
-    return out
 
 
 def _scrim_ramp_1d_pil(length: int, reverse: bool, strength: float, frac: float) -> bytes:
@@ -831,81 +804,6 @@ def build_plate_mob(img, cache_path, width=None, height=None, quality=92, z_inde
     if z_index is not None:
         mob.set_z_index(z_index)
     return mob
-
-
-def _resolve_target_px_scale(
-    target_size=None,
-    *,
-    profile: str | None = None,
-    respect_manim_config: bool = True,
-    min_scale: int = 220,
-) -> int:
-    """Derive pixels-per-Manim-unit from active render resolution so 4K/8K photo cards stay crisp."""
-    plate_w, _ = resolve_plate_resolution(
-        target_size,
-        profile=profile,
-        respect_manim_config=respect_manim_config,
-    )
-    frame_w, _ = get_frame_dimensions()
-    return max(int(min_scale), round(float(plate_w) / max(1e-6, float(frame_w))))
-
-
-def _aspect_locked_card_pixels(width: float, height: float, px_scale: int) -> tuple[int, int]:
-    """Compute `(px_w, px_h)` locked to exact `width / height` even when clamping minimum pixel floors."""
-    target_ratio = float(width) / max(1e-6, float(height))
-    px_w = max(400, round(float(width) * int(px_scale)))
-    px_h = round(px_w / target_ratio)
-    if px_h < 200:
-        px_h = 200
-        px_w = max(400, round(px_h * target_ratio))
-    return int(px_w), int(px_h)
-
-
-def make_photo_card(src_img, cache_path, width, height, focus=(0.5, 0.5),
-                    darken=0.92, tint=0.12, sat=1.18, con=1.04,
-                    border=C.CREAM, border_width=3, rounded=False,
-                    corner_radius=0.09, shadow_color=C.BG_VOID,
-                    shadow_opacity=0.55, shadow_offset=(0.09, -0.09),
-                    px_scale=None, sharpen=False, center_mode=False,
-                    target_size=None):
-    """Parameterized framed photo card with depth shadow (unifies shots05 & shots11)."""
-    cache_path = Path(cache_path)
-    eff_px_scale = int(px_scale) if px_scale is not None else _resolve_target_px_scale(target_size)
-    if not _is_valid_cached_file(cache_path):
-        resolved_img = src_img() if callable(src_img) else src_img
-        if isinstance(resolved_img, (str, Path)):
-            with safe_open_image(resolved_img) as _opened_img:
-                resolved_img = _opened_img.convert("RGB")
-        px_w, px_h = _aspect_locked_card_pixels(width, height, eff_px_scale)
-        graded = grade_image(
-            cover_crop(resolved_img, px_w, px_h, focus=focus, center_mode=center_mode),
-            darken=darken, tint=tint, sat=sat, con=con, sharpen=sharpen,
-        )
-        atomic_save_image(graded, cache_path, quality=93)
-    m = _manim()
-    mob = m.ImageMobject(str(cache_path))
-    # Single isotropic scale: raster pixels are aspect-locked to width / height
-    mob.scale_to_fit_width(width)
-    if rounded:
-        frame = m.RoundedRectangle(
-            corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
-            fill_opacity=0, stroke_color=border, stroke_width=border_width,
-        )
-        shadow = m.RoundedRectangle(
-            corner_radius=corner_radius, width=width + 0.07, height=height + 0.07,
-            fill_color=shadow_color, fill_opacity=shadow_opacity, stroke_width=0,
-        )
-    else:
-        frame = m.Rectangle(
-            width=width, height=height, stroke_color=border,
-            stroke_width=border_width, stroke_opacity=0.85,
-        )
-        shadow = m.Rectangle(
-            width=width, height=height, fill_color=shadow_color,
-            fill_opacity=shadow_opacity, stroke_width=0,
-        )
-    shadow.shift([shadow_offset[0], shadow_offset[1], 0])
-    return m.Group(shadow, mob, frame)
 
 
 def _shadow_blur_pad(blur: float) -> int:
@@ -1627,7 +1525,7 @@ __all__ = [
     "get_frame_dimensions", "plate_resolution_for_frame", "resolve_plate_resolution", "scale_filter_radius",
     "resolve_contained_asset_path", "resolve_canonical_asset_path",
     "atomic_save_image", "fast_gaussian_blur", "open_asset_rgb", "cache_key", "cover_crop", "grade_image",
-    "vignette_image", "scrim_image", "finish_plate_image",
-    "build_plate_mob", "make_photo_card", "ChapterPlateEngine",
+    "scrim_image", "finish_plate_image",
+    "build_plate_mob", "ChapterPlateEngine",
     "rounded_mask", "shadow_layer",
 ]

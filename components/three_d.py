@@ -28,14 +28,15 @@ from components.tokens import (
     C,
     SIZE,
     WCAG_AA_LARGE,
-    _text_descendants,
     apca_contrast_ok,
     contrast_ratio,
     enforce_typography_hierarchy,
     ensure_contrast,
+    fit_box_with_font_tracking,
     hex_to_rgb,
     luminance,
     rgb_to_hex,
+    scale_with_font_tracking,
     tag_ui_contrast,
     ui_color as _ui_color,
 )
@@ -85,10 +86,7 @@ def frame_3d_safe(mob, safe_x=SAFE_X, safe_y=SAFE_Y):
     if mob.height > max_h and mob.height > 0:
         scale_f = min(scale_f, max_h / mob.height)
     if scale_f < 1.0:
-        text_items = _text_descendants(mob)
-        mob.scale(scale_f)
-        for m, fs in text_items:
-            m._effective_font_size = fs * scale_f
+        scale_with_font_tracking(mob, scale_f)
     mob._is_3d = True
     return mob
 
@@ -161,6 +159,19 @@ def _extruded_arc_3d(
     if hasattr(surf, "set_sheen"):
         surf.set_sheen(0.0)
     surf.set_shade_in_3d(False)
+    base_hex = str(color)
+    if base_hex.startswith("#") and surf.submobjects:
+        inv_r = 1.0 / max(1e-6, float(outer_r))
+        inv_z = 1.0 / max(1e-6, float(z_rad))
+        for quad in surf.submobjects:
+            qc = quad.get_center()
+            nx = float(qc[0]) * inv_r
+            ny = float(qc[1]) * inv_r
+            nz = float(qc[2]) * inv_z
+            light = 0.55 * ny - 0.28 * nx + 0.35 * nz
+            shift = max(-0.36, min(0.24, light * 0.28))
+            quad.set_fill(_shade_hex_tone(base_hex, shift), opacity=float(opacity))
+            quad.set_shade_in_3d(False)
     return surf
 
 
@@ -257,11 +268,15 @@ def _radial_gauge_3d_build_ring(
         )
         tag_ui_contrast(active_arc, role="gauge_arc", check_fill=True)
     core_bg = C.BG_DEEP
-    core = Cylinder(
-        radius=inner_radius * 0.92, height=depth * 0.40, direction=OUT, resolution=(1, 24),
-        fill_color=core_bg, fill_opacity=1.0, checkerboard_colors=[core_bg, core_bg], stroke_width=0,
+    core = cylinder_3d(
+        radius=inner_radius * 0.92,
+        height=depth * 0.40,
+        color=core_bg,
+        direction=OUT,
+        fill_opacity=1.0,
+        resolution=(1, 24),
+        edge_stroke_width=0.0,
     )
-    core.set_shade_in_3d(False)
     ring_grp = VGroup(track, active_arc, core)
     _apply_tilt(ring_grp, tilt_deg)
     return ring_grp, track, active_arc, core, core_bg
@@ -323,16 +338,11 @@ def radial_gauge_3d(
     readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight="BOLD" if value_weight is None else value_weight)
     max_inner_w, max_inner_h = inner_radius * 1.38, inner_radius * 0.85
     _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
-    if float(readout.width) > max_inner_w and float(readout.width) > 1e-6:
-        sc_w = max_inner_w / float(readout.width)
-        readout.scale(sc_w)
-        readout._effective_font_size = float(getattr(readout, "_effective_font_size", val_pt)) * sc_w
-    if float(readout.height) > max_inner_h and float(readout.height) > 1e-6:
-        sc_h = max_inner_h / float(readout.height)
-        readout.scale(sc_h)
-        readout._effective_font_size = float(getattr(readout, "_effective_font_size", val_pt)) * sc_h
+    fit_box_with_font_tracking(readout, max_width=max_inner_w, max_height=max_inner_h, base_font_size=val_pt)
     readout.move_to([rcx, rcy, front_z])
     readout.set_shade_in_3d(False)
+    for _m in (readout, *readout.submobjects, *readout.family_members_with_points()):
+        _m._gauge_readout_of = id(ring_grp)
 
     frame_3d_safe(ring_grp)
     parts = [ring_grp, readout]
@@ -439,6 +449,63 @@ def _faceted_prism(
     prism._faceted_face_colors = face_tones
     prism._edge_color = eff_edge
     return prism
+
+
+def cylinder_3d(
+    radius: float = 0.35,
+    height: float = 0.22,
+    color: str = C.GOLD,
+    *,
+    direction=OUT,
+    fill_opacity: float = 0.96,
+    resolution=(1, 24),
+    tilt_deg=None,
+    edge_color: str | None = None,
+    edge_stroke_width: float = 0.0,
+    edge_stroke_opacity: float = 0.72,
+    bg: str = C.BG,
+):
+    """Build an unshaded true-3D `Cylinder` with deterministic directional facet shading
+    (zero camera specular washout or background-plate occlusion)."""
+    base_hex = str(color)
+    if not base_hex.startswith("#"):
+        base_hex = _ui_color(base_hex, bg)
+    is_dark_surface = luminance(base_hex) < 0.08 if base_hex.startswith("#") else False
+    eff_edge = edge_color if edge_color is not None else _shade_hex_tone(base_hex, 0.38 if is_dark_surface else 0.26)
+    cyl = Cylinder(
+        radius=float(radius),
+        height=float(height),
+        direction=direction,
+        resolution=resolution,
+        fill_color=base_hex,
+        fill_opacity=float(fill_opacity),
+        checkerboard_colors=[base_hex, base_hex],
+        stroke_width=0,
+    )
+    cyl.set_shade_in_3d(False)
+    center = cyl.get_center()
+    inv_r = 1.0 / max(1e-6, float(radius))
+    inv_h = 1.0 / max(1e-6, float(height) * 0.5)
+    tones: list[str] = []
+    for quad in cyl.submobjects:
+        delta = quad.get_center() - center
+        nx = float(delta[0]) * inv_r
+        ny = float(delta[1]) * inv_r
+        nz = float(delta[2]) * inv_h
+        light = 0.50 * ny - 0.32 * nx + 0.30 * nz
+        shift = max(-0.40, min(0.28, light * 0.32 + (0.06 if is_dark_surface else 0.0)))
+        tone = _shade_hex_tone(base_hex, shift)
+        tones.append(tone)
+        quad.set_fill(tone, opacity=float(fill_opacity))
+        if edge_stroke_width > 0.0:
+            quad.set_stroke(eff_edge, width=float(edge_stroke_width), opacity=float(edge_stroke_opacity))
+        else:
+            quad.set_stroke(width=0)
+        quad.set_shade_in_3d(False)
+    cyl._directional_tones = tones
+    cyl._is_3d = True
+    _apply_tilt(cyl, tilt_deg)
+    return cyl
 
 
 def plinth_3d(
@@ -958,86 +1025,6 @@ def cabinet_3d(
     return mob
 
 
-def parliament_hemicycle_3d(
-    *,
-    present_ratio: float = 261.0 / 329.0,
-    radius: float = 1.60,
-    present_color: str = C.TEAL,
-    absent_color: str = C.CORAL,
-    podium_color: str = C.GOLD,
-    tilt_deg=(18, 0),
-    bg: str = C.BG,
-):
-    """Reusable 3D tiered semi-circular parliament hemicycle chamber with central podium dais."""
-    safe_pres = _ui_color(present_color, bg)
-    safe_abs = _ui_color(absent_color, bg)
-    safe_pod = _ui_color(podium_color, bg)
-    r_base = max(0.75, float(radius))
-
-    # Tiered 3D base plinth & central speaker podium
-    dais = pedestal_3d(
-        width=r_base * 2.15,
-        height=0.14,
-        depth=0.52,
-        color=C.SURFACE_ELEVATED,
-        top_color=safe_pod,
-        top_height=0.04,
-        tilt_deg=(0, 0),
-        bg=bg,
-    )
-    dais.move_to([0.0, -0.14, 0.0])
-
-    podium = _faceted_prism(
-        [r_base * 0.42, 0.22, 0.26],
-        safe_pod,
-        fill_opacity=0.96,
-        edge_color=_resolve_high_contrast_rim(C.CREAM, safe_pod, bg),
-        edge_stroke_width=1.1,
-        edge_stroke_opacity=0.90,
-        top_lift=0.22,
-    )
-    podium.move_to([0.0, 0.06, 0.10])
-
-    # 3 concentric semi-circular tiers of 3D seat blocks filled right-to-left (0 -> pi)
-    tiers = (
-        (r_base * 0.56, 9, 0.16),
-        (r_base * 0.80, 13, 0.22),
-        (r_base * 1.04, 17, 0.28),
-    )
-    total_seats = sum(n for _, n, _ in tiers)
-    present_n = max(0, min(total_seats, int(round(total_seats * float(present_ratio)))))
-    seat_blocks = VGroup()
-    seat_idx = 0
-    for tr, count, tier_h in tiers:
-        for i in range(count):
-            ang = math.pi * (i / max(1, count - 1))
-            sx = tr * math.cos(ang)
-            sy = tr * math.sin(ang) * 0.62 + 0.10
-            is_pres = seat_idx < present_n
-            scol = safe_pres if is_pres else safe_abs
-            seat = _faceted_prism(
-                [0.14, tier_h, 0.14],
-                scol,
-                fill_opacity=0.95 if is_pres else 0.72,
-                edge_color=_resolve_high_contrast_rim(C.CREAM, scol, bg),
-                edge_stroke_width=0.75,
-                edge_stroke_opacity=0.85,
-                top_lift=0.24,
-            )
-            seat.move_to([sx, sy, 0.04 + tier_h * 0.25])
-            seat_blocks.add(seat)
-            seat_idx += 1
-
-    mob = VGroup(dais, seat_blocks, podium)
-    _apply_tilt(mob, tilt_deg)
-    frame_3d_safe(mob)
-    mob.dais = dais
-    mob.podium = podium
-    mob.seats = seat_blocks
-    return mob
-
-
-
 def server_rack(
     width: float = 4.8,
     accent: str = C.TEAL,
@@ -1049,6 +1036,7 @@ def server_rack(
     fill_color: str = C.NAVY_SURFACE,
     show_rails: bool = True,
     gold_accent: str = C.GOLD,
+    tilt_deg=(14, 0),
 ) -> VGroup:
     """Shared server rack / blade unit builder supporting ``2d``, ``blade``, ``mini``, and ``3d`` modes."""
     col = _ui_color(accent, C.BG)
@@ -1095,6 +1083,7 @@ def server_rack(
         rack_plinth = plinth_3d(width=width + 0.20, color=col, height=0.09, depth=0.18, fill_opacity=0.78, tilt_deg=None)
         rack_plinth.next_to(blades, DOWN, buff=0.06)
         rack3d = VGroup(blades, rack_plinth)
+        _apply_tilt(rack3d, tilt_deg)
         frame_3d_safe(rack3d)
         rack3d.blades = blades
         rack3d.plinth = rack_plinth
@@ -1161,6 +1150,7 @@ __all__ = [
     "bank_card_3d",
     "block_3d",
     "cabinet_3d",
+    "cylinder_3d",
     "dossier_3d",
     "frame_3d_safe",
     "pedestal_3d",

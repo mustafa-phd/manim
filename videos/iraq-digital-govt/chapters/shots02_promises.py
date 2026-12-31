@@ -51,14 +51,14 @@ from chapters._helpers import (
 from components import ShotScene
 from components.cards import (
     boxless_callout as _boxless_callout,
-    editorial_context as _editorial_context,
     layout_portrait_shot,
 )
-from components.icons import load_icon, load_product_logo
+from components.icons import load_product_logo
 from components.layout import (
     ar_single_label as _ch02_lbl,
     divider as _divider,
     scaled_ar_label,
+    scaled_bullet_line as _scaled_bullet_line,
 )
 from components.shot_helpers import (
     attach_fg_float,
@@ -77,6 +77,83 @@ from components.badges import CORAL, GOLD, TEAL
 # ---------------------------------------------------------------------------
 # Chapter 02 (Promises) Episode-Scoped Visual Builders
 # ---------------------------------------------------------------------------
+
+def _editorial_context(
+    heading: str,
+    bullets: list[tuple[str, str]],
+    *,
+    accent: str,
+    width: float = 4.95,
+    heading_size: int = 44,
+    body_size: int = 28,
+) -> VGroup:
+    """Concise unboxed RTL editorial context column (Bold heading + Regular secondary bullets + right rail)."""
+    col = ui_color(accent, C.BG)
+    inner_w = width - 0.34
+    if str(heading).strip().isascii():
+        head_mob = VGroup(shot_bignum(str(heading).strip(), size=heading_size, color=C.GOLD_LIGHT))
+        if float(head_mob.width) > inner_w:
+            head_mob.scale_to_fit_width(inner_w)
+    else:
+        head_mob = _ch02_lbl(heading, max_width=inner_w, color=C.GOLD_LIGHT, size=heading_size, alignment="RIGHT")
+    rule = _divider(color=col, width=inner_w, stroke_width=3.0, opacity=0.82)
+    eff_body = min(int(body_size), int(heading_size * 2 // 3))
+    parts = [head_mob, rule]
+    for text, b_col in bullets:
+        parts.append(
+            _scaled_bullet_line(
+                text, b_col, inner_w, size=eff_body, dot_radius=0.065, buff=0.18,
+                text_pad=0.32, use_ui_color=True, fit_via_scale=True, weight="NORMAL",
+            )
+        )
+    content = rtl_stack(*parts, buff=0.24, aligned_edge=RIGHT)
+    rail = _divider(
+        color=col, width=0.085, height=max(2.0, float(content.height) + 0.14),
+        orientation="v", style="bar", opacity=0.92,
+    )
+    panel = rtl_row(rail, content, buff=0.22, aligned_edge=UP)
+    panel.content = content
+    panel.rail = rail
+    return panel
+
+
+def _geo_banknote_stack(color: str, *, height: float = 0.36) -> VGroup:
+    """Clean geometric layered banknote glyph."""
+    from manim import RoundedRectangle, Dot as _Dot
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    w = height * 1.48
+    h = height * 0.72
+    back = RoundedRectangle(corner_radius=0.03, width=w, height=h, fill_opacity=0.0, stroke_color=col, stroke_width=1.8)
+    front = RoundedRectangle(corner_radius=0.03, width=w, height=h, fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=col, stroke_width=2.2).shift(RIGHT * 0.04 + UP * 0.04)
+    emblem = _Dot(radius=h * 0.22, color=col, fill_opacity=0.95).move_to(front.get_center())
+    g = VGroup(back, front, emblem)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_bank_temple(color: str, *, height: float = 0.40) -> VGroup:
+    """Clean geometric bank building glyph."""
+    from manim import Polygon, Rectangle
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    roof = Polygon([-0.26, 0.0, 0], [0.26, 0.0, 0], [0.0, 0.14, 0], fill_color=col, fill_opacity=0.94, stroke_width=0)
+    cols = VGroup(*[Rectangle(width=0.06, height=0.20, fill_color=col, fill_opacity=0.94, stroke_width=0) for _ in range(3)]).arrange(RIGHT, buff=0.08)
+    base = Rectangle(width=0.52, height=0.055, fill_color=col, fill_opacity=0.96, stroke_width=0)
+    g = VGroup(roof, cols, base).arrange(DOWN, buff=0.03)
+    g.scale_to_fit_height(height)
+    return g
+
+
+def _geo_warning_triangle(color: str, *, height: float = 0.58) -> VGroup:
+    """Clean geometric warning triangle with exclamation mark."""
+    from manim import Polygon, RoundedRectangle, Dot as _Dot
+    col = ui_color(color, C.SURFACE_ELEVATED)
+    tri = Polygon([-0.34, -0.26, 0], [0.34, -0.26, 0], [0.0, 0.34, 0], fill_opacity=0.0, stroke_color=col, stroke_width=3.2)
+    bar = RoundedRectangle(corner_radius=0.02, width=0.065, height=0.22, fill_color=col, fill_opacity=0.96, stroke_width=0).shift(UP * 0.04)
+    dot = _Dot(radius=0.04, color=col, fill_opacity=0.96).shift(DOWN * 0.15)
+    g = VGroup(tri, bar, dot)
+    g.scale_to_fit_height(height)
+    return g
+
 
 def ch02_build_ur_portal_phone():
     """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`)
@@ -214,9 +291,9 @@ def ch02_build_merge_vs_silo_diagram():
     """Boxless RTL architectural comparison for S14UnifyOrRepeat: Unified Gateway (RIGHT)
     vs Duplicated Silos (LEFT) with zero circled icons (replaces `check-circle-fill` with
     a boxless uncircled `shield-check` + architectural plinth bar)."""
-    from manim import BOLD, DOWN, LEFT, NORMAL, RIGHT, UP, Arrow, DashedLine, Group, VGroup
+    from manim import BOLD, DOWN, LEFT, NORMAL, RIGHT, UP, Arrow, DashedLine, Group, Line, Polygon, VGroup
     from components.arabic import ar as _ar_core
-    from components.icons import load_icon, load_product_logo, paired_icon_height
+    from components.icons import load_product_logo
     from components.layout import ar_single_label, divider as _divider, scaled_ar_label
     from components.tokens import text_color, ui_color
     from components.badges import CORAL
@@ -248,9 +325,8 @@ def ch02_build_merge_vs_silo_diagram():
         return grp
 
     def _qmark_entity(accent_col: str):
-        q_fg = load_icon("question-lg", pack="bootstrap", color=accent_col, height=0.74)
-        q_fg.flip(UP)
-        q_fg.set_stroke(color=C.BG_VOID, width=1.6, background=True)
+        q_fg = _ar_core("؟", size=54, color=accent_col, weight=BOLD)
+        q_fg.scale_to_fit_height(0.68)
         q_fg.lint_ignore = True
         ip_cap = _entity_title("عراق باس")
         ip_bar = _divider(color=accent_col, width=1.32, stroke_width=2.6, opacity=0.85)
@@ -272,7 +348,10 @@ def ch02_build_merge_vs_silo_diagram():
     l_hdr_rule = _divider(color=coral_c, width=col_w, stroke_width=2.4, opacity=0.90)
 
     s_ur, s_ip = _ur_entity(coral_c), _qmark_entity(coral_c)
-    x_ic = load_icon("x-lg", pack="bootstrap", color=coral_c, height=0.40)
+    x_ic = VGroup(
+        Line([-0.16, -0.16, 0], [0.16, 0.16, 0], color=coral_c, stroke_width=4.6),
+        Line([-0.16, 0.16, 0], [0.16, -0.16, 0], color=coral_c, stroke_width=4.6),
+    )
     x_ic.lint_ignore = True
     l_top_nodes = _align_entity_pair(s_ip, s_ur, mid_glyph=x_ic, buff=0.42)
 
@@ -280,9 +359,12 @@ def ch02_build_merge_vs_silo_diagram():
     pair_span = float(s_ur.get_left()[0] - s_ip.get_right()[0])
     r_top_nodes = _align_entity_pair(n_ip, n_ur, buff=pair_span)
 
-    # Boxless uncircled unified-gateway outcome (replaces check-circle-fill)
+    # Boxless uncircled unified-gateway outcome (geometric diamond beacon + accent rule)
     n_hub_lbl = scaled_ar_label("بوابة واحدة", max_width=col_w - 0.70, color=C.GOLD_LIGHT, size=28, alignment="RIGHT", fit_via_scale=True, weight=BOLD)
-    n_hub_ic = load_icon("shield-check", pack="bootstrap", color=teal_c, height=paired_icon_height(n_hub_lbl, min_height=0.40, max_height=0.48))
+    n_hub_ic = VGroup(
+        Polygon([0, 0.20, 0], [0.18, 0, 0], [0, -0.20, 0], [-0.18, 0, 0], fill_color=teal_c, fill_opacity=0.26, stroke_color=teal_c, stroke_width=2.6),
+        Dot(radius=0.065, color=gold_c, fill_opacity=0.96),
+    )
     n_hub_ic.lint_ignore = True
     n_hub_row = rtl_row(n_hub_ic, n_hub_lbl, buff=0.16)
     n_hub_ic.match_y(n_hub_lbl)
@@ -344,7 +426,6 @@ def ch02_build_pos_terminal_visual():
     """Realistic animated handheld POS payment terminal (~1:2 vertical) + ISO/IEC 7810 ID-1
     contactless bank card (1.586:1) built with `block_3d` + cash-to-zero meter."""
     from manim import DOWN, ORIGIN, PI, RIGHT, UP, Arc, Rectangle, RoundedRectangle, VGroup
-    from components.icons import load_icon
     from components.three_d import block_3d
     from components.tokens import tag_ui_contrast, ui_color
     from components.badges import CORAL
@@ -357,7 +438,7 @@ def ch02_build_pos_terminal_visual():
         check_stroke=True,
     ).align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
     pos_screen = RoundedRectangle(corner_radius=0.12, width=1.92, height=1.20, fill_color=C.NAVY_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=2.0)
-    scr_in = VGroup(shot_bignum("0", size=54, color=C.GOLD_LIGHT), load_icon("cash-stack", pack="bootstrap", color=teal_c, height=0.34)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
+    scr_in = VGroup(shot_bignum("0", size=54, color=C.GOLD_LIGHT), _geo_banknote_stack(teal_c, height=0.30)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
     screen_grp = VGroup(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
 
     num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.1) for _ in range(9)]
@@ -371,7 +452,12 @@ def ch02_build_pos_terminal_visual():
 
     card_bg = RoundedRectangle(corner_radius=0.15, width=2.54, height=1.60, fill_color=C.PANEL_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.4)
     chip = block_3d(width=0.40, height=0.30, depth=0.06, color=gold_c, fill_opacity=0.92)
-    card_ic = load_icon("wifi", pack="bootstrap", color=teal_c, height=0.34).rotate(-PI / 2)
+    card_ic = VGroup(
+        Arc(radius=0.09, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.4),
+        Arc(radius=0.16, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.2),
+        Arc(radius=0.23, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
+    )
+    card_ic.lint_ignore = True
     card_top = rtl_row(chip, card_ic, buff=1.24)
     card_bars = VGroup(
         RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
@@ -606,7 +692,7 @@ class S13SameName(ShotScene):
             badge_size=42,
         )
         col_c = ui_color(CORAL, C.BG)
-        hub = load_icon("exclamation-triangle-fill", pack="bootstrap", color=col_c, height=0.62)
+        hub = _geo_warning_triangle(col_c, height=0.60)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.30)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
@@ -812,8 +898,8 @@ class S17Cash94(ShotScene):
             label_size=26, label_weight=NORMAL, label_color=C.CREAM, value_weight=BOLD, is_percent=True,
         )
         cash_icons = VGroup(
-            *[load_icon("cash-stack", pack="bootstrap", color=ui_color(CORAL, C.BG), height=0.40) for _ in range(9)],
-            load_icon("bank2", pack="bootstrap", color=ui_color(TEAL, C.BG), height=0.40),
+            *[_geo_banknote_stack(ui_color(CORAL, C.BG), height=0.36) for _ in range(9)],
+            _geo_bank_temple(ui_color(TEAL, C.BG), height=0.40),
         ).arrange(LEFT, buff=0.18)
         caveat = _boxless_callout(
             "تداول يومي أم اكتناز؟", GOLD, icon_name=None, max_width=6.95,

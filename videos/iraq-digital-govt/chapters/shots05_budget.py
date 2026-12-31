@@ -127,12 +127,27 @@ def ch05_attach_sway(scene, mob, max_angle: float = 0.045, freq: float = 1.4, ph
     attach_fg_updater(scene, mob, _upd, kind="sway")
 
 
+def _takeaway_strip(text: str, accent: str, width: float = 11.10, *, size: int = SIZE.body) -> VGroup:
+    """Full-width bottom editorial takeaway anchored by a crisp right accent bar (light-weight body)."""
+    from components.arabic import ar_body_line
+    from components.layout import divider
+
+    lbl = ar_body_line(
+        text, size=int(size), color=C.CREAM, max_width=width - 0.55,
+        alignment="RIGHT", strict_single_line=True,
+    )
+    bar = divider(accent, width=0.08, height=max(0.54, float(lbl.height) + 0.12), orientation="v", style="bar", opacity=0.95)
+    row = rtl_row(bar, lbl, buff=0.22)
+    rule = divider(accent, width=width, opacity=0.38, stroke_width=1.6)
+    return VGroup(rule, row).arrange(DOWN, buff=0.18, aligned_edge=RIGHT)
+
+
 def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int, profit_tax_low_m: int):
     """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
     + proportional RTL bars + boxless 21x chasm metric for S35FarFromSecond."""
     from manim import DOWN, NORMAL, RIGHT, UP, VGroup
     from components.arabic import ar_numeric_expr
-    from components.layout import divider, scaled_ar_label, takeaway_strip
+    from components.layout import divider, scaled_ar_label
     from components.three_d import plinth_3d, tower_3d
     from components.tokens import ui_color
     from components.badges import CORAL, SKY
@@ -176,7 +191,7 @@ def ch05_build_s35_customs_gap_visual(customs_usd_floor_b: float, savings_m: int
         value_size=36,
         value_weight="BOLD",
     )
-    note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
+    note = _takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
     sep = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
     return tower_stage, sep, chart, note
 
