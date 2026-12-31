@@ -1337,23 +1337,14 @@ class S81eQiMerchantChannels(ShotScene):
 class S82EcommerceSystem(ShotScene):
     """Interactive WooCommerce & Shopify Storefront Mockup (RIGHT) wired to 4 live regulatory circuit rails (LEFT)."""
 
-    def construct(self):
-        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.50)
-        grid = rtl_grid()
-        hdr = grid.header_zone(
-            "نظام التجارة 4 لسنة 2025",
-            accent=GOLD,
-            title_size=SIZE.main_title,
-        )
-
-        # RIGHT (Primary): Aspect-locked 16:10 E-Commerce Storefront Browser Mockup
+    @staticmethod
+    def _build_storefront_and_reg_rows():
         woo_lbl = ar_title("WooCommerce", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
         woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
         shop_lbl = ar_title("Shopify", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
         shop_logo = load_brand_icon("shopify", C.BRAND_SHOPIFY, bg=C.PANEL_DARK)
         shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
 
-        # Populated storefront product tiles (crisp icons + SKU price bars) & 3D checkout bar
         tiles = Group(*[
             Group(
                 b := RoundedRectangle(corner_radius=0.08, width=1.24, height=0.72, fill_color=col, fill_opacity=0.22, stroke_color=col, stroke_width=2.0),
@@ -1362,18 +1353,11 @@ class S82EcommerceSystem(ShotScene):
             for col, ico in ((TEAL, "bag-check-fill"), (SKY, "credit-card-2-front-fill"), (GOLD, "box-seam-fill"))
         ]).arrange(RIGHT, buff=0.20)
         checkout_bar = block_3d(4.16, 0.24, 0.16, TEAL, fill_opacity=0.90, tilt_deg=(8, 0))
-
         win_body = Group(woo_lockup, shop_lockup, tiles, checkout_bar).arrange(DOWN, buff=0.22)
         storefront = browser_screen_mockup(
-            width=5.28,
-            accent=TEAL,
-            content_mob=win_body,
-            show_controls=True,
-            show_url_bar=True,
-            bg=C.BG,
+            width=5.28, accent=TEAL, content_mob=win_body, show_controls=True, show_url_bar=True, bg=C.BG,
         )
 
-        # LEFT (Secondary): 4 Clean Boxless Regulatory Circuit Endpoints (generous vertical spacing)
         mod_specs = [
             ("التراخيص", "ضوابط التاجر", GREEN, C.GREEN_TINT),
             ("المستهلك", "ضوابط الحماية", SKY, C.SKY_TINT),
@@ -1390,6 +1374,17 @@ class S82EcommerceSystem(ShotScene):
             reg_rows.add(rtl_row(bar, row_txt, buff=0.18))
             reg_colors.append(border_col)
         reg_rows.arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        return storefront, reg_rows, reg_colors
+
+    def construct(self):
+        p = plate("s82_ecommerce_regulation_2025.jpg", darken=0.46, tint=0.50)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "نظام التجارة 4 لسنة 2025",
+            accent=GOLD,
+            title_size=SIZE.main_title,
+        )
+        storefront, reg_rows, reg_colors = self._build_storefront_and_reg_rows()
 
         # CENTER: 4 Live Regulatory Circuit Rails wired from Storefront -> Regulatory Endpoints
         rails = VGroup(*[
@@ -1441,16 +1436,8 @@ class S82EcommerceSystem(ShotScene):
 class S83NoDisputeMechanism(ShotScene):
     """3D Broken Escrow Bridge between Merchant (RIGHT) and Buyer (LEFT) Terminals with live signal pulse."""
 
-    def construct(self):
-        p = plate("s83_payment_dispute_gap.jpg", darken=0.50, tint=0.52)
-        grid = rtl_grid()
-        hdr = grid.header_zone(
-            "منو يحسم نزاع الدفع؟",
-            accent=CORAL,
-            title_size=SIZE.main_title,
-        )
-
-        # RIGHT (Primary): 3D Merchant Terminal Plinth + Storefront Awning + Boxless Typography
+    @staticmethod
+    def _build_terminals_and_bridge():
         r_plinth = pedestal_3d(2.50, 0.24, 0.36, GOLD, fill_opacity=0.94, tilt_deg=(12, 0))
         r_term = block_3d(1.75, 1.18, 0.34, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.98, tilt_deg=(12, 0))
         r_screen = Rectangle(width=1.32, height=0.62, fill_color=GOLD, fill_opacity=0.26, stroke_color=GOLD, stroke_width=2.2).match_x(r_term).match_y(r_term)
@@ -1459,35 +1446,36 @@ class S83NoDisputeMechanism(ShotScene):
         r_body = ar_body_line(DISPUTE_PROTECTION_HEDGED_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         r_txt = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
 
-        # CENTER: 3D Broken Escrow Bridge (two fractured 3D piers + bold uncircled Arabic '؟' emblem)
         pier_r = block_3d(1.05, 0.20, 0.26, GOLD, fill_opacity=0.94, tilt_deg=(12, 0))
         pier_l = block_3d(1.05, 0.20, 0.26, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
         gap_q = ar("؟", size=72, color=C.CORAL_TINT, weight="BOLD")
-        gap_beacon = gap_q
-        bridge_deck = rtl_row(pier_r, gap_beacon, pier_l, buff=0.24)
+        bridge_deck = rtl_row(pier_r, gap_q, pier_l, buff=0.24)
         rail_r = Line(pier_r.get_right(), pier_r.get_left(), color=GOLD, stroke_width=3.2, stroke_opacity=0.75).next_to(pier_r, UP, buff=0.16)
         rail_l = Line(pier_l.get_left(), pier_l.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.75).next_to(pier_l, UP, buff=0.16)
         bridge = VGroup(bridge_deck, rail_r, rail_l)
 
-        # LEFT (Secondary): 3D Buyer Wallet / Tall ~9:19.5 Smartphone Terminal + Boxless Typography
         l_plinth = pedestal_3d(2.50, 0.24, 0.36, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
         l_phone = smartphone_mockup(
-            height=1.18,
-            accent=SKY,
-            status_color=SKY,
-            icon_name=None,
-            show_bio_header=False,
-            show_qr=True,
-            show_chip=True,
-            show_bars=True,
-            bar_values=((0.78, SKY), (0.52, GOLD)),
-            show_scan_arc=False,
-            show_status_chrome=False,
+            height=1.18, accent=SKY, status_color=SKY, icon_name=None, show_bio_header=False,
+            show_qr=True, show_chip=True, show_bars=True, bar_values=((0.78, SKY), (0.52, GOLD)),
+            show_scan_arc=False, show_status_chrome=False,
         )
         l_model = Group(l_phone, l_plinth).arrange(DOWN, buff=0.06)
         l_head = ar_title("المشتري", size=SIZE.card_title, color=C.SKY_TINT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         l_body = ar_body_line(DISPUTE_MECHANISM_CAVEAT_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         l_txt = VGroup(l_head, l_body).arrange(DOWN, buff=0.18)
+        return (r_model, r_txt), (bridge, rail_r, rail_l, gap_q), (l_model, l_txt)
+
+    def construct(self):
+        p = plate("s83_payment_dispute_gap.jpg", darken=0.50, tint=0.52)
+        grid = rtl_grid()
+        hdr = grid.header_zone(
+            "منو يحسم نزاع الدفع؟",
+            accent=CORAL,
+            title_size=SIZE.main_title,
+        )
+        (r_model, r_txt), (bridge, rail_r, rail_l, gap_q), (l_model, l_txt) = self._build_terminals_and_bridge()
+        gap_beacon = gap_q
 
         # Anchor both terminal models directly to center bridge with exact plinth-bottom alignment and equal horizontal gap
         icon_gap = 0.32

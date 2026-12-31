@@ -39,6 +39,7 @@ from chapters._helpers import (
     bar_chart_rtl,
     cine_linear_hud as cine,
     fg_float_pulse,
+    orbital_telemetry_ring,
     plinth_with_mob,
     progress_bar_rtl,
     rtl_grid,
@@ -53,8 +54,6 @@ from components.cards import editorial_line as _editorial_line
 from components.layout import (
     centered_stack,
     divider as _divider,
-    mark_lint_ignore as _mark_lint_ignore,
-    orbital_telemetry_ring as _orbital_telemetry_ring,
 )
 from components.shot_helpers import attach_fg_flow_packets
 from components.three_d import (
@@ -114,9 +113,7 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     tower = Group(base_plinth, core, crown)
     frame_3d_safe(tower)
 
-    orbit = _mark_lint_ignore(
-        _orbital_telemetry_ring(radius=1.56, color=GOLD, accent=TEAL)
-    )
+    orbit = orbital_telemetry_ring(radius=1.56, color=GOLD, accent=TEAL)
     orbit.match_x(tower).match_y(core)
 
     wing_r = block_3d(width=0.56, height=0.72, depth=0.44, color=SKY, accent=GOLD, tilt_deg=(16, 0))
@@ -124,8 +121,8 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     wing_r.next_to(tower, RIGHT, buff=0.38).align_to(base_plinth, DOWN)
     wing_l.next_to(tower, LEFT, buff=0.38).align_to(base_plinth, DOWN)
 
-    link_r = _mark_lint_ignore(Line(wing_r.get_left(), core.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.84))
-    link_l = _mark_lint_ignore(Line(wing_l.get_right(), core.get_left(), color=TEAL, stroke_width=3.2, stroke_opacity=0.84))
+    link_r = Line(wing_r.get_left(), core.get_right(), color=SKY, stroke_width=3.2, stroke_opacity=0.92)
+    link_l = Line(wing_l.get_right(), core.get_left(), color=TEAL, stroke_width=3.2, stroke_opacity=0.92)
     pkts_r = attach_fg_flow_packets(scene, link_r, color=GOLD, count=2, radius=0.065, speed=0.55)
     pkts_l = attach_fg_flow_packets(scene, link_l, color=GOLD, count=2, radius=0.065, speed=0.55)
 

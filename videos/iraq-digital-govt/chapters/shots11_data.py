@@ -58,7 +58,6 @@ from components.layout import (
     centered_stack as _centered_stack,
     counter_num as _counter_num,
     divider as _divider,
-    mark_lint_ignore as _mark_lint_ignore,
     split_columns,
 )
 from components.shot_helpers import attach_fg_flow_packets
@@ -93,9 +92,9 @@ class S87SensitiveTransfer(ShotScene):
         vault_3d = Group(vault_pedestal, vault_cabinet)
 
         vault_ic = load_icon("hdd-stack-fill", height=0.56, color=GOLD, bg=C.SURFACE_ELEVATED)
-        vault_leds = _mark_lint_ignore(
-            VGroup(Dot(radius=0.065, color=TEAL), Dot(radius=0.065, color=SKY), Dot(radius=0.065, color=GOLD)).arrange(RIGHT, buff=0.18)
-        )
+        vault_leds = VGroup(
+            Dot(radius=0.065, color=TEAL), Dot(radius=0.065, color=SKY), Dot(radius=0.065, color=GOLD)
+        ).arrange(RIGHT, buff=0.18)
         vault_leds.next_to(vault_pedestal, DOWN, buff=0.14).match_x(vault_3d)
         vault_core = Group(vault_3d, vault_leds)
 
@@ -109,9 +108,9 @@ class S87SensitiveTransfer(ShotScene):
         pipes, packets = VGroup(), VGroup()
         for col in pipe_colors:
             pipe = _divider(color=col, width=1.84, orientation="h", stroke_width=2.4, opacity=0.82)
-            tip = _mark_lint_ignore(Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55))
+            tip = Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
             tip.align_to(pipe, RIGHT)
-            pkt = _mark_lint_ignore(Dot(pipe.get_center(), radius=0.09, color=CREAM))
+            pkt = Dot(pipe.get_center(), radius=0.09, color=CREAM)
             pkt.set_stroke(col, width=3.5)
             pipes.add(VGroup(pipe, tip))
             packets.add(pkt)
@@ -263,7 +262,7 @@ class S89WhoSeesData(ShotScene):
         )
         eye_ic = load_icon("eye-fill", height=0.54, color=GOLD, bg=C.SURFACE_ELEVATED)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
-        probe_dot = _mark_lint_ignore(Dot(access_line.get_center(), radius=0.09, color=CREAM))
+        probe_dot = Dot(access_line.get_center(), radius=0.09, color=CREAM)
         probe_dot.set_stroke(CORAL, width=2.8)
         access_pkts = attach_fg_flow_packets(self, access_line, color=CORAL, count=2, radius=0.06, speed=0.52)
         conduit_mid = _centered_stack(eye_ic, Group(access_line, probe_dot, access_pkts), buff=0.22)
@@ -330,7 +329,7 @@ class S90OneRoofOneApp(ShotScene):
         conduits, pkts = VGroup(), VGroup()
         for col in (TEAL, SKY, CORAL):
             ln = _divider(color=col, width=1.36, orientation="h", stroke_width=2.4, opacity=0.84)
-            pk = _mark_lint_ignore(Dot(ln.get_center(), radius=0.085, color=CREAM))
+            pk = Dot(ln.get_center(), radius=0.085, color=CREAM)
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
@@ -480,7 +479,7 @@ class S92NoDate(ShotScene):
         )
         if getattr(law_bar, "value_mob", None) is not None:
             law_bar.value_mob.set_color(C.CORAL_TINT)
-        stall_dot = _mark_lint_ignore(Dot(law_bar.track.get_right(), radius=0.11, color=CORAL))
+        stall_dot = Dot(law_bar.track.get_right(), radius=0.11, color=CORAL)
         stall_dot.set_stroke(CREAM, width=2.4)
         stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
@@ -517,10 +516,8 @@ def _build_governance_flow_3d() -> tuple[Group, VGroup, Dot, VGroup]:
     n_framework = _gov_node(SKY)
     n_law_gap = _gov_node(CORAL)
     link_approved = _divider(color=GOLD, width=1.70, orientation="h", stroke_width=3.2, opacity=0.95)
-    link_missing = _mark_lint_ignore(
-        DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
-    )
-    gov_pkt = _mark_lint_ignore(Dot(link_approved.get_center(), radius=0.08, color=CREAM))
+    link_missing = DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
+    gov_pkt = Dot(link_approved.get_center(), radius=0.08, color=CREAM)
     gov_pkt.set_stroke(GOLD, width=2.5)
     gov_row = rtl_row(n_committee, VGroup(link_approved, gov_pkt), n_framework, link_missing, n_law_gap, buff=0.14)
     gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))

@@ -401,6 +401,69 @@ def _center_shorter_column_vertically(a_mobs, b_mobs, y_bot: float, y_top: float
             m.shift(UP * dy)
 
 
+def _portrait_grid_full_header(grid, portrait, title_mob, secondary_block, accent, portrait_gap, header_gap):
+    safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
+    col_left = -safe_x
+    logo_safe_title_w = max(4.0, safe_x - grid.LOGO_CLEAR_LEFT_X)
+    if float(title_mob.width) > logo_safe_title_w + 1e-4:
+        fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
+    title_mob._is_header_text = title_mob._is_main_title = True
+    title_accent = divider(color=accent, width=min(2.15, max(1.2, float(title_mob.width) * 0.42)), height=0.055, style="bar", opacity=0.92)
+    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+    title_group.next_to([safe_x - float(title_group.width) / 2.0, safe_top - float(title_group.height) / 2.0, 0.0], ORIGIN, buff=0)
+    if float(title_group.get_left()[0]) < grid.LOGO_CLEAR_LEFT_X:
+        title_group.shift(RIGHT * (grid.LOGO_CLEAR_LEFT_X - float(title_group.get_left()[0])))
+
+    body_top = float(title_group.get_bottom()[1]) - float(header_gap)
+    body_avail_h = max(1.0, body_top - safe_bot)
+    if float(portrait.height) > body_avail_h and float(portrait.height) > 1e-6:
+        fit_box_with_font_tracking(portrait, max_height=body_avail_h)
+    portrait.next_to([safe_x - float(portrait.width) / 2.0, body_top - float(portrait.height) / 2.0, 0.0], ORIGIN, buff=0)
+    if float(portrait.get_bottom()[1]) < safe_bot:
+        portrait.shift(UP * (safe_bot - float(portrait.get_bottom()[1])))
+
+    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+    fit_box_with_font_tracking(secondary_block, max_width=max(2.0, col_right - col_left), max_height=body_avail_h)
+    secondary_block.next_to([col_right - float(secondary_block.width) / 2.0, body_top - float(secondary_block.height) / 2.0, 0.0], ORIGIN, buff=0)
+    if float(secondary_block.get_bottom()[1]) < safe_bot:
+        secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
+    if float(secondary_block.get_left()[0]) < col_left:
+        secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
+    _center_shorter_column_vertically((portrait,), (secondary_block,), safe_bot, body_top)
+    title_group.full_width_header = True
+    return title_group, secondary_block
+
+
+def _portrait_grid_column_header(grid, portrait, title_mob, secondary_block, accent, portrait_gap, title_gap):
+    safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
+    col_left = -safe_x
+    portrait.next_to([safe_x - portrait.width / 2.0, (safe_top + safe_bot) / 2.0, 0.0], ORIGIN, buff=0)
+    if portrait.get_top()[1] > safe_top:
+        portrait.shift(DOWN * (portrait.get_top()[1] - safe_top))
+    if portrait.get_bottom()[1] < safe_bot:
+        portrait.shift(UP * (safe_bot - portrait.get_bottom()[1]))
+
+    col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+    logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
+    if title_mob.width > logo_safe_title_w:
+        fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
+    title_accent = divider(color=accent, width=min(2.15, max(1.2, float(title_mob.width) * 0.42)), height=0.055, style="bar", opacity=0.92)
+    title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
+    title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
+    title_group.next_to([col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0], ORIGIN, buff=0)
+
+    sec_top = float(title_group.get_bottom()[1]) - float(title_gap)
+    fit_box_with_font_tracking(secondary_block, max_width=max(2.0, col_right - col_left), max_height=max(1.0, sec_top - safe_bot))
+    secondary_block.next_to([col_right - secondary_block.width / 2.0, sec_top - secondary_block.height / 2.0, 0.0], ORIGIN, buff=0)
+    if secondary_block.get_bottom()[1] < safe_bot:
+        secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
+    if secondary_block.get_left()[0] < col_left:
+        secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
+    _center_shorter_column_vertically((portrait,), (title_group, secondary_block), safe_bot, safe_top)
+    title_group.full_width_header = False
+    return title_group, secondary_block
+
+
 def layout_portrait_shot(
     first,
     second,
@@ -418,107 +481,11 @@ def layout_portrait_shot(
     aligned_edge=ORIGIN,
     enforce_hierarchy: bool = True,
 ):
-    """Unified RTL portrait layout primitive supporting both:
-    - 4-arg grid mode: `(grid, portrait, title_mob, secondary_block, ...)` placing a
-      full-width top header (`[LOGO_CLEAR_LEFT_X, safe_x]`, preserving full 52pt title scale),
-      with the portrait large and commanding flush-top on the RIGHT below the header and
-      compact secondary copy on the LEFT -> `(title_group, secondary_block)`.
-    - 2-arg split mode: `(portrait_mob, content_mob, ...)` placing portrait on `portrait_side`
-      and accompanying quote/bio/panels on the opposite side -> `row`.
-    """
+    """Unified RTL portrait layout primitive supporting 4-arg grid mode and 2-arg split mode."""
     if title_mob is not None and secondary_block is not None:
-        grid, portrait = first, second
-        safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
-        col_left = -safe_x
-
         if full_width_header:
-            logo_safe_title_w = max(4.0, safe_x - grid.LOGO_CLEAR_LEFT_X)
-            if float(title_mob.width) > logo_safe_title_w + 1e-4:
-                fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
-            title_mob._is_header_text = True
-            title_mob._is_main_title = True
-            title_accent = divider(
-                color=accent,
-                width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
-                height=0.055,
-                style="bar",
-                opacity=0.92,
-            )
-            title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
-            title_group.next_to(
-                [safe_x - float(title_group.width) / 2.0, safe_top - float(title_group.height) / 2.0, 0.0],
-                ORIGIN,
-                buff=0,
-            )
-            if float(title_group.get_left()[0]) < grid.LOGO_CLEAR_LEFT_X:
-                title_group.shift(RIGHT * (grid.LOGO_CLEAR_LEFT_X - float(title_group.get_left()[0])))
-
-            body_top = float(title_group.get_bottom()[1]) - float(header_gap)
-            body_avail_h = max(1.0, body_top - safe_bot)
-            if float(portrait.height) > body_avail_h and float(portrait.height) > 1e-6:
-                fit_box_with_font_tracking(portrait, max_height=body_avail_h)
-            portrait.next_to(
-                [safe_x - float(portrait.width) / 2.0, body_top - float(portrait.height) / 2.0, 0.0],
-                ORIGIN,
-                buff=0,
-            )
-            if float(portrait.get_bottom()[1]) < safe_bot:
-                portrait.shift(UP * (safe_bot - float(portrait.get_bottom()[1])))
-
-            col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-            col_w = max(2.0, col_right - col_left)
-            fit_box_with_font_tracking(secondary_block, max_width=col_w, max_height=body_avail_h)
-            secondary_block.next_to(
-                [col_right - float(secondary_block.width) / 2.0, body_top - float(secondary_block.height) / 2.0, 0.0],
-                ORIGIN,
-                buff=0,
-            )
-            if float(secondary_block.get_bottom()[1]) < safe_bot:
-                secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
-            if float(secondary_block.get_left()[0]) < col_left:
-                secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
-            _center_shorter_column_vertically((portrait,), (secondary_block,), safe_bot, body_top)
-            title_group.full_width_header = True
-            return title_group, secondary_block
-
-        y_mid = (safe_top + safe_bot) / 2.0
-        portrait.next_to([safe_x - portrait.width / 2.0, y_mid, 0.0], ORIGIN, buff=0)
-        if portrait.get_top()[1] > safe_top:
-            portrait.shift(DOWN * (portrait.get_top()[1] - safe_top))
-        if portrait.get_bottom()[1] < safe_bot:
-            portrait.shift(UP * (safe_bot - portrait.get_bottom()[1]))
-
-        col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-        col_w = max(2.0, col_right - col_left)
-        logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
-        if title_mob.width > logo_safe_title_w:
-            fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
-        title_accent = divider(
-            color=accent,
-            width=min(2.15, max(1.2, float(title_mob.width) * 0.42)),
-            height=0.055,
-            style="bar",
-            opacity=0.92,
-        )
-        title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
-        title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
-        title_group.next_to([col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0], ORIGIN, buff=0)
-
-        sec_top_limit = float(title_group.get_bottom()[1]) - float(title_gap)
-        sec_avail_h = max(1.0, sec_top_limit - safe_bot)
-        fit_box_with_font_tracking(secondary_block, max_width=col_w, max_height=sec_avail_h)
-        secondary_block.next_to(
-            [col_right - secondary_block.width / 2.0, sec_top_limit - secondary_block.height / 2.0, 0.0],
-            ORIGIN,
-            buff=0,
-        )
-        if secondary_block.get_bottom()[1] < safe_bot:
-            secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
-        if secondary_block.get_left()[0] < col_left:
-            secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
-        _center_shorter_column_vertically((portrait,), (title_group, secondary_block), safe_bot, safe_top)
-        title_group.full_width_header = False
-        return title_group, secondary_block
+            return _portrait_grid_full_header(first, second, title_mob, secondary_block, accent, portrait_gap, header_gap)
+        return _portrait_grid_column_header(first, second, title_mob, secondary_block, accent, portrait_gap, title_gap)
 
     portrait_mob, content_mob = first, second
     side = str(portrait_side or "RIGHT").strip().upper()
@@ -538,9 +505,7 @@ def layout_portrait_shot(
     row = Group(*ordered).arrange(RIGHT, buff=float(buff), **kw)
     if max_width is not None and float(max_width) > 0 and float(row.width) > float(max_width) + 1e-4:
         _fit_mob(row, max_width=float(max_width), min_font_size=MIN_FONT_SIZE)
-    row.portrait_mob = portrait_mob
-    row.content_mob = content_mob
-    row.portrait_side = side
+    row.portrait_mob, row.content_mob, row.portrait_side = portrait_mob, content_mob, side
     return row
 
 
@@ -1408,25 +1373,18 @@ def smartphone_mockup(
     caption_max_width: float = 3.80,
     caption_buff: float = 0.22,
 ):
-    """Episode-agnostic tall modern smartphone vector mockup built at canonical `9:19.5`
-    reference scale and uniformly scaled to requested dimensions with zero bezel overflow."""
-    ref_w = 2.08
-    ref_h = 4.50
-    ref_aspect = ref_h / ref_w
+    """Episode-agnostic tall modern smartphone vector mockup at canonical `9:19.5` scale."""
+    ref_w, ref_h = 2.08, 4.50
     eff_status = accent if status_color is None else status_color
-
     bezel, screen, scr_w, island, status_chrome, status_pill, home_bar = _phone_shell_and_chrome(
         ref_w, ref_h, accent, icon_name, show_status_chrome,
     )
-
     inner_max_w = scr_w - 0.24
-    inner_top_y = float(island.get_bottom()[1]) - 0.12
-    inner_bot_y = float(home_bar.get_top()[1]) + 0.12
+    inner_top_y, inner_bot_y = float(island.get_bottom()[1]) - 0.12, float(home_bar.get_top()[1]) + 0.12
 
     ui_sections, chip_grp, verified, scan_arc, icon_mob, bio_ring = _phone_emblem_header(
         inner_max_w, accent, eff_status, icon_name, emblem_text, emblem_mob,
-        show_chip=show_chip, show_app_grid=show_app_grid,
-        show_scan_arc=show_scan_arc, show_bio_header=show_bio_header,
+        show_chip=show_chip, show_app_grid=show_app_grid, show_scan_arc=show_scan_arc, show_bio_header=show_bio_header,
     )
     text_secs, badge_mob, title_mob, sub_mob = _phone_text_sections(
         inner_max_w, accent, badge_text, title_text, sub_text,
@@ -1438,7 +1396,6 @@ def smartphone_mockup(
     if show_app_grid:
         app_tiles_grp, app_section = _phone_app_grid(inner_max_w, accent, app_icons)
         ui_sections.append(app_section)
-
     if extra_content is not None:
         if float(extra_content.width) > inner_max_w and float(extra_content.width) > 1e-6:
             fit_box_with_font_tracking(extra_content, max_width=inner_max_w)
@@ -1448,43 +1405,31 @@ def smartphone_mockup(
     if qr_bar_section is not None:
         ui_sections.append(qr_bar_section)
 
-    dock_grp = Group()
-    content_bot_y = inner_bot_y
+    dock_grp, content_bot_y = Group(), inner_bot_y
     if show_dock:
         dock_grp = _phone_dock(inner_max_w, accent, home_bar, dock_icons)
         content_bot_y = float(dock_grp.get_top()[1]) + 0.14
 
-    content_avail_h = max(0.8, inner_top_y - content_bot_y)
     inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
     if len(inner_stack) > 0:
         if float(inner_stack.width) > inner_max_w:
             fit_box_with_font_tracking(inner_stack, max_width=inner_max_w)
-        if float(inner_stack.height) > content_avail_h:
-            fit_box_with_font_tracking(inner_stack, max_height=content_avail_h)
+        if float(inner_stack.height) > max(0.8, inner_top_y - content_bot_y):
+            fit_box_with_font_tracking(inner_stack, max_height=max(0.8, inner_top_y - content_bot_y))
         inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
 
-    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome):
-        mark_lint_ignore(m)
-    if chip_grp is not None:
-        mark_lint_ignore(chip_grp)
+    for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome, chip_grp):
+        if m is not None:
+            mark_lint_ignore(m)
 
-    if target_height is not None:
-        desired_h = float(target_height)
-    else:
-        desired_h = min(float(height), float(width) * ref_aspect)
-
+    desired_h = float(target_height) if target_height is not None else min(float(height), float(width) * (ref_h / ref_w))
     phone, caption_mob = _phone_assemble_body(
         bezel, screen, status_pill, inner_stack, dock_grp, home_bar,
-        show_dock=show_dock, target_height=desired_h,
-        caption_text=caption_text, caption_color=caption_color,
-        caption_size=caption_size, caption_max_width=caption_max_width,
-        caption_buff=caption_buff, accent=accent,
+        show_dock=show_dock, target_height=desired_h, caption_text=caption_text, caption_color=caption_color,
+        caption_size=caption_size, caption_max_width=caption_max_width, caption_buff=caption_buff, accent=accent,
     )
-
     phone.bezel, phone.screen, phone.scan_arc, phone.bio_ring = bezel, screen, scan_arc, bio_ring
-    phone.drop_shadow = bezel.drop_shadow
-    phone.chassis_edge = bezel.chassis_edge
-    phone.top_rim = bezel.top_rim
+    phone.drop_shadow, phone.chassis_edge, phone.top_rim = bezel.drop_shadow, bezel.chassis_edge, bezel.top_rim
     phone.icon_mob, phone.qr, phone.bars, phone.verified = icon_mob, qr_grp, bars, verified
     phone.title_mob, phone.sub_mob, phone.badge_mob, phone.caption_mob = title_mob, sub_mob, badge_mob, caption_mob
     phone.extra_content, phone.app_tiles, phone.dock, phone.status_chrome = extra_content, app_tiles_grp, dock_grp, status_chrome
