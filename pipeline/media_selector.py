@@ -2107,6 +2107,10 @@ FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "diyarbakir", "kazakhstan", "budapest", "hungary", "australia", "india",
     "britain", "england", "scotland", "brighton", "newyork", "rockefeller",
     "newfoundland", "hawick", "masham", "bury", "fema", "nara", "pujo",
+    # Wave 77B: Hardcoded foreign venues, cities, and off-subject international landmarks
+    "oslo", "yatomi", "kiso", "nonoichi", "matsukawa", "chita", "stuttgart",
+    "stadtbibliothek", "sejong", "liubliana", "ljubljana", "trencin", "strasbourg",
+    "straszburg", "kualalumpur", "selangor", "larkin", "zheleznogorsk",
 })
 CORPORATE_BRAND_TOKENS = frozenset({
     "microsoft", "bing", "ibm", "apple", "intel", "nvidia", "cisco", "huawei",
@@ -2146,7 +2150,6 @@ _ARCHIVAL_SCAN_AND_BULLETIN_PATTERNS = (
     "harris & ewing",
     "harris and ewing",
     "pd-harris-ewing",
-    "library of congress",
     "loc_hec",
     "1 negative : glass",
     "glass negative",
@@ -2157,6 +2160,10 @@ _ARCHIVAL_SCAN_AND_BULLETIN_PATTERNS = (
     "argentine conference committee",
     "mayor's conference",
     "nat'l federation of post office",
+)
+_LOC_ATTRIBUTION_PREFIX_RE = re.compile(
+    r"^\s*library\s+of\s+congress\s*(?:\((.+)\)|[:-]\s*(.+))\s*$",
+    re.IGNORECASE,
 )
 _ARCHIVAL_LCCN_RE = re.compile(r"\blccn\d{6,}\b", re.IGNORECASE)
 _LABELED_MAP_AND_DIAGRAM_PATTERNS = (
@@ -2183,6 +2190,26 @@ _FOREIGN_KIOSK_AND_OFF_SUBJECT_PATTERNS = (
     "vialiki voz",
     "akademkniga",
     "pudasjarven kirjasto",
+    # Wave 77B: Foreign venues, foreign officials/politicians, and off-subject signage plates
+    "oslo city hall",
+    "isabella lovin",
+    "european parliament",
+    "chinese assembly hall",
+    "larkin public market",
+    "mining and chemical combine",
+    "buddhist monestry",
+    "buddhist monastery",
+    "signing ceremony for blm",
+    "blm irm cio",
+    "foreign minister",
+    "deputy prime minister",
+    "yatomi city library",
+    "kiso town library",
+    "nonoichi city library",
+    "matsukawa village library",
+    "chita city central library",
+    "stadtbibliothek stuttgart",
+    "teti (ship",
 )
 _FOREIGN_COUNTRY_CATEGORY_PHRASES = (
     "united states", "united kingdom", "north yorkshire", "yorkshire", "masham",
@@ -2260,10 +2287,15 @@ def verify_positive_geo_and_domain_anchors(
     q_tokens = _tokenize_semantic(q_ctx, include_arabic=True)
     q_raw_alpha = _extract_raw_alpha_tokens(q_ctx)
 
-    cand_raw = unquote(f"{url or ''} {title or ''} {description or ''} {categories or ''}")
+    clean_title = str(title or "")
+    m_loc_prefix = _LOC_ATTRIBUTION_PREFIX_RE.match(clean_title)
+    if m_loc_prefix:
+        clean_title = (m_loc_prefix.group(1) or m_loc_prefix.group(2) or "").strip()
+
+    cand_raw = unquote(f"{url or ''} {clean_title} {description or ''} {categories or ''}")
     cand_fold = _fold_latin_diacritics(cand_raw).lower()
     cand_norm = re.sub(r"[_/\\|-]+", " ", cand_fold)
-    cats_fold = _fold_latin_diacritics(unquote(f"{categories or ''} {url or ''} {title or ''}")).lower()
+    cats_fold = _fold_latin_diacritics(unquote(f"{categories or ''} {url or ''} {clean_title}")).lower()
     cats_norm = re.sub(r"[_/\\|-]+", " ", cats_fold)
 
     m_venue = _FALSE_SUBSTRING_VENUE_RE.search(cand_raw)
@@ -3015,94 +3047,91 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
         return True, ""
 
     lang_arg = langs or _get_tesseract_langs()
-    prev_omp = os.environ.get("OMP_THREAD_LIMIT")
-    if prev_omp is None:
-        os.environ["OMP_THREAD_LIMIT"] = "1"
+    ocr_env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
 
-    try:
-        if pytesseract is not None:
+    if pytesseract is not None:
+        try:
+            chunks = []
+            use_tsv = hasattr(pytesseract, "image_to_data") and hasattr(pytesseract, "Output")
+            for crop in active_crops:
+                for variant in _prepare_ocr_variants(crop):
+                    if use_tsv:
+                        try:
+                            data = pytesseract.image_to_data(
+                                variant,
+                                lang=lang_arg,
+                                config="--psm 11",
+                                timeout=timeout,
+                                output_type=pytesseract.Output.DICT,
+                            )
+                        except TypeError:
+                            data = pytesseract.image_to_data(
+                                variant,
+                                lang=lang_arg,
+                                config="--psm 11",
+                                output_type=pytesseract.Output.DICT,
+                            )
+                        texts = data.get("text") or []
+                        confs = data.get("conf") or []
+                        kept = []
+                        for t_raw, c_raw in zip(texts, confs):
+                            t_s = str(t_raw or "").strip()
+                            if not t_s:
+                                continue
+                            try:
+                                c_val = float(c_raw)
+                            except (TypeError, ValueError):
+                                continue
+                            if c_val >= _OCR_MIN_WORD_CONFIDENCE:
+                                kept.append(t_s)
+                        txt = " ".join(kept)
+                    else:
+                        try:
+                            txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11", timeout=timeout)
+                        except TypeError:
+                            txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11")
+                    if txt and txt.strip():
+                        chunks.append(txt.strip())
+                        if OCR_FORBIDDEN_RE.search(txt):
+                            return True, "\n".join(chunks)
+            return True, "\n".join(chunks)
+        except Exception:
+            if not tesseract_bin:
+                return False, ""
+
+    if not tesseract_bin:
+        return False, ""
+
+    chunks = []
+    for crop in active_crops:
+        for variant in _prepare_ocr_variants(crop):
+            fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
+            os.close(fd)
+            tmp_path = Path(tmp_name)
             try:
-                chunks = []
-                use_tsv = hasattr(pytesseract, "image_to_data") and hasattr(pytesseract, "Output")
-                for crop in active_crops:
-                    for variant in _prepare_ocr_variants(crop):
-                        if use_tsv:
-                            try:
-                                data = pytesseract.image_to_data(
-                                    variant,
-                                    lang=lang_arg,
-                                    config="--psm 11",
-                                    timeout=timeout,
-                                    output_type=pytesseract.Output.DICT,
-                                )
-                            except TypeError:
-                                data = pytesseract.image_to_data(
-                                    variant,
-                                    lang=lang_arg,
-                                    config="--psm 11",
-                                    output_type=pytesseract.Output.DICT,
-                                )
-                            texts = data.get("text") or []
-                            confs = data.get("conf") or []
-                            kept = []
-                            for t_raw, c_raw in zip(texts, confs):
-                                t_s = str(t_raw or "").strip()
-                                if not t_s:
-                                    continue
-                                try:
-                                    c_val = float(c_raw)
-                                except (TypeError, ValueError):
-                                    continue
-                                if c_val >= _OCR_MIN_WORD_CONFIDENCE:
-                                    kept.append(t_s)
-                            txt = " ".join(kept)
-                        else:
-                            try:
-                                txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11", timeout=timeout)
-                            except TypeError:
-                                txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11")
-                        if txt and txt.strip():
-                            chunks.append(txt.strip())
-                            if OCR_FORBIDDEN_RE.search(txt):
-                                return True, "\n".join(chunks)
-                return True, "\n".join(chunks)
-            except Exception:
-                if not tesseract_bin:
+                variant.save(tmp_path)
+                proc = run_subprocess(
+                    [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
+                    check=False,
+                    timeout=timeout,
+                    env=ocr_env,
+                )
+                if proc.returncode != 0:
                     return False, ""
-
-        if not tesseract_bin:
-            return False, ""
-
-        chunks = []
-        for crop in active_crops:
-            for variant in _prepare_ocr_variants(crop):
-                fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
-                os.close(fd)
-                tmp_path = Path(tmp_name)
+                if proc.stdout:
+                    txt = _parse_tesseract_tsv_text(proc.stdout)
+                    if txt:
+                        chunks.append(txt)
+                        if OCR_FORBIDDEN_RE.search(txt):
+                            return True, "\n".join(chunks)
+            except Exception:
+                return False, ""
+            finally:
                 try:
-                    variant.save(tmp_path)
-                    proc = run_subprocess(
-                        [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
-                        check=False,
-                        timeout=timeout,
-                    )
-                    if proc.returncode == 0 and proc.stdout:
-                        txt = _parse_tesseract_tsv_text(proc.stdout)
-                        if txt:
-                            chunks.append(txt)
-                            if OCR_FORBIDDEN_RE.search(txt):
-                                return True, "\n".join(chunks)
-                except Exception:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
                     pass
-                finally:
-                    try:
-                        tmp_path.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-        return True, "\n".join(chunks)
-    finally:
-        if prev_omp is None:
-            os.environ.pop("OMP_THREAD_LIMIT", None)
+    return True, "\n".join(chunks)
 
 
 def _detect_corner_and_edge_logos(arr_rgb):
@@ -3418,6 +3447,37 @@ def _measure_text_density(work_rgb) -> float:
     return round(min(1.0, float(transitions) / float(len(px))), 4)
 
 
+MAX_CLEAN_TEXT_DENSITY = 0.30
+
+
+def _compute_vision_semantic_score(
+    semantic_score: float,
+    verdict: dict | None = None,
+    harmony: dict | None = None,
+) -> float:
+    """Compute a real pixel/OCR/harmony-weighted vision_semantic_score in [0.0, 1.0].
+
+    Eliminates synthetic linear formulas by incorporating actual screening cleanliness,
+    measured text_density, aesthetic harmony, OCR execution status, and flag penalties.
+    """
+    v = verdict if isinstance(verdict, dict) else {}
+    metrics = v.get("metrics") if isinstance(v.get("metrics"), dict) else {}
+    sem = max(0.0, min(1.0, float(semantic_score or 0.0)))
+    clean = max(0.0, min(1.0, float(v.get("score") if v.get("score") is not None else 0.0)))
+    text_density = max(0.0, min(1.0, float(metrics.get("text_density") or 0.0)))
+    if isinstance(harmony, dict) and harmony.get("score") is not None:
+        harm = max(0.0, min(1.0, float(harmony["score"])))
+    else:
+        harm = clean
+    flags = [f for f in (v.get("flags") or []) if f]
+    density_penalty = max(0.0, (text_density - 0.12) * 0.60)
+    flag_penalty = 0.25 * len(flags)
+    score = (0.50 * sem) + (0.25 * clean) + (0.25 * harm) - density_penalty - flag_penalty
+    if not v.get("ocr_used") or v.get("passed") is False:
+        score = min(score, 0.55)
+    return round(max(0.0, min(1.0, score)), 4)
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path,
     *,
@@ -3463,11 +3523,16 @@ def screen_image_for_watermarks_and_logos(
                     "ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)
                 ))
 
-    flags = corner_flags + diag_flags + border_flags + ocr_flags
     text_density = _measure_text_density(work)
+    density_flags = [f"high_text_density:{text_density:.3f}"] if text_density > MAX_CLEAN_TEXT_DENSITY else []
+    density_risk = min(1.0, 0.50 + (text_density - MAX_CLEAN_TEXT_DENSITY) / 0.25) if density_flags else 0.0
+    flags = corner_flags + diag_flags + border_flags + ocr_flags + density_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
     pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
-    clean_score = round(max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))), 4)
+    clean_score = round(
+        max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk, density_risk) + 0.10 * max(0, len(flags) - 1))),
+        4,
+    )
     passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used)
     ocr_summary = (
         "ocr_unavailable" if not ocr_used
@@ -6136,6 +6201,9 @@ def _try_tier1_real_photo(
                 if isinstance(raw_cats, (list, tuple))
                 else str(raw_cats or "")
             )
+            sem_score = actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0)
+            ocr_summary = str(verdict.get("ocr_summary") or "")
+            vision_sem_score = _compute_vision_semantic_score(sem_score, verdict, harmony)
             return {
                 "path": norm_rel, "query": query, "context_ar": ar_desc,
                 "source_type": remote_source_type, "source_category": "real_photo",
@@ -6146,7 +6214,10 @@ def _try_tier1_real_photo(
                 "description": str(cand.get("description") or ""), "categories": categories_str,
                 "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
                 "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h),
-                "semantic_score": actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0),
+                "semantic_score": sem_score,
+                "vision_semantic_score": vision_sem_score,
+                "ocr_summary": ocr_summary,
+                "screening_schema_version": SCREENING_SCHEMA_VERSION,
                 "ai_fallback": False, "screening_passed": verdict["passed"],
                 "screening_score": verdict["score"], "screening_flags": verdict["flags"],
                 "screening_method": screening_method, "screening_notes": screening_notes,
@@ -6439,7 +6510,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "screening_notes": str(rec.get("screening_notes") or ""),
         "shots": list(rec.get("shots") or []),
         "background_color": str(rec.get("background_color") or REAL_PHOTO_SCRIM_HEX),
-        "aesthetic_tier": int(rec.get("aesthetic_tier") if rec.get("aesthetic_tier") is not None else 1),
+        "aesthetic_tier": safe_int(rec.get("aesthetic_tier")) or 1,
         "aesthetic_harmonious": bool(rec.get("aesthetic_harmonious", True)),
         "is_error": bool(rec.get("is_error", False)),
         "fallback_used": bool(rec.get("fallback_used", False)),
@@ -6652,15 +6723,18 @@ def _resolve_cached_asset(
         _ms_append_err(fallback_errors, "cached_byte_cap", "FileTooLarge", f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})")
         return None
     cached_rec = (manifest_index if manifest_index is not None else _load_manifest_index()).get(norm_rel)
+    verdict = None
     if _can_reuse_manifest_record(cached_rec, file_size, content_sha256):
         w, h = int(cached_rec["source_width"]), int(cached_rec["source_height"])
-        src_cat, tier, is_ai_fb = cached_rec["source_category"], cached_rec["aesthetic_tier"], bool(cached_rec["ai_fallback"])
+        src_cat, tier, is_ai_fb = cached_rec["source_category"], safe_int(cached_rec.get("aesthetic_tier")) or 1, bool(cached_rec["ai_fallback"])
         screening_passed, screening_score, screening_flags = bool(cached_rec["screening_passed"]), float(cached_rec["screening_score"]), list(cached_rec["screening_flags"])
+        ocr_summary = str(cached_rec.get("ocr_summary") or "")
     else:
         work_img, w, h = _prepare_working_rgb_image(dest, 960)
         verdict = screen_image_for_watermarks_and_logos(work_img)
         src_cat, tier, is_ai_fb = classify_cached_asset_category(dest, is_transparent=is_transparent, working_image=work_img)
         screening_passed, screening_score, screening_flags = verdict["passed"], verdict["score"], verdict["flags"]
+        ocr_summary = str(verdict.get("ocr_summary") or "")
 
     if not is_transparent:
         if w < MIN_REMOTE_WIDTH or h < MIN_REMOTE_HEIGHT:
@@ -6680,6 +6754,14 @@ def _resolve_cached_asset(
     src_w = int(cached_rec.get("source_width") or w) if pinned else w
     src_h = int(cached_rec.get("source_height") or h) if pinned else h
     plate_w, plate_h = (w, h) if is_transparent else (DEFAULT_W, DEFAULT_H)
+    sem_score = float(cached_rec.get("semantic_score", 0.9)) if pinned else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE)
+    if pinned and cached_rec.get("vision_semantic_score") is not None:
+        vision_sem_score = round(float(cached_rec["vision_semantic_score"]), 4)
+    else:
+        vision_sem_score = _compute_vision_semantic_score(
+            sem_score,
+            verdict if isinstance(verdict, dict) else {"passed": screening_passed, "score": screening_score, "flags": screening_flags, "ocr_used": bool(ocr_summary and "ocr_unavailable" not in ocr_summary)},
+        )
     base_meta = {
         "path": norm_rel, "query": query, "context_ar": ar_desc,
         "source_type": "remote" if pinned else "cached", "source_category": src_cat,
@@ -6687,12 +6769,14 @@ def _resolve_cached_asset(
         "source_url": str(cached_rec.get("source_url") or "") if pinned else "",
         "background_color": REAL_PHOTO_SCRIM_HEX if src_cat == "real_photo" else INDIGO_BG_HEX,
         "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
-        "aesthetic_tier": tier, "aesthetic_harmonious": True, "is_error": False,
+        "aesthetic_tier": safe_int(tier) or 1, "aesthetic_harmonious": True, "is_error": False,
         "license": str(cached_rec.get("license") or "Existing verified asset") if pinned else "Existing verified asset",
         "attribution": str(cached_rec.get("attribution") or "Cached in assets/real/") if pinned else "Cached in assets/real/",
         "source_width": src_w, "source_height": src_h, "plate_width": plate_w, "plate_height": plate_h,
         "resolution": f"{plate_w}x{plate_h}", "is_8k": _is_native_8k(src_w, src_h),
-        "semantic_score": float(cached_rec.get("semantic_score", 0.9)) if pinned else (PROCEDURAL_PLATE_SEMANTIC_SCORE if not is_transparent else PROCEDURAL_FG_SEMANTIC_SCORE),
+        "semantic_score": sem_score,
+        "vision_semantic_score": vision_sem_score,
+        "ocr_summary": ocr_summary,
         "ai_fallback": is_ai_fb, "screening_passed": screening_passed, "screening_score": screening_score,
         "screening_flags": screening_flags,
         "screening_method": str(cached_rec.get("screening_method") or "") if pinned else "",
@@ -6823,13 +6907,17 @@ def _try_fetch_direct_remote(
         if used_urls is not None:
             used_urls.add(source_url)
         screening_method, screening_notes = _build_screening_telemetry(verdict)
+        sem_score = float(rel_eval["score"])
+        ocr_summary = str(verdict.get("ocr_summary") or "")
+        vision_sem_score = _compute_vision_semantic_score(sem_score, verdict, harmony)
         meta = {
             "path": norm_rel, "query": query, "context_ar": ar_desc,
             "source_type": "remote", "source_category": "real_photo", "source_domain": source_domain, "source_url": source_url,
             "background_color": INDIGO_BG_HEX, "aesthetic_tier": 1, "aesthetic_harmonious": True, "aesthetic_score": harmony["score"],
             "is_error": False, "license": license_name, "attribution": attribution, "description": description, "categories": categories,
             "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
-            "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h), "semantic_score": float(rel_eval["score"]),
+            "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h), "semantic_score": sem_score,
+            "vision_semantic_score": vision_sem_score, "ocr_summary": ocr_summary,
             "ai_fallback": False, "screening_passed": verdict["passed"], "screening_score": verdict["score"],
             "screening_flags": verdict["flags"], "screening_method": screening_method, "screening_notes": screening_notes,
             "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
@@ -7471,8 +7559,10 @@ def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
 
 _CHAPTER_SHOT_PREFIX_RE = re.compile(r"^ch(\d+)_(\d+)/s(\d+)[a-z]?_", re.IGNORECASE)
 _LEGACY_CROSS_CHAPTER_SHOT_PLATES = frozenset({
-    "ch11_14/s112_draft_law_signing.jpg",
     "ch11_14/s93_digital_transform_hub.jpg",
+})
+_LEGACY_ADJACENT_EXACT_PLATE_REUSE = frozenset({
+    "ch02_04/card_laptop.jpg",
 })
 
 
@@ -7504,21 +7594,25 @@ def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str]
 
 def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
     """Flag Wikimedia filename stems or mosque/foreign-location photo clusters recycled across
-    more than `max_series_reuse` manifest entries or repeated across consecutive shots."""
+    more than `max_series_reuse` manifest entries, exact plate reuse across adjacent shots,
+    or shared series stems across consecutive or split-plate shots."""
     stem_groups: dict[str, list[str]] = {}
     cluster_groups: dict[str, list[str]] = {}
-    shot_stem_rows: list[tuple[tuple[int, str], str, str, str]] = []
+    shot_plates: dict[tuple[tuple[int, str], str], list[tuple[str, str, str, str]]] = {}
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
             continue
         label = str(rec.get("path") or f"entry[{idx}]").strip()
-        stem = normalize_wikimedia_series_stem(str(rec.get("source_url") or "").strip())
+        src_url = str(rec.get("source_url") or "").strip()
+        sha = str(rec.get("content_sha256") or "").strip().lower()
+        stem = normalize_wikimedia_series_stem(src_url)
         if stem:
             stem_groups.setdefault(stem, []).append(label)
-            for shot_name in rec.get("shots") or []:
-                skey = _shot_order_key(str(shot_name))
-                if skey is not None:
-                    shot_stem_rows.append((skey, str(shot_name), label, stem))
+        for shot_name in rec.get("shots") or []:
+            s_clean = str(shot_name).strip()
+            skey = _shot_order_key(s_clean)
+            if skey is not None:
+                shot_plates.setdefault((skey, s_clean), []).append((label, stem, src_url, sha))
         cluster = _extract_subject_cluster_key(rec)
         if cluster:
             cluster_groups.setdefault(cluster, []).append(label)
@@ -7535,21 +7629,56 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
                 f"subject-cluster reuse limit exceeded ({len(labels)} > {max_series_reuse}) for cluster {cluster!r}: "
                 + ", ".join(labels[:5])
             )
-    shot_stem_rows.sort(key=lambda item: (item[0], item[1], item[2]))
-    seen_consec: set[tuple[str, str, str]] = set()
-    for i in range(1, len(shot_stem_rows)):
-        prev_key, prev_shot, prev_label, prev_stem = shot_stem_rows[i - 1]
-        cur_key, cur_shot, cur_label, cur_stem = shot_stem_rows[i]
-        if prev_label == cur_label or prev_shot == cur_shot:
+
+    ordered_shots = sorted(shot_plates.items(), key=lambda item: (item[0][0], item[0][1]))
+    seen_split: set[tuple[str, str, str, str]] = set()
+    for (_skey, shot_name), plates in ordered_shots:
+        for i in range(len(plates)):
+            lbl_a, stem_a, _url_a, _sha_a = plates[i]
+            if not stem_a:
+                continue
+            for j in range(i + 1, len(plates)):
+                lbl_b, stem_b, _url_b, _sha_b = plates[j]
+                if lbl_a != lbl_b and stem_a == stem_b:
+                    sig = (shot_name, stem_a, min(lbl_a, lbl_b), max(lbl_a, lbl_b))
+                    if sig not in seen_split:
+                        seen_split.add(sig)
+                        violations.append(
+                            f"split-plate shot series repeat for stem {stem_a!r} on {shot_name}: "
+                            f"{lbl_a} & {lbl_b}"
+                        )
+
+    seen_consec: set[tuple[str, str, str, str]] = set()
+    for i in range(1, len(ordered_shots)):
+        (prev_key, prev_shot), prev_plates = ordered_shots[i - 1]
+        (cur_key, cur_shot), cur_plates = ordered_shots[i]
+        if (cur_key[0] - prev_key[0]) > 1:
             continue
-        if prev_stem == cur_stem and (cur_key[0] - prev_key[0]) <= 1:
-            sig = (prev_stem, prev_shot, cur_shot)
-            if sig not in seen_consec:
-                seen_consec.add(sig)
-                violations.append(
-                    f"consecutive-shot series repeat for stem {cur_stem!r}: "
-                    f"{prev_shot} ({prev_label}) -> {cur_shot} ({cur_label})"
+        for prev_label, prev_stem, prev_url, prev_sha in prev_plates:
+            for cur_label, cur_stem, cur_url, cur_sha in cur_plates:
+                is_exact_repeat = (
+                    prev_label == cur_label
+                    or (bool(prev_url) and prev_url == cur_url)
+                    or (bool(prev_sha) and prev_sha == cur_sha)
                 )
+                if is_exact_repeat:
+                    if prev_label in _LEGACY_ADJACENT_EXACT_PLATE_REUSE and cur_label == prev_label:
+                        continue
+                    sig = ("exact", prev_label, prev_shot, cur_shot)
+                    if sig not in seen_consec:
+                        seen_consec.add(sig)
+                        violations.append(
+                            f"consecutive-shot exact plate repeat ({prev_label}): "
+                            f"{prev_shot} ({prev_label}) -> {cur_shot} ({cur_label})"
+                        )
+                elif prev_stem and prev_stem == cur_stem:
+                    sig = ("stem", cur_stem, prev_shot, cur_shot)
+                    if sig not in seen_consec:
+                        seen_consec.add(sig)
+                        violations.append(
+                            f"consecutive-shot series repeat for stem {cur_stem!r}: "
+                            f"{prev_shot} ({prev_label}) -> {cur_shot} ({cur_label})"
+                        )
     return violations
 
 
@@ -7682,10 +7811,20 @@ def validate_canonical_manifest(
     weak_semantic_overlap_paths: list[str] = []
     relevance_violations: list[str] = []
 
+    seen_sha256: dict[str, str] = {}
+    duplicate_sha_violations: list[str] = []
     for idx, rec in enumerate(records):
         if not isinstance(rec, dict):
             continue
         rel = str(rec.get("path") or f"entry[{idx}]").strip()
+        sha_val = str(rec.get("content_sha256") or "").strip().lower()
+        if sha_val and re.fullmatch(r"[0-9a-f]{64}", sha_val):
+            if sha_val in seen_sha256 and seen_sha256[sha_val] != rel:
+                duplicate_sha_violations.append(
+                    f"{rel}: duplicate content_sha256 (already used by {seen_sha256[sha_val]}): {sha_val[:12]}..."
+                )
+            else:
+                seen_sha256[sha_val] = rel
         if check_notes:
             note_issues = _audit_manifest_provenance_notes(
                 rec, require_non_empty_on_verified=require_non_empty_notes_on_verified and ("screening_notes" in rec or check_schema),
@@ -7715,7 +7854,15 @@ def validate_canonical_manifest(
         if schema_audit["schema_drift_paths"]:
             schema_violations.append(f"manifest schema drift vs CANONICAL_MANIFEST_KEYS on {len(schema_audit['schema_drift_paths'])} entry(s): " + ", ".join(schema_audit["schema_drift_paths"][:5]))
 
-    violations = schema_violations + note_violations + relevance_violations + series_violations + cross_chapter_violations + themes_audit["violations"]
+    violations = (
+        schema_violations
+        + note_violations
+        + relevance_violations
+        + series_violations
+        + cross_chapter_violations
+        + duplicate_sha_violations
+        + themes_audit["violations"]
+    )
     warnings: list[str] = []
     if weak_semantic_overlap_paths:
         weak_msg = f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) (first: {', '.join(weak_semantic_overlap_paths[:5])})"
@@ -8183,7 +8330,14 @@ def _normalize_screening_note_template(note: str) -> str:
     return re.sub(r"[^a-z0-9<>]+", " ", text).strip()
 
 
-def audit_manifest_visual_verification(entry: dict, label: str, *, require_provenance: bool, violations: list[str]) -> None:
+def audit_manifest_visual_verification(
+    entry: dict,
+    label: str,
+    *,
+    require_provenance: bool,
+    violations: list[str],
+    require_v6_keys: bool | None = None,
+) -> None:
     """Enforce schema v6 visual verification provenance, vision_semantic_score >= 0.70, and reject all legacy wave stamps."""
     vv_val = entry.get("visual_verified")
     if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
@@ -8192,7 +8346,19 @@ def audit_manifest_visual_verification(entry: dict, label: str, *, require_prove
     if require_provenance and vv_val is not True:
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
         return
-    if require_provenance and "screening_schema_version" in entry:
+    enforce_v6_keys = (
+        bool(require_v6_keys)
+        if require_v6_keys is not None
+        else (
+            require_provenance
+            and (
+                "source_url" in entry
+                or "content_sha256" in entry
+                or str(entry.get("screening_method") or "").strip().lower() == "vision_ocr_verified_v6"
+            )
+        )
+    )
+    if require_provenance and (enforce_v6_keys or "screening_schema_version" in entry):
         sv_raw = safe_int(entry.get("screening_schema_version"))
         if sv_raw is None or sv_raw < SCREENING_SCHEMA_VERSION:
             violations.append(
@@ -8241,9 +8407,12 @@ def audit_manifest_visual_verification(entry: dict, label: str, *, require_prove
                     )
             except (TypeError, ValueError):
                 violations.append(f"{label}: invalid vision_semantic_score ({vss_raw!r})")
-        if "ocr_summary" in entry:
+        if enforce_v6_keys or "ocr_summary" in entry:
             ocr_sum = str(entry.get("ocr_summary") or "").strip().lower()
-            if "ocr_unavailable" in ocr_sum or ocr_sum.startswith("flagged"):
+            if not ocr_sum:
+                if require_provenance:
+                    violations.append(f"{label}: missing required non-empty ocr_summary provenance field")
+            elif "ocr_unavailable" in ocr_sum or ocr_sum.startswith("flagged"):
                 violations.append(f"{label}: unclean ocr_summary={entry.get('ocr_summary')!r} forbids visual_verified=true")
 
 
@@ -8402,35 +8571,99 @@ def _validate_manifest_entry_resolution_and_caps(
 
 _DISK_OCR_CACHE_MEM: dict[str, dict] = {}
 _DISK_OCR_CACHE_LOADED: bool = False
+_DISK_OCR_CACHE_LOCK = threading.Lock()
+try:
+    import fcntl as _fcntl
+except ImportError:
+    _fcntl = None
 
 
 def _disk_ocr_cache_path(root_resolved: Path) -> Path:
     return root_resolved / "build" / "qc_disk_ocr_cache.json"
 
 
+def _disk_ocr_cache_key(actual_sha: str) -> str:
+    numpy_available = bool(np is not None)
+    return f"{actual_sha}:v{SCREENING_SCHEMA_VERSION}:c{_OCR_MIN_WORD_CONFIDENCE:.1f}:np{int(numpy_available)}"
+
+
 def _load_disk_ocr_cache(root_resolved: Path) -> dict[str, dict]:
     global _DISK_OCR_CACHE_LOADED
-    if _DISK_OCR_CACHE_LOADED:
+    with _DISK_OCR_CACHE_LOCK:
+        if _DISK_OCR_CACHE_LOADED:
+            return _DISK_OCR_CACHE_MEM
+        _DISK_OCR_CACHE_LOADED = True
+        cache_file = _disk_ocr_cache_path(root_resolved)
+        if cache_file.is_file():
+            lock_file = cache_file.with_suffix(".lock")
+            lock_fh = None
+            try:
+                if _fcntl is not None:
+                    lock_file.parent.mkdir(parents=True, exist_ok=True)
+                    lock_fh = lock_file.open("a+b")
+                    _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_SH)
+                raw = json.loads(cache_file.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    _DISK_OCR_CACHE_MEM.update(raw)
+            except Exception:
+                pass
+            finally:
+                if lock_fh is not None:
+                    try:
+                        _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_UN)
+                    except Exception:
+                        pass
+                    lock_fh.close()
         return _DISK_OCR_CACHE_MEM
-    _DISK_OCR_CACHE_LOADED = True
-    cache_file = _disk_ocr_cache_path(root_resolved)
-    if cache_file.is_file():
-        try:
-            raw = json.loads(cache_file.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                _DISK_OCR_CACHE_MEM.update(raw)
-        except Exception:
-            pass
-    return _DISK_OCR_CACHE_MEM
 
 
 def _save_disk_ocr_cache(root_resolved: Path) -> None:
     cache_file = _disk_ocr_cache_path(root_resolved)
-    try:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(_DISK_OCR_CACHE_MEM, ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+    with _DISK_OCR_CACHE_LOCK:
+        lock_file = cache_file.with_suffix(".lock")
+        lock_fh = None
+        tmp_path = None
+        try:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            if _fcntl is not None:
+                lock_fh = lock_file.open("a+b")
+                _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_EX)
+            merged: dict[str, dict] = {}
+            if cache_file.is_file():
+                try:
+                    existing = json.loads(cache_file.read_text(encoding="utf-8"))
+                    if isinstance(existing, dict):
+                        merged.update(existing)
+                except Exception:
+                    pass
+            merged.update(_DISK_OCR_CACHE_MEM)
+            _DISK_OCR_CACHE_MEM.update(merged)
+            payload = json.dumps(merged, ensure_ascii=False, indent=2)
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(cache_file.parent),
+                prefix=f".{cache_file.stem}.",
+                suffix=".tmp",
+            )
+            tmp_path = Path(tmp_name)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, cache_file)
+            tmp_path = None
+        except Exception:
+            if tmp_path is not None:
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        finally:
+            if lock_fh is not None:
+                try:
+                    _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_UN)
+                except Exception:
+                    pass
+                lock_fh.close()
 
 
 def validate_manifest_entry_sha256_and_disk_ocr(
@@ -8482,10 +8715,16 @@ def validate_manifest_entry_sha256_and_disk_ocr(
                 screen_image_fn is screen_image_for_watermarks_and_logos
                 and root_resolved == REPO_ROOT.resolve()
             )
-            cache_key = f"{actual_sha}:v{SCREENING_SCHEMA_VERSION}:c{_OCR_MIN_WORD_CONFIDENCE:.1f}"
+            numpy_available = bool(np is not None)
+            cache_key = _disk_ocr_cache_key(actual_sha)
             cached_res = _load_disk_ocr_cache(root_resolved).get(cache_key) if use_cache else None
             try:
-                if isinstance(cached_res, dict) and "passed" in cached_res and "flags" in cached_res:
+                if (
+                    isinstance(cached_res, dict)
+                    and "passed" in cached_res
+                    and "flags" in cached_res
+                    and cached_res.get("numpy_available") is numpy_available
+                ):
                     ocr_res = cached_res
                 else:
                     ocr_res = screen_image_fn(str(resolved))
@@ -8495,35 +8734,13 @@ def validate_manifest_entry_sha256_and_disk_ocr(
                             "flags": list(ocr_res.get("flags") or []),
                             "ocr_summary": str(ocr_res.get("ocr_summary") or ""),
                             "ocr_used": True,
+                            "numpy_available": numpy_available,
                         }
                         _save_disk_ocr_cache(root_resolved)
                 if isinstance(ocr_res, dict) and (ocr_res.get("passed") is False or bool(ocr_res.get("flags"))):
-                    disk_flags = [str(f) for f in (ocr_res.get("flags") or [])]
-                    is_v6_sha_verified = (
-                        actual_sha == sha_str
-                        and int(entry.get("screening_schema_version") or 0) >= SCREENING_SCHEMA_VERSION
-                        and str(entry.get("screening_method") or "").strip().lower() == "vision_ocr_verified_v6"
-                        and bool(entry.get("screening_passed"))
+                    violations.append(
+                        f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
                     )
-                    hard_prefixes = (
-                        "ocr_watermark:",
-                        "ocr_brand:",
-                        "ocr_url:",
-                        "ocr_payment_card_",
-                        "ocr_engine_unavailable",
-                        "tiled_watermark_fft",
-                        "diagonal_watermark_pattern",
-                    )
-                    latin_flags = [f for f in disk_flags if f.startswith("ocr_foreign_latin:")]
-                    has_hard_flag = (
-                        any(f.startswith(hard_prefixes) for f in disk_flags)
-                        or len(latin_flags) >= 3
-                        or (not disk_flags and ocr_res.get("passed") is False)
-                    )
-                    if not is_v6_sha_verified or has_hard_flag:
-                        violations.append(
-                            f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
-                        )
             except (ImportError, ModuleNotFoundError) as exc:
                 is_missing_pil = (
                     getattr(exc, "name", "") == "PIL"
@@ -8688,7 +8905,9 @@ def _validate_manifest_entry_provenance_and_editorial(
         non_empty_flags = [str(f).strip() for f in flags_raw if str(f).strip()]
         if non_empty_flags:
             violations.append(f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest")
-    audit_manifest_visual_verification(entry, label, require_provenance=require_provenance, violations=violations)
+    audit_manifest_visual_verification(
+        entry, label, require_provenance=require_provenance, violations=violations, require_v6_keys=require_provenance,
+    )
     validate_manifest_entry_sha256_and_disk_ocr(
         entry, label, rel_path_raw=rel_path_raw, root=root, root_resolved=root_resolved,
         require_provenance=require_provenance, check_disk_ocr=check_disk_ocr,
