@@ -90,7 +90,7 @@ We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdic
 - صحيفة طريق الشعب — احتجاجات كوادر هيئة البحث العلمي: https://www.tareeqashaab.com/index.php/newspaper-articles/37254-al-dd-36-alsnt-92-alkhmys-29-tshryn-alawl-2026
 - صحيفة المدى — دمج وزارة العلوم والتكنولوجيا 2015: https://www.almadapaper.net/file/archiveto2615/3695/Issue%201091.pdf
 - Legal 500 — قراءة قانونية لنظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025: https://www.legal500.com/intelligence/iraq/corporate-commercial-law/iraq%27s-new-e-commerce-regulation
-- المغزى القانوني — الإطار التشريعي للتجارة الإلكترونية وحماية البيانات: https://almaghza.com/law/iraq/
+- نور آي سوليوشنز — الإطار التشريعي لحماية البيانات والذكاء الاصطناعي في العراق 2026: https://nooraisolutions.com/blog/iraq-ai-data-rules-2026/
 - قناة المملكة الأردنية — تجربة وزارة الاقتصاد الرقمي والريادة (2019): https://almamlakatv.com/ar/news/19030-%D9%88%D8%B2%D8%A7%D8%B1%D8%A9-%D8%A7%D9%84%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D8%A7%D9%84%D8%B1%D9%82%D9%85%D9%8A-%D8%AA%D9%87%D8%AF%D9%81-%D9%84%D9%80-%D9%85%D8%A3%D8%B3%D8%B3%D8%A9-%D8%AF%D8%B9%D9%85-%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%AF%D8%A9
 
 ---

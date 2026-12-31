@@ -401,7 +401,7 @@ OPTIMAL_MASTERING_STACK: dict[str, object] = {
         "upload_encoder": "libx264",
         "codec": "h264",
         "video_tag": "avc1",
-        "accepted_secondary_codecs": ("hevc",),
+        "accepted_secondary_codecs": (),
         "profile": "High",
         "level": "4.2",
         "bitrate_mbps_range": (10, 12),
@@ -1589,11 +1589,17 @@ def _render_dialogue_stem(
     dlg_fmt = _mix_format_filter(use_soxr=use_soxr)
     trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
 
-    # Pad short stems (< 3.0s) before Pass-1 measurement so loudnorm fills its
-    # momentary/short-term buffers cleanly (digital silence is excluded by EBU R128 gating).
+    # For short stems (< 3.0s), loop the trimmed speech segment during Pass-1 measurement
+    # instead of padding with trailing digital silence (which dilutes EBU R128 boundary blocks
+    # and causes Pass-2 to overshoot -14.0 +/- 1.0 LUFS once trimmed back to `duration`).
     needs_pad = duration < MIN_LOUDNORM_STEM_DURATION_S
     pad_target_s = max(duration, LOUDNORM_SHORT_STEM_PAD_S) if needs_pad else None
-    pad_stage = f",apad=whole_dur={pad_target_s:.6f}" if pad_target_s is not None else ""
+    if pad_target_s is not None:
+        loop_samples = max(1, int(math.ceil(duration * DUBBING_STEM_SAMPLE_RATE)))
+        loop_count = max(1, int(math.ceil(pad_target_s / max(duration, 0.05))) - 1)
+        pad_stage = f",aloop=loop={loop_count}:size={loop_samples},atrim=0:{pad_target_s:.6f},asetpts=PTS-STARTPTS"
+    else:
+        pad_stage = ""
 
     voice_align_db = probe_voice_alignment_gain_db(
         voice_path,
@@ -1601,7 +1607,7 @@ def _render_dialogue_stem(
         use_soxr=use_soxr,
         tts_mastering=tts_mastering,
         voice_pcm=voice_pcm,
-        pad_duration_s=pad_target_s,
+        pad_duration_s=None,
         timeout=timeout,
     )
     pre_chain = _build_voice_prep_chain(
@@ -2620,6 +2626,8 @@ def probe_voice_alignment_gain_db(
         "-f", "null", "-",
     ]
     proc = run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
+    if proc is None:
+        return 0.0
     measured_i = _parse_ebur128_integrated_lufs(proc.stderr or "")
     if measured_i is None:
         return 0.0
@@ -3440,18 +3448,14 @@ def _run_finalize_pipeline(
         if already_mixed:
             mix_source = eff_voice
         else:
-            voice_align_db = (
-                probe_voice_alignment_gain_db(
-                    eff_voice,
-                    target_lufs=lufs,
-                    tts_mastering=tts_mastering,
-                    voice_pcm=False,
-                    base_dir=mix_voice_base,
-                    pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S if vdur < MIN_LOUDNORM_DURATION_S else None,
-                    timeout=timeout,
-                )
-                if (music_path is not None or bool(sounds) or tts_mastering)
-                else 0.0
+            voice_align_db = probe_voice_alignment_gain_db(
+                eff_voice,
+                target_lufs=lufs,
+                tts_mastering=tts_mastering,
+                voice_pcm=False,
+                base_dir=mix_voice_base,
+                pad_duration_s=None,
+                timeout=timeout,
             )
             mix_cmd = build_mix_cmd(
                 eff_voice, sounds, music_path, music_db, vdur, mixed,
@@ -5047,6 +5051,7 @@ def _measure_loudnorm_pass1(
     true_peak_dbtp: float = -1.0,
     lra: float = 11.0,
     pad_duration_s: float | None = None,
+    pre_loudnorm_gain_db: float = 0.0,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object] | None:
     """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) without redundant 48 kHz resampling."""
@@ -5057,7 +5062,13 @@ def _measure_loudnorm_pass1(
         lra=lra,
         print_format="json",
     )
-    af = f"apad=whole_dur={float(pad_duration_s):.6f},{base_ln}" if (pad_duration_s and pad_duration_s > 0.0) else base_ln
+    af_parts: list[str] = []
+    if abs(float(pre_loudnorm_gain_db)) >= 0.005:
+        af_parts.extend([f"volume={float(pre_loudnorm_gain_db):.2f}dB", PREMIX_SAFETY_LIMITER_FILTER])
+    if pad_duration_s and pad_duration_s > 0.0:
+        af_parts.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
+    af_parts.append(base_ln)
+    af = ",".join(af_parts)
     proc = run_subprocess(
         [
             *_ffmpeg_base_cmd(loglevel=None, vn=True),
@@ -5364,7 +5375,7 @@ def _build_x264_video_args(
         f"open-gop=0:scenecut=0:interlaced=0:tff=0:cabac=1:8x8dct=1:"
         f"aq-mode={int(eff_spec['aq_mode'])}:deblock={eff_spec['deblock']}:ref={refs}:"
         "colorprim=bt709:transfer=bt709:colormatrix=bt709:"
-        "chromaloc=0:aud=1:nal-hrd=vbr:range=tv"
+        "chromaloc=0:aud=1:nal-hrd=vbr:fullrange=off"
     )
     rate_args = ["-crf", str(crf)] if crf is not None else ["-b:v", str(eff_spec["video_bitrate"])]
     tag_args = ["-tag:v", str(eff_spec["video_tag"])] if eff_spec.get("video_tag") else []
@@ -5444,6 +5455,7 @@ def _build_export_audio_filter(
     video_duration: float | None,
     aac_headroom: bool = True,
     require_measured_loudnorm: bool = False,
+    pre_loudnorm_gain_db: float = 0.0,
 ) -> tuple[str, list[str]]:
     """Build canonical 48 kHz audio filter chain (2-pass or single-pass loudnorm with
     `-1.5 dBTP` AAC-LC headroom and post-loudnorm peak limiting, video-duration pad/trim,
@@ -5462,6 +5474,8 @@ def _build_export_audio_filter(
             measured_loudnorm=measured_loudnorm,
         )
         af_stages.append(resample)
+        if abs(float(pre_loudnorm_gain_db)) >= 0.005:
+            af_stages.extend([f"volume={float(pre_loudnorm_gain_db):.2f}dB", PREMIX_SAFETY_LIMITER_FILTER])
         if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
             af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
         af_stages.extend([ln, resample, _post_resample_peak_limiter(aac_headroom=aac_headroom)])
@@ -5520,6 +5534,7 @@ def build_export_profile_cmd(
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
     require_measured_loudnorm: bool = False,
+    pre_loudnorm_gain_db: float = 0.0,
 ) -> list[str]:
     """Construct the canonical FFmpeg command for a 16:9 SDR ITU-R BT.709 export profile
     (`youtube-8k60` or `facebook-1080p60`)."""
@@ -5584,6 +5599,7 @@ def build_export_profile_cmd(
         video_duration=video_duration,
         aac_headroom=_profile_uses_aac_headroom(spec),
         require_measured_loudnorm=require_measured_loudnorm,
+        pre_loudnorm_gain_db=pre_loudnorm_gain_db,
     )
     return cmd + [
         "-af", af_chain,
@@ -5718,6 +5734,7 @@ def build_export_profile_two_pass_cmds(
     video_duration: float | None = None,
     loudnorm_pad_duration_s: float | None = None,
     audio_duration: float | None = None,
+    pre_loudnorm_gain_db: float = 0.0,
 ) -> tuple[list[str], list[str]]:
     """Construct the `(pass1_cmd, pass2_cmd)` pair for true 2-pass VBR export."""
     shared_kw = dict(
@@ -5736,7 +5753,7 @@ def build_export_profile_two_pass_cmds(
         audio_path=audio_path, apply_loudnorm=apply_loudnorm, use_soxr=use_soxr,
         measured_loudnorm=measured_loudnorm, pass_num=2, has_audio=has_audio,
         video_duration=video_duration, loudnorm_pad_duration_s=loudnorm_pad_duration_s,
-        audio_duration=audio_duration, **shared_kw,
+        audio_duration=audio_duration, pre_loudnorm_gain_db=pre_loudnorm_gain_db, **shared_kw,
     )
     return pass1_cmd, pass2_cmd
 
@@ -5806,7 +5823,8 @@ def _am_probe_export_durations_and_loudnorm(
     eff_tp: float,
     probe_timeout: float,
     timeout: float,
-) -> tuple[float | None, float | None, float | None, bool, Mapping[str, object] | None]:
+    use_soxr: bool | None = None,
+) -> tuple[float | None, float | None, float | None, bool, Mapping[str, object] | None, float]:
     eff_video_dur = video_duration
     if eff_video_dur is None:
         try:
@@ -5821,23 +5839,41 @@ def _am_probe_export_durations_and_loudnorm(
         eff_audio_dur = _probe_audio_duration_safe(audio_src_p, timeout=probe_timeout) or eff_video_dur
 
     short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if (eff_audio_dur is not None and eff_audio_dur < MIN_LOUDNORM_DURATION_S) else None
+    pre_loudnorm_gain_db = 0.0
     if has_audio and eff_apply_loudnorm and eff_measured is None:
         audio_src = eff_audio_path if eff_audio_path is not None else video_path
+        try:
+            probed_gain = probe_voice_alignment_gain_db(
+                audio_src,
+                target_lufs=float(spec["loudness_lufs"]),
+                use_soxr=use_soxr,
+                timeout=timeout,
+            )
+            if abs(probed_gain) >= 0.5:
+                pre_loudnorm_gain_db = probed_gain
+        except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
+            pre_loudnorm_gain_db = 0.0
         pad_candidates = (short_pad_s, LOUDNORM_SHORT_CLIP_PAD_S) if (short_pad_s is None and eff_audio_dur is not None) else (short_pad_s,)
         try:
             for pad_try in pad_candidates:
                 short_pad_s = pad_try
-                eff_measured = _measure_loudnorm_pass1(
-                    audio_src, target_lufs=float(spec["loudness_lufs"]),
-                    true_peak_dbtp=eff_tp, pad_duration_s=short_pad_s, timeout=timeout,
+                pass1_kw: dict[str, object] = dict(
+                    target_lufs=float(spec["loudness_lufs"]),
+                    true_peak_dbtp=eff_tp,
+                    pad_duration_s=short_pad_s,
+                    timeout=timeout,
                 )
+                if abs(pre_loudnorm_gain_db) >= 0.005:
+                    pass1_kw["pre_loudnorm_gain_db"] = pre_loudnorm_gain_db
+                eff_measured = _measure_loudnorm_pass1(audio_src, **pass1_kw)
                 if eff_measured is not None:
                     break
         except TypeError:
             eff_measured = None
         if eff_measured is None:
             eff_apply_loudnorm = False
-    return eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured
+            pre_loudnorm_gain_db = 0.0
+    return eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured, pre_loudnorm_gain_db
 
 
 def export_for_profile(
@@ -5891,10 +5927,11 @@ def export_for_profile(
                 tmp_tts_dir = tempfile.TemporaryDirectory(prefix="export_tts_")
                 eff_audio_path = _wrap_gemini_pcm_default(Path(eff_audio_path), Path(tmp_tts_dir.name) / "tts_24k.wav")
 
-        eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured = _am_probe_export_durations_and_loudnorm(
+        eff_video_dur, eff_audio_dur, short_pad_s, eff_apply_loudnorm, eff_measured, pre_loudnorm_gain_db = _am_probe_export_durations_and_loudnorm(
             video_path, Path(eff_audio_path) if eff_audio_path is not None else None,
             has_audio=has_audio, video_duration=video_duration, eff_apply_loudnorm=eff_apply_loudnorm,
             eff_measured=eff_measured, spec=spec, eff_tp=eff_tp, probe_timeout=probe_timeout, timeout=timeout,
+            use_soxr=use_soxr,
         )
         cmd_kwargs = dict(
             audio_path=eff_audio_path, preset=preset, input_interlaced=in_interlaced,
@@ -5903,6 +5940,8 @@ def export_for_profile(
             loudnorm_pad_duration_s=short_pad_s if eff_measured is not None else None,
             audio_duration=eff_audio_dur, **color_kw,
         )
+        if abs(pre_loudnorm_gain_db) >= 0.005:
+            cmd_kwargs["pre_loudnorm_gain_db"] = pre_loudnorm_gain_db
         if two_pass:
             with tempfile.TemporaryDirectory(prefix="ffmpeg_2pass_") as tmp_dir:
                 is_x265 = str(spec.get("video_codec") or "").lower() == "libx265"

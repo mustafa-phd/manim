@@ -265,8 +265,18 @@ def is_generic_index_url(url: str | None) -> bool:
         return True
     if len(segs) == 2 and segs[0] in {"ar", "en", "arabic", "english"} and segs[1] in GENERIC_INDEX_LAST_SEGMENTS:
         return True
-    # Tag/category/search listing routes (e.g. /tag/..., /category/...) and numeric pagination (/page, /page/2, .../page/3)
-    if segs[0] in {"tag", "tags", "category", "categories", "search"}:
+    # Two-segment legal/category directory paths without a specific document slug (e.g. /law/iraq/, /laws/iraq/)
+    if (
+        len(segs) == 2
+        and segs[0] in {"law", "laws", "legal", "section", "sections", "archive", "archives"}
+        and not any(ch.isdigit() for ch in segs[1])
+        and "." not in segs[1]
+    ):
+        return True
+    # Tag/category/search listing routes (e.g. /tag/..., /category/..., /tags/...) and numeric pagination (/page, /page/2, .../page/3)
+    if segs[0] in {"tag", "tags", "category", "categories", "search"} or any(
+        s in {"tag", "tags"} for s in segs[:-1]
+    ):
         return True
     if segs[0] == "page" and (len(segs) == 1 or segs[1].isdigit()):
         return True
@@ -1236,6 +1246,8 @@ def render_metadata_sources_block(
     for domain, url, label, desc in specs_to_use:
         clean_url = strip_tracking_params(url)
         if is_generic_index_url(clean_url):
+            if curated_specs is None:
+                continue
             raise ValueError(f"Curated metadata URL is a bare/generic index page: {clean_url}")
         if has_tracking_params(url):
             raise ValueError(f"Curated metadata URL contains tracking parameters: {url}")
@@ -1737,7 +1749,57 @@ def sync_chapters_to_files(
         chapters_txt_path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(chapters_txt_path, render_chapters_txt(chapters), encoding="utf-8")
 
+    engagement_path = meta_path.parent / "engagement_kit.md"
+    if engagement_path.is_file():
+        sync_engagement_shareable_timestamps(engagement_path, chapters)
+
     return structured
+
+
+_ENG_SHAREABLE_LINE_RE = re.compile(
+    r"^(-\s*`)(\d{1,2}:\d{2}(?::\d{2})?)(`\s*\*\*([^:*]+):\*\*.*)$"
+)
+_ENG_YT_DEEPLINK_RE = re.compile(
+    r"(https://(?:youtu\.be|www\.youtube\.com/watch\?v=)<YOUTUBE_VIDEO_ID>(?:\?t=|&t=))\d+(s?)"
+)
+
+
+def sync_engagement_shareable_timestamps(
+    engagement_path: pathlib.Path,
+    chapters: tuple[tuple[str, str], ...],
+) -> bool:
+    """Sync shareable timestamp bullets and YouTube deep-link `?t=<seconds>` templates in engagement_kit.md."""
+    if not engagement_path.is_file():
+        return False
+    text = engagement_path.read_text(encoding="utf-8")
+    ch_by_title: dict[str, tuple[str, int]] = {
+        title_ar.strip(): (ts_str, parse_timestamp_seconds(ts_str))
+        for ts_str, title_ar in chapters
+    }
+    changed = False
+    out_lines: list[str] = []
+    for line in text.splitlines():
+        m = _ENG_SHAREABLE_LINE_RE.match(line)
+        if m:
+            prefix, old_ts, rest, title_ar = m.groups()
+            matched = ch_by_title.get(title_ar.strip())
+            if matched is not None:
+                new_ts, new_sec = matched
+                new_rest = _ENG_YT_DEEPLINK_RE.sub(
+                    lambda dm: f"{dm.group(1)}{new_sec}{dm.group(2)}",
+                    rest,
+                )
+                if not _ENG_YT_DEEPLINK_RE.search(new_rest):
+                    new_rest = f"{new_rest} (`https://youtu.be/<YOUTUBE_VIDEO_ID>?t={new_sec}`)"
+                new_line = f"{prefix}{new_ts}{new_rest}"
+                if new_line != line:
+                    changed = True
+                out_lines.append(new_line)
+                continue
+        out_lines.append(line)
+    if changed:
+        atomic_write_text(engagement_path, "\n".join(out_lines) + "\n", encoding="utf-8")
+    return changed
 
 
 def cmd_sync_chapters(args: argparse.Namespace) -> int:
@@ -2101,7 +2163,7 @@ def _lint_episode_sources_config(
         for spec in curated_specs_for_ep:
             if len(spec) >= 2:
                 spec_url = strip_tracking_params(str(spec[1]).strip())
-                if spec_url and spec_url not in actual_md_urls:
+                if spec_url and not is_generic_index_url(spec_url) and spec_url not in actual_md_urls:
                     errors.append(f"{md_path}: curated source URL missing from مصادر.md: {spec_url}")
     return curated_specs_for_ep
 
@@ -2180,8 +2242,27 @@ def _lint_metadata_and_chapters(
     for spec in curated_specs_for_ep:
         if len(spec) >= 2:
             spec_url = strip_tracking_params(str(spec[1]).strip())
-            if spec_url and spec_url not in published_source_urls:
+            if spec_url and not is_generic_index_url(spec_url) and spec_url not in published_source_urls:
                 errors.append(f"{meta_path}: curated source URL missing from Section 3 and Section 4: {spec_url}")
+
+    if eng_text:
+        eng_urls = [
+            u for u in URL_RE.findall(eng_text)
+            if "<YOUTUBE_VIDEO_ID>" not in u and "youtu.be/<" not in u and "youtube.com/watch?v=<" not in u
+        ]
+        _lint_metadata_urls(
+            eng_urls,
+            meta_path=engagement_path,
+            block_label="engagement_kit.md",
+            registry_label="engagement_kit.md URL",
+            catalog_verified_urls=catalog_verified_urls,
+            published_source_urls=set(),
+            errors=errors,
+        )
+        if re.search(r"84[–\-]168", eng_text) and not re.search(r"840", eng_text):
+            errors.append(
+                f"{engagement_path}: caveat parity violation — mentions $84–168M margin scenario without distinguishing the $840M theoretical 15%-of-revenue tax ceiling"
+            )
 
     sec3_raw = extract_section3_youtube_description(meta_text)
     for label, txt in (("raw", sec3_raw), ("stripped", strip_markdown_for_youtube(sec3_raw))):

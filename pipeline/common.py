@@ -342,7 +342,7 @@ CANONICAL_EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "pix_fmt": "yuv420p",
         "preset": "slow",
         "refs": 4,
-        "accepted_secondary_codecs": ("hevc",),
+        "accepted_secondary_codecs": (),
         "color_space": "bt709",
         "color_primaries": "bt709",
         "color_trc": "bt709",
@@ -366,8 +366,8 @@ CANONICAL_EXPORT_PROFILES: dict[str, dict[str, object]] = {
         "loudness_lufs": -14.0,
         "loudness_tolerance_lu": 1.0,
         "true_peak_dbtp": -1.0,
-        "accepted_pre_upload_codecs": ("h264", "avc1", "hevc", "hvc1", "hev1"),
-        "codec_label": "H.264 High@L4.2 (h264/avc1; HEVC also accepted)",
+        "accepted_pre_upload_codecs": ("h264", "avc1"),
+        "codec_label": "H.264 High@L4.2 (h264/avc1)",
         "fix_codec": (
             "Encode with `-c:v libx264 -tag:v avc1 -profile:v high -level 4.2 -pix_fmt yuv420p` "
             "(canonical Facebook 1080p60 SDR BT.709)."
@@ -927,7 +927,10 @@ def inject_png_cicp_bytes(
 ) -> bytes:
     """Return PNG bytes with a W3C PNG Third Edition ``cICP`` chunk placed right after ``IHDR``.
 
-    Idempotent: strips any prior ``cICP`` chunks before inserting the new chunk with a valid CRC32.
+    When ``cicp_payload`` is sRGB (default), also injects a standard 13-byte ``sRGB`` fallback chunk
+    (perceptual intent ``0``) and strips any ``iCCP`` / prior ``sRGB`` chunks so legacy PNG decoders
+    such as Pillow recognize sRGB without violating the PNG prohibition on dual ``iCCP`` + ``sRGB``.
+    Idempotent: strips any prior ``cICP`` chunks before inserting the new chunk(s) with valid CRC32.
     Fails closed on malformed PNG signatures, truncated chunks, missing ``IHDR``, or invalid payload length.
     """
     if not isinstance(cicp_payload, (bytes, bytearray)) or len(cicp_payload) != 4:
@@ -938,6 +941,13 @@ def inject_png_cicp_bytes(
     payload_b = bytes(cicp_payload)
     crc = zlib.crc32(b"cICP" + payload_b) & 0xFFFFFFFF
     cicp_chunk = struct.pack(">I", 4) + b"cICP" + payload_b + struct.pack(">I", crc)
+    is_srgb = payload_b == PNG_CICP_SRGB_PAYLOAD
+    srgb_chunk = (
+        struct.pack(">I", 1) + b"sRGB" + b"\x00" + struct.pack(">I", zlib.crc32(b"sRGB\x00") & 0xFFFFFFFF)
+        if is_srgb
+        else b""
+    )
+    strip_types = (b"cICP", b"sRGB", b"iCCP") if is_srgb else (b"cICP",)
 
     out = bytearray(_PNG_SIGNATURE)
     pos = 8
@@ -950,12 +960,14 @@ def inject_png_cicp_bytes(
         chunk_end = pos + 12 + length
         if chunk_end > n:
             raise ValueError(f"Truncated PNG chunk {ctype!r}")
-        if ctype == b"cICP":
+        if ctype in strip_types:
             pos = chunk_end
             continue
         out.extend(raw[pos:chunk_end])
         if ctype == b"IHDR" and not inserted:
             out.extend(cicp_chunk)
+            if srgb_chunk:
+                out.extend(srgb_chunk)
             inserted = True
         pos = chunk_end
         if ctype == b"IEND":

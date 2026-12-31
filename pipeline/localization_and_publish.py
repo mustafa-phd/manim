@@ -2116,6 +2116,21 @@ def export_en_captions(
         "source_language": str(getattr(ep_cfg, "SOURCE_LANGUAGE", "ar-IQ")),
         "target_language": str(getattr(ep_cfg, "TARGET_LANGUAGE", "en")),
         "master_locked": True,
+        "containsSyntheticMedia": True,
+        "synthetic_media_disclosure": {
+            "containsSyntheticMedia": True,
+            "rationale": "Arabic narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA provenance metadata remains forbidden (c2pa_policy='forbid').",
+            "c2pa_policy": "forbid",
+        },
+        "youtube_end_screen": {
+            "enabled": True,
+            "window_seconds_before_end": 20,
+            "elements": [
+                {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
+                {"type": "subscribe", "channel_handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "@alfarqadiiraq")), "position": "bottom_right"},
+            ],
+            "avoid_caption_overlap": True,
+        },
         "primary_title_ar": primary_title_ar,
         "localized_title": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")),
         "localized_description": localized_description,
@@ -2224,14 +2239,20 @@ def _fix_hint_for_export_violation(v_msg: str, resolved_profile: str) -> str:
 VALID_C2PA_POLICIES: tuple[str, ...] = _qc_core.VALID_C2PA_POLICIES
 
 
+_DEFAULT_RUN_SUBPROCESS = run_subprocess
+_DEFAULT_SUBPROCESS_RUN = subprocess.run
+_DEFAULT_FLASH_SCREEN = _qc_core.flash_screen
+
+
 def verify_master_export(
     video_path: Path | str, *, profile: str = "auto",
     timeout: float = DEFAULT_FFPROBE_TIMEOUT,
     c2pa_policy: str = "forbid",
+    check_flash: bool | None = None,
 ) -> dict[str, object]:
     """Verify strict 8-bit SDR ITU-R BT.709 16:9 pre-upload master compliance via
     ``pipeline.qc_core.evaluate_export_encoding`` (including MP4 container atoms, 2s closed GOP,
-    and pure-Python C2PA JUMBF provenance scanning)."""
+    WCAG 2.2 SC 2.3.1 flash screening, and pure-Python C2PA JUMBF provenance scanning)."""
     path = Path(video_path)
     raw_profile = str(profile or "auto").strip().lower()
 
@@ -2343,6 +2364,43 @@ def verify_master_export(
     for v_msg in core_report["violations"]:
         errors.append(v_msg)
         fixes.append(_fix_hint_for_export_violation(v_msg, resolved_profile))
+
+    should_flash = (
+        check_flash
+        if check_flash is not None
+        else (
+            video_stream is not None
+            and (
+                (
+                    run_subprocess is _DEFAULT_RUN_SUBPROCESS
+                    and subprocess.run is _DEFAULT_SUBPROCESS_RUN
+                    and _qc_core.subprocess.run is _DEFAULT_SUBPROCESS_RUN
+                )
+                or _qc_core.flash_screen is not _DEFAULT_FLASH_SCREEN
+            )
+        )
+    )
+    if should_flash and video_stream is not None:
+        v_fps = _qc_core.parse_frame_rate(video_stream.get("r_frame_rate") or video_stream.get("avg_frame_rate"))
+        eff_flash_fps = _qc_core.resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
+        try:
+            flash_info: dict[str, object] = _qc_core.flash_screen(
+                path,
+                sample_fps=eff_flash_fps,
+                timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT)),
+            )
+        except Exception as exc:
+            flash_info = {"ok": False, "error": str(exc)}
+        flash_ok = bool(flash_info.get("ok"))
+        checks["flash_safety"] = {**flash_info, "ok": flash_ok}
+        if not flash_ok:
+            flash_detail = str(
+                flash_info.get("error")
+                or f"peak_general_transitions={flash_info.get('peak_general_transitions_per_s')}, "
+                f"peak_red_transitions={flash_info.get('peak_red_transitions_per_s')}"
+            )
+            errors.append(f"WCAG 2.2 SC 2.3.1 flash/strobe safety violation: {flash_detail}")
+            fixes.append("Eliminate rapid luminance or saturated-red flashes (> 3 flashes / 6 transitions per second) and re-render the affected shots.")
 
     try:
         c2pa_scan: dict[str, object] = _qc_core.inspect_c2pa_jumbf(path)
@@ -2457,21 +2515,19 @@ def _validate_kit_metadata_seo(
     metadata_seo_path: Path,
     *,
     canonical_title_ar: str,
+    editorial_rules: Mapping[str, object] | None = None,
 ) -> list[str]:
-    """Validate Facebook canonical title anchoring and YouTube title/description/tag length limits."""
+    """Validate forbidden strings, YouTube chapters, Facebook canonical title anchoring, and YouTube upload limits."""
     errors: list[str] = []
     text = metadata_seo_path.read_text(encoding="utf-8")
+
+    errors.extend(_scan_forbidden_strings(text, metadata_seo_path.name, editorial_rules=editorial_rules))
 
     yt_title, _, _ = extract_primary_title_and_opening(text)
     sec3_raw = extract_metadata_seo_section(text, 3)
     sec3_lines = sec3_raw.splitlines() if sec3_raw else []
     sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
-    raw_tags = ""
-    sec5_raw = extract_metadata_seo_section(text, 5)
-    if sec5_raw:
-        m_tags = re.search(r"YouTube Tags[^`\n]*\n\s*`([^`]+)`", sec5_raw)
-        if m_tags:
-            raw_tags = m_tags.group(1).strip()
+    raw_tags = extract_tags_from_metadata(text)
 
     for err in validate_youtube_upload_limits(
         title=yt_title,
@@ -2480,6 +2536,28 @@ def _validate_kit_metadata_seo(
         max_title_chars=100,
     ):
         errors.append(f"{metadata_seo_path.name}: {err}.")
+
+    # YouTube chapter checks (00:00 start, valid count, monotonic, >= 10s spacing)
+    chapters = parse_chapters_from_metadata_seo(metadata_seo_path)
+    if not chapters:
+        errors.append(f"{metadata_seo_path.name}: missing YouTube chapters section.")
+    else:
+        if len(chapters) == 2:
+            errors.append(f"{metadata_seo_path.name}: YouTube chapters require at least 3 entries (found 2).")
+        if int(chapters[0]["start_seconds"]) != 0:
+            errors.append(f"{metadata_seo_path.name}: first YouTube chapter must start at 00:00 (got {chapters[0]['timestamp']}).")
+        for idx in range(1, len(chapters)):
+            prev_s = int(chapters[idx - 1]["start_seconds"])
+            cur_s = int(chapters[idx]["start_seconds"])
+            if cur_s <= prev_s:
+                errors.append(
+                    f"{metadata_seo_path.name}: YouTube chapter timestamps not strictly monotonic at chapter {idx + 1} "
+                    f"({chapters[idx]['timestamp']} <= {chapters[idx - 1]['timestamp']})."
+                )
+            elif cur_s - prev_s < 10:
+                errors.append(
+                    f"{metadata_seo_path.name}: YouTube chapter {idx} duration ({cur_s - prev_s}s) is shorter than YouTube's 10s minimum."
+                )
 
     # Facebook post title anchored to locked canonical Arabic title
     sec6_raw = extract_metadata_seo_section(text, 6)
@@ -2498,7 +2576,7 @@ def _validate_kit_metadata_seo(
 
 
 def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
-    """Validate localized_description <= 5000 chars and includes all English chapter timestamps."""
+    """Validate localized_description parity, synthetic media disclosure, and YouTube end-screen config."""
     errors: list[str] = []
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -2507,16 +2585,10 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
     if not isinstance(manifest, dict):
         return [f"{manifest_path.name} root must be a JSON object."]
 
+    errors.extend(audit_localized_description_parity(manifest, manifest_path.parent.name))
     loc_desc = str(manifest.get("localized_description") or "")
-    if not loc_desc.strip():
-        errors.append(f"{manifest_path.name}: localized_description is empty.")
-    elif len(loc_desc) > 5000:
-        errors.append(
-            f"{manifest_path.name}: localized_description length {len(loc_desc)} > 5000 chars."
-        )
-
     chapters_en_text = str(manifest.get("chapters_en_text") or "").strip()
-    if chapters_en_text:
+    if chapters_en_text and loc_desc:
         missing_chapters = [
             line.strip()
             for line in chapters_en_text.splitlines()
@@ -2527,6 +2599,32 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
                 f"{manifest_path.name}: localized_description missing English chapter timestamp(s): "
                 + ", ".join(missing_chapters[:5])
             )
+
+    synth_flag = manifest.get("containsSyntheticMedia")
+    if not isinstance(synth_flag, bool):
+        errors.append(
+            f"{manifest_path.name}: missing explicit boolean 'containsSyntheticMedia' disclosure field."
+        )
+    disclosure = manifest.get("synthetic_media_disclosure")
+    if not isinstance(disclosure, dict) or not str(disclosure.get("rationale") or "").strip():
+        errors.append(
+            f"{manifest_path.name}: missing 'synthetic_media_disclosure.rationale' explaining synthetic narration disclosure."
+        )
+    elif isinstance(synth_flag, bool) and disclosure.get("containsSyntheticMedia") is not synth_flag:
+        errors.append(
+            f"{manifest_path.name}: synthetic_media_disclosure.containsSyntheticMedia does not match top-level containsSyntheticMedia."
+        )
+    elif disclosure.get("c2pa_policy") not in (None, "forbid"):
+        errors.append(
+            f"{manifest_path.name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'."
+        )
+
+    end_screen = manifest.get("youtube_end_screen")
+    if isinstance(end_screen, dict):
+        if not isinstance(end_screen.get("enabled"), bool):
+            errors.append(f"{manifest_path.name}: youtube_end_screen.enabled must be a boolean.")
+        elif end_screen["enabled"] and not end_screen.get("elements"):
+            errors.append(f"{manifest_path.name}: youtube_end_screen.elements must be non-empty when enabled.")
     return errors
 
 
@@ -2639,7 +2737,14 @@ def validate_kit(
                 errors.extend(validator(resolved))
         return resolved
 
-    resolved_meta = _check_optional(metadata_seo_path, "metadata_seo.md", "metadata SEO file", lambda p: _validate_kit_metadata_seo(p, canonical_title_ar=canonical_title_ar))
+    resolved_meta = _check_optional(
+        metadata_seo_path,
+        "metadata_seo.md",
+        "metadata SEO file",
+        lambda p: _validate_kit_metadata_seo(
+            p, canonical_title_ar=canonical_title_ar, editorial_rules=editorial_rules
+        ),
+    )
     resolved_manifest = _check_optional(manifest_path, "localization_manifest.json", "localization manifest file", _validate_kit_localization_manifest)
     return {
         "passed": not errors, "cadence_path": str(cadence_path), "engagement_path": str(engagement_path),

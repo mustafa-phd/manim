@@ -525,6 +525,21 @@ def main(argv=None):
         encoding="utf-8",
     )
     qc = json.loads(Path(a.qc).read_text(encoding="utf-8")) if a.qc and Path(a.qc).exists() else None
+    if isinstance(qc, dict):
+        if qc.get("status") is not None:
+            qc_status = qc["status"]
+        elif "ok" in qc:
+            qc_status = "PASS" if qc["ok"] else "FAIL"
+        elif "passed" in qc:
+            qc_status = "PASS" if qc["passed"] else "FAIL"
+        else:
+            qc_status = "UNKNOWN"
+        qc_findings = qc.get("findings")
+        if qc_findings is None:
+            qc_findings = qc.get("violations", qc.get("errors", []))
+    else:
+        qc_status = None
+        qc_findings = None
     manifest = {
         "schema_version": "1.1.0",
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -534,8 +549,8 @@ def main(argv=None):
         "metadata": metadata_entry,
         "sources": sources_entry,
         "checksums_file": "checksums.sha256",
-        "qc_status": qc["status"] if qc else None,
-        "qc_findings": qc["findings"] if qc else None,
+        "qc_status": qc_status,
+        "qc_findings": qc_findings,
         "c2pa_audit": {
             "policy": a.c2pa_policy,
             "scanned_count": len(c2pa_state["entries"]),
