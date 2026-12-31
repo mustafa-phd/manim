@@ -26,6 +26,7 @@ import re
 import shutil
 import site
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -94,7 +95,6 @@ from pipeline.common import (
     parse_ast_cached as _parse_ast_cached,
     parse_frame_rate as _common_parse_frame_rate,
     project_export_profile,
-    read_png_cicp,
     read_png_dimensions,
     resolve_export_profile,
     run_subprocess as _common_run_subprocess,
@@ -318,6 +318,12 @@ _LATIN_QUESTION_ADJ_ARABIC_RE = re.compile(
     r"(?:[\u0600-\u06FF]\s*\?+|\?+\s*[\u0600-\u06FF])"
 )
 _ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_ARABIC_CUE_PUNCT = "،.؛:؟!«»()[]—-\"'"
+_CHAPTER_CLASS_RE = re.compile(r"^Chapter(\d+)$")
+_CH_WORD_CUES_NAME_RE = re.compile(r"^CH(\d+)_WORD_CUES$")
+_BEAT_CUE_KEY_RE = re.compile(r"^(.+?)([.:])beat(\d+)$")
+_HEX_COLOR_RE = re.compile(r"#[0-9A-Fa-f]{6}")
+_STEP_CUE_KEY_RE = re.compile(r"^(?:[Ss]\d+[A-Za-z]?\d*[:.]|ch\d+\.)")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 CLIP_MIN_MEAN_LUMINANCE = 15.0
@@ -399,6 +405,7 @@ _QC_CLI_ARG_SPECS = (
     (("--smoke-providers",), {"action": "store_true", "help": "Opt-in local live-smoke check for active API-backed media domain providers (never run in CI)."}),
     (("--require-clips",), {"action": "store_true", "help": "Fail --audit-dist when videos/<episode>/clips/ is missing, empty, or lacks full Scene coverage."}),
     (("--require-full-clips-coverage",), {"action": "store_true", "help": "Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/."}),
+    (("--check-clip-ocr",), {"action": "store_true", "help": "Run fail-closed OCR foreign-signage screening on rendered HD clip PNGs during --audit-clips / --audit-deliver."}),
     (("--require-hydrated",), {"action": "store_true", "help": "Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/."}),
 )
 
@@ -1772,6 +1779,7 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
     functions: list[ast.FunctionDef] = []
     calls: list[ast.Call] = []
     assigns: list[ast.Assign] = []
+    ann_assigns: list[ast.AnnAssign] = []
     str_constants: list[ast.Constant] = []
     joined_strs: list[ast.JoinedStr] = []
     imports_facts = False
@@ -1787,6 +1795,8 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
             calls.append(node)
         elif isinstance(node, ast.Assign):
             assigns.append(node)
+        elif isinstance(node, ast.AnnAssign):
+            ann_assigns.append(node)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
             str_constants.append(node)
         elif isinstance(node, ast.JoinedStr):
@@ -1807,6 +1817,7 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
         "functions": functions,
         "calls": calls,
         "assigns": assigns,
+        "ann_assigns": ann_assigns,
         "str_constants": str_constants,
         "joined_strs": joined_strs,
         "imports_facts": imports_facts,
@@ -3544,12 +3555,17 @@ _NON_PARAGRAPH_LABEL_FUNCS: frozenset[str] = frozenset({
 })
 
 
-def _check_non_paragraph_label_newlines(tree: ast.Module, rel: str, doc_ids: set[int]) -> list[str]:
+def _check_non_paragraph_label_newlines(
+    tree: ast.Module,
+    rel: str,
+    doc_ids: set[int],
+    *,
+    calls: list[ast.Call] | None = None,
+) -> list[str]:
     """Flag explicit newline literals inside non-paragraph scene label calls in chapters/shots*.py."""
     hits: list[str] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
+    iter_calls = calls if calls is not None else [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    for node in iter_calls:
         fn = node.func
         fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
         if fn_name not in _NON_PARAGRAPH_LABEL_FUNCS:
@@ -3612,7 +3628,7 @@ def _qc_audit_py_editorial_file(py_path: Path, rel: str, editorial_rules) -> lis
     for node in (*snap["joined_strs"], *snap["calls"]):
         hits.extend(_audit_dynamic_fstring_and_numeric_expr_node(node, rel))
     if check_screen_py and py_path.name.startswith("shots"):
-        hits.extend(_check_non_paragraph_label_newlines(tree, rel, doc_ids))
+        hits.extend(_check_non_paragraph_label_newlines(tree, rel, doc_ids, calls=snap["calls"]))
     return hits
 
 
@@ -3677,16 +3693,87 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     return _audit_result(violations, checked_files=len(checked_files))
 
 
+def _read_png_color_chunks(png_path: str | Path) -> dict[str, object]:
+    """Streamingly inspect PNG color chunks (`cICP`, `iCCP`, `sRGB`) prior to `IDAT` in O(1) RAM."""
+    cicp: bytes | None = None
+    has_iccp = False
+    has_srgb = False
+    srgb_intent: int | None = None
+    with open(png_path, "rb") as fh:
+        sig = fh.read(8)
+        if sig != b"\x89PNG\r\n\x1a\n":
+            return {"cicp": None, "has_iccp": False, "has_srgb": False, "srgb_intent": None, "dual_iccp_srgb": False}
+        while True:
+            hdr = fh.read(8)
+            if len(hdr) < 8:
+                break
+            length, ch_type = struct.unpack(">I4s", hdr)
+            if ch_type == b"cICP" and length == 4:
+                cicp = fh.read(4)
+                fh.seek(4, 1)
+                continue
+            if ch_type == b"iCCP":
+                has_iccp = True
+            elif ch_type == b"sRGB":
+                has_srgb = True
+                if length == 1:
+                    raw_intent = fh.read(1)
+                    if len(raw_intent) == 1:
+                        srgb_intent = raw_intent[0]
+                    fh.seek(4, 1)
+                    continue
+            if ch_type in (b"IDAT", b"IEND"):
+                break
+            fh.seek(length + 4, 1)
+    return {
+        "cicp": cicp,
+        "has_iccp": has_iccp,
+        "has_srgb": has_srgb,
+        "srgb_intent": srgb_intent,
+        "dual_iccp_srgb": bool(has_iccp and has_srgb),
+    }
+
+
+def _validate_png_color_chunks(
+    label: str,
+    chunks: dict[str, object],
+    *,
+    require_cicp: bool = False,
+    require_srgb_fallback: bool = False,
+) -> list[str]:
+    """Return color-chunk violations for missing/invalid cICP, sRGB fallback, or illegal dual iCCP+sRGB."""
+    errs: list[str] = []
+    cicp_raw = chunks.get("cicp")
+    cicp_srgb = cicp_raw == PNG_CICP_SRGB_PAYLOAD
+    if chunks.get("dual_iccp_srgb"):
+        errs.append(f"{label}: invalid PNG with both iCCP and sRGB chunks (W3C PNG forbids dual iCCP+sRGB)")
+    if require_cicp and not cicp_srgb:
+        cicp_list = list(cicp_raw) if isinstance(cicp_raw, (bytes, bytearray)) else None
+        errs.append(
+            f"{label}: missing or non-sRGB PNG Third Edition cICP chunk "
+            f"(expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {cicp_list})"
+        )
+    if require_srgb_fallback:
+        has_srgb = bool(chunks.get("has_srgb"))
+        intent = chunks.get("srgb_intent")
+        if not has_srgb or not isinstance(intent, int) or not (0 <= intent <= 3):
+            errs.append(
+                f"{label}: missing or invalid PNG sRGB fallback chunk (expected rendering intent 0..3, got {intent!r})"
+            )
+    return errs
+
+
 def audit_rendered_pngs(
     png_paths,
     *,
     min_indigo_ratio=0.35,
     require_cicp=False,
+    require_srgb_fallback=False,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
 ):
-    """Run Manim-free indigo dominance + visual QC + PNG Third Edition cICP checks in a single PNG decode pass per file."""
+    """Run Manim-free indigo dominance + visual QC + PNG Third Edition cICP/sRGB checks in a single PNG decode pass per file."""
     results = []
     violations = []
     eff_logo_palette = (
@@ -3698,7 +3785,8 @@ def audit_rendered_pngs(
         p = Path(png_path)
         if not p.is_file():
             raise FileNotFoundError(f"Rendered PNG not found: {p}")
-        cicp_raw = read_png_cicp(p)
+        chunks = _read_png_color_chunks(p)
+        cicp_raw = chunks["cicp"]
         cicp_srgb = cicp_raw == PNG_CICP_SRGB_PAYLOAD
         with safe_open_image(p) as im:
             rec = _evaluate_png_indigo_dominance(im, p, min_indigo_ratio=min_indigo_ratio)
@@ -3710,20 +3798,27 @@ def audit_rendered_pngs(
                 logo_reference_palette=eff_logo_palette,
             )
         rec["visual_qc"] = vis
-        rec["cicp"] = list(cicp_raw) if cicp_raw is not None else None
+        rec["cicp"] = list(cicp_raw) if isinstance(cicp_raw, (bytes, bytearray)) else None
         rec["cicp_srgb"] = cicp_srgb
+        rec["has_iccp"] = bool(chunks["has_iccp"])
+        rec["has_srgb"] = bool(chunks["has_srgb"])
+        rec["srgb_intent"] = chunks["srgb_intent"]
+        rec["dual_iccp_srgb"] = bool(chunks["dual_iccp_srgb"])
         results.append(rec)
         if not rec["ok"]:
             violations.append(
                 f"{rec['path']}: indigo dominance {rec['indigo_ratio']:.2%} < {rec['min_indigo_ratio']:.2%} "
                 f"(mean_rgb={rec['mean_rgb']})"
             )
-        if require_cicp and not cicp_srgb:
+        chunk_errs = _validate_png_color_chunks(
+            str(rec["path"]),
+            chunks,
+            require_cicp=bool(require_cicp),
+            require_srgb_fallback=bool(require_srgb_fallback),
+        )
+        if chunk_errs:
             rec["ok"] = False
-            violations.append(
-                f"{rec['path']}: missing or non-sRGB PNG Third Edition cICP chunk "
-                f"(expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec['cicp']})"
-            )
+            violations.extend(chunk_errs)
         violations.extend(vis["violations"])
     return {
         "ok": len(violations) == 0,
@@ -3785,7 +3880,7 @@ def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
     theme = _theme_tokens
     root = Path(repo_root)
     violations: list[str] = []
-    checked_components = checked_overrides = 0
+    checked_files = checked_components = checked_overrides = 0
     bgs = (("BG", theme.C.BG), ("SURFACE", theme.C.SURFACE), ("INDIGO", theme.C.INDIGO))
     legacy_tokens = ("_DARK_GAUGE_TRACK", "TRACK_DARK")
 
@@ -3802,27 +3897,58 @@ def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
     for path in scan_paths:
         rel = path.relative_to(root).as_posix()
         try:
-            tree = _parse_ast_cached(path, filename=rel)
+            if path.parent.name == "chapters" and path.name.startswith("shots"):
+                snap = _get_chapter_ast_snapshot(path, filename=rel)
+                tree = snap["tree"]
+                call_nodes = snap["calls"]
+                assign_nodes = snap["assigns"]
+            else:
+                tree = _parse_ast_cached(path, filename=rel)
+                call_nodes = None
+                assign_nodes = None
         except SyntaxError:
             continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and node.id in legacy_tokens:
-                violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track token {node.id!r}")
-            elif isinstance(node, ast.Attribute) and node.attr in legacy_tokens:
-                violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track attribute {node.attr!r}")
-            elif isinstance(node, ast.Assign):
-                for tgt in node.targets:
+        checked_files += 1
+        if call_nodes is not None and assign_nodes is not None:
+            for assign in assign_nodes:
+                for tgt in assign.targets:
                     if isinstance(tgt, ast.Name) and tgt.id in legacy_tokens:
-                        violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track definition {tgt.id!r}")
-            elif isinstance(node, ast.Call):
-                for kw in node.keywords:
+                        violations.append(f"{rel}:{assign.lineno}: forbidden legacy dark track definition {tgt.id!r}")
+            for call in call_nodes:
+                for kw in call.keywords:
                     if kw.arg == "TRACK_DARK":
-                        violations.append(f"{rel}:{node.lineno}: forbidden legacy token keyword TRACK_DARK")
+                        violations.append(f"{rel}:{call.lineno}: forbidden legacy token keyword TRACK_DARK")
                     elif kw.arg == "track_color" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
                         val = kw.value.value.strip()
-                        if re.fullmatch(r"#[0-9A-Fa-f]{6}", val):
+                        if _HEX_COLOR_RE.fullmatch(val):
                             checked_overrides += 1
-                            _check_fg_on_bgs(val, f"{rel}:{node.lineno}: hardcoded track_color={val!r}")
+                            _check_fg_on_bgs(val, f"{rel}:{call.lineno}: hardcoded track_color={val!r}")
+            src_txt = path.read_text(encoding="utf-8")
+            if "_DARK_GAUGE_TRACK" in src_txt or "TRACK_DARK" in src_txt:
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Name) and node.id in legacy_tokens:
+                        violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track token {node.id!r}")
+                    elif isinstance(node, ast.Attribute) and node.attr in legacy_tokens:
+                        violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track attribute {node.attr!r}")
+        else:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name) and node.id in legacy_tokens:
+                    violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track token {node.id!r}")
+                elif isinstance(node, ast.Attribute) and node.attr in legacy_tokens:
+                    violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track attribute {node.attr!r}")
+                elif isinstance(node, ast.Assign):
+                    for tgt in node.targets:
+                        if isinstance(tgt, ast.Name) and tgt.id in legacy_tokens:
+                            violations.append(f"{rel}:{node.lineno}: forbidden legacy dark track definition {tgt.id!r}")
+                elif isinstance(node, ast.Call):
+                    for kw in node.keywords:
+                        if kw.arg == "TRACK_DARK":
+                            violations.append(f"{rel}:{node.lineno}: forbidden legacy token keyword TRACK_DARK")
+                        elif kw.arg == "track_color" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                            val = kw.value.value.strip()
+                            if _HEX_COLOR_RE.fullmatch(val):
+                                checked_overrides += 1
+                                _check_fg_on_bgs(val, f"{rel}:{node.lineno}: hardcoded track_color={val!r}")
 
     if importlib.util.find_spec("manim") is not None:
         try:
@@ -3860,7 +3986,16 @@ def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
         except Exception as exc:
             violations.append(f"runtime UI track audit failed: {exc}")
 
-    return {"ok": not violations, "checked_components": checked_components, "checked_overrides": checked_overrides, "violations": violations}
+    if checked_files == 0 and checked_components == 0 and checked_overrides == 0:
+        violations.append("headless UI track contrast audit checked 0 files, 0 components, and 0 overrides (fail-closed)")
+
+    return {
+        "ok": not violations,
+        "checked_files": checked_files,
+        "checked_components": checked_components,
+        "checked_overrides": checked_overrides,
+        "violations": violations,
+    }
 
 
 def check_wcag_30_compliance(repo_root=REPO_ROOT):
@@ -3873,8 +4008,11 @@ def check_wcag_30_compliance(repo_root=REPO_ROOT):
 
     violations = []
     wcag_pairs = theme.validate_all_wcag_pairs()
-    theme.validate_all_apca_pairs()
     apca_pairs = validate_apca_contrast_pairs()
+    if not wcag_pairs:
+        violations.append("headless WCAG 2.2 contrast audit checked 0 token pairs (fail-closed)")
+    if not apca_pairs:
+        violations.append("headless WCAG 3.0 APCA contrast audit checked 0 token pairs (fail-closed)")
     ui_track_audit = _audit_ui_track_boundaries_and_overrides(repo_root=repo_root)
     violations.extend(ui_track_audit["violations"])
     typography_tier_pairs = []
@@ -3893,6 +4031,8 @@ def check_wcag_30_compliance(repo_root=REPO_ROOT):
             if not apca_ok(fg_hex, bg_hex, fluent_body=True):
                 lc = apca_contrast_lc(fg_hex, bg_hex)
                 violations.append(f"fluent body {fg_name} on BG: |Lc|={abs(lc):.2f} (< {APCA_FLUENT_BODY_MIN_LC:.1f})")
+    if fluent_checked == 0:
+        violations.append("headless WCAG 3.0 fluent-body contrast audit checked 0 pairs (fail-closed)")
 
     hier_checks = [
         theme.validate_wcag30_hierarchy(theme.SIZE.headline, theme.SIZE.subhead, focal_groups=2),
@@ -4265,11 +4405,11 @@ def inspect_audio_codec_readiness(
     }
 
 
-def check_wcag_contrast():
+def check_wcag_contrast(*, precomputed_wcag_30=None):
     """Enforce BOTH WCAG 2.2 AA/AAA (>= 4.5:1 normal, >= 3.0:1 large/UI, >= 7.0:1 AAA)
     AND WCAG 3.0 APCA (|Lc| >= 75 fluent body, >= 60 body/headings, >= 45 large titles)."""
     try:
-        w30 = check_wcag_30_compliance()
+        w30 = dict(precomputed_wcag_30) if isinstance(precomputed_wcag_30, dict) else check_wcag_30_compliance()
         if not w30["ok"]:
             return {
                 "name": "wcag_contrast",
@@ -4294,6 +4434,9 @@ def check_wcag_contrast():
             "ok": False,
             "detail": f"WCAG 2.2 + WCAG 3.0 APCA contrast gate failed: {exc}",
         }
+
+
+_DEFAULT_CHECK_WCAG_CONTRAST = check_wcag_contrast
 
 
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
@@ -4683,7 +4826,7 @@ def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
                 if not isinstance(item, (tuple, list)) or len(item) < 3:
                     i += 1
                     continue
-                m = re.match(r"^(.+?)([.:])beat(\d+)$", str(item[0]))
+                m = _BEAT_CUE_KEY_RE.match(str(item[0]))
                 if not m:
                     i += 1
                     continue
@@ -4694,7 +4837,7 @@ def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
                     it_j = cues[j]
                     if not isinstance(it_j, (tuple, list)) or len(it_j) < 3:
                         break
-                    mj = re.match(r"^(.+?)([.:])beat(\d+)$", str(it_j[0]))
+                    mj = _BEAT_CUE_KEY_RE.match(str(it_j[0]))
                     if mj and mj.group(1) == pref:
                         cluster.append((int(mj.group(3)), str(it_j[0]), float(it_j[2])))
                         j += 1
@@ -4724,88 +4867,47 @@ def _audit_word_cues_beat_clusters(py_path, min_beat_gap=0.42):
     return clusters_checked, violations
 
 
-def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=4.0):
-    """Compute aligned chapter-end cue tail holds from chapter cue tables and chapter durations,
-    failing any chapter whose tail hold exceeds `max_tail_hold` seconds (default 4.0s)."""
+def _load_aligned_episode_cues(ep_dir) -> dict | None:
+    """Parse `drivers.py` + `script_segments.json` and align chapter word cues once per episode."""
     drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
     segments_path = Path(ep_dir) / "script_segments.json"
     if not drivers_path.is_file() or not segments_path.is_file():
-        return 0, [], {}
-
+        return None
     tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
-    ch_cues: dict[str, list] = {}
-    for stmt in tree.body:
-        if not isinstance(stmt, ast.Assign):
-            continue
-        for tgt in stmt.targets:
-            if isinstance(tgt, ast.Name):
-                m_ch = re.match(r"^CH(\d+)_WORD_CUES$", tgt.id)
-                if m_ch:
-                    try:
-                        ch_cues[f"ch{int(m_ch.group(1)):02d}"] = list(ast.literal_eval(stmt.value))
-                    except Exception:
-                        continue
+    ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
     if not ch_cues:
-        return 0, [], {}
-
+        return None
     try:
         data = json.loads(segments_path.read_text(encoding="utf-8"))
     except Exception:
+        return None
+    ordered_ids, span_tuples, aligned, total_dur = _build_aligned_chapter_word_cues(ch_cues, data)
+    if not ordered_ids or total_dur <= 0.0:
+        return None
+    return {
+        "drivers_name": drivers_path.name,
+        "tree": tree,
+        "ch_cues": ch_cues,
+        "ret_beats_map": ret_beats_map,
+        "focus_shots_map": focus_shots_map,
+        "ordered_ids": ordered_ids,
+        "span_tuples": span_tuples,
+        "aligned": aligned,
+        "total_dur": total_dur,
+    }
+
+
+def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=4.0, *, precomputed_alignment: dict | None = None):
+    """Compute aligned chapter-end cue tail holds from chapter cue tables and chapter durations,
+    failing any chapter whose tail hold exceeds `max_tail_hold` seconds (default 4.0s)."""
+    bundle = precomputed_alignment if precomputed_alignment is not None else _load_aligned_episode_cues(ep_dir)
+    if not bundle:
         return 0, [], {}
-
-    segs = data.get("segments") or []
-    total_dur = float(data.get("timeline_duration_s") or 0.0)
-    if not segs or total_dur <= 0.0:
-        return 0, [], {}
-
-    gap_s = float(data.get("gap_s", 0.1))
-    sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
-    gaps_total = gap_s * max(0, len(segs) - 1)
-    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
-    punct = "،.؛:؟!«»()[]—-\"'"
-    nar_weights = [
-        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
-        if s.get("kind") == "narration"
-        else 0
-        for s in segs
-    ]
-    tot_w = float(sum(nar_weights)) or 1.0
-
-    words: list[dict] = []
-    chapter_spans: dict[str, list[float]] = {}
-    cursor = 0.0
-    for idx, (s, w) in enumerate(zip(segs, nar_weights)):
-        ch_num = s.get("chapter")
-        ch_id = f"ch{int(ch_num):02d}" if ch_num is not None else "ch01"
-        if s.get("kind") == "sdh":
-            dur = float(s.get("duration_s", 1.0))
-            seg_start, seg_end = cursor, cursor + dur
-        else:
-            dur = nar_budget * (w / tot_w)
-            seg_start, seg_end = cursor, cursor + dur
-            toks = [t for t in str(s.get("ar", "")).split() if t]
-            if toks:
-                step = dur / len(toks)
-                for ti, tok in enumerate(toks):
-                    words.append({
-                        "word": tok,
-                        "start": round(seg_start + ti * step, 4),
-                        "end": round(seg_start + (ti + 1) * step, 4),
-                    })
-        if ch_id not in chapter_spans:
-            chapter_spans[ch_id] = [seg_start, seg_end]
-        else:
-            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
-            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
-        cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
-
-    ordered_ids = sorted(ch_cues.keys())
-    span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
-    aligned = _align_chapters_word_cues(
-        {k: ch_cues[k] for k in ordered_ids},
-        words,
-        chapter_spans=span_tuples,
-    )
+    drivers_name = bundle["drivers_name"]
+    ordered_ids = bundle["ordered_ids"]
+    span_tuples = bundle["span_tuples"]
+    aligned = bundle["aligned"]
+    total_dur = bundle["total_dur"]
 
     violations: list[str] = []
     tails: dict[str, float] = {}
@@ -4826,7 +4928,7 @@ def _audit_aligned_chapter_tail_holds(root, ep_dir, max_tail_hold=4.0):
         tails[ch_id] = tail_hold
         if tail_hold > float(max_tail_hold) + 1e-6:
             violations.append(
-                f"{drivers_path.name} {ch_id} aligned chapter tail hold {tail_hold:.3f}s > {float(max_tail_hold):.1f}s"
+                f"{drivers_name} {ch_id} aligned chapter tail hold {tail_hold:.3f}s > {float(max_tail_hold):.1f}s"
             )
     return len(tails), violations, tails
 
@@ -4871,14 +4973,14 @@ def _extract_drivers_pacing_metadata(tree: ast.AST) -> tuple[dict[str, list], di
         if isinstance(stmt, ast.Assign):
             for tgt in stmt.targets:
                 if isinstance(tgt, ast.Name):
-                    m_ch = re.match(r"^CH(\d+)_WORD_CUES$", tgt.id)
+                    m_ch = _CH_WORD_CUES_NAME_RE.match(tgt.id)
                     if m_ch:
                         try:
                             ch_cues[f"ch{int(m_ch.group(1)):02d}"] = list(ast.literal_eval(stmt.value))
                         except Exception:
                             continue
         elif isinstance(stmt, ast.ClassDef):
-            m_cls = re.match(r"^Chapter(\d+)$", stmt.name)
+            m_cls = _CHAPTER_CLASS_RE.match(stmt.name)
             if not m_cls:
                 continue
             ch_id = f"ch{int(m_cls.group(1)):02d}"
@@ -4908,7 +5010,7 @@ def _extract_focus_extra_cues(tree: ast.AST) -> dict[str, list[tuple[str, str]]]
     for stmt in getattr(tree, "body", ()):
         if not isinstance(stmt, ast.ClassDef):
             continue
-        m_cls = re.match(r"^Chapter(\d+)$", stmt.name)
+        m_cls = _CHAPTER_CLASS_RE.match(stmt.name)
         if not m_cls:
             continue
         ch_id = f"ch{int(m_cls.group(1)):02d}"
@@ -4933,13 +5035,9 @@ def _extract_focus_extra_cues(tree: ast.AST) -> dict[str, list[tuple[str, str]]]
     return extra
 
 
+# Temporary single-entry waiver until Chapter 9 adds an explicit focus cue in S76ResearchFuture.
 _LEGACY_END_OF_SHOT_DESERTS = frozenset({
-    "ch04:S22OutsideTax -> ch04:S24SocialAds",
-    "ch04:S28SalesNotProfit -> ch04:S29bImpossible840",
-    "ch05:S36WhyMinistry -> ch06:S37Timeline:s37.revenue_q",
-    "ch07:S47Attendance261 -> ch07:S50YasiriWarning",
     "ch09:S74CourtCase -> ch09:S76ResearchFuture",
-    "ch10:S81bSaleEffect -> ch10:S81dLocal",
 })
 
 _FORBIDDEN_IMPERATIVE_REHOOK_CALLS = frozenset({
@@ -5004,9 +5102,8 @@ def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tu
     sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
     gaps_total = gap_s * max(0, len(segs) - 1)
     nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
-    punct = "،.؛:؟!«»()[]—-\"'"
     nar_weights = [
-        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
+        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(_ARABIC_CUE_PUNCT)]))
         if s.get("kind") == "narration" else 0
         for s in segs
     ]
@@ -5039,7 +5136,6 @@ def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tu
 
 def _qc_audit_retention_beats(drivers_name: str, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap: float) -> tuple[int, list[str]]:
     """Validate aligned retention beats' visual configs, phrase lengths, target windows, and inter-beat deserts."""
-    punct = "،.؛:؟!«»()[]—-\"'"
     target_windows = {"rehook_2m30_3m00": (150.0, 180.0), "rehook_5m30_6m00": (330.0, 360.0)}
     beat_timeline: list[tuple[float, str, str, str]] = []
     violations: list[str] = []
@@ -5065,7 +5161,7 @@ def _qc_audit_retention_beats(drivers_name: str, ordered_ids, ch_cues, ret_beats
                     "(require single-line dict or 'custom')"
                 )
             phrase = phrase_by_key.get(ck, "")
-            if len([t for t in phrase.split() if t.strip(punct)]) < 2:
+            if len([t for t in phrase.split() if t.strip(_ARABIC_CUE_PUNCT)]) < 2:
                 violations.append(f"{drivers_name} {ch_id}:{ck} single-word retention cue phrase {phrase!r} (require >= 2 words)")
             entry = a.get(ck)
             if not isinstance(entry, dict) or "start" not in entry:
@@ -5093,29 +5189,26 @@ def _audit_aligned_retention_and_pacing(
     max_retention_gap: float = 180.0,
     max_focus_desert: float = 35.0,
     strict_end_of_shot: bool | None = None,
+    precomputed_alignment: dict | None = None,
 ) -> tuple[int, list[str]]:
     """Audit aligned RETENTION_BEATS windows/gaps/phrases, initial lead gaps <= 2.5s,
     inter-cue gaps <= 6.0s, and macro CAMERA_FOCUS_PUSHES intervals <= 35.0s against `script_segments.json`."""
-    drivers_path = Path(ep_dir) / "chapters" / "drivers.py"
-    segments_path = Path(ep_dir) / "script_segments.json"
-    if not drivers_path.is_file() or not segments_path.is_file():
+    bundle = precomputed_alignment if precomputed_alignment is not None else _load_aligned_episode_cues(ep_dir)
+    if not bundle:
         return 0, []
 
-    tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
-    ch_cues, ret_beats_map, focus_shots_map = _extract_drivers_pacing_metadata(tree)
-    if not ch_cues:
-        return 0, []
-    try:
-        data = json.loads(segments_path.read_text(encoding="utf-8"))
-    except Exception:
-        return 0, []
-
-    ordered_ids, span_tuples, aligned, total_dur = _build_aligned_chapter_word_cues(ch_cues, data)
-    if not ordered_ids or total_dur <= 0.0:
-        return 0, []
+    drivers_name = bundle["drivers_name"]
+    tree = bundle["tree"]
+    ch_cues = bundle["ch_cues"]
+    ret_beats_map = bundle["ret_beats_map"]
+    focus_shots_map = bundle["focus_shots_map"]
+    ordered_ids = bundle["ordered_ids"]
+    span_tuples = bundle["span_tuples"]
+    aligned = bundle["aligned"]
+    total_dur = bundle["total_dur"]
 
     checks_done, violations = _qc_audit_retention_beats(
-        drivers_path.name, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap,
+        drivers_name, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap,
     )
 
     for ch_id in ordered_ids:
@@ -5127,11 +5220,11 @@ def _audit_aligned_retention_and_pacing(
             checks_done += 1
             if lead_gap > float(max_lead_gap) + 1e-6:
                 violations.append(
-                    f"{drivers_path.name} {ch_id} aligned initial lead gap {lead_gap:.2f}s > {float(max_lead_gap):.1f}s (first cue {items[0][1]})"
+                    f"{drivers_name} {ch_id} aligned initial lead gap {lead_gap:.2f}s > {float(max_lead_gap):.1f}s (first cue {items[0][1]})"
                 )
         for (t1, k1), (t2, k2) in zip(items, items[1:]):
             if t2 - t1 > float(max_inter_cue_gap) + 1e-6:
-                violations.append(f"{drivers_path.name} {ch_id} aligned inter-cue gap {t2 - t1:.2f}s > {float(max_inter_cue_gap):.1f}s ({k1} -> {k2})")
+                violations.append(f"{drivers_name} {ch_id} aligned inter-cue gap {t2 - t1:.2f}s > {float(max_inter_cue_gap):.1f}s ({k1} -> {k2})")
 
     focus_extra_cues = _extract_focus_extra_cues(tree)
     push_pts: list[tuple[float, str, str]] = []
@@ -5147,7 +5240,7 @@ def _audit_aligned_retention_and_pacing(
             if isinstance(entry, dict) and "start" in entry:
                 push_pts.append((float(entry["start"]), ch_id, f"{sn}:{ck}"))
             else:
-                violations.append(f"{drivers_path.name} {ch_id}:{sn} extra_cue {ck!r} not found in aligned chapter cues")
+                violations.append(f"{drivers_name} {ch_id}:{sn} extra_cue {ck!r} not found in aligned chapter cues")
     eff_strict_eos = (Path(root).resolve() != REPO_ROOT.resolve()) if strict_end_of_shot is None else bool(strict_end_of_shot)
     if push_pts:
         push_pts.sort(key=lambda x: x[0])
@@ -5155,8 +5248,8 @@ def _audit_aligned_retention_and_pacing(
         bounded = [(0.0, "ch01", "START"), *push_pts, (total_dur, ordered_ids[-1], "END")]
         for (t1, c1, s1), (t2, c2, s2) in zip(bounded, bounded[1:]):
             gap, pair_key = t2 - t1, f"{c1}:{s1} -> {c2}:{s2}"
-            if gap > float(max_focus_desert) + 1e-6 and (eff_strict_eos or pair_key not in _LEGACY_END_OF_SHOT_DESERTS or gap > 48.0):
-                violations.append(f"{drivers_path.name} aligned focus-push desert {gap:.2f}s > {float(max_focus_desert):.1f}s ({pair_key})")
+            if gap > float(max_focus_desert) + 1e-6 and (eff_strict_eos or pair_key not in _LEGACY_END_OF_SHOT_DESERTS or gap > 36.0):
+                violations.append(f"{drivers_name} aligned focus-push desert {gap:.2f}s > {float(max_focus_desert):.1f}s ({pair_key})")
 
     ast_checks, ast_viols = _audit_rehook_and_reveal_ast_parity(root, ep_dir)
     return checks_done + ast_checks, violations + ast_viols
@@ -5211,6 +5304,11 @@ def _audit_hero_lint_ignore_bypasses(
                     for tgt in node.targets:
                         if isinstance(tgt, ast.Name):
                             hero_vars.add(tgt.id)
+        for node in snap.get("ann_assigns", ()):
+            if isinstance(node.target, ast.Name) and isinstance(node.value, ast.Call):
+                cname = _call_func_name(node.value) or ""
+                if cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower():
+                    hero_vars.add(node.target.id)
         for node in snap["assigns"]:
             if not _is_truthy_lint_ignore_expr(node.value):
                 continue
@@ -5486,14 +5584,15 @@ def check_retention_pacing(
         waits_checked += beat_checked
         violations.extend(beat_violations)
 
+    aligned_bundle = _load_aligned_episode_cues(ep_dir)
     tail_checked, tail_violations, chapter_tails = _audit_aligned_chapter_tail_holds(
-        root, ep_dir, max_tail_hold=max_tail_hold,
+        root, ep_dir, max_tail_hold=max_tail_hold, precomputed_alignment=aligned_bundle,
     )
     waits_checked += tail_checked
     violations.extend(tail_violations)
 
     aligned_checked, aligned_violations = _audit_aligned_retention_and_pacing(
-        root, ep_dir,
+        root, ep_dir, precomputed_alignment=aligned_bundle,
     )
     waits_checked += aligned_checked
     violations.extend(aligned_violations)
@@ -5962,40 +6061,35 @@ def _inspect_clip_png_single_pass(
     check_flat_background=True,
     check_visual_qc=False,
     check_cicp=True,
+    check_srgb_fallback=False,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
 ):
-    """Decode a clip PNG once to inspect dimensions, sRGB cICP chunk, flat-background gradient, and optional visual QC."""
+    """Decode a clip PNG once to inspect dimensions, sRGB cICP/sRGB/iCCP chunks, flat-background gradient, and optional visual QC."""
     p = Path(png_path)
     exp_w, exp_h = int(expected_size[0]), int(expected_size[1])
-    cicp_raw = read_png_cicp(p) if check_cicp else None
+    color_chunks = _read_png_color_chunks(p) if (check_cicp or check_srgb_fallback) else {
+        "cicp": None, "has_iccp": False, "has_srgb": False, "srgb_intent": None, "dual_iccp_srgb": False,
+    }
+    cicp_raw = color_chunks["cicp"] if check_cicp else None
     cicp_srgb = (cicp_raw == PNG_CICP_SRGB_PAYLOAD) if check_cicp else True
-    cicp_list = list(cicp_raw) if cicp_raw is not None else None
+    cicp_list = list(cicp_raw) if isinstance(cicp_raw, (bytes, bytearray)) else None
+    base_meta = {
+        "path": p,
+        "cicp": cicp_list,
+        "cicp_srgb": cicp_srgb,
+        "has_iccp": bool(color_chunks["has_iccp"]),
+        "has_srgb": bool(color_chunks["has_srgb"]),
+        "srgb_intent": color_chunks["srgb_intent"],
+        "dual_iccp_srgb": bool(color_chunks["dual_iccp_srgb"]),
+        "margin_gradient": None,
+        "visual_qc": None,
+    }
 
-    if not check_flat_background and not check_visual_qc:
+    if (not check_flat_background and not check_visual_qc) or importlib.util.find_spec("PIL") is None:
         w, h = _read_png_dimensions(p)
-        return {
-            "path": p,
-            "width": w,
-            "height": h,
-            "cicp": cicp_list,
-            "cicp_srgb": cicp_srgb,
-            "margin_gradient": None,
-            "visual_qc": None,
-        }
-    if importlib.util.find_spec("PIL") is None:
-        # Headless sandbox fallback: read PNG IHDR dimensions & cICP via pure stdlib without failing.
-        w, h = _read_png_dimensions(p)
-        return {
-            "path": p,
-            "width": w,
-            "height": h,
-            "cicp": cicp_list,
-            "cicp_srgb": cicp_srgb,
-            "margin_gradient": None,
-            "visual_qc": None,
-        }
+        return {**base_meta, "width": w, "height": h}
     try:
         import numpy as np
     except ImportError:
@@ -6003,15 +6097,7 @@ def _inspect_clip_png_single_pass(
 
     with safe_open_image(p) as raw_im:
         w, h = int(raw_im.width), int(raw_im.height)
-        rec = {
-            "path": p,
-            "width": w,
-            "height": h,
-            "cicp": cicp_list,
-            "cicp_srgb": cicp_srgb,
-            "margin_gradient": None,
-            "visual_qc": None,
-        }
+        rec = {**base_meta, "width": w, "height": h}
         need_pixels = ((w, h) == (exp_w, exp_h) and check_flat_background) or check_visual_qc
         if need_pixels:
             rgb_im = raw_im if raw_im.mode == "RGB" else raw_im.convert("RGB")
@@ -6031,7 +6117,7 @@ def _inspect_clip_png_single_pass(
     return rec
 
 
-_CLIP_QC_DISK_CACHE_VERSION = 2
+_CLIP_QC_DISK_CACHE_VERSION = 3
 
 
 def _clip_qc_options_signature(
@@ -6040,6 +6126,7 @@ def _clip_qc_options_signature(
     check_flat_background,
     include_visual_qc,
     check_cicp,
+    check_srgb_fallback=False,
     check_logo_palette,
     logo_reference_path,
     logo_reference_palette,
@@ -6060,6 +6147,7 @@ def _clip_qc_options_signature(
         "check_flat_background": bool(check_flat_background),
         "include_visual_qc": bool(include_visual_qc),
         "check_cicp": bool(check_cicp),
+        "check_srgb_fallback": bool(check_srgb_fallback),
         "check_logo_palette": bool(check_logo_palette),
         "pil_available": importlib.util.find_spec("PIL") is not None,
         "logo_meta": logo_meta,
@@ -6135,6 +6223,7 @@ def _scan_clips_pngs_parallel(
     check_flat_background,
     include_visual_qc,
     check_cicp=True,
+    check_srgb_fallback=False,
     check_logo_palette=False,
     logo_reference_path=None,
     logo_reference_palette=None,
@@ -6148,6 +6237,7 @@ def _scan_clips_pngs_parallel(
         expected_size=expected_size,
         check_flat_background=check_flat_background,
         check_cicp=check_cicp,
+        check_srgb_fallback=check_srgb_fallback,
         check_logo_palette=check_logo_palette,
         logo_reference_path=logo_reference_path,
         logo_reference_palette=logo_reference_palette,
@@ -6211,10 +6301,10 @@ def _audit_clips_ocr_screening(pngs: list[Path], violations: list[str]) -> list[
 def audit_clips_directory(
     episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True, require_full_coverage=False, check_flat_background=True,
-    include_visual_qc=False, check_cicp=True, check_logo_palette=None,
+    include_visual_qc=False, check_cicp=True, check_srgb_fallback=False, check_logo_palette=None,
     check_clip_ocr=False, max_workers=None,
 ):
-    """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP, texture, and scene coverage."""
+    """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP/sRGB, texture, and scene coverage."""
     root = Path(repo_root)
     ep_dir = _resolve_ep_dir(episode_dir, root)
     clips_dir = ep_dir / "clips"
@@ -6244,7 +6334,7 @@ def audit_clips_directory(
         logo_ref_palette = _load_reference_logo_palette(logo_ref_path) if eff_check_logo_palette else None
         scanned = _scan_clips_pngs_parallel(
             pngs, expected_size=(exp_w, exp_h), check_flat_background=check_flat_background,
-            include_visual_qc=include_visual_qc, check_cicp=check_cicp,
+            include_visual_qc=include_visual_qc, check_cicp=check_cicp, check_srgb_fallback=check_srgb_fallback,
             check_logo_palette=eff_check_logo_palette, logo_reference_path=None,
             logo_reference_palette=logo_ref_palette, max_workers=max_workers,
             cache_path=root / "build" / "qc_clip_visual_cache.json",
@@ -6281,6 +6371,10 @@ def audit_clips_directory(
             if check_cicp and not rec.get("cicp_srgb", False):
                 missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
                 violations.append(f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk (expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})")
+            if rec.get("dual_iccp_srgb"):
+                violations.append(f"{p.name}: invalid PNG with both iCCP and sRGB chunks (W3C PNG forbids dual iCCP+sRGB)")
+            if check_srgb_fallback and (not rec.get("has_srgb") or not isinstance(rec.get("srgb_intent"), int) or not (0 <= rec["srgb_intent"] <= 3)):
+                violations.append(f"{p.name}: missing or invalid PNG sRGB fallback chunk (expected rendering intent 0..3, got {rec.get('srgb_intent')!r})")
             if include_visual_qc and rec["visual_qc"] is not None:
                 visual_qc_violations.extend(rec["visual_qc"]["violations"])
                 if eff_check_logo_palette:
@@ -9880,9 +9974,6 @@ def _audit_chapter_srt_drift_and_shot_spans(
     return violations
 
 
-_LEGACY_ORPHAN_SCENE_CLASSES = frozenset({"S66NoExplanation"})
-
-
 def _audit_driver_cue_keys_orphans_and_micro_shots(
     ep_dir: Path,
     tree: ast.AST,
@@ -9896,8 +9987,6 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
     """Validate shot cue keys in RETENTION_BEATS/extra_cues, orphan scene classes, and sub-2.5s micro-shots."""
     violations: list[str] = []
     warnings: list[str] = []
-    is_canonical = ep_dir.parent.parent.resolve() == REPO_ROOT.resolve()
-    eff_strict_orphans = (not is_canonical) if strict_orphans is None else bool(strict_orphans)
 
     ch_cues, ret_beats_map, _focus_map = _extract_drivers_pacing_metadata(tree)
     focus_extra = _extract_focus_extra_cues(tree)
@@ -9920,7 +10009,7 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
     shot_to_ch_id: dict[str, str] = {}
     for node in getattr(tree, "body", ()):
         if isinstance(node, ast.ClassDef):
-            m_ch = re.match(r"^Chapter(\d+)$", node.name)
+            m_ch = _CHAPTER_CLASS_RE.match(node.name)
             if not m_ch:
                 continue
             ch_id = f"ch{int(m_ch.group(1)):02d}"
@@ -9933,17 +10022,14 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
                                 drv_shots.add(sname)
                                 if sname:
                                     shot_to_ch_id[sname] = ch_id
-    step_cue_re = re.compile(r"^(?:[Ss]\d+[A-Za-z]?\d*[:.]|ch\d+\.)")
     if drv_shots and chapters_dir.is_dir():
         for sf in sorted(chapters_dir.glob("shots*.py")):
             snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
             for cls in snap["classes"]:
                 if re.match(r"^S\d+", cls.name) and cls.name not in drv_shots:
-                    msg = f"{deliver_label}/chapters/{sf.name} orphan scene class {cls.name!r} not registered in drivers.py SHOTS"
-                    if eff_strict_orphans or cls.name not in _LEGACY_ORPHAN_SCENE_CLASSES:
-                        violations.append(msg)
-                    else:
-                        warnings.append(msg)
+                    violations.append(
+                        f"{deliver_label}/chapters/{sf.name} orphan scene class {cls.name!r} not registered in drivers.py SHOTS"
+                    )
                 elif cls.name in shot_to_ch_id:
                     ch_id = shot_to_ch_id[cls.name]
                     known_keys = {str(item[0]) for item in ch_cues.get(ch_id, ()) if len(item) >= 1}
@@ -9953,7 +10039,7 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             val = sub.value.strip()
                             if (
-                                step_cue_re.match(val)
+                                _STEP_CUE_KEY_RE.match(val)
                                 and " " not in val
                                 and "/" not in val
                                 and not val.endswith((".jpg", ".png", ".svg", ".mp4", ".wav"))
@@ -10599,15 +10685,46 @@ def _audit_shot_photo_diversity_gate(episode_name, root, *, min_diversity_ratio=
     }
 
 
+def _audit_delivery_branding_and_pacing(
+    root: Path,
+    ep_dir: Path,
+    *,
+    precomputed_channel_branding=None,
+    precomputed_retention_pacing=None,
+) -> tuple[dict, dict]:
+    """Run or reuse channel branding and retention pacing gates for live delivery readiness."""
+    is_canonical = root.resolve() == REPO_ROOT.resolve()
+    if precomputed_channel_branding is not None:
+        branding_res = dict(precomputed_channel_branding)
+    elif is_canonical or (root / "assets" / "brand").is_dir():
+        branding_res = check_channel_branding(repo_root=root)
+    else:
+        branding_res = {"name": "channel_branding", "ok": True, "status": "SKIPPED_MISSING", "violations": []}
+
+    chapters_dir = ep_dir / "chapters"
+    has_shots = (
+        (chapters_dir.is_dir() and any(chapters_dir.glob("shots*.py")))
+        or any(root.glob("shots*.py"))
+    )
+    if precomputed_retention_pacing is not None:
+        pacing_res = dict(precomputed_retention_pacing)
+    elif is_canonical or has_shots:
+        pacing_res = check_retention_pacing(repo_root=root, episode_dir=ep_dir)
+    else:
+        pacing_res = {"name": "retention_pacing", "ok": True, "status": "SKIPPED_MISSING", "violations": []}
+    return branding_res, pacing_res
+
+
 def check_live_delivery_readiness(
     root_dir=REPO_ROOT, episode_dir=None, *,
     require_stems=False, strict_previews=False, require_clips=False,
-    strict_sync=False, require_hydrated=False,
+    strict_sync=False, require_hydrated=False, check_clip_ocr=False,
     precomputed_clips_audit=None, precomputed_freshness_audit=None,
     precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
     precomputed_static_ast=None, precomputed_portraits_audit=None,
     precomputed_episode_facts_audit=None, precomputed_camera_hud_contracts=None,
     precomputed_main_title_scale_band=None, precomputed_media_manifest=None,
+    precomputed_channel_branding=None, precomputed_retention_pacing=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
     root = Path(root_dir)
@@ -10622,8 +10739,12 @@ def check_live_delivery_readiness(
     thumb_res, thumb_data, variant_a_questions = _audit_thumbnails_manifest(root, ep_dir, deliver_label, plugin)
     stems_res, wav_count = _audit_stems_wav(ep_dir, deliver_label, require_stems=require_stems)
     clips_res = (
-        dict(precomputed_clips_audit) if (precomputed_clips_audit is not None and not require_clips)
-        else audit_clips_directory(episode_dir=ep_dir, repo_root=root, require_exists=bool(require_clips), require_full_coverage=bool(require_clips), include_visual_qc=True)
+        dict(precomputed_clips_audit) if (precomputed_clips_audit is not None and not require_clips and not check_clip_ocr)
+        else audit_clips_directory(
+            episode_dir=ep_dir, repo_root=root, require_exists=bool(require_clips),
+            require_full_coverage=bool(require_clips), include_visual_qc=True,
+            check_clip_ocr=bool(check_clip_ocr),
+        )
     )
     vis_qc_res = clips_res.pop("visual_qc", None) or {"ok": True, "checked_count": clips_res.get("checked_count", 0), "images_dir": clips_res.get("clips_dir", str(ep_dir / "clips")), "violations": []}
     legacy_preview_violations = [v for v in clips_res["violations"] if "Legacy duplicate directory" in v]
@@ -10639,6 +10760,11 @@ def check_live_delivery_readiness(
     eff_strict_sync = bool(strict_sync or strict_previews)
     static_ast_res = _reuse_or(precomputed_static_ast, lambda: audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root))
     camera_hud_res = _reuse_or(precomputed_camera_hud_contracts, lambda: check_camera_and_hud_contracts(repo_root=root))
+    branding_res, pacing_res = _audit_delivery_branding_and_pacing(
+        root, ep_dir,
+        precomputed_channel_branding=precomputed_channel_branding,
+        precomputed_retention_pacing=precomputed_retention_pacing,
+    )
     manifest_res = _reuse_or(
         precomputed_media_manifest,
         lambda: check_media_manifest_native_resolution(
@@ -10681,6 +10807,8 @@ def check_live_delivery_readiness(
         "visual_qc_heuristics": _wrap_preview_audit(vis_qc_res, strict=strict_previews),
         "static_ast_scene_rtl": {**static_ast_res, "status": "PASS" if static_ast_res["ok"] else "FAIL"},
         "camera_and_hud_contracts": {**camera_hud_res, "status": "PASS" if camera_hud_res["ok"] else "FAIL"},
+        "channel_branding": {**branding_res, "status": branding_res.get("status") or ("PASS" if branding_res["ok"] else "FAIL")},
+        "retention_pacing": {**pacing_res, "status": pacing_res.get("status") or ("PASS" if pacing_res["ok"] else "FAIL")},
         "main_title_scale_band": _reuse_or(precomputed_main_title_scale_band, lambda: audit_main_title_scale_band(episode_dir=ep_dir, repo_root=root)),
         "editorial_bidi_hygiene": _reuse_or(precomputed_editorial_bidi_hygiene, lambda: audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)),
         "episode_facts_caveats": _reuse_or(precomputed_episode_facts_audit, lambda: check_episode_facts_caveats(ep_dir, repo_root=root)),
@@ -10768,7 +10896,7 @@ def check_episode_contract(*, episode_dir=None, repo_root=REPO_ROOT):
     }
 
 
-def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_freshness=True):
+def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_freshness=True, check_clip_ocr=False):
     """Verify HD clips/ (1280x720) and thumbnails/manifest.json covers for the target episode."""
     root = Path(repo_root)
     ep_dir = _resolve_ep_dir(episode_dir, root)
@@ -10780,6 +10908,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_fresh
         require_exists=True,
         require_full_coverage=False,
         include_visual_qc=True,
+        check_clip_ocr=bool(check_clip_ocr),
     )
     if not clips_audit.get("ok"):
         violations.extend(clips_audit.get("violations") or ["clips audit failed"])
@@ -11041,6 +11170,7 @@ def evaluate_quality_gate(
     flash_videos=(),
     reference_clips_dir=None,
     c2pa_policy="forbid",
+    check_clip_ocr=False,
     episode_dir=None,
     repo_root=REPO_ROOT,
     run_fn=_run_subprocess,
@@ -11048,11 +11178,20 @@ def evaluate_quality_gate(
     """Run all quality gate dimensions and return the deterministic 0-100 score report."""
     root = Path(repo_root)
     ep_dir = _resolve_ep_dir(episode_dir, root)
-    clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root)
+    clips_and_covers_res = check_clips_and_covers(
+        episode_dir=ep_dir, repo_root=root, check_clip_ocr=bool(check_clip_ocr),
+    )
     standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
     editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
     brand_res = check_channel_branding(repo_root=root)
     contract_res = check_episode_contract(episode_dir=ep_dir, repo_root=root)
+    static_ast_res = audit_static_scene_and_rtl_ast(episode_dir=ep_dir, repo_root=root)
+    portraits_res = audit_portraits(
+        episode=ep_dir.name,
+        repo_root=root,
+        cache_path=root / "build" / f"qc_portrait_audit_cache_{ep_dir.name}.json",
+    )
+    episode_facts_res = check_episode_facts_caveats(ep_dir, repo_root=root)
     c2pa_audit_summary, ssimulacra2_summary = _audit_c2pa_and_ssimulacra2_gates(
         ep_dir, c2pa_policy=c2pa_policy, reference_clips_dir=reference_clips_dir,
     )
@@ -11073,10 +11212,16 @@ def evaluate_quality_gate(
     )
 
     camera_hud_res = check_camera_and_hud_contracts(repo_root=root)
+    pacing_res = check_retention_pacing(repo_root=root, episode_dir=ep_dir)
+    wcag_res = (
+        check_wcag_contrast(precomputed_wcag_30=standards_res.get("wcag_3_0"))
+        if check_wcag_contrast is _DEFAULT_CHECK_WCAG_CONTRAST
+        else check_wcag_contrast()
+    )
     checks = [
-        check_wcag_contrast(),
+        wcag_res,
         camera_hud_res,
-        check_retention_pacing(repo_root=root, episode_dir=ep_dir),
+        pacing_res,
         contract_res,
         check_core_and_smoke(
             shots=shots, modified_only=modified_only, all_smoke=all_smoke,
@@ -11097,6 +11242,11 @@ def evaluate_quality_gate(
         "_clips_audit": clips_and_covers_res.get("clips_audit"),
         "_freshness_audit": clips_and_covers_res.get("freshness_audit"),
         "_camera_hud_contracts": camera_hud_res,
+        "_static_ast": static_ast_res,
+        "_portraits_audit": portraits_res,
+        "_episode_facts_audit": episode_facts_res,
+        "_channel_branding": brand_res,
+        "_retention_pacing": pacing_res,
     })
     return rep
 
@@ -11142,6 +11292,7 @@ def _run_qc_subcommands(args, ep_dir):
         clips_audit = audit_clips_directory(
             episode_dir=ep_dir, repo_root=REPO_ROOT, require_exists=True,
             require_full_coverage=bool(args.require_full_clips_coverage), include_visual_qc=True,
+            check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
         )
         vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
         freshness_audit = check_clip_freshness(
@@ -11164,6 +11315,7 @@ def _run_qc_subcommands(args, ep_dir):
             root_dir=REPO_ROOT, episode_dir=ep_dir, require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews), require_clips=bool(args.require_clips),
             require_hydrated=bool(args.require_hydrated),
+            check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
         )
         print(format_live_delivery_report(audit))
         print(
@@ -11216,6 +11368,7 @@ def main(argv=None):
         all_smoke=args.all_smoke,
         base_ref=args.base_ref,
         flash_videos=args.flash_screen,
+        check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
         episode_dir=ep_dir,
         repo_root=REPO_ROOT,
     )
@@ -11225,6 +11378,8 @@ def main(argv=None):
     cached_static_ast = report.pop("_static_ast", None)
     cached_portraits_audit = report.pop("_portraits_audit", None)
     cached_episode_facts_audit = report.pop("_episode_facts_audit", None)
+    cached_channel_branding = report.pop("_channel_branding", None)
+    cached_retention_pacing = report.pop("_retention_pacing", None)
 
     print(format_quality_score_report(report))
 
@@ -11232,6 +11387,7 @@ def main(argv=None):
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
         require_hydrated=bool(args.require_hydrated),
+        check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
         precomputed_clips_audit=cached_clips_audit,
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),
@@ -11248,6 +11404,8 @@ def main(argv=None):
             else report.get("episode_facts_audit")
         ),
         precomputed_camera_hud_contracts=cached_camera_hud,
+        precomputed_channel_branding=cached_channel_branding,
+        precomputed_retention_pacing=cached_retention_pacing,
     )
     print(format_live_delivery_report(live_audit))
     report["live_audit"] = live_audit

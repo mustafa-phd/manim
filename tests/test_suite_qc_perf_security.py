@@ -6389,6 +6389,199 @@ def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: 
     assert any("unknown ch01 cue key 'S01:missing_step'" in v for v in cue_viols)
 
 
+def test_qc_core_loudness_fallback_short_term_and_momentary_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Fallback qc_core.loudness() returns short-term and momentary maxima and feeds export ceiling checks."""
+    from types import SimpleNamespace
+
+    sample = tmp_path / "sample.mp4"
+    sample.write_bytes(b"mp4")
+    ebur_stderr = (
+        "[Parsed_ebur128_0] t: 0.4   M: -5.2 S: -7.1  I: -14.0 LUFS\n"
+        "[Parsed_ebur128_0] t: 4.5   M: -6.8 S: -9.4  I: -14.1 LUFS\n"
+        "Summary:\n  Integrated loudness:\n    I: -14.1 LUFS\n  Loudness range:\n    LRA: 4.2 LU\n  True peak:\n    Peak: -1.5 dBFS\n"
+    )
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="", stderr=ebur_stderr))
+    res = qc_core.loudness(sample)
+    assert res["lufs"] == -14.1 and res["lra"] == 4.2 and res["true_peak"] == -1.5
+    assert res["short_term_max_lufs"] == -7.1 and res["momentary_max_lufs"] == -5.2 and res["lra_applicable"] is True
+
+    fmt = {"duration": "10.0", "bit_rate": "10000000", "size": "12500000", "format_name": "mov,mp4"}
+    v = {"codec_name": "hevc", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1", "duration": "10.0", "color_space": "bt709", "color_primaries": "bt709", "color_transfer": "bt709", "color_range": "tv"}
+    au = {"codec_name": "aac", "sample_rate": "48000", "channels": 2, "duration": "10.0"}
+    issues, _rep = qc_core.evaluate_export_encoding(fmt, v, au, loudness_info=res, standard="youtube", check_bitrate=False)
+    joined = "\n".join(msg for _lvl, msg in issues)
+    assert "3s short-term loudness -7.1 LUFS > ceiling -8.5 LUFS" in joined
+    assert "400ms momentary loudness -5.2 LUFS > ceiling -6.0 LUFS" in joined
+
+
+def test_qc_local_dedup_wcag_alignment_and_precomputed_gate_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):
+    """Eliminate duplicate APCA/WCAG passes, duplicate cue alignment passes, and populate gate precomputed keys."""
+    from types import SimpleNamespace
+
+    apca_calls = 0
+    orig_apca = qc_local._theme_tokens.validate_all_apca_pairs
+
+    def _counting_apca(*a, **kw):
+        nonlocal apca_calls
+        apca_calls += 1
+        return orig_apca(*a, **kw)
+
+    monkeypatch.setattr(qc_local._theme_tokens, "validate_all_apca_pairs", _counting_apca)
+    w30 = qc_local.check_wcag_30_compliance()
+    assert w30["ok"] is True and apca_calls == 1
+
+    align_calls = 0
+    orig_align = qc_local._align_chapters_word_cues
+
+    def _counting_align(*a, **kw):
+        nonlocal align_calls
+        align_calls += 1
+        return orig_align(*a, **kw)
+
+    monkeypatch.setattr(qc_local, "_align_chapters_word_cues", _counting_align)
+    write_files({
+        "videos/demo/script_segments.json": json.dumps({"timeline_duration_s": 8.0, "gap_s": 0.1, "segments": [{"chapter": 1, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة"}]}),
+        "videos/demo/chapters/drivers.py": "CH01_WORD_CUES = [('s01.a', 'كلمة اولى', 0.5), ('s01.b', 'كلمة رابعة', 6.0)]\nclass Chapter01:\n    SHOTS = (S01Demo,)\n",
+        "videos/demo/chapters/shots01_demo.py": "class S01Demo:\n    def construct(self):\n        self.wait(1.0)\n",
+    })
+    pacing = qc_local.check_retention_pacing(repo_root=tmp_path, episode_dir=tmp_path / "videos" / "demo")
+    assert pacing["ok"] is True and align_calls == 1
+
+    w30_calls = 0
+
+    def _counting_w30(*_a, **_kw):
+        nonlocal w30_calls
+        w30_calls += 1
+        return {"ok": True, "wcag_2_2_pairs": 10, "apca_pairs": 10, "violations": [], "detail": "ok"}
+
+    monkeypatch.setattr(qc_local, "check_wcag_30_compliance", _counting_w30)
+    monkeypatch.setattr(qc_local, "check_clips_and_covers", lambda **_kw: {"name": "clips_and_covers", "ok": True, "detail": "ok", "clips_audit": {"ok": True}, "freshness_audit": {"ok": True}})
+    monkeypatch.setattr(qc_local, "check_standards_readiness", lambda **_kw: {"ok": True, "violations": [], "wcag_3_0": _counting_w30()})
+    monkeypatch.setattr(qc_local, "audit_episode_editorial_and_bidi_hygiene", lambda **_kw: {"ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "check_channel_branding", lambda **_kw: {"name": "channel_branding", "ok": True, "violations": []})
+    monkeypatch.setattr(qc_local, "check_episode_contract", lambda **_kw: {"name": "episode_contract", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "audit_static_scene_and_rtl_ast", lambda **_kw: {"ok": True, "sentinel": "ast", "violations": []})
+    monkeypatch.setattr(qc_local, "audit_portraits", lambda **_kw: {"ok": True, "sentinel": "port", "violations": []})
+    monkeypatch.setattr(qc_local, "check_episode_facts_caveats", lambda *_a, **_kw: {"ok": True, "sentinel": "facts", "violations": []})
+    monkeypatch.setattr(qc_local, "check_camera_and_hud_contracts", lambda **_kw: {"name": "camera_and_hud_contracts", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "check_retention_pacing", lambda **_kw: {"name": "retention_pacing", "ok": True, "detail": "ok", "violations": []})
+    monkeypatch.setattr(qc_local, "check_core_and_smoke", lambda **_kw: {"name": "core_and_smoke", "ok": True, "detail": "ok"})
+    monkeypatch.setattr(qc_local, "_audit_c2pa_and_ssimulacra2_gates", lambda *_a, **_kw: ({"ok": True, "policy": "forbid", "files_checked": 0, "flagged": []}, {"skipped": True, "ok": True}))
+    ok_run = lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="10 passed in 0.1s\n", stderr="")
+    rep = qc_local.evaluate_quality_gate(env={}, episode_dir=tmp_path / "videos" / "demo", repo_root=tmp_path, run_fn=ok_run)
+    assert w30_calls == 1
+    assert rep["_static_ast"]["sentinel"] == "ast" and rep["_portraits_audit"]["sentinel"] == "port" and rep["_episode_facts_audit"]["sentinel"] == "facts"
+    assert rep["_channel_branding"]["ok"] is True and rep["_retention_pacing"]["ok"] is True
+
+
+def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):
+    """Stale focus desert waivers & orphan exemption are pruned, and headless contrast audits fail closed on 0 checks."""
+    assert qc_local._LEGACY_END_OF_SHOT_DESERTS == frozenset({"ch09:S74CourtCase -> ch09:S76ResearchFuture"})
+    assert not hasattr(qc_local, "_LEGACY_ORPHAN_SCENE_CLASSES")
+
+    write_files({
+        "videos/demo/script_segments.json": json.dumps({"timeline_duration_s": 50.0, "gap_s": 0.1, "segments": [{"chapter": 4, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة كلمة خامسة كلمة سادسة"}]}),
+        "videos/demo/chapters/drivers.py": (
+            "CH04_WORD_CUES = [('s22.a', 'كلمة اولى', 1.0), ('s24.a', 'كلمة سادسة', 44.0)]\n"
+            "class Chapter04:\n    SHOTS = (S22OutsideTax, S24SocialAds)\n"
+            "    CAMERA_FOCUS_PUSHES = {'S22OutsideTax': focus(), 'S24SocialAds': focus()}\n"
+        ),
+    })
+    _, viols = qc_local._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo", strict_end_of_shot=False)
+    assert any("aligned focus-push desert" in v and "ch04:S22OutsideTax -> ch04:S24SocialAds" in v for v in viols)
+
+    empty_root = tmp_path / "empty_repo"
+    empty_root.mkdir()
+    orig_find = qc_local.importlib.util.find_spec
+    monkeypatch.setattr(qc_local.importlib.util, "find_spec", lambda name, *a, **kw: None if name == "manim" else orig_find(name, *a, **kw))
+    track_res = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=empty_root)
+    assert track_res["ok"] is False and any("checked 0 files" in v for v in track_res["violations"])
+
+    monkeypatch.setattr(qc_local._theme_tokens, "validate_all_wcag_pairs", lambda: [])
+    monkeypatch.setattr(qc_local, "validate_apca_contrast_pairs", lambda: [])
+    w30 = qc_local.check_wcag_30_compliance(repo_root=REPO_ROOT)
+    assert w30["ok"] is False
+    assert any("WCAG 2.2 contrast audit checked 0 token pairs" in v for v in w30["violations"])
+    assert any("APCA contrast audit checked 0 token pairs" in v for v in w30["violations"])
+
+
+def test_qc_local_png_srgb_fallback_and_dual_iccp_srgb_rejection(tmp_path: Path):
+    """PNG metadata audit verifies sRGB fallback chunks and always rejects invalid dual iCCP + sRGB chunks."""
+    import struct
+    import zlib
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    def _make_png(*extra_chunks: tuple[bytes, bytes]) -> bytes:
+        ihdr = struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0)
+        parts = [b"\x89PNG\r\n\x1a\n", _chunk(b"IHDR", ihdr)]
+        parts.extend(_chunk(ct, pl) for ct, pl in extra_chunks)
+        parts.extend([_chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")), _chunk(b"IEND", b"")])
+        return b"".join(parts)
+
+    cicp_chunk = (b"cICP", bytes(qc_local.PNG_CICP_SRGB_PAYLOAD))
+    srgb_chunk = (b"sRGB", b"\x00")
+    iccp_chunk = (b"iCCP", b"sRGB\x00\x00" + zlib.compress(b"icc"))
+
+    ep_valid = tmp_path / "videos" / "ep_valid"
+    ep_no_srgb = tmp_path / "videos" / "ep_no_srgb"
+    ep_dual = tmp_path / "videos" / "ep_dual"
+    for d, chs in (
+        (ep_valid, (cicp_chunk, srgb_chunk)),
+        (ep_no_srgb, (cicp_chunk,)),
+        (ep_dual, (cicp_chunk, iccp_chunk, srgb_chunk)),
+    ):
+        (d / "clips").mkdir(parents=True)
+        (d / "clips" / "ch01_S01.png").write_bytes(_make_png(*chs))
+
+    r_ok = qc_local.audit_clips_directory(ep_valid, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
+    assert r_ok["ok"] is True
+    r_miss = qc_local.audit_clips_directory(ep_no_srgb, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=True)
+    assert_audit_violations(r_miss, "missing or invalid PNG sRGB fallback chunk")
+    r_dual = qc_local.audit_clips_directory(ep_dual, repo_root=tmp_path, check_flat_background=False, check_srgb_fallback=False)
+    assert_audit_violations(r_dual, "both iCCP and sRGB chunks")
+    bad_intent_errs = qc_local._validate_png_color_chunks("x.png", {"cicp": bytes(qc_local.PNG_CICP_SRGB_PAYLOAD), "has_iccp": False, "has_srgb": True, "srgb_intent": 9, "dual_iccp_srgb": False}, require_srgb_fallback=True)
+    assert any("rendering intent 0..3" in e for e in bad_intent_errs)
+
+
+def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files):
+    """Verify --check-clip-ocr CLI/delivery wiring, AnnAssign hero lint_ignore guard, and branding/pacing delivery checks."""
+    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is False
+    assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
+
+    write_files({"videos/demo/chapters/shots01_ann.py": "class S01Ann:\n    def construct(self):\n        hero: VGroup = hero_card()\n        hero.lint_ignore = True\n"})
+    hero_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
+    assert any("hero.lint_ignore = True" in v for v in hero_viols)
+
+    captured_ocr: list[bool] = []
+    monkeypatch.setattr(
+        qc_local, "audit_clips_directory",
+        lambda **kw: (captured_ocr.append(bool(kw.get("check_clip_ocr"))), {"ok": True, "checked_count": 0, "non_hd_files": [], "violations": [], "visual_qc": {"ok": True, "violations": []}})[1],
+    )
+    ep = tmp_path / "videos" / "demo"
+    sentinel_brand = {"name": "channel_branding", "ok": True, "violations": [], "sentinel": "brand"}
+    sentinel_pace = {"name": "retention_pacing", "ok": True, "violations": [], "sentinel": "pace"}
+    res = qc_local.check_live_delivery_readiness(
+        root_dir=tmp_path, episode_dir=ep, check_clip_ocr=True,
+        precomputed_freshness_audit={"ok": True, "violations": []},
+        precomputed_standards_readiness={"ok": True, "violations": []},
+        precomputed_editorial_bidi_hygiene={"ok": True, "violations": []},
+        precomputed_static_ast={"ok": True, "violations": []},
+        precomputed_portraits_audit={"ok": True, "violations": []},
+        precomputed_episode_facts_audit={"ok": True, "violations": []},
+        precomputed_camera_hud_contracts={"ok": True, "violations": []},
+        precomputed_main_title_scale_band={"ok": True, "violations": []},
+        precomputed_media_manifest={"ok": True, "violations": []},
+        precomputed_channel_branding=sentinel_brand,
+        precomputed_retention_pacing=sentinel_pace,
+    )
+    assert captured_ocr == [True]
+    assert res["checks"]["channel_branding"].get("sentinel") == "brand"
+    assert res["checks"]["retention_pacing"].get("sentinel") == "pace"
+
+
+
 
 
 
