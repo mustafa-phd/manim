@@ -1245,7 +1245,7 @@ def write_vtt_ar(cues: Sequence[Mapping], path: str | Path, language: str = "ar"
 def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
                                   stem="captions", max_cpl=42, max_cps=CANONICAL_AR_MAX_CPS,
                                   wps=3.2, max_sec=None, para_pause=0.35,
-                                  target_duration=None, episode_slug=None):
+                                  target_duration=None, episode_slug=None, shot_cuts=None):
     """Single parameterized Arabic SRT + WebVTT + TTML 1.0 generator for 16:9 long-form
     captions (<=42 CPL) with `Language: ar` VTT header and strict RTL directional marks.
 
@@ -1274,6 +1274,7 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
             max_cps=max_cps,
             segments_path=seg_path,
             episode_slug=ep_slug,
+            shot_cuts=shot_cuts,
         )
         return srt_path, vtt_path, int(report["cue_count"]), []
 
@@ -1282,8 +1283,8 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
         para_pause=para_pause, target_duration=target_duration,
     )
     safe_cps = max(1.0, float(max_cps) - 0.25)
-    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=safe_cps, apply_rtl=True)
-    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True)
+    cues = cap_mod.build_cues(words, max_cpl=max_cpl, max_cps=safe_cps, apply_rtl=True, shot_cuts=shot_cuts)
+    problems = cap_mod.validate(cues, max_cpl=max_cpl, max_cps=max_cps, require_rtl_marks=True, shot_cuts=shot_cuts)
     cap_mod.write_srt(cues, srt_path)
     write_vtt_ar(cues, vtt_path, language="ar")
     _lap.write_ttml(cues, ttml_path, language="ar", direction="rtl", apply_rtl=True)

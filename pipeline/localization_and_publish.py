@@ -839,6 +839,53 @@ def _lp_prepare_bilingual_segment_budgets(
     return ar_lines_list, en_lines_list, fixed_durs, eff_chars_list, mins, maxs
 
 
+def _lp_snap_bilingual_cues_to_shot_cuts(
+    ar_cap_cues: list[dict[str, object]],
+    en_lines_list: Sequence[Sequence[str]],
+    shot_cuts: Sequence[float] | None,
+    *,
+    max_cps: float,
+) -> None:
+    """Snap bilingual cue boundaries to shot cuts when both AR and EN preserve duration, CPS, and gap."""
+    cap_mod = _canonical_captions
+    cuts = cap_mod.parse_shot_cuts_arg(shot_cuts)
+    if not cuts or not ar_cap_cues:
+        return
+    for idx, cue in enumerate(ar_cap_cues):
+        start_s = float(cue["start"])  # type: ignore[arg-type]
+        end_s = float(cue["end"])  # type: ignore[arg-type]
+        ar_lines = list(cue["lines"])  # type: ignore[arg-type]
+        en_lines = list(en_lines_list[idx])
+        ar_ch = cap_mod._cue_visible_chars(ar_lines)
+        en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
+        min_needed = max(MIN_CAPTION_DUR_S, max(ar_ch, en_ch, 1) / (max_cps - 0.05))
+        prev_end = float(ar_cap_cues[idx - 1]["end"]) if idx > 0 else None  # type: ignore[arg-type]
+        next_start = float(ar_cap_cues[idx + 1]["start"]) if idx + 1 < len(ar_cap_cues) else None  # type: ignore[arg-type]
+        for cut in cuts:
+            if not (start_s + 1e-3 < cut < end_s - 1e-3):
+                continue
+            can_end = (cut - start_s) >= min_needed - 1e-6 and (cut - start_s) <= MAX_CAPTION_DUR_S + 1e-6
+            can_start = (
+                (end_s - cut) >= min_needed - 1e-6
+                and (end_s - cut) <= MAX_CAPTION_DUR_S + 1e-6
+                and (prev_end is None or cut >= prev_end + MIN_CAPTION_GAP_S - 1e-6)
+            )
+            prefer_end = (cut - start_s) >= (end_s - cut)
+            if prefer_end and can_end:
+                end_s = round(cut, 3)
+            elif (not prefer_end) and can_start:
+                start_s = round(cut, 3)
+            elif can_end:
+                end_s = round(cut, 3)
+            elif can_start:
+                start_s = round(cut, 3)
+            elif next_start is not None and (cut + min_needed) <= (next_start - MIN_CAPTION_GAP_S + 1e-6):
+                if (prev_end is None or cut >= prev_end + MIN_CAPTION_GAP_S - 1e-6) and min_needed <= MAX_CAPTION_DUR_S:
+                    start_s = round(cut, 3)
+                    end_s = round(max(end_s, cut + min_needed), 3)
+        cue["start"], cue["end"] = start_s, end_s
+
+
 def compile_bilingual_captions_from_segments(
     manifest: Mapping[str, object],
     *,
@@ -846,6 +893,7 @@ def compile_bilingual_captions_from_segments(
     max_cps: float = AR_MAX_CPS,
     gap_s: float | None = None,
     total_duration_s: float | None = None,
+    shot_cuts: Sequence[float] | None = None,
 ) -> tuple[list[SubtitleCue], list[SubtitleCue], list[dict[str, object]]]:
     """Deterministically compile paired AR and EN SubtitleCue lists from `script_segments.json`.
 
@@ -881,18 +929,26 @@ def compile_bilingual_captions_from_segments(
         iterations=30, clamp_ms_adjustable=True,
     )
 
-    ar_sub_cues: list[SubtitleCue] = []
-    en_sub_cues: list[SubtitleCue] = []
     ar_cap_cues: list[dict[str, object]] = []
     t_ms = 0
     for idx in range(n_total):
         start_s, end_s = t_ms / 1000.0, (t_ms + ms_durs[idx]) / 1000.0
-        start_srt, end_srt = format_srt_timestamp(start_s), format_srt_timestamp(end_s)
         rtl_lines = [cap_mod.apply_rtl_marks(ln) for ln in ar_lines_list[idx]]
-        ar_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines)))
-        en_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx])))
         ar_cap_cues.append({"start": start_s, "end": end_s, "lines": rtl_lines})
         t_ms += ms_durs[idx] + ms_gap
+
+    if shot_cuts:
+        _lp_snap_bilingual_cues_to_shot_cuts(ar_cap_cues, en_lines_list, shot_cuts, max_cps=max_cps)
+
+    ar_sub_cues: list[SubtitleCue] = []
+    en_sub_cues: list[SubtitleCue] = []
+    for idx, cue in enumerate(ar_cap_cues):
+        start_s = float(cue["start"])  # type: ignore[arg-type]
+        end_s = float(cue["end"])  # type: ignore[arg-type]
+        start_srt, end_srt = format_srt_timestamp(start_s), format_srt_timestamp(end_s)
+        rtl_lines = list(cue["lines"])  # type: ignore[arg-type]
+        ar_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(rtl_lines)))
+        en_sub_cues.append(SubtitleCue(index=idx + 1, start_srt=start_srt, end_srt=end_srt, text="\n".join(en_lines_list[idx])))
 
     ar_problems = cap_mod.validate(
         ar_cap_cues, max_cpl=max_cpl, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S,
@@ -974,6 +1030,7 @@ def compile_ar_captions_from_script(
     write_script: bool = False,
     episode_slug: str = DEFAULT_EPISODE_SLUG,
     ar_ttml_path: Path | None = None,
+    shot_cuts: Sequence[float] | None = None,
 ) -> dict[str, object]:
     """Compile canonical Arabic SRT & WebVTT deterministically from `script_segments.json`.
 
@@ -1003,6 +1060,7 @@ def compile_ar_captions_from_script(
             max_cps=max_cps,
             gap_s=gap_s,
             total_duration_s=total_duration_s,
+            shot_cuts=shot_cuts,
         )
         sdh_count = sum(
             1 for seg in manifest["segments"] if isinstance(seg, Mapping) and seg.get("kind") == "sdh"  # type: ignore[index]
@@ -2068,6 +2126,10 @@ def _measure_audio_loudness_ffmpeg(
         "short_term_max_lufs": float(short_term_max) if short_term_max is not None else None,
         "momentary_max_lufs": float(momentary_max) if momentary_max is not None else None,
         "lra_applicable": lra_applicable,
+        "phase_correlation_mean": res.get("phase_correlation_mean"),
+        "dc_offset": res.get("dc_offset"),
+        "flat_factor": res.get("flat_factor"),
+        "peak_level_db": res.get("peak_level_db"),
     }, None
 
 
@@ -2103,11 +2165,17 @@ def _collect_master_loudness_info(
         loudness_info["short_term_max_lufs"] = short_term_max
     if momentary_max is not None:
         loudness_info["momentary_max_lufs"] = momentary_max
+    for sig_key in ("phase_correlation_mean", "dc_offset", "flat_factor", "peak_level_db"):
+        if measured.get(sig_key) is not None:
+            loudness_info[sig_key] = float(measured[sig_key])  # type: ignore[arg-type]
     return loudness_info, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable
 
 
 _EXPORT_VIOLATION_FIX_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("audio_loudness",), "Normalize audio to -14.0 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`)."),
+    (("audio_phase_correlation",), "Inspect stereo L/R polarity and stereo widening/SFX stems so mono fold-down maintains phase correlation >= 0.0 (target >= 0.25)."),
+    (("audio_dc_offset",), "Apply a gentle high-pass filter (e.g. `highpass=f=20`) or re-export stems to eliminate DC bias (`|DC offset| <= 0.01`)."),
+    (("audio_clipping",), "Reduce gain before limiting and re-master with `-1.0 dBTP` true-peak ceiling to eliminate flat-top sample clipping (`flat_factor < 3.0`)."),
     (("audio_stream", "audio_bitrate_bounds"), "Encode stereo (`-ac 2`) 48 kHz (`-ar 48000`) AAC-LC mastered audio at the profile target bitrate (384k YouTube / 256k Facebook)."),
     (("color_bt709", "color_range"), "Pass `-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv`."),
     (("container_colr_bt709",), "Remux or re-encode with SDR BT.709 limited-range `colr/nclx` signaling (`1/1/1`, `full_range_flag=0`)."),
@@ -2220,16 +2288,29 @@ def _lp_check_master_flash_and_c2pa(
                 path, sample_fps=eff_flash_fps, timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT)),
             )
         except Exception as exc:
-            flash_info = {"ok": False, "error": str(exc)}
-        flash_ok = bool(flash_info.get("ok"))
+            flash_info = {"pass": False, "frames_analyzed": 0, "decode_error": str(exc)}
+        raw_frames = flash_info.get("frames_analyzed")
+        frames_analyzed = int(raw_frames) if isinstance(raw_frames, (int, float)) else 0
+        decode_error = flash_info.get("decode_error")
+        zero_frames = raw_frames is None or frames_analyzed <= 0
+        flash_ok = bool(flash_info.get("pass")) and not zero_frames and not decode_error
         checks["flash_safety"] = {**flash_info, "ok": flash_ok}
-        if not flash_ok:
-            flash_detail = str(
-                flash_info.get("error")
-                or f"peak_general_transitions={flash_info.get('peak_general_transitions_per_s')}, "
-                f"peak_red_transitions={flash_info.get('peak_red_transitions_per_s')}"
+        if zero_frames or decode_error:
+            err_detail = str(decode_error or "0 frames analyzed")
+            errors.append(f"WCAG 2.2 SC 2.3.1 flash/strobe screening decode failure: {err_detail}")
+            fixes.append("Verify the master video decodes cleanly with FFmpeg (`ffmpeg -v error -i <video> -f null -`) and re-run flash screening.")
+        elif not flash_ok:
+            max_tr = flash_info.get("max_transitions_in_1s", 0)
+            limit_tr = flash_info.get("limit", 6)
+            at_s = flash_info.get("at", 0.0)
+            gen_raw = flash_info.get("general_flash")
+            red_raw = flash_info.get("red_flash")
+            gen_tr = gen_raw.get("max_transitions_in_1s") if isinstance(gen_raw, Mapping) else None
+            red_tr = red_raw.get("max_transitions_in_1s") if isinstance(red_raw, Mapping) else None
+            errors.append(
+                f"WCAG 2.2 SC 2.3.1 flash/strobe safety violation: {max_tr}/{limit_tr} opposing transitions in 1s near {at_s}s "
+                f"(general_flash={gen_tr}, red_flash={red_tr})"
             )
-            errors.append(f"WCAG 2.2 SC 2.3.1 flash/strobe safety violation: {flash_detail}")
             fixes.append("Eliminate rapid luminance or saturated-red flashes (> 3 flashes / 6 transitions per second) and re-render the affected shots.")
 
     try:
@@ -2330,7 +2411,16 @@ def verify_master_export(
         path, video_stream, check_flash=check_flash, norm_c2pa_policy=norm_c2pa_policy,
         timeout=timeout, checks=checks, errors=errors, fixes=fixes,
     )
-    return {"passed": not errors, "profile": resolved_profile, "video_path": str(path), "checks": checks, "errors": errors, "actionable_fixes": fixes}
+    warnings = list(core_report.get("warnings") or [])
+    return {
+        "passed": not errors,
+        "profile": resolved_profile,
+        "video_path": str(path),
+        "checks": checks,
+        "errors": errors,
+        "warnings": warnings,
+        "actionable_fixes": fixes,
+    }
 
 
 def _validate_cadence_profile_bufsize(profiles: Mapping[str, object]) -> list[str]:

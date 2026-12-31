@@ -1105,12 +1105,25 @@ def _brand_has_pil() -> bool:
 
 
 def _brand_read_png_header_chunks(png_path: Path) -> dict[str, Any]:
-    """Read PNG dimensions, color mode, iCCP presence, and cICP chunk using pure stdlib."""
+    """Read PNG dimensions, color mode, iCCP, sRGB intent, dual iCCP+sRGB, and cICP using pure stdlib."""
     data = png_path.read_bytes()
     if len(data) < 8 or data[:8] != _PNG_SIGNATURE:
-        return {"valid": False, "size": [0, 0], "mode": "", "icc_bytes": 0, "cicp": None}
+        return {
+            "valid": False,
+            "size": [0, 0],
+            "mode": "",
+            "icc_bytes": 0,
+            "has_iccp": False,
+            "has_srgb": False,
+            "srgb_intent": None,
+            "dual_iccp_srgb": False,
+            "cicp": None,
+        }
     w = h = icc_bytes = 0
     mode = ""
+    has_iccp = False
+    has_srgb = False
+    srgb_intent: int | None = None
     cicp: bytes | None = None
     pos = 8
     while pos + 12 <= len(data):
@@ -1124,13 +1137,27 @@ def _brand_read_png_header_chunks(png_path: Path) -> dict[str, Any]:
             w, h, _bit_depth, color_type = struct.unpack(">IIBB", payload[:10])
             mode = _PNG_COLOR_TYPE_MODES.get(color_type, f"color_type_{color_type}")
         elif ctype == b"iCCP":
+            has_iccp = True
             icc_bytes = len(payload)
+        elif ctype == b"sRGB":
+            has_srgb = True
+            srgb_intent = payload[0] if len(payload) == 1 else None
         elif ctype == b"cICP":
             cicp = payload
         elif ctype == b"IEND":
             break
         pos = data_end + 4
-    return {"valid": w > 0 and h > 0, "size": [w, h], "mode": mode, "icc_bytes": icc_bytes, "cicp": cicp}
+    return {
+        "valid": w > 0 and h > 0,
+        "size": [w, h],
+        "mode": mode,
+        "icc_bytes": icc_bytes,
+        "has_iccp": has_iccp,
+        "has_srgb": has_srgb,
+        "srgb_intent": srgb_intent,
+        "dual_iccp_srgb": bool(has_iccp and has_srgb),
+        "cicp": cicp,
+    }
 
 
 def _brand_read_png_cicp(png_path: Path) -> bytes | None:
@@ -1144,7 +1171,7 @@ def _brand_inject_png_cicp(png_path: Path, cicp_payload: bytes = BRAND_PNG_CICP_
 
 
 def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]:
-    """Export all 4 canonical sRGB ICC + cICP PNG masters in ``assets/brand/``."""
+    """Export all 4 canonical W3C PNG Third Edition cICP + sRGB PNG masters in ``assets/brand/``."""
     exported: dict[str, Path] = {}
     for svg_name, png_name, w, h, transparent in BRAND_PNG_SPECS:
         svg_path = brand_dir / svg_name
@@ -1157,7 +1184,6 @@ def brand_export_all_pngs(brand_dir: Path = BRAND_ASSETS_DIR) -> dict[str, Path]
             width=w,
             height=h,
             transparent=transparent,
-            embed_srgb_icc=True,
             timeout=BRAND_SUBPROCESS_TIMEOUT,
         )
         _brand_inject_png_cicp(png_path, BRAND_PNG_CICP_SRGB)
@@ -2303,26 +2329,35 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             violations.append(f"Missing PNG master: {png_name}")
             files_report[png_name] = {"ok": False, "exists": False}
             continue
+        hdr = _brand_read_png_header_chunks(png_path)
         if has_pil:
             with safe_open_image(png_path) as img:
                 w, h = img.size
                 mode = img.mode
-                icc_bytes = len(img.info.get("icc_profile") or b"")
-            cicp = _brand_read_png_cicp(png_path)
+                icc_bytes = len(img.info.get("icc_profile") or b"") or int(hdr["icc_bytes"])
         else:
-            hdr = _brand_read_png_header_chunks(png_path)
             w, h = hdr["size"]
             mode = hdr["mode"]
-            icc_bytes = hdr["icc_bytes"]
-            cicp = hdr["cicp"]
-        has_icc = icc_bytes > 0
+            icc_bytes = int(hdr["icc_bytes"])
+        cicp = hdr["cicp"]
+        has_icc = bool(hdr["has_iccp"]) or icc_bytes > 0
+        has_srgb = bool(hdr["has_srgb"])
+        srgb_intent = hdr["srgb_intent"]
+        valid_srgb = has_srgb and isinstance(srgb_intent, int) and 0 <= srgb_intent <= 3
+        dual_iccp_srgb = bool(hdr["dual_iccp_srgb"]) or (has_icc and has_srgb)
         has_cicp = cicp == BRAND_PNG_CICP_SRGB
         f_ok = True
         if (w, h) != (exp_w, exp_h):
             violations.append(f"{png_name}: expected {exp_w}x{exp_h}, got {w}x{h}")
             f_ok = False
-        if not has_icc:
-            violations.append(f"{png_name}: missing embedded sRGB ICC profile")
+        if dual_iccp_srgb:
+            violations.append(f"{png_name}: invalid PNG with both iCCP and sRGB chunks (W3C PNG forbids dual iCCP+sRGB)")
+            f_ok = False
+        elif has_srgb and not valid_srgb:
+            violations.append(f"{png_name}: invalid PNG sRGB chunk rendering intent (expected 0..3, got {srgb_intent!r})")
+            f_ok = False
+        elif not valid_srgb and not has_icc:
+            violations.append(f"{png_name}: missing PNG sRGB fallback chunk or embedded sRGB ICC profile")
             f_ok = False
         if not has_cicp:
             violations.append(
@@ -2348,6 +2383,9 @@ def brand_audit_png_masters_and_downscale(brand_dir: Path = BRAND_ASSETS_DIR) ->
             "size_bytes": size_bytes,
             "max_bytes": max_bytes,
             "icc_bytes": icc_bytes,
+            "has_srgb": has_srgb,
+            "srgb_intent": srgb_intent,
+            "dual_iccp_srgb": dual_iccp_srgb,
             "cicp_srgb": has_cicp,
         }
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Arabic captions (SRT + WebVTT) from word timestamps, enforcing the Netflix Arabic timed-text style guide.
 
-  python pipeline/captions.py --words words.json --srt captions.ar.srt --vtt captions.ar.vtt [--max-cpl 42] [--max-cps 20]
-  python pipeline/captions.py --validate captions.ar.srt [--max-cpl 42] [--max-cps 20]
+  python pipeline/captions.py --words words.json --srt captions.ar.srt --vtt captions.ar.vtt [--max-cpl 42] [--max-cps 17.0] [--shot-cuts cuts.json]
+  python pipeline/captions.py --validate captions.ar.srt [--max-cpl 42] [--max-cps 17.0] [--shot-cuts cuts.json]
 
 words.json: list of {"word","start","end"} (WhisperX / faster-whisper / ctc-forced-aligner) or a WhisperX result.
 Rules (defaults):
   - <= 42 visible characters per line (16:9 main video)
   - <= 2 lines per cue, bottom-heavy, no line ending on a short Arabic function word
-  - <= 20 characters per second (strict Netflix Arabic reading speed cap)
+  - <= 17.0 characters per second (strict Netflix Arabic reading speed cap)
   - duration 0.833 s (5/6 s) .. 7.0 s
   - >= 2-frame gap (0.083 s) between consecutive cues, zero overlaps
   - Unicode RTL directional marks (RLM U+200F + LRI/PDI isolates for embedded LTR/numbers)
@@ -19,6 +19,8 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
+import json
+import math
 import re
 import site
 import sys
@@ -400,6 +402,170 @@ def _push_start(cues, idx: int, new_start: float, gap: float, max_cps: float, mi
     return True
 
 
+def parse_shot_cuts_arg(raw: str | Path | Sequence[float] | None) -> list[float]:
+    """Parse shot-cut timestamps from a JSON file path, comma-separated string, or float sequence."""
+    if raw is None:
+        return []
+    values: list[object]
+    if isinstance(raw, (str, Path)):
+        text = str(raw).strip()
+        if not text:
+            return []
+        cand_path = Path(text)
+        if cand_path.is_file():
+            payload = json.loads(cand_path.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                raw_list = payload.get("shot_cuts") or payload.get("cuts") or []
+            elif isinstance(payload, list):
+                raw_list = payload
+            else:
+                raise ValueError(f"Unsupported shot-cuts JSON structure in {cand_path}")
+            values = list(raw_list)
+        else:
+            values = [tok.strip() for tok in text.split(",") if tok.strip()]
+    else:
+        values = list(raw)
+    cuts: set[float] = set()
+    for item in values:
+        t = float(item)  # type: ignore[arg-type]
+        if math.isfinite(t) and t > 0.0:
+            cuts.add(round(t, 6))
+    return sorted(cuts)
+
+
+def _cue_timing_valid(
+    start: float,
+    end: float,
+    lines,
+    *,
+    max_cps: float,
+    min_dur: float,
+    max_dur: float,
+) -> bool:
+    """Return True iff [start, end] satisfies min_dur, max_dur, and max_cps for `lines`."""
+    dur = end - start
+    if dur <= 0.0 or dur < min_dur - 1e-3 or dur > max_dur + 1e-3:
+        return False
+    return (_cue_visible_chars(lines) / dur) <= max_cps + 1e-6
+
+
+def _try_split_cue_at_cut(
+    cue: dict,
+    cut: float,
+    *,
+    max_cpl: int,
+    max_cps: float,
+    min_dur: float,
+    max_dur: float,
+    gap: float,
+    next_start: float | None,
+) -> tuple[dict, dict] | None:
+    """Attempt a clean word-boundary split of `cue` at `cut` preserving all readability invariants."""
+    words = cue.get("words") or []
+    if len(words) < 2:
+        return None
+    best_split: int | None = None
+    best_dist = float("inf")
+    for k in range(1, len(words)):
+        if _is_banned_line_end_word(words[k - 1]["word"]):
+            continue
+        mid = 0.5 * (words[k - 1]["end"] + words[k]["start"])
+        dist = abs(mid - cut)
+        if dist < best_dist:
+            best_dist = dist
+            best_split = k
+    if best_split is None:
+        return None
+    left_w, right_w = words[:best_split], words[best_split:]
+    left_lines = split_lines([w["word"] for w in left_w], max_cpl)
+    right_lines = split_lines([w["word"] for w in right_w], max_cpl)
+    if len(left_lines) > 2 or len(right_lines) > 2:
+        return None
+    left_start, left_end = cue["start"], cut
+    right_start = cut + gap
+    right_needed = _needed_dur(right_lines, max_cps, min_dur)
+    right_end = min(right_start + max_dur, max(cue["end"], right_w[-1]["end"], right_start + right_needed))
+    if next_start is not None and right_end > next_start - gap + 1e-9:
+        return None
+    if not _cue_timing_valid(left_start, left_end, left_lines, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur):
+        return None
+    if not _cue_timing_valid(right_start, right_end, right_lines, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur):
+        return None
+    return (
+        {"start": left_start, "end": left_end, "words": left_w, "lines": left_lines},
+        {"start": right_start, "end": right_end, "words": right_w, "lines": right_lines},
+    )
+
+
+def _snap_cues_to_shot_cuts(
+    cues: list[dict],
+    cuts: list[float],
+    *,
+    max_cpl: int,
+    max_cps: float,
+    min_dur: float,
+    max_dur: float,
+    gap: float,
+) -> list[dict]:
+    """Align cue boundaries to shot cuts while strictly enforcing min_dur, max_dur, max_cps, and gap."""
+    if not cuts or not cues:
+        return cues
+    idx = 0
+    while idx < len(cues):
+        c = cues[idx]
+        prev_end = cues[idx - 1]["end"] if idx > 0 else None
+        next_start = cues[idx + 1]["start"] if idx + 1 < len(cues) else None
+        grp = c.get("words") or []
+        needed = _needed_dur(c["lines"], max_cps, min_dur)
+        for cut in cuts:
+            if c["start"] < cut <= (grp[0]["start"] + 1e-3 if grp else c["start"]):
+                cand_end = max(c["end"], cut + needed)
+                if cand_end - cut <= max_dur + 1e-3 and (next_start is None or cand_end <= next_start - gap + 1e-9):
+                    if _cue_timing_valid(cut, cand_end, c["lines"], max_cps=max_cps, min_dur=min_dur, max_dur=max_dur):
+                        c["start"], c["end"] = cut, cand_end
+            if not (c["start"] + 1e-3 < cut < c["end"] - 1e-3):
+                continue
+            can_end_cut = (
+                _cue_timing_valid(c["start"], cut, c["lines"], max_cps=max_cps, min_dur=min_dur, max_dur=max_dur)
+                and (prev_end is None or c["start"] >= prev_end + gap - 1e-9)
+            )
+            cand_right_end = max(c["end"], cut + needed)
+            can_start_cut = (
+                _cue_timing_valid(cut, cand_right_end, c["lines"], max_cps=max_cps, min_dur=min_dur, max_dur=max_dur)
+                and (prev_end is None or cut >= prev_end + gap - 1e-9)
+                and (next_start is None or cand_right_end <= next_start - gap + 1e-9)
+            )
+            prefer_end = (bool(grp) and grp[-1]["end"] <= cut + 1e-3) or (cut - c["start"]) >= (c["end"] - cut)
+            if prefer_end and can_end_cut:
+                c["end"] = cut
+            elif (not prefer_end) and can_start_cut:
+                c["start"], c["end"] = cut, cand_right_end
+            elif can_end_cut:
+                c["end"] = cut
+            elif can_start_cut:
+                c["start"], c["end"] = cut, cand_right_end
+            elif (
+                idx + 1 < len(cues)
+                and _cue_timing_valid(cut, cand_right_end, c["lines"], max_cps=max_cps, min_dur=min_dur, max_dur=max_dur)
+                and (prev_end is None or cut >= prev_end + gap - 1e-9)
+                and _push_start(cues, idx + 1, cand_right_end + gap, gap, max_cps, min_dur, max_dur)
+            ):
+                c["start"], c["end"] = cut, cand_right_end
+                next_start = cues[idx + 1]["start"]
+            else:
+                split_pair = _try_split_cue_at_cut(
+                    c, cut, max_cpl=max_cpl, max_cps=max_cps, min_dur=min_dur,
+                    max_dur=max_dur, gap=gap, next_start=next_start,
+                )
+                if split_pair is not None:
+                    cues[idx : idx + 1] = [split_pair[0], split_pair[1]]
+                    c = cues[idx]
+                    next_start = cues[idx + 1]["start"]
+                    break
+        idx += 1
+    return cues
+
+
 def build_cues(
     words,
     max_cpl=42,
@@ -412,7 +578,7 @@ def build_cues(
     shot_cuts=None,
 ):
     """Build Netflix-Arabic-compliant cues from word timestamps, optionally aligned to shot cuts."""
-    cuts = sorted({float(t) for t in (shot_cuts or ()) if float(t) > 0.0})
+    cuts = parse_shot_cuts_arg(shot_cuts)
     raw_groups = []
     cur = []
 
@@ -457,15 +623,6 @@ def build_cues(
         lines = split_lines(text_words, max_cpl)
         needed = _needed_dur(lines, max_cps, min_dur)
         end = min(start + max_dur, max(grp[-1]["end"], start + needed))
-        if cuts:
-            for cut in cuts:
-                if start < cut <= grp[0]["start"] + 1e-3:
-                    start = cut
-                if start + 1e-3 < cut < end - 1e-3:
-                    if grp[-1]["end"] <= cut + 1e-3 or (cut - start) >= (end - cut):
-                        end = max(start + 0.05, cut)
-                    else:
-                        start = min(end - 0.05, cut)
         cues.append({"start": start, "end": end, "words": grp, "lines": lines})
 
     for idx in range(len(cues) - 1):
@@ -473,25 +630,17 @@ def build_cues(
         if a["end"] > b["start"] - gap + 1e-9:
             a_needed = _needed_dur(a["lines"], max_cps, min_dur)
             a_min_end = a["start"] + a_needed
-            if cuts:
-                next_cut = next((cut for cut in cuts if cut > a["start"] + 1e-3), None)
-                if next_cut is not None and a_min_end > next_cut:
-                    a_min_end = max(a["start"] + 0.05, next_cut)
             if a_min_end <= b["start"] - gap + 1e-9:
                 a["end"] = b["start"] - gap
-            elif not cuts and _push_start(cues, idx + 1, a_min_end + gap, gap, max_cps, min_dur, max_dur):
+            elif _push_start(cues, idx + 1, a_min_end + gap, gap, max_cps, min_dur, max_dur):
                 a["end"] = a_min_end
             else:
-                a["end"] = max(a["start"] + 0.05, b["start"] - gap)
+                a["end"] = max(a_min_end, b["start"] - gap)
 
     if cuts:
-        for c in cues:
-            for cut in cuts:
-                if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
-                    if (cut - c["start"]) >= (c["end"] - cut):
-                        c["end"] = max(c["start"] + 0.05, cut)
-                    else:
-                        c["start"] = min(c["end"] - 0.05, cut)
+        cues = _snap_cues_to_shot_cuts(
+            cues, cuts, max_cpl=max_cpl, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur, gap=gap,
+        )
 
     final_cues = []
     for c in cues:
@@ -585,9 +734,11 @@ def validate(
     require_rtl_marks=True,
     check_line_end=True,
     check_hygiene=True,
+    shot_cuts=None,
 ):
     """Validate cues against Netflix Arabic timed-text compliance rules."""
     problems = []
+    cuts = parse_shot_cuts_arg(shot_cuts)
     for i, c in enumerate(cues, 1):
         lines = c.get("lines", [])
         dur = c["end"] - c["start"]
@@ -617,6 +768,10 @@ def validate(
         cps = chars / dur
         if cps > max_cps + 1e-6:
             problems.append((i, f"{cps:.1f} cps > {max_cps:g} cps limit"))
+        if cuts:
+            for cut in cuts:
+                if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
+                    problems.append((i, f"crosses shot cut at {cut:.3f}s"))
         if i < len(cues):
             nxt = cues[i]
             delta = nxt["start"] - c["end"]
@@ -1243,12 +1398,14 @@ def validate_file(
     require_rtl_marks=True,
     check_line_end=True,
     check_regions: bool = True,
+    shot_cuts=None,
 ):
     """Parse and validate an existing SRT, WebVTT, or TTML 1.0 file against caption rules."""
     p = Path(path)
     kw = dict(
         max_cpl=max_cpl, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur,
         gap=gap, require_rtl_marks=require_rtl_marks, check_line_end=check_line_end,
+        shot_cuts=shot_cuts,
     )
     if p.suffix.lower() == ".ttml":
         return _validate_ttml_file(p, check_regions=check_regions, **kw)
@@ -1379,11 +1536,13 @@ def main(argv=None):
     a.add_argument("--ttml", help="Optional output YouTube-compatible TTML 1.0 XML file path")
     a.add_argument("--language", default="ar", help="WebVTT/TTML Language header (default: ar)")
     a.add_argument("--max-cpl", type=int, default=42)
-    a.add_argument("--max-cps", type=float, default=17.0)
+    a.add_argument("--max-cps", type=float, default=17.0, help="Maximum characters per second (default: 17.0)")
+    a.add_argument("--shot-cuts", default=None, help="Optional shot-cut timestamps (JSON file path or comma-separated seconds)")
     a.add_argument("--no-rtl-marks", action="store_true", help="Disable automatic RTL directional mark injection/checking")
     args = a.parse_args(argv)
 
     require_rtl = not args.no_rtl_marks
+    cuts = parse_shot_cuts_arg(args.shot_cuts) if args.shot_cuts else None
     if args.validate:
         cues, problems = validate_file(
             args.validate,
@@ -1391,10 +1550,23 @@ def main(argv=None):
             max_cps=args.max_cps,
             require_rtl_marks=require_rtl,
             check_line_end=True,
+            shot_cuts=cuts,
         )
     else:
-        cues = build_cues(load_words(args.words), max_cpl=args.max_cpl, max_cps=args.max_cps, apply_rtl=require_rtl)
-        problems = validate(cues, max_cpl=args.max_cpl, max_cps=args.max_cps, require_rtl_marks=require_rtl)
+        cues = build_cues(
+            load_words(args.words),
+            max_cpl=args.max_cpl,
+            max_cps=args.max_cps,
+            apply_rtl=require_rtl,
+            shot_cuts=cuts,
+        )
+        problems = validate(
+            cues,
+            max_cpl=args.max_cpl,
+            max_cps=args.max_cps,
+            require_rtl_marks=require_rtl,
+            shot_cuts=cuts,
+        )
         if args.srt:
             write_srt(cues, args.srt)
         if args.vtt:
