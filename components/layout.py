@@ -1102,7 +1102,7 @@ def takeaway_strip(text: str, accent: str, width: float = 11.10, *, size: int = 
 
 def orbital_telemetry_ring(radius: float, color: str = C.GOLD, accent: str = C.TEAL) -> VGroup:
     """Crisp segmented orbital dial ring with glowing ticks for 3D gauges and emblems."""
-    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.42, fill_opacity=0.0)
+    outer = Circle(radius=radius, stroke_color=color, stroke_width=2.0, stroke_opacity=0.68, fill_opacity=0.0)
     arc1 = Arc(radius=radius + 0.10, start_angle=0.25, angle=1.15, stroke_color=color, stroke_width=3.6, stroke_opacity=0.88)
     arc2 = Arc(radius=radius + 0.10, start_angle=math.pi + 0.25, angle=1.15, stroke_color=accent, stroke_width=3.6, stroke_opacity=0.82)
     ticks = VGroup()
@@ -1190,9 +1190,13 @@ def balance_scale(
             stroke_color=beam_color, stroke_width=3.6,
         ).align_to(pillar, UP)
     else:
-        pillar = Rectangle(
-            width=0.16, height=pillar_height,
-            fill_color=beam_color, fill_opacity=0.92, stroke_width=0,
+        pillar = tag_ui_contrast(
+            Rectangle(
+                width=0.16, height=pillar_height,
+                fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96,
+                stroke_color=beam_color, stroke_width=1.8,
+            ),
+            check_stroke=True,
         )
         base = Polygon(
             [-0.72, -1.18, 0], [0.72, -1.18, 0], [0.46, -0.94, 0], [-0.46, -0.94, 0],

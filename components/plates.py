@@ -25,7 +25,6 @@ from components.tokens import (
     REPO_ROOT,
     _manim,
     atomic_save_image,
-    hex_to_rgb,
     is_offline_mode,
     safe_open_image,
 )
@@ -45,9 +44,6 @@ PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
 FILTER_REF_W = UHD_4K_W
 PLATE_CACHE_VER = "mustafa-dec30-8k-exif4"
 
-
-def _rgb_tuple(color: str | tuple[int, int, int]) -> tuple[int, int, int]:
-    return hex_to_rgb(color) if isinstance(color, str) else tuple(color)
 
 _ASSET_RESOLVER = None
 
@@ -594,31 +590,6 @@ def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return False
     return True
-
-
-def photo_scrim_grade(
-    img,
-    darken=REAL_PHOTO_DEFAULT_DARKEN,
-    tint=REAL_PHOTO_DEFAULT_TINT,
-    sat=1.08,
-    con=1.07,
-    tint_rgb=NEUTRAL_SCRIM_RGB,
-    sharpen=False,
-):
-    """Preserve real concrete 8K photo detail with a subtle neutral dark scrim for WCAG 2.2 AA contrast.
-
-    Unlike heavy indigo/yellow procedural washes, this keeps photographic textures and
-    natural colors clearly recognizable while keeping text contrast >= 4.5:1.
-    """
-    return grade_image(
-        img,
-        darken=darken,
-        tint=tint,
-        sat=sat,
-        con=con,
-        tint_rgb=tint_rgb,
-        sharpen=sharpen,
-    )
 
 
 _WARM_RGB = (255.0, 166.0, 66.0)

@@ -127,7 +127,7 @@ def ch02_build_s12_total_1048():
     from components.arabic import ar as _ar_core
     from components.cards import boxless_callout
     from components.icons import load_product_logo
-    from components.layout import divider, mark_lint_ignore
+    from components.layout import divider
     from components.tokens import text_color, ui_color
     from components.badges import CORAL
 
@@ -142,7 +142,6 @@ def ch02_build_s12_total_1048():
     ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT).move_to(sheet_f.get_center() + DOWN * 0.03)
     stamp_ring = Dot(radius=0.11, color=coral_c, fill_opacity=0.85).move_to(sheet_f.get_bottom() + UP * 0.22 + LEFT * 0.44)
     paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
-    mark_lint_ignore(paper_obj)
 
     tab_bezel = RoundedRectangle(corner_radius=0.14, width=2.28, height=1.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.TEAL_LIGHT, stroke_width=2.4)
     tab_ur_logo = load_product_logo("ur_portal.png", height=0.28)
@@ -159,7 +158,6 @@ def ch02_build_s12_total_1048():
         ]
     ).arrange_in_grid(rows=2, cols=3, buff=0.10).move_to(tab_bezel.get_center() + DOWN * 0.16)
     elec_obj = Group(tab_bezel, tab_ur_logo, tab_tiles)
-    mark_lint_ignore(elec_obj)
 
     tot_frame = RoundedRectangle(corner_radius=0.14, width=1.96, height=1.56, fill_color=C.AMBER_SURFACE, fill_opacity=0.97, stroke_color=C.GOLD_LIGHT, stroke_width=2.4)
     tot_bar = RoundedRectangle(corner_radius=0.03, width=1.56, height=0.08, fill_color=C.GOLD_LIGHT, fill_opacity=0.90, stroke_width=0).move_to(tot_frame.get_top() + DOWN * 0.20)
@@ -172,7 +170,6 @@ def ch02_build_s12_total_1048():
         buff=0.06,
     ).move_to(tot_frame.get_bottom() + UP * 0.22)
     total_obj = Group(tot_frame, tot_bar, tot_icon, tot_mini_bar)
-    mark_lint_ignore(total_obj)
 
     total_w, bar_gap = 10.90, 0.14
     paper_w = (total_w - bar_gap) * (457.0 / 1048.0)
@@ -349,21 +346,27 @@ def ch02_build_pos_terminal_visual():
     from manim import DOWN, ORIGIN, PI, RIGHT, UP, Arc, Rectangle, RoundedRectangle, VGroup
     from components.icons import load_icon
     from components.three_d import block_3d
-    from components.tokens import ui_color
+    from components.tokens import tag_ui_contrast, ui_color
     from components.badges import CORAL
 
     teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
     body = RoundedRectangle(corner_radius=0.26, width=2.26, height=4.28, fill_color=C.NAVY_SURFACE, fill_opacity=0.98, stroke_color=C.SLATE_MUTED, stroke_width=2.8)
-    receipt_slot = RoundedRectangle(corner_radius=0.03, width=1.40, height=0.075, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.SLATE, stroke_width=1.0).align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
+    receipt_slot = tag_ui_contrast(
+        RoundedRectangle(corner_radius=0.03, width=1.40, height=0.075, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.BORDER, stroke_width=1.2),
+        check_stroke=True,
+    ).align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
     pos_screen = RoundedRectangle(corner_radius=0.12, width=1.92, height=1.20, fill_color=C.NAVY_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=2.0)
     scr_in = VGroup(shot_bignum("0", size=54, color=C.GOLD_LIGHT), load_icon("cash-stack", pack="bootstrap", color=teal_c, height=0.34)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
     screen_grp = VGroup(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
 
-    num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.SLATE, stroke_width=1.1) for _ in range(9)]
+    num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.1) for _ in range(9)]
     action_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=c, fill_opacity=0.90, stroke_width=0) for c in (coral_c, gold_c, teal_c)]
     keys = VGroup(*num_keys, *action_keys).arrange_in_grid(rows=4, cols=3, buff=0.14).next_to(screen_grp, DOWN, buff=0.32).match_x(body)
-    card_slot = RoundedRectangle(corner_radius=0.03, width=1.34, height=0.07, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=1.0, stroke_opacity=0.65).align_to(body, DOWN).next_to(body.get_bottom(), UP, buff=0.18).match_x(body)
+    card_slot = tag_ui_contrast(
+        RoundedRectangle(corner_radius=0.03, width=1.34, height=0.07, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=1.2, stroke_opacity=0.80),
+        check_stroke=True,
+    ).align_to(body, DOWN).next_to(body.get_bottom(), UP, buff=0.18).match_x(body)
     terminal = VGroup(body, receipt_slot, screen_grp, keys, card_slot)
 
     card_bg = RoundedRectangle(corner_radius=0.15, width=2.54, height=1.60, fill_color=C.PANEL_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.4)
@@ -381,7 +384,10 @@ def ch02_build_pos_terminal_visual():
         Arc(radius=0.44, start_angle=-PI / 3, angle=2 * PI / 3, color=gold_c, stroke_width=2.6),
         Arc(radius=0.62, start_angle=-PI / 3, angle=2 * PI / 3, color=teal_c, stroke_width=2.0),
     )
-    m_track = RoundedRectangle(corner_radius=0.06, width=2.54, height=0.16, fill_color=C.CRIMSON_DARK, fill_opacity=0.95, stroke_color=coral_c, stroke_width=1.4)
+    m_track = tag_ui_contrast(
+        RoundedRectangle(corner_radius=0.06, width=2.54, height=0.16, fill_color=C.CRIMSON_DARK, fill_opacity=0.95, stroke_color=coral_c, stroke_width=1.4),
+        check_stroke=True,
+    )
     m_zero_mark = Rectangle(width=0.05, height=0.26, fill_color=gold_c, fill_opacity=1.0, stroke_width=0).align_to(m_track, RIGHT).match_y(m_track)
     meter = VGroup(shot_bignum("0%", size=42, color=C.CREAM), VGroup(m_track, m_zero_mark)).arrange(DOWN, buff=0.14)
 
@@ -782,7 +788,7 @@ class S17Cash94(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("piggy.jpg", darken=0.26, tint=0.34, focus=(0.48, 0.56))
         grid = rtl_grid()
-        hdr = grid.header_zone(f"{CASH_OUTSIDE_BANKS_PERCENT}% من العملة خارج المصارف", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone(f"{CASH_OUTSIDE_BANKS_PERCENT}% خارج المصارف", accent=CORAL, title_size=SIZE.main_title)
         gauge = radial_gauge_3d(
             CASH_OUTSIDE_BANKS_PERCENT / 100.0,
             outer_radius=1.74,

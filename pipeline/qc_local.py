@@ -5135,14 +5135,6 @@ _HERO_LINT_IGNORE_BUILDERS = _THREE_D_BUILDER_NAMES | frozenset({
     "portrait_card", "speaker_card", "callout_card", "bar_chart", "donut_chart",
     "radial_gauge", "table", "VGroup", "Group",
 })
-_LEGACY_HERO_BYPASS_COUNTS = {
-    "shots02_promises.py": 3,
-    "shots04_money.py": 3,
-    "shots11_data.py": 5,
-    "shots12_supporters.py": 6,
-    "shots13_gtmi.py": 1,
-    "shots14_tests.py": 16,
-}
 _LEGACY_NEW_3D_HUD_LOCK_BASELINE = frozenset({("shots01_opening.py", "arch")})
 
 
@@ -5162,7 +5154,6 @@ def _audit_hero_lint_ignore_bypasses(
     warnings: list[str] = []
     if not chapters_dir.is_dir():
         return violations, warnings
-    is_canonical = root.resolve() == REPO_ROOT.resolve()
     for shot_file in sorted(chapters_dir.glob("shots*.py")):
         snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
         tree = snap["tree"]
@@ -5175,8 +5166,6 @@ def _audit_hero_lint_ignore_bypasses(
                     for tgt in node.targets:
                         if isinstance(tgt, ast.Name):
                             hero_vars.add(tgt.id)
-        file_hits = 0
-        legacy_cap = _LEGACY_HERO_BYPASS_COUNTS.get(shot_file.name, 0)
         for call in snap["calls"]:
             cname = _call_func_name(call) or ""
             if cname not in ("mark_lint_ignore", "_mark_lint_ignore") or not call.args:
@@ -5190,12 +5179,9 @@ def _audit_hero_lint_ignore_bypasses(
             elif isinstance(arg0, ast.Name) and arg0.id in hero_vars:
                 hit_label = arg0.id
             if hit_label is not None:
-                file_hits += 1
-                msg = f"{rel}:{call.lineno}: FrameLinter {cname}({hit_label}) bypass on hero assembly is forbidden"
-                if strict or not is_canonical or file_hits > legacy_cap:
-                    violations.append(msg)
-                else:
-                    warnings.append(msg)
+                violations.append(
+                    f"{rel}:{call.lineno}: FrameLinter {cname}({hit_label}) bypass on hero assembly is forbidden"
+                )
     return violations, warnings
 
 
@@ -11000,12 +10986,6 @@ def _audit_chapter_srt_drift_and_shot_spans(
 
 
 _LEGACY_ORPHAN_SCENE_CLASSES = frozenset({"S66NoExplanation"})
-_LEGACY_MICRO_SHOTS = frozenset({
-    "ch08:s60->s61",
-    "ch11:s87->s90",
-    "ch12:s94->s95",
-    "ch13:s102b->s103",
-})
 
 
 def _audit_driver_cue_keys_orphans_and_micro_shots(
@@ -11023,7 +11003,6 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
     warnings: list[str] = []
     is_canonical = ep_dir.parent.parent.resolve() == REPO_ROOT.resolve()
     eff_strict_orphans = (not is_canonical) if strict_orphans is None else bool(strict_orphans)
-    eff_strict_micro = (not is_canonical) if strict_micro_shots is None else bool(strict_micro_shots)
 
     ch_cues, ret_beats_map, _focus_map = _extract_drivers_pacing_metadata(tree)
     focus_extra = _extract_focus_extra_cues(tree)
@@ -11079,12 +11058,9 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
         for (p1, t1), (p2, t2) in zip(shot_starts, shot_starts[1:]):
             dt = t2 - t1
             if dt < float(min_shot_duration_s):
-                key = f"{ch_id}:s{p1}->s{p2}"
-                msg = f"{deliver_label}/chapters/drivers.py {ch_id} micro-shot 's{p1}'->'s{p2}' duration {dt:.2f}s < {float(min_shot_duration_s):.1f}s"
-                if eff_strict_micro or key not in _LEGACY_MICRO_SHOTS:
-                    violations.append(msg)
-                else:
-                    warnings.append(msg)
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {ch_id} micro-shot 's{p1}'->'s{p2}' duration {dt:.2f}s < {float(min_shot_duration_s):.1f}s"
+                )
     return violations, warnings
 
 

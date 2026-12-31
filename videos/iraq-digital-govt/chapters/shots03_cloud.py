@@ -201,8 +201,8 @@ def ch03_build_s18_iraq_map_stage(indigo_fill: str = C.INDIGO_MAP):
     sky_c = ui_color(C.SKY_LIGHT, C.BG)
     violet_c = ui_color(C.VIOLET, C.BG)
 
-    iraq = iraq_map_mob(height=3.65, fill=indigo_fill, stroke=gold_c)
-    iraq.set_fill(indigo_fill, opacity=0.92)
+    iraq = iraq_map_mob(height=3.65, fill=violet_c, stroke=gold_c)
+    iraq.set_fill(violet_c, opacity=0.58)
     iraq.set_stroke(gold_c, width=5.5, opacity=0.98)
     iraq_glow = iraq.copy().set_fill(opacity=0).set_stroke(violet_c, width=12, opacity=0.28)
     iraq_group = VGroup(iraq_glow, iraq)
@@ -551,7 +551,7 @@ class S20CloudQuestion(ShotScene):
             focus=(0.50, 0.50),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("تكملون الموجود لو خط ثاني؟", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone("إكمال الموجود أم خط ثاني؟", accent=GOLD, title_size=SIZE.main_title)
         teal_c, coral_c, gold_c = ui_color(TEAL, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
         r_blades = VGroup(*[server_rack(4.12, TEAL, mode="blade") for _ in range(3)]).arrange(DOWN, buff=0.10)

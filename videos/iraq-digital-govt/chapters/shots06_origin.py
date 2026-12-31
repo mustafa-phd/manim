@@ -241,7 +241,7 @@ class S38Overlap(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "تداخل المستشارية مع النقاش",
+            "تداخل المستشارية والنقاش",
             accent=GOLD,
             title_size=SIZE.main_title,
         )
@@ -637,7 +637,7 @@ class S41BothExplain(ShotScene):
         ring_r = Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0).next_to(RIGHT * 0.48, ORIGIN, buff=0)
         ring_l = Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0).next_to(LEFT * 0.48, ORIGIN, buff=0)
         core_dot = Dot(radius=0.12, color=CREAM)
-        core_halo = Circle(radius=0.26, stroke_color=GOLD, stroke_width=2.2, stroke_opacity=0.72, fill_color=GOLD, fill_opacity=0.22)
+        core_halo = Circle(radius=0.26, stroke_color=C.GOLD_LIGHT, stroke_width=2.4, stroke_opacity=0.95, fill_color=GOLD, fill_opacity=0.22)
         venn_prop = VGroup(ring_r, ring_l, core_halo, core_dot)
 
         # Primary RIGHT (TEAL)
@@ -649,7 +649,7 @@ class S41BothExplain(ShotScene):
 
         # Secondary LEFT (GOLD)
         l_head = ar_title("حصة سياسية", size=SIZE.subhead, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=SIZE.body)
+        l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=28)
         l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=SIZE.body)
         l_stack = rtl_stack(l_head, divider(color=GOLD, width=3.6, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_row(divider(color=GOLD, width=0.09, height=float(l_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), l_stack, buff=0.18)

@@ -238,7 +238,7 @@ def rtl_bar_track(
             stroke_opacity=eff_stroke_op,
         )
     track.set_shade_in_3d(False)
-    return track
+    return tag_ui_contrast(track, role="bar_track", check_stroke=True)
 
 
 def progress_bar_rtl(
@@ -809,16 +809,6 @@ def _speedometer_build_ticks(
     return ticks_grp
 
 
-def _is_non_numeric_arabic_readout(text: str) -> bool:
-    """Return True when `text` contains non-digit Arabic letters or '؟' (excluding Arabic-Indic digits/percent)."""
-    for ch in text:
-        cp = ord(ch)
-        if 0x0600 <= cp <= 0x06FF or 0x0750 <= cp <= 0x077F or 0x08A0 <= cp <= 0x08FF:
-            if not (0x0660 <= cp <= 0x0669 or 0x06F0 <= cp <= 0x06F9 or cp in (0x066A, 0x066B, 0x066C)):
-                return True
-    return False
-
-
 def _speedometer_build_readout_and_label(
     value: float,
     label,
@@ -977,14 +967,14 @@ def speedometer_gauge(
             center + u_perp * (needle_half_w * scale_f),
             center - u_dir * (tail_len * scale_f),
             center - u_perp * (needle_half_w * scale_f),
-            fill_color=safe_needle, fill_opacity=1.0, stroke_color=C.SHADOW, stroke_width=1.5,
+            fill_color=safe_needle, fill_opacity=1.0, stroke_width=0,
         )
 
     ticks_grp = _speedometer_build_ticks(
         outer_r, start_rad, span_rad,
         show_ticks=show_ticks, major_ticks=major_ticks, minor_per_segment=minor_per_segment,
     )
-    hub_outer = Circle(radius=hub_r, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_color=safe_arc_color, stroke_width=1.6)
+    hub_outer = Circle(radius=hub_r, fill_color=C.SURFACE_ELEVATED, fill_opacity=1.0, stroke_width=0)
     hub_grp = VGroup(hub_outer, Circle(radius=hub_r * 0.46, fill_color=safe_arc_color, fill_opacity=1.0, stroke_width=0))
     base_hub_w = max(float(hub_outer.width), 1e-6)
 

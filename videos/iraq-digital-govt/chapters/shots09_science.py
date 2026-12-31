@@ -678,7 +678,7 @@ class S73PmGuarantee(ShotScene):
             border_width=10,
             focus=(0.5, 0.22),
         )
-        caption = ar_body_line("علي الزيدي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=3.40, alignment="CENTER", strict_single_line=True, weight="NORMAL")
+        caption = ar_body_line("علي الزيدي", size=28, color=C.GOLD_LIGHT, max_width=3.40, alignment="CENTER", strict_single_line=True, weight="NORMAL")
         right_unit = centered_stack(portrait, caption, buff=0.12)
 
         # LEFT: Accented Directive Heading + Generous Clearance + <= 2/3 Lighter Secondary Copy + Binding Bar

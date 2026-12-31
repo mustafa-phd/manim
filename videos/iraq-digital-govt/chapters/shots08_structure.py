@@ -186,10 +186,17 @@ def _s59_hub_assembly() -> tuple[VGroup, VGroup, VGroup, VGroup]:
 
 def _s62_browser_redaction(browser_h: float) -> VGroup:
     """Build compact browser redaction visual matching the 3D decree height in S62NameShrunk."""
+    from components.tokens import tag_ui_contrast
     l_win = RoundedRectangle(corner_radius=0.12, width=2.85, height=browser_h, fill_color=PANEL_BG, fill_opacity=0.95, stroke_color=CORAL, stroke_width=2.2)
-    l_chrome = RoundedRectangle(corner_radius=0.08, width=2.62, height=0.34, fill_color=C.SURFACE_ALT, fill_opacity=0.96, stroke_width=0).next_to(l_win.get_top(), DOWN, buff=0.10).match_x(l_win)
+    l_chrome = tag_ui_contrast(
+        RoundedRectangle(corner_radius=0.08, width=2.62, height=0.34, fill_color=C.SURFACE_ALT, fill_opacity=0.96, stroke_color=C.BORDER, stroke_width=1.0, stroke_opacity=0.80),
+        check_stroke=True,
+    ).next_to(l_win.get_top(), DOWN, buff=0.10).match_x(l_win)
     l_dots = VGroup(Dot(radius=0.05, color=CORAL), Dot(radius=0.05, color=GOLD), Dot(radius=0.05, color=TEAL)).arrange(RIGHT, buff=0.09).next_to(l_chrome.get_left(), RIGHT, buff=0.14).match_y(l_chrome)
-    l_url_pill = RoundedRectangle(corner_radius=0.06, width=1.60, height=0.16, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=HAIRLINE, stroke_width=1.0, stroke_opacity=0.45).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
+    l_url_pill = tag_ui_contrast(
+        RoundedRectangle(corner_radius=0.06, width=1.60, height=0.16, fill_color=PANEL_BG, fill_opacity=0.92, stroke_color=HAIRLINE, stroke_width=1.2, stroke_opacity=0.88),
+        check_stroke=True,
+    ).next_to(l_chrome.get_right(), LEFT, buff=0.14).match_y(l_chrome)
     l_bar1 = Rectangle(width=2.10, height=0.12, fill_color=CREAM, fill_opacity=0.78, stroke_width=0)
     l_bar2 = Rectangle(width=1.75, height=0.12, fill_color=CORAL, fill_opacity=0.65, stroke_width=0)
     l_bar_x = Line(l_bar2.get_left() + LEFT * 0.08, l_bar2.get_right() + RIGHT * 0.08, color=CORAL, stroke_width=2.6)
@@ -350,8 +357,7 @@ class S55SevenDirectorates(ShotScene):
                 start_angle=start_a + span * 0.03,
                 fill_color=col,
                 fill_opacity=0.86,
-                stroke_color=PANEL_BG,
-                stroke_width=2.0,
+                stroke_width=0,
             )
             wheel_arcs.add(sec)
             for k in range(count):

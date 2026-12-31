@@ -768,7 +768,7 @@ class S81bSaleEffect(ShotScene):
         p = plate("s81b_international_sale_fee.jpg", darken=0.56, tint=0.52)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "أثر العمولة على 100,000 دينار",
+            "عمولة 100,000 دينار",
             accent=GOLD,
             title_size=SIZE.main_title,
         )
@@ -845,7 +845,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         p = plate("market_baghdad.jpg", darken=0.40, tint=0.50)
         grid = rtl_grid()
         hdr = grid.header_zone(
-            "سقف البوابة والتطبيق المصغّر",
+            "سقف البوابة والمصغّر",
             accent=GOLD,
             title_size=52,
         )
@@ -1524,8 +1524,12 @@ class S84AiNeedsGround(ShotScene):
         # CENTER: 3D Isometric AI Server Rack with Spinning Cooling Fans & Cloud Uplink
         blades = VGroup()
         leds = VGroup()
+        from components.tokens import tag_ui_contrast
         for col in (TEAL, SKY, GOLD, VIOLET):
-            sl = Rectangle(width=1.78, height=0.26, fill_color=PANEL_ALT, fill_opacity=0.98, stroke_color=col, stroke_width=1.8)
+            sl = tag_ui_contrast(
+                Rectangle(width=1.78, height=0.26, fill_color=PANEL_ALT, fill_opacity=0.98, stroke_color=col, stroke_width=1.8),
+                check_stroke=True,
+            )
             led = Circle(arc_center=sl.get_right() + LEFT * 0.14, radius=0.06, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0)
             blades.add(VGroup(sl, led))
             leds.add(led)
@@ -1588,7 +1592,7 @@ class S85WhoIsResponsible(ShotScene):
 
         # CENTER: Open Governance Radar with Rotating Sweep Sector + Bold Uncircled Arabic '؟'
         r_outer = Circle(radius=1.10, color=GOLD, stroke_width=2.4, stroke_opacity=0.65)
-        r_mid = Circle(radius=0.72, color=HAIRLINE, stroke_width=1.8, stroke_opacity=0.45)
+        r_mid = Circle(radius=0.72, color=HAIRLINE, stroke_width=1.8, stroke_opacity=0.75)
         sweep = AnnularSector(
             inner_radius=0.62,
             outer_radius=1.08,

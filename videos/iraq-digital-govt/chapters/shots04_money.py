@@ -9,7 +9,6 @@ $84M/$168M tax math, and the $840M impossible ceiling).
 """
 from __future__ import annotations
 
-from components.layout import mark_lint_ignore
 from components.three_d import server_rack
 
 from functools import partial
@@ -176,25 +175,26 @@ def ch04_build_s21b_currency_pipeline(
         b2 = RoundedRectangle(corner_radius=0.06, width=1.48, height=0.78, fill_color=C.CRIMSON_SURFACE, fill_opacity=0.92, stroke_color=coral_c, stroke_width=1.6, stroke_opacity=0.75).shift(RIGHT * 0.05 + DOWN * 0.04)
         b1 = RoundedRectangle(corner_radius=0.06, width=1.48, height=0.78, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.CORAL_TINT, stroke_width=2.2)
         band = Rectangle(width=0.22, height=0.76, fill_color=coral_c, fill_opacity=0.78, stroke_width=0)
-        med = Circle(radius=0.16, stroke_color=C.CORAL_TINT, stroke_width=2.0, fill_color=C.CRIMSON_SURFACE, fill_opacity=0.95)
+        med = Circle(radius=0.16, stroke_width=0, fill_color=C.CRIMSON_SURFACE, fill_opacity=0.95)
         grp = VGroup(b3, b2, b1, band, med, Dot(radius=0.055, color=C.CORAL_TINT))
-        mark_lint_ignore(grp)
         return grp
 
     def _cbi_facade():
-        roof = Polygon([-0.80, 0.24, 0.0], [0.0, 0.56, 0.0], [0.80, 0.24, 0.0], fill_color=C.TEAL_SURFACE, fill_opacity=0.95, stroke_color=C.TEAL_LIGHT, stroke_width=2.0)
+        from components.tokens import tag_ui_contrast
+        roof = tag_ui_contrast(
+            Polygon([-0.80, 0.24, 0.0], [0.0, 0.56, 0.0], [0.80, 0.24, 0.0], fill_color=C.TEAL_SURFACE, fill_opacity=0.95, stroke_color=C.TEAL_LIGHT, stroke_width=2.0),
+            check_stroke=True,
+        )
         ent = RoundedRectangle(corner_radius=0.02, width=1.52, height=0.10, fill_color=teal_c, fill_opacity=0.90, stroke_width=0).shift(UP * 0.18)
-        cols = VGroup(*[RoundedRectangle(corner_radius=0.02, width=0.15, height=0.44, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=C.TEAL_LIGHT, stroke_width=1.6).shift(RIGHT * x + DOWN * 0.09) for x in (-0.48, -0.16, 0.16, 0.48)])
+        cols = VGroup(*[tag_ui_contrast(RoundedRectangle(corner_radius=0.02, width=0.15, height=0.44, fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=C.TEAL_LIGHT, stroke_width=1.6).shift(RIGHT * x + DOWN * 0.09), check_stroke=True) for x in (-0.48, -0.16, 0.16, 0.48)])
         base = RoundedRectangle(corner_radius=0.02, width=1.60, height=0.12, fill_color=C.TEAL_LIGHT, fill_opacity=0.88, stroke_width=0).shift(DOWN * 0.36)
         grp = VGroup(roof, ent, cols, base)
-        mark_lint_ignore(grp)
         return grp
 
     def _usd_ingot():
         outer = RoundedRectangle(corner_radius=0.12, width=1.48, height=0.84, fill_color=C.AMBER_SURFACE, fill_opacity=0.96, stroke_color=C.GOLD_LIGHT, stroke_width=2.4)
         inner = RoundedRectangle(corner_radius=0.08, width=1.26, height=0.64, fill_color=C.AMBER_DARK, fill_opacity=0.90, stroke_color=gold_c, stroke_width=1.5)
         grp = VGroup(outer, inner, shot_bignum("$", size=42, color=C.GOLD_LIGHT))
-        mark_lint_ignore(grp)
         return grp
 
     def _col(visual_mob, hero_str: str, unit_str: str, *, accent: str, num_color: str):
@@ -825,7 +825,7 @@ class S25WhoPays(ShotScene):
             scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("رسم على كل طلب: منو يدفع؟", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone("رسم كل طلب: منو يدفع؟", accent=CORAL, title_size=SIZE.main_title)
         gold_c, coral_c = ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         chain, note_strip, card_3d, s1, arr1, s2, arr2, s3, s1_plinth, s2_plinth, s3_plinth, s3_ico = ch04_build_s25_settlement_chain()
@@ -1063,7 +1063,7 @@ class S28SalesNotProfit(ShotScene):
             scrims=(("top", 0.88, 0.44), ("bottom", 0.90, 0.50)),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(f"{ECOMMERCE_SALES_AR} دولار مبيعات… مو أرباح", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone(f"{ECOMMERCE_SALES_AR}: مبيعات مو أرباح", accent=CORAL, title_size=SIZE.main_title)
         gold_c, teal_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG)
         col_w = 4.65
 
@@ -1081,7 +1081,7 @@ class S28SalesNotProfit(ShotScene):
             ECOMMERCE_SALES_AR, CORPORATE_TAX_RATE_PERCENT
         )
 
-        profit_ghost = RoundedRectangle(corner_radius=0.06, width=1.45, height=1.78, fill_color=C.TEAL_SURFACE, fill_opacity=0.45, stroke_color=teal_c, stroke_width=1.4, stroke_opacity=0.55)
+        profit_ghost = RoundedRectangle(corner_radius=0.06, width=1.45, height=1.78, fill_color=C.TEAL_SURFACE, fill_opacity=0.55, stroke_color=C.TEAL_LIGHT, stroke_width=1.8, stroke_opacity=0.92)
         profit_slice = block_3d(width=1.45, height=0.38, depth=0.42, color=teal_c, fill_opacity=0.96, tilt_deg=(16, -20)).align_to(profit_ghost, DOWN).match_x(profit_ghost)
         profit_plinth = plinth_3d(width=1.95, color=teal_c, height=0.10, depth=0.46, fill_opacity=0.80, tilt_deg=(16, -20)).next_to(profit_ghost, DOWN, buff=0.04)
         profit_3d = VGroup(profit_plinth, profit_ghost, profit_slice)
@@ -1146,7 +1146,7 @@ class S29TheMath(ShotScene):
             blur=2,
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("حساب ضريبة الأرباح رقم برقم", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone("ضريبة الأرباح رقم برقم", accent=GOLD, title_size=SIZE.main_title)
         teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
         t_low = tower_3d(height=0.40, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.95, tilt_deg=(16, -20))
@@ -1223,7 +1223,7 @@ class S29bImpossible840(ShotScene):
         pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
         shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
         coral_c = ui_color(CORAL, C.BG)
-        hdr = grid.header_zone(f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone(f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون", accent=CORAL, title_size=SIZE.main_title)
 
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,

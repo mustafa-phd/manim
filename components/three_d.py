@@ -1087,7 +1087,7 @@ def server_rack(
             leds.set_z(front_z + 0.004)
             vent = RoundedRectangle(
                 corner_radius=0.03, width=min(1.65, width * 0.43), height=0.10,
-                fill_color=col, fill_opacity=0.45, stroke_width=0,
+                fill_color=col, fill_opacity=0.75, stroke_width=0,
             ).align_to(blade_rim, LEFT).next_to(blade_rim.get_left(), RIGHT, buff=0.24)
             vent.set_z(front_z + 0.004)
             blades.add(VGroup(blade_body, blade_rim, leds, vent))
@@ -1102,17 +1102,21 @@ def server_rack(
 
     def _build_blade(bw: float) -> VGroup:
         blade_h = 0.48
-        chassis = RoundedRectangle(
-            corner_radius=0.05, width=bw, height=blade_h,
-            fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8,
+        chassis = tag_ui_contrast(
+            RoundedRectangle(
+                corner_radius=0.05, width=bw, height=blade_h,
+                fill_color=fill_color, fill_opacity=0.92, stroke_color=col, stroke_width=1.8,
+            ),
+            check_stroke=True,
+            check_fill=False,
         )
-        ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
-        ear_r = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.45, stroke_width=0)
+        ear_l = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.75, stroke_width=0)
+        ear_r = Rectangle(width=0.08, height=blade_h * 0.66, fill_color=col, fill_opacity=0.75, stroke_width=0)
         bays = VGroup(
             *[
                 RoundedRectangle(
                     corner_radius=0.02, width=0.38, height=0.14,
-                    fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.8, stroke_opacity=0.45,
+                    fill_color=C.CREAM, fill_opacity=0.38, stroke_color=col, stroke_width=0.9, stroke_opacity=0.85,
                 )
                 for _ in range(4)
             ]
