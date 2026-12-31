@@ -1,6 +1,7 @@
 """Consolidated Domain Suite: Media Sourcing, Domain Allowlist (JSON-only), Thumbnails & Portraits."""
 from __future__ import annotations
 
+import ast
 import json
 import sys
 from pathlib import Path
@@ -11,6 +12,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from conftest import (  # noqa: E402
+    make_manifest_entry,
+    make_preflight_manifest_entries,
+    setup_ai_8k_manifest_fixture,
+)
 from pipeline import media_selector, thumbnail_gen  # noqa: E402
 
 EPISODE_DIR = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -37,12 +43,12 @@ EXPECTED_PORTRAITS = {
 # 1. JSON-Only Domain Allowlist & Cleanup Guardrails
 # ---------------------------------------------------------------------------
 
-def test_json_only_domain_allowlist_and_no_legacy_cover_plates():
+def test_json_only_domain_allowlist_and_no_legacy_cover_plates(repo_ast_cache):
     assert not (REPO_ROOT / "assets" / "cover_plates").exists()
     assert not (REPO_ROOT / "assets" / "image-source-domains.txt").exists()
     assert ALLOWLIST_JSON.is_file()
 
-    payload = json.loads(ALLOWLIST_JSON.read_text(encoding="utf-8"))
+    payload = repo_ast_cache.get_json(ALLOWLIST_JSON)
     assert payload.get("source_of_truth") == "assets/image-source-domains.json"
 
     domains = media_selector.load_allowed_domains()
@@ -192,9 +198,9 @@ def test_shipped_covers_emblem_tricolor_geometry(pil_image, np_mod):
         assert abs(top_r - bot_r) <= 0.03 and bot_r <= 0.13
 
 
-def test_shipped_cover_manifest_schema_and_safe_zones():
+def test_shipped_cover_manifest_schema_and_safe_zones(repo_ast_cache):
     """Pure-Python: cover manifest enforces Kufam font, backdrop provenance, and safe badge exclusion zones."""
-    manifest = json.loads((THUMBS_DIR / "manifest.json").read_text(encoding="utf-8"))
+    manifest = repo_ast_cache.get_json(THUMBS_DIR / "manifest.json")
     assert manifest.get("has_tricolor_bar") is True and manifest.get("font_family") == "Kufam"
     assert "kufam" in str(manifest.get("font_file", "")).lower() and manifest.get("question_count") == 2
 
@@ -381,41 +387,6 @@ def test_is_native_8k_and_download_caps_preserved():
     assert media_selector.is_metadata_clean("Porcelanosa Bank Doors", "") is False
 
 
-def _make_preflight_test_entries() -> list[dict]:
-    return [
-        {
-            "path": "cap.jpg", "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
-            "width": 3840, "height": 2160, "source_width": 12288, "source_height": 8192,
-            "is_4k": True, "is_8k": True, "attribution": "Wikimedia Commons (Cap.jpg)",
-        },
-        {
-            "path": "contradict.jpg", "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
-            "width": 3840, "height": 2160, "source_width": 2880, "source_height": 1515,
-            "is_4k": False, "is_8k": True, "attribution": "Wikimedia Commons (Sub.jpg)",
-        },
-        {
-            "path": "porc.jpg", "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
-            "width": 3840, "height": 2160, "source_width": 4608, "source_height": 3456,
-            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
-        },
-        {
-            "path": "dup.jpg", "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
-            "width": 3840, "height": 2160, "source_width": 5184, "source_height": 3456,
-            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (Clean.jpg)",
-        },
-        {
-            "path": "unused.jpg", "source_type": "remote", "source_category": "real_photo",
-            "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
-            "width": 3840, "height": 2160, "source_width": 4000, "source_height": 2667,
-            "is_4k": True, "is_8k": False, "attribution": "Wikimedia Commons (Unused.jpg)",
-        },
-    ]
-
-
 def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live_drift(
     tmp_path: Path, monkeypatch
 ):
@@ -425,7 +396,7 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
         (real_dir / name).write_bytes(b"\xff\xd8\xff\xd9")
 
     manifest_file = tmp_path / "media_manifest.json"
-    manifest_file.write_text(json.dumps(_make_preflight_test_entries()), encoding="utf-8")
+    manifest_file.write_text(json.dumps(make_preflight_manifest_entries()), encoding="utf-8")
 
     monkeypatch.setattr(
         media_selector,
@@ -457,7 +428,7 @@ def test_preflight_media_manifest_detects_caps_flags_porcelanosa_unused_and_live
     assert "unused.jpg" in rep["live_error_paths"]
 
 
-def test_committed_media_manifest_schema_and_preflight_integrity(live_media_manifest_preflight_disk):
+def test_committed_media_manifest_schema_and_preflight_integrity(live_media_manifest_preflight_disk, repo_ast_cache):
     rep = live_media_manifest_preflight_disk
     assert rep["manifest_exists"] is True
     assert rep["schema_uniform"] is True, f"Manifest schema not uniform: {rep}"
@@ -478,7 +449,7 @@ def test_committed_media_manifest_schema_and_preflight_integrity(live_media_mani
     assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), f"Unexpected sub-4K: {rep['sub_4k_paths']}"
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
-    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     assert len(records) == 145
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
@@ -487,8 +458,8 @@ def test_committed_media_manifest_schema_and_preflight_integrity(live_media_mani
         assert r["plate_width"] == 7680 and r["plate_height"] == 4320 and r["resolution"] == "7680x4320"
 
 
-def test_committed_media_manifest_landscape_composite_and_denylist_integrity():
-    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+def test_committed_media_manifest_landscape_composite_and_denylist_integrity(repo_ast_cache):
+    manifest_text = repo_ast_cache.get_text(media_selector.MANIFEST_JSON)
     records = json.loads(manifest_text)
     by_path = {r["path"]: r for r in records}
     allowed_domains = media_selector.load_allowed_domains()
@@ -603,7 +574,7 @@ def test_framed_portrait_2x3_pair_and_equalization(tmp_path: Path, pil_image):
     assert abs((c_a.width / c_a.height) - (2.0 / 3.0)) < 0.02 and abs((c_b.width / c_b.height) - (2.0 / 3.0)) < 0.02
 
 
-def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch):
+def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeypatch, repo_ast_cache):
     """Manifest-lock fail-fast, military domain removal, and foreign-script OCR screening."""
     from pipeline import media_selector
 
@@ -611,7 +582,7 @@ def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeyp
     assert not hasattr(media_selector, "CURATED_REMOTE_ASSETS")
 
     # 2. Military photo domains are absent from assets/image-source-domains.json
-    domains_cfg = json.loads((REPO_ROOT / "assets" / "image-source-domains.json").read_text(encoding="utf-8"))
+    domains_cfg = repo_ast_cache.get_json(REPO_ROOT / "assets" / "image-source-domains.json")
     allowed_domains = set(domains_cfg.get("allowed_domains", []))
     assert "www.dvidshub.net" not in allowed_domains
     assert "d1ldvf68ux039x.cloudfront.net" not in allowed_domains
@@ -645,7 +616,7 @@ def test_manifest_lock_military_domain_and_ocr_screening(tmp_path: Path, monkeyp
     assert "pay by qi" not in media_selector.APPROVED_ENGLISH_PHRASES
 
 
-def test_canonical_arabic_title_permanently_locked():
+def test_canonical_arabic_title_permanently_locked(repo_ast_cache, live_sources_payloads):
     """Permanently lock the canonical Arabic video title across all episode metadata files."""
     import importlib
 
@@ -655,12 +626,12 @@ def test_canonical_arabic_title_permanently_locked():
     assert len(expected_title_ar) <= 70
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    ep_json = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
+    ep_json = repo_ast_cache.get_json(ep_dir / "episode.json")
     ep_cfg = importlib.import_module("videos.iraq-digital-govt.episode_config")
     meta_path = ep_dir / "metadata_seo.md"
-    meta_text = meta_path.read_text(encoding="utf-8")
-    loc_manifest = json.loads((ep_dir / "localization_manifest.json").read_text(encoding="utf-8"))
-    engagement_text = (ep_dir / "engagement_kit.md").read_text(encoding="utf-8")
+    meta_text = live_sources_payloads.metadata_seo_text
+    loc_manifest = repo_ast_cache.get_json(ep_dir / "localization_manifest.json")
+    engagement_text = repo_ast_cache.get_text(ep_dir / "engagement_kit.md")
 
     assert ep_json["title_ar"] == expected_title_ar
     assert ep_cfg.CANONICAL_PRIMARY_TITLE_AR == expected_title_ar
@@ -676,45 +647,6 @@ def test_canonical_arabic_title_permanently_locked():
 # 7. Uniform Manifest Schema, --strict-8k Gate, Local Hydration & 8K Upgrade
 # ---------------------------------------------------------------------------
 
-def _make_canonical_entry(
-    path: str,
-    *,
-    source_url: str,
-    source_width: int = 7680,
-    source_height: int = 4320,
-    content_sha256: str = "",
-    file_size: int = 1024,
-) -> dict:
-    raw = {
-        "path": path,
-        "query": "baghdad skyline sunset",
-        "context_ar": "بغداد",
-        "source_type": "remote",
-        "source_category": "real_photo",
-        "source_domain": "upload.wikimedia.org",
-        "source_url": source_url,
-        "license": "CC BY-SA 4.0",
-        "attribution": "Wikimedia Commons (Baghdad.jpg)",
-        "plate_width": 7680,
-        "plate_height": 4320,
-        "source_width": source_width,
-        "source_height": source_height,
-        "file_size": file_size,
-        "content_sha256": content_sha256,
-        "visual_verified": True,
-        "screening_method": "vision_ocr_verified_v6",
-        "screening_notes": f"Vision+OCR verified test plate ({source_width}x{source_height})",
-        "screening_schema_version": media_selector.SCREENING_SCHEMA_VERSION,
-        "vision_semantic_score": 0.90,
-        "ocr_summary": "clean (0 flags, text_density=0.02)",
-        "subject_tag": "baghdad",
-    }
-    rel_ev = media_selector._audit_manifest_entry_relevance(raw)
-    if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
-        raw["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
-    return media_selector.normalize_manifest_entry(raw)
-
-
 def test_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
     real_dir = tmp_path / "real"
     for rel in ("ch02_04/native_8k.jpg", "ch05_07/sub_8k_4k.jpg"):
@@ -723,8 +655,8 @@ def test_preflight_strict_8k_gate_and_schema_uniformity(tmp_path: Path):
 
     manifest_file = tmp_path / "media_manifest.json"
     entries = [
-        _make_canonical_entry("ch02_04/native_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg", source_width=8192, source_height=5464),
-        _make_canonical_entry("ch05_07/sub_8k_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Sub8k4k.jpg", source_width=4096, source_height=2732),
+        make_manifest_entry("ch02_04/native_8k.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg", source_width=8192, source_height=5464),
+        make_manifest_entry("ch05_07/sub_8k_4k.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Sub8k4k.jpg", source_width=4096, source_height=2732),
     ]
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
 
@@ -765,10 +697,10 @@ def test_hydrate_local_assets_sha256_containment_and_allowlist(tmp_path: Path, m
     good_bytes = b"\xff\xd8\xff\xe0GOOD_IMAGE_BYTES\xff\xd9"
     good_sha = hashlib.sha256(good_bytes).hexdigest()
     entries = [
-        _make_canonical_entry("ch02_04/good.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Good.jpg", content_sha256=good_sha, file_size=len(good_bytes)),
-        _make_canonical_entry("ch02_04/bad_hash.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/BadHash.jpg", content_sha256="0" * 64, file_size=len(good_bytes)),
-        _make_canonical_entry("../escape.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Escape.jpg", content_sha256=good_sha),
-        _make_canonical_entry("ch02_04/evil_host.jpg", source_url="https://evil.example.com/photo.jpg", content_sha256=good_sha),
+        make_manifest_entry("ch02_04/good.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Good.jpg", content_sha256=good_sha, file_size=len(good_bytes)),
+        make_manifest_entry("ch02_04/bad_hash.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/BadHash.jpg", content_sha256="0" * 64, file_size=len(good_bytes)),
+        make_manifest_entry("../escape.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Escape.jpg", content_sha256=good_sha),
+        make_manifest_entry("ch02_04/evil_host.jpg", canonical=True, source_url="https://evil.example.com/photo.jpg", content_sha256=good_sha),
     ]
     manifest_file = tmp_path / "media_manifest.json"
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
@@ -797,9 +729,9 @@ def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Pat
         (real_dir / rel).write_bytes(b"\xff\xd8\xff\xd9")
 
     entries = [
-        _make_canonical_entry("ch02_04/already_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Already8k.jpg", source_width=8192, source_height=5464),
-        _make_canonical_entry("ch02_04/needs_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Old4k.jpg", source_width=4096, source_height=2732),
-        _make_canonical_entry("ch05_07/other_ch_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_Other4k.jpg", source_width=4096, source_height=2732),
+        make_manifest_entry("ch02_04/already_8k.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Already8k.jpg", source_width=8192, source_height=5464),
+        make_manifest_entry("ch02_04/needs_8k.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Old4k.jpg", source_width=4096, source_height=2732),
+        make_manifest_entry("ch05_07/other_ch_4k.jpg", canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_Other4k.jpg", source_width=4096, source_height=2732),
     ]
     manifest_file = tmp_path / "media_manifest.json"
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
@@ -1310,13 +1242,13 @@ def test_root_alias_unmasked_and_shot_photo_diversity_audit(tmp_path: Path, monk
 
     manifest_file = tmp_path / "media_manifest.json"
     entries = [
-        _make_canonical_entry(
+        make_manifest_entry(
             "ch02_04/shared.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/SharedSub.jpg",
+            canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/SharedSub.jpg",
         ),
-        _make_canonical_entry(
+        make_manifest_entry(
             "shared.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/SharedRoot.jpg",
+            canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/SharedRoot.jpg",
         ),
     ]
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
@@ -1373,9 +1305,9 @@ def test_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: Path, mo
     missing_real_dir = tmp_path / "nonexistent_real"
     manifest_file = tmp_path / "media_manifest.json"
     entries = [
-        _make_canonical_entry(
+        make_manifest_entry(
             "ch02_04/native_8k.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg",
+            canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Native8k.jpg",
             source_width=8192,
             source_height=5464,
         ),
@@ -1433,7 +1365,7 @@ def test_preflight_unhydrated_checkout_and_manifest_only_mode(tmp_path: Path, mo
 
 
 def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(
-    monkeypatch, live_media_manifest_preflight
+    monkeypatch, live_media_manifest_preflight, repo_ast_cache
 ):
     """Episode achieves >=95% unique photo diversity with 0 cross-chapter reuse, and Wikimedia search works headless without requests."""
     from conftest import FakeHttpResponse
@@ -1448,9 +1380,10 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(
     assert rep["diversity_passed"] is True
 
     # Verify S03ExpansionCost no longer uses the UN Conference Room XIX plate (ch02_04/delivery_boxes.jpg)
-    s01_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
-    assert "delivery_boxes.jpg" not in s01_src
-    assert "s03_pocket_baghdad_tigris.jpg" in s01_src
+    s01_tree = repo_ast_cache.get_tree(REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py")
+    s01_strings = repo_ast_cache.string_constants(s01_tree)
+    assert not any("delivery_boxes.jpg" in s for s in s01_strings)
+    assert any("s03_pocket_baghdad_tigris.jpg" in s for s in s01_strings)
 
     # Verify fetch_wikimedia_candidates works when _safe_http_get is monkeypatched even if requests is absent
     monkeypatch.setitem(sys.modules, "requests", None)
@@ -1525,9 +1458,9 @@ def test_cultural_signage_metadata_and_ocr_denylist():
         assert any(f.startswith("ocr_watermark:") for f in flags), f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
 
 
-def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_preflight):
+def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_preflight, repo_ast_cache):
     """Replaced Ch12 plates are schema v6, zero automated_* entries exist, and manifest passes preflight."""
-    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     by_path = {r["path"]: r for r in records}
     old_defective_fragments = (
         "chairs_in_a_meeting_room",
@@ -1655,16 +1588,16 @@ def test_provenance_ban_automated_and_empty_screening_method(tmp_path: Path):
 
     manifest_file = tmp_path / "media_manifest.json"
     bad_entries = [
-        _make_canonical_entry(
+        make_manifest_entry(
             "ch02_04/auto_bad.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Auto.jpg",
+            canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Auto.jpg",
             source_width=4096,
             source_height=2304,
             content_sha256="1" * 64,
         ),
-        _make_canonical_entry(
+        make_manifest_entry(
             "ch02_04/empty_bad.jpg",
-            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Empty.jpg",
+            canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Empty.jpg",
             source_width=4096,
             source_height=2304,
             content_sha256="2" * 64,
@@ -1732,9 +1665,9 @@ def test_same_series_wikimedia_reuse_limit(tmp_path: Path):
 
     manifest_file = tmp_path / "media_manifest.json"
     entries = [
-        _make_canonical_entry(
+        make_manifest_entry(
             f"ch05_07/oil_{i}.jpg",
-            source_url=f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/Ministry_of_Oil_Baghdad_0{i}.jpg",
+            canonical=True, source_url=f"https://upload.wikimedia.org/wikipedia/commons/a/a{i}/Ministry_of_Oil_Baghdad_0{i}.jpg",
             source_width=4096,
             source_height=2304,
             content_sha256=str(i) * 64,
@@ -2009,15 +1942,15 @@ def test_rebuilt_providers_wellcome_archive_and_smithsonian(monkeypatch):
     assert len(si_hits) == 1 and (si_hits[0]["width"], si_hits[0]["height"]) == (4500, 3000)
 
 
-def test_manifest_utm_stripping_and_zero_tracking_urls():
+def test_manifest_utm_stripping_and_zero_tracking_urls(repo_ast_cache):
     """normalize_manifest_entry strips utm_* params while preserving other params, and committed manifest has 0 utm_* URLs."""
-    sample = _make_canonical_entry(
+    sample = make_manifest_entry(
         "ch02_04/utm_test.jpg",
-        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg?utm_source=commons&keep=1&utm_campaign=info&v=2",
+        canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg?utm_source=commons&keep=1&utm_campaign=info&v=2",
     )
     assert sample["source_url"] == "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.jpg?keep=1&v=2"
 
-    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     assert [r["path"] for r in records if "utm_" in r.get("source_url", "").lower()] == []
     assert [r["path"] for r in records if not media_selector.is_commercial_derivative_open_license(r.get("license", ""))] == []
     assert len({r["source_url"] for r in records}) == len(records)
@@ -2069,9 +2002,9 @@ _REPLACED_LEGACY_PLATE_PATHS = (
 )
 
 
-def test_off_subject_plates_eliminated_and_verified_8k_coverage():
+def test_off_subject_plates_eliminated_and_verified_8k_coverage(repo_ast_cache):
     """All banned off-subject/legacy URLs are absent and replaced plates meet verified 4K/8K coverage."""
-    manifest_text = media_selector.MANIFEST_JSON.read_text(encoding="utf-8")
+    manifest_text = repo_ast_cache.get_text(media_selector.MANIFEST_JSON)
     records = json.loads(manifest_text)
     by_path = {r["path"]: r for r in records}
 
@@ -2317,9 +2250,9 @@ def test_internal_ai_4k_plate_license_and_preflight(tmp_path: Path, pil_image):
 def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp_path: Path):
     """Verify exact CANONICAL_MANIFEST_KEYS schema gate, normalizer visual_verified reset,
     empty-vs-live preflight report key parity, empty remote URL rejection, note checks, and relevance integration."""
-    base = _make_canonical_entry(
+    base = make_manifest_entry(
         "ch02_04/clean.jpg",
-        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_skyline_sunset.jpg",
+        canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_skyline_sunset.jpg",
         source_width=4096,
         source_height=2732,
         content_sha256="a" * 64,
@@ -2432,9 +2365,8 @@ def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path
     assert "rural riverbank" in joined
 
 
-def test_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
+def test_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops(repo_ast_cache):
     """CJK/Kanji/Kana, Cyrillic, Hebrew, unapproved Latin OCR detection + high-res tile crops."""
-    import inspect
 
     # CJK / Kanji detection (e.g., Tokyo station signage '西新井')
     cjk_flags = media_selector.scan_ocr_foreign_text("西新井")
@@ -2452,11 +2384,13 @@ def test_ocr_cjk_cyrillic_hebrew_and_highres_tile_crops():
     assert media_selector.scan_ocr_foreign_text("GTMI 2025") == []
 
     # High-res 2x2 tile crops wired in screen_image_for_watermarks_and_logos
-    screen_src = inspect.getsource(media_selector.screen_image_for_watermarks_and_logos)
-    assert "1920" in screen_src and "crop(" in screen_src
+    screen_fn = repo_ast_cache.find_func(REPO_ROOT / "pipeline" / "media_selector.py", "screen_image_for_watermarks_and_logos")
+    assert screen_fn is not None
+    assert "crop" in repo_ast_cache.call_names(screen_fn)
+    assert any(isinstance(n, ast.Constant) and n.value == 1920 for n in ast.walk(screen_fn))
 
 
-def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
+def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest(repo_ast_cache):
     """NFKD diacritic folding, denylist/geo rejections, and 100% native-8K canonical manifest."""
     # NFKD diacritic folding catches accented geo bypasses
     assert "iran" in media_selector._extract_raw_alpha_tokens("Bazaar_de_Kerman,_Irán.jpg")
@@ -2489,7 +2423,7 @@ def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
         assert res["accepted"] is False and res["rejection_reasons"], f"Expected rejection for {url}: {res}"
 
     # Canonical manifest: coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
-    records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
+    records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     by_path = {r["path"]: r for r in records}
     assert len(records) == 145
     assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
@@ -2550,9 +2484,8 @@ def test_license_loc_wellcome_and_tiered_probe_metadata(monkeypatch, make_fake_h
     assert range_headers[1] == f"bytes=0-{media_selector.HEADER_PROBE_EXTENDED_MAX_BYTES - 1}"
 
 
-def test_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
+def test_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch, repo_ast_cache):
     """Opt-in --ai-provider CLI flag and removal of hardcoded 1536x1024 AI plate cap."""
-    import inspect
 
     parser = media_selector._build_media_selector_arg_parser()
     args_default = parser.parse_args([])
@@ -2567,13 +2500,14 @@ def test_opt_in_ai_provider_cli_and_no_1536_cap(monkeypatch):
     assert media_selector.resolve_env_ai_4k_provider() is None
 
     # Verify _build_openai_ai_4k_provider defaults to model-supported landscape size (1536x1024 for gpt-image-1)
-    src = inspect.getsource(media_selector._build_openai_ai_4k_provider)
-    assert "1536x1024" in src and "OPENAI_IMAGE_SIZE" in src
+    openai_fn = repo_ast_cache.find_func(REPO_ROOT / "pipeline" / "media_selector.py", "_build_openai_ai_4k_provider")
+    assert openai_fn is not None
+    openai_strs = repo_ast_cache.string_constants(openai_fn)
+    assert "1536x1024" in openai_strs and "OPENAI_IMAGE_SIZE" in openai_strs
 
 
-def test_arabic_concepts_normalized_score_parity_and_series_reuse():
+def test_arabic_concepts_normalized_score_parity_and_series_reuse(repo_ast_cache):
     """Pre-normalized Arabic concepts, stable relevance denominator, and series stem/repeat rules."""
-    import inspect
 
     assert len(media_selector.ARABIC_TO_ENGLISH_CONCEPTS) >= 60
     for key in media_selector.ARABIC_TO_ENGLISH_CONCEPTS:
@@ -2606,17 +2540,29 @@ def test_arabic_concepts_normalized_score_parity_and_series_reuse():
     assert any("consecutive" in h.lower() for h in series_hits), series_hits
 
     # _try_fetch_direct_remote must NOT self-match description=query or clamp score to 0.75
-    direct_src = inspect.getsource(media_selector._try_fetch_direct_remote)
-    assert '"description": query' not in direct_src
-    assert "max(0.75," not in direct_src
+    direct_fn = repo_ast_cache.find_func(REPO_ROOT / "pipeline" / "media_selector.py", "_try_fetch_direct_remote")
+    assert direct_fn is not None
+    assert not any(
+        isinstance(n, ast.Dict)
+        and any(
+            isinstance(k, ast.Constant) and k.value == "description" and isinstance(v, ast.Name) and v.id == "query"
+            for k, v in zip(n.keys, n.values)
+        )
+        for n in ast.walk(direct_fn)
+    )
+    assert not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "max"
+        and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value == 0.75
+        for n in ast.walk(direct_fn)
+    )
 
 
-def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_qc):
+def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_qc, repo_ast_cache):
     """Portrait 1024px floor, uniform metadata dims, missing height= AST check, and unhydrated skip counts."""
     import pipeline.qc_local as qc_local
 
     # Canonical portraits_metadata.json has verified width & height on all entries
-    pmeta = json.loads((REPO_ROOT / "assets" / "people" / "portraits_metadata.json").read_text(encoding="utf-8"))
+    pmeta = repo_ast_cache.get_json(REPO_ROOT / "assets" / "people" / "portraits_metadata.json")
     portraits = pmeta["portraits"]
     assert len(portraits) >= 12
     for fname, rec in portraits.items():
@@ -2860,11 +2806,10 @@ def test_openai_ai_4k_provider_default_size_and_override(tmp_path: Path, monkeyp
     assert captured_bodies[-1]["size"] == "1024x1024"
 
 
-def test_ai_fallback_disallowed_procedural_and_8k_upgrade_headless(tmp_path: Path, monkeypatch):
-    """Disallowed procedural fallback raises cleanly, procedural plates stay is_8k=False, and _upgrade_single_entry_to_8k gates ai_provider."""
-    monkeypatch.delenv("AI_IMAGE_PROVIDER", raising=False)
-    monkeypatch.delenv("AI_4K_PLATE_API_URL", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def test_ai_fallback_disallowed_and_procedural_stays_non_8k(tmp_path: Path, monkeypatch):
+    """Disallowed procedural fallback raises cleanly and procedural plates stay is_8k=False."""
+    for env_key in ("AI_IMAGE_PROVIDER", "AI_4K_PLATE_API_URL", "OPENAI_API_KEY"):
+        monkeypatch.delenv(env_key, raising=False)
     monkeypatch.setattr(media_selector, "fetch_multidomain_4k_candidates", lambda *a, **k: [])
 
     no_proc_dest = tmp_path / "test_no_proc.jpg"
@@ -2901,25 +2846,19 @@ def test_ai_fallback_disallowed_procedural_and_8k_upgrade_headless(tmp_path: Pat
     )
     assert proc_meta["source_type"] == "procedural_4k_plate" and proc_meta["is_8k"] is False
 
+
+def test_upgrade_single_entry_to_8k_gates_ai_provider_headless(tmp_path: Path, monkeypatch):
+    """_upgrade_single_entry_to_8k requires an explicit ai_provider when remote candidates are absent."""
     def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
         Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
         return {
-            "path": norm_rel,
-            "source_type": "ai_4k_plate",
-            "source_category": "ai_4k_plate",
-            "source_domain": "ai://alfarqadi-4k-plate",
-            "source_url": "",
+            "path": norm_rel, "source_type": "ai_4k_plate", "source_category": "ai_4k_plate",
+            "source_domain": "ai://alfarqadi-4k-plate", "source_url": "",
             "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
             "attribution": "Alfarqadi AI 4K Plate (skyline)",
-            "source_width": 1536,
-            "source_height": 1024,
-            "plate_width": 7680,
-            "plate_height": 4320,
-            "is_8k": False,
-            "provider_used": True,
-            "screening_passed": True,
-            "screening_score": 1.0,
-            "screening_flags": [],
+            "source_width": 1536, "source_height": 1024, "plate_width": 7680, "plate_height": 4320,
+            "is_8k": False, "provider_used": True, "screening_passed": True,
+            "screening_score": 1.0, "screening_flags": [],
         }
 
     monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
@@ -2931,13 +2870,8 @@ def test_ai_fallback_disallowed_procedural_and_8k_upgrade_headless(tmp_path: Pat
     assert upgraded_none is None and err_none is not None
 
     upgraded_ai, _rel, err_ai = media_selector._upgrade_single_entry_to_8k(
-        rec_in,
-        rdir=tmp_path,
-        allowed_domains=set(),
-        used_urls=set(),
-        timeout=5,
-        check_aesthetic_harmony=False,
-        ai_provider=lambda **kw: object(),
+        rec_in, rdir=tmp_path, allowed_domains=set(), used_urls=set(), timeout=5,
+        check_aesthetic_harmony=False, ai_provider=lambda **kw: object(),
     )
     assert err_ai is None and upgraded_ai is not None and upgraded_ai["source_type"] == "ai_4k_plate"
 
@@ -3150,9 +3084,9 @@ def test_qc_local_unhydrated_manifest_status_never_pass(tmp_path: Path):
     fake_root = tmp_path / "repo"
     (fake_root / "assets" / "real" / "ch01").mkdir(parents=True)
     mpath = fake_root / "assets" / "media_manifest.json"
-    entry = _make_canonical_entry(
+    entry = make_manifest_entry(
         "ch01/plate_a.jpg",
-        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Skyline_Night.jpg",
+        canonical=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Skyline_Night.jpg",
         source_width=4096,
         source_height=2304,
         content_sha256="a" * 64,
@@ -3169,10 +3103,12 @@ def test_qc_local_unhydrated_manifest_status_never_pass(tmp_path: Path):
     assert req_fail["ok"] is False and req_fail["status"] == "FAIL"
 
 
-def test_canonical_manifest_coherence_and_provenance(live_media_manifest_preflight_disk, live_media_manifest_qc):
+def test_canonical_manifest_coherence_and_provenance(
+    live_media_manifest_preflight_disk, live_media_manifest_qc, repo_ast_cache
+):
     """Canonical assets/media_manifest.json has zero legacy visual-inspection stamps, preserved CPU plate, and passes preflight."""
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
-    manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
     assert len(manifest) == 145
     assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
 
@@ -3194,7 +3130,7 @@ def test_canonical_manifest_coherence_and_provenance(live_media_manifest_preflig
 
 
 @pytest.mark.requires_pil
-def test_foreground_dinar_iraqpass_2021_and_mousawi_headshot_assets(pil_image):
+def test_foreground_dinar_iraqpass_2021_and_mousawi_headshot_assets(pil_image, repo_ast_cache):
     """Verify tracked foreground assets: CBI Iraqi dinar banknote, 2021 IraqPass SVG, and 2:3 Mustafa Al-Mousawi headshot."""
     import hashlib
 
@@ -3204,13 +3140,13 @@ def test_foreground_dinar_iraqpass_2021_and_mousawi_headshot_assets(pil_image):
         assert im.size[0] >= 1200 and im.size[1] >= 600
 
     iraqpass = REPO_ROOT / "assets" / "products" / "iraqpass_2021.svg"
-    assert iraqpass.is_file() and "<svg" in iraqpass.read_text(encoding="utf-8")
+    assert iraqpass.is_file() and "<svg" in repo_ast_cache.get_text(iraqpass)
 
     portrait = REPO_ROOT / "assets" / "people" / "مصطفى الموسوي.png"
     assert portrait.is_file()
     with pil_image.open(portrait) as im:
         assert im.size == (1024, 1536)
-    meta = json.loads((REPO_ROOT / "assets" / "people" / "portraits_metadata.json").read_text(encoding="utf-8"))
+    meta = repo_ast_cache.get_json(REPO_ROOT / "assets" / "people" / "portraits_metadata.json")
     rec = meta["portraits"]["مصطفى الموسوي.png"]
     assert rec["sha256"] == hashlib.sha256(portrait.read_bytes()).hexdigest()
 
@@ -3468,41 +3404,9 @@ def test_tier1_post_download_unaccepted_candidate_unlinks_temp_file(tmp_path: Pa
     assert any(e["error_type"] == "CandidateRejected" for e in err_list)
 
 
-def _setup_ai_8k_manifest_fixture(tmp_path: Path, monkeypatch):
-    real_dir = tmp_path / "real"
-    (real_dir / "ch02_04").mkdir(parents=True)
-    manifest_path = tmp_path / "media_manifest.json"
-    initial_entry = _make_canonical_entry(
-        "ch02_04/ai_upgrade_demo.jpg",
-        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_sub8k.jpg",
-        source_width=3840,
-        source_height=2160,
-        content_sha256="b" * 64,
-    )
-    manifest_path.write_text(json.dumps([initial_entry], indent=2), encoding="utf-8")
-    calls = {"n": 0}
-
-    def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
-        calls["n"] += 1
-        Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x11" * 256 + b"\xff\xd9")
-        return {
-            "path": norm_rel, "query": "Baghdad skyline", "context_ar": "بغداد",
-            "source_type": "ai_4k_plate", "source_category": "ai_4k_plate",
-            "source_domain": "ai://alfarqadi-4k-plate", "source_url": "",
-            "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
-            "attribution": "Alfarqadi AI 4K Plate (skyline)",
-            "source_width": 1536, "source_height": 1024, "plate_width": 7680, "plate_height": 4320,
-            "is_8k": False, "provider_used": True, "screening_passed": True,
-            "screening_score": 1.0, "screening_flags": [], "screening_method": "", "screening_notes": "",
-        }
-
-    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
-    return real_dir, manifest_path, calls
-
-
 def test_unified_ai_8k_upgrade_idempotency_and_saved_schema(tmp_path: Path, monkeypatch):
     """upgrade_chapter_to_8k upgrades to verified AI 8K plate once and is idempotent on repeat runs."""
-    real_dir, manifest_path, calls = _setup_ai_8k_manifest_fixture(tmp_path, monkeypatch)
+    real_dir, manifest_path, calls = setup_ai_8k_manifest_fixture(tmp_path, monkeypatch)
     run1 = media_selector.upgrade_chapter_to_8k(
         "ch02_04", manifest_path=manifest_path, real_dir=real_dir, check_aesthetic_harmony=False, ai_provider="openai",
     )
@@ -3524,7 +3428,7 @@ def test_unified_ai_8k_upgrade_idempotency_and_saved_schema(tmp_path: Path, monk
 
 def test_unified_ai_8k_preflight_and_local_sha256_hydration(tmp_path: Path, monkeypatch):
     """Upgraded AI 8K manifest passes preflight and verifies local SHA-256 hydration including corruption detection."""
-    real_dir, manifest_path, _calls = _setup_ai_8k_manifest_fixture(tmp_path, monkeypatch)
+    real_dir, manifest_path, _calls = setup_ai_8k_manifest_fixture(tmp_path, monkeypatch)
     media_selector.upgrade_chapter_to_8k(
         "ch02_04", manifest_path=manifest_path, real_dir=real_dir, check_aesthetic_harmony=False, ai_provider="openai",
     )
@@ -3676,9 +3580,9 @@ def test_plate_cache_ver_and_negative_content_homonym_relevance_guards():
         assert res["accepted"] is False, f"Expected rejection for {title!r}: {res}"
 
 
-def test_openverse_cdn_allowlist_and_license_validation():
+def test_openverse_cdn_allowlist_and_license_validation(repo_ast_cache):
     """Openverse upstream CDNs are allowlisted with commercial-safe metadata while unsafe hosts/licenses stay blocked."""
-    cfg = json.loads(ALLOWLIST_JSON.read_text(encoding="utf-8"))
+    cfg = repo_ast_cache.get_json(ALLOWLIST_JSON)
     by_host = {d["host"]: d for d in cfg["domains"]}
     allowed = media_selector.load_allowed_domains()
     expected_hosts = ("live.staticflickr.com", "images.rawpixel.com", "cdn.stocksnap.io", "pd.w.org")

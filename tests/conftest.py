@@ -1333,17 +1333,44 @@ def build_camera_focus_harness(monkeypatch):
     return sync_mod, _HarnessScene, _make_mob
 
 
-def load_badges_with_stub_manim(monkeypatch):
-    """Import `components.badges` with lightweight headless Manim/icons/layout stubs."""
+def load_badges_with_stub_manim(monkeypatch, *, prefer_real_manim: bool = False):
+    """Import `components.badges` with real Manim (when requested & available) or lightweight headless stubs."""
+    if prefer_real_manim:
+        try:
+            import manim  # noqa: F401
+            return importlib.import_module("components.badges")
+        except ImportError:
+            pass
+
     def _mk(text: str = "", width: float = 0.5, height: float = 0.5) -> FakeMobject:
-        return FakeMobject(width=width, height=height, text=text)
+        m = FakeMobject(width=width, height=height, text=text, label=text, source_text=text)
+
+        def _shift(vec):
+            m._x += float(vec[0])
+            m._y += float(vec[1])
+            for s in m.submobjects:
+                s.shift(vec)
+            return m
+
+        def _match_y(other):
+            dy = other.get_center()[1] - m._y
+            m._y += dy
+            for s in m.submobjects:
+                s.shift((0.0, dy, 0.0))
+            return m
+
+        m.shift = _shift
+        m.match_y = _match_y
+        m.align_to = lambda other, _edge: _match_y(other)
+        return m
 
     def _grp(*items):
-        g = FakeMobject(submobjects=list(items))
+        g = _mk("", width=0.0, height=0.0)
+        g.submobjects = list(items)
 
         def _recompute():
             if not g.submobjects:
-                g._w = g._h = 0.0
+                g._w = g._h = g._x = g._y = 0.0
                 return
             left = min(m.get_left()[0] for m in g.submobjects)
             right = max(m.get_right()[0] for m in g.submobjects)
@@ -1598,21 +1625,33 @@ def _freeze_json(obj):
 
 
 class RepoAstCache:
-    """Session-scoped read-only cache of parsed repository Python sources and ASTs."""
+    """Session-scoped read-only cache of repository text files, parsed JSON, and Python ASTs."""
 
     def __init__(self, repo_root: Path):
         self._root = repo_root.resolve()
+        self._text_cache: dict[Path, str] = {}
         self._cache: dict[Path, tuple[str, ast.Module]] = {}
 
     def _key(self, path: Path | str) -> Path:
         p = Path(path)
         return p.resolve() if p.is_absolute() else (self._root / p).resolve()
 
+    def get_text(self, path: Path | str) -> str:
+        key = self._key(path)
+        txt = self._text_cache.get(key)
+        if txt is None:
+            txt = key.read_text(encoding="utf-8")
+            self._text_cache[key] = txt
+        return txt
+
+    def get_json(self, path: Path | str):
+        return json.loads(self.get_text(path))
+
     def get_source_and_tree(self, path: Path | str) -> tuple[str, ast.Module]:
         key = self._key(path)
         entry = self._cache.get(key)
         if entry is None:
-            src = key.read_text(encoding="utf-8")
+            src = self.get_text(key)
             tree = ast.parse(src, filename=str(key))
             entry = (src, tree)
             self._cache[key] = entry
@@ -1623,6 +1662,48 @@ class RepoAstCache:
 
     def get_tree(self, path: Path | str) -> ast.Module:
         return self.get_source_and_tree(path)[1]
+
+    def find_class(self, path: Path | str, name: str) -> ast.ClassDef | None:
+        tree = self.get_tree(path)
+        return next((n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == name), None)
+
+    def find_func(self, path: Path | str, name: str, *, class_name: str | None = None) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+        root_node: ast.AST | None = self.find_class(path, class_name) if class_name else self.get_tree(path)
+        if root_node is None:
+            return None
+        return next(
+            (n for n in ast.walk(root_node) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name),
+            None,
+        )
+
+    @staticmethod
+    def call_names(node: ast.AST) -> set[str]:
+        names: set[str] = set()
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Call):
+                if isinstance(sub.func, ast.Name):
+                    names.add(sub.func.id)
+                elif isinstance(sub.func, ast.Attribute):
+                    names.add(sub.func.attr)
+        return names
+
+    @staticmethod
+    def string_constants(node: ast.AST) -> list[str]:
+        return [
+            sub.value
+            for sub in ast.walk(node)
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
+        ]
+
+    @staticmethod
+    def names_used(node: ast.AST) -> set[str]:
+        names: set[str] = set()
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name):
+                names.add(sub.id)
+            elif isinstance(sub, ast.Attribute):
+                names.add(sub.attr)
+        return names
 
 
 class LiveSourcesPayloads:
@@ -1775,3 +1856,143 @@ def _cached_live_media_manifest_qc() -> dict:
 def live_media_manifest_qc(_cached_live_media_manifest_qc: dict) -> dict:
     """Isolated copy of the session-cached qc_local manifest audit."""
     return copy.deepcopy(_cached_live_media_manifest_qc)
+
+
+def make_manifest_entry(
+    path: str = "baghdad_clean.jpg",
+    *,
+    canonical: bool = False,
+    **overrides,
+) -> dict:
+    """Unified media manifest entry factory for both lightweight QC entries and canonical normalized entries."""
+    if canonical:
+        from pipeline import media_selector
+
+        source_width = int(overrides.pop("source_width", 7680))
+        source_height = int(overrides.pop("source_height", 4320))
+        raw = {
+            "path": path,
+            "query": "baghdad skyline sunset",
+            "context_ar": "بغداد",
+            "source_type": "remote",
+            "source_category": "real_photo",
+            "source_domain": "upload.wikimedia.org",
+            "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad_clean.jpg",
+            "license": "CC BY-SA 4.0",
+            "attribution": "Wikimedia Commons (Baghdad.jpg)",
+            "plate_width": 7680,
+            "plate_height": 4320,
+            "source_width": source_width,
+            "source_height": source_height,
+            "file_size": 1024,
+            "content_sha256": "",
+            "visual_verified": True,
+            "screening_method": "vision_ocr_verified_v6",
+            "screening_notes": f"Vision+OCR verified test plate ({source_width}x{source_height})",
+            "screening_schema_version": media_selector.SCREENING_SCHEMA_VERSION,
+            "vision_semantic_score": 0.90,
+            "ocr_summary": "clean (0 flags, text_density=0.02)",
+            "subject_tag": "baghdad",
+        }
+        raw.update(overrides)
+        if "semantic_score" not in overrides:
+            rel_ev = media_selector._audit_manifest_entry_relevance(raw)
+            if rel_ev["evaluated"] and rel_ev["computed_score"] is not None:
+                raw["semantic_score"] = round(float(rel_ev["computed_score"]), 4)
+        return media_selector.normalize_manifest_entry(raw)
+
+    entry = {
+        "path": path,
+        "query": "Baghdad night skyline Tigris bridge",
+        "context_ar": "خدمات كوكل وبغداد ليلاً",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad_clean.jpg",
+        "attribution": "Wikimedia Commons (CC BY-SA 4.0)",
+        "source_width": 7680,
+        "source_height": 4320,
+        "width": 7680,
+        "height": 4320,
+        "is_4k": True,
+        "is_8k": True,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def make_preflight_manifest_entries() -> list[dict]:
+    """Build standard preflight test manifest entries exercising caps, contradictions, denylist, duplicates, and unused."""
+    base = {
+        "source_type": "remote",
+        "source_category": "real_photo",
+        "source_domain": "upload.wikimedia.org",
+        "width": 3840,
+        "height": 2160,
+    }
+    return [
+        make_manifest_entry(
+            "cap.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Cap.jpg",
+            source_width=12288, source_height=8192, is_4k=True, is_8k=True,
+            attribution="Wikimedia Commons (Cap.jpg)",
+        ),
+        make_manifest_entry(
+            "contradict.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Sub.jpg/1920px-Sub.jpg",
+            source_width=2880, source_height=1515, is_4k=False, is_8k=True,
+            attribution="Wikimedia Commons (Sub.jpg)",
+        ),
+        make_manifest_entry(
+            "porc.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            source_width=4608, source_height=3456, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (File:Porcelanosa Bank Doors.jpg)",
+        ),
+        make_manifest_entry(
+            "dup.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Porc.jpg",
+            source_width=5184, source_height=3456, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (Clean.jpg)",
+        ),
+        make_manifest_entry(
+            "unused.jpg", **base,
+            source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Unused.jpg",
+            source_width=4000, source_height=2667, is_4k=True, is_8k=False,
+            attribution="Wikimedia Commons (Unused.jpg)",
+        ),
+    ]
+
+
+def setup_ai_8k_manifest_fixture(tmp_path: Path, monkeypatch):
+    """Prepare isolated real-media dir, sub-8K canonical manifest, and stub AI plate resolver."""
+    from pipeline import media_selector
+
+    real_dir = tmp_path / "real"
+    (real_dir / "ch02_04").mkdir(parents=True)
+    manifest_path = tmp_path / "media_manifest.json"
+    initial_entry = make_manifest_entry(
+        "ch02_04/ai_upgrade_demo.jpg",
+        canonical=True,
+        source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_sub8k.jpg",
+        source_width=3840,
+        source_height=2160,
+        content_sha256="b" * 64,
+    )
+    manifest_path.write_text(json.dumps([initial_entry], indent=2), encoding="utf-8")
+    calls = {"n": 0}
+
+    def _fake_resolve_ai(norm_rel, tmp_dest, **kwargs):
+        calls["n"] += 1
+        Path(tmp_dest).write_bytes(b"\xff\xd8\xff\xe0" + b"\x11" * 256 + b"\xff\xd9")
+        return {
+            "path": norm_rel, "query": "Baghdad skyline", "context_ar": "بغداد",
+            "source_type": "ai_4k_plate", "source_category": "ai_4k_plate",
+            "source_domain": "ai://alfarqadi-4k-plate", "source_url": "",
+            "license": media_selector.INTERNAL_AI_PLATE_LICENSE,
+            "attribution": "Alfarqadi AI 4K Plate (skyline)",
+            "source_width": 1536, "source_height": 1024, "plate_width": 7680, "plate_height": 4320,
+            "is_8k": False, "provider_used": True, "screening_passed": True,
+            "screening_score": 1.0, "screening_flags": [], "screening_method": "", "screening_notes": "",
+        }
+
+    monkeypatch.setattr(media_selector, "resolve_aesthetic_background", _fake_resolve_ai)
+    return real_dir, manifest_path, calls
+

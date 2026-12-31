@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from conftest import make_manifest_entry  # noqa: E402
 from components import icons  # noqa: E402
 from pipeline import qc_core, qc_local  # noqa: E402
 
@@ -35,7 +36,8 @@ def test_svg_sanitizer_rejects_dtd_entities_and_malformed_xml(malicious_svg: str
         icons.sanitize_svg_markup(malicious_svg)
 
 
-def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
+def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_cache):
+    import ast
     dirty = (
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" '
         'xml:base="https://evil.test/" onload="alert(1)">'
@@ -64,20 +66,35 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
     from components import realmedia
     from pipeline import common
 
-    icons_src = (REPO_ROOT / "components" / "icons.py").read_text(encoding="utf-8")
-    assert "java_script_enabled=False" in icons_src
+    icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
+    assert any(
+        isinstance(n, ast.Call)
+        and any(kw.arg == "java_script_enabled" and isinstance(kw.value, ast.Constant) and kw.value.value is False for kw in n.keywords)
+        and any(kw.arg == "offline" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in n.keywords)
+        for n in ast.walk(icons_tree)
+    )
     assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--disable-javascript" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-server=http://127.0.0.1:0" in common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-bypass-list=<-loopback>" in common.CHROMIUM_SVG_ISOLATION_ARGS
     host_rules = [a for a in common.CHROMIUM_SVG_ISOLATION_ARGS if a.startswith("--host-resolver-rules=")]
     assert len(host_rules) == 1 and "MAP * ~NOTFOUND" in host_rules[0] and "MAP localhost ~NOTFOUND" in host_rules[0]
-    assert "offline=True" in icons_src and "route.abort()" in icons_src
-    assert '"--", str(tmp_svg_path)' in icons_src
+    assert "abort" in repo_ast_cache.call_names(icons_tree)
+    assert any(
+        isinstance(n, ast.List)
+        and any(isinstance(el, ast.Constant) and el.value == "--" for el in n.elts)
+        and any(isinstance(sub, ast.Name) and sub.id == "tmp_svg_path" for sub in ast.walk(n))
+        for n in ast.walk(icons_tree)
+    )
     assert realmedia.CHROMIUM_SVG_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
 
-    src_tool = (REPO_ROOT / "pipeline" / "sources_tool.py").read_text(encoding="utf-8")
-    assert '"--schemafile", str(schema_path), "--", str(catalog_path)' in src_tool
+    src_tool_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "sources_tool.py")
+    assert any(
+        isinstance(n, ast.List)
+        and any(isinstance(el, ast.Constant) and el.value == "--schemafile" for el in n.elts)
+        and any(isinstance(el, ast.Constant) and el.value == "--" for el in n.elts)
+        for n in ast.walk(src_tool_tree)
+    )
 
     from components import arabic
     with pytest.raises(ValueError, match="weight"):
@@ -95,10 +112,10 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css():
 
 
 @pytest.mark.requires_manim
-def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly():
+def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly(repo_ast_cache):
     logo = REPO_ROOT / "assets" / "brand" / "logo_nobg.svg"
     assert logo.is_file()
-    cleaned = icons.sanitize_svg_markup(logo.read_text(encoding="utf-8"))
+    cleaned = icons.sanitize_svg_markup(repo_ast_cache.get_text(logo))
     assert "<svg" in cleaned.lower()
 
     from components import layout, realmedia
@@ -214,24 +231,6 @@ def test_audit_clips_directory_rejects_flat_fallback_background(tmp_path: Path, 
     assert ok_res_pil["flat_background_files"] == []
 
 
-def _base_manifest_entry(**overrides) -> dict:
-    entry = {
-        "path": "baghdad_clean.jpg",
-        "query": "Baghdad night skyline Tigris bridge",
-        "context_ar": "خدمات كوكل وبغداد ليلاً",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Baghdad_clean.jpg",
-        "attribution": "Wikimedia Commons (CC BY-SA 4.0)",
-        "source_width": 7680,
-        "source_height": 4320,
-        "width": 7680,
-        "height": 4320,
-        "is_4k": True,
-        "is_8k": True,
-    }
-    entry.update(overrides)
-    return entry
-
-
 def _run_manifest_check(tmp_path: Path, entries: list[dict]) -> dict:
     import json
 
@@ -245,67 +244,67 @@ def test_media_manifest_resolution_pixel_and_byte_caps(tmp_path: Path):
     from pipeline.media_selector import MAX_IMAGE_BYTES
 
     ok_res = _run_manifest_check(tmp_path, [
-        _base_manifest_entry(),
-        _base_manifest_entry(
+        make_manifest_entry(),
+        make_manifest_entry(
             path="baghdad_8k.jpg",
             source_url="https://upload.wikimedia.org/wikipedia/commons/c/cd/Baghdad_8k.jpg",
         ),
     ])
     assert ok_res["ok"] is True, ok_res["violations"]
 
-    bad_8k = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=True)])
+    bad_8k = _run_manifest_check(tmp_path, [make_manifest_entry(source_width=3840, source_height=2160, is_4k=True, is_8k=True)])
     assert bad_8k["ok"] is False and any("is_8k" in v for v in bad_8k["violations"])
 
-    bad_contra = _run_manifest_check(tmp_path, [_base_manifest_entry(is_4k=False, is_8k=True)])
+    bad_contra = _run_manifest_check(tmp_path, [make_manifest_entry(is_4k=False, is_8k=True)])
     assert bad_contra["ok"] is False and any("contradictory" in v for v in bad_contra["violations"])
 
-    bad_sub4k = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
+    bad_sub4k = _run_manifest_check(tmp_path, [make_manifest_entry(source_width=1920, source_height=1080, is_4k=False, is_8k=False)])
     assert bad_sub4k["ok"] is False and any("3840x2160" in v for v in bad_sub4k["violations"])
 
-    ok_dslr = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=10000, source_height=6667)])
+    ok_dslr = _run_manifest_check(tmp_path, [make_manifest_entry(source_width=10000, source_height=6667)])
     assert ok_dslr["ok"] is True, ok_dslr["violations"]
 
-    bad_px = _run_manifest_check(tmp_path, [_base_manifest_entry(source_width=12000, source_height=11000)])
+    bad_px = _run_manifest_check(tmp_path, [make_manifest_entry(source_width=12000, source_height=11000)])
     assert bad_px["ok"] is False and any("MAX_IMAGE_PIXELS" in v for v in bad_px["violations"])
 
-    bad_bytes = _run_manifest_check(tmp_path, [_base_manifest_entry(size_bytes=MAX_IMAGE_BYTES + 1)])
+    bad_bytes = _run_manifest_check(tmp_path, [make_manifest_entry(size_bytes=MAX_IMAGE_BYTES + 1)])
     assert bad_bytes["ok"] is False and any("MAX_IMAGE_BYTES" in v for v in bad_bytes["violations"])
 
     big_file = tmp_path / "assets" / "real" / "oversized.jpg"
     big_file.parent.mkdir(parents=True, exist_ok=True)
     with big_file.open("wb") as fh:
         fh.truncate(MAX_IMAGE_BYTES + 1024)
-    bad_disk = _run_manifest_check(tmp_path, [_base_manifest_entry(path="oversized.jpg")])
+    bad_disk = _run_manifest_check(tmp_path, [make_manifest_entry(path="oversized.jpg")])
     assert bad_disk["ok"] is False and any("on-disk size" in v for v in bad_disk["violations"])
     big_file.unlink()
 
 
 def test_media_manifest_denylist_duplicate_url_and_portrait_registry(tmp_path: Path):
-    bad_porc = _run_manifest_check(tmp_path, [_base_manifest_entry(attribution="Porcelanosa showroom interior")])
+    bad_porc = _run_manifest_check(tmp_path, [make_manifest_entry(attribution="Porcelanosa showroom interior")])
     assert bad_porc["ok"] is False and any("porcelanosa" in v.lower() for v in bad_porc["violations"])
 
-    bad_rx = _run_manifest_check(tmp_path, [_base_manifest_entry(query="soldier marching in parade")])
+    bad_rx = _run_manifest_check(tmp_path, [make_manifest_entry(query="soldier marching in parade")])
     assert bad_rx["ok"] is False and any("denylist" in v.lower() for v in bad_rx["violations"])
 
-    bad_thumb = _run_manifest_check(tmp_path, [_base_manifest_entry(source_url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/800px-X.jpg")])
+    bad_thumb = _run_manifest_check(tmp_path, [make_manifest_entry(source_url="https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/800px-X.jpg")])
     assert bad_thumb["ok"] is False and any("/thumb/" in v for v in bad_thumb["violations"])
 
-    bad_dup = _run_manifest_check(tmp_path, [_base_manifest_entry(path="a.jpg"), _base_manifest_entry(path="b.jpg")])
+    bad_dup = _run_manifest_check(tmp_path, [make_manifest_entry(path="a.jpg"), make_manifest_entry(path="b.jpg")])
     assert bad_dup["ok"] is False and any("duplicate source_url" in v for v in bad_dup["violations"])
 
-    bad_ar = _run_manifest_check(tmp_path, [_base_manifest_entry(context_ar="خدمات \u063a\u0648\u063a\u0644 السحابية")])
+    bad_ar = _run_manifest_check(tmp_path, [make_manifest_entry(context_ar="خدمات \u063a\u0648\u063a\u0644 السحابية")])
     assert bad_ar["ok"] is False and any("forbidden Arabic" in v for v in bad_ar["violations"])
 
     ep_cfg = tmp_path / "videos" / qc_local.DEFAULT_EPISODE_SLUG / "episode_config.py"
     ep_cfg.parent.mkdir(parents=True, exist_ok=True)
     ep_cfg.write_text('PORTRAIT_REGISTRY = {"demo": "missing_person.png"}\n', encoding="utf-8")
-    bad_portrait = _run_manifest_check(tmp_path, [_base_manifest_entry()])
+    bad_portrait = _run_manifest_check(tmp_path, [make_manifest_entry()])
     assert bad_portrait["ok"] is False and any("missing_person.png" in v for v in bad_portrait["violations"])
 
     portrait_file = tmp_path / "assets" / "people" / "missing_person.png"
     portrait_file.parent.mkdir(parents=True, exist_ok=True)
     portrait_file.write_bytes(b"PNG")
-    ok_portrait = _run_manifest_check(tmp_path, [_base_manifest_entry()])
+    ok_portrait = _run_manifest_check(tmp_path, [make_manifest_entry()])
     assert ok_portrait["ok"] is True, ok_portrait["violations"]
 
 
@@ -440,7 +439,7 @@ def test_escape_ffmpeg_filter_path_and_8k60_checklist_parity(tmp_path: Path):
     assert res["ok"] is False
 
 
-def test_github_workflows_instant_merge_and_cache_cleanup():
+def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
     import re
 
     wf_dir = REPO_ROOT / ".github" / "workflows"
@@ -450,7 +449,7 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
     )
     assert not (wf_dir / "ci.yml").exists(), "ci.yml must be removed"
 
-    im_yml = (wf_dir / "instant-merge.yml").read_text(encoding="utf-8")
+    im_yml = repo_ast_cache.get_text(wf_dir / "instant-merge.yml")
     assert "concurrency:" in im_yml and "cancel-in-progress: false" in im_yml
     assert "-pr-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}" in im_yml
     assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
@@ -469,7 +468,7 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
     ):
         assert required in im_yml, f"Missing instant-merge capability in instant-merge.yml: {required}"
 
-    cc_yml = (wf_dir / "cache-cleanup.yml").read_text(encoding="utf-8")
+    cc_yml = repo_ast_cache.get_text(wf_dir / "cache-cleanup.yml")
     for required in (
         "contents: read", "actions: write", "pull-requests: read", "types: [closed]",
         "cron: '17 3 * * *'", "workflow_dispatch:", "concurrency:", "cancel-in-progress: false",
@@ -484,7 +483,7 @@ def test_github_workflows_instant_merge_and_cache_cleanup():
         assert forbidden not in cc_yml, f"Forbidden permission or obsolete retention in cache-cleanup.yml: {forbidden}"
 
     for wf_path in sorted(wf_dir.glob("*.yml")):
-        wf_content = wf_path.read_text(encoding="utf-8")
+        wf_content = repo_ast_cache.get_text(wf_path)
         assert not re.search(r"cron:\s*['\"]?0\s+", wf_content), (
             f"Top-of-hour :00 cron minute is forbidden in {wf_path.name}"
         )
@@ -1011,13 +1010,13 @@ def test_episode_facts_caveats_helper_passes_and_rejects_uncaveated(tmp_path: Pa
     assert bad_cav["ok"] is False and any("shots07_boycott.py" in e for e in bad_cav["violations"])
 
 
-def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path):
+def test_pipeline_protocol_isolation_symlink_and_audio_guards(tmp_path, repo_ast_cache):
     """CI warmup, FFmpeg protocol whitelist, Chromium isolation, symlink guard, captions, and audio flags."""
     from pipeline import audio_master, build_video, captions, common, episode
 
     # 1. Pure instant-merge workflow: no ci.yml file and no gh workflow run dispatches
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
-    wf_text = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
+    wf_text = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
     assert "ci.yml" not in wf_text and "gh workflow run" not in wf_text
 
     for bad_uri in (
@@ -1248,7 +1247,7 @@ def test_static_ast_rotated_text_and_ffprobe_io_guards(tmp_path: Path, monkeypat
         assert common.probe_media(sample_mp4)["video"] is not None
 
 
-def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo_ast_cache):
     """SSRF internal-host blocking, manifest track containment, C2PA dash-path resolution, and workflow guards."""
     import shutil
     import socket
@@ -1305,7 +1304,7 @@ def test_ssrf_manifest_track_c2pa_and_workflow_security_guards(tmp_path: Path, m
 
     # 4. Workflow guards
     assert not (REPO_ROOT / ".github" / "workflows" / "ci.yml").exists()
-    im_yml = (REPO_ROOT / ".github" / "workflows" / "instant-merge.yml").read_text(encoding="utf-8")
+    im_yml = repo_ast_cache.get_text(REPO_ROOT / ".github" / "workflows" / "instant-merge.yml")
     assert "branches: [main]" in im_yml and "github.event.pull_request.base.ref == 'main'" in im_yml
     assert "warm_main_ci_cache" not in im_yml and "wait_for_ci_checks" not in im_yml
 
@@ -1630,6 +1629,7 @@ def test_dual_wcag22_apca_enforcement_and_headless_tool_resilience(tmp_path: Pat
 def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     live_editorial_bidi_audit, live_wcag_contrast_audit, live_retention_pacing_audit, live_channel_branding_audit,
+    repo_ast_cache,
 ):
     """Static editorial/BiDi hygiene gate and ANSI-aware pytest skip-rate parsing."""
     import re
@@ -1637,9 +1637,9 @@ def test_editorial_bidi_hygiene_and_pytest_skip_rate_parsing(
 
     live_ed = live_editorial_bidi_audit
     assert live_ed["ok"] is True, live_ed["violations"]
-    v36_txt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md").read_text(encoding="utf-8")
+    v36_txt = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "verification-round36.md")
     assert not re.search(r"[\u067E\u0686\u06AF\u0698\u06A4]", v36_txt) and "وزارة الحوكمة والاقتصاد الرقمي" not in v36_txt
-    mt_txt = (REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json").read_text(encoding="utf-8")
+    mt_txt = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / "media_themes.json")
     assert not re.search(r"على\s+(?:ال)?محك|على\s+هلاك", mt_txt)
 
     syn_ep = tmp_path / "videos" / "demo"
@@ -2011,16 +2011,15 @@ def test_visual_ast_percentage_inversion_clamp_and_safe_margin_guards(tmp_path: 
 
 @pytest.mark.requires_pil
 def test_formal_portraits_qc_rejects_halo_chroma_framing_and_bad_metadata(
-    tmp_path: Path, clean_synthetic_portrait, audit_single_portrait, pil_image, pil_draw, live_portraits_audit
+    tmp_path: Path, clean_synthetic_portrait, audit_single_portrait, pil_image, pil_draw, live_portraits_audit, repo_ast_cache
 ):
     """Hardened audit_portraits() rejects cutout halos, neon chroma streaks, framing outliers, and bad metadata."""
     import hashlib
-    import json
 
     shipped = live_portraits_audit
     assert shipped["ok"] is True and shipped["checked_count"] == 12
     meta_path = REPO_ROOT / "assets" / "people" / "portraits_metadata.json"
-    assert meta_path.is_file() and len(json.loads(meta_path.read_text(encoding="utf-8"))["portraits"]) == 12
+    assert meta_path.is_file() and len(repo_ast_cache.get_json(meta_path)["portraits"]) == 12
     assert audit_single_portrait("clean_ok", clean_synthetic_portrait)["ok"] is True
 
     halo_im = pil_image.new("RGB", (256, 384), (225, 225, 225))
@@ -2120,9 +2119,8 @@ def test_sources_tool_lint_rejects_discovery_domain_provenance_drift(live_source
     assert "cannot carry status == 'discovery_domain'" in out
 
 
-def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path):
+def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path, repo_ast_cache):
     """Section 3 >5000 overflow, EN ellipsis, chapter drift, YouTube paste-readiness, and pinned comment parity."""
-    import json
     import shutil
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -2135,7 +2133,7 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path):
     assert qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])["ok"] is True
 
     orig_meta = (syn_meta_ep / "metadata_seo.md").read_text(encoding="utf-8")
-    _ch3 = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))["canonical_chapters"][2]
+    _ch3 = repo_ast_cache.get_json(ep_dir / "sources_config.json")["canonical_chapters"][2]
     ch3_ts = _ch3 if isinstance(_ch3, str) else _ch3[0]
     bloated_meta = (
         "وزارة الاقتصاد الرقمي والحوكمة\n"
@@ -2169,9 +2167,9 @@ def test_metadata_seo_limits_and_youtube_paste_readiness(tmp_path: Path):
         assert expected_tok in reg_str, f"Expected {expected_tok!r} in {reg_str}"
 
     (syn_meta_ep / "metadata_seo.md").write_text(orig_meta, encoding="utf-8")
-    (syn_meta_ep / "captions" / "captions.en.srt").write_text((ep_dir / "captions" / "captions.en.srt").read_text(encoding="utf-8"), encoding="utf-8")
+    (syn_meta_ep / "captions" / "captions.en.srt").write_text(repo_ast_cache.get_text(ep_dir / "captions" / "captions.en.srt"), encoding="utf-8")
     (syn_meta_ep / "engagement_kit.md").write_text(
-        (ep_dir / "engagement_kit.md").read_text(encoding="utf-8").replace("https://almasalah.com/archives/145291", "`https://almasalah.com/archives/145291`", 1),
+        repo_ast_cache.get_text(ep_dir / "engagement_kit.md").replace("https://almasalah.com/archives/145291", "`https://almasalah.com/archives/145291`", 1),
         encoding="utf-8",
     )
     pin_res = qc_local._audit_metadata_seo(syn_meta_ep, "videos/iraq-digital-govt", [])
@@ -2503,7 +2501,7 @@ def test_ssimulacra2_runner_and_pure_python_c2pa_jumbf_policies(tmp_path: Path, 
 # Channel Branding Assets, Safe Zones, Contrast, SVG Hygiene & sRGB PNG QC
 # ---------------------------------------------------------------------------
 
-def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_branding_audit):
+def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_branding_audit, repo_ast_cache):
     """Pure-Python: verify rebuilt channel brand SVGs, safe zones, contrast, emblem parity, and CLI wiring."""
     from pipeline import brand_assets
 
@@ -2519,16 +2517,16 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
         leg = report["safe_zones"][plat]["mobile_legibility_360px"]
         assert leg["heroTitleText"] >= 12.0 and "taglineText" not in leg and leg["editorialPillarsText"] >= 12.0
     for bname in ("banner_youtube.svg", "banner_facebook.svg"):
-        b_raw = (REPO_ROOT / "assets" / "brand" / bname).read_text(encoding="utf-8")
+        b_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / bname)
         assert brand_assets.BRAND_PILLARS_LABEL_AR in b_raw and "taglineText" not in b_raw and 'class="pillarDot"' in b_raw
         assert brand_assets.BRAND_LEGACY_TAGLINE_AR not in b_raw and brand_assets.BRAND_LEGACY_SCHEDULE_TEXT_AR not in b_raw
         for bad_topic in brand_assets.BRAND_FORBIDDEN_BANNER_TOPICS_AR:
             assert bad_topic not in b_raw, f"{bname} contains forbidden non-tech topic {bad_topic}"
         for forbidden in ("linearGradient", "radialGradient", "ziggurat", "goldBannerGlow", "metopeFrames", "heroTitleExtrusion"):
             assert forbidden.lower() not in b_raw.lower(), f"{bname} still contains forbidden {forbidden}"
-    assert "scale(0.640625)" not in (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    assert "scale(0.640625)" not in repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "banner_facebook.svg")
 
-    final_raw = (REPO_ROOT / "assets" / "brand" / "logo_final.svg").read_text(encoding="utf-8")
+    final_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "logo_final.svg")
     assert 'id="fivePointStarOuter"' in final_raw and 'id="satelliteStar"' in final_raw
     assert 'id="fivePointStarInner"' not in final_raw and 'id="polarBeaconStar"' not in final_raw
     assert brand_assets.BRAND_COLOR_STAR_BLUE.upper() in final_raw.upper()
@@ -2538,7 +2536,7 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
     assert brand_assets.BRAND_COLOR_STAR_STROKE == brand_assets.BRAND_COLOR_VIOLET
     for forbidden in ("avatarPerimeterRing", "radialGradient", "linearGradient", "ziggurat", "goldEmblemGlow", "goldGlowLayer"):
         assert forbidden.lower() not in final_raw.lower(), f"logo_final.svg contains forbidden {forbidden}"
-    nobg_raw = (REPO_ROOT / "assets" / "brand" / "logo_nobg.svg").read_text(encoding="utf-8")
+    nobg_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "logo_nobg.svg")
     assert "#12002B" not in nobg_raw.upper() and "radialGradient" not in nobg_raw and "linearGradient" not in nobg_raw and "ziggurat" not in nobg_raw.lower()
     assert "<mask" in nobg_raw and 'id="orbitBack"' in nobg_raw and 'id="emblemCore"' in nobg_raw and 'id="satelliteNode"' in nobg_raw
 
@@ -2554,12 +2552,12 @@ def test_channel_branding_svg_hygiene_contrast_and_cli_wiring(live_channel_brand
         assert pair_map[f"avatar_fill_{expected_fill}_on_facebook_dark"]["ok"] is True
     assert pair_map["avatar_fill_0000ff_on_bg"].get("exempt") is True
     for svg_name in brand_assets.BRAND_SVG_FILES:
-        svg_raw = (REPO_ROOT / "assets" / "brand" / svg_name).read_text(encoding="utf-8").lower()
+        svg_raw = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / svg_name).lower()
         assert "#4da6ff" not in svg_raw and all(ob.lower() not in svg_raw for ob in brand_assets.BRAND_FORBIDDEN_OFF_PALETTE_HEX)
 
-    makefile_src = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    makefile_src = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     assert "brand-assets:" in makefile_src and "qc-brand:" in makefile_src and "pipeline/brand_assets.py --compile-svgs --export" in makefile_src
-    assert 'manim-brand = "pipeline.brand_assets:main"' in (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'manim-brand = "pipeline.brand_assets:main"' in repo_ast_cache.get_text(REPO_ROOT / "pyproject.toml")
 
 
 @pytest.mark.requires_pil
@@ -2857,7 +2855,7 @@ def test_channel_branding_nobg_and_banner_hygiene_negative_injections(tmp_path: 
     assert yt_safe["ok"] is False and any("Forbidden #taglineText" in v for v in yt_safe["violations"]) and any("360px mobile glyph height" in v for v in yt_safe["violations"])
 
 
-def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_path: Path):
+def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_path: Path, repo_ast_cache):
     """Verify both banners pass safe-zone horizontal inset & symmetry checks and edge-crowding fails QC."""
     import re
     from pipeline import brand_assets
@@ -2884,7 +2882,7 @@ def test_channel_branding_banner_safe_zone_horizontal_inset_and_symmetry(tmp_pat
     assert fb_bal["asymmetry_px"] < 10.0, fb_bal
 
     # 2. Negative-injection test: shift #bannerEmblem within 6px of FB_SAFE[2] (1460.0 -> x1=1454.00)
-    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    fb_src = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "banner_facebook.svg")
     crowded_svg_text, count = re.subn(
         r'(<g\s+id="bannerEmblem"\s+data-bbox=")[^"]+(")',
         r"\g<1>1162.00,352.50,1454.00,571.50\2",
@@ -2928,7 +2926,7 @@ def _resolve_or_synth_kufi_font(arabic_mod, weight: str, tmp_path: Path, fallbac
     return synth, False
 
 
-def test_channel_branding_banner_hero_and_pillar_font_weight_guard(tmp_path: Path):
+def test_channel_branding_banner_hero_and_pillar_font_weight_guard(tmp_path: Path, repo_ast_cache):
     """Canonical banners pass hero/pillar font-weight ratios and Regular-weight regressions fail QC."""
     import re
     from pipeline import brand_assets
@@ -2941,7 +2939,7 @@ def test_channel_branding_banner_hero_and_pillar_font_weight_guard(tmp_path: Pat
         stem_ratio = res["pillars_stem_height_ratio"]
         assert stem_ratio is not None and stem_ratio >= brand_assets.BANNER_PILLARS_MIN_STEM_HEIGHT_RATIO, (plat, stem_ratio)
 
-    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    fb_src = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "banner_facebook.svg")
     thin_svg_text, count = re.subn(
         r'(<g\s+id="heroTitleText"[^>]*data-bbox=")[^"]+(")',
         r"\g<1>387.36,355.20,1086.00,472.80\2",
@@ -3049,7 +3047,7 @@ def test_kufi_font_weight_resolution_and_variable_font_instancing(tmp_path: Path
     arabic_mod.resolve_kufi_font_path.cache_clear()
 
 
-def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Path):
+def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Path, repo_ast_cache):
     """Verify channel-aligned banner pillars share one baseline and centered .pillarDot circles, and drift fails QC."""
     import importlib.util
     import re
@@ -3073,7 +3071,7 @@ def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Pat
         assert align["max_dot_offset_px"] is not None
         assert align["max_dot_offset_px"] <= brand_assets.BANNER_PILLARS_MAX_DOT_OFFSET_PX, (plat, align)
 
-    fb_src = (REPO_ROOT / "assets" / "brand" / "banner_facebook.svg").read_text(encoding="utf-8")
+    fb_src = repo_ast_cache.get_text(REPO_ROOT / "assets" / "brand" / "banner_facebook.svg")
 
     # 3. Negative-injection test: shift all Alif paths in the last pillar down by +3.5px -> baseline drift fails QC
     parts = fb_src.split('class="pillarDot"')
@@ -3126,7 +3124,7 @@ def test_channel_branding_banner_pillar_baseline_and_dot_alignment(tmp_path: Pat
         assert abs(y_bots_a[0] - y_bots_b[0]) <= 0.05
 
 
-def test_channel_branding_banner_dot_clearance_width_hierarchy_and_fb_mobile_scale(tmp_path: Path):
+def test_channel_branding_banner_dot_clearance_width_hierarchy_and_fb_mobile_scale(tmp_path: Path, repo_ast_cache):
     """Verify pillar dot horizontal clearance, subline-within-title width hierarchy, and Facebook 360px/1280px mobile scale."""
     import re
     import xml.etree.ElementTree as ET
@@ -3140,7 +3138,7 @@ def test_channel_branding_banner_dot_clearance_width_hierarchy_and_fb_mobile_sca
         align = res["pillars_alignment"]
         assert align["min_dot_clearance_px"] is not None
         assert align["min_dot_clearance_px"] >= brand_assets.BANNER_PILLARS_MIN_DOT_CLEARANCE_PX, (plat, align)
-        root = ET.fromstring(svg_path.read_text(encoding="utf-8"))
+        root = ET.fromstring(repo_ast_cache.get_text(svg_path))
         by_id = {e.attrib["id"]: e for e in root.iter() if "id" in e.attrib}
         title_bb = brand_assets._brand_parse_data_bbox(by_id["heroTitleText"])
         pillars_bb = brand_assets._brand_parse_data_bbox(by_id["editorialPillarsText"])
@@ -3149,7 +3147,7 @@ def test_channel_branding_banner_dot_clearance_width_hierarchy_and_fb_mobile_sca
 
     # 2. Verify Facebook lockup centering and 360px legibility denominator = 1280px FB_SAFE width
     fb_path = REPO_ROOT / "assets" / "brand" / "banner_facebook.svg"
-    fb_src = fb_path.read_text(encoding="utf-8")
+    fb_src = repo_ast_cache.get_text(fb_path)
     fb_res = brand_assets.brand_audit_banner_safe_zones(fb_path, "facebook")
     fb_bal = fb_res["horizontal_balance"]
     assert fb_bal["asymmetry_px"] <= 1.0, fb_bal
@@ -3651,12 +3649,26 @@ def test_atomic_writes_and_private_temp_dirs_across_hardened_modules(tmp_path: P
                     f"Direct {node.func.attr}() found in {rel_path}:{node.lineno}"
                 )
 
-    bv_src = (REPO_ROOT / "pipeline" / "build_video.py").read_text(encoding="utf-8")
-    assert 'f"ffmpeg_2pass_{args.profile}"' not in bv_src
-    assert 'TemporaryDirectory(prefix=f"ffmpeg_2pass_{args.profile}_")' in bv_src
-    pd_src = (REPO_ROOT / "pipeline" / "package_delivery.py").read_text(encoding="utf-8")
-    assert "_c2pa_clean" not in pd_src
-    assert 'TemporaryDirectory(prefix="c2pa_clean_"' in pd_src
+    bv_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "build_video.py")
+    assert any(
+        isinstance(n, ast.Call)
+        and ((isinstance(n.func, ast.Attribute) and n.func.attr == "TemporaryDirectory") or (isinstance(n.func, ast.Name) and n.func.id == "TemporaryDirectory"))
+        and any(
+            kw.arg == "prefix" and isinstance(kw.value, ast.JoinedStr)
+            and any(isinstance(v, ast.Constant) and v.value == "ffmpeg_2pass_" for v in kw.value.values)
+            and any(isinstance(v, ast.Constant) and v.value == "_" for v in kw.value.values)
+            for kw in n.keywords
+        )
+        for n in ast.walk(bv_tree)
+    )
+    pd_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "package_delivery.py")
+    assert "_c2pa_clean" not in repo_ast_cache.string_constants(pd_tree)
+    assert any(
+        isinstance(n, ast.Call)
+        and ((isinstance(n.func, ast.Attribute) and n.func.attr == "TemporaryDirectory") or (isinstance(n.func, ast.Name) and n.func.id == "TemporaryDirectory"))
+        and any(kw.arg == "prefix" and isinstance(kw.value, ast.Constant) and kw.value.value == "c2pa_clean_" for kw in n.keywords)
+        for n in ast.walk(pd_tree)
+    )
 
     p_a = tmp_path / "a.png"
     p_b = tmp_path / "b.png"
@@ -3824,8 +3836,12 @@ def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
     assert not hasattr(brand_assets, "_brand_atomic_write_text")
     assert not hasattr(brand_assets, "_brand_rasterize_svg_exact")
 
-    brand_src = (REPO_ROOT / "pipeline" / "brand_assets.py").read_text(encoding="utf-8")
-    assert "subprocess.run(" not in brand_src
+    brand_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "brand_assets.py")
+    assert not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "run"
+        and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"
+        for n in ast.walk(brand_tree)
+    )
     for fname in ("pipeline/brand_assets.py", "pipeline/qc_local.py"):
         tree = repo_ast_cache.get_tree(REPO_ROOT / fname)
         oversized = [
@@ -3840,15 +3856,15 @@ def test_pipeline_primitives_consolidation_and_god_function_cap(repo_ast_cache):
         assert prof["name"] == "youtube-8k60"
 
 
-def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path):
+def test_episode_editorial_rules_data_driven_not_hardcoded(tmp_path, repo_ast_cache):
     """Verify ministry naming rules live in episode.json rather than hardcoded in qc_core.py / qc_local.py."""
     import json
     from pipeline import episode, qc_core
 
     for fname in ("pipeline/qc_core.py", "pipeline/qc_local.py"):
-        src = (REPO_ROOT / fname).read_text(encoding="utf-8")
-        assert "وزارة\\s+الحوكمة" not in src and "وزارة الحوكمة والاقتصاد الرقمي" not in src
-        assert "وزارة\\s+الاقتصاد\\s+الرقمي\\s+والحوكمة" not in src
+        strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(REPO_ROOT / fname))
+        assert not any("وزارة\\s+الحوكمة" in s or "وزارة الحوكمة والاقتصاد الرقمي" in s for s in strings)
+        assert not any("وزارة\\s+الاقتصاد\\s+الرقمي\\s+والحوكمة" in s for s in strings)
 
     iraq_plugin = episode.load_episode_plugin("iraq-digital-govt", repo_root=REPO_ROOT)
     assert iraq_plugin is not None and iraq_plugin.editorial_rules.forbidden_terms
@@ -3894,8 +3910,8 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
     assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.45
 
     entries = [
-        _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_A8k.jpg"),
-        _base_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_B4k.jpg"),
+        make_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_A8k.jpg"),
+        make_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_B4k.jpg"),
     ]
     mpath = tmp_path / "m.json"
     mpath.write_text(json.dumps(entries), encoding="utf-8")
@@ -3906,7 +3922,7 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=0.60)
     assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
 
-    flagged = [_base_manifest_entry(path="flagged.jpg", screening_flags=["ocr_watermark:dci"])]
+    flagged = [make_manifest_entry(path="flagged.jpg", screening_flags=["ocr_watermark:dci"])]
     mpath.write_text(json.dumps(flagged), encoding="utf-8")
     flag_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
     assert flag_res["ok"] is False and any("screening_flags" in v for v in flag_res["violations"])
@@ -3915,7 +3931,7 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
     disk_img.parent.mkdir(parents=True, exist_ok=True)
     disk_img.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 32 + b"\xff\xd9")
     sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
-    mpath.write_text(json.dumps([_base_manifest_entry(path="ocr_bad.jpg", content_sha256=sha)]), encoding="utf-8")
+    mpath.write_text(json.dumps([make_manifest_entry(path="ocr_bad.jpg", content_sha256=sha)]), encoding="utf-8")
     monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", lambda _p: {"passed": False, "flags": ["ocr_watermark:winter quilt"]})
     ocr_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
     assert ocr_res["ok"] is False and any("on-disk OCR/watermark" in v for v in ocr_res["violations"])
@@ -4034,7 +4050,7 @@ def test_ttml_encoding_font_portability_and_raw_image_open_ast_guard(tmp_path, m
 
 
 @pytest.mark.requires_pil
-def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monkeypatch):
+def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monkeypatch, repo_ast_cache):
     """Verify single-pass AST scan, zero per-clip git log -n 1, portrait Pillow fallback parity, and content-hashed logo cache."""
     import ast
     from PIL import Image
@@ -4081,11 +4097,12 @@ def test_single_pass_ast_git_batch_portrait_parity_and_logo_cache(tmp_path, monk
     )
     assert v_default == v_pillow
 
-    icons_src = (REPO_ROOT / "components" / "icons.py").read_text(encoding="utf-8")
-    assert "_MTIME_TOLERANCE_SEC" not in icons_src
-    assert "LOGO_BACK_ARC_PNG" not in icons_src
-    assert "LOGO_EMBLEM_FRONT_PNG" not in icons_src
-    assert "hashlib.sha256" in icons_src
+    icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
+    icons_names = repo_ast_cache.names_used(icons_tree)
+    assert "_MTIME_TOLERANCE_SEC" not in icons_names
+    assert "LOGO_BACK_ARC_PNG" not in icons_names
+    assert "LOGO_EMBLEM_FRONT_PNG" not in icons_names
+    assert "sha256" in repo_ast_cache.call_names(icons_tree)
 
 
 @pytest.mark.requires_manim
@@ -4180,7 +4197,7 @@ def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
     assert theme_fail["ok"] is False and any("orphaned" in v for v in theme_fail["violations"])
 
 
-def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
+def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path, repo_ast_cache):
     """Verify YouTube quoted tag length > 500 is rejected even when raw <= 500, and validate_kit rejects plan/مصادر.md."""
     from pipeline import localization_and_publish as lap
 
@@ -4192,7 +4209,7 @@ def test_youtube_quoted_tags_and_internal_path_kit_guards(tmp_path: Path):
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     cadence_copy = tmp_path / "analytics_cadence.json"
-    cadence_text = (ep_dir / "analytics_cadence.json").read_text(encoding="utf-8")
+    cadence_text = repo_ast_cache.get_text(ep_dir / "analytics_cadence.json")
     cadence_copy.write_text(cadence_text.replace("pinned comment", "plan/مصادر.md"), encoding="utf-8")
     kit_res = lap.validate_kit(cadence_path=cadence_copy, engagement_path=ep_dir / "engagement_kit.md")
     assert kit_res["passed"] is False
@@ -4224,7 +4241,7 @@ def test_sources_lint_unregistered_url_and_pending_qa_leak(live_sources_payloads
 
 
 def test_qc_local_facts_caveats_and_editorial_brand_guards(
-    tmp_path: Path, live_episode_facts_audit, live_editorial_bidi_audit
+    tmp_path: Path, live_episode_facts_audit, live_editorial_bidi_audit, repo_ast_cache
 ):
     """Positive rejection of hardcoded facts/caveat drift and forbidden brand names + zero live violations."""
     syn_ep = tmp_path / "videos" / "syn-facts"
@@ -4255,7 +4272,7 @@ def test_qc_local_facts_caveats_and_editorial_brand_guards(
     (syn_ed / "chapters").mkdir(parents=True)
     (syn_ed / "captions").mkdir(parents=True)
     import json
-    ep_manifest = json.loads((REPO_ROOT / "videos" / "iraq-digital-govt" / "episode.json").read_text(encoding="utf-8"))
+    ep_manifest = repo_ast_cache.get_json(REPO_ROOT / "videos" / "iraq-digital-govt" / "episode.json")
     (syn_ed / "episode.json").write_text(
         json.dumps(
             {
@@ -4456,7 +4473,7 @@ def test_visual_qc_metrics_pil_blank_frame_baseline(pil_image, np_mod):
     assert callable(fg_fn) and max_cell_fg == 0.0 and fg_bg_delta is None and tonal_std == 0.0 and min_cell_delta is None
 
 
-def test_qc_cli_multi_subcommand_fstring_ast_and_color_trc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_qc_cli_multi_subcommand_fstring_ast_and_color_trc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo_ast_cache):
     """Pure-Python: color_transfer=bt709, multi-subcommand CLI --score-json, f-string AST scan, and FrameLinter lint_error."""
     import json
 
@@ -4488,7 +4505,7 @@ def test_qc_cli_multi_subcommand_fstring_ast_and_color_trc(tmp_path: Path, monke
     assert fstr_res["ok"] is False
     assert any("Eastern Arabic numerals" in v for v in fstr_res["violations"])
     assert any("broken numeric percentage unit" in v for v in fstr_res["violations"])
-    assert '"lint_error"' in (REPO_ROOT / "components" / "sync.py").read_text(encoding="utf-8")
+    assert "lint_error" in repo_ast_cache.string_constants(repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py"))
 
 
 @pytest.mark.requires_manim
@@ -4688,9 +4705,9 @@ def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
     mpath = tmp_path / "m.json"
 
     bad_entries = [
-        _base_manifest_entry(path="p1.jpg", query="Baghdad skyline drifted", source_width=12800, source_height=6400, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Hall_360_Panorama.jpg"),
-        _base_manifest_entry(path="p2.jpg", query="cloud server rack datacenter", source_width=9248, source_height=6944, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_gs520_motherboard.jpg"),
-        _base_manifest_entry(path="p3.jpg", query="Baghdad modern institutional architecture", source_width=8257, source_height=5504, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Westhafen_Frankfurt.jpg"),
+        make_manifest_entry(path="p1.jpg", query="Baghdad skyline drifted", source_width=12800, source_height=6400, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Hall_360_Panorama.jpg"),
+        make_manifest_entry(path="p2.jpg", query="cloud server rack datacenter", source_width=9248, source_height=6944, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Goldstar_gs520_motherboard.jpg"),
+        make_manifest_entry(path="p3.jpg", query="Baghdad modern institutional architecture", source_width=8257, source_height=5504, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Westhafen_Frankfurt.jpg"),
     ]
     mpath.write_text(json.dumps(bad_entries), encoding="utf-8")
     res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, episode="iraq-digital-govt")
@@ -4706,7 +4723,7 @@ def test_manifest_coherence_panorama_vintage_query_parity_and_ocr_error_guards(
     disk_img.parent.mkdir(parents=True, exist_ok=True)
     pil_image.new("RGB", (64, 36), (10, 20, 30)).save(disk_img, "JPEG")
     sha = hashlib.sha256(disk_img.read_bytes()).hexdigest()
-    mpath.write_text(json.dumps([_base_manifest_entry(path="err_plate.jpg", content_sha256=sha)]), encoding="utf-8")
+    mpath.write_text(json.dumps([make_manifest_entry(path="err_plate.jpg", content_sha256=sha)]), encoding="utf-8")
 
     def _boom(_path):
         raise RuntimeError("tesseract crashed")
@@ -5402,9 +5419,9 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
 
     # 1. Ratio floor 0.50 rejects 1/3 (33.3%) and accepts 1/2 (50.0%)
     ratio_entries = [
-        _base_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_P1.jpg"),
-        _base_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_P2.jpg"),
-        _base_manifest_entry(path="p3.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_P3.jpg"),
+        make_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_P1.jpg"),
+        make_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_P2.jpg"),
+        make_manifest_entry(path="p3.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_P3.jpg"),
     ]
     mpath.write_text(json.dumps(ratio_entries), encoding="utf-8")
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
@@ -5416,11 +5433,11 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
 
     # 2. Corporate brand, Iraqi Arabic ministry foreign US lab (no English MENA tokens), residential interior, traffic sign, rural riverbank
     bad_entries = [
-        _base_manifest_entry(path="b1.jpg", query="corporate office architecture", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Kolb_home_office_interior_design_by_Zalaba.jpg"),
-        _base_manifest_entry(path="b2.jpg", query="scientific laboratory delegation", context_ar="دمج وزارة العلوم والتكنولوجيا", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Ames_National_Laboratory%2C_Iowa.jpg"),
-        _base_manifest_entry(path="b3.jpg", query="government office interior", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Modern_living_room_sofa.jpg"),
-        _base_manifest_entry(path="b4.jpg", query="Baghdad urban skyline", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/No_parking_traffic_sign.jpg"),
-        _base_manifest_entry(path="b5.jpg", query="ministry budget expansion", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a5/Shatt_al-Basra_fishing_boat.jpg"),
+        make_manifest_entry(path="b1.jpg", query="corporate office architecture", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Kolb_home_office_interior_design_by_Zalaba.jpg"),
+        make_manifest_entry(path="b2.jpg", query="scientific laboratory delegation", context_ar="دمج وزارة العلوم والتكنولوجيا", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Ames_National_Laboratory%2C_Iowa.jpg"),
+        make_manifest_entry(path="b3.jpg", query="government office interior", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Modern_living_room_sofa.jpg"),
+        make_manifest_entry(path="b4.jpg", query="Baghdad urban skyline", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/No_parking_traffic_sign.jpg"),
+        make_manifest_entry(path="b5.jpg", query="ministry budget expansion", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a5/Shatt_al-Basra_fishing_boat.jpg"),
     ]
     mpath.write_text(json.dumps(bad_entries, ensure_ascii=False), encoding="utf-8")
     bad_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path)
@@ -6009,7 +6026,7 @@ def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache)
     import ast
     from pipeline import audio_master, common, media_selector
 
-    qc_src, qc_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "pipeline" / "qc_local.py")
+    qc_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "qc_local.py")
     plan_imports = [
         node.lineno
         for node in ast.walk(qc_tree)
@@ -6019,8 +6036,10 @@ def test_pipeline_config_driven_rules_and_headless_import_safety(repo_ast_cache)
         )
     ]
     assert not plan_imports, f"pipeline/qc_local.py must not import plan.* directly: lines {plan_imports}"
-    assert "IraqPass" not in qc_src and "عراق باس" not in qc_src
-    assert "_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES" not in qc_src
+    qc_strings = repo_ast_cache.string_constants(qc_tree)
+    assert not any("IraqPass" in s or "عراق باس" in s for s in qc_strings)
+    assert "_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES" not in repo_ast_cache.names_used(qc_tree)
+    assert not hasattr(qc_local, "_FIT_WIDTH_PENDING_WAVE_EXEMPT_LINES")
     for dead_sym in (
         "_is_receiver_only_mutator_stmt", "_audit_manifest_series_reuse", "_normalize_wikimedia_series_stem",
         "ROOT_TEST_SUITES", "THUMBNAIL_DIMENSIONS", "EXPORT_QC_PROFILES",
@@ -6053,8 +6072,129 @@ _CANONICAL_TEST_FILES = {
 }
 
 
+_LIVE_REPO_PATH_ROOTS = frozenset({
+    "REPO_ROOT", "EPISODE_DIR", "CAPTIONS_DIR", "PLAN_DIR", "CHAPTERS_DIR",
+    "ASSETS_DIR", "BRAND_DIR", "PEOPLE_DIR", "PIPELINE_DIR", "COMPONENTS_DIR",
+    "WORKFLOWS_DIR", "TESTS_DIR",
+})
+_TMP_PATH_ROOTS = frozenset({
+    "tmp_path", "tmp_dir", "dest", "syn_ep", "syn_meta_ep", "tmp_ep",
+    "out_dir", "pkg_allow_out", "pkg_multi_out", "fake_repo", "fake_root",
+})
+_BANNED_SHARED_HELPER_PREFIXES = (
+    "_load_badges",
+    "_base_manifest_entry",
+    "_make_manifest_entry",
+    "_make_preflight_test_entries",
+    "_make_canonical_entry",
+    "_setup_ai_8k_manifest",
+)
+
+
+def _expr_uses_any_name(expr, names: set[str] | frozenset[str]) -> bool:
+    import ast
+
+    return any(isinstance(sub, ast.Name) and sub.id in names for sub in ast.walk(expr))
+
+
+def _expr_is_live_repo_path(expr, live_vars: set[str]) -> bool:
+    import ast
+
+    if _expr_uses_any_name(expr, _TMP_PATH_ROOTS):
+        return False
+    if _expr_uses_any_name(expr, _LIVE_REPO_PATH_ROOTS | live_vars):
+        return True
+    return any(
+        isinstance(sub, ast.Call)
+        and isinstance(sub.func, ast.Name)
+        and sub.func.id == "Path"
+        and any(isinstance(a, ast.Name) and a.id == "__file__" for a in sub.args)
+        for sub in ast.walk(expr)
+    )
+
+
+def _expr_targets_py_file(expr) -> bool:
+    import ast
+
+    return any(
+        isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.endswith(".py")
+        for sub in ast.walk(expr)
+    )
+
+
+def _audit_scope_reads_and_source_scraping(fname: str, scope_node) -> list[str]:
+    import ast
+
+    violations: list[str] = []
+    live_vars: set[str] = set()
+    py_src_vars: set[str] = set()
+
+    # Two-pass taint propagation for local path aliases derived from live repo roots
+    for _ in range(2):
+        for n in ast.walk(scope_node):
+            if isinstance(n, ast.Assign):
+                if _expr_is_live_repo_path(n.value, live_vars):
+                    for t in n.targets:
+                        if isinstance(t, ast.Name):
+                            live_vars.add(t.id)
+            elif isinstance(n, ast.For):
+                if _expr_is_live_repo_path(n.iter, live_vars) and isinstance(n.target, ast.Name):
+                    live_vars.add(n.target.id)
+
+    for n in ast.walk(scope_node):
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute):
+            attr = n.value.func.attr
+            if attr in ("get_source", "get_source_lower", "getsource"):
+                for t in n.targets:
+                    if isinstance(t, ast.Name):
+                        py_src_vars.add(t.id)
+            elif attr == "get_source_and_tree":
+                for t in n.targets:
+                    if isinstance(t, ast.Tuple) and t.elts and isinstance(t.elts[0], ast.Name):
+                        py_src_vars.add(t.elts[0].id)
+            elif attr == "read_text" and _expr_targets_py_file(n.value.func.value) and _expr_is_live_repo_path(n.value.func.value, live_vars):
+                for t in n.targets:
+                    if isinstance(t, ast.Name):
+                        py_src_vars.add(t.id)
+            elif attr == "get_text" and n.value.args and _expr_targets_py_file(n.value.args[0]):
+                for t in n.targets:
+                    if isinstance(t, ast.Name):
+                        py_src_vars.add(t.id)
+
+    for n in ast.walk(scope_node):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "read_text":
+            if _expr_is_live_repo_path(n.func.value, live_vars):
+                violations.append(f"{fname}:{n.lineno} uncached live-repo .read_text() outside conftest.py")
+        if isinstance(n, ast.Assert):
+            for sub in ast.walk(n.test):
+                if not (isinstance(sub, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in sub.ops)):
+                    continue
+                is_literal_left = isinstance(sub.left, (ast.Constant, ast.JoinedStr)) and (
+                    not isinstance(sub.left, ast.Constant) or isinstance(sub.left.value, str)
+                )
+                if not is_literal_left:
+                    continue
+                for comp in sub.comparators:
+                    is_py_src = (
+                        (isinstance(comp, ast.Name) and comp.id in py_src_vars)
+                        or (
+                            isinstance(comp, ast.Call)
+                            and isinstance(comp.func, ast.Attribute)
+                            and (
+                                comp.func.attr in ("get_source", "get_source_lower", "getsource")
+                                or (comp.func.attr == "read_text" and _expr_targets_py_file(comp.func.value) and _expr_is_live_repo_path(comp.func.value, live_vars))
+                            )
+                        )
+                    )
+                    if is_py_src:
+                        violations.append(
+                            f"{fname}:{sub.lineno} literal substring assertion on production Python source outside conftest.py"
+                        )
+    return violations
+
+
 def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_re) -> list[str]:
-    """Audit test file sources/ASTs for canonical file set, raw skips, uncached live AST parses, and stale markers."""
+    """Audit test file sources/ASTs for canonical file set, raw skips, uncached live reads, source scraping, duplicates, and LOC."""
     import ast
     import io
     import tokenize
@@ -6066,8 +6206,17 @@ def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_
 
     for fname, (src, tree) in sorted(file_map.items()):
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_wave"):
-                violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("test_wave"):
+                    violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
+                if node.name.startswith("test_"):
+                    loc = (node.end_lineno or node.lineno) - node.lineno + 1
+                    if loc >= 80:
+                        violations.append(f"{fname}:{node.lineno} oversized test function {node.name!r} ({loc} LOC >= 80)")
+                if fname != "conftest.py" and node.name.startswith(_BANNED_SHARED_HELPER_PREFIXES):
+                    violations.append(f"{fname}:{node.lineno} duplicate shared test helper {node.name!r} outside conftest.py")
+                if fname != "conftest.py":
+                    violations.extend(_audit_scope_reads_and_source_scraping(fname, node))
             if fname != "conftest.py" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
                 if isinstance(node.func.value, ast.Name) and node.func.value.id == "pytest" and node.func.attr in ("importorskip", "skip"):
                     violations.append(f"{fname}:{node.lineno} raw pytest.{node.func.attr} outside conftest.py")
@@ -6103,7 +6252,7 @@ def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_
 
 
 def test_local_test_suite_hygiene_guard(repo_ast_cache):
-    """Fast local guard enforcing canonical test files, zero raw skips, cached AST usage, and zero stale markers."""
+    """Fast local guard enforcing canonical test files, zero raw skips, cached reads, AST checks, and <80 LOC cap."""
     import ast
     import re
 
@@ -6118,10 +6267,17 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
     bad_src = (
         f'"""Legacy {stale_token}brand helper for W' + 'ave 99A."""\n'
         f"# stale {stale_token} and W" + "ave 42B comment\n"
-        "def test_wave99_bad():\n"
+        "def _load_badges_for_bidi_tests():\n    return None\n"
+        "def _base_manifest_entry():\n    return {}\n"
+        "def test_wave99_bad(repo_ast_cache):\n"
         '    pytest.importorskip("PIL.Image")\n'
         '    pytest.skip("raw skip")\n'
         '    ast.parse(Path("foo.py").read_text(encoding="utf-8"))\n'
+        '    mk = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")\n'
+        '    src = repo_ast_cache.get_source(REPO_ROOT / "pipeline" / "qc_local.py")\n'
+        '    assert "foo" in src and mk\n'
+        "def test_oversized_bad():\n"
+        + ("    x = 1\n" * 80)
     )
     empty_mod = ast.Module(body=[], type_ignores=[])
     bad_map = {k: ("", empty_mod) for k in _CANONICAL_TEST_FILES}
@@ -6133,6 +6289,11 @@ def test_local_test_suite_hygiene_guard(repo_ast_cache):
         "raw pytest.importorskip outside conftest.py",
         "raw pytest.skip outside conftest.py",
         "uncached live-repo ast.parse(...read_text...) outside conftest.py",
+        "uncached live-repo .read_text() outside conftest.py",
+        "literal substring assertion on production Python source outside conftest.py",
+        "duplicate shared test helper '_load_badges_for_bidi_tests' outside conftest.py",
+        "duplicate shared test helper '_base_manifest_entry' outside conftest.py",
+        "oversized test function 'test_oversized_bad'",
         f"stale {stale_token!r} in docstring",
         f"stale {stale_token!r} in comment",
         "stale Wave marker in docstring",
@@ -6466,12 +6627,12 @@ def test_clip_backdrop_gates_and_manifest_exif_provenance(tmp_path: Path):
     assert any("unnormalized EXIF orientation=3" in v for v in viols_exif), f"Expected EXIF error, got {viols_exif}"
 
 
-def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: Path):
+def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: Path, repo_ast_cache):
     """Top-level simple Assign/AnnAssign bindings (including functools.partial) index cleanly without failing closed."""
     import ast
 
-    helpers_src = (REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py").read_text(encoding="utf-8")
-    idx = qc_local._freshness_index_helper_module(ast.parse(helpers_src))
+    helpers_tree = repo_ast_cache.get_tree(REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "_helpers.py")
+    idx = qc_local._freshness_index_helper_module(helpers_tree)
     assert idx is not None
     func_dumps, func_refs, other_dump = idx["func_dumps"], idx["func_refs"], idx["other_dump"]
     partials = ("lock_2d_hud", "show_cued", "cine_cued_hud", "cine_graph_hud", "cue_word_timestamps")

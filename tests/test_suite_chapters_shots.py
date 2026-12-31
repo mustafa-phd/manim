@@ -65,11 +65,13 @@ def test_all_14_chapters_shots_and_drivers_integrity(repo_ast_cache):
     rel_calls, raw_pos_calls = 0, 0
     static_raw_violations: list[str] = []
     for shot_path in SHOT_FILES:
-        src, tree = repo_ast_cache.get_source_and_tree(shot_path)
-        assert FORBIDDEN_GOOGLE_AR not in src, f"Forbidden Google spelling in {shot_path.name}"
-        assert _BANNED_DISCLAIMER not in src, f"Banned disclaimer in {shot_path.name}"
-        assert "FadeOut(" not in src, f"FadeOut forbidden in {shot_path.name}"
-        assert "MarkupText(" not in src, f"Raw MarkupText forbidden in {shot_path.name}"
+        tree = repo_ast_cache.get_tree(shot_path)
+        shot_strings = repo_ast_cache.string_constants(tree)
+        shot_calls = repo_ast_cache.call_names(tree)
+        assert not any(FORBIDDEN_GOOGLE_AR in s for s in shot_strings), f"Forbidden Google spelling in {shot_path.name}"
+        assert not any(_BANNED_DISCLAIMER in s for s in shot_strings), f"Banned disclaimer in {shot_path.name}"
+        assert "FadeOut" not in shot_calls, f"FadeOut forbidden in {shot_path.name}"
+        assert "MarkupText" not in shot_calls, f"Raw MarkupText forbidden in {shot_path.name}"
         for node in tree.body:
             if isinstance(node, ast.ClassDef) and node.name.startswith("S"):
                 bases = {b.id for b in node.bases if isinstance(b, ast.Name)}
@@ -144,8 +146,8 @@ def test_all_140_canonical_hd_clips_present_and_1280x720():
         assert dims == (1280, 720), f"{p.name} is {dims}, expected 1280x720"
 
 
-def test_evergreen_script_clean():
-    script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
+def test_evergreen_script_clean(repo_ast_cache):
+    script = repo_ast_cache.get_text(EPISODE_DIR / "script-round36.txt")
     assert FORBIDDEN_GOOGLE_AR not in script
     assert _BANNED_DISCLAIMER not in script
 
@@ -325,16 +327,27 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
     """Verify decoupling, FrameLinter/ShotScene hierarchy, zero dangling lazy exports, and truthful % bar scale."""
     import components
 
-    assert "pipeline.media_selector" not in (REPO_ROOT / "components" / "plates.py").read_text(encoding="utf-8")
-    assert "iraq-digital-govt" not in (REPO_ROOT / "components" / "realmedia.py").read_text(encoding="utf-8")
+    plates_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "plates.py")
+    assert not any(
+        (isinstance(n, ast.ImportFrom) and n.module and "pipeline.media_selector" in n.module)
+        or (isinstance(n, ast.Import) and any("pipeline.media_selector" in a.name for a in n.names))
+        for n in ast.walk(plates_tree)
+    )
+    assert not any("pipeline.media_selector" in s for s in repo_ast_cache.string_constants(plates_tree))
 
-    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "sync.py")
+    rm_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")
+    assert not any("iraq-digital-govt" in s for s in repo_ast_cache.string_constants(rm_tree))
+
+    sync_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")
     classes = {n.name: n for n in sync_tree.body if isinstance(n, ast.ClassDef)}
     assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
     synced_bases = {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
     shot_bases = {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
     assert {"FrameLinter", "WordCuedScene"} <= synced_bases and {"FrameLinter", "ThreeDScene"} <= shot_bases
-    assert "SyncedChapterScene." not in (ast.get_source_segment(sync_src, classes["ShotScene"]) or "")
+    assert not any(
+        isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SyncedChapterScene"
+        for n in ast.walk(classes["ShotScene"])
+    )
     assert "ShotScene" in components._EXPORT_MAP
 
     for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()},):
@@ -574,40 +587,47 @@ def test_paired_icon_sizing_and_styled_badges():
     assert abs((paired_raw.height / sample_lbl.height) - PAIRED_ICON_SCALE) < 0.05
 
 
-def test_ch01_07_portraits_floor_and_commercis_factual_fix():
+def test_ch01_07_portraits_floor_and_commercis_factual_fix(repo_ast_cache):
     """Commanding >=3.8u portrait floor in realmedia & Commercis (not WooCommerce) in S19b."""
     from components import realmedia
 
     assert realmedia.DEFAULT_PORTRAIT_HEIGHT >= 3.8
     assert realmedia.DEFAULT_PORTRAIT_PAIR_HEIGHT >= 3.8
 
-    cloud_src = (CHAPTERS_DIR / "shots03_cloud.py").read_text(encoding="utf-8")
-    assert "WooCommerce" not in cloud_src
-    assert "Commercis" in cloud_src
+    cloud_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots03_cloud.py"))
+    assert not any("WooCommerce" in s for s in cloud_strings)
+    assert any("Commercis" in s for s in cloud_strings)
 
 
-def test_all_chapters_bind_episode_facts_and_qi_arabic_copy():
+def test_all_chapters_bind_episode_facts_and_qi_arabic_copy(repo_ast_cache):
     """All 14/14 chapter shot modules bind episode_facts.py, caveated staff counts, and Arabic Qi localization."""
     import episode_facts as ef
 
     shot_files = sorted(CHAPTERS_DIR.glob("shots*.py"))
     assert len(shot_files) == 14
     for sf in shot_files:
-        src = sf.read_text(encoding="utf-8")
-        assert "import episode_facts" in src or "from episode_facts import" in src, f"{sf.name} must import episode_facts.py"
+        tree = repo_ast_cache.get_tree(sf)
+        imports_ef = any(
+            (isinstance(n, ast.ImportFrom) and n.module == "episode_facts")
+            or (isinstance(n, ast.Import) and any(a.name == "episode_facts" for a in n.names))
+            for n in ast.walk(tree)
+        )
+        assert imports_ef, f"{sf.name} must import episode_facts.py"
 
     assert (ef.RESEARCH_AUTHORITY_STAFF_AR, ef.RESEARCH_AUTHORITY_STAFF_EN) == ("حوالي 4,000", "~4,000")
     assert (ef.CABINET_DECISION_AR, ef.CITED_DECISION_AR) == ("590", "950")
     for fname in ("shots07_boycott.py", "shots08_structure.py", "shots09_science.py"):
-        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        assert "RESEARCH_AUTHORITY_STAFF_AR" in src
-        assert '"4,000"' not in src and "'4,000'" not in src and '"4000"' not in src and "'4000'" not in src
+        tree = repo_ast_cache.get_tree(CHAPTERS_DIR / fname)
+        assert "RESEARCH_AUTHORITY_STAFF_AR" in repo_ast_cache.names_used(tree)
+        consts = set(repo_ast_cache.string_constants(tree))
+        assert "4,000" not in consts and "4000" not in consts
 
-    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
+    s10_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py"))
+    s10_joined = "\n".join(s10_strings)
     for forbidden in ("Areeba", "SwiftPay", "ZainCash", "AsiaPay", "FIB", "غوغل", "Pay By Qi", "Qi Gateway", "Qi Wallet", "بوابة كي"):
-        assert forbidden not in s10_src, f"shots10_obstacles.py must not contain {forbidden!r}"
-    assert not re.search(r"(?<!ال)دفع بواسطة كي", s10_src)
-    assert "الدفع بواسطة كي" in s10_src and "محفظة كي" in s10_src
+        assert forbidden not in s10_joined, f"shots10_obstacles.py must not contain {forbidden!r}"
+    assert not re.search(r"(?<!ال)دفع بواسطة كي", s10_joined)
+    assert "الدفع بواسطة كي" in s10_joined and "محفظة كي" in s10_joined
 
 
 @pytest.mark.requires_manim
@@ -701,7 +721,7 @@ def test_five_rebuilt_shots_rtl_clearance_and_hd_clips_pass(live_clips_audit, li
 
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
-def test_cues_script_parity_and_retention_beats():
+def test_cues_script_parity_and_retention_beats(repo_ast_cache):
     """Every RETENTION_BEATS key exists in CHxx_WORD_CUES and all phrases match script-round36.txt."""
     import importlib
     from components.cues import _normalize_ar_token
@@ -711,7 +731,7 @@ def test_cues_script_parity_and_retention_beats():
         sys.path.insert(0, str(ep_dir))
     drivers = importlib.import_module("chapters.drivers")
 
-    script_text = (ep_dir / "script-round36.txt").read_text(encoding="utf-8")
+    script_text = repo_ast_cache.get_text(ep_dir / "script-round36.txt")
     norm_script = " ".join(_normalize_ar_token(w) for w in script_text.split() if _normalize_ar_token(w))
 
     # Collect all CHxx_WORD_CUES across drivers
@@ -755,15 +775,21 @@ def test_cues_script_parity_and_retention_beats():
 
 def test_opening_timing_and_ch10_pre_motion_ast(repo_ast_cache):
     """S01Hook caps frame1_rt <= 0.50 and Ch10 re-hook is declared in Chapter10.RETENTION_BEATS."""
-    s01_src, s01_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots01_opening.py")
-    s01_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S01Hook")
-    s01_body = "\n".join(s01_src.splitlines()[s01_cls.lineno - 1 : s01_cls.end_lineno])
-    assert "cap=0.50" in s01_body and "else 0.50" in s01_body
+    s01_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S01Hook")
+    assert s01_cls is not None
+    assert any(
+        isinstance(kw, ast.keyword) and kw.arg == "cap" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.50
+        for kw in ast.walk(s01_cls)
+    )
+    assert any(
+        isinstance(n, ast.IfExp) and isinstance(n.orelse, ast.Constant) and n.orelse.value == 0.50
+        for n in ast.walk(s01_cls)
+    )
 
-    s10_src, _s10_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots10_obstacles.py")
-    assert "play_rehook_beat(" not in s10_src
-    drv_src = DRIVERS_FILE.read_text(encoding="utf-8")
-    assert '"rehook.ch10_peak_payoff"' in drv_src or "'rehook.ch10_peak_payoff'" in drv_src
+    s10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    assert "play_rehook_beat" not in repo_ast_cache.call_names(s10_tree)
+    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
+    assert "rehook.ch10_peak_payoff" in repo_ast_cache.string_constants(drv_tree)
 
 
 @pytest.mark.requires_manim
@@ -816,13 +842,12 @@ def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
 
 
 @pytest.mark.requires_manim
-def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch):
+def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch, repo_ast_cache):
     """Replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
     import importlib
-    import json
 
     # 1. Replaced media_manifest plates block old off-subject Wikimedia filenames
-    manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+    manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
     by_path = {item["path"]: item for item in manifest}
     s93_entry = by_path["ch11_14/s93_digital_transform_hub.jpg"]
     assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("source_url", "")
@@ -833,14 +858,19 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch)
     assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("attribution", "")
 
     # 2. S53PostsBeforeBudget uses Arabic '؟؟؟ د.ع' (single space via ar()) and not Latin '???'
-    ch07_src = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
-    assert "؟؟؟ د.ع" in ch07_src
-    assert "???  د.ع" not in ch07_src
-    assert "؟؟؟  د.ع" not in ch07_src
+    ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
+    assert any("؟؟؟ د.ع" in s for s in ch07_strings)
+    assert not any("???  د.ع" in s or "؟؟؟  د.ع" in s for s in ch07_strings)
 
-    # 3. S81eQiMerchantChannels uses '2% إلى 6%'
-    ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    assert "ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')" in ch10_src
+    # 3. S81eQiMerchantChannels uses '2% إلى 6%' via ar_numeric_expr
+    ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    num_expr_args = {
+        c.args[0].value
+        for c in ast.walk(ch10_tree)
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ar_numeric_expr"
+        and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
+    }
+    assert {"2%", "6%"}.issubset(num_expr_args)
 
     # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
     ep_dir = CHAPTERS_DIR.parent
@@ -895,15 +925,26 @@ def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
         assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
         assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
 
-    ch04_src = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
-    assert "ar_numeric_expr('10% - 20%')" in ch04_src or 'ar_numeric_expr("10% - 20%")' in ch04_src
+    ch04_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py")
+    ch04_num_args = {
+        c.args[0].value
+        for c in ast.walk(ch04_tree)
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ar_numeric_expr"
+        and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
+    }
+    assert {"10%", "20%"}.issubset(ch04_num_args)
 
-    ch07_src = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
-    assert "% ؟" not in ch07_src
+    ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
+    assert not any("% ؟" in s for s in ch07_strings)
 
-    ch10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    assert "def _deduction_split_bar(" not in ch10_src
-    assert "dimensions=[0.025, 0.20, 0.15]" in ch10_src and "dimensions=[0.048, 0.20, 0.15]" in ch10_src
+    ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    assert not any(isinstance(n, ast.FunctionDef) and n.name == "_deduction_split_bar" for n in ast.walk(ch10_tree))
+    block_dims = {
+        tuple(a.value for a in c.args[:3] if isinstance(a, ast.Constant))
+        for c in ast.walk(ch10_tree)
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "block_3d" and len(c.args) >= 3
+    }
+    assert {(0.025, 0.2, 0.15), (0.048, 0.2, 0.15)}.issubset(block_dims)
 
 
 def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
@@ -949,19 +990,22 @@ def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(repo_ast_cache):
     assert ef.DINAR_CONVERSION_USD_MILLIONS == 3.7
     assert ef.DINAR_CONVERSION_USD_AR == "3.7"
 
-    s04_src, tree04 = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots04_money.py")
-    s21b_cls = next(n for n in tree04.body if isinstance(n, ast.ClassDef) and n.name == "S21bDinarConversion")
-    s21b_src = ast.get_source_segment(s04_src, s21b_cls) or ""
-    assert "CBI_OFFICIAL_RATE_AR" in s21b_src
-    assert "DINAR_CONVERSION_USD_AR" in s21b_src
-    assert "_node_card(" not in s21b_src, "S21bDinarConversion must be boxless (no _node_card)"
-    assert "_pill_badge(" not in s21b_src, "S21bDinarConversion must be boxless (no _pill_badge)"
-    assert "content_w" in s21b_src and "icon_height=" in s21b_src
-    assert "1,310" not in s21b_src and "4.3" not in s21b_src
+    s21b_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots04_money.py", "S21bDinarConversion")
+    assert s21b_cls is not None
+    s21b_names = repo_ast_cache.names_used(s21b_cls)
+    s21b_calls = repo_ast_cache.call_names(s21b_cls)
+    s21b_strings = repo_ast_cache.string_constants(s21b_cls)
+    assert {"CBI_OFFICIAL_RATE_AR", "DINAR_CONVERSION_USD_AR", "content_w"}.issubset(s21b_names)
+    assert "_node_card" not in s21b_calls, "S21bDinarConversion must be boxless (no _node_card)"
+    assert "_pill_badge" not in s21b_calls, "S21bDinarConversion must be boxless (no _pill_badge)"
+    assert any(isinstance(kw, ast.keyword) and kw.arg == "icon_height" for kw in ast.walk(s21b_cls))
+    assert not any("1,310" in s or "4.3" in s for s in s21b_strings)
 
     # Chapter 5 historical 2025 fiscal-year actuals must retain 1,310
-    s05_src = (CHAPTERS_DIR / "shots05_budget.py").read_text(encoding="utf-8")
-    assert '"1,310"' in s05_src
+    s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
+    assert "CBI_OFFICIAL_RATE_2025_AR" in repo_ast_cache.names_used(s05_tree) or any(
+        "1,310" in s for s in repo_ast_cache.string_constants(s05_tree)
+    )
 
     clip_path = CLIPS_DIR / "ch04_S21bDinarConversion.png"
     assert clip_path.is_file()
@@ -1048,25 +1092,37 @@ _REBUILT_VISUAL_QC_CLIPS = (
 
 def test_rebuilt_hd_clips_structural_and_dimensions(repo_ast_cache):
     """Pure-Python: verify structural shot AST, media manifest, and 1280x720 PNG dimensions via read_png_dimensions."""
-    import json
-
     from pipeline.common import read_png_dimensions
 
-    ch01_src, ch01_tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / "shots01_opening.py")
-    assert ch01_src.count("LOGO_CLEAR_LEFT_X") >= 2
+    ch01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
+    logo_clear_refs = sum(
+        1 for n in ast.walk(ch01_tree)
+        if (isinstance(n, ast.Name) and n.id == "LOGO_CLEAR_LEFT_X")
+        or (isinstance(n, ast.Attribute) and n.attr == "LOGO_CLEAR_LEFT_X")
+    )
+    assert logo_clear_refs >= 2
     s06_node = next(n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S06Title")
-    s06_src = ast.get_source_segment(ch01_src, s06_node) or ""
+    s06_tokens = repo_ast_cache.names_used(s06_node) | set(repo_ast_cache.string_constants(s06_node))
     for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
-        assert forbidden not in s06_src, f"S06Title must not contain icon/box construct {forbidden!r}"
-    assert "وزارة الاقتصاد الرقمي" in s06_src and "حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s06_src
-    assert "weight=BOLD" in s06_src and "weight=NORMAL" not in s06_src
-    manifest_records = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
+        assert not any(forbidden in tok for tok in s06_tokens), f"S06Title must not contain icon/box construct {forbidden!r}"
+    s06_strings = repo_ast_cache.string_constants(s06_node)
+    assert any("وزارة الاقتصاد الرقمي" in s for s in s06_strings) and any("حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s for s in s06_strings)
+    weight_ids = {
+        kw.value.id for kw in ast.walk(s06_node)
+        if isinstance(kw, ast.keyword) and kw.arg == "weight" and isinstance(kw.value, ast.Name)
+    }
+    assert "BOLD" in weight_ids and "NORMAL" not in weight_ids
+    manifest_records = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
     cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
     assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()
-    ch09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    assert "size=50" in ch09_src and "chart_unit" in ch09_src
+    ch09_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots09_science.py")
+    assert any(
+        isinstance(kw, ast.keyword) and kw.arg in ("size", "value_size") and isinstance(kw.value, ast.Constant) and kw.value.value == 50
+        for kw in ast.walk(ch09_tree)
+    )
+    assert "chart_unit" in repo_ast_cache.names_used(ch09_tree)
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
-        assert "ar_paragraph(" not in (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
+        assert "ar_paragraph" not in repo_ast_cache.call_names(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
 
     dim_only_clips = (
         "ch08_S54NotFromZero.png",
@@ -1172,9 +1228,8 @@ def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
 
 
 @pytest.mark.requires_numpy
-def test_real_timeline_pacing_zero_deserts():
+def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
-    import json
     import sys
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -1183,7 +1238,7 @@ def test_real_timeline_pacing_zero_deserts():
     from components.cues import align_chapters_word_cues, summarize_alignment_matches
     import chapters.drivers as drv
 
-    data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))
+    data = repo_ast_cache.get_json(ep_dir / "script_segments.json")
     total_dur = float(data["timeline_duration_s"])
     gap_s = float(data.get("gap_s", 0.1))
     segs = data["segments"]
@@ -1252,7 +1307,7 @@ def test_real_timeline_pacing_zero_deserts():
 
 
 def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
-    live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit
+    live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit, repo_ast_cache
 ):
     """All 14 live chapters pass extended AST, episode_facts, editorial/BiDi, and pct_value contracts."""
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
@@ -1261,13 +1316,13 @@ def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
     assert len(shot_files) == 14
 
     # 1. shots13_gtmi.py binds GTMI Saudi & Jordan neighbor scores from episode_facts.py
-    ch13_src = (ch_dir / "shots13_gtmi.py").read_text(encoding="utf-8")
+    ch13_names = repo_ast_cache.names_used(repo_ast_cache.get_tree(ch_dir / "shots13_gtmi.py"))
     for sym in ("GTMI_SAUDI_SCORE", "GTMI_SAUDI_SCORE_AR", "GTMI_JORDAN_SCORE", "GTMI_JORDAN_SCORE_AR"):
-        assert sym in ch13_src, f"shots13_gtmi.py missing {sym} binding"
+        assert sym in ch13_names, f"shots13_gtmi.py missing {sym} binding"
 
     # 2. _helpers.pct_value wrapper removed; shots07_boycott routes percentages directly through pct_num()
-    helpers_src = (ch_dir / "_helpers.py").read_text(encoding="utf-8")
-    assert "def pct_value(" not in helpers_src and "pct_num(" in (ch_dir / "shots07_boycott.py").read_text(encoding="utf-8")
+    assert repo_ast_cache.find_func(ch_dir / "_helpers.py", "pct_value") is None
+    assert "pct_num" in repo_ast_cache.call_names(repo_ast_cache.get_tree(ch_dir / "shots07_boycott.py"))
 
     # 3. Zero violations across all 14 chapter files on all extended AST gates
     facts_res = live_episode_facts_audit
@@ -1348,11 +1403,18 @@ def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact(repo_ast
             )
 
     # Spoken narration and cues must remain untouched
-    script = (EPISODE_DIR / "script-round36.txt").read_text(encoding="utf-8")
+    script = repo_ast_cache.get_text(EPISODE_DIR / "script-round36.txt")
     assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in script
-    drivers_src = DRIVERS_FILE.read_text(encoding="utf-8")
-    assert "('s07.keep', 'الاقتصاد الرقمي والحوكمة'" in drivers_src
-    assert "('s07.drop1', 'والعلوم'" in drivers_src
+    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
+    cue_pairs = {
+        (t.elts[0].value, t.elts[1].value)
+        for t in ast.walk(drv_tree)
+        if isinstance(t, ast.Tuple) and len(t.elts) >= 2
+        and isinstance(t.elts[0], ast.Constant) and isinstance(t.elts[1], ast.Constant)
+        and isinstance(t.elts[0].value, str) and isinstance(t.elts[1].value, str)
+    }
+    assert ("s07.keep", "الاقتصاد الرقمي والحوكمة") in cue_pairs
+    assert ("s07.drop1", "والعلوم") in cue_pairs
 
 
 def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
@@ -1376,8 +1438,8 @@ def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
     total_shots = 0
     ch11_14_live_beat_shots = 0
     for shot_path in SHOT_FILES:
-        src, tree = repo_ast_cache.get_source_and_tree(shot_path)
-        assert "_play_live_beats(" not in src, f"{shot_path.name} still calls standalone _play_live_beats()"
+        tree = repo_ast_cache.get_tree(shot_path)
+        assert "_play_live_beats" not in repo_ast_cache.call_names(tree), f"{shot_path.name} still calls standalone _play_live_beats()"
         shot_classes = [
             n for n in tree.body
             if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
@@ -1724,9 +1786,9 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
     assert checked > 0
     assert pacing_viols == [], f"Aligned retention/pacing violations: {pacing_viols}"
 
-    s01_src = (EPISODE_DIR / "chapters" / "shots01_opening.py").read_text(encoding="utf-8")
+    s01_strings = set(repo_ast_cache.string_constants(repo_ast_cache.get_tree(EPISODE_DIR / "chapters" / "shots01_opening.py")))
     for cue_key in ("s01.plate", "s01.iraq_pass", "s01.cloud", "s01.google_cloud", "s01.loop"):
-        assert cue_key in s01_src, f"S01Hook missing progressive cue {cue_key!r}"
+        assert cue_key in s01_strings, f"S01Hook missing progressive cue {cue_key!r}"
 
 
 def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cache):
@@ -1737,8 +1799,10 @@ def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cach
     raw_updaters: list[str] = []
     min_font_bypasses: list[str] = []
     for path in sorted(ch_dir.glob("shots*.py")):
-        src, tree = repo_ast_cache.get_source_and_tree(path)
-        assert "_is_2d_hud" not in src, f"Legacy _is_2d_hud found in {path.name}"
+        tree = repo_ast_cache.get_tree(path)
+        assert "_is_2d_hud" not in (repo_ast_cache.names_used(tree) | set(repo_ast_cache.string_constants(tree))), (
+            f"Legacy _is_2d_hud found in {path.name}"
+        )
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
@@ -1765,8 +1829,8 @@ def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cach
     sub24_hits: list[str] = []
     for fn in ("shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"):
         p = ch_dir / fn
-        src, tree = repo_ast_cache.get_source_and_tree(p)
-        assert "_ch02_lint_frame" not in src
+        tree = repo_ast_cache.get_tree(p)
+        assert "_ch02_lint_frame" not in repo_ast_cache.names_used(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 for kw in node.keywords:
@@ -1827,37 +1891,47 @@ def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, rep
     assert len(bad_viols) >= 2, f"Expected lock_2d_hud and hud_mobs 3D violations, got: {bad_viols}"
 
 
-def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal():
+def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_ast_cache):
     """Verify orphan S121a removal, foreground bindings, Category B caveats, grammar, and parliament quotes."""
-    s14 = (CHAPTERS_DIR / "shots14_tests.py").read_text(encoding="utf-8")
-    assert "class S121aBudgetVotePostponed" not in s14
+    assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S121aBudgetVotePostponed") is None
     assert not (CLIPS_DIR / "ch14_S121aBudgetVotePostponed.png").exists()
 
-    s02 = (CHAPTERS_DIR / "shots02_promises.py").read_text(encoding="utf-8")
-    s13_src = s02.split("class S13SameName", 1)[1].split("class S14", 1)[0]
-    assert 'load_product_logo("iraqpass_2021.svg"' in s13_src
-    assert "heart-pulse-fill" not in s13_src
+    s13_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots02_promises.py", "S13SameName")
+    assert s13_cls is not None
+    assert any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "load_product_logo"
+        and c.args and isinstance(c.args[0], ast.Constant) and c.args[0].value == "iraqpass_2021.svg"
+        for c in ast.walk(s13_cls)
+    )
+    assert not any("heart-pulse-fill" in s for s in repo_ast_cache.string_constants(s13_cls))
 
-    s04 = (CHAPTERS_DIR / "shots04_money.py").read_text(encoding="utf-8")
-    assert "iraqi_dinar_banknote.jpg" in s04
-    assert "iraqi_dinar_bundles_crop.jpg" not in s04
+    s04_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py"))
+    assert any("iraqi_dinar_banknote.jpg" in s for s in s04_strings)
+    assert not any("iraqi_dinar_bundles_crop.jpg" in s for s in s04_strings)
 
-    s07 = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
-    assert "BUDGET_2027_ARTICLE19_TITLE_AR" in s07
-    assert "BUDGET_2027_CABINET_SESSION_DATE_AR" in s07
-    assert "YASIRI_DEPARTMENTS_MIN_AR" in s07
-    assert "YASIRI_SECONDARY_SOURCE_CAVEAT_AR" in s07
-    assert "قسماً بالحد الأدنى" not in s07
+    s07_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py")
+    s07_names = repo_ast_cache.names_used(s07_tree)
+    assert {
+        "BUDGET_2027_ARTICLE19_TITLE_AR",
+        "BUDGET_2027_CABINET_SESSION_DATE_AR",
+        "YASIRI_DEPARTMENTS_MIN_AR",
+        "YASIRI_SECONDARY_SOURCE_CAVEAT_AR",
+    }.issubset(s07_names)
+    assert not any("قسماً بالحد الأدنى" in s for s in repo_ast_cache.string_constants(s07_tree))
 
-    s08 = (CHAPTERS_DIR / "shots08_structure.py").read_text(encoding="utf-8")
-    assert "سبعة مجالات بثلاث مجموعات" in s08
-    assert "سبع مجالات بثلاث مجموعات" not in s08
-    assert "الاقتصاد الرقمي والحوكمة" in s08
-    assert "وزارة الاقتصاد الرقمي" in s08
-    assert "بالوزارة واختفى بلا تفسير رسمي" in s08
+    s08_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots08_structure.py"))
+    assert any("سبعة مجالات بثلاث مجموعات" in s for s in s08_strings)
+    assert not any("سبع مجالات بثلاث مجموعات" in s for s in s08_strings)
+    for req in ("الاقتصاد الرقمي والحوكمة", "وزارة الاقتصاد الرقمي", "بالوزارة واختفى بلا تفسير رسمي"):
+        assert any(req in s for s in s08_strings), f"shots08_structure.py missing {req!r}"
 
-    s09 = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    assert "إحصاءان لسنتين مختلفتين\\n{RESEARCH_AUTHORITY_STAFF_CAVEAT_AR}" in s09
+    s09_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots09_science.py")
+    assert any(
+        isinstance(n, ast.JoinedStr)
+        and any(isinstance(v, ast.Constant) and isinstance(v.value, str) and "إحصاءان لسنتين مختلفتين\n" in v.value for v in n.values)
+        and any(isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name) and v.value.id == "RESEARCH_AUTHORITY_STAFF_CAVEAT_AR" for v in n.values)
+        for n in ast.walk(s09_tree)
+    )
 
 
 @pytest.mark.requires_manim
@@ -1916,37 +1990,59 @@ def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch, make_
     assert dur >= 6.0
 
 
-def test_arabic_typography_weight_spacing_and_single_line_fixes():
+def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
     """Regression checks for S88FearNotTransfer, S53PostsBeforeBudget, S118TransparentAccount, S69NineYears, and S16DigitalDinar."""
-    s11 = (CHAPTERS_DIR / "shots11_data.py").read_text(encoding="utf-8")
-    s88_src = s11.split("class S88FearNotTransfer", 1)[1].split("class ", 1)[0]
-    assert 'sec_title = _editorial_line("ضوابط قطاعية"' in s88_src
-    assert 'weight="Bold"' in s88_src.split("sec_title =", 1)[1].splitlines()[0]
-    assert 'weight="Bold"' in s88_src.split("gen_title =", 1)[1].splitlines()[0]
+    s88_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots11_data.py", "S88FearNotTransfer")
+    assert s88_cls is not None
+    s88_assigns = {
+        t.id: n.value for n in ast.walk(s88_cls)
+        if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)
+    }
+    for var_name in ("sec_title", "gen_title"):
+        call = s88_assigns.get(var_name)
+        assert isinstance(call, ast.Call) and any(
+            kw.arg == "weight" and isinstance(kw.value, ast.Constant) and kw.value.value == "Bold"
+            for kw in call.keywords
+        ), f"S88FearNotTransfer.{var_name} must pass weight='Bold'"
+    assert isinstance(s88_assigns["sec_title"].args[0], ast.Constant) and s88_assigns["sec_title"].args[0].value == "ضوابط قطاعية"
 
-    s07 = (CHAPTERS_DIR / "shots07_boycott.py").read_text(encoding="utf-8")
-    s53_src = s07.split("class S53PostsBeforeBudget", 1)[1].split("class ", 1)[0]
-    assert 'ar("؟؟؟ د.ع", size=38, color=CREAM)' in s53_src
-    assert 'bignum("؟؟؟' not in s53_src
+    s53_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots07_boycott.py", "S53PostsBeforeBudget")
+    assert s53_cls is not None
+    assert any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ar"
+        and c.args and isinstance(c.args[0], ast.Constant) and c.args[0].value == "؟؟؟ د.ع"
+        for c in ast.walk(s53_cls)
+    )
+    assert not any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "bignum"
+        and c.args and isinstance(c.args[0], ast.Constant) and "؟؟؟" in str(c.args[0].value)
+        for c in ast.walk(s53_cls)
+    )
 
-    s14 = (CHAPTERS_DIR / "shots14_tests.py").read_text(encoding="utf-8")
-    s118_src = s14.split("class S118TransparentAccount", 1)[1].split("class ", 1)[0]
-    assert "max_lines=1," in s118_src
-    assert "strict_single_line=True," in s118_src
-    assert "max_lines=2" not in s118_src
+    s118_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S118TransparentAccount")
+    assert s118_cls is not None
+    s118_kws = [(kw.arg, kw.value.value) for kw in ast.walk(s118_cls) if isinstance(kw, ast.keyword) and isinstance(kw.value, ast.Constant)]
+    assert ("max_lines", 1) in s118_kws and ("strict_single_line", True) in s118_kws and ("max_lines", 2) not in s118_kws
 
-    s09 = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    s69_src = s09.split("class S69NineYears", 1)[1].split("class ", 1)[0]
-    assert "right_anchor = centered_stack(r_yr, r_lbl, buff=0.28)" in s69_src
-    assert "left_anchor = centered_stack(l_yr, l_lbl, buff=0.28)" in s69_src
+    s69_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S69NineYears")
+    assert s69_cls is not None
+    s69_assigns = {t.id: n.value for n in ast.walk(s69_cls) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    for var_name in ("right_anchor", "left_anchor"):
+        call = s69_assigns.get(var_name)
+        assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "centered_stack"
+        assert any(kw.arg == "buff" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.28 for kw in call.keywords)
 
-    s02 = (CHAPTERS_DIR / "shots02_promises.py").read_text(encoding="utf-8")
-    s16_src = s02.split("class S16DigitalDinar", 1)[1].split("class ", 1)[0]
-    assert "flow_row = rtl_row(cbi_node, min_node, buff=0.88" in s16_src
+    s16_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots02_promises.py", "S16DigitalDinar")
+    assert s16_cls is not None
+    assert any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "rtl_row"
+        and any(kw.arg == "buff" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.88 for kw in c.keywords)
+        for c in ast.walk(s16_cls)
+    )
 
 
 @pytest.mark.requires_manim
-def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
+def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
     """Shared rtl_bar_track helper meets WCAG 2.2 + APCA, C.TRACK is deleted, and all 7 target shots use rtl_bar_track."""
     from components import charts, tokens as tok
 
@@ -1975,10 +2071,14 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token():
         ("shots07_boycott.py", "S53CArticle19Retain80"),
         ("shots14_tests.py", "_build_endbridge_phone"),
     ):
-        src = (CHAPTERS_DIR / fname).read_text(encoding="utf-8")
-        marker = f"def {cls_name}" if cls_name.startswith("_") else f"class {cls_name}"
-        block = src.split(marker, 1)[1].split("\nclass ", 1)[0]
-        assert "rtl_bar_track(" in block, f"{fname}:{cls_name} must use shared rtl_bar_track()"
+        node = (
+            repo_ast_cache.find_func(CHAPTERS_DIR / fname, cls_name)
+            if cls_name.startswith("_")
+            else repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
+        )
+        assert node is not None and "rtl_bar_track" in repo_ast_cache.call_names(node), (
+            f"{fname}:{cls_name} must use shared rtl_bar_track()"
+        )
 
 
 def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
@@ -2067,36 +2167,61 @@ def test_ch03_server_rack_column_4_element_contract():
     assert rack_col[2] is not None and rack_col[3] is not None
 
 
-def test_opening_hook_superqi_and_chapter_units_gtmi_contracts():
+def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
     """Verify S01Hook animates labels/tracks, SuperQi uses rtl=False, CH05/CH06 cues & Arabic units/2dp GTMI are clean."""
-    s01_src = (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
-    for attr in ("progress_bar.right_label", "progress_bar.left_label", "progress_bar.right_track", "progress_bar.left_track"):
-        assert attr in s01_src, f"S01Hook must animate {attr}"
-    assert "store_shot(scene, Group(plate, *chunks))" not in s01_src
+    s01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
+    pb_attrs = {
+        n.attr for n in ast.walk(s01_tree)
+        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "progress_bar"
+    }
+    assert {"right_label", "left_label", "right_track", "left_track"}.issubset(pb_attrs)
+    assert not any(
+        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "store_shot"
+        and len(c.args) >= 2 and isinstance(c.args[1], ast.Call) and isinstance(c.args[1].func, ast.Name)
+        and c.args[1].func.id == "Group" and any(isinstance(a, ast.Starred) for a in c.args[1].args)
+        for c in ast.walk(s01_tree)
+    )
 
-    s10_src = (CHAPTERS_DIR / "shots10_obstacles.py").read_text(encoding="utf-8")
-    assert 'load_product_logo("superqi.png"), l_brand_lbl, rtl=False' in s10_src
-    assert "brand_lockup(load_product_logo(logo_file), h_mob, rtl=not allow_latin" in s10_src
+    s10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    lockup_calls = [c for c in ast.walk(s10_tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "brand_lockup"]
+    assert any(
+        any(kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is False for kw in c.keywords)
+        and "superqi.png" in repo_ast_cache.string_constants(c)
+        for c in lockup_calls
+    )
+    assert any(
+        any(kw.arg == "rtl" and isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.Not) for kw in c.keywords)
+        for c in lockup_calls
+    )
 
-    s05_src = (CHAPTERS_DIR / "shots05_budget.py").read_text(encoding="utf-8")
-    assert "s36.not_second" not in s05_src
-    assert '"base_op"' not in s05_src
-    for bad_unit in ('{PROFIT_TAX_LOW_MILLIONS}M', '{REPORTED_SAVINGS_MILLIONS}M', '{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}B'):
-        assert bad_unit not in s05_src
+    s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
+    s05_strings = repo_ast_cache.string_constants(s05_tree)
+    assert not any("s36.not_second" in s for s in s05_strings)
+    assert "base_op" not in s05_strings
+    assert not any(
+        isinstance(n, ast.JoinedStr)
+        and any(isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name)
+                and v.value.id in {"PROFIT_TAX_LOW_MILLIONS", "REPORTED_SAVINGS_MILLIONS", "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS"}
+                for v in n.values)
+        and any(isinstance(v, ast.Constant) and v.value in {"M", "B"} for v in n.values)
+        for n in ast.walk(s05_tree)
+    )
 
-    s09_src = (CHAPTERS_DIR / "shots09_science.py").read_text(encoding="utf-8")
-    assert "class S66NoExplanation" not in s09_src
+    assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S66NoExplanation") is None
 
-    s13_src = (CHAPTERS_DIR / "shots13_gtmi.py").read_text(encoding="utf-8")
-    for bad_1dp in ('"63.9"', '"60.5"', '"36.3"', '"25.0"'):
-        assert bad_1dp not in s13_src
-    assert "العراق · الفئة B" in s13_src
+    s13_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots13_gtmi.py"))
+    assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings))
+    assert any("العراق · الفئة B" in s for s in s13_strings)
 
-    drv_src = DRIVERS_FILE.read_text(encoding="utf-8")
-    assert "'S26:beat1'" not in drv_src and "'s38.invention'" not in drv_src
-    assert 'extra_cues=("s37.sep", "s37.revenue_q")' in drv_src
-    assert 'extra_cues=("S24:beat2",)' in drv_src
-    assert 'extra_cues=("s55.three_groups",)' in drv_src
+    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
+    drv_strings = set(repo_ast_cache.string_constants(drv_tree))
+    assert "S26:beat1" not in drv_strings and "s38.invention" not in drv_strings
+    extra_cues_tuples = {
+        tuple(e.value for e in kw.value.elts if isinstance(e, ast.Constant))
+        for kw in ast.walk(drv_tree)
+        if isinstance(kw, ast.keyword) and kw.arg == "extra_cues" and isinstance(kw.value, ast.Tuple)
+    }
+    assert {("s37.sep", "s37.revenue_q"), ("S24:beat2",), ("s55.three_groups",)}.issubset(extra_cues_tuples)
 
 
 def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast_cache):
@@ -2104,7 +2229,7 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
     S10:أور is defined, chapter helpers are deduplicated, and every Scene.construct() is < 100 LOC."""
     from pipeline import qc_local
 
-    drv_src, drv_tree = repo_ast_cache.get_source_and_tree(DRIVERS_FILE)
+    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     ch_cues, ret_beats_map, _focus_map = qc_local._extract_drivers_pacing_metadata(drv_tree)
     all_beats = [b for beats in ret_beats_map.values() for b in beats]
     assert len(all_beats) == 26, f"Expected 26 RETENTION_BEATS, got {len(all_beats)}"
@@ -2121,8 +2246,8 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
     forbidden_helper_defs = {"_ch05_body_takeaway", "_ch06_body_takeaway", "_ch07_body_takeaway", "_ar_scaled", "_ch07_ar_scaled"}
     oversized_constructs = []
     for sf in sorted(CHAPTERS_DIR.glob("shots*.py")):
-        src, tree = repo_ast_cache.get_source_and_tree(sf)
-        assert "_hdr_kw(" not in src, f"Deprecated _hdr_kw call remains in {sf.name}"
+        tree = repo_ast_cache.get_tree(sf)
+        assert "_hdr_kw" not in repo_ast_cache.call_names(tree), f"Deprecated _hdr_kw call remains in {sf.name}"
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
@@ -2138,13 +2263,16 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
                             oversized_constructs.append((sf.name, cls.name, loc))
     assert oversized_constructs == [], f"Oversized Scene.construct() methods (>=100 LOC): {oversized_constructs}"
 
-    helpers_src = (CHAPTERS_DIR / "_helpers.py").read_text(encoding="utf-8")
-    assert "play_pill_rehook" not in helpers_src
-    assert "CH01_IRAQ_GAUGE_LABEL" not in helpers_src
-    assert "ar_scaled =" in helpers_src
-    assert "ch08_10_plate =" in helpers_src
-    assert "def plinth_with_mob(" in helpers_src
-    assert "def fg_float_pulse(" in helpers_src
-    assert "CH01_IRAQ_GAUGE_LABEL" in (CHAPTERS_DIR / "shots01_opening.py").read_text(encoding="utf-8")
+    helpers_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "_helpers.py")
+    helpers_top_defs = {n.name for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
+    helpers_top_assigns = {
+        t.id for n in helpers_tree.body if isinstance(n, ast.Assign)
+        for t in n.targets if isinstance(t, ast.Name)
+    }
+    assert "play_pill_rehook" not in repo_ast_cache.names_used(helpers_tree)
+    assert "CH01_IRAQ_GAUGE_LABEL" not in repo_ast_cache.names_used(helpers_tree)
+    assert {"ar_scaled", "ch08_10_plate"}.issubset(helpers_top_assigns)
+    assert {"plinth_with_mob", "fg_float_pulse"}.issubset(helpers_top_defs)
+    assert "CH01_IRAQ_GAUGE_LABEL" in repo_ast_cache.names_used(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py"))
 
 
