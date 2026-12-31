@@ -88,9 +88,7 @@ def is_bare_homepage_url(url: str | None) -> bool:
 def require_online(operation: str = "network request") -> None:
     """Raise ``OfflineModeError`` immediately if ``MANIM_OFFLINE`` is active."""
     if is_offline_mode():
-        raise OfflineModeError(
-            f"Offline mode (MANIM_OFFLINE=1) blocks {operation}; no outbound network sockets allowed."
-        )
+        raise OfflineModeError(f"Offline mode (MANIM_OFFLINE=1) blocks {operation}; no outbound network sockets allowed.")
 
 
 def enforce_pillow_pixel_cap(image_mod=None, *, max_pixels: int = MAX_IMAGE_PIXELS) -> int:
@@ -560,9 +558,7 @@ def resolve_export_profile(
         canonical = resolve_export_profile_name(norm)
         if allowed_profiles is not None and canonical not in allowed_profiles:
             supported = ", ".join(sorted(allowed_profiles))
-            raise ValueError(
-                f"Unsupported export profile {profile!r}; expected one of: {supported}"
-            )
+            raise ValueError(f"Unsupported export profile {profile!r}; expected one of: {supported}")
         return project_export_profile(canonical, view=view, output_stem=output_stem)
 
     if not allow_auto:
@@ -598,19 +594,13 @@ _SVG_DANGEROUS_TAGS = frozenset({
     "script", "foreignobject", "iframe", "object", "embed",
     "applet", "base", "meta", "link", "handler", "listener",
 })
-_SVG_SMIL_TAGS = frozenset({
-    "set", "animate", "animatemotion", "animatetransform",
-    "animatecolor", "discard", "mpath",
-})
+_SVG_SMIL_TAGS = frozenset({"set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard", "mpath"})
 _SVG_URI_ATTRS = frozenset({
     "href", "src", "action", "formaction", "poster", "data", "codebase", "cite", "longdesc",
     "role", "arcrole", "about", "resource", "profile", "ping",
 })
 _SVG_FORBIDDEN_ATTRS = frozenset({"base"})
-_SVG_DTD_RE = re.compile(
-    r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)",
-    flags=re.IGNORECASE,
-)
+_SVG_DTD_RE = re.compile(r"(?:<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b|<\?\s*xml-stylesheet\b)", flags=re.IGNORECASE)
 _SVG_EXTERNAL_HREF_RE = re.compile(
     r"""(?:\bxlink:href|\bhref)\s*=\s*["']\s*(?:https?|file|javascript|vbscript|data)\s*:""",
     flags=re.IGNORECASE,
@@ -645,18 +635,9 @@ class _SvgSanitizationRegexes:
 
     def __init__(self) -> None:
         self.dtd_check = _SVG_DTD_RE
-        self.doctype_strip = re.compile(
-            r"<!\s*DOCTYPE\b[^>\[]*(?:\[[^\]]*\])?\s*>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.entity_strip = re.compile(
-            r"<!\s*(?:ENTITY|ELEMENT|ATTLIST|NOTATION)\b[^>]*>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        self.pi_strip = re.compile(
-            r"<\?\s*xml-stylesheet\b.*?\?>",
-            flags=re.IGNORECASE | re.DOTALL,
-        )
+        self.doctype_strip = re.compile(r"<!\s*DOCTYPE\b[^>\[]*(?:\[[^\]]*\])?\s*>", flags=re.IGNORECASE | re.DOTALL)
+        self.entity_strip = re.compile(r"<!\s*(?:ENTITY|ELEMENT|ATTLIST|NOTATION)\b[^>]*>", flags=re.IGNORECASE | re.DOTALL)
+        self.pi_strip = re.compile(r"<\?\s*xml-stylesheet\b.*?\?>", flags=re.IGNORECASE | re.DOTALL)
         self.ctrl_ws = re.compile(r"[\x00-\x20]+")
         self.unsafe_uri = re.compile(
             r"""(?:javascript|vbscript|data|file)\s*:""",
@@ -997,6 +978,98 @@ def _srgb_icc_bytes() -> bytes:
     return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
 
+def _cmn_try_rasterize_svg_backend(
+    backend: str,
+    *,
+    sanitized_svg: str,
+    tmp_dir_p: Path,
+    tmp_svg: Path,
+    tmp_raw_png: Path,
+    w: int,
+    h: int,
+    transparent: bool,
+    embed_srgb_icc: bool,
+    timeout: float,
+    chromium_bin: str | None,
+) -> bool:
+    """Attempt SVG rasterization with a single backend and return True if output PNG is non-empty."""
+    if backend == "rsvg-convert":
+        rsvg_bin = shutil.which("rsvg-convert")
+        if not rsvg_bin:
+            return False
+        res = run_subprocess(
+            [rsvg_bin, "-w", str(w), "-h", str(h), "-o", str(tmp_raw_png), "--", str(tmp_svg)],
+            check=False,
+            timeout=timeout,
+            text=False,
+        )
+        return res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+    if backend == "cairosvg":
+        try:
+            import cairosvg
+
+            cairosvg.svg2png(bytestring=sanitized_svg.encode("utf-8"), write_to=str(tmp_raw_png), output_width=w, output_height=h)
+            return tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+        except Exception:
+            return False
+    if backend == "chromium":
+        chrome = (
+            chromium_bin
+            or shutil.which("google-chrome")
+            or shutil.which("chromium")
+            or shutil.which("chromium-browser")
+        )
+        if not chrome:
+            return False
+        target_uri = tmp_svg.as_uri()
+        if embed_srgb_icc:
+            tmp_html = (tmp_dir_p / "render.html").resolve()
+            tmp_html.write_text(
+                "<!doctype html><html><head><meta charset='utf-8'>"
+                f"<style>html,body{{margin:0;padding:0;width:{w}px;height:{h}px;"
+                "overflow:hidden;background:transparent;}</style></head>"
+                f"<body>{sanitized_svg}</body></html>",
+                encoding="utf-8",
+            )
+            target_uri = tmp_html.as_uri()
+        cmd = [
+            chrome,
+            "--headless=new",
+            *CHROMIUM_SVG_ISOLATION_ARGS,
+            f"--window-size={w},{h}",
+            "--hide-scrollbars",
+            f"--screenshot={tmp_raw_png}",
+        ]
+        if transparent or not embed_srgb_icc:
+            cmd.append("--default-background-color=00000000")
+        cmd.append(target_uri)
+        res = run_subprocess(cmd, check=False, timeout=timeout, text=False)
+        return res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
+    return False
+
+
+def _cmn_finalize_rasterized_png(
+    tmp_raw_png: Path,
+    tmp_dir_p: Path,
+    dest: Path,
+    *,
+    w: int,
+    h: int,
+    transparent: bool,
+) -> Path:
+    """Resize if needed, embed sRGB ICC + cICP metadata, and atomically write the final PNG."""
+    from PIL import Image
+
+    with safe_open_image(tmp_raw_png) as img:
+        out_img = img.convert("RGBA") if (transparent or img.mode == "RGBA") else img.convert("RGB")
+        if out_img.size != (w, h):
+            out_img = out_img.resize((w, h), Image.Resampling.LANCZOS)
+        tmp_final = (tmp_dir_p / "final.png").resolve()
+        out_img.save(tmp_final, format="PNG", icc_profile=_srgb_icc_bytes(), optimize=True)
+        inject_png_cicp(tmp_final, PNG_CICP_SRGB_PAYLOAD)
+    return atomic_copy_file(tmp_final, dest)
+
+
 def rasterize_svg(
     svg_source: str | Path,
     out_png: str | Path,
@@ -1020,15 +1093,11 @@ def rasterize_svg(
         src = Path(svg_source).resolve()
         if not src.is_file():
             raise FileNotFoundError(f"SVG source not found: {src}")
-        raw_svg = src.read_text(encoding="utf-8")
-        source_label = str(src)
+        raw_svg, source_label = src.read_text(encoding="utf-8"), str(src)
     else:
-        raw_svg = str(svg_source)
-        source_label = str(out_png)
+        raw_svg, source_label = str(svg_source), str(out_png)
 
-    validated = validate_and_sanitize_svg_strict(raw_svg)
-    sanitized_svg = sanitize_svg_markup(validated, reject_dtd=True)
-
+    sanitized_svg = sanitize_svg_markup(validate_and_sanitize_svg_strict(raw_svg), reject_dtd=True)
     dest = Path(out_png)
     dest.parent.mkdir(parents=True, exist_ok=True)
     w, h = int(width), int(height)
@@ -1038,91 +1107,27 @@ def rasterize_svg(
         tmp_svg = (tmp_dir_p / "sanitized.svg").resolve()
         tmp_svg.write_text(sanitized_svg, encoding="utf-8")
         tmp_raw_png = (tmp_dir_p / "render.png").resolve()
-        rendered = False
-
-        for backend in backends:
-            if rendered:
-                break
-            if backend == "rsvg-convert":
-                rsvg_bin = shutil.which("rsvg-convert")
-                if not rsvg_bin:
-                    continue
-                res = run_subprocess(
-                    [rsvg_bin, "-w", str(w), "-h", str(h), "-o", str(tmp_raw_png), "--", str(tmp_svg)],
-                    check=False,
-                    timeout=timeout,
-                    text=False,
-                )
-                rendered = res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
-            elif backend == "cairosvg":
-                try:
-                    import cairosvg
-
-                    cairosvg.svg2png(
-                        bytestring=sanitized_svg.encode("utf-8"),
-                        write_to=str(tmp_raw_png),
-                        output_width=w,
-                        output_height=h,
-                    )
-                    rendered = tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
-                except Exception:
-                    rendered = False
-            elif backend == "chromium":
-                chrome = (
-                    chromium_bin
-                    or shutil.which("google-chrome")
-                    or shutil.which("chromium")
-                    or shutil.which("chromium-browser")
-                )
-                if not chrome:
-                    continue
-                target_uri = tmp_svg.as_uri()
-                if embed_srgb_icc:
-                    tmp_html = (tmp_dir_p / "render.html").resolve()
-                    tmp_html.write_text(
-                        "<!doctype html><html><head><meta charset='utf-8'>"
-                        f"<style>html,body{{margin:0;padding:0;width:{w}px;height:{h}px;"
-                        "overflow:hidden;background:transparent;}</style></head>"
-                        f"<body>{sanitized_svg}</body></html>",
-                        encoding="utf-8",
-                    )
-                    target_uri = tmp_html.as_uri()
-                cmd = [
-                    chrome,
-                    "--headless=new",
-                    *CHROMIUM_SVG_ISOLATION_ARGS,
-                    f"--window-size={w},{h}",
-                    "--hide-scrollbars",
-                    f"--screenshot={tmp_raw_png}",
-                ]
-                if transparent or not embed_srgb_icc:
-                    cmd.append("--default-background-color=00000000")
-                cmd.append(target_uri)
-                res = run_subprocess(cmd, check=False, timeout=timeout, text=False)
-                rendered = res.returncode == 0 and tmp_raw_png.is_file() and tmp_raw_png.stat().st_size > 0
-
-        if not rendered:
-            raise RuntimeError(
-                f"Failed to rasterize SVG ({source_label}) via backends {tuple(backends)}"
+        rendered = any(
+            _cmn_try_rasterize_svg_backend(
+                backend,
+                sanitized_svg=sanitized_svg,
+                tmp_dir_p=tmp_dir_p,
+                tmp_svg=tmp_svg,
+                tmp_raw_png=tmp_raw_png,
+                w=w,
+                h=h,
+                transparent=transparent,
+                embed_srgb_icc=embed_srgb_icc,
+                timeout=timeout,
+                chromium_bin=chromium_bin,
             )
-
+            for backend in backends
+        )
+        if not rendered:
+            raise RuntimeError(f"Failed to rasterize SVG ({source_label}) via backends {tuple(backends)}")
         if not embed_srgb_icc:
             return atomic_copy_file(tmp_raw_png, dest)
-
-        from PIL import Image
-
-        with safe_open_image(tmp_raw_png) as img:
-            if transparent:
-                out_img = img.convert("RGBA")
-            else:
-                out_img = img.convert("RGBA") if img.mode == "RGBA" else img.convert("RGB")
-            if out_img.size != (w, h):
-                out_img = out_img.resize((w, h), Image.Resampling.LANCZOS)
-            icc_bytes = _srgb_icc_bytes()
-            tmp_final = (tmp_dir_p / "final.png").resolve()
-            out_img.save(tmp_final, format="PNG", icc_profile=icc_bytes, optimize=True)
-            inject_png_cicp(tmp_final, PNG_CICP_SRGB_PAYLOAD)
-        return atomic_copy_file(tmp_final, dest)
+        return _cmn_finalize_rasterized_png(tmp_raw_png, tmp_dir_p, dest, w=w, h=h, transparent=transparent)
 
 
 
@@ -1144,13 +1149,9 @@ def safe_ffmpeg_io_path(
         proto_opts = m_proto.group(2)
         allowed = {str(p).strip().lower() for p in allowed_protocols}
         if proto_opts is not None:
-            raise ValueError(
-                f"Unsafe {label} {raw!r}: FFmpeg protocol options {proto_opts!r} on protocol {proto!r} are forbidden"
-            )
+            raise ValueError(f"Unsafe {label} {raw!r}: FFmpeg protocol options {proto_opts!r} on protocol {proto!r} are forbidden")
         if proto not in allowed:
-            raise ValueError(
-                f"Unsafe {label} {raw!r}: FFmpeg protocol {proto!r} is not in allowed protocols {sorted(allowed)}"
-            )
+            raise ValueError(f"Unsafe {label} {raw!r}: FFmpeg protocol {proto!r} is not in allowed protocols {sorted(allowed)}")
     if raw.startswith("-") and raw != "-":
         return f"./{raw}"
     return raw
@@ -1250,21 +1251,12 @@ def run_subprocess(
     if check and on_error == "raise" and not capture_output:
         extra_kwargs["check"] = True
     str_cmd = [str(c) for c in cmd]
-    proc = subprocess.run(
-        str_cmd,
-        timeout=timeout,
-        **extra_kwargs,
-    )
+    proc = subprocess.run(str_cmd, timeout=timeout, **extra_kwargs)
     if proc is None:
         return subprocess.CompletedProcess(str_cmd, 0, stdout="", stderr="")
     if check and proc.returncode:
         if on_error == "raise":
-            raise subprocess.CalledProcessError(
-                proc.returncode,
-                str_cmd,
-                output=proc.stdout,
-                stderr=proc.stderr,
-            )
+            raise subprocess.CalledProcessError(proc.returncode, str_cmd, output=proc.stdout, stderr=proc.stderr)
         raw_err = proc.stderr or ("" if text else b"")
         err_text = raw_err if isinstance(raw_err, str) else raw_err.decode("utf-8", errors="replace")
         tail = err_text[-stderr_tail:]
@@ -1447,14 +1439,7 @@ def ffprobe_typed(
     runner=None,
 ):
     """Query a single scalar ``ffprobe`` field and coerce it to ``cast`` (e.g. ``float`` or lowercased ``str``)."""
-    raw = ffprobe_field(
-        path,
-        entries,
-        select_streams=select_streams,
-        timeout=timeout,
-        check=check,
-        runner=runner,
-    )
+    raw = ffprobe_field(path, entries, select_streams=select_streams, timeout=timeout, check=check, runner=runner)
     if cast is str:
         return raw.lower() if lowercase else raw
     return cast(raw)

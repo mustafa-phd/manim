@@ -145,10 +145,6 @@ def _episode_output_stem(
     return _episode_slug(episode, repo_root=repo_root)
 
 
-def _bv_resolve_ep_dir(episode_or_dir: str | Path | None = None, *, repo_root: Path) -> Path:
-    return Path(episode_or_dir) if isinstance(episode_or_dir, Path) else resolve_episode_dir(episode_or_dir, repo_root=repo_root)
-
-
 def _bv_is_default_ep_dir(ep_dir: Path, root: Path) -> bool:
     default_ep = (root / "videos" / DEFAULT_EPISODE_SLUG).resolve()
     try:
@@ -277,11 +273,7 @@ def resolve_watch_targets(
     ep_chapters = ep_dir / "chapters" if (ep_dir / "chapters").is_dir() else ep_dir
     is_default = _is_default_episode(episode, repo_root=root)
 
-    targets: list[Path] = [
-        root / "components" / "tokens.py",
-        root / "components" / "arabic.py",
-        root / "components",
-    ]
+    targets: list[Path] = [root / "components" / "tokens.py", root / "components" / "arabic.py", root / "components"]
     ep_config = ep_dir / "episode_config.py"
     if ep_config.is_file():
         targets.append(ep_config)
@@ -366,11 +358,7 @@ def resolve_incremental_watch_targets(
             needs_full = True
 
     if needs_full or (not changed_chapters and not changed_shots):
-        return {
-            "scope": "full",
-            "shots": [],
-            "chapters": [num for num, *_ in ep_chapters],
-        }
+        return {"scope": "full", "shots": [], "chapters": [num for num, *_ in ep_chapters]}
     if changed_chapters and not changed_shots:
         return {"scope": "chapters", "shots": [], "chapters": sorted(changed_chapters)}
     if changed_shots and not changed_chapters:
@@ -399,19 +387,13 @@ DEFAULT_SHOT_RENDER_TIMEOUT = 300
 DEFAULT_CHAPTER_RENDER_TIMEOUT = 900
 
 def _load_default_episode_tables() -> tuple[
-    list[tuple[str, str, str]],
-    list[tuple[int, str, str, str]],
-    dict[int, tuple[str, ...]],
+    list[tuple[str, str, str]], list[tuple[int, str, str, str]], dict[int, tuple[str, ...]],
 ]:
     """Load default smoke targets, chapter drivers, and shot deps from ``episode.json``."""
     plugin = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
     if plugin is None:
         return [], [], {}
-    return (
-        plugin.smoke_target_tuples(EPISODE_REL),
-        plugin.chapter_tuples(EPISODE_REL),
-        plugin.chapter_shot_deps_map(EPISODE_REL),
-    )
+    return (plugin.smoke_target_tuples(EPISODE_REL), plugin.chapter_tuples(EPISODE_REL), plugin.chapter_shot_deps_map(EPISODE_REL),)
 
 
 DEFAULT_SMOKE_TARGETS, CHAPTERS, CHAPTER_SHOT_DEPS = _load_default_episode_tables()
@@ -590,11 +572,7 @@ def _default_import(name: str) -> Any:
 
 
 def _default_preflight_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    return run_subprocess(
-        cmd,
-        check=False,
-        timeout=DEFAULT_PREFLIGHT_TIMEOUT,
-    )
+    return run_subprocess(cmd, check=False, timeout=DEFAULT_PREFLIGHT_TIMEOUT)
 
 
 def _preflight_check_font(
@@ -907,6 +885,50 @@ def _derive_chapter_spans_from_segments(
     return spans
 
 
+def _bv_slice_chapter_timelines_and_words(
+    chapters_payload: dict[str, dict[str, Any]],
+    words: Sequence[dict] | None,
+    total_audio_dur: float,
+    eff_out_dir: Path,
+) -> tuple[dict[str, dict[str, Any]], dict[str, float]]:
+    """Compute continuous chapter durations, slice per-chapter words, and write cues-chXX-asr.json."""
+    normalized_words = [
+        {
+            "word": str(w.get("word") or w.get("text") or ""),
+            "start": round(float(w["start"]), 4),
+            "end": round(max(float(w["start"]), float(w.get("end", float(w["start"]) + 0.25))), 4),
+        }
+        for w in (words or ())
+        if isinstance(w, dict) and "start" in w
+    ]
+    chapters_manifest: dict[str, dict[str, Any]] = {}
+    chapter_durations: dict[str, float] = {}
+    ordered_ids = list(chapters_payload.keys())
+    cursor_t = 0.0
+    for idx, ch_id in enumerate(ordered_ids):
+        aligned = chapters_payload[ch_id]
+        ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
+        ch_start = 0.0 if idx == 0 else cursor_t
+        if idx + 1 < len(ordered_ids):
+            next_aligned = chapters_payload[ordered_ids[idx + 1]]
+            next_starts = [float(v["start"]) for v in next_aligned.values() if isinstance(v, dict) and "start" in v]
+            ch_end = max(ch_start, min(next_starts)) if next_starts else (max(ch_start, max(ends)) if ends else ch_start)
+        else:
+            ch_end = max(ch_start, total_audio_dur, max(ends) if ends else ch_start)
+        chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
+        cursor_t = ch_end
+        is_last_ch = idx == (len(ordered_ids) - 1)
+        ch_words = [
+            w for w in normalized_words
+            if w["start"] >= (ch_start - 1e-6)
+            and (w["start"] <= ch_end + 1e-6 if is_last_ch else w["start"] < ch_end - 1e-6)
+        ]
+        ch_entry = {**aligned, "words": ch_words}
+        chapters_manifest[ch_id] = ch_entry
+        atomic_write_text(eff_out_dir / f"cues-{ch_id}-asr.json", json.dumps(ch_entry, ensure_ascii=False, indent=2))
+    return chapters_manifest, chapter_durations
+
+
 def build_chapter_alignment_manifest(
     words_path: str | Path,
     out_dir: str | Path | None = None,
@@ -931,81 +953,20 @@ def build_chapter_alignment_manifest(
         out_ledger=eff_out_dir / "ledger.json",
     )
     words = audio_master.align_mod.load_words(words_path)
-
-    chapter_word_cues: dict[str, list] = {}
-    for ch_num, anim_fname, cls_name, _title in ep_chapters:
-        ch_id = f"ch{ch_num:02d}"
-        anim_path = Path(anim_fname)
-        if not anim_path.is_absolute():
-            anim_path = root / anim_path
-        chapter_word_cues[ch_id] = _extract_chapter_word_cues(
-            anim_path,
+    chapter_word_cues = {
+        f"ch{ch_num:02d}": _extract_chapter_word_cues(
+            Path(anim_fname) if Path(anim_fname).is_absolute() else root / anim_fname,
             ch_num=ch_num,
             class_name=cls_name,
         )
-
-    # Monotonic cross-chapter alignment cursor bounded by segment-derived chapter spans
+        for ch_num, anim_fname, cls_name, _title in ep_chapters
+    }
     seg_spans = _derive_chapter_spans_from_segments(ep_dir, words)
-    chapters_payload = align_chapters_word_cues(
-        chapter_word_cues,
-        words,
-        chapter_spans=seg_spans,
-    )
+    chapters_payload = align_chapters_word_cues(chapter_word_cues, words, chapter_spans=seg_spans)
     match_summary = summarize_alignment_matches(chapters_payload)
-    # Normalize global word list once for deterministic per-chapter slicing
-    normalized_words = [
-        {
-            "word": str(w.get("word") or w.get("text") or ""),
-            "start": round(float(w["start"]), 4),
-            "end": round(max(float(w["start"]), float(w.get("end", float(w["start"]) + 0.25))), 4),
-        }
-        for w in (words or ())
-        if isinstance(w, dict) and "start" in w
-    ]
-
-    chapters_manifest: dict[str, dict[str, Any]] = {}
-    chapter_durations: dict[str, float] = {}
-    ordered_ids = list(chapters_payload.keys())
-    total_audio_dur = float(ledger.get("audio_duration") or 0.0)
-    # Track a continuous global timeline cursor starting at 0.0 so any chapter-1 lead-in
-    # before the first matched word cue is preserved in ch01's duration rather than shifting
-    # all subsequent chapters' t0 offsets earlier.
-    cursor_t = 0.0
-    for idx, ch_id in enumerate(ordered_ids):
-        aligned = chapters_payload[ch_id]
-        ends = [float(v.get("end", v["start"])) for v in aligned.values() if isinstance(v, dict) and "start" in v]
-        ch_start = 0.0 if idx == 0 else cursor_t
-        if idx + 1 < len(ordered_ids):
-            next_aligned = chapters_payload[ordered_ids[idx + 1]]
-            next_starts = [
-                float(v["start"]) for v in next_aligned.values() if isinstance(v, dict) and "start" in v
-            ]
-            if next_starts:
-                ch_end = max(ch_start, min(next_starts))
-            elif ends:
-                ch_end = max(ch_start, max(ends))
-            else:
-                ch_end = ch_start
-        else:
-            ch_end = max(ch_start, total_audio_dur, max(ends) if ends else ch_start)
-        chapter_durations[ch_id] = max(0.0, ch_end - ch_start)
-        cursor_t = ch_end
-
-        is_last_ch = idx == (len(ordered_ids) - 1)
-        ch_words = [
-            w
-            for w in normalized_words
-            if w["start"] >= (ch_start - 1e-6)
-            and (w["start"] <= ch_end + 1e-6 if is_last_ch else w["start"] < ch_end - 1e-6)
-        ]
-        ch_entry = {**aligned, "words": ch_words}
-        chapters_manifest[ch_id] = ch_entry
-        atomic_write_text(
-            eff_out_dir / f"cues-{ch_id}-asr.json",
-            json.dumps(ch_entry, ensure_ascii=False, indent=2),
-        )
-
-    chapter_timings = compute_chapter_crossfade_schedule(chapter_durations)
+    chapters_manifest, chapter_durations = _bv_slice_chapter_timelines_and_words(
+        chapters_payload, words, float(ledger.get("audio_duration") or 0.0), eff_out_dir
+    )
     manifest = {
         "episode": ep_slug,
         "source_words": str(Path(words_path).resolve()),
@@ -1013,12 +974,9 @@ def build_chapter_alignment_manifest(
         "monotonic_cross_chapter": True,
         "match_summary": match_summary,
         "chapters": chapters_manifest,
-        "chapter_timings": chapter_timings,
+        "chapter_timings": compute_chapter_crossfade_schedule(chapter_durations),
     }
-    manifest_path = atomic_write_text(
-        eff_out_dir / "alignment-manifest.json",
-        json.dumps(manifest, ensure_ascii=False, indent=2),
-    )
+    manifest_path = atomic_write_text(eff_out_dir / "alignment-manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
     return manifest, manifest_path, ledger_path
 
 
@@ -1180,9 +1138,7 @@ def _expected_manim_video_path(
         candidates = sorted(stem_dir.glob(f"*/{scene_name}.{ext}"))
         if candidates:
             return candidates[-1]
-    raise FileNotFoundError(
-        f"Rendered video not found for {scene_name} at expected path {exact}"
-    )
+    raise FileNotFoundError(f"Rendered video not found for {scene_name} at expected path {exact}")
 
 
 def _chapter_owned_shot_tokens(
@@ -1259,8 +1215,7 @@ _VISUAL_ASSETS_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], b
 _ICONS_DIR_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
 _ICONS_DIR_INDEX_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], dict[str, Path]]] = {}
 _EPISODE_REFERENCED_ICONS_CACHE: dict[
-    tuple[str, str],
-    tuple[tuple[tuple[str, int, int], ...], tuple[tuple[str, int], ...], tuple[tuple[str, Path], ...]],
+    tuple[str, str], tuple[tuple[tuple[str, int, int], ...], tuple[tuple[str, int], ...], tuple[tuple[str, Path], ...]],
 ] = {}
 
 
@@ -1979,9 +1934,7 @@ def render_chapter(
     try:
         run_subprocess(cmd, cwd=str(root), env=env, check=True, capture_output=False, on_error="raise", timeout=timeout)
         media_root = root / "media"
-        rendered = _expected_manim_video_path(
-            media_root, fname, cls_name, _manim_quality_dir(mode), ext=out_ext
-        )
+        rendered = _expected_manim_video_path(media_root, fname, cls_name, _manim_quality_dir(mode), ext=out_ext)
         if output_dir is not None:
             dest = Path(output_dir) / f"{cls_name}.{out_ext}"
             final_path = atomic_copy_file(rendered, dest)
@@ -2200,12 +2153,7 @@ def build_master_sfx_timeline(
     if len(probe_targets) > 1:
         max_w = min(8, len(probe_targets))
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_w) as pool:
-            durs = list(
-                pool.map(
-                    lambda item: audio_master.probe_media_duration(item[1], timeout=probe_timeout),
-                    probe_targets,
-                )
-            )
+            durs = list(pool.map(lambda item: audio_master.probe_media_duration(item[1], timeout=probe_timeout), probe_targets))
         for (ch_num, _vp), dur_val in zip(probe_targets, durs):
             probed_durations[ch_num] = dur_val
     elif len(probe_targets) == 1:
@@ -2327,12 +2275,7 @@ def parse_git_diff_modified_shots(diff_text, by_file):
 
 
 def _git_run(args, repo_root=REPO_ROOT, timeout=DEFAULT_GIT_TIMEOUT):
-    res = run_subprocess(
-        ["git", *args],
-        cwd=str(repo_root),
-        check=False,
-        timeout=timeout,
-    )
+    res = run_subprocess(["git", *args], cwd=str(repo_root), check=False, timeout=timeout)
     return res.returncode, res.stdout
 
 
@@ -2365,10 +2308,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT, episode: str | Pat
     else:
         _shot_globs = (f"{ep_rel}/chapters/shots*.py", f"{ep_rel}/shots*.py")
     # Untracked shots*.py files count as modified
-    rc_untracked, out_untracked = _git_run(
-        ["ls-files", "--others", "--exclude-standard", "--", *_shot_globs],
-        repo_root=repo_root,
-    )
+    rc_untracked, out_untracked = _git_run(["ls-files", "--others", "--exclude-standard", "--", *_shot_globs], repo_root=repo_root)
     if rc_untracked == 0:
         for rel in out_untracked.splitlines():
             fname = rel.strip()
@@ -2379,10 +2319,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT, episode: str | Pat
         ref_s = str(base_ref).strip()
         if ref_s.startswith("-"):
             raise ValueError(f"Unsafe git base_ref {base_ref!r}: leading '-' option injection is forbidden")
-        rc, diff_out = _git_run(
-            ["diff", "-M", "--unified=0", ref_s, "--", *_shot_globs],
-            repo_root=repo_root,
-        )
+        rc, diff_out = _git_run(["diff", "-M", "--unified=0", ref_s, "--", *_shot_globs], repo_root=repo_root)
         if rc == 0 and diff_out:
             _add(parse_git_diff_modified_shots(diff_out, by_file))
         return matched
@@ -2405,10 +2342,7 @@ def detect_modified_shots(base_ref=None, repo_root=REPO_ROOT, episode: str | Pat
         mb_sha = mb_out.strip()
         if rc_mb == 0 and mb_sha:
             if mb_sha != head_sha:
-                rc_br, diff_br = _git_run(
-                    ["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", *_shot_globs],
-                    repo_root=repo_root,
-                )
+                rc_br, diff_br = _git_run(["diff", "-M", "--unified=0", f"{mb_sha}..HEAD", "--", *_shot_globs], repo_root=repo_root)
                 if rc_br == 0 and diff_br:
                     _add(parse_git_diff_modified_shots(diff_br, by_file))
             break
@@ -2475,9 +2409,7 @@ def render_shot(
     run_subprocess(cmd, cwd=str(root), env=env, check=True, capture_output=False, on_error="raise", timeout=timeout)
     quality_dir = _manim_quality_dir(mode)
     effective_media = Path(media_dir) if media_dir is not None else (root / "media")
-    rendered = _expected_manim_video_path(
-        effective_media, fname, shot_name, quality_dir
-    )
+    rendered = _expected_manim_video_path(effective_media, fname, shot_name, quality_dir)
     if media_dir is not None:
         canonical = root / "media" / "videos" / Path(fname).stem / quality_dir / f"{shot_name}.mp4"
         if rendered.resolve() != canonical.resolve():
@@ -2621,9 +2553,7 @@ def watch_and_rerender(
             time.sleep(interval)
             cycles += 1
             curr = _snapshot_watch_files(watch_paths)
-            changed = sorted(
-                p for p, sig in curr.items() if prev.get(p) != sig
-            )
+            changed = sorted(p for p, sig in curr.items() if prev.get(p) != sig)
             prev = curr
             if changed:
                 triggered.append(changed)
@@ -2946,11 +2876,7 @@ def _clip_source_digest(
 
     _hash_file(chapter_path, chapter_path.name)
     ep_dir = chapter_path.parent.parent
-    for ep_dep in (
-        chapter_path.parent / "_helpers.py",
-        ep_dir / "episode_config.py",
-        ep_dir / "episode_facts.py",
-    ):
+    for ep_dep in (chapter_path.parent / "_helpers.py", ep_dir / "episode_config.py", ep_dir / "episode_facts.py",):
         try:
             rel_lbl = ep_dep.relative_to(root).as_posix()
         except ValueError:
@@ -3111,12 +3037,7 @@ def render_smoke_stills(
     _bv_validate_workers(workers)
     out_path = Path(out_dir) if out_dir is not None else Path(tempfile.mkdtemp(prefix="manim_smoke_"))
     out_path.mkdir(parents=True, exist_ok=True)
-    targets = resolve_smoke_targets(
-        shots=shots,
-        modified_only=modified_only,
-        base_ref=base_ref,
-        episode=episode,
-    )
+    targets = resolve_smoke_targets(shots=shots, modified_only=modified_only, base_ref=base_ref, episode=episode)
     if not targets:
         print("[build_video] No modified shots detected; skipping untouched smoke renders.")
         return []
@@ -3184,10 +3105,7 @@ def build_localization_cmd(
     if c2pa_policy is not None:
         norm_c2pa_policy = c2pa_policy.strip().lower() if isinstance(c2pa_policy, str) else ""
         if norm_c2pa_policy not in VALID_C2PA_POLICIES:
-            raise ValueError(
-                f"Unsupported C2PA policy {c2pa_policy!r} "
-                f"(expected one of: {', '.join(VALID_C2PA_POLICIES)})."
-            )
+            raise ValueError(f"Unsupported C2PA policy {c2pa_policy!r} " f"(expected one of: {', '.join(VALID_C2PA_POLICIES)}).")
         cmd.extend(["--c2pa-policy", norm_c2pa_policy])
     if episode is not None and not _is_default_episode(episode, repo_root=root):
         slug = _episode_slug(episode, repo_root=root)
@@ -3267,19 +3185,12 @@ def _load_profile_mix_sounds(
     return []
 
 
-CANONICAL_TWO_COVER_FILENAMES: tuple[str, ...] = (
-    "youtube_4k.png",
-    "facebook_1080p.png",
-)
+CANONICAL_TWO_COVER_FILENAMES: tuple[str, ...] = ("youtube_4k.png", "facebook_1080p.png",)
 
 
 def _canonical_master_filenames(episode_slug: str) -> tuple[str, ...]:
     """Return canonical 16:9 long-form master filenames in deterministic order (never Shorts)."""
-    return (
-        f"{episode_slug}_youtube_8k60.mp4",
-        f"{episode_slug}_facebook_1080p60.mp4",
-        f"{episode_slug}_master.mp4",
-    )
+    return (f"{episode_slug}_youtube_8k60.mp4", f"{episode_slug}_facebook_1080p60.mp4", f"{episode_slug}_master.mp4",)
 
 
 def _normalize_video_paths(raw_videos: str | Path | Sequence[str | Path] | None) -> list[Path]:
@@ -3431,11 +3342,7 @@ def run_delivery_packaging(
     package_files = (
         [Path(f) for f in files]
         if explicit_files
-        else discover_default_package_files(
-            repo_root=root,
-            episode=episode,
-            extra_files=explicit_masters or None,
-        )
+        else discover_default_package_files(repo_root=root, episode=episode, extra_files=explicit_masters or None)
     )
     if not package_files:
         raise ValueError("No deliverable files found to package")
@@ -3718,9 +3625,7 @@ def _handle_prep_stages(args: argparse.Namespace, _parser: argparse.ArgumentPars
         payload, out_tl = build_master_sfx_timeline(episode=args.episode)
         print(f"[build_video] sfx timeline (merged real chapters): {len(payload['sounds'])} cues -> {out_tl}")
     if args.smoke:
-        smoke_kwargs: dict[str, Any] = {
-            "shots": args.shots, "modified_only": not args.all_smoke, "base_ref": args.base_ref,
-        }
+        smoke_kwargs: dict[str, Any] = {"shots": args.shots, "modified_only": not args.all_smoke, "base_ref": args.base_ref}
         smoke_sig = inspect.signature(render_smoke_stills).parameters
         if "workers" in smoke_sig:
             smoke_kwargs["workers"] = args.workers

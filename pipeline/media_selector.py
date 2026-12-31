@@ -171,11 +171,7 @@ OCR_FORBIDDEN_RE = re.compile(
 )
 
 # Approved English technical, payment-gateway, and brand terms permitted in Arabic video frames
-APPROVED_ENGLISH_PHRASES = (
-    "الدفع بواسطة كي",
-    "qi gateway",
-    "swiftpay iq",
-)
+APPROVED_ENGLISH_PHRASES = ("الدفع بواسطة كي", "qi gateway", "swiftpay iq",)
 
 APPROVED_ENGLISH_TERMS = frozenset({
     "woocommerce",
@@ -208,11 +204,7 @@ APPROVED_ENGLISH_TERMS = frozenset({
     "8k",
 })
 
-BLOCKED_MILITARY_DOMAINS = frozenset({
-    "www.dvidshub.net",
-    "dvidshub.net",
-    "d1ldvf68ux039x.cloudfront.net",
-})
+BLOCKED_MILITARY_DOMAINS = frozenset({"www.dvidshub.net", "dvidshub.net", "d1ldvf68ux039x.cloudfront.net"})
 
 _CYRILLIC_WORD_RE = re.compile(r"[\u0400-\u04FF]{4,}")
 _HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
@@ -228,10 +220,7 @@ _OCR_AGENCY_RE = re.compile(
 )
 _OCR_PAN_CANDIDATE_RE = re.compile(r"(?<!\d)(?:\d[\s-]?){13,19}(?!\d)")
 _OCR_CARD_EXPIRY_RE = re.compile(r"\b(?:0[1-9]|1[0-2])\s*/\s*(?:1[5-9]|2[0-9]|3[0-9])\b")
-_OCR_CARD_CONTEXT_RE = re.compile(
-    r"\b(?:valid\s+thru|expires?|exp|mastercard|visa|card|debit|credit|bank)\b",
-    re.IGNORECASE,
-)
+_OCR_CARD_CONTEXT_RE = re.compile(r"\b(?:valid\s+thru|expires?|exp|mastercard|visa|card|debit|credit|bank)\b", re.IGNORECASE)
 _LATIN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{1,}")
 _LATIN_VOWEL_RE = re.compile(r"[aeiouyAEIOUY]")
 
@@ -240,15 +229,9 @@ _NEGATIVE_CONTENT_TOKENS = frozenset({
     "dolls", "dental", "mushrooms", "blackthorn", "goat", "selfie", "sweets",
     "souveniors", "souvenirs", "elephant", "tiger", "nummus", "shoreline",
 })
-_HOMONYM_FURNITURE_CABINET_TOKENS = frozenset({
-    "baleen", "ebony", "veneered", "doomer", "wardrobe", "cupboard", "furniture",
-})
-_HOMONYM_WEATHER_CLOUD_TOKENS = frozenset({
-    "lidar", "cumulus", "overcast", "stratocumulus", "ouster", "pointcloud",
-})
-_HOMONYM_CRAFT_PAPER_TOKENS = frozenset({
-    "bark", "origami", "papercraft",
-})
+_HOMONYM_FURNITURE_CABINET_TOKENS = frozenset({"baleen", "ebony", "veneered", "doomer", "wardrobe", "cupboard", "furniture"})
+_HOMONYM_WEATHER_CLOUD_TOKENS = frozenset({"lidar", "cumulus", "overcast", "stratocumulus", "ouster", "pointcloud"})
+_HOMONYM_CRAFT_PAPER_TOKENS = frozenset({"bark", "origami", "papercraft"})
 
 
 def _is_valid_luhn_pan(digits: str) -> bool:
@@ -266,10 +249,7 @@ def _is_valid_luhn_pan(digits: str) -> bool:
                 d -= 9
         total += d
     return (total % 10) == 0
-_APPROVED_PHRASE_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b",
-    re.IGNORECASE,
-)
+_APPROVED_PHRASE_RE = re.compile(r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b", re.IGNORECASE)
 
 # Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 3840
@@ -282,12 +262,7 @@ STREAM_CHUNK_BYTES = 65536
 HEADER_PROBE_MAX_BYTES = 65536  # 64 KiB tier-1 cap for bounded image header-bytes dimension probes
 HEADER_PROBE_EXTENDED_MAX_BYTES = 262144  # 256 KiB tier-2 fallback for EXIF/ICC-heavy JPEGs
 HEADER_PROBE_TIERS = (HEADER_PROBE_MAX_BYTES, HEADER_PROBE_EXTENDED_MAX_BYTES)
-ALLOWED_IMAGE_CONTENT_TYPES = frozenset({
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/tiff",
-})
+ALLOWED_IMAGE_CONTENT_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/tiff"})
 ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
@@ -316,14 +291,7 @@ _NASA_ITEM_POOL_LOCK = threading.Lock()
 _NASA_ITEM_POOL: concurrent.futures.ThreadPoolExecutor | None = None
 _NASA_ITEM_POOL_MAX_WORKERS = 4
 _POOLS_ATEXIT_REGISTERED = False
-_SENSITIVE_REDIRECT_HEADERS = frozenset({
-    "authorization",
-    "proxy-authorization",
-    "x-api-key",
-    "api-key",
-    "x-auth-token",
-    "cookie",
-})
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "proxy-authorization", "x-api-key", "api-key", "x-auth-token", "cookie"})
 _DISPATCH_INSTALL_LOCK = threading.Lock()
 _TLS_DNS_STATE = threading.local()
 _GETADDRINFO_ORIG = None
@@ -452,10 +420,7 @@ EDITORIAL_DENYLIST_REGEXES = (
     # Corporate wall logos / acronyms that cause false positives as substrings
     re.compile(r"\bdci\b", re.IGNORECASE),
     # Foreign currency banknote captions (e.g., "100 USD", "50 US dollars", "$100 bill")
-    re.compile(
-        r"(?:\$\s*(?:1|5|10|20|50|100)\s*bills?|\b(?:1|5|10|20|50|100)\s*(?:usd|us\s+dollars?)\b)",
-        re.IGNORECASE,
-    ),
+    re.compile(r"(?:\$\s*(?:1|5|10|20|50|100)\s*bills?|\b(?:1|5|10|20|50|100)\s*(?:usd|us\s+dollars?)\b)", re.IGNORECASE),
     # Pre-1980 vintage / historical archival years (sparing pixel widths like 1920px / 1920x1080)
     re.compile(r"(?<!\d)(?:18\d{2}|19[0-7]\d)(?!\d|px\b|x\d)", re.IGNORECASE),
 )
@@ -472,13 +437,7 @@ QUERY_STOPWORDS = frozenset({
     "small", "large", "open", "closed", "front", "back", "side", "top",
 })
 
-_ACCENT_RGB_BY_TOKEN = {
-    "GOLD": GOLD_RGB,
-    "SKY": SKY_RGB,
-    "TEAL": TEAL_RGB,
-    "CORAL": CORAL_RGB,
-    "VIOLET": VIOLET_RGB,
-}
+_ACCENT_RGB_BY_TOKEN = {"GOLD": GOLD_RGB, "SKY": SKY_RGB, "TEAL": TEAL_RGB, "CORAL": CORAL_RGB, "VIOLET": VIOLET_RGB}
 
 
 def load_episode_theme_library(episode: str | Path | None = None, *, repo_root: str | Path = REPO_ROOT) -> dict[str, tuple[str, str, str, tuple[int, int, int], bool]]:
@@ -581,15 +540,7 @@ _INTERNAL_HOST_EXACT = frozenset({
     "metadata.google.internal",
     "metadata.goog",
 })
-_INTERNAL_HOST_SUFFIXES = (
-    ".localhost",
-    ".local",
-    ".internal",
-    ".home.arpa",
-    ".localdomain",
-    ".lan",
-    ".intranet",
-)
+_INTERNAL_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".localdomain", ".lan", ".intranet",)
 
 
 def _is_non_canonical_ipv4(host: str) -> bool:
@@ -730,11 +681,7 @@ def is_url_allowed(url, allowed_domains=None):
 
 # Explicit blacklist of photos with distracting third-party signage on server racks
 # (e.g. "Wikimedia Foundation" banner taped across server cabinets).
-BLACKLISTED_PHOTO_PATTERNS = (
-    "wikimedia_foundation_servers",
-    "wikimedia foundation servers",
-    "wikimedia-foundation-servers",
-)
+BLACKLISTED_PHOTO_PATTERNS = ("wikimedia_foundation_servers", "wikimedia foundation servers", "wikimedia-foundation-servers",)
 
 
 def is_blacklisted_media_url(url: str, attribution: str = "") -> bool:
@@ -824,9 +771,7 @@ def resolve_and_validate_remote_url(url, allowed_domains=None, resolve_dns=True,
                 except ValueError as exc:
                     raise ValueError(f"Unparseable resolved IP {ip_str!r} for {host!r}") from exc
                 if _is_ip_blocked(ip_obj):
-                    raise ValueError(
-                        f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}"
-                    )
+                    raise ValueError(f"SSRF blocked: {host!r} resolved to non-public IP {ip_obj}")
                 validated_ips.append(str(ip_obj))
                 pinned_addrinfo.append(info)
             if use_dns_cache:
@@ -967,9 +912,7 @@ def _make_pinned_https_pool_class(target_host: str, target_port: int, pinned_add
                 except ValueError:
                     raise
                 except OSError as exc:
-                    raise NewConnectionError(
-                        self, f"Failed to establish a new pinned connection: {exc}"
-                    ) from exc
+                    raise NewConnectionError(self, f"Failed to establish a new pinned connection: {exc}") from exc
             return super()._new_conn()
 
     class _PinnedHTTPSConnectionPool(HTTPSConnectionPool):
@@ -993,15 +936,9 @@ def _make_pinned_http_adapter(
     class _PinnedDNSHTTPAdapter(HTTPAdapter):
         def init_poolmanager(self, connections, maxsize, block=False, **pool_kwargs):
             super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
-            self.poolmanager.pool_classes_by_scheme = {
-                **self.poolmanager.pool_classes_by_scheme,
-                "https": pool_cls,
-            }
+            self.poolmanager.pool_classes_by_scheme = {**self.poolmanager.pool_classes_by_scheme, "https": pool_cls}
 
-    return _PinnedDNSHTTPAdapter(
-        pool_connections=pool_connections,
-        pool_maxsize=pool_maxsize,
-    )
+    return _PinnedDNSHTTPAdapter(pool_connections=pool_connections, pool_maxsize=pool_maxsize)
 
 
 def _get_thread_pinned_session(host: str, port: int, pinned_addrs):
@@ -1184,10 +1121,7 @@ def _get_nasa_item_pool() -> concurrent.futures.ThreadPoolExecutor:
     with _NASA_ITEM_POOL_LOCK:
         pool = _NASA_ITEM_POOL
         if pool is None or getattr(pool, "_shutdown", False):
-            pool = concurrent.futures.ThreadPoolExecutor(
-                max_workers=_NASA_ITEM_POOL_MAX_WORKERS,
-                thread_name_prefix="media-nasa",
-            )
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=_NASA_ITEM_POOL_MAX_WORKERS, thread_name_prefix="media-nasa")
             _NASA_ITEM_POOL = pool
             _ensure_pools_atexit_registered()
         return pool
@@ -1223,9 +1157,7 @@ def resolve_and_validate_ai_url(url, *, resolve_dns=True, use_dns_cache=True):
     try:
         host = _normalize_host_idna(parsed.hostname)
     except ValueError as exc:
-        raise ValueError(
-            f"SSRF blocked: invalid or malformed AI endpoint host {parsed.hostname!r}"
-        ) from exc
+        raise ValueError(f"SSRF blocked: invalid or malformed AI endpoint host {parsed.hostname!r}") from exc
     if _is_literal_ip(host) or _is_internal_or_private_host(host):
         raise ValueError(f"SSRF blocked: unsafe or internal/literal-IP AI endpoint host {host!r}")
 
@@ -1251,9 +1183,7 @@ def resolve_and_validate_ai_url(url, *, resolve_dns=True, use_dns_cache=True):
                 except ValueError as exc:
                     raise ValueError(f"Unparseable resolved IP {ip_str!r} for AI endpoint {host!r}") from exc
                 if _is_ip_blocked(ip_obj):
-                    raise ValueError(
-                        f"SSRF blocked: AI endpoint {host!r} resolved to non-public IP {ip_obj}"
-                    )
+                    raise ValueError(f"SSRF blocked: AI endpoint {host!r} resolved to non-public IP {ip_obj}")
                 validated_ips.append(str(ip_obj))
                 pinned_addrinfo.append(info)
             if use_dns_cache:
@@ -1286,19 +1216,8 @@ def _call_patched_requests_fn(fn, method: str, url: str, *, headers, json_body, 
         extra_kw["stream"] = True
 
     if method == "POST":
-        return requests.post(
-            url,
-            headers=headers,
-            json=json_body,
-            timeout=timeout,
-            **extra_kw,
-        )
-    return requests.get(
-        url,
-        headers=headers,
-        timeout=timeout,
-        **extra_kw,
-    )
+        return requests.post(url, headers=headers, json=json_body, timeout=timeout, **extra_kw)
+    return requests.get(url, headers=headers, timeout=timeout, **extra_kw)
 
 
 def _send_pinned_http_once(
@@ -1329,21 +1248,9 @@ def _send_pinned_http_once(
         with _pin_dns_resolution(host, port, pinned_infos):
             if use_ai_patched_dispatch:
                 fn = requests_mod.post if method == "POST" else requests_mod.get
-                return _call_patched_requests_fn(
-                    fn,
-                    method,
-                    target_url,
-                    headers=headers,
-                    json_body=json_body,
-                    timeout=timeout,
-                )
+                return _call_patched_requests_fn(fn, method, target_url, headers=headers, json_body=json_body, timeout=timeout)
             if method == "HEAD":
-                return requests_mod.head(
-                    target_url,
-                    headers=headers,
-                    timeout=timeout,
-                    allow_redirects=False,
-                )
+                return requests_mod.head(target_url, headers=headers, timeout=timeout, allow_redirects=False)
             return requests_mod.get(
                 target_url,
                 params=params,
@@ -1363,12 +1270,7 @@ def _send_pinned_http_once(
             stream=True if stream is None else stream,
         )
     if method == "HEAD":
-        return session.head(
-            target_url,
-            headers=headers,
-            timeout=timeout,
-            allow_redirects=False,
-        )
+        return session.head(target_url, headers=headers, timeout=timeout, allow_redirects=False)
     return session.get(
         target_url,
         params=params,
@@ -1377,6 +1279,48 @@ def _send_pinned_http_once(
         allow_redirects=False,
         stream=True if stream is None else stream,
     )
+
+
+def _ms_send_with_retry(
+    requests_mod,
+    *,
+    method: str,
+    url: str,
+    host: str,
+    port: int,
+    pinned_infos,
+    pinned_addrs,
+    headers,
+    params,
+    json_body,
+    timeout,
+    stream: bool | None,
+    use_ai_patched_dispatch: bool,
+    use_host_semaphore: bool,
+    max_retries: int,
+):
+    sem_ctx = _get_host_semaphore(host) if use_host_semaphore else contextlib.nullcontext()
+    resp = None
+    for attempt in range(max_retries + 1):
+        with sem_ctx:
+            resp = _send_pinned_http_once(
+                requests_mod, method, url, host=host, port=port,
+                pinned_infos=pinned_infos, pinned_addrs=pinned_addrs,
+                headers=headers, params=params, json_body=json_body,
+                timeout=timeout, stream=stream, use_ai_patched_dispatch=use_ai_patched_dispatch,
+            )
+        status = getattr(resp, "status_code", 200)
+        if max_retries > 0 and status in (429, 503) and attempt < max_retries:
+            retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
+            close_fn = getattr(resp, "close", None)
+            if callable(close_fn):
+                close_fn()
+            delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
+            if delay > 0:
+                time.sleep(delay)
+            continue
+        break
+    return resp
 
 
 def _pinned_http_request(
@@ -1408,72 +1352,41 @@ def _pinned_http_request(
     current_method = str(method or "GET").strip().upper()
     current_url, _ips, pinned_infos = validate_hop(url, current_method)
     current_headers = dict(headers) if headers is not None else None
-    current_params = params
-    current_json = json_body
-    visited_urls = {current_url}
+    current_params, current_json, visited_urls = params, json_body, {current_url}
 
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
         host = _normalize_host_idna(parsed.hostname)
         port = parsed.port or 443
-        pinned_addrs = _addrinfo_to_pinned_addrs(pinned_infos, default_port=port)
-        sem_ctx = _get_host_semaphore(host) if use_host_semaphore else contextlib.nullcontext()
-
-        resp = None
-        for attempt in range(max_retries + 1):
-            with sem_ctx:
-                resp = _send_pinned_http_once(
-                    requests,
-                    current_method,
-                    current_url,
-                    host=host,
-                    port=port,
-                    pinned_infos=pinned_infos,
-                    pinned_addrs=pinned_addrs,
-                    headers=current_headers,
-                    params=current_params,
-                    json_body=current_json,
-                    timeout=timeout,
-                    stream=stream,
-                    use_ai_patched_dispatch=use_ai_patched_dispatch,
-                )
-            status = getattr(resp, "status_code", 200)
-            if max_retries > 0 and status in (429, 503) and attempt < max_retries:
-                retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
-                close_fn = getattr(resp, "close", None)
-                if callable(close_fn):
-                    close_fn()
-                delay = _parse_retry_after(retry_hdr, min(8.0, 0.5 * (2 ** attempt)))
-                if delay > 0:
-                    time.sleep(delay)
-                continue
-            break
-
+        resp = _ms_send_with_retry(
+            requests, method=current_method, url=current_url, host=host, port=port,
+            pinned_infos=pinned_infos, pinned_addrs=_addrinfo_to_pinned_addrs(pinned_infos, default_port=port),
+            headers=current_headers, params=current_params, json_body=current_json,
+            timeout=timeout, stream=stream, use_ai_patched_dispatch=use_ai_patched_dispatch,
+            use_host_semaphore=use_host_semaphore, max_retries=max_retries,
+        )
         status = getattr(resp, "status_code", 200)
         if status in (301, 302, 303, 307, 308):
             loc = _get_header_ci(getattr(resp, "headers", None), "Location")
-            close_fn = getattr(resp, "close", None)
-            if callable(close_fn):
-                close_fn()
+            if callable(getattr(resp, "close", None)):
+                resp.close()
             if not loc:
                 raise ValueError(f"Redirect response ({status}) missing Location header for {current_url}")
             prev_origin = _url_origin(current_url)
-            next_url = urljoin(current_url, loc)
             next_method = (
                 "GET"
                 if allow_post_redirect_downgrade
                 and (status == 303 or (status in (301, 302) and current_method == "POST"))
                 else current_method
             )
-            current_url, _ips, pinned_infos = validate_hop(next_url, next_method)
+            current_url, _ips, pinned_infos = validate_hop(urljoin(current_url, loc), next_method)
             if current_url in visited_urls:
                 raise ValueError(f"Redirect loop detected {action_verb} {url}: {current_url}")
             visited_urls.add(current_url)
             if _url_origin(current_url) != prev_origin:
                 current_headers = _strip_sensitive_headers(current_headers)
             if next_method != current_method:
-                current_method = next_method
-                current_json = None
+                current_method, current_json = next_method, None
             current_params = None
             continue
 
@@ -1481,9 +1394,8 @@ def _pinned_http_request(
             try:
                 _validate_content_type(resp, allowed_content_types, current_url)
             except Exception:
-                close_fn = getattr(resp, "close", None)
-                if callable(close_fn):
-                    close_fn()
+                if callable(getattr(resp, "close", None)):
+                    resp.close()
                 raise
         if read_body:
             if read_prefix_only:
@@ -1567,9 +1479,7 @@ def validate_image_content_type(content_type):
     raw = str(content_type or "").strip()
     media_type = raw.split(";", 1)[0].strip().lower()
     if not media_type or not media_type.startswith("image/") or media_type == "image/svg+xml":
-        raise ValueError(
-            f"Disallowed Content-Type header: {content_type!r} (expected raster 'image/*')"
-        )
+        raise ValueError(f"Disallowed Content-Type header: {content_type!r} (expected raster 'image/*')")
     return media_type
 
 
@@ -1608,28 +1518,18 @@ def decode_validated_image_bytes(payload: bytes, *, source: str = "remote image"
     if not isinstance(payload, (bytes, bytearray, memoryview)) or not payload:
         raise ValueError(f"Empty or invalid image payload: {source}")
     if len(payload) > MAX_IMAGE_BYTES:
-        raise ValueError(
-            f"Image payload exceeds max byte cap ({len(payload)} > {MAX_IMAGE_BYTES} bytes): {source}"
-        )
+        raise ValueError(f"Image payload exceeds max byte cap ({len(payload)} > {MAX_IMAGE_BYTES} bytes): {source}")
     head_lstrip = bytes(payload[:256]).lstrip().lower()
     if head_lstrip.startswith((b"<svg", b"<?xml", b"<!doctype svg")):
         raise ValueError(f"SVG/XML payloads are forbidden for raster image decoding: {source}")
     expected_fmt = validate_image_magic_bytes(payload)
     pil_formats = list(ALLOWED_PIL_FORMATS) + (["MPO"] if expected_fmt == "JPEG" else [])
-    with safe_open_image(
-        io.BytesIO(payload),
-        max_pixels=MAX_IMAGE_PIXELS,
-        formats=pil_formats,
-    ) as opened:
+    with safe_open_image(io.BytesIO(payload), max_pixels=MAX_IMAGE_PIXELS, formats=pil_formats) as opened:
         norm_fmt = "JPEG" if (opened.format == "MPO" and expected_fmt == "JPEG") else opened.format
         if norm_fmt not in ALLOWED_PIL_FORMATS or norm_fmt != expected_fmt:
-            raise ValueError(
-                f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}"
-            )
+            raise ValueError(f"Image format mismatch/disallowed: magic={expected_fmt!r}, pil={opened.format!r}")
         if opened.width <= 0 or opened.height <= 0 or opened.width * opened.height > MAX_IMAGE_PIXELS:
-            raise ValueError(
-                f"Image exceeds max pixel cap ({opened.width}x{opened.height} > {MAX_IMAGE_PIXELS} px): {source}"
-            )
+            raise ValueError(f"Image exceeds max pixel cap ({opened.width}x{opened.height} > {MAX_IMAGE_PIXELS} px): {source}")
         opened.load()
         return opened.copy()
 
@@ -1647,10 +1547,7 @@ def _validate_content_type(resp, allowed_content_types, url):
         return
     media_type = str(raw_ct).split(";", 1)[0].strip().lower()
     if not media_type or media_type not in allowed_content_types:
-        raise ValueError(
-            f"Disallowed Content-Type {raw_ct!r} for {url} "
-            f"(allowed: {sorted(allowed_content_types)})"
-        )
+        raise ValueError(f"Disallowed Content-Type {raw_ct!r} for {url} " f"(allowed: {sorted(allowed_content_types)})")
 
 
 def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk_size=STREAM_CHUNK_BYTES):
@@ -1666,9 +1563,7 @@ def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk
             close_fn = getattr(resp, "close", None)
             if callable(close_fn):
                 close_fn()
-            raise ValueError(
-                f"Remote payload Content-Length ({declared} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
-            )
+            raise ValueError(f"Remote payload Content-Length ({declared} bytes) exceeds max byte cap ({max_bytes} bytes): {url}")
 
     if callable(getattr(resp, "iter_content", None)):
         buf = bytearray()
@@ -1679,9 +1574,7 @@ def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk
                     continue
                 total += len(chunk)
                 if total > max_bytes:
-                    raise ValueError(
-                        f"Remote payload exceeded streaming max byte cap ({max_bytes} bytes) mid-stream: {url}"
-                    )
+                    raise ValueError(f"Remote payload exceeded streaming max byte cap ({max_bytes} bytes) mid-stream: {url}")
                 buf.extend(chunk)
         finally:
             close_fn = getattr(resp, "close", None)
@@ -1691,9 +1584,7 @@ def _read_bounded_response(resp, max_bytes=MAX_REMOTE_IMAGE_BYTES, url="", chunk
     else:
         data = bytes(getattr(resp, "content", b"") or b"")
         if len(data) > max_bytes:
-            raise ValueError(
-                f"Remote payload ({len(data)} bytes) exceeds max byte cap ({max_bytes} bytes): {url}"
-            )
+            raise ValueError(f"Remote payload ({len(data)} bytes) exceeds max byte cap ({max_bytes} bytes): {url}")
 
     try:
         resp._bounded_content = data
@@ -1769,9 +1660,7 @@ def _safe_http_get(
     return _pinned_http_request(
         "GET",
         url,
-        validate_hop=lambda u, _m: resolve_and_validate_remote_url(
-            u, allowed_domains, resolve_dns=resolve_dns
-        ),
+        validate_hop=lambda u, _m: resolve_and_validate_remote_url(u, allowed_domains, resolve_dns=resolve_dns),
         headers=headers,
         params=params,
         timeout=timeout,
@@ -1802,9 +1691,7 @@ def _safe_http_head(
     return _pinned_http_request(
         "HEAD",
         url,
-        validate_hop=lambda u, _m: resolve_and_validate_remote_url(
-            u, allowed_domains, resolve_dns=resolve_dns
-        ),
+        validate_hop=lambda u, _m: resolve_and_validate_remote_url(u, allowed_domains, resolve_dns=resolve_dns),
         headers=headers,
         timeout=timeout,
         max_redirects=max_redirects,
@@ -1848,10 +1735,7 @@ _RESTRICTED_LICENSE_PHRASES_RE = re.compile(
     re.IGNORECASE,
 )
 
-_OPEN_NO_KNOWN_COPYRIGHT_RE = re.compile(
-    r"\bno\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?\b",
-    re.IGNORECASE,
-)
+_OPEN_NO_KNOWN_COPYRIGHT_RE = re.compile(r"\bno\s+known\s+(?:copyright\s+)?restrictions(?:\s+on\s+publication)?\b", re.IGNORECASE)
 
 _ALLOWED_OPEN_LICENSE_RE = re.compile(
     r"(?:"
@@ -2069,9 +1953,7 @@ VINTAGE_HARDWARE_TOKENS = frozenset({
     "robotron", "rechenzentrum", "goldstar", "via486", "matrox", "ultra2",
     "scsi", "solder", "biostar", "motherboard", "mainboard", "retrocomputing",
 })
-EQUIRECTANGULAR_PANORAMA_TOKENS = frozenset({
-    "equirectangular", "360pano", "photosphere", "spherical",
-})
+EQUIRECTANGULAR_PANORAMA_TOKENS = frozenset({"equirectangular", "360pano", "photosphere", "spherical"})
 MAX_NON_ORBITAL_ASPECT = 1.95
 
 # Geographic anchor tokens: Iraqi/MENA cities vs foreign cities/states/courthouses
@@ -2161,10 +2043,7 @@ _ARCHIVAL_SCAN_AND_BULLETIN_PATTERNS = (
     "mayor's conference",
     "nat'l federation of post office",
 )
-_LOC_ATTRIBUTION_PREFIX_RE = re.compile(
-    r"^\s*library\s+of\s+congress\s*(?:\((.+)\)|[:-]\s*(.+))\s*$",
-    re.IGNORECASE,
-)
+_LOC_ATTRIBUTION_PREFIX_RE = re.compile(r"^\s*library\s+of\s+congress\s*(?:\((.+)\)|[:-]\s*(.+))\s*$", re.IGNORECASE)
 _ARCHIVAL_LCCN_RE = re.compile(r"\blccn\d{6,}\b", re.IGNORECASE)
 _LABELED_MAP_AND_DIAGRAM_PATTERNS = (
     "maps showing",
@@ -2370,10 +2249,7 @@ def _normalize_arabic(text):
     """Normalize Arabic text for deterministic semantic token matching."""
     norm = ARABIC_DIACRITICS_RE.sub("", text or "")
     norm = (
-        norm.replace("أ", "ا")
-        .replace("إ", "ا")
-        .replace("آ", "ا")
-        .replace("ى", "ي")
+        norm.replace("أ", "ا") .replace("إ", "ا") .replace("آ", "ا") .replace("ى", "ي")
         .replace("ة", "ه")
     )
     return norm
@@ -2483,6 +2359,74 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
     return round(1.0 + 2.5 * overlap_ratio + 0.5 * min(title_hits, 3), 4)
 
 
+def _ms_check_domain_and_hardware_mismatch(
+    *,
+    motif,
+    title,
+    description,
+    categories,
+    url,
+    aspect,
+    q_tokens,
+    en_q_tokens,
+    ar_mapped_tokens,
+    cand_all_tokens,
+    cand_title_url_tokens,
+    cand_raw_low: str,
+    rejection_reasons,
+) -> bool:
+    is_doc_shot = (
+        motif in DOCUMENT_MOTIFS
+        or bool(en_q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+        or bool(ar_mapped_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+    )
+    semantic_mismatch = bool(
+        is_doc_shot
+        and not (en_q_tokens & SCENIC_LANDSCAPE_TOKENS)
+        and (cand_all_tokens & SCENIC_LANDSCAPE_TOKENS)
+        and not (cand_title_url_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
+    )
+    if (q_tokens & IRAQ_CURRENCY_TOKENS) and (cand_all_tokens & FOREIGN_NON_IRAQ_CURRENCY_TOKENS):
+        semantic_mismatch = True
+    if (
+        (en_q_tokens & BANK_INSTITUTION_TOKENS)
+        and not (en_q_tokens & WATERWAY_TOKENS)
+        and (cand_all_tokens & WATERWAY_TOKENS)
+        and not (cand_title_url_tokens & BANK_INSTITUTION_TOKENS)
+    ):
+        semantic_mismatch = True
+    for off_toks, allow_toks in (
+        (OFF_SUBJECT_AEROSPACE_TOKENS, ORBITAL_SPACE_QUERY_TOKENS),
+        (OFF_SUBJECT_AIRPORT_TOKENS, AIRPORT_QUERY_TOKENS),
+        (OFF_SUBJECT_CHEMISTRY_TOKENS, CHEMISTRY_QUERY_TOKENS),
+        (OFF_SUBJECT_PARKING_TOKENS, PARKING_QUERY_TOKENS),
+    ):
+        if (cand_all_tokens & off_toks) and not (en_q_tokens & allow_toks):
+            semantic_mismatch = True
+    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (cand_all_tokens & OPEN_WATER_TOKENS) and not (en_q_tokens & OPEN_WATER_TOKENS):
+        semantic_mismatch = True
+
+    shot_wants_orbital = bool(en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS)
+    if not shot_wants_orbital and (
+        aspect >= MAX_NON_ORBITAL_ASPECT
+        or bool(cand_all_tokens & EQUIRECTANGULAR_PANORAMA_TOKENS)
+        or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_raw_low))
+        or ("panorama" in cand_raw_low and aspect >= 1.85)
+    ):
+        semantic_mismatch = True
+        rejection_reasons.append("equirectangular_panorama")
+    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (
+        bool(cand_all_tokens & VINTAGE_HARDWARE_TOKENS)
+        or any(tok in cand_raw_low for tok in ("solder_side", "ide_plus", "via486", "486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
+    ):
+        semantic_mismatch = True
+        rejection_reasons.append("vintage_hardware_mismatch")
+    if _is_orbital_iss_candidate(title=title, description=description, categories=categories, url=url) and not shot_wants_orbital:
+        semantic_mismatch = True
+        rejection_reasons.append("non_orbital_iss_mismatch")
+    return semantic_mismatch
+
+
 def _check_candidate_semantic_mismatch(
     *,
     query,
@@ -2501,97 +2445,38 @@ def _check_candidate_semantic_mismatch(
     rejection_reasons,
 ):
     """Detect domain, geographic, panorama, hardware, ISS, brand, and abstract mismatches."""
-    is_doc_shot = (
-        motif in DOCUMENT_MOTIFS
-        or bool(en_q_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
-        or bool(ar_mapped_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
-    )
-    shot_wants_scenic = bool(en_q_tokens & SCENIC_LANDSCAPE_TOKENS)
-    cand_is_scenic = bool(cand_all_tokens & SCENIC_LANDSCAPE_TOKENS)
-    cand_has_doc_signal = bool(cand_title_url_tokens & DOCUMENT_INSTITUTIONAL_TOKENS)
-
-    semantic_mismatch = bool(is_doc_shot and not shot_wants_scenic and cand_is_scenic and not cand_has_doc_signal)
-    if (q_tokens & IRAQ_CURRENCY_TOKENS) and (cand_all_tokens & FOREIGN_NON_IRAQ_CURRENCY_TOKENS):
-        semantic_mismatch = True
-    if (en_q_tokens & BANK_INSTITUTION_TOKENS) and not (en_q_tokens & WATERWAY_TOKENS):
-        if (cand_all_tokens & WATERWAY_TOKENS) and not (cand_title_url_tokens & BANK_INSTITUTION_TOKENS):
-            semantic_mismatch = True
-    if (cand_all_tokens & OFF_SUBJECT_AEROSPACE_TOKENS) and not (en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
-        semantic_mismatch = True
-    if (cand_all_tokens & OFF_SUBJECT_AIRPORT_TOKENS) and not (en_q_tokens & AIRPORT_QUERY_TOKENS):
-        semantic_mismatch = True
-    if (cand_all_tokens & OFF_SUBJECT_CHEMISTRY_TOKENS) and not (en_q_tokens & CHEMISTRY_QUERY_TOKENS):
-        semantic_mismatch = True
-    if (cand_all_tokens & OFF_SUBJECT_PARKING_TOKENS) and not (en_q_tokens & PARKING_QUERY_TOKENS):
-        semantic_mismatch = True
-    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (cand_all_tokens & OPEN_WATER_TOKENS) and not (en_q_tokens & OPEN_WATER_TOKENS):
-        semantic_mismatch = True
-
     cand_raw_low = f"{title} {unquote(url)}".lower()
-    shot_wants_orbital = bool(en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS)
-    is_equirect_pano = (
-        not shot_wants_orbital
-        and (
-            aspect >= MAX_NON_ORBITAL_ASPECT
-            or bool(cand_all_tokens & EQUIRECTANGULAR_PANORAMA_TOKENS)
-            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_raw_low))
-            or ("panorama" in cand_raw_low and aspect >= 1.85)
-        )
+    semantic_mismatch = _ms_check_domain_and_hardware_mismatch(
+        motif=motif, title=title, description=description, categories=categories, url=url,
+        aspect=aspect, q_tokens=q_tokens, en_q_tokens=en_q_tokens, ar_mapped_tokens=ar_mapped_tokens,
+        cand_all_tokens=cand_all_tokens, cand_title_url_tokens=cand_title_url_tokens,
+        cand_raw_low=cand_raw_low, rejection_reasons=rejection_reasons,
     )
-    if is_equirect_pano:
-        semantic_mismatch = True
-        rejection_reasons.append("equirectangular_panorama")
-    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (
-        bool(cand_all_tokens & VINTAGE_HARDWARE_TOKENS)
-        or any(tok in cand_raw_low for tok in ("solder_side", "ide_plus", "via486", "486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
-    ):
-        semantic_mismatch = True
-        rejection_reasons.append("vintage_hardware_mismatch")
-    if _is_orbital_iss_candidate(title=title, description=description, categories=categories, url=url) and not shot_wants_orbital:
-        semantic_mismatch = True
-        rejection_reasons.append("non_orbital_iss_mismatch")
-
     raw_q_toks = _extract_raw_alpha_tokens(f"{query} {context_ar}")
     raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories} {unquote(url)}")
-    foreign_geo_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
-    if foreign_geo_hits - raw_q_toks:
+    if (raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS) - raw_q_toks:
         semantic_mismatch = True
         rejection_reasons.append("geographic_mismatch")
     # Enforce geographic token matching whenever a location-specific MENA city/region query
     # is paired with a candidate lacking any MENA geographic anchor (scenic or non-scenic).
-    query_geo_anchors = (en_q_tokens | raw_q_toks) & MENA_GEO_TOKENS
-    if query_geo_anchors and not ((cand_all_tokens | raw_cand_toks) & MENA_GEO_TOKENS):
+    if ((en_q_tokens | raw_q_toks) & MENA_GEO_TOKENS) and not ((cand_all_tokens | raw_cand_toks) & MENA_GEO_TOKENS):
         semantic_mismatch = True
         if "geographic_mismatch" not in rejection_reasons:
             rejection_reasons.append("geographic_mismatch")
-    corporate_brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
-    if corporate_brand_hits - raw_q_toks:
-        semantic_mismatch = True
-        rejection_reasons.append("corporate_brand_mismatch")
-    if raw_cand_toks & _NEGATIVE_CONTENT_TOKENS:
-        semantic_mismatch = True
-        rejection_reasons.append("negative_content_class")
-    if (raw_cand_toks & _HOMONYM_FURNITURE_CABINET_TOKENS) or ("table cabinet" in cand_raw_low):
-        semantic_mismatch = True
-        rejection_reasons.append("homonym_cabinet_mismatch")
-    if ("cloud" in en_q_tokens) and (
-        bool(raw_cand_toks & _HOMONYM_WEATHER_CLOUD_TOKENS)
-        or ("point cloud" in cand_raw_low)
-        or ("clouds in" in cand_raw_low)
+    for cond, reason in (
+        (bool((raw_cand_toks & CORPORATE_BRAND_TOKENS) - raw_q_toks), "corporate_brand_mismatch"),
+        (bool(raw_cand_toks & _NEGATIVE_CONTENT_TOKENS), "negative_content_class"),
+        (bool(raw_cand_toks & _HOMONYM_FURNITURE_CABINET_TOKENS) or ("table cabinet" in cand_raw_low), "homonym_cabinet_mismatch"),
+        (("cloud" in en_q_tokens) and (bool(raw_cand_toks & _HOMONYM_WEATHER_CLOUD_TOKENS) or ("point cloud" in cand_raw_low) or ("clouds in" in cand_raw_low)), "homonym_cloud_mismatch"),
+        (("paper" in en_q_tokens) and (bool(raw_cand_toks & _HOMONYM_CRAFT_PAPER_TOKENS) or ("bark for making" in cand_raw_low)), "homonym_paper_mismatch"),
     ):
-        semantic_mismatch = True
-        rejection_reasons.append("homonym_cloud_mismatch")
-    if ("paper" in en_q_tokens) and (
-        bool(raw_cand_toks & _HOMONYM_CRAFT_PAPER_TOKENS) or ("bark for making" in cand_raw_low)
-    ):
-        semantic_mismatch = True
-        rejection_reasons.append("homonym_paper_mismatch")
+        if cond:
+            semantic_mismatch = True
+            rejection_reasons.append(reason)
     if semantic_mismatch:
         rejection_reasons.append("semantic_domain_mismatch")
 
-    shot_wants_abstract = bool(en_q_tokens & ABSTRACT_NON_PHOTO_TOKENS)
-    cand_is_abstract = bool(cand_title_url_tokens & ABSTRACT_NON_PHOTO_TOKENS)
-    abstract_mismatch = bool(cand_is_abstract and not shot_wants_abstract)
+    abstract_mismatch = bool((cand_title_url_tokens & ABSTRACT_NON_PHOTO_TOKENS) and not (en_q_tokens & ABSTRACT_NON_PHOTO_TOKENS))
     if abstract_mismatch:
         rejection_reasons.append("abstract_non_photo_candidate")
     return semantic_mismatch, abstract_mismatch
@@ -2906,11 +2791,7 @@ def _get_tesseract_langs() -> str:
         _TESSERACT_LANGS_CACHE = "eng"
         return _TESSERACT_LANGS_CACHE
     try:
-        proc = run_subprocess(
-            [tesseract_bin, "--list-langs"],
-            check=False,
-            timeout=5,
-        )
+        proc = run_subprocess([tesseract_bin, "--list-langs"], check=False, timeout=5)
         installed = {line.strip().lower() for line in (proc.stdout or "").splitlines() if line.strip()}
         wanted = [code for code in ("eng", "rus", "heb", "jpn", "chi_sim", "chi_tra") if code in installed]
         _TESSERACT_LANGS_CACHE = "+".join(wanted) if wanted else "eng"
@@ -3134,64 +3015,27 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
     return True, "\n".join(chunks)
 
 
-def _detect_corner_and_edge_logos(arr_rgb):
-    """Detect localized corner TV bugs, corporate logos, and edge watermark banners."""
-    if np is None or arr_rgb is None:
-        return [], 0.0
-    h, w, _ = arr_rgb.shape
-    arr_f = arr_rgb.astype(np.float32)
-    lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
-    max_c = arr_f.max(axis=2)
-    min_c = arr_f.min(axis=2)
-    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
-
-    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
-    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
-    grad = gx + gy
-
+def _ms_score_corner_logos(lum, sat, grad, h: int, w: int) -> tuple[list[str], float]:
     cw = max(48, min(200, int(w * 0.16)))
     ch = max(40, min(140, int(h * 0.14)))
-
     corners = {
         "top_left": (slice(0, ch), slice(0, cw), (slice(0, ch), slice(cw, min(w, 2 * cw))), (slice(ch, min(h, 2 * ch)), slice(0, cw))),
         "top_right": (slice(0, ch), slice(w - cw, w), (slice(0, ch), slice(max(0, w - 2 * cw), w - cw)), (slice(ch, min(h, 2 * ch)), slice(w - cw, w))),
         "bottom_left": (slice(h - ch, h), slice(0, cw), (slice(h - ch, h), slice(cw, min(w, 2 * cw))), (slice(max(0, h - 2 * ch), h - ch), slice(0, cw))),
         "bottom_right": (slice(h - ch, h), slice(w - cw, w), (slice(h - ch, h), slice(max(0, w - 2 * cw), w - cw)), (slice(max(0, h - 2 * ch), h - ch), slice(w - cw, w))),
     }
-
-    flags = []
-    max_corner_risk = 0.0
+    flags: list[str] = []
+    max_risk = 0.0
     for name, (ys, xs, (hys, hxs), (vys, vxs)) in corners.items():
-        c_grad = grad[ys, xs]
-        h_grad = grad[hys, hxs]
-        v_grad = grad[vys, vxs]
-
-        c_edge = float((c_grad > 38.0).mean())
-        nb_edge = max(float((h_grad > 38.0).mean()), float((v_grad > 38.0).mean()))
+        c_edge = float((grad[ys, xs] > 38.0).mean())
+        nb_edge = max(float((grad[hys, hxs] > 38.0).mean()), float((grad[vys, vxs] > 38.0).mean()))
         edge_ratio = (c_edge + 1e-4) / (nb_edge + 0.008)
-
-        c_lum = lum[ys, xs]
-        h_lum = lum[hys, hxs]
-        v_lum = lum[vys, vxs]
+        c_lum, h_lum, v_lum = lum[ys, xs], lum[hys, hxs], lum[vys, vxs]
         lum_p95_spike = float(np.percentile(c_lum, 95) - max(np.percentile(h_lum, 95), np.percentile(v_lum, 95)))
-
-        c_sat = sat[ys, xs]
-        h_sat = sat[hys, hxs]
-        v_sat = sat[vys, vxs]
-        sat_p95_spike = float(np.percentile(c_sat, 95) - max(np.percentile(h_sat, 95), np.percentile(v_sat, 95)))
-
-        # Text-like stroke transitions relative to corner median background
-        c_med = float(np.median(c_lum))
-        fg_mask = np.abs(c_lum - c_med) > 36.0
-        trans_x = np.abs(np.diff(fg_mask.astype(np.int8), axis=1)).mean()
-        trans_y = np.abs(np.diff(fg_mask.astype(np.int8), axis=0)).mean()
-        stroke_density = float(trans_x + trans_y)
-
-        # Opaque bright/colored badge fill ratio vs adjacent neighbors
-        c_bright = float((c_lum > 215.0).mean())
-        nb_bright = max(float((h_lum > 215.0).mean()), float((v_lum > 215.0).mean()))
-        opaque_badge = (c_bright - nb_bright) > 0.12
-
+        sat_p95_spike = float(np.percentile(sat[ys, xs], 95) - max(np.percentile(sat[hys, hxs], 95), np.percentile(sat[vys, vxs], 95)))
+        fg_mask = np.abs(c_lum - float(np.median(c_lum))) > 36.0
+        stroke_density = float(np.abs(np.diff(fg_mask.astype(np.int8), axis=1)).mean() + np.abs(np.diff(fg_mask.astype(np.int8), axis=0)).mean())
+        opaque_badge = (float((c_lum > 215.0).mean()) - max(float((h_lum > 215.0).mean()), float((v_lum > 215.0).mean()))) > 0.12
         risk = 0.0
         if edge_ratio > 2.6 and c_edge > 0.032 and stroke_density > 0.020:
             risk = max(risk, min(1.0, 0.55 + 0.12 * edge_ratio))
@@ -3201,52 +3045,54 @@ def _detect_corner_and_edge_logos(arr_rgb):
             risk = max(risk, min(1.0, 0.55 + (sat_p95_spike - 0.32)))
         if opaque_badge and c_edge > 0.018 and edge_ratio > 1.7:
             risk = max(risk, 0.72)
-
         if risk >= 0.55:
             flags.append(f"corner_logo:{name}")
-        max_corner_risk = max(max_corner_risk, risk)
+        max_risk = max(max_risk, risk)
+    return flags, max_risk
 
-    # Top and bottom strip watermark banner detector (e.g., Getty/Alamy bottom bars)
-    interior_top_lum = lum[int(h * 0.18):int(h * 0.28), :]
-    interior_bot_lum = lum[int(h * 0.72):int(h * 0.82), :]
-    interior_top_grad = grad[int(h * 0.18):int(h * 0.28), :]
-    interior_bot_grad = grad[int(h * 0.72):int(h * 0.82), :]
 
+def _ms_detect_edge_banners(lum, grad, h: int, w: int, flags: list[str], max_corner_risk: float) -> float:
+    interior_top_lum, interior_bot_lum = lum[int(h * 0.18):int(h * 0.28), :], lum[int(h * 0.72):int(h * 0.82), :]
+    interior_top_grad, interior_bot_grad = grad[int(h * 0.18):int(h * 0.28), :], grad[int(h * 0.72):int(h * 0.82), :]
+    third = max(1, w // 3)
     for strip_frac in (0.085, 0.135):
         sh = max(24, min(110, int(h * strip_frac)))
-        strips = [
+        for strip_name, s_lum, a_lum, s_grad, a_grad in (
             ("top", lum[:sh, :], interior_top_lum, grad[:sh, :], interior_top_grad),
             ("bottom", lum[h - sh:, :], interior_bot_lum, grad[h - sh:, :], interior_bot_grad),
-        ]
-        for strip_name, s_lum, a_lum, s_grad, a_grad in strips:
+        ):
             flag_name = f"edge_banner:{strip_name}"
             if flag_name in flags or a_lum.size == 0:
                 continue
             seam_jump = abs(float(s_lum.mean() - a_lum.mean()))
             a_edge = float((a_grad > 36.0).mean())
-            # Evaluate edge & stroke density across horizontal thirds so centered/corner banner text isn't diluted
-            third = max(1, w // 3)
-            s_edge_max = 0.0
-            s_stroke_max = 0.0
+            s_edge_max, s_stroke_max = 0.0, 0.0
             for x0 in (0, third, max(0, w - third)):
-                sub_g = s_grad[:, x0:min(w, x0 + third)]
-                sub_l = s_lum[:, x0:min(w, x0 + third)]
+                sub_g, sub_l = s_grad[:, x0:min(w, x0 + third)], s_lum[:, x0:min(w, x0 + third)]
                 if sub_g.size == 0:
                     continue
                 s_edge_max = max(s_edge_max, float((sub_g > 36.0).mean()))
-                sub_med = float(np.median(sub_l))
-                sub_fg = np.abs(sub_l - sub_med) > 35.0
+                sub_fg = np.abs(sub_l - float(np.median(sub_l))) > 35.0
                 if sub_fg.shape[1] > 1:
                     s_stroke_max = max(s_stroke_max, float(np.abs(np.diff(sub_fg.astype(np.int8), axis=1)).mean()))
-            if (
-                seam_jump > 34.0
-                and s_edge_max > 0.022
-                and (s_edge_max + 1e-4) / (a_edge + 0.008) > 1.8
-                and s_stroke_max > 0.012
-            ):
+            if seam_jump > 34.0 and s_edge_max > 0.022 and (s_edge_max + 1e-4) / (a_edge + 0.008) > 1.8 and s_stroke_max > 0.012:
                 flags.append(flag_name)
                 max_corner_risk = max(max_corner_risk, 0.75)
+    return max_corner_risk
 
+
+def _detect_corner_and_edge_logos(arr_rgb):
+    """Detect localized corner TV bugs, corporate logos, and edge watermark banners."""
+    if np is None or arr_rgb is None:
+        return [], 0.0
+    h, w, _ = arr_rgb.shape
+    arr_f = arr_rgb.astype(np.float32)
+    lum = 0.299 * arr_f[:, :, 0] + 0.587 * arr_f[:, :, 1] + 0.114 * arr_f[:, :, 2]
+    max_c, min_c = arr_f.max(axis=2), arr_f.min(axis=2)
+    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
+    grad = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1])) + np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+    flags, max_corner_risk = _ms_score_corner_logos(lum, sat, grad, h, w)
+    max_corner_risk = _ms_detect_edge_banners(lum, grad, h, w, flags, max_corner_risk)
     return flags, round(max_corner_risk, 4)
 
 
@@ -3656,9 +3502,7 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
         self.visit(node.left)
         skip = False
         if isinstance(node.op, ast.Div):
-            if isinstance(node.left, ast.Name) and node.left.id in (
-                "GRADED", "PLATES", "PRODUCTS_DIR", "_PRODUCTS_DIR"
-            ):
+            if isinstance(node.left, ast.Name) and node.left.id in ("GRADED", "PLATES", "PRODUCTS_DIR", "_PRODUCTS_DIR"):
                 skip = True
             elif (
                 isinstance(node.left, ast.Constant)
@@ -3894,11 +3738,7 @@ def audit_shot_photo_diversity(
                 photo_to_shots.setdefault(rel, []).append(f"{chapter_name}:{node.name}")
                 photo_to_chapters.setdefault(rel, set()).add(chapter_name)
 
-        chapter_summary[chapter_name] = {
-            "shots": ch_shots,
-            "photo_usages": ch_usages,
-            "unique_photos": len(ch_unique),
-        }
+        chapter_summary[chapter_name] = {"shots": ch_shots, "photo_usages": ch_usages, "unique_photos": len(ch_unique)}
 
     unique_photos = len(photo_to_shots)
     diversity_ratio = round(unique_photos / total_photo_usages, 4) if total_photo_usages > 0 else 1.0
@@ -3908,10 +3748,7 @@ def audit_shot_photo_diversity(
         if len(shots) > 1
     }
     cross_chapter_reused = {
-        rel: {
-            "chapters": sorted(photo_to_chapters[rel]),
-            "shots": sorted(photo_to_shots[rel]),
-        }
+        rel: {"chapters": sorted(photo_to_chapters[rel]), "shots": sorted(photo_to_shots[rel])}
         for rel in sorted(photo_to_chapters)
         if len(photo_to_chapters[rel]) > 1
     }
@@ -4020,12 +3857,7 @@ def _parse_wikimedia_pages(pages, query, allowed_domains, *, min_width=MIN_REMOT
     return [cand for _key, cand in ranked]
 
 
-_WIKIMEDIA_RETRYABLE_ERRORS = frozenset({
-    "cirrussearch-too-busy-error",
-    "ratelimited",
-    "maxlag",
-    "readonly",
-})
+_WIKIMEDIA_RETRYABLE_ERRORS = frozenset({"cirrussearch-too-busy-error", "ratelimited", "maxlag", "readonly"})
 
 
 def _fetch_wikimedia_engine(
@@ -4245,10 +4077,7 @@ def _probe_remote_image_dimensions(
         tiers = HEADER_PROBE_TIERS
 
     for tier_idx, cap in enumerate(tiers):
-        headers = {
-            "User-Agent": PIPELINE_USER_AGENT,
-            "Range": f"bytes=0-{cap - 1}",
-        }
+        headers = {"User-Agent": PIPELINE_USER_AGENT, "Range": f"bytes=0-{cap - 1}"}
         try:
             resp = _safe_http_get(
                 norm_url,
@@ -4318,14 +4147,7 @@ def _fetch_api_json(
         return None
     req_headers = headers or {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json"}
     try:
-        resp = _safe_http_get(
-            api,
-            allowed_domains,
-            params=params,
-            headers=req_headers,
-            timeout=timeout,
-            max_retries=max_retries,
-        )
+        resp = _safe_http_get(api, allowed_domains, params=params, headers=req_headers, timeout=timeout, max_retries=max_retries)
         if resp.status_code != 200:
             msg = (
                 f"{label} API rate-limited (HTTP 429) for query={query!r}"
@@ -4693,9 +4515,7 @@ def _norm_nasa_item(item, allowed_domains, timeout, min_width, min_height, _quer
     )
 
 
-_SMITHSONIAN_NON_RASTER_EXTS = (
-    ".pdf", ".svg", ".zip", ".mp4", ".mov", ".mp3", ".wav", ".xml", ".json", ".html", ".htm",
-)
+_SMITHSONIAN_NON_RASTER_EXTS = (".pdf", ".svg", ".zip", ".mp4", ".mov", ".mp3", ".wav", ".xml", ".json", ".html", ".htm",)
 
 
 def _select_smithsonian_media_source(media: dict, allowed_domains) -> tuple[str, int, int]:
@@ -5240,12 +5060,7 @@ def _query_and_score_multidomain_batch(
     for stage_name, api_url, fetcher, items, exc in provider_results:
         if exc is not None:
             if record_errors and error_sink is not None:
-                error_sink.append({
-                    "stage": stage_name,
-                    "url": api_url,
-                    "error_type": type(exc).__name__,
-                    "reason": str(exc),
-                })
+                error_sink.append({"stage": stage_name, "url": api_url, "error_type": type(exc).__name__, "reason": str(exc)})
             logger.warning("Multi-domain fetcher %s failed for %r: %s", fetcher.__name__, search_query, exc)
         elif items:
             raw_candidates.extend(items)
@@ -5373,18 +5188,13 @@ def download_verified_image(url, dest_path, allowed_domains, timeout=12,
 
     if crop_box is not None:
         iw, ih = img.size
-        img = img.crop((
-            int(iw * crop_box[0]), int(ih * crop_box[1]),
-            int(iw * crop_box[2]), int(ih * crop_box[3]),
-        ))
+        img = img.crop((int(iw * crop_box[0]), int(ih * crop_box[1]), int(iw * crop_box[2]), int(ih * crop_box[3]),))
 
     if img.width < min_width or img.height < min_height:
         raise ValueError(f"Image too small: {img.width}x{img.height} (min {min_width}x{min_height})")
     aspect = img.width / max(img.height, 1)
     if img.width <= img.height or aspect < min_aspect:
-        raise ValueError(
-            f"Image is not landscape ({img.width}x{img.height}, aspect={aspect:.2f} < {min_aspect})"
-        )
+        raise ValueError(f"Image is not landscape ({img.width}x{img.height}, aspect={aspect:.2f} < {min_aspect})")
 
     work_rgb = None
     verdict = {"passed": True, "score": 1.0, "flags": [], "ocr_used": False, "metrics": {}}
@@ -5521,11 +5331,7 @@ def _build_openai_ai_4k_provider():
         resp = _safe_ai_http_request(
             "POST",
             endpoint,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-                "User-Agent": PIPELINE_USER_AGENT,
-            },
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": PIPELINE_USER_AGENT},
             json_body={"model": model, "prompt": prompt, "size": req_size, "n": 1},
             timeout=timeout,
             max_bytes=max_json_bytes,
@@ -5674,9 +5480,7 @@ def _run_ai_4k_provider(
     )
     if isinstance(produced, Image.Image):
         if produced.width <= 0 or produced.height <= 0 or produced.width * produced.height > MAX_IMAGE_PIXELS:
-            raise ValueError(
-                f"AI image exceeds max pixel cap ({produced.width}x{produced.height} > {MAX_IMAGE_PIXELS} px)"
-            )
+            raise ValueError(f"AI image exceeds max pixel cap ({produced.width}x{produced.height} > {MAX_IMAGE_PIXELS} px)")
         img = produced.copy()
     elif isinstance(produced, (str, Path)) and Path(produced).is_file():
         p_file = Path(produced)
@@ -6426,12 +6230,7 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "ocr_summary",
 )
 
-OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({
-    "provider_used",
-    "border_clean",
-    "pii_clean",
-    "safety_clean",
-})
+OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({"provider_used", "border_clean", "pii_clean", "safety_clean"})
 
 
 def _is_verified_ai_8k_plate_record(rec: dict) -> bool:
@@ -6516,9 +6315,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "fallback_used": bool(rec.get("fallback_used", False)),
         "fallback_reason": str(rec.get("fallback_reason") or ""),
         "scrim_color": str(rec.get("scrim_color") or REAL_PHOTO_SCRIM_HEX),
-        "scrim_opacity": float(
-            rec.get("scrim_opacity") if rec.get("scrim_opacity") is not None else REAL_PHOTO_SCRIM_OPACITY
-        ),
+        "scrim_opacity": float(rec.get("scrim_opacity") if rec.get("scrim_opacity") is not None else REAL_PHOTO_SCRIM_OPACITY),
         "source_width": src_w,
         "source_height": src_h,
         "is_8k": True if is_ai_8k else _is_native_8k(src_w, src_h),
@@ -6549,11 +6346,7 @@ def _atomic_write_manifest(records: list[dict], manifest_path: Path = MANIFEST_J
     dest.parent.mkdir(parents=True, exist_ok=True)
     normalized = [normalize_manifest_entry(r) for r in records]
     payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(dest.parent),
-        prefix=f".{dest.stem}.",
-        suffix=".tmp.json",
-    )
+    fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=f".{dest.stem}.", suffix=".tmp.json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(payload)
@@ -6690,10 +6483,7 @@ def classify_cached_asset_category(
             unique_colors = int(np.unique(arr, axis=0).shape[0])
         else:
             raw_rgb = thumb.tobytes()
-            unique_colors = len({
-                (raw_rgb[i], raw_rgb[i + 1], raw_rgb[i + 2])
-                for i in range(0, len(raw_rgb), 3)
-            })
+            unique_colors = len({(raw_rgb[i], raw_rgb[i + 1], raw_rgb[i + 2]) for i in range(0, len(raw_rgb), 3)})
         # Natural real photographs have high color diversity; flat/procedural indigo plates have low diversity
         if unique_colors >= 600:
             return "real_photo", 1, False
@@ -7327,33 +7117,19 @@ _WIKIMEDIA_ARCH_SUBVIEW_RE = re.compile(
     r"(?<=[\s_-])(?:mihrab|prayer[\s_-]*hall|entrance|minaret|courtyard|poem|interior|exterior|facade|dome|gate)(?=[\s_-]|$)",
     re.IGNORECASE,
 )
-_MOSQUE_CLUSTER_RE = re.compile(
-    r"(?:^|[\s_./-])(?:mosque|masjid|mihrab|minaret|prayer[\s_-]*hall)(?:[\s_./-]|$)",
-    re.IGNORECASE,
-)
+_MOSQUE_CLUSTER_RE = re.compile(r"(?:^|[\s_./-])(?:mosque|masjid|mihrab|minaret|prayer[\s_-]*hall)(?:[\s_./-]|$)", re.IGNORECASE)
 _FOREIGN_LOCATION_CLUSTER_RE = re.compile(
     r"(?:^|[\s_./-])(mosul|diyarbakir|diyarbakır|yekaterinburg|sharjah|strasbourg|sanok|truskavets|dublin|brussels|beijing|australia)(?:[\s_./-]|$)",
     re.IGNORECASE,
 )
-_NON_REMOTE_SOURCE_TYPES = frozenset(
-    {"indigo_backdrop", "deep_indigo", "ai_4k_plate", "procedural_4k_plate", "transparent_fg"}
-)
+_NON_REMOTE_SOURCE_TYPES = frozenset({"indigo_backdrop", "deep_indigo", "ai_4k_plate", "procedural_4k_plate", "transparent_fg"})
 
 
-_WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(
-    r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited)$",
-    re.IGNORECASE,
-)
+_WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited)$", re.IGNORECASE)
 
 
-_WIKIMEDIA_CATALOG_SUFFIX_RE = re.compile(
-    r"[\s_-]+(?:lccn|loc|nara)[\s_-]*\d{4,12}$",
-    re.IGNORECASE,
-)
-_WIKIMEDIA_FLICKR_ID_SUFFIX_RE = re.compile(
-    r"[\s_-]+\d{7,12}(?:[\s_-]+[a-z0-9]{1,3})?$",
-    re.IGNORECASE,
-)
+_WIKIMEDIA_CATALOG_SUFFIX_RE = re.compile(r"[\s_-]+(?:lccn|loc|nara)[\s_-]*\d{4,12}$", re.IGNORECASE)
+_WIKIMEDIA_FLICKR_ID_SUFFIX_RE = re.compile(r"[\s_-]+\d{7,12}(?:[\s_-]+[a-z0-9]{1,3})?$", re.IGNORECASE)
 
 
 def normalize_wikimedia_series_stem(src_url: str) -> str:
@@ -7468,14 +7244,10 @@ def _audit_manifest_provenance_notes(
             for m in _SCREENING_NOTE_DIM_RE.finditer(notes):
                 nw, nh = int(m.group(1)), int(m.group(2))
                 if nw >= 320 and nh >= 240 and (nw, nh) not in allowed_dims:
-                    issues.append(
-                        f"screening_notes dimension mismatch ({nw}x{nh} != source {sw}x{sh})"
-                    )
+                    issues.append(f"screening_notes dimension mismatch ({nw}x{nh} != source {sw}x{sh})")
                     break
         if _SCREENING_NOTE_8K_RE.search(notes) and not is_8k_eff:
-            issues.append(
-                f"screening_notes claims 'native 8K' when is_8k=False (source {sw}x{sh})"
-            )
+            issues.append(f"screening_notes claims 'native 8K' when is_8k=False (source {sw}x{sh})")
     return issues
 
 
@@ -7558,12 +7330,8 @@ def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
 
 
 _CHAPTER_SHOT_PREFIX_RE = re.compile(r"^ch(\d+)_(\d+)/s(\d+)[a-z]?_", re.IGNORECASE)
-_LEGACY_CROSS_CHAPTER_SHOT_PLATES = frozenset({
-    "ch11_14/s93_digital_transform_hub.jpg",
-})
-_LEGACY_ADJACENT_EXACT_PLATE_REUSE = frozenset({
-    "ch02_04/card_laptop.jpg",
-})
+_LEGACY_CROSS_CHAPTER_SHOT_PLATES = frozenset({"ch11_14/s93_digital_transform_hub.jpg"})
+_LEGACY_ADJACENT_EXACT_PLATE_REUSE = frozenset({"ch02_04/card_laptop.jpg"})
 
 
 def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str], list[str]]:
@@ -7586,9 +7354,7 @@ def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str]
         shot_nums = [k[0] for s in shots if (k := _shot_order_key(s)) is not None]
         if shot_nums and all(abs(sn - file_shot_num) >= 25 for sn in shot_nums):
             miswired_paths.append(rel)
-            violations.append(
-                f"{rel}: cross-chapter plate miswiring (plate s{file_shot_num} bound to {', '.join(shots)})"
-            )
+            violations.append(f"{rel}: cross-chapter plate miswiring (plate s{file_shot_num} bound to {', '.join(shots)})")
     return miswired_paths, violations
 
 
@@ -7738,10 +7504,7 @@ def audit_manifest_themes_parity(
             + ", ".join(orphaned[:5])
         )
     if missing:
-        violations.append(
-            f"media_themes.json missing {len(missing)} active manifest stem(s): "
-            + ", ".join(missing[:5])
-        )
+        violations.append(f"media_themes.json missing {len(missing)} active manifest stem(s): " + ", ".join(missing[:5]))
     drifted_queries: list[str] = []
     drifted_context_ar: list[str] = []
     for e in records:
@@ -7774,12 +7537,7 @@ def audit_manifest_themes_parity(
             f"media_themes.json context_ar drift on {len(drifted_context_ar)} stem(s): "
             + ", ".join(sorted(drifted_context_ar)[:5])
         )
-    return {
-        "ep_dir": ep_dir,
-        "themes_data": themes_data,
-        "violations": violations,
-        "theme_drift_paths": theme_drift_paths,
-    }
+    return {"ep_dir": ep_dir, "themes_data": themes_data, "violations": violations, "theme_drift_paths": theme_drift_paths}
 
 
 def validate_canonical_manifest(
@@ -7932,11 +7690,7 @@ def _build_preflight_report(
         "missing_files_count": 0,
         "hydration_status": "skipped_manifest_only" if manifest_only else "unhydrated",
     }
-    sch = schema_audit or {
-        "schema_uniform": False,
-        "legacy_field_paths": [],
-        "schema_drift_paths": [],
-    }
+    sch = schema_audit or {"schema_uniform": False, "legacy_field_paths": [], "schema_drift_paths": []}
     can = canonical_audit or {
         "invalid_note_paths": [],
         "series_reuse_violations": [],
@@ -8061,6 +7815,60 @@ def _audit_manifest_schema(records: list[dict]) -> dict:
     }
 
 
+def _ms_audit_manifest_resolution_and_source(
+    rec: dict,
+    *,
+    rel: str,
+    eff_w: int,
+    eff_h: int,
+    plate_w: int,
+    plate_h: int,
+    src_type: str,
+    src_cat: str,
+    src_url: str,
+    is_transparent: bool,
+    check_unused: bool,
+    referenced_paths: set[str],
+    state: dict,
+) -> None:
+    is_ai_8k = _is_verified_ai_8k_plate_record(rec)
+    actual_4k = True if is_ai_8k else _is_native_4k(eff_w, eff_h)
+    actual_8k = True if is_ai_8k else _is_native_8k(eff_w, eff_h)
+    declared_4k, declared_8k = rec.get("is_4k"), rec.get("is_8k")
+    if declared_4k is False and declared_8k is True:
+        state["flag_contradiction_paths"].append(rel)
+    if declared_4k is not None and bool(declared_4k) != actual_4k:
+        state["false_4k_paths"].append(rel)
+    if declared_8k is not None and bool(declared_8k) != actual_8k:
+        state["false_8k_paths"].append(rel)
+
+    is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
+    plate_ok_4k = (plate_w == 0 and plate_h == 0) or _is_native_4k(plate_w, plate_h)
+    if actual_4k and plate_ok_4k and not is_downscaled_thumb and declared_4k is not False:
+        state["native_4k_count"] += 1
+    elif not is_transparent:
+        state["sub_4k_paths"].append(rel)
+    if actual_8k and not is_downscaled_thumb:
+        state["native_8k_count"] += 1
+    elif not is_transparent:
+        state["sub_8k_paths"].append(rel)
+    if check_unused and rel not in referenced_paths:
+        state["unused_paths"].append(rel)
+
+    if is_transparent:
+        state["transparent_fg_count"] += 1
+    elif src_type in ("indigo_backdrop", "deep_indigo") or src_cat in ("indigo_backdrop", "deep_indigo"):
+        state["indigo_fallback_count"] += 1
+        state["fallback_paths"].append(rel)
+    elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
+        state["real_photo_count"] += 1
+    elif is_ai_8k:
+        state["ai_8k_plate_count"] += 1
+    else:
+        state["procedural_fallback_count"] += 1
+        state["fallback_paths"].append(rel)
+
+
 def _audit_single_manifest_record(
     rec: dict,
     *,
@@ -8136,42 +7944,11 @@ def _audit_single_manifest_record(
     if rec.get("visual_verified") is True and (not sm_val or sm_val.startswith("automated_")):
         state["invalid_provenance_paths"].append(rel)
 
-    is_ai_8k = _is_verified_ai_8k_plate_record(rec)
-    actual_4k = True if is_ai_8k else _is_native_4k(eff_w, eff_h)
-    actual_8k = True if is_ai_8k else _is_native_8k(eff_w, eff_h)
-    declared_4k, declared_8k = rec.get("is_4k"), rec.get("is_8k")
-    if declared_4k is False and declared_8k is True:
-        state["flag_contradiction_paths"].append(rel)
-    if declared_4k is not None and bool(declared_4k) != actual_4k:
-        state["false_4k_paths"].append(rel)
-    if declared_8k is not None and bool(declared_8k) != actual_8k:
-        state["false_8k_paths"].append(rel)
-
-    is_downscaled_thumb = "/thumb/" in src_url.lower() or "1920px-" in src_url.lower()
-    plate_ok_4k = (plate_w == 0 and plate_h == 0) or _is_native_4k(plate_w, plate_h)
-    if actual_4k and plate_ok_4k and not is_downscaled_thumb and declared_4k is not False:
-        state["native_4k_count"] += 1
-    elif not is_transparent:
-        state["sub_4k_paths"].append(rel)
-    if actual_8k and not is_downscaled_thumb:
-        state["native_8k_count"] += 1
-    elif not is_transparent:
-        state["sub_8k_paths"].append(rel)
-    if check_unused and rel not in referenced_paths:
-        state["unused_paths"].append(rel)
-
-    if is_transparent:
-        state["transparent_fg_count"] += 1
-    elif src_type in ("indigo_backdrop", "deep_indigo") or src_cat in ("indigo_backdrop", "deep_indigo"):
-        state["indigo_fallback_count"] += 1
-        state["fallback_paths"].append(rel)
-    elif src_type in ("remote", "real_photo") or src_cat == "real_photo":
-        state["real_photo_count"] += 1
-    elif is_ai_8k:
-        state["ai_8k_plate_count"] += 1
-    else:
-        state["procedural_fallback_count"] += 1
-        state["fallback_paths"].append(rel)
+    _ms_audit_manifest_resolution_and_source(
+        rec, rel=rel, eff_w=eff_w, eff_h=eff_h, plate_w=plate_w, plate_h=plate_h,
+        src_type=src_type, src_cat=src_cat, src_url=src_url, is_transparent=is_transparent,
+        check_unused=check_unused, referenced_paths=referenced_paths, state=state,
+    )
 
 
 def preflight_media_manifest(
@@ -8193,9 +7970,7 @@ def preflight_media_manifest(
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
 
     if not mpath.is_file():
-        return _empty_preflight_report(
-            verify_live=verify_live, strict_8k=strict_8k, chapter=chapter, manifest_only=manifest_only
-        )
+        return _empty_preflight_report(verify_live=verify_live, strict_8k=strict_8k, chapter=chapter, manifest_only=manifest_only)
 
     raw = json.loads(mpath.read_text(encoding="utf-8"))
     all_records = _normalize_manifest_records(raw)
@@ -8311,9 +8086,7 @@ _INSTITUTIONAL_SKYLINE_QUERY_TOKENS = frozenset({
     "agency", "authority", "bureau", "boardroom", "administration", "council", "tower",
     "commercial", "business", "enterprise", "municipal", "civic", "federal", "state",
 })
-_INSTITUTIONAL_AR_QUERY_TOKENS = frozenset({
-    "وزارة", "الحكومة", "شركة", "بغداد", "مقر", "مبنى", "المؤسسات",
-})
+_INSTITUTIONAL_AR_QUERY_TOKENS = frozenset({"وزارة", "الحكومة", "شركة", "بغداد", "مقر", "مبنى", "المؤسسات"})
 _OFF_SUBJECT_INSTITUTIONAL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("residential interior", ("home office", "living room", "bedroom", "homeoffice", "livingroom", "kitchen interior")),
     ("traffic sign", ("traffic sign", "road sign", "street sign", "highway sign", "no parking", "airport street")),
@@ -8395,16 +8168,12 @@ def audit_manifest_visual_verification(
         vss_raw = entry.get("vision_semantic_score")
         if vss_raw is None:
             if require_provenance:
-                violations.append(
-                    f"{label}: missing required vision_semantic_score (must be >= {MIN_VISION_SEMANTIC_SCORE:.2f})"
-                )
+                violations.append(f"{label}: missing required vision_semantic_score (must be >= {MIN_VISION_SEMANTIC_SCORE:.2f})")
         else:
             try:
                 vscore = float(vss_raw)
                 if vscore < MIN_VISION_SEMANTIC_SCORE:
-                    violations.append(
-                        f"{label}: vision_semantic_score={vscore:.3f} below minimum {MIN_VISION_SEMANTIC_SCORE:.2f}"
-                    )
+                    violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum {MIN_VISION_SEMANTIC_SCORE:.2f}")
             except (TypeError, ValueError):
                 violations.append(f"{label}: invalid vision_semantic_score ({vss_raw!r})")
         if enforce_v6_keys or "ocr_summary" in entry:
@@ -8639,11 +8408,7 @@ def _save_disk_ocr_cache(root_resolved: Path) -> None:
             merged.update(_DISK_OCR_CACHE_MEM)
             _DISK_OCR_CACHE_MEM.update(merged)
             payload = json.dumps(merged, ensure_ascii=False, indent=2)
-            fd, tmp_name = tempfile.mkstemp(
-                dir=str(cache_file.parent),
-                prefix=f".{cache_file.stem}.",
-                suffix=".tmp",
-            )
+            fd, tmp_name = tempfile.mkstemp(dir=str(cache_file.parent), prefix=f".{cache_file.stem}.", suffix=".tmp")
             tmp_path = Path(tmp_name)
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(payload)
@@ -8695,9 +8460,7 @@ def validate_manifest_entry_sha256_and_disk_ocr(
                 h_sha.update(chunk)
         actual_sha = h_sha.hexdigest()
         if actual_sha != sha_str:
-            violations.append(
-                f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
-            )
+            violations.append(f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)")
         try:
             from PIL import Image as _PilImage
             with _PilImage.open(resolved) as _raw_exif_im:
@@ -8738,9 +8501,7 @@ def validate_manifest_entry_sha256_and_disk_ocr(
                         }
                         _save_disk_ocr_cache(root_resolved)
                 if isinstance(ocr_res, dict) and (ocr_res.get("passed") is False or bool(ocr_res.get("flags"))):
-                    violations.append(
-                        f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
-                    )
+                    violations.append(f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})")
             except (ImportError, ModuleNotFoundError) as exc:
                 is_missing_pil = (
                     getattr(exc, "name", "") == "PIL"
@@ -8782,9 +8543,7 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
             or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
             or ("panorama" in cand_low and ar_c >= 1.85)
         ):
-            violations.append(
-                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
-            )
+            violations.append(f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})")
     if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (
         bool(cand_tokens & VINTAGE_HARDWARE_TOKENS)
         or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
@@ -8826,9 +8585,7 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
 
     desc_str = str(entry.get("description") or "")
     if len(desc_str) > MAX_MANIFEST_DESCRIPTION_CHARS:
-        violations.append(
-            f"{label}: description length {len(desc_str)} exceeds {MAX_MANIFEST_DESCRIPTION_CHARS}-char cap"
-        )
+        violations.append(f"{label}: description length {len(desc_str)} exceeds {MAX_MANIFEST_DESCRIPTION_CHARS}-char cap")
 
 
 def _validate_manifest_entry_editorial_and_coherence(
@@ -8916,9 +8673,7 @@ def _validate_manifest_entry_provenance_and_editorial(
     subj_raw = entry.get("subject_tag")
     if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
         violations.append(f"{label}: missing required non-empty subject_tag metadata")
-    _validate_manifest_entry_editorial_and_coherence(
-        entry, label, editorial_fields=editorial_fields, violations=violations,
-    )
+    _validate_manifest_entry_editorial_and_coherence(entry, label, editorial_fields=editorial_fields, violations=violations)
 
 
 def _check_portrait_registry_files(root: Path, episode: str | None, violations: list[str]) -> None:
@@ -8972,9 +8727,7 @@ def audit_manifest_coverage_and_themes(
             code_refs = set()
         unmanifested = sorted(code_refs - manifest_paths)
         if unmanifested:
-            violations.append(
-                f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
-            )
+            violations.append(f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5]))
     if check_themes:
         themes_audit = audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
         violations.extend(themes_audit["violations"])
@@ -9183,11 +8936,7 @@ def _hydrate_single_entry(
             return norm_rel, "download_error", f"Downloaded size {fsize:,} exceeds MAX_IMAGE_BYTES"
         if expected_sha and actual_sha.lower() != expected_sha:
             dest.unlink(missing_ok=True)
-            return (
-                norm_rel,
-                "sha256_mismatch",
-                f"expected {expected_sha}, got {actual_sha}",
-            )
+            return (norm_rel, "sha256_mismatch", f"expected {expected_sha}, got {actual_sha}",)
         return norm_rel, "hydrated", ""
     except Exception as exc:
         return norm_rel, "download_error", f"{type(exc).__name__}: {exc}"
@@ -9633,9 +9382,7 @@ def main():
         return
 
     if args.hydrate_local:
-        report = hydrate_local_assets(
-            manifest_path=mpath, real_dir=rdir, workers=args.workers, chapter=args.chapter,
-        )
+        report = hydrate_local_assets(manifest_path=mpath, real_dir=rdir, workers=args.workers, chapter=args.chapter)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         if not report.get("ok"):
             sys.exit(1)

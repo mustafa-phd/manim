@@ -72,14 +72,7 @@ def find_sources_qa_leaks(text: str) -> list[str]:
     """Return QA/audit-log leak labels found in exported source text."""
     return [label for label, pat in SOURCES_QA_LEAK_PATTERNS if pat.search(text)]
 
-_CANONICAL_WORK_DIRS = (
-    "chapters",
-    "clips",
-    "captions",
-    "audio",
-    "thumbnails",
-    "qc",
-)
+_CANONICAL_WORK_DIRS = ("chapters", "clips", "captions", "audio", "thumbnails", "qc",)
 
 
 def _validate_plugin_relpath(
@@ -112,9 +105,7 @@ def _validate_plugin_relpath(
         base_resolved = Path(base_dir).resolve()
         resolved = (base_resolved / cleaned).resolve()
         if not resolved.is_relative_to(base_resolved):
-            raise ValueError(
-                f"Unsafe {label} {raw!r}: resolves to {resolved}, outside {base_resolved}."
-            )
+            raise ValueError(f"Unsafe {label} {raw!r}: resolves to {resolved}, outside {base_resolved}.")
     return cleaned
 
 
@@ -217,9 +208,7 @@ class EpisodePlugin:
         _validate_plugin_relpath(self.thumbnails_dir, label="thumbnails_dir")
         for f in self.strict_hold_shot_files:
             _validate_plugin_relpath(f, label="strict_hold_shot_files")
-        _validate_plugin_relpath(
-            self.closing_promise_shot_file, label="closing_promise_shot_file", allow_empty=True
-        )
+        _validate_plugin_relpath(self.closing_promise_shot_file, label="closing_promise_shot_file", allow_empty=True)
         for rel_src, _scene, png in self.smoke_targets:
             _validate_plugin_relpath(rel_src, label="smoke_targets.source")
             _validate_plugin_relpath(png, label="smoke_targets.png", allow_slash=False)
@@ -258,9 +247,7 @@ def _assert_inside_videos(
     videos_root = (Path(repo_root).resolve() / "videos").resolve()
     resolved = candidate.resolve()
     if not resolved.is_relative_to(videos_root):
-        raise ValueError(
-            f"Unsafe {label} {str(candidate)!r}: resolves to {resolved}, outside {videos_root}."
-        )
+        raise ValueError(f"Unsafe {label} {str(candidate)!r}: resolves to {resolved}, outside {videos_root}.")
     if not allow_videos_root and resolved == videos_root:
         raise ValueError(f"Unsafe {label} {str(candidate)!r}: must refer to an episode inside {videos_root}.")
     return resolved
@@ -356,23 +343,17 @@ def resolve_contained_episode_file(
     ep_resolved = ep_dir.resolve()
     raw_candidate = ep_resolved / filename
     if raw_candidate.is_symlink():
-        raise ValueError(
-            f"Unsafe {label} {filename!r}: symlinks are forbidden inside episode directory {ep_resolved}."
-        )
+        raise ValueError(f"Unsafe {label} {filename!r}: symlinks are forbidden inside episode directory {ep_resolved}.")
     target = raw_candidate.resolve()
     if not target.is_relative_to(ep_resolved):
-        raise ValueError(
-            f"Unsafe {label} {filename!r}: resolves to {target}, outside episode directory {ep_resolved}."
-        )
+        raise ValueError(f"Unsafe {label} {filename!r}: resolves to {target}, outside episode directory {ep_resolved}.")
     return target
 
 
 def _validate_slug(name: str) -> str:
     cleaned = str(name or "").strip()
     if not EPISODE_SLUG_RE.match(cleaned):
-        raise ValueError(
-            f"Project name {name!r} must match ^[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}$ (letters, digits, _, -)."
-        )
+        raise ValueError(f"Project name {name!r} must match ^[A-Za-z0-9][A-Za-z0-9_-]{{0,63}}$ (letters, digits, _, -).")
     return cleaned
 
 
@@ -410,9 +391,7 @@ def _parse_plugin_thumbnail(raw_thumb: Any, *, repo_base: Path | None) -> Episod
     return EpisodeThumbnailSpec(
         headline_line1=str(thumb.get("headline_line1") or "").strip(),
         headline_line2=str(thumb.get("headline_line2") or "").strip(),
-        subtitle_pillars=tuple(
-            str(p).strip() for p in (thumb.get("subtitle_pillars") or ()) if str(p).strip()
-        ),
+        subtitle_pillars=tuple(str(p).strip() for p in (thumb.get("subtitle_pillars") or ()) if str(p).strip()),
         emblem_path=_validate_plugin_relpath(
             thumb.get("emblem_path") or "",
             label="thumbnail.emblem_path",
@@ -439,12 +418,7 @@ def _parse_plugin_media_bases(raw_bases: Any, *, repo_base: Path | None) -> dict
         if not str(k).strip():
             continue
         clean_k = _validate_plugin_relpath(k, label="media_asset_bases.key", allow_slash=False)
-        clean_v = _validate_plugin_relpath(
-            v,
-            label=f"media_asset_bases[{clean_k!r}]",
-            base_dir=assets_real_base,
-            allow_empty=True,
-        )
+        clean_v = _validate_plugin_relpath(v, label=f"media_asset_bases[{clean_k!r}]", base_dir=assets_real_base, allow_empty=True)
         media_bases[clean_k] = clean_v
     return media_bases
 
@@ -497,15 +471,11 @@ def _parse_episode_plugin_dict(
     raw_editorial = data.get("editorial_rules") if isinstance(data.get("editorial_rules"), Mapping) else {}
     editorial_rules = EpisodeEditorialRules(
         forbidden_terms=_parse_plugin_term_rules(raw_editorial.get("forbidden_terms")),
-        metadata_opening_forbidden_terms=_parse_plugin_term_rules(
-            raw_editorial.get("metadata_opening_forbidden_terms")
-        ),
+        metadata_opening_forbidden_terms=_parse_plugin_term_rules(raw_editorial.get("metadata_opening_forbidden_terms")),
         screen_forbidden_terms=tuple(
             dict(r) for r in (raw_editorial.get("screen_forbidden_terms") or ()) if isinstance(r, Mapping)
         ),
-        phone_emblem_rules=tuple(
-            dict(r) for r in (raw_editorial.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)
-        ),
+        phone_emblem_rules=tuple(dict(r) for r in (raw_editorial.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)),
     )
 
     return EpisodePlugin(
@@ -523,15 +493,9 @@ def _parse_episode_plugin_dict(
         output_stem=_validate_plugin_relpath(
             data.get("output_stem") or slug.replace("-", "_"), label="output_stem", allow_slash=False
         ),
-        chapters_dir=_validate_plugin_relpath(
-            data.get("chapters_dir") or "chapters", label="chapters_dir", base_dir=ep_base
-        ),
-        clips_dir=_validate_plugin_relpath(
-            data.get("clips_dir") or "clips", label="clips_dir", base_dir=ep_base
-        ),
-        captions_dir=_validate_plugin_relpath(
-            data.get("captions_dir") or "captions", label="captions_dir", base_dir=ep_base
-        ),
+        chapters_dir=_validate_plugin_relpath(data.get("chapters_dir") or "chapters", label="chapters_dir", base_dir=ep_base),
+        clips_dir=_validate_plugin_relpath(data.get("clips_dir") or "clips", label="clips_dir", base_dir=ep_base),
+        captions_dir=_validate_plugin_relpath(data.get("captions_dir") or "captions", label="captions_dir", base_dir=ep_base),
         thumbnails_dir=_validate_plugin_relpath(
             data.get("thumbnails_dir") or "thumbnails", label="thumbnails_dir", base_dir=ep_base
         ),
@@ -750,12 +714,7 @@ def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
             title = str(item.get("title_ar") or item.get("title") or item.get("title_en") or "").strip()
             if not title:
                 raise ValueError(f"Empty chapter title at entry #{idx} in {src}")
-            entry: dict[str, object] = {
-                "index": idx,
-                "timestamp": ts_str,
-                "start_seconds": sec,
-                "title": title,
-            }
+            entry: dict[str, object] = {"index": idx, "timestamp": ts_str, "start_seconds": sec, "title": title}
             if item.get("title_en"):
                 entry["title_en"] = str(item["title_en"]).strip()
             chapters.append(entry)
@@ -764,12 +723,7 @@ def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
         if md_chapters:
             for ch in md_chapters:
                 chapters.append(
-                    {
-                        "index": ch["index"],
-                        "timestamp": ch["timestamp"],
-                        "start_seconds": ch["start_seconds"],
-                        "title": ch["title"],
-                    }
+                    {"index": ch["index"], "timestamp": ch["timestamp"], "start_seconds": ch["start_seconds"], "title": ch["title"]}
                 )
         else:
             for raw_line in raw_text.splitlines():
@@ -793,9 +747,7 @@ def parse_chapters_file(path: Path | str) -> list[dict[str, object]]:
     if not chapters:
         raise ValueError(f"No chapters found in {src}")
     if chapters[0]["start_seconds"] != 0:
-        raise ValueError(
-            f"First chapter must start at 00:00, got {chapters[0]['timestamp']!r} in {src}"
-        )
+        raise ValueError(f"First chapter must start at 00:00, got {chapters[0]['timestamp']!r} in {src}")
     for i in range(1, len(chapters)):
         if int(chapters[i]["start_seconds"]) <= int(chapters[i - 1]["start_seconds"]):
             raise ValueError(
@@ -824,9 +776,7 @@ def _validate_dest(dest_dir: str | Path, base_dir: str | Path | None) -> Path:
         try:
             candidate.relative_to(base_resolved)
         except ValueError as exc:
-            raise ValueError(
-                f"Destination {dest_dir!r} escapes allowed base directory {base_resolved}"
-            ) from exc
+            raise ValueError(f"Destination {dest_dir!r} escapes allowed base directory {base_resolved}") from exc
         return candidate
 
     if ".." in dest_path.parts:
@@ -888,9 +838,7 @@ def _render_episode_json(slug: str, title: str) -> str:
         "strict_hold_shot_files": [],
         "closing_promise_shot_file": "",
         "forbidden_cover_keys": ["vertical-9x16", "shorts", "vertical"],
-        "smoke_targets": [
-            ["chapters/shots01_intro.py", "S01Intro", "smoke_S01Intro.png"],
-        ],
+        "smoke_targets": [["chapters/shots01_intro.py", "S01Intro", "smoke_S01Intro.png"]],
         "chapters": [
             {
                 "index": 1,
@@ -909,61 +857,13 @@ def _render_episode_json(slug: str, title: str) -> str:
             "banner_path": "",
             "hero_render_mode": "editorial_indigo",
         },
-        "media_asset_bases": {
-            "shots01_intro.py": "",
-            "realmedia.py": "",
-        },
+        "media_asset_bases": {"shots01_intro.py": "", "realmedia.py": ""},
         "phone_tiles": [],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def _render_starter_shot_intro(slug: str, title: str) -> str:
-    """Return a ready-to-render starter ``chapters/shots01_intro.py`` built to studio visual standards."""
-    del title  # Canonical Arabic title is sourced directly from episode_facts.EPISODE_FACTS.
-    safe_slug = json.dumps(slug, ensure_ascii=False)
-    subtitle_ar = json.dumps(
-        "قراءة تحليلية هادئة مبنية على البيانات والوثائق الرسمية",
-        ensure_ascii=False,
-    )
-    return f'''"""Chapter 1 starter shot for episode {safe_slug}.
-
-Ready-to-render Manim scene discovered automatically by ``pipeline/build_video.py``
-and audited by ``pipeline/qc_local.py --episode <slug>``.
-"""
-from __future__ import annotations
-
-import math
-
-from manim import (
-    ORIGIN,
-    PI,
-    UP,
-    Circle,
-    Dot,
-    GrowFromCenter,
-    Line,
-    Rotate,
-    VGroup,
-    config,
-    linear,
-)
-
-from components.arabic import pop_in
-from components.cards import rtl_grid
-from components.shot_helpers import attach_fg_float, attach_fg_pulse
-from components.sync import ShotScene
-from components.tokens import C, SIZE
-
-try:
-    from episode_facts import EPISODE_FACTS
-except ImportError:
-    from ..episode_facts import EPISODE_FACTS
-
-EPISODE_SLUG = EPISODE_FACTS.episode_slug
-EPISODE_TITLE = EPISODE_FACTS.episode_title_ar
-INTRO_SUBTITLE_AR = {subtitle_ar}
-
+_EP_STARTER_SHOT_INTRO_CLASS_BODY = '''
 
 class S01Intro(ShotScene):
     """Opening title shot with 52pt RTL header, boxless high-contrast orbital visual, and smooth motion."""
@@ -1040,6 +940,52 @@ __all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "INTRO_SUBTITLE_AR", "S01Intro"]
 '''
 
 
+def _render_starter_shot_intro(slug: str, title: str) -> str:
+    """Return a ready-to-render starter ``chapters/shots01_intro.py`` built to studio visual standards."""
+    del title  # Canonical Arabic title is sourced directly from episode_facts.EPISODE_FACTS.
+    safe_slug = json.dumps(slug, ensure_ascii=False)
+    subtitle_ar = json.dumps("قراءة تحليلية هادئة مبنية على البيانات والوثائق الرسمية", ensure_ascii=False)
+    header = f'''"""Chapter 1 starter shot for episode {safe_slug}.
+
+Ready-to-render Manim scene discovered automatically by ``pipeline/build_video.py``
+and audited by ``pipeline/qc_local.py --episode <slug>``.
+"""
+from __future__ import annotations
+
+import math
+
+from manim import (
+    ORIGIN,
+    PI,
+    UP,
+    Circle,
+    Dot,
+    GrowFromCenter,
+    Line,
+    Rotate,
+    VGroup,
+    config,
+    linear,
+)
+
+from components.arabic import pop_in
+from components.cards import rtl_grid
+from components.shot_helpers import attach_fg_float, attach_fg_pulse
+from components.sync import ShotScene
+from components.tokens import C, SIZE
+
+try:
+    from episode_facts import EPISODE_FACTS
+except ImportError:
+    from ..episode_facts import EPISODE_FACTS
+
+EPISODE_SLUG = EPISODE_FACTS.episode_slug
+EPISODE_TITLE = EPISODE_FACTS.episode_title_ar
+INTRO_SUBTITLE_AR = {subtitle_ar}
+'''
+    return header + _EP_STARTER_SHOT_INTRO_CLASS_BODY
+
+
 def _render_starter_chapter_drivers(slug: str) -> str:
     """Return a ready-to-render starter ``chapters/drivers.py`` module exposing ``Chapter01``."""
     safe_slug = json.dumps(slug, ensure_ascii=False)
@@ -1090,10 +1036,7 @@ def _render_episode_config(slug: str, title: str) -> str:
     safe_stem = json.dumps(stem, ensure_ascii=False)
     safe_title = json.dumps(title, ensure_ascii=False)
     safe_en_title = json.dumps(_derive_localized_title_en(slug), ensure_ascii=False)
-    safe_en_desc = json.dumps(
-        f"Data-driven institutional analysis episode ({slug}).",
-        ensure_ascii=False,
-    )
+    safe_en_desc = json.dumps(f"Data-driven institutional analysis episode ({slug}).", ensure_ascii=False)
     safe_ar_nar = json.dumps(_STARTER_NARRATION_AR, ensure_ascii=False)
     safe_en_nar = json.dumps(_STARTER_NARRATION_EN, ensure_ascii=False)
     safe_ar_sdh = json.dumps(_STARTER_SDH_AR, ensure_ascii=False)
@@ -1223,10 +1166,7 @@ def _analytics_cadence_export_profiles() -> dict[str, dict[str, object]]:
         ),
         "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k",
     }
-    tts_mastering_fb = {
-        **tts_mastering_yt,
-        "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k",
-    }
+    tts_mastering_fb = {**tts_mastering_yt, "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"}
     return {
         "youtube-8k60": {
             "platform": "YouTube",
@@ -1495,14 +1435,7 @@ def _render_script_segments(slug: str) -> str:
                 "ar": _STARTER_NARRATION_AR,
                 "en": _STARTER_NARRATION_EN,
             },
-            {
-                "segment_id": "sdh_01",
-                "kind": "sdh",
-                "chapter": 1,
-                "duration_s": 1.1,
-                "ar": _STARTER_SDH_AR,
-                "en": _STARTER_SDH_EN,
-            },
+            {"segment_id": "sdh_01", "kind": "sdh", "chapter": 1, "duration_s": 1.1, "ar": _STARTER_SDH_AR, "en": _STARTER_SDH_EN},
         ],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
@@ -1538,9 +1471,7 @@ def scaffold_project(
         if not dest.is_dir():
             raise FileExistsError(f"Destination exists and is not a directory: {dest}")
         if any(dest.iterdir()) and not force:
-            raise FileExistsError(
-                f"Destination directory is not empty: {dest} (pass --force to overwrite)"
-            )
+            raise FileExistsError(f"Destination directory is not empty: {dest} (pass --force to overwrite)")
 
     dest.mkdir(parents=True, exist_ok=True)
     for work_dir in _CANONICAL_WORK_DIRS:
@@ -1615,9 +1546,7 @@ def new_episode_main(argv: list[str] | None = None) -> int:
     if subcommand_new:
         raw_argv = raw_argv[1:]
 
-    parser = argparse.ArgumentParser(
-        description="Scaffold a ready-to-render Manim studio episode workspace."
-    )
+    parser = argparse.ArgumentParser(description="Scaffold a ready-to-render Manim studio episode workspace.")
     parser.add_argument("dest_dir", help="Episode slug (under videos/<slug>/) or destination directory.")
     parser.add_argument("--title", default=None, help="Episode title (applied to episode.json & script.txt).")
     parser.add_argument("--name", default=None, help="Explicit episode slug override.")
@@ -1626,11 +1555,7 @@ def new_episode_main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional base directory containment boundary; rejects any destination escaping it.",
     )
-    parser.add_argument(
-        "--repo-root",
-        default=None,
-        help="Optional repository root override (default: detected repo root).",
-    )
+    parser.add_argument("--repo-root", default=None, help="Optional repository root override (default: detected repo root).")
     parser.add_argument(
         "--in-videos",
         action="store_true",
