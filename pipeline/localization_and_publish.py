@@ -44,6 +44,7 @@ from pipeline.common import (
     DEFAULT_FFPROBE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT,
     DUBBING_SFX_GAIN_BOUNDS_DB,
+    FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     MAX_CAPTION_DUR_S,
     MIN_CAPTION_DUR_S,
     MIN_CAPTION_GAP_S,
@@ -2004,7 +2005,12 @@ def verify_master_export(
     except ValueError as exc:
         return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False}, prof=norm_profile)
 
-    cmd = ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-i", safe_path]
+    cmd = [
+        "ffprobe", "-v", "error", "-print_format", "json",
+        "-show_format", "-show_streams",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+        "-i", safe_path,
+    ]
     try:
         proc = run_subprocess(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:

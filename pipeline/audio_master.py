@@ -60,6 +60,7 @@ from pipeline.common import (
     DEFAULT_PACKAGE_TIMEOUT,
     DUBBING_SFX_GAIN_BOUNDS_DB,
     EXPORT_PROFILE_ALIASES,
+    FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     TTML_1_0_NAMESPACE,
     TTML_1_0_VERSION,
     WCAG_BG_HEADROOM_DB,
@@ -1340,9 +1341,6 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
     return srt_path, vtt_path, len(cues), problems
 
 
-FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
-
-
 # ---------------------------------------------------------------------------
 # FFmpeg Subtitle Filter Escaping & Lossless Mezzanine Chapter Concatenation
 # ---------------------------------------------------------------------------
@@ -1541,7 +1539,10 @@ def _am_append_deduped_sfx(
     in_idx = start_input_idx
     cue_counter = 0
     for u_idx, (file_key, instances) in enumerate(grouped_sfx.items()):
-        cmd.extend(["-i", _safe_ffmpeg_io_path(file_key, label=f"sfx[{u_idx}].file")])
+        cmd.extend([
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+            "-i", _safe_ffmpeg_io_path(file_key, label=f"sfx[{u_idx}].file"),
+        ])
         if len(instances) == 1:
             delay_ms, gain_db = instances[0]
             cue_counter += 1
@@ -2059,7 +2060,10 @@ def build_dynamic_ducked_mix_cmd(
     k = _am_append_deduped_sfx(cmd, graph, bg_labels, grouped_sfx, mix_fmt, start_input_idx=1, gain_fmt=".2f")
 
     if m_path is not None:
-        cmd.extend(["-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(m_path, label="music_path")])
+        cmd.extend([
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+            "-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(m_path, label="music_path"),
+        ])
         dyn_vol = build_tension_ducking_filter(
             cue_list,
             base_db=eff_music_db,
@@ -3268,7 +3272,10 @@ def build_mix_cmd(
     )
 
     if music_s is not None:
-        cmd.extend(["-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(music_s, label="music")])
+        cmd.extend([
+            "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+            "-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(music_s, label="music"),
+        ])
         graph.append(
             f"[{k}:a]{resample},aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]"
         )

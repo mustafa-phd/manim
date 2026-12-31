@@ -46,8 +46,9 @@ def bootstrap_cli_package(package: str | None, module_file: str | Path | None = 
 
 bootstrap_cli_package(__package__, __file__)
 
-# Canonical decompression-bomb cap & headless Chromium SVG isolation flags (Layer-0, zero components.* imports)
+# Canonical decompression-bomb cap, FFmpeg local protocol whitelist & headless Chromium SVG isolation flags
 MAX_IMAGE_PIXELS = 120_000_000  # 120 MP decompression-bomb cap (supports native 8K 3:2 DSLR photos)
+FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 CHROMIUM_SVG_ISOLATION_ARGS: tuple[str, ...] = (
     "--no-sandbox",
@@ -1414,6 +1415,7 @@ def ffprobe_field(
     cmd.extend([
         "-show_entries", entries,
         "-of", "default=noprint_wrappers=1:nokey=1",
+        "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i", safe_path,
     ])
     exec_fn = runner or run_subprocess
@@ -1468,7 +1470,7 @@ def ffprobe_json(
         cmd.append("-show_format")
     for entry in (entries or ()):
         cmd.extend(["-show_entries", entry])
-    cmd.extend(["-of", "json", "-i", safe_path])
+    cmd.extend(["-of", "json", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_path])
     exec_fn = runner or run_subprocess
     res = exec_fn(cmd, check=check, on_error="raise", timeout=timeout)
     if not check and getattr(res, "returncode", 0) != 0:
@@ -1595,6 +1597,7 @@ __all__ = sorted({
     "DEFAULT_QC_FFMPEG_TIMEOUT",
     "DUBBING_SFX_GAIN_BOUNDS_DB",
     "EXPORT_PROFILE_ALIASES",
+    "FFMPEG_LOCAL_PROTOCOL_WHITELIST",
     "MAX_CAPTION_DUR_S",
     "MAX_IMAGE_PIXELS",
     "MIN_CAPTION_DUR_S",

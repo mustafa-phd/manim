@@ -1259,7 +1259,7 @@ _ICON_SEARCH_SUBDIRS: tuple[str, ...] = (
 )
 _FILE_DIGEST_STAT_CACHE: dict[str, tuple[int, int, bytes]] = {}
 _VISUAL_ASSETS_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
-_ICONS_DIR_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], bytes]] = {}
+_ICONS_DIR_DIGEST_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], bytes]] = {}
 _ICONS_DIR_INDEX_CACHE: dict[str, tuple[tuple[tuple[str, int], ...], dict[str, Path]]] = {}
 _EPISODE_REFERENCED_ICONS_CACHE: dict[
     tuple[str, str],
@@ -1497,29 +1497,26 @@ def _icons_assets_digest(root: Path, *, episode_dir: Path | None = None) -> byte
     if not _icons_dir_is_large(icons_dir):
         return _bv_hash_asset_entries(b"icons:full\x00", _iter_visual_asset_entries(root, subdirs=("icons",)))
 
-    dir_sig = _dir_tree_mtime_signature(icons_dir)
     if episode_dir is not None:
-        h = hashlib.sha256(b"icons:scoped\x00")
-        for rel_dir, mtime_ns in dir_sig:
-            h.update(f"{rel_dir}:{mtime_ns}\x00".encode())
+        dir_sig = _dir_tree_mtime_signature(icons_dir)
+        scoped_entries: list[tuple[str, Path, int, int]] = []
         for rel, p in _discover_episode_referenced_icon_files(root, episode_dir, dir_sig=dir_sig):
             try:
                 st = p.stat()
             except OSError:
                 continue
-            h.update(rel.encode("utf-8"))
-            h.update(b"\x00")
-            h.update(_digest_file_stat_cached(p, st.st_size, st.st_mtime_ns))
-            h.update(b"\x00")
-        return h.digest()
+            scoped_entries.append((rel, p, st.st_size, st.st_mtime_ns))
+        return _bv_hash_asset_entries(b"icons:scoped\x00", scoped_entries)
 
+    entries = _iter_visual_asset_entries(root, subdirs=("icons",))
+    file_sig = tuple((rel, size, mtime_ns) for rel, _, size, mtime_ns in entries)
     cache_key = str(icons_dir.resolve())
     cached = _ICONS_DIR_DIGEST_CACHE.get(cache_key)
-    if cached is not None and cached[0] == dir_sig:
+    if cached is not None and cached[0] == file_sig:
         return cached[1]
 
-    digest = _bv_hash_asset_entries(b"icons:dir_cached\x00", _iter_visual_asset_entries(root, subdirs=("icons",)))
-    _ICONS_DIR_DIGEST_CACHE[cache_key] = (dir_sig, digest)
+    digest = _bv_hash_asset_entries(b"icons:full\x00", entries)
+    _ICONS_DIR_DIGEST_CACHE[cache_key] = (file_sig, digest)
     return digest
 
 
@@ -1527,9 +1524,10 @@ def _shared_visual_assets_digest(root: Path, *, episode_dir: Path | None = None)
     """Return a cached SHA-256 digest covering visual asset directories under `root/assets/`.
 
     Small directories (`brand`, `emblems`, `people`, `products`, `fonts`) are always stat-checked
-    directly. Large `assets/icons/` trees (>256 files) are scoped to episode-referenced icons plus
-    directory mtime signatures when `episode_dir` is given, or cached by directory mtime signature
-    otherwise, avoiding repeated 36,055-file walks across chapters.
+    directly and cached by file-level `(rel, size, mtime_ns)` signatures. Large `assets/icons/`
+    trees (>256 files) hash episode-referenced icon file contents when `episode_dir` is given, or
+    full icon file contents cached by file-level `(rel, size, mtime_ns)` signatures otherwise,
+    keeping build digests deterministic across checkouts and sensitive to in-place edits.
     """
     non_icon_entries = _iter_visual_asset_entries(root, subdirs=_NON_ICON_VISUAL_SUBDIRS)
     non_icon_sig = tuple((rel, size, mtime_ns) for rel, _, size, mtime_ns in non_icon_entries)

@@ -27,6 +27,7 @@ if __package__ in (None, ""):
 
 from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
 from pipeline.common import (
+    FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     _atomic_write_bytes,
     _atomic_write_text,
     _safe_ffmpeg_io_path,
@@ -144,7 +145,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
         [
             ffprobe_bin, "-v", "error",
             "-show_entries", "stream=index:stream_tags=language",
-            "-of", "json", "-i", safe_src,
+            "-of", "json", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_src,
         ],
         check=True,
         on_error="raise",
@@ -168,6 +169,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
         run_subprocess(
             [
                 ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
                 "-i", safe_src, "-map", "0", "-c", "copy", "-map_metadata", "-1",
                 *lang_args, "-use_editlist", "0",
                 "-movflags", "+faststart+negative_cts_offsets", safe_tmp,
@@ -184,7 +186,11 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
                 f"C2PA JUMBF markers persisted after FFmpeg remux of {src.name}: {post_scan['markers']}"
             )
         run_subprocess(
-            [ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror", "-i", safe_tmp, "-f", "null", "-"],
+            [
+                ffmpeg_bin, "-hide_banner", "-v", "error", "-xerror",
+                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
+                "-i", safe_tmp, "-f", "null", "-",
+            ],
             check=True,
             on_error="raise",
             timeout=timeout,
@@ -246,7 +252,7 @@ def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     cmd = [
         ffprobe_bin, "-v", "error",
         "-show_entries", "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
-        "-of", "json", "-i", safe_path,
+        "-of", "json", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_path,
     ]
     try:
         p = run_subprocess(cmd, check=False, timeout=timeout)
