@@ -886,6 +886,63 @@ def _make_kufi_decimal_mob_class(font_name: str, text_weight, font_size: float, 
     return _kufi_mob_factory
 
 
+@lru_cache(maxsize=1)
+def _kufi_decimal_number_cls():
+    """Return a cached `DecimalNumber` subclass that builds glyphs without touching Manim's global cache."""
+    from manim import DOWN, ORIGIN, RIGHT, UP, DecimalNumber
+
+    class _IsolatedKufiDecimal(DecimalNumber):
+        def _build_glyph(self, string: str, **kwargs):
+            mob = self.mob_class(string, **kwargs)
+            mob.font_size = self._font_size
+            return mob
+
+        def _set_submobjects_from_number(self, number: float) -> None:
+            self.number = number
+            self.submobjects = []
+
+            num_string = self._get_num_string(number)
+            self.add(*(self._build_glyph(ch) for ch in num_string))
+
+            if self.show_ellipsis:
+                self.add(self._build_glyph("...", color=self.color))
+
+            self.arrange(
+                buff=self.digit_buff_per_font_unit * self._font_size,
+                aligned_edge=DOWN,
+            )
+
+            if self.unit is not None:
+                self.unit_sign = self._build_glyph(self.unit)
+                self.add(
+                    self.unit_sign.next_to(
+                        self,
+                        direction=RIGHT,
+                        buff=(self.unit_buff_per_font_unit + self.digit_buff_per_font_unit)
+                        * self._font_size,
+                        aligned_edge=DOWN,
+                    )
+                )
+
+            self.move_to(ORIGIN)
+
+            for i, c in enumerate(num_string):
+                if c == "-" and len(num_string) > i + 1:
+                    self[i].align_to(self[i + 1], UP)
+                    self[i].shift(self[i + 1].height * DOWN / 2)
+                elif c == ",":
+                    self[i].shift(self[i].height * DOWN / 2)
+            if self.unit and self.unit.startswith("^"):
+                self.unit_sign.align_to(self, UP)
+
+            self.initial_height = self.height
+
+            if self.include_background_rectangle:
+                self.add_background_rectangle()
+
+    return _IsolatedKufiDecimal
+
+
 def ar_decimal_number(
     value: float,
     *,
@@ -897,27 +954,21 @@ def ar_decimal_number(
     **kw,
 ):
     """Canonical LaTeX-free DecimalNumber backed by bold Noto Kufi Arabic `Text`."""
-    from manim import BOLD, DecimalNumber
-    import manim.mobject.text.numbers as _numbers_mod
+    from manim import BOLD
 
     eff_size = max(float(size), float(MIN_FONT_SIZE))
     eff_weight = BOLD if weight is None else weight
     eff_color = _NUMERIC_TITLE_ACCENT_LIFT.get(str(color).strip().upper(), color) if color is not None else color
 
-    saved_map = dict(_numbers_mod.string_to_mob_map)
-    try:
-        dn = DecimalNumber(
-            value,
-            num_decimal_places=num_decimal_places,
-            group_with_commas=group_with_commas,
-            font_size=eff_size,
-            color=eff_color,
-            mob_class=_make_kufi_decimal_mob_class(AR_FONT, eff_weight, eff_size, eff_color),
-            **kw,
-        )
-    finally:
-        _numbers_mod.string_to_mob_map.clear()
-        _numbers_mod.string_to_mob_map.update(saved_map)
+    dn = _kufi_decimal_number_cls()(
+        value,
+        num_decimal_places=num_decimal_places,
+        group_with_commas=group_with_commas,
+        font_size=eff_size,
+        color=eff_color,
+        mob_class=_make_kufi_decimal_mob_class(AR_FONT, eff_weight, eff_size, eff_color),
+        **kw,
+    )
     dn.font = AR_FONT
     dn._final_value = value
     dn._base_font_size = float(eff_size)
