@@ -827,8 +827,8 @@ def test_stereo_wav_passthrough_and_mezzanine_4k_8k_isolation(tmp_path: Path, mo
         wf.setsampwidth(2)
         wf.setframerate(48000)
         wf.writeframes(b"\x00\x00\x00\x00" * 4800)
-    assert audio_master._is_riff_wav_file(mixed_wav) is True
-    assert audio_master._is_riff_wav_file(raw_pcm) is False
+    assert audio_master.is_riff_wav_file(mixed_wav) is True
+    assert audio_master.is_riff_wav_file(raw_pcm) is False
 
     seen_export_cmds: list[list[str]] = []
     monkeypatch.setattr(
@@ -4840,12 +4840,12 @@ def test_ttml10_paragraph_level_default_style_ar_and_en():
     """Verify AR and EN TTML 1.0 tracks attach style='defaultStyle' directly on every <p> cue element."""
     import xml.etree.ElementTree as ET
 
-    from pipeline import qc_core
+    from pipeline import captions
 
     cap_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions"
     for fname, direction in (("captions.ar.ttml", "rtl"), ("captions.en.ttml", "ltr")):
         root = ET.parse(cap_dir / fname).getroot()
-        errs = qc_core.validate_ttml_paragraph_styles(root, expected_direction=direction)
+        errs = captions.validate_ttml_styles(root, expected_direction=direction)
         assert errs == [], f"{fname} failed TTML paragraph style validation: {errs}"
         p_elems = [el for el in root.iter() if el.tag.endswith("}p") or el.tag == "p"]
         assert len(p_elems) == 403
@@ -4854,7 +4854,7 @@ def test_ttml10_paragraph_level_default_style_ar_and_en():
     ar_root = ET.parse(cap_dir / "captions.ar.ttml").getroot()
     first_p = next(el for el in ar_root.iter() if el.tag.endswith("}p") or el.tag == "p")
     first_p.attrib.pop("style", None)
-    mutated_errs = qc_core.validate_ttml_paragraph_styles(ar_root, expected_direction="rtl")
+    mutated_errs = captions.validate_ttml_styles(ar_root, expected_direction="rtl")
     assert len(mutated_errs) >= 1
 
 
@@ -4863,7 +4863,6 @@ def test_make_captions_compiles_bilingual_sdh_parity(tmp_path: Path):
     import xml.etree.ElementTree as ET
 
     from pipeline import captions as cap_mod
-    from pipeline import qc_core
 
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
     ar_srt, ar_vtt, n_cues, problems = build_video.generate_captions(
@@ -4885,10 +4884,10 @@ def test_make_captions_compiles_bilingual_sdh_parity(tmp_path: Path):
     assert cap_mod.validate(
         cap_mod.parse_subtitles(ar_srt.read_text(encoding="utf-8")), max_cpl=42, max_cps=20.0, require_rtl_marks=True
     ) == []
-    assert qc_core.validate_ttml_paragraph_styles(
+    assert cap_mod.validate_ttml_styles(
         ET.parse(tmp_path / "captions.ar.ttml").getroot(), expected_direction="rtl"
     ) == []
-    assert qc_core.validate_ttml_paragraph_styles(
+    assert cap_mod.validate_ttml_styles(
         ET.parse(tmp_path / "captions.en.ttml").getroot(), expected_direction="ltr"
     ) == []
 
@@ -5218,7 +5217,7 @@ def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Pa
 def test_ttml10_element_scoped_styles_and_english_readability_qc(tmp_path: Path):
     """TTML 1.0 separates bodyStyle/defaultStyle, rejects body/div non-inheritable attrs, and validates English TTML."""
     import xml.etree.ElementTree as ET
-    from pipeline import captions as cap_mod, qc_core, qc_local
+    from pipeline import captions as cap_mod, qc_local
 
     cues_ar = [{"start": 0.0, "end": 2.0, "lines": [cap_mod.apply_rtl_marks("مرحبا بالعالم")]}]
     xml_ar = cap_mod.render_ttml_xml(cues_ar, language="ar", direction="rtl", apply_rtl=False)
@@ -5226,13 +5225,13 @@ def test_ttml10_element_scoped_styles_and_english_readability_qc(tmp_path: Path)
     body_ar = root_ar.find("{http://www.w3.org/ns/ttml}body")
     assert body_ar is not None and body_ar.attrib.get("style") == "bodyStyle"
     assert cap_mod.validate_ttml_xml(xml_ar, expected_language="ar", expected_direction="rtl")["ok"] is True
-    assert qc_core.validate_ttml_paragraph_styles(root_ar, expected_direction="rtl") == []
+    assert cap_mod.validate_ttml_styles(root_ar, expected_direction="rtl") == []
 
     # Reject non-inheritable backgroundColor/unicodeBidi attached to <body>
     bad_body = xml_ar.replace('style="bodyStyle"', 'style="bodyStyle defaultStyle"')
     rep_body = cap_mod.validate_ttml_xml(bad_body, expected_language="ar", expected_direction="rtl")
     assert rep_body["ok"] is False and any("TTML_BODY_STYLE" in v for v in rep_body["violations"])
-    assert any("TTML_BODY_STYLE" in v for v in qc_core.validate_ttml_paragraph_styles(ET.fromstring(bad_body), expected_direction="rtl"))
+    assert any("TTML_BODY_STYLE" in v for v in cap_mod.validate_ttml_styles(ET.fromstring(bad_body), expected_direction="rtl"))
 
     # Reject unstyled <p> cues and non-embed RTL <p> cues, and survive cyclic <style> refs
     bare_p = xml_ar.replace('style="defaultStyle">', ">")

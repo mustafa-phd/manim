@@ -65,8 +65,8 @@ from pipeline.common import (
     TTML_1_0_VERSION,
     WCAG_BG_HEADROOM_DB,
     parse_loudnorm_json_stderr,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
+    atomic_write_text,
+    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature,
     ffprobe_json,
@@ -127,7 +127,7 @@ _SOXR_FALLBACK_WARNED = False
 _UNSET_BASE_DIR: object = object()
 
 
-def _is_riff_wav_file(path: Path) -> bool:
+def is_riff_wav_file(path: Path) -> bool:
     """Return True when ``path`` is an existing RIFF/WAVE file (never raw headerless PCM)."""
     if not path.is_file():
         return path.suffix.lower() == ".wav"
@@ -152,7 +152,7 @@ def _is_raw_pcm_input(path: str | Path, *, voice_pcm: bool = False) -> bool:
     recognizes ``.pcm``/``.raw`` suffixes, and never misclassifies valid RIFF/WAVE files.
     """
     p = Path(path)
-    if p.is_file() and _is_riff_wav_file(p):
+    if p.is_file() and is_riff_wav_file(p):
         return False
     if bool(voice_pcm) or p.suffix.lower() in {".pcm", ".raw"}:
         return True
@@ -870,7 +870,7 @@ def align_voiceover_cues(words_path, script_path=SCRIPT_PATH, audio_duration=Non
         "sentences": rows,
     }
     out_ledger = Path(out_ledger)
-    _atomic_write_text(out_ledger, json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_text(out_ledger, json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
     return ledger, out_ledger
 
 
@@ -914,7 +914,7 @@ def build_sfx_timeline(cue_events, sfx_dir=SFX_DIR, out_path=BUILD_DIR / "sfx.ti
     sounds.sort(key=lambda s: s["t"])
     payload = {"sounds": sounds}
     out_path = Path(out_path)
-    _atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_text(out_path, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_path
 
 
@@ -1148,7 +1148,7 @@ def merge_chapter_sfx_timelines(
         payload["layout_issues"] = []
         payload["late_cues"] = []
         payload["clamped_warnings"] = []
-        _atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return payload, out_file
 
     durations = [float(ch["duration"]) for ch in chapters]
@@ -1244,7 +1244,7 @@ def merge_chapter_sfx_timelines(
     payload["layout_issues"] = merged_layout_issues
     payload["late_cues"] = merged_late_cues
     payload["clamped_warnings"] = clamped_warnings
-    _atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_text(out_file, json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload, out_file
 
 
@@ -1541,7 +1541,7 @@ def _am_append_deduped_sfx(
     for u_idx, (file_key, instances) in enumerate(grouped_sfx.items()):
         cmd.extend([
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-i", _safe_ffmpeg_io_path(file_key, label=f"sfx[{u_idx}].file"),
+            "-i", safe_ffmpeg_io_path(file_key, label=f"sfx[{u_idx}].file"),
         ])
         if len(instances) == 1:
             delay_ms, gain_db = instances[0]
@@ -1571,7 +1571,7 @@ def _build_silent_wav_cmd(out_wav: Path, duration: float) -> list[str]:
         "-f", "lavfi",
         "-i", f"anullsrc=r={DUBBING_STEM_SAMPLE_RATE}:cl=stereo",
         "-t", f"{duration:.6f}",
-        *_am_dubbing_wav_out_args(_safe_ffmpeg_io_path(out_wav, label="out_wav")),
+        *_am_dubbing_wav_out_args(safe_ffmpeg_io_path(out_wav, label="out_wav")),
     ]
 
 
@@ -1595,8 +1595,8 @@ def _render_dialogue_stem(
     When ``voice_pcm=True`` or ``voice_path`` is raw ``.pcm``/``.raw`` without a RIFF
     header, supplies explicit ``-f s16le -ar 24000 -ac 1`` FFmpeg input flags.
     """
-    safe_voice = _safe_ffmpeg_io_path(voice_path, label="voice_path")
-    safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
+    safe_voice = safe_ffmpeg_io_path(voice_path, label="voice_path")
+    safe_out = safe_ffmpeg_io_path(out_wav, label="out_wav")
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_path, voice_pcm=voice_pcm) else []
     dlg_fmt = _mix_format_filter(use_soxr=use_soxr)
     trim_stage = f"atrim=0:{duration:.6f},asetpts=PTS-STARTPTS"
@@ -1759,7 +1759,7 @@ def _render_sfx_bus_stem(
     cmd.extend([
         "-filter_complex", ";".join(graph),
         "-map", "[sfxout]",
-        *_am_dubbing_wav_out_args(_safe_ffmpeg_io_path(out_wav, label="out_wav")),
+        *_am_dubbing_wav_out_args(safe_ffmpeg_io_path(out_wav, label="out_wav")),
     ])
     with ffmpeg_filter_script_cmd(cmd) as exec_cmd:
         run_subprocess(exec_cmd, check=True, on_error="raise", timeout=timeout)
@@ -2029,7 +2029,7 @@ def build_dynamic_ducked_mix_cmd(
         "ffmpeg", "-hide_banner", "-v", "error", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         *pcm_input_args,
-        "-i", _safe_ffmpeg_io_path(v_path, label="voice_path"),
+        "-i", safe_ffmpeg_io_path(v_path, label="voice_path"),
     ]
     graph: list[str] = []
     bg_labels: list[str] = []
@@ -2062,7 +2062,7 @@ def build_dynamic_ducked_mix_cmd(
     if m_path is not None:
         cmd.extend([
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(m_path, label="music_path"),
+            "-stream_loop", "-1", "-i", safe_ffmpeg_io_path(m_path, label="music_path"),
         ])
         dyn_vol = build_tension_ducking_filter(
             cue_list,
@@ -2088,7 +2088,7 @@ def build_dynamic_ducked_mix_cmd(
         "-map", "[m]",
         "-c:a", "pcm_f32le",
         "-ar", str(DUBBING_STEM_SAMPLE_RATE),
-        _safe_ffmpeg_io_path(o_path, label="out_wav"),
+        safe_ffmpeg_io_path(o_path, label="out_wav"),
     ])
     return cmd
 
@@ -2108,10 +2108,10 @@ def _render_me_stem(
     WCAG <= -20 dB ceiling & peak limiting so music + SFX preserve +2.5 dB swells while
     never summing above -20 dB below speech."""
     mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    safe_sfx = _safe_ffmpeg_io_path(sfx_wav, label="sfx_wav")
-    safe_out = _safe_ffmpeg_io_path(out_wav, label="out_wav")
+    safe_sfx = safe_ffmpeg_io_path(sfx_wav, label="sfx_wav")
+    safe_out = safe_ffmpeg_io_path(out_wav, label="out_wav")
     if music_path is not None:
-        safe_music = _safe_ffmpeg_io_path(music_path, label="music_path")
+        safe_music = safe_ffmpeg_io_path(music_path, label="music_path")
         eff_music_db, combined_ceiling_db, _ = resolve_music_headroom_db(
             requested_music_db=music_db,
             has_sfx=True,
@@ -2350,7 +2350,7 @@ def _measure_wav_integrated_lufs(wav_path: Path, *, timeout: float = DEFAULT_FFM
         [
             "ffmpeg", "-hide_banner", "-y", "-vn",
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
+            "-i", safe_ffmpeg_io_path(wav_path, label="wav_path"),
             "-af", "ebur128=framelog=quiet",
             "-f", "null", "-",
         ],
@@ -2378,10 +2378,10 @@ def _enforce_bg_stem_lufs_ceiling(
         cmd = [
             "ffmpeg", "-hide_banner", "-v", "error", "-y",
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-i", _safe_ffmpeg_io_path(wav_path, label="wav_path"),
+            "-i", safe_ffmpeg_io_path(wav_path, label="wav_path"),
             "-vn",
             "-af", f"volume={gain_db:.4f}dB",
-            *_am_dubbing_wav_out_args(_safe_ffmpeg_io_path(tmp_wav, label="tmp_wav")),
+            *_am_dubbing_wav_out_args(safe_ffmpeg_io_path(tmp_wav, label="tmp_wav")),
         ]
         run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
         tmp_wav.replace(wav_path)
@@ -2431,6 +2431,31 @@ def _verify_and_hash_dubbing_stem(
         "size_bytes": wav_path.stat().st_size,
         "integrated_lufs": round(integrated_lufs, 2) if integrated_lufs is not None else None,
     }
+
+
+def _verify_wcag_stem_separation(
+    stem_records: dict[str, dict[str, object]],
+    *,
+    target_lufs: float,
+) -> None:
+    """Enforce WCAG 2.2 AAA SC 1.4.7 (>= 20.0 dB speech-to-background separation) on bg stems."""
+    min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
+    dialogue_ref_raw = stem_records["dialogue_ar_iq"].get("integrated_lufs")
+    ref_speech_lufs = float(dialogue_ref_raw) if isinstance(dialogue_ref_raw, (int, float)) else target_lufs
+    for bg_stem_id in ("sfx_bus_48khz", "me_stem_48khz"):
+        bg_lufs_raw = stem_records[bg_stem_id].get("integrated_lufs")
+        if bg_lufs_raw is None:
+            stem_records[bg_stem_id]["wcag_separation_db"] = None
+            continue
+        bg_lufs_val = float(bg_lufs_raw)
+        sep_db = round(ref_speech_lufs - bg_lufs_val, 2)
+        stem_records[bg_stem_id]["wcag_separation_db"] = sep_db
+        if (ref_speech_lufs - bg_lufs_val) < min_sep_db - 1e-6:
+            raise RuntimeError(
+                f"WCAG 2.2 AAA SC 1.4.7 separation gate failed for {bg_stem_id}: "
+                f"measured {bg_lufs_val:.2f} LUFS vs dialogue {ref_speech_lufs:.2f} LUFS "
+                f"(separation {sep_db:.2f} dB < {min_sep_db:.1f} dB)"
+            )
 
 
 def _export_dubbing_stems_impl(
@@ -2549,24 +2574,7 @@ def _export_dubbing_stems_impl(
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, len(exported_pairs)))) as pool:
         stem_records: dict[str, dict[str, object]] = dict(pool.map(verify_fn, exported_pairs))
 
-    # Post-export WCAG 2.2 AAA SC 1.4.7 verification gate (>= 20.0 dB speech-to-background separation)
-    min_sep_db = abs(float(WCAG_BG_HEADROOM_DB))
-    dialogue_ref_raw = stem_records["dialogue_ar_iq"].get("integrated_lufs")
-    ref_speech_lufs = float(dialogue_ref_raw) if isinstance(dialogue_ref_raw, (int, float)) else target_lufs
-    for bg_stem_id in ("sfx_bus_48khz", "me_stem_48khz"):
-        bg_lufs_raw = stem_records[bg_stem_id].get("integrated_lufs")
-        if bg_lufs_raw is None:
-            stem_records[bg_stem_id]["wcag_separation_db"] = None
-            continue
-        bg_lufs_val = float(bg_lufs_raw)
-        sep_db = round(ref_speech_lufs - bg_lufs_val, 2)
-        stem_records[bg_stem_id]["wcag_separation_db"] = sep_db
-        if (ref_speech_lufs - bg_lufs_val) < min_sep_db - 1e-6:
-            raise RuntimeError(
-                f"WCAG 2.2 AAA SC 1.4.7 separation gate failed for {bg_stem_id}: "
-                f"measured {bg_lufs_val:.2f} LUFS vs dialogue {ref_speech_lufs:.2f} LUFS "
-                f"(separation {sep_db:.2f} dB < {min_sep_db:.1f} dB)"
-            )
+    _verify_wcag_stem_separation(stem_records, target_lufs=target_lufs)
 
     manifest = {
         "schema_version": "1.0.0",
@@ -2587,7 +2595,7 @@ def _export_dubbing_stems_impl(
         "stems": stem_records,
     }
     manifest_path = dest_dir / "stems_manifest.json"
-    _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return {
         "out_dir": dest_dir,
         "manifest_path": manifest_path,
@@ -2671,7 +2679,7 @@ def probe_voice_alignment_gain_db(
         "ffmpeg", "-hide_banner", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         *pcm_in_args,
-        "-i", _safe_ffmpeg_io_path(voice_p, label="voice_path"),
+        "-i", safe_ffmpeg_io_path(voice_p, label="voice_path"),
         "-vn", "-af", ",".join(af_parts),
         "-f", "null", "-",
     ]
@@ -2751,10 +2759,10 @@ def build_mla_standalone_export_cmd(
     cmd: list[str] = [
         "ffmpeg", "-hide_banner", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", _safe_ffmpeg_io_path(dub_p, label="dub_voice_path"),
+        "-i", safe_ffmpeg_io_path(dub_p, label="dub_voice_path"),
     ]
     if me_p is not None:
-        cmd.extend(["-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", _safe_ffmpeg_io_path(me_p, label="me_stem_path")])
+        cmd.extend(["-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_ffmpeg_io_path(me_p, label="me_stem_path")])
         filt = (
             f"[0:a]{dub_chain},asplit=2[vfg][vkey_raw];"
             "[vkey_raw]apad[vkey];"
@@ -2783,7 +2791,7 @@ def build_mla_standalone_export_cmd(
     ])
     if out_p.suffix.lower() != ".aac":
         cmd.extend(["-use_editlist", "0", "-movflags", "+faststart+negative_cts_offsets"])
-    cmd.append(_safe_ffmpeg_io_path(out_p, label="out_path"))
+    cmd.append(safe_ffmpeg_io_path(out_p, label="out_path"))
     return cmd
 
 
@@ -2813,7 +2821,7 @@ def export_mla_audio_track(
         dest = _validate_safe_path(out_path, label="out_path")
     else:
         dest = resolve_episode_dist_dir(episode_slug) / f"mla_audio_{bcp47.lower()}.m4a"
-    _safe_ffmpeg_io_path(dest, label="out_path")
+    safe_ffmpeg_io_path(dest, label="out_path")
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     soxr_enabled = _resolve_soxr_flag(use_soxr)
@@ -2943,10 +2951,10 @@ def build_concat_chapters_cmd(
         raise ValueError(f"fps must be positive, got {eff_fps!r}")
 
     safe_inputs = [
-        _safe_ffmpeg_io_path(_validate_safe_path(vp, label=f"video_paths[{idx}]"), label=f"video_paths[{idx}]")
+        safe_ffmpeg_io_path(_validate_safe_path(vp, label=f"video_paths[{idx}]"), label=f"video_paths[{idx}]")
         for idx, vp in enumerate(video_paths)
     ]
-    safe_out = _safe_ffmpeg_io_path(_validate_safe_path(out_path, label="out_path"), label="out_path")
+    safe_out = safe_ffmpeg_io_path(_validate_safe_path(out_path, label="out_path"), label="out_path")
 
     inputs: list[str] = []
     for vp in safe_inputs:
@@ -3229,7 +3237,7 @@ def build_mix_cmd(
     cmd: list[str] = [
         "ffmpeg", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        *pcm_in_args, "-i", _safe_ffmpeg_io_path(voice_s, label="voice"),
+        *pcm_in_args, "-i", safe_ffmpeg_io_path(voice_s, label="voice"),
     ]
     graph: list[str] = []
     bg_labels: list[str] = []
@@ -3274,7 +3282,7 @@ def build_mix_cmd(
     if music_s is not None:
         cmd.extend([
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-stream_loop", "-1", "-i", _safe_ffmpeg_io_path(music_s, label="music"),
+            "-stream_loop", "-1", "-i", safe_ffmpeg_io_path(music_s, label="music"),
         ])
         graph.append(
             f"[{k}:a]{resample},aformat=channel_layouts=stereo,volume={music_gain}dB,atrim=0:{dur}[bed]"
@@ -3297,7 +3305,7 @@ def build_mix_cmd(
         "-map", "[m]",
         "-c:a", "pcm_f32le",
         "-ar", "48000",
-        _safe_ffmpeg_io_path(wav, label="wav"),
+        safe_ffmpeg_io_path(wav, label="wav"),
     ]
 
 
@@ -3362,11 +3370,11 @@ def build_normalise_pass2_cmd(
     return [
         "ffmpeg", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", _safe_ffmpeg_io_path(src, label="src"),
+        "-i", safe_ffmpeg_io_path(src, label="src"),
         "-af", ",".join(stages),
         "-c:a", "pcm_f32le",
         "-ar", "48000",
-        _safe_ffmpeg_io_path(dst, label="dst"),
+        safe_ffmpeg_io_path(dst, label="dst"),
     ]
 
 
@@ -3416,9 +3424,9 @@ def _normalise_mix_wav_in_process(
     fallback_limiter = _post_resample_peak_limiter(aac_headroom=aac_headroom)
     _run_cmd(
         ["ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-         "-i", _safe_ffmpeg_io_path(src, label="src"),
+         "-i", safe_ffmpeg_io_path(src, label="src"),
          "-af", f"{resample},{fallback_limiter}", "-c:a", "pcm_f32le", "-ar", "48000",
-         _safe_ffmpeg_io_path(dst, label="dst")],
+         safe_ffmpeg_io_path(dst, label="dst")],
         timeout=timeout,
     )
 
@@ -5073,8 +5081,8 @@ def master_gemini_tts_wav(
         is_short_clip = clip_duration_s is not None and clip_duration_s < MIN_LOUDNORM_DURATION_S
         short_pad_s = LOUDNORM_SHORT_CLIP_PAD_S if is_short_clip else None
 
-        safe_ffmpeg_src = _safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
-        safe_dest = _safe_ffmpeg_io_path(dest, label="out_path")
+        safe_ffmpeg_src = safe_ffmpeg_io_path(ffmpeg_src, label="input_wav")
+        safe_dest = safe_ffmpeg_io_path(dest, label="out_path")
         voice_align_db, measured = _run_tts_loudnorm_pass1(
             ffmpeg_src,
             safe_ffmpeg_src=safe_ffmpeg_src,
@@ -5314,7 +5322,7 @@ def _build_x265_video_args(
         x265_items.append(f"deblock={deblock}")
     if pass_num is not None:
         safe_stats = (
-            _safe_ffmpeg_io_path(passlogfile, label="passlogfile")
+            safe_ffmpeg_io_path(passlogfile, label="passlogfile")
             .replace("\\", "\\\\")
             .replace(":", "\\:")
         )
@@ -5544,7 +5552,7 @@ def _build_x264_video_args(
             "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0:chroma_sample_loc_type=0",
         ])
     if pass_num is not None:
-        args.extend(["-pass", str(pass_num), "-passlogfile", _safe_ffmpeg_io_path(passlogfile, label="passlogfile")])
+        args.extend(["-pass", str(pass_num), "-passlogfile", safe_ffmpeg_io_path(passlogfile, label="passlogfile")])
     return args
 
 
@@ -5685,8 +5693,8 @@ def build_export_profile_cmd(
         else None
     )
 
-    safe_v = _safe_ffmpeg_io_path(v_path, label="video_path")
-    safe_o = os.devnull if pass_num == 1 else _safe_ffmpeg_io_path(o_path, label="out_path")
+    safe_v = safe_ffmpeg_io_path(v_path, label="video_path")
+    safe_o = os.devnull if pass_num == 1 else safe_ffmpeg_io_path(o_path, label="out_path")
 
     pix_fmt = str(spec["pix_fmt"])
     vf = _build_video_filter_chain(
@@ -5712,7 +5720,7 @@ def build_export_profile_cmd(
     if a_path is not None:
         cmd.extend([
             "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-            "-i", _safe_ffmpeg_io_path(a_path, label="audio_path"), "-map", "0:v:0", "-map", "1:a:0",
+            "-i", safe_ffmpeg_io_path(a_path, label="audio_path"), "-map", "0:v:0", "-map", "1:a:0",
         ])
     cmd.extend(["-vf", vf, *video_args, "-pix_fmt", pix_fmt, *color_flags])
 
@@ -5810,7 +5818,7 @@ def build_encode_cmd(
         if pass_num == 1:
             return [
                 "ffmpeg", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-                "-i", _safe_ffmpeg_io_path(video, label="video"),
+                "-i", safe_ffmpeg_io_path(video, label="video"),
                 "-map", "0:v:0", "-vf", eff_vf, *v_args, "-pix_fmt", pix,
                 *color_flags, "-an", "-f", "null", "-",
             ]
@@ -5843,14 +5851,14 @@ def build_encode_cmd(
     return [
         "ffmpeg", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", _safe_ffmpeg_io_path(video, label="video"),
+        "-i", safe_ffmpeg_io_path(video, label="video"),
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", _safe_ffmpeg_io_path(audio, label="audio"),
+        "-i", safe_ffmpeg_io_path(audio, label="audio"),
         "-map", "0:v:0", "-map", "1:a:0",
         "-vf", eff_vf, *v_args, "-pix_fmt", pix, *color_flags,
         *a_args, "-ar", audio_sr,
         *mux_flags,
-        _safe_ffmpeg_io_path(out, label="out"),
+        safe_ffmpeg_io_path(out, label="out"),
     ]
 
 

@@ -30,7 +30,6 @@ from pathlib import Path
 import re
 import site
 import subprocess
-import xml.etree.ElementTree as ET
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -41,6 +40,7 @@ from pipeline.audio_master import EXPORT_PROFILES
 from pipeline.captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt
 from pipeline.common import (
     CANONICAL_EXPORT_PROFILES,
+    CHAPTER_LINE_RE,
     DEFAULT_FFPROBE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT,
     DUBBING_SFX_GAIN_BOUNDS_DB,
@@ -49,8 +49,8 @@ from pipeline.common import (
     MIN_CAPTION_DUR_S,
     MIN_CAPTION_GAP_S,
     WCAG_BG_HEADROOM_DB,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
+    atomic_write_text,
+    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     project_export_profile,
     resolve_export_profile,
@@ -61,10 +61,11 @@ from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
     DIST_DIR,
     REPO_ROOT,
-    _EPISODE_SLUG_RE,
+    EPISODE_SLUG_RE,
     load_episode_config,
     load_episode_plugin,
     parse_chapters_from_markdown,
+    parse_timestamp_seconds,
     resolve_episode_dir,
     resolve_episode_script_path,
 )
@@ -456,7 +457,7 @@ def resolve_script_segments_path(
 ) -> Path:
     """Return canonical path to ``videos/<episode>/script_segments.json``."""
     slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
-    if not _EPISODE_SLUG_RE.match(slug):
+    if not EPISODE_SLUG_RE.match(slug):
         raise ValueError(f"Invalid episode slug: {episode_slug!r}")
     return Path(repo_root) / "videos" / slug / "script_segments.json"
 
@@ -471,14 +472,14 @@ def load_script_segments(
         raise FileNotFoundError(f"Missing bilingual segment manifest: {path}")
     raw_slug = str(episode_slug).strip() if episode_slug is not None else ""
     if raw_slug:
-        if not _EPISODE_SLUG_RE.match(raw_slug):
+        if not EPISODE_SLUG_RE.match(raw_slug):
             raise ValueError(f"Invalid episode slug: {episode_slug!r}")
         resolved_slug = raw_slug
     else:
         inferred_slug: str | None = None
         parts = path.parts
         for idx in range(len(parts) - 2, 0, -1):
-            if parts[idx - 1] == "videos" and _EPISODE_SLUG_RE.match(parts[idx]):
+            if parts[idx - 1] == "videos" and EPISODE_SLUG_RE.match(parts[idx]):
                 inferred_slug = parts[idx]
                 break
         resolved_slug = inferred_slug or DEFAULT_EPISODE_SLUG
@@ -1050,7 +1051,7 @@ def compile_ar_captions_from_script(
         manifest = load_script_segments(resolved_segments, episode_slug=episode_slug)
         compiled_script = compile_script_from_segments(manifest)
         if write_script:
-            _atomic_write_text(script_path, compiled_script, encoding="utf-8")
+            atomic_write_text(script_path, compiled_script, encoding="utf-8")
         sub_cues, _en_cues, _cap_cues = compile_bilingual_captions_from_segments(
             manifest,
             max_cpl=max_cpl,
@@ -1079,8 +1080,8 @@ def compile_ar_captions_from_script(
     if vtt_errors:
         raise ValueError("Compiled Arabic WebVTT invalid: " + "; ".join(vtt_errors))
 
-    _atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
-    _atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
+    atomic_write_text(ar_srt_path, srt_content, encoding="utf-8")
+    atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
     write_ttml(
@@ -1112,15 +1113,270 @@ def compile_ar_captions_from_script(
     }
 
 
-def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
-    """Extract the canonical primary Arabic YouTube title from Section 1 of `videos/<episode>/metadata_seo.md`."""
-    text = metadata_path.read_text(encoding="utf-8")
-    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
+MAX_YT_TITLE_CHARS = 70
+MAX_YT_DESCRIPTION_CHARS = 5000
+MAX_YT_TAGS_CHARS = 500
+MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024
+MAX_CHAPTER_TITLE_WORDS = 4
+MAX_CHAPTER_TITLE_CHARS = 30
+
+YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
+YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
+YT_BACKTICK_URL_RE = re.compile(r"`https?://[^`\s]+`")
+YT_MD_HEADING_RE = re.compile(r"^\s*#{2,6}\s+", re.MULTILINE)
+YT_BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+YT_BLOCKQUOTE_RE = re.compile(r"^\s*>", re.MULTILINE)
+YT_HASHTAG_RE = re.compile(r"#[\w\u0621-\u064A]+")
+YT_PINNED_ENGAGEMENT_RE = re.compile(
+    r"^###\s+التعليق\s+المثبّت\s+على\s+يوتيوب[^\n]*\n(.*?)(?=^###\s+|^##\s+|^---\s*$|\Z)",
+    flags=re.MULTILINE | re.DOTALL,
+)
+EN_CHAPTERS_BLOCK_RE = re.compile(
+    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
+)
+YT_PASTE_CHECKS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (YT_BACKTICK_TS_RE, "contains backticked timestamp (must be plain MM:SS Title)"),
+    (YT_BULLET_CHAPTER_RE, "contains legacy bulleted chapter line (must start directly with MM:SS)"),
+    (YT_BACKTICK_URL_RE, "contains backticked URL (breaks YouTube Studio auto-linking)"),
+    (YT_MD_HEADING_RE, "contains raw Markdown heading (###) inside YouTube copy block"),
+    (YT_BOLD_RE, "contains raw Markdown **bold** marker inside YouTube copy block"),
+    (YT_BLOCKQUOTE_RE, "contains leading '>' blockquote inside YouTube copy block"),
+)
+
+
+def extract_metadata_seo_section(meta_text: str, section_num: int) -> str:
+    """Single-source extractor for numbered ``## <N>.`` sections in ``metadata_seo.md``."""
+    next_pat = rf"^##\s*{section_num + 1}\." if section_num in (3, 4) else r"^##\s*\d+\."
+    m = re.search(
+        rf"^##\s*{section_num}\..*?(?={next_pat}|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    return m.group(0).strip() if m else ""
+
+
+def extract_primary_title_and_opening(meta_text: str) -> tuple[str, list[str], list[tuple[str, int, str]]]:
+    """Extract primary YouTube title (from ## 1.), opening description lines (from ## 3.),
+    and chapter ``(ts_str, seconds, label)`` entries from ``videos/<episode>/metadata_seo.md``."""
+    title = ""
+    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
     if m_sec1:
         m_bt = re.search(r"`([^`]+)`", m_sec1.group(0))
         if m_bt:
-            return m_bt.group(1).strip()
-    return CANONICAL_PRIMARY_TITLE_AR
+            title = m_bt.group(1).strip()
+
+    opening_lines: list[str] = []
+    m_sec3 = re.search(
+        r"^##\s*3\..*?(?=^الفصول الزمنية|^###\s*|^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    if m_sec3:
+        for raw_ln in m_sec3.group(0).splitlines()[1:]:
+            ln = raw_ln.strip()
+            if not ln or ln == "---":
+                continue
+            if ln.startswith(">"):
+                ln = ln.lstrip(">").strip()
+            if ln:
+                opening_lines.append(ln)
+
+    chapters: list[tuple[str, int, str]] = []
+    m_sec3_full = re.search(
+        r"^##\s*3\..*?(?=^##\s*4\.|^---\s*$|\Z)",
+        meta_text,
+        flags=re.MULTILINE | re.DOTALL,
+    )
+    chapter_scan_text = m_sec3_full.group(0) if m_sec3_full else meta_text
+    for raw_ln in chapter_scan_text.splitlines():
+        m_ch = CHAPTER_LINE_RE.match(raw_ln)
+        if m_ch:
+            ts_str = m_ch.group(1)
+            chapters.append((ts_str, parse_timestamp_seconds(ts_str), m_ch.group(2).strip()))
+
+    return title, opening_lines, chapters
+
+
+def extract_tags_from_metadata(meta_text: str) -> str:
+    """Extract YouTube tags text from section 5 of ``videos/<episode>/metadata_seo.md``."""
+    m_sec5 = re.search(r"^##\s*5\..*?(?=^##\s*\d+\.|\Z)", meta_text, flags=re.MULTILINE | re.DOTALL)
+    if not m_sec5:
+        return ""
+    sec5 = m_sec5.group(0)
+    m_fence = re.search(r"```[^\n]*\n(.*?)```", sec5, flags=re.DOTALL)
+    if m_fence:
+        return m_fence.group(1).strip()
+    for m_bt in re.finditer(r"`([^`]+)`", sec5):
+        cand = m_bt.group(1).strip()
+        if "," in cand or "،" in cand:
+            return cand
+    return ""
+
+
+def lint_yt_paste_block(label: str, body_text: str, errors: list[str] | None = None) -> list[str]:
+    """Validate a YouTube Studio plain-text copy block against Markdown/backtick paste hazards."""
+    hits = errors if errors is not None else []
+    for pat, msg in YT_PASTE_CHECKS:
+        if pat.search(body_text):
+            hits.append(f"{label}: {msg}")
+    return hits
+
+
+def audit_youtube_paste_readiness(deliver_dir: Path, deliver_label: str, meta_text: str) -> list[str]:
+    """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
+    violations: list[str] = []
+
+    def _body_after_heading(section_text: str) -> str:
+        lines = section_text.splitlines()
+        return "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
+
+    sec3_raw = extract_metadata_seo_section(meta_text, 3)
+    sec3_body = _body_after_heading(sec3_raw) if sec3_raw else ""
+    if sec3_body:
+        lint_yt_paste_block(f"{deliver_label} metadata_seo.md Section 3", sec3_body, violations)
+        sec3_hashtags = YT_HASHTAG_RE.findall(sec3_body)
+        sec5_raw = extract_metadata_seo_section(meta_text, 5)
+        required_hashtags: list[str] = []
+        if sec5_raw:
+            m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", sec5_raw)
+            if m_yt_ht:
+                required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1))
+        if required_hashtags:
+            missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
+            if missing_ht:
+                violations.append(
+                    f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
+                )
+        elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
+            violations.append(
+                f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
+            )
+
+    sec4_raw = extract_metadata_seo_section(meta_text, 4)
+    sec4_body = _body_after_heading(sec4_raw) if sec4_raw else ""
+    if sec4_body:
+        lint_yt_paste_block(f"{deliver_label} metadata_seo.md Section 4", sec4_body, violations)
+
+    eng_path = deliver_dir / "engagement_kit.md"
+    if eng_path.is_file():
+        eng_text = eng_path.read_text(encoding="utf-8")
+        m_eng_pin = YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+        if m_eng_pin:
+            eng_pin_body = m_eng_pin.group(1).strip()
+            lint_yt_paste_block(f"{deliver_label} engagement_kit.md Section 2 pinned comment", eng_pin_body, violations)
+            if sec4_body and eng_pin_body != sec4_body:
+                violations.append(
+                    f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim"
+                )
+    return violations
+
+
+def validate_youtube_upload_limits(
+    *,
+    title: str = "",
+    description: str = "",
+    tags: str = "",
+    chapters: Sequence[tuple[str, int, str]] = (),
+    thumbnail_size_bytes: int | None = None,
+    max_title_chars: int = MAX_YT_TITLE_CHARS,
+    max_thumbnail_bytes: int = MAX_YT_THUMBNAIL_BYTES,
+) -> list[str]:
+    """Validate YouTube Studio hard upload limits (title, description<=5000, tags<=500, thumbnail<=2MB, concise chapters)."""
+    violations: list[str] = []
+    if title and len(title) > max_title_chars:
+        violations.append(f"YouTube title length {len(title)} > {max_title_chars} chars")
+    if description and len(description) > MAX_YT_DESCRIPTION_CHARS:
+        violations.append(
+            f"YouTube description length {len(description)} > {MAX_YT_DESCRIPTION_CHARS} chars"
+        )
+    if tags:
+        tag_items = [t.strip() for t in re.split(r"[,،]", str(tags)) if t.strip()]
+        quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
+        yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(str(tags))
+        if yt_quoted_len > MAX_YT_TAGS_CHARS:
+            violations.append(
+                f"YouTube tags quoted length {yt_quoted_len} > {MAX_YT_TAGS_CHARS} chars (raw {len(tags)})"
+            )
+        elif len(tags) > MAX_YT_TAGS_CHARS:
+            violations.append(f"YouTube tags length {len(tags)} > {MAX_YT_TAGS_CHARS} chars")
+    if thumbnail_size_bytes is not None and int(thumbnail_size_bytes) > int(max_thumbnail_bytes):
+        size_mb = int(thumbnail_size_bytes) / (1024 * 1024)
+        max_mb = int(max_thumbnail_bytes) / (1024 * 1024)
+        violations.append(
+            f"YouTube thumbnail upload size {size_mb:.2f} MB ({int(thumbnail_size_bytes)} bytes) > {max_mb:.2f} MB limit"
+        )
+    if chapters:
+        if chapters[0][1] != 0:
+            violations.append(f"First YouTube chapter must start at 00:00 (got {chapters[0][0]})")
+        for idx in range(1, len(chapters)):
+            if chapters[idx][1] <= chapters[idx - 1][1]:
+                violations.append(
+                    f"YouTube chapters not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}"
+                )
+        for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
+            clean = ch_label.strip()
+            words = len(clean.split())
+            if words > MAX_CHAPTER_TITLE_WORDS or len(clean) > MAX_CHAPTER_TITLE_CHARS:
+                violations.append(
+                    f"YouTube chapter {idx} ({ts_str}) not concise ({words} words, {len(clean)} chars): {clean!r}"
+                )
+    return violations
+
+
+def update_localized_description_chapters(localized_description: str, chapters_en_text: str) -> str:
+    """Replace embedded English ``Chapters`` block inside ``localized_description`` when timestamps shift."""
+    desc = localized_description.strip()
+    clean_chapters = chapters_en_text.strip()
+    if not desc or not clean_chapters:
+        return localized_description
+    chapters_block = f"Chapters\n{clean_chapters}"
+    if EN_CHAPTERS_BLOCK_RE.search(desc):
+        updated = EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
+        return re.sub(r"\n{3,}", "\n\n", updated)
+    if clean_chapters in desc:
+        return localized_description
+    marker = "Primary Institutional Sources"
+    if marker in desc:
+        head, tail = desc.split(marker, 1)
+        return f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}".strip()
+    return f"{desc}\n\n{chapters_block}".strip()
+
+
+def audit_localized_description_parity(loc_data: Mapping[str, object], deliver_label: str) -> list[str]:
+    """Validate ``localized_description`` presence, length cap, YouTube paste-readiness, and chapter timestamp parity."""
+    hits: list[str] = []
+    desc = str(loc_data.get("localized_description") or "").strip()
+    if not desc:
+        return [f"{deliver_label}/localization_manifest.json missing or empty localized_description"]
+    if len(desc) > MAX_YT_DESCRIPTION_CHARS:
+        hits.append(
+            f"{deliver_label}/localization_manifest.json localized_description length "
+            f"{len(desc)} > {MAX_YT_DESCRIPTION_CHARS} chars"
+        )
+    if YT_BACKTICK_TS_RE.search(desc) or YT_MD_HEADING_RE.search(desc) or YT_BOLD_RE.search(desc):
+        hits.append(
+            f"{deliver_label}/localization_manifest.json localized_description contains raw Markdown formatting"
+        )
+    ch_list = loc_data.get("chapters_en") or loc_data.get("chapters") or []
+    expected_ts = [
+        str(ch.get("timestamp") or "").strip()
+        for ch in ch_list  # type: ignore[union-attr]
+        if isinstance(ch, Mapping) and ch.get("timestamp")
+    ]
+    if expected_ts:
+        desc_ts = re.findall(r"(?m)^(\d{1,2}:\d{2}(?::\d{2})?)\s+\S+", desc)
+        if desc_ts != expected_ts:
+            hits.append(
+                f"{deliver_label}/localization_manifest.json localized_description chapter timestamps "
+                f"{desc_ts} do not match manifest chapters {expected_ts}"
+            )
+    return hits
+
+
+def parse_primary_title_from_metadata_seo(metadata_path: Path) -> str:
+    """Extract the canonical primary Arabic YouTube title from Section 1 of `videos/<episode>/metadata_seo.md`."""
+    title, _, _ = extract_primary_title_and_opening(metadata_path.read_text(encoding="utf-8"))
+    return title or CANONICAL_PRIMARY_TITLE_AR
 
 
 def parse_chapters_from_metadata_seo(
@@ -1157,7 +1413,7 @@ def parse_chapters_from_metadata_seo(
 def build_dubbing_me_stem_spec(episode_slug: str = DEFAULT_EPISODE_SLUG) -> dict[str, object]:
     """Return structured 48 kHz multi-language dubbing M&E stem specification."""
     slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
-    if not _EPISODE_SLUG_RE.match(slug):
+    if not EPISODE_SLUG_RE.match(slug):
         raise ValueError(f"Invalid episode slug: {episode_slug!r}")
     return {
         "sample_rate_hz": REQUIRED_AUDIO_SAMPLE_RATE,
@@ -1206,7 +1462,7 @@ def build_dubbing_me_stem_spec(episode_slug: str = DEFAULT_EPISODE_SLUG) -> dict
 def build_mla_audio_spec(episode_slug: str = DEFAULT_EPISODE_SLUG) -> dict[str, object]:
     """Return standalone YouTube Studio Multi-Language Audio (MLA) track delivery spec."""
     slug = str(episode_slug or DEFAULT_EPISODE_SLUG).strip()
-    if not _EPISODE_SLUG_RE.match(slug):
+    if not EPISODE_SLUG_RE.match(slug):
         raise ValueError(f"Invalid episode slug: {episode_slug!r}")
     return {
         "delivery_mode": "standalone_youtube_studio_mla",
@@ -1251,18 +1507,6 @@ def validate_ttml_track(
     p_nodes = rep["p_elements"]
     if not p_nodes:
         return errors
-
-    try:
-        root = ET.fromstring(_canonical_captions._decode_ttml_input_safe(ttml_path))
-    except (ET.ParseError, ValueError, OSError):
-        root = None
-    if root is not None:
-        errors.extend(
-            f"{ttml_path.name}: {v}"
-            for v in _qc_core.validate_ttml_paragraph_styles(
-                root, expected_direction=expected_direction
-            )
-        )
 
     if reference_cues is not None:
         if len(p_nodes) != len(reference_cues):
@@ -1645,11 +1889,6 @@ def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
 
 
-_EN_CHAPTERS_BLOCK_RE = re.compile(
-    r"(?m)^Chapters\n(?:\d{1,2}:\d{2}(?::\d{2})?\s+[^\n]+(?:\n|$))+"
-)
-
-
 def _compose_localized_description_en(
     base_description: str,
     chapters_en_text: str,
@@ -1661,8 +1900,8 @@ def _compose_localized_description_en(
     clean_chapters = chapters_en_text.strip()
     chapters_block = f"Chapters\n{clean_chapters}" if clean_chapters else ""
     if chapters_block:
-        if _EN_CHAPTERS_BLOCK_RE.search(desc):
-            desc = _EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
+        if EN_CHAPTERS_BLOCK_RE.search(desc):
+            desc = EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
             desc = re.sub(r"\n{3,}", "\n\n", desc)
         elif clean_chapters not in desc:
             marker = "Primary Institutional Sources"
@@ -1719,21 +1958,15 @@ def _build_caption_tracks_manifest(
     return caption_tracks
 
 
-def export_en_captions(
-    ar_srt_path: Path = DEFAULT_AR_SRT,
-    en_srt_path: Path = DEFAULT_EN_SRT,
-    en_vtt_path: Path = DEFAULT_EN_VTT,
-    manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST,
-    metadata_seo_path: Path = DEFAULT_METADATA_SEO,
+def _load_en_export_translation_inputs(
+    ar_srt_path: Path,
+    manifest_path: Path,
     *,
-    ar_vtt_path: Path = DEFAULT_AR_VTT,
-    ar_ttml_path: Path | None = None,
-    en_ttml_path: Path | None = None,
-    episode_slug: str = DEFAULT_EPISODE_SLUG,
-    segments_path: Path | None = None,
-    repo_root: Path | None = None,
-) -> dict[str, object]:
-    """Generate and validate EN SRT, EN VTT, and localization_manifest.json deterministically."""
+    episode_slug: str,
+    segments_path: Path | None,
+    repo_root: Path | None,
+) -> tuple[object, list[SubtitleCue], dict[str, str], list[Mapping[str, object]] | None]:
+    """Resolve episode config, Arabic SRT cues, and script-segment translation map for EN export."""
     inferred_root = repo_root
     if inferred_root is None:
         m_parent = Path(manifest_path).resolve().parent
@@ -1755,10 +1988,47 @@ def export_en_captions(
         seg_list = [s for s in seg_manifest["segments"] if isinstance(s, Mapping)]  # type: ignore[union-attr]
         ep_cue_map = {normalize_ar_cue_key(str(s["ar"])): str(s["en"]) for s in seg_list}
     else:
-        ep_cfg = load_episode_config(episode_slug, repo_root=inferred_root, required=False)
         ep_pairs = tuple(getattr(ep_cfg, "CANONICAL_EN_BY_AR_KEY_PAIRS", ()) or ())
         ep_cue_map = {normalize_ar_cue_key(ar): en for ar, en in ep_pairs}
+    return ep_cfg, ar_cues, ep_cue_map, seg_list
 
+
+def _resolve_existing_localized_description(manifest_path: Path, ep_cfg: object, episode_slug: str) -> str:
+    """Prefer longer existing localized_description for the same episode when regenerating captions."""
+    base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", ""))
+    if manifest_path.is_file():
+        try:
+            existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if (
+                isinstance(existing_manifest, Mapping)
+                and str(existing_manifest.get("episode_slug") or "") == str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug))
+                and isinstance(existing_manifest.get("localized_description"), str)
+                and len(existing_manifest["localized_description"]) > len(base_desc_en)
+            ):
+                return existing_manifest["localized_description"]
+        except (OSError, json.JSONDecodeError):
+            pass
+    return base_desc_en
+
+
+def export_en_captions(
+    ar_srt_path: Path = DEFAULT_AR_SRT,
+    en_srt_path: Path = DEFAULT_EN_SRT,
+    en_vtt_path: Path = DEFAULT_EN_VTT,
+    manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST,
+    metadata_seo_path: Path = DEFAULT_METADATA_SEO,
+    *,
+    ar_vtt_path: Path = DEFAULT_AR_VTT,
+    ar_ttml_path: Path | None = None,
+    en_ttml_path: Path | None = None,
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
+    segments_path: Path | None = None,
+    repo_root: Path | None = None,
+) -> dict[str, object]:
+    """Generate and validate EN SRT, EN VTT, and localization_manifest.json deterministically."""
+    ep_cfg, ar_cues, ep_cue_map, seg_list = _load_en_export_translation_inputs(
+        ar_srt_path, manifest_path, episode_slug=episode_slug, segments_path=segments_path, repo_root=repo_root,
+    )
     en_cues = translate_cues_to_english(
         ar_cues,
         max_cpl=EN_MAX_CPL,
@@ -1779,8 +2049,8 @@ def export_en_captions(
     if vtt_errors:
         raise ValueError("Generated English WebVTT invalid: " + "; ".join(vtt_errors))
 
-    _atomic_write_text(en_srt_path, srt_content, encoding="utf-8")
-    _atomic_write_text(en_vtt_path, vtt_content, encoding="utf-8")
+    atomic_write_text(en_srt_path, srt_content, encoding="utf-8")
+    atomic_write_text(en_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
@@ -1830,19 +2100,7 @@ def export_en_captions(
         base_dir=track_base_dir,
     )
     chapters_en_text = format_chapters_en_text(chapters)
-    base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", ""))
-    if manifest_path.is_file():
-        try:
-            existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if (
-                isinstance(existing_manifest, Mapping)
-                and str(existing_manifest.get("episode_slug") or "") == str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug))
-                and isinstance(existing_manifest.get("localized_description"), str)
-                and len(existing_manifest["localized_description"]) > len(base_desc_en)
-            ):
-                base_desc_en = existing_manifest["localized_description"]
-        except (OSError, json.JSONDecodeError):
-            pass
+    base_desc_en = _resolve_existing_localized_description(manifest_path, ep_cfg, episode_slug)
     localized_description = _compose_localized_description_en(
         base_desc_en,
         chapters_en_text,
@@ -1869,7 +2127,7 @@ def export_en_captions(
         "mla_audio_spec": build_mla_audio_spec(episode_slug=episode_slug),
         "dubbing_me_stem_spec": build_dubbing_me_stem_spec(episode_slug=episode_slug),
     }
-    _atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -2001,7 +2259,7 @@ def verify_master_export(
     if not path.is_file():
         return _fail(f"Video file does not exist: {path}", "Render or export the 8K60 YouTube / 1080p60 Facebook master before running pre-upload verification.", prof=norm_profile)
     try:
-        safe_path = _safe_ffmpeg_io_path(path, label="video_path")
+        safe_path = safe_ffmpeg_io_path(path, label="video_path")
     except ValueError as exc:
         return _fail(str(exc), "Provide a safe local media file path without control characters or FFmpeg protocols.", {"safe_path": False}, prof=norm_profile)
 
@@ -2204,49 +2462,29 @@ def _validate_kit_metadata_seo(
     errors: list[str] = []
     text = metadata_seo_path.read_text(encoding="utf-8")
 
-    # 1. YouTube title length <= 100
-    m_sec1 = re.search(r"^##\s*1\..*?(?=^##\s*2\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
-    if m_sec1:
-        m_yt_title = re.search(r"`([^`]+)`", m_sec1.group(0))
-        if m_yt_title:
-            yt_title = m_yt_title.group(1).strip()
-            if len(yt_title) > 100:
-                errors.append(
-                    f"{metadata_seo_path.name}: YouTube title length {len(yt_title)} > 100 chars."
-                )
-
-    # 2. YouTube description length <= 5000
-    m_sec3 = re.search(r"^##\s*3\..*?(?=^---\s*$|^##\s*4\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
-    if m_sec3:
-        sec3_lines = m_sec3.group(0).splitlines()
-        sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
-        if len(sec3_body) > 5000:
-            errors.append(
-                f"{metadata_seo_path.name}: YouTube description length {len(sec3_body)} > 5000 chars."
-            )
-
-    # 3. YouTube tags length <= 500 (raw and YouTube Studio quoted length)
-    m_sec5 = re.search(r"^##\s*5\..*?(?=^---\s*$|^##\s*6\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
-    if m_sec5:
-        m_tags = re.search(r"YouTube Tags[^`\n]*\n\s*`([^`]+)`", m_sec5.group(0))
+    yt_title, _, _ = extract_primary_title_and_opening(text)
+    sec3_raw = extract_metadata_seo_section(text, 3)
+    sec3_lines = sec3_raw.splitlines() if sec3_raw else []
+    sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
+    raw_tags = ""
+    sec5_raw = extract_metadata_seo_section(text, 5)
+    if sec5_raw:
+        m_tags = re.search(r"YouTube Tags[^`\n]*\n\s*`([^`]+)`", sec5_raw)
         if m_tags:
             raw_tags = m_tags.group(1).strip()
-            tag_items = [t.strip() for t in re.split(r"[,،]", raw_tags) if t.strip()]
-            quoted_tags = [f'"{t}"' if any(ch.isspace() for ch in t) else t for t in tag_items]
-            yt_quoted_len = len(",".join(quoted_tags)) if quoted_tags else len(raw_tags)
-            if yt_quoted_len > 500:
-                errors.append(
-                    f"{metadata_seo_path.name}: YouTube tags quoted length {yt_quoted_len} > 500 chars (raw {len(raw_tags)})."
-                )
-            elif len(raw_tags) > 500:
-                errors.append(
-                    f"{metadata_seo_path.name}: YouTube tags length {len(raw_tags)} > 500 chars."
-                )
 
-    # 4. Facebook post title anchored to locked canonical Arabic title
-    m_sec6 = re.search(r"^##\s*6\..*?(?=^##\s*\d+\.|\Z)", text, flags=re.MULTILINE | re.DOTALL)
-    if m_sec6:
-        m_fb = re.search(r"عنوان منشور فيسبوك[^\n`]*\n\s*`([^`]+)`", m_sec6.group(0))
+    for err in validate_youtube_upload_limits(
+        title=yt_title,
+        description=sec3_body,
+        tags=raw_tags,
+        max_title_chars=100,
+    ):
+        errors.append(f"{metadata_seo_path.name}: {err}.")
+
+    # Facebook post title anchored to locked canonical Arabic title
+    sec6_raw = extract_metadata_seo_section(text, 6)
+    if sec6_raw:
+        m_fb = re.search(r"عنوان منشور فيسبوك[^\n`]*\n\s*`([^`]+)`", sec6_raw)
         if not m_fb:
             errors.append(f"{metadata_seo_path.name}: Section 6 missing backticked Facebook post title.")
         else:
@@ -2458,7 +2696,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     ep_dir = resolve_episode_dir(args.episode)
     ep_slug = ep_dir.name
-    if not _EPISODE_SLUG_RE.match(ep_slug):
+    if not EPISODE_SLUG_RE.match(ep_slug):
         raise ValueError(f"Invalid episode slug: {args.episode!r}")
     ep_captions_dir = ep_dir / "captions"
 

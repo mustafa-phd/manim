@@ -20,7 +20,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
-from pipeline.common import _atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package
+from pipeline.common import atomic_write_text, bootstrap_cli_package as _bootstrap_cli_package
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -224,7 +224,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if k:
             r["key"] = k
     ledger = {"audio_duration": a.audio_duration, "starts": [r["start"] for r in rows], "sentences": rows}
-    _atomic_write_text(a.out, json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(a.out, json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

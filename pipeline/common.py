@@ -173,7 +173,7 @@ def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, for
     return im
 
 
-def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
+def atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -> Path:
     """Atomically write text via same-directory temp file + fsync + ``os.replace``."""
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -195,7 +195,7 @@ def _atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") 
     return dest
 
 
-def _atomic_write_bytes(path: str | Path, data: bytes) -> int:
+def atomic_write_bytes(path: str | Path, data: bytes) -> int:
     """Atomically write binary bytes via same-directory temp file + fsync + ``os.replace``."""
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -234,7 +234,7 @@ MIN_MANIFEST_NATIVE_WIDTH = 3840
 MIN_MANIFEST_NATIVE_HEIGHT = 2160
 STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
-_ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
 # Canonical shared editorial/chapter regexes (single source of truth across episode, qc_core, qc_local)
 CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$")
@@ -975,7 +975,7 @@ def inject_png_cicp(
     """Atomically inject (or replace) a W3C PNG Third Edition ``cICP`` chunk immediately after ``IHDR``."""
     p = Path(png_path)
     updated = inject_png_cicp_bytes(p.read_bytes(), cicp_payload=cicp_payload)
-    return _atomic_write_bytes(p, updated)
+    return atomic_write_bytes(p, updated)
 
 
 def _srgb_icc_bytes() -> bytes:
@@ -1095,7 +1095,7 @@ def rasterize_svg(
             )
 
         if not embed_srgb_icc:
-            return _atomic_copy_file(tmp_raw_png, dest)
+            return atomic_copy_file(tmp_raw_png, dest)
 
         from PIL import Image
 
@@ -1110,11 +1110,11 @@ def rasterize_svg(
             tmp_final = (tmp_dir_p / "final.png").resolve()
             out_img.save(tmp_final, format="PNG", icc_profile=icc_bytes, optimize=True)
             inject_png_cicp(tmp_final, PNG_CICP_SRGB_PAYLOAD)
-        return _atomic_copy_file(tmp_final, dest)
+        return atomic_copy_file(tmp_final, dest)
 
 
 
-def _safe_ffmpeg_io_path(
+def safe_ffmpeg_io_path(
     path: str | Path,
     label: str = "path",
     *,
@@ -1408,7 +1408,7 @@ def ffprobe_field(
     runner=None,
 ) -> str:
     """Query a single scalar field via ``ffprobe`` with bounded timeout and safe path handling."""
-    safe_path = _safe_ffmpeg_io_path(path, label="probe path")
+    safe_path = safe_ffmpeg_io_path(path, label="probe path")
     cmd: list[object] = ["ffprobe", "-v", "error"]
     if select_streams:
         cmd.extend(["-select_streams", select_streams])
@@ -1460,7 +1460,7 @@ def ffprobe_json(
     runner=None,
 ) -> dict[str, object]:
     """Query structured JSON metadata via ``ffprobe`` with bounded timeout and safe path handling."""
-    safe_path = _safe_ffmpeg_io_path(path, label="probe path")
+    safe_path = safe_ffmpeg_io_path(path, label="probe path")
     cmd: list[object] = ["ffprobe", "-v", "error"]
     if select_streams:
         cmd.extend(["-select_streams", select_streams])
@@ -1522,7 +1522,7 @@ def probe(
 
 
 
-def _atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
+def atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
     """Atomically copy `src` to `dst` via same-directory temp file + `os.replace`."""
     src_p, dst_p = Path(src), Path(dst)
     if src_p.resolve() == dst_p.resolve():
@@ -1585,6 +1585,7 @@ def parse_ast_cached(py_path: str | Path, filename: str | None = None) -> ast.AS
 
 
 __all__ = sorted({
+    "ARABIC_DIACRITICS_RE",
     "BIDI_CONTROL_CHARS_RE",
     "CANONICAL_EXPORT_PROFILES",
     "CHAPTER_LINE_MULTILINE_RE",
@@ -1617,11 +1618,9 @@ __all__ = sorted({
     "TTML_RTL_LANGUAGES",
     "URL_STRIP_RE",
     "WCAG_BG_HEADROOM_DB",
-    "_ARABIC_DIACRITICS_RE",
-    "_atomic_copy_file",
-    "_atomic_write_bytes",
-    "_atomic_write_text",
-    "_safe_ffmpeg_io_path",
+    "atomic_copy_file",
+    "atomic_write_bytes",
+    "atomic_write_text",
     "bootstrap_cli_package",
     "enforce_pillow_pixel_cap",
     "ffmpeg_has_feature",
@@ -1648,6 +1647,7 @@ __all__ = sorted({
     "resolve_export_profile_name",
     "run",
     "run_subprocess",
+    "safe_ffmpeg_io_path",
     "safe_float",
     "safe_int",
     "safe_open_image",
@@ -1655,3 +1655,11 @@ __all__ = sorted({
     "sha256_file",
     "validate_and_sanitize_svg_strict",
 })
+
+
+def __getattr__(name: str):
+    if name == "_atomic_write_text":
+        return atomic_write_text
+    if name == "_atomic_write_bytes":
+        return atomic_write_bytes
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -3064,12 +3064,13 @@ def test_preflight_description_denylist_and_lccn_flickr_series_stems(tmp_path: P
 
 def test_qc_local_boilerplate_notes_and_coherence_policy():
     """Boilerplate screening_notes rejection and coherence-first 8K/4K resolution ratio policy."""
+    import pipeline.media_selector as media_selector
     import pipeline.qc_local as qc_local
 
     assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
 
     v_stamp: list[str] = []
-    qc_local._audit_manifest_visual_verification(
+    media_selector.audit_manifest_visual_verification(
         {
             "visual_verified": True,
             "screening_method": "visual_inspection_wave51a",
@@ -3092,7 +3093,7 @@ def test_qc_local_boilerplate_notes_and_coherence_policy():
         for i in range(3)
     ]
     v_rep: list[str] = []
-    qc_local._audit_manifest_boilerplate_notes(repeated_entries, v_rep)
+    media_selector.audit_manifest_boilerplate_notes(repeated_entries, v_rep)
     assert any("repeated boilerplate screening_notes template" in v for v in v_rep), v_rep
 
     distinct_entries = [
@@ -3116,7 +3117,7 @@ def test_qc_local_boilerplate_notes_and_coherence_policy():
         },
     ]
     v_ok: list[str] = []
-    qc_local._audit_manifest_boilerplate_notes(distinct_entries, v_ok)
+    media_selector.audit_manifest_boilerplate_notes(distinct_entries, v_ok)
     assert v_ok == []
 
 

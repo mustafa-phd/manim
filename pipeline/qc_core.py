@@ -33,8 +33,8 @@ from pipeline.common import (
     EXPORT_PROFILE_ALIASES,
     URL_STRIP_RE as _EDITORIAL_URL_STRIP_RE,
     WCAG_BG_HEADROOM_DB,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
+    atomic_write_text,
+    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_frame_rate,
     parse_loudnorm_json_stderr,
@@ -71,7 +71,7 @@ JOINED_ARABIC_LATIN_BRAND_RE = re.compile(
 )
 
 
-def _iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_terms"):
+def iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_terms"):
     """Yield ``(pattern, label, replacement)`` triples from an ``EpisodeEditorialRules`` or mapping."""
     if editorial_rules is None:
         return
@@ -129,7 +129,7 @@ def scan_editorial_policy_text(
     m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
     if m_char:
         hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
-    for pat, lbl, repl in _iter_episode_term_rules(editorial_rules, "forbidden_terms"):
+    for pat, lbl, repl in iter_episode_term_rules(editorial_rules, "forbidden_terms"):
         if _compile_editorial_pattern(pat).search(text):
             suffix = f" (use '{repl}')" if repl else ""
             hits.append(f"{prefix}{lbl}{suffix}")
@@ -176,114 +176,6 @@ DEFAULT_MAX_SPEECH_LRA_LU = 11.0
 DEFAULT_MAX_SHORT_TERM_LUFS = -8.5
 DEFAULT_MAX_MOMENTARY_LUFS = -6.0
 FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
-
-_TTML_NS = "http://www.w3.org/ns/ttml"
-_TTML_TTS_NS = "http://www.w3.org/ns/ttml#styling"
-_XML_NS = "http://www.w3.org/XML/1998/namespace"
-
-
-def _resolve_ttml_element_styles(
-    elem,
-    styles_by_id: Mapping[str, Mapping[str, str]],
-) -> dict[str, str]:
-    """Resolve TTML ``style`` ID lists and chained ``<style style="...">`` refs cycle-safely."""
-    resolved: dict[str, str] = {}
-    visiting: set[str] = set()
-
-    def _apply_style_id(sid: str) -> None:
-        if sid in visiting or sid not in styles_by_id:
-            return
-        visiting.add(sid)
-        st_attrs = styles_by_id[sid]
-        for parent_ref in str(st_attrs.get("style") or "").split():
-            _apply_style_id(parent_ref)
-        for k, v in st_attrs.items():
-            if k != "style" and not k.endswith("}id") and k != "id":
-                resolved[k] = v
-        visiting.discard(sid)
-
-    for ref in str(elem.attrib.get("style") or "").split():
-        _apply_style_id(ref)
-    for k, v in elem.attrib.items():
-        if k != "style":
-            resolved[k] = v
-    return resolved
-
-
-def validate_ttml_paragraph_styles(
-    root,
-    *,
-    expected_direction: str | None = None,
-) -> list[str]:
-    """Validate W3C TTML 1.0 element-scoped attachment of non-inheritable styles.
-
-    Per W3C TTML 1.0 Section 8.2, ``tts:unicodeBidi`` and ``tts:backgroundColor`` are
-    non-inheritable properties: they must NOT be attached to ``<body>`` or ``<div>``,
-    and must resolve directly on each ``<p>`` cue element.
-    """
-    errors: list[str] = []
-    bg_attr = f"{{{_TTML_TTS_NS}}}backgroundColor"
-    bidi_attr = f"{{{_TTML_TTS_NS}}}unicodeBidi"
-    xml_id_attr = f"{{{_XML_NS}}}id"
-
-    styles_by_id: dict[str, dict[str, str]] = {}
-    for st in root.findall(f".//{{{_TTML_NS}}}style"):
-        sid = str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip()
-        if sid:
-            styles_by_id[sid] = dict(st.attrib)
-
-    for container_tag in ("body", "div"):
-        for c_el in root.findall(f".//{{{_TTML_NS}}}{container_tag}"):
-            c_attrs = _resolve_ttml_element_styles(c_el, styles_by_id)
-            if str(c_attrs.get(bg_attr) or "").strip():
-                errors.append(
-                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
-                    "tts:backgroundColor (attach to <p> cues instead)"
-                )
-            if str(c_attrs.get(bidi_attr) or "").strip():
-                errors.append(
-                    f"TTML_BODY_STYLE: <{container_tag}> must not set non-inheritable "
-                    "tts:unicodeBidi (W3C TTML 1.0 restricts tts:unicodeBidi to <p>/<span>)"
-                )
-
-    p_elements = root.findall(f".//{{{_TTML_NS}}}p")
-    exp_dir = str(expected_direction or "").strip().lower()
-    missing_style_cues: list[int] = []
-    missing_non_inheritable: list[int] = []
-    bad_rtl_bidi: list[int] = []
-
-    for idx, p_el in enumerate(p_elements, start=1):
-        style_refs = str(p_el.attrib.get("style") or "").split()
-        merged = _resolve_ttml_element_styles(p_el, styles_by_id)
-        has_bg = bool(str(merged.get(bg_attr) or "").strip())
-        bidi_val = str(merged.get(bidi_attr) or "").strip()
-        has_bidi = bool(bidi_val)
-        if not style_refs and not (has_bg and has_bidi):
-            missing_style_cues.append(idx)
-        elif not (has_bg and has_bidi):
-            missing_non_inheritable.append(idx)
-        elif exp_dir == "rtl" and bidi_val not in ("embed", "bidiOverride"):
-            bad_rtl_bidi.append(idx)
-
-    if missing_style_cues:
-        sample = ", ".join(str(i) for i in missing_style_cues[:5])
-        errors.append(
-            f"TTML_P_STYLE: {len(missing_style_cues)} <p> cue(s) (e.g. #{sample}) lack direct "
-            "style reference (non-inheritable tts:backgroundColor/tts:unicodeBidi cannot be inherited from <body>)"
-        )
-    if missing_non_inheritable:
-        sample = ", ".join(str(i) for i in missing_non_inheritable[:5])
-        errors.append(
-            f"TTML_P_STYLE: {len(missing_non_inheritable)} <p> cue(s) (e.g. #{sample}) missing "
-            "paragraph-level tts:backgroundColor or tts:unicodeBidi"
-        )
-    if bad_rtl_bidi:
-        sample = ", ".join(str(i) for i in bad_rtl_bidi[:5])
-        errors.append(
-            f"TTML_P_STYLE: {len(bad_rtl_bidi)} RTL <p> cue(s) (e.g. #{sample}) lack "
-            "paragraph-level tts:unicodeBidi='embed'|'bidiOverride'"
-        )
-    return errors
 
 
 def iter_boxes(fh: BinaryIO, start: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int, int]]:
@@ -1373,7 +1265,7 @@ def _stream_hevc_trace_headers(
 
 def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
     """Audit HEVC bitstream NAL unit types in O(1) RAM via pure-Python MP4 parsing with streaming FFmpeg fallback."""
-    safe_path = _safe_ffmpeg_io_path(path)
+    safe_path = safe_ffmpeg_io_path(path)
     try:
         c_proc = run_subprocess(
             [
@@ -1420,7 +1312,7 @@ def probe_keyframes(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
                 "-of",
                 "csv=p=0",
                 "-i",
-                _safe_ffmpeg_io_path(path),
+                safe_ffmpeg_io_path(path),
             ],
             check=False,
             timeout=timeout,
@@ -1464,91 +1356,20 @@ EXPORT_PROFILES_QC = {
 }
 
 
-def _check_export_video(
+def _check_export_video_geometry_and_color(
     v,
-    spec,
     *,
-    require_level,
-    require_field_order,
-    require_pix_fmt,
-    require_video_profile,
+    exp_pix: str,
+    exp_space: str,
+    exp_prim: str,
+    valid_trcs: tuple[str, ...],
+    exp_range: str,
+    require_field_order: bool,
+    require_pix_fmt: bool,
     record,
-):
-    """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and SDR BT.709 color."""
-    v_codec = str(v.get("codec_name") or "").strip().lower()
-    if spec is not None:
-        exp_codec = str(spec["codec_name"])
-        exp_profile = str(spec["profile"])
-        exp_pix = str(spec["pix_fmt"])
-        exp_tag = spec.get("video_tag")
-        exp_space = str(spec["color_space"])
-        exp_prim = str(spec["color_primaries"])
-        valid_trcs = tuple(spec["valid_color_transfers"])
-        exp_range = str(spec["color_range"])
-    elif v_codec == "hevc":
-        exp_codec, exp_profile, exp_pix, exp_tag = "hevc", "Main", "yuv420p", "hvc1"
-        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
-    else:
-        exp_codec, exp_profile, exp_pix, exp_tag = "h264", "High", "yuv420p", None
-        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
-
+) -> dict[str, object]:
+    """Validate SAR/DAR/chroma_location, field_order, pix_fmt, and ITU-R BT.709 color tags."""
     color_std = "ITU-R BT.709"
-    if not v:
-        record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
-    else:
-        ok_codec = v_codec == exp_codec
-        record("video_codec", ok_codec, f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={v_codec!r}", actual=v_codec, expected=exp_codec)
-        if exp_tag is not None:
-            v_tag = str(v.get("codec_tag_string") or "").strip().lower()
-            ok_tag = bool(v_tag) and v_tag == exp_tag
-            record(
-                "video_codec_tag",
-                ok_tag,
-                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}",
-                actual=v_tag or None,
-                expected=exp_tag,
-            )
-
-    v_profile = str(v.get("profile") or "").strip()
-    if require_video_profile:
-        ok_prof = v_profile == exp_profile
-        record("video_profile", ok_prof, f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_profile)
-
-    width, height = safe_int(v.get("width")), safe_int(v.get("height"))
-    r_fps = parse_frame_rate(v.get("r_frame_rate"))
-    avg_fps = parse_frame_rate(v.get("avg_frame_rate"))
-    fps = r_fps if r_fps > 0 else avg_fps
-    fps_drift = abs(r_fps - avg_fps) if (r_fps > 0 and avg_fps > 0) else None
-    ok_cfr = r_fps > 0 and avg_fps > 0 and fps_drift is not None and fps_drift <= 0.5
-    record(
-        "video_cfr",
-        ok_cfr,
-        (
-            f"video_cfr: variable or missing frame rate (r_frame_rate={v.get('r_frame_rate')!r} [{r_fps:.3f}], "
-            f"avg_frame_rate={v.get('avg_frame_rate')!r} [{avg_fps:.3f}], drift={fps_drift!r} > 0.5 fps)"
-            if not ok_cfr
-            else f"CFR r_frame_rate={r_fps:g} avg_frame_rate={avg_fps:g} (drift={fps_drift:.3f} fps)"
-        ),
-        actual={
-            "r_frame_rate": round(r_fps, 3),
-            "avg_frame_rate": round(avg_fps, 3),
-            "drift": round(fps_drift, 3) if fps_drift is not None else None,
-        },
-        expected="r_frame_rate > 0, avg_frame_rate > 0, |r - avg| <= 0.5 fps",
-    )
-    v_level = safe_int(v.get("level"))
-    if spec is not None:
-        pname = spec["name"]
-        ok_res = (width, height) == (int(spec["width"]), int(spec["height"]))
-        record("video_resolution", ok_res, f"video_resolution: {width}x{height} != expected {spec['width']}x{spec['height']} for profile {pname!r}" if not ok_res else f"{width}x{height} ({pname})", actual=f"{width}x{height}", expected=f"{spec['width']}x{spec['height']}")
-        ok_fps = fps > 0 and abs(fps - float(spec["fps"])) <= 0.5
-        record("video_fps", ok_fps, f"video_fps: fps={fps:.3f} != expected {spec['fps']} for profile {pname!r}" if not ok_fps else f"{fps:g} fps ({pname})", actual=round(fps, 3), expected=float(spec["fps"]))
-        if require_level:
-            ok_lvl = v_level == int(spec["level"])
-            record("video_level", ok_lvl, f"video_level: level={v_level!r} != expected {spec['level']} for profile {pname!r}" if not ok_lvl else f"level={v_level} ({pname})", actual=v_level, expected=int(spec["level"]))
-    elif require_level:
-        ok_lvl = v_level is not None and v_level > 0
-        record("video_level", ok_lvl, f"video_level: missing/invalid codec level={v_level!r}" if not ok_lvl else f"level={v_level}", actual=v_level, expected=">0")
 
     def _norm_stream_meta(raw_val):
         text = str(raw_val or "").strip().lower()
@@ -1611,13 +1432,121 @@ def _check_export_video(
     ok_range = c_range == exp_range
     record("color_range", ok_range, f"color_range: color_range={c_range!r} (expected {exp_range!r} limited {color_std})" if not ok_range else f"color_range={exp_range!r} (limited {color_std})", actual=c_range or None, expected=exp_range)
     return {
-        "codec_name": v_codec, "profile": v_profile, "level": v_level, "field_order": field_order,
-        "pix_fmt": pix_fmt, "width": width, "height": height, "fps": round(fps, 3),
+        "field_order": field_order,
+        "pix_fmt": pix_fmt,
+        "sample_aspect_ratio": sar,
+        "display_aspect_ratio": dar,
+        "chroma_location": chroma_loc,
+        "color_standard": color_std,
+        "color_space": c_space,
+        "color_primaries": c_prim,
+        "color_transfer": c_trc,
+        "color_range": c_range,
+    }
+
+
+def _check_export_video(
+    v,
+    spec,
+    *,
+    require_level,
+    require_field_order,
+    require_pix_fmt,
+    require_video_profile,
+    record,
+):
+    """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and SDR BT.709 color."""
+    v_codec = str(v.get("codec_name") or "").strip().lower()
+    if spec is not None:
+        exp_codec = str(spec["codec_name"])
+        exp_profile = str(spec["profile"])
+        exp_pix = str(spec["pix_fmt"])
+        exp_tag = spec.get("video_tag")
+        exp_space = str(spec["color_space"])
+        exp_prim = str(spec["color_primaries"])
+        valid_trcs = tuple(spec["valid_color_transfers"])
+        exp_range = str(spec["color_range"])
+    elif v_codec == "hevc":
+        exp_codec, exp_profile, exp_pix, exp_tag = "hevc", "Main", "yuv420p", "hvc1"
+        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
+    else:
+        exp_codec, exp_profile, exp_pix, exp_tag = "h264", "High", "yuv420p", None
+        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
+
+    if not v:
+        record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
+    else:
+        ok_codec = v_codec == exp_codec
+        record("video_codec", ok_codec, f"video_codec: codec_name={v.get('codec_name')!r} (expected {exp_codec!r})" if not ok_codec else f"codec_name={v_codec!r}", actual=v_codec, expected=exp_codec)
+        if exp_tag is not None:
+            v_tag = str(v.get("codec_tag_string") or "").strip().lower()
+            ok_tag = bool(v_tag) and v_tag == exp_tag
+            record(
+                "video_codec_tag",
+                ok_tag,
+                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}",
+                actual=v_tag or None,
+                expected=exp_tag,
+            )
+
+    v_profile = str(v.get("profile") or "").strip()
+    if require_video_profile:
+        ok_prof = v_profile == exp_profile
+        record("video_profile", ok_prof, f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_profile)
+
+    width, height = safe_int(v.get("width")), safe_int(v.get("height"))
+    r_fps = parse_frame_rate(v.get("r_frame_rate"))
+    avg_fps = parse_frame_rate(v.get("avg_frame_rate"))
+    fps = r_fps if r_fps > 0 else avg_fps
+    fps_drift = abs(r_fps - avg_fps) if (r_fps > 0 and avg_fps > 0) else None
+    ok_cfr = r_fps > 0 and avg_fps > 0 and fps_drift is not None and fps_drift <= 0.5
+    record(
+        "video_cfr",
+        ok_cfr,
+        (
+            f"video_cfr: variable or missing frame rate (r_frame_rate={v.get('r_frame_rate')!r} [{r_fps:.3f}], "
+            f"avg_frame_rate={v.get('avg_frame_rate')!r} [{avg_fps:.3f}], drift={fps_drift!r} > 0.5 fps)"
+            if not ok_cfr
+            else f"CFR r_frame_rate={r_fps:g} avg_frame_rate={avg_fps:g} (drift={fps_drift:.3f} fps)"
+        ),
+        actual={
+            "r_frame_rate": round(r_fps, 3),
+            "avg_frame_rate": round(avg_fps, 3),
+            "drift": round(fps_drift, 3) if fps_drift is not None else None,
+        },
+        expected="r_frame_rate > 0, avg_frame_rate > 0, |r - avg| <= 0.5 fps",
+    )
+    v_level = safe_int(v.get("level"))
+    if spec is not None:
+        pname = spec["name"]
+        ok_res = (width, height) == (int(spec["width"]), int(spec["height"]))
+        record("video_resolution", ok_res, f"video_resolution: {width}x{height} != expected {spec['width']}x{spec['height']} for profile {pname!r}" if not ok_res else f"{width}x{height} ({pname})", actual=f"{width}x{height}", expected=f"{spec['width']}x{spec['height']}")
+        ok_fps = fps > 0 and abs(fps - float(spec["fps"])) <= 0.5
+        record("video_fps", ok_fps, f"video_fps: fps={fps:.3f} != expected {spec['fps']} for profile {pname!r}" if not ok_fps else f"{fps:g} fps ({pname})", actual=round(fps, 3), expected=float(spec["fps"]))
+        if require_level:
+            ok_lvl = v_level == int(spec["level"])
+            record("video_level", ok_lvl, f"video_level: level={v_level!r} != expected {spec['level']} for profile {pname!r}" if not ok_lvl else f"level={v_level} ({pname})", actual=v_level, expected=int(spec["level"]))
+    elif require_level:
+        ok_lvl = v_level is not None and v_level > 0
+        record("video_level", ok_lvl, f"video_level: missing/invalid codec level={v_level!r}" if not ok_lvl else f"level={v_level}", actual=v_level, expected=">0")
+
+    geom_color = _check_export_video_geometry_and_color(
+        v,
+        exp_pix=exp_pix,
+        exp_space=exp_space,
+        exp_prim=exp_prim,
+        valid_trcs=valid_trcs,
+        exp_range=exp_range,
+        require_field_order=require_field_order,
+        require_pix_fmt=require_pix_fmt,
+        record=record,
+    )
+    return {
+        "codec_name": v_codec, "profile": v_profile, "level": v_level,
+        "width": width, "height": height, "fps": round(fps, 3),
         "r_fps": round(r_fps, 3), "avg_fps": round(avg_fps, 3),
         "fps_drift": round(fps_drift, 3) if fps_drift is not None else None,
-        "sample_aspect_ratio": sar, "display_aspect_ratio": dar, "chroma_location": chroma_loc,
-        "color_standard": color_std, "color_space": c_space, "color_primaries": c_prim,
-        "color_transfer": c_trc, "color_range": c_range,
+        **geom_color,
     }, fps
 
 
@@ -1743,6 +1672,50 @@ def _check_export_loudness(
     return lufs, true_peak, lra, lra_applicable, short_term_max, momentary_max
 
 
+def _check_export_gop_interval(v, fps, keyframe_info, record):
+    """Validate closed-GOP IDR keyframe cadence (<= 2.0s) for video export."""
+    max_gop_frames = None
+    max_gop_limit = int(round(2.0 * fps)) if fps > 0 else None
+    if keyframe_info is None:
+        return max_gop_frames, max_gop_limit
+    max_gop_frames = safe_int(keyframe_info.get("max_gop_frames"))
+    kf_idx = list(keyframe_info.get("keyframe_indices") or [])
+    total_frames = safe_int(keyframe_info.get("total_frames"))
+    v_codec = str(v.get("codec_name") or "").strip().lower() if v else ""
+    has_hevc_nal = any(k in keyframe_info for k in ("closed_gop", "cra_count", "bla_count", "first_au_is_idr"))
+    cra_count = safe_int(keyframe_info.get("cra_count")) or 0
+    bla_count = safe_int(keyframe_info.get("bla_count")) or 0
+    idr_count = safe_int(keyframe_info.get("idr_count"))
+    first_au_is_idr = keyframe_info.get("first_au_is_idr")
+    closed_gop = keyframe_info.get("closed_gop")
+    hevc_open_gop = (v_codec == "hevc" or has_hevc_nal) and has_hevc_nal and (
+        cra_count > 0
+        or bla_count > 0
+        or closed_gop is False
+        or first_au_is_idr is False
+        or (idr_count is not None and idr_count <= 0)
+    )
+    if (total_frames is not None and total_frames == 0) or not kf_idx:
+        record("gop_interval", False, f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})", actual=max_gop_frames, expected=f"<= {max_gop_limit} frames")
+    elif kf_idx[0] != 0:
+        record("gop_interval", False, f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_idx[0]})", actual=kf_idx[0], expected=0)
+    elif hevc_open_gop:
+        record(
+            "gop_interval",
+            False,
+            f"gop_interval: open-GOP HEVC detected (CRA_NUT={cra_count}, BLA={bla_count}, IDR={idr_count}, first_au_is_idr={first_au_is_idr}); re-encode with open-gop=0 for closed-GOP IDR keyframes",
+            actual={"cra_count": cra_count, "bla_count": bla_count, "idr_count": idr_count, "first_au_is_idr": first_au_is_idr, "closed_gop": bool(closed_gop)},
+            expected={"cra_count": 0, "bla_count": 0, "first_au_is_idr": True, "closed_gop": True},
+        )
+    elif max_gop_limit is None or max_gop_limit <= 0:
+        record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
+    else:
+        ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
+        nal_note = f", closed_gop=True (IDR={idr_count})" if has_hevc_nal else ""
+        record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps{nal_note})", actual=max_gop_frames, expected=max_gop_limit)
+    return max_gop_frames, max_gop_limit
+
+
 def _check_export_delivery(
     fmt,
     v,
@@ -1779,44 +1752,7 @@ def _check_export_delivery(
             ok_br = min_mbps <= v_br_mbps <= max_mbps
             record("video_bitrate_bounds", ok_br, f"video_bitrate_bounds: {v_br_mbps:.2f} Mbps outside {br_range} for profile {spec['name']!r}" if not ok_br else f"{v_br_mbps:.2f} Mbps within {br_range}", actual=v_br_mbps, expected=br_range)
 
-    max_gop_frames = None
-    max_gop_limit = int(round(2.0 * fps)) if fps > 0 else None
-    if keyframe_info is not None:
-        max_gop_frames = safe_int(keyframe_info.get("max_gop_frames"))
-        kf_idx = list(keyframe_info.get("keyframe_indices") or [])
-        total_frames = safe_int(keyframe_info.get("total_frames"))
-        v_codec = str(v.get("codec_name") or "").strip().lower() if v else ""
-        has_hevc_nal = any(k in keyframe_info for k in ("closed_gop", "cra_count", "bla_count", "first_au_is_idr"))
-        cra_count = safe_int(keyframe_info.get("cra_count")) or 0
-        bla_count = safe_int(keyframe_info.get("bla_count")) or 0
-        idr_count = safe_int(keyframe_info.get("idr_count"))
-        first_au_is_idr = keyframe_info.get("first_au_is_idr")
-        closed_gop = keyframe_info.get("closed_gop")
-        hevc_open_gop = (v_codec == "hevc" or has_hevc_nal) and has_hevc_nal and (
-            cra_count > 0
-            or bla_count > 0
-            or closed_gop is False
-            or first_au_is_idr is False
-            or (idr_count is not None and idr_count <= 0)
-        )
-        if (total_frames is not None and total_frames == 0) or not kf_idx:
-            record("gop_interval", False, f"gop_interval: no keyframes detected in video stream (total_frames={total_frames})", actual=max_gop_frames, expected=f"<= {max_gop_limit} frames")
-        elif kf_idx[0] != 0:
-            record("gop_interval", False, f"gop_interval: stream does not start with a keyframe (first keyframe at frame {kf_idx[0]})", actual=kf_idx[0], expected=0)
-        elif hevc_open_gop:
-            record(
-                "gop_interval",
-                False,
-                f"gop_interval: open-GOP HEVC detected (CRA_NUT={cra_count}, BLA={bla_count}, IDR={idr_count}, first_au_is_idr={first_au_is_idr}); re-encode with open-gop=0 for closed-GOP IDR keyframes",
-                actual={"cra_count": cra_count, "bla_count": bla_count, "idr_count": idr_count, "first_au_is_idr": first_au_is_idr, "closed_gop": bool(closed_gop)},
-                expected={"cra_count": 0, "bla_count": 0, "first_au_is_idr": True, "closed_gop": True},
-            )
-        elif max_gop_limit is None or max_gop_limit <= 0:
-            record("gop_interval", False, f"gop_interval: invalid fps ({fps}) prevents GOP verification", actual=max_gop_frames, expected="<= 2.0 * fps")
-        else:
-            ok_gop = max_gop_frames is not None and max_gop_frames <= max_gop_limit
-            nal_note = f", closed_gop=True (IDR={idr_count})" if has_hevc_nal else ""
-            record("gop_interval", ok_gop, f"gop_interval: max keyframe interval {max_gop_frames} frames > {max_gop_limit} frames (2.0s @ {fps:g} fps)" if not ok_gop else f"max_gop_frames={max_gop_frames} <= {max_gop_limit} (2.0s @ {fps:g} fps{nal_note})", actual=max_gop_frames, expected=max_gop_limit)
+    max_gop_frames, max_gop_limit = _check_export_gop_interval(v, fps, keyframe_info, record)
 
     fast_start, edit_list, colr_info, colr_bt709_limited, track_languages, has_leaked_metadata = (
         _check_export_mp4_atoms(mp4_info, record)
@@ -2085,6 +2021,52 @@ def _parse_raw_loudness_float(raw: object) -> float | None:
         return None
 
 
+def _build_unparsed_loudness_result(
+    *,
+    standard: str,
+    target_lufs: float,
+    target_tp: float,
+    max_lra_lu: float,
+    max_short_term_lufs: float,
+    max_momentary_lufs: float,
+    include_silence: bool,
+    err: str,
+) -> dict[str, object]:
+    """Return a deterministic unparsed/silent loudness payload when ebur128 & loudnorm summary is absent."""
+    result: dict[str, object] = {
+        "standard": standard,
+        "integrated_lufs": float("-inf"),
+        "true_peak_dbtp": float("-inf"),
+        "lra_lu": 0.0,
+        "short_term_max_lufs": None,
+        "momentary_max_lufs": None,
+        "lufs": float("-inf"),
+        "true_peak": float("-inf"),
+        "lra": 0.0,
+        "threshold_lufs": float("-inf"),
+        "target_offset": None,
+        "target_lufs": target_lufs,
+        "target_tp": target_tp,
+        "max_lra_lu": float(max_lra_lu),
+        "max_short_term_lufs": float(max_short_term_lufs),
+        "max_momentary_lufs": float(max_momentary_lufs),
+        "lra_applicable": False,
+        "is_silent": True,
+        "finite": False,
+        "within_lufs": False,
+        "within_tp": False,
+        "within_lra": False,
+        "within_short_term": False,
+        "within_momentary": False,
+        "within_target": False,
+        "parsed": False,
+    }
+    if include_silence:
+        _, _, silence = _parse_detector_stderr(err, 0.0)
+        result["silence"] = silence
+    return result
+
+
 def measure_loudness(
     media_path: str | Path,
     *,
@@ -2109,7 +2091,7 @@ def measure_loudness(
     raw_media = str(media_path)
     if raw_media.startswith("-"):
         raise ValueError(f"Unsafe media_path (leading '-' rejected for option injection safety): {raw_media!r}")
-    safe_media = _safe_ffmpeg_io_path(media_path, label="media_path")
+    safe_media = safe_ffmpeg_io_path(media_path, label="media_path")
     target_lufs, target_tp, default_tol = STANDARDS[standard]
     tol_lu = float(default_tol if tolerance_lu is None else tolerance_lu)
 
@@ -2148,38 +2130,16 @@ def measure_loudness(
     else:
         ln_data = parse_loudnorm_json_stderr(err)
         if ln_data is None:
-            result: dict[str, object] = {
-                "standard": standard,
-                "integrated_lufs": float("-inf"),
-                "true_peak_dbtp": float("-inf"),
-                "lra_lu": 0.0,
-                "short_term_max_lufs": None,
-                "momentary_max_lufs": None,
-                "lufs": float("-inf"),
-                "true_peak": float("-inf"),
-                "lra": 0.0,
-                "threshold_lufs": float("-inf"),
-                "target_offset": None,
-                "target_lufs": target_lufs,
-                "target_tp": target_tp,
-                "max_lra_lu": float(max_lra_lu),
-                "max_short_term_lufs": float(max_short_term_lufs),
-                "max_momentary_lufs": float(max_momentary_lufs),
-                "lra_applicable": False,
-                "is_silent": True,
-                "finite": False,
-                "within_lufs": False,
-                "within_tp": False,
-                "within_lra": False,
-                "within_short_term": False,
-                "within_momentary": False,
-                "within_target": False,
-                "parsed": False,
-            }
-            if include_silence:
-                _, _, silence = _parse_detector_stderr(err, 0.0)
-                result["silence"] = silence
-            return result
+            return _build_unparsed_loudness_result(
+                standard=standard,
+                target_lufs=target_lufs,
+                target_tp=target_tp,
+                max_lra_lu=max_lra_lu,
+                max_short_term_lufs=max_short_term_lufs,
+                max_momentary_lufs=max_momentary_lufs,
+                include_silence=include_silence,
+                err=err,
+            )
         integrated = _parse_raw_loudness_float(ln_data.get("input_i"))
         true_peak = _parse_raw_loudness_float(ln_data.get("input_tp"))
         lra = _parse_raw_loudness_float(ln_data.get("input_lra"))
@@ -2274,13 +2234,13 @@ def _parse_detector_stderr(err, total):
 
 def detectors(path, black_d, freeze_d, silence_d, total):
     err = run(["ffmpeg", "-hide_banner", "-nostats", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-               "-i", _safe_ffmpeg_io_path(path),
+               "-i", safe_ffmpeg_io_path(path),
                "-vf", f"scale=640:-2,blackdetect=d={black_d}:pix_th=0.07:pic_th=1.0,freezedetect=n=-80dB:d={freeze_d}",
                "-af", f"silencedetect=n=-50dB:d={silence_d}", "-f", "null", "-"]).stderr
     return _parse_detector_stderr(err, total)
 
 
-_SRGB_LIN_LUT = tuple(
+SRGB_LIN_LUT = tuple(
     (c / 255.0) / 12.92 if (c / 255.0) <= 0.04045 else (((c / 255.0) + 0.055) / 1.055) ** 2.4
     for c in range(256)
 )
@@ -2290,7 +2250,7 @@ DEFAULT_FLASH_SAMPLE_FPS = 60
 FLASH_LOCAL_BLOCK_AREA_THRESHOLD = 0.25  # WCAG 2.2 SC 2.3.1: >=25% of any 10-degree visual-field window
 
 
-def _resolve_flash_sample_fps(native_fps=None, sample_fps=None):
+def resolve_flash_sample_fps(native_fps=None, sample_fps=None):
     """Resolve flash screening sample rate: never downsample below native_fps (minimum 60fps default)."""
     if sample_fps is not None:
         return int(max(1, round(float(sample_fps))))
@@ -2299,7 +2259,7 @@ def _resolve_flash_sample_fps(native_fps=None, sample_fps=None):
     return DEFAULT_FLASH_SAMPLE_FPS
 
 
-def _grid_block_slices(n_pix, width=None, height=None):
+def grid_block_slices(n_pix, width=None, height=None):
     """Return index slices for 10-degree 3x3 grid blocks + 2x2 quadrants, including
     50%-overlapping half-step windows so seam-straddling flashes are never split below threshold."""
     if width and height and int(width) * int(height) == n_pix:
@@ -2354,7 +2314,7 @@ def _grid_block_slices(n_pix, width=None, height=None):
     return ("none", n_pix, 1, [])
 
 
-def _worst_1s_opposing_transitions(opposing_events, sample_fps):
+def worst_1s_opposing_transitions(opposing_events, sample_fps):
     """Find the peak count of opposing transitions within any 1-second rolling window."""
     worst, worst_t = 0, 0.0
     if not opposing_events:
@@ -2375,7 +2335,50 @@ def _worst_1s_opposing_transitions(opposing_events, sample_fps):
     return worst, worst_t
 
 
-def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
+def _append_flash_block_events_numpy(
+    grid_spec,
+    opp_gen,
+    opp_red,
+    gen_opp_count: int,
+    red_opp_count: int,
+    gen_block_events: list[list[int]],
+    red_block_events: list[list[int]],
+) -> None:
+    """Append per-block WCAG 2.2 SC 2.3.1 local opposing-transition flags for one frame."""
+    mode, gw, gh, regions = grid_spec
+    if gen_opp_count == 0 and red_opp_count == 0:
+        for bi in range(len(regions)):
+            gen_block_events[bi].append(0)
+            red_block_events[bi].append(0)
+    elif mode == "2d":
+        opp_gen_2d = opp_gen.reshape(gh, gw) if gen_opp_count else None
+        opp_red_2d = opp_red.reshape(gh, gw) if red_opp_count else None
+        for bi, (y0, y1, x0, x1) in enumerate(regions):
+            gen_block_events[bi].append(
+                1
+                if opp_gen_2d is not None and float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                else 0
+            )
+            red_block_events[bi].append(
+                1
+                if opp_red_2d is not None and float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                else 0
+            )
+    elif mode == "1d":
+        for bi, (s0, s1) in enumerate(regions):
+            gen_block_events[bi].append(
+                1
+                if gen_opp_count and float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                else 0
+            )
+            red_block_events[bi].append(
+                1
+                if red_opp_count and float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
+                else 0
+            )
+
+
+def analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height=None):
     """Streaming vectorized RGB24 frame analyzer (O(1) RAM: fixed per-pixel extremum state arrays).
 
     Uses a per-pixel monotonic extremum state machine for both general relative luminance and
@@ -2383,7 +2386,7 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
     across the whole frame AND localized 3x3 (10-degree field) + 2x2 quadrant blocks.
     Uses identical-frame fast-skip and zero-opposing-pixel grid skip for 60fps hold-and-cut renders.
     """
-    lut = np_mod.array(_SRGB_LIN_LUT, dtype=np_mod.float64)
+    lut = np_mod.array(SRGB_LIN_LUT, dtype=np_mod.float64)
     prev_raw = None
     prev_arr = None
     lum_min = None
@@ -2426,7 +2429,7 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
 
         n_pix = arr.size // 3
         if grid_spec is None:
-            grid_spec = _grid_block_slices(n_pix, width=width, height=height)
+            grid_spec = grid_block_slices(n_pix, width=width, height=height)
             n_blocks = len(grid_spec[3])
             gen_block_events = [[] for _ in range(n_blocks)]
             red_block_events = [[] for _ in range(n_blocks)]
@@ -2486,37 +2489,9 @@ def _analyze_rgb_frames_numpy(frames, np_mod, area_threshold, width=None, height
                 red_min_sat[triggered_red] = sat_red[triggered_red]
                 red_max_sat[triggered_red] = sat_red[triggered_red]
 
-            mode, gw, gh, regions = grid_spec
-            if gen_opp_count == 0 and red_opp_count == 0:
-                for bi in range(len(regions)):
-                    gen_block_events[bi].append(0)
-                    red_block_events[bi].append(0)
-            elif mode == "2d":
-                opp_gen_2d = opp_gen.reshape(gh, gw) if gen_opp_count else None
-                opp_red_2d = opp_red.reshape(gh, gw) if red_opp_count else None
-                for bi, (y0, y1, x0, x1) in enumerate(regions):
-                    gen_block_events[bi].append(
-                        1
-                        if opp_gen_2d is not None and float(opp_gen_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-                    red_block_events[bi].append(
-                        1
-                        if opp_red_2d is not None and float(opp_red_2d[y0:y1, x0:x1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-            elif mode == "1d":
-                for bi, (s0, s1) in enumerate(regions):
-                    gen_block_events[bi].append(
-                        1
-                        if gen_opp_count and float(opp_gen[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
-                    red_block_events[bi].append(
-                        1
-                        if red_opp_count and float(opp_red[s0:s1].mean()) >= FLASH_LOCAL_BLOCK_AREA_THRESHOLD
-                        else 0
-                    )
+            _append_flash_block_events_numpy(
+                grid_spec, opp_gen, opp_red, gen_opp_count, red_opp_count, gen_block_events, red_block_events,
+            )
         else:
             lum_min = lum.copy()
             lum_max = lum.copy()
@@ -2559,21 +2534,21 @@ def analyze_rgb_frames(
     """
     import numpy as np_mod
 
-    gen_events, red_events, gen_blocks, red_blocks, frame_count = _analyze_rgb_frames_numpy(
+    gen_events, red_events, gen_blocks, red_blocks, frame_count = analyze_rgb_frames_numpy(
         frames, np_mod, area_threshold, width=width, height=height
     )
 
-    worst_gen, worst_gen_t = _worst_1s_opposing_transitions(gen_events, sample_fps)
-    worst_red, worst_red_t = _worst_1s_opposing_transitions(red_events, sample_fps)
+    worst_gen, worst_gen_t = worst_1s_opposing_transitions(gen_events, sample_fps)
+    worst_red, worst_red_t = worst_1s_opposing_transitions(red_events, sample_fps)
     localized_triggered = False
     for b_events in gen_blocks:
-        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
+        bw, bt = worst_1s_opposing_transitions(b_events, sample_fps)
         if bw > max_transitions_per_s:
             localized_triggered = True
         if bw > worst_gen:
             worst_gen, worst_gen_t = bw, bt
     for b_events in red_blocks:
-        bw, bt = _worst_1s_opposing_transitions(b_events, sample_fps)
+        bw, bt = worst_1s_opposing_transitions(b_events, sample_fps)
         if bw > max_transitions_per_s:
             localized_triggered = True
         if bw > worst_red:
@@ -2623,7 +2598,7 @@ def analyze_rgb_frames(
     return result
 
 
-def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
+def stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, height=90, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Yield raw RGB24 frames from ffmpeg in O(1) memory with an enforced wall-clock deadline."""
     frame_bytes = width * height * 3
     cmd = [
@@ -2633,7 +2608,7 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
         "-protocol_whitelist",
         FFMPEG_LOCAL_PROTOCOL_WHITELIST,
         "-i",
-        _safe_ffmpeg_io_path(path),
+        safe_ffmpeg_io_path(path),
         "-vf",
         f"fps={sample_fps},scale={width}:{height},format=rgb24",
         "-f",
@@ -2653,9 +2628,9 @@ def _stream_rgb24_frames(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, width=160, h
 
 def flash_screen(path, sample_fps=DEFAULT_FLASH_SAMPLE_FPS, max_transitions_per_s=6, width=160, height=90, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """Streaming WCAG 2.2 SC 2.3.1 general-luminance + saturated-red flash screener."""
-    eff_fps = _resolve_flash_sample_fps(sample_fps=sample_fps)
+    eff_fps = resolve_flash_sample_fps(sample_fps=sample_fps)
     return analyze_rgb_frames(
-        _stream_rgb24_frames(path, sample_fps=eff_fps, width=width, height=height, timeout=timeout),
+        stream_rgb24_frames(path, sample_fps=eff_fps, width=width, height=height, timeout=timeout),
         sample_fps=eff_fps,
         max_transitions_per_s=max_transitions_per_s,
         width=width,
@@ -2712,7 +2687,7 @@ def build_single_pass_inspection_cmd(
     cmd = [
         "ffmpeg", "-hide_banner", "-nostats", "-y",
         "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-        "-i", _safe_ffmpeg_io_path(path),
+        "-i", safe_ffmpeg_io_path(path),
         "-filter_complex", fc,
         "-map", "[vdet_out]",
     ]
@@ -2732,7 +2707,7 @@ def build_single_pass_inspection_cmd(
         cmd.extend([
             "-map", "[vjpg_out]",
             "-q:v", "2",
-            _safe_ffmpeg_io_path(Path(frames_dir) / "%05d.jpg"),
+            safe_ffmpeg_io_path(Path(frames_dir) / "%05d.jpg"),
         ])
     return cmd
 
@@ -2756,7 +2731,7 @@ def run_video_inspection_single_pass(
     frame-0 uniformity, and WCAG flash screening in ONE decode pass."""
     if frames_dir:
         Path(frames_dir).mkdir(parents=True, exist_ok=True)
-    eff_fps = _resolve_flash_sample_fps(sample_fps=sample_fps)
+    eff_fps = resolve_flash_sample_fps(sample_fps=sample_fps)
     cmd = build_single_pass_inspection_cmd(
         path,
         black_d=black_d,
@@ -2818,7 +2793,7 @@ def opening_frame_uniform(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
     """True when frame 0 is one flat colour (an empty opening). Brand marks or background motion make it non-uniform."""
     raw = run_subprocess(
         ["ffmpeg", "-v", "error", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-         "-i", _safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
+         "-i", safe_ffmpeg_io_path(path), "-frames:v", "1", "-vf", "scale=160:90,format=gray",
          "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         check=False,
         text=False,
@@ -2854,7 +2829,7 @@ def evaluate_timeline(tl):
 def extract_frames(path, out_dir):
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     run(["ffmpeg", "-v", "error", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-         "-i", _safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", _safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
+         "-i", safe_ffmpeg_io_path(path), "-vf", "fps=1", "-q:v", "2", safe_ffmpeg_io_path(Path(out_dir) / "%05d.jpg")])
     return len(list(Path(out_dir).glob("*.jpg")))
 
 
@@ -2863,7 +2838,7 @@ _DEFAULT_PROBE_KEYFRAMES = probe_keyframes
 _DEFAULT_LOUDNESS = loudness
 _DEFAULT_DETECTORS = detectors
 _DEFAULT_OPENING_FRAME_UNIFORM = opening_frame_uniform
-_DEFAULT_FLASH_SCREEN = flash_screen
+DEFAULT_FLASH_SCREEN = flash_screen
 _DEFAULT_EXTRACT_FRAMES = extract_frames
 
 
@@ -3046,12 +3021,12 @@ def _write_qc_core_reports(a, facts: dict, findings: list[tuple[str, str]]) -> s
         "facts": facts,
         "findings": [{"level": lv, "text": t} for lv, t in findings],
     }
-    _atomic_write_text(Path(a.json), json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    atomic_write_text(Path(a.json), json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
     lines += [f"- {k}: {val}" for k, val in facts.items()]
     lines += ["", "## Findings"] + ([f"- **{lv}** {t}" for lv, t in findings] or ["- none"])
     lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
-    _atomic_write_text(Path(a.report), "\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_text(Path(a.report), "\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
     return status
 
@@ -3084,12 +3059,12 @@ def main():
         keyframe_info = probe_keyframes(a.file)
         facts["max_gop_frames"] = keyframe_info.get("max_gop_frames")
 
-    flash_fps = _resolve_flash_sample_fps(native_fps=float(fps))
+    flash_fps = resolve_flash_sample_fps(native_fps=float(fps))
     use_single_pass = (
         loudness is _DEFAULT_LOUDNESS
         and detectors is _DEFAULT_DETECTORS
         and opening_frame_uniform is _DEFAULT_OPENING_FRAME_UNIFORM
-        and flash_screen is _DEFAULT_FLASH_SCREEN
+        and flash_screen is DEFAULT_FLASH_SCREEN
         and (not a.frames or extract_frames is _DEFAULT_EXTRACT_FRAMES)
     )
     if use_single_pass:

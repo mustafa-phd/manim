@@ -22,6 +22,7 @@ import concurrent.futures
 import contextlib
 import email.utils
 import hashlib
+import importlib.util
 import inspect
 import io
 import ipaddress
@@ -56,14 +57,21 @@ from pipeline.common import (
     MIN_MANIFEST_NATIVE_WIDTH,
     STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
     STRICT_8K_NATIVE_WIDTH as STRICT_8K_NATIVE_WIDTH,
-    _ARABIC_DIACRITICS_RE,
+    ARABIC_DIACRITICS_RE,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_ast_cached,
     require_online,
     run_subprocess,
+    safe_int,
     safe_open_image,
 )
-from pipeline.episode import REPO_ROOT, load_episode_plugin, resolve_episode_dir
+from pipeline.episode import (
+    DEFAULT_EPISODE_SLUG,
+    REPO_ROOT,
+    load_episode_plugin,
+    load_episode_portrait_registry,
+    resolve_episode_dir,
+)
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -1290,6 +1298,84 @@ def _call_patched_requests_fn(fn, method: str, url: str, *, headers, json_body, 
     )
 
 
+def _send_pinned_http_once(
+    requests_mod,
+    method: str,
+    target_url: str,
+    *,
+    host: str,
+    port: int,
+    pinned_infos,
+    pinned_addrs,
+    headers,
+    params,
+    json_body,
+    timeout,
+    stream: bool | None,
+    use_ai_patched_dispatch: bool,
+):
+    """Send a single DNS-pinned HTTP request via either patched requests or pinned Session."""
+    if method == "POST":
+        is_patched = requests_mod.post is not requests_mod.api.post
+    elif method == "HEAD":
+        is_patched = requests_mod.head is not requests_mod.api.head
+    else:
+        is_patched = requests_mod.get is not requests_mod.api.get
+
+    if is_patched:
+        with _pin_dns_resolution(host, port, pinned_infos):
+            if use_ai_patched_dispatch:
+                fn = requests_mod.post if method == "POST" else requests_mod.get
+                return _call_patched_requests_fn(
+                    fn,
+                    method,
+                    target_url,
+                    headers=headers,
+                    json_body=json_body,
+                    timeout=timeout,
+                )
+            if method == "HEAD":
+                return requests_mod.head(
+                    target_url,
+                    headers=headers,
+                    timeout=timeout,
+                    allow_redirects=False,
+                )
+            return requests_mod.get(
+                target_url,
+                params=params,
+                headers=headers,
+                timeout=timeout,
+                allow_redirects=False,
+                stream=stream,
+            )
+    session = _get_thread_pinned_session(host, port, pinned_addrs)
+    if method == "POST":
+        return session.post(
+            target_url,
+            headers=headers,
+            json=json_body,
+            timeout=timeout,
+            allow_redirects=False,
+            stream=True if stream is None else stream,
+        )
+    if method == "HEAD":
+        return session.head(
+            target_url,
+            headers=headers,
+            timeout=timeout,
+            allow_redirects=False,
+        )
+    return session.get(
+        target_url,
+        params=params,
+        headers=headers,
+        timeout=timeout,
+        allow_redirects=False,
+        stream=True if stream is None else stream,
+    )
+
+
 def _pinned_http_request(
     method: str,
     url: str,
@@ -1323,67 +1409,6 @@ def _pinned_http_request(
     current_json = json_body
     visited_urls = {current_url}
 
-    def _is_method_patched(m: str) -> bool:
-        if m == "POST":
-            return requests.post is not requests.api.post
-        if m == "HEAD":
-            return requests.head is not requests.api.head
-        return requests.get is not requests.api.get
-
-    def _send_once(m: str, target_url: str, host: str, port: int, p_infos, p_addrs):
-        if _is_method_patched(m):
-            with _pin_dns_resolution(host, port, p_infos):
-                if use_ai_patched_dispatch:
-                    fn = requests.post if m == "POST" else requests.get
-                    return _call_patched_requests_fn(
-                        fn,
-                        m,
-                        target_url,
-                        headers=current_headers,
-                        json_body=current_json,
-                        timeout=timeout,
-                    )
-                if m == "HEAD":
-                    return requests.head(
-                        target_url,
-                        headers=current_headers,
-                        timeout=timeout,
-                        allow_redirects=False,
-                    )
-                return requests.get(
-                    target_url,
-                    params=current_params,
-                    headers=current_headers,
-                    timeout=timeout,
-                    allow_redirects=False,
-                    stream=stream,
-                )
-        session = _get_thread_pinned_session(host, port, p_addrs)
-        if m == "POST":
-            return session.post(
-                target_url,
-                headers=current_headers,
-                json=current_json,
-                timeout=timeout,
-                allow_redirects=False,
-                stream=True if stream is None else stream,
-            )
-        if m == "HEAD":
-            return session.head(
-                target_url,
-                headers=current_headers,
-                timeout=timeout,
-                allow_redirects=False,
-            )
-        return session.get(
-            target_url,
-            params=current_params,
-            headers=current_headers,
-            timeout=timeout,
-            allow_redirects=False,
-            stream=True if stream is None else stream,
-        )
-
     for _hop in range(max_redirects + 1):
         parsed = urlparse(current_url)
         host = _normalize_host_idna(parsed.hostname)
@@ -1394,7 +1419,21 @@ def _pinned_http_request(
         resp = None
         for attempt in range(max_retries + 1):
             with sem_ctx:
-                resp = _send_once(current_method, current_url, host, port, pinned_infos, pinned_addrs)
+                resp = _send_pinned_http_once(
+                    requests,
+                    current_method,
+                    current_url,
+                    host=host,
+                    port=port,
+                    pinned_infos=pinned_infos,
+                    pinned_addrs=pinned_addrs,
+                    headers=current_headers,
+                    params=current_params,
+                    json_body=current_json,
+                    timeout=timeout,
+                    stream=stream,
+                    use_ai_patched_dispatch=use_ai_patched_dispatch,
+                )
             status = getattr(resp, "status_code", 200)
             if max_retries > 0 and status in (429, 503) and attempt < max_retries:
                 retry_hdr = _get_header_ci(getattr(resp, "headers", None), "Retry-After")
@@ -2118,7 +2157,7 @@ def _is_orbital_iss_candidate(title="", description="", categories="", url="") -
 
 def _normalize_arabic(text):
     """Normalize Arabic text for deterministic semantic token matching."""
-    norm = _ARABIC_DIACRITICS_RE.sub("", text or "")
+    norm = ARABIC_DIACRITICS_RE.sub("", text or "")
     norm = (
         norm.replace("أ", "ا")
         .replace("إ", "ا")
@@ -2347,6 +2386,74 @@ def _check_candidate_semantic_mismatch(
     return semantic_mismatch, abstract_mismatch
 
 
+def _score_candidate_keyword_overlap(
+    *,
+    query: str,
+    title: str,
+    description: str,
+    categories: str,
+    url: str,
+    q_tokens: set[str],
+    en_q_tokens: set[str],
+    ar_mapped_tokens: set[str],
+    cand_title_tokens: set[str],
+    cand_all_tokens: set[str],
+    rejection_reasons: list[str],
+) -> float:
+    """Compute weighted keyword overlap score and append weak_semantic_overlap if below prerequisite."""
+    ar_ascii_tokens = {t for t in ar_mapped_tokens if t.isascii()}
+    target_tokens = en_q_tokens | ar_ascii_tokens or q_tokens
+    denom_tokens = en_q_tokens if en_q_tokens else target_tokens
+    if denom_tokens:
+        matched_en_tokens = denom_tokens & cand_all_tokens
+        matched_ar_bonus = (ar_ascii_tokens - denom_tokens) & cand_all_tokens
+        matched_distinct = matched_en_tokens | matched_ar_bonus
+        title_hits = len(target_tokens & cand_title_tokens)
+        en_hits = len(matched_en_tokens)
+        total_hits = len(matched_distinct)
+        overlap_ratio = min(1.0, total_hits / len(denom_tokens))
+        keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
+    else:
+        matched_distinct = set()
+        title_hits = 0
+        en_hits = 0
+        total_hits = 0
+        overlap_ratio = 0.0
+        keyword_score = 0.0
+
+    # Check exact multi-word phrase match from normalized query in candidate metadata
+    _q_phrase_words = re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(query or "").lower()))
+    _cand_phrase_text = " ".join(
+        re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(f"{title} {description} {categories} {unquote(url)}").lower()))
+    )
+    has_exact_multiword_phrase = False
+    if len(_q_phrase_words) >= 2:
+        for _pi in range(len(_q_phrase_words) - 1):
+            w1, w2 = _q_phrase_words[_pi], _q_phrase_words[_pi + 1]
+            if w1 in QUERY_STOPWORDS and w2 in QUERY_STOPWORDS:
+                continue
+            if f"{w1} {w2}" in _cand_phrase_text:
+                has_exact_multiword_phrase = True
+                break
+
+    single_generic_collision = (
+        len(denom_tokens) >= 2
+        and total_hits == 1
+        and bool(matched_distinct & _GENERIC_SINGLE_TOKEN_COLLISIONS)
+    )
+    min_distinct_hits = 2 if len(denom_tokens) >= 2 else 1
+    if (
+        (bool(en_q_tokens) and en_hits < 1)
+        or title_hits < 1
+        or total_hits == 0
+        or single_generic_collision
+        or (total_hits < min_distinct_hits and not has_exact_multiword_phrase)
+        or overlap_ratio < 0.30
+    ):
+        rejection_reasons.append("weak_semantic_overlap")
+    return keyword_score
+
+
 def score_candidate_relevance(
     query,
     candidate,
@@ -2423,60 +2530,19 @@ def score_candidate_relevance(
         rejection_reasons=rejection_reasons,
     )
 
-    ar_ascii_tokens = {t for t in ar_mapped_tokens if t.isascii()}
-    target_tokens = en_q_tokens | ar_ascii_tokens or q_tokens
-    denom_tokens = en_q_tokens if en_q_tokens else target_tokens
-    if denom_tokens:
-        matched_en_tokens = denom_tokens & cand_all_tokens
-        matched_ar_bonus = (ar_ascii_tokens - denom_tokens) & cand_all_tokens
-        matched_distinct = matched_en_tokens | matched_ar_bonus
-        title_hits = len(target_tokens & cand_title_tokens)
-        en_hits = len(matched_en_tokens)
-        total_hits = len(matched_distinct)
-        overlap_ratio = min(1.0, total_hits / len(denom_tokens))
-        keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
-    else:
-        matched_distinct = set()
-        title_hits = 0
-        en_hits = 0
-        total_hits = 0
-        overlap_ratio = 0.0
-        keyword_score = 0.0
-
-    # Check exact multi-word phrase match from normalized query in candidate metadata
-    _q_phrase_words = re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(query or "").lower()))
-    _cand_phrase_text = " ".join(
-        re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(f"{title} {description} {categories} {unquote(url)}").lower()))
+    keyword_score = _score_candidate_keyword_overlap(
+        query=query,
+        title=title,
+        description=description,
+        categories=categories,
+        url=url,
+        q_tokens=q_tokens,
+        en_q_tokens=en_q_tokens,
+        ar_mapped_tokens=ar_mapped_tokens,
+        cand_title_tokens=cand_title_tokens,
+        cand_all_tokens=cand_all_tokens,
+        rejection_reasons=rejection_reasons,
     )
-    has_exact_multiword_phrase = False
-    if len(_q_phrase_words) >= 2:
-        for _pi in range(len(_q_phrase_words) - 1):
-            w1, w2 = _q_phrase_words[_pi], _q_phrase_words[_pi + 1]
-            if w1 in QUERY_STOPWORDS and w2 in QUERY_STOPWORDS:
-                continue
-            _bigram = f"{w1} {w2}"
-            if _bigram in _cand_phrase_text:
-                has_exact_multiword_phrase = True
-                break
-
-    single_generic_collision = (
-        len(denom_tokens) >= 2
-        and total_hits == 1
-        and bool(matched_distinct & _GENERIC_SINGLE_TOKEN_COLLISIONS)
-    )
-    min_distinct_hits = 2 if len(denom_tokens) >= 2 else 1
-    # Hard semantic prerequisite: require >=2 distinct semantic query token hits (or exact
-    # multi-word phrase match) for multi-token queries, reject single-word generic collisions,
-    # and require at least one title token hit and overlap >= 0.30.
-    if (
-        (bool(en_q_tokens) and en_hits < 1)
-        or title_hits < 1
-        or total_hits == 0
-        or single_generic_collision
-        or (total_hits < min_distinct_hits and not has_exact_multiword_phrase)
-        or overlap_ratio < 0.30
-    ):
-        rejection_reasons.append("weak_semantic_overlap")
 
     is_duplicate = (bool(url) and url in set(used_urls or ())) or (bool(cand_path) and cand_path in set(used_paths or ()))
     uniqueness_penalty = 0.45 if is_duplicate else 0.0
@@ -5536,6 +5602,171 @@ def generate_ai_4k_plate(
     }
 
 
+def _compute_aesthetic_metrics_numpy(work, *, allow_studio_indigo: bool) -> dict[str, object]:
+    """Compute luminance, entropy, border-band, edge-density, and saturation metrics via NumPy."""
+    arr = np.asarray(work, dtype=np.float32)
+    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    mean_lum = float(lum.mean())
+    bright_ratio = float((lum > 230.0).mean())
+
+    lum_u8 = np.clip(np.rint(lum), 0, 255).astype(np.uint8)
+    hist = np.bincount(lum_u8.ravel(), minlength=256).astype(np.float64)
+    total_px = float(hist.sum()) or 1.0
+    probs = hist[hist > 0] / total_px
+    lum_entropy = float(-np.sum(probs * np.log2(probs)))
+
+    bh = max(1, int(round(lum.shape[0] * 0.08)))
+    bw = max(1, int(round(lum.shape[1] * 0.08)))
+    strips = (lum[:bh, :], lum[-bh:, :], lum[:, :bw], lum[:, -bw:])
+    dead_flags = [
+        (float(s.std()) < 6.0 and (float(s.mean()) < 18.0 or float(s.mean()) > 240.0))
+        for s in strips
+    ]
+    border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
+    border_band_detected = (
+        (dead_flags[0] and dead_flags[1])
+        or (dead_flags[2] and dead_flags[3])
+        or sum(1 for f in dead_flags if f) >= 3
+    )
+
+    mean_rgb = arr.mean(axis=(0, 1))
+    std_rgb = arr.std(axis=(0, 1))
+    is_studio_indigo = bool(
+        allow_studio_indigo
+        and float(np.max(std_rgb)) < 1.0
+        and abs(float(mean_rgb[0]) - INDIGO_BG[0]) <= 2.0
+        and abs(float(mean_rgb[1]) - INDIGO_BG[1]) <= 2.0
+        and abs(float(mean_rgb[2]) - INDIGO_BG[2]) <= 2.0
+    )
+
+    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+    edge_density = float(((gx + gy) > 45.0).mean())
+
+    max_c = arr.max(axis=2)
+    min_c = arr.min(axis=2)
+    sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
+    return {
+        "mean_lum": mean_lum,
+        "bright_ratio": bright_ratio,
+        "lum_entropy": lum_entropy,
+        "border_band_ratio": border_band_ratio,
+        "border_band_detected": border_band_detected,
+        "is_studio_indigo": is_studio_indigo,
+        "edge_density": edge_density,
+        "mean_sat": float(sat.mean()),
+        "glare_sat_ratio": float(((lum > 180.0) & (sat > 0.72)).mean()),
+    }
+
+
+def _compute_aesthetic_metrics_pure_python(work, *, allow_studio_indigo: bool) -> dict[str, object]:
+    """Pure-Python fallback for aesthetic harmony image metrics when NumPy is unavailable."""
+    small = work.resize((min(work.width, 160), min(work.height, 90)), Image.Resampling.BILINEAR)
+    sw, sh = small.size
+    buf = small.tobytes()
+    n_px = max(1, sw * sh)
+    lums = [0.0] * n_px
+    hist_counts = [0] * 256
+    lum_sum = 0.0
+    bright_cnt = 0
+    sat_sum = 0.0
+    glare_cnt = 0
+    r_sum = g_sum = b_sum = 0.0
+    r_min = g_min = b_min = 255
+    r_max = g_max = b_max = 0
+    for idx in range(n_px):
+        off = idx * 3
+        r, g, b = buf[off], buf[off + 1], buf[off + 2]
+        r_sum += r
+        g_sum += g
+        b_sum += b
+        if r < r_min:
+            r_min = r
+        if r > r_max:
+            r_max = r
+        if g < g_min:
+            g_min = g
+        if g > g_max:
+            g_max = g
+        if b < b_min:
+            b_min = b
+        if b > b_max:
+            b_max = b
+        lv = 0.299 * r + 0.587 * g + 0.114 * b
+        lums[idx] = lv
+        lum_sum += lv
+        bi = int(round(lv))
+        hist_counts[0 if bi < 0 else (255 if bi > 255 else bi)] += 1
+        if lv > 230.0:
+            bright_cnt += 1
+        mx = r if r >= g and r >= b else (g if g >= b else b)
+        mn = r if r <= g and r <= b else (g if g <= b else b)
+        sv = ((mx - mn) / mx) if mx > 1 else 0.0
+        sat_sum += sv
+        if lv > 180.0 and sv > 0.72:
+            glare_cnt += 1
+
+    lum_entropy = 0.0
+    for cnt in hist_counts:
+        if cnt > 0:
+            p = cnt / n_px
+            lum_entropy -= p * math.log2(p)
+
+    bh = max(1, int(round(sh * 0.08)))
+    bw = max(1, int(round(sw * 0.08)))
+
+    def _strip_is_dead(vals: list[float]) -> bool:
+        if not vals:
+            return False
+        m = sum(vals) / len(vals)
+        var = sum((v - m) ** 2 for v in vals) / len(vals)
+        return math.sqrt(var) < 6.0 and (m < 18.0 or m > 240.0)
+
+    dead_flags = [
+        _strip_is_dead(lums[: bh * sw]),
+        _strip_is_dead(lums[(sh - bh) * sw :]),
+        _strip_is_dead([lums[y * sw + x] for y in range(sh) for x in range(bw)]),
+        _strip_is_dead([lums[y * sw + x] for y in range(sh) for x in range(sw - bw, sw)]),
+    ]
+    border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
+    border_band_detected = (
+        (dead_flags[0] and dead_flags[1])
+        or (dead_flags[2] and dead_flags[3])
+        or sum(1 for f in dead_flags if f) >= 3
+    )
+    is_studio_indigo = bool(
+        allow_studio_indigo
+        and (r_max - r_min) <= 2
+        and (g_max - g_min) <= 2
+        and (b_max - b_min) <= 2
+        and abs((r_sum / n_px) - INDIGO_BG[0]) <= 2.0
+        and abs((g_sum / n_px) - INDIGO_BG[1]) <= 2.0
+        and abs((b_sum / n_px) - INDIGO_BG[2]) <= 2.0
+    )
+
+    edge_cnt = 0
+    for y in range(sh):
+        row_off = y * sw
+        prev_row = (y - 1) * sw if y > 0 else row_off
+        for x in range(sw):
+            lv = lums[row_off + x]
+            gx_v = abs(lv - lums[row_off + (x - 1 if x > 0 else x)])
+            gy_v = abs(lv - lums[prev_row + x])
+            if (gx_v + gy_v) > 45.0:
+                edge_cnt += 1
+    return {
+        "mean_lum": lum_sum / n_px,
+        "bright_ratio": bright_cnt / n_px,
+        "lum_entropy": lum_entropy,
+        "border_band_ratio": border_band_ratio,
+        "border_band_detected": border_band_detected,
+        "is_studio_indigo": is_studio_indigo,
+        "edge_density": edge_cnt / n_px,
+        "mean_sat": sat_sum / n_px,
+        "glare_sat_ratio": glare_cnt / n_px,
+    }
+
+
 def evaluate_aesthetic_harmony(
     img_or_path,
     *,
@@ -5544,177 +5775,22 @@ def evaluate_aesthetic_harmony(
     allow_studio_indigo: bool = True,
 ):
     """Evaluate whether a candidate background image is visually appealing and
-    harmonious with Alfarqadi's deep-indigo (#12002B) institutional foreground.
-
-    Detects visually disharmonious or broken backgrounds that clash with
-    light-on-dark Arabic typography and charts:
-      - Overly bright / washed-out white backgrounds
-      - Near-black / crushed-shadow backgrounds (lower-bound luminance)
-      - Flat / solid / posterized / broken images (low Shannon luminance entropy)
-      - Letterboxed / pillarboxed / thick uniform border bands
-      - Extreme high-frequency visual clutter / chaotic noise
-      - Harsh neon / clashing oversaturated glare
-
-    Returns dict:
-      {
-        "harmonious": bool,
-        "score": float in [0.0, 1.0],
-        "reasons": list[str],
-        "metrics": dict,
-      }
-    """
+    harmonious with Alfarqadi's deep-indigo (#12002B) institutional foreground."""
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 640)
-
-    if np is not None:
-        arr = np.asarray(work, dtype=np.float32)
-        lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
-        mean_lum = float(lum.mean())
-        bright_ratio = float((lum > 230.0).mean())
-
-        # Shannon entropy (bits) of 256-bin luminance histogram
-        lum_u8 = np.clip(np.rint(lum), 0, 255).astype(np.uint8)
-        hist = np.bincount(lum_u8.ravel(), minlength=256).astype(np.float64)
-        total_px = float(hist.sum()) or 1.0
-        probs = hist[hist > 0] / total_px
-        lum_entropy = float(-np.sum(probs * np.log2(probs)))
-
-        # Outer 8% border-band uniformity detection (letterbox/pillarbox/frame bars)
-        bh = max(1, int(round(lum.shape[0] * 0.08)))
-        bw = max(1, int(round(lum.shape[1] * 0.08)))
-        strips = (lum[:bh, :], lum[-bh:, :], lum[:, :bw], lum[:, -bw:])
-        dead_flags = [
-            (float(s.std()) < 6.0 and (float(s.mean()) < 18.0 or float(s.mean()) > 240.0))
-            for s in strips
-        ]
-        border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
-        border_band_detected = (
-            (dead_flags[0] and dead_flags[1])
-            or (dead_flags[2] and dead_flags[3])
-            or sum(1 for f in dead_flags if f) >= 3
-        )
-
-        # Studio deep-indigo (#12002B) solid backdrop detection
-        mean_rgb = arr.mean(axis=(0, 1))
-        std_rgb = arr.std(axis=(0, 1))
-        is_studio_indigo = bool(
-            allow_studio_indigo
-            and float(np.max(std_rgb)) < 1.0
-            and abs(float(mean_rgb[0]) - INDIGO_BG[0]) <= 2.0
-            and abs(float(mean_rgb[1]) - INDIGO_BG[1]) <= 2.0
-            and abs(float(mean_rgb[2]) - INDIGO_BG[2]) <= 2.0
-        )
-
-        gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
-        gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
-        edge_density = float(((gx + gy) > 45.0).mean())
-
-        max_c = arr.max(axis=2)
-        min_c = arr.min(axis=2)
-        sat = np.where(max_c > 1.0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
-        mean_sat = float(sat.mean())
-        glare_sat_ratio = float(((lum > 180.0) & (sat > 0.72)).mean())
-    else:
-        small = work.resize((min(work.width, 160), min(work.height, 90)), Image.Resampling.BILINEAR)
-        sw, sh = small.size
-        buf = small.tobytes()
-        n_px = max(1, sw * sh)
-        lums = [0.0] * n_px
-        hist_counts = [0] * 256
-        lum_sum = 0.0
-        bright_cnt = 0
-        sat_sum = 0.0
-        glare_cnt = 0
-        r_sum = g_sum = b_sum = 0.0
-        r_min = g_min = b_min = 255
-        r_max = g_max = b_max = 0
-        for idx in range(n_px):
-            off = idx * 3
-            r, g, b = buf[off], buf[off + 1], buf[off + 2]
-            r_sum += r
-            g_sum += g
-            b_sum += b
-            if r < r_min:
-                r_min = r
-            if r > r_max:
-                r_max = r
-            if g < g_min:
-                g_min = g
-            if g > g_max:
-                g_max = g
-            if b < b_min:
-                b_min = b
-            if b > b_max:
-                b_max = b
-            lv = 0.299 * r + 0.587 * g + 0.114 * b
-            lums[idx] = lv
-            lum_sum += lv
-            bi = int(round(lv))
-            hist_counts[0 if bi < 0 else (255 if bi > 255 else bi)] += 1
-            if lv > 230.0:
-                bright_cnt += 1
-            mx = r if r >= g and r >= b else (g if g >= b else b)
-            mn = r if r <= g and r <= b else (g if g <= b else b)
-            sv = ((mx - mn) / mx) if mx > 1 else 0.0
-            sat_sum += sv
-            if lv > 180.0 and sv > 0.72:
-                glare_cnt += 1
-        lum_entropy = 0.0
-        for cnt in hist_counts:
-            if cnt > 0:
-                p = cnt / n_px
-                lum_entropy -= p * math.log2(p)
-
-        bh = max(1, int(round(sh * 0.08)))
-        bw = max(1, int(round(sw * 0.08)))
-
-        def _strip_is_dead(vals: list[float]) -> bool:
-            if not vals:
-                return False
-            m = sum(vals) / len(vals)
-            var = sum((v - m) ** 2 for v in vals) / len(vals)
-            return math.sqrt(var) < 6.0 and (m < 18.0 or m > 240.0)
-
-        top_vals = lums[: bh * sw]
-        bot_vals = lums[(sh - bh) * sw :]
-        left_vals = [lums[y * sw + x] for y in range(sh) for x in range(bw)]
-        right_vals = [lums[y * sw + x] for y in range(sh) for x in range(sw - bw, sw)]
-        dead_flags = [
-            _strip_is_dead(top_vals),
-            _strip_is_dead(bot_vals),
-            _strip_is_dead(left_vals),
-            _strip_is_dead(right_vals),
-        ]
-        border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
-        border_band_detected = (
-            (dead_flags[0] and dead_flags[1])
-            or (dead_flags[2] and dead_flags[3])
-            or sum(1 for f in dead_flags if f) >= 3
-        )
-        is_studio_indigo = bool(
-            allow_studio_indigo
-            and (r_max - r_min) <= 2
-            and (g_max - g_min) <= 2
-            and (b_max - b_min) <= 2
-            and abs((r_sum / n_px) - INDIGO_BG[0]) <= 2.0
-            and abs((g_sum / n_px) - INDIGO_BG[1]) <= 2.0
-            and abs((b_sum / n_px) - INDIGO_BG[2]) <= 2.0
-        )
-
-        edge_cnt = 0
-        for y in range(sh):
-            row_off = y * sw
-            prev_row = (y - 1) * sw if y > 0 else row_off
-            for x in range(sw):
-                lv = lums[row_off + x]
-                gx_v = abs(lv - lums[row_off + (x - 1 if x > 0 else x)])
-                gy_v = abs(lv - lums[prev_row + x])
-                if (gx_v + gy_v) > 45.0:
-                    edge_cnt += 1
-        mean_lum = lum_sum / n_px
-        bright_ratio = bright_cnt / n_px
-        edge_density = edge_cnt / n_px
-        mean_sat = sat_sum / n_px
-        glare_sat_ratio = glare_cnt / n_px
+    stats = (
+        _compute_aesthetic_metrics_numpy(work, allow_studio_indigo=allow_studio_indigo)
+        if np is not None
+        else _compute_aesthetic_metrics_pure_python(work, allow_studio_indigo=allow_studio_indigo)
+    )
+    mean_lum = float(stats["mean_lum"])
+    bright_ratio = float(stats["bright_ratio"])
+    lum_entropy = float(stats["lum_entropy"])
+    border_band_ratio = float(stats["border_band_ratio"])
+    border_band_detected = bool(stats["border_band_detected"])
+    is_studio_indigo = bool(stats["is_studio_indigo"])
+    edge_density = float(stats["edge_density"])
+    mean_sat = float(stats["mean_sat"])
+    glare_sat_ratio = float(stats["glare_sat_ratio"])
 
     reasons = []
     penalty = 0.0
@@ -7180,7 +7256,7 @@ def _extract_subject_cluster_key(rec: dict) -> str:
     return ""
 
 
-def _is_remote_or_real_photo_record(rec: dict, *, is_transparent: bool = False) -> bool:
+def is_remote_or_real_photo_record(rec: dict, *, is_transparent: bool = False) -> bool:
     """Return True when a manifest record represents a remote or real-photo asset requiring a source_url."""
     if is_transparent:
         return False
@@ -7246,7 +7322,7 @@ def _audit_manifest_entry_relevance(
     """Evaluate a remote/real-photo manifest record via `score_candidate_relevance`."""
     rel = str(rec.get("path") or "").strip()
     _q, _ar, default_motif, _acc, is_transparent = _theme_for(rel) if rel else ("", "", "", (0, 0, 0), False)
-    if not _is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
+    if not is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
         return {
             "evaluated": False,
             "computed_score": None,
@@ -7424,7 +7500,7 @@ def _resolve_episode_themes_path(root: Path, episode: str | None) -> tuple[Path 
 _RETIRED_THEME_KEYS = frozenset({"s118_savings_150m_dollars"})
 
 
-def _audit_manifest_themes_parity(
+def audit_manifest_themes_parity(
     records: list[dict],
     *,
     root: Path = REPO_ROOT,
@@ -7521,7 +7597,7 @@ def validate_canonical_manifest(
         "schema_drift_paths": [],
     }
     themes_audit = (
-        _audit_manifest_themes_parity(records, root=root, episode=episode)
+        audit_manifest_themes_parity(records, root=root, episode=episode)
         if check_themes
         else {"ep_dir": None, "themes_data": {}, "violations": [], "theme_drift_paths": []}
     )
@@ -7855,7 +7931,7 @@ def _audit_single_manifest_record(
             seen_urls[src_url] = rel
         if "/thumb/" in src_url.lower():
             state["thumb_url_paths"].append(rel)
-    elif _is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
+    elif is_remote_or_real_photo_record(rec, is_transparent=is_transparent):
         state["invalid_url_paths"].append(rel)
 
     legacy_w = int(rec.get("width") or 0)
@@ -8039,6 +8115,670 @@ def preflight_media_manifest(
         strict_8k=strict_8k, strict_8k_passed=strict_8k_passed, metadata_valid=metadata_valid,
         manifest_4k_ready=manifest_4k_ready, manifest_8k_ready=manifest_8k_ready, manifest_only=manifest_only,
     )
+
+
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.50
+CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
+
+_UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
+_BOILERPLATE_SCREENING_METHODS = frozenset({
+    "visual_inspection_wave51a",
+    "visual_inspection_wave54d",
+    "wave55a_verified_photo_v5",
+    "visual_inspection_wave55a",
+})
+_WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
+_BOILERPLATE_SCREENING_NOTE_RE = re.compile(
+    r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
+    r"(?:plate|replacement)\s*\(\s*\d+\s*[x×]\s*\d+\s*,[^)]+\)\s*,?\s*verified\s+sha-?256\s*(?:&|and)\s*zero\b",
+    re.IGNORECASE,
+)
+_SCREENING_NOTE_NORM_DIM_RE = re.compile(r"\b\d{3,5}\s*[x×]\s*\d{3,5}\b", re.IGNORECASE)
+_SCREENING_NOTE_NORM_LIC_RE = re.compile(
+    r"\b(?:cc\s*by(?:-sa)?\s*[\d.]+|cc0(?:\s*[\d.]+)?|public\s+domain|pd-[a-z0-9-]+|unsplash|pexels)\b",
+    re.IGNORECASE,
+)
+_SCREENING_NOTE_NORM_WAVE_RE = re.compile(r"\bwave\s*\d+[a-z]?\b", re.IGNORECASE)
+_IRAQI_AR_GEO_MINISTRY_TOKENS = frozenset({
+    "العراق", "العراقي", "العراقية", "عراق", "عراقي", "بغداد", "البصرة", "كركوك",
+    "الموصل", "أربيل", "اربيل", "دجلة", "الفرات", "الناصرية", "وزارة", "الوزارة",
+    "وزارات", "الحكومة", "حكومة", "الحكومي", "الحكومية", "الوزراء", "ديوان", "مجلس",
+    "الدولة", "محافظة", "هيئة", "بوابة", "أور",
+})
+_INSTITUTIONAL_SKYLINE_QUERY_TOKENS = frozenset({
+    "ministry", "government", "institutional", "office", "corporate", "headquarters",
+    "skyline", "cityscape", "baghdad", "parliament", "building", "architecture",
+    "downtown", "district", "finance", "economic", "budget", "expansion", "company",
+    "agency", "authority", "bureau", "boardroom", "administration", "council", "tower",
+    "commercial", "business", "enterprise", "municipal", "civic", "federal", "state",
+})
+_INSTITUTIONAL_AR_QUERY_TOKENS = frozenset({
+    "وزارة", "الحكومة", "شركة", "بغداد", "مقر", "مبنى", "المؤسسات",
+})
+_OFF_SUBJECT_INSTITUTIONAL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("residential interior", ("home office", "living room", "bedroom", "homeoffice", "livingroom", "kitchen interior")),
+    ("traffic sign", ("traffic sign", "road sign", "street sign", "highway sign", "no parking", "airport street")),
+    ("rural riverbank", ("riverbank", "river bank", "shatt al", "fishing boat", "rural river")),
+)
+
+
+def _normalize_screening_note_template(note: str) -> str:
+    """Normalize a screening note by stripping dimensions, licenses, and wave tags to detect repeated boilerplate."""
+    text = str(note or "").strip().lower()
+    text = _SCREENING_NOTE_NORM_DIM_RE.sub("<dim>", text)
+    text = _SCREENING_NOTE_NORM_LIC_RE.sub("<lic>", text)
+    text = _SCREENING_NOTE_NORM_WAVE_RE.sub("<wave>", text)
+    return re.sub(r"[^a-z0-9<>]+", " ", text).strip()
+
+
+def audit_manifest_visual_verification(entry: dict, label: str, *, require_provenance: bool, violations: list[str]) -> None:
+    """Reject missing/automated/boilerplate visual verification stamps and generic screening_notes templates."""
+    vv_val = entry.get("visual_verified")
+    if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
+        violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
+        return
+    if require_provenance and vv_val is not True:
+        violations.append(f"{label}: missing required visual_verified=true provenance flag")
+        return
+    if vv_val is True:
+        notes = str(entry.get("screening_notes") or "").strip()
+        if "screening_method" in entry:
+            sm = str(entry.get("screening_method") or "").strip()
+            sm_low = sm.lower()
+            is_unconditional_bad = (
+                not sm
+                or sm_low.startswith("automated_")
+                or sm_low in _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
+            )
+            is_mass_stamped_wave = sm_low in _BOILERPLATE_SCREENING_METHODS or bool(
+                _WAVE_MASS_STAMP_METHOD_RE.match(sm_low)
+            )
+            has_specific_notes = bool(notes) and len(notes) >= 40 and not _BOILERPLATE_SCREENING_NOTE_RE.match(notes)
+            if is_unconditional_bad or (is_mass_stamped_wave and not has_specific_notes):
+                violations.append(
+                    f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
+                    "(genuine asset-specific visual inspection provenance required)"
+                )
+        if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
+            violations.append(
+                f"{label}: boilerplate screening_notes template is forbidden "
+                "(distinct asset-specific visual verification note required)"
+            )
+        if entry.get("border_clean") is False:
+            violations.append(f"{label}: border_clean=false forbids visual_verified=true")
+        if entry.get("pii_clean") is False:
+            violations.append(f"{label}: pii_clean=false forbids visual_verified=true")
+        if entry.get("safety_clean") is False:
+            violations.append(f"{label}: safety_clean=false forbids visual_verified=true")
+        if "vision_semantic_score" in entry and entry.get("vision_semantic_score") is not None:
+            try:
+                vscore = float(entry["vision_semantic_score"])
+                if vscore < 0.35:
+                    violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum 0.35")
+            except (TypeError, ValueError):
+                violations.append(f"{label}: invalid vision_semantic_score ({entry.get('vision_semantic_score')!r})")
+
+
+def audit_manifest_query_stuffing(
+    entries: list[dict],
+    violations: list[str],
+    *,
+    max_query_tokens: int = 18,
+    max_query_reuse: int = 3,
+) -> None:
+    """Detect keyword/query-stuffed ``query`` fields and repeated boilerplate queries across unrelated manifest entries."""
+    query_groups: dict[str, list[tuple[str, str]]] = {}
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        q = str(entry.get("query") or "").strip()
+        if not q:
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]").strip()
+        url = str(entry.get("source_url") or "").strip()
+        toks = [t.lower() for t in re.findall(r"[A-Za-z0-9\u0600-\u06FF]+", q)]
+        if len(toks) > max_query_tokens:
+            violations.append(f"{label}: query-stuffing detected ({len(toks)} tokens > {max_query_tokens} cap)")
+        elif q.count(",") >= 4:
+            violations.append(f"{label}: query-stuffing detected (comma-delimited tag list in query)")
+        elif len(toks) >= 4 and (len(toks) - len(set(toks))) >= 2:
+            violations.append(f"{label}: query-stuffing detected (repeated duplicate tokens in query {q[:48]!r})")
+        norm_q = " ".join(toks)
+        if norm_q:
+            query_groups.setdefault(norm_q, []).append((label, url))
+
+    for _norm_q, items in query_groups.items():
+        distinct_urls = {u for _, u in items if u}
+        if len(items) > max_query_reuse and (len(distinct_urls) > max_query_reuse or not distinct_urls):
+            labels = [lbl for lbl, _ in items]
+            violations.append(
+                f"repeated boilerplate manifest query across {len(items)} unrelated entries "
+                f"(first: {', '.join(labels[:5])})"
+            )
+
+
+def audit_manifest_boilerplate_notes(entries: list[dict], violations: list[str], *, max_template_reuse: int = 2) -> None:
+    """Reject repeated boilerplate screening_notes templates across unrelated manifest entries."""
+    template_groups: dict[str, list[tuple[str, str]]] = {}
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict) or entry.get("visual_verified") is not True:
+            continue
+        notes = str(entry.get("screening_notes") or "").strip()
+        if not notes:
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]").strip()
+        url = str(entry.get("source_url") or "").strip()
+        norm = _normalize_screening_note_template(notes)
+        if norm:
+            template_groups.setdefault(norm, []).append((label, url))
+
+    for _tmpl, items in template_groups.items():
+        distinct_urls = {u for _, u in items if u}
+        if len(items) > max_template_reuse and (len(distinct_urls) > max_template_reuse or not distinct_urls):
+            labels = [lbl for lbl, _ in items]
+            violations.append(
+                f"repeated boilerplate screening_notes template across {len(items)} unrelated manifest entries "
+                f"(first: {', '.join(labels[:5])})"
+            )
+
+
+def _resolve_manifest_local_plate(rel_path_raw: str, root: Path, root_resolved: Path) -> Path | None:
+    """Resolve an on-disk local plate for a manifest entry if present and contained within ``root``."""
+    if not rel_path_raw or Path(rel_path_raw).is_absolute():
+        return None
+    for cand in (root / "assets" / "real" / rel_path_raw, root / rel_path_raw):
+        try:
+            resolved = cand.resolve()
+            resolved.relative_to(root_resolved)
+        except (OSError, ValueError):
+            continue
+        if resolved.is_file():
+            return resolved
+    return None
+
+
+def _validate_manifest_entry_resolution_and_caps(
+    entry: dict,
+    label: str,
+    *,
+    root: Path,
+    root_resolved: Path,
+    min_source_width: int,
+    min_source_height: int,
+    min_aspect_ratio: float | None,
+    require_source_dims: bool,
+    max_image_pixels: int,
+    max_image_bytes: int,
+    byte_fields: tuple[str, ...],
+    violations: list[str],
+    warn_min_aspect_ratio: float | None = None,
+    warnings_out: list[str] | None = None,
+) -> bool:
+    """Validate native dimensions, 4K/8K flags, and pixel/byte caps for a single manifest entry."""
+    sw = safe_int(entry.get("source_width"))
+    sh = safe_int(entry.get("source_height"))
+    w = safe_int(entry.get("width"))
+    h = safe_int(entry.get("height"))
+    pw = safe_int(entry.get("plate_width"))
+    ph = safe_int(entry.get("plate_height"))
+    has_native_dims = False
+
+    if sw is None or sh is None:
+        if require_source_dims:
+            violations.append(f"{label}: missing native source_width/source_height metadata")
+    else:
+        has_native_dims = True
+        if sw < int(min_source_width) or sh < int(min_source_height):
+            violations.append(
+                f"{label}: native source resolution {sw}x{sh} below floor {min_source_width}x{min_source_height} "
+                f"(upscaled plate={entry.get('width')}x{entry.get('height')})"
+            )
+        if sw > 0 and sh > 0:
+            ar_ratio = float(sw) / float(sh)
+            if min_aspect_ratio is not None and ar_ratio < float(min_aspect_ratio):
+                violations.append(
+                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(min_aspect_ratio):.2f}"
+                )
+            elif warn_min_aspect_ratio is not None and warnings_out is not None and ar_ratio < float(warn_min_aspect_ratio):
+                warnings_out.append(
+                    f"{label}: native source aspect ratio {ar_ratio:.2f} ({sw}x{sh}) below landscape floor {float(warn_min_aspect_ratio):.2f}"
+                )
+
+    if bool(entry.get("is_8k")):
+        if sw is None or sh is None or sw < STRICT_8K_NATIVE_WIDTH or sh < STRICT_8K_NATIVE_HEIGHT:
+            violations.append(
+                f"{label}: false is_8k=True (requires native source >= "
+                f"{STRICT_8K_NATIVE_WIDTH}x{STRICT_8K_NATIVE_HEIGHT}, got {sw}x{sh})"
+            )
+        if entry.get("is_4k") is False:
+            violations.append(f"{label}: contradictory flags is_8k=True with is_4k=False")
+
+    for dim_kind, dw, dh in (("source", sw, sh), ("image", w, h), ("plate", pw, ph)):
+        if dw is not None and dh is not None and dw > 0 and dh > 0 and (dw * dh) > max_image_pixels:
+            violations.append(
+                f"{label}: {dim_kind} pixel count {dw}x{dh} ({dw * dh:,} px) exceeds MAX_IMAGE_PIXELS ({max_image_pixels:,})"
+            )
+
+    for bk in byte_fields:
+        bval = safe_int(entry.get(bk))
+        if bval is not None and bval > max_image_bytes:
+            violations.append(f"{label}: recorded {bk}={bval:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})")
+    rel_path_raw = str(entry.get("path") or "").strip()
+    local_plate = _resolve_manifest_local_plate(rel_path_raw, root, root_resolved)
+    if local_plate is not None:
+        sz = local_plate.stat().st_size
+        if sz > max_image_bytes:
+            violations.append(f"{label}: on-disk size {sz:,} bytes exceeds MAX_IMAGE_BYTES ({max_image_bytes:,})")
+    return has_native_dims
+
+
+def validate_manifest_entry_sha256_and_disk_ocr(
+    entry: dict,
+    label: str,
+    *,
+    rel_path_raw: str,
+    root: Path,
+    root_resolved: Path,
+    require_provenance: bool,
+    check_disk_ocr: bool,
+    screen_image_fn,
+    violations: list[str],
+) -> None:
+    """Validate content_sha256 digest format, on-disk hash match, EXIF orientation, and optional OCR screening."""
+    sha_raw = entry.get("content_sha256")
+    sha_str = str(sha_raw).strip().lower() if sha_raw is not None else ""
+    if sha_raw is not None and not re.fullmatch(r"[0-9a-f]{64}", sha_str):
+        violations.append(f"{label}: invalid content_sha256 digest ({sha_raw!r})")
+    elif require_provenance and not sha_str:
+        violations.append(f"{label}: missing required content_sha256 provenance digest")
+    elif sha_str and rel_path_raw and not Path(rel_path_raw).is_absolute():
+        resolved = _resolve_manifest_local_plate(rel_path_raw, root, root_resolved)
+        if resolved is None:
+            return
+        h_sha = hashlib.sha256()
+        with resolved.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                h_sha.update(chunk)
+        actual_sha = h_sha.hexdigest()
+        if actual_sha != sha_str:
+            violations.append(
+                f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)"
+            )
+        try:
+            from PIL import Image as _PilImage
+            with _PilImage.open(resolved) as _raw_exif_im:
+                _exif = _raw_exif_im.getexif() if hasattr(_raw_exif_im, "getexif") else None
+                _orient = _exif.get(274) if _exif else None
+                if _orient in (2, 3, 4, 5, 6, 7, 8):
+                    violations.append(
+                        f"{label}: hydrated plate has unnormalized EXIF orientation={_orient} "
+                        "(re-save with ImageOps.exif_transpose)"
+                    )
+        except Exception:
+            pass
+        if check_disk_ocr and callable(screen_image_fn):
+            try:
+                ocr_res = screen_image_fn(str(resolved))
+                if isinstance(ocr_res, dict) and (ocr_res.get("passed") is False or bool(ocr_res.get("flags"))):
+                    violations.append(
+                        f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
+                    )
+            except (ImportError, ModuleNotFoundError) as exc:
+                is_missing_pil = (
+                    getattr(exc, "name", "") == "PIL"
+                    or "PIL" in str(exc)
+                    or importlib.util.find_spec("PIL") is None
+                )
+                if not is_missing_pil:
+                    violations.append(f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})")
+            except Exception as exc:
+                is_tiny_stub = type(exc).__name__ == "UnidentifiedImageError" and resolved.stat().st_size < 512
+                if not is_tiny_stub:
+                    violations.append(f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})")
+
+
+def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, violations: list[str]) -> None:
+    """Enforce subject & geographic coherence guards on a manifest entry."""
+    query_text = str(entry.get("query") or "")
+    ar_ctx = str(entry.get("context_ar") or "")
+    ctx_text = f"{query_text} {ar_ctx}"
+    q_tokens = _tokenize_semantic(ctx_text, include_arabic=True)
+    en_q_tokens = _tokenize_semantic(query_text, include_arabic=False)
+    q_raw_alpha = _extract_raw_alpha_tokens(ctx_text)
+    q_norm = re.sub(r"[_/\\-]+", " ", query_text.lower())
+    cand_raw = unquote(
+        f"{entry.get('source_url') or ''} {entry.get('attribution') or ''} "
+        f"{entry.get('title') or ''} {entry.get('description') or ''} {entry.get('categories') or ''}"
+    )
+    cand_low = cand_raw.lower()
+    cand_norm = re.sub(r"[_/\\-]+", " ", cand_low)
+    cand_tokens = _tokenize_semantic(cand_raw, include_arabic=True)
+    cand_raw_alpha = _extract_raw_alpha_tokens(cand_raw)
+    sw_c = safe_int(entry.get("source_width")) or 0
+    sh_c = safe_int(entry.get("source_height")) or 0
+    ar_c = (float(sw_c) / float(sh_c)) if (sw_c > 0 and sh_c > 0) else 0.0
+    if not (en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
+        if (
+            ar_c >= MAX_NON_ORBITAL_ASPECT
+            or bool(cand_tokens & EQUIRECTANGULAR_PANORAMA_TOKENS)
+            or bool(re.search(r"(?:^|[^0-9])360(?:[^0-9]|$)", cand_low))
+            or ("panorama" in cand_low and ar_c >= 1.85)
+        ):
+            violations.append(
+                f"{label}: equirectangular/360 panorama forbidden on non-orbital scene (aspect={ar_c:.2f})"
+            )
+    if (en_q_tokens & SERVER_TECH_QUERY_TOKENS) and (
+        bool(cand_tokens & VINTAGE_HARDWARE_TOKENS)
+        or any(tok in cand_low for tok in ("solder_side", "ide_plus", "via486", "ultra2_scsi", "robotron", "goldstar", "matrox"))
+    ):
+        violations.append(f"{label}: vintage 1980s-90s hardware board forbidden on modern tech/datacenter query")
+    brand_hits = (cand_raw_alpha & CORPORATE_BRAND_TOKENS) - q_raw_alpha
+    if brand_hits:
+        violations.append(f"{label}: corporate brand token ({sorted(brand_hits)[0]!r}) forbidden on manifest asset")
+    foreign_hits = ((cand_tokens | cand_raw_alpha) & FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
+    has_iraqi_or_mena_ctx = bool(q_tokens & MENA_GEO_TOKENS) or any(tok in ar_ctx for tok in _IRAQI_AR_GEO_MINISTRY_TOKENS)
+    if has_iraqi_or_mena_ctx and foreign_hits:
+        violations.append(f"{label}: foreign city/landmark mismatch ({sorted(foreign_hits)[0]!r}) on Iraqi/MENA scene")
+    query_geo_anchors = (en_q_tokens | q_raw_alpha) & MENA_GEO_TOKENS
+    cand_is_scenic = bool(cand_tokens & SCENIC_LANDSCAPE_TOKENS)
+    if query_geo_anchors and cand_is_scenic and not ((cand_tokens | cand_raw_alpha) & MENA_GEO_TOKENS):
+        violations.append(
+            f"{label}: geographic mismatch (location-specific query {sorted(query_geo_anchors)[0]!r} "
+            "matched unrelated scenic landscape without Iraqi/MENA geographic anchor)"
+        )
+    is_institutional_or_skyline = bool(en_q_tokens & _INSTITUTIONAL_SKYLINE_QUERY_TOKENS) or any(
+        tok in ar_ctx for tok in _INSTITUTIONAL_AR_QUERY_TOKENS
+    )
+    if is_institutional_or_skyline:
+        for category, patterns in _OFF_SUBJECT_INSTITUTIONAL_PATTERNS:
+            hit = next((pat for pat in patterns if pat in cand_norm and pat not in q_norm), None)
+            if hit:
+                violations.append(f"{label}: off-subject {category} token ({hit!r}) forbidden on institutional/skyline query")
+
+
+def _validate_manifest_entry_editorial_and_coherence(
+    entry: dict,
+    label: str,
+    *,
+    editorial_fields: tuple[str, ...],
+    violations: list[str],
+) -> None:
+    """Validate Arabic spelling, editorial denylist, and subject/geographic coherence for a manifest entry."""
+    forbidden_google_ar = "\u063a\u0648\u063a\u0644"
+    for k, v in entry.items():
+        if isinstance(v, str) and forbidden_google_ar in v:
+            violations.append(f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)")
+        elif isinstance(v, list):
+            for item in v:
+                if isinstance(item, str) and forbidden_google_ar in item:
+                    violations.append(f"{label}: forbidden Arabic spelling in metadata field {k!r} (use كوكل)")
+                    break
+
+    editorial_parts = [
+        str(entry[fk]).strip()
+        for fk in editorial_fields
+        if isinstance(entry.get(fk), str) and str(entry[fk]).strip()
+    ]
+    if editorial_parts:
+        editorial_text = unquote(" ".join(editorial_parts))
+        editorial_lower = editorial_text.lower()
+        editorial_norm = re.sub(r"[_/\\|-]+", " ", editorial_lower)
+        for sub in EDITORIAL_DENYLIST_SUBSTRINGS:
+            if sub in editorial_lower or sub in editorial_norm:
+                violations.append(f"{label}: editorial denylist term {sub!r} matched in manifest metadata")
+                break
+        for rx in EDITORIAL_DENYLIST_REGEXES:
+            m = rx.search(editorial_norm)
+            if m:
+                violations.append(f"{label}: editorial denylist pattern matched {m.group(0)!r} in manifest metadata")
+                break
+
+    _validate_manifest_entry_subject_and_geo_coherence(entry, label, violations)
+
+
+def _validate_manifest_entry_provenance_and_editorial(
+    entry: dict,
+    label: str,
+    *,
+    root: Path,
+    root_resolved: Path,
+    seen_urls: dict[str, str],
+    require_provenance: bool,
+    require_screening_passed: bool,
+    editorial_fields: tuple[str, ...],
+    violations: list[str],
+    check_disk_ocr: bool = True,
+) -> None:
+    """Validate URL hygiene, provenance/SHA-256, Arabic spelling, and editorial denylist for a manifest entry."""
+    rel_path_raw = str(entry.get("path") or "").strip()
+    src_url = str(entry.get("source_url") or "").strip()
+    src_domain = str(entry.get("source_domain") or "").strip().lower()
+    if src_domain in BLOCKED_MILITARY_DOMAINS or any(d in src_url.lower() for d in BLOCKED_MILITARY_DOMAINS):
+        violations.append(f"{label}: blocked military domain in manifest ({src_domain or src_url})")
+    if src_url:
+        if "/thumb/" in src_url.lower():
+            violations.append(f"{label}: /thumb/ URL is forbidden in manifest ({src_url})")
+        if src_url in seen_urls:
+            violations.append(f"{label}: duplicate source_url (already used by {seen_urls[src_url]}): {src_url}")
+        else:
+            seen_urls[src_url] = label
+
+    if entry.get("screening_passed") is False and require_screening_passed:
+        violations.append(f"{label}: screening_passed=False (rejected asset in manifest)")
+    flags_raw = entry.get("screening_flags")
+    if require_screening_passed and isinstance(flags_raw, list):
+        non_empty_flags = [str(f).strip() for f in flags_raw if str(f).strip()]
+        if non_empty_flags:
+            violations.append(f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest")
+    audit_manifest_visual_verification(entry, label, require_provenance=require_provenance, violations=violations)
+    validate_manifest_entry_sha256_and_disk_ocr(
+        entry, label, rel_path_raw=rel_path_raw, root=root, root_resolved=root_resolved,
+        require_provenance=require_provenance, check_disk_ocr=check_disk_ocr,
+        screen_image_fn=screen_image_for_watermarks_and_logos, violations=violations,
+    )
+    subj_raw = entry.get("subject_tag")
+    if require_provenance and (not isinstance(subj_raw, str) or not subj_raw.strip()):
+        violations.append(f"{label}: missing required non-empty subject_tag metadata")
+    _validate_manifest_entry_editorial_and_coherence(
+        entry, label, editorial_fields=editorial_fields, violations=violations,
+    )
+
+
+def _check_portrait_registry_files(root: Path, episode: str | None, violations: list[str]) -> None:
+    """Verify every portrait in the episode's PORTRAIT_REGISTRY exists in assets/people/."""
+    ep_slug = str(episode).strip() if episode else DEFAULT_EPISODE_SLUG
+    portrait_registry = load_episode_portrait_registry(ep_slug, repo_root=root)
+    if not portrait_registry:
+        return
+    people_dir = root / "assets" / "people"
+    checked_portraits: set[str] = set()
+    for alias, fname in portrait_registry.items():
+        fname_str = str(fname or "").strip()
+        if not fname_str:
+            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: empty portrait filename")
+            continue
+        if fname_str in checked_portraits:
+            continue
+        checked_portraits.add(fname_str)
+        if not (people_dir / fname_str).is_file():
+            violations.append(f"PORTRAIT_REGISTRY[{alias!r}]: missing portrait file assets/people/{fname_str}")
+
+
+def audit_manifest_coverage_and_themes(
+    entries: list[dict],
+    *,
+    root: Path,
+    episode: str | None,
+    violations: list[str],
+    check_themes: bool = True,
+    discover_referenced_assets_fn=None,
+) -> None:
+    """Audit manifest-vs-code asset coverage and ``videos/<episode>/media_themes.json`` parity."""
+    eff_episode = str(episode).strip() if episode else ""
+    if not eff_episode and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir():
+        eff_episode = DEFAULT_EPISODE_SLUG
+    if not eff_episode:
+        return
+    ep_dir = root / "videos" / eff_episode
+    if not ep_dir.is_dir():
+        return
+    manifest_paths = {
+        str(e.get("path") or "").strip()
+        for e in entries
+        if isinstance(e, dict) and str(e.get("path") or "").strip()
+    }
+    ref_fn = discover_referenced_assets_fn or discover_referenced_assets
+    if (ep_dir / "chapters").is_dir() and root.resolve() == REPO_ROOT.resolve():
+        try:
+            code_refs = set(ref_fn(eff_episode))
+        except Exception:
+            code_refs = set()
+        unmanifested = sorted(code_refs - manifest_paths)
+        if unmanifested:
+            violations.append(
+                f"unmanifested code asset references ({len(unmanifested)}): " + ", ".join(unmanifested[:5])
+            )
+    if check_themes:
+        themes_audit = audit_manifest_themes_parity(entries, root=root, episode=eff_episode)
+        violations.extend(themes_audit["violations"])
+
+
+def _load_media_manifest_entries(mpath: Path):
+    """Load and validate JSON list structure of ``media_manifest.json``."""
+    base = {
+        "checked_count": 0, "native_dims_count": 0, "native_8k_count": 0, "native_8k_ratio": 0.0,
+        "hydrated_count": 0, "missing_local_count": 0, "hydration_status": "unhydrated",
+    }
+    if not mpath.is_file():
+        return None, {"ok": True, "status": "SKIPPED_MISSING", **base, "violations": []}
+    try:
+        entries = json.loads(mpath.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return None, {"ok": False, "status": "FAIL", **base, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
+    if not isinstance(entries, list):
+        return None, {"ok": False, "status": "FAIL", **base, "violations": [f"{mpath.name}: expected JSON list of asset entries"]}
+    return entries, None
+
+
+def _check_manifest_entry_allowlist_and_8k(entry: dict, label: str, allowed_domains: set[str], violations: list[str]) -> bool:
+    """Validate manifest entry URL via ``is_url_allowed`` and return True if native 8K."""
+    src_url = str(entry.get("source_url") or "").strip()
+    if not src_url:
+        if is_remote_or_real_photo_record(entry):
+            violations.append(f"{label}: missing/empty source_url on remote/real-photo record")
+    elif allowed_domains and not is_url_allowed(src_url, allowed_domains=allowed_domains):
+        violations.append(
+            f"{label}: source_url {src_url!r} rejected by strict HTTPS allowlist/security guard "
+            "(requires https://, allowlisted host, default port 443, no userinfo/backslashes/literal IPs)"
+        )
+    sw = safe_int(entry.get("source_width"))
+    sh = safe_int(entry.get("source_height"))
+    return bool(
+        sw is not None and sh is not None
+        and sw >= STRICT_8K_NATIVE_WIDTH and sh >= STRICT_8K_NATIVE_HEIGHT
+        and entry.get("is_8k") is not False
+    )
+
+
+def audit_media_manifest_native_resolution(
+    manifest_path=None, *, repo_root=REPO_ROOT,
+    min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
+    min_aspect_ratio=1.25, warn_min_aspect_ratio=None, require_source_dims=False,
+    require_provenance=False, require_screening_passed=True, min_native_8k_ratio=None,
+    check_disk_ocr=True, require_hydrated=False, episode=None,
+    require_canonical_schema=None, fail_on_weak_overlap=None,
+):
+    """Canonical manifest native-resolution, provenance, coherence, hydration, and theme-parity audit."""
+    root = Path(repo_root)
+    mpath = Path(manifest_path) if manifest_path is not None else (root / "assets" / "media_manifest.json")
+    entries, early_res = _load_media_manifest_entries(mpath)
+    if early_res is not None:
+        return early_res
+
+    editorial_fields = (
+        "path", "source_url", "query", "attribution", "context_ar", "title", "source_title",
+        "description", "categories", "credit", "license", "source_category", "source_domain", "caption", "notes",
+    )
+    byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
+    domains_json_path = root / "assets" / "image-source-domains.json"
+    allowed_domains = load_allowed_domains(domains_json_path) if domains_json_path.is_file() else set()
+    violations, warnings, missing_local_files = [], [], []
+    native_dims_count = native_8k_count = hydrated_count = sha256_skipped_unhydrated_count = ocr_skipped_unhydrated_count = 0
+    seen_urls: dict[str, str] = {}
+    root_resolved = root.resolve()
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            continue
+        label = str(entry.get("path") or f"entry[{idx}]")
+        rel_path_raw = str(entry.get("path") or "").strip()
+        is_local_hydrated = False
+        if rel_path_raw:
+            if _resolve_manifest_local_plate(rel_path_raw, root, root_resolved) is not None:
+                hydrated_count += 1
+                is_local_hydrated = True
+            else:
+                missing_local_files.append(rel_path_raw)
+                sha256_skipped_unhydrated_count += int(bool(str(entry.get("content_sha256") or "").strip()))
+                ocr_skipped_unhydrated_count += int(bool(check_disk_ocr))
+        if _check_manifest_entry_allowlist_and_8k(entry, label, allowed_domains, violations):
+            native_8k_count += 1
+        if _validate_manifest_entry_resolution_and_caps(
+            entry, label, root=root, root_resolved=root_resolved,
+            min_source_width=min_source_width, min_source_height=min_source_height,
+            min_aspect_ratio=min_aspect_ratio, require_source_dims=require_source_dims,
+            max_image_pixels=MAX_IMAGE_PIXELS, max_image_bytes=MAX_IMAGE_BYTES,
+            byte_fields=byte_fields, violations=violations,
+            warn_min_aspect_ratio=warn_min_aspect_ratio, warnings_out=warnings,
+        ):
+            native_dims_count += 1
+        _validate_manifest_entry_provenance_and_editorial(
+            entry, label, root=root, root_resolved=root_resolved, seen_urls=seen_urls,
+            require_provenance=require_provenance, require_screening_passed=require_screening_passed,
+            editorial_fields=editorial_fields, violations=violations,
+            check_disk_ocr=(check_disk_ocr and is_local_hydrated),
+        )
+
+    is_root_manifest = (manifest_path is None) or (mpath.resolve() == (root / "assets" / "media_manifest.json").resolve())
+    is_canonical_repo = is_root_manifest and (root_resolved == REPO_ROOT.resolve())
+    eff_min_8k_ratio = CANONICAL_MANIFEST_NATIVE_8K_RATIO if (min_native_8k_ratio is None and is_canonical_repo) else min_native_8k_ratio
+    native_8k_ratio = (float(native_8k_count) / float(len(entries))) if entries else 0.0
+    if eff_min_8k_ratio is not None and entries and native_8k_ratio < float(eff_min_8k_ratio):
+        violations.append(f"manifest native 8K coverage {native_8k_count}/{len(entries)} ({native_8k_ratio:.1%}) below min_native_8k_ratio ({float(eff_min_8k_ratio):.1%})")
+    missing_local_count = len(missing_local_files)
+    hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
+    if require_hydrated and missing_local_count > 0:
+        violations.append(f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ (first: {', '.join(missing_local_files[:5])})")
+
+    eff_schema = is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema)
+    eff_check_themes = bool(episode is not None or is_root_manifest)
+    eff_fail_weak = is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap)
+    eff_episode = str(episode).strip() if episode else (DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None)
+    canonical_audit = validate_canonical_manifest(
+        entries, root=root, episode=eff_episode, check_schema=eff_schema,
+        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True, fail_on_weak_overlap=eff_fail_weak,
+    )
+    violations.extend(canonical_audit["violations"])
+    warnings.extend(canonical_audit["warnings"])
+    if eff_check_themes:
+        audit_manifest_coverage_and_themes(entries, root=root, episode=eff_episode, violations=violations, check_themes=False)
+    audit_manifest_boilerplate_notes(entries, violations)
+    audit_manifest_query_stuffing(entries, violations)
+    _check_portrait_registry_files(root, episode, violations)
+    is_unhydrated = bool(entries) and (hydrated_count == 0 or missing_local_count > 0)
+    status = "FAIL" if violations else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
+    res = {
+        "ok": not violations, "status": status, "checked_count": len(entries),
+        "native_dims_count": native_dims_count, "native_8k_count": native_8k_count,
+        "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
+        "missing_local_count": missing_local_count, "hydration_status": hydration_status,
+        "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
+        "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
+        "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
+    }
+    if warnings:
+        res["warnings"] = warnings
+    return res
 
 
 def _hydrate_single_entry(

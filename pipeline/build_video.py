@@ -57,10 +57,10 @@ from components.plates import atomic_save_image
 from pipeline.common import (
     DEFAULT_PACKAGE_TIMEOUT,
     PNG_CICP_SRGB_PAYLOAD,
-    _atomic_copy_file,
-    _atomic_write_bytes,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
+    atomic_copy_file,
+    atomic_write_bytes,
+    atomic_write_text,
+    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     inject_png_cicp_bytes,
     parse_ast_cached,
@@ -535,8 +535,8 @@ def _bv_latest_png(media_dir: Path, cls_name: str, error_msg: str) -> Path:
 
 def _bv_write_cicp_png_copy(src: Path, dest: Path) -> Path:
     if read_png_cicp(src) == PNG_CICP_SRGB_PAYLOAD:
-        return _atomic_copy_file(src, dest)
-    return _atomic_write_bytes(dest, inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD))
+        return atomic_copy_file(src, dest)
+    return atomic_write_bytes(dest, inject_png_cicp_bytes(src.read_bytes(), PNG_CICP_SRGB_PAYLOAD))
 
 
 def _run_batch_parallel(
@@ -1003,7 +1003,7 @@ def build_chapter_alignment_manifest(
         ]
         ch_entry = {**aligned, "words": ch_words}
         chapters_manifest[ch_id] = ch_entry
-        _atomic_write_text(
+        atomic_write_text(
             eff_out_dir / f"cues-{ch_id}-asr.json",
             json.dumps(ch_entry, ensure_ascii=False, indent=2),
         )
@@ -1018,7 +1018,7 @@ def build_chapter_alignment_manifest(
         "chapters": chapters_manifest,
         "chapter_timings": chapter_timings,
     }
-    manifest_path = _atomic_write_text(
+    manifest_path = atomic_write_text(
         eff_out_dir / "alignment-manifest.json",
         json.dumps(manifest, ensure_ascii=False, indent=2),
     )
@@ -1878,7 +1878,7 @@ def load_build_state(state_path: str | Path = DEFAULT_STATE_PATH) -> dict[str, A
 
 
 def save_build_state(state: dict[str, Any], state_path: str | Path = DEFAULT_STATE_PATH) -> Path:
-    return _atomic_write_text(state_path, json.dumps(state, ensure_ascii=False, indent=2))
+    return atomic_write_text(state_path, json.dumps(state, ensure_ascii=False, indent=2))
 
 
 def is_chapter_output_valid(output_path: str | Path | None) -> bool:
@@ -2001,7 +2001,7 @@ def render_chapter(
         )
         if output_dir is not None:
             dest = Path(output_dir) / f"{cls_name}.{out_ext}"
-            final_path = _atomic_copy_file(rendered, dest)
+            final_path = atomic_copy_file(rendered, dest)
         else:
             final_path = rendered
     except Exception as exc:
@@ -2525,7 +2525,7 @@ def render_shot(
     if media_dir is not None:
         canonical = root / "media" / "videos" / Path(fname).stem / quality_dir / f"{shot_name}.mp4"
         if rendered.resolve() != canonical.resolve():
-            return _atomic_copy_file(rendered, canonical)
+            return atomic_copy_file(rendered, canonical)
     return rendered
 
 
@@ -2624,7 +2624,7 @@ def save_error_state(
         "message": str(exc),
         "changed_files": [str(p) for p in (changed_files or ())],
     }
-    return _atomic_write_text(state_path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return atomic_write_text(state_path, json.dumps(payload, ensure_ascii=False, indent=2))
 
 
 def clear_error_state(state_path: str | Path = DEFAULT_ERROR_STATE_PATH) -> bool:
@@ -2805,7 +2805,7 @@ def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -
         buf = io.BytesIO()
         resized.save(buf, format="PNG", optimize=True)
     tagged = inject_png_cicp_bytes(buf.getvalue(), PNG_CICP_SRGB_PAYLOAD)
-    return _atomic_write_bytes(dest, tagged)
+    return atomic_write_bytes(dest, tagged)
 
 
 def inspect_frame(
@@ -2842,7 +2842,7 @@ def inspect_frame(
         if effective_max_res is not None:
             _atomic_save_png_resized(src, dest, effective_max_res)
         else:
-            _atomic_copy_file(src, dest)
+            atomic_copy_file(src, dest)
     else:
         scale_filter = (
             f"scale=min(iw\\,{int(effective_max_res[0])}):min(ih\\,{int(effective_max_res[1])})"
@@ -2850,8 +2850,8 @@ def inspect_frame(
             if effective_max_res is not None
             else None
         )
-        safe_src = _safe_ffmpeg_io_path(src, label="video")
-        safe_dest = _safe_ffmpeg_io_path(dest, label="frame_out")
+        safe_src = safe_ffmpeg_io_path(src, label="video")
+        safe_dest = safe_ffmpeg_io_path(dest, label="frame_out")
         if kind == "index":
             vf = f"select=eq(n\\,{int(value)})"
             if scale_filter:
@@ -3047,7 +3047,7 @@ def _atomic_save_exact_hd_png(
             save_kw["pnginfo"] = pnginfo
         fitted.save(buf, **save_kw)
     tagged = inject_png_cicp_bytes(buf.getvalue(), PNG_CICP_SRGB_PAYLOAD)
-    return _atomic_write_bytes(dest, tagged)
+    return atomic_write_bytes(dest, tagged)
 
 
 def export_episode_clips(
@@ -3224,7 +3224,7 @@ def render_smoke_stills(
             cmd = _bv_manim_still_cmd(REPO_ROOT / fname, *cls_names, resolution=PREVIEW_PNG_MANIM_RES, media_dir=m_dir)
             run_subprocess(cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=timeout)
             return {
-                cls_name: _atomic_copy_file(
+                cls_name: atomic_copy_file(
                     _bv_latest_png(m_dir, cls_name, f"Smoke PNG not found for {cls_name}"),
                     out_path / out_name,
                 )
@@ -4156,7 +4156,7 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     if args.tts_mastering and not is_mixed_wav:
         export_kwargs["tts_mastering"] = True
     if not is_mixed_wav and resolved_audio is not None:
-        is_mixed_wav = audio_master._is_riff_wav_file(Path(resolved_audio))
+        is_mixed_wav = audio_master.is_riff_wav_file(Path(resolved_audio))
     if args.voice_pcm and not is_mixed_wav:
         export_kwargs["voice_pcm"] = True
     try:

@@ -28,9 +28,9 @@ if __package__ in (None, ""):
 from pipeline.captions import parse_subtitle_end_seconds as parse_subtitle_end_seconds
 from pipeline.common import (
     FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-    _atomic_write_bytes,
-    _atomic_write_text,
-    _safe_ffmpeg_io_path,
+    atomic_write_bytes,
+    atomic_write_text,
+    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
     run_subprocess,
     sha256_file,
@@ -90,7 +90,7 @@ def _strip_c2pa_png(src: Path, dst: Path) -> bool:
         else:
             out.extend(raw[pos:chunk_end])
         pos = chunk_end
-    _atomic_write_bytes(dst, bytes(out))
+    atomic_write_bytes(dst, bytes(out))
     return stripped
 
 
@@ -122,7 +122,7 @@ def _strip_c2pa_jpeg(src: Path, dst: Path) -> bool:
         else:
             out.extend(raw[idx:seg_end])
         idx = seg_end
-    _atomic_write_bytes(dst, bytes(out))
+    atomic_write_bytes(dst, bytes(out))
     return stripped
 
 
@@ -140,7 +140,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
             shutil.copy2(src, dst)
         return False
 
-    safe_src = _safe_ffmpeg_io_path(src)
+    safe_src = safe_ffmpeg_io_path(src)
     probe_proc = run_subprocess(
         [
             ffprobe_bin, "-v", "error",
@@ -165,7 +165,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="c2pa_clean_", dir=str(dst.parent)) as tmp_dir:
         tmp_remux = Path(tmp_dir) / f"remux{dst.suffix}"
-        safe_tmp = _safe_ffmpeg_io_path(tmp_remux)
+        safe_tmp = safe_ffmpeg_io_path(tmp_remux)
         run_subprocess(
             [
                 ffmpeg_bin, "-hide_banner", "-v", "error", "-y",
@@ -248,7 +248,7 @@ def ensure_ffprobe():
 
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
     ffprobe_bin = ensure_ffprobe()
-    safe_path = _safe_ffmpeg_io_path(path, label="ffprobe path")
+    safe_path = safe_ffmpeg_io_path(path, label="ffprobe path")
     cmd = [
         ffprobe_bin, "-v", "error",
         "-show_entries", "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
@@ -449,7 +449,7 @@ def _stage_auxiliary_files(
     if chapters:
         chapters_file_name = CHAPTERS_FILENAME
         ch_dst = out / chapters_file_name
-        _atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
+        atomic_write_text(ch_dst, format_chapters_txt(chapters), encoding="utf-8")
         _pkg_record_aux_file(ch_dst, "chapters", entries)
     return metadata_entry, sources_entry, chapters_file_name
 
@@ -519,7 +519,7 @@ def main(argv=None):
         shutil.rmtree(out, ignore_errors=True)
         raise SystemExit(str(exc)) from exc
 
-    _atomic_write_text(
+    atomic_write_text(
         out / "checksums.sha256",
         "".join(f"{e['sha256']}  {e['name']}\n" for e in entries),
         encoding="utf-8",
@@ -546,7 +546,7 @@ def main(argv=None):
         },
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
-    _atomic_write_text(
+    atomic_write_text(
         out / "manifest.json",
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
