@@ -11,15 +11,21 @@ Covers core component defect groups:
 """
 from __future__ import annotations
 
+import ast
 import math
-from pathlib import Path
+import re
+import sys
 import types
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+from conftest import FakeImageMobject, FakeMobject, FakeMotionController, StubScene, load_badges_with_stub_manim  # noqa: E402
 import components
+from components import arabic, tokens as tok
 from components.arabic import ar_numeric_expr, auto_isolate_bidi
 from components.tokens import (
     APCA_LC_BODY,
@@ -238,7 +244,6 @@ def test_radial_gauge_3d_and_progress_bar_dark_track_and_flat_subtitle():
 
 def _DummyPlateScene(plate_mob):
     """Minimal headless scene double that steps updaters and plate animations during play()."""
-    from conftest import StubScene
 
     return StubScene(
         animate_mode=True,
@@ -704,7 +709,6 @@ def test_uncircled_icon_discipline_and_centerline_alignment():
 
 
 def _HudTeardownScene(plate_mob):
-    from conftest import StubScene
 
     return StubScene(
         animate_mode=True,
@@ -811,7 +815,6 @@ def test_consolidated_editorial_and_label_helpers():
 @pytest.mark.requires_manim
 def test_consolidated_motion_updaters_and_portrait_layout():
     """Shared tracked fg motion updaters and layout_portrait_shot safe-zone placement."""
-    from types import SimpleNamespace
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
     from components.cards import layout_portrait_shot, rtl_grid
     from components.layout import ar_single_label, scaled_bullet_line
@@ -857,7 +860,6 @@ def test_consolidated_motion_updaters_and_portrait_layout():
 @pytest.mark.requires_manim
 def test_fg_motion_lifecycle_and_cine_cleanup():
     """Foreground motion primitives skip static scenes & Arabic text and clear cleanly in cine()."""
-    from types import SimpleNamespace
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
     from components.arabic import ar
     from components.shot_helpers import (
@@ -957,74 +959,50 @@ def test_speedometer_gauge_zero_resting_alignment():
 @pytest.mark.requires_manim
 def test_smartphone_mockup_and_panel_contracts(make_panel_box, repo_ast_cache):
     """Unified tall smartphone_mockup() (height >= 1.8*width, episode-agnostic) & card_row equalization."""
-    import sys
-
     from components import cards as _cards_mod
     from components.arabic import ar_title
     from components.cards import _build_card_shell, card_row, rtl_grid, smartphone_mockup
     from components.layout import centered_stack
 
     assert not hasattr(_cards_mod, "panel")
-    # 1. Default tall smartphone proportions (height / width in [1.9, 2.2]) and episode-agnostic defaults
     phone = smartphone_mockup()
     assert phone.height / phone.width >= 1.90
-    assert phone.title_mob is None and phone.sub_mob is None and phone.badge_mob is None
-    assert phone.caption_mob is None
+    assert (phone.title_mob, phone.sub_mob, phone.badge_mob, phone.caption_mob) == (None, None, None, None)
     assert phone.bezel is not None and phone.screen is not None and phone.scan_arc is not None
 
-    # Bottom-anchored navigation dock, crisp uncircled Arabic ؟ emblem, & auto-centered wide caption
     q_phone = smartphone_mockup(
         width=2.30, height=4.88, emblem_text="؟", show_scan_arc=False, show_qr=False,
-        show_chip=False, show_bars=False, show_app_grid=True, show_dock=True,
-        caption_text="تطبيق حكومي موعود",
+        show_chip=False, show_bars=False, show_app_grid=True, show_dock=True, caption_text="تطبيق حكومي موعود",
     )
-    assert q_phone.dock is not None and len(q_phone.dock) > 0
-    assert float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
-    assert q_phone.scan_arc is not None and q_phone.icon_mob is not None
-    assert q_phone.caption_mob is not None
+    assert q_phone.dock is not None and len(q_phone.dock) > 0 and float(q_phone.dock.get_bottom()[1] - q_phone.screen.get_bottom()[1]) < 0.35
+    assert q_phone.scan_arc is not None and q_phone.icon_mob is not None and q_phone.caption_mob is not None
     assert abs(float(q_phone.bezel.get_center()[0]) - float(q_phone.caption_mob.get_center()[0])) < 1e-4
 
-    # centered_stack strictly centers a narrow visual over a wider caption; card_row vertically centers by default
-    wide_lbl = ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2)
-    stacked = centered_stack(phone, wide_lbl, buff=0.22)
+    stacked = centered_stack(phone, ar_title("عنوان طويل أسفل الهاتف", size=42, max_width=5.2), buff=0.22)
     assert abs(float(stacked[0].get_center()[0]) - float(stacked[1].get_center()[0])) < 1e-4
-    c_tall = _build_card_shell(3.8, 3.2, 0.22, C.SURFACE_CARD, 0.90, C.TEAL)
-    c_short = _build_card_shell(3.8, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)
-    cols = card_row([c_tall, c_short])
-    assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4
-    assert rtl_grid() is not None
+    cols = card_row([_build_card_shell(3.8, 3.2, 0.22, C.SURFACE_CARD, 0.90, C.TEAL), _build_card_shell(3.8, 1.6, 0.22, C.SURFACE_CARD, 0.90, C.GOLD)])
+    assert abs(float(cols[0].get_center()[1]) - float(cols[1].get_center()[1])) < 1e-4 and rtl_grid() is not None
 
-    # Even if squat dimensions are passed, smartphone_mockup enforces tall phone aspect ratio (>= 1.8x)
     squat = smartphone_mockup(width=3.2, height=3.8, title_text="تطبيق رسمي", badge_text="10%", show_qr=True)
-    assert squat.height >= squat.width * 1.80 - 1e-2
-    assert squat.title_mob is not None and squat.badge_mob is not None
+    assert squat.height >= squat.width * 1.80 - 1e-2 and squat.title_mob is not None and squat.badge_mob is not None
 
-    # Zero episode-specific IraqPass Arabic copy inside components/
-    repo_root = Path(__file__).resolve().parents[1]
-    for py_path in sorted((repo_root / "components").glob("*.py")):
+    for py_path in sorted((REPO_ROOT / "components").glob("*.py")):
         py_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(py_path))
-        assert not any("عراق باس" in s for s in py_strings), f"Episode-specific Arabic default leaked into {py_path.name}"
-        assert not any("هوية رقمية" in s for s in py_strings), f"Episode-specific Arabic default leaked into {py_path.name}"
+        assert not any("عراق باس" in s or "هوية رقمية" in s for s in py_strings), f"Episode Arabic default leaked into {py_path.name}"
 
-    # Episode thin wrapper supplies IraqPass defaults while preserving tall smartphone aspect ratio
-    ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
+    ep_dir = str(REPO_ROOT / "videos" / "iraq-digital-govt")
     if ep_dir not in sys.path:
         sys.path.insert(0, ep_dir)
     from chapters._helpers import iraq_pass_phone
 
     ip = iraq_pass_phone()
-    assert ip.height >= ip.width * 1.80 - 1e-2
-    assert ip.title_mob is not None and ip.sub_mob is not None
+    assert ip.height >= ip.width * 1.80 - 1e-2 and ip.title_mob is not None and ip.sub_mob is not None
 
-    # 2. card_row equalizes sibling card heights
-    p1 = make_panel_box(4.6, 1.5, C.TEAL)
-    p2 = make_panel_box(4.6, 2.2, C.GOLD)
-    row = card_row([p1, p2], buff=0.3)
+    row = card_row([make_panel_box(4.6, 1.5, C.TEAL), make_panel_box(4.6, 2.2, C.GOLD)], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-2
 
 
 def _ast_module_defined_names(py_path: Path, repo_ast_cache) -> set[str]:
-    import ast
 
     tree = repo_ast_cache.get_tree(py_path)
     names: set[str] = set()
@@ -1054,101 +1032,38 @@ def _ast_module_defined_names(py_path: Path, repo_ast_cache) -> set[str]:
     return names
 
 
-def test_zero_dead_exports_in_components(repo_ast_cache):
-    """Verify deleted dead component APIs stay gone while runtime-live symbols remain intact."""
+def test_zero_dead_exports_in_components_and_chapter_helpers(repo_ast_cache):
+    """Verify deleted dead component/helper APIs stay gone while runtime-live symbols remain intact and used."""
     repo_root = Path(__file__).resolve().parents[1]
     components_dir = repo_root / "components"
-    target_modules = ("arabic", "badges", "cards", "charts", "layout", "plates", "realmedia", "shot_helpers", "tokens")
-    module_names = {
-        mod_name: _ast_module_defined_names(components_dir / f"{mod_name}.py", repo_ast_cache)
-        for mod_name in target_modules
-    }
-
     deleted = (
         ("cards", ("glass_card", "info_card", "stat_card", "compare_card", "comparison_columns", "framed_labeled_photo", "speaker_portrait_split")),
         ("badges", ("icon", "status_chip", "institutional_seal", "bottom_note", "icon_label_block", "icon_label_list", "kpi_badge", "labeled_icon")),
         ("arabic", ("ar_role", "ar_numbered_list", "ar_stat", "ar_text", "ar_bullets", "_ROLE_SPECS")),
         ("charts", ("kpi_row_rtl", "rtl_timeline_3d")),
-        (
-            "layout",
-            (
-                "effective_font_size",
-                "iraq_pass_phone",
-                "uniform_fit",
-                "v_divider",
-                "h_divider",
-                "accent_rule",
-                "accent_rail",
-                "hairline",
-                "v_hairline",
-                "rel_offset",
-                "direct_icon",
-                "icon_text_inline",
-                "attach_float",
-                "attach_pulse_glow",
-                "attach_spin",
-                "attach_flow_packets",
-                "attach_scan_line",
-            ),
-        ),
+        ("layout", ("effective_font_size", "iraq_pass_phone", "uniform_fit", "v_divider", "h_divider", "accent_rule", "accent_rail", "hairline", "v_hairline", "rel_offset", "direct_icon", "icon_text_inline", "attach_float", "attach_pulse_glow", "attach_spin", "attach_flow_packets", "attach_scan_line")),
         ("plates", ("get_asset_content_hash", "clear_fingerprint_cache", "fingerprint_cache_info", "assemble_rgba", "REAL_PHOTO_DEFAULT_SCRIM_STRENGTH")),
         ("realmedia", ("render_phone_plate", "phone", "glow", "split", "_DEFAULT_REAL", "_DEFAULT_GRADED")),
         ("shot_helpers", ("pulse", "mobile_portrait_card", "container", "chair", "attach_fg_orbit")),
         ("tokens", ("_get_frame_dimensions", "size", "SMPTE_SAFE_MAX_X", "SMPTE_SAFE_MAX_Y")),
     )
+    module_names = {m: _ast_module_defined_names(components_dir / f"{m}.py", repo_ast_cache) for m, _ in deleted}
     for mod_name, names in deleted:
-        defined = module_names[mod_name]
-        for name in names:
-            assert name not in defined, f"Dead API components.{mod_name}.{name} should be deleted"
-            assert name not in components._EXPORT_MAP, f"Dead API {name!r} still in components._EXPORT_MAP"
+        assert not (set(names) & module_names[mod_name]) and not (set(names) & set(components._EXPORT_MAP))
+    assert {"framed_portrait", "enforce_uniform_portrait_dimensions"}.issubset(module_names["realmedia"])
+    assert {"rounded_mask", "shadow_layer"}.issubset(module_names["plates"]) and "divider" in module_names["layout"]
 
-    for sym in ("framed_portrait", "enforce_uniform_portrait_dimensions"):
-        assert sym in module_names["realmedia"], f"Runtime-live symbol components.realmedia.{sym} missing"
-    for sym in ("rounded_mask", "shadow_layer"):
-        assert sym in module_names["plates"], f"Runtime-live symbol components.plates.{sym} missing"
-    assert "divider" in module_names["layout"], "Runtime-live symbol components.layout.divider missing"
-
-
-def test_zero_dead_exports_in_chapter_helpers(repo_ast_cache):
-    """Verify every chapters._helpers.__all__ entry is actively imported by at least one chapter file."""
-    import ast
-
-    repo_root = Path(__file__).resolve().parents[1]
     ep_dir = repo_root / "videos" / "iraq-digital-govt"
     helpers_path = ep_dir / "chapters" / "_helpers.py"
     helpers_defined = _ast_module_defined_names(helpers_path, repo_ast_cache)
-
-    tree = repo_ast_cache.get_tree(helpers_path)
-    helpers_all: list[str] | None = None
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets
-        ):
-            helpers_all = list(ast.literal_eval(node.value))
-            break
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "__all__":
-            helpers_all = list(ast.literal_eval(node.value))
-            break
-    assert helpers_all is not None, f"Missing __all__ in {helpers_path}"
-
-    for dead_ch in ("decree_chip", "portrait_card_rtl", "_place_caption_safe"):
-        assert dead_ch not in helpers_defined, f"Dead API chapters._helpers.{dead_ch} should be deleted"
-        assert dead_ch not in helpers_all, f"Dead API {dead_ch!r} still in chapters._helpers.__all__"
-
-    chapter_imports: set[str] = set()
-    for ch_file in sorted((ep_dir / "chapters").glob("shots*.py")):
-        ch_tree = repo_ast_cache.get_tree(ch_file)
-        for node in ast.walk(ch_tree):
-            if isinstance(node, ast.ImportFrom) and node.module == "chapters._helpers":
-                for alias in node.names:
-                    chapter_imports.add(alias.name)
-    unused_helper_exports = set(helpers_all) - chapter_imports
-    assert not unused_helper_exports, f"Unused chapters._helpers.__all__ exports: {sorted(unused_helper_exports)}"
+    helpers_all = next((list(ast.literal_eval(n.value)) for n in repo_ast_cache.get_tree(helpers_path).body if (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)) or (isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and n.target.id == "__all__")), None)
+    assert helpers_all is not None and not ({"decree_chip", "portrait_card_rtl", "_place_caption_safe"} & (helpers_defined | set(helpers_all)))
+    chapter_imports = {a.name for f in sorted((ep_dir / "chapters").glob("shots*.py")) for n in ast.walk(repo_ast_cache.get_tree(f)) if isinstance(n, ast.ImportFrom) and n.module == "chapters._helpers" for a in n.names}
+    assert not (set(helpers_all) - chapter_imports), f"Unused chapters._helpers.__all__ exports: {sorted(set(helpers_all) - chapter_imports)}"
 
 
 def _make_stepping_plate_scene(plate, *, animate_mode: bool = True):
     from manim import Circle
-    from conftest import StubScene
 
     logo = Circle(radius=0.1)
     logo._is_brand_logo = True
@@ -1479,7 +1394,6 @@ def test_bidi_bignum_ranges_signs_floor_and_kufi_decimal_counter():
 @pytest.mark.requires_manim
 def test_ar_paragraph_cached_width_renders_at_most_once_per_final_line(monkeypatch):
     """Verify ar_paragraph wraps using cached width measurement without per-word Pango/Cairo probes."""
-    from components import arabic
 
     calls: list[str] = []
     orig_single = arabic._ar_single_line
@@ -1531,7 +1445,6 @@ def test_logo_sha256_cache_and_plate_cache_version_quality_determinism(tmp_path:
     assert png2 is not None and png2 != png1
 
     # 2. Plate cache keys include PLATE_CACHE_VER (realmedia) and quality (plates)
-    import ast
     rm_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "realmedia.py")
     assert "PLATE_CACHE_VER" in repo_ast_cache.names_used(rm_tree)
     pl_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "plates.py")
@@ -1631,42 +1544,31 @@ def test_promoted_brand_icons_product_logos_and_lockup():
 
 
 @pytest.mark.requires_manim
-def test_smartphone_mockup_custom_height_extra_content_and_bars():
-    """Verify smartphone_mockup supports target_height, extra_content, and custom_bars."""
+@pytest.mark.parametrize("target_h", [2.30, 4.70])
+def test_smartphone_mockup_sizing_aspect_extra_content_and_bars(target_h):
+    """Verify smartphone_mockup preserves 9:19.5 aspect, single-line containment, target_height, extra_content, and custom_bars."""
     from components.arabic import ar_title
     from components.cards import smartphone_mockup
     from components.icons import load_product_logo
     from manim import RoundedRectangle, VGroup
 
-    tall = smartphone_mockup(
-        width=2.12,
-        target_height=4.02,
-        accent=C.TEAL,
-        title_text="تطبيق",
-        extra_content=load_product_logo("ur_portal.png", height=0.42),
-    )
-    assert abs(tall.height - 4.02) < 0.05
+    ph = smartphone_mockup(target_height=target_h, accent=C.TEAL, title_text="تطبيق دفع إلكتروني", sub_text="بوابة موحدة", badge_text="2026", emblem_text="؟", show_app_grid=True)
+    assert abs((float(ph.bezel.width) / float(ph.bezel.height)) - (9.0 / 19.5)) < 0.02 and abs(float(ph.bezel.height) - target_h) < 0.05
+    assert float(ph.title_mob.width) <= float(ph.screen.width) + 1e-3
+    assert float(ph.title_mob.get_left()[0]) >= float(ph.screen.get_left()[0]) - 0.02 and float(ph.title_mob.get_right()[0]) <= float(ph.screen.get_right()[0]) + 0.02
 
-    extra = ar_title("خدمة", size=38, max_width=1.8)
-    bars = VGroup(
-        RoundedRectangle(corner_radius=0.04, width=1.4, height=0.10, fill_color=C.TEAL, fill_opacity=0.8, stroke_width=0),
-    )
-    custom = smartphone_mockup(
-        width=2.18,
-        target_height=3.95,
-        accent=C.GOLD,
-        extra_content=extra,
-        custom_bars=bars,
-    )
-    assert abs(custom.height - 3.95) < 0.05
-    assert custom.bars is bars
-    assert extra in custom.get_family()
+    if target_h == 2.30:
+        tall = smartphone_mockup(width=2.12, target_height=4.02, accent=C.TEAL, title_text="تطبيق", extra_content=load_product_logo("ur_portal.png", height=0.42))
+        assert abs(tall.height - 4.02) < 0.05
+        extra = ar_title("خدمة", size=38, max_width=1.8)
+        bars = VGroup(RoundedRectangle(corner_radius=0.04, width=1.4, height=0.10, fill_color=C.TEAL, fill_opacity=0.8, stroke_width=0))
+        custom = smartphone_mockup(width=2.18, target_height=3.95, accent=C.GOLD, extra_content=extra, custom_bars=bars)
+        assert abs(custom.height - 3.95) < 0.05 and custom.bars is bars and extra in custom.get_family()
 
 
 @pytest.mark.requires_manim
 def test_fg_motion_composite_subtree_and_loud_zero_target_error():
     """Composite graphics animate non-text visual subtrees while text/logo stay static; zero-target fg_motion raises."""
-    import types
     from manim import Circle, RoundedRectangle, Text, VGroup
     from components.shot_helpers import (
         _apply_fg_motion_specs,
@@ -1706,166 +1608,107 @@ def test_fg_motion_composite_subtree_and_loud_zero_target_error():
 
 
 @pytest.mark.requires_manim
-def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path, repo_ast_cache):
+def test_asr_word_sync_precedence_and_sfx_build_dir(tmp_path: Path, repo_ast_cache, write_json):
     """cue_word_timestamps/reveal_text prefer real ASR words; _cine_graph has no Dot placeholder; SFX uses self.build_dir."""
-    import json
-    import types
     from components.arabic import active_word_timestamps, write_rtl
     from components.shot_helpers import _reveal_graph_body, cue_word_timestamps
     from components.sync import SyncedChapterScene
 
-    # 1. _reveal_graph_body contains no invisible Dot(radius=0.01) placeholder
-    import ast
     graph_fn = repo_ast_cache.find_func(REPO_ROOT / "components" / "shot_helpers.py", "_reveal_graph_body")
-    assert graph_fn is not None and not any(
+    assert graph_fn is not None and callable(_reveal_graph_body) and not any(
         isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Dot"
         and any(kw.arg == "radius" and isinstance(kw.value, ast.Constant) and kw.value.value == 0.01 for kw in n.keywords)
         for n in ast.walk(graph_fn)
     )
-    assert callable(_reveal_graph_body)
 
-    # 2. cue_word_timestamps prefers real active ASR windows over synthetic char weights
     asr_words = [
         {"word": "وزارة", "start": 10.0, "end": 10.45},
         {"word": "الاقتصاد", "start": 10.50, "end": 11.15},
         {"word": "الرقمي", "start": 11.20, "end": 11.80},
     ]
-    fake_scene = types.SimpleNamespace(
-        cue_times={"s01.head": 10.0},
-        _active_word_timestamps=asr_words,
-        now=10.0,
-    )
+    fake_scene = SimpleNamespace(cue_times={"s01.head": 10.0}, _active_word_timestamps=asr_words, now=10.0)
     with active_word_timestamps(asr_words, clock_fn=lambda: 10.0):
-        abs_ts = cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=False)
-        rel_ts = cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=True)
-    assert abs_ts == [(10.0, 10.45), (10.5, 11.15), (11.2, 11.8)]
-    assert rel_ts == [(0.0, 0.45), (0.5, 1.15), (1.2, 1.8)]
+        assert cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=False) == [(10.0, 10.45), (10.5, 11.15), (11.2, 11.8)]
+        assert cue_word_timestamps(fake_scene, "وزارة الاقتصاد الرقمي", "s01.head", 2.0, relative=True) == [(0.0, 0.45), (0.5, 1.15), (1.2, 1.8)]
 
-    # Deterministic synthetic fallback when no ASR words exist
-    no_asr_scene = types.SimpleNamespace(cue_times={"s01.head": 10.0}, _active_word_timestamps=[], now=10.0)
+    no_asr_scene = SimpleNamespace(cue_times={"s01.head": 10.0}, _active_word_timestamps=[], now=10.0)
     with active_word_timestamps([], clock_fn=lambda: 10.0):
         syn_ts = cue_word_timestamps(no_asr_scene, "وزارة الاقتصاد الرقمي", "s01.head", 1.8, relative=False)
     assert syn_ts is not None and len(syn_ts) == 3 and syn_ts[0][0] == 10.0 and syn_ts[-1][1] == 11.8
 
-    # 3. _load_active_word_timestamps supports per-chapter words, top-level words, and source_words
-    src_words_file = tmp_path / "words.json"
-    src_words_file.write_text(json.dumps(asr_words, ensure_ascii=False), encoding="utf-8")
-    manifest_path = tmp_path / "alignment-manifest.json"
-    manifest_path.write_text(
-        json.dumps(
-            {
-                "source_words": str(src_words_file),
-                "chapters": {"ch01": {"s01.head": {"start": 10.0, "end": 10.45}, "words": asr_words}},
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
+    src_words_file = write_json(tmp_path / "words.json", asr_words)
+    manifest_path = write_json(tmp_path / "alignment-manifest.json", {
+        "source_words": str(src_words_file),
+        "chapters": {"ch01": {"s01.head": {"start": 10.0, "end": 10.45}, "words": asr_words}},
+    })
     sc = SyncedChapterScene.__new__(SyncedChapterScene)
-    sc.chapter_id = "ch01"
-    sc.build_dir = tmp_path
-    sc.sfx_timeline_path = None
+    sc.chapter_id, sc.build_dir, sc.sfx_timeline_path = "ch01", tmp_path, None
     sc._ensure_sync_state()
     loaded = sc._load_active_word_timestamps(build_dir=tmp_path, alignment_path=manifest_path)
     assert len(loaded) == 3 and loaded[0]["word"] == "وزارة"
 
-    # Also test source_words fallback when per-chapter words are omitted
-    manifest_src_only = tmp_path / "manifest-src-only.json"
-    manifest_src_only.write_text(
-        json.dumps({"source_words": str(src_words_file), "chapters": {"ch01": {"s01.head": {"start": 10.0}}}}, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    manifest_src_only = write_json(tmp_path / "manifest-src-only.json", {
+        "source_words": str(src_words_file), "chapters": {"ch01": {"s01.head": {"start": 10.0}}},
+    })
     loaded_src = sc._load_active_word_timestamps(build_dir=tmp_path, alignment_path=manifest_src_only)
     assert len(loaded_src) == 3 and loaded_src[2]["end"] == 11.8
 
-    # 4. export_sfx_timeline writes into self.build_dir instead of hardcoded global BUILD_DIR
     sc.cue_sound("hero_pop", at=1.2, label="test_beat")
     payload, out_path = sc.export_sfx_timeline()
-    assert out_path == tmp_path / "sfx-ch01.timeline.json"
-    assert out_path.is_file() and len(payload["sounds"]) == 1
+    assert out_path == tmp_path / "sfx-ch01.timeline.json" and out_path.is_file() and len(payload["sounds"]) == 1
     _ = write_rtl
 
 
 def test_typography_scale_weights_and_wcag30_contrast():
     """Headless-safe verification: <=2/3 typography scale, lighter body weights, and WCAG 3.0/2.2 contrast."""
-    from components import arabic as ar_mod
-    from components import tokens as tok
-
     for sec_name in ("body", "caption", "footnote"):
         sec_pt = getattr(tok.SIZE, sec_name)
         assert sec_pt >= tok.MIN_FONT_SIZE
         for pri_name in ("card_title", "h1", "headline", "subhead"):
             pri_pt = getattr(tok.SIZE, pri_name)
             assert sec_pt / pri_pt <= (2.0 / 3.0) + 1e-6, f"{sec_name}({sec_pt}) / {pri_name}({pri_pt}) > 2/3"
-            hier = tok.validate_wcag30_hierarchy(pri_pt, sec_pt, focal_groups=2)
-            assert hier["ok"] is True, hier["violations"]
+            assert tok.validate_wcag30_hierarchy(pri_pt, sec_pt, focal_groups=2)["ok"] is True
 
-    assert tok.validate_wcag30_hierarchy(46, 38)["ok"] is False
-    assert tok.validate_wcag30_hierarchy(52, 38)["ok"] is False
+    assert tok.validate_wcag30_hierarchy(46, 38)["ok"] is False and tok.validate_wcag30_hierarchy(52, 38)["ok"] is False
     pri_e, sec_e = tok.enforce_typography_hierarchy(46, 38)
     assert sec_e / pri_e <= (2.0 / 3.0) + 1e-6 and pri_e >= sec_e + tok.SCALE_HIERARCHY.min_font_step
-
-    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.body) == "Regular"
-    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.caption) == "Regular"
-    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.footnote) == "Regular"
-    assert ar_mod._kufi_weight_name(None, size=34) == "Medium"
-    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.card_title) == "Bold"
-    assert ar_mod._kufi_weight_name(None, size=tok.SIZE.headline) == "Bold"
+    for sz, expected in ((tok.SIZE.body, "Regular"), (tok.SIZE.caption, "Regular"), (tok.SIZE.footnote, "Regular"), (34, "Medium"), (tok.SIZE.card_title, "Bold"), (tok.SIZE.headline, "Bold")):
+        assert arabic._kufi_weight_name(None, size=sz) == expected
     assert len(tok.validate_typography_token_contrast()) >= 80
 
 
 def test_bidi_charts_3d_episode_facts_and_brand_copy(repo_ast_cache):
     """Headless-safe verification: BiDi AST contracts, zero-fill bar, boxless phone, 3D exports, facts, copy."""
-    import ast
-    import re
-    import sys
-
-    repo_root = Path(__file__).resolve().parents[1]
-    badges_tree = repo_ast_cache.get_tree(repo_root / "components" / "badges.py")
+    badges_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "badges.py")
     vgroup_arranges = {
         tuple(a.id for a in n.func.value.args if isinstance(a, ast.Name))
         for n in ast.walk(badges_tree)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "arrange"
-        and isinstance(n.func.value, ast.Call)
-        and isinstance(n.func.value.func, ast.Name)
-        and n.func.value.func.id == "VGroup"
-        and n.args
-        and isinstance(n.args[0], ast.Name)
-        and n.args[0].id == "RIGHT"
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "arrange"
+        and isinstance(n.func.value, ast.Call) and isinstance(n.func.value.func, ast.Name)
+        and n.func.value.func.id == "VGroup" and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == "RIGHT"
     }
     assert {("start_mob", "sep_mob", "end_mob"), ("sign_mob", "val_mob"), ("digits", "mark")}.issubset(vgroup_arranges)
 
-    charts_tree = repo_ast_cache.get_tree(repo_root / "components" / "charts.py")
-    assert "clamped" in repo_ast_cache.names_used(charts_tree)
-    assert any(
-        isinstance(n, ast.If)
-        and isinstance(n.test, ast.Compare)
-        and isinstance(n.test.left, ast.Name)
-        and n.test.left.id == "clamped"
-        and any(isinstance(op, ast.LtE) for op in n.test.ops)
+    charts_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "charts.py")
+    assert "clamped" in repo_ast_cache.names_used(charts_tree) and any(
+        isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name)
+        and n.test.left.id == "clamped" and any(isinstance(op, ast.LtE) for op in n.test.ops)
         for n in ast.walk(charts_tree)
     )
-
-    sm_fn = repo_ast_cache.find_func(repo_root / "components" / "cards.py", "smartphone_mockup")
+    sm_fn = repo_ast_cache.find_func(REPO_ROOT / "components" / "cards.py", "smartphone_mockup")
     assert sm_fn is not None and "outer_ring" not in repo_ast_cache.names_used(sm_fn)
 
-    td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
-    td_defs = {n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)}
-    assert {"dossier_3d", "bank_card_3d"}.issubset(td_defs)
+    td_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "three_d.py")
+    assert {"dossier_3d", "bank_card_3d"}.issubset({n.name for n in td_tree.body if isinstance(n, ast.FunctionDef)})
     td_assigns = {
-        t.id: ast.unparse(n.value)
-        for n in td_tree.body
-        if isinstance(n, ast.Assign)
-        for t in n.targets
-        if isinstance(t, ast.Name)
+        t.id: ast.unparse(n.value) for n in td_tree.body if isinstance(n, ast.Assign)
+        for t in n.targets if isinstance(t, ast.Name)
     }
     assert td_assigns.get("A4_PORTRAIT_ASPECT") == "math.sqrt(2.0)"
-    assert td_assigns.get("ID1_CARD_ASPECT") == "85.6 / 53.98" or td_assigns.get("ID1_CARD_ASPECT") == "85.60 / 53.98"
+    assert td_assigns.get("ID1_CARD_ASPECT") in {"85.6 / 53.98", "85.60 / 53.98"}
     assert abs(math.sqrt(2.0) - 1.41421356) < 1e-5 and abs((85.60 / 53.98) - 1.5857725) < 1e-5
 
-    ep_dir = str(repo_root / "videos" / "iraq-digital-govt")
+    ep_dir = str(REPO_ROOT / "videos" / "iraq-digital-govt")
     if ep_dir not in sys.path:
         sys.path.insert(0, ep_dir)
     import episode_facts as ef
@@ -1880,23 +1723,17 @@ def test_bidi_charts_3d_episode_facts_and_brand_copy(repo_ast_cache):
         "script-round36.txt", "verification-round36.md", "script_segments.json",
         "captions/captions.ar.srt", "captions/captions.ar.vtt", "captions/captions.ar.ttml",
     ):
-        txt = repo_ast_cache.get_text(repo_root / "videos" / "iraq-digital-govt" / rel)
-        assert "Commercis" in txt, f"{rel} missing canonical English 'Commercis'"
-        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), f"{rel} still has Arabic Commercis"
-        assert not re.search(r"[پچگژڤ]", txt), f"{rel} contains non-standard Arabic letter"
-        assert "غوغل" not in txt, f"{rel} contains forbidden 'غوغل'"
+        txt = repo_ast_cache.get_text(REPO_ROOT / "videos" / "iraq-digital-govt" / rel)
+        assert "Commercis" in txt and "غوغل" not in txt, rel
+        assert not re.search(r"(?<!وو)كوميرسيس|(?<!وو)كومرسيس|(?<!وو)كوميرس\b", txt), rel
+        assert not re.search(r"[پچگژڤ]", txt), rel
 
 
-def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch):
-    """Headless-safe BiDi numeric parser checks for ranges (2.4–2.6, 10-20%, 10%–20%) and percents (0%, 10%)."""
-    from conftest import load_badges_with_stub_manim
-
+def test_badges_bidi_numeric_parser_ranges_percents_inequalities_and_signs(monkeypatch):
+    """Headless-safe BiDi numeric parser checks for ranges, percents, inequalities, and signed values."""
     badges = load_badges_with_stub_manim(monkeypatch, prefer_real_manim=True)
-    assert badges._PCT_TOKEN_RE.findall("10-20%") == ["20%"]
-    assert badges._PCT_TOKEN_RE.findall("2-6%") == ["6%"]
-    assert badges._PCT_TOKEN_RE.findall("10%–20%") == ["10%", "20%"]
-    assert badges._PCT_TOKEN_RE.findall("-20%") == ["-20%"]
-    assert badges._PCT_TOKEN_RE.findall("+15%") == ["+15%"]
+    for txt, exp in (("10-20%", ["20%"]), ("2-6%", ["6%"]), ("10%–20%", ["10%", "20%"]), ("-20%", ["-20%"]), ("+15%", ["+15%"])):
+        assert badges._PCT_TOKEN_RE.findall(txt) == exp
 
     for expr, exp_start, exp_end in (("2.4–2.6", "2.4", "2.6"), ("4–5", "4", "5")):
         rng = badges.bignum(expr, size=48)
@@ -1915,34 +1752,22 @@ def test_badges_bidi_numeric_parser_ranges_and_percents(monkeypatch):
     for pct_lit in ("0%", "10%"):
         for fn in (badges.num, badges.bignum, badges.pct_num):
             pct_mob = fn(pct_lit, size=48)
-            assert pct_mob.source_text == pct_lit
-            assert pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
+            assert pct_mob.source_text == pct_lit and pct_mob.digits_mob.get_center()[0] < pct_mob.mark_mob.get_center()[0]
 
-
-def test_badges_bidi_numeric_parser_inequalities_and_signs(monkeypatch):
-    """Headless-safe BiDi numeric parser checks for inequalities (<5%, >10) and signed values (+25, +1.8)."""
-    from conftest import load_badges_with_stub_manim
-
-    badges = load_badges_with_stub_manim(monkeypatch, prefer_real_manim=True)
     for fn in (badges.num, badges.bignum, badges.pct_num):
         lt5 = fn("<5%", size=48)
         assert (lt5.sign_mob.source_text, lt5.value_mob.source_text) == ("<", "5%")
-        assert lt5.sign_mob.get_center()[0] < lt5.value_mob.get_center()[0]
-        assert lt5.value_mob.digits_mob.get_center()[0] < lt5.value_mob.mark_mob.get_center()[0]
+        assert lt5.sign_mob.get_center()[0] < lt5.value_mob.get_center()[0] and lt5.value_mob.digits_mob.get_center()[0] < lt5.value_mob.mark_mob.get_center()[0]
 
     for expr, exp_sign, exp_val in ((">10", ">", "10"), ("+25", "+", "25"), ("+1.8", "+", "1.8")):
         for fn in (badges.num, badges.bignum):
             sgn = fn(expr, size=48)
-            assert (sgn.sign_mob.source_text, sgn.value_mob.source_text) == (exp_sign, exp_val)
-            assert sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
+            assert (sgn.sign_mob.source_text, sgn.value_mob.source_text) == (exp_sign, exp_val) and sgn.sign_mob.get_center()[0] < sgn.value_mob.get_center()[0]
 
 
 def test_tokens_dual_wcag_and_three_d_natural_proportions(repo_ast_cache):
     """Verify tokens.py dual WCAG 2.2 AA/AAA + WCAG 3.0 APCA & <= 2/3 scale, plus three_d.py natural proportions."""
-    import ast
-    import math
 
-    from components import tokens as tok
 
     # 1. Rebuilt SIZE tokens (MIN_FONT_SIZE=24, SIZE.h1=60, SIZE.subhead=40, SIZE.h2=39, SIZE.body=26, <= 2/3 scale)
     assert tok.MIN_FONT_SIZE == 24
@@ -2009,76 +1834,41 @@ def test_bold_titles_subheadings_and_lighter_body_weights():
 
 
 @pytest.mark.requires_manim
-def test_auto_centering_horizontal_helpers():
-    """Verify automatic X-axis (horizontal) centering across shared stack/visual/gauge helpers."""
-    from manim import Rectangle
-    from components.arabic import ar_title
-    from components.cards import smartphone_mockup
-    from components.charts import gauge_rtl, speedometer_gauge
-    from components.layout import centered_stack, labeled_visual
-    from components.three_d import radial_gauge_3d
-
-    cs = centered_stack(Rectangle(width=1.4, height=2.2), ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0), buff=0.22)
-    assert abs(float(cs[0].get_center()[0]) - float(cs[1].get_center()[0])) < 1e-3
-
-    lv_below = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أسفل الشكل", size=36, max_width=5.6), position="below")
-    assert abs(float(lv_below.visual.get_center()[0]) - float(lv_below.label.get_center()[0])) < 1e-3
-    assert lv_below.label.get_top()[1] < lv_below.visual.get_bottom()[1]
-
-    lv_above = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أعلى الشكل", size=36, max_width=5.6), position="above")
-    assert abs(float(lv_above.visual.get_center()[0]) - float(lv_above.label.get_center()[0])) < 1e-3
-    assert lv_above.label.get_bottom()[1] > lv_above.visual.get_top()[1]
-
-    phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
-    assert phone.caption_mob is not None and abs(float(phone.bezel.get_center()[0]) - float(phone.caption_mob.get_center()[0])) < 1e-3
-
-    g_rtl = gauge_rtl(42, "مؤشر الجاهزية الرقمية الوطني", radius=1.05, color=C.TEAL)
-    assert abs(float(g_rtl.ring.get_center()[0]) - float(g_rtl.label_mob.get_center()[0])) < 1e-3
-
-    sg = speedometer_gauge(55, "مؤشر النضج الرقمي الحكومي", radius=1.05, color=C.GOLD)
-    assert abs(float(sg.track.get_center()[0]) - float(sg.label_mob.get_center()[0])) < 1e-3
-
-    rg3d = radial_gauge_3d(0.60, center_label="60%", subtitle="مؤشر تفصيلي أسفل الدائرة", color=C.TEAL)
-    assert rg3d.subtitle is not None and abs(float(rg3d.ring.get_center()[0]) - float(rg3d.subtitle.get_center()[0])) < 1e-3
-
-
-@pytest.mark.requires_manim
-def test_auto_centering_vertical_helpers():
-    """Verify automatic Y-axis (vertical) centering across row/column/split/icon helpers."""
+def test_auto_centering_horizontal_and_vertical_helpers():
+    """Verify automatic X-axis and Y-axis centering across shared stack/visual/gauge/row/split/icon helpers."""
     from manim import ORIGIN, Line, Rectangle
     from components.arabic import ar_title
     from components.badges import big, icon_text_row
-    from components.cards import card_row, rtl_grid
+    from components.cards import card_row, rtl_grid, smartphone_mockup
+    from components.charts import gauge_rtl, speedometer_gauge
     from components.icons import paired_icon_height
-    from components.layout import rtl_row, split_columns
+    from components.layout import centered_stack, labeled_visual, rtl_row, split_columns
+    from components.three_d import radial_gauge_3d
+
+    _x_eq = lambda a, b: abs(float(a.get_center()[0]) - float(b.get_center()[0])) < 1e-3  # noqa: E731
+    _y_eq = lambda a, b: abs(float(a.get_center()[1]) - float(b.get_center()[1])) < 1e-3  # noqa: E731
+
+    cs = centered_stack(Rectangle(width=1.4, height=2.2), ar_title("عنوان طويل أسفل الشكل", size=38, max_width=6.0), buff=0.22)
+    lv_b = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أسفل الشكل", size=36, max_width=5.6), position="below")
+    lv_a = labeled_visual(Rectangle(width=1.5, height=2.0), ar_title("تسمية أعلى الشكل", size=36, max_width=5.6), position="above")
+    phone = smartphone_mockup(width=2.2, height=4.4, caption_text="تطبيق حكومي موعود")
+    g_rtl = gauge_rtl(42, "مؤشر الجاهزية الرقمية الوطني", radius=1.05, color=C.TEAL)
+    sg = speedometer_gauge(55, "مؤشر النضج الرقمي الحكومي", radius=1.05, color=C.GOLD)
+    rg3d = radial_gauge_3d(0.60, center_label="60%", subtitle="مؤشر تفصيلي أسفل الدائرة", color=C.TEAL)
+    assert all(_x_eq(a, b) for a, b in ((cs[0], cs[1]), (lv_b.visual, lv_b.label), (lv_a.visual, lv_a.label), (phone.bezel, phone.caption_mob), (g_rtl.ring, g_rtl.label_mob), (sg.track, sg.label_mob), (rg3d.ring, rg3d.subtitle)))
+    assert lv_b.label.get_top()[1] < lv_b.visual.get_bottom()[1] and lv_a.label.get_bottom()[1] > lv_a.visual.get_top()[1]
 
     row = rtl_row(Rectangle(width=2.4, height=3.8), Rectangle(width=2.2, height=1.2), buff=0.5)
-    assert abs(float(row[0].get_center()[1]) - float(row[1].get_center()[1])) < 1e-3
-
     sc_tall, sc_short, sc_div = Rectangle(width=2.4, height=3.6), Rectangle(width=2.4, height=1.4), Line([0, -1.5, 0], [0, 1.5, 0])
-    sc_grp = split_columns(sc_tall, sc_short, divider=sc_div, buff=0.5)
-    assert len(sc_grp) == 3
-    assert abs(float(sc_tall.get_center()[1]) - float(sc_short.get_center()[1])) < 1e-3
-    assert abs(float(sc_tall.get_center()[1]) - float(sc_div.get_center()[1])) < 1e-3
-
+    assert len(split_columns(sc_tall, sc_short, divider=sc_div, buff=0.5)) == 3
     grid = rtl_grid()
-    s1, s2 = Rectangle(width=2.2, height=3.5), Rectangle(width=2.2, height=1.5)
+    s1, s2, sp1, sp2, cr1, cr2 = Rectangle(width=2.2, height=3.5), Rectangle(width=2.2, height=1.5), Rectangle(width=2.0, height=3.2), Rectangle(width=3.0, height=1.4), Rectangle(width=2.0, height=3.0), Rectangle(width=2.0, height=1.2)
     grid.split(s1, s2)
-    assert abs(float(s1.get_center()[1]) - float(s2.get_center()[1])) < 1e-3
-
-    sp1, sp2 = Rectangle(width=2.0, height=3.2), Rectangle(width=3.0, height=1.4)
     grid.speaker_split(sp1, sp2)
-    assert abs(float(sp1.get_center()[1]) - float(sp2.get_center()[1])) < 1e-3
-
-    cr1, cr2 = Rectangle(width=2.0, height=3.0), Rectangle(width=2.0, height=1.2)
     card_row([cr1, cr2])
-    assert abs(float(cr1.get_center()[1]) - float(cr2.get_center()[1])) < 1e-3
-
     ic_inline = icon_text_row("shield-fill", ar_title("نص سطري", size=38, max_width=4.0), C.TEAL, circle=False, with_badge=False, aligned_edge=ORIGIN)
-    assert abs(float(ic_inline[0].get_center()[1]) - float(ic_inline[1].get_center()[1])) < 1e-3
-
     itr = icon_text_row("shield-fill", big("هوية رقمية موحدة", size=40), C.GOLD)
-    assert abs(float(itr.icon_mob.get_center()[1]) - float(itr.text_mob.get_center()[1])) < 1e-3
+    assert all(_y_eq(a, b) for a, b in ((row[0], row[1]), (sc_tall, sc_short), (sc_tall, sc_div), (s1, s2), (sp1, sp2), (cr1, cr2), (ic_inline[0], ic_inline[1]), (itr.icon_mob, itr.text_mob)))
     assert abs(itr.icon_mob.height - paired_icon_height(itr.text_mob)) < 0.08
 
 
@@ -2121,7 +1911,6 @@ def test_normalize_word_timestamps_no_clamping():
 
 def test_components_asr_budget_and_sfx_contracts(repo_ast_cache):
     """Verify AST/source contracts for reveal_text, shot_helpers budgets, and sync SFX coordinates."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
 
@@ -2226,7 +2015,6 @@ def test_reveal_text_cued_live_beats_and_sfx_runtime(monkeypatch, make_stub_scen
 def test_secondary_label_weights_gauge_aperture_timeline_clearance_and_iraqpass():
     """Verify Regular secondary label defaults, gauge_rtl inner clearance, compact 3D timeline clearance, and IraqPass default."""
     import inspect
-    import sys
 
     from components.arabic import ar_title
     from components.cards import bottom_strip, editorial_line
@@ -2328,8 +2116,8 @@ def _build_camera_focus_harness(monkeypatch):
     return build_camera_focus_harness(monkeypatch)
 
 
-def test_camera_focus_push_2d_parallax_and_smpte_clamping(monkeypatch):
-    """Verify 2D parallax push, logo immunity, clean restore, and SMPTE 10% safe-margin clamping."""
+def test_camera_focus_push_2d_3d_smpte_and_budget_clamping(monkeypatch):
+    """Verify 2D parallax push, logo immunity, SMPTE clamping, 3D HUD dispatch, and shot-local budget clamping."""
     sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
     min_x, max_x, min_y, max_y = sync_mod.SMPTE_SAFE_BOUNDS
     _dist = lambda a, b: math.sqrt(sum((float(x) - float(y)) ** 2 for x, y in zip(a, b)))  # noqa: E731
@@ -2338,52 +2126,33 @@ def test_camera_focus_push_2d_parallax_and_smpte_clamping(monkeypatch):
     plate, fg, logo = _make_mob(14.222, 8.0, z_index=-10), _make_mob(6.0, 3.0, center=(0.5, 0.0, 0.0), z_index=10), _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
     plate._is_2d_plate, logo._is_brand_logo = True, True
     sc2d._logo_mob, sc2d.mobjects = logo, [plate, fg, logo]
-    fg_w0, fg_c0, plate_w0 = float(fg.width), fg.get_center().copy(), float(plate.width)
-    logo_c0, logo_w0 = logo.get_center().copy(), float(logo.width)
-
+    fg_w0, fg_c0, plate_w0, logo_c0, logo_w0 = float(fg.width), fg.get_center().copy(), float(plate.width), logo.get_center().copy(), float(logo.width)
     rec2d = sc2d.camera_focus_push(zoom=1.08, phi_deg=18.0, theta_deg=-12.0, run_time=0.65, restore=True, label="S2dTest", next_shot_end=5.0, plate_mob=plate, fg_mobs=[fg])
-    assert rec2d["mode"] == "2d_parallax_push" and sc2d.move_calls == []
-    assert rec2d["bg_scale"] > rec2d["fg_scale"] > 1.0 and len(sc2d.played) == 2
-    assert abs(float(plate.width) - plate_w0) < 1e-3 and abs(float(fg.width) - fg_w0) < 1e-3
-    assert _dist(fg.get_center(), fg_c0) < 1e-3 and _dist(logo.get_center(), logo_c0) < 1e-6 and abs(float(logo.width) - logo_w0) < 1e-6
+    assert rec2d["mode"] == "2d_parallax_push" and sc2d.move_calls == [] and rec2d["bg_scale"] > rec2d["fg_scale"] > 1.0 and len(sc2d.played) == 2
+    assert abs(float(plate.width) - plate_w0) < 1e-3 and abs(float(fg.width) - fg_w0) < 1e-3 and _dist(fg.get_center(), fg_c0) < 1e-3 and _dist(logo.get_center(), logo_c0) < 1e-6 and abs(float(logo.width) - logo_w0) < 1e-6
 
     sc_edge = _HarnessScene()
-    edge_plate = _make_mob(14.222, 8.0, z_index=-10)
-    edge_plate._is_2d_plate = True
-    edge_fg = _make_mob((max_x - min_x) - 0.08, (max_y - min_y) - 0.08, center=(0.0, 0.0, 0.0), z_index=10)
-    sc_edge.mobjects = [edge_plate, edge_fg]
+    edge_plate, edge_fg = _make_mob(14.222, 8.0, z_index=-10), _make_mob((max_x - min_x) - 0.08, (max_y - min_y) - 0.08, center=(0.0, 0.0, 0.0), z_index=10)
+    edge_plate._is_2d_plate, sc_edge.mobjects = True, [edge_plate, edge_fg]
     rec_edge = sc_edge.camera_focus_push(zoom=1.18, phi_deg=20.0, theta_deg=15.0, run_time=0.5, restore=False, label="SEdge", next_shot_end=5.0, plate_mob=edge_plate, fg_mobs=[edge_fg])
     assert rec_edge["mode"] == "2d_parallax_push" and rec_edge["smpte_clamped"] is True
-    assert float(edge_fg.get_left()[0]) >= min_x - 1e-4 and float(edge_fg.get_right()[0]) <= max_x + 1e-4
-    assert float(edge_fg.get_bottom()[1]) >= min_y - 1e-4 and float(edge_fg.get_top()[1]) <= max_y + 1e-4
-
-
-def test_camera_focus_push_3d_dispatch_and_shot_budget_clamping(monkeypatch):
-    """Verify 3D move_camera dispatch with HUD protection and strict shot-local cue budget clamping."""
-    _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
+    assert float(edge_fg.get_left()[0]) >= min_x - 1e-4 and float(edge_fg.get_right()[0]) <= max_x + 1e-4 and float(edge_fg.get_bottom()[1]) >= min_y - 1e-4 and float(edge_fg.get_top()[1]) <= max_y + 1e-4
 
     sc3d = _HarnessScene()
-    p3, hud3 = _make_mob(14.222, 8.0, z_index=-10), _make_mob(4.0, 0.8, center=(0.0, 2.5, 0.0), z_index=20, kind="text")
-    prism3, logo3 = _make_mob(2.0, 2.0, center=(0.0, 0.0, 0.0), z_index=5, kind="prism"), _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
-    p3._is_2d_plate, logo3._is_brand_logo = True, True
-    sc3d._logo_mob, sc3d.mobjects = logo3, [p3, hud3, prism3, logo3]
+    p3, hud3, prism3, logo3 = _make_mob(14.222, 8.0, z_index=-10), _make_mob(4.0, 0.8, center=(0.0, 2.5, 0.0), z_index=20, kind="text"), _make_mob(2.0, 2.0, center=(0.0, 0.0, 0.0), z_index=5, kind="prism"), _make_mob(1.2, 1.0, center=(-6.3, 3.3, 0.0), z_index=1000)
+    p3._is_2d_plate, logo3._is_brand_logo, sc3d._logo_mob, sc3d.mobjects = True, True, logo3, [p3, hud3, prism3, logo3]
     rec3d = sc3d.camera_focus_push(zoom=1.08, phi_deg=20.0, theta_deg=12.0, run_time=0.65, restore=True, label="S3dTest", next_shot_end=5.0, plate_mob=p3, fg_mobs=[hud3, prism3])
-    assert rec3d["mode"] == "three_d_camera" and len(sc3d.move_calls) == 2 and sc3d.move_calls[1]["zoom"] == 1.0
-    assert not hasattr(sc3d, "_camera_dirty")
+    assert rec3d["mode"] == "three_d_camera" and len(sc3d.move_calls) == 2 and sc3d.move_calls[1]["zoom"] == 1.0 and not hasattr(sc3d, "_camera_dirty")
     fixed_ids = {id(m) for m in sc3d._fixed_hud_mobjects}
     assert {id(p3), id(hud3), id(logo3)}.issubset(fixed_ids) and id(prism3) not in fixed_ids
 
     sc_budget = _HarnessScene()
     sc_budget.time, sc_budget._ordered = 5.0, [("s1.end", 5.0), ("s2.start", 8.0)]
     b_plate, b_fg = _make_mob(14.222, 8.0, z_index=-10), _make_mob(4.0, 2.0, z_index=10)
-    b_plate._is_2d_plate = True
-    sc_budget.mobjects = [b_plate, b_fg]
-
+    b_plate._is_2d_plate, sc_budget.mobjects = True, [b_plate, b_fg]
     assert abs(sc_budget._remaining_cue_budget(next_shot_end=5.40) - 0.40) < 1e-6
     rec_tight = sc_budget.camera_focus_push(zoom=1.08, run_time=0.65, restore=True, next_shot_end=5.40, plate_mob=b_plate, fg_mobs=[b_fg])
-    assert rec_tight["mode"] == "2d_parallax_push" and rec_tight["budget_clamped"] is True
-    assert rec_tight["elapsed_s"] <= 0.40 + 1e-6 and sc_budget.now <= 5.40 + 1e-6
-
+    assert rec_tight["mode"] == "2d_parallax_push" and rec_tight["budget_clamped"] is True and rec_tight["elapsed_s"] <= 0.40 + 1e-6 and sc_budget.now <= 5.40 + 1e-6
     sc_budget.time = 5.38
     rec_skip = sc_budget.camera_focus_push(zoom=1.08, run_time=0.65, restore=True, next_shot_end=5.40, plate_mob=b_plate, fg_mobs=[b_fg])
     assert rec_skip["mode"] == "budget_skipped" and rec_skip["elapsed_s"] == 0.0 and sc_budget.orient_calls == []
@@ -2391,7 +2160,6 @@ def test_camera_focus_push_3d_dispatch_and_shot_budget_clamping(monkeypatch):
 
 def test_in_shot_camera_push_architecture_contracts(repo_ast_cache):
     """AST contract: zero post-shot pushes, zero _camera_dirty resets, zero dead fallback modes, and in-shot cine hold wiring."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
@@ -2433,7 +2201,6 @@ def test_in_shot_camera_push_architecture_contracts(repo_ast_cache):
 
 def test_component_architecture_zero_cycles_and_function_size_bounds(repo_ast_cache):
     """Verify zero circular imports in layout.py, <=14 component modules, and zero functions >150 LOC."""
-    import ast
 
     comp_dir = Path(__file__).resolve().parents[1] / "components"
     py_files = sorted(comp_dir.glob("*.py"))
@@ -2510,8 +2277,6 @@ def test_arabic_asr_headline_sync_paraphrase_and_orthography():
 
 @pytest.mark.requires_manim
 def test_camera_push_relative_theta_and_headline_hud_exclusion():
-    import math
-    from types import SimpleNamespace
     from manim import Dot, Rectangle
     from components import shot_helpers, sync
 
@@ -2919,7 +2684,6 @@ def test_pure_python_resolution_filter_padding_and_tonemap_math(monkeypatch, rep
 def test_hud_partitioning_and_font_floor_contracts_headless(repo_ast_cache):
     """Headless AST verification for automatic 2D/3D HUD partitioning, 3D exclusion,
     24pt lint_frame floor, and Regular default weight in editorial_line."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     sync_tree = repo_ast_cache.get_tree(repo_root / "components" / "sync.py")
@@ -2962,7 +2726,6 @@ def test_hud_partitioning_and_font_floor_contracts_headless(repo_ast_cache):
 def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
     """Headless behavioral & AST check for ShotMotionController scoped lifecycle,
     per-beat updater suspension/resume, brand-logo preservation, and disjoint pill rehook."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
@@ -2992,7 +2755,6 @@ def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
         node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
 
-    from conftest import FakeMobject
 
     ctrl = ns["ShotMotionController"]()
     child = FakeMobject()
@@ -3052,7 +2814,6 @@ def test_bidi_phrase_isolation_and_unary_signs_headless():
 
 def test_components_import_graph_acyclic_and_hoisted_imports(repo_ast_cache):
     """components/ stays <= 14 modules with an acyclic top-level DAG and clean hoisted imports."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     comp_dir = repo_root / "components"
@@ -3106,7 +2867,6 @@ def test_components_import_graph_acyclic_and_hoisted_imports(repo_ast_cache):
 
 def test_components_dead_symbols_removed_and_plate_drift_preserved(repo_ast_cache):
     """Verify dead wrappers & unused constants are removed and _reveal_show_body uses _keep_plate_drifting."""
-    import ast
 
     comp_dir = Path(__file__).resolve().parents[1] / "components"
     removed_symbols = {
@@ -3211,7 +2971,6 @@ def test_auto_protect_2d_hud_and_world_3d_boundary(monkeypatch):
 
 def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypatch, repo_ast_cache):
     """2D camera push suspends active ShotMotionController updaters, and hold=0 defers focus push to play_live_beats."""
-    import ast
 
     _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
     scene = _HarnessScene()
@@ -3220,7 +2979,6 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     fg = _make_mob(4.0, 2.0, center=(0.0, 0.0, 0.0), z_index=10, kind="text")
     scene.mobjects = [plate, fg]
 
-    from conftest import FakeMotionController
 
     events: list[tuple[str, int]] = []
     scene._shot_motion_controller = FakeMotionController(events=events)
@@ -3252,59 +3010,39 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
 
 def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_ast_cache):
     """Verify explicit Kufi role weights, PopIn leaf opacity preservation, BOLD KPI defaults, and 3D builders."""
-    import ast
-    from components import arabic
-
-    # 1. Explicit Kufi role weights
-    assert arabic._default_kufi_weight(38, role="heading") == "Bold"
-    assert arabic._default_kufi_weight(42, role="title") == "Bold"
-    assert arabic._default_kufi_weight(64, role="body") == "Regular"
-    assert arabic._default_kufi_weight(64, role="subtitle") == "Regular"
-
-    # 2. Family/leaf opacity snapshot/restore preserves pre-dimmed VMobject and ImageMobject opacities
-    from conftest import FakeImageMobject, FakeMobject
+    for sz, role, expected in ((38, "heading", "Bold"), (42, "title", "Bold"), (64, "body", "Regular"), (64, "subtitle", "Regular")):
+        assert arabic._default_kufi_weight(sz, role=role) == expected
 
     dim_mob = FakeMobject(fill_opacity=0.38, stroke_opacity=0.42)
     snap = arabic._snapshot_family_opacity(dim_mob)
     arabic._restore_family_opacity(snap, shown=False)
     assert dim_mob.get_fill_opacity() == 0 and dim_mob.get_stroke_opacity() == 0
     arabic._restore_family_opacity(snap, shown=True)
-    assert abs(dim_mob.get_fill_opacity() - 0.38) < 1e-6
-    assert abs(dim_mob.get_stroke_opacity() - 0.42) < 1e-6
+    assert abs(dim_mob.get_fill_opacity() - 0.38) < 1e-6 and abs(dim_mob.get_stroke_opacity() - 0.42) < 1e-6
 
     dim_img = FakeImageMobject(0.38)
     img_snap = arabic._snapshot_family_opacity(dim_img)
     arabic._restore_family_opacity(img_snap, shown=False)
     assert dim_img.opacity == 0
     arabic._restore_family_opacity(img_snap, shown=True)
-    assert abs(dim_img.opacity - 0.38) < 1e-6
-    assert dim_img.pixel_array[-1] == int(round(255 * 0.38))
+    assert abs(dim_img.opacity - 0.38) < 1e-6 and dim_img.pixel_array[-1] == int(round(255 * 0.38))
 
-    # 3. BOLD numeric defaults & parameterized 3D primitive builders
-    repo_root = Path(__file__).resolve().parents[1]
-    badges_tree = repo_ast_cache.get_tree(repo_root / "components" / "badges.py")
-    td_tree = repo_ast_cache.get_tree(repo_root / "components" / "three_d.py")
+    badges_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "badges.py")
+    td_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "three_d.py")
 
     def _has_bold_default(tree_node: ast.AST, param_name: str) -> bool:
         for fn in ast.walk(tree_node):
             if isinstance(fn, ast.FunctionDef):
                 all_args = list(fn.args.args) + list(fn.args.kwonlyargs)
                 defaults = [None] * (len(fn.args.args) - len(fn.args.defaults)) + list(fn.args.defaults) + list(fn.args.kw_defaults)
-                for a, d in zip(all_args, defaults):
-                    if a.arg == param_name and isinstance(d, ast.Constant) and d.value == "BOLD":
-                        return True
-        return any(
-            isinstance(kw, ast.keyword) and kw.arg == param_name and isinstance(kw.value, ast.Constant) and kw.value.value == "BOLD"
-            for kw in ast.walk(tree_node)
-        )
+                if any(a.arg == param_name and isinstance(d, ast.Constant) and d.value == "BOLD" for a, d in zip(all_args, defaults)):
+                    return True
+        return any(isinstance(kw, ast.keyword) and kw.arg == param_name and isinstance(kw.value, ast.Constant) and kw.value.value == "BOLD" for kw in ast.walk(tree_node))
 
-    assert _has_bold_default(badges_tree, "weight")
-    assert _has_bold_default(badges_tree, "value_weight")
-    assert _has_bold_default(td_tree, "value_weight")
+    assert _has_bold_default(badges_tree, "weight") and _has_bold_default(badges_tree, "value_weight") and _has_bold_default(td_tree, "value_weight")
 
     td_fns = {n.name: n for n in td_tree.body if isinstance(n, ast.FunctionDef)}
-    assert "_faceted_prism" in td_fns
-    assert any(
+    assert "_faceted_prism" in td_fns and any(
         isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "set_shade_in_3d"
         and c.args and isinstance(c.args[0], ast.Constant) and c.args[0].value is False
         for c in ast.walk(td_fns["_faceted_prism"])
@@ -3318,75 +3056,46 @@ def test_typography_roles_opacity_preservation_and_3d_builders_contracts(repo_as
 
 def test_deferred_fg_motion_cleanup_at_plate_dissolve_headless(repo_ast_cache):
     """Verify FG motion cleanup is deferred to _dissolve_plate and preserves brand logo."""
-    import ast
-    from conftest import FakeMobject, FakeMotionController, StubScene
-
-    repo_root = Path(__file__).resolve().parents[1]
-    _layout_src, layout_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "layout.py")
+    _layout_src, layout_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "layout.py")
     layout_fns = {n.name: n for n in layout_tree.body if isinstance(n, ast.FunctionDef)}
 
     events: list[str] = []
     _noop = lambda m, dt=0.0: None
-    logo = FakeMobject(name="logo", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"), _is_brand_logo=True)
-    prev_plate = FakeMobject(name="prev_plate", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
-    prev_fg = FakeMobject(name="prev_fg", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
-    stray_fg = FakeMobject(name="stray_fg", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
-    next_plate = FakeMobject(name="next_plate", updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"))
-    ctrl = FakeMotionController(events=events)
-
+    _mk = lambda name, **kw: FakeMobject(name=name, updaters=[_noop], on_clear_updaters=lambda m: events.append(f"clear:{m.name}"), **kw)
+    logo, prev_plate, prev_fg, stray_fg, next_plate = (
+        _mk("logo", _is_brand_logo=True), _mk("prev_plate"), _mk("prev_fg"), _mk("stray_fg"), _mk("next_plate"),
+    )
     scene = StubScene(
         mobjects=[logo, prev_plate, prev_fg, stray_fg],
         on_remove=lambda m: events.append(f"remove:{m.name}"),
         on_play=lambda *anims, **_kw: events.append(f"play:{anims[0]}"),
         _logo_mob=logo,
-        _prev_shot_group=types.SimpleNamespace(submobjects=[prev_plate, prev_fg]),
+        _prev_shot_group=SimpleNamespace(submobjects=[prev_plate, prev_fg]),
         _shot_fixed_hud=(prev_plate, prev_fg),
         _fixed_hud_mobjects=[logo, prev_plate, prev_fg],
-        _shot_motion_controller=ctrl,
+        _shot_motion_controller=FakeMotionController(events=events),
     )
-    from components.tokens import clear_scene_fg_motion
-
     layout_ns = {
-        "ensure_logo": lambda _s: logo,
-        "FadeIn": lambda m: f"FadeIn({m.name})",
-        "EASE": types.SimpleNamespace(standard="standard"),
-        "clear_scene_fg_motion": clear_scene_fg_motion,
+        "ensure_logo": lambda _s: logo, "FadeIn": lambda m: f"FadeIn({m.name})",
+        "EASE": SimpleNamespace(standard="standard"), "clear_scene_fg_motion": tok.clear_scene_fg_motion,
     }
-    exec(
-        compile(
-            ast.Module(body=[layout_fns["_clear_scene_fg_motion"], layout_fns["_dissolve_plate"]], type_ignores=[]),
-            "<layout>",
-            "exec",
-        ),
-        layout_ns,
-    )
+    exec(compile(ast.Module(body=[layout_fns["_clear_scene_fg_motion"], layout_fns["_dissolve_plate"]], type_ignores=[]), "<layout>", "exec"), layout_ns)
     layout_ns["_dissolve_plate"](scene, next_plate, run_time=0.55, sweep_stray=True)
 
-    assert "ctrl.clear_scope" in events
-    assert events.index("ctrl.clear_scope") < events.index("play:FadeIn(next_plate)")
-    assert prev_fg.updaters == [] and stray_fg.updaters == []
-    assert len(logo.updaters) == 1, "Brand logo orbital updater must survive plate dissolve"
+    assert "ctrl.clear_scope" in events and events.index("ctrl.clear_scope") < events.index("play:FadeIn(next_plate)")
+    assert prev_fg.updaters == [] and stray_fg.updaters == [] and len(logo.updaters) == 1
     assert scene._prev_shot_group is None and scene._active_plate is next_plate
 
 
 def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
     """Verify _preroll_wait_on_prev_plate sequencing and chapter-end FG motion cleanup in SyncedChapterScene."""
-    import ast
-    from conftest import FakeMobject
-
-    repo_root = Path(__file__).resolve().parents[1]
     prev_plate, prev_fg, next_plate = FakeMobject(name="prev_plate"), FakeMobject(name="prev_fg"), FakeMobject(name="next_plate")
-
-    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "shot_helpers.py")
+    sh_src, sh_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "shot_helpers.py")
     sh_fns = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     waits: list[tuple] = []
-    sh_ns = {
-        "_scene_now": lambda _s: 2.0,
-        "_kinetic_wait_until": lambda _s, pm, target, cue_key=None: waits.append((pm.name, round(target, 3), cue_key)),
-    }
+    sh_ns = {"_scene_now": lambda _s: 2.0, "_kinetic_wait_until": lambda _s, pm, target, cue_key=None: waits.append((pm.name, round(target, 3), cue_key))}
     exec(compile(ast.Module(body=[sh_fns["_preroll_wait_on_prev_plate"]], type_ignores=[]), "<sh>", "exec"), sh_ns)
-    wait_scene = types.SimpleNamespace(_prev_shot_group=types.SimpleNamespace(submobjects=[prev_plate, prev_fg]))
-    sh_ns["_preroll_wait_on_prev_plate"](wait_scene, next_plate, 7.0, 0.7, cue_key="s1:head")
+    sh_ns["_preroll_wait_on_prev_plate"](SimpleNamespace(_prev_shot_group=SimpleNamespace(submobjects=[prev_plate, prev_fg])), next_plate, 7.0, 0.7, cue_key="s1:head")
     assert waits == [("prev_plate", 6.3, "s1:head")]
 
     prelude_src = ast.get_source_segment(sh_src, sh_fns["_reveal_shot_prelude"]) or ""
@@ -3394,81 +3103,52 @@ def test_preroll_wait_and_chapter_fg_motion_cleanup_contracts(repo_ast_cache):
     assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("crossfade_plate")
     assert prelude_src.index("_preroll_wait_on_prev_plate") < prelude_src.index("transition_plate")
     for fn_name in ("_reveal_show_body", "_reveal_graph_body", "_reveal_linear_body"):
-        body_src = ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""
-        assert "_reveal_shot_prelude" in body_src, f"{fn_name} must delegate to _reveal_shot_prelude"
+        assert "_reveal_shot_prelude" in (ast.get_source_segment(sh_src, sh_fns[fn_name]) or ""), fn_name
 
-    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(repo_root / "components" / "sync.py")
+    sync_src, sync_tree = repo_ast_cache.get_source_and_tree(REPO_ROOT / "components" / "sync.py")
     cls_node = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "SyncedChapterScene")
     methods = {n.name: n for n in cls_node.body if isinstance(n, ast.FunctionDef)}
     for m_name in ("run_chapter_shots", "construct", "tear_down"):
-        m_src = ast.get_source_segment(sync_src, methods[m_name]) or ""
-        assert "_clear_fg_motion" in m_src, f"SyncedChapterScene.{m_name} must clear FG motion"
+        assert "_clear_fg_motion" in (ast.get_source_segment(sync_src, methods[m_name]) or ""), m_name
 
 
-def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path, repo_ast_cache):
+def test_ttml_safe_margins_default_bidi_punctuation_and_script_hygiene(tmp_path, repo_ast_cache, write_files):
     """Verify validate_file enforces 10% TTML safe margins by default, BiDi strips stray space before ':'/'.', and scripts are clean."""
     from pipeline import captions
 
-    # 1. TTML 1.0 out-of-bounds region fails validate_file() with all three 10% safe-margin violations by default
+    write_files({
+        "bad_margins.ttml": (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<tt xml:lang="en" ttp:timeBase="media" xmlns="http://www.w3.org/ns/ttml" '
+            'xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter">\n'
+            '  <head><layout><region xml:id="bottom" tts:origin="2% 75%" tts:extent="96% 20%"/></layout></head>\n'
+            '  <body><div><p begin="00:00:01.000" end="00:00:03.000" region="bottom">Safe margin test.</p></div></body>\n'
+            '</tt>\n'
+        ),
+    })
     bad_ttml = tmp_path / "bad_margins.ttml"
-    bad_ttml.write_text(
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<tt xml:lang="en" ttp:timeBase="media" xmlns="http://www.w3.org/ns/ttml" '
-        'xmlns:tts="http://www.w3.org/ns/ttml#styling" xmlns:ttp="http://www.w3.org/ns/ttml#parameter">\n'
-        '  <head><layout>\n'
-        '    <region xml:id="bottom" tts:origin="2% 75%" tts:extent="96% 20%"/>\n'
-        '  </layout></head>\n'
-        '  <body><div><p begin="00:00:01.000" end="00:00:03.000" region="bottom">Safe margin test.</p></div></body>\n'
-        '</tt>\n',
-        encoding="utf-8",
-    )
     _cues, problems = captions.validate_file(bad_ttml, require_rtl_marks=False)
     margin_msgs = [msg for _idx, msg in problems if "safe margin" in msg]
-    assert len(margin_msgs) == 3, f"Expected 3 safe-margin violations, got {problems}"
-    assert any("left safe margin" in m for m in margin_msgs)
-    assert any("right safe margin" in m for m in margin_msgs)
-    assert any("bottom safe margin" in m for m in margin_msgs)
+    assert len(margin_msgs) == 3 and all(any(side in m for m in margin_msgs) for side in ("left safe margin", "right safe margin", "bottom safe margin"))
+    assert not any("safe margin" in msg for _idx, msg in captions.validate_file(bad_ttml, require_rtl_marks=False, check_regions=False)[1])
 
-    # Explicit opt-out check_regions=False skips region margin checks
-    _cues_opt, probs_opt = captions.validate_file(bad_ttml, require_rtl_marks=False, check_regions=False)
-    assert not any("safe margin" in msg for _idx, msg in probs_opt)
-
-    # All shipped iraq-digital-govt caption files pass default validate_file()
-    repo_root = Path(__file__).resolve().parents[1]
-    cap_dir = repo_root / "videos" / "iraq-digital-govt" / "captions"
-    shipped = sorted(p for p in cap_dir.iterdir() if p.suffix.lower() in (".srt", ".vtt", ".ttml"))
+    shipped = sorted(p for p in (REPO_ROOT / "videos" / "iraq-digital-govt" / "captions").iterdir() if p.suffix.lower() in (".srt", ".vtt", ".ttml"))
     assert len(shipped) >= 6
     for cap_path in shipped:
-        req_rtl = "-ar." in cap_path.name
-        _c, probs = captions.validate_file(cap_path, require_rtl_marks=req_rtl)
-        assert probs == [], f"{cap_path.name} failed default validate_file: {probs[:5]}"
+        assert captions.validate_file(cap_path, require_rtl_marks="-ar." in cap_path.name)[1] == [], cap_path.name
 
-    # 2. BiDi stray space before ':' and '.' after LTR isolate
-    for raw, expected_sub in (
-        ("SuperQi : الدفع", f"{captions.PDI}:"),
-        ("SuperQi . الدفع", f"{captions.PDI}."),
-    ):
+    for raw, expected_sub in (("SuperQi : الدفع", f"{captions.PDI}:"), ("SuperQi . الدفع", f"{captions.PDI}.")):
         fixed = captions.apply_rtl_marks(raw)
-        assert expected_sub in fixed, f"Expected {expected_sub!r} in {fixed!r}"
-        assert captions.has_valid_rtl_marks(fixed) is True
+        assert expected_sub in fixed and captions.has_valid_rtl_marks(fixed) is True
+    for punct in (":", "."):
+        assert captions.has_valid_rtl_marks(f"{captions.RLI}{captions.RLM}{captions.LRI}SuperQi{captions.PDI} {punct} الدفع{captions.PDI}") is False
 
-    bad_colon = f"{captions.RLI}{captions.RLM}{captions.LRI}SuperQi{captions.PDI} : الدفع{captions.PDI}"
-    bad_period = f"{captions.RLI}{captions.RLM}{captions.LRI}SuperQi{captions.PDI} . الدفع{captions.PDI}"
-    assert captions.has_valid_rtl_marks(bad_colon) is False
-    assert captions.has_valid_rtl_marks(bad_period) is False
-
-    # 3. Upstream scripts contain zero stray 'SuperQi ،'
-    for rel in (
-        "videos/iraq-digital-govt/script-round36.txt",
-        "videos/iraq-digital-govt/script_segments.json",
-    ):
-        text = repo_ast_cache.get_text(repo_root / rel)
-        assert "SuperQi ،" not in text, f"Stray space before Arabic comma found in {rel}"
+    for rel in ("videos/iraq-digital-govt/script-round36.txt", "videos/iraq-digital-govt/script_segments.json"):
+        assert "SuperQi ،" not in repo_ast_cache.get_text(REPO_ROOT / rel), rel
 
 
 def test_framelinter_zorder_bg_compositing_and_text_contrast_headless(framelinter_helpers):
     """Verify FrameLinter z-order/draw-order background exclusion and WCAG 2.2 AA/AAA + APCA text contrast."""
-    from conftest import FakeMobject
     from components.tokens import C, WCAG_AAA_NORMAL
 
     ns = framelinter_helpers
@@ -3507,7 +3187,6 @@ def test_framelinter_zorder_bg_compositing_and_text_contrast_headless(framelinte
 
 def test_framelinter_nontext_ui_contrast_headless(framelinter_helpers):
     """Non-text UI contrast flags faint progress tracks and borders while passing canonical BORDER."""
-    from conftest import FakeMobject
     from components.tokens import C
 
     ns = framelinter_helpers
@@ -3658,8 +3337,6 @@ def test_brand_logo_z_preservation_unified_live_beats_and_decimal_isolation():
 
 def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
     """Verify recalibrated 52pt/42pt/40pt/39pt/26pt typography tiers, dual contrast, and bold chart defaults."""
-    import ast
-    from components import tokens as tok
 
     assert tok.MAIN_TITLE_DEFAULT_PT == 52
     assert tok.SIZE.main_title == 52
@@ -3695,7 +3372,6 @@ def test_recalibrated_typography_tokens_and_bold_chart_defaults(repo_ast_cache):
 
 def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
     """Verify boxless ministry emblem non-docstring AST literals headlessly."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     helpers_path = repo_root / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
@@ -3727,7 +3403,6 @@ def test_boxless_ministry_emblem_ast_headless(repo_ast_cache):
 @pytest.mark.requires_pil
 def test_ministry_emblem_traces_and_distinct_superqi_png(repo_ast_cache, pil_image):
     """Verify boxless ministry emblem RGBA traces and distinct uncircled SuperQi PNG."""
-    import ast
     from components.tokens import safe_open_image
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -3758,7 +3433,6 @@ def test_ministry_emblem_traces_and_distinct_superqi_png(repo_ast_cache, pil_ima
 def test_shared_layout_portrait_and_device_mockup_primitives():
     """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line,
     full-width-header layout_portrait_shot, and balanced RTLGrid."""
-    from types import SimpleNamespace
     from manim import Group, Rectangle
     from components.arabic import ar_title
     from components.cards import (
@@ -3874,7 +3548,6 @@ def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint(repo_ast_
     for detail in (blade0[1], blade0[2], blade0[3]):
         assert float(detail.get_z()) > body_front_z
 
-    import ast
     sync_tree = repo_ast_cache.get_tree(Path(__file__).resolve().parents[1] / "components" / "sync.py")
     assert any(
         isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "lint_frame"
@@ -3888,7 +3561,6 @@ def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint(repo_ast_
 def test_choreography_custom_early_fg_motion_and_focus_push_budget():
     """Custom shots attach fg_motion before animate_fn, live beats reserve focus push budget, extra_cues fire mid-shot, and plates drop shade_in_3d."""
     from manim import Rectangle
-    from conftest import StubScene
     from components.shot_helpers import (
         _anchor_plate_behind_3d,
         _maybe_run_extra_focus_push,
@@ -4053,35 +3725,10 @@ def test_unshaded_3d_timelines_and_card_plinth_hud_partitioning():
             assert leaf.shade_in_3d is False
 
 
-@pytest.mark.requires_manim
-def test_smartphone_mockup_canonical_aspect_and_single_line_containment():
-    """Verify smartphone_mockup preserves canonical 9:19.5 proportions at both hero and compact sizes
-    and keeps single-line text strictly inside the screen bezel."""
-    from components.cards import smartphone_mockup
-
-    canonical_ratio = 9.0 / 19.5
-    for target_h in (2.30, 4.70):
-        ph = smartphone_mockup(
-            target_height=target_h,
-            accent=C.TEAL,
-            title_text="تطبيق دفع إلكتروني",
-            sub_text="بوابة موحدة",
-            badge_text="2026",
-            emblem_text="؟",
-            show_app_grid=True,
-        )
-        body_ratio = float(ph.bezel.width) / float(ph.bezel.height)
-        assert abs(body_ratio - canonical_ratio) < 0.02, f"Expected ~{canonical_ratio:.3f}, got {body_ratio:.3f}"
-        assert abs(float(ph.bezel.height) - target_h) < 0.05
-        assert float(ph.title_mob.width) <= float(ph.screen.width) + 1e-3
-        assert float(ph.title_mob.get_left()[0]) >= float(ph.screen.get_left()[0]) - 0.02
-        assert float(ph.title_mob.get_right()[0]) <= float(ph.screen.get_right()[0]) + 0.02
-
 
 @pytest.mark.requires_manim
 def test_fg_pulse_preserves_opaque_3d_prisms_and_strokeless_shapes():
     """Verify attach_fg_pulse never turns opaque 3D prisms translucent or adds strokes to stroke-less shapes."""
-    from types import SimpleNamespace
     from manim import Rectangle
     from components.shot_helpers import attach_fg_pulse
     from components.three_d import block_3d
@@ -4151,7 +3798,6 @@ def test_frame_linter_tracks_all_3d_primitive_obstacles():
 def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_number(repo_ast_cache):
     """Verify scale_with_font_tracking updates child text _effective_font_size in pct_num readouts
     and ar_decimal_number uses public DecimalNumber with bounded lru_cache(maxsize=256)."""
-    from components import arabic
     from components.badges import pct_num
     from components.sync import effective_font_size_for_mobject
     from components.tokens import scale_with_font_tracking
@@ -4172,7 +3818,6 @@ def test_font_tracking_helper_updates_child_gauge_readout_and_public_decimal_num
 def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkeypatch, repo_ast_cache):
     """dispatch_retention_beats registers 4th-element visual configs (skipping 'custom'),
     and ChapterDriver scopes _fired_extra_focus_cues per shot."""
-    import ast
     from conftest import load_sync_module_with_stub_manim
 
     repo_root = Path(__file__).resolve().parents[1]
@@ -4203,7 +3848,6 @@ def test_declarative_rehook_registration_and_per_shot_extra_focus_scoping(monkey
 def test_shot_helpers_rehook_plate_mob_contract_reveal_modes_and_grid_kw(repo_ast_cache):
     """Verify play_rehook_beat requires plate_mob, all 4 reveal bodies call _complete_revealed_cue,
     and cine() accepts grid= directly without _hdr_kw."""
-    import ast
 
     repo_root = Path(__file__).resolve().parents[1]
     sh_tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")

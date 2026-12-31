@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import importlib
 import re
 import subprocess
 import sys
@@ -21,6 +22,8 @@ if str(EPISODE_DIR) not in sys.path:
 
 from components import arabic, icons, tokens  # noqa: E402
 from components.tokens import C, MIN_FONT_SIZE, alpha_composite_hex, contrast_ratio  # noqa: E402
+from pipeline import qc_local  # noqa: E402
+from pipeline.common import read_png_dimensions  # noqa: E402
 
 FORBIDDEN_GOOGLE_AR = "\u063a\u0648\u063a\u0644"
 _BANNED_DISCLAIMER = "رسم" + " " + "توضيحي"
@@ -30,6 +33,14 @@ _RELATIONAL_METHODS = frozenset({
     "next_to", "align_to", "arrange", "arrange_in_grid", "to_edge", "to_corner",
 })
 _RAW_POSITION_METHODS = frozenset({"move_to", "shift", "set_x", "set_y"})
+
+
+def _call_name(node: ast.Call) -> str:
+    return node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
+
+
+def _shot_classes(tree: ast.Module) -> list[ast.ClassDef]:
+    return [n for n in tree.body if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)]
 
 
 def _is_animate_chain(node: ast.AST) -> bool:
@@ -134,16 +145,11 @@ def test_3d_prism_zero_stroke_and_level_base_plinths(repo_ast_cache):
 
 
 def test_all_140_canonical_hd_clips_present_and_1280x720():
-    from pipeline.common import read_png_dimensions
-
-    assert CLIPS_DIR.is_dir()
-    assert not (EPISODE_DIR / "Clips").exists()
+    assert CLIPS_DIR.is_dir() and not (EPISODE_DIR / "Clips").exists()
     pngs = sorted(CLIPS_DIR.glob("*.png"))
     assert len(pngs) == 138, f"Expected 138 HD clips PNGs, found {len(pngs)}"
-
     for p in (pngs[0], pngs[len(pngs) // 2], pngs[-1]):
-        dims = read_png_dimensions(p)
-        assert dims == (1280, 720), f"{p.name} is {dims}, expected 1280x720"
+        assert read_png_dimensions(p) == (1280, 720), f"{p.name} expected 1280x720"
 
 
 def test_evergreen_script_clean(repo_ast_cache):
@@ -1092,8 +1098,6 @@ _REBUILT_VISUAL_QC_CLIPS = (
 
 def test_rebuilt_hd_clips_structural_and_dimensions(repo_ast_cache):
     """Pure-Python: verify structural shot AST, media manifest, and 1280x720 PNG dimensions via read_png_dimensions."""
-    from pipeline.common import read_png_dimensions
-
     ch01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
     logo_clear_refs = sum(
         1 for n in ast.walk(ch01_tree)
@@ -1101,179 +1105,108 @@ def test_rebuilt_hd_clips_structural_and_dimensions(repo_ast_cache):
         or (isinstance(n, ast.Attribute) and n.attr == "LOGO_CLEAR_LEFT_X")
     )
     assert logo_clear_refs >= 2
-    s06_node = next(n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S06Title")
-    s06_tokens = repo_ast_cache.names_used(s06_node) | set(repo_ast_cache.string_constants(s06_node))
-    for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
-        assert not any(forbidden in tok for tok in s06_tokens), f"S06Title must not contain icon/box construct {forbidden!r}"
+    s06_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S06Title")
     s06_strings = repo_ast_cache.string_constants(s06_node)
+    s06_tokens = repo_ast_cache.names_used(s06_node) | set(s06_strings)
+    for forbidden in ("load_icon", "load_brand_icon", "load_product_logo", "assets/icons", "clay_tablet", "digital_core"):
+        assert not any(forbidden in tok for tok in s06_tokens), f"S06Title must not contain {forbidden!r}"
     assert any("وزارة الاقتصاد الرقمي" in s for s in s06_strings) and any("حيث بدأت الكتابة، تبدأ الدولة الرقمية" in s for s in s06_strings)
-    weight_ids = {
-        kw.value.id for kw in ast.walk(s06_node)
-        if isinstance(kw, ast.keyword) and kw.arg == "weight" and isinstance(kw.value, ast.Name)
-    }
+    weight_ids = {kw.value.id for kw in ast.walk(s06_node) if isinstance(kw, ast.keyword) and kw.arg == "weight" and isinstance(kw.value, ast.Name)}
     assert "BOLD" in weight_ids and "NORMAL" not in weight_ids
-    manifest_records = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
-    cpu_rec = next(r for r in manifest_records if r["path"] == "cpu_processor.jpg")
+    cpu_rec = next(r for r in repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json") if r["path"] == "cpu_processor.jpg")
     assert "prolific_pl-2303hx" not in cpu_rec["source_url"].lower()
     ch09_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots09_science.py")
-    assert any(
-        isinstance(kw, ast.keyword) and kw.arg in ("size", "value_size") and isinstance(kw.value, ast.Constant) and kw.value.value == 50
-        for kw in ast.walk(ch09_tree)
-    )
+    assert any(isinstance(kw, ast.keyword) and kw.arg in ("size", "value_size") and isinstance(kw.value, ast.Constant) and kw.value.value == 50 for kw in ast.walk(ch09_tree))
     assert "chart_unit" in repo_ast_cache.names_used(ch09_tree)
     for fname in ("shots12_supporters.py", "shots13_gtmi.py"):
         assert "ar_paragraph" not in repo_ast_cache.call_names(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
 
-    dim_only_clips = (
-        "ch08_S54NotFromZero.png",
-        "ch09_S68Merged2015.png",
-        "ch09_S69NineYears.png",
-        "ch10_S81dLocal.png",
-        "ch13_S110Benchmark.png",
-    )
-    for clip_name in dim_only_clips + _REBUILT_VISUAL_QC_CLIPS:
+    dim_only = ("ch08_S54NotFromZero.png", "ch09_S68Merged2015.png", "ch09_S69NineYears.png", "ch10_S81dLocal.png", "ch13_S110Benchmark.png")
+    for clip_name in dim_only + _REBUILT_VISUAL_QC_CLIPS:
         clip_path = CLIPS_DIR / clip_name
-        assert clip_path.is_file(), f"Missing rebuilt HD clip: {clip_name}"
-        assert read_png_dimensions(clip_path) == (1280, 720)
+        assert clip_path.is_file() and read_png_dimensions(clip_path) == (1280, 720), f"Bad rebuilt HD clip: {clip_name}"
 
 
 @pytest.mark.requires_pil
 def test_rebuilt_hd_clips_visual_qc_and_logo_clearance(pil_image):
     """Verify rebuilt HD clips pass PIL pixel-level visual QC and 24px logo clearance."""
-    from pipeline.qc_local import VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO, _evaluate_png_visual_qc
-
     for clip_name in _REBUILT_VISUAL_QC_CLIPS:
         clip_path = CLIPS_DIR / clip_name
         with pil_image.open(clip_path) as im:
-            qc = _evaluate_png_visual_qc(im, clip_path)
+            qc = qc_local._evaluate_png_visual_qc(im, clip_path)
             assert qc["ok"], f"{clip_name} failed visual QC: {qc['violations']}"
-            assert qc["logo_clearance_ratio"] <= VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
+            assert qc["logo_clearance_ratio"] <= qc_local.VISUAL_QC_MAX_LOGO_CLEARANCE_RATIO
 
 
 def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
-    """Enforce zero head=None bypasses across all 58 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
-    import ast
-    import re
-
-    chapters_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters"
-
-    # 1. Zero head=None bypasses across all 58 shots in Chapters 02-04 and 08-10
+    """Enforce zero head=None bypasses across all 57 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
     header_files = (
-        ("shots02_promises.py", 9),
-        ("shots03_cloud.py", 4),
-        ("shots04_money.py", 11),
-        ("shots08_structure.py", 9),
-        ("shots09_science.py", 9),
-        ("shots10_obstacles.py", 15),
+        ("shots02_promises.py", 9), ("shots03_cloud.py", 4), ("shots04_money.py", 11),
+        ("shots08_structure.py", 9), ("shots09_science.py", 9), ("shots10_obstacles.py", 15),
     )
     checked_header_shots = 0
     for fname, expected_count in header_files:
-        src, tree = repo_ast_cache.get_source_and_tree(chapters_dir / fname)
-        bypasses: list[str] = []
-        wired = 0
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef) and re.match(r"^S\d+", node.name):
-                for n in ast.walk(node):
-                    if isinstance(n, ast.Call):
-                        fn = n.func.id if isinstance(n.func, ast.Name) else ""
-                        if fn in ("show_cued", "show") and len(n.args) >= 4:
-                            if isinstance(n.args[3], ast.Constant) and n.args[3].value is None:
-                                bypasses.append(node.name)
-                            else:
-                                wired += 1
-                        elif fn in ("cine_graph_hud", "cine") and len(n.args) >= 3:
-                            if isinstance(n.args[2], ast.Constant) and n.args[2].value is None:
-                                bypasses.append(node.name)
-                            else:
-                                wired += 1
+        _, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
+        bypasses, wired = [], 0
+        for node in _shot_classes(tree):
+            for n in ast.walk(node):
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
+                    idx = 3 if n.func.id in ("show_cued", "show") else (2 if n.func.id in ("cine_graph_hud", "cine") else -1)
+                    if idx >= 0 and len(n.args) > idx:
+                        if isinstance(n.args[idx], ast.Constant) and n.args[idx].value is None:
+                            bypasses.append(node.name)
+                        else:
+                            wired += 1
         assert not bypasses, f"Header bypasses found in {fname}: {bypasses}"
         assert wired == expected_count, f"{fname}: expected {expected_count} wired headers, got {wired}"
         checked_header_shots += wired
     assert checked_header_shots == 57
 
-    # 2. Portrait-split shots preserve place_head=False
-    for fname, cls_name in (
-        ("shots02_promises.py", "S16DigitalDinar"),
-        ("shots04_money.py", "S24SocialAds"),
-        ("shots04_money.py", "S27SavingClaim"),
-    ):
-        src, tree = repo_ast_cache.get_source_and_tree(chapters_dir / fname)
-        cls_node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
-        cls_src = ast.get_source_segment(src, cls_node) or ""
+    for fname, cls_name in (("shots02_promises.py", "S16DigitalDinar"), ("shots04_money.py", "S24SocialAds"), ("shots04_money.py", "S27SavingClaim")):
+        src, _ = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
+        cls_src = ast.get_source_segment(src, repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)) or ""
         assert "place_head=False" in cls_src, f"{cls_name} must preserve place_head=False"
 
-    # 3. Every shot in Chapters 01-04 & 08-14 declares explicit fg_motion or attach_fg_*
     motion_files = (
-        "shots01_opening.py",
-        "shots02_promises.py",
-        "shots03_cloud.py",
-        "shots04_money.py",
-        "shots08_structure.py",
-        "shots09_science.py",
-        "shots10_obstacles.py",
-        "shots11_data.py",
-        "shots12_supporters.py",
-        "shots13_gtmi.py",
-        "shots14_tests.py",
+        "shots01_opening.py", "shots02_promises.py", "shots03_cloud.py", "shots04_money.py",
+        "shots08_structure.py", "shots09_science.py", "shots10_obstacles.py",
+        "shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py",
     )
-    missing_motion: list[str] = []
-    for fname in motion_files:
-        src, tree = repo_ast_cache.get_source_and_tree(chapters_dir / fname)
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef) and re.match(r"^S\d+", node.name):
-                cls_src = ast.get_source_segment(src, node) or ""
-                if not re.search(r"\bfg_motion\s*=|\battach_fg_(float|orbit|pulse|flow_packets)\s*\(", cls_src):
-                    missing_motion.append(f"{fname}:{node.name}")
+    missing_motion = [
+        f"{fname}:{node.name}"
+        for fname in motion_files
+        for src, tree in [repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)]
+        for node in _shot_classes(tree)
+        if not re.search(r"\bfg_motion\s*=|\battach_fg_(float|orbit|pulse|flow_packets)\s*\(", ast.get_source_segment(src, node) or "")
+    ]
     assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
 
 
 @pytest.mark.requires_numpy
 def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     """Real-timeline alignment against script_segments.json has 100% match, 0 inversions, and 0 gaps/tails > 8.0s."""
-    import sys
-
-    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    if str(ep_dir) not in sys.path:
-        sys.path.insert(0, str(ep_dir))
     from components.cues import align_chapters_word_cues, summarize_alignment_matches
     import chapters.drivers as drv
 
-    data = repo_ast_cache.get_json(ep_dir / "script_segments.json")
-    total_dur = float(data["timeline_duration_s"])
-    gap_s = float(data.get("gap_s", 0.1))
-    segs = data["segments"]
+    data = repo_ast_cache.get_json(EPISODE_DIR / "script_segments.json")
+    gap_s, segs = float(data.get("gap_s", 0.1)), data["segments"]
     sdh_total = sum(float(s.get("duration_s", 1.0)) for s in segs if s.get("kind") == "sdh")
-    gaps_total = gap_s * max(0, len(segs) - 1)
-    nar_budget = max(1.0, total_dur - sdh_total - gaps_total)
+    nar_budget = max(1.0, float(data["timeline_duration_s"]) - sdh_total - gap_s * max(0, len(segs) - 1))
     punct = "،.؛:؟!«»()[]—-\"'"
-    nar_weights = [
-        max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)]))
-        if s.get("kind") == "narration"
-        else 0
-        for s in segs
-    ]
+    nar_weights = [max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)])) if s.get("kind") == "narration" else 0 for s in segs]
     tot_w = float(sum(nar_weights))
-    words: list[dict] = []
-    chapter_spans: dict[str, list[float]] = {}
-    cursor = 0.0
+    words, chapter_spans, cursor = [], {}, 0.0
     for idx, (s, w) in enumerate(zip(segs, nar_weights)):
         ch_id = f"ch{int(s['chapter']):02d}"
-        if s.get("kind") == "sdh":
-            dur = float(s.get("duration_s", 1.0))
-            seg_start, seg_end = cursor, cursor + dur
-        else:
-            dur = nar_budget * (w / tot_w)
-            seg_start, seg_end = cursor, cursor + dur
+        dur = float(s.get("duration_s", 1.0)) if s.get("kind") == "sdh" else nar_budget * (w / tot_w)
+        seg_start, seg_end = cursor, cursor + dur
+        if s.get("kind") != "sdh":
             toks = [t for t in str(s.get("ar", "")).split() if t]
             if toks:
                 step = dur / len(toks)
-                for ti, tok in enumerate(toks):
-                    words.append({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)})
-        if ch_id not in chapter_spans:
-            chapter_spans[ch_id] = [seg_start, seg_end]
-        else:
-            chapter_spans[ch_id][0] = min(chapter_spans[ch_id][0], seg_start)
-            chapter_spans[ch_id][1] = max(chapter_spans[ch_id][1], seg_end)
+                words.extend({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)} for ti, tok in enumerate(toks))
+        span = chapter_spans.setdefault(ch_id, [seg_start, seg_end])
+        span[0], span[1] = min(span[0], seg_start), max(span[1], seg_end)
         cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
 
     span_tuples = {k: (v[0], v[1]) for k, v in chapter_spans.items()}
@@ -1283,9 +1216,7 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     assert summary["match_rate"] == 1.0 and summary["unmatched_cues"] == 0, summary
 
     forbidden_ar = set("پچگژڤ")
-    gaps_gt_8: list[tuple] = []
-    tails_gt_8: list[tuple] = []
-    inversions: list[tuple] = []
+    gaps_gt_8, tails_gt_8, inversions = [], [], []
     for i in range(1, 15):
         ch_id = f"ch{i:02d}"
         cues = ch_cues[ch_id]
@@ -1297,170 +1228,83 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
                 inversions.append((ch_id, k1, t1, k2, t2))
             if (t2 - t1) > 8.0:
                 gaps_gt_8.append((ch_id, round(t2 - t1, 2), k1, k2))
-        tail = span_tuples[ch_id][1] - ts[-1][1]
-        if tail > 8.0:
+        if (tail := span_tuples[ch_id][1] - ts[-1][1]) > 8.0:
             tails_gt_8.append((ch_id, round(tail, 2), ts[-1][0]))
-
-    assert not inversions, f"Spoken-order inversions: {inversions}"
-    assert not gaps_gt_8, f"Aligned inter-cue gaps > 8.0s: {gaps_gt_8}"
-    assert not tails_gt_8, f"Aligned chapter-tail gaps > 8.0s: {tails_gt_8}"
+    assert not inversions and not gaps_gt_8 and not tails_gt_8, (inversions, gaps_gt_8, tails_gt_8)
 
 
 def test_all_14_chapters_ast_facts_hygiene_and_pct_value(
     live_episode_facts_audit, live_static_ast_audit, live_editorial_bidi_audit, repo_ast_cache
 ):
     """All 14 live chapters pass extended AST, episode_facts, editorial/BiDi, and pct_value contracts."""
-    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
-    ch_dir = ep_dir / "chapters"
-    shot_files = sorted(ch_dir.glob("shots*.py"))
-    assert len(shot_files) == 14
-
-    # 1. shots13_gtmi.py binds GTMI Saudi & Jordan neighbor scores from episode_facts.py
-    ch13_names = repo_ast_cache.names_used(repo_ast_cache.get_tree(ch_dir / "shots13_gtmi.py"))
-    for sym in ("GTMI_SAUDI_SCORE", "GTMI_SAUDI_SCORE_AR", "GTMI_JORDAN_SCORE", "GTMI_JORDAN_SCORE_AR"):
-        assert sym in ch13_names, f"shots13_gtmi.py missing {sym} binding"
-
-    # 2. _helpers.pct_value wrapper removed; shots07_boycott routes percentages directly through pct_num()
-    assert repo_ast_cache.find_func(ch_dir / "_helpers.py", "pct_value") is None
-    assert "pct_num" in repo_ast_cache.call_names(repo_ast_cache.get_tree(ch_dir / "shots07_boycott.py"))
-
-    # 3. Zero violations across all 14 chapter files on all extended AST gates
-    facts_res = live_episode_facts_audit
-    assert facts_res["ok"] is True and facts_res["checked_files"] == 14, facts_res["violations"]
-    ast_res = live_static_ast_audit
-    assert ast_res["ok"] is True, ast_res["violations"]
-    ed_res = live_editorial_bidi_audit
-    assert ed_res["ok"] is True, ed_res["violations"]
+    assert len(SHOT_FILES) == 14
+    ch13_names = repo_ast_cache.names_used(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots13_gtmi.py"))
+    assert {"GTMI_SAUDI_SCORE", "GTMI_SAUDI_SCORE_AR", "GTMI_JORDAN_SCORE", "GTMI_JORDAN_SCORE_AR"}.issubset(ch13_names)
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "_helpers.py", "pct_value") is None
+    assert "pct_num" in repo_ast_cache.call_names(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
+    assert live_episode_facts_audit["ok"] is True and live_episode_facts_audit["checked_files"] == 14
+    assert live_static_ast_audit["ok"] is True and live_editorial_bidi_audit["ok"] is True
 
 
 def test_s05_gtmi_no_iraq_sublabel_and_math_layout(repo_ast_cache):
-    """S05Gtmi must never render 'العراق' under the Iraq gauge, uses enlarged Saudi/Jordan labels,
-    anchors Iraq far right (+safe_x), anchors Saudi/Jordan far left (-safe_x), and distributes peers equally."""
-    import ast
+    """S05Gtmi must never render 'العراق' under the Iraq gauge and uses enlarged BOLD Saudi/Jordan labels."""
+    s05_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S05Gtmi")
+    str_literals = set(repo_ast_cache.string_constants(s05_cls))
+    assert "العراق" not in str_literals and "من 100" not in str_literals
+    assert {"السعودية", "الأردن"}.issubset(str_literals)
 
-    ch01_path = REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots01_opening.py"
-    tree = repo_ast_cache.get_tree(ch01_path)
-    s05_cls = next(
-        n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "S05Gtmi"
-    )
-    # 1. AST guard: no standalone 'العراق' literal (only the full header title is allowed)
-    str_literals = [
-        node.value
-        for node in ast.walk(s05_cls)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    ]
-    assert "العراق" not in str_literals, "Regression: 'العراق' must never appear under the Iraq gauge in S05Gtmi"
-    assert "من 100" not in str_literals, "Regression: 'من 100' must never appear under the Iraq gauge in S05Gtmi"
-    assert "السعودية" in str_literals and "الأردن" in str_literals
-
-    # 2. Verify enlarged >= 36pt font size and BOLD weight for Saudi & Jordan country headers in S05Gtmi.build()
     seen_peer_headers: set[str] = set()
     for node in ast.walk(s05_cls):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "scaled_ar_label":
-            first_arg = node.args[0] if node.args else None
-            if isinstance(first_arg, ast.Constant) and first_arg.value in ("السعودية", "الأردن"):
-                seen_peer_headers.add(first_arg.value)
-                size_kw = next((kw.value for kw in node.keywords if kw.arg == "size"), None)
-                assert isinstance(size_kw, ast.Constant) and float(size_kw.value) >= 36.0, (
-                    f"{first_arg.value} label size must be >= 36pt, got {size_kw!r}"
-                )
-                weight_kw = next((kw.value for kw in node.keywords if kw.arg == "weight"), None)
-                assert isinstance(weight_kw, ast.Name) and weight_kw.id in ("BOLD", "SEMIBOLD"), (
-                    f"{first_arg.value} country header must use BOLD/SEMIBOLD weight, got {weight_kw!r}"
-                )
+        if isinstance(node, ast.Call) and _call_name(node) == "scaled_ar_label" and node.args:
+            if isinstance(node.args[0], ast.Constant) and node.args[0].value in ("السعودية", "الأردن"):
+                seen_peer_headers.add(node.args[0].value)
+                kws = {kw.arg: kw.value for kw in node.keywords}
+                assert isinstance(kws.get("size"), ast.Constant) and float(kws["size"].value) >= 36.0
+                assert isinstance(kws.get("weight"), ast.Name) and kws["weight"].id in ("BOLD", "SEMIBOLD")
     assert seen_peer_headers == {"السعودية", "الأردن"}
 
 
 def test_ch01_s07_no_onscreen_within_naming_phrase_and_narration_intact(repo_ast_cache):
     """Guard against 'ضمن التسمية' appearing on screen in S07NameShrink or any chapter shot."""
-    forbidden_onscreen = "ضمن التسمية"
     for shot_path in SHOT_FILES:
-        tree = repo_ast_cache.get_tree(shot_path)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str):
-                assert forbidden_onscreen not in node.value, (
-                    f"{shot_path.name}:L{node.lineno} must not display {forbidden_onscreen!r} on screen"
-                )
-
-    ch01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
-    s07_cls = next(
-        n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink"
-    )
-    s07_strings = [
-        node.value
-        for node in ast.walk(s07_cls)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    ]
-    assert "والعلوم والتكنولوجيا" in s07_strings, "S07NameShrink must keep 'والعلوم والتكنولوجيا' on screen"
-    assert "اقتصاد رقمي وحوكمة إلكترونية" not in s07_strings, "S07NameShrink must not include extraneous 'إلكترونية'"
-
-    # Main title (header_zone) and section-dividing headers (parl_head, site_head) must stay BOLD
+        assert not any("ضمن التسمية" in s for s in repo_ast_cache.string_constants(repo_ast_cache.get_tree(shot_path))), shot_path.name
+    s07_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S07NameShrink")
+    s07_strings = set(repo_ast_cache.string_constants(s07_cls))
+    assert "والعلوم والتكنولوجيا" in s07_strings and "اقتصاد رقمي وحوكمة إلكترونية" not in s07_strings
     for node in ast.walk(s07_cls):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "ar_title":
+        if isinstance(node, ast.Call) and _call_name(node) == "ar_title":
             w_kw = next((kw for kw in node.keywords if kw.arg == "weight"), None)
-            assert w_kw is not None and isinstance(w_kw.value, ast.Name) and w_kw.value.id in {"BOLD", "SEMIBOLD"}, (
-                f"S07NameShrink:L{node.lineno} section-dividing title must explicitly preserve BOLD/SEMIBOLD weight"
-            )
-
-    # Spoken narration and cues must remain untouched
-    script = repo_ast_cache.get_text(EPISODE_DIR / "script-round36.txt")
-    assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in script
-    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
+            assert w_kw is not None and isinstance(w_kw.value, ast.Name) and w_kw.value.id in {"BOLD", "SEMIBOLD"}
+    assert "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا" in repo_ast_cache.get_text(EPISODE_DIR / "script-round36.txt")
     cue_pairs = {
         (t.elts[0].value, t.elts[1].value)
-        for t in ast.walk(drv_tree)
+        for t in ast.walk(repo_ast_cache.get_tree(DRIVERS_FILE))
         if isinstance(t, ast.Tuple) and len(t.elts) >= 2
-        and isinstance(t.elts[0], ast.Constant) and isinstance(t.elts[1], ast.Constant)
-        and isinstance(t.elts[0].value, str) and isinstance(t.elts[1].value, str)
+        and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in t.elts[:2])
     }
-    assert ("s07.keep", "الاقتصاد الرقمي والحوكمة") in cue_pairs
-    assert ("s07.drop1", "والعلوم") in cue_pairs
+    assert {("s07.keep", "الاقتصاد الرقمي والحوكمة"), ("s07.drop1", "والعلوم")}.issubset(cue_pairs)
 
 
 def test_all_140_shots_use_write_rtl_and_no_redundant_hold(repo_ast_cache):
-    """Enforce 140/140 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass hold=0.0."""
-    # 1. All 8 opening shots in shots01_opening.py must call reveal_text with cue_word_timestamps
-    ch01_path = CHAPTERS_DIR / "shots01_opening.py"
-    ch01_tree = repo_ast_cache.get_tree(ch01_path)
+    """Enforce 138/138 shots route headlines via WriteRTL/reveal_text and Ch11-Ch14 live-beat shots pass live_beats."""
+    ch01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
     opening_classes = [n for n in ch01_tree.body if isinstance(n, ast.ClassDef) and n.name.startswith("S0")]
-    assert len(opening_classes) == 8, f"Expected 8 opening shot classes, got {len(opening_classes)}"
+    assert len(opening_classes) == 8
     for cls in opening_classes:
-        call_names = {
-            (n.func.id if isinstance(n.func, ast.Name) else n.func.attr)
-            for n in ast.walk(cls)
-            if isinstance(n, ast.Call) and isinstance(n.func, (ast.Name, ast.Attribute))
-        }
-        assert "reveal_text" in call_names, f"{cls.name} in shots01_opening.py must call reveal_text"
-        assert "cue_word_timestamps" in call_names, f"{cls.name} in shots01_opening.py must pass cue_word_timestamps"
+        assert {"reveal_text", "cue_word_timestamps"}.issubset(repo_ast_cache.call_names(cls)), cls.name
 
-    # 2. All 139 shots across shots01..shots14 accounted for, and every Ch11-Ch14 live-beat shot
-    #    passes live_beats=... directly into cine(...) with zero standalone _play_live_beats calls.
-    total_shots = 0
-    ch11_14_live_beat_shots = 0
+    total_shots, ch11_14_live_beat_shots = 0, 0
     for shot_path in SHOT_FILES:
         tree = repo_ast_cache.get_tree(shot_path)
-        assert "_play_live_beats" not in repo_ast_cache.call_names(tree), f"{shot_path.name} still calls standalone _play_live_beats()"
-        shot_classes = [
-            n for n in tree.body
-            if isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)
-        ]
+        assert "_play_live_beats" not in repo_ast_cache.call_names(tree), shot_path.name
+        shot_classes = _shot_classes(tree)
         total_shots += len(shot_classes)
         if shot_path.name in {"shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"}:
-            for cls in shot_classes:
-                cine_calls = [
-                    n for n in ast.walk(cls)
-                    if isinstance(n, ast.Call)
-                    and ((isinstance(n.func, ast.Name) and n.func.id == "cine")
-                         or (isinstance(n.func, ast.Attribute) and n.func.attr == "cine"))
-                ]
-                has_live = any(
-                    any(kw.arg == "live_beats" for kw in call.keywords)
-                    for call in cine_calls
-                )
-                if has_live:
-                    ch11_14_live_beat_shots += 1
-    assert total_shots == 138, f"Expected 138 total shot classes, found {total_shots}"
-    assert ch11_14_live_beat_shots == 42, f"Expected 42 Ch11-Ch14 live-beat shots, found {ch11_14_live_beat_shots}"
+            ch11_14_live_beat_shots += sum(
+                1 for cls in shot_classes
+                if any(isinstance(n, ast.Call) and _call_name(n) == "cine" and any(kw.arg == "live_beats" for kw in n.keywords) for n in ast.walk(cls))
+            )
+    assert total_shots == 138 and ch11_14_live_beat_shots == 42
 
 
 def test_drivers_beat_clusters_monotonic_and_tail_holds_bounded(live_retention_pacing_audit, repo_ast_cache):
@@ -1840,55 +1684,26 @@ def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cach
     assert not sub24_hits, f"Sub-24pt font calls or overrides found: {sub24_hits}"
 
 
-def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, repo_ast_cache):
-    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, rebuilt shot hierarchy,
-    and qc_local.check_camera_and_hud_contracts positive + negative fixtures."""
-    from pipeline import qc_local
+def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, repo_ast_cache, write_files):
+    """Headless AST regression guard for S07NameShrink 3D HUD exclusion, rebuilt shot hierarchy, and camera/HUD contracts."""
+    def _cls_src(fname: str, cls_name: str) -> str:
+        src, _ = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
+        return ast.get_source_segment(src, repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)) or ""
 
-    ch_dir = EPISODE_DIR / "chapters"
-
-    # 1. S07NameShrink leaves 3D charter unlocked and S02NoLaw puts legal_diagram on RIGHT
-    s01_src, s01_tree = repo_ast_cache.get_source_and_tree(ch_dir / "shots01_opening.py")
-    s07_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S07NameShrink")
-    s07_src = ast.get_source_segment(s01_src, s07_cls) or ""
-    assert "hud_2d = [hdr, parl_col, site_col]" in s07_src
-    assert "lock_2d_hud(scene, plate, *hud_2d)" in s07_src
-    assert "hud_mobs=hud_2d" in s07_src
-
-    s02_cls = next(n for n in s01_tree.body if isinstance(n, ast.ClassDef) and n.name == "S02NoLaw")
-    s02_src = ast.get_source_segment(s01_src, s02_cls) or ""
-    assert "grid.split(\n            legal_diagram,\n            metrics_col," in s02_src
-
-    # 2. S78ThreeObstacles peer column titles at SIZE.card_title; S89/S91 body bullets < 42pt Regular
-    s10_src, s10_tree = repo_ast_cache.get_source_and_tree(ch_dir / "shots10_obstacles.py")
-    s78_cls = next(n for n in s10_tree.body if isinstance(n, ast.ClassDef) and n.name == "S78ThreeObstacles")
-    s78_src = ast.get_source_segment(s10_src, s78_cls) or ""
-    assert s78_src.count("SIZE.card_title") >= 3
-
-    s11_src, s11_tree = repo_ast_cache.get_source_and_tree(ch_dir / "shots11_data.py")
+    s07_src = _cls_src("shots01_opening.py", "S07NameShrink")
+    assert all(tok in s07_src for tok in ("hud_2d = [hdr, parl_col, site_col]", "lock_2d_hud(scene, plate, *hud_2d)", "hud_mobs=hud_2d"))
+    assert "grid.split(\n            legal_diagram,\n            metrics_col," in _cls_src("shots01_opening.py", "S02NoLaw")
+    assert _cls_src("shots10_obstacles.py", "S78ThreeObstacles").count("SIZE.card_title") >= 3
     for cls_name in ("S89WhoSeesData", "S91AppWithoutLaw"):
-        cls_node = next(n for n in s11_tree.body if isinstance(n, ast.ClassDef) and n.name == cls_name)
-        cls_src = ast.get_source_segment(s11_src, cls_node) or ""
-        assert "size=42" not in cls_src
+        assert "size=42" not in _cls_src("shots11_data.py", cls_name)
 
-    # 3. Positive + negative fixture check for qc_local.check_camera_and_hud_contracts()
-    hud_res = qc_local.check_camera_and_hud_contracts(REPO_ROOT)
-    assert hud_res["ok"], f"check_camera_and_hud_contracts failed: {hud_res['violations']}"
-
-    fake_ch = tmp_path / "chapters"
-    fake_ch.mkdir()
-    bad_shot = fake_ch / "shots99_bad.py"
-    bad_shot.write_text(
-        "class S99Bad:\n"
-        "    def construct(self):\n"
-        "        box = dossier_3d(width=1.5)\n"
-        "        chunks = [hdr, box]\n"
-        "        lock_2d_hud(self, plate, *chunks)\n"
-        "        cine(self, plate, None, chunks, hud_mobs=chunks)\n",
-        encoding="utf-8",
-    )
-    bad_viols = qc_local._audit_chapter_3d_hud_locks(fake_ch, tmp_path)
-    assert len(bad_viols) >= 2, f"Expected lock_2d_hud and hud_mobs 3D violations, got: {bad_viols}"
+    assert qc_local.check_camera_and_hud_contracts(REPO_ROOT)["ok"]
+    write_files({"chapters/shots99_bad.py": (
+        "class S99Bad:\n    def construct(self):\n        box = dossier_3d(width=1.5)\n"
+        "        chunks = [hdr, box]\n        lock_2d_hud(self, plate, *chunks)\n"
+        "        cine(self, plate, None, chunks, hud_mobs=chunks)\n"
+    )})
+    assert len(qc_local._audit_chapter_3d_hud_locks(tmp_path / "chapters", tmp_path)) >= 2
 
 
 def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_ast_cache):
@@ -1937,13 +1752,7 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_as
 @pytest.mark.requires_manim
 def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch, make_stub_scene):
     """S124EndBridge consumes s124.end_bridge, s124.followup, and s124.out in order and keeps FG motion alive until s124.out."""
-    import importlib
-
-    ep_dir = CHAPTERS_DIR.parent
-    if str(ep_dir) not in sys.path:
-        sys.path.insert(0, str(ep_dir))
     shots14 = importlib.import_module("chapters.shots14_tests")
-
     events: list[tuple[str, object]] = []
 
     def _on_play(*_anims, **kw):
@@ -1958,36 +1767,27 @@ def test_s124_endbridge_cue_sync_order_and_fg_motion_lifetime(monkeypatch, make_
         _consumed_cues=set(),
     )
 
-    def _fake_kb_wait(scene, plate_mob, cue_key: str):
+    def _fake_kb_wait(sc, _plate, cue_key: str):
         events.append(("kb_wait", cue_key))
-        if cue_key in scene.cue_times:
-            scene.now = max(scene.now, float(scene.cue_times[cue_key]))
-            scene._consumed_cues.add(cue_key)
-
-    def _fake_attach_fg_float(scene, mob, **kw):
-        events.append(("attach_fg_float", True))
-
-    def _fake_clear_fg_motion(scene, *mobs):
-        events.append(("clear_fg_motion", True))
+        if cue_key in sc.cue_times:
+            sc.now = max(sc.now, float(sc.cue_times[cue_key]))
+            sc._consumed_cues.add(cue_key)
 
     monkeypatch.setattr(shots14, "kb_wait", _fake_kb_wait)
-    monkeypatch.setattr(shots14, "attach_fg_float", _fake_attach_fg_float)
-    monkeypatch.setattr(shots14, "clear_fg_motion", _fake_clear_fg_motion)
+    monkeypatch.setattr(shots14, "attach_fg_float", lambda *a, **k: events.append(("attach_fg_float", True)))
+    monkeypatch.setattr(shots14, "clear_fg_motion", lambda *a, **k: events.append(("clear_fg_motion", True)))
     monkeypatch.setattr(shots14, "_lock_2d_hud", lambda *a, **k: events.append(("lock_2d_hud", True)))
     monkeypatch.setattr(shots14.CH11_PLATES, "plate", lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0))
 
-    end_scene = shots14.S124EndBridge()
-    plate, foreground = end_scene.build()
+    plate, foreground = shots14.S124EndBridge().build()
     dur = shots14.S124EndBridge.play_closing_bridge_beat(scene, plate, foreground)
 
-    waits = [val for kind, val in events if kind == "kb_wait"]
-    assert waits == ["s124.end_bridge", "s124.followup", "s124.out"]
+    assert [v for k, v in events if k == "kb_wait"] == ["s124.end_bridge", "s124.followup", "s124.out"]
     assert scene._consumed_cues == {"s124.end_bridge", "s124.followup", "s124.out"}
     attach_idx = next(i for i, (k, _) in enumerate(events) if k == "attach_fg_float")
     out_idx = next(i for i, (k, v) in enumerate(events) if k == "kb_wait" and v == "s124.out")
     clear_idx = next(i for i, (k, _) in enumerate(events) if k == "clear_fg_motion")
-    assert attach_idx < out_idx < clear_idx, f"FG motion must remain active until after s124.out: {events}"
-    assert dur >= 6.0
+    assert attach_idx < out_idx < clear_idx and dur >= 6.0
 
 
 def test_arabic_typography_weight_spacing_and_single_line_fixes(repo_ast_cache):
@@ -2149,21 +1949,13 @@ def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
 @pytest.mark.requires_manim
 @pytest.mark.requires_numpy
 def test_ch03_server_rack_column_4_element_contract():
-    """Regression test: ch03_build_server_rack_column must return 4-element VGroup(top_row, rule, rack, sub_lbl)
-    matching ch03_build_mou_column while preserving .blades and .leds (prevents S19CloudExists IndexError)."""
-    ep_root = str(CHAPTERS_DIR.parent)
-    if ep_root not in sys.path:
-        sys.path.insert(0, ep_root)
-    from components.tokens import C
+    """ch03_build_server_rack_column returns 4-element VGroup matching ch03_build_mou_column with .blades/.leds."""
     from chapters.shots03_cloud import ch03_build_mou_column, ch03_build_server_rack_column
 
     rack_col = ch03_build_server_rack_column("2023", "سحابة سيادية", C.TEAL)
     mou_col = ch03_build_mou_column("2026", "مذكرة تفاهم", C.GOLD)
-    assert len(rack_col) == 4, f"Expected 4 top-level elements in rack_col, got {len(rack_col)}"
-    assert len(mou_col) == 4, f"Expected 4 top-level elements in mou_col, got {len(mou_col)}"
-    assert hasattr(rack_col, "blades") and len(rack_col.blades) == 3
-    assert hasattr(rack_col, "leds") and len(rack_col.leds) == 3
-    # S19CloudExists unpacks rack_col[2] as rack visual and rack_col[3] as caption
+    assert len(rack_col) == 4 and len(mou_col) == 4
+    assert len(rack_col.blades) == 3 and len(rack_col.leds) == 3
     assert rack_col[2] is not None and rack_col[3] is not None
 
 
@@ -2225,54 +2017,34 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
 
 
 def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast_cache):
-    """Verify all 26 RETENTION_BEATS declare visual configs, zero imperative re-hooks exist,
-    S10:أور is defined, chapter helpers are deduplicated, and every Scene.construct() is < 100 LOC."""
-    from pipeline import qc_local
-
-    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
-    ch_cues, ret_beats_map, _focus_map = qc_local._extract_drivers_pacing_metadata(drv_tree)
+    """Verify all 26 RETENTION_BEATS declare visual configs, zero imperative re-hooks, S10:أور, and construct() < 100 LOC."""
+    ch_cues, ret_beats_map, _ = qc_local._extract_drivers_pacing_metadata(repo_ast_cache.get_tree(DRIVERS_FILE))
     all_beats = [b for beats in ret_beats_map.values() for b in beats]
-    assert len(all_beats) == 26, f"Expected 26 RETENTION_BEATS, got {len(all_beats)}"
+    assert len(all_beats) == 26
     for b in all_beats:
-        assert len(b) >= 4, f"Retention beat {b[0]!r} missing 4th-element visual config"
         vis = b[3]
-        assert vis == "custom" or (isinstance(vis, dict) and isinstance(vis.get("text"), str) and vis["text"].strip() and "\n" not in vis["text"]), (
-            f"Invalid visual config on retention beat {b[0]!r}: {vis!r}"
-        )
-    ch02_keys = {str(item[0]) for item in ch_cues.get("ch02", ())}
-    assert "S10:أور" in ch02_keys
+        assert len(b) >= 4 and (vis == "custom" or (isinstance(vis, dict) and isinstance(vis.get("text"), str) and vis["text"].strip() and "\n" not in vis["text"]))
+    assert "S10:أور" in {str(item[0]) for item in ch_cues.get("ch02", ())}
 
-    forbidden_rehook_calls = {"play_rehook_beat", "_play_rehook_beat", "play_pill_rehook", "_play_cta_beat"}
-    forbidden_helper_defs = {"_ch05_body_takeaway", "_ch06_body_takeaway", "_ch07_body_takeaway", "_ar_scaled", "_ch07_ar_scaled"}
-    oversized_constructs = []
-    for sf in sorted(CHAPTERS_DIR.glob("shots*.py")):
+    forbidden_rehooks = {"play_rehook_beat", "_play_rehook_beat", "play_pill_rehook", "_play_cta_beat"}
+    forbidden_helpers = {"_ch05_body_takeaway", "_ch06_body_takeaway", "_ch07_body_takeaway", "_ar_scaled", "_ch07_ar_scaled"}
+    oversized = []
+    for sf in SHOT_FILES:
         tree = repo_ast_cache.get_tree(sf)
-        assert "_hdr_kw" not in repo_ast_cache.call_names(tree), f"Deprecated _hdr_kw call remains in {sf.name}"
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                fn = node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else "")
-                assert fn not in forbidden_rehook_calls, f"Imperative re-hook {fn}() in {sf.name}:{node.lineno}"
-            elif isinstance(node, ast.FunctionDef) and node.name in forbidden_helper_defs:
-                raise AssertionError(f"Duplicated chapter helper {node.name} remains in {sf.name}")
+        assert "_hdr_kw" not in repo_ast_cache.call_names(tree)
+        assert not (repo_ast_cache.call_names(tree) & forbidden_rehooks), sf.name
+        assert not ({n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)} & forbidden_helpers), sf.name
         for cls in tree.body:
             if isinstance(cls, ast.ClassDef):
                 for item in cls.body:
-                    if isinstance(item, ast.FunctionDef) and item.name == "construct":
-                        loc = item.end_lineno - item.lineno + 1
-                        if loc >= 100:
-                            oversized_constructs.append((sf.name, cls.name, loc))
-    assert oversized_constructs == [], f"Oversized Scene.construct() methods (>=100 LOC): {oversized_constructs}"
+                    if isinstance(item, ast.FunctionDef) and item.name == "construct" and (item.end_lineno - item.lineno + 1) >= 100:
+                        oversized.append((sf.name, cls.name, item.end_lineno - item.lineno + 1))
+    assert oversized == []
 
     helpers_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "_helpers.py")
-    helpers_top_defs = {n.name for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
-    helpers_top_assigns = {
-        t.id for n in helpers_tree.body if isinstance(n, ast.Assign)
-        for t in n.targets if isinstance(t, ast.Name)
-    }
-    assert "play_pill_rehook" not in repo_ast_cache.names_used(helpers_tree)
-    assert "CH01_IRAQ_GAUGE_LABEL" not in repo_ast_cache.names_used(helpers_tree)
-    assert {"ar_scaled", "ch08_10_plate"}.issubset(helpers_top_assigns)
-    assert {"plinth_with_mob", "fg_float_pulse"}.issubset(helpers_top_defs)
+    assert not ({"play_pill_rehook", "CH01_IRAQ_GAUGE_LABEL"} & repo_ast_cache.names_used(helpers_tree))
+    assert {"ar_scaled", "ch08_10_plate"}.issubset({t.id for n in helpers_tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)})
+    assert {"plinth_with_mob", "fg_float_pulse"}.issubset({n.name for n in helpers_tree.body if isinstance(n, ast.FunctionDef)})
     assert "CH01_IRAQ_GAUGE_LABEL" in repo_ast_cache.names_used(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py"))
 
 
