@@ -511,19 +511,21 @@ def measure_audio_loudness_and_silence(video_path, *, silence_d=2.0, timeout=DEF
         "lra": res["lra"],
         "true_peak": res["true_peak"],
         "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "momentary_max_lufs": res.get("momentary_max_lufs"),
         "lra_applicable": bool(res.get("lra_applicable", True)),
         "silence": list(res.get("silence") or []),
     }
 
 
 def _measure_export_loudness(video_path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Measure integrated LUFS, LRA, True Peak (dBTP), and 3s short-term max via canonical `pipeline.qc_core.measure_loudness`."""
+    """Measure integrated LUFS, LRA, True Peak (dBTP), 3s short-term max, and 400ms momentary max via canonical `pipeline.qc_core.measure_loudness`."""
     res = measure_audio_loudness_and_silence(video_path, timeout=timeout)
     return {
         "lufs": res["lufs"],
         "lra": res["lra"],
         "true_peak": res["true_peak"],
         "short_term_max_lufs": res.get("short_term_max_lufs"),
+        "momentary_max_lufs": res.get("momentary_max_lufs"),
         "lra_applicable": bool(res.get("lra_applicable", True)),
     }
 
@@ -1105,7 +1107,7 @@ def inspect_export_media(
     has_video = v_stream is not None
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
 
-    keyframe_info = probe_keyframes(p, timeout=timeout) if (check_keyframes and has_video) else None
+    keyframe_info = probe_keyframes(p, timeout=loudness_timeout) if (check_keyframes and has_video) else None
     container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
 

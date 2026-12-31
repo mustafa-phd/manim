@@ -1853,7 +1853,7 @@ def _measure_audio_loudness_ffmpeg(
     timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT,
 ) -> tuple[dict[str, object] | None, str | None]:
     """Delegate loudness measurement to canonical `pipeline.qc_core.measure_loudness`,
-    preserving `lufs`, `true_peak`, `lra`, `short_term_max_lufs`, and `lra_applicable`."""
+    preserving `lufs`, `true_peak`, `lra`, `short_term_max_lufs`, `momentary_max_lufs`, and `lra_applicable`."""
     try:
         res = _qc_core.measure_loudness(video_path, standard="youtube", timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -1866,6 +1866,7 @@ def _measure_audio_loudness_ffmpeg(
     tp = res.get("true_peak_dbtp", res.get("true_peak"))
     lra = res.get("lra_lu", res.get("lra"))
     short_term_max = res.get("short_term_max_lufs")
+    momentary_max = res.get("momentary_max_lufs")
     lra_applicable = bool(res.get("lra_applicable", True))
     if lufs is None or tp is None or not res.get("parsed", True):
         return None, "Unable to parse ffmpeg loudness output"
@@ -1874,6 +1875,7 @@ def _measure_audio_loudness_ffmpeg(
         "true_peak": float(tp),
         "lra": float(lra) if lra is not None else None,
         "short_term_max_lufs": float(short_term_max) if short_term_max is not None else None,
+        "momentary_max_lufs": float(momentary_max) if momentary_max is not None else None,
         "lra_applicable": lra_applicable,
     }, None
 
@@ -1884,29 +1886,33 @@ def _collect_master_loudness_info(
     *,
     errors: list[str],
     fixes: list[str],
-) -> tuple[dict[str, object] | None, float | None, float | None, float | None, float | None, bool]:
-    lufs = true_peak = lra = short_term_max = None
+) -> tuple[dict[str, object] | None, float | None, float | None, float | None, float | None, float | None, bool]:
+    lufs = true_peak = lra = short_term_max = momentary_max = None
     lra_applicable = True
     if audio_stream is None:
-        return None, lufs, true_peak, lra, short_term_max, lra_applicable
+        return None, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable
     measured, m_err = _measure_audio_loudness_ffmpeg(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT)
     if m_err or measured is None:
         errors.append(f"Audio loudness measurement failed: {m_err or 'Unable to measure audio loudness'}")
         fixes.append("Run two-pass `loudnorm=I=-14:TP=-1:LRA=11` via `audio_master.py`.")
-        return None, lufs, true_peak, lra, short_term_max, lra_applicable
+        return None, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable
     lufs = float(measured["lufs"])  # type: ignore[arg-type]
     true_peak = float(measured["true_peak"])  # type: ignore[arg-type]
     if measured.get("lra") is not None:
         lra = float(measured["lra"])  # type: ignore[arg-type]
     if measured.get("short_term_max_lufs") is not None:
         short_term_max = float(measured["short_term_max_lufs"])  # type: ignore[arg-type]
+    if measured.get("momentary_max_lufs") is not None:
+        momentary_max = float(measured["momentary_max_lufs"])  # type: ignore[arg-type]
     lra_applicable = bool(measured.get("lra_applicable", True))
     loudness_info: dict[str, object] = {"lufs": lufs, "true_peak": true_peak, "lra_applicable": lra_applicable}
     if lra is not None:
         loudness_info["lra"] = lra
     if short_term_max is not None:
         loudness_info["short_term_max_lufs"] = short_term_max
-    return loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable
+    if momentary_max is not None:
+        loudness_info["momentary_max_lufs"] = momentary_max
+    return loudness_info, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable
 
 
 _EXPORT_VIOLATION_FIX_HINTS: tuple[tuple[tuple[str, ...], str], ...] = (
@@ -2002,7 +2008,7 @@ def verify_master_export(
 
     errors: list[str] = []
     fixes: list[str] = []
-    loudness_info, lufs, true_peak, lra, short_term_max, lra_applicable = _collect_master_loudness_info(
+    loudness_info, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable = _collect_master_loudness_info(
         path, audio_stream, errors=errors, fixes=fixes
     )
     try:
@@ -2010,7 +2016,9 @@ def verify_master_export(
     except OSError:
         mp4_info = {"fast_start": False, "edit_list": False}
     try:
-        keyframe_info: dict[str, object] = _qc_core.probe_keyframes(path, timeout=timeout)
+        keyframe_info: dict[str, object] = _qc_core.probe_keyframes(
+            path, timeout=max(float(timeout), float(DEFAULT_QC_FFMPEG_TIMEOUT))
+        )
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError, ValueError, RuntimeError):
         keyframe_info = {"total_frames": 0, "keyframe_indices": [], "max_gop_frames": 0}
 
@@ -2040,7 +2048,9 @@ def verify_master_export(
         "integrated_lufs": lufs, "target_lufs": prof_target_lufs, "loudness_tolerance_lu": prof_lufs_tol,
         "true_peak_dbtp": true_peak, "max_true_peak_dbtp": prof_max_tp, "lra_lu": lra,
         "max_lra_lu": _qc_core.DEFAULT_MAX_SPEECH_LRA_LU, "lra_applicable": lra_applicable,
-        "short_term_max_lufs": short_term_max, "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS, "ok": loudness_ok,
+        "short_term_max_lufs": short_term_max, "max_short_term_lufs": _qc_core.DEFAULT_MAX_SHORT_TERM_LUFS,
+        "momentary_max_lufs": momentary_max, "max_momentary_lufs": _qc_core.DEFAULT_MAX_MOMENTARY_LUFS,
+        "ok": loudness_ok,
     }
     for v_msg in core_report["violations"]:
         errors.append(v_msg)
