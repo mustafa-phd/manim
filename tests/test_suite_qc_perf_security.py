@@ -3874,8 +3874,8 @@ def test_manifest_progressive_8k_ratio_screening_flags_and_disk_ocr_gate(
     assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.45
 
     entries = [
-        _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/A8k.jpg"),
-        _base_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/B4k.jpg"),
+        _base_manifest_entry(path="a8k.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_A8k.jpg"),
+        _base_manifest_entry(path="b4k.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_B4k.jpg"),
     ]
     mpath = tmp_path / "m.json"
     mpath.write_text(json.dumps(entries), encoding="utf-8")
@@ -4126,12 +4126,13 @@ def test_color_transfer_qc_and_media_hydration_domain_coverage_parity(tmp_path):
     (ep_dir / "media_themes.json").write_text(json.dumps({"plate_a": ["q", "ctx", "cat", [1, 2, 3], False]}), encoding="utf-8")
     entry = {
         "path": "ch01/plate_a.jpg",
-        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/PlateA.jpg",
+        "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Skyline_PlateA.jpg",
         "source_width": 4096,
         "source_height": 2304,
         "native_4k_ok": True,
         "native_8k_ok": False,
         "screening_passed": True,
+        "license": "CC BY 4.0",
         "query": "Baghdad skyline",
         "attribution": "Wikimedia Commons CC BY 4.0",
         "context_ar": "بغداد",
@@ -5383,9 +5384,9 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
 
     # 1. Ratio floor 0.50 rejects 1/3 (33.3%) and accepts 1/2 (50.0%)
     ratio_entries = [
-        _base_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/P1.jpg"),
-        _base_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/P2.jpg"),
-        _base_manifest_entry(path="p3.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/P3.jpg"),
+        _base_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_P1.jpg"),
+        _base_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_P2.jpg"),
+        _base_manifest_entry(path="p3.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_P3.jpg"),
     ]
     mpath.write_text(json.dumps(ratio_entries), encoding="utf-8")
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
@@ -6857,5 +6858,79 @@ def test_export_qc_cfr_sar_dar_and_chroma_location_gates(make_ffprobe_payload):
                 make_ffprobe_payload(w, h, lvl, br, hevc=hevc, chroma_location=bad_chroma), profile=prof
             )
             assert bad_ch["ok"] is False and bad_ch["checks"]["chroma_location"]["ok"] is False
+
+
+@pytest.mark.requires_pil
+def test_qc_fail_closed_corrupt_png_logo_palette_boilerplate_and_clip_ocr(tmp_path: Path, monkeypatch, pil_image):
+    """Corrupt PNGs emit explicit decode violations; logo palette forwarding, boilerplate rejection, and clip OCR fail closed."""
+    from pipeline import media_selector
+
+    # 1. Corrupt PNG fails closed in _portrait_validate_provenance and _freshness_evaluate_single_clip
+    bad_png = tmp_path / "corrupt.png"
+    bad_png.write_bytes(b"not-a-valid-png")
+    logo_ref = tmp_path / "logo_nobg.png"
+    pil_image.new("RGBA", (64, 64), (20, 180, 160, 255)).save(logo_ref)
+
+    meta = {"corrupt.png": {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Ok.png", "license": "CC0", "attribution": "A"}}
+    p_viols = qc_local._portrait_validate_provenance(bad_png, "corrupt.png", meta, require_dimensions=True)
+    assert any("corrupt.png" in v and ("unreadable" in v.lower() or "decode" in v.lower() or "corrupt" in v.lower()) for v in p_viols), p_viols
+
+    fresh_res = qc_local._freshness_evaluate_single_clip(
+        bad_png,
+        deps={
+            "chapter_ts_cache": {},
+            "newest_any_chapter": None,
+            "chapter_map": {},
+            "strict_deps_ts": [],
+            "advisory_comp_ts": [],
+            "use_git": False,
+            "dirty_paths": set(),
+        },
+        root=tmp_path,
+        rel_posix=lambda p: p.name,
+        slack=2.0,
+        check_palette_ref=logo_ref,
+        advisory_newer_counts={},
+        cur_ast_cache={},
+        hist_ast_cache={},
+        clip_sha_cache={},
+        precomputed_clip_ts=(1000.0, False),
+    )
+    assert fresh_res is not None and any("corrupt.png" in str(r) or "decode" in str(r).lower() or "unreadable" in str(r).lower() for r in fresh_res[1]), fresh_res
+
+    # 2. audit_rendered_pngs loads logo reference palette and forwards it when check_logo_palette=True
+    sample_png = tmp_path / "frame.png"
+    pil_image.new("RGB", (320, 180), (15, 25, 35)).save(sample_png)
+    captured_palettes: list = []
+    orig_eval = qc_local._evaluate_png_visual_qc
+
+    def _spy_eval(*args, **kw):
+        captured_palettes.append(kw.get("logo_reference_palette"))
+        return orig_eval(*args, **kw)
+
+    monkeypatch.setattr(qc_local, "_evaluate_png_visual_qc", _spy_eval)
+    qc_local.audit_rendered_pngs([sample_png], check_logo_palette=True, logo_reference_path=logo_ref)
+    assert len(captured_palettes) == 1 and captured_palettes[0] is not None
+
+    # 3. Expanded boilerplate screening_method rejects unverified wave mass-stamps, accepts specific notes
+    bad_rec = {"path": "ch02_04/x.jpg", "visual_verified": True, "screening_method": "visual_inspection_wave63", "screening_notes": "ok"}
+    good_rec = {"path": "ch02_04/y.jpg", "visual_verified": True, "screening_method": "manual_visual_check", "screening_notes": "Clean Baghdad skyline 8K plate verified visually."}
+    bad_viols: list[str] = []
+    good_viols: list[str] = []
+    qc_local._audit_manifest_visual_verification(bad_rec, "ch02_04/x.jpg", require_provenance=True, violations=bad_viols)
+    qc_local._audit_manifest_visual_verification(good_rec, "ch02_04/y.jpg", require_provenance=True, violations=good_viols)
+    assert bad_viols and good_viols == []
+
+    # 4. audit_clips_directory(check_clip_ocr=True) fails closed on ocr_unavailable / foreign watermark text
+    ep_dir = tmp_path / "videos" / "demo"
+    (ep_dir / "chapters").mkdir(parents=True)
+    (ep_dir / "chapters" / "shots01_demo.py").write_text("class S01Demo:\n    pass\n", encoding="utf-8")
+    clips_dir = ep_dir / "clips"
+    clips_dir.mkdir(parents=True)
+    pil_image.new("RGB", (1280, 720), (18, 28, 38)).save(clips_dir / "ch01_S01Demo.png")
+    monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", lambda _p, **_kw: {"passed": False, "score": 0.0, "flags": ["ocr_unavailable"]})
+    ocr_rep = qc_local.audit_clips_directory(ep_dir, repo_root=tmp_path, check_clip_ocr=True)
+    assert ocr_rep["ok"] is False and any("ocr_unavailable" in v for v in ocr_rep["violations"]), ocr_rep
+
 
 

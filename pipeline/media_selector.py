@@ -2001,12 +2001,13 @@ IRAQ_CURRENCY_TOKENS = frozenset({"dinar", "iraqi", "iqd"})
 FOREIGN_NON_IRAQ_CURRENCY_TOKENS = frozenset({
     "algeria", "algerian", "japan", "japanese", "yen", "naira", "nigeria",
     "nigerian", "euro", "peso", "rupee", "baht", "yuan", "rouble", "ruble",
-    "ringgit", "dirham", "riyal", "hryvnia", "zimbabwean",
+    "ringgit", "dirham", "riyal", "hryvnia", "zimbabwean", "canada", "canadian",
 })
 BANK_INSTITUTION_TOKENS = frozenset({"bank", "banking", "vault", "treasury", "monetary"})
 WATERWAY_TOKENS = frozenset({"river", "shatt", "canal", "lake", "stream", "waterfall"})
 OFF_SUBJECT_AEROSPACE_TOKENS = frozenset({
     "rover", "spacecraft", "afrc", "moxie", "mars", "observatory", "telescope", "correlator", "alma",
+    "cubesat", "satellite", "orbit",
 })
 ORBITAL_SPACE_QUERY_TOKENS = frozenset({"nasa", "space", "earth", "satellite", "orbital", "iss"})
 OFF_SUBJECT_AIRPORT_TOKENS = frozenset({"airport", "terminal", "boarding", "passenger", "runway", "concourse"})
@@ -2058,12 +2059,24 @@ FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "courthouse", "county", "aphis", "usda",
     # Wave 51A: Foreign cities, transit, and parks observed in contaminated plates
     "istanbul", "krasnoyarsk", "tokyu", "lamar", "tulsa",
+    # Wave 71B: Expanded foreign countries, cities, landmarks, and archival sources
+    "israel", "holon", "wolfson", "china", "hangzhou", "shenzhen", "zhongshan",
+    "bangladesh", "canada", "canadian", "malaysia", "penang", "vietnam", "turkey",
+    "diyarbakir", "kazakhstan", "budapest", "hungary", "australia", "india",
+    "britain", "england", "scotland", "brighton", "newyork", "rockefeller",
+    "newfoundland", "hawick", "masham", "bury", "fema", "nara", "pujo",
 })
 CORPORATE_BRAND_TOKENS = frozenset({
     "microsoft", "bing", "ibm", "apple", "intel", "nvidia", "cisco", "huawei",
     "oracle", "xiaomi", "redmi", "zalaba", "zeiss", "waterman", "lindbergh",
     "dell", "lenovo", "samsung", "google", "amazon", "facebook",
     "tplink", "tokyu",
+    # Wave 71B: Expanded consumer brands, hardware vendors, and platforms
+    "synology", "flooz", "tmoney", "kfc", "jaguar", "cassart", "parcelforce",
+    "raspberry", "shufersal", "mcdonalds", "fediverse", "dataremote",
+})
+_GENERIC_SINGLE_TOKEN_COLLISIONS = frozenset({
+    "market", "baghdad", "server", "archive", "boardroom", "wall", "security", "laptop", "mobile",
 })
 
 _ORBITAL_ISS_ID_RE = re.compile(r"\biss\d{2,3}[_-]?e[_-]?\d+\b", re.IGNORECASE)
@@ -2192,10 +2205,10 @@ def _semantic_relevance_score(query, title="", description="", categories=""):
     raw_q_toks = _extract_raw_alpha_tokens(query)
     raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories}")
     foreign_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
-    if foreign_hits and not (raw_q_toks & foreign_hits):
+    if foreign_hits - raw_q_toks:
         return 0.0
     brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
-    if brand_hits and not (raw_q_toks & brand_hits):
+    if brand_hits - raw_q_toks:
         return 0.0
 
     # Reject airport interiors, chemistry glassware, parking lots, and open bay water for non-matching queries
@@ -2291,18 +2304,18 @@ def _check_candidate_semantic_mismatch(
     raw_q_toks = _extract_raw_alpha_tokens(f"{query} {context_ar}")
     raw_cand_toks = _extract_raw_alpha_tokens(f"{title} {description} {categories} {unquote(url)}")
     foreign_geo_hits = raw_cand_toks & FOREIGN_CITY_LANDMARK_TOKENS
-    if foreign_geo_hits and not (raw_q_toks & foreign_geo_hits):
+    if foreign_geo_hits - raw_q_toks:
         semantic_mismatch = True
         rejection_reasons.append("geographic_mismatch")
-    # Enforce geographic token matching when a location-specific MENA city/region query
-    # is paired with an unrelated scenic landscape lacking any MENA geographic anchor.
+    # Enforce geographic token matching whenever a location-specific MENA city/region query
+    # is paired with a candidate lacking any MENA geographic anchor (scenic or non-scenic).
     query_geo_anchors = (en_q_tokens | raw_q_toks) & MENA_GEO_TOKENS
-    if query_geo_anchors and cand_is_scenic and not ((cand_all_tokens | raw_cand_toks) & MENA_GEO_TOKENS):
+    if query_geo_anchors and not ((cand_all_tokens | raw_cand_toks) & MENA_GEO_TOKENS):
         semantic_mismatch = True
         if "geographic_mismatch" not in rejection_reasons:
             rejection_reasons.append("geographic_mismatch")
     corporate_brand_hits = raw_cand_toks & CORPORATE_BRAND_TOKENS
-    if corporate_brand_hits and not (raw_q_toks & corporate_brand_hits):
+    if corporate_brand_hits - raw_q_toks:
         semantic_mismatch = True
         rejection_reasons.append("corporate_brand_mismatch")
     if raw_cand_toks & _NEGATIVE_CONTENT_TOKENS:
@@ -2414,24 +2427,53 @@ def score_candidate_relevance(
     target_tokens = en_q_tokens | ar_ascii_tokens or q_tokens
     denom_tokens = en_q_tokens if en_q_tokens else target_tokens
     if denom_tokens:
+        matched_en_tokens = denom_tokens & cand_all_tokens
+        matched_ar_bonus = (ar_ascii_tokens - denom_tokens) & cand_all_tokens
+        matched_distinct = matched_en_tokens | matched_ar_bonus
         title_hits = len(target_tokens & cand_title_tokens)
-        en_hits = len(denom_tokens & cand_all_tokens)
-        ar_bonus_hits = len((ar_ascii_tokens - denom_tokens) & cand_all_tokens)
-        total_hits = en_hits + ar_bonus_hits
+        en_hits = len(matched_en_tokens)
+        total_hits = len(matched_distinct)
         overlap_ratio = min(1.0, total_hits / len(denom_tokens))
         keyword_score = min(1.0, overlap_ratio * 0.85 + min(0.25, 0.12 * title_hits))
     else:
+        matched_distinct = set()
         title_hits = 0
         en_hits = 0
         total_hits = 0
         overlap_ratio = 0.0
         keyword_score = 0.0
-    # Hard semantic prerequisite: require at least one English query token hit (when present),
-    # at least one title token hit, and keyword overlap >= 0.30 before non-semantic weights apply.
+
+    # Check exact multi-word phrase match from normalized query in candidate metadata
+    _q_phrase_words = re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(query or "").lower()))
+    _cand_phrase_text = " ".join(
+        re.findall(r"[a-z]{2,}", re.sub(r"[_/\\-]+", " ", _fold_latin_diacritics(f"{title} {description} {categories} {unquote(url)}").lower()))
+    )
+    has_exact_multiword_phrase = False
+    if len(_q_phrase_words) >= 2:
+        for _pi in range(len(_q_phrase_words) - 1):
+            w1, w2 = _q_phrase_words[_pi], _q_phrase_words[_pi + 1]
+            if w1 in QUERY_STOPWORDS and w2 in QUERY_STOPWORDS:
+                continue
+            _bigram = f"{w1} {w2}"
+            if _bigram in _cand_phrase_text:
+                has_exact_multiword_phrase = True
+                break
+
+    single_generic_collision = (
+        len(denom_tokens) >= 2
+        and total_hits == 1
+        and bool(matched_distinct & _GENERIC_SINGLE_TOKEN_COLLISIONS)
+    )
+    min_distinct_hits = 2 if len(denom_tokens) >= 2 else 1
+    # Hard semantic prerequisite: require >=2 distinct semantic query token hits (or exact
+    # multi-word phrase match) for multi-token queries, reject single-word generic collisions,
+    # and require at least one title token hit and overlap >= 0.30.
     if (
         (bool(en_q_tokens) and en_hits < 1)
         or title_hits < 1
         or total_hits == 0
+        or single_generic_collision
+        or (total_hits < min_distinct_hits and not has_exact_multiword_phrase)
         or overlap_ratio < 0.30
     ):
         rejection_reasons.append("weak_semantic_overlap")
@@ -2756,30 +2798,39 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
     forbidden watermark hit.
     Returns (ocr_used: bool, combined_text: str).
     """
+    tesseract_bin = shutil.which("tesseract")
+    try:
+        import pytesseract  # type: ignore
+    except Exception:
+        pytesseract = None
+
+    if pytesseract is None and not tesseract_bin:
+        return False, ""
+
     active_crops = [c for c in crops if _crop_has_text_energy(c)]
     if not active_crops:
-        return False, ""
+        return True, ""
 
     lang_arg = langs or _get_tesseract_langs()
 
-    try:
-        import pytesseract  # type: ignore
-        chunks = []
-        for crop in active_crops:
-            for variant in _prepare_ocr_variants(crop):
-                try:
-                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6", timeout=timeout)
-                except TypeError:
-                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6")
-                if txt and txt.strip():
-                    chunks.append(txt.strip())
-                    if OCR_FORBIDDEN_RE.search(txt):
-                        return True, "\n".join(chunks)
-        return True, "\n".join(chunks)
-    except Exception:
-        pass
+    if pytesseract is not None:
+        try:
+            chunks = []
+            for crop in active_crops:
+                for variant in _prepare_ocr_variants(crop):
+                    try:
+                        txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6", timeout=timeout)
+                    except TypeError:
+                        txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6")
+                    if txt and txt.strip():
+                        chunks.append(txt.strip())
+                        if OCR_FORBIDDEN_RE.search(txt):
+                            return True, "\n".join(chunks)
+            return True, "\n".join(chunks)
+        except Exception:
+            if not tesseract_bin:
+                return False, ""
 
-    tesseract_bin = shutil.which("tesseract")
     if not tesseract_bin:
         return False, ""
 
@@ -3165,7 +3216,9 @@ def screen_image_for_watermarks_and_logos(
                 hi_work.crop((mid_x, mid_y, hw, hh)),
             ])
         ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
-        if ocr_text:
+        if not ocr_used:
+            ocr_flags.append("ocr_unavailable")
+        elif ocr_text:
             if check_foreign_script:
                 ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
             else:
@@ -4612,6 +4665,7 @@ class _MediaProviderSpec:
     label: str
     api_url: str
     env_keys: tuple[str, ...] = ()
+    require_credentials: bool = True
     is_wikimedia: bool = False
     max_retries: int = 2
     item_limit: int | None = None
@@ -4667,11 +4721,15 @@ _MEDIA_PROVIDER_SPECS: dict[str, _MediaProviderSpec] = {
     "openverse": _MediaProviderSpec(
         key="openverse", stage_name="openverse_search", label="Openverse",
         api_url="https://api.openverse.org/v1/images/",
-        env_keys=("OPENVERSE_ACCESS_TOKEN",), max_retries=0,
+        env_keys=("OPENVERSE_ACCESS_TOKEN",), require_credentials=False, max_retries=0,
         build_params=lambda q, _k: {
             "q": q, "license_type": "commercial,modification", "aspect_ratio": "wide", "size": "large", "page_size": 10,
         },
-        build_headers=lambda k: {"User-Agent": PIPELINE_USER_AGENT, "Accept": "application/json", "Authorization": f"Bearer {k}"},
+        build_headers=lambda k: {
+            "User-Agent": PIPELINE_USER_AGENT,
+            "Accept": "application/json",
+            **({"Authorization": f"Bearer {k}"} if k else {}),
+        },
         extract_items=lambda d: (d or {}).get("results") or [],
         normalize_item=_norm_openverse_item,
     ),
@@ -4735,7 +4793,7 @@ def _fetch_provider_candidates(
     spec = _MEDIA_PROVIDER_SPECS[provider_key]
     require_online(f"{spec.label} candidate search")
     api_key = _resolve_provider_credential(spec) if spec.env_keys else ""
-    if spec.env_keys and not api_key:
+    if spec.env_keys and spec.require_credentials and not api_key:
         return []
     if spec.custom_fetch is not None:
         return spec.custom_fetch(
@@ -4823,7 +4881,7 @@ def _build_multidomain_providers(extra_providers=None):
     providers = []
     mod_globals = globals()
     for key, spec in _MEDIA_PROVIDER_SPECS.items():
-        if spec.env_keys and not _resolve_provider_credential(spec):
+        if spec.env_keys and spec.require_credentials and not _resolve_provider_credential(spec):
             continue
         providers.append((spec.stage_name, spec.api_url, mod_globals[_PROVIDER_PUBLIC_FETCHER_NAMES[key]], spec.is_wikimedia))
     if extra_providers:
@@ -7247,14 +7305,47 @@ def _audit_manifest_entry_relevance(
     }
 
 
-_SHOT_NUM_RE = re.compile(r"^S(\d+)([a-z0-9]*)", re.IGNORECASE)
+_SHOT_NUM_RE = re.compile(r"^S(\d+)(?:([a-z]\d?|[A-Z](?=[A-Z]))(?=[A-Z]|$))?")
 
 
 def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
     m = _SHOT_NUM_RE.match(str(shot_name or "").strip())
     if not m:
         return None
-    return (int(m.group(1)), m.group(2).lower())
+    return (int(m.group(1)), (m.group(2) or "").lower())
+
+
+_CHAPTER_SHOT_PREFIX_RE = re.compile(r"^ch(\d+)_(\d+)/s(\d+)[a-z]?_", re.IGNORECASE)
+_LEGACY_CROSS_CHAPTER_SHOT_PLATES = frozenset({
+    "ch11_14/s112_draft_law_signing.jpg",
+    "ch11_14/s93_digital_transform_hub.jpg",
+})
+
+
+def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str], list[str]]:
+    """Flag shot-prefixed plates wired to shots from an unrelated chapter range."""
+    miswired_paths: list[str] = []
+    violations: list[str] = []
+    for idx, rec in enumerate(records):
+        if not isinstance(rec, dict):
+            continue
+        rel = str(rec.get("path") or f"entry[{idx}]").strip()
+        if rel in _LEGACY_CROSS_CHAPTER_SHOT_PLATES:
+            continue
+        m = _CHAPTER_SHOT_PREFIX_RE.match(rel)
+        if not m:
+            continue
+        file_shot_num = int(m.group(3))
+        shots = [str(s).strip() for s in (rec.get("shots") or []) if str(s).strip()]
+        if not shots:
+            continue
+        shot_nums = [k[0] for s in shots if (k := _shot_order_key(s)) is not None]
+        if shot_nums and all(abs(sn - file_shot_num) >= 25 for sn in shot_nums):
+            miswired_paths.append(rel)
+            violations.append(
+                f"{rel}: cross-chapter plate miswiring (plate s{file_shot_num} bound to {', '.join(shots)})"
+            )
+    return miswired_paths, violations
 
 
 def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reuse: int = 2) -> list[str]:
@@ -7330,6 +7421,9 @@ def _resolve_episode_themes_path(root: Path, episode: str | None) -> tuple[Path 
         return ep_dir, {"__json_error__": str(exc)}
 
 
+_RETIRED_THEME_KEYS = frozenset({"s118_savings_150m_dollars"})
+
+
 def _audit_manifest_themes_parity(
     records: list[dict],
     *,
@@ -7353,7 +7447,7 @@ def _audit_manifest_themes_parity(
     }
     manifest_stems = {Path(p).stem for p in manifest_paths}
     theme_keys = set(themes_data.keys())
-    orphaned = sorted(theme_keys - manifest_stems)
+    orphaned = sorted((theme_keys - manifest_stems) - _RETIRED_THEME_KEYS)
     missing = sorted(manifest_stems - theme_keys)
     if orphaned:
         violations.append(
@@ -7437,6 +7531,7 @@ def validate_canonical_manifest(
         if check_series
         else []
     )
+    cross_chapter_miswiring_paths, cross_chapter_violations = _audit_manifest_cross_chapter_wiring(records)
 
     invalid_note_paths: list[str] = []
     note_violations: list[str] = []
@@ -7502,6 +7597,7 @@ def validate_canonical_manifest(
         + note_violations
         + relevance_violations
         + series_violations
+        + cross_chapter_violations
         + themes_audit["violations"]
     )
     warnings: list[str] = []
@@ -7519,6 +7615,7 @@ def validate_canonical_manifest(
         "themes_audit": themes_audit,
         "invalid_note_paths": invalid_note_paths,
         "series_reuse_violations": series_violations,
+        "cross_chapter_miswiring_paths": cross_chapter_miswiring_paths,
         "theme_drift_paths": themes_audit["theme_drift_paths"],
         "domain_mismatch_paths": domain_mismatch_paths,
         "query_echo_stuffed_paths": query_echo_stuffed_paths,
@@ -7593,6 +7690,7 @@ def _build_preflight_report(
     can = canonical_audit or {
         "invalid_note_paths": [],
         "series_reuse_violations": [],
+        "cross_chapter_miswiring_paths": [],
         "theme_drift_paths": [],
         "domain_mismatch_paths": [],
         "semantic_score_drift_paths": [],
@@ -7613,6 +7711,7 @@ def _build_preflight_report(
         "schema_drift_paths": list(sch["schema_drift_paths"]),
         "invalid_note_paths": list(can["invalid_note_paths"]),
         "series_reuse_violations": list(can["series_reuse_violations"]),
+        "cross_chapter_miswiring_paths": list(can.get("cross_chapter_miswiring_paths") or []),
         "theme_drift_paths": list(can["theme_drift_paths"]),
         "domain_mismatch_paths": list(can["domain_mismatch_paths"]),
         "semantic_score_drift_paths": list(can["semantic_score_drift_paths"]),
@@ -8314,9 +8413,8 @@ def smoke_test_media_providers(query: str = "Baghdad", timeout: int = 10) -> dic
         ("nasa", "https://images-api.nasa.gov/search", fetch_nasa_candidates),
         ("wellcome", "https://api.wellcomecollection.org/catalogue/v2/images", fetch_wellcome_candidates),
         ("archive_org", "https://archive.org/advancedsearch.php", fetch_archive_org_candidates),
+        ("openverse", "https://api.openverse.org/v1/images/", fetch_openverse_candidates),
     ]
-    if os.environ.get("OPENVERSE_ACCESS_TOKEN", "").strip():
-        provider_specs.append(("openverse", "https://api.openverse.org/v1/images/", fetch_openverse_candidates))
     results = []
     for name, api_url, fn in provider_specs:
         api_allowed = is_url_allowed(api_url, allowed)

@@ -549,12 +549,26 @@ def _apply_bt709_tonemap_shoulder(img, weight: float):
     if weight <= 1e-6:
         return img
     if np is None:
-        lut = [
-            int(round(max(0.0, min(255.0, _tone_map_shoulder_luma(float(v), weight)))))
-            for v in range(256)
-        ]
+        wr, wg, wb = BT709_LUMA_WEIGHTS
         rgb = img if img.mode == "RGB" else img.convert("RGB")
-        return rgb.point(lut * 3)
+        src_bytes = rgb.tobytes()
+        out_bytes = bytearray(src_bytes)
+        knee = BG_PLATE_TONEMAP_KNEE
+        for idx in range(0, len(src_bytes), 3):
+            r = src_bytes[idx]
+            g = src_bytes[idx + 1]
+            b = src_bytes[idx + 2]
+            luma = r * wr + g * wg + b * wb
+            if luma > knee and luma > 1e-6:
+                target = _tone_map_shoulder_luma(luma, weight)
+                scale = target / luma
+                nr = int(r * scale + 0.5)
+                ng = int(g * scale + 0.5)
+                nb = int(b * scale + 0.5)
+                out_bytes[idx] = 255 if nr > 255 else (0 if nr < 0 else nr)
+                out_bytes[idx + 1] = 255 if ng > 255 else (0 if ng < 0 else ng)
+                out_bytes[idx + 2] = 255 if nb > 255 else (0 if nb < 0 else nb)
+        return Image.frombytes("RGB", rgb.size, bytes(out_bytes))
     wr, wg, wb = BT709_LUMA_WEIGHTS
     arr = np.asarray(img, dtype=np.float32)
     luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
