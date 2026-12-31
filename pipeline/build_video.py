@@ -3363,19 +3363,87 @@ CANONICAL_TWO_COVER_FILENAMES: tuple[str, ...] = (
 )
 
 
+def _canonical_master_filenames(episode_slug: str) -> tuple[str, ...]:
+    """Return canonical 16:9 long-form master filenames in deterministic order (never Shorts)."""
+    return (
+        f"{episode_slug}_youtube_8k60.mp4",
+        f"{episode_slug}_facebook_1080p60.mp4",
+        f"{episode_slug}_master.mp4",
+    )
+
+
+def _normalize_video_paths(raw_videos: str | Path | Sequence[str | Path] | None) -> list[Path]:
+    """Normalize a scalar or sequence of video paths into a deduplicated list preserving order."""
+    if raw_videos is None:
+        return []
+    items: Sequence[str | Path] = (raw_videos,) if isinstance(raw_videos, (str, Path)) else raw_videos
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for item in items:
+        if item is None:
+            continue
+        text = str(item).strip()
+        if not text:
+            continue
+        p = Path(text)
+        key = p.resolve()
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def _resolve_cli_videos(raw_video: str | Sequence[str] | None) -> list[str]:
+    """Return deduplicated CLI ``--video`` paths as strings preserving first-seen order."""
+    return [str(p) for p in _normalize_video_paths(raw_video)]
+
+
+def _resolve_single_cli_video(
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser,
+    *,
+    stage_flag: str,
+) -> str | None:
+    """Resolve at most one ``--video`` path for non-packaging stages; reject multiple flags."""
+    videos = _resolve_cli_videos(getattr(args, "video", None))
+    if len(videos) > 1:
+        parser.error(
+            f"{stage_flag} accepts at most one --video path (got {len(videos)}: {', '.join(videos)}). "
+            "Pass multiple --video flags only with --package."
+        )
+    return videos[0] if videos else None
+
+
 def discover_default_package_files(
     *,
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
-    extra_files: list[str | Path] | None = None,
+    extra_files: Sequence[str | Path] | None = None,
 ) -> list[Path]:
-    """Collect complete main 16:9 release bundle artifacts: captions (AR+EN), metadata,
+    """Collect complete main 16:9 release bundle artifacts: canonical 16:9 long-form masters
+    (YouTube 8K60, Facebook 1080p60, main master — never Shorts), captions (AR+EN), metadata,
     strict two-cover thumbnails (`youtube_4k.png` + `facebook_1080p.png` only) + manifest,
-    dubbing stems, and optional video."""
+    dubbing stems, and optional extra files."""
     root = Path(repo_root)
     dist_dir = _episode_dist_dir(episode, repo_root=root)
+    ep_slug = _episode_slug(episode, repo_root=root)
     reserved_names = {"checksums.sha256", "manifest.json"}
     candidates: list[Path] = []
+    seen_resolved: set[Path] = set()
+
+    def _add_candidate(fp: Path, *, allow_manifest_name: bool = False) -> None:
+        if not fp.is_file():
+            return
+        if not allow_manifest_name and fp.name in reserved_names:
+            return
+        res = fp.resolve()
+        if res not in seen_resolved:
+            seen_resolved.add(res)
+            candidates.append(fp)
+
+    for master_name in _canonical_master_filenames(ep_slug):
+        _add_candidate(dist_dir / master_name)
+
     for rel in (
         "captions/captions.ar.srt",
         "captions/captions.ar.vtt",
@@ -3388,29 +3456,20 @@ def discover_default_package_files(
         "analytics_cadence.json",
         "engagement_kit.md",
     ):
-        p = dist_dir / rel
-        if p.is_file():
-            candidates.append(p)
+        _add_candidate(dist_dir / rel)
     # Enforce strict two-cover rule: bundle ONLY youtube_4k.png + facebook_1080p.png (+ manifest.json).
     thumbs_dir = dist_dir / "thumbnails"
     if thumbs_dir.is_dir():
         for cover_name in CANONICAL_TWO_COVER_FILENAMES:
-            cover_path = thumbs_dir / cover_name
-            if cover_path.is_file() and cover_path not in candidates:
-                candidates.append(cover_path)
-        thumb_manifest = thumbs_dir / "manifest.json"
-        if thumb_manifest.is_file() and thumb_manifest not in candidates:
-            candidates.append(thumb_manifest)
+            _add_candidate(thumbs_dir / cover_name)
+        _add_candidate(thumbs_dir / "manifest.json", allow_manifest_name=True)
     # Include dubbing stems from canonical videos/<episode>/dubbing_stems/
     for stems_dir in (dist_dir / "dubbing_stems", dist_dir / "stems"):
         if stems_dir.is_dir():
             for stem_file in sorted(list(stems_dir.glob("*.wav")) + [stems_dir / "stems_manifest.json"]):
-                if stem_file.is_file() and stem_file.name not in reserved_names and stem_file not in candidates:
-                    candidates.append(stem_file)
+                _add_candidate(stem_file)
     for f in extra_files or ():
-        fp = Path(f)
-        if fp.is_file() and fp.name not in reserved_names and fp not in candidates:
-            candidates.append(fp)
+        _add_candidate(Path(f))
     return candidates
 
 
@@ -3425,7 +3484,8 @@ def run_delivery_packaging(
     meta: dict[str, str] | None = None,
     run_localization: bool = True,
     validate_mla: bool = True,
-    verify_master_video: str | Path | None = None,
+    verify_master_video: str | Path | Sequence[str | Path] | None = None,
+    allow_missing_masters: bool = False,
     repo_root: str | Path = REPO_ROOT,
     episode: str | Path | None = None,
     timeout: float = DEFAULT_PACKAGE_TIMEOUT,
@@ -3434,6 +3494,7 @@ def run_delivery_packaging(
     with chapters, metadata, sources, thumbnails, captions, and dubbing stems."""
     root = Path(repo_root)
     ep_dist_dir = _episode_dist_dir(episode, repo_root=root)
+    explicit_masters = _normalize_video_paths(verify_master_video)
     if run_localization:
         run_localization_and_publish(
             repo_root=root,
@@ -3441,9 +3502,19 @@ def run_delivery_packaging(
             export_en_captions=True,
             validate_kit=True,
             validate_mla=validate_mla,
-            verify_master_video=verify_master_video,
+            verify_master_video=explicit_masters[0] if explicit_masters else None,
             timeout=timeout,
         )
+        for extra_master in explicit_masters[1:]:
+            run_localization_and_publish(
+                repo_root=root,
+                episode=episode,
+                export_en_captions=False,
+                validate_kit=False,
+                validate_mla=False,
+                verify_master_video=extra_master,
+                timeout=timeout,
+            )
 
     explicit_files = files is not None and len(files) > 0
     auto_mode = not explicit_files
@@ -3453,7 +3524,7 @@ def run_delivery_packaging(
         else discover_default_package_files(
             repo_root=root,
             episode=episode,
-            extra_files=[verify_master_video] if verify_master_video else None,
+            extra_files=explicit_masters or None,
         )
     )
     if not package_files:
@@ -3505,6 +3576,8 @@ def run_delivery_packaging(
         pkg_kwargs["metadata"] = resolved_metadata
     if resolved_sources is not None and ("sources" in pkg_sig.parameters or has_var_kw):
         pkg_kwargs["sources"] = resolved_sources
+    if allow_missing_masters and ("allow_missing_masters" in pkg_sig.parameters or has_var_kw):
+        pkg_kwargs["allow_missing_masters"] = True
 
     return audio_master.package_release(**pkg_kwargs)
 
@@ -3524,7 +3597,15 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--finalize", action="store_true", help="Loudness-normalize & mux voiceover + SFX onto rendered video.")
     parser.add_argument("--dubbing-stems", "--export-stems", dest="export_stems", action="store_true", help="Export 48 kHz 24-bit stereo WAV dubbing stems (dialogue, SFX, M&E).")
     parser.add_argument("--stems-dir", help="Output directory for --dubbing-stems/--export-stems (defaults to --out or videos/<episode>/dubbing_stems).")
-    parser.add_argument("--video", help="Input video for --finalize, --dubbing-stems reference, --localize/--package master verification, or --frame.")
+    parser.add_argument(
+        "--video",
+        action="append",
+        default=None,
+        help=(
+            "Input video for --finalize, --dubbing-stems reference, --profile, --frame, "
+            "or repeatable master video(s) for --localize/--package."
+        ),
+    )
     parser.add_argument("--voice", help="Input Iraqi voiceover WAV/M4A/PCM for --finalize or --dubbing-stems/--export-stems.")
     parser.add_argument("--voice-pcm", action="store_true", help="Treat --voice input as raw Gemini 3.8 Flash TTS 24 kHz 16-bit mono PCM (.pcm/.raw).")
     parser.add_argument("--tts-mastering", action="store_true", help="Apply Gemini 3.8 Flash TTS broadcast voice mastering chain (48 kHz soxr, EQ, deesser, dynamics, 2-pass -14 LUFS).")
@@ -3552,6 +3633,11 @@ def _build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--package", action="store_true", help="Bundle final deliverables via package_delivery.py.")
     parser.add_argument("--package-out", help="Explicit output directory for --package (avoids colliding with --out on chained video exports).")
     parser.add_argument("--package-files", nargs="+", help="Explicit file list to bundle with --package.")
+    parser.add_argument(
+        "--allow-missing-masters",
+        action="store_true",
+        help="Allow --package to bundle metadata/captions without any rendered video master.",
+    )
     parser.add_argument("--chapters", help="Optional chapters source for --package.")
     parser.add_argument("--metadata", help="Optional metadata file for --package.")
     parser.add_argument("--sources", help="Optional sources JSON (e.g. plan/sources.json) for --package.")
@@ -3702,7 +3788,8 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             profile_spec = audio_master.get_export_profile(args.profile)
         except ValueError as exc:
             parser.error(str(exc))
-        if (args.master or args.render_8k) and not args.video:
+        single_video = _resolve_single_cli_video(args, parser, stage_flag="--profile")
+        if (args.master or args.render_8k) and not single_video:
             planned_mode = "8k" if dry_mode == "8k" else "master"
             planned_src = resolve_mezzanine_path(
                 ctx["ep_build_dir"], ctx["ep_stem"], mode=planned_mode, mezzanine_codec=args.mezzanine_codec,
@@ -3710,7 +3797,7 @@ def _handle_dry_run(args: argparse.Namespace, parser: argparse.ArgumentParser, c
             plan["skip_lossy_finalize"] = True
             plan["cleanup_intermediates"] = not bool(args.keep_intermediates)
         else:
-            planned_src = Path(args.video) if args.video else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
+            planned_src = Path(single_video) if single_video else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
             if args.finalize:
                 plan["skip_lossy_finalize"] = True
                 plan["single_pass_finalize_profile"] = True
@@ -3967,11 +4054,12 @@ def _handle_render_stages(args: argparse.Namespace, parser: argparse.ArgumentPar
 def _handle_frame_stage(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.frame is None:
         return
-    if not args.video:
+    video_path = _resolve_single_cli_video(args, parser, stage_flag="--frame")
+    if not video_path:
         parser.error("--frame requires --video (or image path via --video)")
-    frame_out = args.out if args.out is not None else (ctx["ep_build_dir"] / f"inspect_{Path(args.video).stem}.png")
+    frame_out = args.out if args.out is not None else (ctx["ep_build_dir"] / f"inspect_{Path(video_path).stem}.png")
     insp = inspect_frame(
-        args.video, args.frame, out_path=frame_out,
+        video_path, args.frame, out_path=frame_out,
         layout_overlay=args.layout_overlay, visual_diff_baseline=args.visual_diff,
     )
     if args.diff_threshold is not None and insp.get("visual_diff") is not None:
@@ -3991,12 +4079,13 @@ def _handle_frame_stage(args: argparse.Namespace, parser: argparse.ArgumentParse
 
 def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
     if args.finalize:
-        if not args.video or not args.voice or (not args.out and not args.profile):
+        video_path = _resolve_single_cli_video(args, parser, stage_flag="--finalize")
+        if not video_path or not args.voice or (not args.out and not args.profile):
             parser.error("--finalize requires --video, --voice, and --out (or --profile)")
         stems_target = (args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems")) if args.export_stems else None
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         if args.profile:
-            src_vid = Path(args.video)
+            src_vid = Path(video_path)
             if stems_target:
                 audio_master.export_dubbing_stems(
                     args.voice, stems_target, timeline_path=resolved_tl,
@@ -4012,7 +4101,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
             if args.out:
                 ctx["out_used_by_video_stage"] = True
             out = audio_master.finalize_master(
-                args.video, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
+                video_path, args.voice, args.out, timeline_path=resolved_tl, music_path=args.music,
                 standard=args.standard, codec=args.codec, export_stems_dir=stems_target, tension_ducking=True,
                 voice_pcm=bool(args.voice_pcm),
                 tts_mastering=bool(args.tts_mastering),
@@ -4022,13 +4111,14 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
             ctx["produced_has_audio"] = True
             print(f"[build_video] finalized ({args.standard}/{args.codec}): {out}")
     elif args.export_stems and not ((args.master or args.render_8k) and args.voice):
+        ref_video = _resolve_single_cli_video(args, parser, stage_flag="--dubbing-stems")
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
         stems_target = args.stems_dir or args.out or str(ctx["ep_dist_dir"] / "dubbing_stems")
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         stem_res = audio_master.export_dubbing_stems(
             args.voice, stems_target, timeline_path=resolved_tl, music_path=args.music,
-            reference_media=args.video, duration=args.audio_duration, standard=args.standard,
+            reference_media=ref_video, duration=args.audio_duration, standard=args.standard,
             voice_pcm=bool(args.voice_pcm),
             tts_mastering=bool(args.tts_mastering),
         )
@@ -4042,11 +4132,12 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
         profile_spec = audio_master.get_export_profile(args.profile)
     except ValueError as exc:
         parser.error(str(exc))
+    single_video = _resolve_single_cli_video(args, parser, stage_flag="--profile")
     default_master = ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4"
     if ctx["produced_video"] is not None:
         src_video = ctx["produced_video"]
-    elif args.video:
-        src_video = Path(args.video)
+    elif single_video:
+        src_video = Path(single_video)
     elif default_master.is_file():
         src_video = default_master
     else:
@@ -4085,11 +4176,26 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
 
 
 def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentParser, ctx: dict[str, Any]) -> None:
-    verify_video = str(ctx["produced_video"]) if ctx.get("produced_video") is not None else args.video
+    verify_videos = (
+        [str(ctx["produced_video"])]
+        if ctx.get("produced_video") is not None
+        else _resolve_cli_videos(getattr(args, "video", None))
+    )
     if args.localize:
         ran = run_localization_and_publish(
-            episode=args.episode, export_en_captions=True, validate_kit=True, verify_master_video=verify_video,
+            episode=args.episode,
+            export_en_captions=True,
+            validate_kit=True,
+            verify_master_video=verify_videos[0] if verify_videos else None,
         )
+        for extra_video in verify_videos[1:]:
+            run_localization_and_publish(
+                episode=args.episode,
+                export_en_captions=False,
+                validate_kit=False,
+                validate_mla=False,
+                verify_master_video=extra_video,
+            )
         print(f"[build_video] localization/publish: {'completed' if ran else 'skipped (script not present)'}")
     if args.package:
         out_used_by_video = bool(
@@ -4105,10 +4211,20 @@ def _handle_publish_stages(args: argparse.Namespace, _parser: argparse.ArgumentP
             or (args.out if (args.out and not out_used_by_video) else None)
             or str(ctx["ep_dist_dir"] / "release_package")
         )
+        pkg_master_arg: str | list[str] | None = (
+            verify_videos if len(verify_videos) > 1 else (verify_videos[0] if verify_videos else None)
+        )
         packaged = run_delivery_packaging(
-            pkg_out, files=args.package_files, chapters=args.chapters, metadata=args.metadata,
-            sources=args.sources, qc_json=args.qc_json, run_localization=not args.localize,
-            verify_master_video=verify_video, episode=args.episode,
+            pkg_out,
+            files=args.package_files,
+            chapters=args.chapters,
+            metadata=args.metadata,
+            sources=args.sources,
+            qc_json=args.qc_json,
+            run_localization=not args.localize,
+            verify_master_video=pkg_master_arg,
+            allow_missing_masters=bool(getattr(args, "allow_missing_masters", False)),
+            episode=args.episode,
         )
         print(f"[build_video] packaged deliverables -> {packaged}")
 

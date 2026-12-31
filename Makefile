@@ -49,7 +49,7 @@ help:
 	@echo "  finalize          Master audio+video (VIDEO=... VOICE=... OUT=... [TIMELINE=...] [MUSIC=...] [VOICE_PCM=1] [TTS_MASTERING=1] [STANDARD=youtube] [CODEC=hevc|h264|prores])"
 	@echo "  dubbing-stems     Export 48kHz 24-bit WAV dubbing stems (VOICE=... [STEMS_DIR=...] [TIMELINE=...] [MUSIC=...])"
 	@echo "  stems             Alias for dubbing-stems"
-	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...])"
+	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...] [VIDEO=...] [VIDEOS=\"...\"] [ALLOW_MISSING_MASTERS=1])"
 	@echo "  test              Run the full pytest test suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
 	@echo "  lint              Run Ruff static lint checks across the repository (including plan/)"
@@ -256,6 +256,8 @@ package:
 		$(if $(EPISODE),--episode $(EPISODE),) \
 		--out $(PACKAGE_OUT) \
 		$(if $(VIDEO),--video $(VIDEO),) \
+		$(foreach v,$(VIDEOS),--video $(v)) \
+		$(if $(ALLOW_MISSING_MASTERS),--allow-missing-masters,) \
 		$(if $(QC_JSON),--qc-json $(QC_JSON),)
 
 test:
