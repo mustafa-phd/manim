@@ -624,7 +624,7 @@ class S50YasiriWarning(ShotScene):
             links.add(Line(apex.get_bottom(), n2.get_top(), color=GOLD, stroke_width=1.6, stroke_opacity=0.65))
         for idx, n3 in enumerate(tier3):
             parent = tier2[min(4, idx // 3)]
-            links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.3, stroke_opacity=0.55))
+            links.add(Line(parent.get_bottom(), n3.get_top(), color=CORAL, stroke_width=1.3, stroke_opacity=0.85))
         org_pkts = _mark_lint_ignore(attach_fg_flow_packets(self, links[2], color=GOLD, count=2, radius=0.042, speed=0.55))
         org_tree = VGroup(links, apex, tier2, tier3, org_pkts)
 

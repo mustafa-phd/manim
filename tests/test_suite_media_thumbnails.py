@@ -702,8 +702,11 @@ def _make_canonical_entry(
         "file_size": file_size,
         "content_sha256": content_sha256,
         "visual_verified": True,
-        "screening_method": "visual_inspection_test",
-        "screening_notes": f"Visually verified test plate ({source_width}x{source_height})",
+        "screening_method": "vision_ocr_verified_v6",
+        "screening_notes": f"Vision+OCR verified test plate ({source_width}x{source_height})",
+        "screening_schema_version": media_selector.SCREENING_SCHEMA_VERSION,
+        "vision_semantic_score": 0.90,
+        "ocr_summary": "clean (0 flags, text_density=0.02)",
         "subject_tag": "baghdad",
     }
     rel_ev = media_selector._audit_manifest_entry_relevance(raw)
@@ -1479,8 +1482,8 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(
 
 
 def test_cultural_signage_metadata_and_ocr_denylist():
-    """Cultural/signage metadata denylist and OCR screening reject off-subject religious/political/empty-room terms."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 5
+    """Cultural/signage metadata denylist, positive anchors, and OCR screening reject off-subject/foreign plates."""
+    assert media_selector.SCREENING_SCHEMA_VERSION == 6
     for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
@@ -1496,13 +1499,34 @@ def test_cultural_signage_metadata_and_ocr_denylist():
 
     assert media_selector.is_metadata_clean("Baghdad Tigris riverfront skyline at night", "Public domain photograph of Baghdad Iraq") is True
 
+    # Positive geographic and domain anchor verification rejects false substring hits, archival scans, and labeled maps
+    assert media_selector.verify_positive_geo_and_domain_anchors(
+        "Baghdad Iraq cafe street",
+        title="File:Johnny Baghdad's Café, Masham, North Yorkshire.jpg",
+        categories="Cafés in North Yorkshire|Masham",
+        url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Johnny_Baghdad%27s_Caf%C3%A9.jpg",
+    )
+    assert media_selector.verify_positive_geo_and_domain_anchors(
+        "ministry treasury budget document",
+        title="File:U.S. TREASURY NEWS BULLETIN 1919.jpg",
+        categories="Library of Congress|Newspapers",
+        url="https://upload.wikimedia.org/wikipedia/commons/b/b1/U.S._TREASURY_NEWS_BULLETIN.jpg",
+    )
+    assert media_selector.verify_positive_geo_and_domain_anchors(
+        "data center cloud infrastructure",
+        title="File:Data center infrastructure in the United States.jpg",
+        categories="Maps of the United States",
+        url="https://upload.wikimedia.org/wikipedia/commons/c/c1/Data_center_infrastructure_in_the_United_States.jpg",
+    )
+    assert len(media_selector.clean_manifest_description("x" * 260, max_len=200)) <= 200
+
     for ocr_sample in ("IN MEMORIAM 1920", "ANNO DOMINI", "Coat of Arms", "Bell Tower", "Crucifix", "عزم وبناء", "Election Billboard"):
         flags = media_selector.scan_ocr_foreign_text(ocr_sample)
         assert any(f.startswith("ocr_watermark:") for f in flags), f"OCR_FORBIDDEN_RE failed to flag {ocr_sample!r}: {flags}"
 
 
 def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_preflight):
-    """Replaced Ch12 plates are schema v5, zero automated_* entries exist, and manifest passes preflight."""
+    """Replaced Ch12 plates are schema v6, zero automated_* entries exist, and manifest passes preflight."""
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
     old_defective_fragments = (
@@ -1518,7 +1542,9 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
         "ch11_14/s101_central_bank_monetary.jpg",
     ):
         rec = by_path[rel]
-        assert rec["screening_schema_version"] == 5
+        assert rec["screening_schema_version"] == 6
+        assert float(rec.get("vision_semantic_score") or 0.0) >= 0.70
+        assert len(str(rec.get("description") or "")) <= 200
         assert not str(rec.get("screening_method", "")).startswith("automated_")
         assert media_selector.is_metadata_clean(rec.get("attribution", ""), url=rec["source_url"]) is True
         assert all(frag not in rec["source_url"].lower() for frag in old_defective_fragments)
@@ -3160,7 +3186,7 @@ def test_canonical_manifest_coherence_and_provenance(live_media_manifest_preflig
 
     qc_res = live_media_manifest_qc
     assert qc_res["ok"] is True and qc_res["violations"] == []
-    if qc_res["hydrated_count"] == 146:
+    if qc_res["hydrated_count"] == len(manifest):
         assert qc_res["status"] == "PASS"
         assert qc_res["sha256_skipped_unhydrated_count"] == 0
     else:

@@ -579,7 +579,7 @@ class S21bDinarConversion(ShotScene):
     def construct(self):
         plate_mob = _ch04_plate(
             "s21b_dinar_exchange_rate.jpg",
-            darken=0.46,
+            darken=0.34,
             tint=0.34,
             focus=(0.45, 0.45),
             blur=3,
@@ -818,7 +818,7 @@ class S24SocialAds(ShotScene):
     def construct(self):
         plate_mob = _ch04_plate(
             "s24_social_ads_skyline_dusk.jpg",
-            darken=0.22,
+            darken=0.45,
             tint=0.32,
             focus=(0.50, 0.45),
         )

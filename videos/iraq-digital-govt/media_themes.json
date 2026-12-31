@@ -1,1028 +1,1028 @@
 {
-  "baghdad_clean": {
-    "query": "Baghdad night bridge river lights",
-    "context_ar": "جسر بغداد ليلاً خلف عداد مؤشر GTMI",
-    "motif": "skyline",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "baghdad_skyline": {
-    "query": "Baghdad city skyline architecture Iraq",
-    "context_ar": "أفق بغداد ومؤسسات الدولة",
-    "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "baghdad_nasa": {
-    "query": "NASA ISS orbital view of Iraq Baghdad Tigris",
-    "context_ar": "صورة فضائية لبغداد ليلاً",
-    "motif": "orbital",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "baghdad_path": {
-    "query": "traditional Arab commercial souk market street commerce",
-    "context_ar": "رسم على كل طلب تجاري: من يتحمل الكلفة النهائية؟",
-    "motif": "arch",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "baghdad_arches_fix2": {
-    "query": "Baghdad arches historic architecture Iraq",
-    "context_ar": "أقواس بغداد التراثية — عقبات التطبيق",
-    "motif": "arch",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "baghdad_medical": {
-    "query": "Baghdad medical city building architecture",
-    "context_ar": "مدينة الطب ومشاريع الإعمار",
-    "motif": "skyline",
+  "amman": {
     "accent": "TEAL",
-    "transparent": false
-  },
-  "baghdad_view_crop": {
-    "query": "Baghdad aerial view cityscape Iraq",
-    "context_ar": "مشهد عام لبغداد — الجهات الموزعة",
+    "context_ar": "عمّان — نموذج وزارة الاقتصاد الرقمي والريادة",
     "motif": "skyline",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "dawn_baghdad": {
-    "query": "Baghdad sunrise dawn Tigris river",
-    "context_ar": "فجر بغداد — المعيار والاختبارات",
-    "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "bridge_night": {
-    "query": "modern enterprise server hardware memory modules network infrastructure",
-    "context_ar": "أدوات وخوادم تقنية قائمة تحت سقف واحد — التكامل مقابل الازدواجية",
-    "motif": "skyline",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "ziggurat": {
-    "query": "Ziggurat of Ur Nasiriyah Sumerian temple facade",
-    "context_ar": "زقورة أور — بوابة أور والخدمات الحكومية",
-    "motif": "ziggurat",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "ziggurat_first": {
-    "query": "Ziggurat of Ur Mesopotamia heritage",
-    "context_ar": "أور وبداية الكتابة والدولة الرقمية",
-    "motif": "ziggurat",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "cuneiform": {
-    "query": "Mesopotamian cuneiform clay brick tablet inscription",
-    "context_ar": "ألواح الطين والكتابة المسمارية",
-    "motif": "tablet",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "market_baghdad": {
-    "query": "local bazaar market shops Iraq",
-    "context_ar": "السوق العراقي وحركة البيع اليومية",
-    "motif": "market",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "kirkuk_bazaar": {
-    "query": "bazaar market stalls Iraq commerce",
-    "context_ar": "السوق التجاري وحساب التجارة الإلكترونية",
-    "motif": "market",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "kirkuk_bazaar2": {
-    "query": "vaulted brick bazaar commercial market arcade",
-    "context_ar": "المتاجر الصغيرة وحركة البيع بالسوق وتكاليف التوصيل",
-    "motif": "market",
-    "accent": "CORAL",
+    "query": "Amman Jordan skyline night architecture",
     "transparent": false
   },
   "antar_square": {
-    "query": "Baghdad square monument city traffic",
+    "accent": "CORAL",
     "context_ar": "ساحة بغدادية — دمج الوزارات 2015",
     "motif": "skyline",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "greenzone": {
-    "query": "Baghdad government district architecture",
-    "context_ar": "المنطقة الخضراء ومقر مجلس الوزراء",
-    "motif": "skyline",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "univ_gate_baghdad": {
-    "query": "University of Baghdad Al-Kindy campus students courtyard Iraq",
-    "context_ar": "بوابة الجامعة — احتجاجات هيئة البحث العلمي",
-    "motif": "arch",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "amman": {
-    "query": "Amman Jordan skyline night architecture",
-    "context_ar": "عمّان — نموذج وزارة الاقتصاد الرقمي والريادة",
-    "motif": "skyline",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "riyadh": {
-    "query": "Riyadh Saudi Arabia skyline night",
-    "context_ar": "الرياض — مقارنة مؤشر نضج الحكومة الرقمية",
-    "motif": "skyline",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "servers_noir": {
-    "query": "dark server room network rack lights",
-    "context_ar": "خوادم مراكز البيانات والسيادة الرقمية",
-    "motif": "servers",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "servers_cern": {
-    "query": "computing data center server hall",
-    "context_ar": "البنية التحتية السحابية ومراكز المعالجة",
-    "motif": "servers",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "servers_cables": {
-    "query": "network switch ethernet cables data center",
-    "context_ar": "كابلات الربط الشبكي بين الدوائر",
-    "motif": "servers",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "datacenter": {
-    "query": "modern data center server room",
-    "context_ar": "مركز البيانات الوطني والتحول الرقمي",
-    "motif": "servers",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "datacenter2": {
-    "query": "unbranded server rack corridor blue lighting data center",
-    "context_ar": "البنية التقنية للوزارة والعقبات",
-    "motif": "servers",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "earth_night": {
-    "query": "Earth at night city lights space NASA",
-    "context_ar": "الكرة الأرضية ليلاً — التطبيقات والبوابات العالمية",
-    "motif": "orbital",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "oilfield": {
-    "query": "oil pumpjack field industrial sunset",
-    "context_ar": "حقول النفط — 88% من إيرادات الدولة",
-    "motif": "industrial",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "portcrane": {
-    "query": "shipping port gantry cranes containers",
-    "context_ar": "موانئ وكمارك — الإيرادات غير النفطية",
-    "motif": "industrial",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "terminal_cranes": {
-    "query": "container terminal port cranes sunset",
-    "context_ar": "محطة حاويات — مقارنة حجم التجارة الإلكترونية",
-    "motif": "industrial",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "container_lift": {
-    "query": "shipping container crane port logistics",
-    "context_ar": "حاوية شحن — إيرادات الكمارك 2.6 تريليون",
-    "motif": "industrial",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s31-dollar-bundles-pexels-john-guccione": {
-    "query": "Baghdad Tigris economic corridor bridge Iraq",
-    "context_ar": "حسابات الدولة 2025 وكشف التوفير بالدولار",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "wallet_coins": {
-    "query": "smartphone payment mobile phone screen",
-    "context_ar": "التحول لصفر نقد والمحفظة الإلكترونية والدفع عبر الهاتف",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "piggy": {
-    "query": "savings piggy bank finance cash",
-    "context_ar": "94% من العملة خارج المصارف",
-    "motif": "finance",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "calculator": {
-    "query": "financial calculator desk accounting",
-    "context_ar": "حسابات المحاور والنسب المالية",
-    "motif": "finance",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "card_laptop": {
-    "query": "credit card laptop online shopping payment",
-    "context_ar": "الدفع الإلكتروني وبوابات البطاقات",
-    "motif": "commerce",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "paper_stack": {
-    "query": "policy study report notebook office desk review",
-    "context_ar": "دراسة الجدوى — 133 صفحة",
-    "motif": "documents",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "documents": {
-    "query": "official paper documents folders dossiers archive",
-    "context_ar": "مسودة القانون والوثائق الرسمية",
-    "motif": "documents",
-    "accent": "SKY",
+    "query": "Baghdad square monument city traffic",
     "transparent": false
   },
   "archive": {
-    "query": "government archive folders shelves",
+    "accent": "GOLD",
     "context_ar": "أرشيف الدولة والشفافية",
     "motif": "documents",
-    "accent": "GOLD",
+    "query": "government archive folders shelves",
     "transparent": false
   },
   "archive_shelves": {
-    "query": "archive library shelves files binders",
+    "accent": "CORAL",
     "context_ar": "أرشيف المعاملات والورق والمراجعات",
     "motif": "documents",
+    "query": "parliament library reading room archive",
+    "transparent": false
+  },
+  "baghdad_arches_fix2": {
     "accent": "CORAL",
+    "context_ar": "أقواس بغداد التراثية — عقبات التطبيق",
+    "motif": "arch",
+    "query": "Baghdad arches historic architecture Iraq",
     "transparent": false
   },
-  "filecabinets": {
-    "query": "institutional archive shelves filing cabinets folders",
-    "context_ar": "خزائن الملفات والميزانية",
-    "motif": "documents",
+  "baghdad_clean": {
     "accent": "SKY",
+    "context_ar": "جسر بغداد ليلاً خلف عداد مؤشر GTMI",
+    "motif": "skyline",
+    "query": "Baghdad night bridge river lights",
     "transparent": false
   },
-  "inbox": {
-    "query": "office paper inbox trays desk",
-    "context_ar": "عدّ الخدمات الإلكترونية مقابل الورقية",
-    "motif": "documents",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic": {
-    "query": "paper documents folders archive desk",
-    "context_ar": "أكوام المعاملات الورقية — سؤال التعليقات",
-    "motif": "documents",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "signing": {
-    "query": "signing official legal document pen",
-    "context_ar": "توقيع القوانين والتوقيع الإلكتروني",
-    "motif": "documents",
+  "baghdad_medical": {
     "accent": "TEAL",
+    "context_ar": "مدينة الطب ومشاريع الإعمار",
+    "motif": "skyline",
+    "query": "Baghdad medical city building architecture",
     "transparent": false
   },
-  "signing_directive_fix": {
-    "query": "hand signing official directive paper",
-    "context_ar": "توجيه رئيس الوزراء وقانون 17/2024",
-    "motif": "documents",
+  "baghdad_nasa": {
+    "accent": "SKY",
+    "context_ar": "صورة فضائية لبغداد ليلاً",
+    "motif": "orbital",
+    "query": "NASA ISS orbital view of Iraq Baghdad Tigris",
+    "transparent": false
+  },
+  "baghdad_path": {
     "accent": "GOLD",
+    "context_ar": "رسم على كل طلب تجاري: من يتحمل الكلفة النهائية؟",
+    "motif": "arch",
+    "query": "traditional Arab commercial souk market street commerce",
     "transparent": false
   },
-  "stamp_office": {
-    "query": "modern institutional cabinet conference hall interior architecture",
-    "context_ar": "ختم القرار الرسمي 590 مقابل 950",
-    "motif": "office",
-    "accent": "CORAL",
+  "baghdad_skyline": {
+    "accent": "GOLD",
+    "context_ar": "أفق بغداد ومؤسسات الدولة",
+    "motif": "skyline",
+    "query": "Baghdad city skyline architecture Iraq",
     "transparent": false
   },
-  "gavel": {
-    "query": "judge wooden gavel courtroom law",
-    "context_ar": "المحكمة الاتحادية وحسم القانون",
-    "motif": "law",
-    "accent": "CORAL",
+  "baghdad_view_crop": {
+    "accent": "VIOLET",
+    "context_ar": "مشهد عام لبغداد — الجهات الموزعة",
+    "motif": "skyline",
+    "query": "Baghdad aerial view cityscape Iraq",
     "transparent": false
   },
   "boardroom": {
-    "query": "government conference meeting table room",
+    "accent": "SKY",
     "context_ar": "اجتماعات الصلاحيات وتقاسم الحقيبة",
     "motif": "office",
-    "accent": "SKY",
+    "query": "yatomi city library bookshelves interior",
     "transparent": false
   },
-  "planning_desk": {
-    "query": "architectural planning desk documents",
-    "context_ar": "التخطيط ودراسة الجدوى",
-    "motif": "office",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "office_night_fix": {
-    "query": "modern office buildings illuminated night skyline",
-    "context_ar": "مبنى الشركة العامة لنظم المعلومات",
+  "bridge_night": {
+    "accent": "TEAL",
+    "context_ar": "أدوات وخوادم تقنية قائمة تحت سقف واحد — التكامل مقابل الازدواجية",
     "motif": "skyline",
+    "query": "Baghdad Iraq night city buildings infrastructure",
+    "transparent": false
+  },
+  "calculator": {
     "accent": "SKY",
-    "transparent": false
-  },
-  "door_open": {
-    "query": "open wooden door hallway light",
-    "context_ar": "باب الجلسة — المقاطعون مقابل الغائبين",
-    "motif": "arch",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s27-vault-door-commons-joe-mabel": {
-    "query": "Baghdad International Fair economic trade complex Iraq",
-    "context_ar": "خزينة الدولة وتقدير توفير 150 مليون",
+    "context_ar": "حسابات المحاور والنسب المالية",
     "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "cctv": {
-    "query": "security surveillance camera building",
-    "context_ar": "الرقابة ومن يطّلع على البيانات الحساسة",
-    "motif": "security",
-    "accent": "CORAL",
+    "query": "financial calculator desk accounting",
     "transparent": false
   },
   "calendar": {
-    "query": "wall calendar dates schedule",
+    "accent": "CORAL",
     "context_ar": "غياب موعد معلن لإقرار قانون البيانات",
     "motif": "documents",
+    "query": "desk workspace coffee schedule smartphone",
+    "transparent": false
+  },
+  "card_laptop": {
+    "accent": "TEAL",
+    "context_ar": "الدفع الإلكتروني وبوابات البطاقات",
+    "motif": "commerce",
+    "query": "credit card laptop online shopping payment",
+    "transparent": false
+  },
+  "cctv": {
     "accent": "CORAL",
+    "context_ar": "الرقابة ومن يطّلع على البيانات الحساسة",
+    "motif": "security",
+    "query": "security surveillance camera building",
     "transparent": false
   },
-  "lab": {
-    "query": "scientific research laboratory equipment",
-    "context_ar": "مختبرات البحث العلمي وممكنات الابتكار",
-    "motif": "science",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "researcher_fix2": {
-    "query": "scientist researcher laboratory microscope",
-    "context_ar": "كوادر هيئة البحث العلمي ومستقبل البحث",
-    "motif": "science",
-    "accent": "TEAL",
+  "container_lift": {
+    "accent": "SKY",
+    "context_ar": "حاوية شحن — إيرادات الكمارك 2.6 تريليون",
+    "motif": "industrial",
+    "query": "shipping container crane port logistics",
     "transparent": false
   },
   "covid_antigen_test": {
-    "query": "medical rapid test kit healthcare",
+    "accent": "CORAL",
     "context_ar": "منصة عراق باس القديمة زمن كورونا",
     "motif": "science",
-    "accent": "CORAL",
+    "query": "laboratory microscope medical science",
     "transparent": false
   },
-  "phone_blank": {
-    "query": "hand holding smartphone dark background",
-    "context_ar": "شاشة الهاتف — التطبيقات والضرائب",
-    "motif": "mobile",
+  "cpu_processor": {
     "accent": "SKY",
+    "context_ar": "معالج سيليكوني رقمي حديث يرمز لبداية الدولة الرقمية",
+    "motif": "servers",
+    "query": "AMD CPU silicon microprocessor gold pins dark studio macro",
     "transparent": false
   },
-  "phone_paper_fix": {
-    "query": "institutional archive shelves paper ledgers files bureaucracy",
-    "context_ar": "تقديم إلكتروني من الموبايل ثم العودة إلى المعاملات الورقية والأرشيف",
-    "motif": "mobile",
-    "accent": "CORAL",
+  "cuneiform": {
+    "accent": "GOLD",
+    "context_ar": "ألواح الطين والكتابة المسمارية",
+    "motif": "tablet",
+    "query": "Mesopotamian cuneiform clay brick tablet inscription",
     "transparent": false
   },
-  "phone_upload_crop": {
-    "query": "smartphone screen document upload",
-    "context_ar": "تطبيق حكومي يتعطل من أول يوم",
-    "motif": "mobile",
+  "datacenter": {
+    "accent": "SKY",
+    "context_ar": "مركز البيانات الوطني والتحول الرقمي",
+    "motif": "servers",
+    "query": "modern data center server room",
+    "transparent": false
+  },
+  "datacenter2": {
+    "accent": "VIOLET",
+    "context_ar": "البنية التقنية للوزارة والعقبات",
+    "motif": "servers",
+    "query": "unbranded server rack corridor blue lighting data center",
+    "transparent": false
+  },
+  "dawn_baghdad": {
+    "accent": "GOLD",
+    "context_ar": "فجر بغداد — المعيار والاختبارات",
+    "motif": "skyline",
+    "query": "Baghdad sunrise dawn Tigris river",
+    "transparent": false
+  },
+  "documents": {
+    "accent": "SKY",
+    "context_ar": "مسودة القانون والوثائق الرسمية",
+    "motif": "documents",
+    "query": "library bookshelves archive interior",
+    "transparent": false
+  },
+  "door_open": {
+    "accent": "GOLD",
+    "context_ar": "باب الجلسة — المقاطعون مقابل الغائبين",
+    "motif": "arch",
+    "query": "meeting room table office interior",
+    "transparent": false
+  },
+  "earth_night": {
+    "accent": "SKY",
+    "context_ar": "الكرة الأرضية ليلاً — التطبيقات والبوابات العالمية",
+    "motif": "orbital",
+    "query": "Earth at night city lights space NASA",
+    "transparent": false
+  },
+  "filecabinets": {
+    "accent": "SKY",
+    "context_ar": "خزائن الملفات والميزانية",
+    "motif": "documents",
+    "query": "library reading room archive shelves",
+    "transparent": false
+  },
+  "gavel": {
     "accent": "CORAL",
+    "context_ar": "المحكمة الاتحادية وحسم القانون",
+    "motif": "law",
+    "query": "judge wooden gavel courtroom law",
+    "transparent": false
+  },
+  "greenzone": {
+    "accent": "SKY",
+    "context_ar": "المنطقة الخضراء ومقر مجلس الوزراء",
+    "motif": "skyline",
+    "query": "Baghdad government district architecture",
+    "transparent": false
+  },
+  "inbox": {
+    "accent": "SKY",
+    "context_ar": "عدّ الخدمات الإلكترونية مقابل الورقية",
+    "motif": "documents",
+    "query": "town hall council chamber table desk interior",
+    "transparent": false
+  },
+  "kirkuk_bazaar": {
+    "accent": "GOLD",
+    "context_ar": "السوق التجاري وحساب التجارة الإلكترونية",
+    "motif": "market",
+    "query": "bazaar market stalls Iraq commerce",
+    "transparent": false
+  },
+  "kirkuk_bazaar2": {
+    "accent": "CORAL",
+    "context_ar": "المتاجر الصغيرة وحركة البيع بالسوق وتكاليف التوصيل",
+    "motif": "market",
+    "query": "bazaar market street stone architecture",
+    "transparent": false
+  },
+  "lab": {
+    "accent": "TEAL",
+    "context_ar": "مختبرات البحث العلمي وممكنات الابتكار",
+    "motif": "science",
+    "query": "scientific research laboratory equipment",
+    "transparent": false
+  },
+  "market_baghdad": {
+    "accent": "TEAL",
+    "context_ar": "السوق العراقي وحركة البيع اليومية",
+    "motif": "market",
+    "query": "Erbil Qaisari bazaar Iraq retail market commerce",
+    "transparent": false
+  },
+  "office_night_fix": {
+    "accent": "SKY",
+    "context_ar": "مبنى الشركة العامة لنظم المعلومات",
+    "motif": "skyline",
+    "query": "modern office buildings illuminated night skyline",
+    "transparent": false
+  },
+  "oilfield": {
+    "accent": "GOLD",
+    "context_ar": "حقول النفط — 88% من إيرادات الدولة",
+    "motif": "industrial",
+    "query": "oil pumpjack field industrial sunset",
+    "transparent": false
+  },
+  "paper_stack": {
+    "accent": "GOLD",
+    "context_ar": "دراسة الجدوى — 133 صفحة",
+    "motif": "documents",
+    "query": "town hall council chamber interior architecture",
     "transparent": false
   },
   "pexels_17155842": {
-    "query": "cybersecurity digital data protection screen",
+    "accent": "TEAL",
     "context_ar": "حماية البيانات وحقوق الباحثين بالقانون",
     "motif": "security",
-    "accent": "TEAL",
+    "query": "cybersecurity digital data protection screen",
     "transparent": false
   },
   "pexels_3778622": {
-    "query": "Baghdad Iraq night city lights orbital ISS",
+    "accent": "GOLD",
     "context_ar": "وزير يمثّل الملف داخل مجلس الوزراء",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad Iraq night city lights orbital ISS",
     "transparent": false
   },
   "pexels_5807811": {
-    "query": "person using smartphone mobile app",
+    "accent": "TEAL",
     "context_ar": "معاملة حقيقية تكتمل من الموبايل",
     "motif": "mobile",
-    "accent": "TEAL",
+    "query": "smartphone mobile phone hand",
     "transparent": false
   },
   "pexels_744461": {
-    "query": "historic archive corridor perspective",
+    "accent": "GOLD",
     "context_ar": "جسر النهاية نحو فيديو وزارة العلوم والتكنولوجيا",
     "motif": "arch",
-    "accent": "GOLD",
+    "query": "historic archive corridor perspective",
     "transparent": false
   },
   "pexels_7968067": {
-    "query": "Baghdad Tigris river skyline civic architecture Iraq",
+    "accent": "GOLD",
     "context_ar": "ملفات التحول والذكاء والأمن السيبراني المبعثرة في العراق",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad Tigris river skyline civic architecture Iraq",
     "transparent": false
   },
-  "s12_ur_portal_1048": {
-    "query": "datacenter server racks digital government portal infrastructure",
-    "context_ar": "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية",
-    "motif": "servers",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s13_iraqpass_identity": {
-    "query": "biometric digital identity smartphone authentication",
-    "context_ar": "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا",
-    "motif": "security",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "s18_iraqi_cloud_promise": {
-    "query": "modern cloud computing server aisle blue lighting",
-    "context_ar": "الوعد الثالث: بناء سحابة عراقية داخل البلد",
-    "motif": "servers",
+  "phone_blank": {
     "accent": "SKY",
-    "transparent": false
-  },
-  "s19_national_cloud_2023": {
-    "query": "data center server hall enterprise infrastructure",
-    "context_ar": "مشروع السحابة الوطنية المرحلة الأولى آب 2023",
-    "motif": "servers",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "s19_datacenter_transfer_2025": {
-    "query": "server rack fiber patch panel cabling",
-    "context_ar": "انتقال مهام مركز البيانات الوطني بتشرين الثاني 2025",
-    "motif": "network",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s19b_cloud_timeline_infrastructure": {
-    "query": "server room racks data center architecture",
-    "context_ar": "مسار البنية السحابية والتفاهمات غير الملزمة",
-    "motif": "servers",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "s20_cloud_parallel_or_continue": {
-    "query": "cloud datacenter server racks aisle infrastructure",
-    "context_ar": "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟",
-    "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s21b_dinar_exchange_rate": {
-    "query": "Iraqi dinar one dinar banknote Central Bank of Iraq currency",
-    "context_ar": "تحويل تقدير التجارة الإلكترونية بسعر صرف الدينار العراقي",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s29b_ecommerce_tax_ceiling": {
-    "query": "local commercial bazaar market stalls commerce",
-    "context_ar": "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات",
-    "motif": "market",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s33b_half_oil_day_export": {
-    "query": "oil terminal export pipeline industrial dusk",
-    "context_ar": "مقارنة العائد الضريبي الرقمي بنصف يوم تصدير نفط",
-    "motif": "industrial",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s35_digital_vs_oil_gap": {
-    "query": "cargo port shipping containers industrial twilight",
-    "context_ar": "فجوة العائد الرقمي عن الإيرادات النفطية والكمارك",
-    "motif": "industrial",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s36_why_ministry_born": {
-    "query": "Baghdad petroleum energy infrastructure skyline",
-    "context_ar": "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟",
-    "motif": "industrial",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s45_boycott_blocs_chamber": {
-    "query": "parliament plenary hall empty rows seats",
-    "context_ar": "الكتل النيابية المقاطعة لجلسة استكمال الكابينة",
-    "motif": "parliament",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s46_cabinet_expansion_25": {
-    "query": "cabinet council conference table government hall",
-    "context_ar": "الاعتراض على توسيع الحكومة إلى 25 وزيراً وسط الأزمة المالية",
-    "motif": "office",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s48_boycotters_vs_absent": {
-    "query": "Baghdad civic landmark Iraqi flag building",
-    "context_ar": "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى",
-    "motif": "parliament",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s50_yasiri_25_departments": {
-    "query": "modern ministerial conference boardroom table",
-    "context_ar": "تحذير هيام الياسري من 25 قسماً و75 شعبة إدارية جديدة",
-    "motif": "documents",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s51_second_formula_sections": {
-    "query": "parliament press conference podium hall",
-    "context_ar": "الصيغة الثانية المنقولة عن المؤتمر: 25 قسماً وعشرات الشعب",
-    "motif": "parliament",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s53f_celebrity_ad_fees": {
-    "query": "smartphone social media advertisement screen",
-    "context_ar": "رسوم إعلانات السوشال ميديا والمشاهير خارج الموازنة المعلنة",
+    "context_ar": "شاشة الهاتف — التطبيقات والضرائب",
     "motif": "mobile",
+    "query": "hand holding smartphone dark background",
+    "transparent": false
+  },
+  "phone_paper_fix": {
     "accent": "CORAL",
+    "context_ar": "تقديم إلكتروني من الموبايل ثم العودة إلى المعاملات الورقية والأرشيف",
+    "motif": "mobile",
+    "query": "Mosul public library Iraq archive building",
     "transparent": false
   },
-  "s55_seven_directorates_org": {
-    "query": "modern government technology command center servers",
-    "context_ar": "سبع دوائر جديدة مجالاتها الاقتصاد الرقمي والحوكمة والذكاء الاصطناعي",
-    "motif": "servers",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s62_ministry_name_shrunk": {
-    "query": "legislative council assembly hall institutional interior",
-    "context_ar": "قرار البرلمان بالاسم الكامل مقابل اختصار الاسم في الواجهة الرسمية",
-    "motif": "parliament",
+  "phone_upload_crop": {
     "accent": "CORAL",
+    "context_ar": "تطبيق حكومي يتعطل من أول يوم",
+    "motif": "mobile",
+    "query": "smartphone hand mobile camera screen",
     "transparent": false
   },
-  "s69_nine_years_limbo": {
-    "query": "Baghdad Old Government Diwan historic civic facade Iraq",
-    "context_ar": "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024",
-    "motif": "orbital",
+  "piggy": {
     "accent": "CORAL",
-    "transparent": false
-  },
-  "s71_four_thousand_researchers": {
-    "query": "Baghdad street citizens crowd Iraq",
-    "context_ar": "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر",
-    "motif": "market",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s76_scientific_research_future": {
-    "query": "scientific laboratory researcher equipment optics",
-    "context_ar": "مصير البحث العلمي بين المشاريع الاقتصادية وخشية التهميش",
-    "motif": "science",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "s78_internet_legacy_training": {
-    "query": "fiber optic infrastructure cables telecom network room",
-    "context_ar": "العقبات العملية: ضعف الإنترنت والأنظمة القديمة ونقص التدريب",
-    "motif": "servers",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s80_global_payment_gateways": {
-    "query": "global payment gateways datacenter network infrastructure",
-    "context_ar": "بوابات الدفع العالمية مثل Stripe و PayPal غير متوفرة في العراق",
-    "motif": "orbital",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "s81_gateway_commission_cap": {
-    "query": "online payment credit card laptop ecommerce",
-    "context_ar": "سقف عمولة بوابات الدفع المرخصة 3% مع الرسوم الثابتة",
-    "motif": "commerce",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s81b_international_sale_fee": {
-    "query": "international card payment terminal laptop desk",
-    "context_ar": "أثر العمولة والرسوم الثابتة على عملية بيع دولي بمئة ألف دينار",
-    "motif": "commerce",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s81d_local_card_sale": {
-    "query": "Baghdad modern commercial mall local retail Iraq",
-    "context_ar": "عمولة البطاقات المحلية على المبيعات داخل العراق",
-    "motif": "arch",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "s81d2_small_ticket_fee": {
-    "query": "retail banking counter financial transaction",
-    "context_ar": "أثر الرسم الثابت على المشتريات الصغيرة دون خمسة آلاف دينار",
+    "context_ar": "94% من العملة خارج المصارف",
     "motif": "finance",
-    "accent": "CORAL",
+    "query": "savings piggy bank finance cash",
     "transparent": false
   },
-  "s81e_merchant_alternatives": {
-    "query": "Iraq commercial bazaar merchants Erbil market",
-    "context_ar": "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة",
-    "motif": "market",
+  "planning_desk": {
     "accent": "GOLD",
-    "transparent": false
-  },
-  "s82_ecommerce_regulation_2025": {
-    "query": "Iraq commercial marketplace ecommerce regulation Erbil",
-    "context_ar": "نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025",
-    "motif": "market",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s83_payment_dispute_gap": {
-    "query": "traditional bazaar souk marketplace street",
-    "context_ar": "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري",
-    "motif": "market",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s84_ai_power_cooling_compute": {
-    "query": "high performance computing server corridor cooling",
-    "context_ar": "متطلبات دائرة الذكاء الاصطناعي: قواعد بيانات مفتوحة وكهرباء وتبريد",
-    "motif": "servers",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "s85_four_authorities_mandate": {
-    "query": "institutional governance conference hall table",
-    "context_ar": "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي",
+    "context_ar": "التخطيط ودراسة الجدوى",
     "motif": "office",
-    "accent": "GOLD",
+    "query": "architectural planning desk documents",
     "transparent": false
   },
-  "s86_digital_sovereignty_center": {
-    "query": "network operations data center blue server racks",
-    "context_ar": "مركز بغداد الرقمي وتقاطع شعار السيادة الرقمية بين الوزارتين",
-    "motif": "servers",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s87_sensitive_geo_cyber_transfer": {
-    "query": "classified government archival folders security",
-    "context_ar": "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية",
-    "motif": "security",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s90_unified_hall_servers": {
-    "query": "unified datacenter hall server racks infrastructure",
-    "context_ar": "تجميع بيانات الدولة والمواطنين تحت سقف واحد وتطبيق موحد",
-    "motif": "servers",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s91_privacy_law_draft_only": {
-    "query": "judicial gavel data protection legislation",
-    "context_ar": "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط",
-    "motif": "documents",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s92b_data_governance_controls": {
-    "query": "modern institutional executive boardroom governance oversight table",
-    "context_ar": "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي وضوابط حوكمة البيانات",
-    "motif": "office",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s93_digital_transform_hub": {
-    "query": "modern high performance computing data center server corridor",
-    "context_ar": "دائرة مستقلة أم مدموجة: مراكز البيانات والتحول الرقمي والأمن السيبراني",
-    "motif": "city",
+  "portcrane": {
     "accent": "TEAL",
+    "context_ar": "موانئ وكمارك — الإيرادات غير النفطية",
+    "motif": "industrial",
+    "query": "shipping port gantry cranes containers",
     "transparent": false
   },
-  "s94_no_minister_no_budget": {
-    "query": "Baghdad government ministerial district architecture",
-    "context_ar": "غياب وزير وميزانية مستقلة شلّ الربط بين الدوائر",
+  "researcher_fix2": {
+    "accent": "TEAL",
+    "context_ar": "كوادر هيئة البحث العلمي ومستقبل البحث",
+    "motif": "science",
+    "query": "scientist researcher laboratory microscope",
+    "transparent": false
+  },
+  "riyadh": {
+    "accent": "SKY",
+    "context_ar": "الرياض — مقارنة مؤشر نضج الحكومة الرقمية",
     "motif": "skyline",
+    "query": "Riyadh Saudi Arabia skyline night",
+    "transparent": false
+  },
+  "s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic": {
+    "accent": "GOLD",
+    "context_ar": "أكوام المعاملات الورقية — سؤال التعليقات",
+    "motif": "documents",
+    "query": "library conference hall bookshelves interior",
+    "transparent": false
+  },
+  "s02_nolaw_supreme_court": {
     "accent": "CORAL",
+    "context_ar": "مطرقة قضائية ترمز إلى غياب الإطار القانوني التشريعي",
+    "motif": "law",
+    "query": "judicial wooden gavel law legislation framework",
     "transparent": false
   },
-  "s96_dedicated_ministry_case": {
-    "query": "modern government headquarters architecture daylight",
-    "context_ar": "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات",
+  "s03_pocket_baghdad_tigris": {
+    "accent": "GOLD",
+    "context_ar": "بغداد ليلاً على ضفتي دجلة خلف بطاقة كلفة التأسيس والتوسع الإداري",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad Iraq Tigris River institutional cityscape",
     "transparent": false
   },
-  "s99_market_esignature_activation": {
-    "query": "Iraqi commercial street bazaar market Sulaymaniyah Iraq",
-    "context_ar": "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي",
-    "motif": "market",
+  "s04_dollar_central_bank_baghdad": {
     "accent": "GOLD",
+    "context_ar": "بغداد ليلاً على ضفتي نهر دجلة — هل يكون الاقتصاد الرقمي الثاني بعد النفط؟",
+    "motif": "finance",
+    "query": "Baghdad Tigris River night cityscape Iraq orbital view",
+    "transparent": false
+  },
+  "s05_gtmi_datacenter_racks": {
+    "accent": "TEAL",
+    "context_ar": "خوادم وبنية مركز بيانات خلف مؤشر النضج الرقمي GTMI",
+    "motif": "servers",
+    "query": "Data center server rack hardware",
+    "transparent": false
+  },
+  "s09_iraq_pass_microchip": {
+    "accent": "SKY",
+    "context_ar": "شريحة رقمية إلكترونية خلف بطاقة الهوية الموحدة عراق باس",
+    "motif": "security",
+    "query": "Microchip digital circuit board",
     "transparent": false
   },
   "s100_competitor_not_unifier": {
-    "query": "Baghdad Tigris riverfront skyline architecture twilight Iraq",
+    "accent": "GOLD",
     "context_ar": "هل يكون الوزير موحّداً للجهات أم منافساً لها؟",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad Tigris riverfront skyline architecture twilight Iraq",
     "transparent": false
   },
   "s101_central_bank_monetary": {
-    "query": "Baghdad modern institutional architecture bank district",
+    "accent": "TEAL",
     "context_ar": "السياسة النقدية وإصدار العملة حصراً بيد البنك المركزي",
     "motif": "skyline",
-    "accent": "TEAL",
+    "query": "Baghdad Iraq historic architecture landmark",
     "transparent": false
   },
   "s102_gtmi_index_recall": {
-    "query": "Baghdad riverfront night skyline bridge lights",
+    "accent": "GOLD",
     "context_ar": "العودة لمؤشر البنك الدولي لنضج الحكومة الرقمية GTMI 2025",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad riverfront night skyline bridge lights",
     "transparent": false
   },
   "s103_public_services_64": {
-    "query": "citizen using laptop online public services portal",
+    "accent": "TEAL",
     "context_ar": "محور تقديم الخدمات العامة في العراق: نحو 64%",
     "motif": "commerce",
-    "accent": "TEAL",
+    "query": "houmet souk traditional architecture public district",
     "transparent": false
   },
   "s105_citizen_engagement_25": {
-    "query": "Al-Mutanabbi Street Baghdad citizens public civic life Iraq",
+    "accent": "CORAL",
     "context_ar": "محور مشاركة المواطنين والبيانات المفتوحة: نحو 25%",
     "motif": "market",
-    "accent": "CORAL",
+    "query": "Al-Mutanabbi Street Baghdad citizens public civic life Iraq",
     "transparent": false
   },
   "s106_gtmi_core_and_total": {
-    "query": "ethernet network connector blue digital infrastructure",
+    "accent": "GOLD",
     "context_ar": "محور الأنظمة الأساسية 60% والنتيجة الكلية للعراق 46.42%",
     "motif": "servers",
-    "accent": "GOLD",
+    "query": "ethernet network connector blue digital infrastructure",
     "transparent": false
   },
   "s107_governance_real_problem": {
-    "query": "Iraq orbital satellite view national governance infrastructure",
+    "accent": "CORAL",
     "context_ar": "المشكلة الحقيقية في الحوكمة والتشريعات ومشاركة المواطن في العراق",
     "motif": "skyline",
-    "accent": "CORAL",
+    "query": "Iraq Tigris river northern orbital view",
     "transparent": false
   },
   "s110_gtmi_benchmark_tigris": {
-    "query": "Tigris river Baghdad sunrise morning horizon",
+    "accent": "GOLD",
     "context_ar": "أرقام GTMI كمعيار لقياس وعد الوزارة والاختبارات الثلاثة",
     "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s111_three_practical_tests": {
-    "query": "illuminated night river bridge perspective",
-    "context_ar": "ثلاثة اختبارات عملية للحكم على أداء الوزارة",
-    "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s111_test_transparent_account": {
-    "query": "Iraqi dinar currency transparent budget audit",
-    "context_ar": "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي",
-    "motif": "finance",
-    "accent": "GOLD",
+    "query": "Tigris river Baghdad sunrise morning horizon",
     "transparent": false
   },
   "s111_test_law_transparency": {
-    "query": "signing official legislation contract pen",
+    "accent": "TEAL",
     "context_ar": "الاختبار الثاني: قانون الوزارة ونشر دراسة الجدوى",
     "motif": "documents",
-    "accent": "TEAL",
+    "query": "signing official legislation contract pen",
+    "transparent": false
+  },
+  "s111_test_transparent_account": {
+    "accent": "GOLD",
+    "context_ar": "الاختبار الأول: كشف حساب شفاف للتوفير الفعلي",
+    "motif": "finance",
+    "query": "Iraqi dinar currency transparent budget audit",
+    "transparent": false
+  },
+  "s111_three_practical_tests": {
+    "accent": "GOLD",
+    "context_ar": "ثلاثة اختبارات عملية للحكم على أداء الوزارة",
+    "motif": "skyline",
+    "query": "illuminated night river bridge perspective",
     "transparent": false
   },
   "s112_draft_law_signing": {
-    "query": "fountain pen signing official legal bill",
+    "accent": "TEAL",
     "context_ar": "إعداد مسودة قانون الوزارة خلال ثلاثة أشهر",
     "motif": "documents",
-    "accent": "TEAL",
+    "query": "library bookshelves interior archive",
     "transparent": false
   },
   "s113_draft_three_month_deadline": {
-    "query": "legal pen calendar draft law document",
+    "accent": "GOLD",
     "context_ar": "وعد الثلاثة أشهر لإعداد المسودة: وعد سياسي غير ملزم",
     "motif": "documents",
-    "accent": "GOLD",
+    "query": "library bookshelves interior reading room",
     "transparent": false
   },
   "s114_hundred_day_plan": {
-    "query": "Baghdad sunrise bridge skyline morning light",
+    "accent": "SKY",
     "context_ar": "خطة المئة يوم المنتهية أواخر شباط 2027",
     "motif": "skyline",
-    "accent": "SKY",
+    "query": "office building modern facade architecture",
     "transparent": false
   },
   "s115_draft_must_settle_powers": {
-    "query": "archive law binders institutional mandate",
+    "accent": "GOLD",
     "context_ar": "ما يجب أن تحسمه مسودة القانون من صلاحيات وكلفة",
     "motif": "documents",
-    "accent": "GOLD",
+    "query": "stadtbibliothek library architecture interior hall",
     "transparent": false
   },
   "s117b_hundred_day_requirements": {
-    "query": "night illuminated bridge urban milestone",
+    "accent": "SKY",
     "context_ar": "متطلبات خطة المئة يوم: بداية ونهاية ومخرجات واضحة",
     "motif": "skyline",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s118_transparent_savings_audit": {
-    "query": "government treasury archive audit files",
-    "context_ar": "كشف حساب شفاف يثبت التوفير الفعلي من أصل 150 مليون دولار",
-    "motif": "documents",
-    "accent": "GOLD",
+    "query": "modern office building glass architecture",
     "transparent": false
   },
   "s118_savings_150m_dollars": {
-    "query": "US dollar currency bundles treasury audit",
+    "accent": "GOLD",
     "context_ar": "تقدير توفير 150 مليون دولار سنوياً مقابل الحساب الفعلي",
     "motif": "finance",
+    "query": "US dollar currency bundles treasury audit",
+    "transparent": false
+  },
+  "s118_transparent_savings_audit": {
     "accent": "GOLD",
+    "context_ar": "كشف حساب شفاف يثبت التوفير الفعلي من أصل 150 مليون دولار",
+    "motif": "documents",
+    "query": "town hall council chamber interior architecture",
     "transparent": false
   },
   "s121_subscribe_january_return": {
-    "query": "Basrah Iraq civic museum architecture gallery",
+    "accent": "TEAL",
     "context_ar": "العودة بمتابعة منتصف كانون الثاني لفحص مسودة القانون",
     "motif": "skyline",
-    "accent": "TEAL",
+    "query": "Basrah Iraq civic museum architecture gallery",
     "transparent": false
   },
   "s121b_who_pays_who_benefits": {
-    "query": "Baghdad night illuminated boulevard traffic",
+    "accent": "GOLD",
     "context_ar": "من يدفع الكلفة ومن يستفيد من التشكيلات الجديدة؟",
     "motif": "skyline",
-    "accent": "GOLD",
+    "query": "Baghdad night illuminated boulevard traffic",
     "transparent": false
   },
   "s122_final_verdict_no_law": {
-    "query": "judicial wooden gavel courtroom verdict",
+    "accent": "CORAL",
     "context_ar": "الخلاصة: وزارة بلا قانون وبلا ميزانية وبلا صلاحيات محسومة",
     "motif": "law",
-    "accent": "CORAL",
+    "query": "judicial wooden gavel courtroom verdict",
     "transparent": false
   },
   "s123_year_2015_warning": {
-    "query": "historic government archive shelves records",
+    "accent": "CORAL",
     "context_ar": "درس عام 2015: إلغاء وزارة العلوم وتعليق 11 ألف موظف تسع سنين",
     "motif": "documents",
-    "accent": "CORAL",
+    "query": "central library bookshelves interior architecture",
     "transparent": false
   },
   "s124_end_bridge_science_story": {
-    "query": "Baghdad Iraq night city horizon digital governance orbital view",
+    "accent": "GOLD",
     "context_ar": "أفق بغداد ليلاً — جسر الختام نحو اختبار المعاملة الرقمية في الحلقة القادمة",
     "motif": "skyline",
+    "query": "Baghdad Iraq night city horizon digital governance orbital view",
+    "transparent": false
+  },
+  "s12_ur_portal_1048": {
     "accent": "GOLD",
+    "context_ar": "بوابة أور: 1048 خدمة معلنة مقابل 603 رقمية فعلية",
+    "motif": "servers",
+    "query": "datacenter server racks digital government portal infrastructure",
+    "transparent": false
+  },
+  "s13_iraqpass_identity": {
+    "accent": "TEAL",
+    "context_ar": "التباس اسم تطبيق عراق باس بين الهوية الرقمية ومنصة كورونا",
+    "motif": "security",
+    "query": "smartphone mobile hand technology internet",
+    "transparent": false
+  },
+  "s16_digital_dinar_bank": {
+    "accent": "GOLD",
+    "context_ar": "جسر الجادرية والمحور المالي قرب البنك المركزي العراقي في بغداد",
+    "motif": "finance",
+    "query": "Baghdad Jadriya bridge Tigris financial district Central Bank of Iraq",
+    "transparent": false
+  },
+  "s18_iraqi_cloud_promise": {
+    "accent": "SKY",
+    "context_ar": "الوعد الثالث: بناء سحابة عراقية داخل البلد",
+    "motif": "servers",
+    "query": "ethernet switch network server hardware data",
+    "transparent": false
+  },
+  "s19_datacenter_transfer_2025": {
+    "accent": "SKY",
+    "context_ar": "انتقال مهام مركز البيانات الوطني بتشرين الثاني 2025",
+    "motif": "network",
+    "query": "server rack fiber patch panel cabling",
+    "transparent": false
+  },
+  "s19_national_cloud_2023": {
+    "accent": "TEAL",
+    "context_ar": "مشروع السحابة الوطنية المرحلة الأولى آب 2023",
+    "motif": "servers",
+    "query": "data center server hall enterprise infrastructure",
+    "transparent": false
+  },
+  "s19b_cloud_timeline_infrastructure": {
+    "accent": "VIOLET",
+    "context_ar": "مسار البنية السحابية والتفاهمات غير الملزمة",
+    "motif": "servers",
+    "query": "high performance computing server racks data center",
+    "transparent": false
+  },
+  "s20_cloud_parallel_or_continue": {
+    "accent": "GOLD",
+    "context_ar": "هل تستكمل الوزارة السحابة القائمة أم تفتح مشروعاً موازياً؟",
+    "motif": "skyline",
+    "query": "small form factor computer pc hardware",
+    "transparent": false
+  },
+  "s21b_dinar_exchange_rate": {
+    "accent": "GOLD",
+    "context_ar": "تحويل تقدير التجارة الإلكترونية بسعر صرف الدينار العراقي",
+    "motif": "finance",
+    "query": "Iraq Euphrates river lake orbital view",
+    "transparent": false
+  },
+  "s24_social_ads_skyline_dusk": {
+    "accent": "VIOLET",
+    "context_ar": "جسر الشهداء على نهر دجلة في بغداد عند الغروب",
+    "motif": "skyline",
+    "query": "Baghdad Iraq Tigris river night orbital view",
+    "transparent": false
+  },
+  "s27-vault-door-commons-joe-mabel": {
+    "accent": "GOLD",
+    "context_ar": "خزينة الدولة وتقدير توفير 150 مليون",
+    "motif": "finance",
+    "query": "Baghdad International Fair economic trade complex Iraq",
+    "transparent": false
+  },
+  "s29b_ecommerce_tax_ceiling": {
+    "accent": "CORAL",
+    "context_ar": "السقف الحسابي لضريبة التجارة الإلكترونية مقابل المليارات",
+    "motif": "market",
+    "query": "houmt souk bazaar market architecture",
+    "transparent": false
+  },
+  "s31-dollar-bundles-pexels-john-guccione": {
+    "accent": "GOLD",
+    "context_ar": "حسابات الدولة 2025 وكشف التوفير بالدولار",
+    "motif": "finance",
+    "query": "harbor port ships maritime trade economy",
+    "transparent": false
+  },
+  "s33b_half_oil_day_export": {
+    "accent": "GOLD",
+    "context_ar": "مقارنة العائد الضريبي الرقمي بنصف يوم تصدير نفط",
+    "motif": "industrial",
+    "query": "oil terminal export pipeline industrial dusk",
+    "transparent": false
+  },
+  "s35_digital_vs_oil_gap": {
+    "accent": "SKY",
+    "context_ar": "فجوة العائد الرقمي عن الإيرادات النفطية والكمارك",
+    "motif": "industrial",
+    "query": "teti ship cargo vessel maritime transport",
+    "transparent": false
+  },
+  "s36_why_ministry_born": {
+    "accent": "GOLD",
+    "context_ar": "إذا المنصات قائمة والكاش سائد فلماذا وُلدت الوزارة؟",
+    "motif": "industrial",
+    "query": "Baghdad petroleum energy infrastructure skyline",
+    "transparent": false
+  },
+  "s37_timeline_iraq_flag": {
+    "accent": "GOLD",
+    "context_ar": "مبنى مؤسسي حديث خلف الخط الزمني لتأسيس الوزارة",
+    "motif": "office",
+    "query": "Modern institutional government high-rise architecture",
+    "transparent": false
+  },
+  "s42_vote_parliament_hall": {
+    "accent": "GOLD",
+    "context_ar": "قاعة مجلس تشريعي خلف بطاقة التصويت النيابي",
+    "motif": "parliament",
+    "query": "Parliament legislative assembly chamber seats",
+    "transparent": false
+  },
+  "s44_cv_verdict_modern_plaza": {
+    "accent": "TEAL",
+    "context_ar": "مقر مؤسسي حديث خلف بطاقة تقييم التجربة المؤسسية",
+    "motif": "office",
+    "query": "Modern institutional office plaza",
+    "transparent": false
+  },
+  "s45_boycott_blocs_chamber": {
+    "accent": "CORAL",
+    "context_ar": "الكتل النيابية المقاطعة لجلسة استكمال الكابينة",
+    "motif": "parliament",
+    "query": "parliament chamber seats interior",
+    "transparent": false
+  },
+  "s46_cabinet_expansion_25": {
+    "accent": "CORAL",
+    "context_ar": "الاعتراض على توسيع الحكومة إلى 25 وزيراً وسط الأزمة المالية",
+    "motif": "office",
+    "query": "mining chemical combine assembly hall interior",
+    "transparent": false
+  },
+  "s48_boycotters_vs_absent": {
+    "accent": "GOLD",
+    "context_ar": "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى",
+    "motif": "parliament",
+    "query": "Baghdad civic landmark Iraqi flag building",
+    "transparent": false
+  },
+  "s50_yasiri_25_departments": {
+    "accent": "CORAL",
+    "context_ar": "تحذير هيام الياسري من 25 قسماً و75 شعبة إدارية جديدة",
+    "motif": "documents",
+    "query": "government banquet oslo city hall interior",
+    "transparent": false
+  },
+  "s51_second_formula_sections": {
+    "accent": "SKY",
+    "context_ar": "الصيغة الثانية المنقولة عن المؤتمر: 25 قسماً وعشرات الشعب",
+    "motif": "parliament",
+    "query": "parliament press conference podium hall",
     "transparent": false
   },
   "s52b_ministry_staff_office": {
-    "query": "modern institutional ministry office interior workspace",
-    "context_ar": "مكاتب إدارية ومؤسساتية حديثة لكوادر الوزارة",
-    "motif": "office",
     "accent": [
       240,
       180,
       41
     ],
-    "transparent": false
-  },
-  "cpu_processor": {
-    "query": "AMD CPU silicon microprocessor gold pins dark studio macro",
-    "context_ar": "معالج سيليكوني رقمي حديث يرمز لبداية الدولة الرقمية",
-    "motif": "servers",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s02_nolaw_supreme_court": {
-    "query": "judicial wooden gavel law legislation framework",
-    "context_ar": "مطرقة قضائية ترمز إلى غياب الإطار القانوني التشريعي",
-    "motif": "law",
-    "accent": "CORAL",
-    "transparent": false
-  },
-  "s03_pocket_baghdad_tigris": {
-    "query": "Baghdad Iraq Tigris River institutional cityscape",
-    "context_ar": "بغداد ليلاً على ضفتي دجلة خلف بطاقة كلفة التأسيس والتوسع الإداري",
-    "motif": "skyline",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s04_dollar_central_bank_baghdad": {
-    "query": "Baghdad Tigris River night cityscape Iraq orbital view",
-    "context_ar": "بغداد ليلاً على ضفتي نهر دجلة — هل يكون الاقتصاد الرقمي الثاني بعد النفط؟",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s05_gtmi_datacenter_racks": {
-    "query": "Data center server rack hardware",
-    "context_ar": "خوادم وبنية مركز بيانات خلف مؤشر النضج الرقمي GTMI",
-    "motif": "servers",
-    "accent": "TEAL",
-    "transparent": false
-  },
-  "s09_iraq_pass_microchip": {
-    "query": "Microchip digital circuit board",
-    "context_ar": "شريحة رقمية إلكترونية خلف بطاقة الهوية الموحدة عراق باس",
-    "motif": "security",
-    "accent": "SKY",
-    "transparent": false
-  },
-  "s16_digital_dinar_bank": {
-    "query": "Baghdad Jadriya bridge Tigris financial district Central Bank of Iraq",
-    "context_ar": "جسر الجادرية والمحور المالي قرب البنك المركزي العراقي في بغداد",
-    "motif": "finance",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s24_social_ads_skyline_dusk": {
-    "query": "Baghdad Tigris river bridge dusk skyline Iraq",
-    "context_ar": "جسر الشهداء على نهر دجلة في بغداد عند الغروب",
-    "motif": "skyline",
-    "accent": "VIOLET",
-    "transparent": false
-  },
-  "s37_timeline_iraq_flag": {
-    "query": "Modern institutional government high-rise architecture",
-    "context_ar": "مبنى مؤسسي حديث خلف الخط الزمني لتأسيس الوزارة",
+    "context_ar": "مكاتب إدارية ومؤسساتية حديثة لكوادر الوزارة",
     "motif": "office",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s42_vote_parliament_hall": {
-    "query": "Parliament legislative assembly chamber seats",
-    "context_ar": "قاعة مجلس تشريعي خلف بطاقة التصويت النيابي",
-    "motif": "parliament",
-    "accent": "GOLD",
-    "transparent": false
-  },
-  "s44_cv_verdict_modern_plaza": {
-    "query": "Modern institutional office plaza",
-    "context_ar": "مقر مؤسسي حديث خلف بطاقة تقييم التجربة المؤسسية",
-    "motif": "office",
-    "accent": "TEAL",
+    "query": "modern institutional ministry office interior workspace",
     "transparent": false
   },
   "s53_budget_modern_office": {
-    "query": "Modern institutional finance headquarters",
+    "accent": "GOLD",
     "context_ar": "واجهة مبنى مالي مؤسسي خلف بطاقة الموازنة والتخصيصات",
     "motif": "finance",
-    "accent": "GOLD",
+    "query": "Modern institutional finance headquarters",
     "transparent": false
   },
   "s53c_article19_court_hall": {
-    "query": "Courthouse institutional legal facade",
+    "accent": "CORAL",
     "context_ar": "مبنى قضائي وتشريعي خلف بطاقة المادة 19 من قانون الموازنة",
     "motif": "law",
-    "accent": "CORAL",
+    "query": "Courthouse institutional legal facade",
     "transparent": false
   },
   "s53e_budget_dates_baghdad_view": {
-    "query": "Aerial view of Baghdad Iraq",
+    "accent": "GOLD",
     "context_ar": "منظر جوي لمدينة بغداد خلف بطاقة تواريخ الموازنة",
     "motif": "city",
+    "query": "Aerial view of Baghdad Iraq",
+    "transparent": false
+  },
+  "s53f_celebrity_ad_fees": {
+    "accent": "CORAL",
+    "context_ar": "رسوم إعلانات السوشال ميديا والمشاهير خارج الموازنة المعلنة",
+    "motif": "mobile",
+    "query": "smartphone social media advertisement screen",
+    "transparent": false
+  },
+  "s55_seven_directorates_org": {
     "accent": "GOLD",
+    "context_ar": "سبع دوائر جديدة مجالاتها الاقتصاد الرقمي والحوكمة والذكاء الاصطناعي",
+    "motif": "servers",
+    "query": "control room monitors operations center",
+    "transparent": false
+  },
+  "s62_ministry_name_shrunk": {
+    "accent": "CORAL",
+    "context_ar": "قرار البرلمان بالاسم الكامل مقابل اختصار الاسم في الواجهة الرسمية",
+    "motif": "parliament",
+    "query": "assembly hall institutional building architecture",
     "transparent": false
   },
   "s68_merged2015_science_lab": {
-    "query": "University science research laboratory building",
+    "accent": "SKY",
     "context_ar": "مبنى مختبرات وبحوث جامعية خلف بطاقة دمج وزارة العلوم 2015",
     "motif": "science",
+    "query": "library bookshelves academic research interior",
+    "transparent": false
+  },
+  "s69_nine_years_limbo": {
+    "accent": "CORAL",
+    "context_ar": "تسع سنوات معلّقة بلا غطاء قانوني من 2015 حتى قانون 17/2024",
+    "motif": "orbital",
+    "query": "Baghdad Old Government Diwan historic civic facade Iraq",
+    "transparent": false
+  },
+  "s71_four_thousand_researchers": {
+    "accent": "GOLD",
+    "context_ar": "نحو 4000 موظف وباحث في هيئة البحث العلمي حسب الكوادر",
+    "motif": "market",
+    "query": "Baghdad street citizens crowd Iraq",
+    "transparent": false
+  },
+  "s76_scientific_research_future": {
+    "accent": "VIOLET",
+    "context_ar": "مصير البحث العلمي بين المشاريع الاقتصادية وخشية التهميش",
+    "motif": "science",
+    "query": "electron microscope science technology laboratory",
+    "transparent": false
+  },
+  "s78_internet_legacy_training": {
+    "accent": "CORAL",
+    "context_ar": "العقبات العملية: ضعف الإنترنت والأنظمة القديمة ونقص التدريب",
+    "motif": "servers",
+    "query": "fiber optic infrastructure cables telecom network room",
+    "transparent": false
+  },
+  "s80_global_payment_gateways": {
+    "accent": "VIOLET",
+    "context_ar": "بوابات الدفع العالمية مثل Stripe و PayPal غير متوفرة في العراق",
+    "motif": "orbital",
+    "query": "computer case hardware server electronics",
+    "transparent": false
+  },
+  "s81_gateway_commission_cap": {
+    "accent": "CORAL",
+    "context_ar": "سقف عمولة بوابات الدفع المرخصة 3% مع الرسوم الثابتة",
+    "motif": "commerce",
+    "query": "online payment credit card laptop ecommerce",
+    "transparent": false
+  },
+  "s81b_international_sale_fee": {
+    "accent": "GOLD",
+    "context_ar": "أثر العمولة والرسوم الثابتة على عملية بيع دولي بمئة ألف دينار",
+    "motif": "commerce",
+    "query": "teti ship cargo vessel international trade",
+    "transparent": false
+  },
+  "s81d2_small_ticket_fee": {
+    "accent": "CORAL",
+    "context_ar": "أثر الرسم الثابت على المشتريات الصغيرة دون خمسة آلاف دينار",
+    "motif": "finance",
+    "query": "souk bazaar lanterns market commerce",
+    "transparent": false
+  },
+  "s81d_local_card_sale": {
+    "accent": "TEAL",
+    "context_ar": "عمولة البطاقات المحلية على المبيعات داخل العراق",
+    "motif": "arch",
+    "query": "houmt souk mosque architecture market district",
+    "transparent": false
+  },
+  "s81e_merchant_alternatives": {
+    "accent": "GOLD",
+    "context_ar": "بدائل الدفع المتاحة للتاجر العراقي وشروط كل منصة",
+    "motif": "market",
+    "query": "public market bazaar commerce stalls",
+    "transparent": false
+  },
+  "s82_ecommerce_regulation_2025": {
     "accent": "SKY",
+    "context_ar": "نظام تنظيم التجارة الإلكترونية رقم 4 لسنة 2025",
+    "motif": "market",
+    "query": "houmet souk historic architecture market district",
+    "transparent": false
+  },
+  "s83_payment_dispute_gap": {
+    "accent": "CORAL",
+    "context_ar": "غياب آلية خاصة لحل نزاعات الدفع الإلكتروني بين التاجر والمشتري",
+    "motif": "market",
+    "query": "medina souk market bazaar commerce",
+    "transparent": false
+  },
+  "s84_ai_power_cooling_compute": {
+    "accent": "VIOLET",
+    "context_ar": "متطلبات دائرة الذكاء الاصطناعي: قواعد بيانات مفتوحة وكهرباء وتبريد",
+    "motif": "servers",
+    "query": "high performance computing server corridor cooling",
+    "transparent": false
+  },
+  "s85_four_authorities_mandate": {
+    "accent": "GOLD",
+    "context_ar": "توزّع الصلاحيات بين الوزارة الجديدة والاتصالات وهيئة الإعلام والمركزي",
+    "motif": "office",
+    "query": "institutional governance conference hall table",
+    "transparent": false
+  },
+  "s86_digital_sovereignty_center": {
+    "accent": "SKY",
+    "context_ar": "مركز بغداد الرقمي وتقاطع شعار السيادة الرقمية بين الوزارتين",
+    "motif": "servers",
+    "query": "modern enterprise data center server aisle racks infrastructure",
+    "transparent": false
+  },
+  "s87_sensitive_geo_cyber_transfer": {
+    "accent": "CORAL",
+    "context_ar": "نقل قسم البيانات الجغرافية وملفات الأمن السيبراني لوزارة مدنية",
+    "motif": "security",
+    "query": "server room racks data center",
+    "transparent": false
+  },
+  "s90_unified_hall_servers": {
+    "accent": "GOLD",
+    "context_ar": "تجميع بيانات الدولة والمواطنين تحت سقف واحد وتطبيق موحد",
+    "motif": "servers",
+    "query": "small form factor pc computer hardware system",
+    "transparent": false
+  },
+  "s91_privacy_law_draft_only": {
+    "accent": "CORAL",
+    "context_ar": "غياب قانون نافذ لحماية البيانات الشخصية: المشروع مسودة فقط",
+    "motif": "documents",
+    "query": "library bookshelves archive reading room",
+    "transparent": false
+  },
+  "s92b_data_governance_controls": {
+    "accent": "SKY",
+    "context_ar": "اللجنة العليا للتحول الرقمي والذكاء الاصطناعي وضوابط حوكمة البيانات",
+    "motif": "office",
+    "query": "modern glass towers skyline institutional architecture digital governance",
+    "transparent": false
+  },
+  "s93_digital_transform_hub": {
+    "accent": "TEAL",
+    "context_ar": "دائرة مستقلة أم مدموجة: مراكز البيانات والتحول الرقمي والأمن السيبراني",
+    "motif": "city",
+    "query": "modern high performance computing data center server corridor",
+    "transparent": false
+  },
+  "s94_no_minister_no_budget": {
+    "accent": "CORAL",
+    "context_ar": "غياب وزير وميزانية مستقلة شلّ الربط بين الدوائر",
+    "motif": "skyline",
+    "query": "Baghdad government ministerial district architecture",
+    "transparent": false
+  },
+  "s96_dedicated_ministry_case": {
+    "accent": "GOLD",
+    "context_ar": "حجة مؤيدي الوزارة: وزارة متفرغة لربط البيانات وتحديث التشريعات",
+    "motif": "skyline",
+    "query": "government banquet oslo city hall architecture",
+    "transparent": false
+  },
+  "s99_market_esignature_activation": {
+    "accent": "GOLD",
+    "context_ar": "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي",
+    "motif": "market",
+    "query": "Mosul spice market street Iraq commerce",
+    "transparent": false
+  },
+  "servers_cables": {
+    "accent": "SKY",
+    "context_ar": "كابلات الربط الشبكي بين الدوائر",
+    "motif": "servers",
+    "query": "network switch ethernet cables data center",
+    "transparent": false
+  },
+  "servers_cern": {
+    "accent": "TEAL",
+    "context_ar": "البنية التحتية السحابية ومراكز المعالجة",
+    "motif": "servers",
+    "query": "fiber optic cables communications cabinet network",
+    "transparent": false
+  },
+  "servers_noir": {
+    "accent": "VIOLET",
+    "context_ar": "خوادم مراكز البيانات والسيادة الرقمية",
+    "motif": "servers",
+    "query": "dark server room network rack lights",
+    "transparent": false
+  },
+  "signing": {
+    "accent": "TEAL",
+    "context_ar": "توقيع القوانين والتوقيع الإلكتروني",
+    "motif": "documents",
+    "query": "signing official legal document pen",
+    "transparent": false
+  },
+  "signing_directive_fix": {
+    "accent": "GOLD",
+    "context_ar": "توجيه رئيس الوزراء وقانون 17/2024",
+    "motif": "documents",
+    "query": "hand signing official directive paper",
+    "transparent": false
+  },
+  "stamp_office": {
+    "accent": "CORAL",
+    "context_ar": "ختم القرار الرسمي 590 مقابل 950",
+    "motif": "office",
+    "query": "assembly hall conference interior",
+    "transparent": false
+  },
+  "terminal_cranes": {
+    "accent": "GOLD",
+    "context_ar": "محطة حاويات — مقارنة حجم التجارة الإلكترونية",
+    "motif": "industrial",
+    "query": "container terminal port cranes sunset",
+    "transparent": false
+  },
+  "univ_gate_baghdad": {
+    "accent": "CORAL",
+    "context_ar": "بوابة الجامعة — احتجاجات هيئة البحث العلمي",
+    "motif": "arch",
+    "query": "University of Baghdad Al-Kindy campus students courtyard Iraq",
+    "transparent": false
+  },
+  "wallet_coins": {
+    "accent": "GOLD",
+    "context_ar": "التحول لصفر نقد والمحفظة الإلكترونية والدفع عبر الهاتف",
+    "motif": "finance",
+    "query": "smartphone hand mobile screen",
+    "transparent": false
+  },
+  "ziggurat": {
+    "accent": "GOLD",
+    "context_ar": "زقورة أور — بوابة أور والخدمات الحكومية",
+    "motif": "ziggurat",
+    "query": "Ziggurat of Ur Nasiriyah Sumerian temple facade",
+    "transparent": false
+  },
+  "ziggurat_first": {
+    "accent": "GOLD",
+    "context_ar": "أور وبداية الكتابة والدولة الرقمية",
+    "motif": "ziggurat",
+    "query": "Ziggurat of Ur Mesopotamia heritage",
     "transparent": false
   }
 }

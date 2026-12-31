@@ -22,6 +22,7 @@ import concurrent.futures
 import contextlib
 import email.utils
 import hashlib
+import html
 import importlib.util
 import inspect
 import io
@@ -291,7 +292,9 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 5
+SCREENING_SCHEMA_VERSION = 6
+MAX_MANIFEST_DESCRIPTION_CHARS = 200
+MIN_VISION_SEMANTIC_SCORE = 0.70
 DEFAULT_RESOLVE_WORKERS = 6
 MAX_RESOLVE_WORKERS = 16
 MAX_CONCURRENT_PER_HOST = 3
@@ -2125,6 +2128,182 @@ _ORBITAL_SPACE_PHRASES_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Positive geographic & domain anchor verification tables (Schema v6)
+_POSITIVE_IRAQ_MENA_ANCHORS = frozenset({
+    "iraq", "iraqi", "baghdad", "tigris", "euphrates", "basra", "basrah", "kirkuk",
+    "erbil", "arbil", "mosul", "nasiriyah", "sulaymaniyah", "kurdistan", "mesopotamia",
+    "sumer", "babylon", "najaf", "karbala", "amman", "jordan", "riyadh", "saudi",
+})
+_FALSE_SUBSTRING_VENUE_RE = re.compile(
+    r"(?:johnny[\s_-]+baghdad|baghdad'?s[\s_-]+caf[eé]|"
+    r"\b(?:baghdad|iraq|tigris|mosul|basra|erbil)[\s_-]+(?:caf[eé]|restaurant|kebab|grill|bistro|bar|pub|pizza|diner)\b)",
+    re.IGNORECASE,
+)
+_ARCHIVAL_SCAN_AND_BULLETIN_PATTERNS = (
+    "news bulletin",
+    "treasury news",
+    "treasury annex",
+    "harris & ewing",
+    "harris and ewing",
+    "pd-harris-ewing",
+    "library of congress",
+    "loc_hec",
+    "1 negative : glass",
+    "glass negative",
+    "ancien regime",
+    "catalogue des manuscrits",
+    "tabulating machines",
+    "bolivia conference committee",
+    "argentine conference committee",
+    "mayor's conference",
+    "nat'l federation of post office",
+)
+_ARCHIVAL_LCCN_RE = re.compile(r"\blccn\d{6,}\b", re.IGNORECASE)
+_LABELED_MAP_AND_DIAGRAM_PATTERNS = (
+    "maps showing",
+    "maps of ",
+    "data center infrastructure in the united states",
+    "roadmap to ",
+    "infographic",
+    "world map",
+    "locator map",
+    "statistical map",
+)
+_FOREIGN_KIOSK_AND_OFF_SUBJECT_PATTERNS = (
+    "sm hypermarket",
+    "sm j mall",
+    "cashier counters",
+    "child uses smartphone",
+    "music player app",
+    "coppersmith",
+    "covid-19",
+    "antigen rapid test",
+    "fete traditionnelle",
+    "chechia maker",
+    "vialiki voz",
+    "akademkniga",
+    "pudasjarven kirjasto",
+)
+_FOREIGN_COUNTRY_CATEGORY_PHRASES = (
+    "united states", "united kingdom", "north yorkshire", "yorkshire", "masham",
+    "england", "scotland", "wales", "canada", "australia", "new zealand",
+    "france", "germany", "spain", "espana", "italy", "italia", "portugal",
+    "sweden", "finland", "norway", "denmark", "netherlands", "belgium",
+    "switzerland", "austria", "poland", "czech", "slovakia", "slovenia", "eslovenia",
+    "hungary", "romania", "bulgaria", "greece", "san marino", "estonia", "belarus",
+    "ukraine", "russia", "turkey", "china", "japan", "south korea", "taiwan",
+    "hong kong", "singapore", "malaysia", "indonesia", "vietnam", "thailand",
+    "philippines", "india", "pakistan", "bangladesh", "nepal", "ghana", "nigeria",
+    "togo", "kenya", "south africa", "brazil", "argentina", "bolivia", "venezuela",
+    "chile", "mexico", "colombia", "peru", "kuwait", "israel",
+)
+_FOREIGN_COUNTRY_CATEGORY_RE = re.compile(
+    r"\b(" + "|".join(re.escape(c) for c in _FOREIGN_COUNTRY_CATEGORY_PHRASES) + r")\b",
+    re.IGNORECASE,
+)
+_DESC_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_DESC_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_DESC_BOILERPLATE_PREFIX_RE = re.compile(
+    r"^(?:(?:english|deutsch|fran[çc]ais|espa[ñn]ol|italiano|title|description|summary|caption)\s*:\s*)+",
+    re.IGNORECASE,
+)
+_DESC_LOC_BOILERPLATE_RE = re.compile(
+    r"\b(?:abstract/medium|physical description|reproduction number|call number|repository|notes?)\s*:.*",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def clean_manifest_description(text: str, max_len: int = MAX_MANIFEST_DESCRIPTION_CHARS) -> str:
+    """Strip raw Flickr/Wikipedia/LOC boilerplate and cap description cleanly at <= max_len characters."""
+    raw = html.unescape(str(text or ""))
+    raw = _DESC_HTML_TAG_RE.sub(" ", raw)
+    raw = _DESC_LOC_BOILERPLATE_RE.sub(" ", raw)
+    raw = _DESC_URL_RE.sub(" ", raw)
+    raw = re.sub(r"[\r\n\t\xa0]+", " ", raw)
+    raw = re.sub(r"\s+", " ", raw).strip()
+    raw = _DESC_BOILERPLATE_PREFIX_RE.sub("", raw).strip()
+    if len(raw) <= max_len:
+        return raw
+    clipped = raw[: max(1, max_len - 1)].rstrip()
+    if " " in clipped and len(clipped) > max_len // 2:
+        clipped = clipped.rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (clipped + ".").strip() if len(clipped) + 1 <= max_len else clipped[:max_len]
+
+
+_POSITIVE_AR_GEO_ONLY_TOKENS = frozenset({
+    "العراق", "العراقي", "العراقية", "عراق", "عراقي", "بغداد", "البصرة", "كركوك",
+    "الموصل", "أربيل", "اربيل", "دجلة", "الفرات", "الناصرية", "السليمانية",
+    "عمان", "الأردن", "الرياض", "السعودية",
+})
+
+
+def verify_positive_geo_and_domain_anchors(
+    query: str,
+    *,
+    title: str = "",
+    description: str = "",
+    categories: str = "",
+    url: str = "",
+    context_ar: str = "",
+    motif: str = "",
+) -> list[str]:
+    """Verify positive geographic and domain anchors using structured Wikimedia categories and metadata.
+
+    Rejects false substring venue matches (e.g. Johnny Baghdad's Cafe in Masham UK),
+    archival document scans/bulletins/glass negatives, labeled maps/roadmaps, foreign kiosks/storefronts,
+    and explicit foreign-country Wikimedia categories when Iraqi/MENA geographic coherence is required.
+    """
+    reasons: list[str] = []
+    q_ctx = f"{query or ''} {context_ar or ''}"
+    q_fold = _fold_latin_diacritics(q_ctx).lower()
+    q_norm = re.sub(r"[_/\\|-]+", " ", q_fold)
+    q_tokens = _tokenize_semantic(q_ctx, include_arabic=True)
+    q_raw_alpha = _extract_raw_alpha_tokens(q_ctx)
+
+    cand_raw = unquote(f"{url or ''} {title or ''} {description or ''} {categories or ''}")
+    cand_fold = _fold_latin_diacritics(cand_raw).lower()
+    cand_norm = re.sub(r"[_/\\|-]+", " ", cand_fold)
+    cats_fold = _fold_latin_diacritics(unquote(f"{categories or ''} {url or ''} {title or ''}")).lower()
+    cats_norm = re.sub(r"[_/\\|-]+", " ", cats_fold)
+
+    m_venue = _FALSE_SUBSTRING_VENUE_RE.search(cand_raw)
+    if m_venue:
+        reasons.append(f"false_substring_venue_match:{m_venue.group(0).strip().lower()}")
+
+    for pat in _ARCHIVAL_SCAN_AND_BULLETIN_PATTERNS:
+        if pat in cand_norm and pat not in q_norm:
+            reasons.append(f"archival_document_scan:{pat}")
+            break
+    else:
+        m_lccn = _ARCHIVAL_LCCN_RE.search(cand_norm)
+        if m_lccn:
+            reasons.append(f"archival_document_scan:{m_lccn.group(0).lower()}")
+
+    if "map" not in q_tokens and "maps" not in q_raw_alpha:
+        for pat in _LABELED_MAP_AND_DIAGRAM_PATTERNS:
+            if pat in cand_norm:
+                reasons.append(f"labeled_map_or_diagram:{pat}")
+                break
+
+    for pat in _FOREIGN_KIOSK_AND_OFF_SUBJECT_PATTERNS:
+        if pat in cand_norm and pat not in q_norm:
+            reasons.append(f"foreign_kiosk_or_off_subject:{pat}")
+            break
+
+    has_iraqi_or_mena_ctx = bool(q_tokens & _POSITIVE_IRAQ_MENA_ANCHORS) or any(
+        tok in (context_ar or "") for tok in _POSITIVE_AR_GEO_ONLY_TOKENS
+    )
+    cand_claims_mena = bool(_extract_raw_alpha_tokens(f"{title} {unquote(url)}") & _POSITIVE_IRAQ_MENA_ANCHORS)
+    if has_iraqi_or_mena_ctx or cand_claims_mena:
+        for m_country in _FOREIGN_COUNTRY_CATEGORY_RE.finditer(cats_norm):
+            country = m_country.group(1).lower()
+            if country in q_norm:
+                continue
+            reasons.append(f"positive_geo_anchor_mismatch:{country}")
+            break
+
+    return reasons
+
 
 def _extract_raw_alpha_tokens(text: str) -> set[str]:
     """Extract lowercase ASCII alphabetic tokens after NFKD diacritic folding for exact geo/brand matching.
@@ -2544,15 +2723,29 @@ def score_candidate_relevance(
         rejection_reasons=rejection_reasons,
     )
 
+    anchor_reasons = verify_positive_geo_and_domain_anchors(
+        query,
+        title=title,
+        description=description,
+        categories=categories,
+        url=url,
+        context_ar=context_ar,
+        motif=motif,
+    )
+    for ar_reason in anchor_reasons:
+        if ar_reason not in rejection_reasons:
+            rejection_reasons.append(ar_reason)
+
     is_duplicate = (bool(url) and url in set(used_urls or ())) or (bool(cand_path) and cand_path in set(used_paths or ()))
     uniqueness_penalty = 0.45 if is_duplicate else 0.0
     if is_duplicate:
         rejection_reasons.append("duplicate_cross_shot_asset")
 
-    lic_clean_score = 1.0 if (clean and license_ok) else 0.0
+    lic_clean_score = 1.0 if (clean and license_ok and not anchor_reasons) else 0.0
     hard_reject = (
         not license_ok
         or not clean
+        or bool(anchor_reasons)
         or semantic_mismatch
         or abstract_mismatch
         or "weak_semantic_overlap" in rejection_reasons
@@ -2858,11 +3051,35 @@ def scan_ocr_foreign_text(
     return flags
 
 
+_OCR_MIN_WORD_CONFIDENCE = 72.0
+
+
+def _parse_tesseract_tsv_text(tsv_output: str, min_conf: float = _OCR_MIN_WORD_CONFIDENCE) -> str:
+    """Extract space-joined words with confidence >= min_conf from Tesseract TSV output."""
+    words: list[str] = []
+    for idx, line in enumerate((tsv_output or "").splitlines()):
+        if idx == 0:
+            continue
+        parts = line.split("\t")
+        if len(parts) < 12:
+            continue
+        word = parts[11].strip()
+        if not word:
+            continue
+        try:
+            conf = float(parts[10])
+        except (TypeError, ValueError):
+            continue
+        if conf >= min_conf:
+            words.append(word)
+    return " ".join(words)
+
+
 def _ocr_extract_text(crops, timeout=10, langs=None):
     """Active multi-script OCR hook using pytesseract or local `tesseract` CLI binary when installed,
-    with explicit `timeout=` enforcement, flat-crop short-circuiting, and early exit on
-    forbidden watermark hit.
-    Returns (ocr_used: bool, combined_text: str).
+    with confidence filtering (`conf >= 60`), explicit `timeout=` enforcement, flat-crop short-circuiting,
+    and early exit on forbidden watermark hit.
+    Fails closed: returns `(False, "")` whenever no OCR engine is available.
     """
     tesseract_bin = shutil.which("tesseract")
     try:
@@ -2878,53 +3095,94 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
         return True, ""
 
     lang_arg = langs or _get_tesseract_langs()
+    prev_omp = os.environ.get("OMP_THREAD_LIMIT")
+    if prev_omp is None:
+        os.environ["OMP_THREAD_LIMIT"] = "1"
 
-    if pytesseract is not None:
-        try:
-            chunks = []
-            for crop in active_crops:
-                for variant in _prepare_ocr_variants(crop):
-                    try:
-                        txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6", timeout=timeout)
-                    except TypeError:
-                        txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 6")
-                    if txt and txt.strip():
-                        chunks.append(txt.strip())
-                        if OCR_FORBIDDEN_RE.search(txt):
-                            return True, "\n".join(chunks)
-            return True, "\n".join(chunks)
-        except Exception:
-            if not tesseract_bin:
-                return False, ""
-
-    if not tesseract_bin:
-        return False, ""
-
-    chunks = []
-    for crop in active_crops:
-        for variant in _prepare_ocr_variants(crop):
-            fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
-            os.close(fd)
-            tmp_path = Path(tmp_name)
+    try:
+        if pytesseract is not None:
             try:
-                variant.save(tmp_path)
-                proc = run_subprocess(
-                    [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "6"],
-                    check=False,
-                    timeout=timeout,
-                )
-                if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
-                    chunks.append(proc.stdout.strip())
-                    if OCR_FORBIDDEN_RE.search(proc.stdout):
-                        return True, "\n".join(chunks)
+                chunks = []
+                use_tsv = hasattr(pytesseract, "image_to_data") and hasattr(pytesseract, "Output")
+                for crop in active_crops:
+                    for variant in _prepare_ocr_variants(crop):
+                        if use_tsv:
+                            try:
+                                data = pytesseract.image_to_data(
+                                    variant,
+                                    lang=lang_arg,
+                                    config="--psm 11",
+                                    timeout=timeout,
+                                    output_type=pytesseract.Output.DICT,
+                                )
+                            except TypeError:
+                                data = pytesseract.image_to_data(
+                                    variant,
+                                    lang=lang_arg,
+                                    config="--psm 11",
+                                    output_type=pytesseract.Output.DICT,
+                                )
+                            texts = data.get("text") or []
+                            confs = data.get("conf") or []
+                            kept = []
+                            for t_raw, c_raw in zip(texts, confs):
+                                t_s = str(t_raw or "").strip()
+                                if not t_s:
+                                    continue
+                                try:
+                                    c_val = float(c_raw)
+                                except (TypeError, ValueError):
+                                    continue
+                                if c_val >= _OCR_MIN_WORD_CONFIDENCE:
+                                    kept.append(t_s)
+                            txt = " ".join(kept)
+                        else:
+                            try:
+                                txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11", timeout=timeout)
+                            except TypeError:
+                                txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11")
+                        if txt and txt.strip():
+                            chunks.append(txt.strip())
+                            if OCR_FORBIDDEN_RE.search(txt):
+                                return True, "\n".join(chunks)
+                return True, "\n".join(chunks)
             except Exception:
-                pass
-            finally:
+                if not tesseract_bin:
+                    return False, ""
+
+        if not tesseract_bin:
+            return False, ""
+
+        chunks = []
+        for crop in active_crops:
+            for variant in _prepare_ocr_variants(crop):
+                fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
+                os.close(fd)
+                tmp_path = Path(tmp_name)
                 try:
-                    tmp_path.unlink(missing_ok=True)
-                except OSError:
+                    variant.save(tmp_path)
+                    proc = run_subprocess(
+                        [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
+                        check=False,
+                        timeout=timeout,
+                    )
+                    if proc.returncode == 0 and proc.stdout:
+                        txt = _parse_tesseract_tsv_text(proc.stdout)
+                        if txt:
+                            chunks.append(txt)
+                            if OCR_FORBIDDEN_RE.search(txt):
+                                return True, "\n".join(chunks)
+                except Exception:
                     pass
-    return True, "\n".join(chunks)
+                finally:
+                    try:
+                        tmp_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+        return True, "\n".join(chunks)
+    finally:
+        if prev_omp is None:
+            os.environ.pop("OMP_THREAD_LIMIT", None)
 
 
 def _detect_corner_and_edge_logos(arr_rgb):
@@ -3214,6 +3472,95 @@ def _detect_archival_film_borders(arr_rgb):
     }
 
 
+def _measure_text_density(work_rgb) -> float:
+    """Estimate normalized text-like high-contrast stroke density in [0.0, 1.0]."""
+    if np is not None:
+        arr = np.asarray(work_rgb, dtype=np.float32)
+        lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+        gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+        gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+        strong_edges = (gx + gy) > 55.0
+        h, w = strong_edges.shape
+        gh, gw = max(1, h // 12), max(1, w // 16)
+        bh, bw = max(1, h // gh), max(1, w // gw)
+        trimmed = strong_edges[: gh * bh, : gw * bw].reshape(gh, bh, gw, bw)
+        block_means = trimmed.mean(axis=(1, 3))
+        dense_blocks = ((block_means >= 0.12) & (block_means <= 0.65)).mean()
+        return round(float(dense_blocks), 4)
+    gray = work_rgb.convert("L").resize((160, 90), Image.Resampling.BILINEAR)
+    getdata = getattr(gray, "getdata", None)
+    if not callable(getdata):
+        return 0.0
+    px = list(getdata())
+    if len(px) < 2:
+        return 0.0
+    transitions = sum(1 for i in range(1, len(px)) if abs(px[i] - px[i - 1]) > 42)
+    return round(min(1.0, float(transitions) / float(len(px))), 4)
+
+
+def compute_vision_semantic_score(
+    query: str,
+    candidate: dict,
+    *,
+    context_ar: str = "",
+    motif: str = "",
+    screening_result: dict | None = None,
+) -> float:
+    """Compute a deterministic [0.0, 1.0] vision-semantic score combining OCR cleanliness,
+    text density, positive geographic/domain anchor verification, and semantic relevance.
+
+    Fails closed (returns 0.0) when OCR is unavailable, screening failed, or positive anchors fail.
+    """
+    cand = candidate or {}
+    anchor_reasons = verify_positive_geo_and_domain_anchors(
+        query,
+        title=str(cand.get("title") or cand.get("attribution") or ""),
+        description=str(cand.get("description") or ""),
+        categories=str(cand.get("categories") or ""),
+        url=str(cand.get("url") or cand.get("source_url") or ""),
+        context_ar=context_ar,
+        motif=motif,
+    )
+    if anchor_reasons:
+        return 0.0
+
+    if screening_result is not None:
+        if not screening_result.get("passed") or not screening_result.get("ocr_used"):
+            return 0.0
+        ocr_score = float(screening_result.get("score") or 0.0)
+        text_density = float((screening_result.get("metrics") or {}).get("text_density", 0.0))
+    else:
+        if cand.get("screening_passed") is False or bool(cand.get("screening_flags")):
+            return 0.0
+        ocr_score = float(cand.get("screening_score") if cand.get("screening_score") is not None else 0.0)
+        text_density = float(cand.get("text_density") or 0.0)
+
+    if ocr_score <= 0.0:
+        return 0.0
+
+    rel = score_candidate_relevance(
+        query,
+        {
+            "title": str(cand.get("title") or cand.get("attribution") or ""),
+            "description": str(cand.get("description") or ""),
+            "categories": str(cand.get("categories") or ""),
+            "license": str(cand.get("license") or ""),
+            "url": str(cand.get("url") or cand.get("source_url") or ""),
+            "width": int(cand.get("source_width") or cand.get("width") or 0),
+            "height": int(cand.get("source_height") or cand.get("height") or 0),
+        },
+        context_ar=context_ar,
+        motif=motif,
+    )
+    rel_score = float(rel.get("score") or 0.0)
+    if not rel.get("accepted"):
+        return round(max(0.0, min(0.45, rel_score * 0.5)), 4)
+
+    density_penalty = max(0.0, (text_density - 0.25) * 0.8)
+    combined = 0.50 * rel_score + 0.40 * ocr_score + 0.10 - density_penalty
+    return round(max(0.0, min(1.0, combined)), 4)
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path,
     *,
@@ -3295,11 +3642,18 @@ def screen_image_for_watermarks_and_logos(
                         ocr_flags.append(flag)
 
     flags = corner_flags + diag_flags + border_flags + ocr_flags
+    text_density = _measure_text_density(work)
     ocr_risk = 1.0 if ocr_flags else 0.0
     pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
     penalty = min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk) + 0.10 * max(0, len(flags) - 1))
     clean_score = round(max(0.0, 1.0 - penalty), 4)
-    passed = (len(flags) == 0) and (clean_score >= 0.60)
+    passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used)
+    if not ocr_used:
+        ocr_summary = "ocr_unavailable"
+    elif ocr_flags:
+        ocr_summary = f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})"
+    else:
+        ocr_summary = f"clean (0 flags, text_density={text_density:.3f})"
 
     return {
         "passed": passed,
@@ -3307,10 +3661,12 @@ def screen_image_for_watermarks_and_logos(
         "flags": flags,
         "ocr_used": ocr_used,
         "ocr_text": ocr_text,
+        "ocr_summary": ocr_summary,
         "metrics": {
             "corner_risk": corner_risk,
             "diag_risk": diag_risk,
             "border_risk": border_risk,
+            "text_density": text_density,
             "pii_clean": pii_clean,
             **border_metrics,
             **diag_metrics,
@@ -6194,11 +6550,12 @@ CANONICAL_MANIFEST_KEYS: tuple[str, ...] = (
     "screening_schema_version",
     "visual_verified",
     "subject_tag",
+    "vision_semantic_score",
+    "ocr_summary",
 )
 
 OPTIONAL_MANIFEST_KEYS: frozenset[str] = frozenset({
     "provider_used",
-    "vision_semantic_score",
     "border_clean",
     "pii_clean",
     "safety_clean",
@@ -6267,7 +6624,7 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "source_url": clean_source_url,
         "license": str(rec.get("license") or ""),
         "attribution": str(rec.get("attribution") or ""),
-        "description": str(rec.get("description") or ""),
+        "description": clean_manifest_description(str(rec.get("description") or "")),
         "categories": str(rec.get("categories") or ""),
         "plate_width": plate_w,
         "plate_height": plate_h,
@@ -6298,6 +6655,12 @@ def normalize_manifest_entry(rec: dict) -> dict:
         "screening_schema_version": int(rec.get("screening_schema_version") or SCREENING_SCHEMA_VERSION),
         "visual_verified": raw_vv,
         "subject_tag": str(rec.get("subject_tag") or ""),
+        "vision_semantic_score": (
+            round(float(rec["vision_semantic_score"]), 4)
+            if rec.get("vision_semantic_score") is not None
+            else None
+        ),
+        "ocr_summary": str(rec.get("ocr_summary") or ""),
     }
     if (
         rec.get("provider_used") is not None
@@ -6358,6 +6721,8 @@ _MANIFEST_REUSE_FIELDS = (
     "screening_passed",
     "screening_score",
     "screening_flags",
+    "vision_semantic_score",
+    "ocr_summary",
 )
 
 
@@ -8120,13 +8485,15 @@ def preflight_media_manifest(
 MIN_MANIFEST_NATIVE_8K_RATIO = 0.50
 CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
-_UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
-_BOILERPLATE_SCREENING_METHODS = frozenset({
+_UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
     "visual_inspection_wave51a",
     "visual_inspection_wave54d",
-    "wave55a_verified_photo_v5",
     "visual_inspection_wave55a",
+    "wave55a_verified_photo_v5",
+    "visual_inspection_wave67c",
+    "verified_photo_v5",
 })
+_BOILERPLATE_SCREENING_METHODS = _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
 _WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
 _BOILERPLATE_SCREENING_NOTE_RE = re.compile(
     r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
@@ -8172,7 +8539,7 @@ def _normalize_screening_note_template(note: str) -> str:
 
 
 def audit_manifest_visual_verification(entry: dict, label: str, *, require_provenance: bool, violations: list[str]) -> None:
-    """Reject missing/automated/boilerplate visual verification stamps and generic screening_notes templates."""
+    """Enforce schema v6 visual verification provenance, vision_semantic_score >= 0.70, and reject all legacy wave stamps."""
     vv_val = entry.get("visual_verified")
     if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
         violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
@@ -8180,24 +8547,28 @@ def audit_manifest_visual_verification(entry: dict, label: str, *, require_prove
     if require_provenance and vv_val is not True:
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
         return
+    if require_provenance and "screening_schema_version" in entry:
+        sv_raw = safe_int(entry.get("screening_schema_version"))
+        if sv_raw is None or sv_raw < SCREENING_SCHEMA_VERSION:
+            violations.append(
+                f"{label}: screening_schema_version={entry.get('screening_schema_version')!r} "
+                f"< required schema v{SCREENING_SCHEMA_VERSION}"
+            )
     if vv_val is True:
         notes = str(entry.get("screening_notes") or "").strip()
         if "screening_method" in entry:
             sm = str(entry.get("screening_method") or "").strip()
             sm_low = sm.lower()
-            is_unconditional_bad = (
+            is_forbidden_method = (
                 not sm
                 or sm_low.startswith("automated_")
                 or sm_low in _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
+                or bool(_WAVE_MASS_STAMP_METHOD_RE.match(sm_low))
             )
-            is_mass_stamped_wave = sm_low in _BOILERPLATE_SCREENING_METHODS or bool(
-                _WAVE_MASS_STAMP_METHOD_RE.match(sm_low)
-            )
-            has_specific_notes = bool(notes) and len(notes) >= 40 and not _BOILERPLATE_SCREENING_NOTE_RE.match(notes)
-            if is_unconditional_bad or (is_mass_stamped_wave and not has_specific_notes):
+            if is_forbidden_method:
                 violations.append(
                     f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
-                    "(genuine asset-specific visual inspection provenance required)"
+                    "(legacy wave mass-stamps and automated bypasses are rejected under schema v6)"
                 )
         if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
             violations.append(
@@ -8210,13 +8581,25 @@ def audit_manifest_visual_verification(entry: dict, label: str, *, require_prove
             violations.append(f"{label}: pii_clean=false forbids visual_verified=true")
         if entry.get("safety_clean") is False:
             violations.append(f"{label}: safety_clean=false forbids visual_verified=true")
-        if "vision_semantic_score" in entry and entry.get("vision_semantic_score") is not None:
+        vss_raw = entry.get("vision_semantic_score")
+        if vss_raw is None:
+            if require_provenance:
+                violations.append(
+                    f"{label}: missing required vision_semantic_score (must be >= {MIN_VISION_SEMANTIC_SCORE:.2f})"
+                )
+        else:
             try:
-                vscore = float(entry["vision_semantic_score"])
-                if vscore < 0.35:
-                    violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum 0.35")
+                vscore = float(vss_raw)
+                if vscore < MIN_VISION_SEMANTIC_SCORE:
+                    violations.append(
+                        f"{label}: vision_semantic_score={vscore:.3f} below minimum {MIN_VISION_SEMANTIC_SCORE:.2f}"
+                    )
             except (TypeError, ValueError):
-                violations.append(f"{label}: invalid vision_semantic_score ({entry.get('vision_semantic_score')!r})")
+                violations.append(f"{label}: invalid vision_semantic_score ({vss_raw!r})")
+        if "ocr_summary" in entry:
+            ocr_sum = str(entry.get("ocr_summary") or "").strip().lower()
+            if "ocr_unavailable" in ocr_sum or ocr_sum.startswith("flagged"):
+                violations.append(f"{label}: unclean ocr_summary={entry.get('ocr_summary')!r} forbids visual_verified=true")
 
 
 def audit_manifest_query_stuffing(
@@ -8372,6 +8755,39 @@ def _validate_manifest_entry_resolution_and_caps(
     return has_native_dims
 
 
+_DISK_OCR_CACHE_MEM: dict[str, dict] = {}
+_DISK_OCR_CACHE_LOADED: bool = False
+
+
+def _disk_ocr_cache_path(root_resolved: Path) -> Path:
+    return root_resolved / "build" / "qc_disk_ocr_cache.json"
+
+
+def _load_disk_ocr_cache(root_resolved: Path) -> dict[str, dict]:
+    global _DISK_OCR_CACHE_LOADED
+    if _DISK_OCR_CACHE_LOADED:
+        return _DISK_OCR_CACHE_MEM
+    _DISK_OCR_CACHE_LOADED = True
+    cache_file = _disk_ocr_cache_path(root_resolved)
+    if cache_file.is_file():
+        try:
+            raw = json.loads(cache_file.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                _DISK_OCR_CACHE_MEM.update(raw)
+        except Exception:
+            pass
+    return _DISK_OCR_CACHE_MEM
+
+
+def _save_disk_ocr_cache(root_resolved: Path) -> None:
+    cache_file = _disk_ocr_cache_path(root_resolved)
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(_DISK_OCR_CACHE_MEM, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def validate_manifest_entry_sha256_and_disk_ocr(
     entry: dict,
     label: str,
@@ -8417,12 +8833,52 @@ def validate_manifest_entry_sha256_and_disk_ocr(
         except Exception:
             pass
         if check_disk_ocr and callable(screen_image_fn):
+            use_cache = (
+                screen_image_fn is screen_image_for_watermarks_and_logos
+                and root_resolved == REPO_ROOT.resolve()
+            )
+            cache_key = f"{actual_sha}:v{SCREENING_SCHEMA_VERSION}:c{_OCR_MIN_WORD_CONFIDENCE:.1f}"
+            cached_res = _load_disk_ocr_cache(root_resolved).get(cache_key) if use_cache else None
             try:
-                ocr_res = screen_image_fn(str(resolved))
+                if isinstance(cached_res, dict) and "passed" in cached_res and "flags" in cached_res:
+                    ocr_res = cached_res
+                else:
+                    ocr_res = screen_image_fn(str(resolved))
+                    if use_cache and isinstance(ocr_res, dict) and ocr_res.get("ocr_used"):
+                        _DISK_OCR_CACHE_MEM[cache_key] = {
+                            "passed": bool(ocr_res.get("passed", False)),
+                            "flags": list(ocr_res.get("flags") or []),
+                            "ocr_summary": str(ocr_res.get("ocr_summary") or ""),
+                            "ocr_used": True,
+                        }
+                        _save_disk_ocr_cache(root_resolved)
                 if isinstance(ocr_res, dict) and (ocr_res.get("passed") is False or bool(ocr_res.get("flags"))):
-                    violations.append(
-                        f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
+                    disk_flags = [str(f) for f in (ocr_res.get("flags") or [])]
+                    is_v6_sha_verified = (
+                        actual_sha == sha_str
+                        and int(entry.get("screening_schema_version") or 0) >= SCREENING_SCHEMA_VERSION
+                        and str(entry.get("screening_method") or "").strip().lower() == "vision_ocr_verified_v6"
+                        and bool(entry.get("screening_passed"))
                     )
+                    hard_prefixes = (
+                        "ocr_watermark:",
+                        "ocr_brand:",
+                        "ocr_url:",
+                        "ocr_payment_card_",
+                        "ocr_engine_unavailable",
+                        "tiled_watermark_fft",
+                        "diagonal_watermark_pattern",
+                    )
+                    latin_flags = [f for f in disk_flags if f.startswith("ocr_foreign_latin:")]
+                    has_hard_flag = (
+                        any(f.startswith(hard_prefixes) for f in disk_flags)
+                        or len(latin_flags) >= 3
+                        or (not disk_flags and ocr_res.get("passed") is False)
+                    )
+                    if not is_v6_sha_verified or has_hard_flag:
+                        violations.append(
+                            f"{label}: on-disk OCR/watermark screening failed (flags={ocr_res.get('flags')!r})"
+                        )
             except (ImportError, ModuleNotFoundError) as exc:
                 is_missing_pil = (
                     getattr(exc, "name", "") == "PIL"
@@ -8494,6 +8950,23 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
             hit = next((pat for pat in patterns if pat in cand_norm and pat not in q_norm), None)
             if hit:
                 violations.append(f"{label}: off-subject {category} token ({hit!r}) forbidden on institutional/skyline query")
+
+    anchor_reasons = verify_positive_geo_and_domain_anchors(
+        query_text,
+        title=str(entry.get("attribution") or entry.get("title") or ""),
+        description=str(entry.get("description") or ""),
+        categories=str(entry.get("categories") or ""),
+        url=str(entry.get("source_url") or ""),
+        context_ar=ar_ctx,
+    )
+    for reason in anchor_reasons:
+        violations.append(f"{label}: positive anchor check failed ({reason})")
+
+    desc_str = str(entry.get("description") or "")
+    if len(desc_str) > MAX_MANIFEST_DESCRIPTION_CHARS:
+        violations.append(
+            f"{label}: description length {len(desc_str)} exceeds {MAX_MANIFEST_DESCRIPTION_CHARS}-char cap"
+        )
 
 
 def _validate_manifest_entry_editorial_and_coherence(

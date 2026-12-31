@@ -230,7 +230,7 @@ class S102bCore60(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        right_col, g_plinth = plinth_with_mob(g_mob, 2.45, SKY)
+        right_col, g_plinth = plinth_with_mob(g_mob, SKY, width=2.45)
         divider = _divider(color=SKY, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         # Wide bar_chart_rtl so BOTH 'الأنظمة الأساسية' and 'متوسط العراق' stay strictly on one single line
@@ -311,7 +311,7 @@ class S103Services64(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        right_col, g_plinth = plinth_with_mob(g_mob, 2.50, TEAL)
+        right_col, g_plinth = plinth_with_mob(g_mob, TEAL, width=2.50)
         divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         comp_bars = bar_chart_rtl(
@@ -383,7 +383,7 @@ class S104Enablers36(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        right_col, g_plinth = plinth_with_mob(g_mob, 2.45, VIOLET)
+        right_col, g_plinth = plinth_with_mob(g_mob, VIOLET, width=2.45)
         divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.72)
 
         lead = fit_arabic_text(
@@ -481,7 +481,7 @@ class S105Engagement25(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        right_col, g_plinth = plinth_with_mob(g_mob, 2.50, CORAL)
+        right_col, g_plinth = plinth_with_mob(g_mob, CORAL, width=2.50)
         divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         lead = fit_arabic_text(
@@ -910,7 +910,7 @@ class S110Benchmark(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        right_col, g_plinth = plinth_with_mob(g_mob, 2.75, GOLD)
+        right_col, g_plinth = plinth_with_mob(g_mob, GOLD, width=2.75)
         divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.48)
 
         tests_hdr = fit_arabic_text(
