@@ -128,8 +128,9 @@ class EpisodeFacts:
     budget_2027_draft_label_ar: str = "مسودة موازنة 2027"
     budget_2027_article19_title_ar: str = "المادة 19 — مسودة موازنة 2027"
     budget_2027_cabinet_session_date_ar: str = "29 كانون الأول 2026"
-    budget_2027_cabinet_session_status_ar: str = "تأجل التصويت للثلاثاء 29 كانون الأول 2026 — غير مُصوَّتة حتى ذلك التاريخ"
+    budget_2027_cabinet_session_status_ar: str = "تأجل التصويت للثلاثاء 29 كانون الأول 2026 — لم تُصوَّت بعد حتى ذلك التاريخ"
     budget_2027_cabinet_session_status_en: str = "Postponed to Tue Dec 29, 2026 — unvoted as of Dec 29, 2026"
+    budget_2027_unvoted_short_ar: str = "مسودة لم تُصوَّت بعد"
 
     # Historical parliamentary citation vs canonical active ministry name
     parliament_quoted_ministry_name_ar: str = "الاقتصاد الرقمي والحوكمة والعلوم والتكنولوجيا"
@@ -175,6 +176,28 @@ class EpisodeFacts:
     hundred_day_plan_ar: str = "100 يوم"
     hundred_day_plan_announced_date_ar: str = "18 تشرين الثاني 2026"
     hundred_day_plan_announced_label_ar: str = "إعلان الخطة"
+
+    # Audited shot-level canonical claims, dates, issuers, group names, and Category B caveats
+    profit_tax_margin_scenario_label_ar: str = "ضريبة سيناريو الهامش"
+    profit_tax_margin_scenario_full_ar: str = "ضريبة سيناريو الهامش: 84 إلى 168 مليون دولار"
+    study_start_approx_date_ar: str = "أيار 2025 (تقديراً)"
+    study_start_approx_label_ar: str = "بداية غير موثقة"
+    parliament_vote_date_ar: str = "15 تشرين الأول 2026"
+    ministry_group_money_services_ar: str = "فلوس وخدمات"
+    ministry_group_tech_ar: str = "تقنية"
+    ministry_group_protection_ar: str = "حماية"
+    directorate_standalone_option_ar: str = "كل مجال دائرة وحدها؟"
+    directorate_merged_option_ar: str = "لو مدموج ويا غيره؟"
+    directorate_structure_caveat_ar: str = "بلا هيكل رسمي منشور"
+    dispute_mechanism_caveat_ar: str = "آلية مو منشورة بوضوح"
+    dispute_protection_hedged_ar: str = "حماية مو منشورة بوضوح"
+    esign_instructions_issuer_ar: str = "صدرت عن وزارة الاتصالات وحدها"
+    esign_instructions_date_ar: str = "19 أيار 2025"
+    esign_instructions_number_ar: str = "رقم 1 لسنة 2025"
+    jordan_trc_caveat_ar: str = "مع هيئة تنظيم اتصالات مستقلة"
+    verdict_no_law_ar: str = "بلا قانون خاص"
+    verdict_no_announced_cost_ar: str = "بلا كلفة معلنة"
+    verdict_no_settled_authority_ar: str = "بلا صلاحيات محسومة"
 
 
 EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
@@ -262,6 +285,7 @@ BUDGET_2027_ARTICLE19_TITLE_AR: str = EPISODE_FACTS.budget_2027_article19_title_
 BUDGET_2027_CABINET_SESSION_DATE_AR: str = EPISODE_FACTS.budget_2027_cabinet_session_date_ar
 BUDGET_2027_CABINET_SESSION_STATUS_AR: str = EPISODE_FACTS.budget_2027_cabinet_session_status_ar
 BUDGET_2027_CABINET_SESSION_STATUS_EN: str = EPISODE_FACTS.budget_2027_cabinet_session_status_en
+BUDGET_2027_UNVOTED_SHORT_AR: str = EPISODE_FACTS.budget_2027_unvoted_short_ar
 
 PARLIAMENT_QUOTED_MINISTRY_NAME_AR: str = EPISODE_FACTS.parliament_quoted_ministry_name_ar
 CANONICAL_MINISTRY_NAME_AR: str = EPISODE_FACTS.canonical_ministry_name_ar
@@ -303,6 +327,27 @@ HUNDRED_DAY_PLAN_AR: str = EPISODE_FACTS.hundred_day_plan_ar
 HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR: str = EPISODE_FACTS.hundred_day_plan_announced_date_ar
 HUNDRED_DAY_PLAN_ANNOUNCED_LABEL_AR: str = EPISODE_FACTS.hundred_day_plan_announced_label_ar
 
+PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR: str = EPISODE_FACTS.profit_tax_margin_scenario_label_ar
+PROFIT_TAX_MARGIN_SCENARIO_FULL_AR: str = EPISODE_FACTS.profit_tax_margin_scenario_full_ar
+STUDY_START_APPROX_DATE_AR: str = EPISODE_FACTS.study_start_approx_date_ar
+STUDY_START_APPROX_LABEL_AR: str = EPISODE_FACTS.study_start_approx_label_ar
+PARLIAMENT_VOTE_DATE_AR: str = EPISODE_FACTS.parliament_vote_date_ar
+MINISTRY_GROUP_MONEY_SERVICES_AR: str = EPISODE_FACTS.ministry_group_money_services_ar
+MINISTRY_GROUP_TECH_AR: str = EPISODE_FACTS.ministry_group_tech_ar
+MINISTRY_GROUP_PROTECTION_AR: str = EPISODE_FACTS.ministry_group_protection_ar
+DIRECTORATE_STANDALONE_OPTION_AR: str = EPISODE_FACTS.directorate_standalone_option_ar
+DIRECTORATE_MERGED_OPTION_AR: str = EPISODE_FACTS.directorate_merged_option_ar
+DIRECTORATE_STRUCTURE_CAVEAT_AR: str = EPISODE_FACTS.directorate_structure_caveat_ar
+DISPUTE_MECHANISM_CAVEAT_AR: str = EPISODE_FACTS.dispute_mechanism_caveat_ar
+DISPUTE_PROTECTION_HEDGED_AR: str = EPISODE_FACTS.dispute_protection_hedged_ar
+ESIGN_INSTRUCTIONS_ISSUER_AR: str = EPISODE_FACTS.esign_instructions_issuer_ar
+ESIGN_INSTRUCTIONS_DATE_AR: str = EPISODE_FACTS.esign_instructions_date_ar
+ESIGN_INSTRUCTIONS_NUMBER_AR: str = EPISODE_FACTS.esign_instructions_number_ar
+JORDAN_TRC_CAVEAT_AR: str = EPISODE_FACTS.jordan_trc_caveat_ar
+VERDICT_NO_LAW_AR: str = EPISODE_FACTS.verdict_no_law_ar
+VERDICT_NO_ANNOUNCED_COST_AR: str = EPISODE_FACTS.verdict_no_announced_cost_ar
+VERDICT_NO_SETTLED_AUTHORITY_AR: str = EPISODE_FACTS.verdict_no_settled_authority_ar
+
 # Pre-Round-36 stale figures strictly forbidden across chapters, captions, and thumbnails
 STALE_FIGURES_FORBIDDEN: tuple[str, ...] = (
     "5.5 مليار",
@@ -330,6 +375,7 @@ __all__ = [
     "BUDGET_2027_CABINET_SESSION_STATUS_AR",
     "BUDGET_2027_CABINET_SESSION_STATUS_EN",
     "BUDGET_2027_DRAFT_LABEL_AR",
+    "BUDGET_2027_UNVOTED_SHORT_AR",
     "CABINET_DECISION_AR",
     "CABINET_DECISION_NUMBER",
     "CANONICAL_MINISTRY_NAME_AR",
@@ -355,12 +401,20 @@ __all__ = [
     "DINAR_CONVERSION_USD_AR",
     "DINAR_CONVERSION_USD_FULL_AR",
     "DINAR_CONVERSION_USD_MILLIONS",
+    "DIRECTORATE_MERGED_OPTION_AR",
+    "DIRECTORATE_STANDALONE_OPTION_AR",
+    "DIRECTORATE_STRUCTURE_CAVEAT_AR",
+    "DISPUTE_MECHANISM_CAVEAT_AR",
+    "DISPUTE_PROTECTION_HEDGED_AR",
     "DRAFT_LAW_DEADLINE_CAVEAT_AR",
     "DRAFT_LAW_DEADLINE_FULL_AR",
     "ECOMMERCE_SALES_AR",
     "ECOMMERCE_SALES_AR_FULL",
     "ECOMMERCE_SALES_BILLIONS",
     "EPISODE_FACTS",
+    "ESIGN_INSTRUCTIONS_DATE_AR",
+    "ESIGN_INSTRUCTIONS_ISSUER_AR",
+    "ESIGN_INSTRUCTIONS_NUMBER_AR",
     "ESIGN_LAW_GAP_YEARS_AR",
     "ESIGN_LAW_SPAN_AR",
     "EpisodeFacts",
@@ -382,12 +436,16 @@ __all__ = [
     "IMPOSSIBLE_TAX_CEILING_MILLIONS",
     "JORDAN_CURRENT_MINISTRY_NAME_AR",
     "JORDAN_FORMER_MINISTRY_NAME_AR",
+    "JORDAN_TRC_CAVEAT_AR",
     "MERGED_ENTITIES_CAVEAT_AR",
     "MERGED_ENTITIES_COUNT",
     "MERGED_ENTITIES_COUNT_AR",
     "MERGED_ENTITIES_FULL_AR",
     "MINISTRY_FIELDS_COUNT",
     "MINISTRY_FIELDS_COUNT_AR",
+    "MINISTRY_GROUP_MONEY_SERVICES_AR",
+    "MINISTRY_GROUP_PROTECTION_AR",
+    "MINISTRY_GROUP_TECH_AR",
     "MINISTRY_STAFF_GROWTH_AR",
     "MINISTRY_STAFF_GROWTH_TARGET",
     "MINISTRY_STAFF_START_AR",
@@ -401,10 +459,13 @@ __all__ = [
     "NON_OIL_REVENUE_USD_EN",
     "OIL_REVENUE_SHARE_PERCENT",
     "PARLIAMENT_QUOTED_MINISTRY_NAME_AR",
+    "PARLIAMENT_VOTE_DATE_AR",
     "PROFIT_TAX_HIGH_AR",
     "PROFIT_TAX_HIGH_MILLIONS",
     "PROFIT_TAX_LOW_AR",
     "PROFIT_TAX_LOW_MILLIONS",
+    "PROFIT_TAX_MARGIN_SCENARIO_FULL_AR",
+    "PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR",
     "PROFIT_TAX_RANGE_AR",
     "QI_INTL_COMMISSION_HIGH_PCT",
     "QI_INTL_COMMISSION_LOW_PCT",
@@ -426,7 +487,12 @@ __all__ = [
     "SCIENCE_NO_LAW_YEARS",
     "SCIENCE_NO_LAW_YEARS_AR",
     "STALE_FIGURES_FORBIDDEN",
+    "STUDY_START_APPROX_DATE_AR",
+    "STUDY_START_APPROX_LABEL_AR",
     "TAX_BASIS_HEDGED_STRIP_AR",
+    "VERDICT_NO_ANNOUNCED_COST_AR",
+    "VERDICT_NO_LAW_AR",
+    "VERDICT_NO_SETTLED_AUTHORITY_AR",
     "YASIRI_DEPARTMENTS_CAVEATED_AR",
     "YASIRI_DEPARTMENTS_MIN",
     "YASIRI_DEPARTMENTS_MIN_AR",

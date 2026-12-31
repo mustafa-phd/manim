@@ -5559,6 +5559,58 @@ def test_scene_fact_parity_and_non_paragraph_newline_qc_gate(
     assert bidi_res["ok"] is False and "_ar_scaled" in bidi_str and "ar_paragraph" not in bidi_str
 
 
+def test_nine_shot_fact_parity_rules_positive_and_negative(tmp_path: Path, live_episode_facts_audit):
+    """All nine audited shot fact-parity rules and S29 plate ban pass compliant scenes and catch regressions."""
+    assert live_episode_facts_audit["ok"] is True
+
+    good_ep, bad_ep = tmp_path / "videos" / "parity_nine_good", tmp_path / "videos" / "parity_nine_bad"
+    (good_ep / "chapters").mkdir(parents=True)
+    (bad_ep / "chapters").mkdir(parents=True)
+    good_src = "\n".join([
+        "from episode_facts import (BUDGET_2027_UNVOTED_SHORT_AR, DIRECTORATE_MERGED_OPTION_AR,",
+        "    DIRECTORATE_STANDALONE_OPTION_AR, DISPUTE_MECHANISM_CAVEAT_AR, ESIGN_INSTRUCTIONS_ISSUER_AR,",
+        "    JORDAN_CURRENT_MINISTRY_NAME_AR, JORDAN_FORMER_MINISTRY_NAME_AR, JORDAN_TRC_CAVEAT_AR,",
+        "    MINISTRY_GROUP_MONEY_SERVICES_AR, PARLIAMENT_VOTE_DATE_AR, PROFIT_TAX_MARGIN_SCENARIO_FULL_AR,",
+        "    STUDY_START_APPROX_DATE_AR, VERDICT_NO_ANNOUNCED_COST_AR, VERDICT_NO_SETTLED_AUTHORITY_AR)",
+        'class S29TheMath:\n    def construct(self): x = ("card_laptop.jpg", PROFIT_TAX_MARGIN_SCENARIO_FULL_AR)',
+        "class S37Timeline:\n    def construct(self): x = (STUDY_START_APPROX_DATE_AR, PARLIAMENT_VOTE_DATE_AR)",
+        "class S53EBudgetSessionDates:\n    def construct(self): x = BUDGET_2027_UNVOTED_SHORT_AR",
+        "class S55SevenDirectorates:\n    def construct(self): x = MINISTRY_GROUP_MONEY_SERVICES_AR",
+        "class S60StandaloneOrMerged:\n    def construct(self): x = (DIRECTORATE_STANDALONE_OPTION_AR, DIRECTORATE_MERGED_OPTION_AR)",
+        "class S83NoDisputeMechanism:\n    def construct(self): x = DISPUTE_MECHANISM_CAVEAT_AR",
+        "class S98Instructions2025:\n    def construct(self): x = ESIGN_INSTRUCTIONS_ISSUER_AR",
+        "class S109JordanOneEntity:\n    def construct(self): x = (JORDAN_FORMER_MINISTRY_NAME_AR, JORDAN_CURRENT_MINISTRY_NAME_AR, JORDAN_TRC_CAVEAT_AR)",
+        "class S122Verdict:\n    def construct(self): x = (VERDICT_NO_ANNOUNCED_COST_AR, VERDICT_NO_SETTLED_AUTHORITY_AR)",
+    ])
+    (good_ep / "chapters" / "shots01_good.py").write_text(good_src, encoding="utf-8")
+    good_res = qc_local.check_episode_facts_caveats(good_ep, repo_root=tmp_path)
+    assert good_res["ok"] is True and good_res["violations"] == [], good_res["violations"]
+
+    bad_src = "\n".join([
+        "from episode_facts import CANONICAL_MINISTRY_NAME_AR",
+        'class S29TheMath:\n    def construct(self): x = ("kirkuk_bazaar.jpg", "ضريبة الأرباح الواقعية")',
+        'class S37Timeline:\n    def construct(self): x = ("أيار 2025", "تشرين 2026")',
+        'class S53EBudgetSessionDates:\n    def construct(self): x = "مسودة غير مصوتة"',
+        'class S55SevenDirectorates:\n    def construct(self): x = "المالية"',
+        'class S60StandaloneOrMerged:\n    def construct(self): x = ("جهات قائمة", "الذكاء والأمن السيبراني", "البيانات والابتكار")',
+        'class S83NoDisputeMechanism:\n    def construct(self): x = "بلا مسار تحكيم"',
+        'class S98Instructions2025:\n    def construct(self): x = "تعليمات · أيار 2025"',
+        'class S109JordanOneEntity:\n    def construct(self): x = ("وزارة الاتصالات وتكنولوجيا المعلومات", "وزارة الاقتصاد الرقمي والريادة")',
+        'class S122Verdict:\n    def construct(self): x = ("بلا ميزانية", "بلا صلاحيات")',
+    ])
+    (bad_ep / "chapters" / "shots01_bad.py").write_text(bad_src, encoding="utf-8")
+    bad_res = qc_local.check_episode_facts_caveats(bad_ep, repo_root=tmp_path)
+    bad_str = "\n".join(bad_res["violations"])
+    assert bad_res["ok"] is False
+    for tok in (
+        "kirkuk_bazaar.jpg", "hypothetical margin scenario", "study start as unverified/approximate",
+        "ambiguous parliament vote date", "ungrammatical Arabic", "S53EBudgetSessionDates", "فلوس وخدمات",
+        "S60StandaloneOrMerged", "S83NoDisputeMechanism", "S98Instructions2025", "independent TRC caveat",
+        "بلا ميزانية", "بلا صلاحيات",
+    ):
+        assert tok in bad_str, f"Expected violation token {tok!r} in:\n{bad_str}"
+
+
 def test_driver_word_cues_srt_drift_and_inter_shot_span_floor(tmp_path: Path):
     """_audit_driver_word_cues enforces provisional-to-SRT drift bounds and minimum inter-shot token span floor."""
 

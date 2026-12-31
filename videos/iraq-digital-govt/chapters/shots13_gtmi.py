@@ -16,6 +16,7 @@ from episode_facts import (
     GTMI_SCALE_LABEL_AR,
     JORDAN_CURRENT_MINISTRY_NAME_AR,
     JORDAN_FORMER_MINISTRY_NAME_AR,
+    JORDAN_TRC_CAVEAT_AR,
 )
 from manim import (
     DOWN,
@@ -812,6 +813,7 @@ class S109JordanOneEntity(ShotScene):
             color=CREAM,
         )
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=CREAM)
+        trc_caveat = _editorial_line(JORDAN_TRC_CAVEAT_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)
         mid_sep = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
@@ -820,10 +822,11 @@ class S109JordanOneEntity(ShotScene):
             new_ttl,
             new_sub,
             new_sub2,
-            buff=0.24,
+            trc_caveat,
+            buff=0.20,
             aligned_edge=RIGHT,
         )
-        return left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2)
+        return left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat)
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -852,7 +855,7 @@ class S109JordanOneEntity(ShotScene):
         )
         right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
-        left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2) = self._build_transformation_col()
+        left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat) = self._build_transformation_col()
 
         row = rtl_row(right_col, divider, left_col, buff=0.32, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
@@ -865,7 +868,7 @@ class S109JordanOneEntity(ShotScene):
             self,
             p,
             hdr,
-            [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise")],
+            [(right_col, "grow"), (divider, "fade"), (old_ttl, "rise"), (old_sub, "rise"), (mid_sep, "fade"), (new_ttl, "pop"), (new_sub, "rise"), (new_sub2, "rise"), (trc_caveat, "rise")],
             fg_motion=_fg,
             grid=g,
             live_beats=lambda: [

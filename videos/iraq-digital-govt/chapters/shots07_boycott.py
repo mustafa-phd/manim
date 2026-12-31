@@ -16,6 +16,7 @@ import math
 from episode_facts import (
     BUDGET_2027_ARTICLE19_TITLE_AR,
     BUDGET_2027_CABINET_SESSION_DATE_AR,
+    BUDGET_2027_UNVOTED_SHORT_AR,
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
     MERGED_ENTITIES_CAVEAT_AR,
@@ -1258,7 +1259,7 @@ class S53EBudgetSessionDates(ShotScene):
 
         # Secondary LEFT: Boxless Draft Budget Status Column with Date-Qualified Dec 29, 2026 Cutoff
         s_head = ar_title("حالة موازنة 2027", size=40, color=CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        s_b1 = _ch07_bullet_line("مسودة غير مصوتة", CORAL, max_width=4.8, size=26)
+        s_b1 = _ch07_bullet_line(BUDGET_2027_UNVOTED_SHORT_AR, CORAL, max_width=4.8, size=26)
         s_b2 = _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.8, size=26)
         stamp_t = ar_title("بلا تصويت — 29/12", size=34, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True)
         stamp_bg = divider(color=CORAL, width=3.80, opacity=0.85, stroke_width=1.6)

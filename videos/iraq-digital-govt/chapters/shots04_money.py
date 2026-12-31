@@ -23,6 +23,8 @@ from episode_facts import (
     IMPOSSIBLE_TAX_CEILING_MILLIONS,
     PROFIT_TAX_HIGH_MILLIONS,
     PROFIT_TAX_LOW_MILLIONS,
+    PROFIT_TAX_MARGIN_SCENARIO_FULL_AR,
+    PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR,
     REPORTED_SAVINGS_SHORT_AR,
 )
 from manim import (
@@ -438,64 +440,6 @@ def ch04_build_s28_sales_vs_profit_visual(ecommerce_sales_ar: str, corp_tax_rate
     row = rtl_row(r_col, funnel_arr, l_col, buff=0.34, aligned_edge=UP)
     funnel_arr.shift(UP * (float(sales_3d.get_center()[1]) - float(funnel_arr.get_center()[1])))
     return row, r_col, funnel_arr, l_col, sales_3d, profit_slice, profit_3d
-
-
-def ch04_build_s29_tax_math_visual(corp_tax_rate_pct: int, low_m: int, high_m: int, ceiling_m: int):
-    """Concrete 3D Tax Ledger Towers (84M / 168M / 840M) on RIGHT + proportional RTL bars on LEFT
-    + boxless formula takeaway strip (zero pill box) for S29TheMath."""
-    from manim import DOWN, RIGHT, UP, VGroup
-    from components.arabic import ar_numeric_expr
-    from components.cards import boxless_callout
-    from components.three_d import plinth_3d, tower_3d
-    from components.tokens import ui_color
-    from components.badges import CORAL
-
-    teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
-    tax_pct = ar_numeric_expr(f"{corp_tax_rate_pct}%")
-
-    # Concrete 3D proportional tax blocks: 84M (0.34u), 168M (0.68u), 840M (2.48u)
-    t_low = tower_3d(height=0.40, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.95)
-    t_high = tower_3d(height=0.76, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.95)
-    t_ceil = tower_3d(height=2.48, width=0.68, depth=0.38, color=coral_c, fill_opacity=0.96)
-    towers = VGroup(t_low, t_high, t_ceil).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-    plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=None).next_to(towers, DOWN, buff=0.04)
-    l1 = shot_bignum(str(low_m), size=38, color=C.TEAL_LIGHT).scale(0.76).next_to(t_low, UP, buff=0.10)
-    l2 = shot_bignum(str(high_m), size=38, color=C.GOLD_LIGHT).scale(0.76).next_to(t_high, UP, buff=0.10)
-    l3 = shot_bignum(str(ceiling_m), size=38, color=C.CORAL_TINT).scale(0.82).next_to(t_ceil, UP, buff=0.10)
-    ledger_3d = VGroup(plinth, towers, l1, l2, l3)
-    ledger_3d.towers = towers
-    ledger_3d.plinth = plinth
-
-    bars = bar_chart_rtl(
-        [
-            (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", low_m, f"{low_m} مليون دولار", TEAL),
-            (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", high_m, f"{high_m} مليون دولار", GOLD),
-            (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", ceiling_m, f"{ceiling_m} مليون دولار", CORAL),
-        ],
-        max_value=float(ceiling_m),
-        width=7.10,
-        bar_height=0.12,
-        depth=0.08,
-        row_buff=0.32,
-        label_size=26,
-        value_size=38,
-        value_weight="BOLD",
-    )
-    for _row in bars.rows:
-        if getattr(_row, "value_mob", None) is not None:
-            _row.value_mob.set_color(C.CREAM)
-
-    formula_strip = boxless_callout(
-        f"ضريبة الأرباح الواقعية: {low_m} إلى {high_m} مليون دولار",
-        TEAL,
-        icon_name="graph-up-arrow",
-        max_width=10.4,
-        size=26,
-        text_col=C.CREAM,
-        underline=False,
-        secondary=True,
-    )
-    return ledger_3d, bars, formula_strip
 
 
 class S21TradeJump(ShotScene):
@@ -1235,25 +1179,39 @@ class S28SalesNotProfit(ShotScene):
 
 class S29TheMath(ShotScene):
     """Concrete 3D Tax Ledger Towers ($84M / $168M / $840M) + proportional RTL bars
-    + boxless formula takeaway strip (zero pill box) with >= 3 continuous motion layers."""
+    + boxless hypothetical margin-scenario strip over a subject-matched e-commerce plate."""
 
     def construct(self):
+        from components.cards import boxless_callout
+
         plate_mob = _ch04_plate(
-            "kirkuk_bazaar.jpg",
-            darken=0.36,
-            tint=0.28,
+            "card_laptop.jpg",
+            darken=0.42,
+            tint=0.34,
             focus=(0.50, 0.50),
             blur=2,
         )
         grid = rtl_grid()
-        hdr = grid.header_zone("ضريبة الأرباح رقم برقم", accent=GOLD, title_size=SIZE.main_title)
+        hdr = grid.header_zone(
+            PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR,
+            accent=GOLD,
+            title_size=SIZE.main_title,
+        )
         teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
+        tax_pct = ar_numeric_expr(f"{CORPORATE_TAX_RATE_PERCENT}%")
 
         t_low = tower_3d(height=0.40, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.95, tilt_deg=(16, -20))
         t_high = tower_3d(height=0.76, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
         t_ceil = tower_3d(height=2.48, width=0.68, depth=0.38, color=coral_c, fill_opacity=0.96, tilt_deg=(16, -20))
         towers = VGroup(t_low, t_high, t_ceil).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+        plinth = plinth_3d(
+            width=3.20,
+            color=gold_c,
+            height=0.14,
+            depth=0.44,
+            fill_opacity=0.82,
+            tilt_deg=(16, -20),
+        ).next_to(towers, DOWN, buff=0.04)
         l1 = shot_bignum(str(PROFIT_TAX_LOW_MILLIONS), size=38, color=C.TEAL_LIGHT).scale(0.76).next_to(t_low, UP, buff=0.10)
         l2 = shot_bignum(str(PROFIT_TAX_HIGH_MILLIONS), size=38, color=C.GOLD_LIGHT).scale(0.76).next_to(t_high, UP, buff=0.10)
         l3 = shot_bignum(str(IMPOSSIBLE_TAX_CEILING_MILLIONS), size=38, color=C.CORAL_TINT).scale(0.82).next_to(t_ceil, UP, buff=0.10)
@@ -1261,11 +1219,34 @@ class S29TheMath(ShotScene):
         ledger_3d.towers = towers
         ledger_3d.plinth = plinth
 
-        _flat_ledger, bars, formula_strip = ch04_build_s29_tax_math_visual(
-            CORPORATE_TAX_RATE_PERCENT,
-            PROFIT_TAX_LOW_MILLIONS,
-            PROFIT_TAX_HIGH_MILLIONS,
-            IMPOSSIBLE_TAX_CEILING_MILLIONS,
+        bars = bar_chart_rtl(
+            [
+                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", TEAL),
+                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS} مليون دولار", GOLD),
+                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", CORAL),
+            ],
+            max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
+            width=7.10,
+            bar_height=0.12,
+            depth=0.08,
+            row_buff=0.32,
+            label_size=26,
+            value_size=38,
+            value_weight="BOLD",
+        )
+        for _row in bars.rows:
+            if getattr(_row, "value_mob", None) is not None:
+                _row.value_mob.set_color(C.CREAM)
+
+        formula_strip = boxless_callout(
+            PROFIT_TAX_MARGIN_SCENARIO_FULL_AR,
+            TEAL,
+            icon_name="graph-up-arrow",
+            max_width=10.4,
+            size=26,
+            text_col=C.CREAM,
+            underline=False,
+            secondary=True,
         )
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
         top_split = rtl_row(ledger_3d, v_div, bars, buff=0.34, aligned_edge=ORIGIN)

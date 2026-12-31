@@ -11,7 +11,13 @@ from __future__ import annotations
 
 import math
 
-from episode_facts import ALDARRAJI_ADVISOR_TENURE_AR, FEASIBILITY_STUDY_PAGES_AR
+from episode_facts import (
+    ALDARRAJI_ADVISOR_TENURE_AR,
+    FEASIBILITY_STUDY_PAGES_AR,
+    PARLIAMENT_VOTE_DATE_AR,
+    STUDY_START_APPROX_DATE_AR,
+    STUDY_START_APPROX_LABEL_AR,
+)
 from manim import (
     DOWN,
     LEFT,
@@ -263,7 +269,7 @@ def portrait_pair_uniform(
 
 
 class S37Timeline(ShotScene):
-    """Full-width RTL horizontal 4-milestone origin timeline with flowing chronological pulses."""
+    """Vertical 4-milestone RTL origin timeline with flowing chronological pulses."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -286,25 +292,25 @@ class S37Timeline(ShotScene):
 
         tl = timeline_nodes_rtl(
             [
-                ("أيار 2025", "نقاش الوزارة", C.GOLD_LIGHT),
+                (STUDY_START_APPROX_DATE_AR, STUDY_START_APPROX_LABEL_AR, C.GOLD_LIGHT),
                 ("أيلول 2025", "نهاية المستشارية", CREAM),
                 ("حزيران 2026", "دراسة الجدوى", C.GOLD_LIGHT),
-                ("تشرين 2026", "تصويت البرلمان", CREAM),
+                (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", CREAM),
             ],
-            orientation="horizontal",
+            orientation="vertical",
             accent=GOLD,
-            max_item_width=2.65,
+            max_item_width=9.6,
             label_size=SIZE.body,
             tag_size=32,
-            buff=0.24,
+            buff=0.30,
         )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.26)
+        grid.place_in_body(tl, header_mob=hdr, gap=0.24)
 
         # Clean chronological signal line for beat flash (no overlapping halos/packets on 3D nodes)
-        rail_y = float(tl.rail.get_center()[1])
+        rail_x = float(tl.rail.get_center()[0])
         pulse_line = Line(
-            [float(tl.rail.get_right()[0]) - 0.15, rail_y, 0],
-            [float(tl.rail.get_left()[0]) + 0.15, rail_y, 0],
+            [rail_x, float(tl.rail.get_top()[1]) - 0.12, 0],
+            [rail_x, float(tl.rail.get_bottom()[1]) + 0.12, 0],
             stroke_opacity=0,
         )
 
@@ -324,10 +330,10 @@ class S37Timeline(ShotScene):
             [
                 (hdr, "right", "s37.road"),
                 (VGroup(tl.rail, pulse_line), "create", "s37.road"),
-                (VGroup(tl.nodes[0], tl.labels[0]), "up", "s37.apr"),
-                (VGroup(tl.nodes[1], tl.labels[1]), "up", "s37.sep"),
-                (VGroup(tl.nodes[2], tl.labels[2]), "up", "s37.jun"),
-                (VGroup(tl.nodes[3], tl.labels[3]), "up", "s37.oct"),
+                (tl.rows[0], "right", "s37.apr"),
+                (tl.rows[1], "right", "s37.sep"),
+                (tl.rows[2], "right", "s37.jun"),
+                (tl.rows[3], "right", "s37.oct"),
             ],
             motion=go,
             fg_motion=[
