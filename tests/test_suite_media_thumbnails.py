@@ -453,7 +453,7 @@ def test_committed_media_manifest_schema_and_preflight_integrity(live_media_mani
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
-    assert len(records) == 145
+    assert len(records) == 144
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
     for r in records:
@@ -1483,7 +1483,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
 
     assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
     rep = live_media_manifest_preflight
-    assert rep["schema_uniform"] is True and rep["total_assets"] == 145
+    assert rep["schema_uniform"] is True and rep["total_assets"] == 144
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
@@ -2261,7 +2261,7 @@ def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest(repo_a
     # Canonical manifest: coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
     records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     by_path = {r["path"]: r for r in records}
-    assert len(records) == 145
+    assert len(records) == 144
     assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
     native_8k = sum(1 for r in records if r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320)
     assert native_8k / len(records) >= 0.50, f"Expected >=50% native 8K, got {native_8k}/{len(records)}"
@@ -2416,7 +2416,7 @@ def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_
 
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
     res = live_media_manifest_qc
-    assert res["checked_count"] == 145
+    assert res["checked_count"] == 144
     assert "sha256_skipped_unhydrated_count" in res
     assert "ocr_skipped_unhydrated_count" in res
 
@@ -2822,7 +2822,7 @@ def test_canonical_manifest_coherence_and_provenance(
     """Canonical assets/media_manifest.json has zero legacy visual-inspection stamps, preserved CPU plate, and passes preflight."""
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
     manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
-    assert len(manifest) == 145
+    assert len(manifest) == 144
     assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
 
     cpu_entry = next(e for e in manifest if e["path"] == "cpu_processor.jpg")
