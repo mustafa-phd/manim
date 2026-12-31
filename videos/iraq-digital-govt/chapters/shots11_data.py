@@ -70,70 +70,12 @@ from components.three_d import (
     plinth_3d,
     radial_gauge_3d,
 )
-from components.tokens import C, EASE, SIZE, ui_color
+from components.icons import load_icon
+from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL
 
 CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
-
-
-def _geo_db_stack(color: str, *, height: float = 0.56) -> VGroup:
-    """Clean geometric 3-tier database stack glyph."""
-    from manim import Ellipse, RoundedRectangle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    tiers = VGroup()
-    for _ in range(3):
-        body = RoundedRectangle(corner_radius=0.05, width=0.52, height=0.14, fill_opacity=0.0, stroke_color=col, stroke_width=2.4)
-        cap = Ellipse(width=0.52, height=0.08, color=col, fill_color=col, fill_opacity=0.92, stroke_width=0).move_to(body.get_top())
-        tiers.add(VGroup(body, cap))
-    tiers.arrange(DOWN, buff=0.05)
-    tiers.scale_to_fit_height(height)
-    return tiers
-
-
-def _geo_oversight_eye(color: str, *, height: float = 0.54) -> VGroup:
-    """Clean geometric oversight eye glyph."""
-    import math
-    from manim import Arc, Circle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    upper = Arc(radius=0.44, start_angle=math.pi / 4, angle=math.pi / 2, color=col, stroke_width=3.2).shift(DOWN * 0.28)
-    lower = Arc(radius=0.44, start_angle=-3 * math.pi / 4, angle=math.pi / 2, color=col, stroke_width=3.2).shift(UP * 0.28)
-    iris = Circle(radius=0.13, color=col, fill_opacity=0.0, stroke_width=2.6)
-    pupil = Dot(radius=0.055, color=col, fill_opacity=0.98)
-    g = VGroup(upper, lower, iris, pupil)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_slashed_shield(color: str, *, height: float = 1.06) -> VGroup:
-    """Clean geometric shield with diagonal absence slash."""
-    from manim import Line, Polygon
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    hull = Polygon(
-        [0.0, 0.50, 0], [0.42, 0.32, 0], [0.36, -0.16, 0], [0.0, -0.50, 0], [-0.36, -0.16, 0], [-0.42, 0.32, 0],
-        fill_opacity=0.0, stroke_color=col, stroke_width=3.6,
-    )
-    slash = Line([-0.44, 0.44, 0], [0.44, -0.44, 0], color=col, stroke_width=5.0)
-    g = VGroup(hull, slash)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_missing_calendar(color: str, *, height: float = 0.86) -> VGroup:
-    """Clean geometric calendar frame with X mark."""
-    from manim import Line, RoundedRectangle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    frame = RoundedRectangle(corner_radius=0.08, width=0.78, height=0.78, fill_opacity=0.0, stroke_color=col, stroke_width=3.2)
-    hdr_bar = RoundedRectangle(corner_radius=0.04, width=0.78, height=0.18, fill_color=col, fill_opacity=0.92, stroke_width=0).align_to(frame, UP)
-    ring_l = RoundedRectangle(corner_radius=0.02, width=0.06, height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0).move_to(frame.get_top() + LEFT * 0.20 + UP * 0.03)
-    ring_r = RoundedRectangle(corner_radius=0.02, width=0.06, height=0.14, fill_color=col, fill_opacity=0.95, stroke_width=0).move_to(frame.get_top() + RIGHT * 0.20 + UP * 0.03)
-    x_mark = VGroup(
-        Line([-0.16, -0.16, 0], [0.16, 0.16, 0], color=col, stroke_width=4.2),
-        Line([-0.16, 0.16, 0], [0.16, -0.16, 0], color=col, stroke_width=4.2),
-    ).shift(DOWN * 0.10)
-    g = VGroup(frame, hdr_bar, ring_l, ring_r, x_mark)
-    g.scale_to_fit_height(height)
-    return g
 
 
 # ================================================================ chapter 11
@@ -150,7 +92,7 @@ class S87SensitiveTransfer(ShotScene):
         vault_cabinet.next_to(vault_pedestal, UP, buff=0.0)
         vault_3d = Group(vault_pedestal, vault_cabinet)
 
-        vault_ic = _geo_db_stack(GOLD, height=0.56)
+        vault_ic = load_icon("hdd-stack-fill", height=0.56, color=GOLD, bg=C.SURFACE_ELEVATED)
         vault_leds = _mark_lint_ignore(
             VGroup(Dot(radius=0.065, color=TEAL), Dot(radius=0.065, color=SKY), Dot(radius=0.065, color=GOLD)).arrange(RIGHT, buff=0.18)
         )
@@ -257,9 +199,6 @@ class S88FearNotTransfer(ShotScene):
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        for _gm in law_gauge.get_family():
-            if type(_gm).__name__ == "ThreeDVMobject":
-                _gm.lint_ignore = True
         gauge_plinth = plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
         right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
 
@@ -322,7 +261,7 @@ class S89WhoSeesData(ShotScene):
         law_dossier = dossier_3d(
             width=1.22, cover_color=C.SURFACE_ELEVATED, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -18), bg=C.BG,
         )
-        eye_ic = _geo_oversight_eye(GOLD, height=0.54)
+        eye_ic = load_icon("eye-fill", height=0.54, color=GOLD, bg=C.SURFACE_ELEVATED)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
         probe_dot = _mark_lint_ignore(Dot(access_line.get_center(), radius=0.09, color=CREAM))
         probe_dot.set_stroke(CORAL, width=2.8)
@@ -457,7 +396,7 @@ class S91AppWithoutLaw(ShotScene):
         statute_doc = dossier_3d(
             width=1.78, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
         )
-        missing_shield = _geo_slashed_shield(CORAL, height=1.06)
+        missing_shield = load_icon("shield-slash-fill", height=1.06, color=CORAL, bg=C.SURFACE_ELEVATED)
         book_top = rtl_row(statute_doc, missing_shield, buff=0.86)
         book, _ = plinth_with_mob(book_top, CORAL, width=5.10, buff=0.14)
         return phone, right_col, missing_shield, book
@@ -514,7 +453,7 @@ class S92NoDate(ShotScene):
         law_doc = dossier_3d(
             width=1.48, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=CORAL, clause_lines=4, tilt_deg=(16, -20), bg=C.BG,
         )
-        cal_ic = _geo_missing_calendar(CORAL, height=0.86)
+        cal_ic = load_icon("calendar-x-fill", height=0.86, color=CORAL, bg=C.SURFACE_ELEVATED)
         doc_row = rtl_row(law_doc, cal_ic, buff=0.34, aligned_edge=ORIGIN)
         doc_pedestal = pedestal_3d(width=3.65, height=0.16, depth=0.72, color=C.SURFACE_DEEP, top_color=CORAL, tilt_deg=(16, 0))
         doc_cap = ar_body_line("بلا تاريخ إقرار", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.65, alignment="CENTER", strict_single_line=True)

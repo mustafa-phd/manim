@@ -49,9 +49,9 @@ from manim import (
     VGroup,
     Wiggle,
 )
-from manim.animation.numbers import ChangeDecimalToValue
 
 from chapters._helpers import (
+    speedometer_gauge,
     CH11_PLATES,
     centered_stack,
     cine_linear_hud as cine,
@@ -66,7 +66,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum, fit_arabic_text, qmark
-from components.charts import animate_speedometer_gauge, rtl_bar_track, speedometer_gauge
+from components.charts import animate_speedometer_gauge, rtl_bar_track
 from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo
 from components.cards import (
     bottom_strip as _bottom_strip,
@@ -144,8 +144,8 @@ def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
     _apply_tilt(vault_3d, (16, 0))
     frame_3d_safe(vault_3d)
 
-    ring_outer = Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
-    ring_inner = Circle(radius=0.98, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.58, fill_opacity=0.0)
+    ring_outer = Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.92, fill_opacity=0.0)
+    ring_inner = Circle(radius=0.98, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.92, fill_opacity=0.0)
     ring_outer.match_x(chassis).match_y(chassis)
     ring_inner.match_x(chassis).match_y(chassis)
     access_path = _divider(color=GOLD, width=float(ring_outer.width), orientation="h", opacity=0.0)
@@ -439,7 +439,7 @@ class S113DraftDeadline(ShotScene):
         clock_pivot = Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD)
         clock_dial = Group(clock_ring, clock_ticks, clock_arc, clock_hand, clock_pivot)
 
-        num = _counter_num(0, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
+        num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
         unit = ar_body_line("أشهر", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
         hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
         hero_sub = ar_body_line("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
@@ -449,7 +449,7 @@ class S113DraftDeadline(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s113_draft_three_month_deadline.jpg",
-            darken=0.84,
+            darken=0.28,
             tint=0.66,
             focus=(0.62, 0.45),
             blur=6,
@@ -509,7 +509,7 @@ class S113DraftDeadline(ShotScene):
                 (
                     [
                         Rotate(clock_hand, angle=-math.pi * 0.75, about_point=clock_pivot.get_center()),
-                        ChangeDecimalToValue(num, 3),
+                        Indicate(num, scale_factor=1.14, color=GOLD),
                     ],
                     1.15,
                     EASE.expressive,
@@ -622,7 +622,7 @@ class S115DraftMustSettle(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s115_draft_must_settle_powers.jpg",
-            darken=0.72,
+            darken=0.28,
             tint=0.60,
             blur=3,
             focus=(0.5, 0.45),
@@ -726,7 +726,7 @@ class S116DataAndResearchers(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "pexels_17155842.jpg",
-            darken=0.88,
+            darken=0.28,
             tint=0.70,
             blur=10,
             scrims=(("top", 0.94, 0.48), ("bottom", 0.96, 0.58)),
@@ -850,7 +850,7 @@ class S117PrepareNotPublish(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s111_test_transparent_account.jpg",
-            darken=0.86,
+            darken=0.28,
             tint=0.68,
             blur=3,
             focus=(0.5, 0.45),
@@ -1111,7 +1111,7 @@ class S119RealTransaction(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "pexels_5807811.jpg",
-            darken=0.74,
+            darken=0.28,
             tint=0.62,
             focus=(0.58, 0.5),
             blur=7,
@@ -1240,7 +1240,7 @@ class S120CommentsQuestion(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "extra-sources/s02-s08-paper-bundles-bound-string-pexels-bozo-gunjajevic.jpg",
-            darken=0.82,
+            darken=0.28,
             tint=0.62,
             blur=4,
             focus=(0.50, 0.50),
@@ -1334,7 +1334,7 @@ class S121DocumentedFollowUp(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s121_subscribe_january_return.jpg",
-            darken=0.80,
+            darken=0.28,
             tint=0.68,
             focus=(0.5, 0.55),
             sat=1.08,
@@ -1394,7 +1394,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s121b_who_pays_who_benefits.jpg",
-            darken=0.68,
+            darken=0.32,
             tint=0.66,
             blur=3,
             focus=(0.5, 0.5),
@@ -1565,7 +1565,7 @@ class S123Year2015(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "s123_year_2015_warning.jpg",
-            darken=0.82,
+            darken=0.28,
             tint=0.66,
             blur=3,
             focus=(0.5, 0.45),
@@ -1843,7 +1843,7 @@ class S124EndBridge(ShotScene):
     def build(self):
         p = CH11_PLATES.plate(
             "s124_end_bridge_science_story.jpg",
-            darken=0.84,
+            darken=0.28,
             tint=0.66,
             scrims=(("top", 0.94, 0.54), ("bottom", 0.90, 0.50)),
             z_index=-10,

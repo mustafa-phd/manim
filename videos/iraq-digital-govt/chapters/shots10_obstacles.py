@@ -55,6 +55,7 @@ from manim import (
 
 from components.badges import bignum, fit_arabic_text
 from chapters._helpers import (
+    speedometer_gauge,
     ar_paragraph,
     ar_title,
     bar_chart_rtl,
@@ -70,11 +71,13 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar, ar_body_line, ar_numeric_expr
 from components.badges import build_inline_metric_unit
-from components.charts import animate_speedometer_gauge, gauge_rtl, speedometer_gauge
-from components.icons import brand_lockup, load_brand_icon, load_product_logo
+from components.charts import animate_speedometer_gauge, gauge_rtl
+from components.icons import brand_lockup, load_brand_icon, load_icon, load_product_logo
 from components.layout import (
     align_rtl_columns,
+    bounded_scan_line,
     centered_stack,
+    clamp_scan_line_to_parent,
     divider,
     split_columns,
 )
@@ -369,8 +372,8 @@ def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
 
 def _s78_disconnected_racks() -> tuple[VGroup, VGroup, DashedLine, VGroup]:
     """Build disconnected server rack pair for S78ThreeObstacles."""
-    rack_r = server_rack(width=0.98, height=1.60, accent=SKY, mode="mini", fill_color=C.PANEL_DARK)
-    rack_l = server_rack(width=0.98, height=1.60, accent=SKY, mode="mini", fill_color=C.PANEL_DARK)
+    rack_r = server_rack(width=0.98, height=1.60, accent=C.SKY_TINT, mode="mini", fill_color=C.PANEL_DARK)
+    rack_l = server_rack(width=0.98, height=1.60, accent=C.SKY_TINT, mode="mini", fill_color=C.PANEL_DARK)
     racks_pair = rtl_row(rack_r, rack_l, buff=1.05)
     broken_link = DashedLine(rack_r.get_left(), rack_l.get_right(), color=CORAL, stroke_width=2.4, dash_length=0.14)
     bx1 = Line(np.array([-0.14, 0.14, 0.0]), np.array([0.14, -0.14, 0.0]), color=CORAL, stroke_width=2.6).match_x(broken_link).match_y(broken_link)
@@ -423,11 +426,11 @@ class S77AppBreaksDayOne(ShotScene):
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 Smartphone Mockup with crisp vector interrupted-upload UI (no nested phone photo)
         phone_ui = smartphone_mockup(
             width=2.48,
-            height=5.06,
+            height=4.80,
             accent=CORAL,
             status_color=CORAL,
             badge_text="انقطاع",
-            title_text="فشل الرفع",
+            title_text="فشل",
             sub_text=None,
             icon_name="wifi-off",
             show_qr=False,
@@ -464,7 +467,7 @@ class S77AppBreaksDayOne(ShotScene):
             value_text="متوقّف",
             is_percent=False,
             color=CORAL,
-            width=7.80,
+            width=7.20,
             height=0.11,
             depth=0.08,
             label_size=SIZE.body,
@@ -472,7 +475,7 @@ class S77AppBreaksDayOne(ShotScene):
         pbar.value_mob.set_color(C.CORAL_TINT)
         left_col = Group(stall_lbl, body_txt, pbar).arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
-        layout = rtl_row(phone_ui, left_col, buff=0.72, aligned_edge=ORIGIN)
+        layout = rtl_row(phone_ui, left_col, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.30)
 
         attach_fg_pulse(self, phone_ui.bio_ring, base_opacity=0.55, amp=0.25, freq=2.4)
@@ -773,7 +776,7 @@ class S81QiGatewayFees(ShotScene):
 
     @staticmethod
     def _build_qi_terminal():
-        r_head_lbl = ar_title("الدفع بواسطة كي", size=38, color=C.GOLD_LIGHT, max_width=4.15, alignment="RIGHT", strict_single_line=True)
+        r_head_lbl = ar_title("الدفع بواسطة كي", size=SIZE.h2, color=C.GOLD_LIGHT, max_width=4.15, alignment="RIGHT", strict_single_line=True)
         r_head = brand_lockup(load_product_logo("qi.svg"), r_head_lbl, rtl=True, buff=0.18)
         qi_card = bank_card_3d(
             width=2.55, card_color=C.PANEL_SURFACE, accent=GOLD, chip_color=GOLD, stripe_color=TEAL,
@@ -948,14 +951,14 @@ class S81cGatewayCapMiniApp(ShotScene):
         r_brand = brand_lockup(load_product_logo("qi.svg"), r_brand_lbl, rtl=True, buff=0.20)
         gw_card = bank_card_3d(width=2.15, card_color=C.PANEL_SURFACE, accent=TEAL, chip_color=GOLD, stripe_color=TEAL, tilt_deg=(12, -18), bg=C.PANEL_DARK)
         cap_meter = progress_bar_rtl(
-            QI_TXN_CAP_IQD_AR,
-            0.01,
-            value_text="1%",
-            is_percent=True,
+            "سقف العمولة",
+            1.0,
+            value_text=QI_TXN_CAP_IQD_AR,
+            is_percent=False,
             color=GOLD,
             width=4.70,
-            height=0.10,
-            depth=0.08,
+            height=0.14,
+            depth=0.10,
             label_size=SIZE.body,
             label_weight="Regular",
         )
@@ -1052,8 +1055,8 @@ class S81dLocal(ShotScene):
             Rectangle(width=0.20, height=0.20, fill_color=SKY, fill_opacity=0.95, stroke_width=0),
             Rectangle(width=0.16, height=0.16, fill_color=GOLD, fill_opacity=0.95, stroke_width=0),
         ).arrange_in_grid(rows=2, cols=2, buff=0.14).match_x(qr_frame).match_y(qr_frame)
-        qr_scan = Line(qr_frame.get_left() + RIGHT * 0.08, qr_frame.get_right() + LEFT * 0.08, color=GOLD, stroke_width=2.8).match_x(qr_frame).match_y(qr_frame)
-        qr_grp = VGroup(qr_frame, qr_sq, qr_scan)
+        qr_scan = bounded_scan_line(qr_frame, color=GOLD, stroke_width=2.8, pad_x=0.08, pad_y=0.12)
+        qr_grp = Group(qr_frame, qr_sq, qr_scan)
         l_hero, _, _ = build_inline_metric_unit(
             "500", "دينار", value_size=68, unit_size=SIZE.body, value_color=C.SKY_TINT, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.18
         )
@@ -1103,8 +1106,9 @@ class S81dLocal(ShotScene):
 
         body = Group(cols, footer).arrange(DOWN, buff=0.26)
         grid.place_in_body(body, header_mob=hdr, gap=0.48, valign="BOTTOM")
+        clamp_scan_line_to_parent(qr_scan, qr_frame, pad_x=0.08, pad_y=0.12)
 
-        attach_fg_scan_line(self, qr_scan, axis="y", span=0.56, speed=2.0)
+        attach_fg_scan_line(self, qr_scan, axis="y", span=min(0.56, float(qr_scan.scan_span)), speed=2.0)
         attach_fg_pulse(self, chip, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def go(scene):
@@ -1254,7 +1258,7 @@ class S81eQiMerchantChannels(ShotScene):
         device_kind: str,
         allow_latin: bool = False,
     ) -> tuple[Group, VMobject]:
-        h_mob = ar_title(heading, size=34, color=accent, max_width=4.15, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
+        h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.15, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
         brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=not allow_latin, buff=0.20)
         dev_mob = cls._channel_device(device_kind, accent)
 
@@ -1343,17 +1347,19 @@ class S82EcommerceSystem(ShotScene):
         )
 
         # RIGHT (Primary): Aspect-locked 16:10 E-Commerce Storefront Browser Mockup
-        woo_lbl = ar_title("WooCommerce", size=34, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
+        woo_lbl = ar_title("WooCommerce", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
         woo_lockup = brand_lockup(load_product_logo("woocommerce.svg"), woo_lbl, rtl=False, buff=0.14)
-        shop_lbl = ar_title("Shopify", size=34, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
+        shop_lbl = ar_title("Shopify", size=SIZE.h2, color=C.CREAM, max_width=4.40, alignment="LEFT", strict_single_line=True, allow_latin=True)
         shop_logo = load_brand_icon("shopify", C.BRAND_SHOPIFY, bg=C.PANEL_DARK)
         shop_lockup = brand_lockup(shop_logo, shop_lbl, rtl=False, buff=0.14)
 
-        # Mini interactive storefront product tiles & checkout bar
-        tile_specs = (TEAL, SKY, GOLD)
-        tiles = VGroup(*[
-            RoundedRectangle(corner_radius=0.08, width=1.24, height=0.68, fill_color=col, fill_opacity=0.20, stroke_color=col, stroke_width=2.0)
-            for col in tile_specs
+        # Populated storefront product tiles (crisp icons + SKU price bars) & 3D checkout bar
+        tiles = Group(*[
+            Group(
+                b := RoundedRectangle(corner_radius=0.08, width=1.24, height=0.72, fill_color=col, fill_opacity=0.22, stroke_color=col, stroke_width=2.0),
+                Group(load_icon(ico, height=0.30, color=col, bg=C.PANEL_DARK), Line(LEFT * 0.34, RIGHT * 0.34, color=col, stroke_width=3.0, stroke_opacity=0.82)).arrange(DOWN, buff=0.08).match_x(b).match_y(b),
+            )
+            for col, ico in ((TEAL, "bag-check-fill"), (SKY, "credit-card-2-front-fill"), (GOLD, "box-seam-fill"))
         ]).arrange(RIGHT, buff=0.20)
         checkout_bar = block_3d(4.16, 0.24, 0.16, TEAL, fill_opacity=0.90, tilt_deg=(8, 0))
 
@@ -1565,8 +1571,11 @@ class S84AiNeedsGround(ShotScene):
         fans_row = rtl_row(fan1, fan2, buff=0.24)
         rack_inner = VGroup(blades, fans_row).arrange(DOWN, buff=0.22)
         chassis = block_3d(2.25, 2.75, 0.55, C.PANEL_DARK, fill_opacity=0.96, tilt_deg=(12, -16)).match_x(rack_inner).match_y(rack_inner)
-        uplink_arc = Arc(radius=0.55, start_angle=0.2, angle=math.pi - 0.4, color=SKY, stroke_width=2.4).next_to(chassis, UP, buff=0.08)
-        rack_unit = VGroup(chassis, rack_inner, uplink_arc)
+        uplink_stem = Line(ORIGIN, UP * 0.26, color=SKY, stroke_width=2.8)
+        uplink_cloud = load_icon("cloud-arrow-up-fill", height=0.46, color=SKY, bg=C.BG).next_to(uplink_stem, UP, buff=0.04)
+        uplink_wave = Arc(radius=0.38, start_angle=0.45, angle=math.pi - 0.90, color=GOLD, stroke_width=2.2, stroke_opacity=0.82).next_to(uplink_cloud, UP, buff=-0.10)
+        uplink_arc = Group(uplink_stem, uplink_cloud, uplink_wave).next_to(chassis, UP, buff=0.04)
+        rack_unit = Group(chassis, rack_inner, uplink_arc)
 
         # RIGHT & LEFT 4 Grounded Pillars wired directly to the AI Rack
         def _pillar_tag(title: str, q_txt: str, col: str) -> VGroup:
@@ -1590,7 +1599,7 @@ class S84AiNeedsGround(ShotScene):
                 Rotate(fan1.blades, angle=math.pi * 2.0, about_point=fan1.get_center(), run_time=1.45, rate_func=EASE.standard),
                 Rotate(fan2.blades, angle=-math.pi * 2.0, about_point=fan2.get_center(), run_time=1.45, rate_func=EASE.standard),
                 LaggedStart(*[Indicate(d, color=C.CREAM, scale_factor=1.6) for d in leds], lag_ratio=0.18, run_time=1.45),
-                ShowPassingFlash(uplink_arc.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=1.2),
+                ShowPassingFlash(uplink_wave.copy().set_stroke(GOLD, width=5.5), time_width=0.5, run_time=1.2),
             )
 
         cine(
@@ -1617,8 +1626,8 @@ class S85WhoIsResponsible(ShotScene):
         )
 
         # CENTER: Open Governance Radar with Rotating Sweep Sector + Bold Uncircled Arabic '؟'
-        r_outer = Circle(radius=1.10, color=GOLD, stroke_width=2.4, stroke_opacity=0.65)
-        r_mid = Circle(radius=0.72, color=C.BORDER, stroke_width=1.8, stroke_opacity=0.75)
+        r_outer = Circle(radius=1.10, color=GOLD, stroke_width=2.4, stroke_opacity=0.92)
+        r_mid = Circle(radius=0.72, color=C.CREAM, stroke_width=1.8, stroke_opacity=0.88)
         sweep = AnnularSector(
             inner_radius=0.62,
             outer_radius=1.08,

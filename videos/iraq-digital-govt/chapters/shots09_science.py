@@ -42,6 +42,7 @@ from manim import (
 )
 
 from chapters._helpers import (
+    speedometer_gauge,
     ar_paragraph,
     ar_title,
     centered_stack,
@@ -56,7 +57,7 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar, ar_body_line
 from components.cards import layout_portrait_shot
-from components.charts import animate_speedometer_gauge, speedometer_gauge
+from components.charts import animate_speedometer_gauge
 from components.layout import (
     bounded_scan_line,
     clamp_scan_line_to_parent,
@@ -320,8 +321,6 @@ class S69NineYears(ShotScene):
         grid.place_in_body(timeline, header_mob=hdr, gap=0.42)
 
         flow_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=4, radius=0.075, speed=0.48)
-        for _pkt in flow_pkts.get_family():
-            _pkt.lint_ignore = True
         attach_fg_pulse(self, l_dot, base_opacity=0.75, amp=0.22, freq=2.2)
 
         def go(scene):

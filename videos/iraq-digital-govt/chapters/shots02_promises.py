@@ -53,6 +53,7 @@ from components.cards import (
     layout_portrait_shot,
 )
 from components.icons import load_product_logo
+from components.icons import load_icon
 from components.layout import (
     ar_single_label as _ch02_lbl,
     divider as _divider,
@@ -116,44 +117,6 @@ def _editorial_context(
     return panel
 
 
-def _geo_banknote_stack(color: str, *, height: float = 0.36) -> VGroup:
-    """Clean geometric layered banknote glyph."""
-    from manim import RoundedRectangle, Dot as _Dot
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    w = height * 1.48
-    h = height * 0.72
-    back = RoundedRectangle(corner_radius=0.03, width=w, height=h, fill_opacity=0.0, stroke_color=col, stroke_width=1.8)
-    front = RoundedRectangle(corner_radius=0.03, width=w, height=h, fill_color=C.SURFACE_DEEP, fill_opacity=0.94, stroke_color=col, stroke_width=2.2).shift(RIGHT * 0.04 + UP * 0.04)
-    emblem = _Dot(radius=h * 0.22, color=col, fill_opacity=0.95).move_to(front.get_center())
-    g = VGroup(back, front, emblem)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_bank_temple(color: str, *, height: float = 0.40) -> VGroup:
-    """Clean geometric bank building glyph."""
-    from manim import Polygon, Rectangle
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    roof = Polygon([-0.26, 0.0, 0], [0.26, 0.0, 0], [0.0, 0.14, 0], fill_color=col, fill_opacity=0.94, stroke_width=0)
-    cols = VGroup(*[Rectangle(width=0.06, height=0.20, fill_color=col, fill_opacity=0.94, stroke_width=0) for _ in range(3)]).arrange(RIGHT, buff=0.08)
-    base = Rectangle(width=0.52, height=0.055, fill_color=col, fill_opacity=0.96, stroke_width=0)
-    g = VGroup(roof, cols, base).arrange(DOWN, buff=0.03)
-    g.scale_to_fit_height(height)
-    return g
-
-
-def _geo_warning_triangle(color: str, *, height: float = 0.58) -> VGroup:
-    """Clean geometric warning triangle with exclamation mark."""
-    from manim import Polygon, RoundedRectangle, Dot as _Dot
-    col = ui_color(color, C.SURFACE_ELEVATED)
-    tri = Polygon([-0.34, -0.26, 0], [0.34, -0.26, 0], [0.0, 0.34, 0], fill_opacity=0.0, stroke_color=col, stroke_width=3.2)
-    bar = RoundedRectangle(corner_radius=0.02, width=0.065, height=0.22, fill_color=col, fill_opacity=0.96, stroke_width=0).shift(UP * 0.04)
-    dot = _Dot(radius=0.04, color=col, fill_opacity=0.96).shift(DOWN * 0.15)
-    g = VGroup(tri, bar, dot)
-    g.scale_to_fit_height(height)
-    return g
-
-
 def ch02_build_ur_portal_phone():
     """Tall realistic ~9:19.5 Ur Portal smartphone (`width=2.36`, `height=4.85`)
     displaying the crisp official Ur Portal logo (uncircled), bold «بوابة أور»,
@@ -208,8 +171,8 @@ def ch02_build_s12_total_1048():
 
     coral_c, gold_c = ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
-    sheet_b = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.90, stroke_color=coral_c, stroke_width=1.5, stroke_opacity=0.55).shift(LEFT * 0.12 + DOWN * 0.08)
-    sheet_m = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.94, stroke_color=coral_c, stroke_width=1.8, stroke_opacity=0.72).shift(LEFT * 0.06 + DOWN * 0.04)
+    sheet_b = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.90, stroke_color=C.CORAL_TINT, stroke_width=1.6, stroke_opacity=0.88).shift(LEFT * 0.12 + DOWN * 0.08)
+    sheet_m = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.CRIMSON_DARK, fill_opacity=0.94, stroke_color=C.CORAL_TINT, stroke_width=1.8, stroke_opacity=0.92).shift(LEFT * 0.06 + DOWN * 0.04)
     sheet_f = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.CORAL_TINT, stroke_width=2.2)
     sheet_hdr = RoundedRectangle(corner_radius=0.03, width=1.22, height=0.09, fill_color=C.CORAL_TINT, fill_opacity=0.90, stroke_width=0).move_to(sheet_f.get_top() + DOWN * 0.22)
     sheet_lines = VGroup(
@@ -414,14 +377,14 @@ def ch02_build_pos_terminal_visual():
 
     teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
 
-    body = RoundedRectangle(corner_radius=0.26, width=2.26, height=4.28, fill_color=C.NAVY_SURFACE, fill_opacity=0.98, stroke_color=C.SLATE_MUTED, stroke_width=2.8)
+    body = RoundedRectangle(corner_radius=0.26, width=2.26, height=4.28, fill_color=C.NAVY_SURFACE, fill_opacity=0.98, stroke_color=C.TEAL_LIGHT, stroke_width=2.8)
     receipt_slot = tag_ui_contrast(
         RoundedRectangle(corner_radius=0.03, width=1.40, height=0.075, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=C.BORDER, stroke_width=1.2),
         check_stroke=True,
     ).align_to(body, UP).next_to(body.get_top(), DOWN, buff=0.16)
     pos_screen = RoundedRectangle(corner_radius=0.12, width=1.92, height=1.20, fill_color=C.NAVY_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=2.0)
-    scr_in = VGroup(shot_bignum("0", size=54, color=C.GOLD_LIGHT), _geo_banknote_stack(teal_c, height=0.30)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
-    screen_grp = VGroup(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
+    scr_in = Group(shot_bignum("0", size=54, color=C.GOLD_LIGHT), load_icon("cash-stack", height=0.30, color=teal_c, bg=C.SURFACE_DEEP)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
+    screen_grp = Group(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
 
     num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.1) for _ in range(9)]
     action_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=c, fill_opacity=0.90, stroke_width=0) for c in (coral_c, gold_c, teal_c)]
@@ -430,7 +393,7 @@ def ch02_build_pos_terminal_visual():
         RoundedRectangle(corner_radius=0.03, width=1.34, height=0.07, fill_color=C.BG_DEEP, fill_opacity=0.98, stroke_color=teal_c, stroke_width=1.2, stroke_opacity=0.80),
         check_stroke=True,
     ).align_to(body, DOWN).next_to(body.get_bottom(), UP, buff=0.18).match_x(body)
-    terminal = VGroup(body, receipt_slot, screen_grp, keys, card_slot)
+    terminal = Group(body, receipt_slot, screen_grp, keys, card_slot)
 
     card_bg = RoundedRectangle(corner_radius=0.15, width=2.54, height=1.60, fill_color=C.PANEL_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.4)
     chip = block_3d(width=0.40, height=0.30, depth=0.06, color=gold_c, fill_opacity=0.92)
@@ -442,7 +405,7 @@ def ch02_build_pos_terminal_visual():
     card_top = rtl_row(chip, card_ic, buff=1.24)
     card_bars = VGroup(
         RoundedRectangle(corner_radius=0.03, width=1.94, height=0.09, fill_color=C.CREAM, fill_opacity=0.72, stroke_width=0),
-        RoundedRectangle(corner_radius=0.03, width=1.22, height=0.085, fill_color=teal_c, fill_opacity=0.75, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.22, height=0.085, fill_color=C.TEAL_LIGHT, fill_opacity=0.90, stroke_width=0),
     ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
     card = VGroup(card_bg, VGroup(card_top, card_bars).arrange(DOWN, buff=0.30).align_to(card_bg, ORIGIN))
 
@@ -462,7 +425,7 @@ def ch02_build_pos_terminal_visual():
     waves.next_to(card, RIGHT, buff=0.14)
     card_unit = VGroup(left_side, waves)
 
-    full = VGroup(terminal, card_unit)
+    full = Group(terminal, card_unit)
     full.terminal, full.card_unit, full.card, full.waves, full.meter, full.m_fill = terminal, card_unit, card, waves, meter, m_zero_mark
     return full
 
@@ -673,7 +636,7 @@ class S13SameName(ShotScene):
             badge_size=42,
         )
         col_c = ui_color(CORAL, C.BG)
-        hub = _geo_warning_triangle(col_c, height=0.60)
+        hub = load_icon("exclamation-triangle-fill", height=0.60, color=col_c, bg=C.BG)
         phones_row = rtl_row(phone_2026, hub, phone_2021, buff=0.30)
         beam_r = Arrow(phone_2026.get_left(), hub.get_right(), color=ui_color(TEAL, C.BG), buff=0.06, stroke_width=4.0)
         beam_l = Arrow(phone_2021.get_right(), hub.get_left(), color=ui_color(GOLD, C.BG), buff=0.06, stroke_width=4.0)
@@ -878,8 +841,8 @@ class S17Cash94(ShotScene):
             label_size=26, label_weight=NORMAL, label_color=C.CREAM, value_weight=BOLD, is_percent=True,
         )
         cash_icons = VGroup(
-            *[_geo_banknote_stack(ui_color(CORAL, C.BG), height=0.36) for _ in range(9)],
-            _geo_bank_temple(ui_color(TEAL, C.BG), height=0.40),
+            *[load_icon("cash-stack", height=0.36, color=ui_color(CORAL, C.BG), bg=C.BG) for _ in range(9)],
+            load_icon("bank2", height=0.40, color=ui_color(TEAL, C.BG), bg=C.BG),
         ).arrange(LEFT, buff=0.18)
         caveat = _boxless_callout(
             "تداول يومي أم اكتناز؟", GOLD, icon_name=None, max_width=6.95,
