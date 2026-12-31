@@ -642,7 +642,7 @@ def load_brand_icon(
         mob = load_sanitized_svg_mobject(contained, icons_root=eff_root)
         mob.set_stroke(width=0)
         eff_h = (
-            paired_icon_height(paired_text, min_height=0.44, max_height=0.58)
+            paired_icon_height(paired_text, min_height=0.44)
             if paired_text is not None
             else float(height)
         )

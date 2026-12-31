@@ -766,9 +766,9 @@ def test_shared_boxless_editorial_helpers_and_pruned_exports():
     vd = divider(height=3.0, orientation="v")
     hd = divider(width=10.4, orientation="h")
     ar_rule = divider(width=1.8, color=C.GOLD, style="rule")
-    assert getattr(vd, "lint_ignore", False) is True
-    assert getattr(hd, "lint_ignore", False) is True
-    assert getattr(ar_rule, "lint_ignore", False) is True
+    assert getattr(vd, "lint_ignore", False) is False
+    assert getattr(hd, "lint_ignore", False) is False
+    assert getattr(ar_rule, "lint_ignore", False) is False
     assert abs(vd.height - 3.0) < 0.05
     assert abs(hd.width - 10.4) < 0.05
     assert abs(ar_rule.width - 1.8) < 0.05
@@ -3875,6 +3875,62 @@ def test_shot_helpers_rehook_plate_mob_contract_reveal_modes_and_grid_kw(repo_as
     cine_kwonly = [a.arg for a in fn_map["cine"].args.kwonlyargs]
     assert "grid" in cine_kwonly
     assert {"_fire_pending_visual_rehooks", "_normalize_cue_candidates"}.issubset(fn_map)
+
+
+def test_rehook_overlay_boundary_and_show_body_prewait(repo_ast_cache):
+    """Overlay cue keys (rehook.*/cta.*/pending) are never shot boundaries, and _reveal_show_body fires pre-wait rehooks."""
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    ns: dict[str, object] = {
+        "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."),
+        "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
+        "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
+    }
+    for name in ("_is_overlay_cue_key", "_next_shot_boundary"):
+        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    sc = SimpleNamespace(
+        now=47.2,
+        ch_end=95.0,
+        cue_times={"S13:شهاداتها": 47.17, "rehook.ch02_zero_cash": 50.03, "S13:beat1": 55.04, "S15:الهدف": 60.25},
+        _pending_visual_rehooks=[{"cue_key": "custom_overlay", "t": 51.0}],
+    )
+    assert ns["_next_shot_boundary"](sc, {"S13:شهاداتها"}, shot_id="S13") == 60.25
+    sc_end = SimpleNamespace(
+        now=85.0, ch_end=91.0,
+        cue_times={"s76.last": 84.0, "rehook.ch09_practical_wall": 87.9, "cta.midroll_subscribe": 89.0},
+        _pending_visual_rehooks=[],
+    )
+    assert ns["_next_shot_boundary"](sc_end, {"s76.last"}, shot_prefixes=("s76.",)) == 91.0
+    assert "_fire_pending_visual_rehooks" in repo_ast_cache.call_names(fn_map["_reveal_show_body"])
+    assert "_anchor_plate_behind_3d" in repo_ast_cache.call_names(fn_map["_cine_engine"])
+    assert "_build_step_reveal_anim" in fn_map
+    for name in ("_play_cine_step", "_reveal_cued_group", "_reveal_linear_body"):
+        assert "_build_step_reveal_anim" in repo_ast_cache.call_names(fn_map[name])
+        assert not any(isinstance(n, ast.ClassDef) for n in ast.walk(fn_map[name]))
+
+
+def test_bidi_hyphens_ampersands_plates_mask_tonemap_and_cache_bounds(monkeypatch, repo_ast_cache):
+    """Verify BiDi hyphens/ampersands, rounded_mask inclusive bounds, fast PIL tone-map, bounded portrait cache, and APCA 45."""
+    from components import plates, realmedia
+    from components.arabic import LRI, PDI
+
+    assert auto_isolate_bidi("منصة e-government و 3D-Secure", allow_latin=True) == f"منصة {LRI}e-government{PDI} و {LRI}3D-Secure{PDI}"
+    assert auto_isolate_bidi("شركة S&P ومكتب Ernst & Young", allow_latin=True) == f"شركة {LRI}S&P{PDI} ومكتب {LRI}Ernst\u00a0&\u00a0Young{PDI}"
+    assert realmedia._load_portrait_registry_cached.cache_info().maxsize == 32
+    assert "string_to_mob_map" not in repo_ast_cache.names_used(repo_ast_cache.get_tree(REPO_ROOT / "components" / "arabic.py"))
+    assert "APCA_NON_TEXT_MIN_LC" in repo_ast_cache.names_used(repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py"))
+    assert "_lint_flat_3d_shading" in {n.name for n in ast.walk(repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")) if isinstance(n, ast.FunctionDef)}
+    icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
+    lbi = next(n for n in icons_tree.body if isinstance(n, ast.FunctionDef) and n.name == "load_brand_icon")
+    assert not any(isinstance(kw, ast.keyword) and kw.arg == "max_height" for kw in ast.walk(lbi))
+    if plates.Image is not None:
+        m = plates.rounded_mask(64, 48, 12)
+        assert m.getpixel((0, 0)) == 0 and m.getpixel((63, 47)) == 0 and m.getpixel((32, 47)) == 255
+        assert m.getpixel((4, 4)) == m.getpixel((59, 43))
+        monkeypatch.setattr(plates, "np", None)
+        out = plates._apply_bt709_tonemap_shoulder(plates.Image.new("RGB", (64, 64), (240, 190, 48)), 1.0)
+        assert all(abs(a - b) <= 2 for a, b in zip(out.getpixel((0, 0)), (96, 76, 19)))
+
 
 
 

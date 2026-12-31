@@ -461,11 +461,11 @@ def cylinder_3d(
     resolution=(1, 24),
     tilt_deg=None,
     edge_color: str | None = None,
-    edge_stroke_width: float = 0.0,
-    edge_stroke_opacity: float = 0.72,
+    edge_stroke_width: float = 0.55,
+    edge_stroke_opacity: float = 0.58,
     bg: str = C.BG,
 ):
-    """Build an unshaded true-3D `Cylinder` with deterministic directional facet shading
+    """Build a true-3D `Cylinder` with deterministic directional facet shading and subtle rim strokes
     (zero camera specular washout or background-plate occlusion)."""
     base_hex = str(color)
     if not base_hex.startswith("#"):
@@ -492,8 +492,8 @@ def cylinder_3d(
         nx = float(delta[0]) * inv_r
         ny = float(delta[1]) * inv_r
         nz = float(delta[2]) * inv_h
-        light = 0.50 * ny - 0.32 * nx + 0.30 * nz
-        shift = max(-0.40, min(0.28, light * 0.32 + (0.06 if is_dark_surface else 0.0)))
+        light = 0.52 * ny - 0.34 * nx + 0.32 * nz
+        shift = max(-0.42, min(0.30, light * 0.34 + (0.06 if is_dark_surface else 0.0)))
         tone = _shade_hex_tone(base_hex, shift)
         tones.append(tone)
         quad.set_fill(tone, opacity=float(fill_opacity))
@@ -503,6 +503,7 @@ def cylinder_3d(
             quad.set_stroke(width=0)
         quad.set_shade_in_3d(False)
     cyl._directional_tones = tones
+    cyl._edge_color = eff_edge
     cyl._is_3d = True
     _apply_tilt(cyl, tilt_deg)
     return cyl

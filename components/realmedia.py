@@ -11,6 +11,7 @@ import importlib.util
 import os
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 try:
@@ -84,7 +85,26 @@ PEOPLE_DIR = _REPO_ROOT / "assets" / "people"
 GRADED = REAL / "graded"
 
 _EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
-_PORTRAIT_REGISTRY_CACHE: dict[tuple[str, str], dict[str, str]] = {}
+
+
+@lru_cache(maxsize=32)
+def _load_portrait_registry_cached(root_str: str, slug: str, cfg_path_str: str) -> tuple[tuple[str, str], ...]:
+    """Bounded LRU-cached loader returning immutable `(key, filename)` portrait registry pairs."""
+    cfg_path = Path(cfg_path_str)
+    if not cfg_path.is_file():
+        return ()
+    mod_name = f"_episode_config_{slug.replace('-', '_')}"
+    mod = sys.modules.get(mod_name)
+    if mod is None or getattr(mod, "__file__", None) != cfg_path_str:
+        spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
+        if spec is None or spec.loader is None:
+            return ()
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    raw_reg = getattr(mod, "PORTRAIT_REGISTRY", None)
+    if not isinstance(raw_reg, dict):
+        return ()
+    return tuple((str(k), str(v)) for k, v in raw_reg.items())
 
 # Official 2:3 (1024x1536) speaker portrait aspect ratio and default Manim dimensions
 PORTRAIT_ASPECT_RATIO = 2.0 / 3.0
@@ -166,26 +186,7 @@ def load_portrait_registry(
         raise ValueError(f"Episode config escapes episode directory {ep_dir}: {cfg_raw}")
     if cfg_raw.is_symlink():
         raise ValueError(f"Symlinked episode config is forbidden: {cfg_raw}")
-    cache_key = (str(root), slug)
-    cached = _PORTRAIT_REGISTRY_CACHE.get(cache_key)
-    if cached is not None:
-        return dict(cached)
-    if not cfg_path.is_file():
-        _PORTRAIT_REGISTRY_CACHE[cache_key] = {}
-        return {}
-    mod_name = f"_episode_config_{slug.replace('-', '_')}"
-    mod = sys.modules.get(mod_name)
-    if mod is None or getattr(mod, "__file__", None) != str(cfg_path):
-        spec = importlib.util.spec_from_file_location(mod_name, cfg_path)
-        if spec is None or spec.loader is None:
-            _PORTRAIT_REGISTRY_CACHE[cache_key] = {}
-            return {}
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-    raw_reg = getattr(mod, "PORTRAIT_REGISTRY", None)
-    registry = dict(raw_reg) if isinstance(raw_reg, dict) else {}
-    _PORTRAIT_REGISTRY_CACHE[cache_key] = registry
-    return dict(registry)
+    return dict(_load_portrait_registry_cached(str(root), slug, str(cfg_path)))
 
 
 # Active-episode portrait registry loaded dynamically (empty dict for new episodes).

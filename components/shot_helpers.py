@@ -22,7 +22,6 @@ from manim import (
     LEFT,
     RIGHT,
     UP,
-    Animation,
     Circle,
     Create,
     DecimalNumber,
@@ -36,6 +35,7 @@ from manim import (
     Succession,
     Text,
     Transform,
+    UpdateFromAlphaFunc,
     VGroup,
     VMobject,
 )
@@ -54,13 +54,10 @@ from components.badges import (
     GOLD,
     big as _common_big,
     bignum as _common_bignum,
-    icon_badge,
-    label_plate,
-    pill,
     qmark,
 )
 from components.cards import layout_portrait_shot as layout_portrait_shot
-from components.icons import paired_icon_height
+from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
     REPO_ROOT,
@@ -71,12 +68,14 @@ from components.layout import (
     centered_stack,
     clamp_safe,
     crossfade_plate,
+    divider,
     ensure_logo,
     fit,
     header,
     labeled_visual,
     reveal_text,
     rtl_row,
+    rtl_stack,
     split_columns,
     store_shot,
     transition_plate,
@@ -94,6 +93,7 @@ from components.tokens import (
     clear_fg_motion_updaters,
     clear_scene_fg_motion,
     filter_pure_2d_hud_targets,
+    fit_box_with_font_tracking,
     is_text_mobject,
     is_world_3d_mob,
 )
@@ -622,9 +622,11 @@ def attach_fg_pulse(
             )
             leaf_specs.append((leaf, has_stroke, f_op, is_3d_leaf))
 
+        has_any_stroke = any(hs for _lf, hs, _fo, _is3d in leaf_specs)
+        eff_sc_amp = sc_amp if sc_amp > 0.0 else (0.025 if (target_is_3d and not has_any_stroke) else 0.0)
         state = {"t": phase_f, "prev_scale": 1.0, "specs": leaf_specs}
 
-        def _make_upd(st):
+        def _make_upd(st, target_sc_amp):
             def _upd(m, dt):
                 st["t"] += float(dt) * freq_f
                 s = math.sin(st["t"])
@@ -633,15 +635,16 @@ def attach_fg_pulse(
                     if has_stroke and hasattr(leaf, "set_stroke"):
                         leaf.set_stroke(opacity=op)
                     if not is_3d_leaf and init_fill_op > 0.01 and hasattr(leaf, "set_fill"):
-                        leaf.set_fill(opacity=max(0.05, min(0.95, op * 0.65)))
-                if sc_amp > 0.0:
-                    target_scale = 1.0 + sc_amp * s
+                        fill_op = max(0.05, min(0.98, op * init_fill_op)) if (has_stroke and init_fill_op < 0.50) else op
+                        leaf.set_fill(opacity=fill_op)
+                if target_sc_amp > 0.0:
+                    target_scale = 1.0 + target_sc_amp * s
                     ratio = target_scale / st["prev_scale"]
                     m.scale(ratio)
                     st["prev_scale"] = target_scale
             return _upd
 
-        upd = _make_upd(state)
+        upd = _make_upd(state, eff_sc_amp)
         _register_fg_updater(scene, target, upd, kind="pulse")
         updaters.append(upd)
     return updaters[0] if len(updaters) == 1 else updaters
@@ -942,83 +945,84 @@ def _resolve_shot_cues(scene, explicit_cues=None, shot_prefix: str | None = None
     return []
 
 
+def _build_step_reveal_anim(mob, kind: str, *, mode: str = "show", extra_target=None):
+    """Shared step-reveal animation factory used across `show`, `cued`, and `linear` modes."""
+    if kind == "create":
+        return Create(mob), EASE.enter
+    if kind == "grow":
+        if mode == "cued":
+            return GrowFromCenter(mob), EASE.enter
+        return pop_in(mob, scale=0.82), EASE.expressive_enter
+    if kind == "pop":
+        sc = 1.18 if mode == "linear" else 0.55
+        return pop_in(mob, scale=sc), (EASE.expressive if mode == "linear" else EASE.expressive_enter)
+    if kind == "zoom":
+        if mode == "cued":
+            return pop_in(mob, scale=0.55), EASE.enter
+        return pop_in(mob, shift=UP * 0.18, scale=0.9), EASE.expressive_enter
+    if kind == "rise":
+        return pop_in(mob, shift=UP * (1.25 if mode == "cued" else 0.28)), EASE.enter
+    if kind == "slide":
+        return pop_in(mob, shift=RIGHT * 1.5), EASE.enter
+    if kind == "slide_l":
+        return pop_in(mob, shift=LEFT * 1.5), EASE.enter
+    if kind == "left":
+        return pop_in(mob, shift=RIGHT * 0.4), EASE.enter
+    if kind == "right":
+        return pop_in(mob, shift=LEFT * 0.4), EASE.enter
+    if kind == "fade":
+        return pop_in(mob), EASE.enter
+    if kind == "sweep" and extra_target is not None:
+        return Transform(mob, extra_target), EASE.standard
+    if kind == "count":
+        return ChangeDecimalToValue(mob, mob._final_value), EASE.standard
+    if mode == "linear":
+        return pop_in(mob), EASE.enter
+    return pop_in(mob, shift=UP * (0.26 if mode == "cued" else 0.3)), EASE.enter
+
+
 def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_mob=None) -> None:
-    """Play a single word-cued reveal animation kind for `_cine_show`."""
+    """Play a single word-cued reveal animation kind for `_cine_show` using native Manim APIs."""
     if kind == "draw":
-        def _leaves(m):
-            if not m.submobjects:
-                return [m]
-            out = []
-            for s in m.submobjects:
-                out += _leaves(s)
-            return out
-        leaves = _leaves(mob)
-
-        def _anim(m):
-            if isinstance(m, VMobject) and m.get_fill_opacity() == 0:
-                return Create(m)
-            return pop_in(m)
-
-        scene.play(*[_anim(m) for m in leaves], run_time=1.1, rate_func=EASE.enter)
+        leaves = [m for m in mob.get_family() if not getattr(m, "submobjects", ())]
+        anims = [Create(m) if (isinstance(m, VMobject) and m.get_fill_opacity() == 0) else pop_in(m) for m in leaves]
+        scene.play(*anims, run_time=1.1, rate_func=EASE.enter)
         for m in leaves:
             scene.remove(m)
         scene.add(mob)
-    elif kind == "growx":
-        right_x, cy = mob.get_right()[0], mob.get_center()[1]
+    elif kind in ("growx", "growy"):
+        axis = 0 if kind == "growx" else 1
+        anchor_x = mob.get_right()[0] if axis == 0 else mob.get_center()[0]
+        anchor_y = mob.get_center()[1] if axis == 0 else mob.get_bottom()[1]
         state = {"f": 1.0}
 
-        class _GrowX(Animation):
-            def interpolate_mobject(self, alpha):
-                f = 0.02 + 0.98 * alpha
-                mob.stretch(f / state["f"], 0)
-                state["f"] = f
-                mob.shift([right_x - mob.get_right()[0], cy - mob.get_center()[1], 0])
+        def _stretch(m, alpha):
+            f = 0.02 + 0.98 * alpha
+            m.stretch(f / state["f"], axis)
+            state["f"] = f
+            dx = anchor_x - (m.get_right()[0] if axis == 0 else m.get_center()[0])
+            dy = anchor_y - (m.get_center()[1] if axis == 0 else m.get_bottom()[1])
+            m.shift([dx, dy, 0])
 
         scene.add(mob)
-        scene.play(pop_in(mob), _GrowX(mob), run_time=0.9, rate_func=EASE.enter)
-    elif kind == "growy":
-        bot_y, cx = mob.get_bottom()[1], mob.get_center()[0]
-        state = {"f": 1.0}
-
-        class _GrowY(Animation):
-            def interpolate_mobject(self, alpha):
-                f = 0.02 + 0.98 * alpha
-                mob.stretch(f / state["f"], 1)
-                state["f"] = f
-                mob.shift([cx - mob.get_center()[0], bot_y - mob.get_bottom()[1], 0])
-
-        scene.add(mob)
-        scene.play(pop_in(mob), _GrowY(mob), run_time=1.0, rate_func=EASE.enter)
+        scene.play(pop_in(mob), UpdateFromAlphaFunc(mob, _stretch), run_time=0.9 if axis == 0 else 1.0, rate_func=EASE.enter)
     elif kind == "count":
-        def _find(m):
-            if hasattr(m, "_final"):
-                return m
-            for s in m.submobjects:
-                hit = _find(s)
-                if hit is not None:
-                    return hit
-            return None
-
-        cnt = _find(mob)
+        cnt = next((m for m in mob.get_family() if hasattr(m, "_final")), None)
         if cnt is None:
             scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
         else:
-            right_x, cy = cnt.get_right()[0], cnt.get_center()[1]
-            final = cnt._final
+            right_x, cy, final = cnt.get_right()[0], cnt.get_center()[1], cnt._final
             cnt.set_value(0)
             cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
             scene.add(mob)
 
-            class _CountRTL(Animation):
-                def interpolate_mobject(self, alpha):
-                    cnt.set_value(final * alpha)
-                    cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
+            def _count_rtl(m, alpha):
+                m.set_value(final * alpha)
+                m.shift([right_x - m.get_right()[0], cy - m.get_center()[1], 0])
 
-            scene.play(_CountRTL(cnt), run_time=1.1, rate_func=EASE.standard)
+            scene.play(UpdateFromAlphaFunc(cnt, _count_rtl), run_time=1.1, rate_func=EASE.standard)
             cnt.set_value(final)
             cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
-    elif kind == "pop":
-        scene.play(pop_in(mob, scale=0.55), run_time=0.5, rate_func=EASE.expressive_enter)
     elif kind == "stamp":
         scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.expressive)
         scene.play(mob.animate.scale(1.04), run_time=0.12, rate_func=EASE.expressive)
@@ -1043,44 +1047,29 @@ def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_
         rot0 = getattr(mob, "_from_rot", 0.0) or 0.0
         state = {"s": 1.0, "r": 0.0}
 
-        class _From(Animation):
-            def interpolate_mobject(self, alpha):
-                s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
-                r_now = rot0 * (1 - alpha)
-                mob.rotate(r_now - state["r"], about_point=fc)
-                mob.scale(s_now / state["s"], about_point=fc)
-                state["s"], state["r"] = s_now, r_now
-                mob.move_to(fc + shift0 * (1 - alpha))
+        def _from_anim(m, alpha):
+            s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
+            r_now = rot0 * (1 - alpha)
+            m.rotate(r_now - state["r"], about_point=fc)
+            m.scale(s_now / state["s"], about_point=fc)
+            state["s"], state["r"] = s_now, r_now
+            m.move_to(fc + shift0 * (1 - alpha))
 
         scene.add(mob)
-        scene.play(pop_in(mob), _From(mob), run_time=1.0, rate_func=EASE.expressive_enter)
+        scene.play(pop_in(mob), UpdateFromAlphaFunc(mob, _from_anim), run_time=1.0, rate_func=EASE.expressive_enter)
         mob.move_to(fc)
     elif kind == "pulse":
         scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
         scene.play(mob.animate.scale(1.12), run_time=0.28, rate_func=EASE.expressive)
         scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.standard)
-    elif kind == "zoom":
-        fc = mob.get_center().copy()
-        state = {"s": 1.0}
-
-        class _Zoom(Animation):
-            def interpolate_mobject(self, alpha):
-                s_now = 0.9 + 0.1 * alpha
-                mob.scale(s_now / state["s"], about_point=fc)
-                state["s"] = s_now
-                mob.move_to(fc + DOWN * 0.18 * (1 - alpha))
-
-        scene.add(mob)
-        scene.play(pop_in(mob), _Zoom(mob), run_time=1.0, rate_func=EASE.expressive_enter)
-        mob.move_to(fc)
     elif kind == "write":
         step_rt = _cue_run_time(scene, cue_key, 0.8)
         step_ts = cue_word_timestamps(scene, mob, cue_key, step_rt)
         reveal_text(scene, mob, run_time=step_rt, plate_mob=plate_mob, word_timestamps=step_ts)
-    elif kind == "fade":
-        scene.play(pop_in(mob), run_time=0.55, rate_func=EASE.enter)
     else:
-        scene.play(pop_in(mob, shift=UP * 0.3), run_time=0.6, rate_func=EASE.enter)
+        anim, rf = _build_step_reveal_anim(mob, kind, mode="show")
+        rt = 0.5 if kind == "pop" else (1.0 if kind == "zoom" else (0.55 if kind == "fade" else 0.6))
+        scene.play(anim, run_time=rt, rate_func=rf)
 
 
 def _chapter_end_time(scene) -> float | None:
@@ -1099,6 +1088,22 @@ def _chapter_end_time(scene) -> float | None:
     if target_dur is None:
         return None
     return t0 + float(target_dur)
+
+
+_OVERLAY_CUE_PREFIXES = ("rehook.", "cta.")
+
+
+def _is_overlay_cue_key(scene, key) -> bool:
+    """Return True for non-shot overlay cue keys (`rehook.*`, `cta.*`, or pending visual re-hooks)
+    that must never be treated as next-shot boundaries."""
+    if isinstance(key, str) and key.lower().startswith(_OVERLAY_CUE_PREFIXES):
+        return True
+    pending = getattr(scene, "_pending_visual_rehooks", None)
+    if pending:
+        for spec in pending:
+            if isinstance(spec, dict) and spec.get("cue_key") == key:
+                return True
+    return False
 
 
 def _next_shot_boundary(
@@ -1123,7 +1128,7 @@ def _next_shot_boundary(
         lower_prefixes = tuple(str(p).lower() for p in shot_prefixes if p)
         id_prefix = f"{shot_id}:".lower() if shot_id else None
         for k, v in cue_times.items():
-            if k in consumed_keys:
+            if k in consumed_keys or _is_overlay_cue_key(scene, k):
                 continue
             if shot_id:
                 if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
@@ -1614,11 +1619,12 @@ def _reveal_show_body(
             return cue, float(cue_times[cue])
         return None, None
 
-    def wait_cue(cue):
+    def wait_cue(cue, fg_mobs=None):
         ck, t = _lookup_cue_time(cue)
         if ck is not None:
             consumed_local.add(ck)
         if t is not None and t > _scene_now(scene):
+            _fire_pending_visual_rehooks(scene, plate_mob, up_to=t, fg_mobs=fg_mobs)
             _kinetic_wait_until(scene, plate_mob, t, cue_key=f"{shot_id}:{cue}")
         return ck
 
@@ -1644,7 +1650,7 @@ def _reveal_show_body(
     with _keep_plate_drifting(plate_mob):
         if head is not None:
             head_cue_arg = head_cue if head_cue is not None else (steps[0][0] if steps else shot_id)
-            head_ck = wait_cue(head_cue_arg)
+            head_ck = wait_cue(head_cue_arg, fg_mobs=[head])
             _reveal_headline_cued(scene, plate_mob, head, head_ck, default_rt=0.8, cap_rt=1.1)
             head_next_bound = _next_step_bound(-1)
             _complete_revealed_cue(
@@ -1652,7 +1658,7 @@ def _reveal_show_body(
                 consumed=consumed_local, head=head, next_shot_end=head_next_bound,
             )
         for s_idx, (cue, mob, kind) in enumerate(active_steps):
-            step_ck = wait_cue(cue)
+            step_ck = wait_cue(cue, fg_mobs=[mob])
             _play_cine_step(scene, mob, kind, cue_key=step_ck, plate_mob=plate_mob)
             _complete_revealed_cue(
                 scene, step_ck, [mob], plate_mob,
@@ -1700,10 +1706,6 @@ def _reveal_cued_group(scene, plate_mob, group, cue, idx: int, run: float) -> No
                 anims.append(pop_in(mob, shift=UP * 0.26))
         elif callable(kind):
             anims.append(kind(scene))
-        elif kind == "create":
-            anims.append(Create(mob))
-        elif kind == "grow":
-            anims.append(GrowFromCenter(mob))
         elif kind in ("drop", "bar"):
             start = mob.copy()
             if kind == "drop":
@@ -1714,22 +1716,9 @@ def _reveal_cued_group(scene, plate_mob, group, cue, idx: int, run: float) -> No
             scene.add(start)
             starts.append((start, mob))
             anims.append(Transform(start, mob))
-        elif kind == "zoom":
-            anims.append(pop_in(mob, scale=0.55))
-        elif kind == "rise":
-            anims.append(pop_in(mob, shift=UP * 1.25))
-        elif kind == "slide":
-            anims.append(pop_in(mob, shift=RIGHT * 1.5))
-        elif kind == "slide_l":
-            anims.append(pop_in(mob, shift=LEFT * 1.5))
-        elif kind == "left":
-            anims.append(pop_in(mob, shift=RIGHT * 0.4))
-        elif kind == "right":
-            anims.append(pop_in(mob, shift=LEFT * 0.4))
-        elif kind == "fade":
-            anims.append(pop_in(mob))
         else:
-            anims.append(pop_in(mob, shift=UP * 0.26))
+            step_anim, _rf = _build_step_reveal_anim(mob, kind, mode="cued")
+            anims.append(step_anim)
     scene.play(*anims, plate_mob.animate.shift(LEFT * 0.04), run_time=run, rate_func=EASE.enter)
     for start, _mob in starts:
         scene.remove(start)
@@ -2047,22 +2036,12 @@ def _reveal_linear_body(
             opacity_snap = (
                 None if kind in ("sweep", "count") else _snapshot_family_opacity(mob)
             )
-            if kind == "rise":
-                scene.play(pop_in(mob, shift=UP * 0.28), drift_anim, run_time=step_rt, rate_func=EASE.enter)
-            elif kind == "create":
-                scene.play(Create(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
-            elif kind == "grow":
-                scene.play(pop_in(mob, scale=0.82), drift_anim, run_time=step_rt, rate_func=EASE.expressive_enter)
-            elif kind == "pop":
-                scene.play(pop_in(mob, scale=1.18), drift_anim, run_time=step_rt, rate_func=EASE.expressive)
-            elif kind == "sweep":
+            if kind in ("sweep", "count"):
                 scene.add(mob)
-                scene.play(Transform(mob, step[2]), drift_anim, run_time=step_rt, rate_func=EASE.standard)
-            elif kind == "count":
-                scene.add(mob)
-                scene.play(ChangeDecimalToValue(mob, mob._final_value), drift_anim, run_time=step_rt, rate_func=EASE.standard)
-            else:
-                scene.play(pop_in(mob), drift_anim, run_time=step_rt, rate_func=EASE.enter)
+            step_anim, step_rf = _build_step_reveal_anim(
+                mob, kind, mode="linear", extra_target=step[2] if (kind == "sweep" and len(step) > 2) else None,
+            )
+            scene.play(step_anim, drift_anim, run_time=step_rt, rate_func=step_rf)
             if opacity_snap:
                 _restore_family_opacity(opacity_snap, True)
         mobs.append(mob)
@@ -2083,7 +2062,7 @@ def _place_opening_headline(head):
     if head is None:
         head = Dot(radius=0.01).set_opacity(0)
     if head.width > HEADLINE_MAX_WIDTH:
-        head.scale_to_fit_width(HEADLINE_MAX_WIDTH)
+        fit_box_with_font_tracking(head, max_width=HEADLINE_MAX_WIDTH)
     head.to_edge(UP, buff=max(SMPTE_TOP_BUFF, float(getattr(head, "head_buff", SMPTE_TOP_BUFF))))
     head.align_to(Dot([5.69, 0, 0]), RIGHT)
     return head
@@ -2225,6 +2204,7 @@ def _cine_engine(
     hud_mobs=None,
 ):
     """Single parameterized shot lifecycle driver unifying show, cued, graph, linear, and custom modes."""
+    _anchor_plate_behind_3d(plate_mob)
     scene.camera.background_color = C.BG
     items = list(payload) if payload is not None else []
     logo = header()
@@ -2362,7 +2342,11 @@ def _derive_live_beats_budget(scene) -> float | None:
     cue_times = getattr(scene, "cue_times", None) or {}
     if cue_times:
         consumed = getattr(scene, "_consumed_cues", None) or set()
-        future_cues = [float(t) for k, t in cue_times.items() if k not in consumed and float(t) > now + 1e-4]
+        future_cues = [
+            float(t)
+            for k, t in cue_times.items()
+            if k not in consumed and not _is_overlay_cue_key(scene, k) and float(t) > now + 1e-4
+        ]
         if future_cues:
             bounds.append(min(future_cues) - now)
     if not bounds:
@@ -2696,6 +2680,7 @@ def play_rehook_beat(
     """
     if plate_mob is None:
         raise ValueError("play_rehook_beat requires a non-None plate_mob")
+    _anchor_plate_behind_3d(plate_mob)
     cue_times = getattr(scene, "cue_times", None) or {}
     if not getattr(scene, "animate_mode", False) or cue_key not in cue_times:
         return None
@@ -2716,38 +2701,53 @@ def play_rehook_beat(
         label = fit(shot_big(text, size=42, color=C.CREAM), 5.8)
         glyph_h = paired_icon_height(label, min_height=0.46, max_height=0.88)
 
-    ic = icon_badge(
-        resolved_icon,
-        resolved_accent,
-        glyph_height=glyph_h,
-        shape="rounded",
-        fill=C.SURFACE_DEEP,
-        bg=C.BG,
-        stroke_width=1.8,
-    )
+    # Clean boxless placement: unboxed accent icon + crisp top accent rule (zero nested boxes)
+    ic = load_icon(resolved_icon, color=resolved_accent, bg=C.BG, height=glyph_h)
     row = rtl_row(ic, label, buff=0.22)
-    if is_pill:
-        badge = pill(
-            row,
-            resolved_accent,
-            pad_x=0.52,
-            pad_y=0.22,
-            fill=C.BG,
-            opacity=0.94,
-            stroke_width=3.0,
-        )
-    else:
-        badge = label_plate(
-            row,
-            resolved_accent,
-            pad_x=0.34,
-            pad_y=0.16,
-            fill=C.BG,
-            opacity=0.94,
-            radius=0.22,
-            stroke_width=3,
-        )
+    accent_rule = divider(
+        color=resolved_accent,
+        width=min(6.4, max(2.2, float(row.width) + 0.36)),
+        height=0.045,
+        style="rule",
+        opacity=0.95,
+        bg=C.BG,
+    )
+    badge = rtl_stack(accent_rule, row, buff=0.14)
     badge.to_edge(DOWN, buff=max(CAPTION_SAFE_BOTTOM_BUFF, float(bottom_buff)))
+
+    # Avoid colliding with active bottom strips or lower-third foreground elements
+    logo = getattr(scene, "_logo_mob", None)
+    obstacles = [m for m in (fg_mobs or ()) if m is not None and m is not plate_mob and m is not logo]
+    for sm in getattr(scene, "mobjects", ()):
+        if sm is None or sm is plate_mob or sm is logo or sm in obstacles:
+            continue
+        z_v = getattr(sm, "z_index", 0)
+        if z_v < 0 or z_v >= 1000:
+            continue
+        try:
+            if float(sm.width) >= 12.5 or float(sm.height) >= 7.0:
+                continue
+        except Exception:
+            continue
+        obstacles.append(sm)
+    for _ in range(4):
+        b_l, b_r = float(badge.get_left()[0]), float(badge.get_right()[0])
+        b_b, b_t = float(badge.get_bottom()[1]), float(badge.get_top()[1])
+        lift_top = None
+        for obs in obstacles:
+            try:
+                o_l, o_r = float(obs.get_left()[0]), float(obs.get_right()[0])
+                o_b, o_t = float(obs.get_bottom()[1]), float(obs.get_top()[1])
+            except Exception:
+                continue
+            if o_b > -1.0 or (o_r - o_l) <= 1e-4 or (o_t - o_b) <= 1e-4:
+                continue
+            if min(b_r, o_r) > max(b_l, o_l) - 0.12 and min(b_t, o_t) > max(b_b, o_b) - 0.16:
+                lift_top = o_t if lift_top is None else max(lift_top, o_t)
+        if lift_top is None:
+            break
+        badge.shift(UP * (lift_top + 0.22 - b_b))
+
     clamp_safe(badge)
     badge.set_z_index(40)
     ts = (

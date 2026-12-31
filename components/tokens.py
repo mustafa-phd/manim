@@ -516,13 +516,15 @@ def text_color(
 
 
 def safe_ui_opacity(fg_hex: str, bg_hex: str, opacity: float) -> float:
-    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 composited SC 1.4.11 contrast."""
+    """Return an opacity in [opacity, 1.0] guaranteeing >= 3.0:1 WCAG SC 1.4.11 & APCA |Lc| >= 45."""
     op = max(0.0, min(1.0, float(opacity)))
-    if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, op), bg_hex) >= WCAG_AA_LARGE:
+    comp = alpha_composite_hex(fg_hex, bg_hex, op)
+    if contrast_ratio(comp, bg_hex) >= WCAG_AA_LARGE and apca_contrast_ok(comp, bg_hex, large=True):
         return op
     for step in range(int(math.ceil(op * 20)), 21):
         cand = step / 20.0
-        if contrast_ratio(alpha_composite_hex(fg_hex, bg_hex, cand), bg_hex) >= WCAG_AA_LARGE:
+        comp_c = alpha_composite_hex(fg_hex, bg_hex, cand)
+        if contrast_ratio(comp_c, bg_hex) >= WCAG_AA_LARGE and apca_contrast_ok(comp_c, bg_hex, large=True):
             return cand
     return 1.0
 
