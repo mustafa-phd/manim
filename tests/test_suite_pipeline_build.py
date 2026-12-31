@@ -463,8 +463,43 @@ def test_audio_mastering_mla_two_pass_raw_pcm_ducking_and_short_stem_padding(tmp
     audio_master._render_dialogue_stem(voice, tmp_path / "short_stem.wav", duration=1.2, lufs=-14.0, tp=-1.0, timeout=30.0, use_soxr=False)
     assert len(short_cmds) == 3
     assert any("ebur128" in str(a) and "apad=whole_dur=3.100000" not in str(a) for a in short_cmds[0])
-    assert any("aloop=" in str(a) and "atrim=0:3.100000" in str(a) for a in short_cmds[1])
-    assert any("aloop=" in str(a) and "atrim=0:1.200000,asetpts=PTS-STARTPTS" in str(a) for a in short_cmds[2])
+    p1_af = next(str(a) for a in short_cmds[1] if "aloop=" in str(a))
+    p2_af = next(str(a) for a in short_cmds[2] if "aloop=" in str(a))
+    assert "apad=whole_dur=1.200000" in p1_af and p1_af.index("apad=whole_dur=1.200000") < p1_af.index("aloop=")
+    assert "atrim=0:3.100000" in p1_af
+    assert "apad=whole_dur=1.200000" in p2_af and p2_af.index("apad=whole_dur=1.200000") < p2_af.index("aloop=")
+    assert "atrim=0:1.200000,asetpts=PTS-STARTPTS" in p2_af
+
+
+@pytest.mark.requires_ffmpeg
+def test_export_dubbing_stems_short_dialogue_preserves_trailing_silence(tmp_path: Path):
+    """Short dialogue stems (< 3.0s) pad voice with digital silence before aloop so [1.2s, 2.3s] stays silent."""
+    voice_wav = tmp_path / "voice_1s.wav"
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=24000:duration=1.0",
+        "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(voice_wav),
+    ], check=True, timeout=60)
+    stems_dir = tmp_path / "stems_short"
+    audio_master.export_dubbing_stems(voice_wav, stems_dir, duration=2.5, tts_mastering=False, standard="youtube")
+    dlg_wav = stems_dir / "dialogue_ar_iq.wav"
+    with wave.open(str(dlg_wav), "rb") as wf:
+        sr, sw, ch, nframes = wf.getframerate(), wf.getsampwidth(), wf.getnchannels(), wf.getnframes()
+        raw = wf.readframes(nframes)
+    assert sr == 48000 and sw == 3 and ch == 2
+
+    def _window_peak(start_s: float, end_s: float) -> float:
+        i0, i1 = int(start_s * sr) * ch, int(end_s * sr) * ch
+        peak = 0
+        for idx in range(i0, min(i1, len(raw) // 3)):
+            b = raw[idx * 3 : idx * 3 + 3]
+            val = int.from_bytes(b, "little", signed=True)
+            if abs(val) > peak:
+                peak = abs(val)
+        return peak / float(1 << 23)
+
+    assert _window_peak(0.1, 0.9) > 0.05
+    assert _window_peak(1.2, 2.3) == 0.0
 
 
 def test_build_video_cli_chapters_two_cover_and_makefile(tmp_path: Path, write_files, repo_ast_cache):
@@ -3775,6 +3810,92 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(tmp_path
         p.write_bytes(raw)
         with pytest.raises(RuntimeError):
             qc_core._probe_hevc_nal_units(p)
+
+
+def test_mp4_h264_nal_pure_python_sei_co64_stz2_and_malformed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box):
+    """Pure-Python MP4 H.264 NAL audit handles SEI Recovery Point RBSP, co64/stz2 without FFmpeg, and fails closed."""
+    def _nal(nal_type: int, payload: bytes = b"\x88", len_size: int = 4) -> bytes:
+        body = bytes([0x60 | (nal_type & 0x1F)]) + payload
+        return len(body).to_bytes(len_size, "big") + body
+
+    def _build_avc_mp4(samples: list[bytes], *, codec_tag: bytes = b"avc1", use_co64: bool = False, use_stz2: bool = False, avcc_payload: bytes | None = None, len_size: int = 4, bad_stco: int | None = None) -> bytes:
+        avcc = make_mp4_box(b"avcC", (b"\x01\x64\x00\x28" + bytes([0xFC | (len_size - 1)]) + b"\xE0\x00") if avcc_payload is None else avcc_payload)
+        entry = make_mp4_box(codec_tag, b"\x00" * 78 + avcc)
+        stsd = make_mp4_box(b"stsd", struct.pack(">4sI", b"\x00" * 4, 1) + entry)
+        stsc = make_mp4_box(b"stsc", struct.pack(">4sIIII", b"\x00" * 4, 1, 1, len(samples), 1))
+        stsz = make_mp4_box(b"stz2", struct.pack(">4s3sBI", b"\x00" * 4, b"\x00" * 3, 8, len(samples)) + bytes(len(s) for s in samples)) if use_stz2 else make_mp4_box(b"stsz", struct.pack(">4sII", b"\x00" * 4, 0, len(samples)) + b"".join(struct.pack(">I", len(s)) for s in samples))
+        ftyp = make_mp4_box(b"ftyp", b"isom\x00\x00\x02\x00isom")
+        mdat = make_mp4_box(b"mdat", b"".join(samples))
+        offset = (len(ftyp) + 8) if bad_stco is None else bad_stco
+        stco = make_mp4_box(b"co64", struct.pack(">4sIQ", b"\x00" * 4, 1, offset)) if use_co64 else make_mp4_box(b"stco", struct.pack(">4sII", b"\x00" * 4, 1, offset))
+        stbl = make_mp4_box(b"stbl", stsd + stsc + stsz + stco)
+        mdia = make_mp4_box(b"mdia", make_mp4_box(b"hdlr", b"\x00" * 8 + b"vide" + b"\x00" * 12) + make_mp4_box(b"minf", stbl))
+        return ftyp + mdat + make_mp4_box(b"moov", make_mp4_box(b"trak", mdia))
+
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout="h264\n", stderr=""))
+    monkeypatch.setattr(qc_core.subprocess, "Popen", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("unexpected ffmpeg")))
+    closed_mp4 = tmp_path / "h264_closed.mp4"
+    closed_mp4.write_bytes(_build_avc_mp4([_nal(7) + _nal(8) + _nal(5), _nal(1), _nal(5)]))
+    assert qc_core._probe_video_nal_units(closed_mp4) == {"codec_name": "h264", "idr_count": 2, "recovery_point_count": 0, "first_au_is_idr": True, "closed_gop": True}
+    assert qc_core._probe_hevc_nal_units(closed_mp4) is None
+    # Multi-message SEI: payloadType=5 (4 bytes containing 0x00 0x00 0x03 emulation prevention) + payloadType=6 (Recovery Point)
+    sei_rbsp_escaped = b"\x05\x04\x00\x00\x03\x01\x02\x06\x01\x80\x80"
+    open_mp4 = tmp_path / "h264_open_co64_stz2.mp4"
+    open_mp4.write_bytes(_build_avc_mp4([_nal(5, len_size=2), _nal(6, sei_rbsp_escaped, len_size=2) + _nal(1, len_size=2)], codec_tag=b"avc3", use_co64=True, use_stz2=True, len_size=2))
+    res_open = qc_core._probe_video_nal_units(open_mp4)
+    assert res_open == {"codec_name": "h264", "idr_count": 1, "recovery_point_count": 1, "first_au_is_idr": True, "closed_gop": False}
+    for name, raw in (
+        ("bad_avcc.mp4", _build_avc_mp4([_nal(5)], avcc_payload=b"\x01\x64")),
+        ("bad_h264_stco.mp4", _build_avc_mp4([_nal(5)], bad_stco=999_999)),
+        ("bad_h264_nal.mp4", _build_avc_mp4([b"\x00\x00\x00\xFF\x65"])),
+    ):
+        p = tmp_path / name
+        p.write_bytes(raw)
+        with pytest.raises(RuntimeError):
+            qc_core._probe_video_nal_units(p)
+
+
+@pytest.mark.requires_ffmpeg
+def test_h264_nal_open_gop_qc_and_trace_headers_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_ffprobe_payload):
+    """libx264 open-GOP fails gop_interval, closed-GOP passes, MP4 skips ffmpeg, and MKV/fMP4 match via trace_headers."""
+    real_popen = qc_core.subprocess.Popen
+    for tag, open_gop in (("closed", 0), ("open", 1)):
+        mp4 = tmp_path / f"h264_{tag}.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-x264-params", f"keyint=30:min-keyint=30:scenecut=0:open-gop={open_gop}",
+            str(mp4),
+        ], check=True, timeout=60)
+        ref = qc_core._stream_h264_trace_headers(mp4, str(mp4), timeout=60)
+
+        def _no_ffmpeg_popen(cmd, *a, **kw):
+            if cmd and str(cmd[0]) == "ffmpeg":
+                raise AssertionError("MP4 should not spawn ffmpeg")
+            return real_popen(cmd, *a, **kw)
+
+        monkeypatch.setattr(qc_core.subprocess, "Popen", _no_ffmpeg_popen)
+        kf = qc_core.probe_keyframes(mp4, timeout=60)
+        monkeypatch.setattr(qc_core.subprocess, "Popen", real_popen)
+        for k, v in ref.items():
+            assert kf[k] == v
+        rep = qc_core.evaluate_export_encoding(
+            make_ffprobe_payload(1920, 1080, 186, 12_000_000, hevc=False, fps="30/1"),
+            profile=None, keyframe_info=kf,
+        )[1]
+        if open_gop:
+            assert kf["recovery_point_count"] >= 1 and kf["closed_gop"] is False
+            assert rep["checks"]["gop_interval"]["ok"] is False
+            assert any("open-gop=0" in v for v in rep["violations"])
+            for ext, extra in (("mkv", []), ("fmp4.mp4", ["-movflags", "frag_keyframe+empty_moov"])):
+                alt = tmp_path / f"h264_open.{ext}"
+                subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(mp4), "-c:v", "copy", *extra, str(alt)], check=True, timeout=60)
+                fb = qc_core._probe_video_nal_units(alt, timeout=60)
+                assert fb == ref and fb["recovery_point_count"] >= 1 and fb["closed_gop"] is False
+        else:
+            assert kf["recovery_point_count"] == 0 and kf["idr_count"] >= 2 and kf["closed_gop"] is True
+            assert rep["checks"]["gop_interval"]["ok"] is True
 
 
 @pytest.mark.requires_ffmpeg_libx265
