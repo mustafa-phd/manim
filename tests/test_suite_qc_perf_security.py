@@ -825,8 +825,12 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
         monkeypatch.setattr(media_selector, "Image", SimpleNamespace(Resampling=SimpleNamespace(BILINEAR=2)))
         dark_stub, bright_stub = FakeRGBImage((18, 0, 43), size=(16, 9)), FakeRGBImage((250, 250, 250), size=(16, 9))
         monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
-        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (False, ""))
+        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, ""))
         assert media_selector.screen_image_for_watermarks_and_logos(dark_stub)["passed"] is True
+        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (False, ""))
+        ocr_unavailable = media_selector.screen_image_for_watermarks_and_logos(dark_stub)
+        assert ocr_unavailable["passed"] is False
+        assert "ocr_unavailable" in ocr_unavailable["flags"]
         assert media_selector.evaluate_aesthetic_harmony(dark_stub)["harmonious"] is True
         assert media_selector.evaluate_aesthetic_harmony(bright_stub)["harmonious"] is False
         assert media_selector._crop_has_text_energy(dark_stub) is False
