@@ -3717,10 +3717,23 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     }
 
 
-def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35, require_cicp=False):
+def audit_rendered_pngs(
+    png_paths,
+    *,
+    min_indigo_ratio=0.35,
+    require_cicp=False,
+    check_logo_palette=False,
+    logo_reference_path=None,
+    logo_reference_palette=None,
+):
     """Run Manim-free indigo dominance + visual QC + PNG Third Edition cICP checks in a single PNG decode pass per file."""
     results = []
     violations = []
+    eff_logo_palette = (
+        logo_reference_palette
+        if logo_reference_palette is not None
+        else (_load_reference_logo_palette(logo_reference_path) if (check_logo_palette and logo_reference_path) else None)
+    )
     for png_path in png_paths:
         p = Path(png_path)
         if not p.is_file():
@@ -3729,7 +3742,13 @@ def audit_rendered_pngs(png_paths, *, min_indigo_ratio=0.35, require_cicp=False)
         cicp_srgb = cicp_raw == PNG_CICP_SRGB_PAYLOAD
         with safe_open_image(p) as im:
             rec = _evaluate_png_indigo_dominance(im, p, min_indigo_ratio=min_indigo_ratio)
-            vis = _evaluate_png_visual_qc(im, p)
+            vis = _evaluate_png_visual_qc(
+                im,
+                p,
+                check_logo_palette=check_logo_palette,
+                logo_reference_path=None if eff_logo_palette is not None else logo_reference_path,
+                logo_reference_palette=eff_logo_palette,
+            )
         rec["visual_qc"] = vis
         rec["cicp"] = list(cicp_raw) if cicp_raw is not None else None
         rec["cicp_srgb"] = cicp_srgb
@@ -6276,10 +6295,27 @@ def _scan_clips_pngs_parallel(
     return scanned
 
 
+def _audit_clips_ocr_screening(pngs: list[Path], violations: list[str]) -> list[dict]:
+    """Run fail-closed OCR foreign-signage screening on rendered HD clip PNGs."""
+    ocr_flagged: list[dict] = []
+    screen_fn = getattr(_media_selector_mod, "screen_image_for_watermarks_and_logos", None)
+    if not callable(screen_fn):
+        violations.append("clip OCR screening unavailable: screen_image_for_watermarks_and_logos not found")
+        return ocr_flagged
+    for p in pngs:
+        res = screen_fn(str(p), check_foreign_script=True)
+        flags = list(res.get("flags") or []) if isinstance(res, dict) else ["ocr_error"]
+        if not isinstance(res, dict) or not res.get("passed", False) or flags:
+            ocr_flagged.append({"file": p.name, "flags": flags})
+            violations.append(f"{p.name}: clip-level OCR background screening failed (flags={flags!r})")
+    return ocr_flagged
+
+
 def audit_clips_directory(
     episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True, require_full_coverage=False, check_flat_background=True,
-    include_visual_qc=False, check_cicp=True, check_logo_palette=None, max_workers=None,
+    include_visual_qc=False, check_cicp=True, check_logo_palette=None,
+    check_clip_ocr=False, max_workers=None,
 ):
     """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP, texture, and scene coverage."""
     root = Path(repo_root)
@@ -6352,6 +6388,8 @@ def audit_clips_directory(
                 visual_qc_violations.extend(rec["visual_qc"]["violations"])
                 if eff_check_logo_palette:
                     logo_palettes[p.name] = rec["visual_qc"].get("logo_palette")
+        if check_clip_ocr:
+            _audit_clips_ocr_screening(pngs, violations)
 
     missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
     declared_count, covered_count = len(declared_scenes), len(covered_scenes)
@@ -6522,8 +6560,10 @@ def _portrait_validate_provenance(ppath, fname_str, metadata_entries, *, require
                     f"assets/people/{fname_str}: metadata dimensions {meta_w}x{meta_h} "
                     f"do not match on-disk PNG {act_w}x{act_h}"
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            violations.append(
+                f"assets/people/{fname_str}: failed to read PNG dimensions ({type(exc).__name__}: {exc})"
+            )
     return violations
 
 
@@ -8370,8 +8410,10 @@ def _freshness_evaluate_single_clip(
                     reasons.append(
                         f"top-left logo palette drift vs assets/brand/logo_nobg.png ({'; '.join(pal['reasons'])})"
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                reasons.append(
+                    f"{png.name}: failed to decode PNG for logo palette check ({type(exc).__name__}: {exc})"
+                )
 
     for adv_rel, adv_ts, adv_git in deps["advisory_comp_ts"]:
         if (adv_ts - clip_ts) > slack:
@@ -8607,7 +8649,14 @@ def _validate_manifest_entry_resolution_and_caps(
     return has_native_dims
 
 
-_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
+_UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({"visual_inspection_wave51a"})
+_BOILERPLATE_SCREENING_METHODS = frozenset({
+    "visual_inspection_wave51a",
+    "visual_inspection_wave54d",
+    "wave55a_verified_photo_v5",
+    "visual_inspection_wave55a",
+})
+_WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
 _BOILERPLATE_SCREENING_NOTE_RE = re.compile(
     r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
     r"(?:plate|replacement)\s*\(\s*\d+\s*[x×]\s*\d+\s*,[^)]+\)\s*,?\s*verified\s+sha-?256\s*(?:&|and)\s*zero\b",
@@ -8640,15 +8689,24 @@ def _audit_manifest_visual_verification(entry, label, *, require_provenance, vio
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
         return
     if vv_val is True:
+        notes = str(entry.get("screening_notes") or "").strip()
         if "screening_method" in entry:
             sm = str(entry.get("screening_method") or "").strip()
             sm_low = sm.lower()
-            if not sm or sm_low.startswith("automated_") or sm_low in _BOILERPLATE_SCREENING_METHODS:
+            is_unconditional_bad = (
+                not sm
+                or sm_low.startswith("automated_")
+                or sm_low in _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
+            )
+            is_mass_stamped_wave = sm_low in _BOILERPLATE_SCREENING_METHODS or bool(
+                _WAVE_MASS_STAMP_METHOD_RE.match(sm_low)
+            )
+            has_specific_notes = bool(notes) and len(notes) >= 40 and not _BOILERPLATE_SCREENING_NOTE_RE.match(notes)
+            if is_unconditional_bad or (is_mass_stamped_wave and not has_specific_notes):
                 violations.append(
                     f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
                     "(genuine asset-specific visual inspection provenance required)"
                 )
-        notes = str(entry.get("screening_notes") or "").strip()
         if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
             violations.append(
                 f"{label}: boilerplate screening_notes template is forbidden "
@@ -12274,7 +12332,12 @@ def _run_qc_subcommands(args, ep_dir):
         overall_ok = overall_ok and all_ok
 
     if args.check_png:
-        png_audit = audit_rendered_pngs(args.check_png)
+        logo_ref = REPO_ROOT / "assets" / "brand" / "logo_nobg.png"
+        png_audit = audit_rendered_pngs(
+            args.check_png,
+            check_logo_palette=logo_ref.is_file(),
+            logo_reference_path=logo_ref if logo_ref.is_file() else None,
+        )
         print(json.dumps(png_audit, ensure_ascii=False, indent=2))
         ran_results["check_png"] = png_audit
         overall_ok = overall_ok and bool(png_audit["ok"])

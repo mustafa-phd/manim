@@ -178,12 +178,9 @@ def _s80_blocked_brand_row(brand: str, icon_name: str, brand_color: str) -> VGro
 class S77AppBreaksDayOne(ShotScene):
     """Realistic Smartphone App Mockup with live stalled upload UI, signal-drop waves & error state."""
 
-    # Retained manifest reference from pre-Wave-48A boxed inset (removed to avoid phone-in-phone duplication).
-    _DEPRECATED_INSET_PLATE = "ch08_10/phone_upload_crop.jpg"
-
     def construct(self):
         p = bg(
-            "ch11_14/s118_savings_150m_dollars.jpg",
+            "ch08_10/phone_upload_crop.jpg",
             darken=0.40,
             tint=0.52,
             scrims=(("top", 0.90, 0.42), ("bottom", 0.92, 0.52)),

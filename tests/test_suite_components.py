@@ -4081,3 +4081,36 @@ def test_webvtt_safe_margin_settings_validation_and_shipped_tracks(tmp_path):
     assert "captions.ar.vtt" in readability["files_checked"] and "captions.en.vtt" in readability["files_checked"]
 
 
+@pytest.mark.requires_pil
+def test_bt709_tonemap_pure_pil_matches_numpy_and_passthrough(monkeypatch, pil_image):
+    """Pure-PIL fallback in _apply_bt709_tonemap_shoulder matches NumPy within 1 unit and passes darks untouched."""
+    import builtins
+    from components import plates
+
+    img = pil_image.new("RGB", (2, 1))
+    img.putpixel((0, 0), (255, 200, 50))
+    img.putpixel((1, 0), (40, 30, 20))
+
+    np_out = plates._apply_bt709_tonemap_shoulder(img.copy(), 1.0)
+    np_hi = np_out.getpixel((0, 0))
+    np_lo = np_out.getpixel((1, 0))
+    assert np_lo == (40, 30, 20)
+
+    real_import = builtins.__import__
+
+    def _block_numpy(name, *args, **kwargs):
+        if name == "numpy":
+            raise ImportError("forced pure-PIL fallback")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_numpy)
+    pil_out = plates._apply_bt709_tonemap_shoulder(img.copy(), 1.0)
+    pil_hi = pil_out.getpixel((0, 0))
+    pil_lo = pil_out.getpixel((1, 0))
+
+    assert pil_lo == (40, 30, 20)
+    assert all(abs(a - b) <= 1 for a, b in zip(pil_hi, np_hi)), f"PIL {pil_hi} vs NumPy {np_hi}"
+    assert all(abs(a - b) <= 2 for a, b in zip(pil_hi, (96, 76, 19))), f"Unexpected shoulder RGB {pil_hi}"
+
+
+

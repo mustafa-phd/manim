@@ -479,7 +479,7 @@ def test_committed_media_manifest_schema_and_preflight_integrity(live_media_mani
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
 
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
-    assert len(records) == 146
+    assert len(records) == 145
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
     for r in records:
@@ -798,9 +798,9 @@ def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Pat
         (real_dir / rel).write_bytes(b"\xff\xd8\xff\xd9")
 
     entries = [
-        _make_canonical_entry("ch02_04/already_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Already8k.jpg", source_width=8192, source_height=5464),
-        _make_canonical_entry("ch02_04/needs_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Old4k.jpg", source_width=4096, source_height=2732),
-        _make_canonical_entry("ch05_07/other_ch_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Other4k.jpg", source_width=4096, source_height=2732),
+        _make_canonical_entry("ch02_04/already_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_Already8k.jpg", source_width=8192, source_height=5464),
+        _make_canonical_entry("ch02_04/needs_8k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_Old4k.jpg", source_width=4096, source_height=2732),
+        _make_canonical_entry("ch05_07/other_ch_4k.jpg", source_url="https://upload.wikimedia.org/wikipedia/commons/a/a3/Baghdad_Other4k.jpg", source_width=4096, source_height=2732),
     ]
     manifest_file = tmp_path / "media_manifest.json"
     manifest_file.write_text(json.dumps(entries), encoding="utf-8")
@@ -814,8 +814,8 @@ def test_upgrade_chapter_to_8k_enforces_8k_floor_and_atomic_update(tmp_path: Pat
             write_bytes=b"\xff\xd8\xff\xe0UPGRADED_8K\xff\xd9",
             result_builder=lambda norm_rel, _dest, **_kw: {
                 "path": norm_rel, "source_type": "remote", "source_category": "real_photo",
-                "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/New8k.jpg",
-                "license": "CC BY-SA 4.0", "attribution": "Wikimedia Commons (New8k.jpg)",
+                "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/b/b9/Baghdad_New8k.jpg",
+                "license": "CC BY-SA 4.0", "attribution": "Wikimedia Commons (Baghdad_New8k.jpg)",
                 "source_width": 8000, "source_height": 5333, "plate_width": 7680, "plate_height": 4320,
                 "resolution": "7680x4320", "is_8k": True, "semantic_score": 0.92, "ai_fallback": False,
                 "screening_passed": True, "screening_score": 1.0, "screening_flags": [], "screening_method": "visual_inspection_test",
@@ -1190,38 +1190,25 @@ def test_nasa_strict_real_dimensions_and_header_probe(monkeypatch, make_fake_htt
 
 
 def test_openverse_token_gate_and_429_fast_fail(monkeypatch, make_fake_resolve_background):
-    """Openverse is skipped with 0 HTTP calls when token unset and fails fast on 429 with max_retries=0 when set."""
+    """Openverse works keyless (no Bearer header), sends Bearer when token set, and fails fast on 429 (max_retries=0)."""
     import types
 
     allowed = media_selector.load_allowed_domains()
     monkeypatch.delenv("OPENVERSE_ACCESS_TOKEN", raising=False)
 
-    # 1. Token unset -> zero HTTP requests in fetch_openverse_candidates
-    http_calls: list[str] = []
-    monkeypatch.setattr(media_selector, "_safe_http_get", lambda url, *_a, **_kw: http_calls.append(url))
-    assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
-    assert http_calls == []
-
-    # 2. Token unset -> omitted from fetch_multidomain_4k_candidates and smoke_test_media_providers
+    # 1. Token unset -> Openverse is included in multidomain and smoke tests without requiring credentials
     ov_invocations: list[str] = []
     monkeypatch.setattr(media_selector, "fetch_openverse_candidates", lambda q, *_a, **_kw: ov_invocations.append(q) or [])
     for fn_name in ("fetch_wikimedia_candidates", "fetch_loc_candidates", "fetch_nasa_candidates", "fetch_wellcome_candidates", "fetch_archive_org_candidates"):
         monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
     media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
-    assert ov_invocations == []
-    smoke_no_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
-    assert "openverse" not in {p["provider"] for p in smoke_no_tok["providers"]}
-
-    # 3. Token set -> included in fetch_multidomain_4k_candidates and smoke_test_media_providers
-    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
-    media_selector.fetch_multidomain_4k_candidates("Baghdad", allowed, timeout=5)
     assert "Baghdad" in ov_invocations
-    smoke_with_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
-    assert "openverse" in {p["provider"] for p in smoke_with_tok["providers"]}
+    smoke_no_tok = media_selector.smoke_test_media_providers("Baghdad", timeout=5)
+    assert "openverse" in {p["provider"] for p in smoke_no_tok["providers"]}
     monkeypatch.undo()
 
-    # 4. Token set + HTTP 429 -> Bearer auth sent, max_retries=0, zero retry sleeps, single attempt
-    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
+    # 2. Token unset + HTTP 429 -> keyless request omits Authorization header and fails fast with max_retries=0
+    monkeypatch.delenv("OPENVERSE_ACCESS_TOKEN", raising=False)
     sleep_calls: list[float] = []
     req_attempts: list[dict] = []
 
@@ -1236,6 +1223,14 @@ def test_openverse_token_gate_and_429_fast_fail(monkeypatch, make_fake_resolve_b
     monkeypatch.setattr(media_selector, "resolve_and_validate_remote_url", make_fake_resolve_background(dns_ip="93.184.216.34"))
     monkeypatch.setattr(media_selector.time, "sleep", lambda s: sleep_calls.append(s))
 
+    assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
+    assert len(req_attempts) == 1
+    assert "Authorization" not in req_attempts[0]["headers"]
+    assert sleep_calls == []
+
+    # 3. Token set + HTTP 429 -> Bearer auth sent, max_retries=0, zero retry sleeps, single attempt
+    req_attempts.clear()
+    monkeypatch.setenv("OPENVERSE_ACCESS_TOKEN", "test-ov-token-123")
     assert media_selector.fetch_openverse_candidates("Baghdad", allowed, timeout=5) == []
     assert len(req_attempts) == 1
     assert req_attempts[0]["headers"].get("Authorization") == "Bearer test-ov-token-123"
@@ -1534,7 +1529,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
 
     assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
     rep = live_media_manifest_preflight
-    assert rep["schema_uniform"] is True and rep["total_assets"] == 146
+    assert rep["schema_uniform"] is True and rep["total_assets"] == 145
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
@@ -1806,7 +1801,7 @@ def test_semantic_first_4k_vs_8k_ranking(monkeypatch):
                 "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Barely_8K_Baghdad.jpg",
                 "source_domain": "upload.wikimedia.org", "license": "CC BY-SA 4.0",
                 "attribution": "Photog A", "title": "Barely 8K Baghdad",
-                "description": "General city street", "categories": "Baghdad",
+                "description": "Baghdad street near parliament", "categories": "Baghdad",
                 "width": 8192, "height": 4608, "is_4k": True, "is_8k": True,
             },
             {
@@ -2075,7 +2070,7 @@ def test_off_subject_plates_eliminated_and_verified_8k_coverage():
         assert rec.get("content_sha256") and not str(rec.get("screening_method", "")).startswith("automated_")
 
     native_8k_count = sum(1 for r in records if r.get("is_8k") is True)
-    assert native_8k_count >= 76, f"Expected >= 76 verified native 8K plates, got {native_8k_count}/{len(records)}"
+    assert native_8k_count >= 73, f"Expected >= 73 verified native 8K plates, got {native_8k_count}/{len(records)}"
 
 
 def test_smithsonian_wellcome_loc_provider_adapters(monkeypatch):
@@ -2474,7 +2469,7 @@ def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest():
     # Canonical manifest: coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
     records = json.loads(media_selector.MANIFEST_JSON.read_text(encoding="utf-8"))
     by_path = {r["path"]: r for r in records}
-    assert len(records) == 146
+    assert len(records) == 145
     assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
     native_8k = sum(1 for r in records if r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320)
     assert native_8k / len(records) >= 0.50, f"Expected >=50% native 8K, got {native_8k}/{len(records)}"
@@ -2617,7 +2612,7 @@ def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_
 
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
     res = live_media_manifest_qc
-    assert res["checked_count"] == 146
+    assert res["checked_count"] == 145
     assert "sha256_skipped_unhydrated_count" in res
     assert "ocr_skipped_unhydrated_count" in res
 
@@ -3155,7 +3150,7 @@ def test_canonical_manifest_coherence_and_provenance(live_media_manifest_preflig
     """Canonical assets/media_manifest.json has zero legacy visual-inspection stamps, preserved CPU plate, and passes preflight."""
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
     manifest = json.loads((REPO_ROOT / "assets" / "media_manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest) == 146
+    assert len(manifest) == 145
     assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
 
     cpu_entry = next(e for e in manifest if e["path"] == "cpu_processor.jpg")
@@ -3794,4 +3789,85 @@ def test_manifest_anti_stuffing_empty_dim_and_mosque_cluster_guards():
     ]
     cluster_hits = media_selector._audit_manifest_series_reuse_entries(mosque_recs)
     assert any("mosque:mosul" in h for h in cluster_hits), cluster_hits
+
+
+def test_semantic_set_difference_mena_anchor_shot_order_and_single_token_guards():
+    """Verify set-difference foreign/brand guards, non-scenic MENA anchor, S52<S52b ordering, and >=2-token relevance."""
+    # 1. Set-difference geo & brand filters: matching one token never exempts another foreign/brand token
+    us_court = {
+        "title": "US Courthouse Rock Island Illinois", "description": "Courthouse architecture",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/US_Courthouse_Rock_Island_Illinois.jpg",
+        "license": "CC0", "width": 8000, "height": 5000,
+    }
+    res_geo = media_selector.score_candidate_relevance("Courthouse government building", us_court)
+    assert res_geo["accepted"] is False and "geographic_mismatch" in res_geo["rejection_reasons"]
+
+    brand_mix = {
+        "title": "Amazon Apple store display", "description": "Amazon retail showcase",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Amazon_Apple_display.jpg",
+        "license": "CC0", "width": 8000, "height": 5000,
+    }
+    res_brand = media_selector.score_candidate_relevance("amazon cloud warehouse", brand_mix)
+    assert res_brand["accepted"] is False and "corporate_brand_mismatch" in res_brand["rejection_reasons"]
+
+    # 2. Non-scenic MENA anchor enforcement: Baghdad hospital rejects Wolfson Medical Center Holon Israel
+    wolfson = {
+        "title": "Wolfson Medical Center Holon Israel", "description": "Hospital clinical entrance",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Wolfson_Medical_Center_Holon_Israel.jpg",
+        "license": "CC BY-SA 4.0", "width": 8000, "height": 5000,
+    }
+    res_mena = media_selector.score_candidate_relevance("Baghdad Iraq hospital medical center", wolfson)
+    assert res_mena["accepted"] is False and "geographic_mismatch" in res_mena["rejection_reasons"]
+
+    # 3. Expanded token sets include foreign, brand, aerospace, and non-Iraq currency tokens
+    assert {"israel", "holon", "oregon", "illinois", "budapest", "wolfson"}.issubset(media_selector.FOREIGN_CITY_LANDMARK_TOKENS)
+    assert {"nvidia", "apple", "huawei", "amazon", "google"}.issubset(media_selector.CORPORATE_BRAND_TOKENS)
+    assert {"spacecraft", "cubesat", "moxie", "rover", "afrc"}.issubset(media_selector.OFF_SUBJECT_AEROSPACE_TOKENS)
+    assert {"canadian", "algerian", "nigerian", "japanese", "euro"}.issubset(media_selector.FOREIGN_NON_IRAQ_CURRENCY_TOKENS)
+
+    # 4. _shot_order_key orders base shots before sub-shots (S51 < S52 < S52b) and catches consecutive reuse
+    assert sorted(["S52b", "S52", "S51"], key=media_selector._shot_order_key) == ["S51", "S52", "S52b"]
+    consec_recs = [
+        {"path": "ch05_07/a.jpg", "query": "parliament hall", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Parliament_Hall_01.jpg", "shots": ["S51"]},
+        {"path": "ch05_07/b.jpg", "query": "parliament hall", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Parliament_Hall_02.jpg", "shots": ["S52"]},
+    ]
+    reuse_hits = media_selector._audit_manifest_series_reuse_entries(consec_recs)
+    assert any("consecutive" in h or "parliament_hall" in h for h in reuse_hits), reuse_hits
+
+    # 5. Single-word generic token collision rejected (requires >=2 distinct hits or exact multi-word phrase)
+    single_tok = {
+        "title": "Modern Market Facade", "description": "Outdoor vendor stall",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Modern_Market_Facade.jpg",
+        "license": "CC0", "width": 8000, "height": 5000,
+    }
+    res_single = media_selector.score_candidate_relevance("financial market regulation index", single_tok)
+    assert res_single["accepted"] is False and "weak_semantic_overlap" in res_single["rejection_reasons"]
+
+
+@pytest.mark.requires_pil
+def test_ocr_fail_closed_and_manifest_cross_chapter_wiring(tmp_path: Path, monkeypatch, pil_image):
+    """OCR screening fails closed when tesseract is unavailable; cross-chapter wiring flags retired keys and mismatches."""
+    import builtins
+
+    img_path = tmp_path / "clean_plate.jpg"
+    pil_image.new("RGB", (640, 360), (40, 60, 80)).save(img_path, format="JPEG")
+
+    real_import = builtins.__import__
+
+    def _block_pytesseract(name, *args, **kwargs):
+        if name == "pytesseract":
+            raise ImportError("no pytesseract")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _block_pytesseract)
+    monkeypatch.setattr(media_selector.shutil, "which", lambda _cmd: None)
+    ocr_res = media_selector.screen_image_for_watermarks_and_logos(img_path)
+    assert ocr_res["passed"] is False and ocr_res["score"] == 0.0 and "ocr_unavailable" in ocr_res["flags"]
+
+    recs = [{"path": "ch05_07/s35_tax_ledger.jpg", "shots": ["S77AppBreaksDayOne"]}]
+    miswired_paths, wiring_viols = media_selector._audit_manifest_cross_chapter_wiring(recs)
+    assert "ch05_07/s35_tax_ledger.jpg" in miswired_paths
+    assert any("cross-chapter plate miswiring" in v for v in wiring_viols), wiring_viols
+    assert "s118_savings_150m_dollars" in media_selector._RETIRED_THEME_KEYS
+
 

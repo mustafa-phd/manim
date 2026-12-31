@@ -139,7 +139,8 @@ class S87SensitiveTransfer(ShotScene):
         vault_leds.next_to(vault_pedestal, DOWN, buff=0.14).match_x(vault_3d)
         vault_core = Group(vault_3d, vault_leds)
 
-        count_num = _counter_num(0, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
+        initial_count = 0 if getattr(self, "animate_mode", False) else 3
+        count_num = _counter_num(initial_count, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
         count_lbl = ar_body_line(
             "مسارات بوعاء واحد",
             size=SIZE.body,
