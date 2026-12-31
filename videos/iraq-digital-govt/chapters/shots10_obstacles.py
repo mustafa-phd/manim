@@ -209,6 +209,84 @@ def bank_card_mockup(
     return card
 
 
+def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, show_url_bar: bool, url_text: str | None):
+    """Build the top browser toolbar, traffic-light controls, and optional URL bar."""
+    from components.tokens import MIN_FONT_SIZE
+
+    chrome_h = max(0.32, eff_h * 0.12)
+    chrome_bar = Rectangle(
+        width=eff_w - 0.06, height=chrome_h,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=0,
+    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
+    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
+        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+    )
+    parts: list = [chrome_bar, chrome_div]
+    chrome_mobs: list = [chrome_bar, chrome_div]
+
+    if show_controls:
+        dot_r = min(0.055, chrome_h * 0.16)
+        ctrl_dots = VGroup(
+            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
+        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
+            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
+        )
+        parts.append(ctrl_dots)
+        chrome_mobs.append(ctrl_dots)
+
+    url_bar = url_mob = None
+    if show_url_bar:
+        url_w, url_h = eff_w * 0.62, chrome_h * 0.56
+        url_bar = RoundedRectangle(
+            corner_radius=url_h / 2.0, width=url_w, height=url_h,
+            fill_color=C.BG_DEEP, fill_opacity=0.94, stroke_color=C.BORDER, stroke_width=1.0, stroke_opacity=0.72,
+        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
+        parts.append(url_bar)
+        chrome_mobs.append(url_bar)
+        if url_text:
+            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
+            if float(url_mob.width) > url_w * 0.86:
+                url_mob.scale_to_fit_width(url_w * 0.86)
+            if float(url_mob.height) > url_h * 0.72:
+                url_mob.scale_to_fit_height(url_h * 0.72)
+            url_mob.move_to(url_bar.get_center())
+            parts.append(url_mob)
+    return chrome_h, chrome_bar, url_bar, url_mob, parts, chrome_mobs
+
+
+def _browser_viewport(chrome_bar, eff_w: float, eff_h: float, chrome_h: float, title_text: str | None, content_mob):
+    """Build the browser viewport rectangle and fit optional title + content inside it."""
+    vp_w = eff_w - 0.16
+    vp_h = max(0.80, eff_h - chrome_h - 0.18)
+    viewport = Rectangle(
+        width=vp_w, height=vp_h,
+        fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_color=C.BORDER, stroke_width=0.9, stroke_opacity=0.75,
+    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
+
+    title_mob = None
+    inner_items: list = []
+    if title_text:
+        title_mob = fit_arabic_text(
+            str(title_text), max_width=vp_w * 0.86, size=SIZE.subhead, color=C.CREAM, bg=C.BG_DEEP,
+            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="Bold",
+        )
+        inner_items.append(title_mob)
+    if content_mob is not None:
+        inner_items.append(content_mob)
+
+    inner = None
+    if inner_items:
+        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
+        if float(inner.width) > vp_w * 0.88:
+            inner.scale_to_fit_width(vp_w * 0.88)
+        if float(inner.height) > vp_h * 0.86:
+            inner.scale_to_fit_height(vp_h * 0.86)
+        inner.move_to(viewport.get_center())
+    return viewport, title_mob, inner
+
+
 def browser_screen_mockup(
     *,
     width: float | None = 5.60,
@@ -224,7 +302,7 @@ def browser_screen_mockup(
     """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
     from components.cards import BROWSER_SCREEN_ASPECT_RATIO
     from components.layout import mark_lint_ignore
-    from components.tokens import MIN_FONT_SIZE, ui_color as _ui_color
+    from components.tokens import ui_color as _ui_color
 
     if height is not None and width is None:
         eff_h = max(1.60, float(height))
@@ -236,130 +314,32 @@ def browser_screen_mockup(
     safe_accent = _ui_color(accent, bg)
     corner_r = min(0.18, eff_h * 0.045)
     drop_shadow = RoundedRectangle(
-        corner_radius=corner_r + 0.02,
-        width=eff_w + 0.08,
-        height=eff_h + 0.08,
-        fill_color=C.SHADOW,
-        fill_opacity=0.46,
-        stroke_width=0,
+        corner_radius=corner_r + 0.02, width=eff_w + 0.08, height=eff_h + 0.08,
+        fill_color=C.SHADOW, fill_opacity=0.46, stroke_width=0,
     ).shift(RIGHT * 0.09 + DOWN * 0.10)
     frame = RoundedRectangle(
-        corner_radius=corner_r,
-        width=eff_w,
-        height=eff_h,
-        fill_color=C.SURFACE_DEEP,
-        fill_opacity=0.98,
-        stroke_color=safe_accent,
-        stroke_width=2.6,
-    )
-    chrome_h = max(0.32, eff_h * 0.12)
-    chrome_bar = Rectangle(
-        width=eff_w - 0.06,
-        height=chrome_h,
-        fill_color=C.SURFACE_ELEVATED,
-        fill_opacity=0.96,
-        stroke_width=0,
-    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
-    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
-        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=safe_accent, stroke_width=2.6,
     )
 
-    parts: list = [drop_shadow, frame, chrome_bar, chrome_div]
-    chrome_mobs: list = [drop_shadow, frame, chrome_bar, chrome_div]
+    chrome_h, chrome_bar, url_bar, url_mob, bar_parts, bar_chrome = _browser_chrome_bar(
+        frame, eff_w, eff_h, show_controls, show_url_bar, url_text,
+    )
+    viewport, title_mob, inner = _browser_viewport(chrome_bar, eff_w, eff_h, chrome_h, title_text, content_mob)
 
-    if show_controls:
-        dot_r = min(0.055, chrome_h * 0.16)
-        ctrl_dots = VGroup(
-            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
-            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
-            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
-        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
-            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
-        )
-        parts.append(ctrl_dots)
-        chrome_mobs.append(ctrl_dots)
-
-    url_bar = None
-    url_mob = None
-    if show_url_bar:
-        url_w = eff_w * 0.62
-        url_h = chrome_h * 0.56
-        url_bar = RoundedRectangle(
-            corner_radius=url_h / 2.0,
-            width=url_w,
-            height=url_h,
-            fill_color=C.BG_DEEP,
-            fill_opacity=0.94,
-            stroke_color=C.BORDER,
-            stroke_width=1.0,
-            stroke_opacity=0.72,
-        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
-        parts.append(url_bar)
-        chrome_mobs.append(url_bar)
-        if url_text:
-            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
-            if float(url_mob.width) > url_w * 0.86:
-                url_mob.scale_to_fit_width(url_w * 0.86)
-            if float(url_mob.height) > url_h * 0.72:
-                url_mob.scale_to_fit_height(url_h * 0.72)
-            url_mob.move_to(url_bar.get_center())
-            parts.append(url_mob)
-
-    vp_w = eff_w - 0.16
-    vp_h = max(0.80, eff_h - chrome_h - 0.18)
-    viewport = Rectangle(
-        width=vp_w,
-        height=vp_h,
-        fill_color=C.BG_DEEP,
-        fill_opacity=0.96,
-        stroke_color=C.BORDER,
-        stroke_width=0.9,
-        stroke_opacity=0.75,
-    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
-    parts.append(viewport)
-    chrome_mobs.append(viewport)
-
-    title_mob = None
-    inner_items: list = []
-    if title_text:
-        title_mob = fit_arabic_text(
-            str(title_text),
-            max_width=vp_w * 0.86,
-            size=SIZE.subhead,
-            color=C.CREAM,
-            bg=C.BG_DEEP,
-            max_lines=1,
-            aligned_edge=ORIGIN,
-            strict_single_line=True,
-            weight="Bold",
-        )
-        inner_items.append(title_mob)
-    if content_mob is not None:
-        inner_items.append(content_mob)
-    if inner_items:
-        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
-        if float(inner.width) > vp_w * 0.88:
-            inner.scale_to_fit_width(vp_w * 0.88)
-        if float(inner.height) > vp_h * 0.86:
-            inner.scale_to_fit_height(vp_h * 0.86)
-        inner.move_to(viewport.get_center())
+    parts: list = [drop_shadow, frame, *bar_parts, viewport]
+    chrome_mobs: list = [drop_shadow, frame, *bar_chrome, viewport]
+    if inner is not None:
         parts.append(inner)
-
     for m in chrome_mobs:
         mark_lint_ignore(m)
+
     browser = Group(*parts)
-    browser.frame = frame
-    browser.drop_shadow = drop_shadow
-    browser.chrome_bar = chrome_bar
-    browser.url_bar = url_bar
-    browser.viewport = viewport
-    browser.screen = viewport
-    browser.url_mob = url_mob
-    browser.title_mob = title_mob
-    browser.content_mob = content_mob
-    browser.screen_width = eff_w
-    browser.screen_height = eff_h
-    browser.aspect_ratio = eff_w / eff_h
+    browser.frame, browser.drop_shadow = frame, drop_shadow
+    browser.chrome_bar, browser.url_bar = chrome_bar, url_bar
+    browser.viewport, browser.screen = viewport, viewport
+    browser.url_mob, browser.title_mob, browser.content_mob = url_mob, title_mob, content_mob
+    browser.screen_width, browser.screen_height, browser.aspect_ratio = eff_w, eff_h, eff_w / eff_h
     return browser
 
 

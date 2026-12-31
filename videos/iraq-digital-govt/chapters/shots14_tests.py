@@ -141,17 +141,11 @@ def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
     _apply_tilt(vault_3d, (16, 0))
     frame_3d_safe(vault_3d)
 
-    ring_outer = _mark_lint_ignore(
-        Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
-    )
-    ring_inner = _mark_lint_ignore(
-        Circle(radius=0.98, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.58, fill_opacity=0.0)
-    )
+    ring_outer = Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.72, fill_opacity=0.0)
+    ring_inner = Circle(radius=0.98, stroke_color=GOLD, stroke_width=2.0, stroke_opacity=0.58, fill_opacity=0.0)
     ring_outer.match_x(chassis).match_y(chassis)
     ring_inner.match_x(chassis).match_y(chassis)
-    access_path = _mark_lint_ignore(
-        _divider(color=GOLD, width=float(ring_outer.width), orientation="h", opacity=0.0)
-    )
+    access_path = _divider(color=GOLD, width=float(ring_outer.width), orientation="h", opacity=0.0)
     access_path.match_x(chassis).match_y(chassis)
     pkts = attach_fg_flow_packets(scene, access_path, color=GOLD, count=3, radius=0.065, speed=0.50)
 
@@ -235,7 +229,6 @@ class S111ThreeTests(ShotScene):
             show_scan_arc=False,
             bar_values=((0.85, VIOLET), (0.60, GOLD), (0.42, SKY)),
         )
-        _mark_lint_ignore(vis3)
 
         def _test_col(num_str: str, vis: Group, title: str, sub: str, accent: str, title_col: str, mw: float) -> Group:
             badge = bignum(num_str, size=40, color=title_col, bg=C.BG)
@@ -425,7 +418,7 @@ class S113DraftDeadline(ShotScene):
     @staticmethod
     def _build_clock_hero():
         """Build the 12-tick countdown dial and '3 أشهر' hero stack."""
-        clock_ring = _mark_lint_ignore(Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0))
+        clock_ring = Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0)
         clock_ticks = VGroup()
         for k in range(12):
             ang = math.pi / 2.0 - k * (2.0 * math.pi / 12.0)
@@ -438,9 +431,9 @@ class S113DraftDeadline(ShotScene):
                 stroke_width=2.4 if k % 3 == 0 else 1.4,
             )
             clock_ticks.add(tick)
-        clock_arc = _mark_lint_ignore(Arc(radius=0.56, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.4))
-        clock_hand = _mark_lint_ignore(Line([0.0, 0.0, 0.0], [0.0, 0.36, 0.0], color=CREAM, stroke_width=3.2))
-        clock_pivot = _mark_lint_ignore(Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD))
+        clock_arc = Arc(radius=0.56, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.4)
+        clock_hand = Line([0.0, 0.0, 0.0], [0.0, 0.36, 0.0], color=CREAM, stroke_width=3.2)
+        clock_pivot = Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD)
         clock_dial = Group(clock_ring, clock_ticks, clock_arc, clock_hand, clock_pivot)
 
         num = _counter_num(0, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
@@ -574,9 +567,7 @@ class S114HundredDayPlan(ShotScene):
         rail_3d.match_x(labels).match_y(n2)
         for nd in (n1, n2, n3):
             nd.match_y(rail_3d)
-        flow_ln = _mark_lint_ignore(
-            _divider(color=GOLD, width=max(8.4, float(n1.get_x() - n3.get_x())), orientation="h", opacity=0.0)
-        )
+        flow_ln = _divider(color=GOLD, width=max(8.4, float(n1.get_x() - n3.get_x())), orientation="h", opacity=0.0)
         flow_ln.match_x(rail_3d).match_y(rail_3d)
         pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.42)
         nodes_row = Group(n1, n2, n3)
@@ -684,8 +675,8 @@ class S115DraftMustSettle(ShotScene):
         left_agencies = rtl_stack(c2, c4, buff=0.52, aligned_edge=RIGHT)
 
         # Animated horizontal boundary conduits feeding into the central 3D law folio
-        conduit_r = _mark_lint_ignore(_divider(color=GOLD, width=0.56, orientation="h", stroke_width=2.4, opacity=0.80))
-        conduit_l = _mark_lint_ignore(_divider(color=GOLD, width=0.56, orientation="h", stroke_width=2.4, opacity=0.80))
+        conduit_r = _divider(color=GOLD, width=0.56, orientation="h", stroke_width=2.4, opacity=0.80)
+        conduit_l = _divider(color=GOLD, width=0.56, orientation="h", stroke_width=2.4, opacity=0.80)
         pkts_r = attach_fg_flow_packets(self, conduit_r, color=SKY, count=2, radius=0.06, speed=0.55)
         pkts_l = attach_fg_flow_packets(self, conduit_l, color=TEAL, count=2, radius=0.06, speed=0.55)
         link_r = Group(conduit_r, pkts_r)
@@ -937,15 +928,15 @@ class S117bHundredDayRequirements(ShotScene):
         st2 = _stage(m2, "النهاية", "الختام", C.GOLD_LIGHT, 3.15)
         st3 = _stage(m3, "النتائج", "أرقام معلنة", C.VIOLET_TINT, 3.30)
         stages_only = rtl_row(st1, st2, st3, buff=1.18, aligned_edge=DOWN)
-        a1 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
-        a2 = _mark_lint_ignore(Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6))
+        a1 = Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6)
+        a2 = Arrow(RIGHT * 0.44, LEFT * 0.44, buff=0, color=GOLD, stroke_width=2.6)
         a1.match_x(Group(m1, m2)).match_y(m1)
         a2.match_x(Group(m2, m3)).match_y(m2)
         stations_row = Group(stages_only, a1, a2)
 
         # Operational dashboard 3D base rail with continuous live progress packets
         dash_rail = plinth_3d(10.6, SKY, height=0.07, depth=0.22)
-        flow_ln = _mark_lint_ignore(_divider(color=GOLD, width=10.0, orientation="h", opacity=0.0))
+        flow_ln = _divider(color=GOLD, width=10.0, orientation="h", opacity=0.0)
         flow_ln.match_x(dash_rail).match_y(dash_rail)
         pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=4, radius=0.07, speed=0.46)
         rail_grp = Group(dash_rail, flow_ln, pkts)
@@ -1007,15 +998,9 @@ class S118TransparentAccount(ShotScene):
             strict_single_line=True,
         )
         ledger_text = rtl_stack(savings_metric, lead, buff=0.16, aligned_edge=RIGHT)
-        ledger_rail = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.04,
-                width=0.09,
-                height=max(1.30, float(ledger_text.height)),
-                fill_color=GOLD,
-                fill_opacity=0.95,
-                stroke_width=0,
-            )
+        ledger_rail = RoundedRectangle(
+            corner_radius=0.04, width=0.09, height=max(1.30, float(ledger_text.height)),
+            fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
         )
         ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
 
@@ -1023,8 +1008,6 @@ class S118TransparentAccount(ShotScene):
         b_col1 = block_3d(width=0.66, height=1.34, depth=0.42, color=GOLD, fill_opacity=0.94, tilt_deg=(16, -16))
         b_col2 = block_3d(width=0.66, height=0.88, depth=0.42, color=SKY, fill_opacity=0.94, tilt_deg=(16, -16))
         b_col3 = block_3d(width=0.66, height=0.46, depth=0.42, color=CORAL, fill_opacity=0.94, tilt_deg=(16, -16))
-        for m in (b_col1, b_col2, b_col3):
-            _mark_lint_ignore(m)
         bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.48, aligned_edge=DOWN)
         bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
         b_lbl1 = fit_arabic_text("الوفورات", max_width=1.28, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
@@ -1041,9 +1024,7 @@ class S118TransparentAccount(ShotScene):
         """Build the 3 symmetric single-line audit question columns."""
         def _audit_col(num_str: str, text: str, accent: str, light_col: str, *, max_width: float = 3.20) -> Group:
             badge = bignum(num_str, size=42, color=light_col, bg=C.BG)
-            bar = _mark_lint_ignore(
-                RoundedRectangle(corner_radius=0.04, width=0.90, height=0.07, fill_color=accent, fill_opacity=0.95, stroke_width=0)
-            )
+            bar = RoundedRectangle(corner_radius=0.04, width=0.90, height=0.07, fill_color=accent, fill_opacity=0.95, stroke_width=0)
             lbl = fit_arabic_text(
                 text, max_width=max_width, size=SIZE.body, weight="Regular", color=CREAM, bg=C.BG,
                 max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
@@ -1139,7 +1120,6 @@ class S119RealTransaction(ShotScene):
 
         # RIGHT (Primary / Hero in RTL): Commanding tall ~9:19.5 smartphone mockup atop 3D plinth
         ur_logo_phone = load_product_logo("ur_portal.png", height=0.46)
-        ur_logo_phone.lint_ignore = True
         phone = smartphone_mockup(
             width=2.44,
             height=4.98,
@@ -1160,7 +1140,7 @@ class S119RealTransaction(ShotScene):
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
-            bar = _mark_lint_ignore(Rectangle(width=0.07, height=0.48, fill_color=col, fill_opacity=0.88, stroke_width=0))
+            bar = Rectangle(width=0.07, height=0.48, fill_color=col, fill_opacity=0.88, stroke_width=0)
             t = fit_arabic_text(
                 text,
                 max_width=6.60,
@@ -1217,25 +1197,16 @@ class S120CommentsQuestion(ShotScene):
     @staticmethod
     def _build_thread_mockup():
         """Build the interactive viewer comment thread mockup."""
-        thread_shell = _mark_lint_ignore(
-            RoundedRectangle(
-                corner_radius=0.18,
-                width=5.45,
-                height=3.65,
-                fill_color=C.SURFACE_DEEP,
-                fill_opacity=0.95,
-                stroke_color=TEAL,
-                stroke_width=2.6,
-            )
+        thread_shell = RoundedRectangle(
+            corner_radius=0.18, width=5.45, height=3.65,
+            fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=TEAL, stroke_width=2.6,
         )
-        top_bar = _mark_lint_ignore(
-            RoundedRectangle(corner_radius=0.04, width=5.06, height=0.09, fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
-        )
+        top_bar = RoundedRectangle(corner_radius=0.04, width=5.06, height=0.09, fill_color=TEAL, fill_opacity=0.90, stroke_width=0)
         top_bar.next_to(thread_shell.get_top() + DOWN * 0.04, DOWN, buff=0).match_x(thread_shell)
 
         def _comment_row(txt: str, col: str, *, active: bool = False) -> Group:
-            av = _mark_lint_ignore(Circle(radius=0.22, fill_color=col, fill_opacity=0.28, stroke_color=col, stroke_width=2.6))
-            av_dot = _mark_lint_ignore(Dot(radius=0.07, color=col))
+            av = Circle(radius=0.22, fill_color=col, fill_opacity=0.28, stroke_color=col, stroke_width=2.6)
+            av_dot = Dot(radius=0.07, color=col)
             av_dot.match_x(av).match_y(av)
             avatar = VGroup(av, av_dot)
             lbl = fit_arabic_text(
@@ -1245,11 +1216,9 @@ class S120CommentsQuestion(ShotScene):
             )
             row = rtl_row(avatar, lbl, buff=0.20)
             if active:
-                hl = _mark_lint_ignore(
-                    RoundedRectangle(
-                        corner_radius=0.12, width=4.95, height=0.86,
-                        fill_color=TEAL, fill_opacity=0.16, stroke_color=GOLD, stroke_width=2.2,
-                    )
+                hl = RoundedRectangle(
+                    corner_radius=0.12, width=4.95, height=0.86,
+                    fill_color=TEAL, fill_opacity=0.16, stroke_color=GOLD, stroke_width=2.2,
                 )
                 row.align_to(hl.get_right() + LEFT * 0.16, RIGHT).match_y(hl)
                 grp = Group(hl, row)
@@ -1260,7 +1229,7 @@ class S120CommentsQuestion(ShotScene):
         cm1 = _comment_row("الجواز والبطاقة", GOLD, active=True)
         cm2 = _comment_row("إجازة السوق", SKY, active=False)
         cm3 = _comment_row("التسجيل العقاري", TEAL, active=False)
-        cursor_bar = _mark_lint_ignore(Rectangle(width=4.70, height=0.08, fill_color=GOLD, fill_opacity=0.82, stroke_width=0))
+        cursor_bar = Rectangle(width=4.70, height=0.08, fill_color=GOLD, fill_opacity=0.82, stroke_width=0)
         thread_inner = rtl_stack(cm1, cm2, cm3, cursor_bar, buff=0.24, aligned_edge=RIGHT)
         thread_inner.match_x(thread_shell).match_y(thread_shell)
         return Group(thread_shell, top_bar, thread_inner), cm1
@@ -1373,7 +1342,7 @@ class S121DocumentedFollowUp(ShotScene):
         hdr = g.header_zone("موعد المتابعة بالوثائق", accent=GOLD, title_size=SIZE.main_title)
 
         dossiers_row, (m1, d1, m2, d2, m3), (doc1, doc2, doc3) = self._build_dossiers_row()
-        conduit = _mark_lint_ignore(_divider(color=GOLD, width=9.6, orientation="h", stroke_width=2.4, opacity=0.80))
+        conduit = _divider(color=GOLD, width=9.6, orientation="h", stroke_width=2.4, opacity=0.80)
         pkts = attach_fg_flow_packets(self, conduit, color=TEAL, count=4, radius=0.07, speed=0.45)
         conduit_grp = Group(conduit, pkts)
         return_strip = _bottom_strip(
@@ -1631,7 +1600,7 @@ class S123Year2015(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        bridge_path = _mark_lint_ignore(_divider(color=GOLD, width=float(gap_bar.track.width), orientation="h", opacity=0.0))
+        bridge_path = _divider(color=GOLD, width=float(gap_bar.track.width), orientation="h", opacity=0.0)
         bridge_path.match_x(gap_bar.track).match_y(gap_bar.track)
         bridge_pkts = attach_fg_flow_packets(self, bridge_path, color=GOLD, count=3, radius=0.075, speed=0.44)
         gap_grp = Group(gap_bar, bridge_path, bridge_pkts)
@@ -1684,29 +1653,17 @@ YOUTUBE_ENDSCREEN_SAFE_ZONES = {
 
 def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
     """Build the tall 9:19.5 smartphone preview with Ur Portal product logo and live step tracks."""
-    phone_shell = _mark_lint_ignore(
-        RoundedRectangle(
-            corner_radius=0.19,
-            width=phone_w,
-            height=phone_h,
-            fill_color=C.SURFACE_CARD,
-            fill_opacity=0.96,
-            stroke_color=TEAL,
-            stroke_width=3.0,
-        )
+    phone_shell = RoundedRectangle(
+        corner_radius=0.19, width=phone_w, height=phone_h,
+        fill_color=C.SURFACE_CARD, fill_opacity=0.96, stroke_color=TEAL, stroke_width=3.0,
     )
     phone_notch = _mark_lint_ignore(
         RoundedRectangle(
-            corner_radius=0.04,
-            width=0.44,
-            height=0.065,
-            fill_color=C.BG_VOID,
-            fill_opacity=1.0,
-            stroke_width=0,
+            corner_radius=0.04, width=0.44, height=0.065,
+            fill_color=C.BG_VOID, fill_opacity=1.0, stroke_width=0,
         ).next_to(phone_shell.get_top() + DOWN * 0.08, DOWN, buff=0)
     )
     ur_logo_phone = load_product_logo("ur_portal.png", height=0.34)
-    ur_logo_phone.lint_ignore = True
     ur_logo_phone.next_to(phone_notch, DOWN, buff=0.15).match_x(phone_shell)
 
     def _phone_step_bar(frac: float, col: str) -> VGroup:
@@ -1716,9 +1673,9 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
         fill.align_to(track, RIGHT).match_y(track)
         return rtl_row(dot, VGroup(track, fill), buff=0.08)
 
-    ps1 = _mark_lint_ignore(_phone_step_bar(0.95, TEAL))
-    ps2 = _mark_lint_ignore(_phone_step_bar(0.76, GOLD))
-    ps3 = _mark_lint_ignore(_phone_step_bar(0.58, SKY))
+    ps1 = _phone_step_bar(0.95, TEAL)
+    ps2 = _phone_step_bar(0.76, GOLD)
+    ps3 = _phone_step_bar(0.58, SKY)
     # Crisp vector verification bar (no circled generic Bootstrap icon)
     from components.tokens import tag_ui_contrast
     badge_bg = tag_ui_contrast(
@@ -1734,9 +1691,7 @@ def _build_endbridge_phone(phone_w: float, phone_h: float) -> Group:
     )
     badge_bar.match_x(badge_bg).match_y(badge_bg)
     status_badge = VGroup(badge_bg, badge_bar)
-    home_bar = _mark_lint_ignore(
-        RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
-    )
+    home_bar = RoundedRectangle(corner_radius=0.03, width=0.50, height=0.05, fill_color=C.TEXT_SOFT, fill_opacity=0.72, stroke_width=0)
     screen_flow = Group(ps1, ps2, ps3, status_badge).arrange(DOWN, buff=0.19)
     screen_flow.next_to(ur_logo_phone, DOWN, buff=0.18).match_x(phone_shell)
     home_bar.next_to(phone_shell.get_bottom() + UP * 0.11, UP, buff=0).match_x(phone_shell)
@@ -1777,9 +1732,7 @@ def _build_endbridge_left_panel() -> Group:
         strict_single_line=True,
     )
     ur_logo = load_product_logo("ur_portal.png", height=0.46)
-    ur_logo.lint_ignore = True
     iraqpass_ic = qmark(size=72, color=GOLD, bg=C.BG)
-    iraqpass_ic.lint_ignore = True
 
     ur_lockup = brand_lockup(ur_logo, ur_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
     ip_lockup = brand_lockup(iraqpass_ic, ip_sub_txt, rtl=True, buff=0.14, scale_ratio=PAIRED_ICON_SCALE)
@@ -1789,7 +1742,7 @@ def _build_endbridge_left_panel() -> Group:
     sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.48)
 
     act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.40, size=SIZE.body, color=CREAM)
-    bridge_arrow = _mark_lint_ignore(Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6))
+    bridge_arrow = Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6)
     act_l = _editorial_line("اشترك الآن", GOLD, max_width=3.20, size=SIZE.body, color=C.GOLD_TINT)
     action_row = rtl_row(act_r, bridge_arrow, act_l, buff=0.24)
 
