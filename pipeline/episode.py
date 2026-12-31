@@ -851,13 +851,30 @@ def resolve_episode_dest(
     return Path(raw)
 
 
+_MAX_LOCALIZED_TITLE_EN_CHARS = 60
+
+
+def _derive_localized_title_en(slug: str) -> str:
+    """Return a canonical, non-empty <=60-char English title shared across all episode metadata files."""
+    clean_slug = " ".join(str(slug).replace("_", " ").replace("-", " ").split()).strip()
+    human = clean_slug.title() if clean_slug else "Episode"
+    prefix = "Analytical Episode: "
+    candidate = f"{prefix}{human}"
+    if len(candidate) <= _MAX_LOCALIZED_TITLE_EN_CHARS:
+        return candidate
+    max_body = _MAX_LOCALIZED_TITLE_EN_CHARS - len(prefix)
+    trimmed = human[:max_body].rstrip(" -:")
+    return f"{prefix}{trimmed}" if trimmed else "Analytical Episode"
+
+
 def _render_episode_json(slug: str, title: str) -> str:
+    title_en = _derive_localized_title_en(slug)
     payload = {
         "schema_version": 1,
         "slug": slug,
         "episode_id": slug,
         "title_ar": title,
-        "title_en": title,
+        "title_en": title_en,
         "channel_name": "Alfarqadi Aliraqi",
         "channel_handle": "@alfarqadiiraq",
         "source_language": "ar-IQ",
@@ -902,9 +919,13 @@ def _render_episode_json(slug: str, title: str) -> str:
 
 
 def _render_starter_shot_intro(slug: str, title: str) -> str:
-    """Return a ready-to-render starter ``chapters/shots01_intro.py`` importing only ``components``."""
-    safe_title = json.dumps(title, ensure_ascii=False)
+    """Return a ready-to-render starter ``chapters/shots01_intro.py`` built to studio visual standards."""
+    del title  # Canonical Arabic title is sourced directly from episode_facts.EPISODE_FACTS.
     safe_slug = json.dumps(slug, ensure_ascii=False)
+    subtitle_ar = json.dumps(
+        "قراءة تحليلية هادئة مبنية على البيانات والوثائق الرسمية",
+        ensure_ascii=False,
+    )
     return f'''"""Chapter 1 starter shot for episode {safe_slug}.
 
 Ready-to-render Manim scene discovered automatically by ``pipeline/build_video.py``
@@ -912,36 +933,116 @@ and audited by ``pipeline/qc_local.py --episode <slug>``.
 """
 from __future__ import annotations
 
-from manim import DOWN, ORIGIN, UP, VGroup, config
+import math
 
-from components.arabic import ar, pop_in
+from manim import (
+    ORIGIN,
+    UP,
+    Circle,
+    Dot,
+    GrowFromCenter,
+    Line,
+    RoundedRectangle,
+    VGroup,
+    config,
+)
+
+from components.arabic import pop_in
+from components.cards import rtl_grid
+from components.shot_helpers import attach_fg_float, attach_fg_pulse
 from components.sync import ShotScene
-from components.tokens import C
+from components.tokens import C, SIZE
 
-EPISODE_SLUG = {safe_slug}
-EPISODE_TITLE = {safe_title}
+try:
+    from episode_facts import EPISODE_FACTS
+except ImportError:
+    from ..episode_facts import EPISODE_FACTS
+
+EPISODE_SLUG = EPISODE_FACTS.episode_slug
+EPISODE_TITLE = EPISODE_FACTS.episode_title_ar
+INTRO_SUBTITLE_AR = {subtitle_ar}
 
 
 class S01Intro(ShotScene):
-    """Opening title shot built with canonical studio components and ShotScene."""
+    """Opening title shot with 52pt RTL header, safe-zone orbital visual, and continuous motion."""
 
     audio_duration = 4.0
 
+    def _build_orbital_visual(self) -> tuple[VGroup, VGroup, Circle]:
+        """Construct a concrete 2D institutional data-ring emblem strictly inside the body canvas."""
+        card = RoundedRectangle(
+            corner_radius=0.22,
+            width=7.4,
+            height=3.4,
+            fill_color=C.SURFACE_ELEVATED,
+            fill_opacity=0.88,
+            stroke_color=C.BORDER,
+            stroke_width=1.6,
+        )
+        outer_ring = Circle(radius=1.18, color=C.GOLD, stroke_width=2.6)
+        inner_ring = Circle(radius=0.72, color=C.TEAL, stroke_width=2.0)
+        accent_ring = Circle(radius=0.95, color=C.ACCENT, stroke_width=1.4)
+        accent_ring.set_stroke(opacity=0.45)
+
+        axis_h = Line([-1.35, 0.0, 0.0], [1.35, 0.0, 0.0], color=C.BORDER, stroke_width=1.2)
+        axis_v = Line([0.0, -1.35, 0.0], [0.0, 1.35, 0.0], color=C.BORDER, stroke_width=1.2)
+        core = Dot(ORIGIN, radius=0.11, color=C.GOLD)
+
+        orbit_nodes = VGroup(
+            *[
+                Dot(
+                    [1.18 * math.cos(angle), 1.18 * math.sin(angle), 0.0],
+                    radius=0.075,
+                    color=C.TEAL if idx % 2 else C.GOLD,
+                )
+                for idx, angle in enumerate((0.0, math.pi * 0.5, math.pi, math.pi * 1.5))
+            ]
+        )
+        orbit_ring = VGroup(outer_ring, orbit_nodes)
+        emblem = VGroup(axis_h, axis_v, inner_ring, accent_ring, orbit_ring, core)
+        emblem.move_to(card.get_center())
+        visual = VGroup(card, emblem)
+        return visual, orbit_ring, accent_ring
+
     def build(self):
         config.background_color = C.BG
-        title_mob = ar(EPISODE_TITLE, size=64, color=C.TEXT)
-        subtitle_mob = ar("الحلقة جاهزة للإنتاج", size=40, color=C.ACCENT)
-        stack = VGroup(title_mob, subtitle_mob).arrange(DOWN, buff=0.35)
-        stack.move_to(ORIGIN)
-        return stack
+        grid = rtl_grid()
+        header = grid.header_zone(
+            EPISODE_TITLE,
+            subtitle=INTRO_SUBTITLE_AR,
+            title_size=SIZE.main_title,
+            sub_size=SIZE.body,
+            accent=C.GOLD,
+            bg=C.BG,
+        )
+        visual, orbit_ring, accent_ring = self._build_orbital_visual()
+        grid.place_in_body(visual, header_mob=header, gap=0.35)
+        scene_group = VGroup(header, visual)
+        scene_group.header = header
+        scene_group.visual = visual
+        scene_group.orbit_ring = orbit_ring
+        scene_group.accent_ring = accent_ring
+        return scene_group
 
     def construct(self):
-        stack = self.build()
-        self.play(pop_in(stack, shift=UP * 0.18), run_time=0.8)
-        self.wait(0.8)
+        scene_group = self.build()
+        header = scene_group.header
+        visual = scene_group.visual
+        orbit_ring = scene_group.orbit_ring
+        accent_ring = scene_group.accent_ring
+
+        self.play(
+            pop_in(header, shift=UP * 0.16),
+            GrowFromCenter(visual),
+            run_time=0.8,
+        )
+        orbit_ring.add_updater(lambda mob, dt: mob.rotate(0.32 * dt))
+        attach_fg_float(self, visual, amp=0.035, freq=1.4)
+        attach_fg_pulse(self, accent_ring, base_opacity=0.45, amp=0.20, freq=2.0)
+        self.wait(max(0.5, float(self.audio_duration) - 0.8))
 
 
-__all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "S01Intro"]
+__all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "INTRO_SUBTITLE_AR", "S01Intro"]
 '''
 
 
@@ -994,7 +1095,7 @@ def _render_episode_config(slug: str, title: str) -> str:
     safe_slug = json.dumps(slug, ensure_ascii=False)
     safe_stem = json.dumps(stem, ensure_ascii=False)
     safe_title = json.dumps(title, ensure_ascii=False)
-    safe_en_title = json.dumps(f"Analytical Episode: {slug}", ensure_ascii=False)
+    safe_en_title = json.dumps(_derive_localized_title_en(slug), ensure_ascii=False)
     safe_en_desc = json.dumps(
         f"Data-driven institutional analysis episode ({slug}).",
         ensure_ascii=False,
@@ -1054,10 +1155,12 @@ EPISODE_FACTS: EpisodeFacts = EpisodeFacts()
 
 def _render_metadata_seo(slug: str, title: str) -> str:
     """Return a clean, parameterized starter ``metadata_seo.md`` within all YouTube/Facebook limits."""
+    title_en = _derive_localized_title_en(slug)
     return (
         f"# بيانات النشر وتحسين البحث — {slug}\n\n"
         "## 1. العنوان الرئيسي على يوتيوب\n\n"
         f"`{title}`\n\n"
+        f"*(العنوان الإنجليزي المعتمد: `{title_en}`)*\n\n"
         "## 2. ملخص الحلقة\n\n"
         f"حلقة تحليلية مبنية على البيانات والوثائق الرسمية حول موضوع: {title}.\n\n"
         "## 3. وصف الحلقة على يوتيوب\n\n"
@@ -1340,6 +1443,11 @@ def _render_analytics_cadence(slug: str) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
+def _render_starter_script() -> str:
+    """Return the canonical starter ``script.txt`` synchronized with ``script_segments.json``."""
+    return f"{_STARTER_NARRATION_AR}\n"
+
+
 def _render_script_segments(slug: str) -> str:
     """Return a starter ``script_segments.json`` sized to ``Chapter01.audio_duration`` (4.0s)."""
     payload = {
@@ -1420,7 +1528,7 @@ def scaffold_project(
         chapters_dir / "drivers.py": _render_starter_chapter_drivers(validated_name),
         dest / "episode_config.py": _render_episode_config(validated_name, clean_title),
         dest / "episode_facts.py": _render_episode_facts(validated_name, clean_title),
-        dest / "script.txt": f"S01Intro\t{clean_title}\n",
+        dest / "script.txt": _render_starter_script(),
         dest / "metadata_seo.md": _render_metadata_seo(validated_name, clean_title),
         dest / "engagement_kit.md": _render_engagement_kit(validated_name, clean_title),
         dest / "analytics_cadence.json": _render_analytics_cadence(validated_name),

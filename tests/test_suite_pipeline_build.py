@@ -463,6 +463,83 @@ def test_unified_episode_scaffolder_generates_drivers_py_and_no_legacy_anim(tmp_
         episode.scaffold_project("ep99-bad-google", title="حلقة غوغل", in_videos=True, repo_root=tmp_path)
 
 
+def test_scaffold_project_round_trip_qc_live_delivery_readiness(tmp_path: Path):
+    """Round-trip QC test: freshly scaffolded episode passes episode-level live delivery readiness."""
+    from pipeline import localization_and_publish as lp, qc_local
+
+    dest = episode.scaffold_project(
+        "ep-qc-roundtrip",
+        title="الحوسبة السحابية في العراق",
+        in_videos=True,
+        repo_root=tmp_path,
+    )
+
+    audit = qc_local.check_live_delivery_readiness(root_dir=tmp_path, episode_dir=dest)
+    checks = audit["checks"]
+
+    # Every episode-level check must pass with zero violations (excluding only repo-root/post-render checks)
+    non_scaffold_checks = frozenset({"thumbnails_manifest", "sources_export", "camera_and_hud_contracts"})
+    for check_name, rec in checks.items():
+        if check_name in non_scaffold_checks:
+            continue
+        assert rec["ok"] is True, f"{check_name} failed: {rec.get('violations')}"
+        assert rec.get("violations") == [], f"{check_name} reported violations: {rec.get('violations')}"
+
+    for required_gate in (
+        "main_title_scale_band",
+        "episode_facts_caveats",
+        "script_manifest_parity",
+        "title_en_parity",
+        "static_ast_scene_rtl",
+        "editorial_bidi_hygiene",
+    ):
+        assert checks[required_gate]["ok"] is True
+        assert checks[required_gate]["violations"] == []
+
+    # Verify rebuilt chapters/shots01_intro.py studio standards & syntax
+    intro_src = (dest / "chapters" / "shots01_intro.py").read_text(encoding="utf-8")
+    compile(intro_src, str(dest / "chapters" / "shots01_intro.py"), "exec")
+    assert "from episode_facts import EPISODE_FACTS" in intro_src
+    assert "rtl_grid()" in intro_src
+    assert "header_zone(" in intro_src
+    assert "title_size=SIZE.main_title" in intro_src
+    assert "sub_size=SIZE.body" in intro_src
+    assert "place_in_body(" in intro_src
+    assert "add_updater(" in intro_src
+    assert "attach_fg_float(" in intro_src
+    assert "size=64" not in intro_src
+
+    # Verify script.txt <-> script_segments.json exact parity
+    segments_manifest = lp.load_script_segments(dest / "script_segments.json")
+    compiled_script = lp.compile_script_from_segments(segments_manifest)
+    disk_script = (dest / "script.txt").read_text(encoding="utf-8")
+    assert disk_script == compiled_script
+    assert disk_script.strip() == episode._STARTER_NARRATION_AR
+
+    # Verify exact title_en parity across all 4 metadata files and <= 60 char mobile cap
+    ep_cfg = episode.load_episode_config("ep-qc-roundtrip", repo_root=tmp_path, required=True)
+    ep_json = json.loads((dest / "episode.json").read_text(encoding="utf-8"))
+    loc_manifest = json.loads((dest / "localization_manifest.json").read_text(encoding="utf-8"))
+    meta_text = (dest / "metadata_seo.md").read_text(encoding="utf-8")
+    m_en = re.search(r"العنوان\s+الإنجليزي[^\n]*?:\s*`([^`]+)`", meta_text)
+    assert m_en is not None, "metadata_seo.md missing English title in section 1"
+
+    title_en_values = {
+        "episode_config.py": str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", "")).strip(),
+        "episode.json": str(ep_json.get("title_en") or "").strip(),
+        "metadata_seo.md": m_en.group(1).strip(),
+        "localization_manifest.json": str(loc_manifest.get("localized_title") or "").strip(),
+    }
+    assert all(title_en_values.values()), f"Empty English title in {title_en_values}"
+    assert len(set(title_en_values.values())) == 1, f"Mismatched English titles: {title_en_values}"
+    canonical_en = next(iter(title_en_values.values()))
+    assert len(canonical_en) <= qc_local.MAX_MOBILE_TITLE_EN_CHARS
+
+    # Long slugs are deterministically capped to <= 60 chars as well
+    long_en = episode._derive_localized_title_en("ep-very-long-slug-for-iraq-digital-economy-and-cloud-governance")
+    assert 0 < len(long_en) <= qc_local.MAX_MOBILE_TITLE_EN_CHARS
+
+
 def test_episode_plugin_contract_cli_new_and_import_boundaries(tmp_path: Path, repo_ast_cache):
     # 1. Legacy template dir and pipeline/finalize.py must be completely deleted
     assert not (REPO_ROOT / "template").exists()
