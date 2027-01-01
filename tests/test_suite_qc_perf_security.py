@@ -9606,4 +9606,96 @@ def test_common_json_io_and_stable_digest_helpers(tmp_path: Path):
     assert len(common.stable_json_digest({"x": 1}, length=12)) == 12
 
 
+def test_single_pass_inspection_and_loudness_signal_integrity_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Single-pass inspection and loudness() both emit all 5 signal-integrity keys and fail export QC on defects."""
+    import math
+
+    sample = tmp_path / "stereo.mp4"
+    sample.write_bytes(b"mp4")
+    cmd_on = " ".join(qc_core.build_single_pass_inspection_cmd(sample, has_audio=True, include_loudness=True))
+    cmd_off = " ".join(qc_core.build_single_pass_inspection_cmd(sample, has_audio=True, include_loudness=False))
+    assert "aphasemeter=video=0" in cmd_on and "astats=metadata=1:reset=0" in cmd_on
+    assert "aphasemeter=video=0" not in cmd_off and "astats=metadata=1:reset=0" not in cmd_off
+    sine = [0.25 * math.sin(2.0 * math.pi * 440.0 * i / 48000.0) for i in range(48000)]
+    inv_err = _synth_audio_qc_stderr(sine, [-x for x in sine])
+    fake_proc = SimpleNamespace(returncode=0, stdout="", stderr=inv_err)
+    monkeypatch.setattr(qc_core, "run_subprocess", lambda *_a, **_kw: fake_proc)
+    ld_fallback = qc_core.loudness(sample)
+
+    def _fake_stream(_cmd, _chunk, *, stderr_chunks=None, returncode_out=None, **_kw):
+        if stderr_chunks is not None:
+            stderr_chunks.append(inv_err.encode("utf-8"))
+        if returncode_out is not None:
+            returncode_out.append(0)
+        yield bytes(160 * 90 * 3)
+
+    monkeypatch.setattr(qc_core, "stream_subprocess_chunks", _fake_stream)
+    monkeypatch.setattr(
+        qc_core, "analyze_rgb_frames", lambda gen, **_kw: (list(gen), {"pass": True, "frames_analyzed": 1})[1]
+    )
+    insp = qc_core.run_video_inspection_single_pass(sample, total=2.0, has_audio=True, include_loudness=True)
+    ld_single = insp["loudness"]
+    fmt = {"duration": "2.0", "bit_rate": "10000000", "size": "2500000", "format_name": "mov,mp4"}
+    v = {
+        "codec_name": "h264", "pix_fmt": "yuv420p", "width": 1920, "height": 1080, "r_frame_rate": "60/1",
+        "duration": "2.0", "color_space": "bt709", "color_primaries": "bt709",
+        "color_transfer": "bt709", "color_range": "tv",
+    }
+    au = {"codec_name": "aac", "sample_rate": "48000", "channels": 2, "duration": "2.0"}
+    for ld_obj in (ld_fallback, ld_single):
+        for k in ("phase_correlation_mean", "dc_offset", "flat_factor", "peak_level_db", "is_silent"):
+            assert k in ld_obj
+        assert ld_obj["phase_correlation_mean"] < -0.5 and ld_obj["is_silent"] is False
+        issues, _ = qc_core.evaluate_export_encoding(fmt, v, au, loudness_info=ld_obj, check_bitrate=False)
+        assert any("audio_phase_correlation" in msg for _, msg in issues)
+
+
+def test_export_loudness_lazy_format_handles_silent_and_nonfinite_metrics(make_ffprobe_payload):
+    """_check_export_loudness never raises TypeError on None/-inf/nan and preserves passing detail format."""
+    payload = make_ffprobe_payload(1920, 1080, 60, 10_000_000, hevc=False)
+    for bad_ld in (
+        {"lufs": -70.0, "true_peak": float("-inf")},
+        {"lufs": None, "true_peak": None},
+        {"lufs": float("nan"), "true_peak": float("-inf")},
+    ):
+        issues, rep = qc_core.evaluate_export_encoding(payload, loudness_info=bad_ld, check_bitrate=False)
+        assert rep["checks"]["audio_loudness"]["ok"] is False
+        loud_msgs = [m for _, m in issues if m.startswith("audio_loudness:")]
+        assert loud_msgs and all("None dBTP" not in m for m in loud_msgs)
+    ok_issues, ok_rep = qc_core.evaluate_export_encoding(
+        payload, loudness_info={"lufs": -14.0, "true_peak": -1.5, "lra": None}, check_bitrate=False
+    )
+    assert ok_rep["checks"]["audio_loudness"]["ok"] is True
+    assert "-14.00 LUFS / -1.50 dBTP" in ok_rep["checks"]["audio_loudness"]["detail"]
+    assert not any("audio_loudness" in m for _, m in ok_issues)
+
+
+def test_audit_dubbing_stems_duration_parity_and_expected_master_drift(tmp_path: Path):
+    """audit_dubbing_stems rejects inter-stem spread > 0.017s, master drift, and missing duration when expected."""
+    stems_dir = tmp_path / "stems"
+    stems_dir.mkdir()
+    for name in qc_core.REQUIRED_DUBBING_STEMS:
+        (stems_dir / name).write_bytes(b"RIFF")
+    ok_loud = {
+        "dialogue_ar_iq.wav": {"integrated_lufs": -14.0, "true_peak_dbtp": -1.5, "is_silent": False},
+        "me_stem_48khz.wav": {"integrated_lufs": -35.0, "true_peak_dbtp": -18.0, "is_silent": False},
+        "sfx_bus_48khz.wav": {"integrated_lufs": float("-inf"), "true_peak_dbtp": float("-inf"), "is_silent": True},
+    }
+    pcm = {"codec_name": "pcm_s24le", "sample_rate": "48000", "channels": 2}
+    aligned = lambda _p: ({"duration": "5.000"}, None, {**pcm, "duration": "5.000"})
+    meas = lambda p: ok_loud[p.name]
+    ok_res = qc_core.audit_dubbing_stems(stems_dir, probe_fn=aligned, loudness_fn=meas, expected_duration_s=5.0)
+    assert ok_res["ok"] is True
+    durs = {"dialogue_ar_iq.wav": "6.0", "me_stem_48khz.wav": "2.0", "sfx_bus_48khz.wav": "1.0"}
+    drift_probe = lambda p: ({"duration": durs[p.name]}, None, {**pcm, "duration": durs[p.name]})
+    spread_res = qc_core.audit_dubbing_stems(stems_dir, probe_fn=drift_probe, loudness_fn=meas)
+    assert spread_res["ok"] is False and any("duration parity drift" in v for v in spread_res["violations"])
+    exp_res = qc_core.audit_dubbing_stems(stems_dir, probe_fn=aligned, loudness_fn=meas, expected_duration_s=5.5)
+    assert exp_res["ok"] is False and any("deviates from expected master duration" in v for v in exp_res["violations"])
+    no_dur_probe = lambda _p: ({}, None, pcm)
+    miss_res = qc_core.audit_dubbing_stems(stems_dir, probe_fn=no_dur_probe, loudness_fn=meas, expected_duration_s=5.0)
+    assert miss_res["ok"] is False and any("missing or invalid duration" in v for v in miss_res["violations"])
+
+
+
 

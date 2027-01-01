@@ -8471,3 +8471,112 @@ def test_caption_hygiene_orphans_en_ends_mid_numbers_and_manifest_parity(repo_as
     assert "Hiyam Al-Yasiri" not in combined and "Ahmed Kadhim" not in combined
 
 
+def test_concat_chapters_hard_cut_and_mixed_transitions_cmd():
+    """Zero or sub-frame xfade_dur switches to FFmpeg concat filter while preserving BT.709 post_vf."""
+    for xd in (0.0, 0.0001):
+        cmd = audio_master.build_concat_chapters_cmd(
+            ["c1.mkv", "c2.mkv", "c3.mkv"], "out.mkv", durations=[1.0, 1.0, 1.0], xfade_dur=xd, fps=60
+        )
+        fg = cmd[cmd.index("-filter_complex") + 1]
+        assert "[vin0][vin1][vin2]concat=n=3:v=1:a=0[vout]" in fg and "xfade=" not in fg
+        assert "settb=1/60000,setpts=PTS-STARTPTS" in fg and "out_color_matrix=bt709" in fg
+    mixed = audio_master.build_concat_chapters_cmd(
+        ["c1.mkv", "c2.mkv", "c3.mkv"], "out_m.mkv", durations=[0.01, 2.0, 2.0], xfade_dur=0.45, fps=60
+    )
+    fg_m = mixed[mixed.index("-filter_complex") + 1]
+    assert "[vin0][vin1]concat=n=2:v=1:a=0[v1]" in fg_m and "[v1][vin2]xfade=transition=fade:duration=0.450" in fg_m
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_concat_chapters_hard_cut_exact_duration_60fps(tmp_path: Path):
+    """Real FFmpeg hard-cut concat_chapters_mezzanine (xfade_dur=0.0) preserves full 2.0s and 3.0s at 60 fps."""
+    clips = []
+    for idx, col in enumerate(("0x102030", "0x302010", "0x203010")):
+        clip = tmp_path / f"hc_{idx}.mkv"
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={col}:s=320x180:r=60:d=1.0",
+             "-c:v", "ffv1", "-pix_fmt", "yuv422p10le", str(clip)],
+            check=True, timeout=60,
+        )
+        clips.append(clip)
+    for count, expected_s in ((2, 2.0), (3, 3.0)):
+        out = tmp_path / f"cat_{count}.mkv"
+        audio_master.concat_chapters_mezzanine(clips[:count], out, xfade_dur=0.0, mezzanine_codec="ffv1")
+        meta = audio_master.probe_media(out)
+        assert abs(float(meta["duration"]) - expected_s) <= 0.05 and meta["video"]["r_frame_rate"] == "60/1"
+
+
+def test_pre_loudnorm_shared_conditioning_and_stem_true_peak_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Shared 48 kHz stereo conditioning runs before gain/limiter; stem verifier enforces true peak."""
+    af_exp, _ = audio_master._build_export_audio_filter(
+        apply_loudnorm=True, lufs=-14.0, tp=-1.0, use_soxr=False, measured_loudnorm=None,
+        loudnorm_pad_duration_s=None, audio_duration=5.0, video_duration=5.0, pre_loudnorm_gain_db=6.0,
+    )
+    assert af_exp.index("aformat=sample_fmts=fltp:channel_layouts=stereo") < af_exp.index("volume=6.00dB")
+    assert af_exp.index("volume=6.00dB") < af_exp.index(audio_master.PREMIX_SAFETY_LIMITER_FILTER)
+    wav = tmp_path / "dialogue_ar_iq.wav"
+    wav.write_bytes(b"RIFF" + b"\x00" * 64)
+    monkeypatch.setattr(audio_master, "probe_audio_stream", lambda *_a, **_kw: {
+        "codec_name": "pcm_s24le", "sample_rate": 48000, "channels": 2, "bit_depth": 24, "duration": 5.0
+    })
+    monkeypatch.setattr(audio_master, "_measure_wav_loudness_and_true_peak", lambda *_a, **_kw: (-14.0, -0.4))
+    with pytest.raises(RuntimeError, match="exceeds ceiling"):
+        audio_master._verify_and_hash_dubbing_stem(
+            ("dialogue_ar_iq", wav),
+            target_dur=5.0,
+            duration_tolerance_s=0.05,
+            probe_timeout=10.0,
+            max_true_peak_dbtp=-1.0,
+        )
+    monkeypatch.setattr(audio_master, "_measure_wav_loudness_and_true_peak", lambda *_a, **_kw: (None, None))
+    _, sil_rec = audio_master._verify_and_hash_dubbing_stem(
+        ("sfx_bus_48khz", wav),
+        target_dur=5.0,
+        duration_tolerance_s=0.05,
+        probe_timeout=10.0,
+        max_true_peak_dbtp=-1.0,
+    )
+    assert sil_rec["integrated_lufs"] is None and sil_rec["true_peak_dbtp"] is None
+
+
+@pytest.mark.requires_ffmpeg
+def test_ffmpeg_high_crest_mono_and_short_clip_loudnorm_parity(tmp_path: Path):
+    """High-crest 24 kHz mono stays linear-eligible across stems/MLA/export, and 0.25s quiet mono aligns cleanly."""
+    crest = tmp_path / "crest_24k.wav"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "aevalsrc=exprs='0.95*sin(2*PI*1200*t)*lt(mod(t,0.6),0.008)+0.06*sin(2*PI*200*t)':s=24000:d=5",
+         "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(crest)],
+        check=True, timeout=60,
+    )
+    stems_res = audio_master.export_dubbing_stems(crest, tmp_path / "stems", tts_mastering=False, standard="youtube")
+    dlg_rec = stems_res["manifest"]["stems"]["dialogue_ar_iq"]
+    assert isinstance(dlg_rec["true_peak_dbtp"], float) and dlg_rec["true_peak_dbtp"] <= -1.0
+    assert stems_res["manifest"]["stems"]["sfx_bus_48khz"]["true_peak_dbtp"] is None
+    mla_out = tmp_path / "mla_crest.m4a"
+    mla_res = audio_master.export_mla_audio_track(crest, mla_out, tts_mastering=False, standard="youtube")
+    p1 = mla_res["pass1_measured"]
+    assert float(p1["input_tp"]) + (-14.0 - float(p1["input_i"])) <= -1.5
+    q_mla = qc_core.measure_loudness(mla_out)
+    assert q_mla["within_lufs"] is True and q_mla["within_tp"] is True
+    vid = tmp_path / "vid5.mp4"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x102030:s=320x180:r=60:d=5",
+         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", str(vid)],
+        check=True, timeout=60,
+    )
+    fb_out = tmp_path / "fb_crest.mp4"
+    audio_master.export_for_profile(vid, fb_out, "facebook-1080p60", audio_path=crest, preset="ultrafast")
+    q_fb = qc_core.measure_loudness(fb_out)
+    assert q_fb["within_lufs"] is True and q_fb["within_tp"] is True
+    short_wav = tmp_path / "short_025.wav"
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi",
+         "-i", "aevalsrc=exprs='0.02*sin(2*PI*440*t)':s=24000:d=0.25",
+         "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(short_wav)],
+        check=True, timeout=60,
+    )
+    assert audio_master.probe_voice_alignment_gain_db(short_wav, target_lufs=-14.0, pad_duration_s=0.45) > 20.0
+
+
+

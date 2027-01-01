@@ -1549,7 +1549,7 @@ def _render_dialogue_stem(
         use_soxr=use_soxr,
         tts_mastering=tts_mastering,
         voice_pcm=voice_pcm,
-        pad_duration_s=None,
+        pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S if duration < MIN_LOUDNORM_DURATION_S else None,
         timeout=timeout,
     )
     pre_chain = _build_voice_prep_chain(use_soxr=use_soxr, tts_mastering=tts_mastering, voice_align_db=voice_align_db)
@@ -2167,20 +2167,29 @@ def _resolve_dubbing_stem_cues(
     return validated_cues
 
 
-def _measure_wav_integrated_lufs(wav_path: Path, *, timeout: float = DEFAULT_FFMPEG_TIMEOUT) -> float | None:
-    """Measure integrated loudness (LUFS) of a WAV file via FFmpeg ``ebur128``."""
+def _measure_wav_loudness_and_true_peak(
+    wav_path: Path,
+    *,
+    timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+) -> tuple[float | None, float | None]:
+    """Measure integrated loudness (LUFS) and true peak (dBTP) of a WAV file via FFmpeg ``ebur128``."""
     proc = run_subprocess(
         [
             *_ffmpeg_base_cmd(loglevel=None, vn=True),
             *_ffmpeg_local_input(safe_ffmpeg_io_path(wav_path, label="wav_path")),
-            "-af", "ebur128=framelog=quiet",
+            "-af", "ebur128=framelog=quiet:peak=true",
             "-f", "null", "-",
         ],
         check=True,
         on_error="raise",
         timeout=timeout,
     )
-    return _parse_ebur128_integrated_lufs(proc.stderr or "")
+    return _parse_ebur128_lufs_and_true_peak(proc.stderr or "")
+
+
+def _measure_wav_integrated_lufs(wav_path: Path, *, timeout: float = DEFAULT_FFMPEG_TIMEOUT) -> float | None:
+    """Measure integrated loudness (LUFS) of a WAV file via FFmpeg ``ebur128``."""
+    return _measure_wav_loudness_and_true_peak(wav_path, timeout=timeout)[0]
 
 
 def _enforce_bg_stem_lufs_ceiling(
@@ -2218,8 +2227,9 @@ def _verify_and_hash_dubbing_stem(
     duration_tolerance_s: float,
     probe_timeout: float,
     measure_timeout: float = DEFAULT_FFMPEG_TIMEOUT,
+    max_true_peak_dbtp: float | None = None,
 ) -> tuple[str, dict[str, object]]:
-    """Verify an exported dubbing stem WAV via ffprobe, measure integrated LUFS, and compute SHA-256."""
+    """Verify an exported dubbing stem WAV via ffprobe, measure LUFS & true peak, and compute SHA-256."""
     stem_id, wav_path = pair
     info = probe_audio_stream(wav_path, timeout=probe_timeout)
     errors: list[str] = []
@@ -2235,7 +2245,23 @@ def _verify_and_hash_dubbing_stem(
         errors.append(f"duration={info['duration']:.4f}s differs from target {target_dur:.4f}s by {dur_delta:.4f}s")
     if errors:
         raise RuntimeError(f"Exported stem {stem_id} ({wav_path}) failed ffprobe verification: {'; '.join(errors)}")
-    integrated_lufs = _measure_wav_integrated_lufs(wav_path, timeout=measure_timeout)
+    integrated_lufs, true_peak_dbtp = _measure_wav_loudness_and_true_peak(wav_path, timeout=measure_timeout)
+    if integrated_lufs is not None and max_true_peak_dbtp is not None:
+        if true_peak_dbtp is None or not math.isfinite(true_peak_dbtp):
+            raise RuntimeError(
+                f"Exported stem {stem_id} ({wav_path}) has unmeasurable true peak "
+                f"(non-silent {integrated_lufs:.2f} LUFS; ceiling {float(max_true_peak_dbtp):.2f} dBTP)"
+            )
+        if true_peak_dbtp > float(max_true_peak_dbtp) + 1e-6:
+            raise RuntimeError(
+                f"Exported stem {stem_id} ({wav_path}) true peak {true_peak_dbtp:.2f} dBTP "
+                f"exceeds ceiling {float(max_true_peak_dbtp):.2f} dBTP"
+            )
+    eff_tp = (
+        round(true_peak_dbtp, 2)
+        if (integrated_lufs is not None and true_peak_dbtp is not None and math.isfinite(true_peak_dbtp))
+        else None
+    )
     return stem_id, {
         "stem_id": stem_id,
         "filename": wav_path.name,
@@ -2247,6 +2273,7 @@ def _verify_and_hash_dubbing_stem(
         "duration_s": round(float(info["duration"]), 4),
         "size_bytes": wav_path.stat().st_size,
         "integrated_lufs": round(integrated_lufs, 2) if integrated_lufs is not None else None,
+        "true_peak_dbtp": eff_tp,
     }
 
 
@@ -2326,6 +2353,7 @@ def _am_verify_and_write_stems_manifest(
         _verify_and_hash_dubbing_stem,
         target_dur=target_dur, duration_tolerance_s=duration_tolerance_s,
         probe_timeout=probe_timeout, measure_timeout=timeout,
+        max_true_peak_dbtp=float(target_spec["tp"]),
     )
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(4, len(exported_pairs)))) as pool:
         stem_records: dict[str, dict[str, object]] = dict(pool.map(verify_fn, exported_pairs))
@@ -2438,24 +2466,57 @@ MLA_PREMIX_GAIN_MAX_DB = 36.0
 _EBUR128_SILENCE_FLOOR_LUFS = -69.9
 
 
-def _parse_ebur128_integrated_lufs(stderr_text: str) -> float | None:
-    """Extract integrated loudness (``I: <val> LUFS``) from FFmpeg ``ebur128`` stderr.
+def _parse_ebur128_lufs_and_true_peak(stderr_text: str) -> tuple[float | None, float | None]:
+    """Extract ``(integrated_lufs, true_peak_dbtp)`` from FFmpeg ``ebur128`` Summary stderr.
 
-    Returns ``None`` for missing, non-finite, or digital-silence (<= -69.9 LUFS) outputs.
+    Returns ``None`` for missing, non-finite, or digital-silence (``<= -69.9 LUFS``) readings.
     """
     err = stderr_text or ""
     idx = err.rfind("Summary:")
     tail = err[idx:] if idx >= 0 else err
-    match = re.search(r"I:\s+(-?[\d.]+|-?inf|nan)\s+LUFS", tail, re.IGNORECASE)
-    if not match:
-        return None
-    try:
-        val = float(match.group(1))
-    except ValueError:
-        return None
-    if not math.isfinite(val) or val <= _EBUR128_SILENCE_FLOOR_LUFS:
-        return None
-    return val
+    lufs: float | None = None
+    m_i = re.search(r"I:\s+(-?[\d.]+|-?inf|nan)\s+LUFS", tail, re.IGNORECASE)
+    if m_i:
+        try:
+            val_i = float(m_i.group(1))
+            if math.isfinite(val_i) and val_i > _EBUR128_SILENCE_FLOOR_LUFS:
+                lufs = val_i
+        except ValueError:
+            lufs = None
+    true_peak: float | None = None
+    m_tp = re.search(r"Peak:\s+(-?[\d.]+|-?inf|nan)\s+dBFS", tail, re.IGNORECASE)
+    if m_tp:
+        try:
+            val_tp = float(m_tp.group(1))
+            if math.isfinite(val_tp):
+                true_peak = val_tp
+        except ValueError:
+            true_peak = None
+    return lufs, true_peak
+
+
+def _parse_ebur128_integrated_lufs(stderr_text: str) -> float | None:
+    """Extract integrated loudness (``I: <val> LUFS``) from FFmpeg ``ebur128`` stderr."""
+    return _parse_ebur128_lufs_and_true_peak(stderr_text)[0]
+
+
+def _build_pre_loudnorm_conditioning_chain(
+    *,
+    use_soxr: bool | None = None,
+    pre_loudnorm_gain_db: float = 0.0,
+    include_limiter: bool = True,
+) -> str:
+    """Build the canonical 48 kHz stereo float pre-loudnorm conditioning chain.
+
+    Applies ``_mix_format_filter`` (48 kHz resample + stereo float upmix) strictly before any
+    linear gain or safety limiter so Pass 1 and Pass 2 share the exact ``-3.01 dB`` mono-to-stereo pan law.
+    """
+    stages = [_mix_format_filter(use_soxr=use_soxr)]
+    if abs(float(pre_loudnorm_gain_db)) >= 0.005:
+        stages.append(f"volume={float(pre_loudnorm_gain_db):.2f}dB")
+    if include_limiter:
+        stages.append(PREMIX_SAFETY_LIMITER_FILTER)
+    return ",".join(stages)
 
 
 def probe_voice_alignment_gain_db(
@@ -2469,41 +2530,58 @@ def probe_voice_alignment_gain_db(
     pad_duration_s: float | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> float:
-    """Probe pre-dynamics voice integrated loudness via ``ebur128`` (resample/EQ/deesser only,
-    strictly before compression/limiting) and return a bounded linear gain in
-    ``[-30.0, +36.0] dB`` (or ``0.0 dB`` for silent/unmeasurable inputs) so voice is aligned
-    to ``target_lufs`` before dynamics and sidechain ducking."""
+    """Probe pre-dynamics voice integrated loudness via ``ebur128`` (48 kHz stereo + optional EQ/deesser)
+    and return a bounded linear gain in ``[-30.0, +36.0] dB`` (or ``0.0 dB`` for silent/unmeasurable inputs).
+
+    For high-crest dry inputs (``tts_mastering=False``) whose projected peak exceeds the ``-3.0 dBFS``
+    pre-mix safety limiter ceiling, refines the gain against post-limiter integrated loudness so brief
+    plosive bursts do not pull Pass-1 ``input_i`` down into dynamic ``loudnorm`` fallback.
+    """
     voice_p = (
         validate_contained_path(voice_path, base_dir, label="voice_path")
         if base_dir is not None
         else _validate_safe_path(voice_path, label="voice_path")
     )
-    resample = _resample_48k_filter(use_soxr=use_soxr)
-    mix_fmt = f"{resample},aformat=sample_fmts=fltp:channel_layouts=stereo"
     pre_dyn = (
         ",".join(_build_tts_predynamics_stages(use_soxr=use_soxr))
         if tts_mastering
-        else mix_fmt
+        else _build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, pre_loudnorm_gain_db=0.0, include_limiter=False)
     )
-    af_parts = [pre_dyn]
-    if pad_duration_s is not None and pad_duration_s > 0.0:
-        af_parts.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
-    af_parts.append("ebur128=framelog=quiet")
+    pad_stage = [f"apad=whole_dur={float(pad_duration_s):.6f}"] if (pad_duration_s is not None and pad_duration_s > 0.0) else []
     pcm_in_args = _raw_pcm_ffmpeg_input_args() if _is_raw_pcm_input(voice_p, voice_pcm=voice_pcm) else []
+    safe_voice = safe_ffmpeg_io_path(voice_p, label="voice_path")
     cmd = [
         *_ffmpeg_base_cmd(loglevel=None),
-        *_ffmpeg_local_input(safe_ffmpeg_io_path(voice_p, label="voice_path"), pre_args=pcm_in_args),
-        "-vn", "-af", ",".join(af_parts),
+        *_ffmpeg_local_input(safe_voice, pre_args=pcm_in_args),
+        "-vn", "-af", ",".join([pre_dyn, *pad_stage, "ebur128=framelog=quiet:peak=true"]),
         "-f", "null", "-",
     ]
     proc = run_subprocess(cmd, check=True, on_error="raise", timeout=timeout)
     if proc is None:
         return 0.0
-    measured_i = _parse_ebur128_integrated_lufs(proc.stderr or "")
+    measured_i, measured_tp = _parse_ebur128_lufs_and_true_peak(proc.stderr or "")
     if measured_i is None:
         return 0.0
-    raw_gain = float(target_lufs) - measured_i
-    clamped = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, raw_gain))
+    clamped = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, float(target_lufs) - measured_i))
+    if not tts_mastering and measured_tp is not None and (measured_tp + clamped) > -3.0:
+        for _ in range(2):
+            cond = _build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, pre_loudnorm_gain_db=clamped, include_limiter=True)
+            p_ref = run_subprocess(
+                [
+                    *_ffmpeg_base_cmd(loglevel=None),
+                    *_ffmpeg_local_input(safe_voice, pre_args=pcm_in_args),
+                    "-vn", "-af", ",".join([cond, *pad_stage, "ebur128=framelog=quiet"]),
+                    "-f", "null", "-",
+                ],
+                check=True, on_error="raise", timeout=timeout,
+            )
+            post_i = _parse_ebur128_integrated_lufs((p_ref.stderr or "") if p_ref is not None else "")
+            if post_i is None:
+                break
+            delta = float(target_lufs) - post_i
+            if delta <= 0.5:
+                break
+            clamped = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, clamped + delta))
     return round(clamped, 2)
 
 
@@ -2694,13 +2772,24 @@ def _am_build_concat_filter_args(
     if durations is None or len(durations) != len(safe_inputs):
         raise ValueError("durations must be provided with the same length as video_paths for multi-chapter concat")
     offsets, _ = compute_chapter_offsets(durations, xfade_dur=xfade_dur)
+    min_xfade_s = max(1.0 / float(eff_fps), 0.0005)
+    eff_xfades = [
+        min(float(xfade_dur), float(durations[i - 1]) * 0.5, float(durations[i]) * 0.5)
+        for i in range(1, len(safe_inputs))
+    ]
     filters = [f"[{idx}:v]fps={eff_fps},settb=1/60000,setpts=PTS-STARTPTS[vin{idx}]" for idx in range(len(safe_inputs))]
-    cur_label = "[vin0]"
-    for i in range(1, len(safe_inputs)):
-        eff_xfade = min(float(xfade_dur), float(durations[i - 1]) * 0.5, float(durations[i]) * 0.5)
-        next_label = f"[v{i}]" if i < len(safe_inputs) - 1 else "[vout]"
-        filters.append(f"{cur_label}[vin{i}]xfade=transition=fade:duration={eff_xfade:.3f}:offset={offsets[i]:.3f}{next_label}")
-        cur_label = next_label
+    if all(d < min_xfade_s for d in eff_xfades):
+        concat_inputs = "".join(f"[vin{idx}]" for idx in range(len(safe_inputs)))
+        filters.append(f"{concat_inputs}concat=n={len(safe_inputs)}:v=1:a=0[vout]")
+    else:
+        cur_label = "[vin0]"
+        for i, eff_xfade in enumerate(eff_xfades, start=1):
+            next_label = f"[v{i}]" if i < len(safe_inputs) - 1 else "[vout]"
+            if eff_xfade < min_xfade_s:
+                filters.append(f"{cur_label}[vin{i}]concat=n=2:v=1:a=0{next_label}")
+            else:
+                filters.append(f"{cur_label}[vin{i}]xfade=transition=fade:duration={eff_xfade:.3f}:offset={offsets[i]:.3f}{next_label}")
+            cur_label = next_label
     out_map = "[vout]"
     if post_vf is not None:
         filters.append(f"[vout]{post_vf}[vout_bt709]")
@@ -2725,7 +2814,7 @@ def build_concat_chapters_cmd(
     width: int | None = None,
     height: int | None = None,
 ) -> list[str]:
-    """Construct a chapter-concatenation FFmpeg command normalizing fps/timebase before `xfade`."""
+    """Construct a chapter-concatenation FFmpeg command normalizing fps/timebase before `concat` (hard cuts) or `xfade`."""
     if not video_paths:
         raise ValueError("video_paths must contain at least one chapter video")
     if not delivery and mezzanine_codec not in MEZZANINE_CODECS:
@@ -4349,12 +4438,7 @@ def _build_voice_prep_chain(
     align_db = max(MLA_PREMIX_GAIN_MIN_DB, min(MLA_PREMIX_GAIN_MAX_DB, float(voice_align_db)))
     if tts_mastering:
         return build_tts_mastering_filter(use_soxr=use_soxr, voice_align_db=align_db, include_loudnorm=False)
-    mix_fmt = _mix_format_filter(use_soxr=use_soxr)
-    stages = [mix_fmt]
-    if abs(align_db) >= 0.005:
-        stages.append(f"volume={align_db:.2f}dB")
-    stages.append(PREMIX_SAFETY_LIMITER_FILTER)
-    return ",".join(stages)
+    return _build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, pre_loudnorm_gain_db=align_db, include_limiter=True)
 
 
 def build_tts_mastering_filter(
@@ -4686,14 +4770,19 @@ def _measure_loudnorm_pass1(
     lra: float = 11.0,
     pad_duration_s: float | None = None,
     pre_loudnorm_gain_db: float = 0.0,
+    use_soxr: bool | None = None,
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, object] | None:
-    """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) without redundant 48 kHz resampling."""
+    """Run pass-1 EBU R128 loudnorm analysis (`-vn`, `-f null -`) with unified 48 kHz stereo pre-conditioning."""
     safe_media = _guard_media_path(media_path, label="media_path")
     base_ln = _build_loudnorm_filter(target_lufs=target_lufs, true_peak_dbtp=true_peak_dbtp, lra=lra, print_format="json")
-    af_parts: list[str] = []
-    if abs(float(pre_loudnorm_gain_db)) >= 0.005:
-        af_parts.extend([f"volume={float(pre_loudnorm_gain_db):.2f}dB", PREMIX_SAFETY_LIMITER_FILTER])
+    af_parts: list[str] = [
+        _build_pre_loudnorm_conditioning_chain(
+            use_soxr=use_soxr,
+            pre_loudnorm_gain_db=pre_loudnorm_gain_db,
+            include_limiter=True,
+        )
+    ]
     if pad_duration_s and pad_duration_s > 0.0:
         af_parts.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
     af_parts.append(base_ln)
@@ -5084,9 +5173,13 @@ def _build_export_audio_filter(
         if measured_loudnorm is None and require_measured_loudnorm:
             raise ValueError("measured_loudnorm stats are required when apply_loudnorm=True and require_measured_loudnorm=True")
         ln = _build_loudnorm_filter(target_lufs=lufs, true_peak_dbtp=eff_tp, measured_loudnorm=measured_loudnorm)
-        af_stages.append(resample)
-        if abs(float(pre_loudnorm_gain_db)) >= 0.005:
-            af_stages.extend([f"volume={float(pre_loudnorm_gain_db):.2f}dB", PREMIX_SAFETY_LIMITER_FILTER])
+        af_stages.append(
+            _build_pre_loudnorm_conditioning_chain(
+                use_soxr=use_soxr,
+                pre_loudnorm_gain_db=pre_loudnorm_gain_db,
+                include_limiter=True,
+            )
+        )
         if loudnorm_pad_duration_s is not None and loudnorm_pad_duration_s > 0.0:
             af_stages.append(f"apad=whole_dur={float(loudnorm_pad_duration_s):.6f}")
         af_stages.extend([ln, resample, _post_resample_peak_limiter(aac_headroom=aac_headroom)])
@@ -5362,6 +5455,7 @@ def _am_probe_export_durations_and_loudnorm(
                 audio_src,
                 target_lufs=float(spec["loudness_lufs"]),
                 use_soxr=use_soxr,
+                pad_duration_s=short_pad_s,
                 timeout=timeout,
             )
             if abs(probed_gain) >= 0.5:
@@ -5376,6 +5470,7 @@ def _am_probe_export_durations_and_loudnorm(
                     target_lufs=float(spec["loudness_lufs"]),
                     true_peak_dbtp=eff_tp,
                     pad_duration_s=short_pad_s,
+                    use_soxr=use_soxr,
                     timeout=timeout,
                 )
                 if abs(pre_loudnorm_gain_db) >= 0.005:

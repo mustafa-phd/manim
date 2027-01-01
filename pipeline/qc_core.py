@@ -1848,9 +1848,13 @@ def _check_export_loudness(
     max_st = float(DEFAULT_MAX_SHORT_TERM_LUFS if loudness_max_short_term_lufs is None else loudness_max_short_term_lufs)
     max_mom = float(DEFAULT_MAX_MOMENTARY_LUFS if loudness_max_momentary_lufs is None else loudness_max_momentary_lufs)
     bad_loud = []
-    if lufs is None or abs(lufs - tgt_lufs) > tol_lu:
+    if lufs is None:
+        bad_loud.append(f"integrated loudness unavailable/non-finite (expected {tgt_lufs} +/- {tol_lu} LUFS)")
+    elif abs(lufs - tgt_lufs) > tol_lu:
         bad_loud.append(f"integrated loudness {lufs} LUFS outside {tgt_lufs} +/- {tol_lu} LUFS")
-    if true_peak is None or true_peak > max_tp:
+    if true_peak is None:
+        bad_loud.append(f"true peak unavailable/non-finite (silent or non-finite reading; ceiling {max_tp} dBTP)")
+    elif true_peak > max_tp:
         bad_loud.append(f"true peak {true_peak} dBTP > ceiling {max_tp} dBTP")
     if lra is not None and lra_applicable and lra > max_lra:
         bad_loud.append(f"loudness range {lra} LU > EBU Tech 3342 speech ceiling {max_lra} LU")
@@ -1858,16 +1862,19 @@ def _check_export_loudness(
         bad_loud.append(f"3s short-term loudness {short_term_max} LUFS > ceiling {max_st} LUFS")
     if momentary_max is not None and momentary_max > max_mom:
         bad_loud.append(f"400ms momentary loudness {momentary_max} LUFS > ceiling {max_mom} LUFS")
-    ok_detail = (
-        f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
-        + (f" / LRA {lra:.2f} LU" if lra is not None else "")
-        + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
-        + (f" / M_max {momentary_max:.2f} LUFS" if momentary_max is not None else "")
-    )
+    if bad_loud:
+        detail = f"audio_loudness: {'; '.join(bad_loud)}"
+    else:
+        detail = (
+            f"{lufs:.2f} LUFS / {true_peak:.2f} dBTP"
+            + (f" / LRA {lra:.2f} LU" if lra is not None else "")
+            + (f" / S_max {short_term_max:.2f} LUFS" if short_term_max is not None else "")
+            + (f" / M_max {momentary_max:.2f} LUFS" if momentary_max is not None else "")
+        )
     record(
         "audio_loudness",
         not bad_loud,
-        f"audio_loudness: {'; '.join(bad_loud)}" if bad_loud else ok_detail,
+        detail,
         actual={
             "lufs": lufs, "true_peak": true_peak, "lra": lra,
             "lra_applicable": lra_applicable, "short_term_max_lufs": short_term_max,
@@ -2364,6 +2371,30 @@ def _qcc_build_loudness_report(
     }
 
 
+AUDIO_MEASUREMENT_FILTER_CHAIN = (
+    "ebur128=peak=true,aphasemeter=video=0,"
+    "ametadata=mode=print:key=lavfi.aphasemeter.phase,astats=metadata=1:reset=0"
+)
+
+
+def _qcc_format_signal_integrity(sig: Mapping[str, float | None], *, lufs: float | None) -> dict[str, object]:
+    """Normalize and round parsed aphasemeter/astats signal-integrity fields with silence gating."""
+    is_silent = lufs is None or not math.isfinite(lufs) or lufs <= -70.0
+    raw_phase = sig.get("phase_correlation_mean")
+    eff_phase = None if (is_silent or raw_phase is None or not math.isfinite(raw_phase)) else raw_phase
+
+    def _fmt(val: float | None, digits: int) -> float | None:
+        return None if val is None else (round(val, digits) if math.isfinite(val) else val)
+
+    return {
+        "phase_correlation_mean": _fmt(eff_phase, 4),
+        "dc_offset": _fmt(sig.get("dc_offset"), 6),
+        "flat_factor": _fmt(sig.get("flat_factor"), 4),
+        "peak_level_db": _fmt(sig.get("peak_level_db"), 3),
+        "is_silent": is_silent,
+    }
+
+
 def measure_loudness(
     media_path: str | Path,
     *,
@@ -2392,11 +2423,11 @@ def measure_loudness(
     target_lufs, target_tp, default_tol = STANDARDS[standard]
     tol_lu = float(default_tol if tolerance_lu is None else tolerance_lu)
 
-    base_af = (
-        "ebur128=peak=true,aphasemeter=video=0,"
-        "ametadata=mode=print:key=lavfi.aphasemeter.phase,astats=metadata=1:reset=0"
+    af_chain = (
+        f"{AUDIO_MEASUREMENT_FILTER_CHAIN},silencedetect=n=-50dB:d={float(silence_d):g}"
+        if include_silence
+        else AUDIO_MEASUREMENT_FILTER_CHAIN
     )
-    af_chain = f"{base_af},silencedetect=n=-50dB:d={float(silence_d):g}" if include_silence else base_af
     proc = run_subprocess(
         [
             "ffmpeg", "-hide_banner", "-nostats", "-vn",
@@ -2446,7 +2477,7 @@ def measure_loudness(
 
 
 def loudness(path, timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT):
-    """Return integrated, LRA, true-peak, 3s short-term max, 400ms momentary max, and LRA applicability."""
+    """Return integrated, LRA, true-peak, short-term/momentary maxima, LRA applicability, and signal-integrity metrics."""
     res = measure_loudness(path, timeout=timeout)
     if not res.get("parsed"):
         raise RuntimeError(f"Unable to parse ebur128 Summary from ffmpeg output for {path}")
@@ -2457,6 +2488,11 @@ def loudness(path, timeout: float = DEFAULT_QC_FFMPEG_TIMEOUT):
         "short_term_max_lufs": res.get("short_term_max_lufs"),
         "momentary_max_lufs": res.get("momentary_max_lufs"),
         "lra_applicable": bool(res.get("lra_applicable", True)),
+        "phase_correlation_mean": res.get("phase_correlation_mean"),
+        "dc_offset": res.get("dc_offset"),
+        "flat_factor": res.get("flat_factor"),
+        "peak_level_db": res.get("peak_level_db"),
+        "is_silent": bool(res.get("is_silent", False)),
     }
 
 
@@ -2917,7 +2953,7 @@ def build_single_pass_inspection_cmd(
     ]
     if has_audio:
         af_chain = (
-            f"silencedetect=n=-50dB:d={silence_d},ebur128=peak=true"
+            f"silencedetect=n=-50dB:d={silence_d},{AUDIO_MEASUREMENT_FILTER_CHAIN}"
             if include_loudness
             else f"silencedetect=n=-50dB:d={silence_d}"
         )
@@ -2993,6 +3029,9 @@ def run_video_inspection_single_pass(
     black, freeze, silence = _parse_detector_stderr(err_text, total)
     frame0_uniform = _rgb24_frame_is_uniform(frame0_raw[0], width=width, height=height) if frame0_raw else False
     ld = _parse_ebur128_stderr(err_text) if (include_loudness and has_audio) else None
+    if ld is not None:
+        sig = _parse_audio_signal_integrity_stderr(err_text)
+        ld.update(_qcc_format_signal_integrity(sig, lufs=safe_float(ld.get("lufs"))))
     frames_count = len(list(Path(frames_dir).glob("*.jpg"))) if frames_dir else 0
     return {
         "black": black,
@@ -3091,13 +3130,51 @@ def _qcc_check_stem_signal_integrity(stem_name: str, res: Mapping[str, object], 
             )
 
 
-def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudness_fn=None):
-    """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, loudness, and true peak.
+def _qcc_check_stem_duration_parity(
+    stem_durations: Mapping[str, float],
+    *,
+    expected_duration_s: float | None,
+    max_duration_drift_s: float,
+    violations: list[str],
+) -> None:
+    """Enforce zero-drift 48 kHz / 60 fps duration parity across dubbing stems and optional master duration."""
+    tol = float(max_duration_drift_s)
+    if len(stem_durations) >= 2:
+        min_name, min_dur = min(stem_durations.items(), key=lambda kv: kv[1])
+        max_name, max_dur = max(stem_durations.items(), key=lambda kv: kv[1])
+        spread = max_dur - min_dur
+        if spread > tol + 1e-6:
+            violations.append(
+                f"stem duration parity drift {spread:.4f}s > {tol:.3f}s "
+                f"({min_name}={min_dur:.4f}s vs {max_name}={max_dur:.4f}s)"
+            )
+    exp_dur = safe_float(expected_duration_s)
+    if exp_dur is not None and exp_dur > 0.0:
+        for name, dur in sorted(stem_durations.items()):
+            drift = abs(dur - exp_dur)
+            if drift > tol + 1e-6:
+                violations.append(
+                    f"{name}: duration {dur:.4f}s deviates from expected master duration "
+                    f"{exp_dur:.4f}s by {drift:.4f}s > {tol:.3f}s"
+                )
+
+
+def audit_dubbing_stems(
+    stems_dir,
+    *,
+    require_stems=False,
+    probe_fn=None,
+    loudness_fn=None,
+    expected_duration_s: float | None = None,
+    max_duration_drift_s: float = 0.017,
+):
+    """Audit dubbing WAV stems fail-closed for completeness, strict 24-bit PCM, duration parity, loudness, and true peak.
 
     - 0 WAV stems on disk + require_stems=False -> ok=True, status='SKIPPED_MISSING' (never 'PASS').
     - 0 WAV stems on disk + require_stems=True  -> ok=False, status='MISSING' (hard-fail).
     - >=1 WAV stems on disk -> require all three canonical stems (`dialogue_ar_iq.wav`,
       `me_stem_48khz.wav`, `sfx_bus_48khz.wav`), strict 48 kHz 2-channel 24-bit PCM (`pcm_s24le`),
+      duration parity (`<= max_duration_drift_s`, default `0.017s`),
       dialogue loudness (`-14.0 +/- 1.0 LUFS`), `<= -1.0 dBTP` true peak on every non-silent stem,
       and WCAG 2.2 AAA SC 1.4.7 speech separation (`>= 20.0 dB`).
     """
@@ -3113,8 +3190,10 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
         }
 
     _probe, _measure = probe_fn or probe, loudness_fn or measure_loudness
+    enforce_duration = (probe_fn is None) or (expected_duration_s is not None)
     violations: list[str] = []
     stems_by_name: dict[str, Path] = {}
+    stem_durations: dict[str, float] = {}
     for wav in wav_files:
         stems_by_name[wav.name] = wav
         try:
@@ -3129,9 +3208,22 @@ def audit_dubbing_stems(stems_dir, *, require_stems=False, probe_fn=None, loudne
                 violations.append(f"{wav.name}: sample_rate={sr!r} != '48000'")
             if ch != 2:
                 violations.append(f"{wav.name}: channels={au.get('channels')!r} != 2 (expected stereo)")
+            stem_dur = safe_float(au.get("duration"))
+            if stem_dur is None and isinstance(_fmt, Mapping):
+                stem_dur = safe_float(_fmt.get("duration"))
+            if stem_dur is not None and stem_dur > 0.0:
+                stem_durations[wav.name] = stem_dur
+            elif enforce_duration:
+                violations.append(f"{wav.name}: missing or invalid duration (expected 48 kHz master duration parity)")
         except Exception as exc:
             violations.append(f"{wav.name}: probe error: {exc}")
 
+    _qcc_check_stem_duration_parity(
+        stem_durations,
+        expected_duration_s=expected_duration_s,
+        max_duration_drift_s=max_duration_drift_s,
+        violations=violations,
+    )
     violations.extend(f"Missing required dubbing stem: {r}" for r in REQUIRED_DUBBING_STEMS if r not in stems_by_name)
 
     dlg_lufs: float | None = None
@@ -3298,7 +3390,11 @@ def main():
         for level, text in evaluate_timeline(json.loads(Path(a.timeline).read_text(encoding="utf-8"))):
             add(level, text)
     if a.stems_dir or a.require_stems:
-        stems_res = audit_dubbing_stems(a.stems_dir or (Path(a.file).parent / "dubbing_stems"), require_stems=a.require_stems)
+        stems_res = audit_dubbing_stems(
+            a.stems_dir or (Path(a.file).parent / "dubbing_stems"),
+            require_stems=a.require_stems,
+            expected_duration_s=safe_float(fmt.get("duration")),
+        )
         facts["dubbing_stems"] = stems_res
         if stems_res["status"] == "SKIPPED_MISSING":
             add("WARN", f"dubbing_stems: SKIPPED_MISSING (0 WAV stems found in {stems_res['stems_dir']})")
