@@ -1818,3 +1818,50 @@ def test_fg_motion_callbacks_forbid_blocking_play_or_wait_ast_gate(repo_ast_cach
     synth_hits = _find_blocking_fg_motion_calls(synthetic, "synthetic.py")
     assert len(synth_hits) == 2 and any(".play()" in h for h in synth_hits) and any(".wait()" in h for h in synth_hits)
 
+
+def test_s01hook_early_emblem_float_and_budgeted_closing_loop(repo_ast_cache):
+    """S01Hook attaches emblem float before s01.iraq_pass, avoids duplicate fg_motion, and finishes on s01.out."""
+    from types import SimpleNamespace
+    s01_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S01Hook")
+    construct_fn = next(n for n in s01_cls.body if isinstance(n, ast.FunctionDef) and n.name == "construct")
+    assert construct_fn.end_lineno - construct_fn.lineno + 1 <= 90
+
+    def _run(cue_times: dict[str, float]):
+        events, clock, captured, ordered = [], {"t": 0.0}, {}, sorted(cue_times.items(), key=lambda kv: kv[1])
+        def _mob(name: str):
+            m = SimpleNamespace(name=name, copy=lambda: _mob(name), get_center=lambda: (0, 0, 0), animate=SimpleNamespace(scale=lambda _s: None))
+            m.set_color = lambda _c: m
+            return m
+        pb = _mob("progress_bar")
+        for attr in ("right_label", "left_label", "right_track", "left_track", "right_fill", "left_fill", "fulcrum"):
+            setattr(pb, attr, _mob(f"pb.{attr}"))
+        def _dur(key: str, cap=None):
+            nxt = [t for _k, t in ordered if t > cue_times[key]]
+            return min(nxt[0] - cue_times[key], cap) if (nxt and cap) else ((nxt[0] - cue_times[key]) if nxt else (min(1.2, cap) if cap else 1.2))
+        scene = SimpleNamespace(
+            cue_times=cue_times, dur=_dur, add=lambda *_a: None,
+            play=lambda *_a, run_time=1.0, **_kw: (clock.__setitem__("t", clock["t"] + float(run_time)), events.append(("play", float(run_time)))),
+            build=lambda: (_mob("plate"), _mob("main_title"), (_mob("emblem"), _mob("title_rule"), _mob("subtitle"), SimpleNamespace(rows=[_mob("r0"), _mob("r1"), _mob("r2")]), pb, _mob("split"))),
+        )
+        ns = {
+            "UP": 1, "LEFT": 1, "RIGHT": 1, "GOLD": "gold", "C": SimpleNamespace(CREAM="cream"),
+            "ease_out_cubic": lambda x: x, "ensure_logo": lambda *_a: None, "lock_2d_hud": lambda *_a: None, "cue_word_timestamps": lambda *_a: None,
+            "kb_wait": lambda sc, _p, k: (clock.__setitem__("t", max(clock["t"], sc.cue_times[k])), events.append(("kb_wait", k))),
+            "reveal_text": lambda _s, _m, run_time=0.5, **_kw: clock.__setitem__("t", clock["t"] + float(run_time)),
+            "attach_fg_float": lambda _s, mob, **_kw: events.append(("attach_fg_float", mob.name)),
+            "cine": lambda sc, _p, head, _c, **kw: (captured.setdefault("fg_motion", kw.get("fg_motion")), kw["animate_fn"](sc, head)),
+            **{k: (lambda *_a, **_kw: None) for k in ("pop_in", "Create", "GrowFromEdge", "GrowFromCenter", "ShowPassingFlash", "Flash", "Indicate")},
+        }
+        exec(compile(ast.Module(body=[construct_fn], type_ignores=[]), "shots01_opening.py", "exec"), ns)
+        ns["construct"](scene)
+        return clock["t"], events, captured["fg_motion"]
+
+    aligned = {"s01.plate": 0.0, "s01.iraq_pass": 4.7031, "s01.cloud": 6.0823, "s01.google_cloud": 7.4614, "s01.loop": 8.1961, "s01.out": 8.9501, "s03.plate": 9.3271}
+    t_end, evs, fg = _run(aligned)
+    assert evs.index(("attach_fg_float", "emblem")) < evs.index(("kb_wait", "s01.iraq_pass"))
+    assert all(m.name != "emblem" for _k, m, *_ in fg) and any(k == "pulse" and m.name == "progress_bar" for k, m, *_ in fg)
+    assert t_end <= aligned["s01.out"] + 1e-6 and t_end < aligned["s03.plate"]
+    closing_sa = [rt for kind, rt in _run({})[1] if kind == "play"][-2:]
+    assert all(rt > 0 for rt in closing_sa) and abs(sum(closing_sa) - 0.85) < 1e-6
+
+

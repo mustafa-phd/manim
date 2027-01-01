@@ -1080,6 +1080,31 @@ def extract_episode_shot_cuts(
     return sorted(cuts)
 
 
+def _sync_episode_chapters_from_srt(ep_dir: Path, ar_srt: Path, manifest_out: Path) -> None:
+    """Resolve and sync chapter timestamps from rebuilt Arabic SRT when the episode defines cue anchors."""
+    meta_path = ep_dir / "metadata_seo.md"
+    src_cfg_path = ep_dir / "sources_config.json"
+    ep_json_path = ep_dir / "episode.json"
+    if not (meta_path.is_file() and src_cfg_path.is_file() and ep_json_path.is_file()):
+        return
+    from pipeline import sources_tool as st
+
+    anchors = st._st_load_dir_chapter_anchors(ep_dir)
+    if not anchors:
+        return
+    resolved_chapters = st.resolve_chapters_from_srt(ar_srt, anchors=anchors)
+    release_chapters = ep_dir / "release_package" / "chapters.txt"
+    st.sync_chapters_to_files(
+        meta_path=meta_path,
+        srt_path=ar_srt,
+        manifest_path=manifest_out if manifest_out.is_file() else None,
+        chapters_txt_path=release_chapters if release_chapters.parent.is_dir() else None,
+        chapters=resolved_chapters,
+        sources_config_path=src_cfg_path,
+        chapter_anchors=anchors,
+    )
+
+
 def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episode=None, shot_cuts=None):
     """Build canonical bilingual AR+EN SRT, WebVTT, and TTML 1.0 captions.
 
@@ -1129,6 +1154,8 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
             if is_episode_captions_dir
             else target_dir / "localization_manifest.json"
         )
+        if is_episode_captions_dir:
+            _sync_episode_chapters_from_srt(ep_dir, ar_srt, manifest_out)
         lap.export_en_captions(
             ar_srt_path=ar_srt,
             en_srt_path=en_srt,
