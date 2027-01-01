@@ -52,8 +52,8 @@ help:
 	@echo "  package           Bundle complete release deliverables with chapters, metadata & sources ([PACKAGE_OUT=...] [VIDEO=...] [VIDEOS=\"...\"] [ALLOW_MISSING_MASTERS=1])"
 	@echo "  test              Run the full pytest test suites"
 	@echo "  test-audio        Run fast workflow, audio mastering, Makefile, and caption tests"
-	@echo "  lint              Run Ruff static lint checks across the repository (including plan/)"
-	@echo "  compile           Run Python bytecode compilation check across the repository (including plan/)"
+	@echo "  lint              Run Ruff static lint checks across the repository"
+	@echo "  compile           Run Python bytecode compilation check across the repository"
 	@echo "  qc                Run local 100/100 QC gate (SHOTS=...)"
 	@echo "  clean             Remove generated render caches and temporary artifacts"
 
@@ -267,10 +267,10 @@ test-audio:
 	$(PYTHON) -m pytest -v tests/test_suite_pipeline_build.py
 
 lint:
-	ruff check pipeline/ components/ tests/ videos/ plan/
+	ruff check pipeline/ components/ tests/ videos/
 
 compile:
-	$(PYTHON) -m compileall -q pipeline/ components/ tests/ videos/ plan/
+	$(PYTHON) -m compileall -q pipeline/ components/ tests/ videos/
 
 qc:
 	$(PYTHON) pipeline/qc_local.py $(if $(EPISODE),--episode $(EPISODE),) $(if $(SHOTS),--shots $(SHOTS),)

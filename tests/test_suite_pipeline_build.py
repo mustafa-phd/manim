@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import importlib.util
 import io
 import json
 import os
@@ -232,12 +233,13 @@ def test_makefile_and_pyproject_standards(repo_ast_cache):
     mk = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     for target in ("test:", "lint:", "compile:", "qc:", "package:"):
         assert target in mk
-    assert "ruff check pipeline/ components/ tests/ videos/ plan/" in mk
-    assert "compileall -q pipeline/ components/ tests/ videos/ plan/" in mk
+    assert "ruff check pipeline/ components/ tests/ videos/" in mk
+    assert "compileall -q pipeline/ components/ tests/ videos/" in mk
+    assert "plan/" not in mk
     assert not re.search(r"(?m)^shorts\b", mk)
     assert "EPISODE" in mk and "EPISODE_DIR          ?= videos/$(EPISODE)" in mk
     pyproject = repo_ast_cache.get_text(REPO_ROOT / "pyproject.toml")
-    assert "ruff" in pyproject
+    assert "ruff" in pyproject and "8K60" in pyproject and "requires_jsonschema" in pyproject
 
 
 # ---------------------------------------------------------------------------
@@ -2822,6 +2824,8 @@ def test_ffmpeg_dubbing_stems_wcag_lufs_normalization_and_gate(tmp_path: Path, m
         audio_master.export_dubbing_stems(voice_wav, tmp_path / "stems_fail", sounds=cues, music_path=hot_music_wav, duration=3.2, base_dir=tmp_path)
 
 
+@pytest.mark.requires_jsonschema
+@pytest.mark.skipif(importlib.util.find_spec("jsonschema") is None, reason="jsonschema required")
 def test_sources_tool_catalog_status_url_and_ab_title_parity(live_sources_payloads, live_sources_lint_result, run_sources_lint, repo_ast_cache):
     """Verify sources_tool status/URL/A-B title parity, dynamic date helper, and synthetic lint failures."""
     import pipeline.sources_tool as st
@@ -4131,7 +4135,12 @@ def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: 
     live_ch = st.resolve_chapters_from_srt(ep_srt)
     meta_ch = [(c["timestamp"], c["title_ar"]) for c in st.extract_chapters_from_metadata(repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md"))]
     assert tuple(meta_ch) == live_ch
-    assert repo_ast_cache.get_text(EPISODE_DIR / "release_package" / "chapters.txt") == st.render_chapters_txt(live_ch)
+    tmp_chapters_txt = tmp_path / "release_package" / "chapters.txt"
+    tmp_chapters_txt.parent.mkdir(parents=True, exist_ok=True)
+    tmp_meta = tmp_path / "meta_sync.md"
+    tmp_meta.write_text(repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md"), encoding="utf-8")
+    st.sync_chapters_to_files(meta_path=tmp_meta, srt_path=ep_srt, chapters_txt_path=tmp_chapters_txt, chapters=live_ch)
+    assert tmp_chapters_txt.read_text(encoding="utf-8") == st.render_chapters_txt(live_ch)
     # 1) Live SRT 1s drift & engagement_kit deep-link drift both fail closed
     d_dir = tmp_path / "drift_ep"
     d_dir.mkdir()

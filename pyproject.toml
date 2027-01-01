@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "manim-studio"
 version = "0.1.0"
-description = "Studio-grade Arabic RTL Manim video production pipeline and 4K60 project template"
+description = "Studio-grade Arabic RTL Manim video production pipeline (8K60 SDR BT.709)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -43,6 +43,18 @@ include = ["components*", "pipeline*"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q"
+markers = [
+    "requires_jsonschema: skip test when jsonschema is unavailable",
+    "requires_pil: skip test when Pillow (PIL) is unavailable",
+    "requires_raqm: skip test when Pillow libraqm shaping is unavailable",
+    "requires_numpy: skip test when NumPy is unavailable",
+    "requires_manim: skip test when manim is unavailable",
+    "requires_cairo: skip test when cairo is unavailable",
+    "requires_ffmpeg: skip test when ffmpeg/ffprobe are unavailable",
+    "requires_ffmpeg_libx265: skip test when ffmpeg+libx265 is unavailable",
+    "requires_pyav: skip test when PyAV with bundled libvmaf is unavailable",
+    "requires_tesseract: skip test when tesseract OCR is unavailable",
+]
 
 [tool.ruff]
 target-version = "py311"
