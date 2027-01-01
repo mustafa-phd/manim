@@ -120,10 +120,13 @@ _FORBIDDEN_KEYWORDS_RE = re.compile(
 )
 
 
+_KEYWORD_SEP_RE = re.compile(r"[_/\\|\-.+]+")
+
+
 def _fold_latin_diacritics(text: str) -> str:
     """Fold Unicode Latin diacritics to base ASCII letters via NFKD decomposition."""
-    if not text:
-        return ""
+    if not text or text.isascii():
+        return text or ""
     decomposed = unicodedata.normalize("NFKD", text)
     folded = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return folded.replace("ı", "i").replace("İ", "I")
@@ -133,9 +136,10 @@ def _normalize_keyword_text(text: str) -> str:
     """URL-decode, fold Latin diacritics, lowercase, and replace URL/filename separators with spaces."""
     if not text:
         return ""
-    decoded = unquote(str(text))
+    s = str(text)
+    decoded = unquote(s) if "%" in s else s
     folded = _fold_latin_diacritics(decoded).lower()
-    return re.sub(r"[_/\\|\-.+]+", " ", folded)
+    return _KEYWORD_SEP_RE.sub(" ", folded)
 
 
 def _contains_forbidden_keyword(text: str) -> bool:
@@ -2555,24 +2559,15 @@ def _ms_append_err(err_list: list, stage: str, error_type: str, reason: str, *, 
 
 
 def score_candidate_relevance(
-    query,
-    candidate,
-    *,
-    context_ar="",
-    motif="",
-    used_urls=None,
-    used_paths=None,
-    min_width=MIN_REMOTE_WIDTH,
-    min_height=MIN_REMOTE_HEIGHT,
+    query, candidate, *, context_ar="", motif="", used_urls=None, used_paths=None,
+    min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
 ):
     """Weighted semantic shot-to-image scorer & ranker returning a normalized [0.0, 1.0] score."""
     cand = candidate or {}
     title = str(cand.get("title") or cand.get("attribution") or "")
-    description = str(cand.get("description") or "")
-    categories = str(cand.get("categories") or "")
-    license_name = str(cand.get("license") or "")
+    description, categories = str(cand.get("description") or ""), str(cand.get("categories") or "")
+    license_name, cand_path = str(cand.get("license") or ""), str(cand.get("path") or "")
     url = str(cand.get("url") or cand.get("source_url") or "")
-    cand_path = str(cand.get("path") or "")
     width, height = int(cand.get("width") or 0), int(cand.get("height") or 0)
     rejection_reasons: list[str] = []
 
@@ -2908,82 +2903,66 @@ def _parse_tesseract_tsv_text(tsv_output: str, min_conf: float = _OCR_MIN_WORD_C
     return " ".join(words)
 
 
+def _ocr_extract_via_pytesseract(pytesseract, active_crops, lang_arg: str, timeout: float) -> str:
+    chunks: list[str] = []
+    use_tsv = hasattr(pytesseract, "image_to_data") and hasattr(pytesseract, "Output")
+    for crop in active_crops:
+        for variant in _prepare_ocr_variants(crop):
+            if use_tsv:
+                try:
+                    data = pytesseract.image_to_data(variant, lang=lang_arg, config="--psm 11", timeout=timeout, output_type=pytesseract.Output.DICT)
+                except TypeError:
+                    data = pytesseract.image_to_data(variant, lang=lang_arg, config="--psm 11", output_type=pytesseract.Output.DICT)
+                kept = []
+                for t_raw, c_raw in zip(data.get("text") or [], data.get("conf") or []):
+                    t_s = str(t_raw or "").strip()
+                    if not t_s:
+                        continue
+                    try:
+                        if float(c_raw) >= _OCR_MIN_WORD_CONFIDENCE:
+                            kept.append(t_s)
+                    except (TypeError, ValueError):
+                        continue
+                txt = " ".join(kept)
+            else:
+                try:
+                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11", timeout=timeout)
+                except TypeError:
+                    txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11")
+            if txt and txt.strip():
+                chunks.append(txt.strip())
+                if OCR_FORBIDDEN_RE.search(txt):
+                    return "\n".join(chunks)
+    return "\n".join(chunks)
+
+
 def _ocr_extract_text(crops, timeout=10, langs=None):
     """Active multi-script OCR hook using pytesseract or local `tesseract` CLI binary when installed,
     with confidence filtering (`conf >= 60`), explicit `timeout=` enforcement, flat-crop short-circuiting,
-    and early exit on forbidden watermark hit.
-    Fails closed: returns `(False, "")` whenever no OCR engine is available.
-    """
+    and early exit on forbidden watermark hit. Fails closed when no OCR engine is available."""
     tesseract_bin = shutil.which("tesseract")
     try:
         import pytesseract  # type: ignore
     except Exception:
         pytesseract = None
-
     if pytesseract is None and not tesseract_bin:
         return False, ""
-
     active_crops = [c for c in crops if _crop_has_text_energy(c)]
     if not active_crops:
         return True, ""
 
     lang_arg = langs or _get_tesseract_langs()
-    ocr_env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
-
     if pytesseract is not None:
         try:
-            chunks = []
-            use_tsv = hasattr(pytesseract, "image_to_data") and hasattr(pytesseract, "Output")
-            for crop in active_crops:
-                for variant in _prepare_ocr_variants(crop):
-                    if use_tsv:
-                        try:
-                            data = pytesseract.image_to_data(
-                                variant,
-                                lang=lang_arg,
-                                config="--psm 11",
-                                timeout=timeout,
-                                output_type=pytesseract.Output.DICT,
-                            )
-                        except TypeError:
-                            data = pytesseract.image_to_data(
-                                variant,
-                                lang=lang_arg,
-                                config="--psm 11",
-                                output_type=pytesseract.Output.DICT,
-                            )
-                        texts = data.get("text") or []
-                        confs = data.get("conf") or []
-                        kept = []
-                        for t_raw, c_raw in zip(texts, confs):
-                            t_s = str(t_raw or "").strip()
-                            if not t_s:
-                                continue
-                            try:
-                                c_val = float(c_raw)
-                            except (TypeError, ValueError):
-                                continue
-                            if c_val >= _OCR_MIN_WORD_CONFIDENCE:
-                                kept.append(t_s)
-                        txt = " ".join(kept)
-                    else:
-                        try:
-                            txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11", timeout=timeout)
-                        except TypeError:
-                            txt = pytesseract.image_to_string(variant, lang=lang_arg, config="--psm 11")
-                    if txt and txt.strip():
-                        chunks.append(txt.strip())
-                        if OCR_FORBIDDEN_RE.search(txt):
-                            return True, "\n".join(chunks)
-            return True, "\n".join(chunks)
+            return True, _ocr_extract_via_pytesseract(pytesseract, active_crops, lang_arg, timeout)
         except Exception:
             if not tesseract_bin:
                 return False, ""
-
     if not tesseract_bin:
         return False, ""
 
-    chunks = []
+    ocr_env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+    chunks: list[str] = []
     for crop in active_crops:
         for variant in _prepare_ocr_variants(crop):
             fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
@@ -2993,9 +2972,7 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
                 variant.save(tmp_path)
                 proc = run_subprocess(
                     [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
-                    check=False,
-                    timeout=timeout,
-                    env=ocr_env,
+                    check=False, timeout=timeout, env=ocr_env,
                 )
                 if proc.returncode != 0:
                     return False, ""
@@ -3008,10 +2985,8 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
             except Exception:
                 return False, ""
             finally:
-                try:
+                with contextlib.suppress(OSError):
                     tmp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
     return True, "\n".join(chunks)
 
 
@@ -3283,7 +3258,7 @@ def _measure_text_density(work_rgb) -> float:
         dense_blocks = ((block_means >= 0.12) & (block_means <= 0.65)).mean()
         return round(float(dense_blocks), 4)
     gray = work_rgb.convert("L").resize((160, 90), Image.Resampling.BILINEAR)
-    getdata = getattr(gray, "getdata", None)
+    getdata = getattr(gray, "get_flattened_data", None) or getattr(gray, "getdata", None)
     if not callable(getdata):
         return 0.0
     px = list(getdata())
@@ -3575,21 +3550,38 @@ def _extract_ast_image_literals_and_calls(node, base, real_root) -> tuple[set[st
     return visitor.rels, visitor.called
 
 
-def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
-    """Map top-level helper functions in a module to the transitive set of image assets they load."""
-    direct = {}
-    calls = {}
+_MODULE_ASSET_GRAPH_CACHE: dict[tuple[str, int, int, str, str], tuple[dict[str, frozenset[str]], tuple[tuple[str, frozenset[str], frozenset[str]], ...]]] = {}
+
+
+def _scan_module_asset_graph(fpath: Path, base: Path, real_root: Path):
+    """Cached per-file extraction of (direct_fn_assets_and_calls, class_assets_and_calls)."""
+    st = fpath.stat()
+    key = (str(fpath.resolve()), st.st_mtime_ns, st.st_size, str(base), str(real_root))
+    cached = _MODULE_ASSET_GRAPH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    tree = parse_ast_cached(fpath)
+    fn_direct: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
+    class_entries: list[tuple[str, frozenset[str], frozenset[str]]] = []
     for node in tree.body:
         if isinstance(node, ast.FunctionDef):
-            direct[node.name], calls[node.name] = _extract_ast_image_literals_and_calls(node, base, real_root)
+            rels, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
+            fn_direct[node.name] = (frozenset(rels), frozenset(callees))
+        elif isinstance(node, ast.ClassDef):
+            rels, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
+            class_entries.append((node.name, frozenset(rels), frozenset(callees)))
+    res = (fn_direct, tuple(class_entries))
+    _MODULE_ASSET_GRAPH_CACHE[key] = res
+    return res
 
+
+def _resolve_helper_asset_closure(fn_direct, external_helpers=None) -> dict[str, set[str]]:
     ext = external_helpers or {}
-    resolved = {name: set(imgs) for name, imgs in direct.items()}
-    # Fixed-point transitive closure across local + external helpers
+    resolved = {name: set(imgs) for name, (imgs, _c) in fn_direct.items()}
     changed = True
     while changed:
         changed = False
-        for name, callees in calls.items():
+        for name, (_imgs, callees) in fn_direct.items():
             before = len(resolved[name])
             for callee in callees:
                 if callee in resolved:
@@ -3601,21 +3593,34 @@ def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
     return {name: imgs for name, imgs in resolved.items() if imgs}
 
 
+def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
+    """Map top-level helper functions in a module to the transitive set of image assets they load."""
+    fn_direct = {
+        node.name: _extract_ast_image_literals_and_calls(node, base, real_root)
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    return _resolve_helper_asset_closure(fn_direct, external_helpers=external_helpers)
+
+
+def _load_realmedia_helper_assets(repo_root: Path, real_root: Path) -> dict[str, set[str]]:
+    rm_path = repo_root / "components" / "realmedia.py"
+    if not rm_path.exists():
+        rm_path = repo_root / "pipeline" / "realmedia.py"
+    if not rm_path.exists():
+        return {}
+    fn_direct, _ = _scan_module_asset_graph(rm_path, real_root, real_root)
+    return _resolve_helper_asset_closure(fn_direct)
+
+
 def discover_referenced_assets(episode: str | Path | None = None):
     """Scan all shots01..14 and realmedia.py via AST call-graph analysis to discover
     every canonical image path under assets/real/ and ALL 140 shot classes referencing it."""
     real_root = REAL_DIR.resolve()
     mod_base = _module_asset_bases()
     ep_chapters_dir = resolve_episode_dir(episode, repo_root=REPO_ROOT) / "chapters"
-    discovered = {}
-
-    rm_helpers = {}
-    rm_path = REPO_ROOT / "components" / "realmedia.py"
-    if not rm_path.exists():
-        rm_path = REPO_ROOT / "pipeline" / "realmedia.py"
-    if rm_path.exists():
-        rm_tree = parse_ast_cached(rm_path)
-        rm_helpers = _build_helper_asset_map(rm_tree, REAL_DIR, real_root)
+    discovered: dict[str, set[str]] = {}
+    rm_helpers = _load_realmedia_helper_assets(REPO_ROOT, real_root)
 
     for fname, base in mod_base.items():
         if fname == "realmedia.py":
@@ -3628,19 +3633,17 @@ def discover_referenced_assets(episode: str | Path | None = None):
             fpath = REPO_ROOT / fname
         if not fpath.exists():
             continue
-        tree = parse_ast_cached(fpath)
-        mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
-
-        for node in tree.body:
-            if isinstance(node, ast.ClassDef):
-                assets, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
-                for callee in callees:
-                    if callee in mod_helpers:
-                        assets |= mod_helpers[callee]
-                    if callee in rm_helpers:
-                        assets |= rm_helpers[callee]
-                for rel in assets:
-                    discovered.setdefault(rel, set()).add(node.name)
+        fn_direct, class_entries = _scan_module_asset_graph(fpath, base, real_root)
+        mod_helpers = _resolve_helper_asset_closure(fn_direct, external_helpers=rm_helpers)
+        for cls_name, rels, callees in class_entries:
+            assets = set(rels)
+            for callee in callees:
+                if callee in mod_helpers:
+                    assets |= mod_helpers[callee]
+                if callee in rm_helpers:
+                    assets |= rm_helpers[callee]
+            for rel in assets:
+                discovered.setdefault(rel, set()).add(cls_name)
     return {k: sorted(v) for k, v in sorted(discovered.items())}
 
 
@@ -3674,60 +3677,37 @@ def _build_screening_telemetry(verdict: dict | None) -> tuple[str, str]:
 
 
 def audit_shot_photo_diversity(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-    min_diversity_ratio: float = 0.90,
+    episode: str | Path | None = None, *, repo_root: str | Path = REPO_ROOT, min_diversity_ratio: float = 0.90,
 ) -> dict:
-    """Audit shot-level photo reuse across ``videos/<episode>/chapters/shots*.py``.
-
-    Scans every ``shots*.py`` module via AST call-graph analysis (matching
-    ``discover_referenced_assets``) to detect cross-chapter and intra-chapter
-    photo reuse and compute the unique-photo diversity ratio (target >= 90%).
-    """
+    """Audit shot-level photo reuse across ``videos/<episode>/chapters/shots*.py``."""
     ep_dir = resolve_episode_dir(episode, repo_root=repo_root)
     chapters_dir = ep_dir / "chapters"
     real_root = (Path(repo_root) / "assets" / "real").resolve()
     mod_bases = _module_asset_bases(episode=episode, repo_root=repo_root)
-
-    rm_helpers: dict[str, set[str]] = {}
-    rm_path = Path(repo_root) / "components" / "realmedia.py"
-    if not rm_path.exists():
-        rm_path = Path(repo_root) / "pipeline" / "realmedia.py"
-    if rm_path.exists():
-        rm_tree = parse_ast_cached(rm_path)
-        rm_helpers = _build_helper_asset_map(rm_tree, real_root, real_root)
-
+    rm_helpers = _load_realmedia_helper_assets(Path(repo_root), real_root)
     shot_files = sorted(chapters_dir.glob("shots*.py")) if chapters_dir.is_dir() else []
+
     photo_to_shots: dict[str, list[str]] = {}
     photo_to_chapters: dict[str, set[str]] = {}
     chapter_summary: dict[str, dict] = {}
-    total_shots = 0
-    shots_with_photos = 0
-    total_photo_usages = 0
+    total_shots = shots_with_photos = total_photo_usages = 0
 
     for fpath in shot_files:
-        fname = fpath.name
         chapter_name = fpath.stem
-        base = mod_bases.get(fname, real_root)
-        tree = parse_ast_cached(fpath)
-        mod_helpers = _build_helper_asset_map(tree, base, real_root, external_helpers=rm_helpers)
-
-        ch_shots = 0
-        ch_usages = 0
+        base = mod_bases.get(fpath.name, real_root)
+        fn_direct, class_entries = _scan_module_asset_graph(fpath, base, real_root)
+        mod_helpers = _resolve_helper_asset_closure(fn_direct, external_helpers=rm_helpers)
+        ch_shots = ch_usages = 0
         ch_unique: set[str] = set()
-        for node in tree.body:
-            if not isinstance(node, ast.ClassDef):
-                continue
+        for cls_name, rels, callees in class_entries:
             ch_shots += 1
             total_shots += 1
-            assets, callees = _extract_ast_image_literals_and_calls(node, base, real_root)
+            assets = set(rels)
             for callee in callees:
                 if callee in mod_helpers:
                     assets |= mod_helpers[callee]
                 if callee in rm_helpers:
                     assets |= rm_helpers[callee]
-            # Focus on photographic plates (exclude transparent foreground overlays if .png)
             photos = sorted(a for a in assets if not a.lower().endswith(".png"))
             if photos:
                 shots_with_photos += 1
@@ -3735,36 +3715,24 @@ def audit_shot_photo_diversity(
                 ch_usages += 1
                 total_photo_usages += 1
                 ch_unique.add(rel)
-                photo_to_shots.setdefault(rel, []).append(f"{chapter_name}:{node.name}")
+                photo_to_shots.setdefault(rel, []).append(f"{chapter_name}:{cls_name}")
                 photo_to_chapters.setdefault(rel, set()).add(chapter_name)
-
         chapter_summary[chapter_name] = {"shots": ch_shots, "photo_usages": ch_usages, "unique_photos": len(ch_unique)}
 
     unique_photos = len(photo_to_shots)
     diversity_ratio = round(unique_photos / total_photo_usages, 4) if total_photo_usages > 0 else 1.0
-    reused_photos = {
-        rel: sorted(shots)
-        for rel, shots in sorted(photo_to_shots.items())
-        if len(shots) > 1
-    }
+    reused_photos = {rel: sorted(shots) for rel, shots in sorted(photo_to_shots.items()) if len(shots) > 1}
     cross_chapter_reused = {
         rel: {"chapters": sorted(photo_to_chapters[rel]), "shots": sorted(photo_to_shots[rel])}
-        for rel in sorted(photo_to_chapters)
-        if len(photo_to_chapters[rel]) > 1
+        for rel in sorted(photo_to_chapters) if len(photo_to_chapters[rel]) > 1
     }
     return {
-        "episode": ep_dir.name,
-        "total_shots": total_shots,
-        "shots_with_photos": shots_with_photos,
-        "total_photo_usages": total_photo_usages,
-        "unique_photos": unique_photos,
-        "unique_photo_diversity_ratio": diversity_ratio,
-        "min_diversity_ratio": float(min_diversity_ratio),
+        "episode": ep_dir.name, "total_shots": total_shots, "shots_with_photos": shots_with_photos,
+        "total_photo_usages": total_photo_usages, "unique_photos": unique_photos,
+        "unique_photo_diversity_ratio": diversity_ratio, "min_diversity_ratio": float(min_diversity_ratio),
         "passed": bool(diversity_ratio >= float(min_diversity_ratio) and len(cross_chapter_reused) == 0),
-        "reused_photos": reused_photos,
-        "cross_chapter_reused_photos": cross_chapter_reused,
-        "cross_chapter_reuse_count": len(cross_chapter_reused),
-        "chapter_summary": chapter_summary,
+        "reused_photos": reused_photos, "cross_chapter_reused_photos": cross_chapter_reused,
+        "cross_chapter_reuse_count": len(cross_chapter_reused), "chapter_summary": chapter_summary,
     }
 
 
@@ -5007,54 +4975,36 @@ def _build_multidomain_providers(extra_providers=None):
 
 
 def _query_and_score_multidomain_batch(
-    search_query,
-    *,
-    original_query,
-    providers,
-    allowed,
-    seen_urls,
-    context_ar,
-    motif,
-    used_urls,
-    timeout,
-    min_width,
-    min_height,
-    include_unaccepted,
-    error_sink,
-    record_errors,
+    search_query, *, original_query, providers, allowed, seen_urls, context_ar, motif,
+    used_urls, timeout, min_width, min_height, include_unaccepted, error_sink, record_errors,
 ):
     """Query active providers in parallel and score unique allowlisted candidates."""
-    def _call_fetcher(fetcher):
+    def _invoke_provider(item):
+        stage_name, api_url, fetcher = item
         try:
-            params = inspect.signature(fetcher).parameters
-        except (TypeError, ValueError):
-            params = {}
-        kwargs = {"timeout": timeout}
-        if "min_width" in params:
-            kwargs["min_width"] = min_width
-        if "min_height" in params:
-            kwargs["min_height"] = min_height
-        return fetcher(search_query, allowed, **kwargs)
+            try:
+                params = inspect.signature(fetcher).parameters
+            except (TypeError, ValueError):
+                params = {}
+            kwargs = {"timeout": timeout}
+            if "min_width" in params:
+                kwargs["min_width"] = min_width
+            if "min_height" in params:
+                kwargs["min_height"] = min_height
+            return (stage_name, api_url, fetcher, fetcher(search_query, allowed, **kwargs), None)
+        except Exception as exc:
+            return (stage_name, api_url, fetcher, None, exc)
 
     active_providers = [
         (stage_name, api_url, fetcher)
         for stage_name, api_url, fetcher, always_invoke in providers
         if always_invoke or is_url_allowed(api_url, allowed)
     ]
-
-    def _invoke_provider(item):
-        stage_name, api_url, fetcher = item
-        try:
-            return (stage_name, api_url, fetcher, _call_fetcher(fetcher), None)
-        except Exception as exc:
-            return (stage_name, api_url, fetcher, None, exc)
-
     if len(active_providers) <= 1:
         provider_results = [_invoke_provider(item) for item in active_providers]
     else:
         pool = _get_provider_pool()
-        futures = [pool.submit(_invoke_provider, item) for item in active_providers]
-        provider_results = [fut.result() for fut in futures]
+        provider_results = [fut.result() for fut in [pool.submit(_invoke_provider, item) for item in active_providers]]
 
     raw_candidates = []
     for stage_name, api_url, fetcher, items, exc in provider_results:
@@ -5074,8 +5024,7 @@ def _query_and_score_multidomain_batch(
             title=str(cand.get("title") or cand.get("attribution") or ""),
             description=str(cand.get("description") or ""),
             license_name=str(cand.get("license") or ""),
-            categories=str(cand.get("categories") or ""),
-            url=url,
+            categories=str(cand.get("categories") or ""), url=url,
         ):
             continue
         seen_urls.add(url)
@@ -5083,20 +5032,18 @@ def _query_and_score_multidomain_batch(
             original_query, cand, context_ar=context_ar, motif=motif,
             used_urls=used_urls, min_width=min_width, min_height=min_height,
         )
-        if verdict["components"].get("semantic_mismatch"):
-            continue
-        if "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
+        if verdict["components"].get("semantic_mismatch") or "abstract_non_photo_candidate" in verdict.get("rejection_reasons", ()):
             continue
         if not verdict["accepted"] and not include_unaccepted:
             continue
-        enriched = dict(cand)
-        enriched["semantic_score"] = verdict["score"]
-        enriched["is_4k"] = False if cand.get("dimensions_known") is False else verdict["is_4k"]
-        enriched["is_8k"] = False if cand.get("dimensions_known") is False else verdict["is_8k"]
-        enriched["relevance_components"] = verdict["components"]
-        enriched["_rel_accepted"] = verdict["accepted"]
-        enriched["rejection_reasons"] = list(verdict.get("rejection_reasons") or [])
-        batch.append(enriched)
+        dims_unknown = cand.get("dimensions_known") is False
+        batch.append({
+            **cand, "semantic_score": verdict["score"],
+            "is_4k": False if dims_unknown else verdict["is_4k"],
+            "is_8k": False if dims_unknown else verdict["is_8k"],
+            "relevance_components": verdict["components"], "_rel_accepted": verdict["accepted"],
+            "rejection_reasons": list(verdict.get("rejection_reasons") or []),
+        })
     return batch
 
 
@@ -5693,68 +5640,14 @@ def _compute_aesthetic_metrics_numpy(work, *, allow_studio_indigo: bool) -> dict
     }
 
 
-def _compute_aesthetic_metrics_pure_python(work, *, allow_studio_indigo: bool) -> dict[str, object]:
-    """Pure-Python fallback for aesthetic harmony image metrics when NumPy is unavailable."""
-    small = work.resize((min(work.width, 160), min(work.height, 90)), Image.Resampling.BILINEAR)
-    sw, sh = small.size
-    buf = small.tobytes()
-    n_px = max(1, sw * sh)
-    lums = [0.0] * n_px
-    hist_counts = [0] * 256
-    lum_sum = 0.0
-    bright_cnt = 0
-    sat_sum = 0.0
-    glare_cnt = 0
-    r_sum = g_sum = b_sum = 0.0
-    r_min = g_min = b_min = 255
-    r_max = g_max = b_max = 0
-    for idx in range(n_px):
-        off = idx * 3
-        r, g, b = buf[off], buf[off + 1], buf[off + 2]
-        r_sum += r
-        g_sum += g
-        b_sum += b
-        if r < r_min:
-            r_min = r
-        if r > r_max:
-            r_max = r
-        if g < g_min:
-            g_min = g
-        if g > g_max:
-            g_max = g
-        if b < b_min:
-            b_min = b
-        if b > b_max:
-            b_max = b
-        lv = 0.299 * r + 0.587 * g + 0.114 * b
-        lums[idx] = lv
-        lum_sum += lv
-        bi = int(round(lv))
-        hist_counts[0 if bi < 0 else (255 if bi > 255 else bi)] += 1
-        if lv > 230.0:
-            bright_cnt += 1
-        mx = r if r >= g and r >= b else (g if g >= b else b)
-        mn = r if r <= g and r <= b else (g if g <= b else b)
-        sv = ((mx - mn) / mx) if mx > 1 else 0.0
-        sat_sum += sv
-        if lv > 180.0 and sv > 0.72:
-            glare_cnt += 1
-
-    lum_entropy = 0.0
-    for cnt in hist_counts:
-        if cnt > 0:
-            p = cnt / n_px
-            lum_entropy -= p * math.log2(p)
-
-    bh = max(1, int(round(sh * 0.08)))
-    bw = max(1, int(round(sw * 0.08)))
+def _compute_border_and_edge_metrics_pure_python(lums: list[float], sw: int, sh: int, n_px: int) -> tuple[float, bool, float]:
+    bh, bw = max(1, int(round(sh * 0.08))), max(1, int(round(sw * 0.08)))
 
     def _strip_is_dead(vals: list[float]) -> bool:
         if not vals:
             return False
         m = sum(vals) / len(vals)
-        var = sum((v - m) ** 2 for v in vals) / len(vals)
-        return math.sqrt(var) < 6.0 and (m < 18.0 or m > 240.0)
+        return math.sqrt(sum((v - m) ** 2 for v in vals) / len(vals)) < 6.0 and (m < 18.0 or m > 240.0)
 
     dead_flags = [
         _strip_is_dead(lums[: bh * sw]),
@@ -5763,41 +5656,62 @@ def _compute_aesthetic_metrics_pure_python(work, *, allow_studio_indigo: bool) -
         _strip_is_dead([lums[y * sw + x] for y in range(sh) for x in range(sw - bw, sw)]),
     ]
     border_band_ratio = sum(1 for f in dead_flags if f) / 4.0
-    border_band_detected = (
-        (dead_flags[0] and dead_flags[1])
-        or (dead_flags[2] and dead_flags[3])
-        or sum(1 for f in dead_flags if f) >= 3
-    )
-    is_studio_indigo = bool(
-        allow_studio_indigo
-        and (r_max - r_min) <= 2
-        and (g_max - g_min) <= 2
-        and (b_max - b_min) <= 2
-        and abs((r_sum / n_px) - INDIGO_BG[0]) <= 2.0
-        and abs((g_sum / n_px) - INDIGO_BG[1]) <= 2.0
-        and abs((b_sum / n_px) - INDIGO_BG[2]) <= 2.0
-    )
-
+    border_band_detected = (dead_flags[0] and dead_flags[1]) or (dead_flags[2] and dead_flags[3]) or sum(1 for f in dead_flags if f) >= 3
     edge_cnt = 0
     for y in range(sh):
         row_off = y * sw
         prev_row = (y - 1) * sw if y > 0 else row_off
         for x in range(sw):
             lv = lums[row_off + x]
-            gx_v = abs(lv - lums[row_off + (x - 1 if x > 0 else x)])
-            gy_v = abs(lv - lums[prev_row + x])
-            if (gx_v + gy_v) > 45.0:
+            if (abs(lv - lums[row_off + (x - 1 if x > 0 else x)]) + abs(lv - lums[prev_row + x])) > 45.0:
                 edge_cnt += 1
+    return border_band_ratio, border_band_detected, edge_cnt / n_px
+
+
+def _compute_aesthetic_metrics_pure_python(work, *, allow_studio_indigo: bool) -> dict[str, object]:
+    """Pure-Python fallback for aesthetic harmony image metrics when NumPy is unavailable."""
+    small = work.resize((min(work.width, 160), min(work.height, 90)), Image.Resampling.BILINEAR)
+    sw, sh = small.size
+    buf = small.tobytes()
+    n_px = max(1, sw * sh)
+    lums, hist_counts = [0.0] * n_px, [0] * 256
+    lum_sum = sat_sum = r_sum = g_sum = b_sum = 0.0
+    bright_cnt = glare_cnt = r_max = g_max = b_max = 0
+    r_min = g_min = b_min = 255
+    for idx in range(n_px):
+        off = idx * 3
+        r, g, b = buf[off], buf[off + 1], buf[off + 2]
+        r_sum, g_sum, b_sum = r_sum + r, g_sum + g, b_sum + b
+        r_min, r_max = min(r_min, r), max(r_max, r)
+        g_min, g_max = min(g_min, g), max(g_max, g)
+        b_min, b_max = min(b_min, b), max(b_max, b)
+        lv = 0.299 * r + 0.587 * g + 0.114 * b
+        lums[idx] = lv
+        lum_sum += lv
+        bi = int(round(lv))
+        hist_counts[0 if bi < 0 else (255 if bi > 255 else bi)] += 1
+        if lv > 230.0:
+            bright_cnt += 1
+        mx = max(r, g, b)
+        sv = ((mx - min(r, g, b)) / mx) if mx > 1 else 0.0
+        sat_sum += sv
+        if lv > 180.0 and sv > 0.72:
+            glare_cnt += 1
+
+    lum_entropy = -sum((c / n_px) * math.log2(c / n_px) for c in hist_counts if c > 0)
+    border_band_ratio, border_band_detected, edge_density = _compute_border_and_edge_metrics_pure_python(lums, sw, sh, n_px)
+    is_studio_indigo = bool(
+        allow_studio_indigo
+        and (r_max - r_min) <= 2 and (g_max - g_min) <= 2 and (b_max - b_min) <= 2
+        and abs((r_sum / n_px) - INDIGO_BG[0]) <= 2.0
+        and abs((g_sum / n_px) - INDIGO_BG[1]) <= 2.0
+        and abs((b_sum / n_px) - INDIGO_BG[2]) <= 2.0
+    )
     return {
-        "mean_lum": lum_sum / n_px,
-        "bright_ratio": bright_cnt / n_px,
-        "lum_entropy": lum_entropy,
-        "border_band_ratio": border_band_ratio,
-        "border_band_detected": border_band_detected,
-        "is_studio_indigo": is_studio_indigo,
-        "edge_density": edge_cnt / n_px,
-        "mean_sat": sat_sum / n_px,
-        "glare_sat_ratio": glare_cnt / n_px,
+        "mean_lum": lum_sum / n_px, "bright_ratio": bright_cnt / n_px, "lum_entropy": lum_entropy,
+        "border_band_ratio": border_band_ratio, "border_band_detected": border_band_detected,
+        "is_studio_indigo": is_studio_indigo, "edge_density": edge_density,
+        "mean_sat": sat_sum / n_px, "glare_sat_ratio": glare_cnt / n_px,
     }
 
 
@@ -5934,30 +5848,15 @@ def generate_indigo_backdrop_plate(
 
 
 def _try_tier1_real_photo(
-    norm_rel: str,
-    dest: Path,
-    *,
-    query: str,
-    ar_desc: str,
-    motif: str,
-    allowed,
-    used_urls,
-    timeout: int,
-    include_unaccepted: bool,
-    min_width: int,
-    min_height: int,
-    min_aspect: float,
-    check_aesthetic_harmony: bool,
-    min_harmony_score: float,
-    remote_source_type: str,
-    err_list: list,
-    aesthetic_notes: list,
+    norm_rel: str, dest: Path, *, query: str, ar_desc: str, motif: str, allowed, used_urls,
+    timeout: int, include_unaccepted: bool, min_width: int, min_height: int, min_aspect: float,
+    check_aesthetic_harmony: bool, min_harmony_score: float, remote_source_type: str,
+    err_list: list, aesthetic_notes: list,
 ):
     """Attempt Tier 1 multi-domain real photo download, screening, and harmony verification."""
     candidates = fetch_multidomain_4k_candidates(
         query, allowed, context_ar=ar_desc, motif=motif, used_urls=used_urls,
-        timeout=timeout, error_sink=err_list, include_unaccepted=False,
-        min_width=min_width, min_height=min_height,
+        timeout=timeout, error_sink=err_list, include_unaccepted=False, min_width=min_width, min_height=min_height,
     )
     if not candidates and not err_list:
         _ms_append_err(
@@ -5971,17 +5870,12 @@ def _try_tier1_real_photo(
         try:
             dl_ctx: dict = {}
             w, h, verdict = download_verified_image(
-                cand["url"], dest, allowed, timeout=max(timeout, 12), screen=True,
-                return_verdict=True, min_width=min_width, min_height=min_height,
-                min_aspect=min_aspect, out_context=dl_ctx,
+                cand["url"], dest, allowed, timeout=max(timeout, 12), screen=True, return_verdict=True,
+                min_width=min_width, min_height=min_height, min_aspect=min_aspect, out_context=dl_ctx,
             )
             harmony = (
-                evaluate_aesthetic_harmony(
-                    dl_ctx.get("working_image", dest), motif=motif,
-                    min_harmony_score=min_harmony_score, allow_studio_indigo=False,
-                )
-                if check_aesthetic_harmony
-                else {"harmonious": True, "score": 1.0, "reasons": []}
+                evaluate_aesthetic_harmony(dl_ctx.get("working_image", dest), motif=motif, min_harmony_score=min_harmony_score, allow_studio_indigo=False)
+                if check_aesthetic_harmony else {"harmonious": True, "score": 1.0, "reasons": []}
             )
             if not harmony["harmonious"]:
                 aesthetic_notes.append(f"real_photo_disharmonious:{','.join(harmony['reasons'])}:{cand['url']}")
@@ -6000,14 +5894,8 @@ def _try_tier1_real_photo(
                 used_urls.add(cand["url"])
             screening_method, screening_notes = _build_screening_telemetry(verdict)
             raw_cats = cand.get("categories")
-            categories_str = (
-                ", ".join(str(c).strip() for c in raw_cats if str(c or "").strip())
-                if isinstance(raw_cats, (list, tuple))
-                else str(raw_cats or "")
-            )
+            categories_str = ", ".join(str(c).strip() for c in raw_cats if str(c or "").strip()) if isinstance(raw_cats, (list, tuple)) else str(raw_cats or "")
             sem_score = actual_eval["score"] if actual_eval["score"] > 0 else cand.get("semantic_score", 0.0)
-            ocr_summary = str(verdict.get("ocr_summary") or "")
-            vision_sem_score = _compute_vision_semantic_score(sem_score, verdict, harmony)
             return {
                 "path": norm_rel, "query": query, "context_ar": ar_desc,
                 "source_type": remote_source_type, "source_category": "real_photo",
@@ -6018,13 +5906,10 @@ def _try_tier1_real_photo(
                 "description": str(cand.get("description") or ""), "categories": categories_str,
                 "source_width": w, "source_height": h, "plate_width": DEFAULT_W, "plate_height": DEFAULT_H,
                 "resolution": f"{DEFAULT_W}x{DEFAULT_H}", "is_8k": _is_native_8k(w, h),
-                "semantic_score": sem_score,
-                "vision_semantic_score": vision_sem_score,
-                "ocr_summary": ocr_summary,
-                "screening_schema_version": SCREENING_SCHEMA_VERSION,
-                "ai_fallback": False, "screening_passed": verdict["passed"],
-                "screening_score": verdict["score"], "screening_flags": verdict["flags"],
-                "screening_method": screening_method, "screening_notes": screening_notes,
+                "semantic_score": sem_score, "vision_semantic_score": _compute_vision_semantic_score(sem_score, verdict, harmony),
+                "ocr_summary": str(verdict.get("ocr_summary") or ""), "screening_schema_version": SCREENING_SCHEMA_VERSION,
+                "ai_fallback": False, "screening_passed": verdict["passed"], "screening_score": verdict["score"],
+                "screening_flags": verdict["flags"], "screening_method": screening_method, "screening_notes": screening_notes,
                 "scrim_color": REAL_PHOTO_SCRIM_HEX, "scrim_opacity": REAL_PHOTO_SCRIM_OPACITY,
                 "fallback_used": False, "fallback_reason": "", "fallback_errors": [],
             }
@@ -6090,42 +5975,22 @@ def _ms_try_tier2_ai_plate(
 
 
 def resolve_aesthetic_background(
-    rel_path,
-    dest_path=None,
-    *,
-    fetch_remote=True,
-    allowed_domains=None,
-    ai_provider=None,
-    prefer_indigo=False,
-    min_harmony_score=0.45,
-    used_urls=None,
-    timeout=8,
-    strict=False,
-    check_aesthetic_harmony=True,
-    min_width=MIN_REMOTE_WIDTH,
-    min_height=MIN_REMOTE_HEIGHT,
-    min_aspect=MIN_REMOTE_ASPECT,
-    include_unaccepted=False,
-    remote_source_type="real_photo",
-    procedural_source_type="procedural_4k_plate",
-    allow_procedural_fallback=False,
-    fallback_errors=None,
+    rel_path, dest_path=None, *, fetch_remote=True, allowed_domains=None, ai_provider=None,
+    prefer_indigo=False, min_harmony_score=0.45, used_urls=None, timeout=8, strict=False,
+    check_aesthetic_harmony=True, min_width=MIN_REMOTE_WIDTH, min_height=MIN_REMOTE_HEIGHT,
+    min_aspect=MIN_REMOTE_ASPECT, include_unaccepted=False, remote_source_type="real_photo",
+    procedural_source_type="procedural_4k_plate", allow_procedural_fallback=False, fallback_errors=None,
 ):
     """3-tier real-photo-first background media resolver."""
     norm_rel, default_dest = validate_asset_rel_path(rel_path)
     dest = Path(dest_path) if dest_path is not None else default_dest
     query, ar_desc, motif, _accent, is_transparent = _theme_for(norm_rel)
-
     if prefer_indigo and not is_transparent:
-        return generate_indigo_backdrop_plate(
-            norm_rel, dest, prompt=query, context_ar=ar_desc,
-            reason="explicit_indigo_backdrop", fallback_used=False,
-        )
+        return generate_indigo_backdrop_plate(norm_rel, dest, prompt=query, context_ar=ar_desc, reason="explicit_indigo_backdrop", fallback_used=False)
 
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     aesthetic_notes: list[str] = []
     err_list = list(fallback_errors) if fallback_errors is not None else []
-
     if fetch_remote and not is_transparent:
         tier1_meta = _try_tier1_real_photo(
             norm_rel, dest, query=query, ar_desc=ar_desc, motif=motif, allowed=allowed,
@@ -6168,9 +6033,7 @@ def resolve_aesthetic_background(
             return tier2
 
     if not allow_procedural_fallback:
-        detail = "; ".join(aesthetic_notes) if aesthetic_notes else (
-            "; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list) or fallback_reason
-        )
+        detail = "; ".join(aesthetic_notes) if aesthetic_notes else ("; ".join(f"[{e['stage']}] {e['error_type']}: {e['reason']}" for e in err_list) or fallback_reason)
         raise RuntimeError(f"No accepted Tier 1/Tier 2 asset resolved for {norm_rel!r} and procedural fallback is disabled: {detail}")
 
     indigo_meta = generate_indigo_backdrop_plate(
@@ -7013,11 +6876,8 @@ def _normalize_manifest_records(raw) -> list[dict]:
     return records
 
 
-def _fetch_live_manifest_metadata(
-    records: list[dict], *, timeout: int = 15, allowed_domains=None,
-) -> dict[str, dict]:
-    """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs
-    with strict SSRF validation via `_safe_http_get`/`_safe_http_head`."""
+def _fetch_live_manifest_metadata(records: list[dict], *, timeout: int = 15, allowed_domains=None) -> dict[str, dict]:
+    """Query live Wikimedia Commons `imageinfo` API and HTTP HEAD for non-Commons URLs with SSRF validation."""
     allowed = allowed_domains if allowed_domains is not None else load_allowed_domains()
     req_headers = {"User-Agent": PIPELINE_USER_AGENT}
     results: dict[str, dict] = {}
@@ -7044,8 +6904,7 @@ def _fetch_live_manifest_metadata(
             results[rel] = _row(False, error=str(exc))
             continue
         parsed = urlparse(validated_url)
-        host = (parsed.hostname or "").rstrip(".").lower()
-        if host == "upload.wikimedia.org" and parsed.path.startswith("/wikipedia/commons/"):
+        if (parsed.hostname or "").rstrip(".").lower() == "upload.wikimedia.org" and parsed.path.startswith("/wikipedia/commons/"):
             parts = [p for p in parsed.path[len("/wikipedia/commons/"):].split("/") if p]
             fname = unquote(parts[3] if parts and parts[0] == "thumb" and len(parts) > 3 else (parts[-1] if parts else ""))
             if fname:
@@ -7073,10 +6932,7 @@ def _fetch_live_manifest_metadata(
                 seen_titles.add(orig_t)
                 ii = (page.get("imageinfo") or [None])[0]
                 for rel in wm_titles.get(orig_t, []):
-                    results[rel] = (
-                        _row(True, status=200, width=int(ii.get("width") or 0), height=int(ii.get("height") or 0), size=int(ii.get("size") or 0))
-                        if ii else {"ok": False, "status": 404, "error": "missing imageinfo"}
-                    )
+                    results[rel] = _row(True, status=200, width=int(ii.get("width") or 0), height=int(ii.get("height") or 0), size=int(ii.get("size") or 0)) if ii else {"ok": False, "status": 404, "error": "missing imageinfo"}
             _fail_titles([t for t in batch if t not in seen_titles], 404, "title not returned")
         except Exception as exc:
             _fail_titles(batch, None, str(exc))
@@ -7095,14 +6951,12 @@ def _fetch_live_manifest_metadata(
             head_error = f"HTTP {head_status}"
         except Exception as exc:
             head_error = str(exc)
-
         if head_status is None or head_status in (403, 405, 501):
             pw, ph = _probe_remote_image_dimensions(validated_url, allowed, timeout=timeout)
             if pw > 0 and ph > 0:
                 results[rel] = _row(True, status=200, width=pw, height=ph, size=size_val)
                 continue
         results[rel] = _row(False, status=head_status, size=size_val, error=head_error)
-
     return results
 
 
@@ -7541,17 +7395,10 @@ def audit_manifest_themes_parity(
 
 
 def validate_canonical_manifest(
-    records: list[dict],
-    *,
-    root: Path = REPO_ROOT,
-    episode: str | None = None,
-    check_schema: bool = True,
-    check_themes: bool = True,
-    check_notes: bool = True,
-    check_relevance: bool = True,
-    check_series: bool = True,
-    require_non_empty_notes_on_verified: bool = True,
-    max_series_reuse: int = 2,
+    records: list[dict], *, root: Path = REPO_ROOT, episode: str | None = None,
+    check_schema: bool = True, check_themes: bool = True, check_notes: bool = True,
+    check_relevance: bool = True, check_series: bool = True,
+    require_non_empty_notes_on_verified: bool = True, max_series_reuse: int = 2,
     fail_on_weak_overlap: bool = True,
 ) -> dict:
     """Shared canonical manifest validation engine for preflight and qc_local."""
@@ -7561,14 +7408,8 @@ def validate_canonical_manifest(
     series_violations = _audit_manifest_series_reuse_entries(records, max_series_reuse=max_series_reuse) if check_series else []
     cross_chapter_miswiring_paths, cross_chapter_violations = _audit_manifest_cross_chapter_wiring(records)
 
-    invalid_note_paths: list[str] = []
-    note_violations: list[str] = []
-    domain_mismatch_paths: list[str] = []
-    query_echo_stuffed_paths: list[str] = []
-    semantic_score_drift_paths: list[str] = []
-    weak_semantic_overlap_paths: list[str] = []
-    relevance_violations: list[str] = []
-
+    invalid_note_paths, note_violations = [], []
+    domain_mismatch_paths, query_echo_stuffed_paths, semantic_score_drift_paths, weak_semantic_overlap_paths, relevance_violations = [], [], [], [], []
     seen_sha256: dict[str, str] = {}
     duplicate_sha_violations: list[str] = []
     for idx, rec in enumerate(records):
@@ -7578,9 +7419,7 @@ def validate_canonical_manifest(
         sha_val = str(rec.get("content_sha256") or "").strip().lower()
         if sha_val and re.fullmatch(r"[0-9a-f]{64}", sha_val):
             if sha_val in seen_sha256 and seen_sha256[sha_val] != rel:
-                duplicate_sha_violations.append(
-                    f"{rel}: duplicate content_sha256 (already used by {seen_sha256[sha_val]}): {sha_val[:12]}..."
-                )
+                duplicate_sha_violations.append(f"{rel}: duplicate content_sha256 (already used by {seen_sha256[sha_val]}): {sha_val[:12]}...")
             else:
                 seen_sha256[sha_val] = rel
         if check_notes:
@@ -7612,15 +7451,7 @@ def validate_canonical_manifest(
         if schema_audit["schema_drift_paths"]:
             schema_violations.append(f"manifest schema drift vs CANONICAL_MANIFEST_KEYS on {len(schema_audit['schema_drift_paths'])} entry(s): " + ", ".join(schema_audit["schema_drift_paths"][:5]))
 
-    violations = (
-        schema_violations
-        + note_violations
-        + relevance_violations
-        + series_violations
-        + cross_chapter_violations
-        + duplicate_sha_violations
-        + themes_audit["violations"]
-    )
+    violations = schema_violations + note_violations + relevance_violations + series_violations + cross_chapter_violations + duplicate_sha_violations + themes_audit["violations"]
     warnings: list[str] = []
     if weak_semantic_overlap_paths:
         weak_msg = f"weak_semantic_overlap reported on {len(weak_semantic_overlap_paths)} entry(s) (first: {', '.join(weak_semantic_overlap_paths[:5])})"
@@ -7635,106 +7466,57 @@ def validate_canonical_manifest(
     }
 
 
+def _empty_preflight_state() -> dict:
+    return {
+        "real_photo_count": 0, "ai_8k_plate_count": 0, "procedural_fallback_count": 0, "indigo_fallback_count": 0,
+        "transparent_fg_count": 0, "native_4k_count": 0, "native_8k_count": 0,
+        "sub_4k_paths": [], "sub_8k_paths": [], "false_4k_paths": [], "false_8k_paths": [],
+        "flag_contradiction_paths": [], "cap_violation_paths": [], "denylist_violation_paths": [],
+        "invalid_provenance_paths": [], "duplicate_url_paths": [], "thumb_url_paths": [],
+        "invalid_url_paths": [], "path_containment_violation_paths": [], "unused_paths": [],
+        "dimension_drift_paths": [], "live_error_paths": [], "source_domains": {},
+        "missing_files": [], "fallback_paths": [],
+    }
+
+
 def _build_preflight_report(
-    *,
-    manifest_exists: bool,
-    chapter: str | None = None,
-    total_assets: int = 0,
-    state: dict | None = None,
-    hydration: dict | None = None,
-    schema_audit: dict | None = None,
-    canonical_audit: dict | None = None,
-    diversity_audit: dict | None = None,
-    diversity_passed: bool = False,
-    verify_live: bool = False,
-    strict_8k: bool = False,
-    strict_8k_passed: bool = False,
-    metadata_valid: bool = False,
-    manifest_4k_ready: bool = False,
-    manifest_8k_ready: bool = False,
-    manifest_only: bool = False,
+    *, manifest_exists: bool, chapter: str | None = None, total_assets: int = 0,
+    state: dict | None = None, hydration: dict | None = None, schema_audit: dict | None = None,
+    canonical_audit: dict | None = None, diversity_audit: dict | None = None,
+    diversity_passed: bool = False, verify_live: bool = False, strict_8k: bool = False,
+    strict_8k_passed: bool = False, metadata_valid: bool = False, manifest_4k_ready: bool = False,
+    manifest_8k_ready: bool = False, manifest_only: bool = False,
 ) -> dict:
     """Single canonical report builder shared by `_empty_preflight_report` and `preflight_media_manifest`."""
-    st = state or {
-        "real_photo_count": 0,
-        "ai_8k_plate_count": 0,
-        "procedural_fallback_count": 0,
-        "indigo_fallback_count": 0,
-        "transparent_fg_count": 0,
-        "native_4k_count": 0,
-        "native_8k_count": 0,
-        "sub_4k_paths": [],
-        "sub_8k_paths": [],
-        "false_4k_paths": [],
-        "false_8k_paths": [],
-        "flag_contradiction_paths": [],
-        "cap_violation_paths": [],
-        "denylist_violation_paths": [],
-        "invalid_provenance_paths": [],
-        "duplicate_url_paths": [],
-        "thumb_url_paths": [],
-        "invalid_url_paths": [],
-        "path_containment_violation_paths": [],
-        "unused_paths": [],
-        "dimension_drift_paths": [],
-        "live_error_paths": [],
-        "source_domains": {},
-        "missing_files": [],
-        "fallback_paths": [],
-    }
+    st = state or _empty_preflight_state()
     hyd = hydration or {
-        "manifest_only": bool(manifest_only),
-        "local_assets_dir_exists": False,
-        "local_hydrated": False,
-        "local_hydrated_count": 0,
-        "missing_files_count": 0,
+        "manifest_only": bool(manifest_only), "local_assets_dir_exists": False, "local_hydrated": False,
+        "local_hydrated_count": 0, "missing_files_count": 0,
         "hydration_status": "skipped_manifest_only" if manifest_only else "unhydrated",
     }
     sch = schema_audit or {"schema_uniform": False, "legacy_field_paths": [], "schema_drift_paths": []}
     can = canonical_audit or {
-        "invalid_note_paths": [],
-        "series_reuse_violations": [],
-        "cross_chapter_miswiring_paths": [],
-        "theme_drift_paths": [],
-        "domain_mismatch_paths": [],
-        "semantic_score_drift_paths": [],
-        "weak_semantic_overlap_paths": [],
-        "weak_semantic_overlap_count": 0,
+        "invalid_note_paths": [], "series_reuse_violations": [], "cross_chapter_miswiring_paths": [],
+        "theme_drift_paths": [], "domain_mismatch_paths": [], "semantic_score_drift_paths": [],
+        "weak_semantic_overlap_paths": [], "weak_semantic_overlap_count": 0,
     }
     return {
-        "manifest_exists": bool(manifest_exists),
-        "chapter": chapter or "",
-        "total_assets": int(total_assets),
-        **st,
-        **hyd,
-        "sub_4k_count": len(st["sub_4k_paths"]),
-        "sub_8k_count": len(st["sub_8k_paths"]),
-        "domain_diversity_count": len(st["source_domains"]),
-        "schema_uniform": bool(sch["schema_uniform"]),
-        "legacy_field_paths": list(sch["legacy_field_paths"]),
-        "schema_drift_paths": list(sch["schema_drift_paths"]),
-        "invalid_note_paths": list(can["invalid_note_paths"]),
-        "series_reuse_violations": list(can["series_reuse_violations"]),
+        "manifest_exists": bool(manifest_exists), "chapter": chapter or "", "total_assets": int(total_assets),
+        **st, **hyd,
+        "sub_4k_count": len(st["sub_4k_paths"]), "sub_8k_count": len(st["sub_8k_paths"]),
+        "domain_diversity_count": len(st["source_domains"]), "schema_uniform": bool(sch["schema_uniform"]),
+        "legacy_field_paths": list(sch["legacy_field_paths"]), "schema_drift_paths": list(sch["schema_drift_paths"]),
+        "invalid_note_paths": list(can["invalid_note_paths"]), "series_reuse_violations": list(can["series_reuse_violations"]),
         "cross_chapter_miswiring_paths": list(can.get("cross_chapter_miswiring_paths") or []),
-        "theme_drift_paths": list(can["theme_drift_paths"]),
-        "domain_mismatch_paths": list(can["domain_mismatch_paths"]),
+        "theme_drift_paths": list(can["theme_drift_paths"]), "domain_mismatch_paths": list(can["domain_mismatch_paths"]),
         "semantic_score_drift_paths": list(can["semantic_score_drift_paths"]),
         "weak_semantic_overlap_paths": list(can["weak_semantic_overlap_paths"]),
         "weak_semantic_overlap_count": int(can["weak_semantic_overlap_count"]),
-        "photo_diversity": diversity_audit,
-        "diversity_passed": bool(diversity_passed),
-        "verify_live": bool(verify_live),
-        "strict_8k": bool(strict_8k),
-        "strict_8k_passed": bool(strict_8k_passed),
-        "metadata_valid": bool(metadata_valid),
-        "manifest_4k_ready": bool(manifest_4k_ready),
-        "manifest_8k_ready": bool(manifest_8k_ready),
-        "ready_for_real_4k": (
-            manifest_4k_ready if manifest_only else (manifest_4k_ready and not st["missing_files"])
-        ),
-        "ready_for_native_8k": (
-            manifest_8k_ready if manifest_only else (manifest_8k_ready and not st["missing_files"])
-        ),
+        "photo_diversity": diversity_audit, "diversity_passed": bool(diversity_passed),
+        "verify_live": bool(verify_live), "strict_8k": bool(strict_8k), "strict_8k_passed": bool(strict_8k_passed),
+        "metadata_valid": bool(metadata_valid), "manifest_4k_ready": bool(manifest_4k_ready), "manifest_8k_ready": bool(manifest_8k_ready),
+        "ready_for_real_4k": manifest_4k_ready if manifest_only else (manifest_4k_ready and not st["missing_files"]),
+        "ready_for_native_8k": manifest_8k_ready if manifest_only else (manifest_8k_ready and not st["missing_files"]),
     }
 
 
@@ -7951,58 +7733,39 @@ def _audit_single_manifest_record(
     )
 
 
+_PREFLIGHT_BLOCKING_STATE_KEYS = (
+    "false_4k_paths", "false_8k_paths", "flag_contradiction_paths", "cap_violation_paths",
+    "denylist_violation_paths", "invalid_provenance_paths", "duplicate_url_paths", "thumb_url_paths",
+    "invalid_url_paths", "path_containment_violation_paths", "unused_paths", "dimension_drift_paths", "live_error_paths",
+)
+
+
 def preflight_media_manifest(
-    manifest_path: Path | None = None,
-    real_dir: Path | None = None,
-    *,
-    verify_live: bool = False,
-    check_unused: bool = True,
-    live_timeout: int = 15,
-    strict_8k: bool = False,
-    chapter: str | None = None,
-    manifest_only: bool = False,
-    check_diversity: bool | None = None,
-    min_diversity_ratio: float = 0.90,
-    episode: str | None = None,
+    manifest_path: Path | None = None, real_dir: Path | None = None, *,
+    verify_live: bool = False, check_unused: bool = True, live_timeout: int = 15,
+    strict_8k: bool = False, chapter: str | None = None, manifest_only: bool = False,
+    check_diversity: bool | None = None, min_diversity_ratio: float = 0.90, episode: str | None = None,
 ) -> dict:
     """Honest preflight audit of `assets/media_manifest.json` using the shared canonical manifest validation engine."""
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
-
     if not mpath.is_file():
         return _empty_preflight_report(verify_live=verify_live, strict_8k=strict_8k, chapter=chapter, manifest_only=manifest_only)
 
-    raw = json.loads(mpath.read_text(encoding="utf-8"))
-    all_records = _normalize_manifest_records(raw)
+    all_records = _normalize_manifest_records(json.loads(mpath.read_text(encoding="utf-8")))
     records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
     allowed_domains = load_allowed_domains()
     is_repo_manifest = (manifest_path is None or mpath.resolve() == MANIFEST_JSON.resolve()) and not chapter
     canonical_audit = validate_canonical_manifest(
-        records,
-        root=REPO_ROOT,
-        episode=episode,
-        check_schema=True,
-        check_themes=bool(episode) or is_repo_manifest,
-        check_notes=True,
-        check_relevance=True,
-        check_series=True,
+        records, root=REPO_ROOT, episode=episode, check_schema=True,
+        check_themes=bool(episode) or is_repo_manifest, check_notes=True, check_relevance=True, check_series=True,
         fail_on_weak_overlap=bool(episode) or (manifest_path is None or mpath.resolve() == MANIFEST_JSON.resolve()),
     )
     schema_audit = canonical_audit["schema_audit"]
-
     live_meta = _fetch_live_manifest_metadata(records, timeout=live_timeout) if verify_live else {}
     referenced_paths: set[str] = set(discover_referenced_assets().keys()) if check_unused else set()
 
-    state: dict = {
-        "real_photo_count": 0, "ai_8k_plate_count": 0, "procedural_fallback_count": 0, "indigo_fallback_count": 0,
-        "transparent_fg_count": 0, "native_4k_count": 0, "native_8k_count": 0,
-        "sub_4k_paths": [], "sub_8k_paths": [], "false_4k_paths": [], "false_8k_paths": [],
-        "flag_contradiction_paths": [], "cap_violation_paths": [], "denylist_violation_paths": [],
-        "invalid_provenance_paths": [], "duplicate_url_paths": [], "thumb_url_paths": [],
-        "invalid_url_paths": [], "path_containment_violation_paths": [], "unused_paths": [],
-        "dimension_drift_paths": [], "live_error_paths": [], "source_domains": {},
-        "missing_files": [], "fallback_paths": [],
-    }
+    state = _empty_preflight_state()
     seen_urls: dict[str, str] = {}
     for rec in records:
         if isinstance(rec, dict):
@@ -8015,25 +7778,10 @@ def preflight_media_manifest(
     eff_check_diversity = bool(check_unused and manifest_path is None and not chapter) if check_diversity is None else bool(check_diversity)
     diversity_audit = audit_shot_photo_diversity(min_diversity_ratio=min_diversity_ratio) if eff_check_diversity else None
     diversity_passed = True if diversity_audit is None else bool(diversity_audit.get("passed"))
-
     metadata_valid = (
-        len(records) > 0
-        and schema_audit["schema_uniform"]
-        and not state["false_4k_paths"]
-        and not state["false_8k_paths"]
-        and not state["flag_contradiction_paths"]
-        and not state["cap_violation_paths"]
-        and not state["denylist_violation_paths"]
-        and not state["invalid_provenance_paths"]
-        and not state["duplicate_url_paths"]
-        and not state["thumb_url_paths"]
-        and not state["invalid_url_paths"]
-        and not state["path_containment_violation_paths"]
-        and not state["unused_paths"]
-        and not state["dimension_drift_paths"]
-        and not state["live_error_paths"]
-        and not canonical_audit["violations"]
-        and diversity_passed
+        len(records) > 0 and schema_audit["schema_uniform"]
+        and all(not state[k] for k in _PREFLIGHT_BLOCKING_STATE_KEYS)
+        and not canonical_audit["violations"] and diversity_passed
     )
     has_verified_assets = (state["real_photo_count"] + state["ai_8k_plate_count"]) > 0
     manifest_4k_ready = metadata_valid and not state["fallback_paths"] and not state["sub_4k_paths"] and has_verified_assets
@@ -8770,6 +8518,13 @@ def _check_manifest_entry_allowlist_and_8k(entry: dict, label: str, allowed_doma
     )
 
 
+_AUDIT_EDITORIAL_FIELDS = (
+    "path", "source_url", "query", "attribution", "context_ar", "title", "source_title",
+    "description", "categories", "credit", "license", "source_category", "source_domain", "caption", "notes",
+)
+_AUDIT_BYTE_FIELDS = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
+
+
 def audit_media_manifest_native_resolution(
     manifest_path=None, *, repo_root=REPO_ROOT,
     min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
@@ -8785,11 +8540,6 @@ def audit_media_manifest_native_resolution(
     if early_res is not None:
         return early_res
 
-    editorial_fields = (
-        "path", "source_url", "query", "attribution", "context_ar", "title", "source_title",
-        "description", "categories", "credit", "license", "source_category", "source_domain", "caption", "notes",
-    )
-    byte_fields = ("file_size", "size_bytes", "source_bytes", "bytes", "content_length")
     domains_json_path = root / "assets" / "image-source-domains.json"
     allowed_domains = load_allowed_domains(domains_json_path) if domains_json_path.is_file() else set()
     violations, warnings, missing_local_files = [], [], []
@@ -8800,8 +8550,7 @@ def audit_media_manifest_native_resolution(
     for idx, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
-        label = str(entry.get("path") or f"entry[{idx}]")
-        rel_path_raw = str(entry.get("path") or "").strip()
+        label, rel_path_raw = str(entry.get("path") or f"entry[{idx}]"), str(entry.get("path") or "").strip()
         is_local_hydrated = False
         if rel_path_raw:
             if _resolve_manifest_local_plate(rel_path_raw, root, root_resolved) is not None:
@@ -8818,14 +8567,14 @@ def audit_media_manifest_native_resolution(
             min_source_width=min_source_width, min_source_height=min_source_height,
             min_aspect_ratio=min_aspect_ratio, require_source_dims=require_source_dims,
             max_image_pixels=MAX_IMAGE_PIXELS, max_image_bytes=MAX_IMAGE_BYTES,
-            byte_fields=byte_fields, violations=violations,
+            byte_fields=_AUDIT_BYTE_FIELDS, violations=violations,
             warn_min_aspect_ratio=warn_min_aspect_ratio, warnings_out=warnings,
         ):
             native_dims_count += 1
         _validate_manifest_entry_provenance_and_editorial(
             entry, label, root=root, root_resolved=root_resolved, seen_urls=seen_urls,
             require_provenance=require_provenance, require_screening_passed=require_screening_passed,
-            editorial_fields=editorial_fields, violations=violations,
+            editorial_fields=_AUDIT_EDITORIAL_FIELDS, violations=violations,
             check_disk_ocr=(check_disk_ocr and is_local_hydrated),
         )
 
@@ -8840,13 +8589,13 @@ def audit_media_manifest_native_resolution(
     if require_hydrated and missing_local_count > 0:
         violations.append(f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ (first: {', '.join(missing_local_files[:5])})")
 
-    eff_schema = is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema)
     eff_check_themes = bool(episode is not None or is_root_manifest)
-    eff_fail_weak = is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap)
     eff_episode = str(episode).strip() if episode else (DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None)
     canonical_audit = validate_canonical_manifest(
-        entries, root=root, episode=eff_episode, check_schema=eff_schema,
-        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True, fail_on_weak_overlap=eff_fail_weak,
+        entries, root=root, episode=eff_episode,
+        check_schema=is_canonical_repo if require_canonical_schema is None else bool(require_canonical_schema),
+        check_themes=eff_check_themes, check_notes=True, check_relevance=True, check_series=True,
+        fail_on_weak_overlap=is_canonical_repo if fail_on_weak_overlap is None else bool(fail_on_weak_overlap),
     )
     violations.extend(canonical_audit["violations"])
     warnings.extend(canonical_audit["warnings"])
@@ -8856,19 +8605,16 @@ def audit_media_manifest_native_resolution(
     audit_manifest_query_stuffing(entries, violations)
     _check_portrait_registry_files(root, episode, violations)
     is_unhydrated = bool(entries) and (hydrated_count == 0 or missing_local_count > 0)
-    status = "FAIL" if violations else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS"))
-    res = {
-        "ok": not violations, "status": status, "checked_count": len(entries),
-        "native_dims_count": native_dims_count, "native_8k_count": native_8k_count,
-        "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
+    return {
+        "ok": not violations, "status": "FAIL" if violations else ("UNHYDRATED" if is_unhydrated else ("WARN" if warnings else "PASS")),
+        "checked_count": len(entries), "native_dims_count": native_dims_count,
+        "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
         "missing_local_count": missing_local_count, "hydration_status": hydration_status,
         "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
         "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
         "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
+        **({"warnings": warnings} if warnings else {}),
     }
-    if warnings:
-        res["warnings"] = warnings
-    return res
 
 
 def _hydrate_single_entry(
@@ -8943,52 +8689,31 @@ def _hydrate_single_entry(
 
 
 def hydrate_local_assets(
-    manifest_path: Path | None = None,
-    real_dir: Path | None = None,
-    *,
-    workers: int | None = None,
-    normalize_manifest: bool = True,
-    timeout: int = 20,
-    chapter: str | None = None,
+    manifest_path: Path | None = None, real_dir: Path | None = None, *,
+    workers: int | None = None, normalize_manifest: bool = True, timeout: int = 20, chapter: str | None = None,
 ) -> dict:
     """Download all manifest-pinned URLs into ``assets/real/`` with SHA-256 & containment verification."""
     mpath = Path(manifest_path) if manifest_path is not None else MANIFEST_JSON
     rdir = Path(real_dir) if real_dir is not None else REAL_DIR
     if not mpath.is_file():
         return {
-            "ok": False,
-            "manifest_exists": False,
-            "manifest_normalized": False,
-            "total": 0,
-            "hydrated": 0,
-            "already_present": 0,
-            "failed": 0,
-            "failed_paths": [],
-            "containment_violations": [],
-            "invalid_url_paths": [],
-            "sha256_mismatches": [],
-            "errors": {str(mpath): "Manifest file not found"},
+            "ok": False, "manifest_exists": False, "manifest_normalized": False,
+            "total": 0, "hydrated": 0, "already_present": 0, "failed": 0,
+            "failed_paths": [], "containment_violations": [], "invalid_url_paths": [],
+            "sha256_mismatches": [], "errors": {str(mpath): "Manifest file not found"},
         }
 
-    raw = json.loads(mpath.read_text(encoding="utf-8"))
-    all_records = _normalize_manifest_records(raw)
+    all_records = _normalize_manifest_records(json.loads(mpath.read_text(encoding="utf-8")))
     manifest_normalized = False
-    if normalize_manifest:
-        schema_audit = _audit_manifest_schema(all_records)
-        if not schema_audit["schema_uniform"]:
-            _atomic_write_manifest(all_records, mpath)
-            all_records = [normalize_manifest_entry(r) for r in all_records]
-            manifest_normalized = True
+    if normalize_manifest and not _audit_manifest_schema(all_records)["schema_uniform"]:
+        _atomic_write_manifest(all_records, mpath)
+        all_records = [normalize_manifest_entry(r) for r in all_records]
+        manifest_normalized = True
 
     records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
     allowed_domains = load_allowed_domains()
     rdir.mkdir(parents=True, exist_ok=True)
-
-    eff_workers = (
-        DEFAULT_RESOLVE_WORKERS
-        if workers is None
-        else max(1, min(int(workers), MAX_RESOLVE_WORKERS))
-    )
+    eff_workers = DEFAULT_RESOLVE_WORKERS if workers is None else max(1, min(int(workers), MAX_RESOLVE_WORKERS))
 
     def _run_one(rec: dict) -> tuple[str, str, str]:
         return _hydrate_single_entry(rec, rdir=rdir, allowed_domains=allowed_domains, timeout=timeout)
@@ -8999,14 +8724,10 @@ def hydrate_local_assets(
         with concurrent.futures.ThreadPoolExecutor(max_workers=eff_workers) as pool:
             outcomes = list(pool.map(_run_one, records))
 
-    hydrated = 0
-    already_present = 0
-    failed_paths: list[str] = []
-    containment_violations: list[str] = []
-    invalid_url_paths: list[str] = []
-    sha256_mismatches: list[str] = []
+    hydrated = already_present = 0
+    failed_paths, containment_violations, invalid_url_paths, sha256_mismatches = [], [], [], []
     errors: dict[str, str] = {}
-
+    status_buckets = {"containment_violation": containment_violations, "invalid_url": invalid_url_paths, "sha256_mismatch": sha256_mismatches}
     for rel, status, detail in outcomes:
         if status == "hydrated":
             hydrated += 1
@@ -9015,39 +8736,21 @@ def hydrate_local_assets(
         else:
             failed_paths.append(rel)
             errors[rel] = detail
-            if status == "containment_violation":
-                containment_violations.append(rel)
-            elif status == "invalid_url":
-                invalid_url_paths.append(rel)
-            elif status == "sha256_mismatch":
-                sha256_mismatches.append(rel)
+            if status in status_buckets:
+                status_buckets[status].append(rel)
 
     return {
-        "ok": len(failed_paths) == 0,
-        "manifest_exists": True,
-        "manifest_normalized": manifest_normalized,
-        "chapter": chapter or "",
-        "total": len(records),
-        "hydrated": hydrated,
-        "already_present": already_present,
-        "failed": len(failed_paths),
-        "failed_paths": failed_paths,
-        "containment_violations": containment_violations,
-        "invalid_url_paths": invalid_url_paths,
-        "sha256_mismatches": sha256_mismatches,
-        "errors": errors,
+        "ok": not failed_paths, "manifest_exists": True, "manifest_normalized": manifest_normalized,
+        "chapter": chapter or "", "total": len(records), "hydrated": hydrated,
+        "already_present": already_present, "failed": len(failed_paths), "failed_paths": failed_paths,
+        "containment_violations": containment_violations, "invalid_url_paths": invalid_url_paths,
+        "sha256_mismatches": sha256_mismatches, "errors": errors,
     }
 
 
 def _upgrade_single_entry_to_8k(
-    rec: dict,
-    *,
-    rdir: Path,
-    allowed_domains,
-    used_urls: set[str],
-    timeout: int,
-    check_aesthetic_harmony: bool,
-    ai_provider=None,
+    rec: dict, *, rdir: Path, allowed_domains, used_urls: set[str],
+    timeout: int, check_aesthetic_harmony: bool, ai_provider=None,
 ) -> tuple[dict | None, str, str | None]:
     """Attempt to upgrade one manifest entry to a verified native >=7680x4320 photo."""
     rel = str(rec.get("path") or "").strip()
@@ -9060,68 +8763,37 @@ def _upgrade_single_entry_to_8k(
     tmp_dest = dest.parent / f".{dest.stem}.upgrade8k.{os.getpid()}{dest.suffix or '.jpg'}"
     try:
         meta = resolve_aesthetic_background(
-            norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains,
-            ai_provider=ai_provider,
-            used_urls=used_urls, timeout=timeout, strict=False,
-            check_aesthetic_harmony=check_aesthetic_harmony,
-            min_width=NATIVE_8K_WIDTH, min_height=NATIVE_8K_HEIGHT,
-            min_aspect=MIN_REMOTE_ASPECT, remote_source_type="remote",
-            allow_procedural_fallback=False,
+            norm_rel, tmp_dest, fetch_remote=True, allowed_domains=allowed_domains, ai_provider=ai_provider,
+            used_urls=used_urls, timeout=timeout, strict=False, check_aesthetic_harmony=check_aesthetic_harmony,
+            min_width=NATIVE_8K_WIDTH, min_height=NATIVE_8K_HEIGHT, min_aspect=MIN_REMOTE_ASPECT,
+            remote_source_type="remote", allow_procedural_fallback=False,
         )
-        new_w = int(meta.get("source_width") or 0)
-        new_h = int(meta.get("source_height") or 0)
-        plate_w = int(meta.get("plate_width") or DEFAULT_W)
-        plate_h = int(meta.get("plate_height") or DEFAULT_H)
-        file_ok = (
-            tmp_dest.is_file()
-            and tmp_dest.stat().st_size > 0
-            and tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
-        )
-        has_explicit_ai = resolve_ai_4k_provider_arg(ai_provider) is not None
-        is_valid_remote_8k = (
-            meta.get("source_type") in ("remote", "real_photo")
-            and _is_native_8k(new_w, new_h)
-            and file_ok
-        )
+        new_w, new_h = int(meta.get("source_width") or 0), int(meta.get("source_height") or 0)
+        plate_w, plate_h = int(meta.get("plate_width") or DEFAULT_W), int(meta.get("plate_height") or DEFAULT_H)
+        file_ok = tmp_dest.is_file() and 0 < tmp_dest.stat().st_size <= MAX_IMAGE_BYTES
+        is_valid_remote_8k = meta.get("source_type") in ("remote", "real_photo") and _is_native_8k(new_w, new_h) and file_ok
         is_valid_ai_8k = (
-            has_explicit_ai
-            and meta.get("source_type") == "ai_4k_plate"
-            and bool(meta.get("provider_used"))
-            and bool(meta.get("screening_passed"))
-            and (_is_native_8k(new_w, new_h) or _is_native_8k(plate_w, plate_h))
-            and file_ok
+            resolve_ai_4k_provider_arg(ai_provider) is not None and meta.get("source_type") == "ai_4k_plate"
+            and bool(meta.get("provider_used")) and bool(meta.get("screening_passed"))
+            and (_is_native_8k(new_w, new_h) or _is_native_8k(plate_w, plate_h)) and file_ok
         )
         if not (is_valid_remote_8k or is_valid_ai_8k):
             tmp_dest.unlink(missing_ok=True)
-            return None, norm_rel, (
-                f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found "
-                f"(got {meta.get('source_type')} {new_w}x{new_h})"
-            )
+            return None, norm_rel, f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found (got {meta.get('source_type')} {new_w}x{new_h})"
 
         os.replace(tmp_dest, dest)
         file_size, content_sha256 = _compute_file_sha256_and_size(dest)
-        out_plate_w = plate_w if is_valid_ai_8k else DEFAULT_W
-        out_plate_h = plate_h if is_valid_ai_8k else DEFAULT_H
-        is_8k_flag = True if is_valid_ai_8k else _is_native_8k(new_w, new_h)
+        out_plate_w, out_plate_h = (plate_w, plate_h) if is_valid_ai_8k else (DEFAULT_W, DEFAULT_H)
+        default_note = (
+            f"Upgraded AI 8K plate ({new_w}x{new_h} -> {out_plate_w}x{out_plate_h}), pending visual verification."
+            if is_valid_ai_8k else f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."
+        )
         merged_rec = {
-            **rec, **meta,
-            "path": norm_rel,
-            "shots": rec.get("shots") or [],
-            "subject_tag": rec.get("subject_tag") or "",
-            "source_width": new_w, "source_height": new_h,
-            "plate_width": out_plate_w, "plate_height": out_plate_h,
-            "resolution": f"{out_plate_w}x{out_plate_h}",
-            "is_8k": is_8k_flag, "file_size": file_size, "content_sha256": content_sha256,
-            "screening_schema_version": SCREENING_SCHEMA_VERSION,
-            "screening_notes": str(
-                meta.get("screening_notes")
-                or (
-                    f"Upgraded AI 8K plate ({new_w}x{new_h} -> {out_plate_w}x{out_plate_h}), pending visual verification."
-                    if is_valid_ai_8k
-                    else f"Upgraded native 8K candidate ({new_w}x{new_h}), pending visual verification."
-                )
-            ),
-            "visual_verified": False,
+            **rec, **meta, "path": norm_rel, "shots": rec.get("shots") or [], "subject_tag": rec.get("subject_tag") or "",
+            "source_width": new_w, "source_height": new_h, "plate_width": out_plate_w, "plate_height": out_plate_h,
+            "resolution": f"{out_plate_w}x{out_plate_h}", "is_8k": True if is_valid_ai_8k else _is_native_8k(new_w, new_h),
+            "file_size": file_size, "content_sha256": content_sha256, "screening_schema_version": SCREENING_SCHEMA_VERSION,
+            "screening_notes": str(meta.get("screening_notes") or default_note), "visual_verified": False,
         }
         if is_valid_ai_8k:
             merged_rec["provider_used"] = True

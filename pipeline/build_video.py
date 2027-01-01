@@ -987,43 +987,9 @@ def build_chapter_alignment_manifest(
 FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 
-def extract_episode_shot_cuts(
-    episode: str | Path | None = None,
-    *,
-    repo_root: str | Path = REPO_ROOT,
-    total_duration_s: float | None = None,
-) -> list[float]:
-    """Deterministically extract global shot-cut timestamps from chapter drivers and episode timeline.
-
-    Combines chapter boundaries with interior ``*.plate`` word-cue timestamps from each chapter
-    driver (e.g. ``videos/<slug>/chapters/drivers.py``) without importing Manim.
-    """
-    root, ep_dir, _ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
-    if not ep_chapters:
-        return []
-    bdir = _episode_build_dir(episode, repo_root=root)
-
-    chapter_plates: dict[int, list[float]] = {}
-    chapter_local_max: dict[int, float] = {}
-    for ch_num, fname, cls_name, _title in ep_chapters:
-        drv_path = (root / fname) if (root / fname).is_file() else (ep_dir / fname)
-        raw_cues = _extract_chapter_word_cues(drv_path, ch_num=ch_num, class_name=cls_name)
-        plates: list[float] = []
-        max_t = 0.0
-        prev_shot_id = ""
-        for item in raw_cues:
-            if not isinstance(item, (list, tuple)) or len(item) < 3:
-                continue
-            key, t_val = str(item[0]), float(item[2])
-            if t_val > max_t:
-                max_t = t_val
-            shot_id = key.split(":", 1)[0] if ":" in key else key.split(".", 1)[0]
-            if (key.endswith(".plate") or (prev_shot_id and shot_id != prev_shot_id)) and t_val > 0.0:
-                plates.append(t_val)
-            prev_shot_id = shot_id
-        chapter_plates[ch_num] = sorted(set(plates))
-        chapter_local_max[ch_num] = max(max_t + 2.0, 1.0)
-
+def _resolve_chapter_timeline_offsets(
+    ep_chapters, ep_dir: Path, bdir: Path, chapter_local_max: dict[int, float], total_duration_s: float | None
+) -> dict[int, tuple[float, float]]:
     offsets: dict[int, tuple[float, float]] = {}
     align_path = bdir / "chapter_alignment.json"
     if align_path.is_file():
@@ -1038,28 +1004,24 @@ def extract_episode_shot_cuts(
                         offsets[c_num] = (t0, t1)
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             offsets = {}
-
-    if not offsets:
-        seg_path = ep_dir / "script_segments.json"
-        if seg_path.is_file():
-            try:
-                seg_data = json.loads(seg_path.read_text(encoding="utf-8"))
-                eff_total = float(total_duration_s if total_duration_s is not None else seg_data.get("timeline_duration_s", 0.0))
-                ch_chars: dict[int, int] = {}
-                for seg in (seg_data.get("segments") or ()):
-                    if isinstance(seg, dict) and seg.get("chapter") is not None:
-                        c_num = int(seg["chapter"])
-                        ch_chars[c_num] = ch_chars.get(c_num, 0) + max(1, len(str(seg.get("ar") or "")))
-                total_ch = sum(ch_chars.values())
-                if eff_total > 0.0 and total_ch > 0:
-                    cursor = 0.0
-                    for ch_num, _f, _c, _t in ep_chapters:
-                        dur = eff_total * (ch_chars.get(ch_num, 0) / total_ch)
-                        offsets[ch_num] = (cursor, cursor + dur)
-                        cursor += dur
-            except (OSError, json.JSONDecodeError, TypeError, ValueError):
-                offsets = {}
-
+    if not offsets and (ep_dir / "script_segments.json").is_file():
+        try:
+            seg_data = json.loads((ep_dir / "script_segments.json").read_text(encoding="utf-8"))
+            eff_total = float(total_duration_s if total_duration_s is not None else seg_data.get("timeline_duration_s", 0.0))
+            ch_chars: dict[int, int] = {}
+            for seg in (seg_data.get("segments") or ()):
+                if isinstance(seg, dict) and seg.get("chapter") is not None:
+                    c_num = int(seg["chapter"])
+                    ch_chars[c_num] = ch_chars.get(c_num, 0) + max(1, len(str(seg.get("ar") or "")))
+            total_ch = sum(ch_chars.values())
+            if eff_total > 0.0 and total_ch > 0:
+                cursor = 0.0
+                for ch_num, _f, _c, _t in ep_chapters:
+                    dur = eff_total * (ch_chars.get(ch_num, 0) / total_ch)
+                    offsets[ch_num] = (cursor, cursor + dur)
+                    cursor += dur
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            offsets = {}
     if not offsets:
         raw_total = sum(chapter_local_max.values())
         scale = (float(total_duration_s) / raw_total) if (total_duration_s and raw_total > 0) else 1.0
@@ -1068,14 +1030,46 @@ def extract_episode_shot_cuts(
             dur = chapter_local_max.get(ch_num, 1.0) * scale
             offsets[ch_num] = (cursor, cursor + dur)
             cursor += dur
+    return offsets
 
+
+def extract_episode_shot_cuts(
+    episode: str | Path | None = None,
+    *,
+    repo_root: str | Path = REPO_ROOT,
+    total_duration_s: float | None = None,
+) -> list[float]:
+    """Deterministically extract global shot-cut timestamps from chapter drivers and episode timeline."""
+    root, ep_dir, _ep_slug, ep_chapters = _bv_resolve_episode_chapters(episode, repo_root=repo_root)
+    if not ep_chapters:
+        return []
+    bdir = _episode_build_dir(episode, repo_root=root)
+
+    chapter_plates: dict[int, list[float]] = {}
+    chapter_local_max: dict[int, float] = {}
+    for ch_num, fname, cls_name, _title in ep_chapters:
+        drv_path = (root / fname) if (root / fname).is_file() else (ep_dir / fname)
+        plates: list[float] = []
+        max_t, prev_shot_id = 0.0, ""
+        for item in _extract_chapter_word_cues(drv_path, ch_num=ch_num, class_name=cls_name):
+            if not isinstance(item, (list, tuple)) or len(item) < 3:
+                continue
+            key, t_val = str(item[0]), float(item[2])
+            max_t = max(max_t, t_val)
+            shot_id = key.split(":", 1)[0] if ":" in key else key.split(".", 1)[0]
+            if (key.endswith(".plate") or (prev_shot_id and shot_id != prev_shot_id)) and t_val > 0.0:
+                plates.append(t_val)
+            prev_shot_id = shot_id
+        chapter_plates[ch_num] = sorted(set(plates))
+        chapter_local_max[ch_num] = max(max_t + 2.0, 1.0)
+
+    offsets = _resolve_chapter_timeline_offsets(ep_chapters, ep_dir, bdir, chapter_local_max, total_duration_s)
     cuts: set[float] = set()
     for ch_num, _f, _c, _t in ep_chapters:
         t0, t1 = offsets.get(ch_num, (0.0, 0.0))
         if t0 > 0.0:
             cuts.add(round(t0, 3))
-        local_span = chapter_local_max.get(ch_num, 1.0)
-        ch_dur = max(0.0, t1 - t0)
+        local_span, ch_dur = chapter_local_max.get(ch_num, 1.0), max(0.0, t1 - t0)
         ratio = (ch_dur / local_span) if (local_span > 0 and ch_dur > 0) else 1.0
         for pt in chapter_plates.get(ch_num, ()):
             g_t = t0 + pt * ratio
@@ -2086,6 +2080,44 @@ def _render_chapter_worker(task: tuple) -> tuple[int, str, str]:
     return chapter_num, str(out_path), content_hash
 
 
+def _dispatch_chapter_renders(
+    to_build: list[int], *, workers: int, mode: str, alignment_path, out_dir: Path,
+    timeout: float, root: Path, hashes: dict[int, str], lossless: bool, episode,
+    render_fn: Callable[..., Path] | None, record: Callable[..., None],
+) -> None:
+    if workers == 1:
+        for num in to_build:
+            try:
+                vp = (
+                    Path(render_fn(num, mode=mode)) if render_fn is not None
+                    else render_chapter(
+                        num, mode=mode, resume=False, alignment_path=alignment_path,
+                        state_path=None, output_dir=out_dir, timeout=timeout, repo_root=root,
+                        episode=episode, precomputed_hash=hashes[num], lossless=lossless,
+                    )
+                )
+                record(num, ok_path=vp, ch_hash=hashes[num])
+            except Exception as exc:
+                record(num, err=exc)
+        return
+    pool_cls = concurrent.futures.ProcessPoolExecutor if render_fn is None else concurrent.futures.ThreadPoolExecutor
+    with pool_cls(max_workers=min(int(workers), len(to_build))) as pool:
+        fut_map = (
+            {pool.submit(_render_chapter_worker, (num, mode, alignment_path, out_dir, timeout, root, hashes[num], lossless, episode)): num for num in to_build}
+            if render_fn is None else {pool.submit(render_fn, num, mode=mode): num for num in to_build}
+        )
+        for fut in concurrent.futures.as_completed(fut_map):
+            num = fut_map[fut]
+            try:
+                if render_fn is None:
+                    _n, out_str, ch_hash = fut.result()
+                    record(num, ok_path=Path(out_str), ch_hash=ch_hash)
+                else:
+                    record(num, ok_path=Path(fut.result()), ch_hash=hashes[num])
+            except Exception as exc:
+                record(num, err=exc)
+
+
 def render_chapters_parallel(
     chapter_nums: list[int] | tuple[int, ...] | None = None,
     mode: str = "preview",
@@ -2109,9 +2141,7 @@ def render_chapters_parallel(
     out_dir = Path(output_dir) if output_dir is not None else (_episode_build_dir(episode, repo_root=root) / "chapters" / mode)
 
     state = load_build_state(st_path)
-    results: dict[int, Path] = {}
-    hashes: dict[int, str] = {}
-    to_build: list[int] = []
+    results, hashes, to_build, failures = {}, {}, [], {}
     hash_ctx = build_chapter_hash_context(repo_root=root, episode=episode, alignment_path=alignment_path)
     for num in nums:
         ch_hash = compute_chapter_content_hash(
@@ -2126,60 +2156,20 @@ def render_chapters_parallel(
         else:
             to_build.append(num)
 
-    failures: dict[int, str] = {}
-
     def _record(num: int, *, ok_path: Path | None = None, ch_hash: str | None = None, err: Exception | None = None) -> None:
         if ok_path is not None:
             results[num] = ok_path
-            _record_chapter_state(
-                state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode,
-                content_hash=ch_hash or hashes[num], status="ok", output=ok_path, lossless=lossless,
-            )
+            _record_chapter_state(state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode, content_hash=ch_hash or hashes[num], status="ok", output=ok_path, lossless=lossless)
         else:
             failures[num] = str(err)
-            _record_chapter_state(
-                state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode,
-                content_hash=hashes[num], status="failed", error=str(err), lossless=lossless,
-            )
+            _record_chapter_state(state, st_path, ep_slug=ep_slug, chapter_num=num, mode=mode, episode=episode, content_hash=hashes[num], status="failed", error=str(err), lossless=lossless)
 
     if to_build:
-        if workers == 1:
-            for num in to_build:
-                try:
-                    vp = (
-                        Path(render_fn(num, mode=mode))
-                        if render_fn is not None
-                        else render_chapter(
-                            num, mode=mode, resume=False, alignment_path=alignment_path,
-                            state_path=None, output_dir=out_dir, timeout=timeout, repo_root=root,
-                            episode=episode, precomputed_hash=hashes[num], lossless=lossless,
-                        )
-                    )
-                    _record(num, ok_path=vp, ch_hash=hashes[num])
-                except Exception as exc:
-                    _record(num, err=exc)
-        else:
-            pool_cls = concurrent.futures.ProcessPoolExecutor if render_fn is None else concurrent.futures.ThreadPoolExecutor
-            with pool_cls(max_workers=min(int(workers), len(to_build))) as pool:
-                fut_map = (
-                    {
-                        pool.submit(_render_chapter_worker, (num, mode, alignment_path, out_dir, timeout, root, hashes[num], lossless, episode)): num
-                        for num in to_build
-                    }
-                    if render_fn is None
-                    else {pool.submit(render_fn, num, mode=mode): num for num in to_build}
-                )
-                for fut in concurrent.futures.as_completed(fut_map):
-                    num = fut_map[fut]
-                    try:
-                        if render_fn is None:
-                            _n, out_str, ch_hash = fut.result()
-                            _record(num, ok_path=Path(out_str), ch_hash=ch_hash)
-                        else:
-                            _record(num, ok_path=Path(fut.result()), ch_hash=hashes[num])
-                    except Exception as exc:
-                        _record(num, err=exc)
-
+        _dispatch_chapter_renders(
+            to_build, workers=workers, mode=mode, alignment_path=alignment_path, out_dir=out_dir,
+            timeout=timeout, root=root, hashes=hashes, lossless=lossless, episode=episode,
+            render_fn=render_fn, record=_record,
+        )
     if failures:
         raise ChapterBuildError(failures)
     return [results[num] for num in nums]
@@ -2798,6 +2788,28 @@ def _atomic_save_png_resized(src: Path, dest: Path, max_size: tuple[int, int]) -
     return atomic_write_bytes(dest, tagged)
 
 
+def _extract_video_frame_png(
+    src: Path, dest: Path, kind: str, value: float, effective_max_res: tuple[int, int] | None, *, timeout: float, frame_spec
+) -> None:
+    scale_filter = (
+        f"scale=min(iw\\,{int(effective_max_res[0])}):min(ih\\,{int(effective_max_res[1])})"
+        ":force_original_aspect_ratio=decrease:flags=lanczos"
+        if effective_max_res is not None else None
+    )
+    safe_src, safe_dest = safe_ffmpeg_io_path(src, label="video"), safe_ffmpeg_io_path(dest, label="frame_out")
+    if kind == "index":
+        vf = f"select=eq(n\\,{int(value)})" + (f",{scale_filter}" if scale_filter else "")
+        cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_src, "-vf", vf, "-fps_mode", "vfr", "-frames:v", "1", safe_dest]
+    else:
+        cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-ss", f"{float(value):.3f}", "-i", safe_src]
+        if scale_filter:
+            cmd.extend(["-vf", scale_filter])
+        cmd.extend(["-frames:v", "1", safe_dest])
+    run_subprocess(cmd, check=True, capture_output=False, on_error="raise", timeout=timeout)
+    if not dest.is_file() or dest.stat().st_size == 0:
+        raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
+
+
 def inspect_frame(
     source_path: str | Path,
     frame_spec: str | int | float = 0,
@@ -2809,22 +2821,15 @@ def inspect_frame(
     timeout: float = DEFAULT_FFMPEG_TIMEOUT,
 ) -> dict[str, Any]:
     """Extract an exact frame (by index N or timestamp) from a rendered video (or inspect a PNG),
-    optionally draw SMPTE 16:9 safe-zone overlays, and optionally compute a pixel-level visual diff.
-
-    When saving into a repo-stored `videos/<episode>/clips/` directory (or when `max_resolution`
-    is explicitly provided), outputs are automatically capped at HD (`1280x720`) via Lanczos scaling
-    for fast, lightweight, sharp mobile inspection without bloating the repo."""
+    optionally draw SMPTE 16:9 safe-zone overlays, and optionally compute a pixel-level visual diff."""
     src = Path(source_path)
     if not src.is_file():
         raise FileNotFoundError(f"Frame inspection source not found: {src}")
-
     kind, value = _parse_frame_spec(frame_spec)
     dest = Path(out_path) if out_path is not None else (BUILD_DIR / f"inspect_{src.stem}.png")
     dest.parent.mkdir(parents=True, exist_ok=True)
-
     effective_max_res = (
-        max_resolution
-        if max_resolution is not None
+        max_resolution if max_resolution is not None
         else ((PREVIEW_PNG_WIDTH, PREVIEW_PNG_HEIGHT) if _is_repo_shot_images_path(dest) else None)
     )
 
@@ -2834,66 +2839,23 @@ def inspect_frame(
         else:
             atomic_copy_file(src, dest)
     else:
-        scale_filter = (
-            f"scale=min(iw\\,{int(effective_max_res[0])}):min(ih\\,{int(effective_max_res[1])})"
-            ":force_original_aspect_ratio=decrease:flags=lanczos"
-            if effective_max_res is not None
-            else None
-        )
-        safe_src = safe_ffmpeg_io_path(src, label="video")
-        safe_dest = safe_ffmpeg_io_path(dest, label="frame_out")
-        if kind == "index":
-            vf = f"select=eq(n\\,{int(value)})"
-            if scale_filter:
-                vf = f"{vf},{scale_filter}"
-            cmd = [
-                "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-                "-i", safe_src,
-                "-vf", vf,
-                "-fps_mode", "vfr",
-                "-frames:v", "1",
-                safe_dest,
-            ]
-        else:
-            cmd = [
-                "ffmpeg", "-hide_banner", "-v", "error", "-y",
-                "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST,
-                "-ss", f"{float(value):.3f}",
-                "-i", safe_src,
-            ]
-            if scale_filter:
-                cmd.extend(["-vf", scale_filter])
-            cmd.extend(["-frames:v", "1", safe_dest])
-        run_subprocess(cmd, check=True, capture_output=False, on_error="raise", timeout=timeout)
-        if not dest.is_file() or dest.stat().st_size == 0:
-            raise RuntimeError(f"Failed to extract frame {frame_spec!r} from {src}")
+        _extract_video_frame_png(src, dest, kind, value, effective_max_res, timeout=timeout, frame_spec=frame_spec)
 
     with safe_open_image(dest) as im:
         width, height = im.size
-
     report: dict[str, Any] = {
-        "source": str(src),
-        "frame_spec": frame_spec,
-        "frame_path": str(dest),
-        "width": width,
-        "height": height,
-        "overlay_path": None,
-        "visual_diff": None,
+        "source": str(src), "frame_spec": frame_spec, "frame_path": str(dest),
+        "width": width, "height": height, "overlay_path": None, "visual_diff": None,
     }
-
     if visual_diff_baseline is not None:
         base_p = Path(visual_diff_baseline)
         if not base_p.is_file():
             raise FileNotFoundError(f"Visual diff baseline not found: {base_p}")
-        diff_out = dest.with_name(f"{dest.stem}_diff.png")
-        report["visual_diff"] = _compute_visual_diff(dest, base_p, diff_out)
-
+        report["visual_diff"] = _compute_visual_diff(dest, base_p, dest.with_name(f"{dest.stem}_diff.png"))
     if layout_overlay:
         overlay_out = dest.with_name(f"{dest.stem}_overlay.png")
         _apply_layout_overlay(dest, overlay_out)
         report["overlay_path"] = str(overlay_out)
-
     return report
 
 
@@ -3422,30 +3384,18 @@ def run_delivery_packaging(
     explicit_masters = _normalize_video_paths(verify_master_video)
     if run_localization:
         run_localization_and_publish(
-            repo_root=root,
-            episode=episode,
-            export_en_captions=True,
-            validate_kit=True,
-            validate_mla=validate_mla,
-            verify_master_video=explicit_masters[0] if explicit_masters else None,
-            timeout=timeout,
+            repo_root=root, episode=episode, export_en_captions=True, validate_kit=True,
+            validate_mla=validate_mla, verify_master_video=explicit_masters[0] if explicit_masters else None, timeout=timeout,
         )
         for extra_master in explicit_masters[1:]:
             run_localization_and_publish(
-                repo_root=root,
-                episode=episode,
-                export_en_captions=False,
-                validate_kit=False,
-                validate_mla=False,
-                verify_master_video=extra_master,
-                timeout=timeout,
+                repo_root=root, episode=episode, export_en_captions=False, validate_kit=False,
+                validate_mla=False, verify_master_video=extra_master, timeout=timeout,
             )
 
     explicit_files = files is not None and len(files) > 0
-    auto_mode = not explicit_files
     package_files = (
-        [Path(f) for f in files]
-        if explicit_files
+        [Path(f) for f in files] if explicit_files
         else discover_default_package_files(repo_root=root, episode=episode, extra_files=explicit_masters or None)
     )
     if not package_files:
@@ -3454,52 +3404,27 @@ def run_delivery_packaging(
     resolved_chapters = Path(chapters) if chapters is not None else None
     resolved_metadata = Path(metadata) if metadata is not None else None
     resolved_sources = Path(sources) if sources is not None else None
-
-    if auto_mode:
-        default_meta = ep_dist_dir / "metadata_seo.md"
-        default_loc = ep_dist_dir / "localization_manifest.json"
+    if not explicit_files:
+        default_meta, default_loc = ep_dist_dir / "metadata_seo.md", ep_dist_dir / "localization_manifest.json"
         ep_sources = resolve_episode_dir(episode, repo_root=root) / "sources.json"
         default_sources = ep_sources if ep_sources.is_file() else (root / "plan" / "sources.json")
         if resolved_chapters is None:
-            if default_meta.is_file():
-                resolved_chapters = default_meta
-            elif default_loc.is_file():
-                resolved_chapters = default_loc
+            resolved_chapters = default_meta if default_meta.is_file() else (default_loc if default_loc.is_file() else None)
         if resolved_metadata is None and default_meta.is_file():
             resolved_metadata = default_meta
         if resolved_sources is None and default_sources.is_file():
             resolved_sources = default_sources
 
-    # Deduplicate files that are passed via dedicated --metadata / --sources flags.
-    excluded_names: set[str] = set()
-    if resolved_metadata is not None:
-        excluded_names.add(resolved_metadata.name)
-    if resolved_sources is not None:
-        excluded_names.add(resolved_sources.name)
-    filtered_files: list[Path] = []
-    for fp in package_files:
-        if fp.name in excluded_names:
-            continue
-        filtered_files.append(fp)
-
+    excluded_names = {p.name for p in (resolved_metadata, resolved_sources) if p is not None}
+    filtered_files = [fp for fp in package_files if fp.name not in excluded_names]
     pkg_kwargs: dict[str, Any] = {
-        "out_dir": out_dir,
-        "files": filtered_files or package_files,
-        "qc_json": qc_json,
-        "meta": meta,
-        "timeout": timeout,
+        "out_dir": out_dir, "files": filtered_files or package_files, "qc_json": qc_json, "meta": meta, "timeout": timeout,
     }
     pkg_sig = inspect.signature(audio_master.package_release)
     has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in pkg_sig.parameters.values())
-    if resolved_chapters is not None and ("chapters" in pkg_sig.parameters or has_var_kw):
-        pkg_kwargs["chapters"] = resolved_chapters
-    if resolved_metadata is not None and ("metadata" in pkg_sig.parameters or has_var_kw):
-        pkg_kwargs["metadata"] = resolved_metadata
-    if resolved_sources is not None and ("sources" in pkg_sig.parameters or has_var_kw):
-        pkg_kwargs["sources"] = resolved_sources
-    if allow_missing_masters and ("allow_missing_masters" in pkg_sig.parameters or has_var_kw):
-        pkg_kwargs["allow_missing_masters"] = True
-
+    for k, val in (("chapters", resolved_chapters), ("metadata", resolved_metadata), ("sources", resolved_sources), ("allow_missing_masters", allow_missing_masters or None)):
+        if val is not None and (k in pkg_sig.parameters or has_var_kw):
+            pkg_kwargs[k] = val
     return audio_master.package_release(**pkg_kwargs)
 
 

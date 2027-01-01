@@ -86,6 +86,7 @@ def iter_episode_term_rules(editorial_rules: object, field: str = "forbidden_ter
 
 
 _COMPILED_TERM_PATTERN_CACHE: dict[str, re.Pattern[str]] = {}
+_EPISODE_RULES_COMPILED_CACHE: dict[tuple[int, str], tuple[object, tuple[tuple[re.Pattern[str], str, str], ...]]] = {}
 
 
 def _compile_editorial_pattern(pat: str) -> re.Pattern[str]:
@@ -94,6 +95,30 @@ def _compile_editorial_pattern(pat: str) -> re.Pattern[str]:
         compiled = re.compile(pat)
         _COMPILED_TERM_PATTERN_CACHE[pat] = compiled
     return compiled
+
+
+def _get_compiled_episode_term_rules(
+    editorial_rules: object, field: str = "forbidden_terms"
+) -> tuple[tuple[re.Pattern[str], str, str], ...]:
+    if editorial_rules is None:
+        return ()
+    if not isinstance(editorial_rules, Mapping):
+        key = (id(editorial_rules), field)
+        cached = _EPISODE_RULES_COMPILED_CACHE.get(key)
+        if cached is not None and cached[0] is editorial_rules:
+            return cached[1]
+        compiled = tuple(
+            (_compile_editorial_pattern(pat), lbl, repl)
+            for pat, lbl, repl in iter_episode_term_rules(editorial_rules, field)
+        )
+        if len(_EPISODE_RULES_COMPILED_CACHE) > 256:
+            _EPISODE_RULES_COMPILED_CACHE.clear()
+        _EPISODE_RULES_COMPILED_CACHE[key] = (editorial_rules, compiled)
+        return compiled
+    return tuple(
+        (_compile_editorial_pattern(pat), lbl, repl)
+        for pat, lbl, repl in iter_episode_term_rules(editorial_rules, field)
+    )
 
 
 def scan_editorial_policy_text(
@@ -113,16 +138,20 @@ def scan_editorial_policy_text(
       - Approved brand spellings (no 'Pay By Qi', 'سوبر كي', 'باي بال', 'بايبال', 'سترايب', 'شوبيفاي').
       - Clean word boundaries before Latin brand tokens (no 'وPayPal', 'وSuperQi').
     """
+    if not text:
+        return []
     prefix = f"{location}: " if location else ""
     hits: list[str] = []
-    no_urls = _EDITORIAL_URL_STRIP_RE.sub("", text)
-    no_urls_no_bidi = _EDITORIAL_BIDI_STRIP_RE.sub("", no_urls)
+    is_ascii = text.isascii()
+    no_urls = _EDITORIAL_URL_STRIP_RE.sub("", text) if ("://" in text or "www." in text.lower()) else text
+    no_urls_no_bidi = no_urls if is_ascii else _EDITORIAL_BIDI_STRIP_RE.sub("", no_urls)
 
-    m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
-    if m_char:
-        hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
-    for pat, lbl, repl in iter_episode_term_rules(editorial_rules, "forbidden_terms"):
-        if _compile_editorial_pattern(pat).search(text):
+    if not is_ascii:
+        m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
+        if m_char:
+            hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
+    for compiled_pat, lbl, repl in _get_compiled_episode_term_rules(editorial_rules, "forbidden_terms"):
+        if compiled_pat.search(text):
             suffix = f" (use '{repl}')" if repl else ""
             hits.append(f"{prefix}{lbl}{suffix}")
     m_doom = DOOM_CLICKBAIT_RE.search(text)
@@ -130,22 +159,24 @@ def scan_editorial_policy_text(
         hits.append(
             f"{prefix}doom/clickbait phrasing {m_doom.group(0)!r} ('على محك'/'على المحك'/'على هلاك'/'on the line') forbidden"
         )
-    if FORBIDDEN_GOOGLE_SPELLING_RE.search(no_urls):
-        hits.append(f"{prefix}forbidden 'غوغل' spelling (use 'كوكل' instead)")
-    if ARABIC_WOOCOMMERCE_RE.search(no_urls):
-        hits.append(f"{prefix}Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
+    if not is_ascii:
+        if FORBIDDEN_GOOGLE_SPELLING_RE.search(no_urls):
+            hits.append(f"{prefix}forbidden 'غوغل' spelling (use 'كوكل' instead)")
+        if ARABIC_WOOCOMMERCE_RE.search(no_urls):
+            hits.append(f"{prefix}Arabic WooCommerce transliteration forbidden (use Latin 'WooCommerce')")
     m_brand = FORBIDDEN_BRAND_TRANSLITERATIONS_RE.search(no_urls)
     if m_brand:
         hits.append(
             f"{prefix}forbidden brand transliteration {m_brand.group(0)!r} "
             "(use canonical 'الدفع بواسطة كي'/'محفظة كي' or English Stripe/PayPal/SuperQi/Shopify)"
         )
-    m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
-    if m_joined:
-        hits.append(
-            f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "
-            "(separate Arabic conjunction from Latin brand token with a space)"
-        )
+    if not is_ascii:
+        m_joined = JOINED_ARABIC_LATIN_BRAND_RE.search(no_urls_no_bidi)
+        if m_joined:
+            hits.append(
+                f"{prefix}joined Arabic-Latin brand token {m_joined.group(0)!r} "
+                "(separate Arabic conjunction from Latin brand token with a space)"
+            )
     return hits
 
 
@@ -833,6 +864,41 @@ def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, 
     return (kind, nal_len) if kind == "hevc" else ("non_hevc", 0)
 
 
+def _iter_stz2_compact_sizes(fh: BinaryIO, table_start: int, sample_count: int, field_size: int) -> Iterator[int]:
+    emitted, offset = 0, table_start
+    while emitted < sample_count:
+        if field_size == 4:
+            pair_batch = min((sample_count - emitted + 1) // 2, 4096)
+            fh.seek(offset)
+            raw = fh.read(pair_batch)
+            if len(raw) < pair_batch:
+                raise RuntimeError("Short read in MP4 stz2 table")
+            offset += pair_batch
+            for b in raw:
+                yield (b >> 4) & 0x0F
+                emitted += 1
+                if emitted >= sample_count:
+                    break
+                yield b & 0x0F
+                emitted += 1
+        else:
+            step = field_size // 8
+            batch = min(sample_count - emitted, 4096)
+            fh.seek(offset)
+            raw = fh.read(batch * step)
+            if len(raw) < batch * step:
+                raise RuntimeError("Short read in MP4 stz2 table")
+            offset += batch * step
+            if step == 1:
+                for b in raw:
+                    yield b
+                    emitted += 1
+            else:
+                for i in range(0, len(raw), 2):
+                    yield (raw[i] << 8) | raw[i + 1]
+                    emitted += 1
+
+
 def _iter_stsz_sample_sizes(
     fh: BinaryIO,
     box_type: bytes,
@@ -846,22 +912,18 @@ def _iter_stsz_sample_sizes(
     hdr = fh.read(12)
     if len(hdr) < 12:
         raise RuntimeError(f"Truncated MP4 {box_type.decode('latin-1')} header")
+    table_start = ds + 12
     if box_type == b"stsz":
         _, uniform_size, sample_count = _STSZ_HDR_STRUCT.unpack(hdr)
         if sample_count > _MAX_MP4_HEVC_SAMPLES:
             raise RuntimeError(f"MP4 stsz sample_count {sample_count} exceeds safety cap {_MAX_MP4_HEVC_SAMPLES}")
         if uniform_size != 0:
-            def _uniform_iter() -> Iterator[int]:
-                for _ in range(sample_count):
-                    yield uniform_size
-            return sample_count, _uniform_iter()
-        table_start = ds + 12
+            return sample_count, (uniform_size for _ in range(sample_count))
         if end - table_start < sample_count * 4:
             raise RuntimeError("Truncated MP4 stsz sample size table")
 
         def _stsz_iter() -> Iterator[int]:
-            remaining = sample_count
-            offset = table_start
+            remaining, offset = sample_count, table_start
             while remaining > 0:
                 batch = min(remaining, 4096)
                 fh.seek(offset)
@@ -880,51 +942,10 @@ def _iter_stsz_sample_sizes(
         raise RuntimeError(f"MP4 stz2 sample_count {sample_count} exceeds safety cap {_MAX_MP4_HEVC_SAMPLES}")
     if field_size not in (4, 8, 16):
         raise RuntimeError(f"Invalid MP4 stz2 field_size={field_size}")
-    table_start = ds + 12
     needed_bytes = (sample_count + 1) // 2 if field_size == 4 else sample_count * (field_size // 8)
     if end - table_start < needed_bytes:
         raise RuntimeError("Truncated MP4 stz2 compact sample size table")
-
-    def _stz2_iter() -> Iterator[int]:
-        emitted = 0
-        offset = table_start
-        while emitted < sample_count:
-            if field_size == 4:
-                pair_batch = min((sample_count - emitted + 1) // 2, 4096)
-                fh.seek(offset)
-                raw = fh.read(pair_batch)
-                if len(raw) < pair_batch:
-                    raise RuntimeError("Short read in MP4 stz2 table")
-                offset += pair_batch
-                for b in raw:
-                    yield (b >> 4) & 0x0F
-                    emitted += 1
-                    if emitted >= sample_count:
-                        break
-                    yield b & 0x0F
-                    emitted += 1
-            elif field_size == 8:
-                batch = min(sample_count - emitted, 4096)
-                fh.seek(offset)
-                raw = fh.read(batch)
-                if len(raw) < batch:
-                    raise RuntimeError("Short read in MP4 stz2 table")
-                offset += batch
-                for b in raw:
-                    yield b
-                    emitted += 1
-            else:
-                batch = min(sample_count - emitted, 4096)
-                fh.seek(offset)
-                raw = fh.read(batch * 2)
-                if len(raw) < batch * 2:
-                    raise RuntimeError("Short read in MP4 stz2 table")
-                offset += batch * 2
-                for i in range(0, len(raw), 2):
-                    yield (raw[i] << 8) | raw[i + 1]
-                    emitted += 1
-
-    return sample_count, _stz2_iter()
+    return sample_count, _iter_stz2_compact_sizes(fh, table_start, sample_count, field_size)
 
 
 def _iter_chunk_offsets(
@@ -1611,33 +1632,23 @@ def _check_export_video_geometry_and_color(
     }
 
 
+def _resolve_expected_video_spec(v_codec: str, spec):
+    if spec is not None:
+        return (
+            str(spec["codec_name"]), str(spec["profile"]), str(spec["pix_fmt"]), spec.get("video_tag"),
+            str(spec["color_space"]), str(spec["color_primaries"]), tuple(spec["valid_color_transfers"]), str(spec["color_range"]),
+        )
+    if v_codec == "hevc":
+        return "hevc", "Main", "yuv420p", "hvc1", "bt709", "bt709", ("bt709",), "tv"
+    return "h264", "High", "yuv420p", None, "bt709", "bt709", ("bt709",), "tv"
+
+
 def _check_export_video(
-    v,
-    spec,
-    *,
-    require_level,
-    require_field_order,
-    require_pix_fmt,
-    require_video_profile,
-    record,
+    v, spec, *, require_level, require_field_order, require_pix_fmt, require_video_profile, record,
 ):
     """Validate video codec, tag, profile, level, geometry, fps, scan, pix_fmt, and SDR BT.709 color."""
     v_codec = str(v.get("codec_name") or "").strip().lower()
-    if spec is not None:
-        exp_codec = str(spec["codec_name"])
-        exp_profile = str(spec["profile"])
-        exp_pix = str(spec["pix_fmt"])
-        exp_tag = spec.get("video_tag")
-        exp_space = str(spec["color_space"])
-        exp_prim = str(spec["color_primaries"])
-        valid_trcs = tuple(spec["valid_color_transfers"])
-        exp_range = str(spec["color_range"])
-    elif v_codec == "hevc":
-        exp_codec, exp_profile, exp_pix, exp_tag = "hevc", "Main", "yuv420p", "hvc1"
-        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
-    else:
-        exp_codec, exp_profile, exp_pix, exp_tag = "h264", "High", "yuv420p", None
-        exp_space, exp_prim, valid_trcs, exp_range = "bt709", "bt709", ("bt709",), "tv"
+    exp_codec, exp_profile, exp_pix, exp_tag, exp_space, exp_prim, valid_trcs, exp_range = _resolve_expected_video_spec(v_codec, spec)
 
     if not v:
         record("video_codec", False, f"video_codec: missing video stream (expected codec_name={exp_codec!r})", actual=None, expected=exp_codec)
@@ -1647,13 +1658,7 @@ def _check_export_video(
         if exp_tag is not None:
             v_tag = str(v.get("codec_tag_string") or "").strip().lower()
             ok_tag = bool(v_tag) and v_tag == exp_tag
-            record(
-                "video_codec_tag",
-                ok_tag,
-                f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}",
-                actual=v_tag or None,
-                expected=exp_tag,
-            )
+            record("video_codec_tag", ok_tag, f"video_tag: codec_tag_string={v.get('codec_tag_string')!r} (expected {exp_tag!r})" if not ok_tag else f"codec_tag_string={v_tag!r}", actual=v_tag or None, expected=exp_tag)
 
     v_profile = str(v.get("profile") or "").strip()
     if require_video_profile:
@@ -1661,25 +1666,18 @@ def _check_export_video(
         record("video_profile", ok_prof, f"video_profile: profile={v.get('profile')!r} (expected {exp_profile!r})" if not ok_prof else f"profile={v_profile!r}", actual=v_profile, expected=exp_profile)
 
     width, height = safe_int(v.get("width")), safe_int(v.get("height"))
-    r_fps = parse_frame_rate(v.get("r_frame_rate"))
-    avg_fps = parse_frame_rate(v.get("avg_frame_rate"))
+    r_fps, avg_fps = parse_frame_rate(v.get("r_frame_rate")), parse_frame_rate(v.get("avg_frame_rate"))
     fps = r_fps if r_fps > 0 else avg_fps
     fps_drift = abs(r_fps - avg_fps) if (r_fps > 0 and avg_fps > 0) else None
     ok_cfr = r_fps > 0 and avg_fps > 0 and fps_drift is not None and fps_drift <= 0.5
     record(
-        "video_cfr",
-        ok_cfr,
+        "video_cfr", ok_cfr,
         (
             f"video_cfr: variable or missing frame rate (r_frame_rate={v.get('r_frame_rate')!r} [{r_fps:.3f}], "
             f"avg_frame_rate={v.get('avg_frame_rate')!r} [{avg_fps:.3f}], drift={fps_drift!r} > 0.5 fps)"
-            if not ok_cfr
-            else f"CFR r_frame_rate={r_fps:g} avg_frame_rate={avg_fps:g} (drift={fps_drift:.3f} fps)"
+            if not ok_cfr else f"CFR r_frame_rate={r_fps:g} avg_frame_rate={avg_fps:g} (drift={fps_drift:.3f} fps)"
         ),
-        actual={
-            "r_frame_rate": round(r_fps, 3),
-            "avg_frame_rate": round(avg_fps, 3),
-            "drift": round(fps_drift, 3) if fps_drift is not None else None,
-        },
+        actual={"r_frame_rate": round(r_fps, 3), "avg_frame_rate": round(avg_fps, 3), "drift": round(fps_drift, 3) if fps_drift is not None else None},
         expected="r_frame_rate > 0, avg_frame_rate > 0, |r - avg| <= 0.5 fps",
     )
     v_level = safe_int(v.get("level"))
@@ -1697,15 +1695,8 @@ def _check_export_video(
         record("video_level", ok_lvl, f"video_level: missing/invalid codec level={v_level!r}" if not ok_lvl else f"level={v_level}", actual=v_level, expected=">0")
 
     geom_color = _check_export_video_geometry_and_color(
-        v,
-        exp_pix=exp_pix,
-        exp_space=exp_space,
-        exp_prim=exp_prim,
-        valid_trcs=valid_trcs,
-        exp_range=exp_range,
-        require_field_order=require_field_order,
-        require_pix_fmt=require_pix_fmt,
-        record=record,
+        v, exp_pix=exp_pix, exp_space=exp_space, exp_prim=exp_prim, valid_trcs=valid_trcs,
+        exp_range=exp_range, require_field_order=require_field_order, require_pix_fmt=require_pix_fmt, record=record,
     )
     return {
         "codec_name": v_codec, "profile": v_profile, "level": v_level,
@@ -2106,37 +2097,15 @@ def _check_export_delivery(
 
 
 def evaluate_export_encoding(
-    fmt,
-    v=None,
-    au=None,
-    *,
-    mp4_info=None,
-    container_info=None,
-    keyframe_info=None,
-    loudness_info=None,
-    profile=None,
-    standard="youtube",
-    check_bitrate=True,
-    max_av_drift_s=0.05,
-    loudness_target_lufs=None,
-    loudness_tolerance_lu=None,
-    true_peak_max_dbtp=None,
-    loudness_max_lra_lu=None,
-    loudness_max_short_term_lufs=None,
-    loudness_max_momentary_lufs=None,
-    require_level=True,
-    require_field_order=True,
-    require_pix_fmt=True,
-    require_video_profile=True,
-    require_av_parity=True,
+    fmt, v=None, au=None, *,
+    mp4_info=None, container_info=None, keyframe_info=None, loudness_info=None,
+    profile=None, standard="youtube", check_bitrate=True, max_av_drift_s=0.05,
+    loudness_target_lufs=None, loudness_tolerance_lu=None, true_peak_max_dbtp=None,
+    loudness_max_lra_lu=None, loudness_max_short_term_lufs=None, loudness_max_momentary_lufs=None,
+    require_level=True, require_field_order=True, require_pix_fmt=True,
+    require_video_profile=True, require_av_parity=True,
 ):
-    """Canonical export encoding evaluator shared across QC, audio mastering, and publish stages.
-
-    Accepts either ``(fmt, v, au, ..., profile=...)``, ``(profile_name, v, au, ...)``,
-    or a full ffprobe payload dict ``(probe_payload, ..., profile=...)``.
-    Returns ``(issues, report_dict)`` where ``issues`` is ``[("FAIL", msg), ...]`` and
-    ``report_dict`` contains ``ok``, ``profile``, ``checks``, ``violations``, and ``metrics``.
-    """
+    """Canonical export encoding evaluator shared across QC, audio mastering, and publish stages."""
     if isinstance(fmt, str) and profile is None:
         profile, fmt = fmt, {}
     elif isinstance(fmt, Mapping) and v is None and au is None and "streams" in fmt:
@@ -2145,8 +2114,7 @@ def evaluate_export_encoding(
         au = next((s for s in streams if isinstance(s, Mapping) and s.get("codec_type") == "audio"), {})
         fmt = fmt.get("format") or {}
 
-    v = v or {}
-    au = au or {}
+    v, au = v or {}, au or {}
     checks: dict[str, dict[str, object]] = {}
     violations: list[str] = []
     warnings: list[str] = []
@@ -2160,51 +2128,25 @@ def evaluate_export_encoding(
     try:
         spec = resolve_export_profile(profile, width=safe_int(v.get("width")), height=safe_int(v.get("height")), view="qc_core")
     except ValueError:
-        record(
-            "export_profile",
-            False,
-            f"export_profile: unsupported profile {profile!r}",
-            actual=profile,
-            expected=sorted(EXPORT_PROFILES_QC),
-        )
+        record("export_profile", False, f"export_profile: unsupported profile {profile!r}", actual=profile, expected=sorted(EXPORT_PROFILES_QC))
 
     video_metrics, fps = _check_export_video(
-        v,
-        spec,
-        require_level=require_level,
-        require_field_order=require_field_order,
-        require_pix_fmt=require_pix_fmt,
-        require_video_profile=require_video_profile,
-        record=record,
+        v, spec, require_level=require_level, require_field_order=require_field_order,
+        require_pix_fmt=require_pix_fmt, require_video_profile=require_video_profile, record=record,
     )
     delivery_metrics = _check_export_delivery(
-        fmt,
-        v,
-        au,
-        spec,
-        fps=fps,
-        keyframe_info=keyframe_info,
+        fmt, v, au, spec, fps=fps, keyframe_info=keyframe_info,
         mp4_info=mp4_info if mp4_info is not None else container_info,
-        loudness_info=loudness_info,
-        standard=standard,
-        check_bitrate=check_bitrate,
-        require_av_parity=require_av_parity,
-        max_av_drift_s=max_av_drift_s,
-        loudness_target_lufs=loudness_target_lufs,
-        loudness_tolerance_lu=loudness_tolerance_lu,
-        true_peak_max_dbtp=true_peak_max_dbtp,
-        loudness_max_lra_lu=loudness_max_lra_lu,
+        loudness_info=loudness_info, standard=standard, check_bitrate=check_bitrate,
+        require_av_parity=require_av_parity, max_av_drift_s=max_av_drift_s,
+        loudness_target_lufs=loudness_target_lufs, loudness_tolerance_lu=loudness_tolerance_lu,
+        true_peak_max_dbtp=true_peak_max_dbtp, loudness_max_lra_lu=loudness_max_lra_lu,
         loudness_max_short_term_lufs=loudness_max_short_term_lufs,
-        loudness_max_momentary_lufs=loudness_max_momentary_lufs,
-        warnings=warnings,
-        record=record,
+        loudness_max_momentary_lufs=loudness_max_momentary_lufs, warnings=warnings, record=record,
     )
     report = {
-        "ok": not violations,
-        "profile": spec["name"] if spec else None,
-        "checks": checks,
-        "violations": violations,
-        "warnings": warnings,
+        "ok": not violations, "profile": spec["name"] if spec else None,
+        "checks": checks, "violations": violations, "warnings": warnings,
         "metrics": {**video_metrics, **delivery_metrics},
     }
     return [("FAIL", msg) for msg in violations], report
@@ -3260,14 +3202,7 @@ def _build_qc_core_arg_parser() -> argparse.ArgumentParser:
     a = argparse.ArgumentParser()
     a.add_argument("file")
     a.add_argument("--standard", choices=STANDARDS, default="youtube")
-    a.add_argument(
-        "--profile",
-        "--export-profile",
-        dest="export_profile",
-        choices=("youtube-8k60", "youtube", "facebook-1080p60", "facebook"),
-        default=None,
-        help="Optional export profile for strict HEVC/H.264 level, SDR ITU-R BT.709 color, & VBR bitrate verification.",
-    )
+    a.add_argument("--profile", "--export-profile", dest="export_profile", choices=("youtube-8k60", "youtube", "facebook-1080p60", "facebook"), default=None, help="Optional export profile for strict HEVC/H.264 level, SDR ITU-R BT.709 color, & VBR bitrate verification.")
     a.add_argument("--timeline", help="*.timeline.json from SyncedScene")
     a.add_argument("--frames", help="directory for 1 frame/s full-resolution JPEGs")
     a.add_argument("--stems-dir", help="optional directory containing 48 kHz dubbing WAV stems")
@@ -3286,40 +3221,25 @@ def _record_flash_findings(fl: dict, add) -> None:
     if fl.get("decode_error") or fl.get("frames_analyzed") == 0:
         add("FAIL", f"flash screening: {fl.get('decode_error') or '0 frames decoded (decode failure)'}")
         return
-    gen = fl.get("general_flash")
-    red = fl.get("red_flash")
+    gen, red = fl.get("general_flash"), fl.get("red_flash")
     if gen and not gen["pass"]:
-        add(
-            "FAIL",
-            f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals "
-            f"({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s "
-            f"(limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-        )
+        add("FAIL", f"general flash screening: {gen['max_transitions_in_1s']} luminance reversals ({gen['max_flashes_in_1s']} flashes) within 1 s near {gen['at']}s (limit {gen['limit_transitions']} transitions / {gen['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)")
     if red and not red["pass"]:
-        add(
-            "FAIL",
-            f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions "
-            f"({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s "
-            f"(limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)",
-        )
+        add("FAIL", f"saturated red flash screening: {red['max_transitions_in_1s']} red transitions ({red['max_flashes_in_1s']} flashes) within 1 s near {red['at']}s (limit {red['limit_transitions']} transitions / {red['limit_flashes']} flashes; WCAG 2.2 SC 2.3.1)")
     if not gen and not red:
         add("FAIL", f"flash screening: {fl['max_transitions_in_1s']} reversals within 1 s near {fl['at']}s (limit {fl['limit']}; WCAG 2.2 SC 2.3.1)")
 
 
 def _write_qc_core_reports(a, facts: dict, findings: list[tuple[str, str]]) -> str:
     status = "FAIL" if any(lv == "FAIL" for lv, _ in findings) else ("WARN" if findings else "PASS")
-    result = {
-        "file": str(a.file),
-        "standard": a.standard,
-        "status": status,
-        "facts": facts,
-        "findings": [{"level": lv, "text": t} for lv, t in findings],
-    }
+    result = {"file": str(a.file), "standard": a.standard, "status": status, "facts": facts, "findings": [{"level": lv, "text": t} for lv, t in findings]}
     atomic_write_text(Path(a.json), json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts"]
-    lines += [f"- {k}: {val}" for k, val in facts.items()]
-    lines += ["", "## Findings"] + ([f"- **{lv}** {t}" for lv, t in findings] or ["- none"])
-    lines += ["", "Visual audit still required: view 1 frame/s at full resolution (`--frames`)."]
+    lines = [
+        f"# QC report: {Path(a.file).name}", "", f"**Status: {status}**  (standard: {a.standard})", "", "## Facts",
+        *[f"- {k}: {val}" for k, val in facts.items()], "", "## Findings",
+        *([f"- **{lv}** {t}" for lv, t in findings] or ["- none"]), "",
+        "Visual audit still required: view 1 frame/s at full resolution (`--frames`).",
+    ]
     atomic_write_text(Path(a.report), "\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({"status": status, "findings": result["findings"]}, ensure_ascii=False, indent=1))
     return status
