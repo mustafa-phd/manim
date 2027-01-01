@@ -3688,20 +3688,29 @@ def test_release_packaging_discovery_and_repeated_video_cli_validation(tmp_path:
 
 
 @pytest.mark.parametrize(("allow_missing", "expect_ok"), [(True, True), (False, False)])
-def test_release_packaging_e2e_allow_and_fail_closed(tmp_path: Path, allow_missing, expect_ok):
-    """Real non-monkeypatched build_video.py --package allow-missing-masters and fail-closed rejection."""
+def test_release_packaging_e2e_allow_and_fail_closed(tmp_path: Path, capfd, allow_missing, expect_ok):
+    """Real non-monkeypatched build_video.main(--package) allow-missing-masters and fail-closed rejection."""
     out_dir = tmp_path / ("pkg_allow_e2e" if allow_missing else "pkg_fail_e2e")
-    argv = [sys.executable, str(REPO_ROOT / "pipeline" / "build_video.py"), "--package", "--episode", "iraq-digital-govt", "--out", str(out_dir)]
+    argv = ["--package", "--episode", "iraq-digital-govt", "--out", str(out_dir)]
     if allow_missing:
         argv.append("--allow-missing-masters")
-    proc = subprocess.run(argv, cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
+    rc = 0
+    try:
+        ret = build_video.main(argv)
+        if isinstance(ret, int):
+            rc = ret
+    except SystemExit as exc:
+        rc = int(exc.code) if isinstance(exc.code, int) else (1 if exc.code else 0)
+    except subprocess.CalledProcessError as exc:
+        rc = exc.returncode or 1
+    captured = capfd.readouterr()
     if expect_ok:
-        assert proc.returncode == 0, f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        assert rc == 0, f"STDOUT:\n{captured.out}\nSTDERR:\n{captured.err}"
         assert (out_dir / "manifest.json").is_file() and (out_dir / "checksums.sha256").is_file()
         m = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
         assert m["files"] and m["chapters"]
     else:
-        assert proc.returncode != 0 and "--allow-missing-masters" in (proc.stdout + proc.stderr) and not (out_dir / "manifest.json").exists()
+        assert rc != 0 and "--allow-missing-masters" in (captured.out + captured.err) and not (out_dir / "manifest.json").exists()
 
 
 def test_release_packaging_multi_video_bundling_and_makefile_parity(tmp_path: Path):

@@ -119,8 +119,71 @@ def _precheck_png_pixel_cap(path: str | Path, cap: int) -> None:
             )
 
 
-def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, formats=None):
-    """Open a raster image via Pillow with strict ``MAX_IMAGE_PIXELS`` cap enforcement and EXIF transpose."""
+def _png_has_exif_chunk(source) -> bool:
+    """Return True if a PNG path or seekable stream contains any ``eXIf`` chunk without decoding IDAT."""
+    if isinstance(source, (str, os.PathLike)):
+        p = Path(source)
+        if not p.is_file():
+            return False
+        try:
+            with p.open("rb") as fh:
+                return _png_stream_has_exif_chunk(fh)
+        except OSError:
+            return False
+    if hasattr(source, "read") and hasattr(source, "seek") and hasattr(source, "tell"):
+        seekable = getattr(source, "seekable", None)
+        if callable(seekable) and not seekable():
+            return True
+        orig_pos = source.tell()
+        try:
+            source.seek(0)
+            return _png_stream_has_exif_chunk(source)
+        except OSError:
+            return False
+        finally:
+            try:
+                source.seek(orig_pos)
+            except OSError:
+                pass
+    return True
+
+
+def _png_stream_has_exif_chunk(fh) -> bool:
+    """Scan PNG chunk headers in a binary stream for an ``eXIf`` chunk without reading IDAT payloads."""
+    if fh.read(8) != b"\x89PNG\r\n\x1a\n":
+        return False
+    while True:
+        hdr = fh.read(8)
+        if len(hdr) < 8:
+            return False
+        length, ctype = struct.unpack(">I4s", hdr)
+        if ctype == b"eXIf":
+            return True
+        if ctype == b"IEND":
+            return False
+        if length > (1 << 31):
+            return False
+        fh.seek(length + 4, os.SEEK_CUR)
+
+
+def _should_read_exif(im, source) -> bool:
+    """Return True when EXIF metadata should be read without forcing unnecessary PNG pixel decompression."""
+    if getattr(im, "format", None) != "PNG":
+        return True
+    info = getattr(im, "info", None)
+    if isinstance(info, dict) and "exif" in info:
+        return True
+    return _png_has_exif_chunk(source if isinstance(source, (str, os.PathLike)) or hasattr(source, "seek") else getattr(im, "fp", None))
+
+
+def safe_open_image(
+    path: str | Path,
+    *,
+    max_pixels: int = MAX_IMAGE_PIXELS,
+    formats=None,
+    apply_exif_transpose: bool = True,
+):
+    """Open a raster image via Pillow with strict ``MAX_IMAGE_PIXELS`` cap enforcement and optional EXIF transpose."""
     cap = int(max_pixels)
     if cap <= 0:
         raise ValueError(f"max_pixels must be positive, got {max_pixels!r}")
@@ -144,12 +207,16 @@ def safe_open_image(path: str | Path, *, max_pixels: int = MAX_IMAGE_PIXELS, for
         raise ValueError(
             f"Image exceeds max pixel cap ({w}x{h} = {int(w) * int(h):,} px > {cap:,} px): {path}"
         )
-    try:
-        getexif_fn = getattr(im, "getexif", None)
-        exif = getexif_fn() if callable(getexif_fn) else None
-        orientation = exif.get(274) if exif else None
-    except Exception:
-        orientation = None
+    if not apply_exif_transpose:
+        return im
+    orientation = None
+    if _should_read_exif(im, path):
+        try:
+            getexif_fn = getattr(im, "getexif", None)
+            exif = getexif_fn() if callable(getexif_fn) else None
+            orientation = exif.get(274) if exif else None
+        except Exception:
+            orientation = None
     if orientation in (2, 3, 4, 5, 6, 7, 8):
         orig_format = getattr(im, "format", None)
         transposed = ImageOps.exif_transpose(im)
@@ -1537,22 +1604,29 @@ def parse_loudnorm_json_stderr(stderr_text: str) -> dict[str, object] | None:
         return None
 
 
-_AST_PARSE_CACHE: dict[tuple[str, int, int], ast.AST] = {}
+_AST_PARSE_CACHE: dict[tuple[str, int, int], tuple[ast.AST, str]] = {}
 
 
-def parse_ast_cached(py_path: str | Path, filename: str | None = None) -> ast.AST:
-    """Parse a Python source file into an AST, caching by (resolved_path, mtime_ns, size)."""
+def parse_ast_and_source_cached(py_path: str | Path, filename: str | None = None) -> tuple[ast.AST, str]:
+    """Parse a Python source file into `(tree, src_text)`, caching by `(resolved_path, mtime_ns, size)`."""
     p = Path(py_path)
     st = p.stat()
     key = (str(p.resolve()), int(st.st_mtime_ns), int(st.st_size))
     cached = _AST_PARSE_CACHE.get(key)
     if cached is not None:
         return cached
-    tree = ast.parse(p.read_text(encoding="utf-8"), filename=filename or str(p))
+    src_text = p.read_text(encoding="utf-8")
+    tree = ast.parse(src_text, filename=filename or str(p))
     if len(_AST_PARSE_CACHE) >= 256:
         _AST_PARSE_CACHE.clear()
-    _AST_PARSE_CACHE[key] = tree
-    return tree
+    pair = (tree, src_text)
+    _AST_PARSE_CACHE[key] = pair
+    return pair
+
+
+def parse_ast_cached(py_path: str | Path, filename: str | None = None) -> ast.AST:
+    """Parse a Python source file into an AST, caching by `(resolved_path, mtime_ns, size)`."""
+    return parse_ast_and_source_cached(py_path, filename=filename)[0]
 
 
 __all__ = sorted({
@@ -1603,6 +1677,7 @@ __all__ = sorted({
     "inject_png_cicp_bytes",
     "is_bare_homepage_url",
     "is_offline_mode",
+    "parse_ast_and_source_cached",
     "parse_ast_cached",
     "parse_frame_rate",
     "parse_loudnorm_json_stderr",

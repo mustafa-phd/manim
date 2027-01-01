@@ -698,7 +698,7 @@ def load_product_logo(
         sanitized = sanitize_svg_markup(validated, reject_dtd=True)
         mob = _svg_text_to_mobject(sanitized)
     else:
-        with safe_open_image(path):
+        with safe_open_image(path, apply_exif_transpose=False):
             pass
         mob = _manim().ImageMobject(str(path))
     mob.scale_to_fit_height(float(height))

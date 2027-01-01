@@ -93,6 +93,7 @@ from pipeline.common import (
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature as _common_ffmpeg_has_feature,
     ffprobe_json as _common_ffprobe_json,
+    parse_ast_and_source_cached as _parse_ast_and_source_cached,
     parse_ast_cached as _parse_ast_cached,
     parse_frame_rate as _common_parse_frame_rate,
     project_export_profile,
@@ -136,6 +137,7 @@ from pipeline.qc_core import (
     inspect_mp4 as _inspect_mp4,
     measure_loudness as _core_measure_loudness,
     probe_keyframes as probe_keyframes,
+    _get_compiled_episode_term_rules as _core_get_compiled_episode_term_rules,
     scan_editorial_policy_text,
 )
 from pipeline.shot_discovery import discover_shot_classes as _discover_shot_classes
@@ -1579,29 +1581,14 @@ def _has_unbalanced_bidi(text):
     return isolate_depth != 0 or embed_depth != 0
 
 
-def _collect_docstring_node_ids(tree):
-    """Return object IDs of ast.Constant nodes that serve as module/class/function docstrings."""
-    doc_ids = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-            if (
-                node.body
-                and isinstance(node.body[0], ast.Expr)
-                and isinstance(node.body[0].value, ast.Constant)
-                and isinstance(node.body[0].value.value, str)
-            ):
-                doc_ids.add(id(node.body[0].value))
-    return doc_ids
-
-
 _CHAPTER_AST_WALK_CACHE: dict[tuple[str, int, int], dict] = {}
 
 
 def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> dict:
     """Single-pass cached AST walk per chapter file keyed by `(resolved_path, mtime_ns, size)`.
 
-    Pre-indexes `tree`, `doc_ids`, `classes`, `functions`, `calls`, `str_constants`,
-    `joined_strs`, and `imports_facts` so multiple chapter audits share one AST walk per run.
+    Pre-indexes `tree`, `text`, `doc_ids`, `classes`, `functions`, `calls`, `str_constants`,
+    `joined_strs`, and `imports_facts` in one AST walk without re-reading disk.
     """
     p = Path(py_path)
     st = p.stat()
@@ -1610,8 +1597,8 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
     if cached is not None:
         return cached
 
-    tree = _parse_ast_cached(p, filename=filename or str(p))
-    doc_ids = _collect_docstring_node_ids(tree)
+    tree, src_text = _parse_ast_and_source_cached(p, filename=filename or str(p))
+    doc_ids: set[int] = set()
     classes: list[ast.ClassDef] = []
     functions: list[ast.FunctionDef] = []
     calls: list[ast.Call] = []
@@ -1628,7 +1615,15 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
             functions.append(stmt)
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if (
+                node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and isinstance(node.body[0].value.value, str)
+            ):
+                doc_ids.add(id(node.body[0].value))
+        elif isinstance(node, ast.Call):
             calls.append(node)
         elif isinstance(node, ast.Assign):
             assigns.append(node)
@@ -1646,7 +1641,7 @@ def _get_chapter_ast_snapshot(py_path: Path, *, filename: str | None = None) -> 
                 imports_facts = True
 
     snap = {
-        "tree": tree, "text": p.read_text(encoding="utf-8"), "doc_ids": doc_ids,
+        "tree": tree, "text": src_text, "doc_ids": doc_ids,
         "classes": classes, "functions": functions, "calls": calls,
         "assigns": assigns, "ann_assigns": ann_assigns,
         "str_constants": str_constants, "joined_strs": joined_strs,
@@ -2163,111 +2158,7 @@ def _receiver_only_mutator_var(stmt: ast.stmt) -> str | None:
     return cur.id if isinstance(cur, ast.Name) else None
 
 
-def _audit_omitted_construct_mobjects(tree: ast.AST, rel: str) -> list[str]:
-    """Detect foreground mobjects built in a chapter shot's construct() that are omitted from cine()/play()/add()."""
-    hits: list[str] = []
-    builder_tokens = ("hairline", "accent_rail", "divider", "rule", "dot", "badge", "card", "icon", "label")
-    for cls in getattr(tree, "body", ()):
-        if not isinstance(cls, ast.ClassDef):
-            continue
-        for item in cls.body:
-            if not (isinstance(item, ast.FunctionDef) and item.name == "construct"):
-                continue
-            has_render_call = False
-            assigned: dict[str, tuple[int, str, int]] = {}
-            loaded_stmts: dict[str, set[int]] = {}
-            for stmt_idx, stmt in enumerate(item.body):
-                if (
-                    isinstance(stmt, ast.Assign)
-                    and len(stmt.targets) == 1
-                    and isinstance(stmt.targets[0], ast.Name)
-                    and isinstance(stmt.value, ast.Call)
-                ):
-                    vname = stmt.targets[0].id
-                    if not vname.startswith("_"):
-                        fn = _call_func_name(stmt.value) or ""
-                        if fn in _MOBJECT_BUILDER_CALLS or any(tok in fn for tok in builder_tokens):
-                            assigned[vname] = (stmt.lineno, fn, stmt_idx)
-                mutator_var = _receiver_only_mutator_var(stmt)
-                for sub in ast.walk(stmt):
-                    if (
-                        not has_render_call
-                        and isinstance(sub, ast.Call)
-                        and (_call_func_name(sub) or "") in _RENDER_DISPATCH_CALLS
-                    ):
-                        has_render_call = True
-                    elif isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load):
-                        name = sub.id
-                        if name != mutator_var:
-                            loaded_stmts.setdefault(name, set()).add(stmt_idx)
-            if not has_render_call:
-                continue
-            for vname, (ln, fn, assign_idx) in assigned.items():
-                stmts_loading = loaded_stmts.get(vname)
-                if not stmts_loading or (len(stmts_loading) == 1 and assign_idx in stmts_loading):
-                    hits.append(
-                        f"{rel}:{ln} ({cls.name}): foreground mobject '{vname} = {fn}(...)' built in construct() "
-                        "but omitted from cine()/self.play()/self.add()"
-                    )
-    return hits
-
-
-def _audit_circled_icons_ast(tree: ast.AST, rel: str, *, is_chapter: bool = False) -> list[str]:
-    """Detect icons or logos wrapped inside Circle(...) by default in chapters or components/layout.py."""
-    if not is_chapter and rel != "components/layout.py":
-        return []
-    hits: list[str] = []
-
-    def _scan_body(body: list[ast.stmt]) -> None:
-        circle_vars: set[str] = set()
-        icon_vars: set[str] = set()
-        for stmt in body:
-            if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-                _scan_body(stmt.body)
-                continue
-            if (
-                isinstance(stmt, ast.Assign)
-                and len(stmt.targets) == 1
-                and isinstance(stmt.targets[0], ast.Name)
-                and isinstance(stmt.value, ast.Call)
-            ):
-                fn = _call_func_name(stmt.value) or ""
-                vname = stmt.targets[0].id
-                if fn == "Circle":
-                    circle_vars.add(vname)
-                elif fn in _ICON_LOGO_BUILDER_CALLS:
-                    icon_vars.add(vname)
-            for sub in ast.walk(stmt):
-                if not isinstance(sub, ast.Call):
-                    continue
-                fn = _call_func_name(sub) or ""
-                if is_chapter and fn == "styled_icon":
-                    shape_kw = next((kw.value for kw in sub.keywords if kw.arg == "shape"), None)
-                    if isinstance(shape_kw, ast.Constant) and str(shape_kw.value).strip().lower() == "circle":
-                        hits.append(f"{rel}:{sub.lineno}: styled_icon(..., shape='circle') wraps icon inside Circle by default")
-                if fn in ("VGroup", "Group"):
-                    has_circle = False
-                    has_icon = False
-                    for arg in sub.args:
-                        if isinstance(arg, ast.Call):
-                            afn = _call_func_name(arg) or ""
-                            if afn == "Circle":
-                                has_circle = True
-                            elif afn in _ICON_LOGO_BUILDER_CALLS:
-                                has_icon = True
-                        elif isinstance(arg, ast.Name):
-                            if arg.id in circle_vars:
-                                has_circle = True
-                            elif arg.id in icon_vars:
-                                has_icon = True
-                    if has_circle and has_icon:
-                        hits.append(
-                            f"{rel}:{sub.lineno}: icon/logo wrapped inside Circle(...) in {fn}() "
-                            "(use boxless uncircled icon by default)"
-                        )
-
-    _scan_body(list(getattr(tree, "body", ())))
-    return hits
+_MOBJECT_BUILDER_TOKENS = ("hairline", "accent_rail", "divider", "rule", "dot", "badge", "card", "icon", "label")
 
 
 def _ast_check_scene_inheritance(tree, rel, filename):
@@ -2355,6 +2246,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         self.check_image_open = check_image_open
         self.available_icons = available_icons
         self.editorial_rules = editorial_rules
+        self._compiled_forbidden_terms = _core_get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
         self._phone_rules = _editorial_rule_list(editorial_rules, "phone_emblem_rules")
         self._phone_rule_call_names = frozenset(
             str(cn) for r in self._phone_rules if isinstance(r, dict) for cn in (r.get("call_names") or ())
@@ -2363,6 +2255,10 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         self.bidi_numeral_violations: list[str] = []
         self.layout_icon_violations: list[str] = []
         self._num_env_stack: list[tuple[dict[str, float], bool]] = []
+        self._check_circled_icons = self.is_chapter or self.rel == "components/layout.py"
+        self._icon_scope_stack: list[tuple[set[str], set[str]]] = []
+        self._top_class_name: str | None = None
+        self._construct_ctx: dict[str, object] | None = None
         self._fn_depth = 0
         self._deduction_depth = 0
         self._stretch_depth = 0
@@ -2432,21 +2328,73 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         ):
             self._doc_node_ids.add(id(body[0].value))
 
+    def generic_visit(self, node: ast.AST) -> None:
+        ctx = self._construct_ctx
+        if ctx is not None and node is ctx["node"]:
+            for arg_node in (node.args, *node.decorator_list, *( (node.returns,) if node.returns is not None else () )):
+                self.visit(arg_node)
+            assigned: dict[str, tuple[int, str, int]] = ctx["assigned"]  # type: ignore[assignment]
+            for stmt_idx, stmt in enumerate(node.body):  # type: ignore[attr-defined]
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and isinstance(stmt.value, ast.Call)
+                ):
+                    vname = stmt.targets[0].id
+                    if not vname.startswith("_"):
+                        fn = _call_func_name(stmt.value) or ""
+                        if fn in _MOBJECT_BUILDER_CALLS or any(tok in fn for tok in _MOBJECT_BUILDER_TOKENS):
+                            assigned[vname] = (stmt.lineno, fn, stmt_idx)
+                ctx["stmt_idx"] = stmt_idx
+                ctx["mutator_var"] = _receiver_only_mutator_var(stmt)
+                self.visit(stmt)
+            ctx["stmt_idx"] = -1
+            ctx["mutator_var"] = None
+            return
+        super().generic_visit(node)
+
+    def _finalize_construct_ctx(self, ctx: dict[str, object]) -> None:
+        if not ctx["has_render_call"]:
+            return
+        cls_name = ctx["cls_name"]
+        assigned: dict[str, tuple[int, str, int]] = ctx["assigned"]  # type: ignore[assignment]
+        loaded_stmts: dict[str, set[int]] = ctx["loaded_stmts"]  # type: ignore[assignment]
+        for vname, (ln, fn, assign_idx) in assigned.items():
+            stmts_loading = loaded_stmts.get(vname)
+            if not stmts_loading or (len(stmts_loading) == 1 and assign_idx in stmts_loading):
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{ln} ({cls_name}): foreground mobject '{vname} = {fn}(...)' built in construct() "
+                    "but omitted from cine()/self.play()/self.add()"
+                )
+
     def visit_Module(self, node: ast.Module) -> None:
         self._mark_body_docstring(node.body)
         self._num_env_stack.append((self._collect_scope_num_env(node.body), False))
+        if self._check_circled_icons:
+            self._icon_scope_stack.append((set(), set()))
         try:
             self.generic_visit(node)
         finally:
+            if self._check_circled_icons:
+                self._icon_scope_stack.pop()
             self._num_env_stack.pop()
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self._mark_body_docstring(node.body)
         parent_in_phone = self._num_env_stack[-1][1] if self._num_env_stack else False
         self._num_env_stack.append((self._collect_scope_num_env(node.body), parent_in_phone))
+        if self._check_circled_icons:
+            self._icon_scope_stack.append((set(), set()))
+        prev_top_cls = self._top_class_name
+        if self._fn_depth == 0 and prev_top_cls is None:
+            self._top_class_name = node.name
         try:
             self.generic_visit(node)
         finally:
+            self._top_class_name = prev_top_cls
+            if self._check_circled_icons:
+                self._icon_scope_stack.pop()
             self._num_env_stack.pop()
 
     def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
@@ -2454,8 +2402,25 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         parent_in_phone = self._num_env_stack[-1][1] if self._num_env_stack else False
         in_phone = parent_in_phone or ("phone" in node.name.lower())
         self._num_env_stack.append((self._collect_scope_num_env(node.body), in_phone))
+        if self._check_circled_icons:
+            self._icon_scope_stack.append((set(), set()))
 
         is_ded = any(tok in node.name.lower() for tok in self._DEDUCTION_FUNC_TOKENS)
+        started_construct = (
+            self.is_chapter
+            and self._top_class_name is not None
+            and self._fn_depth == 0
+            and self._construct_ctx is None
+            and isinstance(node, ast.FunctionDef)
+            and node.name == "construct"
+        )
+        construct_ctx: dict[str, object] | None = None
+        if started_construct:
+            construct_ctx = {
+                "cls_name": self._top_class_name, "node": node, "has_render_call": False,
+                "assigned": {}, "loaded_stmts": {}, "stmt_idx": -1, "mutator_var": None,
+            }
+            self._construct_ctx = construct_ctx
         self._fn_depth += 1
         if is_ded:
             self._deduction_depth += 1
@@ -2468,11 +2433,33 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
             self._fn_depth -= 1
             if is_ded:
                 self._deduction_depth -= 1
+            if started_construct:
+                self._construct_ctx = None
+            if self._check_circled_icons:
+                self._icon_scope_stack.pop()
             self._num_env_stack.pop()
+        if construct_ctx is not None:
+            self._finalize_construct_ctx(construct_ctx)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        ctx = self._construct_ctx
+        if ctx is not None and ctx["stmt_idx"] >= 0 and isinstance(node.ctx, ast.Load):  # type: ignore[operator]
+            if node.id != ctx["mutator_var"]:
+                ctx["loaded_stmts"].setdefault(node.id, set()).add(ctx["stmt_idx"])  # type: ignore[union-attr]
 
     def visit_Assign(self, node: ast.Assign) -> None:
         if isinstance(node.value, ast.Call):
             cname = _call_func_name(node.value) or ""
+            if (
+                self._check_circled_icons
+                and self._icon_scope_stack
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
+                if cname == "Circle":
+                    self._icon_scope_stack[-1][0].add(node.targets[0].id)
+                elif cname in _ICON_LOGO_BUILDER_CALLS:
+                    self._icon_scope_stack[-1][1].add(node.targets[0].id)
             if cname in ("load_sanitized_svg_mobject", "SVGMobject"):
                 for tgt in node.targets:
                     if isinstance(tgt, ast.Name):
@@ -2781,9 +2768,41 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 f"{self.rel}:{node.lineno}: setattr({node.args[0].id}, {node.args[1].value!r}, True) must not suppress lint on loaded SVG assets"
             )
 
+    def _check_call_circled_icon(self, node: ast.Call, fn: str) -> None:
+        if self.is_chapter and fn == "styled_icon":
+            shape_kw = next((kw.value for kw in node.keywords if kw.arg == "shape"), None)
+            if isinstance(shape_kw, ast.Constant) and str(shape_kw.value).strip().lower() == "circle":
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: styled_icon(..., shape='circle') wraps icon inside Circle by default"
+                )
+        if fn in ("VGroup", "Group") and self._icon_scope_stack:
+            circle_vars, icon_vars = self._icon_scope_stack[-1]
+            has_circle = False
+            has_icon = False
+            for arg in node.args:
+                if isinstance(arg, ast.Call):
+                    afn = _call_func_name(arg) or ""
+                    if afn == "Circle":
+                        has_circle = True
+                    elif afn in _ICON_LOGO_BUILDER_CALLS:
+                        has_icon = True
+                elif isinstance(arg, ast.Name):
+                    if arg.id in circle_vars:
+                        has_circle = True
+                    elif arg.id in icon_vars:
+                        has_icon = True
+            if has_circle and has_icon:
+                self.layout_icon_violations.append(
+                    f"{self.rel}:{node.lineno}: icon/logo wrapped inside Circle(...) in {fn}() "
+                    "(use boxless uncircled icon by default)"
+                )
+
     def visit_Call(self, node: ast.Call) -> None:
         fn = node.func
         fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+        ctx = self._construct_ctx
+        if ctx is not None and ctx["stmt_idx"] >= 0 and not ctx["has_render_call"] and (fn_name or "") in _RENDER_DISPATCH_CALLS:  # type: ignore[operator]
+            ctx["has_render_call"] = True
         if (
             self.check_image_open
             and _is_raw_image_open_call(node)
@@ -2795,6 +2814,8 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         if self.check_rtl:
             self._check_call_rtl_and_guards(node, fn_name)
         self._check_call_smartphone_and_chapter(node, fn_name or "")
+        if self._check_circled_icons:
+            self._check_call_circled_icon(node, fn_name or "")
 
         is_stretch = (
             self.is_chapter
@@ -2814,7 +2835,12 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
 
     def _audit_chapter_text_value(self, val: str, lineno: int) -> None:
         self.bidi_numeral_violations.extend(
-            scan_editorial_policy_text(val, location=f"{self.rel}:{lineno}", editorial_rules=self.editorial_rules)
+            scan_editorial_policy_text(
+                val,
+                location=f"{self.rel}:{lineno}",
+                editorial_rules=self.editorial_rules,
+                compiled_forbidden_terms=self._compiled_forbidden_terms,
+            )
         )
         if _has_unbalanced_bidi(val):
             self.bidi_numeral_violations.append(f"{self.rel}:{lineno}: unbalanced BiDi isolate/override control characters")
@@ -2895,7 +2921,30 @@ def _collect_static_ast_scan_files(root: Path, chapters_dir: Path) -> list[Path]
     return scan_files
 
 
-_STATIC_AST_FILE_CACHE: dict[tuple[str, int, int, str, int], tuple] = {}
+_STATIC_AST_FILE_CACHE: dict[tuple, tuple] = {}
+
+
+def _canonicalize_rule_value(obj: object) -> object:
+    """Convert nested mappings, dataclasses, sequences, and sets into deterministic JSON-serializable values."""
+    if obj is None or isinstance(obj, (bool, int, float, str)):
+        return obj
+    if isinstance(obj, dict):
+        return {str(k): _canonicalize_rule_value(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
+    if isinstance(obj, (list, tuple)):
+        return [_canonicalize_rule_value(v) for v in obj]
+    if isinstance(obj, (set, frozenset)):
+        return sorted((_canonicalize_rule_value(v) for v in obj), key=lambda x: json.dumps(x, sort_keys=True))
+    if hasattr(obj, "__dict__"):
+        return {str(k): _canonicalize_rule_value(v) for k, v in sorted(vars(obj).items()) if not str(k).startswith("_")}
+    return repr(obj)
+
+
+def _editorial_rules_value_key(editorial_rules: object) -> str:
+    """Return a deterministic content digest for `editorial_rules` so equal deepcopies share cache entries."""
+    if editorial_rules is None:
+        return ""
+    payload = json.dumps(_canonicalize_rule_value(editorial_rules), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
 def _audit_single_static_ast_file(
@@ -2923,7 +2972,7 @@ def _audit_single_static_ast_file(
         cache_key = (
             str(resolved), st.st_mtime_ns, st.st_size, rel, is_top_chapter, check_rtl, check_image_open,
             frozenset(available_icons) if (is_top_chapter and available_icons is not None) else None,
-            id(editorial_rules) if is_top_chapter else 0,
+            _editorial_rules_value_key(editorial_rules) if is_top_chapter else "",
         )
     except OSError:
         cache_key = None
@@ -2935,7 +2984,7 @@ def _audit_single_static_ast_file(
         buckets["scene"].extend(c_scene)
         return c_tot, c_ok
     try:
-        tree = _parse_ast_cached(py_path, filename=rel)
+        tree, src_text = _parse_ast_and_source_cached(py_path, filename=rel)
     except SyntaxError as exc:
         if check_rtl:
             buckets["rtl"].append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
@@ -2943,13 +2992,17 @@ def _audit_single_static_ast_file(
             buckets["bidi"].append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
         return 0, 0
 
-    src_text = py_path.read_text(encoding="utf-8", errors="replace")
     visitor = _UnifiedStaticAuditVisitor(
         rel, is_chapter=is_top_chapter, check_rtl=check_rtl, check_image_open=check_image_open,
         available_icons=available_icons if is_top_chapter else None,
         editorial_rules=editorial_rules if is_top_chapter else None,
     )
-    if not is_top_chapter and "RoundedRectangle" not in src_text:
+    needs_full_visitor = (
+        is_top_chapter
+        or "RoundedRectangle" in src_text
+        or (rel == "components/layout.py" and ("Circle" in src_text or "styled_icon" in src_text))
+    )
+    if not needs_full_visitor:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 fn = node.func
@@ -2967,18 +3020,14 @@ def _audit_single_static_ast_file(
 
     f_rtl = list(visitor.rtl_bypass_violations)
     f_bidi = list(visitor.bidi_numeral_violations)
-    circled_hits = (
-        _audit_circled_icons_ast(tree, rel, is_chapter=is_top_chapter)
-        if ("Circle" in src_text or "styled_icon" in src_text)
-        else []
-    )
-    f_layout = [*visitor.violations, *visitor.layout_icon_violations, *circled_hits]
+    f_layout = [*visitor.violations, *visitor.layout_icon_violations]
     f_scene: list[str] = []
     c_tot = c_ok = 0
     if is_top_chapter:
-        f_layout.extend(_audit_omitted_construct_mobjects(tree, rel))
         c_tot, c_ok, f_scene = _ast_check_scene_inheritance(tree, rel, py_path.name)
     if cache_key is not None:
+        if len(_STATIC_AST_FILE_CACHE) >= 512:
+            _STATIC_AST_FILE_CACHE.clear()
         _STATIC_AST_FILE_CACHE[cache_key] = (tuple(f_rtl), tuple(f_bidi), tuple(f_layout), tuple(f_scene), c_tot, c_ok)
     buckets["rtl"].extend(f_rtl)
     buckets["bidi"].extend(f_bidi)
@@ -3206,6 +3255,34 @@ def _check_arabic_diacritics_hygiene(text: str, location: str, *, check_tatweel:
     return hits
 
 
+_COMPILED_SCREEN_RULES_CACHE: dict[tuple[tuple[str, str, int], ...], tuple[tuple[re.Pattern[str], str], ...]] = {}
+
+
+def _get_compiled_screen_term_rules(editorial_rules: object) -> tuple[tuple[re.Pattern[str], str], ...]:
+    """Compile and cache `screen_forbidden_terms` regexes keyed by deterministic rule content."""
+    if editorial_rules is None:
+        return ()
+    specs: list[tuple[str, str, int]] = []
+    for rule in _editorial_rule_list(editorial_rules, "screen_forbidden_terms"):
+        if not isinstance(rule, dict) or not rule.get("pattern"):
+            continue
+        pat = str(rule["pattern"])
+        label = str(rule.get("label") or pat)
+        flags = re.IGNORECASE if str(rule.get("flags") or "").upper() == "IGNORECASE" else 0
+        specs.append((pat, label, flags))
+    if not specs:
+        return ()
+    key = tuple(specs)
+    cached = _COMPILED_SCREEN_RULES_CACHE.get(key)
+    if cached is not None:
+        return cached
+    compiled = tuple((re.compile(pat, flags), label) for pat, label, flags in specs)
+    if len(_COMPILED_SCREEN_RULES_CACHE) >= 256:
+        _COMPILED_SCREEN_RULES_CACHE.clear()
+    _COMPILED_SCREEN_RULES_CACHE[key] = compiled
+    return compiled
+
+
 def _scan_editorial_and_bidi_text(
     rel_label,
     text,
@@ -3213,18 +3290,29 @@ def _scan_editorial_and_bidi_text(
     line_no=None,
     editorial_rules=None,
     check_screen_rules=False,
+    compiled_forbidden_terms=None,
+    compiled_screen_terms=None,
 ):
     """Scan a single text snippet via unified qc_core editorial policy plus table-driven BiDi, date, and numeric rules."""
     loc = f"{rel_label}:{line_no}" if line_no is not None else rel_label
-    hits = list(scan_editorial_policy_text(text, location=loc, editorial_rules=editorial_rules))
+    hits = list(
+        scan_editorial_policy_text(
+            text,
+            location=loc,
+            editorial_rules=editorial_rules,
+            compiled_forbidden_terms=compiled_forbidden_terms,
+        )
+    )
     no_urls = _URL_STRIP_RE.sub("", text)
     if check_screen_rules:
-        for rule in _editorial_rule_list(editorial_rules, "screen_forbidden_terms"):
-            if not isinstance(rule, dict) or not rule.get("pattern"):
-                continue
-            flags = re.IGNORECASE if str(rule.get("flags") or "").upper() == "IGNORECASE" else 0
-            if re.search(str(rule["pattern"]), no_urls, flags):
-                hits.append(f"{loc}: {rule.get('label') or rule['pattern']}")
+        screen_rules = (
+            compiled_screen_terms
+            if compiled_screen_terms is not None
+            else _get_compiled_screen_term_rules(editorial_rules)
+        )
+        for compiled_rx, label in screen_rules:
+            if compiled_rx.search(no_urls):
+                hits.append(f"{loc}: {label}")
     for rx, strip_urls, message in _EDITORIAL_TEXT_REGEX_RULES:
         if rx.search(no_urls if strip_urls else text):
             hits.append(f"{loc}: {message}")
@@ -3354,7 +3442,14 @@ def _check_non_paragraph_label_newlines(
     return hits
 
 
-def _qc_audit_py_editorial_file(py_path: Path, rel: str, editorial_rules) -> list[str]:
+def _qc_audit_py_editorial_file(
+    py_path: Path,
+    rel: str,
+    editorial_rules,
+    *,
+    compiled_forbidden_terms=None,
+    compiled_screen_terms=None,
+) -> list[str]:
     """Audit one episode Python file via AST for editorial, BiDi, f-string, and label-newline hygiene."""
     try:
         snap = _get_chapter_ast_snapshot(py_path, filename=rel)
@@ -3370,10 +3465,9 @@ def _qc_audit_py_editorial_file(py_path: Path, rel: str, editorial_rules) -> lis
                     id(arg) for arg in call_node.args if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
                 )
     elif py_path.name == "episode_facts.py":
-        for stmt in ast.walk(tree):
+        for stmt in snap["ann_assigns"]:
             if (
-                isinstance(stmt, ast.AnnAssign)
-                and isinstance(stmt.target, ast.Name)
+                isinstance(stmt.target, ast.Name)
                 and (stmt.target.id == "STALE_FIGURES_FORBIDDEN" or stmt.target.id.endswith("_indic_ar"))
                 and stmt.value is not None
             ):
@@ -3383,12 +3477,28 @@ def _qc_audit_py_editorial_file(py_path: Path, rel: str, editorial_rules) -> lis
     check_screen_py = py_path.parent.name == "chapters" and (
         py_path.name.startswith("shots") or py_path.name == "_helpers.py"
     )
+    eff_forbidden = (
+        compiled_forbidden_terms
+        if compiled_forbidden_terms is not None
+        else _core_get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
+    )
+    eff_screen = (
+        compiled_screen_terms
+        if compiled_screen_terms is not None
+        else (_get_compiled_screen_term_rules(editorial_rules) if check_screen_py else ())
+    )
     hits: list[str] = []
     for node in snap["str_constants"]:
         if id(node) in regex_arg_ids:
             continue
         node_hits = _scan_editorial_and_bidi_text(
-            rel, node.value, line_no=node.lineno, editorial_rules=editorial_rules, check_screen_rules=check_screen_py,
+            rel,
+            node.value,
+            line_no=node.lineno,
+            editorial_rules=editorial_rules,
+            check_screen_rules=check_screen_py,
+            compiled_forbidden_terms=eff_forbidden,
+            compiled_screen_terms=eff_screen,
         )
         if id(node) in indic_exempt_ids:
             node_hits = [h for h in node_hits if "Eastern Arabic-Indic digits" not in h]
@@ -3413,6 +3523,8 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     ep_dir = _resolve_ep_dir(episode_dir, root)
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
+    compiled_forbidden = _core_get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
+    compiled_screen = _get_compiled_screen_term_rules(editorial_rules)
     violations: list[str] = []
     checked_files: list[str] = []
 
@@ -3431,7 +3543,15 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
     for py_path in py_targets:
         rel = _rel(py_path)
         checked_files.append(rel)
-        violations.extend(_qc_audit_py_editorial_file(py_path, rel, editorial_rules))
+        violations.extend(
+            _qc_audit_py_editorial_file(
+                py_path,
+                rel,
+                editorial_rules,
+                compiled_forbidden_terms=compiled_forbidden,
+                compiled_screen_terms=compiled_screen,
+            )
+        )
 
     text_targets = [
         ep_dir / name for name in (
@@ -3451,11 +3571,22 @@ def audit_episode_editorial_and_bidi_hygiene(episode_dir=None, *, repo_root=REPO
             continue
         rel = _rel(path)
         checked_files.append(rel)
-        path_rules = None if path.name == "episode.json" else editorial_rules
+        is_ep_json = path.name == "episode.json"
+        path_rules = None if is_ep_json else editorial_rules
+        path_forbidden = () if is_ep_json else compiled_forbidden
+        path_screen = () if is_ep_json else compiled_screen
         check_screen_txt = path.name.startswith("captions.ar.") or (path.name.startswith("script") and path.suffix == ".txt")
         for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             violations.extend(
-                _scan_editorial_and_bidi_text(rel, line, line_no=idx, editorial_rules=path_rules, check_screen_rules=check_screen_txt)
+                _scan_editorial_and_bidi_text(
+                    rel,
+                    line,
+                    line_no=idx,
+                    editorial_rules=path_rules,
+                    check_screen_rules=check_screen_txt,
+                    compiled_forbidden_terms=path_forbidden,
+                    compiled_screen_terms=path_screen,
+                )
             )
 
     return _audit_result(violations, checked_files=len(checked_files))
@@ -6933,25 +7064,57 @@ _ADVISORY_COMPONENT_FILES: frozenset[str] = frozenset()
 _CANONICAL_VISUAL_MODULES_BASELINE_TS = 1798698197
 
 
-def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
-    """Index a chapter AST into `{ClassName: ast.ClassDef}`, module-level functions, and other statements."""
+def _freshness_index_chapter_tree(tree: ast.AST, *, src_text: str | None = None) -> dict:
+    """Index a chapter AST in one pass into class/function/import maps, name refs, and lazy dump slots."""
     class_nodes: dict[str, ast.ClassDef] = {}
+    class_names: dict[str, set[str]] = {}
     func_nodes: dict[str, ast.AST] = {}
     func_refs: dict[str, set[str]] = {}
     mod_nodes: list[ast.stmt] = []
+    module_aliases: dict[str, dict[str, set[str]]] = {}
+    mod_helper_names: dict[str, set[str]] = {}
     for stmt in getattr(tree, "body", ()):
-        if isinstance(stmt, ast.ClassDef):
+        if isinstance(stmt, ast.ImportFrom) and stmt.module:
+            stem = _freshness_module_stem_from_import(stmt.module)
+            if stem is not None:
+                target_map = module_aliases.setdefault(stem, {})
+                for alias in stmt.names:
+                    if alias.name == "*":
+                        target_map["*"] = {"*"}
+                    else:
+                        target_map.setdefault(alias.name, set()).add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                stem = _freshness_module_stem_from_import(alias.name)
+                if stem is not None:
+                    module_aliases.setdefault(stem, {})["*"] = {"*"}
+        elif isinstance(stmt, ast.ClassDef):
             class_nodes[stmt.name] = stmt
+            class_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
         elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            refs = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
             func_nodes[stmt.name] = stmt
-            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
-        elif not isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            func_refs[stmt.name] = refs
+            mod_helper_names.setdefault(stmt.name, set()).update(refs)
+        else:
             mod_nodes.append(stmt)
+            binding = _freshness_simple_binding(stmt)
+            if binding is not None:
+                target_name, value_expr = binding
+                mod_helper_names.setdefault(target_name, set()).update(
+                    n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)
+                )
     return {
         "class_nodes": class_nodes,
+        "class_names": class_names,
         "func_nodes": func_nodes,
         "func_refs": func_refs,
         "mod_nodes": mod_nodes,
+        "module_aliases": module_aliases,
+        "alias_map": module_aliases.get("_helpers", {}),
+        "shot_helpers_alias_map": module_aliases.get("shot_helpers", {}),
+        "mod_helper_names": mod_helper_names,
+        "src_lines": src_text.splitlines() if src_text is not None else None,
         "class_dumps": {},
         "func_dumps": {},
         "mod_dump": None,
@@ -6959,6 +7122,39 @@ def _freshness_index_chapter_tree(tree: ast.AST) -> dict:
 
 
 _FRESHNESS_AST_DUMP_CACHE: dict[tuple[int, bool], tuple[weakref.ReferenceType[ast.AST], str]] = {}
+_FRESHNESS_CONTENT_DUMP_CACHE: dict[tuple[str, bool], str] = {}
+
+
+def _freshness_node_source_segment(node: ast.AST, src_lines: list[str] | None) -> str | None:
+    """Extract a 1-indexed line slice for an AST node from `src_lines` in O(1) without reparsing."""
+    if src_lines is None:
+        return None
+    lineno = getattr(node, "lineno", None)
+    end_lineno = getattr(node, "end_lineno", None)
+    if lineno is None or end_lineno is None or lineno < 1 or end_lineno > len(src_lines) or end_lineno < lineno:
+        return None
+    return "\n".join(src_lines[lineno - 1 : end_lineno])
+
+
+def _freshness_dump_node_content_cached(
+    node: ast.AST,
+    src_lines: list[str] | None = None,
+    *,
+    include_attributes: bool = False,
+) -> str:
+    """Memoize `ast.dump` by source content when available, falling back to weakref-validated cache."""
+    seg = _freshness_node_source_segment(node, src_lines)
+    if seg is not None:
+        ckey = (seg, bool(include_attributes))
+        cached = _FRESHNESS_CONTENT_DUMP_CACHE.get(ckey)
+        if cached is not None:
+            return cached
+        dumped = ast.dump(node, include_attributes=include_attributes)
+        if len(_FRESHNESS_CONTENT_DUMP_CACHE) >= 8192:
+            _FRESHNESS_CONTENT_DUMP_CACHE.clear()
+        _FRESHNESS_CONTENT_DUMP_CACHE[ckey] = dumped
+        return dumped
+    return _freshness_ast_dump_cached(node, include_attributes=include_attributes)
 
 
 def _freshness_ast_dump_cached(node: ast.AST, *, include_attributes: bool = False) -> str:
@@ -6986,32 +7182,43 @@ def _freshness_ast_dump_cached(node: ast.AST, *, include_attributes: bool = Fals
     return dumped
 
 
-def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
-    """Lazily compute and cache `ast.dump` for `shot_name`, its referenced helper functions, and module-level statements."""
-    cls_node = entry["class_nodes"].get(shot_name)
-    if cls_node is None:
-        return None
-    cls_dumps = entry["class_dumps"]
-    if shot_name not in cls_dumps:
-        cls_dumps[shot_name] = _freshness_ast_dump_cached(cls_node, include_attributes=False)
-    if entry["mod_dump"] is None:
-        entry["mod_dump"] = "\n".join(_freshness_ast_dump_cached(n, include_attributes=False) for n in entry["mod_nodes"])
-    # Include only module-level helper functions transitively referenced by `shot_name`
+def _freshness_used_chapter_funcs(entry: dict, shot_name: str) -> list[str]:
+    """Return sorted module-level helper function names transitively referenced by `shot_name`."""
     func_nodes = entry["func_nodes"]
     func_refs = entry["func_refs"]
-    func_dumps = entry["func_dumps"]
     used_funcs: set[str] = set()
-    frontier = {n.id for n in ast.walk(cls_node) if isinstance(n, ast.Name)} & set(func_nodes)
+    cls_refs = entry.get("class_names", {}).get(shot_name)
+    if cls_refs is None:
+        cls_refs = {n.id for n in ast.walk(entry["class_nodes"][shot_name]) if isinstance(n, ast.Name)}
+    frontier = set(cls_refs & set(func_nodes))
     while frontier:
         fn = frontier.pop()
         if fn in used_funcs:
             continue
         used_funcs.add(fn)
         frontier.update((func_refs.get(fn, set()) & set(func_nodes)) - used_funcs)
+    return sorted(used_funcs)
+
+
+def _freshness_lazy_class_and_mod_dump(entry: dict, shot_name: str) -> tuple[str, str] | None:
+    """Lazily compute and cache `ast.dump` for `shot_name`, its referenced helper functions, and module-level statements."""
+    cls_node = entry["class_nodes"].get(shot_name)
+    if cls_node is None:
+        return None
+    src_lines = entry.get("src_lines")
+    cls_dumps = entry["class_dumps"]
+    if shot_name not in cls_dumps:
+        cls_dumps[shot_name] = _freshness_dump_node_content_cached(cls_node, src_lines, include_attributes=False)
+    if entry["mod_dump"] is None:
+        entry["mod_dump"] = "\n".join(
+            _freshness_dump_node_content_cached(n, src_lines, include_attributes=False) for n in entry["mod_nodes"]
+        )
+    func_nodes = entry["func_nodes"]
+    func_dumps = entry["func_dumps"]
     used_func_parts: list[str] = []
-    for fn in sorted(used_funcs):
+    for fn in _freshness_used_chapter_funcs(entry, shot_name):
         if fn not in func_dumps:
-            func_dumps[fn] = _freshness_ast_dump_cached(func_nodes[fn], include_attributes=False)
+            func_dumps[fn] = _freshness_dump_node_content_cached(func_nodes[fn], src_lines, include_attributes=False)
         used_func_parts.append(f"{fn}={func_dumps[fn]}")
     combined_mod = entry["mod_dump"] + ("\n" + "\n".join(used_func_parts) if used_func_parts else "")
     return cls_dumps[shot_name], combined_mod
@@ -7023,7 +7230,7 @@ def _freshness_split_chapter_ast(src_text: str) -> dict | None:
         tree = ast.parse(src_text)
     except SyntaxError:
         return None
-    return _freshness_index_chapter_tree(tree)
+    return _freshness_index_chapter_tree(tree, src_text=src_text)
 
 
 def _git_batch_cat_file(
@@ -7116,12 +7323,7 @@ def _freshness_shot_class_unchanged(
     clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
     if not clip_sha:
         return False
-    if own_rel not in cur_ast_cache:
-        try:
-            cur_ast_cache[own_rel] = _freshness_index_chapter_tree(_parse_ast_cached(own_path, filename=own_rel))
-        except (OSError, SyntaxError):
-            cur_ast_cache[own_rel] = None
-    cur_parsed = cur_ast_cache[own_rel]
+    cur_parsed = _freshness_load_chapter_refs(own_rel, own_path, cur_ast_cache)
     if cur_parsed is None or shot_name not in cur_parsed["class_nodes"]:
         return False
     hkey = (clip_sha, own_rel)
@@ -7131,6 +7333,22 @@ def _freshness_shot_class_unchanged(
     hist_parsed = hist_ast_cache[hkey]
     if hist_parsed is None or shot_name not in hist_parsed["class_nodes"]:
         return False
+    cur_lines, hist_lines = cur_parsed.get("src_lines"), hist_parsed.get("src_lines")
+    if cur_lines is not None and hist_lines is not None:
+        c_cls = _freshness_node_source_segment(cur_parsed["class_nodes"][shot_name], cur_lines)
+        h_cls = _freshness_node_source_segment(hist_parsed["class_nodes"][shot_name], hist_lines)
+        if c_cls is not None and c_cls == h_cls and len(cur_parsed["mod_nodes"]) == len(hist_parsed["mod_nodes"]):
+            c_mods = [_freshness_node_source_segment(n, cur_lines) for n in cur_parsed["mod_nodes"]]
+            h_mods = [_freshness_node_source_segment(n, hist_lines) for n in hist_parsed["mod_nodes"]]
+            if c_mods == h_mods:
+                c_fns = _freshness_used_chapter_funcs(cur_parsed, shot_name)
+                h_fns = _freshness_used_chapter_funcs(hist_parsed, shot_name)
+                if c_fns == h_fns and all(
+                    _freshness_node_source_segment(cur_parsed["func_nodes"][fn], cur_lines)
+                    == _freshness_node_source_segment(hist_parsed["func_nodes"][fn], hist_lines)
+                    for fn in c_fns
+                ):
+                    return True
     cur_pair = _freshness_lazy_class_and_mod_dump(cur_parsed, shot_name)
     hist_pair = _freshness_lazy_class_and_mod_dump(hist_parsed, shot_name)
     return cur_pair is not None and hist_pair is not None and cur_pair == hist_pair
@@ -7202,25 +7420,31 @@ def _freshness_simple_binding(stmt: ast.stmt) -> tuple[str, ast.expr] | None:
     return None
 
 
-def _freshness_index_helper_module(tree: ast.AST) -> dict:
-    """Index a helper/component module AST into `{symbol_name: ast.dump}`, internal `func_refs`,
-    per-module `import_aliases`, and `other_dump` (indexing top-level defs and simple Assign/AnnAssign)."""
+def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None, lazy: bool = False) -> dict:
+    """Index a helper/component module AST into symbol nodes/dumps, internal `func_refs`,
+    per-module `import_aliases`, and `other_dump` (with optional lazy content-keyed dumping)."""
+    src_lines = src_text.splitlines() if src_text is not None else None
+    func_nodes: dict[str, ast.AST] = {}
     func_dumps: dict[str, str] = {}
     func_refs: dict[str, set[str]] = {}
     import_aliases: dict[str, dict[str, set[str]]] = {}
     other_nodes: list[ast.stmt] = []
     for stmt in getattr(tree, "body", ()):
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            func_dumps[stmt.name] = _freshness_ast_dump_cached(stmt, include_attributes=False)
+            func_nodes[stmt.name] = stmt
+            if not lazy:
+                func_dumps[stmt.name] = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
             func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
             continue
         binding = _freshness_simple_binding(stmt)
         if binding is not None:
             target_name, value_expr = binding
-            if target_name in func_dumps:
+            if target_name in func_nodes or target_name in func_dumps:
                 other_nodes.append(stmt)
             else:
-                func_dumps[target_name] = _freshness_ast_dump_cached(stmt, include_attributes=False)
+                func_nodes[target_name] = stmt
+                if not lazy:
+                    func_dumps[target_name] = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
                 func_refs[target_name] = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
             continue
         if isinstance(stmt, ast.ImportFrom) and stmt.module:
@@ -7237,7 +7461,7 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
                 stmt.module != "__future__"
                 and stmt.names
                 and len(set(local_names)) == len(local_names)
-                and all(a.name != "*" and (a.asname or a.name) not in func_dumps for a in stmt.names)
+                and all(a.name != "*" and (a.asname or a.name) not in func_nodes and (a.asname or a.name) not in func_dumps for a in stmt.names)
             ):
                 for alias, local_name in zip(stmt.names, local_names):
                     func_dumps[local_name] = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
@@ -7249,60 +7473,73 @@ def _freshness_index_helper_module(tree: ast.AST) -> dict:
                 stem = _freshness_module_stem_from_import(alias.name)
                 if stem is not None:
                     import_aliases.setdefault(stem, {})["*"] = {"*"}
+    other_dump = (
+        None
+        if lazy
+        else "\n".join(_freshness_dump_node_content_cached(n, src_lines, include_attributes=False) for n in other_nodes)
+    )
     return {
+        "func_nodes": func_nodes,
         "func_dumps": func_dumps,
         "func_refs": func_refs,
         "import_aliases": import_aliases,
         "shot_helpers_aliases": import_aliases.get("shot_helpers", {}),
-        "other_dump": "\n".join(_freshness_ast_dump_cached(n, include_attributes=False) for n in other_nodes),
+        "other_nodes": other_nodes,
+        "other_dump": other_dump,
+        "src_lines": src_lines,
     }
 
 
+def _freshness_helper_other_equal(cur_helper: dict, hist_helper: dict) -> bool:
+    """Compare non-symbol top-level statements between two helper indices, skipping `ast.dump` when source matches."""
+    cur_lines, hist_lines = cur_helper.get("src_lines"), hist_helper.get("src_lines")
+    c_nodes, h_nodes = cur_helper.get("other_nodes", ()), hist_helper.get("other_nodes", ())
+    if cur_lines is not None and hist_lines is not None and len(c_nodes) == len(h_nodes):
+        c_segs = [_freshness_node_source_segment(n, cur_lines) for n in c_nodes]
+        h_segs = [_freshness_node_source_segment(n, hist_lines) for n in h_nodes]
+        if c_segs == h_segs:
+            return True
+    if cur_helper["other_dump"] is None:
+        cur_helper["other_dump"] = "\n".join(
+            _freshness_dump_node_content_cached(n, cur_lines, include_attributes=False) for n in c_nodes
+        )
+    if hist_helper["other_dump"] is None:
+        hist_helper["other_dump"] = "\n".join(
+            _freshness_dump_node_content_cached(n, hist_lines, include_attributes=False) for n in h_nodes
+        )
+    return cur_helper["other_dump"] == hist_helper["other_dump"]
+
+
+def _freshness_helper_symbol_changed(fn: str, cur_helper: dict, hist_helper: dict) -> bool:
+    """Return True if symbol `fn` differs between `cur_helper` and `hist_helper`, skipping `ast.dump` when source matches."""
+    c_dumps, h_dumps = cur_helper["func_dumps"], hist_helper["func_dumps"]
+    c_nodes, h_nodes = cur_helper.get("func_nodes", {}), hist_helper.get("func_nodes", {})
+    c_node, h_node = c_nodes.get(fn), h_nodes.get(fn)
+    if (c_node is None) != (h_node is None):
+        if c_node is None and h_node is None:
+            return c_dumps.get(fn) != h_dumps.get(fn)
+        return True
+    if c_node is not None and h_node is not None:
+        c_seg = _freshness_node_source_segment(c_node, cur_helper.get("src_lines"))
+        h_seg = _freshness_node_source_segment(h_node, hist_helper.get("src_lines"))
+        if c_seg is not None and c_seg == h_seg:
+            return False
+        if fn not in c_dumps:
+            c_dumps[fn] = _freshness_dump_node_content_cached(c_node, cur_helper.get("src_lines"), include_attributes=False)
+        if fn not in h_dumps:
+            h_dumps[fn] = _freshness_dump_node_content_cached(h_node, hist_helper.get("src_lines"), include_attributes=False)
+    return c_dumps.get(fn) != h_dumps.get(fn)
+
+
 def _freshness_load_chapter_refs(own_rel: str, own_path: Path, cur_ast_cache: dict[str, dict | None]) -> dict | None:
-    """Parse and cache chapter import aliases (for `_helpers` and all `components/*.py`), classes, and module helpers."""
-    ch_refs_key = f"ch_refs::{own_rel}"
-    if ch_refs_key not in cur_ast_cache:
+    """Parse and cache the unified chapter AST index once per chapter file."""
+    if own_rel not in cur_ast_cache:
         try:
-            ch_tree = _parse_ast_cached(own_path, filename=own_rel)
-            module_aliases: dict[str, dict[str, set[str]]] = {}
-            class_names: dict[str, set[str]] = {}
-            mod_helper_names: dict[str, set[str]] = {}
-            for stmt in getattr(ch_tree, "body", ()):
-                if isinstance(stmt, ast.ImportFrom) and stmt.module:
-                    stem = _freshness_module_stem_from_import(stmt.module)
-                    if stem is not None:
-                        target_map = module_aliases.setdefault(stem, {})
-                        for alias in stmt.names:
-                            if alias.name == "*":
-                                target_map["*"] = {"*"}
-                            else:
-                                target_map.setdefault(alias.name, set()).add(alias.asname or alias.name)
-                elif isinstance(stmt, ast.Import):
-                    for alias in stmt.names:
-                        stem = _freshness_module_stem_from_import(alias.name)
-                        if stem is not None:
-                            module_aliases.setdefault(stem, {})["*"] = {"*"}
-                elif isinstance(stmt, ast.ClassDef):
-                    class_names[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
-                elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    mod_helper_names.setdefault(stmt.name, set()).update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name))
-                else:
-                    binding = _freshness_simple_binding(stmt)
-                    if binding is not None:
-                        target_name, value_expr = binding
-                        mod_helper_names.setdefault(target_name, set()).update(
-                            n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)
-                        )
-            cur_ast_cache[ch_refs_key] = {
-                "module_aliases": module_aliases,
-                "alias_map": module_aliases.get("_helpers", {}),
-                "shot_helpers_alias_map": module_aliases.get("shot_helpers", {}),
-                "class_names": class_names,
-                "mod_helper_names": mod_helper_names,
-            }
+            ch_tree, src_text = _parse_ast_and_source_cached(own_path, filename=own_rel)
+            cur_ast_cache[own_rel] = _freshness_index_chapter_tree(ch_tree, src_text=src_text)
         except (OSError, SyntaxError):
-            cur_ast_cache[ch_refs_key] = None
-    return cur_ast_cache[ch_refs_key]
+            cur_ast_cache[own_rel] = None
+    return cur_ast_cache[own_rel]
 
 
 def _freshness_load_cached_helper_index(
@@ -7319,7 +7556,8 @@ def _freshness_load_cached_helper_index(
     key = f"helper::{rel}"
     if key not in cur_ast_cache:
         try:
-            cur_ast_cache[key] = _freshness_index_helper_module(_parse_ast_cached(helper_path, filename=rel))
+            tree, src_text = _parse_ast_and_source_cached(helper_path, filename=rel)
+            cur_ast_cache[key] = _freshness_index_helper_module(tree, src_text=src_text, lazy=True)
         except (OSError, SyntaxError):
             cur_ast_cache[key] = None
     return cur_ast_cache[key]
@@ -7488,7 +7726,8 @@ def _freshness_helper_dep_unused_by_shot(
     cur_key = f"helper::{dep_rel}"
     if cur_key not in cur_ast_cache:
         try:
-            cur_ast_cache[cur_key] = _freshness_index_helper_module(_parse_ast_cached(root / dep_rel, filename=dep_rel))
+            tree, src_text = _parse_ast_and_source_cached(root / dep_rel, filename=dep_rel)
+            cur_ast_cache[cur_key] = _freshness_index_helper_module(tree, src_text=src_text, lazy=True)
         except (OSError, SyntaxError):
             cur_ast_cache[cur_key] = None
     cur_helper = cur_ast_cache[cur_key]
@@ -7499,17 +7738,21 @@ def _freshness_helper_dep_unused_by_shot(
     if hkey not in hist_ast_cache:
         hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
         try:
-            hist_ast_cache[hkey] = _freshness_index_helper_module(ast.parse(hist_text)) if hist_text is not None else None
+            hist_ast_cache[hkey] = (
+                _freshness_index_helper_module(ast.parse(hist_text), src_text=hist_text, lazy=True)
+                if hist_text is not None
+                else None
+            )
         except Exception:
             hist_ast_cache[hkey] = None
     hist_helper = hist_ast_cache[hkey]
-    if hist_helper is None or cur_helper["other_dump"] != hist_helper["other_dump"]:
+    if hist_helper is None or not _freshness_helper_other_equal(cur_helper, hist_helper):
         return False
 
     cf_key = (clip_sha, f"changed_fns::{dep_rel}")
     if cf_key not in hist_ast_cache:
-        all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
-        direct_changed = {fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)}
+        all_fn_names = set(cur_helper["func_refs"]) | set(hist_helper["func_refs"])
+        direct_changed = {fn for fn in all_fn_names if _freshness_helper_symbol_changed(fn, cur_helper, hist_helper)}
         if not direct_changed:
             hist_ast_cache[cf_key] = frozenset()
         else:
@@ -7949,10 +8192,14 @@ def _freshness_evaluate_single_clip(
     if check_palette_ref is not None or check_palette_dict is not None:
         pal = None
         if precomputed_logo_palettes is not None and png.name in precomputed_logo_palettes:
-            pal = precomputed_logo_palettes[png.name]
+            cached_val = precomputed_logo_palettes[png.name]
+            if isinstance(cached_val, Exception):
+                reasons.append(f"{png.name}: failed to decode PNG for logo palette check ({type(cached_val).__name__}: {cached_val})")
+            else:
+                pal = cached_val
         else:
             try:
-                with safe_open_image(png) as clip_im:
+                with safe_open_image(png, apply_exif_transpose=False) as clip_im:
                     pal = _evaluate_top_left_logo_palette(
                         clip_im,
                         logo_reference_path=None if check_palette_dict is not None else check_palette_ref,
@@ -8026,6 +8273,126 @@ def _freshness_prefetch_hist_blobs(
     return clip_ts_map, hist_blob_cache
 
 
+def _freshness_eval_one_logo_palette(
+    png: Path,
+    check_palette_ref: Path | None,
+    check_palette_dict: dict | None,
+) -> tuple[dict | None, Exception | None]:
+    try:
+        with safe_open_image(png, apply_exif_transpose=False) as clip_im:
+            return (
+                _evaluate_top_left_logo_palette(
+                    clip_im,
+                    logo_reference_path=None if check_palette_dict is not None else check_palette_ref,
+                    logo_reference_palette=check_palette_dict,
+                ),
+                None,
+            )
+    except Exception as exc:
+        return None, exc
+
+
+def _freshness_lookup_cached_logo_palettes(
+    pngs: list[Path],
+    entries: dict[str, dict],
+    visual_sig: str,
+    pal_sig: str,
+) -> tuple[dict[str, dict | Exception | None], list[tuple[Path, str, int, int]]]:
+    """Partition `pngs` into disk-cache logo-palette hits and uncached misses."""
+    resolved_palettes: dict[str, dict | Exception | None] = {}
+    misses: list[tuple[Path, str, int, int]] = []
+    for p in pngs:
+        try:
+            st = p.stat()
+            rpath, size_b, mtime_ns = p.resolve().as_posix(), int(st.st_size), int(st.st_mtime_ns)
+        except OSError:
+            misses.append((p, "", -1, -1))
+            continue
+        vis_cached = entries.get(f"{rpath}|{visual_sig}")
+        if (
+            isinstance(vis_cached, dict)
+            and vis_cached.get("size") == size_b
+            and vis_cached.get("mtime_ns") == mtime_ns
+            and isinstance(vis_cached.get("rec"), dict)
+            and isinstance((vqc := vis_cached["rec"].get("visual_qc")), dict)
+            and isinstance(vqc.get("logo_palette"), dict)
+        ):
+            resolved_palettes[p.name] = vqc["logo_palette"]
+            continue
+        pal_key = f"{rpath}|{pal_sig}"
+        pal_cached = entries.get(pal_key)
+        if (
+            isinstance(pal_cached, dict)
+            and pal_cached.get("size") == size_b
+            and pal_cached.get("mtime_ns") == mtime_ns
+            and isinstance(pal_cached.get("rec"), dict)
+            and isinstance(pal_cached["rec"].get("logo_palette"), dict)
+        ):
+            resolved_palettes[p.name] = pal_cached["rec"]["logo_palette"]
+            continue
+        misses.append((p, pal_key, size_b, mtime_ns))
+    return resolved_palettes, misses
+
+
+def _freshness_resolve_logo_palettes(
+    pngs: list[Path],
+    *,
+    root: Path,
+    check_palette_ref: Path | None,
+    check_palette_dict: dict | None,
+    precomputed_logo_palettes: dict | None,
+) -> dict[str, dict | Exception | None] | None:
+    """Reuse `build/qc_clip_visual_cache.json` for standalone `check_clip_freshness` and evaluate misses in parallel."""
+    if precomputed_logo_palettes is not None:
+        return precomputed_logo_palettes
+    if check_palette_ref is None and check_palette_dict is None:
+        return None
+    disk_cache_path = root / "build" / "qc_clip_visual_cache.json"
+    entries = _load_clip_qc_disk_cache(disk_cache_path)
+    visual_sig = _clip_qc_options_signature(
+        expected_size=EXPECTED_PREVIEW_SIZE, check_flat_background=True, include_visual_qc=True,
+        check_cicp=True, check_srgb_fallback=True, check_logo_palette=True,
+        logo_reference_path=None, logo_reference_palette=check_palette_dict,
+    )
+    pal_sig = _clip_qc_options_signature(
+        expected_size=(0, 0), check_flat_background=False, include_visual_qc=False,
+        check_cicp=False, check_srgb_fallback=False, check_logo_palette=True,
+        logo_reference_path=None if check_palette_dict is not None else check_palette_ref,
+        logo_reference_palette=check_palette_dict,
+    )
+    resolved_palettes, misses = _freshness_lookup_cached_logo_palettes(pngs, entries, visual_sig, pal_sig)
+    if not misses:
+        return resolved_palettes
+
+    workers = max(1, min(8, os.cpu_count() or THUMBNAIL_PNG_WORKERS, len(misses)))
+    dirty = False
+
+    def _record(p: Path, key: str, size_b: int, mtime_ns: int, pal: dict | None, exc: Exception | None) -> None:
+        nonlocal dirty
+        resolved_palettes[p.name] = exc if exc is not None else pal
+        if exc is None and isinstance(pal, dict) and key and size_b >= 0:
+            entries[key] = {"size": size_b, "mtime_ns": mtime_ns, "rec": {"logo_palette": pal}}
+            dirty = True
+
+    if workers == 1:
+        for p, key, size_b, mtime_ns in misses:
+            pal, exc = _freshness_eval_one_logo_palette(p, check_palette_ref, check_palette_dict)
+            _record(p, key, size_b, mtime_ns, pal, exc)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = {
+                pool.submit(_freshness_eval_one_logo_palette, p, check_palette_ref, check_palette_dict): (p, key, size_b, mtime_ns)
+                for p, key, size_b, mtime_ns in misses
+            }
+            for fut, (p, key, size_b, mtime_ns) in futs.items():
+                pal, exc = fut.result()
+                _record(p, key, size_b, mtime_ns, pal, exc)
+
+    if dirty:
+        _save_clip_qc_disk_cache(disk_cache_path, entries)
+    return resolved_palettes
+
+
 def check_clip_freshness(
     episode_dir=None, *, repo_root=REPO_ROOT, strict=True,
     mtime_slack_s=60.0, precomputed_logo_palettes=None,
@@ -8060,6 +8427,13 @@ def check_clip_freshness(
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
     check_palette_dict = _load_reference_logo_palette(logo_ref_path) if (importlib.util.find_spec("PIL") is not None and logo_ref_path.is_file()) else None
     check_palette_ref = logo_ref_path if check_palette_dict is not None else None
+    eff_logo_palettes = _freshness_resolve_logo_palettes(
+        pngs,
+        root=root,
+        check_palette_ref=check_palette_ref,
+        check_palette_dict=check_palette_dict,
+        precomputed_logo_palettes=precomputed_logo_palettes,
+    )
     slack = float(mtime_slack_s)
     stale_msgs, stale_clips, stale_shot_names = [], [], []
     seen_shots: set[str] = set()
@@ -8076,7 +8450,7 @@ def check_clip_freshness(
             png, deps=deps, root=root, rel_posix=_rel_posix, slack=slack,
             check_palette_ref=check_palette_ref, advisory_newer_counts=advisory_newer_counts,
             cur_ast_cache=cur_ast_cache, hist_ast_cache=hist_ast_cache, clip_sha_cache=clip_sha_cache,
-            precomputed_logo_palettes=precomputed_logo_palettes, hist_blob_cache=hist_blob_cache,
+            precomputed_logo_palettes=eff_logo_palettes, hist_blob_cache=hist_blob_cache,
             check_palette_dict=check_palette_dict, precomputed_clip_ts=clip_ts_map.get(png),
         )
         if evaluated is None:
