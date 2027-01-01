@@ -58,8 +58,16 @@ markers = [
 
 [tool.ruff]
 target-version = "py311"
+line-length = 120
 extend-exclude = ["assets", "build", "media", "preview_shots", "videos/*/clips"]
 
 [tool.ruff.lint]
-select = ["E9", "F", "W", "UP", "B"]
+select = ["E9", "E501", "E702", "F", "W", "UP", "B"]
 ignore = ["F403", "F405", "F822", "B009", "B023", "B905", "UP041"]
+
+[tool.ruff.lint.per-file-ignores]
+"components/*.py" = ["E501"]
+"pipeline/*.py" = ["E501"]
+"videos/**/*.py" = ["E501"]
+"tests/test_suite_chapters_shots.py" = ["E501"]
+"tests/test_suite_media_thumbnails.py" = ["E501"]
