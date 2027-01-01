@@ -2901,7 +2901,7 @@ def test_three_d_level_bases_solid_vault_front_clearance_and_shot_lint(repo_ast_
 
 @pytest.mark.requires_manim
 def test_choreography_custom_early_fg_motion_and_focus_push_budget():
-    """Custom shots attach fg_motion before animate_fn, live beats reserve focus push budget, extra_cues fire mid-shot, and plates drop shade_in_3d."""
+    """Custom shots attach fg_motion after animate_fn, live beats reserve focus push budget, extra_cues fire mid-shot, and plates drop shade_in_3d."""
     from manim import Rectangle
     from components.shot_helpers import (
         _anchor_plate_behind_3d,
@@ -2924,7 +2924,7 @@ def test_choreography_custom_early_fg_motion_and_focus_push_budget():
         animate_fn=lambda _sc, _hd: had_updaters_during_animate.append(bool(hero.updaters)),
         fg_motion=[("float", hero, {"amp": 0.03, "freq": 1.4})],
     )
-    assert had_updaters_during_animate == [True]
+    assert had_updaters_during_animate == [False] and bool(hero.updaters)
     pushes: list[str] = []
     s_focus = StubScene(animate_mode=True, mobjects=[plate, hero], step_updaters=False)
     s_focus._active_shot_focus_push = {"run_time": 0.65, "restore": True, "extra_cues": ("s37.sep",), "label": "S37Timeline"}
@@ -3472,3 +3472,107 @@ def test_bounded_scan_line_instance_bounds_split_columns_and_flush_top_portrait(
     layout_portrait_shot(grid, portrait, title, body, full_width_header=False)
     assert abs(float(portrait.get_top()[1]) - float(grid.safe_y_top)) < 0.05
     assert abs(float(portrait.get_right()[0]) - float(grid.safe_x)) < 0.05
+
+
+@pytest.mark.requires_manim
+def test_progressive_fg_motion_guard_and_custom_post_reveal_once():
+    """Verify progressive float attaches on first cue when fg_motion=None, skips when explicit, and custom fg_motion runs once post-reveal."""
+    from manim import Circle, Line
+    from components.shot_helpers import _complete_revealed_cue, _reveal_custom_body, attach_fg_flow_packets
+
+    plate = _make_dummy_plate()
+    orb_default, orb_explicit = Circle(radius=0.5), Circle(radius=0.5)
+    sc_prog = StubScene(animate_mode=True, mobjects=[plate, orb_default, orb_explicit])
+    attached: set[int] = set()
+    _complete_revealed_cue(sc_prog, "c1", [orb_default], plate, fg_motion=None, attached_ids=attached)
+    assert id(orb_default) in attached and len(orb_default.updaters) == 1
+    attached_exp: set[int] = set()
+    _complete_revealed_cue(sc_prog, "c2", [orb_explicit], plate, fg_motion=[("float", orb_explicit)], attached_ids=attached_exp)
+    assert not attached_exp and len(orb_explicit.updaters) == 0
+
+    rail = Line([-1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
+    events: list[str] = []
+    added_groups: list[object] = []
+    sc_custom = StubScene(animate_mode=True, mobjects=[plate, rail])
+
+    def _fg_cb(sc):
+        events.append("fg_motion")
+        pkts = attach_fg_flow_packets(sc, rail, count=2, radius=0.05, speed=0.6)
+        sc.add(pkts)
+        added_groups.append(pkts)
+        return pkts
+
+    _reveal_custom_body(sc_custom, plate, None, [rail], animate_fn=lambda _s, _h: events.append("animate_fn"), fg_motion=_fg_cb)
+    assert events == ["animate_fn", "fg_motion"]
+    assert len(added_groups) == 1 and sc_custom.mobjects.count(added_groups[0]) == 1
+
+
+@pytest.mark.requires_manim
+def test_cine_show_mode_live_beats_budget_drift_and_no_double_hold():
+    """Verify cine(mode='show', live_beats=...) and show_shot clamp beat durations, keep plate drift, and omit redundant 0.85s tail hold."""
+    from manim import Circle
+    from components.shot_helpers import cine, show_shot
+
+    plate, orb = _make_dummy_plate(), Circle(radius=0.5)
+    sc = StubScene(animate_mode=True, mobjects=[plate, orb], cue_times={"s01.a": 0.1, "s02.b": 1.0}, now=0.0)
+    cine(
+        sc, plate, None, [("s01.a", orb, "pop")], mode="show", shot_id="S01",
+        fg_motion=[("float", orb)],
+        live_beats=lambda: [([orb.animate.scale(1.08)], 1.2, None), ([orb.animate.scale(0.95)], 1.2, None)],
+        live_beats_max_budget=0.8, live_beats_min_rt=0.25,
+    )
+    beat_plays = [(anims, kw) for anims, kw in sc.played if len(anims) >= 2 and kw.get("run_time", 0) > 0]
+    assert beat_plays, "Expected live_beats plays with plate drift animation"
+    assert sum(kw["run_time"] for _, kw in sc.played[-2:]) <= 0.81
+    assert not any(abs(kw.get("run_time", 0.0) - 0.85) < 1e-6 for _, kw in sc.played)
+
+    plate2, orb2 = _make_dummy_plate(), Circle(radius=0.5)
+    sc2 = StubScene(animate_mode=True, mobjects=[plate2, orb2], cue_times={"s03.a": 0.1}, now=0.0)
+    show_shot(
+        sc2, "S03", plate2, None, [("s03.a", orb2, "pop")],
+        fg_motion=[("float", orb2)],
+        live_beats=lambda: [([orb2.animate.scale(1.05)], 0.6, None)],
+        live_beats_max_budget=0.5, live_beats_min_rt=0.25,
+    )
+    assert any(abs(kw.get("run_time", 0.0) - 0.5) < 1e-6 and len(anims) >= 2 for anims, kw in sc2.played)
+    assert not any(abs(kw.get("run_time", 0.0) - 0.85) < 1e-6 for _, kw in sc2.played)
+
+
+def test_fg_motion_guards_and_show_live_beats_headless(repo_ast_cache):
+    """Headless runtime check of progressive guard, single post-reveal custom fg_motion, and show-mode live_beats hold=0."""
+    from contextlib import nullcontext
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    calls, holds, beats_ran = [], [], []
+    ns = {
+        "C": SimpleNamespace(BG="#000"), "HEADLINE_MAX_WIDTH": 10.0, "Group": lambda *a: list(a),
+        "_discover_default_fg_motion_targets": lambda sc, mobs, **kw: list(mobs),
+        "attach_fg_float": lambda sc, t, **kw: calls.append(("float", t)),
+        "_fire_pending_visual_rehooks": lambda *a, **kw: None, "_maybe_run_extra_focus_push": lambda *a, **kw: 0.0,
+        "_scene_now": lambda s: 0.0, "_place_opening_headline": lambda h: h, "_keep_plate_drifting": lambda p: nullcontext(),
+        "_next_shot_boundary": lambda *a, **kw: None, "store_shot": lambda *a: None, "_anchor_plate_behind_3d": lambda p: None,
+        "header": lambda: "logo", "ensure_logo": lambda s: None, "lock_2d_hud": lambda *a, **kw: None,
+        "_bounded_kinetic_hold": lambda sc, p, dur, **kw: holds.append(dur),
+        "_attach_fg_motion_or_default": lambda sc, fg, cands, **kw: (calls.append(("attach", fg)), fg(sc) if callable(fg) else [])[1],
+        "_reveal_show_body": lambda *a, **kw: (["m1"], set(), [], None),
+        "_run_live_beats": lambda sc, p, b, **kw: beats_ran.append((b(), kw)),
+        "_run_budgeted_micro_beats": lambda *a, **kw: None,
+    }
+    for name in ("_attach_progressive_fg_motion", "_complete_revealed_cue", "_reveal_custom_body", "_cine_engine", "show_shot", "cine"):
+        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    sc = SimpleNamespace(animate_mode=True, camera=SimpleNamespace(background_color=None), _shot_rehook_badges=[])
+    attached: set[int] = set()
+    ns["_complete_revealed_cue"](sc, "c1", ["orb"], "plate", fg_motion=None, attached_ids=attached)
+    assert id("orb") in attached and ("float", "orb") in calls
+    calls.clear()
+    ns["_complete_revealed_cue"](sc, "c2", ["orb"], "plate", fg_motion=[("float", "orb")], attached_ids=set())
+    assert calls == []
+    order = []
+    ns["_reveal_custom_body"](sc, "plate", None, ["rail"], animate_fn=lambda _s, _h: order.append("anim"), fg_motion=lambda _s: order.append("fg"))
+    assert order == ["anim", "fg"]
+    holds.clear()
+    ns["show_shot"](sc, "S09", "plate", None, [], live_beats=lambda: [("b1", 0.5, None)], live_beats_max_budget=0.4)
+    ns["cine"](sc, "plate", None, [], mode="show", shot_id="S10", live_beats=lambda: [("b2", 0.5, None)])
+    ns["show_shot"](sc, "S11", "plate", None, [])
+    assert holds == [0.0, 0.0, 0.85] and len(beats_ran) == 2 and beats_ran[0][1]["max_budget"] == 0.4
+

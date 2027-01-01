@@ -469,8 +469,6 @@ class S09IraqPass(ShotScene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
             attach_fg_pulse(scene, phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             attach_fg_pulse(scene, no_date_pill, base_opacity=0.88, amp=0.12, freq=1.9, phase=1.1)
-            scene.play(Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG)), run_time=1.0, rate_func=EASE.expressive)
-            scene.play(Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False), LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06), run_time=1.0, rate_func=EASE.standard)
 
         # Reveal header + hero phone immediately in opening beat (< 2.5s)
         show(
@@ -482,6 +480,10 @@ class S09IraqPass(ShotScene):
                 ("خدمات", no_date_pill, "pop"),
             ],
             place_head=False, head_cue=None, fg_motion=_s09_motion,
+            live_beats=lambda: [
+                ([Indicate(phone.bio_ring, scale_factor=1.12, color=ui_color(GOLD, C.BG))], 1.0, EASE.expressive),
+                ([Circumscribe(no_date_pill, color=ui_color(CORAL, C.BG), fade_out=False), LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.10, color=ui_color(TEAL, C.BG), lag_ratio=0.06)], 1.0, EASE.standard),
+            ],
         )
 
 
@@ -508,13 +510,15 @@ class S10UrExisting(ShotScene):
             attach_fg_float(scene, phone, amp=0.04, freq=1.4)
             attach_fg_pulse(scene, phone.app_tiles[0], base_opacity=0.88, amp=0.12, freq=2.0)
             attach_fg_pulse(scene, phone.app_tiles[4], base_opacity=0.88, amp=0.12, freq=2.0, phase=1.4)
-            scene.play(LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.14, color=ui_color(GOLD, C.BG), lag_ratio=0.12), run_time=1.1, rate_func=EASE.expressive)
-            scene.play(Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG)), run_time=0.7, rate_func=EASE.standard)
 
         show(
             self, "S10", plate_mob, hdr,
             [("وقبله", phone.shell_group, "zoom"), ("بوابة", phone.apps_group, "pop"), ("أور", context, "rise")],
             place_head=False, head_cue="وقبله", fg_motion=_s10_motion,
+            live_beats=lambda: [
+                ([LaggedStartMap(Indicate, phone.app_tiles, scale_factor=1.14, color=ui_color(GOLD, C.BG), lag_ratio=0.12)], 1.1, EASE.expressive),
+                ([Indicate(phone.ur_name, scale_factor=1.08, color=ui_color(TEAL, C.BG))], 0.7, EASE.standard),
+            ],
         )
 
 
@@ -557,14 +561,16 @@ class S11Counting(ShotScene):
             attach_fg_pulse(scene, chart.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
             attach_fg_pulse(scene, chart.rows[1], base_opacity=0.86, amp=0.10, freq=1.8, phase=1.2)
             attach_fg_pulse(scene, date_chip, base_opacity=0.88, amp=0.12, freq=2.0, phase=2.0)
-            scene.play(Indicate(chart.rows[0], scale_factor=1.05, color=ui_color(TEAL, C.BG)), run_time=0.75, rate_func=EASE.standard)
-            scene.play(Indicate(chart.rows[1], scale_factor=1.06, color=ui_color(CORAL, C.BG)), Indicate(paper_gauge.ring, scale_factor=1.06, color=ui_color(CORAL, C.BG)), run_time=0.85, rate_func=EASE.expressive)
-            scene.play(Circumscribe(date_chip, color=ui_color(GOLD, C.BG), fade_out=False), run_time=0.75, rate_func=EASE.standard)
 
         show(
             self, "S11", plate_mob, hdr,
             [("إلكترونية", chart.rows[0], "growx"), ("ورقية", Group(chart.rows[1], callout), "pop")],
             place_head=False, head_cue="إلكترونية", fg_motion=_s11_motion,
+            live_beats=lambda: [
+                ([Indicate(chart.rows[0], scale_factor=1.05, color=ui_color(TEAL, C.BG))], 0.75, EASE.standard),
+                ([Indicate(chart.rows[1], scale_factor=1.06, color=ui_color(CORAL, C.BG)), Indicate(paper_gauge.ring, scale_factor=1.06, color=ui_color(CORAL, C.BG))], 0.85, EASE.expressive),
+                ([Circumscribe(date_chip, color=ui_color(GOLD, C.BG), fade_out=False)], 0.75, EASE.standard),
+            ],
         )
 
 
@@ -589,9 +595,6 @@ class S12Total1048(ShotScene):
             attach_fg_float(scene, elec_obj, amp=0.032, freq=1.4, phase=1.4)
             attach_fg_float(scene, total_obj, amp=0.032, freq=1.4, phase=2.8)
             attach_fg_pulse(scene, meter, base_opacity=0.88, amp=0.10, freq=2.0)
-            scene.play(LaggedStart(Indicate(paper_obj, scale_factor=1.06, color=coral_c), Indicate(elec_obj, scale_factor=1.06, color=teal_c), Indicate(total_obj, scale_factor=1.06, color=gold_c), lag_ratio=0.22), run_time=1.0, rate_func=EASE.expressive)
-            scene.play(ShowPassingFlash(meter.copy().set_color(C.CREAM), time_width=0.45), Indicate(k_tot, scale_factor=1.06, color=gold_c), run_time=0.85, rate_func=EASE.standard)
-            scene.play(Circumscribe(caveat_bar, color=coral_c, fade_out=False), run_time=0.80, rate_func=EASE.standard)
 
         show(
             self, "S12", plate_mob, hdr,
@@ -601,6 +604,11 @@ class S12Total1048(ShotScene):
                 ("اليوم", caveat_bar, "pop"),
             ],
             place_head=False, head_cue="نيسان", fg_motion=_s12_motion,
+            live_beats=lambda: [
+                ([LaggedStart(Indicate(paper_obj, scale_factor=1.06, color=coral_c), Indicate(elec_obj, scale_factor=1.06, color=teal_c), Indicate(total_obj, scale_factor=1.06, color=gold_c), lag_ratio=0.22)], 1.0, EASE.expressive),
+                ([ShowPassingFlash(meter.copy().set_color(C.CREAM), time_width=0.45), Indicate(k_tot, scale_factor=1.06, color=gold_c)], 0.85, EASE.standard),
+                ([Circumscribe(caveat_bar, color=coral_c, fade_out=False)], 0.80, EASE.standard),
+            ],
         )
 
 
@@ -654,9 +662,6 @@ class S13SameName(ShotScene):
             p_r = attach_fg_flow_packets(scene, beam_r, color=TEAL, count=2, radius=0.055, speed=0.65)
             p_l = attach_fg_flow_packets(scene, beam_l, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p_r, p_l)
-            scene.play(ShowPassingFlash(beam_r.copy().set_color(col_c), time_width=0.5), ShowPassingFlash(beam_l.copy().set_color(col_c), time_width=0.5), Indicate(hub, scale_factor=1.22, color=col_c), run_time=0.95, rate_func=EASE.expressive)
-            scene.play(Indicate(phone_2026, scale_factor=1.04, color=ui_color(TEAL, C.BG)), Indicate(notes_2026, scale_factor=1.04, color=ui_color(TEAL, C.BG)), run_time=0.75, rate_func=EASE.standard)
-            scene.play(Indicate(phone_2021, scale_factor=1.04, color=ui_color(GOLD, C.BG)), Indicate(notes_2021, scale_factor=1.04, color=ui_color(GOLD, C.BG)), run_time=0.75, rate_func=EASE.standard)
             return [p_r, p_l]
 
         show(
@@ -668,6 +673,11 @@ class S13SameName(ShotScene):
                 ("شهاداتها", None, "none"),
             ],
             place_head=False, head_cue="الاسم", fg_motion=_s13_motion,
+            live_beats=lambda: [
+                ([ShowPassingFlash(beam_r.copy().set_color(col_c), time_width=0.5), ShowPassingFlash(beam_l.copy().set_color(col_c), time_width=0.5), Indicate(hub, scale_factor=1.22, color=col_c)], 0.95, EASE.expressive),
+                ([Indicate(phone_2026, scale_factor=1.04, color=ui_color(TEAL, C.BG)), Indicate(notes_2026, scale_factor=1.04, color=ui_color(TEAL, C.BG))], 0.75, EASE.standard),
+                ([Indicate(phone_2021, scale_factor=1.04, color=ui_color(GOLD, C.BG)), Indicate(notes_2021, scale_factor=1.04, color=ui_color(GOLD, C.BG))], 0.75, EASE.standard),
+            ],
         )
 
 
@@ -700,14 +710,16 @@ class S14UnifyOrRepeat(ShotScene):
             p1 = attach_fg_flow_packets(scene, diagram.merge_arrows[1], color=TEAL, count=2, radius=0.05, speed=0.65)
             attach_fg_pulse(scene, diagram.x_ic, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
             scene.add(p0, p1)
-            scene.play(ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5), Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG)), run_time=0.95, rate_func=EASE.expressive)
-            scene.play(Indicate(diagram.x_ic, scale_factor=1.25, color=ui_color(CORAL, C.BG)), ShowPassingFlash(diagram.silo_lines.copy().set_color(ui_color(CORAL, C.BG)), time_width=0.45), run_time=0.85, rate_func=EASE.standard)
             return [p0, p1]
 
         show(
             self, "S14", plate_mob, hdr,
             [("عراق", diagram.right_panel, "rise"), ("يوحّد", None, "none"), ("لو", Group(diagram.divider, diagram.left_panel), "pop"), ("يكررها", None, "none")],
             place_head=False, head_cue="فالاختبار", fg_motion=_s14_motion,
+            live_beats=lambda: [
+                ([ShowPassingFlash(diagram.merge_arrows.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5), Indicate(diagram.n_hub, scale_factor=1.08, color=ui_color(TEAL, C.BG))], 0.95, EASE.expressive),
+                ([Indicate(diagram.x_ic, scale_factor=1.25, color=ui_color(CORAL, C.BG)), ShowPassingFlash(diagram.silo_lines.copy().set_color(ui_color(CORAL, C.BG)), time_width=0.45)], 0.85, EASE.standard),
+            ],
         )
 
 
@@ -734,13 +746,15 @@ class S15ZeroCash(ShotScene):
             attach_fg_float(scene, pos_vis.card, amp=0.04, freq=1.6)
             attach_fg_pulse(scene, pos_vis.waves, base_opacity=0.78, amp=0.20, freq=2.2)
             attach_fg_pulse(scene, pos_vis.m_fill, base_opacity=0.88, amp=0.12, freq=2.0, phase=1.0)
-            scene.play(pos_vis.card.animate.shift(RIGHT * 0.16), LaggedStartMap(Indicate, pos_vis.waves, scale_factor=1.22, color=ui_color(GOLD, C.BG), lag_ratio=0.18), run_time=0.95, rate_func=EASE.expressive)
-            scene.play(pos_vis.card.animate.shift(LEFT * 0.16), Indicate(pos_vis.m_fill, scale_factor=1.18, color=ui_color(TEAL, C.BG)), run_time=0.75, rate_func=EASE.standard)
 
         show(
             self, "S15", plate_mob, hdr,
             [("صفر", pos_vis.terminal, "pop"), ("نقد", pos_vis.card_unit, "from"), ("بالحرف", context, "rise"), ("تقليل", None, "none")],
             place_head=False, head_cue="الهدف", fg_motion=_s15_motion,
+            live_beats=lambda: [
+                ([pos_vis.card.animate.shift(RIGHT * 0.16), LaggedStartMap(Indicate, pos_vis.waves, scale_factor=1.22, color=ui_color(GOLD, C.BG), lag_ratio=0.18)], 0.95, EASE.expressive),
+                ([pos_vis.card.animate.shift(LEFT * 0.16), Indicate(pos_vis.m_fill, scale_factor=1.18, color=ui_color(TEAL, C.BG))], 0.75, EASE.standard),
+            ],
         )
 
 
@@ -796,14 +810,16 @@ class S16DigitalDinar(ShotScene):
             attach_fg_pulse(scene, takeaway, base_opacity=0.88, amp=0.12, freq=2.0)
             pkts = attach_fg_flow_packets(scene, ledger_arrow, color=GOLD, count=3, radius=0.05, speed=0.65)
             scene.add(pkts)
-            scene.play(Indicate(cbi_node, scale_factor=1.06, color=gold_c), ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5), run_time=0.90, rate_func=EASE.expressive)
-            scene.play(Indicate(min_node, scale_factor=1.06, color=teal_c), Indicate(takeaway, scale_factor=1.04, color=gold_c), run_time=0.80, rate_func=EASE.standard)
             return pkts
 
         show(
             self, "S16", plate_mob, title_block,
             [("الدينار", Group(speaker_block, cbi_node), "rise"), ("الإلكتروني", portrait, "pop"), ("البنك", Group(ledger_arrow, min_node), "pop"), ("المركزي", takeaway, "rise")],
             place_head=False, head_cue="تقني", fg_motion=_s16_motion,
+            live_beats=lambda: [
+                ([Indicate(cbi_node, scale_factor=1.06, color=gold_c), ShowPassingFlash(ledger_arrow.copy().set_color(teal_c), time_width=0.5)], 0.90, EASE.expressive),
+                ([Indicate(min_node, scale_factor=1.06, color=teal_c), Indicate(takeaway, scale_factor=1.04, color=gold_c)], 0.80, EASE.standard),
+            ],
         )
 
 
@@ -855,9 +871,6 @@ class S17Cash94(ShotScene):
             attach_fg_float(scene, gauge, amp=0.032, freq=1.4)
             attach_fg_pulse(scene, bars.rows[0], base_opacity=0.88, amp=0.10, freq=1.9)
             attach_fg_pulse(scene, cash_icons, base_opacity=0.88, amp=0.10, freq=2.0, phase=1.1)
-            scene.play(LaggedStartMap(Indicate, cash_icons[:-1], scale_factor=1.18, color=ui_color(CORAL, C.BG), lag_ratio=0.07), run_time=0.95, rate_func=EASE.expressive)
-            scene.play(Indicate(gauge.ring, scale_factor=1.06, color=ui_color(CORAL, C.BG)), Indicate(bars.rows[0], scale_factor=1.04, color=ui_color(CORAL, C.BG)), run_time=0.80, rate_func=EASE.standard)
-            scene.play(Circumscribe(caveat, color=ui_color(GOLD, C.BG), fade_out=False), Indicate(cash_icons[-1], scale_factor=1.20, color=ui_color(TEAL, C.BG)), run_time=0.75, rate_func=EASE.standard)
 
         show(
             self, "S17", plate_mob, hdr,
@@ -866,6 +879,11 @@ class S17Cash94(ShotScene):
                 ("العملة", cash_icons, "pop"), ("المصدرة", None, "none"), ("التداول", caveat, "pop"),
             ],
             place_head=False, head_cue="أيلول", fg_motion=_s17_motion,
+            live_beats=lambda: [
+                ([LaggedStartMap(Indicate, cash_icons[:-1], scale_factor=1.18, color=ui_color(CORAL, C.BG), lag_ratio=0.07)], 0.95, EASE.expressive),
+                ([Indicate(gauge.ring, scale_factor=1.06, color=ui_color(CORAL, C.BG)), Indicate(bars.rows[0], scale_factor=1.04, color=ui_color(CORAL, C.BG))], 0.80, EASE.standard),
+                ([Circumscribe(caveat, color=ui_color(GOLD, C.BG), fade_out=False), Indicate(cash_icons[-1], scale_factor=1.20, color=ui_color(TEAL, C.BG))], 0.75, EASE.standard),
+            ],
         )
 
 

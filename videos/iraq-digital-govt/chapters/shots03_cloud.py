@@ -282,21 +282,6 @@ class S18CloudPromise(ShotScene):
             p2 = attach_fg_flow_packets(scene, map_col.streams[1], color=gold_c, count=2, radius=0.055, speed=0.52)
             p3 = attach_fg_flow_packets(scene, map_col.streams[2], color=gold_c, count=2, radius=0.05, speed=0.48)
             scene.add(p1, p2, p3)
-            scene.play(
-                LaggedStart(
-                    *[ShowPassingFlash(s.copy().set_color(C.CREAM), time_width=0.45) for s in map_col.streams],
-                    lag_ratio=0.15,
-                ),
-                LaggedStartMap(Indicate, map_col.server_nodes, scale_factor=1.20, color=gold_c, lag_ratio=0.18),
-                run_time=1.25,
-                rate_func=EASE.expressive,
-            )
-            scene.play(
-                Indicate(shield_ic, scale_factor=1.15, color=coral_c),
-                Indicate(map_col.inside, scale_factor=1.06, color=teal_c),
-                run_time=0.75,
-                rate_func=EASE.standard,
-            )
             return [p1, p2, p3]
 
         show(
@@ -314,6 +299,27 @@ class S18CloudPromise(ShotScene):
             place_head=False,
             head_cue="توطين",
             fg_motion=_s18_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        LaggedStart(
+                            *[ShowPassingFlash(s.copy().set_color(C.CREAM), time_width=0.45) for s in map_col.streams],
+                            lag_ratio=0.15,
+                        ),
+                        LaggedStartMap(Indicate, map_col.server_nodes, scale_factor=1.20, color=gold_c, lag_ratio=0.18),
+                    ],
+                    1.25,
+                    EASE.expressive,
+                ),
+                (
+                    [
+                        Indicate(shield_ic, scale_factor=1.15, color=coral_c),
+                        Indicate(map_col.inside, scale_factor=1.06, color=teal_c),
+                    ],
+                    0.75,
+                    EASE.standard,
+                ),
+            ],
         )
 
 
@@ -377,13 +383,6 @@ class S19CloudExists(ShotScene):
             attach_fg_pulse(scene, rack_2023.leds, base_opacity=0.82, amp=0.16, freq=2.6)
             attach_fg_pulse(scene, mou_2026.seal, base_opacity=0.78, amp=0.18, freq=2.0)
             attach_fg_float(scene, r_icon, amp=0.025, freq=1.4)
-            scene.play(
-                LaggedStartMap(Indicate, rack_2023.leds, scale_factor=1.35, color=ui_color(GOLD, C.BG), lag_ratio=0.16),
-                ShowPassingFlash(v_div.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
-            scene.play(Indicate(mou_2026.seal, scale_factor=1.18, color=ui_color(GOLD, C.BG)), run_time=0.65, rate_func=EASE.standard)
 
         show(
             self,
@@ -398,6 +397,17 @@ class S19CloudExists(ShotScene):
             place_head=False,
             head_cue="انفتح",
             fg_motion=_s19_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        LaggedStartMap(Indicate, rack_2023.leds, scale_factor=1.35, color=ui_color(GOLD, C.BG), lag_ratio=0.16),
+                        ShowPassingFlash(v_div.copy().set_color(ui_color(TEAL, C.BG)), time_width=0.5),
+                    ],
+                    1.1,
+                    EASE.expressive,
+                ),
+                ([Indicate(mou_2026.seal, scale_factor=1.18, color=ui_color(GOLD, C.BG))], 0.65, EASE.standard),
+            ],
         )
 
 
@@ -493,19 +503,6 @@ class S19bGoogleCommerce(ShotScene):
             attach_fg_pulse(scene, rack_blades[0], base_opacity=0.86, amp=0.12, freq=2.4)
             attach_fg_pulse(scene, nodes[-1][0], base_opacity=0.45, amp=0.30, freq=2.2, scale_amp=0.10)
             scene.add(pkts)
-            scene.play(
-                ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
-                Indicate(neq_sym, scale_factor=1.28, color=coral_c),
-                LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
-            scene.play(
-                Circumscribe(rack_model, color=coral_c, fade_out=False),
-                Indicate(vs_lbl1, scale_factor=1.05, color=gold_c),
-                run_time=0.85,
-                rate_func=EASE.standard,
-            )
             return pkts
 
         show(
@@ -526,6 +523,25 @@ class S19bGoogleCommerce(ShotScene):
             place_head=False,
             head_cue="اجتمع",
             fg_motion=_s19b_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(tl.rail.copy().set_color(teal_c), time_width=0.55),
+                        Indicate(neq_sym, scale_factor=1.28, color=coral_c),
+                        LaggedStartMap(Indicate, VGroup(*google_logos), scale_factor=1.18, lag_ratio=0.2),
+                    ],
+                    1.05,
+                    EASE.expressive,
+                ),
+                (
+                    [
+                        Circumscribe(rack_model, color=coral_c, fade_out=False),
+                        Indicate(vs_lbl1, scale_factor=1.05, color=gold_c),
+                    ],
+                    0.85,
+                    EASE.standard,
+                ),
+            ],
         )
 
 
@@ -608,12 +624,6 @@ class S20CloudQuestion(ShotScene):
             attach_fg_pulse(scene, dup_ic, base_opacity=0.88, amp=0.10, freq=2.1, scale_amp=0.04)
             attach_fg_float(scene, dup_racks[0], amp=0.05, freq=1.8)
             attach_fg_float(scene, dup_racks[2], amp=0.05, freq=1.8, phase=1.2)
-            scene.play(
-                Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
-                Indicate(dup_racks, scale_factor=1.08, color=coral_c),
-                run_time=1.0,
-                rate_func=EASE.expressive,
-            )
 
         show(
             self,
@@ -628,6 +638,16 @@ class S20CloudQuestion(ShotScene):
             place_head=False,
             head_cue="تكملون",
             fg_motion=_s20_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        Indicate(sovereign_rack, scale_factor=1.06, color=gold_c),
+                        Indicate(dup_racks, scale_factor=1.08, color=coral_c),
+                    ],
+                    1.0,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 

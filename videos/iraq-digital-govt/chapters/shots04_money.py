@@ -387,13 +387,6 @@ class S21TradeJump(ShotScene):
             attach_fg_pulse(scene, warn_strip, base_opacity=0.90, amp=0.08, freq=1.8)
             pkts = attach_fg_flow_packets(scene, tower_stage.trend, color=GOLD, count=2, radius=0.055, speed=0.58)
             scene.add(pkts)
-            scene.play(
-                ShowPassingFlash(tower_stage.trend.copy().set_color(C.CREAM), time_width=0.55),
-                Indicate(tower_stage.towers[2], scale_factor=1.08, color=gold_c),
-                Indicate(chart.rows[2], scale_factor=1.04, color=gold_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
             return pkts
 
         show(
@@ -409,6 +402,17 @@ class S21TradeJump(ShotScene):
             place_head=False,
             head_cue="أربعة",
             fg_motion=_s21_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(tower_stage.trend.copy().set_color(C.CREAM), time_width=0.55),
+                        Indicate(tower_stage.towers[2], scale_factor=1.08, color=gold_c),
+                        Indicate(chart.rows[2], scale_factor=1.04, color=gold_c),
+                    ],
+                    1.05,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -446,14 +450,6 @@ class S21bDinarConversion(ShotScene):
             attach_fg_pulse(scene, c_usd.ico, base_opacity=0.88, amp=0.12, freq=2.0, scale_amp=0.04)
             pkts = attach_fg_flow_packets(scene, flow_rail, color=GOLD, count=3, radius=0.055, speed=0.55)
             scene.add(pkts)
-            scene.play(
-                ShowPassingFlash(flow_rail.copy().set_color(coral_c), time_width=0.5),
-                Indicate(op_div, scale_factor=1.22, color=teal_c),
-                Indicate(op_eq, scale_factor=1.22, color=gold_c),
-                Circumscribe(c_usd.hero, color=gold_c, fade_out=False),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
             return pkts
 
         show(
@@ -470,6 +466,18 @@ class S21bDinarConversion(ShotScene):
             place_head=False,
             head_cue="الأرجح",
             fg_motion=_s21b_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(flow_rail.copy().set_color(coral_c), time_width=0.5),
+                        Indicate(op_div, scale_factor=1.22, color=teal_c),
+                        Indicate(op_eq, scale_factor=1.22, color=gold_c),
+                        Circumscribe(c_usd.hero, color=gold_c, fade_out=False),
+                    ],
+                    1.15,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -531,12 +539,6 @@ class S22OutsideTax(ShotScene):
             attach_fg_pulse(scene, bypass_node, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
             pkts = attach_fg_flow_packets(scene, a_top, color=GOLD, count=3, radius=0.06, speed=0.70)
             scene.add(pkts)
-            scene.play(
-                ShowPassingFlash(a_top.copy().set_color(gold_c), time_width=0.6),
-                Indicate(bypass_node, scale_factor=1.18, color=coral_c),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
             return pkts
 
         show(
@@ -553,6 +555,16 @@ class S22OutsideTax(ShotScene):
             place_head=False,
             head_cue="عملياتها",
             fg_motion=_s22_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(a_top.copy().set_color(gold_c), time_width=0.6),
+                        Indicate(bypass_node, scale_factor=1.18, color=coral_c),
+                    ],
+                    1.1,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -627,13 +639,6 @@ class S23AppTaxLaw(ShotScene):
             attach_fg_float(scene, r_phone, amp=0.03, freq=1.6)
             attach_fg_pulse(scene, r_phone.bio_ring, base_opacity=0.90, amp=0.10, freq=2.0, scale_amp=0.05)
             attach_fg_pulse(scene, stop_badge, base_opacity=0.88, amp=0.12, freq=2.2, scale_amp=0.05)
-            scene.play(
-                Indicate(r_phone.bio_ring, scale_factor=1.14, color=gold_c),
-                Indicate(stop_badge, scale_factor=1.22, color=coral_c),
-                Circumscribe(l_folio, color=coral_c, fade_out=False),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
         show(
             self,
@@ -648,6 +653,17 @@ class S23AppTaxLaw(ShotScene):
             place_head=False,
             head_cue="فرض",
             fg_motion=_s23_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        Indicate(r_phone.bio_ring, scale_factor=1.14, color=gold_c),
+                        Indicate(stop_badge, scale_factor=1.22, color=coral_c),
+                        Circumscribe(l_folio, color=coral_c, fade_out=False),
+                    ],
+                    1.1,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -725,13 +741,6 @@ class S24SocialAds(ShotScene):
             attach_fg_pulse(scene, offshore_rule, base_opacity=0.84, amp=0.14, freq=2.0, phase=1.2)
             pkts = attach_fg_flow_packets(scene, out_arr, color=GOLD, count=2, radius=0.055, speed=0.62)
             scene.add(pkts)
-            scene.play(
-                LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
-                ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
-                Indicate(offshore_ic, scale_factor=1.16, color=coral_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
             return pkts
 
         show(
@@ -748,6 +757,17 @@ class S24SocialAds(ShotScene):
             place_head=False,
             head_cue="إعلانات",
             fg_motion=_s24_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        LaggedStartMap(Indicate, brand_logos, scale_factor=1.18, color=gold_c, lag_ratio=0.14),
+                        ShowPassingFlash(out_arr.copy().set_color(gold_c), time_width=0.6),
+                        Indicate(offshore_ic, scale_factor=1.16, color=coral_c),
+                    ],
+                    1.05,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -783,13 +803,6 @@ class S25WhoPays(ShotScene):
             p1 = attach_fg_flow_packets(scene, arr1, color=GOLD, count=2, radius=0.055, speed=0.65)
             p2 = attach_fg_flow_packets(scene, arr2, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p1, p2)
-            scene.play(
-                ShowPassingFlash(arr1.copy().set_color(gold_c), time_width=0.6),
-                ShowPassingFlash(arr2.copy().set_color(gold_c), time_width=0.6),
-                Circumscribe(s3, color=coral_c, fade_out=False),
-                run_time=1.15,
-                rate_func=EASE.expressive,
-            )
             return [p1, p2]
 
         show(
@@ -805,6 +818,17 @@ class S25WhoPays(ShotScene):
             place_head=False,
             head_cue="انفرض",
             fg_motion=_s25_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(arr1.copy().set_color(gold_c), time_width=0.6),
+                        ShowPassingFlash(arr2.copy().set_color(gold_c), time_width=0.6),
+                        Circumscribe(s3, color=coral_c, fade_out=False),
+                    ],
+                    1.15,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -869,13 +893,6 @@ class S26MarketReality(ShotScene):
             p1 = attach_fg_flow_packets(scene, a1, color=TEAL, count=2, radius=0.05, speed=0.60)
             p2 = attach_fg_flow_packets(scene, a2, color=GOLD, count=2, radius=0.05, speed=0.60)
             scene.add(p1, p2)
-            scene.play(
-                ShowPassingFlash(a1.copy().set_color(teal_c), time_width=0.6),
-                ShowPassingFlash(a2.copy().set_color(gold_c), time_width=0.6),
-                Indicate(c_cash, scale_factor=1.18, color=gold_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
             return [p1, p2]
 
         show(
@@ -891,6 +908,17 @@ class S26MarketReality(ShotScene):
             place_head=False,
             head_cue="بائع",
             fg_motion=_s26_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(a1.copy().set_color(teal_c), time_width=0.6),
+                        ShowPassingFlash(a2.copy().set_color(gold_c), time_width=0.6),
+                        Indicate(c_cash, scale_factor=1.18, color=gold_c),
+                    ],
+                    1.05,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -963,12 +991,6 @@ class S27SavingClaim(ShotScene):
             attach_fg_pulse(scene, save_bar, base_opacity=0.88, amp=0.10, freq=2.1)
             attach_fg_pulse(scene, rev_bar, base_opacity=0.88, amp=0.10, freq=2.1, phase=1.2)
             attach_fg_float(scene, neq_badge, amp=0.025, freq=1.6)
-            scene.play(
-                Indicate(neq_badge, scale_factor=1.24, color=coral_c),
-                Indicate(save_col, scale_factor=1.06, color=gold_c),
-                run_time=1.05,
-                rate_func=EASE.expressive,
-            )
 
         show(
             self,
@@ -983,6 +1005,16 @@ class S27SavingClaim(ShotScene):
             place_head=False,
             head_cue="مية",
             fg_motion=_s27_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        Indicate(neq_badge, scale_factor=1.24, color=coral_c),
+                        Indicate(save_col, scale_factor=1.06, color=gold_c),
+                    ],
+                    1.05,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -1048,12 +1080,6 @@ class S28SalesNotProfit(ShotScene):
             attach_fg_pulse(scene, profit_slice, base_opacity=0.90, amp=0.10, freq=2.2)
             pkts = attach_fg_flow_packets(scene, funnel_arr, color=TEAL, count=3, radius=0.055, speed=0.65)
             scene.add(pkts)
-            scene.play(
-                ShowPassingFlash(funnel_arr.copy().set_color(teal_c), time_width=0.6),
-                Indicate(profit_slice, scale_factor=1.18, color=teal_c),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
             return pkts
 
         show(
@@ -1069,6 +1095,16 @@ class S28SalesNotProfit(ShotScene):
             place_head=False,
             head_cue="خمسة",
             fg_motion=_s28_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        ShowPassingFlash(funnel_arr.copy().set_color(teal_c), time_width=0.6),
+                        Indicate(profit_slice, scale_factor=1.18, color=teal_c),
+                    ],
+                    1.1,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -1134,12 +1170,6 @@ class S29TheMath(ShotScene):
             attach_fg_pulse(scene, ledger_3d.plinth, base_opacity=0.80, amp=0.14, freq=2.0)
             attach_fg_pulse(scene, bars.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
             attach_fg_pulse(scene, formula_strip, base_opacity=0.90, amp=0.08, freq=2.0)
-            scene.play(
-                Indicate(ledger_3d.towers[0], scale_factor=1.10, color=teal_c),
-                Indicate(bars.rows[0], scale_factor=1.04, color=teal_c),
-                Indicate(bars.rows[1], scale_factor=1.04, color=gold_c),
-                run_time=1.15, rate_func=EASE.expressive,
-            )
 
         show(
             self, "S29", plate_mob, hdr,
@@ -1151,6 +1181,17 @@ class S29TheMath(ShotScene):
                 ("عشرين", Group(ledger_3d.towers[2], ledger_3d[4], bars.rows[2], formula_strip), "pop"),
             ],
             place_head=False, head_cue="خمسة", fg_motion=_s29_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        Indicate(ledger_3d.towers[0], scale_factor=1.10, color=teal_c),
+                        Indicate(bars.rows[0], scale_factor=1.04, color=teal_c),
+                        Indicate(bars.rows[1], scale_factor=1.04, color=gold_c),
+                    ],
+                    1.15,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
@@ -1227,12 +1268,6 @@ class S29bImpossible840(ShotScene):
         def _s29b_motion(scene):
             attach_fg_float(scene, gauge, amp=0.03, freq=1.4)
             attach_fg_pulse(scene, short_rail, base_opacity=0.85, amp=0.15, freq=2.2)
-            scene.play(
-                Circumscribe(short_callout, color=coral_c, fade_out=False),
-                Indicate(gauge, scale_factor=1.05, color=ui_color(GOLD, C.BG)),
-                run_time=1.1,
-                rate_func=EASE.expressive,
-            )
 
         show(
             self,
@@ -1246,6 +1281,16 @@ class S29bImpossible840(ShotScene):
             place_head=False,
             head_cue="المستحيل",
             fg_motion=_s29b_motion,
+            live_beats=lambda: [
+                (
+                    [
+                        Circumscribe(short_callout, color=coral_c, fade_out=False),
+                        Indicate(gauge, scale_factor=1.05, color=ui_color(GOLD, C.BG)),
+                    ],
+                    1.1,
+                    EASE.expressive,
+                ),
+            ],
         )
 
 
