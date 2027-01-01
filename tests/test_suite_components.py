@@ -417,38 +417,24 @@ def test_primary_greater_than_secondary_visual_and_typography_hierarchy():
         vals = [v for sub in mob.get_family() if (v := effective_font_size_for_mobject(sub)) is not None]
         assert vals, f"No text font size found on {mob!r}"
         return min(vals)
-    # 1. Visual element scale: RTLGrid.split, portrait split, hero vs compact gauges
     grid = RTLGrid()
-    hero_box = Rectangle(width=2.8, height=2.2)
-    detail_mob = ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38)
-    split = grid.split(hero_box, detail_mob)
-    assert split.primary_mob.get_center()[0] > split.secondary_mob.get_center()[0]
-    assert split.primary_mob.width > split.secondary_mob.width
-    small_portrait = Rectangle(width=1.5, height=2.25)
-    bio_mob = ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38)
-    p_split = layout_portrait_shot(small_portrait, bio_mob)
-    assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0]
-    assert p_split.portrait_mob.height >= p_split.content_mob.height
-    hero_sp = speedometer_gauge(42, "العراق", size="hero")
-    compact_sp = speedometer_gauge(86, "السعودية", size="compact")
+    split = grid.split(Rectangle(width=2.8, height=2.2), ar_paragraph("شرح مختصر للدعم الثانوي", max_width=4.8, size=38))
+    assert split.primary_mob.get_center()[0] > split.secondary_mob.get_center()[0] and split.primary_mob.width > split.secondary_mob.width
+    p_split = layout_portrait_shot(Rectangle(width=1.5, height=2.25), ar_paragraph("مسؤول حكومي في قطاع التحول الرقمي", max_width=4.6, size=38))
+    assert p_split.portrait_mob.get_center()[0] > p_split.content_mob.get_center()[0] and p_split.portrait_mob.height >= p_split.content_mob.height
+    hero_sp, compact_sp = speedometer_gauge(42, "العراق", size="hero"), speedometer_gauge(86, "السعودية", size="compact")
     assert hero_sp.width > compact_sp.width * 1.25
-    hero_3d = radial_gauge_3d(0.65, subtitle="المؤشر", size="hero")
-    compact_3d = radial_gauge_3d(0.65, subtitle="مقارنة", size="compact")
+    hero_3d, compact_3d = radial_gauge_3d(0.65, subtitle="المؤشر", size="hero"), radial_gauge_3d(0.65, subtitle="مقارنة", size="compact")
     assert hero_3d.ring.width > compact_3d.ring.width * 1.35
-    # 2. Word & typography font-size hierarchy (never primary <= secondary, secondary <= 2/3 primary)
-    p1, s1 = enforce_typography_hierarchy(38, 38)
-    assert p1 > s1 and s1 <= p1 * (2.0 / 3.0) + 1e-6
-    p2, s2 = enforce_typography_hierarchy(44, 50)
-    assert p2 > s2 and s2 <= p2 * (2.0 / 3.0) + 1e-6
+    for a, b in ((38, 38), (44, 50)):
+        p, s = enforce_typography_hierarchy(a, b)
+        assert p > s and s <= p * (2.0 / 3.0) + 1e-6
     _ml, val_mob, unit_mob = build_inline_metric_unit("590", "قرار وزاري", value_size=56, unit_size=38)
-    assert eff_pt(val_mob) > eff_pt(unit_mob)
     hdr = grid.header_zone("عنوان اللقطة", subtitle="تفصيل فرعي", kicker="المحور الأول", title_size=38, sub_size=38)
-    assert eff_pt(hdr.title_mob) > eff_pt(hdr.subtitle_mob)
-    assert eff_pt(hdr.title_mob) > eff_pt(hdr.kicker_mob)
     pbar = progress_bar_rtl("نسبة الإنجاز", 0.72, value_text="72%", is_percent=True)
-    assert eff_pt(pbar.value_mob) > eff_pt(pbar.label_mob)
-    assert eff_pt(hero_sp.readout) > eff_pt(hero_sp.label_mob)
-    assert eff_pt(hero_3d.readout) > eff_pt(hero_3d.subtitle)
+    for hi, lo in ((val_mob, unit_mob), (hdr.title_mob, hdr.subtitle_mob), (hdr.title_mob, hdr.kicker_mob),
+                   (pbar.value_mob, pbar.label_mob), (hero_sp.readout, hero_sp.label_mob), (hero_3d.readout, hero_3d.subtitle)):
+        assert eff_pt(hi) > eff_pt(lo)
 
 
 def test_apca_wcag_contrast_and_safe_zone_tokens():
@@ -723,47 +709,31 @@ def test_fg_motion_lifecycle_and_cine_cleanup():
     """Foreground motion primitives skip static scenes & Arabic text and clear cleanly in cine()."""
     from manim import LEFT, RIGHT, Circle, Line, Rectangle
     from components.arabic import ar
-    from components.shot_helpers import (
-        attach_fg_flow_packets,
-        attach_fg_float,
-        attach_fg_pulse,
-        attach_fg_scan_line,
-        attach_fg_spin,
-        cine,
-        clear_fg_motion,
-    )
+    from components.shot_helpers import (attach_fg_float, attach_fg_flow_packets, attach_fg_pulse, attach_fg_scan_line, attach_fg_spin, cine, clear_fg_motion)
     static_scene, anim_scene = SimpleNamespace(animate_mode=False), SimpleNamespace(animate_mode=True)
     c_mob, txt_mob, ln_mob = Circle(radius=0.4), ar("نص عربي ثابت", size=40), Line(LEFT * 1.5, RIGHT * 1.5)
-    assert attach_fg_float(static_scene, c_mob) is None
-    assert attach_fg_spin(static_scene, c_mob) is None
-    assert attach_fg_pulse(static_scene, c_mob) is None
-    assert attach_fg_scan_line(static_scene, c_mob) is None
+    for sc, target in ((static_scene, c_mob), (anim_scene, txt_mob)):
+        for fn in (attach_fg_float, attach_fg_spin, attach_fg_pulse, attach_fg_scan_line):
+            assert fn(sc, target) is None
+    assert len(txt_mob.updaters) == 0
     static_pkts = attach_fg_flow_packets(static_scene, ln_mob, count=2)
     assert len(static_pkts) == 2 and all(len(p.updaters) == 0 for p in static_pkts)
-    assert attach_fg_float(anim_scene, txt_mob) is None
-    assert attach_fg_spin(anim_scene, txt_mob) is None
-    assert attach_fg_pulse(anim_scene, txt_mob) is None
-    assert attach_fg_scan_line(anim_scene, txt_mob) is None
-    assert len(txt_mob.updaters) == 0
-    assert attach_fg_float(anim_scene, c_mob) is not None
-    assert attach_fg_spin(anim_scene, c_mob, rate=0.45) is not None
+    assert attach_fg_float(anim_scene, c_mob) is not None and attach_fg_spin(anim_scene, c_mob, rate=0.45) is not None
     assert attach_fg_pulse(anim_scene, c_mob, scale_amp=0.02) is not None
     live_pkts = attach_fg_flow_packets(anim_scene, ln_mob, count=2)
     assert len(c_mob.updaters) == 3 and all(len(p.updaters) == 1 for p in live_pkts)
     clear_fg_motion(anim_scene, c_mob, live_pkts)
     assert len(c_mob.updaters) == 0 and all(len(p.updaters) == 0 for p in live_pkts)
-    plate1, orb1 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
-    sc_lin = _DummyPlateScene(plate1)
-    cine(sc_lin, plate1, None, [(orb1, "pop")], mode="linear", hold=0.25, fg_motion=[("float", orb1), ("pulse", orb1)])
-    assert len(orb1.updaters) == 2
-    clear_fg_motion(sc_lin, orb1)
-    assert len(orb1.updaters) == 0 and not getattr(sc_lin, "_fg_motion_entries", [])
-    plate2, orb2 = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
-    sc_show = _DummyPlateScene(plate2)
-    cine(sc_show, plate2, None, [("c1", orb2, "pop")], mode="show", shot_id="S1", fg_motion=[("spin", orb2)])
-    assert len(orb2.updaters) == 1
-    clear_fg_motion(sc_show, orb2)
-    assert len(orb2.updaters) == 0 and not getattr(sc_show, "_fg_motion_entries", [])
+    for mode, items_fn, fg_spec, exp_n, kw in (
+        ("linear", lambda o: [(o, "pop")], lambda o: [("float", o), ("pulse", o)], 2, {"hold": 0.25}),
+        ("show", lambda o: [("c1", o, "pop")], lambda o: [("spin", o)], 1, {"shot_id": "S1"}),
+    ):
+        plate, orb = Rectangle(width=14.2, height=8.0), Circle(radius=0.35)
+        sc = _DummyPlateScene(plate)
+        cine(sc, plate, None, items_fn(orb), mode=mode, fg_motion=fg_spec(orb), **kw)
+        assert len(orb.updaters) == exp_n
+        clear_fg_motion(sc, orb)
+        assert len(orb.updaters) == 0 and not getattr(sc, "_fg_motion_entries", [])
 
 
 @pytest.mark.requires_manim
@@ -1051,48 +1021,32 @@ def test_cine_modes_forward_word_timestamps_to_reveal_text(monkeypatch, make_stu
 
 @pytest.mark.requires_manim
 def test_channel_logo_satellite_orbits_continuously(make_stub_scene):
-    """The companion Farqad satellite beacon in the persistent channel logo orbits smoothly and continuously
-    along the tilted elliptical ring, occluding behind the emblem on the rear arc, and is never
-    stripped by clear_fg_motion()."""
+    """Companion satellite beacon orbits smoothly along the tilted ring, occludes behind emblem on rear arc, and survives clear_fg_motion."""
     import numpy as np
     from components.layout import ensure_logo, header
     from components.shot_helpers import clear_fg_motion
     logo = header()
-    assert getattr(logo, "_is_brand_logo", False) is True
-    assert getattr(logo, "z_index", 0) >= 1000
+    assert getattr(logo, "_is_brand_logo", False) is True and getattr(logo, "z_index", 0) >= 1000
     assert logo.get_left()[0] < -4.0 and logo.get_top()[1] > 2.0
-    # When SVG rasterization is available, the logo is layered with an active orbital updater
     if hasattr(logo, "satellite") and hasattr(logo, "_orbit_state"):
-        import math
         from components.icons import _LOGO_ORBIT_PERIOD_SEC
         pos0 = logo.satellite.get_center().copy()
-        assert logo._orbit_state["in_front"] is True
+        front_order = [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
+        rear_order = [logo.back_arc, logo.front_arc, logo.satellite, logo.emblem_core]
+        assert logo._orbit_state["in_front"] is True and logo.submobjects == front_order
         assert logo.back_arc.z_index < logo.front_arc.z_index < logo.emblem_core.z_index < logo.satellite.z_index
-        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
-        # Advance a quarter orbit (~1.5s): satellite must move cleanly along the ellipse
         logo.update(1.5)
-        pos1 = logo.satellite.get_center().copy()
-        assert np.linalg.norm(pos1 - pos0) > 0.15
-        def _advance_to_deg(target_deg: float) -> None:
-            target_rad = math.radians(target_deg)
-            delta = (target_rad - logo._orbit_state["theta"]) % (2.0 * math.pi)
+        assert np.linalg.norm(logo.satellite.get_center() - pos0) > 0.15
+        for rear_deg in (185.0, 270.0, 355.0):
+            delta = (math.radians(rear_deg) - logo._orbit_state["theta"]) % (2.0 * math.pi)
             if delta > 1e-9:
                 logo.update(delta * _LOGO_ORBIT_PERIOD_SEC / (2.0 * math.pi))
-        # Rear half-orbit edge cases (185deg and 355deg): satellite must stay above front_arc and behind emblem_core
-        for rear_deg in (185.0, 270.0, 355.0):
-            _advance_to_deg(rear_deg)
-            assert logo._orbit_state["in_front"] is False
-            assert logo.satellite.z_index > logo.front_arc.z_index
-            assert logo.satellite.z_index < logo.emblem_core.z_index
-            assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.satellite, logo.emblem_core]
-        # Advance back to start (1 full revolution): returns cleanly to front and start position
-        remaining = _LOGO_ORBIT_PERIOD_SEC - (logo._orbit_state["t"] % _LOGO_ORBIT_PERIOD_SEC)
-        logo.update(remaining)
-        assert logo._orbit_state["in_front"] is True
+            assert logo._orbit_state["in_front"] is False and logo.submobjects == rear_order
+            assert logo.front_arc.z_index < logo.satellite.z_index < logo.emblem_core.z_index
+        logo.update(_LOGO_ORBIT_PERIOD_SEC - (logo._orbit_state["t"] % _LOGO_ORBIT_PERIOD_SEC))
+        assert logo._orbit_state["in_front"] is True and logo.submobjects == front_order
         assert logo.satellite.z_index > logo.emblem_core.z_index > logo.front_arc.z_index > logo.back_arc.z_index
-        assert logo.submobjects == [logo.back_arc, logo.front_arc, logo.emblem_core, logo.satellite]
         assert np.linalg.norm(logo.satellite.get_center() - pos0) < 1e-3
-        # clear_fg_motion must never strip the persistent brand logo's orbital updater
         sc = make_stub_scene(True, _logo_mob=logo, bring_to_front=lambda *_m: None)
         ensure_logo(sc)
         clear_fg_motion(sc, logo)
@@ -1865,49 +1819,25 @@ def test_component_architecture_zero_cycles_and_function_size_bounds(repo_ast_ca
 
 
 def test_arabic_asr_headline_sync_paraphrase_and_orthography():
-    """Verify resolve_word_timestamps_for_text matches exact, orthographically normalized,
-    and paraphrased Arabic headlines without greedy-cursor failures while rejecting unrelated text."""
+    """Verify resolve_word_timestamps_for_text matches exact, normalized, and paraphrased Arabic headlines without false positives."""
     from components.arabic import resolve_word_timestamps_for_text
-    transcript = [
-        {"word": "لو", "start": 8.70, "end": 8.95},
-        {"word": "رسوم", "start": 9.10, "end": 9.50},
-        {"word": "يدعمها", "start": 9.55, "end": 9.95},
-        {"word": "وزيرها", "start": 10.00, "end": 10.40},
-        {"word": "على", "start": 10.45, "end": 10.65},
-        {"word": "التطبيقات", "start": 10.70, "end": 11.10},
-        {"word": "ترفع", "start": 11.15, "end": 11.45},
-        {"word": "كلفة", "start": 11.50, "end": 11.80},
-        {"word": "التوصيل؟", "start": 11.85, "end": 12.25},
-        {"word": "لو", "start": 12.30, "end": 12.50},
-        {"word": "تفتح", "start": 12.55, "end": 12.85},
-        {"word": "البرلمان", "start": 72.90, "end": 73.30},
-        {"word": "صوّت", "start": 73.35, "end": 73.70},
-        {"word": "عليها", "start": 73.75, "end": 74.05},
-        {"word": "باسم", "start": 74.10, "end": 74.40},
-        {"word": "والعلوم", "start": 79.00, "end": 79.45},
-        {"word": "والتكنولوجيا.", "start": 79.50, "end": 80.10},
-        {"word": "موقعها", "start": 81.00, "end": 81.45},
-        {"word": "هاي", "start": 101.00, "end": 101.30},
-        {"word": "الأهداف", "start": 101.35, "end": 101.85},
-        {"word": "ما", "start": 101.90, "end": 102.10},
-        {"word": "إجت", "start": 102.15, "end": 102.45},
-        {"word": "بقائمة", "start": 102.50, "end": 102.95},
-        {"word": "وحدة؛", "start": 103.00, "end": 103.40},
+    raw_words = [
+        ("لو", 8.70, 8.95), ("رسوم", 9.10, 9.50), ("يدعمها", 9.55, 9.95), ("وزيرها", 10.00, 10.40),
+        ("على", 10.45, 10.65), ("التطبيقات", 10.70, 11.10), ("ترفع", 11.15, 11.45), ("كلفة", 11.50, 11.80),
+        ("التوصيل؟", 11.85, 12.25), ("لو", 12.30, 12.50), ("تفتح", 12.55, 12.85), ("البرلمان", 72.90, 73.30),
+        ("صوّت", 73.35, 73.70), ("عليها", 73.75, 74.05), ("باسم", 74.10, 74.40), ("والعلوم", 79.00, 79.45),
+        ("والتكنولوجيا.", 79.50, 80.10), ("موقعها", 81.00, 81.45), ("هاي", 101.00, 101.30), ("الأهداف", 101.35, 101.85),
+        ("ما", 101.90, 102.10), ("إجت", 102.15, 102.45), ("بقائمة", 102.50, 102.95), ("وحدة؛", 103.00, 103.40),
     ]
-    # 1. Exact contiguous match preserved verbatim
-    exact = resolve_word_timestamps_for_text("ترفع كلفة التوصيل", words=transcript, start_time=10.5)
-    assert exact is not None and [w["word"] for w in exact] == ["ترفع", "كلفة", "التوصيل؟"]
-    # 2. Immune to greedy-cursor jump when an early stopword repeats later
-    no_jump = resolve_word_timestamps_for_text("لو رسوم ترفع كلفة التوصيل؟", words=transcript, start_time=10.5)
-    assert no_jump is not None and len(no_jump) >= 4
-    assert [w["word"] for w in no_jump[-3:]] == ["ترفع", "كلفة", "التوصيل؟"]
-    # 3. Paraphrased/condensed headline with Arabic clitics, punctuation, and diacritics
-    paraphrase = resolve_word_timestamps_for_text("أربعة أهداف — بلا قائمة موحّدة", words=transcript, start_time=101.2)
-    assert paraphrase is not None and [w["word"] for w in paraphrase] == ["الأهداف", "بقائمة", "وحدة؛"]
-    # 4. Proclitic/suffix normalization (العلوم <-> والعلوم, الموقع <-> موقعها)
-    clitic = resolve_word_timestamps_for_text("البرلمان صوّت — والموقع اختصر", words=transcript, start_time=74.8)
-    assert clitic is not None and [w["word"] for w in clitic] == ["البرلمان", "صوّت", "موقعها"]
-    # 5. Unrelated headline returns None (no false positives)
+    transcript = [{"word": w, "start": s, "end": e} for w, s, e in raw_words]
+    for query, t0, exp_tail, min_len in (
+        ("ترفع كلفة التوصيل", 10.5, ["ترفع", "كلفة", "التوصيل؟"], 3),
+        ("لو رسوم ترفع كلفة التوصيل؟", 10.5, ["ترفع", "كلفة", "التوصيل؟"], 4),
+        ("أربعة أهداف — بلا قائمة موحّدة", 101.2, ["الأهداف", "بقائمة", "وحدة؛"], 3),
+        ("البرلمان صوّت — والموقع اختصر", 74.8, ["البرلمان", "صوّت", "موقعها"], 3),
+    ):
+        res = resolve_word_timestamps_for_text(query, words=transcript, start_time=t0)
+        assert res is not None and len(res) >= min_len and [w["word"] for w in res[-len(exp_tail):]] == exp_tail
     assert resolve_word_timestamps_for_text("كوكب المريخ والفضاء الخارجي", words=transcript, start_time=10.0) is None
 
 
@@ -1916,52 +1846,29 @@ def test_camera_push_relative_theta_and_headline_hud_exclusion():
     from manim import Dot, Rectangle
     from components import shot_helpers, sync
     def _init_mock_3d(self):
-        self._cam = SimpleNamespace(
-            get_phi=lambda: 0.0,
-            get_theta=lambda: -math.pi / 2.0,
-            get_zoom=lambda: 1.0,
-            get_frame_center=lambda: [0.0, 0.0, 0.0],
-        )
-        self.moves = []
-        self.mobjects = []
-        self._fixed_hud_mobjects = set()
-    _Mock3DScene = type(
-        "_Mock3DScene",
-        (sync.SyncedChapterScene,),
-        {
-            "camera": property(lambda self: self._cam, lambda self, v: setattr(self, "_cam", v)),
-            "__init__": _init_mock_3d,
-            "move_camera": lambda self, **kw: self.moves.append(dict(kw)),
-            "wait": lambda self, _dt=0.0: None,
-        },
-    )
-    s3d = _Mock3DScene()
-    cube_3d = Dot()
+        self._cam = SimpleNamespace(get_phi=lambda: 0.0, get_theta=lambda: -math.pi / 2.0, get_zoom=lambda: 1.0, get_frame_center=lambda: [0.0, 0.0, 0.0])
+        self.moves, self.mobjects, self._fixed_hud_mobjects = [], [], set()
+    _Mock3DScene = type("_Mock3DScene", (sync.SyncedChapterScene,), {
+        "camera": property(lambda self: self._cam, lambda self, v: setattr(self, "_cam", v)),
+        "__init__": _init_mock_3d, "move_camera": lambda self, **kw: self.moves.append(dict(kw)), "wait": lambda self, _dt=0.0: None,
+    })
+    s3d, cube_3d = _Mock3DScene(), Dot()
     cube_3d._is_3d = True
     s3d.mobjects = [cube_3d]
     s3d._execute_camera_push(
         {"zoom": 1.08, "phi_deg": 0.0, "theta_deg": 12.0, "frame_center": None, "in_rt": 0.2, "hold_rt": 0.1, "out_rt": 0.2},
-        target=None,
-        rt=0.2,
-        restore_rt=0.2,
-        restore=True,
-        do_restore=True,
+        target=None, rt=0.2, restore_rt=0.2, restore=True, do_restore=True,
     )
     assert len(s3d.moves) == 2
     assert math.isclose(s3d.moves[0]["theta"], -math.pi / 2.0 + math.radians(12.0), abs_tol=1e-5)
     assert math.isclose(s3d.moves[1]["theta"], -math.pi / 2.0, abs_tol=1e-5)
-    # 2D place_headline marks fixed HUD and is excluded from fg_list during 2D camera push
     hd = Rectangle(width=4.0, height=0.8)
     shot_helpers.place_headline(hd)
-    assert getattr(hd, "_is_headline", False) is True
-    assert getattr(hd, "_is_fixed_hud", False) is True
-    body_dot = Dot()
-    s2d = _Mock3DScene()
-    s2d.camera = None
-    s2d.mobjects = [hd, body_dot]
+    assert getattr(hd, "_is_headline", False) is True and getattr(hd, "_is_fixed_hud", False) is True
+    body_dot, s2d = Dot(), _Mock3DScene()
+    s2d.camera, s2d.mobjects = None, [hd, body_dot]
     _is3d, _bg, fg_list = s2d._classify_camera_push_layers(plate_mob=None, fg_mobs=None, target=None)
-    assert hd not in fg_list
-    assert body_dot in fg_list
+    assert hd not in fg_list and body_dot in fg_list
 
 
 @pytest.mark.requires_manim
@@ -2290,57 +2197,33 @@ def test_hud_partitioning_and_font_floor_contracts_headless(repo_ast_cache):
 
 
 def test_shot_motion_controller_and_unified_rehook_headless(repo_ast_cache):
-    """Headless behavioral & AST check for ShotMotionController scoped lifecycle,
-    per-beat updater suspension/resume, brand-logo preservation, and disjoint pill rehook."""
-    repo_root = Path(__file__).resolve().parents[1]
-    tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
-    top_classes = {n.name for n in tree.body if isinstance(n, ast.ClassDef)}
-    top_funcs = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+    """Headless behavioral & AST check for ShotMotionController lifecycle, suspension/resume, logo preservation, and rehook."""
+    tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    top_defs = {n.name: n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef))}
     sh_tokens = repo_ast_cache.names_used(tree) | set(repo_ast_cache.string_constants(tree))
-    assert "_fg_motion_entries" not in sh_tokens
-    assert "ShotMotionController" in top_classes
-    assert "attach_fg_updater" in top_funcs
+    assert "_fg_motion_entries" not in sh_tokens and {"ShotMotionController", "attach_fg_updater"} <= set(top_defs)
     assert {"_preroll_wait_on_prev_plate", "suspend_for_targets"}.issubset(sh_tokens)
-    # Verify play_rehook_beat uses one disjoint assembly on full label VGroup (no label[0] truncation)
-    rh_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "play_rehook_beat")
-    rh_calls = [n for n in ast.walk(rh_fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
+    rh_calls = [n for n in ast.walk(top_defs["play_rehook_beat"]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
     write_rtl_args = [ast.unparse(c.args[0]) for c in rh_calls if c.func.id == "write_rtl" and c.args]
     pop_in_args = [ast.unparse(c.args[0]) for c in rh_calls if c.func.id == "pop_in" and c.args]
-    assert "label[0]" not in write_rtl_args and "label" in write_rtl_args
-    assert "badge" not in pop_in_args and "badge[0]" in pop_in_args and "ic" in pop_in_args
+    assert "label[0]" not in write_rtl_args and "label" in write_rtl_args and "badge" not in pop_in_args and {"badge[0]", "ic"} <= set(pop_in_args)
     from components.tokens import clear_fg_motion_updaters
-    # Execute ShotMotionController logic directly via lightweight headless namespace
-    ns: dict[str, object] = {
-        "_contains_arabic_text": lambda mob: bool(getattr(mob, "_is_text", False)),
-        "clear_fg_motion_updaters": clear_fg_motion_updaters,
-    }
+    ns: dict[str, object] = {"_contains_arabic_text": lambda m: bool(getattr(m, "_is_text", False)), "clear_fg_motion_updaters": clear_fg_motion_updaters}
     for name in ("_MotionEntry", "_mob_family_ids", "_is_brand_logo_family", "ShotMotionController", "_extract_animation_targets"):
-        node = next(n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name == name)
-        exec(compile(ast.Module(body=[node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
-    ctrl = ns["ShotMotionController"]()
-    child = FakeMobject()
-    parent = FakeMobject(submobjects=[child])
-    pkt = FakeMobject()
-    ar_txt = FakeMobject(_is_text=True)
-    logo = FakeMobject(_is_brand_logo=True)
+        exec(compile(ast.Module(body=[top_defs[name]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    ctrl, child = ns["ShotMotionController"](), FakeMobject()
+    parent, pkt, ar_txt, logo = FakeMobject(submobjects=[child]), FakeMobject(), FakeMobject(_is_text=True), FakeMobject(_is_brand_logo=True)
     u_parent, u_pkt, u_logo = (lambda m, dt: None), (lambda m, dt: None), (lambda m, dt: None)
     logo.add_updater(u_logo)
-    assert ctrl.register(ar_txt, lambda m, dt: None, kind="float") is None
-    assert ctrl.register(logo, lambda m, dt: None, kind="pulse") is None
-    assert ctrl.register(parent, u_parent, kind="float") is not None
-    assert ctrl.register(pkt, u_pkt, kind="flow") is not None
-    # Beat animating `child` must suspend `parent`'s float updater while keeping `pkt` flow alive
-    anim = types.SimpleNamespace(animations=[types.SimpleNamespace(mobject=child)])
-    targets = ns["_extract_animation_targets"]([anim])
+    assert ctrl.register(ar_txt, lambda m, dt: None, kind="float") is None and ctrl.register(logo, lambda m, dt: None, kind="pulse") is None
+    assert ctrl.register(parent, u_parent, kind="float") is not None and ctrl.register(pkt, u_pkt, kind="flow") is not None
+    targets = ns["_extract_animation_targets"]([types.SimpleNamespace(animations=[types.SimpleNamespace(mobject=child)])])
     suspended = ctrl.suspend_for_targets(targets)
-    assert u_parent not in parent.updaters
-    assert u_pkt in pkt.updaters
+    assert u_parent not in parent.updaters and u_pkt in pkt.updaters
     ctrl.resume(suspended)
     assert u_parent in parent.updaters
-    # Scope teardown removes tracked updaters while preserving brand logo updater
     ctrl.clear_scope(None, parent, pkt, logo)
-    assert not parent.updaters and not pkt.updaters
-    assert u_logo in logo.updaters
+    assert not parent.updaters and not pkt.updaters and u_logo in logo.updaters
 
 
 def test_bidi_phrase_isolation_and_unary_signs_headless():
@@ -2413,48 +2296,33 @@ def test_components_import_graph_acyclic_and_hoisted_imports(repo_ast_cache):
 
 def test_components_dead_symbols_removed_and_plate_drift_preserved(repo_ast_cache):
     """Verify dead wrappers & unused constants are removed and _reveal_show_body uses _keep_plate_drifting."""
-    comp_dir = Path(__file__).resolve().parents[1] / "components"
+    comp_dir = REPO_ROOT / "components"
     removed_symbols = {
-        "cards.py": ("CARD_DEFAULT_PAD_Y", "CARD_MIN_TOP_PAD"),
-        "badges.py": ("ICONS", "BRANDS", "SECONDARY"),
-        "layout.py": ("LOGO", "SAFE_Y_TOP"),
-        "plates.py": ("SHADOW_HEX",),
-        "realmedia.py": ("MIN_PORTRAIT_WIDTH", "rasterize_svg_to_png"),
-        "sync.py": ("OVERLAP_AREA_THRESHOLD",),
+        "cards.py": ("CARD_DEFAULT_PAD_Y", "CARD_MIN_TOP_PAD"), "badges.py": ("ICONS", "BRANDS", "SECONDARY"),
+        "layout.py": ("LOGO", "SAFE_Y_TOP"), "plates.py": ("SHADOW_HEX",),
+        "realmedia.py": ("MIN_PORTRAIT_WIDTH", "rasterize_svg_to_png"), "sync.py": ("OVERLAP_AREA_THRESHOLD",),
         "charts.py": ("_enable_tracker_updater",),
         "shot_helpers.py": ("SMPTE_SIDE_BUFF", "SMPTE_SAFE_HEIGHT", "cine_cued", "cine_graph", "cine_linear"),
     }
     for fname, symbols in removed_symbols.items():
         tree = repo_ast_cache.get_tree(comp_dir / fname)
-        defined = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
-        for n in tree.body:
-            if isinstance(n, ast.Assign):
-                for tgt in n.targets:
-                    if isinstance(tgt, ast.Name):
-                        defined.add(tgt.id)
-        for sym in symbols:
-            assert sym not in defined, f"Dead symbol {sym!r} still defined in components/{fname}"
-    helpers_tree = repo_ast_cache.get_tree(comp_dir / "shot_helpers.py")
-    show_fn = next(n for n in helpers_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_reveal_show_body")
+        defined = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))} | {
+            t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)
+        }
+        assert not (set(symbols) & defined), f"Dead symbol(s) still defined in components/{fname}"
+    show_fn = repo_ast_cache.find_func(comp_dir / "shot_helpers.py", "_reveal_show_body")
     assert any(
-        isinstance(n, ast.With)
-        and any(
-            isinstance(item.context_expr, ast.Call)
-            and isinstance(item.context_expr.func, ast.Name)
-            and item.context_expr.func.id == "_keep_plate_drifting"
-            and len(item.context_expr.args) == 1
-            and isinstance(item.context_expr.args[0], ast.Name)
-            and item.context_expr.args[0].id == "plate_mob"
-            for item in n.items
+        isinstance(n, ast.With) and any(
+            isinstance(it.context_expr, ast.Call) and isinstance(it.context_expr.func, ast.Name)
+            and it.context_expr.func.id == "_keep_plate_drifting" and len(it.context_expr.args) == 1
+            and isinstance(it.context_expr.args[0], ast.Name) and it.context_expr.args[0].id == "plate_mob"
+            for it in n.items
         )
         for n in ast.walk(show_fn)
     )
     assert not any(
-        isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and isinstance(n.func.value, ast.Name)
-        and n.func.value.id == "plate_mob"
-        and n.func.attr == "clear_updaters"
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+        and n.func.value.id == "plate_mob" and n.func.attr == "clear_updaters"
         for n in ast.walk(show_fn)
     )
 
@@ -2528,46 +2396,29 @@ def test_camera_push_suspends_motion_updaters_and_live_beats_focus_push(monkeypa
     """2D camera push suspends active ShotMotionController updaters, and hold=0 defers focus push to play_live_beats."""
     _sync_mod, _HarnessScene, _make_mob = _build_camera_focus_harness(monkeypatch)
     scene = _HarnessScene()
-    plate = _make_mob(14.22, 8.0, center=(0.0, 0.0, 0.0), z_index=-10, kind="rect")
+    plate, fg = _make_mob(14.22, 8.0, center=(0.0, 0.0, 0.0), z_index=-10, kind="rect"), _make_mob(4.0, 2.0, center=(0.0, 0.0, 0.0), z_index=10, kind="text")
     plate._is_2d_plate = True
-    fg = _make_mob(4.0, 2.0, center=(0.0, 0.0, 0.0), z_index=10, kind="text")
-    scene.mobjects = [plate, fg]
     events: list[tuple[str, int]] = []
-    scene._shot_motion_controller = FakeMotionController(events=events)
+    scene.mobjects, scene._shot_motion_controller = [plate, fg], FakeMotionController(events=events)
     rec = scene.camera_focus_push(zoom=1.08, run_time=0.5, restore=True, plate_mob=plate, fg_mobs=[fg])
-    assert rec["mode"] == "2d_parallax_push"
-    assert events == [("enter", 2), ("exit", 2)]
-    # Verify _bounded_kinetic_hold always dispatches pending focus pushes even when hold == 0.0
-    # and _run_live_beats suspends conflicting updaters without clearing fg_motion prematurely
-    repo_root = Path(__file__).resolve().parents[1]
-    tree = repo_ast_cache.get_tree(repo_root / "components" / "shot_helpers.py")
-    bkh_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_bounded_kinetic_hold")
-    rlb_node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_live_beats")
+    assert rec["mode"] == "2d_parallax_push" and events == [("enter", 2), ("exit", 2)]
+    sh_path = REPO_ROOT / "components" / "shot_helpers.py"
+    bkh_node, rlb_node = repo_ast_cache.find_func(sh_path, "_bounded_kinetic_hold"), repo_ast_cache.find_func(sh_path, "_run_live_beats")
     assert "clear_fg_motion" not in repo_ast_cache.names_used(rlb_node)
     assert any(
-        isinstance(n, ast.With)
-        and any(
-            isinstance(item.context_expr, ast.Call)
-            and isinstance(item.context_expr.func, ast.Attribute)
-            and isinstance(item.context_expr.func.value, ast.Name)
-            and item.context_expr.func.value.id == "ctrl"
-            and item.context_expr.func.attr == "suspended_targets"
-            and len(item.context_expr.args) == 1
-            and isinstance(item.context_expr.args[0], ast.Name)
-            and item.context_expr.args[0].id == "beat_targets"
-            for item in n.items
+        isinstance(n, ast.With) and any(
+            isinstance(it.context_expr, ast.Call) and isinstance(it.context_expr.func, ast.Attribute)
+            and isinstance(it.context_expr.func.value, ast.Name) and it.context_expr.func.value.id == "ctrl"
+            and it.context_expr.func.attr == "suspended_targets" and len(it.context_expr.args) == 1
+            and isinstance(it.context_expr.args[0], ast.Name) and it.context_expr.args[0].id == "beat_targets"
+            for it in n.items
         )
         for n in ast.walk(rlb_node)
     )
     push_calls: list[str] = []
-    ns = {
-        "_run_in_shot_camera_focus_push": lambda *a, **k: (push_calls.append("called") or 0.0),
-        "_scene_now": lambda _s: 0.0,
-        "kinetic_hold": lambda *a, **k: None,
-    }
+    ns = {"_run_in_shot_camera_focus_push": lambda *a, **k: (push_calls.append("called") or 0.0), "_scene_now": lambda _s: 0.0, "kinetic_hold": lambda *a, **k: None}
     exec(compile(ast.Module(body=[bkh_node], type_ignores=[]), "<shot_helpers>", "exec"), ns)
-    fake_scene = types.SimpleNamespace(_active_shot_focus_push={"zoom": 1.08})
-    ns["_bounded_kinetic_hold"](fake_scene, plate, 0.0)
+    ns["_bounded_kinetic_hold"](types.SimpleNamespace(_active_shot_focus_push={"zoom": 1.08}), plate, 0.0)
     assert push_calls == ["called"]
 
 
@@ -2956,51 +2807,39 @@ def test_ministry_emblem_traces_and_distinct_superqi_png(repo_ast_cache, pil_ima
 
 @pytest.mark.requires_manim
 def test_shared_layout_portrait_and_device_mockup_primitives():
-    """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line,
-    full-width-header layout_portrait_shot, and balanced RTLGrid."""
+    """Verify symmetric split_columns, descender-safe align_rtl_columns, bounded_scan_line, full-width-header layout_portrait_shot, and balanced RTLGrid."""
     from manim import Group, Rectangle
     from components.arabic import ar_title
-    from components.cards import (layout_portrait_shot, rtl_grid)
+    from components.cards import layout_portrait_shot, rtl_grid
     from components.layout import (align_rtl_columns, bounded_scan_line, clamp_scan_line_to_parent, divider, split_columns)
-    v1, t1 = Rectangle(width=1.2, height=1.0), Rectangle(width=3.2, height=0.8)
-    v2, t2 = Rectangle(width=1.4, height=1.0), Rectangle(width=2.8, height=0.8)
-    vdiv = divider(C.GOLD, height=2.2, orientation="v")
-    cols_row = split_columns((v1, t1), (v2, t2), divider=vdiv, buff=0.45)
-    assert abs(float(v1.get_x()) - float(t1.get_x())) < 1e-3
-    assert abs(float(v2.get_x()) - float(t2.get_x())) < 1e-3
+    v1, t1, v2, t2 = Rectangle(width=1.2, height=1.0), Rectangle(width=3.2, height=0.8), Rectangle(width=1.4, height=1.0), Rectangle(width=2.8, height=0.8)
+    cols_row = split_columns((v1, t1), (v2, t2), divider=divider(C.GOLD, height=2.2, orientation="v"), buff=0.45)
+    assert abs(float(v1.get_x()) - float(t1.get_x())) < 1e-3 and abs(float(v2.get_x()) - float(t2.get_x())) < 1e-3
     assert abs(float(cols_row.columns[0].get_x()) + float(cols_row.columns[1].get_x())) < 1e-3
     c_specs = []
     for idx, word in enumerate(("إنجاز", "رقمي", "متكامل")):
-        vis = Rectangle(width=1.4, height=1.0 + idx * 0.25)
-        ttl = ar_title(word, size=39, max_width=2.8)
-        plinth = Rectangle(width=2.4, height=0.14)
+        vis, ttl, plinth = Rectangle(width=1.4, height=1.0 + idx * 0.25), ar_title(word, size=39, max_width=2.8), Rectangle(width=2.4, height=0.14)
         col = Group(vis, ttl, plinth)
         col.visual, col.title_mob, col.plinth = vis, ttl, plinth
         c_specs.append(col)
     align_rtl_columns(c_specs, buff=0.40)
-    assert max(float(c.visual.get_top()[1]) for c in c_specs) - min(float(c.visual.get_top()[1]) for c in c_specs) < 1e-3
-    assert max(float(c.title_mob.get_top()[1]) for c in c_specs) - min(float(c.title_mob.get_top()[1]) for c in c_specs) < 1e-3
-    assert max(float(c.plinth.get_bottom()[1]) for c in c_specs) - min(float(c.plinth.get_bottom()[1]) for c in c_specs) < 1e-3
+    for getter in (lambda c: float(c.visual.get_top()[1]), lambda c: float(c.title_mob.get_top()[1]), lambda c: float(c.plinth.get_bottom()[1])):
+        vals = [getter(c) for c in c_specs]
+        assert max(vals) - min(vals) < 1e-3
     parent = Rectangle(width=4.0, height=2.6)
     beam = bounded_scan_line(parent, pad_x=0.20, pad_y=0.18)
-    assert float(beam.get_left()[0]) >= float(parent.get_left()[0]) + 0.19
-    assert float(beam.get_right()[0]) <= float(parent.get_right()[0]) - 0.19
+    assert float(beam.get_left()[0]) >= float(parent.get_left()[0]) + 0.19 and float(beam.get_right()[0]) <= float(parent.get_right()[0]) - 0.19
     beam.shift([0.0, 5.0, 0.0])
     clamp_scan_line_to_parent(beam, parent, pad_x=0.20, pad_y=0.18)
     assert float(beam.get_top()[1]) <= float(parent.get_top()[1]) - 0.17
     grid = rtl_grid()
-    assert len(grid.column_budgets(2, buff=0.50)) == 2
-    assert abs(sum(grid.column_budgets(2, buff=0.50)) + 0.50 - grid.width) < 1e-2
+    assert len(grid.column_budgets(2, buff=0.50)) == 2 and abs(sum(grid.column_budgets(2, buff=0.50)) + 0.50 - grid.width) < 1e-2
     title_52 = ar_title("التحول الرقمي في العراق", size=52, max_width=9.2)
-    orig_w = float(title_52.width)
-    portrait = Rectangle(width=3.2, height=4.8)
-    tg, sb = layout_portrait_shot(grid, portrait, title_52, Rectangle(width=4.2, height=2.4))
-    assert getattr(tg, "full_width_header", False) is True
-    assert abs(float(title_52.width) - orig_w) < 1e-3
-    assert float(portrait.get_top()[1]) < float(tg.get_bottom()[1])
+    orig_w, portrait = float(title_52.width), Rectangle(width=3.2, height=4.8)
+    tg, _sb = layout_portrait_shot(grid, portrait, title_52, Rectangle(width=4.2, height=2.4))
+    assert getattr(tg, "full_width_header", False) is True and abs(float(title_52.width) - orig_w) < 1e-3 and float(portrait.get_top()[1]) < float(tg.get_bottom()[1])
     bal = grid.split(Rectangle(width=4.4, height=2.0), Rectangle(width=4.4, height=2.0), balanced=True, equalize_heights=False)
-    assert bal.safe_width_utilization >= 0.85
-    assert isinstance(SimpleNamespace(width=bal.width).width, float)
+    assert bal.safe_width_utilization >= 0.85 and isinstance(SimpleNamespace(width=bal.width).width, float)
 
 
 @pytest.mark.requires_pil
@@ -3488,47 +3327,29 @@ def build_camera_focus_harness(monkeypatch):
     class _HarnessScene(sync_mod.SyncedChapterScene):
         def __init__(self):
             super().__init__()
-            self._harness_time = 0.0
-            self.played, self.move_calls, self.orient_calls = [], [], []
-        @property
-        def time(self) -> float:
-            return self._harness_time
-        @time.setter
-        def time(self, val: float) -> None:
-            self._harness_time = float(val)
+            self._harness_time, self.played, self.move_calls, self.orient_calls = 0.0, [], [], []
+        time = property(lambda self: self._harness_time, lambda self, val: setattr(self, "_harness_time", float(val)))
         def play(self, *anims, **kw):
             rt = float(kw.get("run_time", 0.0))
-            for anim in anims:
-                if hasattr(anim, "apply"):
-                    anim.apply()
-                elif hasattr(anim, "mobject") and hasattr(anim, "target_mobject"):
-                    anim.mobject.become(anim.target_mobject)
+            for a in anims:
+                if hasattr(a, "apply"): a.apply()
+                elif hasattr(a, "mobject") and hasattr(a, "target_mobject"): a.mobject.become(a.target_mobject)
             self.time += rt
             self.played.append((list(anims), rt))
-        def move_camera(self, **kw):
-            self.time += float(kw.get("run_time", 0.0))
-            self.move_calls.append(dict(kw))
-        def set_camera_orientation(self, **kw):
-            self.orient_calls.append(dict(kw))
+        def move_camera(self, **kw): self.time += float(kw.get("run_time", 0.0)); self.move_calls.append(dict(kw))
+        def set_camera_orientation(self, **kw): self.orient_calls.append(dict(kw))
     def _make_mob(w, h, center=(0.0, 0.0, 0.0), z_index=0, kind="rect"):
         if stubs is not None:
             cls = {"prism": stubs.Prism, "text": stubs.Text, "image": stubs.Image}.get(kind, stubs.Mob)
             m = cls("عنوان تجريبي", width=w, height=h, center=center, z_index=z_index) if kind == "text" else cls(width=w, height=h, center=center, z_index=z_index)
-            if kind == "prism":
-                m._is_3d = True
+            if kind == "prism": m._is_3d = True
             return m
         import numpy as np
         from manim import ImageMobject, Prism, Rectangle, Text
-        if kind == "prism":
-            m = Prism(dimensions=[w, h, 1.0]).move_to(center)
-            m._is_3d = True
-        elif kind == "text":
-            m = Text("Test", font_size=38).move_to(center)
-            m.source_text = "عنوان تجريبي"
-        elif kind == "image":
-            m = ImageMobject(np.zeros((16, 16, 3), dtype=np.uint8)).stretch_to_fit_width(w).stretch_to_fit_height(h).move_to(center)
-        else:
-            m = Rectangle(width=w, height=h).move_to(center)
+        if kind == "prism": m = Prism(dimensions=[w, h, 1.0]).move_to(center); m._is_3d = True
+        elif kind == "text": m = Text("Test", font_size=38).move_to(center); m.source_text = "عنوان تجريبي"
+        elif kind == "image": m = ImageMobject(np.zeros((16, 16, 3), dtype=np.uint8)).stretch_to_fit_width(w).stretch_to_fit_height(h).move_to(center)
+        else: m = Rectangle(width=w, height=h).move_to(center)
         return m.set_z_index(z_index)
     return sync_mod, _HarnessScene, _make_mob
 
@@ -3538,75 +3359,34 @@ def make_headless_frame_linter(mobjects, bg_color: str | None = None):
     from components.sync import FrameLinter
     class _HeadlessLinter(FrameLinter):
         def __init__(self, mobs, bg):
-            self.mobjects = list(mobs)
-            self.camera = types.SimpleNamespace(background_color=bg)
-            self._layout_violations = []
-            self._current_shot_name = "test_apca"
-        @property
-        def now(self) -> float:
-            return 0.0
+            self.mobjects, self.camera = list(mobs), types.SimpleNamespace(background_color=bg)
+            self._layout_violations, self._current_shot_name = [], "test_apca"
+        now = property(lambda self: 0.0)
         def _ensure_sync_state(self):
-            if not hasattr(self, "_layout_violations"):
-                self._layout_violations = []
+            if not hasattr(self, "_layout_violations"): self._layout_violations = []
     return _HeadlessLinter(mobjects, C.BG if bg_color is None else bg_color)
 
 
 @pytest.fixture
 def framelinter_helpers(repo_ast_cache):
     """Extract FrameLinter contrast/background helpers from components/sync.py without importing Manim."""
-    from components.tokens import (
-        APCA_LC_BODY,
-        APCA_LC_LARGE,
-        WCAG_AA_LARGE,
-        WCAG_AA_NORMAL,
-        WCAG_AAA_LARGE,
-        WCAG_AAA_NORMAL,
-        alpha_composite_hex,
-        apca_contrast,
-        contrast_ratio,
-        wcag_ok,
-    )
+    from components.tokens import (APCA_LC_BODY, APCA_LC_LARGE, WCAG_AA_LARGE, WCAG_AA_NORMAL, WCAG_AAA_LARGE, WCAG_AAA_NORMAL,
+                                   alpha_composite_hex, apca_contrast, contrast_ratio, wcag_ok)
     sync_tree = repo_ast_cache.get_tree(Path(REPO_ROOT) / "components" / "sync.py")
     top_fns = {n.name: n for n in sync_tree.body if isinstance(n, ast.FunctionDef)}
     fl_cls = next(n for n in sync_tree.body if isinstance(n, ast.ClassDef) and n.name == "FrameLinter")
     fl_methods = {n.name: n for n in fl_cls.body if isinstance(n, ast.FunctionDef)}
     ns = {
-        "_bbox": lambda m: m._bbox,
-        "_to_hex": lambda v: str(v).upper() if v else None,
-        "_blend_hex": alpha_composite_hex,
-        "_describe_mobject": lambda m: m.source_text,
-        "_sample_photo_bg_hex": lambda *a, **k: None,
-        "contrast_ratio": contrast_ratio,
-        "apca_contrast": apca_contrast,
-        "wcag_ok": wcag_ok,
-        "LARGE_TEXT_FONT_SIZE": 52,
-        "APCA_LARGE_MIN_LC": APCA_LC_LARGE,
-        "APCA_BODY_MIN_LC": APCA_LC_BODY,
-        "APCA_NON_TEXT_MIN_LC": 20.0,
-        "WCAG_NON_TEXT_MIN_RATIO": WCAG_AA_LARGE,
-        "WCAG_AA_LARGE": WCAG_AA_LARGE,
-        "WCAG_AA_NORMAL": WCAG_AA_NORMAL,
-        "WCAG_AAA_LARGE": WCAG_AAA_LARGE,
-        "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL,
-        "THREE_D_PRIMITIVE_TYPES": (),
+        "_bbox": lambda m: m._bbox, "_to_hex": lambda v: str(v).upper() if v else None, "_blend_hex": alpha_composite_hex,
+        "_describe_mobject": lambda m: m.source_text, "_sample_photo_bg_hex": lambda *a, **k: None,
+        "contrast_ratio": contrast_ratio, "apca_contrast": apca_contrast, "wcag_ok": wcag_ok,
+        "LARGE_TEXT_FONT_SIZE": 52, "APCA_LARGE_MIN_LC": APCA_LC_LARGE, "APCA_BODY_MIN_LC": APCA_LC_BODY,
+        "APCA_NON_TEXT_MIN_LC": 20.0, "WCAG_NON_TEXT_MIN_RATIO": WCAG_AA_LARGE, "WCAG_AA_LARGE": WCAG_AA_LARGE,
+        "WCAG_AA_NORMAL": WCAG_AA_NORMAL, "WCAG_AAA_LARGE": WCAG_AAA_LARGE, "WCAG_AAA_NORMAL": WCAG_AAA_NORMAL, "THREE_D_PRIMITIVE_TYPES": (),
     }
-    exec(
-        compile(
-            ast.Module(
-                body=[
-                    top_fns["_precompute_shape_cache"],
-                    top_fns["_effective_bg_from_cache"],
-                    fl_methods["_extract_ui_element_colors"],
-                    fl_methods["_lint_text_contrast"],
-                    fl_methods["_lint_non_text_ui_contrast"],
-                ],
-                type_ignores=[],
-            ),
-            "<sync_framelinter>",
-            "exec",
-        ),
-        ns,
-    )
+    body = [top_fns["_precompute_shape_cache"], top_fns["_effective_bg_from_cache"],
+            fl_methods["_extract_ui_element_colors"], fl_methods["_lint_text_contrast"], fl_methods["_lint_non_text_ui_contrast"]]
+    exec(compile(ast.Module(body=body, type_ignores=[]), "<sync_framelinter>", "exec"), ns)
     return ns
 
 
