@@ -8223,7 +8223,7 @@ def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: 
     ar_s, ar_v, count, _ = build_video.generate_captions(
         script_path=EPISODE_DIR / "script-round36.txt", out_dir=scratch, episode="iraq-digital-govt"
     )
-    assert ar_s.is_file() and ar_v.is_file() and count == 522
+    assert ar_s.is_file() and ar_v.is_file() and count == 519
 
 
 def test_end_screen_window_top_region_captions_and_cadence_gates(tmp_path: Path, repo_ast_cache):
@@ -8375,4 +8375,99 @@ def test_package_delivery_clip_ocr_status_manifest_and_fail_closed(tmp_path: Pat
     with pytest.raises(SystemExit, match="tesseract.*unavailable"):
         package_delivery.main(["--out", str(out_strict), *base_args, "--strict-clip-ocr"])
     assert not (out_strict / "manifest.json").exists()
+
+
+def test_bilingual_caption_splitter_guards_and_defer_fallback():
+    """Verify bilingual splitter guards (<2-word ban, NO_LINE_END_EN, Arabic numerals, clause pairing) and fallback."""
+    from pipeline import captions as cap_mod, localization_and_publish as lap
+
+    # 1) Rejects <2-word inputs and impossible tight left_cap_ms -> returns None
+    assert (
+        lap._lp_split_to_fit_left(
+            ["كلمة", "ثانية"], ["one", "two"], left_cap_ms=2000, right_cap_ms=2000, max_cpl=42, max_cps=17.0
+        )
+        is None
+    )
+    assert (
+        lap._lp_split_to_fit_left(
+            ["ميزانية", "تسعمية", "وخمسين", "مليار", "دينار"],
+            ["budget", "of", "nine", "hundred", "fifty", "billion"],
+            left_cap_ms=850, right_cap_ms=3000, max_cpl=42, max_cps=17.0,
+        )
+        is None
+    )
+    # 2) Never splits Arabic compound numerals or ends EN left half on NO_LINE_END_EN
+    for ar_num, en_num in (
+        ("المبلغ تسعمية وخمسين مليار دينار عراقي تقريباً.", "The sum is nine hundred fifty billion Iraqi dinars."),
+        ("القرار صدر بسنة ألفين وستة وعشرين رسمياً.", "The decision was issued in twenty twenty six officially."),
+        ("بدأ المشروع بألفين وتسعطعش قبل التوسعة الكبيرة.", "The project began in twenty nineteen before expansion."),
+    ):
+        sp = lap._lp_split_to_fit_left(
+            ar_num.split(), en_num.split(), left_cap_ms=2200, right_cap_ms=2500, max_cpl=42, max_cps=17.0
+        )
+        assert sp is not None
+        la, ra, le, re_ = sp
+        la_w = " ".join(cap_mod.strip_bidi_controls(x) for x in la).split()
+        ra_w = " ".join(cap_mod.strip_bidi_controls(x) for x in ra).split()
+        le_w, re_w = " ".join(le).split(), " ".join(re_).split()
+        assert len(la_w) >= 2 and len(ra_w) >= 2 and len(le_w) >= 2 and len(re_w) >= 2
+        assert not cap_mod.is_arabic_mid_number_break(la_w[-1], ra_w[0])
+        assert not cap_mod.is_banned_line_end_en_word(le_w[-1])
+    # 3) Prefers paired clause punctuation and wraps EN without banned line endings
+    sp_clause = lap._lp_split_to_fit_left(
+        "الهدف الأول واضح جداً، والهدف الثاني يحتاج تمويل مستقر.".split(),
+        "The first goal is clear, and the second needs steady funding.".split(),
+        left_cap_ms=1600, right_cap_ms=2400, max_cpl=42, max_cps=17.0,
+    )
+    assert sp_clause is not None
+    assert cap_mod.strip_bidi_controls(" ".join(sp_clause[0])).strip().endswith("،")
+    assert " ".join(sp_clause[2]).strip().endswith(",")
+    en_sample = "Minister confirmed the budget for the digital transformation plan".split()
+    wrapped_en = lap._lp_wrap_en_words(en_sample, max_cpl=36)
+    assert wrapped_en is not None and not cap_mod.is_banned_line_end_en_word(wrapped_en[0].split()[-1])
+    # 4) _lp_pack_window_to_shot_cuts defers cleanly to the next interval when left_cap cannot hold a valid split
+    cues_in = [{"start": 0.0, "end": 4.0, "lines": [cap_mod.apply_rtl_marks("ميزانية تسعمية وخمسين مليار دينار")]}]
+    en_in = [["budget of nine hundred fifty billion"]]
+    out_ar, out_en = lap._lp_pack_window_to_shot_cuts(
+        cues_in, en_in, [1000], win_start_ms=0, win_end_ms=5000, max_cps=17.0, max_cpl=42,
+        min_gap_ms=84, pref_gap_ms=100, anchor_local_indices=set(),
+    )
+    assert len(out_ar) == 1 and len(out_en) == 1 and float(out_ar[0]["start"]) >= 1.0
+
+
+def test_caption_hygiene_orphans_en_ends_mid_numbers_and_manifest_parity(repo_ast_cache):
+    """Verify validator flags orphans, NO_LINE_END_EN, and AR mid-number breaks, and verify seg_0178 & name parity."""
+    from pipeline import captions as cap_mod
+
+    # 1) Non-SFX single-word orphan is flagged; bracketed SFX cue is allowed
+    orphan_probs = cap_mod.check_caption_hygiene([{"start": 0.0, "end": 1.2, "lines": ["العراق."]}])
+    assert any("single-word non-SFX orphan" in m for _, m in orphan_probs)
+    sfx_probs = cap_mod.check_caption_hygiene([{"start": 0.0, "end": 1.2, "lines": ["[موسيقى]"]}])
+    assert not any("single-word non-SFX orphan" in m for _, m in sfx_probs)
+    # 2) Arabic mid-number break across consecutive cues is flagged
+    num_probs = cap_mod.check_caption_hygiene([
+        {"start": 0.0, "end": 1.5, "lines": ["المبلغ تسعمية"]},
+        {"start": 1.6, "end": 3.0, "lines": ["وخمسين مليار"]},
+    ])
+    assert any("Arabic mid-number cue break" in m for _, m in num_probs)
+    # 3) English banned line-end word is flagged, while terminal-punctuated phrasal verbs pass
+    en_probs = cap_mod.validate(
+        [{"start": 0.0, "end": 3.0, "lines": ["The ministry asked for", "a new law."]}],
+        require_rtl_marks=False,
+    )
+    assert any("English line ends on banned function word 'for'" in m for _, m in en_probs)
+    ok_probs = cap_mod.validate(
+        [{"start": 0.0, "end": 3.0, "lines": ["The costs pass on.", "Citizens pay after."]}],
+        require_rtl_marks=False,
+    )
+    assert ok_probs == []
+    # 4) seg_0178 has 'confidence' and names are harmonized across script_segments.json & localization_manifest.json
+    seg_doc = repo_ast_cache.get_json(EPISODE_DIR / "script_segments.json")
+    loc_doc = repo_ast_cache.get_json(EPISODE_DIR / "localization_manifest.json")
+    seg_0178 = next(s for s in seg_doc["segments"] if s["segment_id"] == "seg_0178")
+    assert "confidence" in seg_0178["en"]
+    combined = json.dumps(seg_doc, ensure_ascii=False) + "\n" + json.dumps(loc_doc, ensure_ascii=False)
+    assert "Hayam Al-Yasiri" in combined and "Ahmad Kadhim" in combined
+    assert "Hiyam Al-Yasiri" not in combined and "Ahmed Kadhim" not in combined
+
 

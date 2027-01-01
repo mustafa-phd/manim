@@ -285,6 +285,11 @@ def wrap_en_caption_lines(
 
     def _try_wrap(w: Sequence[str]) -> list[str] | None:
         if max_lines >= 2:
+            guarded = _best_two_line_wrap(
+                w, max_cpl=max_cpl, reject_tail=_canonical_captions.is_banned_line_end_en_word
+            )
+            if guarded is not None:
+                return guarded
             return _best_two_line_wrap(w, max_cpl=max_cpl)
         joined = " ".join(w)
         return [joined] if len(joined) <= max_cpl else None
@@ -586,10 +591,22 @@ def _wrap_en_segment_lines(
     max_cpl: int = EN_MAX_CPL,
     max_lines: int = EN_MAX_LINES,
 ) -> list[str]:
-    """Preserve vetted multi-line English segment breaks when valid, else wrap cleanly."""
+    """Preserve vetted multi-line English segment breaks when valid and free of dangling ends, else wrap cleanly."""
     raw_lines = [ln.strip() for ln in str(text).splitlines() if ln.strip()]
-    if raw_lines and len(raw_lines) <= max_lines and all(len(ln) <= max_cpl for ln in raw_lines):
+    if (
+        raw_lines
+        and len(raw_lines) <= max_lines
+        and all(
+            len(ln) <= max_cpl
+            and (not (toks := ln.split()) or not _canonical_captions.is_banned_line_end_en_word(toks[-1]))
+            for ln in raw_lines
+        )
+    ):
         return raw_lines
+    flat_words = " ".join(_strip_bidi(str(text)).split()).split()
+    rewrapped = _lp_wrap_en_words(flat_words, max_cpl=max_cpl, max_lines=max_lines)
+    if rewrapped is not None:
+        return rewrapped
     return wrap_en_caption_lines(str(text), max_cpl=max_cpl, max_lines=max_lines)
 
 
@@ -654,7 +671,11 @@ def _fit_en_without_word_drop(
     budget = min(max_cpl * max_lines, max(12, max_chars))
     compressed = compress_english_caption_text(raw_text, budget)
     words = compressed.split()
-    lines = _best_two_line_wrap(words, max_cpl=max_cpl)
+    lines = _best_two_line_wrap(
+        words, max_cpl=max_cpl, reject_tail=_canonical_captions.is_banned_line_end_en_word
+    )
+    if lines is None:
+        lines = _best_two_line_wrap(words, max_cpl=max_cpl)
     if lines is not None and len(" ".join(lines)) <= budget:
         return "\n".join(lines[:max_lines])
     return wrap_english_caption_text(compressed, max_cpl=max_cpl, max_lines=max_lines, max_chars=budget)
@@ -749,7 +770,11 @@ def translate_cues_to_english(
         if (
             raw_lines
             and len(raw_lines) <= EN_MAX_LINES
-            and all(len(ln) <= max_cpl for ln in raw_lines)
+            and all(
+                len(ln) <= max_cpl
+                and (not (toks := ln.split()) or not _canonical_captions.is_banned_line_end_en_word(toks[-1]))
+                for ln in raw_lines
+            )
             and visible_len <= max_chars
         ):
             en_text = "\n".join(raw_lines)
@@ -885,7 +910,7 @@ def _lp_cue_min_ms(ar_lines: Sequence[str], en_lines: Sequence[str], *, max_cps:
     if fixed_ms is not None:
         return max(min_dur_ms, min(int(round(MAX_CAPTION_DUR_S * 1000)) - 50, fixed_ms))
     eff_ch = _lp_cue_eff_chars(ar_lines, en_lines)
-    return max(min_dur_ms, int(math.ceil(eff_ch / (max_cps - 0.02) * 1000)))
+    return max(min_dur_ms, int(math.ceil(eff_ch / (max_cps - 0.005) * 1000)))
 
 
 def _lp_wrap_ar_words_rtl(words: Sequence[str], *, max_cpl: int) -> list[str] | None:
@@ -904,7 +929,11 @@ def _lp_wrap_ar_words_rtl(words: Sequence[str], *, max_cpl: int) -> list[str] | 
 def _lp_wrap_en_words(words: Sequence[str], *, max_cpl: int, max_lines: int = EN_MAX_LINES) -> list[str] | None:
     if not words:
         return None
-    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl)
+    wrapped = _best_two_line_wrap(
+        words,
+        max_cpl=max_cpl,
+        reject_tail=_canonical_captions.is_banned_line_end_en_word,
+    )
     if wrapped is None or len(wrapped) > max_lines:
         return None
     return wrapped
@@ -952,52 +981,152 @@ def _lp_waterfill_interval_ms(
         cursor += durs[i] + igap_ms
 
 
-def _lp_split_to_fit_left(
-    ar_words: Sequence[str], en_words: Sequence[str], *, left_cap_ms: int, right_cap_ms: int, max_cpl: int, max_cps: float,
-) -> tuple[list[str], list[str], list[str], list[str]] | None:
-    """Split AR and EN word lists so the left half strictly fits within `left_cap_ms`."""
-    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
-    max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.02))
-    if len(ar_words) < 2 or len(en_words) < 2 or left_cap_ms < min_dur_ms or max_left_chars < 1:
-        return None
-    cap_mod = _canonical_captions
-    target_ratio = left_cap_ms / max(left_cap_ms + max(right_cap_ms, min_dur_ms), 1)
+_LP_EN_MONTHS = frozenset(
+    "jan feb mar apr may jun jul aug sep sept oct nov dec "
+    "january february march april june july august september october november december".split()
+)
+_LP_EN_LOCKED_PAIRS = frozenset({
+    ("iraq", "pass"), ("pay", "with"), ("with", "qi"), ("qi", "wallet"), ("ur", "portal"),
+    ("digital", "economy"), ("central", "bank"), ("federal", "court"), ("national", "cloud"),
+})
 
-    ar_cands: list[tuple[float, float, list[str], list[str]]] = []
-    for k in range(1, len(ar_words)):
-        l_ar, r_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl), _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
-        if l_ar is None or r_ar is None or (l_ch := cap_mod.cue_visible_chars(l_ar)) > max_left_chars:
+
+def _lp_clause_end_rank(word: str) -> int:
+    s = _strip_bidi(word).strip()
+    if not s:
+        return 0
+    if s[-1] in (".", "؟", "?", "!", "…"):
+        return 2
+    if s[-1] in ("،", ",", ":", ";", "؛", "—"):
+        return 1
+    return 0
+
+
+def _lp_is_en_locked_pair(prev_word: str, next_word: str) -> bool:
+    p = prev_word.strip("\"'»«()[]{}.,;:!?—–-").lower()
+    n = next_word.strip("\"'»«()[]{}.,;:!?—–-").lower()
+    if not p or not n:
+        return False
+    if p in _LP_EN_MONTHS and n[0].isdigit():
+        return True
+    if (p, n) in _LP_EN_LOCKED_PAIRS:
+        return True
+    if any(ch.isdigit() for ch in p) and n in ("billion", "million", "trillion", "thousand", "iqd", "usd", "days", "years", "months"):
+        return True
+    return False
+
+
+def _lp_collect_ar_split_cands(
+    ar_words: Sequence[str], *, max_cpl: int, max_left_chars: int,
+) -> list[tuple[float, int, int, float, list[str], list[str]]]:
+    cap_mod = _canonical_captions
+    cands: list[tuple[float, int, int, float, list[str], list[str]]] = []
+    for k in range(2, len(ar_words) - 1):
+        if (
+            cap_mod._is_banned_line_end_word(ar_words[k - 1])
+            or cap_mod.is_arabic_mid_number_break(ar_words[k - 1], ar_words[k])
+        ):
+            continue
+        l_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl)
+        r_ar = _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
+        if l_ar is None or r_ar is None:
+            continue
+        l_ch = cap_mod.cue_visible_chars(l_ar)
+        if l_ch > max_left_chars:
             continue
         ar_frac = l_ch / max(l_ch + cap_mod.cue_visible_chars(r_ar), 1)
-        fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
-        ar_cands.append((fill_gap * 12.0 + abs(ar_frac - target_ratio) * 2.0, ar_frac, l_ar, r_ar))
-    if not ar_cands:
-        return None
-    _, best_ar_frac, best_l_ar, best_r_ar = min(ar_cands, key=lambda x: x[0])
+        fp_pen = 4.0 if cap_mod.is_arabic_fixed_phrase_break(ar_words[k - 1], ar_words[k]) else 0.0
+        cands.append((ar_frac, l_ch, _lp_clause_end_rank(ar_words[k - 1]), fp_pen, l_ar, r_ar))
+    return cands
 
-    en_cands: list[tuple[float, list[str], list[str]]] = []
-    for j in range(1, len(en_words)):
-        if (en_words[j - 1].endswith(",") and en_words[j].startswith("It")) or (en_words[j - 1].endswith(".") and en_words[j] == "and"):
+
+def _lp_collect_en_split_cands(
+    en_words: Sequence[str], *, max_cpl: int, max_left_chars: int,
+) -> list[tuple[float, int, int, float, list[str], list[str]]]:
+    cap_mod = _canonical_captions
+    cands: list[tuple[float, int, int, float, list[str], list[str]]] = []
+    for j in range(2, len(en_words) - 1):
+        prev_w, next_w = en_words[j - 1], en_words[j]
+        if (
+            cap_mod.is_banned_line_end_en_word(prev_w)
+            or (prev_w.endswith(",") and next_w.startswith("It"))
+            or (prev_w.endswith(".") and next_w == "and")
+        ):
             continue
-        l_en, r_en = _lp_wrap_en_words(en_words[:j], max_cpl=max_cpl), _lp_wrap_en_words(en_words[j:], max_cpl=max_cpl)
-        if l_en is None or r_en is None or (l_ch := _lp_en_visible_chars(l_en)) > max_left_chars:
+        l_en = _lp_wrap_en_words(en_words[:j], max_cpl=max_cpl)
+        r_en = _lp_wrap_en_words(en_words[j:], max_cpl=max_cpl)
+        if l_en is None or r_en is None:
+            continue
+        l_ch = _lp_en_visible_chars(l_en)
+        if l_ch > max_left_chars:
             continue
         en_frac = l_ch / max(l_ch + _lp_en_visible_chars(r_en), 1)
-        fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
-        en_cands.append((fill_gap * 8.0 + abs(en_frac - best_ar_frac) * 6.0 + abs(en_frac - target_ratio) * 2.0, l_en, r_en))
-    if not en_cands:
-        return None
-    _, best_l_en, best_r_en = min(en_cands, key=lambda x: x[0])
-    if _lp_cue_min_ms(best_l_ar, best_l_en, max_cps=max_cps) > left_cap_ms:
-        return None
-    return best_l_ar, best_r_ar, best_l_en, best_r_en
+        lp_pen = 4.0 if _lp_is_en_locked_pair(prev_w, next_w) else 0.0
+        cands.append((en_frac, l_ch, _lp_clause_end_rank(prev_w), lp_pen, l_en, r_en))
+    return cands
 
 
-def _lp_pack_window_to_shot_cuts(
+def _lp_split_to_fit_left(
+    ar_words: Sequence[str], en_words: Sequence[str], *, left_cap_ms: int, right_cap_ms: int, max_cpl: int, max_cps: float,
+    tight: bool = False, prefer_sentence: bool = False,
+) -> tuple[list[str], list[str], list[str], list[str]] | None:
+    """Jointly split AR and EN word lists with bilingual linguistic guards so the left half fits `left_cap_ms`."""
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
+    max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.005))
+    if len(ar_words) < 4 or len(en_words) < 4 or left_cap_ms < min_dur_ms or max_left_chars < 1:
+        return None
+    ar_cands = _lp_collect_ar_split_cands(ar_words, max_cpl=max_cpl, max_left_chars=max_left_chars)
+    en_cands = _lp_collect_en_split_cands(en_words, max_cpl=max_cpl, max_left_chars=max_left_chars)
+    if not ar_cands or not en_cands:
+        return None
+    target_ratio = left_cap_ms / max(left_cap_ms + max(right_cap_ms, min_dur_ms), 1)
+
+    ar_tot = max(
+        (_canonical_captions.cue_visible_chars(l_ar) + _canonical_captions.cue_visible_chars(r_ar) for _, _, _, _, l_ar, r_ar in ar_cands[:1]),
+        default=1,
+    )
+    en_tot = max(
+        (_lp_en_visible_chars(l_en) + _lp_en_visible_chars(r_en) for _, _, _, _, l_en, r_en in en_cands[:1]),
+        default=1,
+    )
+    base_tot = max(ar_tot, en_tot, 1)
+    best_score: float | None = None
+    best_split: tuple[list[str], list[str], list[str], list[str]] | None = None
+    for ar_frac, _ar_l_ch, ar_rank, ar_fp_pen, l_ar, r_ar in ar_cands:
+        ar_r_ch = _canonical_captions.cue_visible_chars(r_ar)
+        for en_frac, _en_l_ch, en_rank, en_lp_pen, l_en, r_en in en_cands:
+            if _lp_cue_min_ms(l_ar, l_en, max_cps=max_cps) > left_cap_ms:
+                continue
+            frac_drift = abs(en_frac - ar_frac)
+            if tight:
+                r_min = _lp_cue_min_ms(r_ar, r_en, max_cps=max_cps)
+                punct_term = -0.25 if (ar_rank > 0 and en_rank > 0) else 0.0
+                score = (r_min / 1000.0) * 20.0 + frac_drift * 1.5 + punct_term + (ar_fp_pen + en_lp_pen) * 0.15
+            else:
+                en_r_ch = _lp_en_visible_chars(r_en)
+                rem_ratio = max(ar_r_ch, en_r_ch) / base_tot
+                target_drift = abs(ar_frac - target_ratio) + abs(en_frac - target_ratio)
+                if ar_rank > 0 and en_rank > 0:
+                    if ar_rank == 2 and en_rank == 2:
+                        punct_term = -8.0 if prefer_sentence else -2.8
+                    else:
+                        punct_term = -5.0 if prefer_sentence else -1.5
+                elif (ar_rank > 0) != (en_rank > 0):
+                    punct_term = -0.2 if frac_drift <= 0.12 else 0.4
+                else:
+                    punct_term = 0.0
+                score = rem_ratio * 24.0 + frac_drift * 5.0 + target_drift + punct_term + (ar_fp_pen + en_lp_pen)
+            if best_score is None or score < best_score:
+                best_score = score
+                best_split = (l_ar, r_ar, l_en, r_en)
+    return best_split
+
+
+def _lp_pack_window_pass(
     window_cues: Sequence[dict[str, object]], window_en: Sequence[Sequence[str]], cuts_ms: Sequence[int], *,
-    win_start_ms: int, win_end_ms: int, max_cps: float, max_cpl: int, min_gap_ms: int, pref_gap_ms: int, anchor_local_indices: set[int],
+    win_start_ms: int, win_end_ms: int, max_cps: float, max_cpl: int, min_gap_ms: int, pref_gap_ms: int,
+    anchor_local_indices: set[int], tight: bool,
 ) -> tuple[list[dict[str, object]], list[list[str]]]:
-    """Pack one contiguous timeline window `[win_start_ms, win_end_ms]` into shot intervals."""
     min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
     inner_cuts = [c for c in cuts_ms if win_start_ms + 1 < c < win_end_ms - 1]
     n_intervals = len(inner_cuts) + 1
@@ -1013,7 +1142,8 @@ def _lp_pack_window_to_shot_cuts(
         queue.append({
             "ar_lines": ar_lines, "en_lines": list(en_lines), "is_sdh": is_sdh,
             "no_split": is_sdh or (local_idx in anchor_local_indices),
-            "fixed_ms": (e_ms - s_ms) if is_sdh else None, "orig_start_ms": s_ms, "orig_dur_ms": max(min_dur_ms, e_ms - s_ms),
+            "fixed_ms": (e_ms - s_ms) if (is_sdh and not tight) else None,
+            "orig_start_ms": s_ms, "orig_dur_ms": max(min_dur_ms, e_ms - s_ms),
         })
 
     buckets: list[list[dict[str, object]]] = [[] for _ in range(n_intervals)]
@@ -1034,7 +1164,10 @@ def _lp_pack_window_to_shot_cuts(
         if can_split and left_cap >= min_dur_ms and k + 1 < n_intervals:
             ar_w = " ".join(_strip_bidi(" ".join(cur["ar_lines"])).split()).split()  # type: ignore[arg-type]
             en_w = " ".join(cur["en_lines"]).split()  # type: ignore[arg-type]
-            sp = _lp_split_to_fit_left(ar_w, en_w, left_cap_ms=left_cap, right_cap_ms=max(min_dur_ms, c_min - left_cap), max_cpl=max_cpl, max_cps=max_cps)
+            sp = _lp_split_to_fit_left(
+                ar_w, en_w, left_cap_ms=left_cap, right_cap_ms=max(min_dur_ms, c_min - left_cap),
+                max_cpl=max_cpl, max_cps=max_cps, tight=tight, prefer_sentence=bool(cur["no_split"]),
+            )
             if sp is not None:
                 la, ra, le, re_ = sp
                 if _lp_cue_min_ms(la, le, max_cps=max_cps) <= left_cap and _lp_cue_min_ms(ra, re_, max_cps=max_cps) >= min_dur_ms:
@@ -1054,6 +1187,27 @@ def _lp_pack_window_to_shot_cuts(
         for it in b:
             out_ar.append({"start": int(it["start_ms"]) / 1000.0, "end": int(it["end_ms"]) / 1000.0, "lines": list(it["ar_lines"])})  # type: ignore[arg-type]
             out_en.append(list(it["en_lines"]))  # type: ignore[arg-type]
+    return out_ar, out_en
+
+
+def _lp_pack_window_to_shot_cuts(
+    window_cues: Sequence[dict[str, object]], window_en: Sequence[Sequence[str]], cuts_ms: Sequence[int], *,
+    win_start_ms: int, win_end_ms: int, max_cps: float, max_cpl: int, min_gap_ms: int, pref_gap_ms: int, anchor_local_indices: set[int],
+) -> tuple[list[dict[str, object]], list[list[str]]]:
+    """Pack one contiguous timeline window `[win_start_ms, win_end_ms]` into shot intervals."""
+    out_ar, out_en = _lp_pack_window_pass(
+        window_cues, window_en, cuts_ms,
+        win_start_ms=win_start_ms, win_end_ms=win_end_ms, max_cps=max_cps, max_cpl=max_cpl,
+        min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices=anchor_local_indices, tight=False,
+    )
+    if out_ar and int(round(float(out_ar[-1]["end"]) * 1000)) > win_end_ms + 1:  # type: ignore[arg-type]
+        tight_ar, tight_en = _lp_pack_window_pass(
+            window_cues, window_en, cuts_ms,
+            win_start_ms=win_start_ms, win_end_ms=win_end_ms, max_cps=max_cps, max_cpl=max_cpl,
+            min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices=anchor_local_indices, tight=True,
+        )
+        if tight_ar and float(tight_ar[-1]["end"]) < float(out_ar[-1]["end"]):  # type: ignore[arg-type]
+            return tight_ar, tight_en
     return out_ar, out_en
 
 
@@ -1084,11 +1238,21 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
     else:
         groups = [list(range(len(ar_cap_cues)))]
 
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
     win_starts = [0]
     for idxs in groups[1:]:
         orig_s = int(round(float(ar_cap_cues[idxs[0]]["start"]) * 1000))  # type: ignore[arg-type]
         near = [c for c in cuts_ms if orig_s - 300 <= c <= orig_s + 1800]
-        win_starts.append(near[0] if near else orig_s)
+        if near:
+            ws = near[0]
+        else:
+            ws = orig_s
+            next_cut = next((c for c in cuts_ms if c > ws), total_ms)
+            c0_min = _lp_cue_min_ms(ar_cap_cues[idxs[0]]["lines"], en_lines_list[idxs[0]], max_cps=max_cps)  # type: ignore[arg-type]
+            deficit = c0_min - (next_cut - min_gap_ms - ws)
+            if 0 < deficit <= 500:
+                ws = max(win_starts[-1] + min_dur_ms, next_cut - min_gap_ms - c0_min - 25)
+        win_starts.append(ws)
     win_starts.append(total_ms)
 
     out_ar: list[dict[str, object]] = []

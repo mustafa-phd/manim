@@ -79,14 +79,103 @@ def webvtt_style_block(language: str = "ar") -> str:
 NO_LINE_END = set(
     "في من الى إلى على عن مع ثم او أو ان أن إن لأن لكن هل ما لا لم لن قد كي حتى بين عند هذا هذه ذلك التي الذي و قبل بعد لو كل إلا نحو".split()
 )
+NO_LINE_END_EN = frozenset(
+    "a an the "
+    "in on at to of for by with from into onto upon per as via over under about between through without against toward towards within across around among "
+    "and or nor but yet so if whether than while until since because although though unless "
+    "my your his her its our their".split()
+)
 _LINE_END_TRAILING_PUNCT = "،,;:.!?؟…»«\"')]}ـ"
+_EN_TERMINAL_PUNCT = frozenset(".,!?;:…")
+_EN_WRAPPER_PUNCT = "\"'»«)]}—–-"
 STRONG = ("،", ",", ".", "؟", "?", "!", "؛", ":")
+
+_AR_NUM_UNITS = frozenset("واحد اثنين اثنان ثلاثة تلاثة تلاتة أربعة اربعة خمسة ستة سبعة ثمانية تمانية تسعة".split())
+_AR_NUM_TEENS = frozenset(
+    "عشر عشرة إحدى احدى اثنا اثني احدعش اطنعش ثلاثطعش تلتطعش أربعطعش اربعطعش خمسطعش ستطعش سبعطعش تمنطعش تسعطعش".split()
+)
+_AR_NUM_TENS = frozenset(
+    "عشرين عشرون ثلاثين تلاثين ثلاثون أربعين اربعين أربعون خمسين خمسون ستين ستون سبعين سبعون ثمانين تمانين ثمانون تسعين تسعون".split()
+)
+_AR_NUM_HUNDREDS = frozenset(
+    "مية مئة مائة ميتين مئتين مئتان ثلاثمية تلثمية تلاثمية ثلاثمئة أربعمية اربعمية أربعمئة خمسمية خمسمئة ستمية ستمئة سبعمية سبعمئة ثمانمية تمنمية ثمانمئة تسعمية تسعمئة".split()
+)
+_AR_NUM_MAGS = frozenset(
+    "ألف الف ألفاً الفا ألفين الفين آلاف الاف مليون ملايين مليونين مليار مليارات مليارين تريليون تريليونات".split()
+)
+_AR_NUM_ALL = _AR_NUM_UNITS | _AR_NUM_TEENS | _AR_NUM_TENS | _AR_NUM_HUNDREDS | _AR_NUM_MAGS
+_AR_CLAUSE_END_CHARS = frozenset(".؟!،؛:…")
+_AR_FIXED_PHRASE_PAIRS = frozenset({
+    ("وزارة", "الاقتصاد"), ("الاقتصاد", "الرقمي"), ("البنك", "المركزي"), ("مجلس", "الوزراء"),
+    ("المحكمة", "الاتحادية"), ("عراق", "باس"), ("هيئة", "البحث"), ("البحث", "العلمي"),
+    ("السحابة", "الوطنية"), ("البيانات", "الوطني"), ("التعليم", "العالي"), ("بوابة", "أور"),
+    ("الدفع", "بواسطة"), ("بواسطة", "كي"), ("الناتج", "المحلي"), ("كانون", "الأول"),
+    ("كانون", "الثاني"), ("تشرين", "الأول"), ("تشرين", "الثاني"), ("الذكاء", "الاصطناعي"),
+})
 
 
 def _is_banned_line_end_word(word: str) -> bool:
     """Return True if ``word`` (after stripping BiDi marks and trailing punctuation) is a banned Arabic orphan."""
     cleaned = strip_bidi_controls(word).strip().rstrip(_LINE_END_TRAILING_PUNCT)
     return cleaned in NO_LINE_END
+
+
+def is_banned_line_end_en_word(word: str) -> bool:
+    """Return True if English ``word`` is a dangling article/preposition/conjunction/possessive."""
+    cleaned = strip_bidi_controls(word).strip()
+    if not cleaned:
+        return False
+    if cleaned[-1] in _EN_TERMINAL_PUNCT:
+        return False
+    core = cleaned.strip(_EN_WRAPPER_PUNCT).lower()
+    return core in NO_LINE_END_EN
+
+
+def _strip_ar_num_prefix(word: str) -> str:
+    core = strip_bidi_controls(word).strip().strip(_LINE_END_TRAILING_PUNCT + "([")
+    for pref in ("وب", "ول", "وك", "فال", "وال", "بال", "لل", "ب", "ل", "ك", "ف", "و", "ال"):
+        if core.startswith(pref) and len(core) > len(pref) + 1:
+            cand = core[len(pref):]
+            if cand in _AR_NUM_ALL:
+                return cand
+    return core
+
+
+def is_arabic_mid_number_break(prev_word: str, next_word: str) -> bool:
+    """Return True if splitting between ``prev_word`` and ``next_word`` breaks a compound Arabic numeral/date."""
+    p_raw = strip_bidi_controls(prev_word).strip()
+    n_raw = strip_bidi_controls(next_word).strip()
+    if not p_raw or not n_raw or p_raw[-1] in _AR_CLAUSE_END_CHARS:
+        return False
+    p = _strip_ar_num_prefix(p_raw)
+    n_clean = n_raw.strip(_LINE_END_TRAILING_PUNCT + "([")
+    if p in _AR_NUM_UNITS and n_clean in ("عشر", "عشرة"):
+        return True
+    if n_clean.startswith("و") and len(n_clean) > 2:
+        n_core = n_clean[1:]
+        if p in _AR_NUM_UNITS and n_core in _AR_NUM_TENS:
+            return True
+        if p in _AR_NUM_HUNDREDS and (n_core in _AR_NUM_UNITS or n_core in _AR_NUM_TEENS or n_core in _AR_NUM_TENS):
+            return True
+        if p in _AR_NUM_MAGS and (
+            n_core in _AR_NUM_HUNDREDS or n_core in _AR_NUM_UNITS or n_core in _AR_NUM_TEENS or n_core in _AR_NUM_TENS
+        ):
+            return True
+    return False
+
+
+def is_arabic_fixed_phrase_break(prev_word: str, next_word: str) -> bool:
+    """Return True if splitting between ``prev_word`` and ``next_word`` breaks a locked Arabic fixed phrase."""
+    p_raw = strip_bidi_controls(prev_word).strip()
+    n_raw = strip_bidi_controls(next_word).strip()
+    if not p_raw or not n_raw or p_raw[-1] in _AR_CLAUSE_END_CHARS:
+        return False
+    p = p_raw.strip(_LINE_END_TRAILING_PUNCT + "([")
+    n = n_raw.strip(_LINE_END_TRAILING_PUNCT + "([")
+    for p_cand in (p, p[1:] if p.startswith(("و", "ب", "ل", "ف")) else p):
+        if (p_cand, n) in _AR_FIXED_PHRASE_PAIRS:
+            return True
+    return False
 
 RLM = "\u200F"  # Right-to-Left Mark
 LRI = "\u2066"  # Left-to-Right Isolate
@@ -381,7 +470,7 @@ def dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_word
 
 
 def _needed_dur(lines, max_cps: float, min_dur: float) -> float:
-    return max(min_dur, cue_visible_chars(lines) / max_cps)
+    return max(min_dur, math.ceil((cue_visible_chars(lines) / max_cps) * 1000.0) / 1000.0)
 
 
 def _push_start(cues, idx: int, new_start: float, gap: float, max_cps: float, min_dur: float, max_dur: float) -> bool:
@@ -463,11 +552,11 @@ def _try_split_cue_at_cut(
 ) -> tuple[dict, dict] | None:
     """Attempt a clean word-boundary split of `cue` at `cut` preserving all readability invariants."""
     words = cue.get("words") or []
-    if len(words) < 2:
+    if len(words) < 4:
         return None
     best_split: int | None = None
     best_dist = float("inf")
-    for k in range(1, len(words)):
+    for k in range(2, len(words) - 1):
         if _is_banned_line_end_word(words[k - 1]["word"]):
             continue
         mid = 0.5 * (words[k - 1]["end"] + words[k]["start"])
@@ -593,12 +682,13 @@ def build_cues(
         return any(t0 + 1e-3 < cut < t1 - 1e-3 for cut in cuts)
 
     max_cue_chars = max_cps * max_dur
-    for w in words:
+    n_words = len(words)
+    for w_idx, w in enumerate(words):
         trial = cur + [w]
         trial_words = [x["word"] for x in trial]
         chars = visible_len(" ".join(trial_words))
         dur = trial[-1]["end"] - trial[0]["start"]
-        cut_crossed = bool(cur and cuts and _crosses_cut(cur[0]["start"], w["end"]))
+        cut_crossed = bool(len(cur) >= 2 and (n_words - w_idx) >= 2 and cuts and _crosses_cut(cur[0]["start"], w["end"]))
         if cur and (
             cut_crossed
             or not fits(trial_words, max_cpl)
@@ -655,18 +745,44 @@ _HYGIENE_DOUBLE_WAW_RE = re.compile(r"\bووشنو\b")
 _HYGIENE_WORD_RE = re.compile(r"[A-Za-z0-9\u0600-\u06FF]+")
 
 
+def _is_sfx_cue_text(text: str) -> bool:
+    cleaned = text.strip()
+    return cleaned.startswith("[") and cleaned.endswith("]")
+
+
+def _check_cross_cue_stutter(i: int, prev_tokens: list[str], tokens: list[str], issues: list[tuple[int, str]]) -> None:
+    max_n = min(4, len(prev_tokens), len(tokens))
+    for n in range(max_n, 1, -1):
+        if prev_tokens[-n:] == tokens[:n]:
+            issues.append((i, f"cross-cue duplicate phrase {' '.join(tokens[:n])!r}"))
+            return
+    if not (prev_tokens and tokens):
+        return
+    if "per" in prev_tokens[-3:] and "order" in prev_tokens[-2:] and tokens[:3] == ["on", "each", "order"]:
+        issues.append((i, "cross-cue stutter 'per-order ... on each order'"))
+    elif len(prev_tokens) >= 2 and len(tokens) >= 2 and prev_tokens[-2] == tokens[0] and (
+        (prev_tokens[-1].startswith("compan") and tokens[1] in ("co", "company")) or (prev_tokens[-1] == tokens[1])
+    ):
+        issues.append((i, f"cross-cue duplicate entity phrase {prev_tokens[-2]!r}"))
+    elif "dispute" in prev_tokens[-3:] and any(tok in ("dispute", "disputes") for tok in tokens[:3]):
+        issues.append((i, "cross-cue duplicate 'dispute ... disputes' stutter"))
+
+
 def check_caption_hygiene(cues) -> list[tuple[int, str]]:
-    """Check cues for cross-cue duplicate phrases/stutters, brand drift, cross-cue syntax errors, and Arabic typos."""
+    """Check cues for single-word orphans, mid-number breaks, duplicates, brand drift, and BiDi/syntax hygiene."""
     issues: list[tuple[int, str]] = []
     prev_text = ""
+    prev_words: list[str] = []
     prev_tokens: list[str] = []
     for i, c in enumerate(cues, 1):
         lines = c.get("lines", []) if isinstance(c, dict) else []
         text = " ".join(strip_bidi_controls(str(ln)).strip() for ln in lines if str(ln).strip()).strip()
         if not text:
-            prev_text = ""
-            prev_tokens = []
+            prev_text, prev_words, prev_tokens = "", [], []
             continue
+        words = text.split()
+        if len(words) == 1 and not _is_sfx_cue_text(text):
+            issues.append((i, f"single-word non-SFX orphan cue {text!r}"))
         if _HYGIENE_QI_ONLINE_RE.search(text):
             issues.append((i, "non-canonical brand 'Qi Online' (use 'Pay with Qi')"))
         if _HYGIENE_DOUBLE_WAW_RE.search(text):
@@ -687,41 +803,12 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
                 issues.append((i, "cross-cue syntax error: previous cue ends with ',' followed by capitalized 'It'"))
             if prev_text.endswith(".") and re.match(r"^and\b", text):
                 issues.append((i, "cross-cue syntax error: previous cue ends with '.' followed by lowercase 'and'"))
+            if prev_words and words and contains_arabic(prev_words[-1]) and contains_arabic(words[0]):
+                if is_arabic_mid_number_break(prev_words[-1], words[0]):
+                    issues.append((i, f"Arabic mid-number cue break {prev_words[-1]!r} | {words[0]!r}"))
+            _check_cross_cue_stutter(i, prev_tokens, tokens, issues)
 
-            # Cross-cue duplicate phrase / stutter detection
-            dup_found = False
-            max_n = min(4, len(prev_tokens), len(tokens))
-            for n in range(max_n, 1, -1):
-                if prev_tokens[-n:] == tokens[:n]:
-                    phrase = " ".join(tokens[:n])
-                    issues.append((i, f"cross-cue duplicate phrase {phrase!r}"))
-                    dup_found = True
-                    break
-            if not dup_found and prev_tokens and tokens:
-                if (
-                    "per" in prev_tokens[-3:]
-                    and "order" in prev_tokens[-2:]
-                    and tokens[:3] == ["on", "each", "order"]
-                ):
-                    issues.append((i, "cross-cue stutter 'per-order ... on each order'"))
-                elif (
-                    len(prev_tokens) >= 2
-                    and len(tokens) >= 2
-                    and prev_tokens[-2] == tokens[0]
-                    and (
-                        (prev_tokens[-1].startswith("compan") and tokens[1] in ("co", "company"))
-                        or (prev_tokens[-1] == tokens[1])
-                    )
-                ):
-                    issues.append((i, f"cross-cue duplicate entity phrase {prev_tokens[-2]!r}"))
-                elif (
-                    "dispute" in prev_tokens[-3:]
-                    and any(tok in ("dispute", "disputes") for tok in tokens[:3])
-                ):
-                    issues.append((i, "cross-cue duplicate 'dispute ... disputes' stutter"))
-
-        prev_text = text
-        prev_tokens = tokens
+        prev_text, prev_words, prev_tokens = text, words, tokens
     return issues
 
 
@@ -729,7 +816,7 @@ def validate(
     cues, max_cpl=42, max_cps=17.0, min_dur=5 / 6, max_dur=7.0, gap=0.083,
     require_rtl_marks=True, check_line_end=True, check_hygiene=True, shot_cuts=None,
 ):
-    """Validate cues against Netflix Arabic timed-text compliance rules."""
+    """Validate cues against Netflix Arabic/English timed-text compliance rules."""
     problems, cuts = [], parse_shot_cuts_arg(shot_cuts)
     for i, c in enumerate(cues, 1):
         lines, dur = c.get("lines", []), c["end"] - c["start"]
@@ -743,8 +830,11 @@ def validate(
                 problems.append((i, f"line longer than {max_cpl} chars ({vlen})"))
             if require_rtl_marks and not has_valid_rtl_marks(line):
                 problems.append((i, "missing or unbalanced RTL directional marks"))
-            if check_line_end and contains_arabic(line) and (tokens := strip_bidi_controls(line).strip().split()) and _is_banned_line_end_word(tokens[-1]):
-                problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
+            if check_line_end and (tokens := strip_bidi_controls(line).strip().split()):
+                if contains_arabic(line) and _is_banned_line_end_word(tokens[-1]):
+                    problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
+                elif not contains_arabic(line) and is_banned_line_end_en_word(tokens[-1]):
+                    problems.append((i, f"English line ends on banned function word {tokens[-1]!r}"))
         if dur <= 0:
             problems.append((i, f"non-positive duration {dur:.3f}s"))
             continue
