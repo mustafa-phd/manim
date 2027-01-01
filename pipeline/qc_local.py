@@ -2146,6 +2146,151 @@ def _audit_ar_paragraph_short_literal_call(node: ast.Call, rel: str) -> list[str
     return []
 
 
+_SINGLE_LINE_HEADING_CALLS = frozenset({"fit_arabic_text", "ar_title", "ar_body_line", "scaled_ar_label"})
+_PORTRAIT_SUBTITLE_TOKENS = ("role_sub", "role_lbl", "role_mob", "speaker_role", "speaker_sub", "subtitle", "sub_role")
+_PORTRAIT_TEXT_BUILDERS = frozenset({"fit_arabic_text", "ar_title", "ar_body_line", "ar", "scaled_ar_label", "_editorial_line", "editorial_line"})
+
+
+def _audit_heading_max_lines_call(node: ast.Call, rel: str, cname: str) -> list[str]:
+    """Reject max_lines >= 2 on prominent single-line Arabic headings and labels."""
+    if cname not in _SINGLE_LINE_HEADING_CALLS:
+        return []
+    ml_expr = next((kw.value for kw in node.keywords if kw.arg == "max_lines"), None)
+    ml_val = _extract_numeric_literal(ml_expr) if ml_expr is not None else None
+    if ml_val is not None and float(ml_val) >= 2.0:
+        return [
+            f"{rel}:{node.lineno}: {cname}(..., max_lines={float(ml_val):g}) wraps single-line "
+            "heading/label on mobile (use max_lines=1, strict_single_line=True)"
+        ]
+    return []
+
+
+def _audit_3d_bar_label_pitch_in_func(
+    fn_node: ast.FunctionDef | ast.AsyncFunctionDef, rel: str, *, margin: float = 0.25,
+) -> list[str]:
+    """Flag 3D bar/tower labels whose max_width exceeds horizontal center-to-center pitch minus margin."""
+    bar_widths: dict[str, float] = {}
+    for node in ast.walk(fn_node):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call):
+            fn_name = _call_func_name(node.value) or ""
+            if fn_name in ("tower_3d", "block_3d"):
+                w_expr = next((kw.value for kw in node.value.keywords if kw.arg == "width"), node.value.args[0] if fn_name == "block_3d" and node.value.args else None)
+                w_val = _extract_numeric_literal(w_expr) if w_expr is not None else None
+                if w_val is not None and float(w_val) > 0:
+                    bar_widths[node.targets[0].id] = float(w_val)
+    if len(bar_widths) < 2:
+        return []
+    bar_min_pitch: dict[str, float] = {}
+    for node in ast.walk(fn_node):
+        if not isinstance(node, ast.Call):
+            continue
+        fn_name = _call_func_name(node) or ""
+        items: list[str] = []
+        if fn_name == "rtl_row":
+            items = [a.id for a in node.args if isinstance(a, ast.Name) and a.id in bar_widths]
+        elif fn_name == "arrange" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Call):
+            if (_call_func_name(node.func.value) or "") in ("VGroup", "Group"):
+                dir_expr = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "direction"), None)
+                if dir_expr is None or (isinstance(dir_expr, ast.Name) and dir_expr.id in ("RIGHT", "LEFT")):
+                    items = [a.id for a in node.func.value.args if isinstance(a, ast.Name) and a.id in bar_widths]
+        if len(items) < 2:
+            continue
+        buff_expr = next((kw.value for kw in node.keywords if kw.arg == "buff"), None)
+        buff = _extract_numeric_literal(buff_expr) if buff_expr is not None else None
+        if buff is None:
+            continue
+        for a, b in zip(items, items[1:]):
+            pitch = (bar_widths[a] + bar_widths[b]) / 2.0 + float(buff)
+            bar_min_pitch[a] = min(bar_min_pitch.get(a, pitch), pitch)
+            bar_min_pitch[b] = min(bar_min_pitch.get(b, pitch), pitch)
+    if not bar_min_pitch:
+        return []
+    hits: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    for node in ast.walk(fn_node):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        if node.func.attr not in ("next_to", "match_x"):
+            continue
+        anchored: set[str] = set()
+        cur: ast.AST = node
+        base_call: ast.Call | None = None
+        while isinstance(cur, ast.Call):
+            if isinstance(cur.func, ast.Attribute) and cur.func.attr in ("next_to", "match_x"):
+                if cur.args and isinstance(cur.args[0], ast.Name) and cur.args[0].id in bar_min_pitch:
+                    anchored.add(cur.args[0].id)
+                cur = cur.func.value
+            else:
+                base_call = cur
+                break
+        if not anchored or base_call is None:
+            continue
+        mw_expr = next((kw.value for kw in base_call.keywords if kw.arg == "max_width"), None)
+        mw_val = _extract_numeric_literal(mw_expr) if mw_expr is not None else None
+        if mw_val is None:
+            continue
+        for bname in sorted(anchored):
+            key = (base_call.lineno, bname)
+            if key in seen:
+                continue
+            seen.add(key)
+            pitch = bar_min_pitch[bname]
+            budget = pitch - margin
+            if float(mw_val) > budget + 1e-6:
+                hits.append(
+                    f"{rel}:{base_call.lineno}: 3D bar label max_width={float(mw_val):.2f} exceeds safe mobile "
+                    f"pitch budget for {bname} ({pitch:.2f} - {margin:.2f} = {budget:.2f})"
+                )
+    return hits
+
+
+def _audit_portrait_subtitle_scale_in_func(
+    fn_node: ast.FunctionDef | ast.AsyncFunctionDef, rel: str,
+) -> list[str]:
+    """Ensure portrait shot role/subtitle text stays <= 2/3 of main_title size and uses lighter weight."""
+    has_portrait_layout = any(
+        isinstance(n, ast.Call) and (_call_func_name(n) or "").endswith("layout_portrait_shot")
+        for n in ast.walk(fn_node)
+    )
+    if not has_portrait_layout:
+        return []
+    main_title_pt = float(_TOKENS_SIZE.main_title)
+    for node in ast.walk(fn_node):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call):
+            if node.targets[0].id in ("title_mob", "main_title"):
+                sz = _extract_call_size_pt(node.value)
+                if sz is not None and sz > 0:
+                    main_title_pt = float(sz)
+    max_sub_pt = (2.0 / 3.0) * main_title_pt
+    hits: list[str] = []
+    for node in ast.walk(fn_node):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)):
+            continue
+        tname = node.targets[0].id
+        if not any(tok in tname.lower() for tok in _PORTRAIT_SUBTITLE_TOKENS):
+            continue
+        cname = _call_func_name(node.value) or ""
+        if cname not in _PORTRAIT_TEXT_BUILDERS:
+            continue
+        sz_expr = next((kw.value for kw in node.value.keywords if kw.arg in ("size", "font_size")), None)
+        sz_val = _resolve_ast_font_size_pt(sz_expr) if sz_expr is not None else None
+        if sz_val is None and sz_expr is not None:
+            sz_val = _resolve_typography_size_expr(sz_expr)
+        w_expr = next((kw.value for kw in node.value.keywords if kw.arg == "weight"), None)
+        w_tok = _extract_weight_token(w_expr)
+        if sz_val is not None and sz_val > max_sub_pt + 1e-6:
+            hits.append(
+                f"{rel}:{node.lineno}: portrait subtitle {tname} (size={sz_val:g}) exceeds <= 2/3 of "
+                f"main_title ({main_title_pt:g}pt; max {max_sub_pt:.1f}pt)"
+            )
+        if w_tok in _SECONDARY_HEAVY_WEIGHTS:
+            hits.append(
+                f"{rel}:{node.lineno}: portrait subtitle {tname} (weight={w_tok!r}) must use lighter "
+                "secondary weight ('NORMAL'/'Regular')"
+            )
+    return hits
+
+
 def _receiver_only_mutator_var(stmt: ast.stmt) -> str | None:
     """Return the receiver variable name if `stmt` only calls layout/style mutator methods on it."""
     if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
@@ -2426,6 +2571,8 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
             self._deduction_depth += 1
         try:
             if self.is_chapter:
+                self.layout_icon_violations.extend(_audit_3d_bar_label_pitch_in_func(node, self.rel))
+                self.layout_icon_violations.extend(_audit_portrait_subtitle_scale_in_func(node, self.rel))
                 super()._visit_function(node)
             else:
                 self.generic_visit(node)
@@ -2712,6 +2859,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 self.layout_icon_violations.append(f"{self.rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)")
         if cname == "ar_paragraph":
             self.layout_icon_violations.extend(_audit_ar_paragraph_short_literal_call(node, self.rel))
+        self.layout_icon_violations.extend(_audit_heading_max_lines_call(node, self.rel, cname))
         self.layout_icon_violations.extend(_audit_typography_hierarchy_call(node, self.rel, cname))
         self._check_call_chapter_clamp_and_icons(node, cname)
 

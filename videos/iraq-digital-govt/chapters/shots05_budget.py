@@ -275,7 +275,7 @@ class S32OilShare(ShotScene):
 
 class S33NonOilTotal(ShotScene):
     """Concrete Treasury FX Conversion Instrument (14.977T IQD -> $11.43B at 2025 CBI 1,310)
-    + animated full-width RTL share bars with BOLD KPIs and continuous hold motion."""
+    + animated full-width RTL share bars with generous mobile horizontal breathing room."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -289,26 +289,26 @@ class S33NonOilTotal(ShotScene):
         iqd_str = f"{NON_OIL_REVENUE_IQD_TRILLIONS:.3f}"
         usd_str = f"{NON_OIL_REVENUE_USD_BILLIONS:.2f}"
 
-        r_bar = divider(color=TEAL, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
-        p_val = bignum(iqd_str, size=50, color=C.TEAL_TINT)
-        p_unit = ar_body_line("تريليون دينار (2025)", size=26, color=C.TEXT_SOFT, max_width=3.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        r_bar = divider(color=TEAL, width=0.10, height=1.16, orientation="v", style="bar", opacity=0.96)
+        p_val = bignum(iqd_str, size=48, color=C.TEAL_TINT)
+        p_unit = ar_body_line("تريليون دينار (2025)", size=SIZE.body, color=C.TEXT_SOFT, max_width=3.20, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         primary_node = rtl_row(r_bar, rtl_stack(p_val, p_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
-        l_bar = divider(color=GOLD, width=0.10, height=1.18, orientation="v", style="bar", opacity=0.96)
-        s_val = bignum(usd_str, size=50, color=C.GOLD_TINT)
-        s_unit = ar_body_line("مليار دولار (معادل)", size=26, color=C.TEXT_SOFT, max_width=3.40, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        l_bar = divider(color=GOLD, width=0.10, height=1.16, orientation="v", style="bar", opacity=0.96)
+        s_val = bignum(usd_str, size=48, color=C.GOLD_TINT)
+        s_unit = ar_body_line("مليار دولار (معادل)", size=SIZE.body, color=C.TEXT_SOFT, max_width=3.10, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         secondary_node = rtl_row(l_bar, rtl_stack(s_val, s_unit, buff=0.08, aligned_edge=RIGHT), buff=0.16)
 
         from components.tokens import tag_ui_contrast
         rate_box = tag_ui_contrast(
-            RoundedRectangle(corner_radius=0.10, width=2.05, height=0.62, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0),
+            RoundedRectangle(corner_radius=0.10, width=1.82, height=0.58, fill_color=_SURFACE_CARD, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0),
             check_stroke=True,
         )
         rate_badge = VGroup(rate_box, bignum(CBI_OFFICIAL_RATE_2025_AR, size=38, color=C.GOLD_TINT).next_to(rate_box, ORIGIN, buff=0))
-        bridge_line = Line(RIGHT * 1.05, LEFT * 1.05, color=GOLD, stroke_width=3.2, stroke_opacity=0.86)
+        bridge_line = Line(RIGHT * 0.92, LEFT * 0.92, color=GOLD, stroke_width=3.2, stroke_opacity=0.86)
         bridge_grp = VGroup(rate_badge, bridge_line).arrange(DOWN, buff=0.20)
 
-        top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.22)
+        top_strip = rtl_row(primary_node, bridge_grp, secondary_node, buff=0.52)
         bridge_pkts = attach_fg_flow_packets(self, bridge_line, color=TEAL, count=3, radius=0.055, speed=0.62)
         top_console = VGroup(top_strip, bridge_pkts)
         sep_rule = divider(color=TEAL, width=11.10, opacity=0.35, stroke_width=1.6)
@@ -322,7 +322,7 @@ class S33NonOilTotal(ShotScene):
                 ("فرض المستحيل من إيراد النفط", oil_pct, f"{round(oil_pct)}%", CORAL),
             ],
             max_value=100.0, width=11.10, bar_height=0.11, depth=0.08,
-            row_buff=0.30, label_size=26, value_weight="BOLD", is_percent=True,
+            row_buff=0.30, label_size=SIZE.body, value_weight="BOLD", is_percent=True,
         )
         for _row in shares_chart.rows:
             if getattr(_row, "value_mob", None) is not None:
@@ -490,7 +490,7 @@ class S34CustomsAlone(ShotScene):
 
 class S35FarFromSecond(ShotScene):
     """Concrete 3D Customs Port Tower ($1.8B) vs Digital Saving ($150M) & Tax ($84M) plinths
-    + proportional RTL bars + boxless 21x chasm metric with >= 3 continuous motion layers."""
+    + proportional RTL bars + boxless 21x chasm metric with collision-free mobile bar labels."""
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -503,28 +503,32 @@ class S35FarFromSecond(ShotScene):
         gold_c, teal_c, sky_c, coral_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG), ui_color(SKY, C.BG), ui_color(CORAL, C.BG)
 
         t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
-        t_saving = tower_3d(height=0.42, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        t_tax = tower_3d(height=0.28, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.78, aligned_edge=DOWN)
-        plinth = plinth_3d(width=4.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+        t_saving = tower_3d(height=0.42, width=0.66, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        t_tax = tower_3d(height=0.28, width=0.66, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
+        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.98, aligned_edge=DOWN)
+        plinth = plinth_3d(width=4.48, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.65, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.12)
-        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.65, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.12)
-        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.65, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.10)
+        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.28, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
+        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.28, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
+        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.34, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
             buff=0.16,
         ).next_to(plinth, DOWN, buff=0.16)
         tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
-        tower_stage.towers = towers
-        tower_stage.t_customs = t_customs
-        tower_stage.plinth = plinth
-        tower_stage.gap_badge = gap_badge
 
-        _flat_stage, sep, chart, _flat_note = ch05_build_s35_customs_gap_visual(
-            CUSTOMS_REVENUE_USD_FLOOR_BILLIONS, REPORTED_SAVINGS_MILLIONS, PROFIT_TAX_LOW_MILLIONS,
+        customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
+        chart = bar_chart_rtl(
+            [
+                ("كمارك 2025 (أكثر من)", customs_m, f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار دولار", C.GOLD_LIGHT),
+                ("توفير منقول", REPORTED_SAVINGS_MILLIONS, f"{REPORTED_SAVINGS_MILLIONS} مليون دولار", C.TEAL_LIGHT),
+                ("ضريبة افتراضية", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", C.SKY_TINT),
+            ],
+            max_value=float(customs_m), width=5.65, bar_height=0.12, depth=0.08,
+            row_buff=0.30, label_size=SIZE.body, value_size=36, value_weight="BOLD",
         )
+        sep = divider(color=GOLD, height=2.95, orientation="v", opacity=0.42, stroke_width=1.6)
         note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
         top_split = rtl_row(tower_stage, sep, chart, buff=0.38, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
@@ -534,20 +538,20 @@ class S35FarFromSecond(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s35.title"),
-                (Group(tower_stage.plinth, tower_stage.t_customs, tower_stage[4], sep, chart.rows[0]), "right", "s35.tower"),
-                (Group(tower_stage.towers[1], tower_stage[3], chart.rows[1]), "right", "s35.saving"),
-                (Group(tower_stage.towers[0], tower_stage[2], tower_stage.gap_badge, chart.rows[2]), "right", "s35.tax"),
+                (Group(plinth, t_customs, n_cus, sep, chart.rows[0]), "right", "s35.tower"),
+                (Group(t_saving, n_sav, chart.rows[1]), "right", "s35.saving"),
+                (Group(t_tax, n_tax, gap_badge, chart.rows[2]), "right", "s35.tax"),
                 (note, "up", "s35.tower_lab"),
             ],
             motion=lambda scene: scene.play(
-                Indicate(tower_stage.t_customs, color=GOLD, scale_factor=1.08, run_time=0.80),
-                Indicate(tower_stage.gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
+                Indicate(t_customs, color=GOLD, scale_factor=1.08, run_time=0.80),
+                Indicate(gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
                 ShowPassingFlash(sep.copy().set_stroke(GOLD, width=4.0), time_width=0.5, run_time=0.80),
             ),
             fg_motion=[
-                ("float", tower_stage.towers, {"amp": 0.03, "freq": 1.5}),
-                ("pulse", tower_stage.plinth, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0}),
-                ("pulse", tower_stage.gap_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.3}),
+                ("float", towers, {"amp": 0.03, "freq": 1.5}),
+                ("pulse", plinth, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0}),
+                ("pulse", gap_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.3}),
             ],
         )
 

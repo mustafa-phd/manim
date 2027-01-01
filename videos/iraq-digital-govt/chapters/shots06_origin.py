@@ -246,11 +246,10 @@ def portrait_pair_uniform(
 
 
 class S37Timeline(ShotScene):
-    """80%-width RTL 4-milestone 3D institutional timeline with pedestals, icons, and live flow packets."""
+    """80%-width RTL 4-milestone 3D institutional timeline with single-line aligned baselines and live flow packets."""
 
     @staticmethod
     def _build_milestone_stage():
-        from components.arabic import ar_paragraph
         from components.badges import fit_arabic_text
         from components.icons import load_icon
         from components.layout import centered_stack
@@ -269,22 +268,33 @@ class S37Timeline(ShotScene):
             cap = block_3d(width=0.58, height=0.10, depth=0.34, color=C.GOLD_LIGHT if accent == GOLD else accent, fill_opacity=0.92, tilt_deg=(16, -20)).next_to(pillar, UP, buff=0.02)
             icon_mob = load_icon(icon_name, height=0.42, color=CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
             pedestal = VGroup(base, pillar, cap, icon_mob)
-            date_mob = fit_arabic_text(date_txt, max_width=2.55, size=30, color=txt_col, bg=C.BG, max_lines=2, aligned_edge=ORIGIN, weight="BOLD")
-            lbl_mob = ar_paragraph(label_txt, size=26, color=CREAM, max_width=2.55, alignment="CENTER", weight="Regular", line_buff=0.08)
-            col = centered_stack(pedestal, centered_stack(date_mob, lbl_mob, buff=0.12), buff=0.20)
-            col.pedestal, col.base, col.beacon = pedestal, base, icon_mob
+            date_mob = fit_arabic_text(
+                date_txt, max_width=2.45, size=28, color=txt_col, bg=C.BG,
+                max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="BOLD",
+            )
+            lbl_mob = ar_body_line(
+                label_txt, size=SIZE.body, color=CREAM, max_width=2.45,
+                alignment="CENTER", weight="NORMAL", max_lines=1, strict_single_line=True,
+            )
+            meta = centered_stack(date_mob, lbl_mob, buff=0.14)
+            col = centered_stack(pedestal, meta, buff=0.22)
+            col.pedestal, col.base, col.meta, col.beacon = pedestal, base, meta, icon_mob
             cols.append(col)
             pedestals.append(pedestal)
             beacons.append(icon_mob)
 
-        stage = rtl_row(*cols, buff=0.26, aligned_edge=DOWN)
+        stage = rtl_row(*cols, buff=0.34, aligned_edge=DOWN)
         ref_base = min((c.base for c in cols), key=lambda m: float(m.get_bottom()[1]))
         base_y = float(ref_base.get_bottom()[1])
         for c in cols:
             c.pedestal.align_to(ref_base, DOWN)
-            c[1].next_to(c.base, DOWN, buff=0.24, coor_mask=[0, 1, 0])
+            c.meta.next_to(c.base, DOWN, buff=0.22, coor_mask=[0, 1, 0])
         rail_y = base_y + 0.07
-        conduit = Line([float(cols[0].base.get_center()[0]), rail_y, 0.0], [float(cols[-1].base.get_center()[0]), rail_y, 0.0], color=GOLD, stroke_width=4.0, stroke_opacity=0.80)
+        conduit = Line(
+            [float(cols[0].base.get_center()[0]), rail_y, 0.0],
+            [float(cols[-1].base.get_center()[0]), rail_y, 0.0],
+            color=GOLD, stroke_width=4.0, stroke_opacity=0.80,
+        )
         return VGroup(conduit, stage), conduit, cols, pedestals, beacons
 
     def construct(self):

@@ -5718,6 +5718,50 @@ def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(t
     assert "_derive_live_beats_budget excludes overlay cues" in joined
 
 
+def test_mobile_layout_ast_guards_heading_bar_pitch_and_portrait_subtitle(tmp_path: Path, write_files):
+    """Static AST audit rejects max_lines>=2 headings, 3D bar-label pitch overflow, and oversized portrait subtitles."""
+    bad_ch = (
+        "class S01Bad(ShotScene):\n"
+        "    def construct(self):\n"
+        "        d = fit_arabic_text('15 تشرين الأول', max_width=2.5, size=30, max_lines=2)\n"
+        "        t1 = tower_3d(height=0.3, width=0.68, depth=0.38)\n"
+        "        t2 = tower_3d(height=0.4, width=0.68, depth=0.38)\n"
+        "        towers = VGroup(t1, t2).arrange(RIGHT, buff=0.78)\n"
+        "        l1 = scaled_ar_label('84 مليون', max_width=1.65, size=24).next_to(t1, UP, buff=0.12)\n"
+        "        title_mob = fit_arabic_text('عنوان', max_width=9.2, size=SIZE.main_title, max_lines=1, strict_single_line=True)\n"
+        "        role_sub = fit_arabic_text('خبير', max_width=6.0, size=SIZE.card_title, weight='BOLD', max_lines=1, strict_single_line=True)\n"
+        "        layout_portrait_shot(g, speaker, title_mob, role_sub)\n"
+        "        cine(self, p, [(d, 'up'), (towers, 'up'), (l1, 'up')])\n"
+    )
+    good_ch = (
+        "class S02Good(ShotScene):\n"
+        "    def construct(self):\n"
+        "        d = fit_arabic_text('15 تشرين الأول', max_width=2.45, size=28, max_lines=1, strict_single_line=True)\n"
+        "        t1 = tower_3d(height=0.3, width=0.66, depth=0.38)\n"
+        "        t2 = tower_3d(height=0.4, width=0.66, depth=0.38)\n"
+        "        towers = VGroup(t1, t2).arrange(RIGHT, buff=0.98)\n"
+        "        l1 = scaled_ar_label('84 مليون', max_width=1.28, size=24).next_to(t1, UP, buff=0.14)\n"
+        "        title_mob = fit_arabic_text('عنوان', max_width=9.2, size=SIZE.main_title, max_lines=1, strict_single_line=True)\n"
+        "        role_sub = ar_body_line('خبير', max_width=6.0, size=28, weight='NORMAL', max_lines=1, strict_single_line=True)\n"
+        "        layout_portrait_shot(g, speaker, title_mob, role_sub)\n"
+        "        cine(self, p, [(d, 'up'), (towers, 'up'), (l1, 'up')])\n"
+    )
+    write_files({"videos/demo/chapters/shots01_bad.py": bad_ch})
+    bad_res = qc_local.audit_static_scene_and_rtl_ast(tmp_path / "videos" / "demo", repo_root=tmp_path)
+    joined = "\n".join(bad_res["violations"])
+    assert not bad_res["ok"]
+    assert "max_lines=2" in joined
+    assert "3D bar label max_width=1.65 exceeds safe mobile pitch budget" in joined
+    assert "portrait subtitle role_sub (size=42) exceeds <= 2/3 of main_title" in joined
+    assert "portrait subtitle role_sub (weight='BOLD')" in joined
+
+    (tmp_path / "videos" / "demo" / "chapters" / "shots01_bad.py").unlink()
+    write_files({"videos/demo/chapters/shots02_good.py": good_ch})
+    good_res = qc_local.audit_static_scene_and_rtl_ast(tmp_path / "videos" / "demo", repo_root=tmp_path)
+    assert good_res["ok"], good_res["violations"]
+
+
+
 
 
 

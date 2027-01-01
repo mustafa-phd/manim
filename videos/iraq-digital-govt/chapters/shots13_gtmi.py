@@ -548,16 +548,15 @@ class S106CoreAndTotal(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("المحصلة: أقل من النصف", accent=GOLD, title_size=SIZE.main_title)
 
-        # RIGHT (Primary): 3D Core-vs-Total comparative towers on pedestal (distinct from S102GtmiRecall)
         core_avg = round((63.88 + 60.48) / 2.0, 2)
-        t_core = block_3d(1.10, 2.30, 0.36, TEAL, fill_opacity=0.95, tilt_deg=(14, -18))
-        t_total = block_3d(1.10, 1.72, 0.36, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
-        towers = VGroup(t_total, t_core).arrange(RIGHT, buff=1.18, aligned_edge=DOWN)
-        plinth = plinth_3d(3.95, GOLD, height=0.14, depth=0.44, fill_opacity=0.86, tilt_deg=(14, -18)).next_to(towers, DOWN, buff=0.05)
+        t_core = block_3d(1.02, 2.30, 0.36, TEAL, fill_opacity=0.95, tilt_deg=(14, -18))
+        t_total = block_3d(1.02, 1.72, 0.36, GOLD, fill_opacity=0.95, tilt_deg=(14, -18))
+        towers = VGroup(t_total, t_core).arrange(RIGHT, buff=1.42, aligned_edge=DOWN)
+        plinth = plinth_3d(4.10, GOLD, height=0.14, depth=0.44, fill_opacity=0.86, tilt_deg=(14, -18)).next_to(towers, DOWN, buff=0.05)
         n_core = bignum(f"{core_avg:.1f}", size=42, color=C.TEAL_LIGHT, bg=C.BG).next_to(t_core, UP, buff=0.12)
         n_total = bignum(GTMI_2DP, size=44, color=C.GOLD_LIGHT, bg=C.BG).next_to(t_total, UP, buff=0.12)
-        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=2.15, alignment="CENTER", strict_single_line=True).next_to(plinth, DOWN, buff=0.14).match_x(t_core)
-        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=2.15, alignment="CENTER", strict_single_line=True).next_to(plinth, DOWN, buff=0.14).match_x(t_total)
+        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=1.82, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_core)
+        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=1.82, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_total)
         drag_line = DashedLine(
             [float(t_core.get_left()[0]) - 0.08, float(t_total.get_top()[1]), 0.0],
             [float(t_total.get_right()[0]) + 0.08, float(t_total.get_top()[1]), 0.0],
@@ -569,26 +568,25 @@ class S106CoreAndTotal(ShotScene):
 
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
-        # LEFT (Secondary): Strong pillars vs Weak pillars drag breakdown + 50% threshold meter
-        strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.45, alignment="RIGHT", strict_single_line=True)
-        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.45, alignment="RIGHT", strict_single_line=True)
-        weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.45, alignment="RIGHT", strict_single_line=True)
-        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.45, alignment="RIGHT", strict_single_line=True)
+        strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
         half_bar = progress_bar_rtl(
             "أقل من النصف",
             GTMI_IRAQ_SCORE / 100.0,
             value_text=f"{GTMI_2DP} / 100",
             color=GOLD,
-            width=5.45,
+            width=5.25,
             height=0.11,
             depth=0.08,
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        h_rule = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
+        h_rule = _divider(color=C.BORDER, width=5.25, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(strong_hdr, strong_sub, h_rule, weak_hdr, weak_sub, half_bar, buff=0.22, aligned_edge=RIGHT)
 
-        body = rtl_row(right_stage, divider, left_col, buff=0.46)
+        body = rtl_row(right_stage, divider, left_col, buff=0.48)
         g.place_in_body(body, header_mob=hdr, gap=0.36, fill_safe_width=True)
         cine(
             self,

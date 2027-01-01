@@ -301,63 +301,10 @@ class S93ScatteredFields(ShotScene):
 
 
 class S93bAhmedKazem(ShotScene):
-    """Commanding 2:3 portrait of Ahmed Kazem on RIGHT + animated authority/org checklist diagram on LEFT."""
+    """Commanding 2:3 portrait of Ahmed Kazem on RIGHT + hierarchical mandate checklist & 3D consolidation rig on LEFT."""
 
-    def construct(self):
-        p = CH11_PLATES.plate(
-            "s111_test_law_transparency.jpg",
-            darken=0.58,
-            tint=0.44,
-            blur=3,
-            focus=(0.5, 0.5),
-            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)),
-            z_index=-10,
-        )
-        g = rtl_grid()
-        title_mob = fit_arabic_text(
-            "صوت المؤيدين",
-            max_width=9.20,
-            size=SIZE.main_title,
-            color=CREAM,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-            weight="Bold",
-        )
-
-        portrait = framed_portrait_clean(
-            "أحمد كاظم.png",
-            width=3.36,
-            height=5.04,
-            border=TEAL,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-        caption = ar("أحمد كاظم", size=30, color=C.TEAL_LIGHT, weight="NORMAL")
-        speaker = centered_stack(portrait, caption, buff=0.10)
-
-        role_sub = fit_arabic_text(
-            "خبير تحول رقمي",
-            max_width=6.20,
-            size=SIZE.card_title,
-            color=C.TEAL_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=SIZE.subhead, color=CREAM, role="heading")
-        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
-        blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
-
-        sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.45)
-
-        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=SIZE.subhead, color=C.GOLD_LIGHT, role="heading")
-        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
-        blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
-
-        # Concrete 3D consolidation architecture: 3 agency towers converging via live conduit into unified ministry hub
+    @staticmethod
+    def _build_mandate_rig():
         t_a = tower_3d(width=0.58, height=0.68, depth=0.36, color=C.SURFACE_ELEVATED, accent=TEAL, floors=2, tilt_deg=(14, -18))
         t_b = tower_3d(width=0.58, height=0.86, depth=0.36, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(14, -18))
         t_c = tower_3d(width=0.68, height=1.08, depth=0.42, color=C.SURFACE_ELEVATED, accent=GOLD, floors=3, tilt_deg=(14, -18))
@@ -366,13 +313,38 @@ class S93bAhmedKazem(ShotScene):
         mandate_link = Line(
             [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
             [float(t_c.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
-            color=GOLD,
-            stroke_width=3.0,
-            stroke_opacity=0.85,
+            color=GOLD, stroke_width=3.0, stroke_opacity=0.85,
         )
-        mandate_rig = Group(mandate_plinth, mandate_link, towers_row)
+        return Group(mandate_plinth, mandate_link, towers_row), towers_row, mandate_plinth, mandate_link, t_a, t_c
 
-        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.22, aligned_edge=RIGHT)
+    def construct(self):
+        p = CH11_PLATES.plate(
+            "s111_test_law_transparency.jpg", darken=0.58, tint=0.44, blur=3, focus=(0.5, 0.5),
+            scrims=(("top", 0.90, 0.44), ("bottom", 0.92, 0.54)), z_index=-10,
+        )
+        g = rtl_grid()
+        title_mob = fit_arabic_text(
+            "صوت المؤيدين", max_width=9.20, size=SIZE.main_title, color=CREAM, bg=C.BG,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+        )
+        portrait = framed_portrait_clean("أحمد كاظم.png", width=3.36, height=5.04, border=TEAL, border_width=10, focus=(0.5, 0.22))
+        caption = ar("أحمد كاظم", size=30, color=C.TEAL_LIGHT, weight="NORMAL")
+        speaker = centered_stack(portrait, caption, buff=0.10)
+
+        role_sub = ar_body_line(
+            "خبير تحول رقمي", size=28, weight="NORMAL", color=C.TEAL_LIGHT,
+            max_width=6.20, alignment="RIGHT", max_lines=1, strict_single_line=True,
+        )
+        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=34, color=CREAM, role="heading")
+        sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
+        sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.45)
+        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=34, color=C.GOLD_LIGHT, role="heading")
+        sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
+        blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
+
+        mandate_rig, towers_row, mandate_plinth, mandate_link, t_a, t_c = self._build_mandate_rig()
+        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.48, full_width_header=True)
         mandate_link.put_start_and_end_on(
             [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
@@ -386,21 +358,10 @@ class S93bAhmedKazem(ShotScene):
             ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
         ]
         cine(
-            self,
-            p,
-            None,
+            self, p, None,
             [(hdr, "rise"), (portrait, "grow"), (caption, "rise"), (role_sub, "rise"), (blk1, "rise"), (sep_mid, "fade"), (blk2, "pop"), (mandate_rig, "grow")],
             fg_motion=_fg,
-            live_beats=lambda: [
-                (
-                    [
-                        Indicate(pt1.bar, scale_factor=1.16, color=TEAL),
-                        Indicate(pt2.bar, scale_factor=1.16, color=GOLD),
-                    ],
-                    1.00,
-                    EASE.expressive,
-                ),
-            ],
+            live_beats=lambda: [([Indicate(pt1.bar, scale_factor=1.16, color=TEAL), Indicate(pt2.bar, scale_factor=1.16, color=GOLD)], 1.00, EASE.expressive)],
         )
 
 
