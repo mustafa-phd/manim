@@ -3610,6 +3610,75 @@ def framelinter_helpers(repo_ast_cache):
     return ns
 
 
+def test_arabic_all_exports_decimal_color_persistence_and_sync_docstring():
+    """Verify components.arabic.__all__ has no undefined symbols, ar_decimal_number persists color on set_value, and sync docstring cites |Lc| >= 45."""
+    import components.arabic as arabic_mod
+    from components.sync import FrameLinter
+    from components.tokens import C
+
+    assert "FONT" not in arabic_mod.__all__
+    for sym in arabic_mod.__all__:
+        assert hasattr(arabic_mod, sym), f"Undefined symbol {sym!r} in components.arabic.__all__"
+
+    dec = arabic_mod.ar_decimal_number(12, num_decimal_places=0, unit="%", color=C.GOLD)
+    dec.set_color(C.TEAL)
+    dec.set_value(42)
+    expected_hex = str(dec.color).upper()
+    for sub in dec.submobjects:
+        assert str(sub.get_color()).upper() == expected_hex
+    assert getattr(dec, "unit_sign", None) is not None
+    assert str(dec.unit_sign.get_color()).upper() == expected_hex
+
+    doc = FrameLinter._lint_non_text_ui_contrast.__doc__ or ""
+    assert "|Lc| >= 45" in doc and "|Lc| >= 20" not in doc
+
+
+def test_bounded_scan_line_instance_bounds_split_columns_and_flush_top_portrait():
+    """Verify instance-bound get_visible_bounds clamping, symmetric 80%-width split_columns rail stripping, and flush-top portrait grid."""
+    from manim import Rectangle, VGroup
+    from components.arabic import ar_title
+    from components.cards import layout_portrait_shot, rtl_grid
+    from components.layout import (
+        SAFE_CONTENT_WIDTH,
+        bounded_scan_line,
+        clamp_scan_line_to_parent,
+        divider,
+        rtl_rail_column,
+        split_columns,
+    )
+    from components.tokens import C
+
+    # 1. Instance-bound get_visible_bounds() (as set by components/realmedia.py:card())
+    outer = Rectangle(width=6.0, height=4.0)
+    outer.get_visible_bounds = lambda: (-2.0, 2.0, -1.2, 1.2)
+    beam = bounded_scan_line(outer, pad_x=0.20, pad_y=0.15)
+    assert beam.get_left()[0] >= -2.0 + 0.19
+    assert beam.get_right()[0] <= 2.0 - 0.19
+    assert abs(float(beam.width) - 3.60) < 0.05
+    clamp_scan_line_to_parent(beam, outer, pad_x=0.25, pad_y=0.15)
+    assert abs(float(beam.width) - 3.50) < 0.05
+
+    # 2. split_columns enforces 80% safe width, symmetry, and strips redundant inner left-column rail
+    r_col = rtl_rail_column(Rectangle(width=5.4, height=2.0), C.GOLD)
+    l_col = rtl_rail_column(Rectangle(width=5.4, height=2.0), C.TEAL)
+    assert l_col.rail is not None
+    vdiv = divider(color=C.GOLD, height=2.4, orientation="v")
+    row = split_columns(r_col, l_col, buff=0.45, divider=vdiv, symmetric=True)
+    assert float(row.width) <= SAFE_CONTENT_WIDTH + 1e-2
+    assert l_col.rail is None, "Redundant left-column rail beside center divider must be stripped"
+    assert abs(float(r_col.get_center()[0]) + float(l_col.get_center()[0])) < 0.05
+
+    # 3. Portrait grid column-header mode pins portrait flush-top on the right
+    grid = rtl_grid()
+    portrait = Rectangle(width=3.2, height=4.2)
+    title = ar_title("عنوان اختباري", size=44, max_width=6.0)
+    body = VGroup(Rectangle(width=4.0, height=1.2))
+    layout_portrait_shot(grid, portrait, title, body, full_width_header=False)
+    assert abs(float(portrait.get_top()[1]) - float(grid.safe_y_top)) < 0.05
+    assert abs(float(portrait.get_right()[0]) - float(grid.safe_x)) < 0.05
+
+
+
 
 
 

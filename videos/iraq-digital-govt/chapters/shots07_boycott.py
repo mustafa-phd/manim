@@ -73,7 +73,6 @@ from components.badges import bignum
 from components.cards import layout_portrait_shot as _ch07_layout_portrait_shot
 from components.charts import rtl_bar_track
 from components.layout import (
-    align_rtl_columns,
     bullet_line as _ch07_bullet_line,
     centered_stack,
     divider,
@@ -247,8 +246,8 @@ class S45BoycottBlocs(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", seat_tiles, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", bars.rows[0], {"base_op": 0.88, "amp": 0.10, "freq": 2.0}),
-                ("pulse", others_rail, {"base_op": 0.82, "amp": 0.16, "freq": 2.2, "phase": 1.1}),
+                ("pulse", bars.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
+                ("pulse", others_rail, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.2, "phase": 1.1}),
             ],
         )
 
@@ -333,7 +332,7 @@ class S46WhyBoycott(ShotScene):
 
         fg_specs = [("float", dep_nodes, {"amp": 0.024, "freq": 1.5})]
         if vacant_tile is not None:
-            fg_specs.append(("pulse", vacant_tile, {"base_op": 0.65, "amp": 0.30, "freq": 3.0}))
+            fg_specs.append(("pulse", vacant_tile, {"base_opacity": 0.65, "amp": 0.30, "freq": 3.0}))
 
         cine(
             self,
@@ -427,7 +426,7 @@ class S47Attendance261(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s47.seats"),
-                (hemi, "grow", "s47.seats"),
+                (VGroup(hemi, vsep), "grow", "s47.seats"),
                 (k_pres, "zoom", "s47.present"),
                 (k_tot, "up", "s47.total"),
                 (k_abs, "grow", "s47.absent"),
@@ -436,8 +435,8 @@ class S47Attendance261(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", hemi, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", hemi[1], {"base_op": 0.84, "amp": 0.14, "freq": 2.2}),
-                ("pulse", k_pres[0], {"base_op": 0.85, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
+                ("pulse", hemi[1], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
+                ("pulse", k_pres[0], {"base_opacity": 0.85, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -518,7 +517,7 @@ class S48BoycottersVsAbsent(ShotScene):
             ],
             motion=go,
             fg_motion=[
-                ("pulse", seat_strip[:9], {"base_op": 0.85, "amp": 0.15, "freq": 2.4}),
+                ("pulse", seat_strip[:9], {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4}),
                 ("float", seat_strip[9:], {"amp": 0.022, "freq": 1.4}),
             ],
         )
@@ -591,7 +590,7 @@ class S49QuotaFear(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", gate_prop, {"amp": 0.032, "freq": 1.4}),
-                ("pulse", glow_ring, {"base_op": 0.60, "amp": 0.28, "freq": 2.4}),
+                ("pulse", glow_ring, {"base_opacity": 0.60, "amp": 0.28, "freq": 2.4}),
             ],
         )
 
@@ -717,8 +716,8 @@ class S50YasiriWarning(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", org_tree, {"amp": 0.025, "freq": 1.6}),
-                ("pulse", apex, {"base_op": 0.86, "amp": 0.14, "freq": 2.2}),
-                ("pulse", tier2, {"base_op": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
+                ("pulse", apex, {"base_opacity": 0.86, "amp": 0.14, "freq": 2.2}),
+                ("pulse", tier2, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -757,27 +756,23 @@ class S51CountingUnits(ShotScene):
         sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95)
         r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
         l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
-        r_body = centered_stack(r_top, grid25, r_sub, buff=0.28)
-        l_body = centered_stack(l_top, grid75, l_sub, buff=0.28)
+        r_body = centered_stack(r_top, grid25, r_sub, buff=0.30)
+        l_body = centered_stack(l_top, grid75, l_sub, buff=0.30)
         r_body.title_mob, r_body.visual = r_top, grid25
         l_body.title_mob, l_body.visual = l_top, grid75
 
-        col_h = max(float(r_body.height), float(l_body.height))
-        right_col = rtl_rail_column(r_body, GOLD, rail_width=0.05, buff=0.24, aligned_edge=ORIGIN, height=col_h)
-        left_col = rtl_rail_column(l_body, CORAL, rail_width=0.05, buff=0.24, aligned_edge=ORIGIN, height=col_h)
-        right_col.title_mob, right_col.visual = r_top, grid25
-        left_col.title_mob, left_col.visual = l_top, grid75
-
-        split = split_columns(right_col, left_col, buff=0.46, aligned_edge=UP, divider=sep, symmetric=True)
-        align_rtl_columns([right_col, left_col])
-        l_top.align_to(r_top, DOWN)
-        icon_gap = 0.85
-        grid25.next_to(sep, RIGHT, buff=icon_gap, coor_mask=[1, 0, 0])
-        grid75.next_to(sep, LEFT, buff=icon_gap, coor_mask=[1, 0, 0])
+        split = split_columns(r_body, l_body, buff=0.46, aligned_edge=UP, divider=sep, symmetric=True)
+        # Align headings & rules cleanly without shifting grid25 into r_rule
+        low_rule = r_rule if float(r_rule.get_bottom()[1]) <= float(l_rule.get_bottom()[1]) else l_rule
+        r_top.align_to(low_rule, DOWN)
+        l_top.align_to(low_rule, DOWN)
+        grid25.next_to(low_rule, DOWN, buff=0.30, coor_mask=[0, 1, 0])
         grid75.match_y(grid25)
-        l_sub.align_to(r_sub, UP)
-        sep.match_y(right_col)
-        return split, right_col, left_col, sep, grid25, grid75, r_rule, l_rule
+        low_grid = grid25 if float(grid25.get_bottom()[1]) <= float(grid75.get_bottom()[1]) else grid75
+        r_sub.next_to(low_grid, DOWN, buff=0.28, coor_mask=[0, 1, 0])
+        l_sub.next_to(low_grid, DOWN, buff=0.28, coor_mask=[0, 1, 0])
+        sep.match_y(split)
+        return split, r_body, l_body, sep, grid25, grid75, r_rule, l_rule
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -833,8 +828,8 @@ class S51CountingUnits(ShotScene):
             fg_motion=[
                 ("float", grid25, {"amp": 0.028, "freq": 1.4, "phase": 0.0}),
                 ("float", grid75, {"amp": 0.028, "freq": 1.4, "phase": 1.4}),
-                ("pulse", r_rule, {"base_op": 0.72, "amp": 0.22, "freq": 2.2, "phase": 0.0}),
-                ("pulse", l_rule, {"base_op": 0.72, "amp": 0.22, "freq": 2.2, "phase": 1.2}),
+                ("pulse", r_rule, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.2, "phase": 0.0}),
+                ("pulse", l_rule, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.2, "phase": 1.2}),
             ],
         )
 
@@ -1028,7 +1023,7 @@ class S52bStaff300to600(ShotScene):
             ],
             motion=go,
             fg_motion=[
-                ("pulse", blocks[:6], {"base_op": 0.85, "amp": 0.15, "freq": 2.6}),
+                ("pulse", blocks[:6], {"base_opacity": 0.85, "amp": 0.15, "freq": 2.6}),
                 ("float", blocks[:6], {"amp": 0.025, "freq": 1.8}),
             ],
         )
@@ -1108,7 +1103,7 @@ class S53PostsBeforeBudget(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", ledger_doc, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", redact_rule, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
+                ("pulse", redact_rule, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.6}),
             ],
         )
 
@@ -1169,7 +1164,7 @@ class S53BBudgetTax10(ShotScene):
 
         tax_row = rtl_row(
             divider(color=TEAL, width=0.045, height=0.50, orientation="v", style="bar", opacity=0.95),
-            pct_num("10%", size=38, color=C.TEAL_TINT),
+            pct_num("10%", size=38, color=C.TEAL_TINT, weight="BOLD"),
             ar_scaled("نقال وإنترنت", size=SIZE.body, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
         )
@@ -1196,10 +1191,10 @@ class S53BBudgetTax10(ShotScene):
 
         s53b_fg = [
             ("float", phone, {"amp": 0.038, "freq": 1.6}),
-            ("pulse", tax_row[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.2}),
+            ("pulse", tax_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
         ]
         if getattr(phone, "bio_ring", None) is not None:
-            s53b_fg.append(("pulse", phone.bio_ring, {"base_op": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
+            s53b_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
         cine(
             self,
@@ -1292,7 +1287,7 @@ class S53EBudgetSessionDates(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", summary, {"amp": 0.025, "freq": 1.4}),
-                ("pulse", stamp_bg, {"base_op": 0.78, "amp": 0.20, "freq": 2.6}),
+                ("pulse", stamp_bg, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.6}),
             ],
         )
 
@@ -1353,8 +1348,8 @@ class S53FCelebrityAdFees(ShotScene):
         )
 
         hero_row = rtl_row(
-            divider(color=CORAL, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
-            ar_scaled("بلا نسبة منشورة", size=30, color=C.CORAL_TINT, max_width=4.55, alignment="RIGHT", weight="BOLD"),
+            divider(color=CORAL, width=0.045, height=0.54, orientation="v", style="bar", opacity=0.95),
+            ar_scaled("بلا نسبة منشورة", size=38, color=C.CORAL_TINT, max_width=4.55, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
         l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=24, weight="NORMAL")
@@ -1381,10 +1376,10 @@ class S53FCelebrityAdFees(ShotScene):
 
         s53f_fg = [
             ("float", phone, {"amp": 0.038, "freq": 1.6}),
-            ("pulse", hero_row[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.2}),
+            ("pulse", hero_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
         ]
         if getattr(phone, "bio_ring", None) is not None:
-            s53f_fg.append(("pulse", phone.bio_ring, {"base_op": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
+            s53f_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
         cine(
             self,
@@ -1518,7 +1513,7 @@ class S53DTax20CancelledVs10(ShotScene):
         # Boxless status columns (pct_value for BiDi-safe %, <= 2/3 lighter secondary copy)
         def _status_col(code: str, lbl: str, col: str) -> VGroup:
             rail = divider(color=col, width=0.045, height=0.68, orientation="v", style="bar", opacity=0.95)
-            num = pct_num(code, size=50, color=col)
+            num = pct_num(code, size=50, color=col, weight="BOLD")
             txt = ar_body_line(lbl, size=28, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
             return rtl_row(rail, num, txt, buff=0.18)
 
@@ -1582,7 +1577,7 @@ class S53DTax20CancelledVs10(ShotScene):
             ],
             motion=go,
             fg_motion=[
-                ("pulse", cap_l, {"base_op": 0.85, "amp": 0.15, "freq": 2.4}),
-                ("pulse", cap_r, {"base_op": 0.85, "amp": 0.15, "freq": 2.4, "phase": 1.2}),
+                ("pulse", cap_l, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4}),
+                ("pulse", cap_r, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4, "phase": 1.2}),
             ],
         )

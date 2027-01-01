@@ -49,7 +49,7 @@ LOCALIZED_SOURCES_EN: str = (
     "- Stripe — Supported Countries (Stripe Global): https://stripe.com/global\n"
     "- Pay with Qi & Qi Wallet (SuperQi) — Unified Terms & Fee Schedule: https://www.qi.iq/arabic/terms-conditions"
 )
-LOCALIZED_HASHTAGS_EN: str = "#Iraq #DigitalEconomy #IraqPass #DigitalTransformation #AlfarqadiAliraqi"
+LOCALIZED_HASHTAGS_EN: str = "#Iraq #DigitalEconomy #DigitalTransformation #AlfarqadiAliraqi"
 LOCALIZED_DESCRIPTION_EN = (
     "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\n"
     "We test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdiction clashes, and legal mandate.\n\n"

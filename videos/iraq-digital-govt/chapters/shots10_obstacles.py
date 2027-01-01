@@ -437,7 +437,7 @@ class S77AppBreaksDayOne(ShotScene):
             show_chip=False,
             show_bars=True,
             bar_values=((0.42, CORAL), (0.18, C.BORDER)),
-            show_scan_arc=False,
+            show_scan_arc=True,
             show_status_chrome=True,
             badge_size=38,
             title_size=34,
@@ -482,7 +482,7 @@ class S77AppBreaksDayOne(ShotScene):
 
         def go(scene):
             scene.play(
-                Rotate(phone_ui.scan_arc, angle=math.pi, run_time=1.05),
+                Rotate(phone_ui.scan_arc, angle=math.pi, about_point=phone_ui.bio_ring.get_center(), run_time=1.05),
                 Indicate(phone_ui.bio_ring, color=GOLD, scale_factor=1.12, run_time=1.05),
                 Indicate(pbar.fill, color=CORAL, scale_factor=1.06, run_time=0.95),
             )
@@ -494,7 +494,10 @@ class S77AppBreaksDayOne(ShotScene):
             [phone_ui, left_col],
             motion=go,
             place_head=False,
-            fg_motion=[("float", phone_ui, {"amp": 0.03, "freq": 1.5})],
+            fg_motion=[
+                ("float", phone_ui, {"amp": 0.03, "freq": 1.5}),
+                ("spin", phone_ui.scan_arc, {"rate": 0.85, "about_point": phone_ui.bio_ring.get_center()}),
+            ],
         )
 
 
@@ -736,9 +739,8 @@ class S80GatewaysUnavailable(ShotScene):
         pos_card.match_y(global_cards)
         rail_h = max(float(r_inner.height), float(l_inner.height))
         r_rail = divider(color=CORAL, height=rail_h, orientation="v", stroke_width=2.6, opacity=1.0).next_to(r_inner, RIGHT, buff=0.24).match_y(r_inner)
-        l_rail = divider(color=TEAL, height=rail_h, orientation="v", stroke_width=2.6, opacity=1.0).next_to(l_inner, RIGHT, buff=0.24).match_y(l_inner)
         global_ui = VGroup(r_rail, r_inner)
-        local_ui = VGroup(l_rail, l_inner)
+        local_ui = l_inner
         vdiv.match_y(global_ui)
 
         comp = VGroup(global_ui, vdiv, local_ui)
@@ -747,14 +749,14 @@ class S80GatewaysUnavailable(ShotScene):
         self.right_icon = global_cards
         self.left_icon = pos_card
 
-        attach_fg_pulse(self, l_rail, base_opacity=0.82, amp=0.16, freq=2.2)
+        attach_fg_pulse(self, r_rail, base_opacity=0.82, amp=0.16, freq=2.2)
 
         def go(scene):
             scene.play(
                 Indicate(stripe_row, color=CORAL, scale_factor=1.05, run_time=0.65),
                 Indicate(paypal_row, color=CORAL, scale_factor=1.05, run_time=0.65),
                 Indicate(pos_card, color=GOLD, scale_factor=1.05, run_time=0.85),
-                ShowPassingFlash(l_rail.copy().set_stroke(GOLD, width=6.0), time_width=0.45, run_time=0.95),
+                ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=0.95),
             )
 
         cine(
@@ -996,8 +998,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         l_info = rtl_stack(l_gw, l_plat, buff=0.14, aligned_edge=RIGHT)
         l_mid = rtl_row(mini_phone, l_info, buff=0.28, aligned_edge=ORIGIN)
         l_inner = Group(l_head, l_brand, l_mid, stack_bar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
-        l_rail = divider(color=VIOLET, height=l_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
-        left_unit = rtl_row(l_rail, l_inner, buff=0.26, aligned_edge=UP)
+        left_unit = l_inner
 
         vdiv = divider(color=C.BORDER, height=max(right_unit.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         comp = split_columns(right_unit, left_unit, buff=0.56, aligned_edge=UP, divider=vdiv)
@@ -1009,7 +1010,7 @@ class S81cGatewayCapMiniApp(ShotScene):
             scene.play(
                 Indicate(cap_meter.fill, color=GOLD, scale_factor=1.06, run_time=0.90),
                 Indicate(layer_pl, color=GOLD, scale_factor=1.08, run_time=0.90),
-                ShowPassingFlash(l_rail.copy().set_stroke(GOLD, width=6.5), time_width=0.45, run_time=1.0),
+                ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
             )
 
         cine(
@@ -1241,7 +1242,7 @@ class S81eQiMerchantChannels(ShotScene):
             ).arrange_in_grid(rows=2, cols=2, buff=0.11).match_x(q_frame).match_y(q_frame)
             return VGroup(q_frame, q_grid)
         return smartphone_mockup(
-            height=0.94, accent=accent, status_color=accent, icon_name=None, show_bio_header=False,
+            width=0.78, height=1.68, accent=accent, status_color=accent, icon_name=None, show_bio_header=False,
             show_qr=True, show_chip=True, show_bars=True, bar_values=((0.84, accent), (0.58, GOLD)),
             show_scan_arc=False, show_status_chrome=False,
         )
@@ -1269,10 +1270,10 @@ class S81eQiMerchantChannels(ShotScene):
         bar_grp = VGroup(track, fill)
 
         txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.14, aligned_edge=RIGHT)
-        dev_slot = Rectangle(width=1.12, height=0.96, fill_opacity=0, stroke_opacity=0)
+        dev_slot = Rectangle(width=1.12, height=1.68, fill_opacity=0, stroke_opacity=0)
         dev_mob.match_x(dev_slot).match_y(dev_slot)
         right_inner = rtl_row(Group(dev_slot, dev_mob), txt_and_bar, buff=0.24, aligned_edge=ORIGIN)
-        brand_slot = Rectangle(width=5.85, height=1.14, fill_opacity=0, stroke_opacity=0)
+        brand_slot = Rectangle(width=5.85, height=1.68, fill_opacity=0, stroke_opacity=0)
         right_inner.align_to(brand_slot, RIGHT).match_y(brand_slot)
         right_cell = Group(brand_slot, right_inner)
 
@@ -1439,8 +1440,8 @@ class S83NoDisputeMechanism(ShotScene):
     @staticmethod
     def _build_terminals_and_bridge():
         r_plinth = pedestal_3d(2.50, 0.24, 0.36, GOLD, fill_opacity=0.94, tilt_deg=(12, 0))
-        r_term = block_3d(1.75, 1.18, 0.34, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.98, tilt_deg=(12, 0))
-        r_screen = Rectangle(width=1.32, height=0.62, fill_color=GOLD, fill_opacity=0.26, stroke_color=GOLD, stroke_width=2.2).match_x(r_term).match_y(r_term)
+        r_term = block_3d(1.85, 1.56, 0.34, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.98, tilt_deg=(12, 0))
+        r_screen = Rectangle(width=1.40, height=0.88, fill_color=GOLD, fill_opacity=0.26, stroke_color=GOLD, stroke_width=2.2).match_x(r_term).match_y(r_term)
         r_model = VGroup(VGroup(r_term, r_screen), r_plinth).arrange(DOWN, buff=0.06)
         r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         r_body = ar_body_line(DISPUTE_PROTECTION_HEDGED_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
@@ -1456,7 +1457,7 @@ class S83NoDisputeMechanism(ShotScene):
 
         l_plinth = pedestal_3d(2.50, 0.24, 0.36, SKY, fill_opacity=0.94, tilt_deg=(12, 0))
         l_phone = smartphone_mockup(
-            height=1.18, accent=SKY, status_color=SKY, icon_name=None, show_bio_header=False,
+            width=1.02, height=2.20, accent=SKY, status_color=SKY, icon_name=None, show_bio_header=False,
             show_qr=True, show_chip=True, show_bars=True, bar_values=((0.78, SKY), (0.52, GOLD)),
             show_scan_arc=False, show_status_chrome=False,
         )
@@ -1673,7 +1674,7 @@ class S85WhoIsResponsible(ShotScene):
             [right_col, radar, left_col],
             motion=go,
             place_head=False,
-            fg_motion=[("orbit", radar_sweep_grp, {"rate": 0.45})],
+            fg_motion=[("spin", radar_sweep_grp, {"rate": -0.45, "about_point": r_outer.get_center()})],
         )
 
 

@@ -24,7 +24,7 @@ from manim import (
 )
 
 from components.arabic import _default_kufi_weight, ar_paragraph, ar_title
-from components.badges import bignum, fit_arabic_text, icon_text_row, qmark, safe_deep_icon
+from components.badges import bignum, fit_arabic_text, icon_text_row, pct_num, qmark, safe_deep_icon
 from components.layout import (
     LayoutOverflowError,
     SAFE_X,
@@ -380,19 +380,35 @@ def card_row(
     return row
 
 
-def _center_shorter_column_vertically(a_mobs, b_mobs, y_bot: float, y_top: float) -> None:
-    """Auto-center the shorter of two side-by-side column mobject lists against the taller within [y_bot, y_top]."""
+def _center_shorter_column_vertically(a_mobs, b_mobs, y_bot: float, y_top: float, *, pin_first_top: bool = False) -> None:
+    """Auto-center the opposite column against the primary visual within [y_bot, y_top].
+
+    When `pin_first_top=True` (flush-top right portraits), `a_mobs` stays anchored at the top
+    and `b_mobs` centers vertically on `a_mobs`'s primary visual (ignoring caption stacks)
+    whenever `b_mobs` is shorter than `a_mobs`.
+    """
     def _span(mobs):
         top = max(float(m.get_top()[1]) for m in mobs)
         bot = min(float(m.get_bottom()[1]) for m in mobs)
         return bot, top, top - bot, (top + bot) / 2.0
 
+    def _primary_cy(mobs, fallback_cy: float) -> float:
+        if len(mobs) == 1:
+            vis = _resolve_primary_visual_target(mobs[0])
+            if vis is not None:
+                return float(vis.get_y())
+        return fallback_cy
+
     ab, at, ah, acy = _span(a_mobs)
     bb, bt, bh, bcy = _span(b_mobs)
     if ah > bh + 1e-4:
-        shorter, sb, st, target_cy, cur_cy = b_mobs, bb, bt, acy, bcy
+        target_cy = _primary_cy(a_mobs, acy)
+        shorter, sb, st, cur_cy = b_mobs, bb, bt, bcy
     elif bh > ah + 1e-4:
-        shorter, sb, st, target_cy, cur_cy = a_mobs, ab, at, bcy, acy
+        if pin_first_top:
+            return
+        target_cy = _primary_cy(b_mobs, bcy)
+        shorter, sb, st, cur_cy = a_mobs, ab, at, acy
     else:
         return
     dy = max(y_bot - sb, min(y_top - st, target_cy - cur_cy))
@@ -423,44 +439,50 @@ def _portrait_grid_full_header(grid, portrait, title_mob, secondary_block, accen
         portrait.shift(UP * (safe_bot - float(portrait.get_bottom()[1])))
 
     col_right = float(portrait.get_left()[0]) - float(portrait_gap)
-    fit_box_with_font_tracking(secondary_block, max_width=max(2.0, col_right - col_left), max_height=body_avail_h)
+    sec_budget_w = max(2.0, col_right - col_left)
+    fit_box_with_font_tracking(secondary_block, max_width=sec_budget_w, max_height=body_avail_h)
     secondary_block.next_to([col_right - float(secondary_block.width) / 2.0, body_top - float(secondary_block.height) / 2.0, 0.0], ORIGIN, buff=0)
     if float(secondary_block.get_bottom()[1]) < safe_bot:
         secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
     if float(secondary_block.get_left()[0]) < col_left:
         secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
-    _center_shorter_column_vertically((portrait,), (secondary_block,), safe_bot, body_top)
+    _center_shorter_column_vertically((portrait,), (secondary_block,), safe_bot, body_top, pin_first_top=True)
     title_group.full_width_header = True
+    secondary_block.column_budget = sec_budget_w
     return title_group, secondary_block
 
 
 def _portrait_grid_column_header(grid, portrait, title_mob, secondary_block, accent, portrait_gap, title_gap):
     safe_x, safe_top, safe_bot = grid.safe_x, grid.safe_y_top, grid.bottom_floor
     col_left = -safe_x
-    portrait.next_to([safe_x - portrait.width / 2.0, (safe_top + safe_bot) / 2.0, 0.0], ORIGIN, buff=0)
-    if portrait.get_top()[1] > safe_top:
-        portrait.shift(DOWN * (portrait.get_top()[1] - safe_top))
-    if portrait.get_bottom()[1] < safe_bot:
-        portrait.shift(UP * (safe_bot - portrait.get_bottom()[1]))
+    body_avail_h = max(1.0, safe_top - safe_bot)
+    if float(portrait.height) > body_avail_h and float(portrait.height) > 1e-6:
+        fit_box_with_font_tracking(portrait, max_height=body_avail_h)
+    # Portrait sits flush-top on the right edge inside 10% safe margins.
+    portrait.next_to([safe_x - float(portrait.width) / 2.0, safe_top - float(portrait.height) / 2.0, 0.0], ORIGIN, buff=0)
+    if float(portrait.get_bottom()[1]) < safe_bot:
+        portrait.shift(UP * (safe_bot - float(portrait.get_bottom()[1])))
 
     col_right = float(portrait.get_left()[0]) - float(portrait_gap)
+    sec_budget_w = max(2.0, col_right - col_left)
     logo_safe_title_w = max(3.5, col_right - grid.LOGO_CLEAR_LEFT_X)
-    if title_mob.width > logo_safe_title_w:
+    if float(title_mob.width) > logo_safe_title_w + 1e-4:
         fit_box_with_font_tracking(title_mob, max_width=logo_safe_title_w)
     title_accent = divider(color=accent, width=min(2.15, max(1.2, float(title_mob.width) * 0.42)), height=0.055, style="bar", opacity=0.92)
     title_group = rtl_stack(title_mob, title_accent, buff=0.11, aligned_edge=RIGHT)
     title_top = min(safe_top - 0.04, float(portrait.get_top()[1]) - 0.04)
-    title_group.next_to([col_right - title_group.width / 2.0, title_top - title_group.height / 2.0, 0.0], ORIGIN, buff=0)
+    title_group.next_to([col_right - float(title_group.width) / 2.0, title_top - float(title_group.height) / 2.0, 0.0], ORIGIN, buff=0)
 
     sec_top = float(title_group.get_bottom()[1]) - float(title_gap)
-    fit_box_with_font_tracking(secondary_block, max_width=max(2.0, col_right - col_left), max_height=max(1.0, sec_top - safe_bot))
-    secondary_block.next_to([col_right - secondary_block.width / 2.0, sec_top - secondary_block.height / 2.0, 0.0], ORIGIN, buff=0)
-    if secondary_block.get_bottom()[1] < safe_bot:
-        secondary_block.shift(UP * (safe_bot - secondary_block.get_bottom()[1]))
-    if secondary_block.get_left()[0] < col_left:
-        secondary_block.shift(RIGHT * (col_left - secondary_block.get_left()[0]))
-    _center_shorter_column_vertically((portrait,), (title_group, secondary_block), safe_bot, safe_top)
+    fit_box_with_font_tracking(secondary_block, max_width=sec_budget_w, max_height=max(1.0, sec_top - safe_bot))
+    secondary_block.next_to([col_right - float(secondary_block.width) / 2.0, sec_top - float(secondary_block.height) / 2.0, 0.0], ORIGIN, buff=0)
+    if float(secondary_block.get_bottom()[1]) < safe_bot:
+        secondary_block.shift(UP * (safe_bot - float(secondary_block.get_bottom()[1])))
+    if float(secondary_block.get_left()[0]) < col_left:
+        secondary_block.shift(RIGHT * (col_left - float(secondary_block.get_left()[0])))
+    _center_shorter_column_vertically((portrait,), (title_group, secondary_block), safe_bot, safe_top, pin_first_top=True)
     title_group.full_width_header = False
+    secondary_block.column_budget = sec_budget_w
     return title_group, secondary_block
 
 
@@ -1197,6 +1219,8 @@ def _phone_text_sections(
                 strict_single_line=True,
                 weight="Bold",
             )
+        elif "%" in badge_str or "٪" in badge_str:
+            badge_mob = pct_num(badge_str, size=eff_badge_size, color=accent, bg=C.BG_DEEP, weight="BOLD")
         else:
             badge_mob = bignum(badge_str, size=eff_badge_size, color=accent, bg=C.BG_DEEP)
         if float(badge_mob.width) > inner_max_w:
