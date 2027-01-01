@@ -219,11 +219,18 @@ _HEBREW_WORD_RE = re.compile(r"[\u0590-\u05FF]{3,}")
 _CJK_WORD_RE = re.compile(r"[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF]{2,}")
 _INDIC_WORD_RE = re.compile(r"[\u0900-\u0D7F]{4,}")
 _OCR_URL_RE = re.compile(
-    r"(?:https?://|www\.)[a-z0-9.-]+\.[a-z]{2,}|\b[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|ae|ru|de|uk|fr|in)\b",
+    r"(?:https?://|www\.)[a-z0-9.-]+\.[a-z]{2,}|\b[a-z0-9-]{3,}\.(?:com|org|net|gov|edu|eu|ae|ru|de|uk|fr|in)\b",
     re.IGNORECASE,
 )
 _OCR_AGENCY_RE = re.compile(
     r"\b(?:esa\d*|nasa\s*tv|gitex|vast\s+data|chicago\s+school\s+of\s+data|veropay|ridgewood\s+savings|transcreditbank)\b",
+    re.IGNORECASE,
+)
+_OCR_POLITICAL_LOGO_RE = re.compile(
+    r"\b(?:poland25(?:\.eu)?|eu\s+presidency|polish\s+presidency|european\s+union\s+presidency)\b|(?<![a-z0-9])EU(?![a-z0-9])",
+)
+_OCR_HARDWARE_BRAND_RE = re.compile(
+    r"\b(?:zyxel|viewsonic|asus(?:\s+rog)?|rog|corsair|tenda|amd)\b",
     re.IGNORECASE,
 )
 _OCR_PAN_CANDIDATE_RE = re.compile(r"(?<!\d)(?:\d[\s-]?){13,19}(?!\d)")
@@ -275,7 +282,7 @@ ALLOWED_PIL_FORMATS = frozenset({"JPEG", "PNG", "WEBP", "TIFF"})
 _CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
 
 # Manifest content-hash screening cache version (bump whenever screening/classification rules change)
-SCREENING_SCHEMA_VERSION = 6
+SCREENING_SCHEMA_VERSION = 7
 MAX_MANIFEST_DESCRIPTION_CHARS = 200
 MIN_VISION_SEMANTIC_SCORE = 0.70
 DEFAULT_RESOLVE_WORKERS = 6
@@ -415,6 +422,17 @@ EDITORIAL_DENYLIST_SUBSTRINGS = (
     "bepicolombo", "uprint calendar", "esa172", "esa222",
     "كنيسة", "القديسة", "مندى", "الصابئة", "المندائية",
     "loc_matpc", "matpc.", "matson",
+    # Schema v7: Foreign political conferences/logos, European palaces/castles/halls,
+    # fabricated industrial sites, and non-Iraqi MENA souks
+    "poland25.eu", "poland25", "eu presidency", "polish presidency",
+    "presidency of the council of the european union", "european union presidency",
+    "eu ministerial", "scottish ministerial",
+    "hermitage", "royal palace of turin", "palazzo reale di torino",
+    "schloss neumarkt", "golestan palace",
+    "säynätsalo", "saynatsalo", "säynätsalo town hall", "saynatsalo town hall",
+    "kombinat espenhain", "espenhain",
+    "souk al-mubarakiya", "souk al mubarakiya", "mubarakiya", "houmet souk",
+    "castro urdiales",
 )
 
 EDITORIAL_DENYLIST_REGEXES = (
@@ -427,6 +445,8 @@ EDITORIAL_DENYLIST_REGEXES = (
     ),
     # Corporate wall logos / acronyms that cause false positives as substrings
     re.compile(r"\bdci\b", re.IGNORECASE),
+    # Foreign political presidency / ministerial conference backdrops
+    re.compile(r"\b(?:poland\s*25(?:\.eu)?|(?:eu|polish|scottish)\s+(?:presidency|ministerial))\b", re.IGNORECASE),
     # Foreign currency banknote captions (e.g., "100 USD", "50 US dollars", "$100 bill")
     re.compile(r"(?:\$\s*(?:1|5|10|20|50|100)\s*bills?|\b(?:1|5|10|20|50|100)\s*(?:usd|us\s+dollars?)\b)", re.IGNORECASE),
     # Pre-1980 vintage / historical archival years (sparing pixel widths like 1920px / 1920x1080)
@@ -2001,16 +2021,23 @@ FOREIGN_CITY_LANDMARK_TOKENS = frozenset({
     "oslo", "yatomi", "kiso", "nonoichi", "matsukawa", "chita", "stuttgart",
     "stadtbibliothek", "sejong", "liubliana", "ljubljana", "trencin", "strasbourg",
     "straszburg", "kualalumpur", "selangor", "larkin", "zheleznogorsk",
+    # Schema v7: Non-Iraqi MENA and foreign cities/regions/palaces/castles
+    "kuwait", "mubarakiya", "marrakech", "marrakesh", "rabat", "morocco", "moroccan",
+    "tunisia", "tunisian", "tunis", "houmet", "djerba", "abudhabi", "dubai", "uae",
+    "espenhain", "neumarkt", "schloss", "spain", "spanish", "croatia", "croatian",
+    "france", "french", "germany", "german", "peru", "peruvian", "turin", "torino",
+    "hermitage", "golestan", "saynatsalo", "benghazi", "libya",
 })
 CORPORATE_BRAND_TOKENS = frozenset({
     "microsoft", "bing", "ibm", "apple", "intel", "nvidia", "cisco", "huawei",
     "oracle", "xiaomi", "redmi", "zalaba", "zeiss", "waterman", "lindbergh",
     "dell", "lenovo", "samsung", "google", "amazon", "facebook",
     "tplink", "tokyu",
-    # Wave 71B: Expanded consumer brands, hardware vendors, and platforms
+    # Wave 71B + Schema v7: Expanded consumer brands, hardware vendors, and platforms
     "synology", "flooz", "tmoney", "kfc", "jaguar", "cassart", "parcelforce",
     "raspberry", "shufersal", "mcdonalds", "fediverse", "dataremote",
     "zyxel", "viewsonic", "tenda", "maximilian", "maximilians",
+    "asus", "rog", "corsair", "amd", "fairphone",
 })
 _GENERIC_SINGLE_TOKEN_COLLISIONS = frozenset({
     "market", "baghdad", "server", "archive", "boardroom", "wall", "security", "laptop", "mobile",
@@ -2852,6 +2879,8 @@ def scan_ocr_foreign_text(
         (_CJK_WORD_RE, "ocr_foreign_cjk", lambda s: s),
         (_INDIC_WORD_RE, "ocr_foreign_indic", lambda s: s),
         (_OCR_AGENCY_RE, "ocr_agency_logo", lambda s: re.sub(r"\s+", "_", s.lower())),
+        (_OCR_POLITICAL_LOGO_RE, "ocr_political_logo", lambda s: re.sub(r"\s+", "_", s.lower())),
+        (_OCR_HARDWARE_BRAND_RE, "ocr_brand", lambda s: re.sub(r"\s+", "_", s.lower())),
     )
     for pat, prefix, norm_fn in script_patterns:
         for m in pat.finditer(cleaned):
@@ -7070,31 +7099,124 @@ _WIKIMEDIA_ARCH_SUBVIEW_RE = re.compile(
     re.IGNORECASE,
 )
 _MOSQUE_CLUSTER_RE = re.compile(r"(?:^|[\s_./-])(?:mosque|masjid|mihrab|minaret|prayer[\s_-]*hall)(?:[\s_./-]|$)", re.IGNORECASE)
-_FOREIGN_LOCATION_CLUSTER_RE = re.compile(
-    r"(?:^|[\s_./-])(mosul|diyarbakir|diyarbakır|yekaterinburg|sharjah|strasbourg|sanok|truskavets|dublin|brussels|beijing|australia)(?:[\s_./-]|$)",
-    re.IGNORECASE,
-)
 _NON_REMOTE_SOURCE_TYPES = frozenset({"indigo_backdrop", "deep_indigo", "ai_4k_plate", "procedural_4k_plate", "transparent_fg"})
 
+_SUPPORTED_SERIES_HOSTS = frozenset({
+    "upload.wikimedia.org",
+    "images-assets.nasa.gov",
+    "tile.loc.gov",
+    "www.loc.gov",
+    "loc.gov",
+    "api.openverse.org",
+    "openverse.org",
+    "live.staticflickr.com",
+})
+_NASA_ISS_SERIES_RE = re.compile(
+    r"(?:^|[\s_./(-])iss\d{2,3}[_-]?e[_-]?\d+|"
+    r"international[\s_-]+space[\s_-]+station|"
+    r"pictured[\s_-]+from[\s_-]+(?:the[\s_-]+)?iss|"
+    r"earth[\s_-]+observation[\s_-]+iss",
+    re.IGNORECASE,
+)
+_CANONICAL_LANDMARK_SERIES_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("iraq_museum", re.compile(r"(?:^|[\s_./,-])iraq[\s_-]+museum(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("saynatsalo_town_hall", re.compile(r"(?:^|[\s_./,-])saynatsalo[\s_-]+town[\s_-]+hall(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("bab_al_wastani", re.compile(r"(?:الباب[\s_-]*الوسطاني|(?:^|[\s_./,-])(?:bab[\s_-]+al[\s_-]+wastani|al[\s_-]+wastani[\s_-]+gate)(?:[\s_./,-]|$))", re.IGNORECASE)),
+    ("umayyad_palace_amman", re.compile(r"(?:^|[\s_./,-])umayyad[\s_-]+palace(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("shikh_mosque_houmet_souk", re.compile(r"(?:^|[\s_./,-])shikh[\s_-]+mosque[\s_-]+houmet[\s_-]+souk(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("schloss_neumarkt", re.compile(r"(?:^|[\s_./,-])schloss[\s_-]+neumarkt(?:[\s_./,-]|$)", re.IGNORECASE)),
+    ("ziggurat_of_ur", re.compile(r"(?:^|[\s_./,-])ziggurat[\s_-]+of[\s_-]+ur(?:[\s_./,-]|$)", re.IGNORECASE)),
+)
+_STRUCTURED_LOCATION_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("jordan_amman", ("amman", "jordan", "umayyad palace", "citadel mountain")),
+    ("finland_saynatsalo", ("saynatsalo", "finland")),
+    ("tunisia_houmet_souk", ("houmet souk", "djerba", "tunisia", "tunis")),
+    ("italy_turin", ("turin", "torino", "palazzo reale", "italy")),
+    ("russia_hermitage", ("hermitage", "saint petersburg", "st petersburg", "yekaterinburg", "russia", "elektronika")),
+    ("germany", ("espenhain", "kombinat espenhain", "schloss neumarkt", "neumarkt", "dusseldorf", "rostock", "heidehof", "germany")),
+    ("morocco", ("marrakech", "marrakesh", "rabat", "morocco")),
+    ("kuwait", ("mubarakiya", "kuwait")),
+    ("spain", ("castro urdiales", "spain")),
+    ("iran", ("golestan palace", "tehran", "iran")),
+    ("uae", ("abu dhabi", "sharjah", "dubai", "united arab emirates", "uae")),
+    ("croatia", ("croatia", "split", "dubrovnik", "rijeka", "zagreb")),
+    ("mosul", ("mosul", "الموصل")),
+    ("turkey", ("diyarbakir", "izmit", "mardin", "tupras", "turkey")),
+    ("strasbourg", ("strasbourg",)),
+    ("dublin", ("dublin", "trinity college", "ireland")),
+    ("brussels", ("brussels", "bruges", "belgium")),
+    ("poland", ("sanok", "poland", "poland25")),
+    ("ukraine", ("truskavets", "ukraine")),
+    ("beijing", ("beijing", "china")),
+    ("australia", ("australia",)),
+    ("oman_muscat", ("muscat", "oman")),
+    ("libya_benghazi", ("benghazi", "libya")),
+    ("czech_prague", ("pankrac", "prague", "czech")),
+    ("hungary_budapest", ("hungarian parliament", "budapest", "hungary")),
+    ("brazil_curitiba", ("curitiba", "brazil")),
+    ("uk_wales", ("conwy", "wales")),
+    ("uganda", ("kiboga", "kiwangala", "uganda")),
+    ("serbia_belgrade", ("belgrad", "belgrade", "serbia")),
+    ("india", ("jodhpur", "rajasthan", "amravati", "india")),
+    ("brunei", ("seria refinery", "brunei")),
+    ("france", ("france", "french")),
+    ("peru", ("peru", "peruvian")),
+)
+_STRUCTURED_LANDMARK_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("iraq_museum", ("iraq museum",)),
+    ("bab_al_wastani", ("الباب الوسطاني", "bab al wastani", "al wastani")),
+)
 
 _WIKIMEDIA_VIEW_SUFFIX_RE = re.compile(r"[\s_-]+(?:back|front|rear|side|top|bottom|crop|cropped|alt|edit|edited)$", re.IGNORECASE)
-
-
 _WIKIMEDIA_CATALOG_SUFFIX_RE = re.compile(r"[\s_-]+(?:lccn|loc|nara)[\s_-]*\d{4,12}$", re.IGNORECASE)
 _WIKIMEDIA_FLICKR_ID_SUFFIX_RE = re.compile(r"[\s_-]+\d{7,12}(?:[\s_-]+[a-z0-9]{1,3})?$", re.IGNORECASE)
+_NASA_VARIANT_SUFFIX_RE = re.compile(r"~(?:orig|large|medium|small|thumb)$", re.IGNORECASE)
+
+
+def _extract_provider_series_filename(parsed) -> str:
+    """Return the decoded asset filename/identifier across Wikimedia, NASA, LoC, and Openverse URLs."""
+    host = (parsed.hostname or "").lower()
+    if host not in _SUPPORTED_SERIES_HOSTS:
+        return ""
+    parts = [p for p in unquote(parsed.path or "").split("/") if p]
+    if not parts:
+        return ""
+    if host == "images-assets.nasa.gov":
+        return parts[-2] if (len(parts) >= 2 and parts[-1].lower().startswith(parts[-2].lower())) else parts[-1]
+    if host in ("tile.loc.gov", "www.loc.gov", "loc.gov"):
+        for seg in reversed(parts):
+            if not re.fullmatch(r"(?:default|full|max|pct:\d+|\d+,\d*|0|service|iiif|image-services|item|resource)", Path(seg).stem, re.IGNORECASE):
+                return seg
+    if host in ("api.openverse.org", "openverse.org"):
+        for seg in reversed(parts):
+            if seg.lower() not in ("thumb", "download", "images", "v1"):
+                return seg
+    return parts[-1]
 
 
 def normalize_wikimedia_series_stem(src_url: str) -> str:
-    """Extract a normalized Wikimedia Commons series stem by stripping trailing parentheticals,
-    LCCN/LOC/NARA catalog suffixes, Flickr numeric IDs, view/side suffixes (_back, _front, _crop),
-    common camera prefixes, sequence digits, and inline numeric variants (e.g. Local_shops vs Local_shops1)."""
+    """Provider-agnostic series stem normalizer across Wikimedia, NASA, LoC, and Openverse.
+    Unifies NASA/Wikimedia ISS orbital IDs, multi-word English landmarks, and Arabic filename variants."""
     if not src_url:
         return ""
     parsed = urlparse(src_url)
-    if (parsed.hostname or "").lower() != "upload.wikimedia.org":
+    host = (parsed.hostname or "").lower()
+    fname = _extract_provider_series_filename(parsed)
+    if not fname:
         return ""
-    fname = unquote(parsed.path.rsplit("/", 1)[-1])
-    stem = Path(fname).stem.lower()
+    decoded_full = _fold_latin_diacritics(unquote(parsed.path or "")).lower()
+    if host == "images-assets.nasa.gov" and _NASA_ISS_SERIES_RE.search(decoded_full):
+        return "nasa_iss_orbital"
+    if _NASA_ISS_SERIES_RE.search(decoded_full):
+        return "nasa_iss_orbital"
+
+    raw_stem = _NASA_VARIANT_SUFFIX_RE.sub("", Path(fname).stem)
+    folded_stem = _fold_latin_diacritics(raw_stem).lower()
+    for canonical, pat in _CANONICAL_LANDMARK_SERIES_RULES:
+        if pat.search(raw_stem) or pat.search(folded_stem):
+            return canonical
+
+    stem = folded_stem
     while True:
         stripped = re.sub(r"[\s_-]*\([^)]*\)\s*$", "", stem)
         if stripped == stem:
@@ -7104,13 +7226,15 @@ def normalize_wikimedia_series_stem(src_url: str) -> str:
     stem = _WIKIMEDIA_FLICKR_ID_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     stem = _WIKIMEDIA_CAMERA_PREFIX_RE.sub("", stem)
-    # Strip short trailing sequence digits glued onto words (e.g., local_shops1_beside -> local_shops_beside)
     stem = re.sub(r"(?<=[a-z])\d{1,2}(?=[\s_-]|$)", "", stem)
     stem = _WIKIMEDIA_VIEW_SUFFIX_RE.sub("", stem)
     if _MOSQUE_CLUSTER_RE.search(stem):
         stem = _WIKIMEDIA_ARCH_SUBVIEW_RE.sub("", stem)
     stem = re.sub(r"[\s_-]+", "_", stem).strip("_")
     return stem if len(stem) >= 8 else ""
+
+
+normalize_media_series_stem = normalize_wikimedia_series_stem
 
 
 def _strip_query_echo_suffix(text: str, query: str) -> tuple[str, bool]:
@@ -7135,18 +7259,41 @@ def _strip_query_echo_suffix(text: str, query: str) -> tuple[str, bool]:
     return raw, False
 
 
+def _matches_cluster_term(norm_blob: str, term: str) -> bool:
+    """Word-bounded token/phrase match on a space-normalized, diacritic-folded text blob."""
+    if not term:
+        return False
+    if re.search(r"[\u0600-\u06FF]", term):
+        return term in norm_blob
+    return bool(re.search(rf"(?:^| ){re.escape(term)}(?: |$)", norm_blob))
+
+
 def _extract_subject_cluster_key(rec: dict) -> str:
-    """Extract a mosque or foreign-location photo cluster key for cross-shot reuse auditing."""
+    """Deterministic offline structured geographic, landmark, and mosque cluster classifier
+    honoring explicit shot query intent."""
     url = str(rec.get("source_url") or "")
     fname = unquote(urlparse(url).path.rsplit("/", 1)[-1]) if url else ""
-    blob = " ".join((fname, str(rec.get("attribution") or ""), str(rec.get("categories") or "")))
-    query_blob = " ".join((str(rec.get("query") or ""), str(rec.get("context_ar") or "")))
-    loc_m = _FOREIGN_LOCATION_CLUSTER_RE.search(blob)
-    loc = loc_m.group(1).lower().replace("ı", "i") if loc_m else ""
-    if _MOSQUE_CLUSTER_RE.search(blob) and not _MOSQUE_CLUSTER_RE.search(query_blob):
-        return f"mosque:{loc or 'generic'}"
-    if loc and loc not in query_blob.lower():
-        return f"location:{loc}"
+    raw_blob = " ".join((fname, str(rec.get("attribution") or ""), str(rec.get("categories") or "")))
+    norm_blob = re.sub(r"[^a-z0-9\u0600-\u06FF]+", " ", _fold_latin_diacritics(raw_blob).lower()).strip()
+    raw_query = " ".join((str(rec.get("query") or ""), str(rec.get("context_ar") or "")))
+    norm_query = re.sub(r"[^a-z0-9\u0600-\u06FF]+", " ", _fold_latin_diacritics(raw_query).lower()).strip()
+
+    matched_loc = ""
+    loc_requested = False
+    for cluster_key, terms in _STRUCTURED_LOCATION_CLUSTERS:
+        if any(_matches_cluster_term(norm_blob, t) for t in terms):
+            matched_loc = cluster_key
+            loc_requested = any(_matches_cluster_term(norm_query, t) for t in terms)
+            break
+
+    if _MOSQUE_CLUSTER_RE.search(raw_blob) and not _MOSQUE_CLUSTER_RE.search(raw_query):
+        return f"mosque:{matched_loc or 'generic'}"
+    if matched_loc and not loc_requested:
+        return f"location:{matched_loc}"
+    for landmark_key, terms in _STRUCTURED_LANDMARK_CLUSTERS:
+        if any(_matches_cluster_term(norm_blob, t) for t in terms):
+            if not any(_matches_cluster_term(norm_query, t) for t in terms):
+                return f"landmark:{landmark_key}"
     return ""
 
 
@@ -7282,8 +7429,6 @@ def _shot_order_key(shot_name: str) -> tuple[int, str] | None:
 
 
 _CHAPTER_SHOT_PREFIX_RE = re.compile(r"^ch(\d+)_(\d+)/s(\d+)[a-z]?_", re.IGNORECASE)
-_LEGACY_CROSS_CHAPTER_SHOT_PLATES = frozenset({"ch11_14/s93_digital_transform_hub.jpg"})
-_LEGACY_ADJACENT_EXACT_PLATE_REUSE = frozenset({"ch02_04/card_laptop.jpg"})
 
 
 def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str], list[str]]:
@@ -7294,8 +7439,6 @@ def _audit_manifest_cross_chapter_wiring(records: list[dict]) -> tuple[list[str]
         if not isinstance(rec, dict):
             continue
         rel = str(rec.get("path") or f"entry[{idx}]").strip()
-        if rel in _LEGACY_CROSS_CHAPTER_SHOT_PLATES:
-            continue
         m = _CHAPTER_SHOT_PREFIX_RE.match(rel)
         if not m:
             continue
@@ -7380,8 +7523,6 @@ def _audit_manifest_series_reuse_entries(records: list[dict], *, max_series_reus
                     or (bool(prev_sha) and prev_sha == cur_sha)
                 )
                 if is_exact_repeat:
-                    if prev_label in _LEGACY_ADJACENT_EXACT_PLATE_REUSE and cur_label == prev_label:
-                        continue
                     sig = ("exact", prev_label, prev_shot, cur_shot)
                     if sig not in seen_consec:
                         seen_consec.add(sig)
@@ -7749,6 +7890,48 @@ def _ms_audit_manifest_resolution_and_source(
         state["fallback_paths"].append(rel)
 
 
+_HOST_ALLOWED_SOURCE_CATEGORIES: dict[str, frozenset[str]] = {
+    "images-assets.nasa.gov": frozenset({"nasa", "government", "real_photo"}),
+    "upload.wikimedia.org": frozenset({"wikimedia", "real_photo"}),
+    "tile.loc.gov": frozenset({"loc", "government", "real_photo"}),
+    "www.loc.gov": frozenset({"loc", "government", "real_photo"}),
+    "loc.gov": frozenset({"loc", "government", "real_photo"}),
+    "api.openverse.org": frozenset({"openverse", "real_photo"}),
+    "openverse.org": frozenset({"openverse", "real_photo"}),
+    "live.staticflickr.com": frozenset({"openverse", "real_photo"}),
+}
+_MEASURED_OCR_SUMMARY_RE = re.compile(r"^clean \(0 flags, text_density=\d+(?:\.\d+)?\)$")
+
+
+def _audit_record_provenance_parity(rec: dict, label: str, *, require_measured_ocr: bool = False) -> list[str]:
+    """Enforce source_domain == urlparse(source_url).netloc.lower(), host-matched source_category,
+    and measured ocr_summary format on remote/real-photo manifest entries."""
+    issues: list[str] = []
+    src_url = str(rec.get("source_url") or "").strip()
+    src_domain = str(rec.get("source_domain") or "").strip().lower()
+    src_cat = str(rec.get("source_category") or "").strip().lower()
+    if src_url and is_remote_or_real_photo_record(rec):
+        url_host = urlparse(src_url).netloc.lower()
+        if url_host and src_domain and src_domain != url_host:
+            issues.append(f"{label}: source_domain={src_domain!r} != source_url host {url_host!r}")
+        elif url_host and not src_domain and "source_domain" in rec:
+            issues.append(f"{label}: empty source_domain on remote URL host {url_host!r}")
+        allowed_cats = _HOST_ALLOWED_SOURCE_CATEGORIES.get(url_host)
+        if allowed_cats is not None and src_cat and src_cat not in allowed_cats:
+            issues.append(f"{label}: source_category={src_cat!r} mismatches host {url_host!r} (allowed: {sorted(allowed_cats)})")
+    if require_measured_ocr or "ocr_summary" in rec:
+        ocr_raw = str(rec.get("ocr_summary") or "").strip()
+        if not ocr_raw:
+            if require_measured_ocr:
+                issues.append(f"{label}: missing required measured ocr_summary provenance field")
+        elif not _MEASURED_OCR_SUMMARY_RE.fullmatch(ocr_raw):
+            issues.append(
+                f"{label}: unmeasured or placeholder ocr_summary={ocr_raw!r} "
+                "(must match 'clean (0 flags, text_density=<float>)')"
+            )
+    return issues
+
+
 def _audit_single_manifest_record(
     rec: dict,
     *,
@@ -7821,8 +8004,18 @@ def _audit_single_manifest_record(
     ):
         state["denylist_violation_paths"].append(rel)
     sm_val = str(rec.get("screening_method") or "").strip().lower()
-    if rec.get("visual_verified") is True and (not sm_val or sm_val.startswith("automated_")):
+    if rec.get("visual_verified") is True and (
+        not sm_val or sm_val.startswith("automated_") or sm_val == "vision_ocr_verified_v6"
+    ):
         state["invalid_provenance_paths"].append(rel)
+    if _audit_record_provenance_parity(rec, rel, require_measured_ocr=False):
+        if rel not in state["invalid_provenance_paths"]:
+            state["invalid_provenance_paths"].append(rel)
+    if rec.get("visual_verified") is True and "screening_schema_version" in rec:
+        sv_num = safe_int(rec.get("screening_schema_version"))
+        if sv_num is None or sv_num < SCREENING_SCHEMA_VERSION:
+            if rel not in state["invalid_provenance_paths"]:
+                state["invalid_provenance_paths"].append(rel)
 
     _ms_audit_manifest_resolution_and_source(
         rec, rel=rel, eff_w=eff_w, eff_h=eff_h, plate_w=plate_w, plate_h=plate_h,
@@ -7905,6 +8098,7 @@ _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
     "wave55a_verified_photo_v5",
     "visual_inspection_wave67c",
     "verified_photo_v5",
+    "vision_ocr_verified_v6",
 })
 _BOILERPLATE_SCREENING_METHODS = _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
 _WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
@@ -7955,9 +8149,10 @@ def audit_manifest_visual_verification(
     *,
     require_provenance: bool,
     violations: list[str],
-    require_v6_keys: bool | None = None,
+    require_v7_keys: bool | None = None,
 ) -> None:
-    """Enforce schema v6 visual verification provenance, vision_semantic_score >= 0.70, and reject all legacy wave stamps."""
+    """Enforce schema v7 visual verification provenance, host/category parity, measured ocr_summary,
+    vision_semantic_score >= 0.70, and reject all legacy wave stamps or v6 bypasses."""
     vv_val = entry.get("visual_verified")
     if vv_val is False or (vv_val is not None and not isinstance(vv_val, bool)):
         violations.append(f"{label}: visual_verified must be true (got {vv_val!r})")
@@ -7965,19 +8160,19 @@ def audit_manifest_visual_verification(
     if require_provenance and vv_val is not True:
         violations.append(f"{label}: missing required visual_verified=true provenance flag")
         return
-    enforce_v6_keys = (
-        bool(require_v6_keys)
-        if require_v6_keys is not None
+    enforce_v7_keys = (
+        bool(require_v7_keys)
+        if require_v7_keys is not None
         else (
             require_provenance
             and (
                 "source_url" in entry
                 or "content_sha256" in entry
-                or str(entry.get("screening_method") or "").strip().lower() == "vision_ocr_verified_v6"
+                or str(entry.get("screening_method") or "").strip().lower().startswith("vision_ocr_verified_")
             )
         )
     )
-    if require_provenance and (enforce_v6_keys or "screening_schema_version" in entry):
+    if require_provenance and (enforce_v7_keys or "screening_schema_version" in entry):
         sv_raw = safe_int(entry.get("screening_schema_version"))
         if sv_raw is None or sv_raw < SCREENING_SCHEMA_VERSION:
             violations.append(
@@ -7998,19 +8193,16 @@ def audit_manifest_visual_verification(
             if is_forbidden_method:
                 violations.append(
                     f"{label}: visual_verified=true is forbidden with screening_method={sm!r} "
-                    "(legacy wave mass-stamps and automated bypasses are rejected under schema v6)"
+                    f"(legacy wave mass-stamps and v6/automated bypasses are rejected under schema v{SCREENING_SCHEMA_VERSION})"
                 )
         if notes and _BOILERPLATE_SCREENING_NOTE_RE.match(notes):
             violations.append(
                 f"{label}: boilerplate screening_notes template is forbidden "
                 "(distinct asset-specific visual verification note required)"
             )
-        if entry.get("border_clean") is False:
-            violations.append(f"{label}: border_clean=false forbids visual_verified=true")
-        if entry.get("pii_clean") is False:
-            violations.append(f"{label}: pii_clean=false forbids visual_verified=true")
-        if entry.get("safety_clean") is False:
-            violations.append(f"{label}: safety_clean=false forbids visual_verified=true")
+        for flag_key in ("border_clean", "pii_clean", "safety_clean"):
+            if entry.get(flag_key) is False:
+                violations.append(f"{label}: {flag_key}=false forbids visual_verified=true")
         vss_raw = entry.get("vision_semantic_score")
         if vss_raw is None:
             if require_provenance:
@@ -8022,13 +8214,11 @@ def audit_manifest_visual_verification(
                     violations.append(f"{label}: vision_semantic_score={vscore:.3f} below minimum {MIN_VISION_SEMANTIC_SCORE:.2f}")
             except (TypeError, ValueError):
                 violations.append(f"{label}: invalid vision_semantic_score ({vss_raw!r})")
-        if enforce_v6_keys or "ocr_summary" in entry:
-            ocr_sum = str(entry.get("ocr_summary") or "").strip().lower()
-            if not ocr_sum:
-                if require_provenance:
-                    violations.append(f"{label}: missing required non-empty ocr_summary provenance field")
-            elif "ocr_unavailable" in ocr_sum or ocr_sum.startswith("flagged"):
-                violations.append(f"{label}: unclean ocr_summary={entry.get('ocr_summary')!r} forbids visual_verified=true")
+        violations.extend(
+            _audit_record_provenance_parity(
+                entry, label, require_measured_ocr=bool(require_provenance and enforce_v7_keys),
+            )
+        )
 
 
 def audit_manifest_query_stuffing(
@@ -8362,6 +8552,48 @@ def validate_manifest_entry_sha256_and_disk_ocr(
                     violations.append(f"{label}: on-disk OCR/watermark screening error ({type(exc).__name__}: {exc})")
 
 
+_FABRICATED_CLAIM_RE = re.compile(
+    r"\b(?:baghdad|iraq|iraqi|parliament|legislative|courtroom|judicial|supreme\s+court|ministry)\b",
+    re.IGNORECASE,
+)
+
+
+def _validate_manifest_url_filename_and_orbital_coherence(
+    entry: dict,
+    label: str,
+    *,
+    en_q_tokens: set[str],
+    q_tokens: set[str],
+    q_raw_alpha: set[str],
+    violations: list[str],
+) -> None:
+    """Reject fabricated Iraqi/courtroom/parliament attributions mismatched against decoded source_url
+    filenames, and reject dark orbital ISS plates on non-orbital institutional shots."""
+    src_url = str(entry.get("source_url") or "").strip()
+    if not src_url:
+        return
+    parsed = urlparse(src_url)
+    host = (parsed.hostname or "").lower()
+    fname_raw = unquote(parsed.path.rsplit("/", 1)[-1])
+    fname_folded = _fold_latin_diacritics(fname_raw).lower()
+    fname_tokens = _tokenize_semantic(fname_folded, include_arabic=True) | _extract_raw_alpha_tokens(fname_folded)
+    claim_blob = f"{entry.get('attribution') or ''} {entry.get('description') or ''}"
+    foreign_in_fname = (fname_tokens & FOREIGN_CITY_LANDMARK_TOKENS) - (q_tokens | q_raw_alpha)
+    if foreign_in_fname and _FABRICATED_CLAIM_RE.search(claim_blob):
+        if not (fname_tokens & _POSITIVE_IRAQ_MENA_ANCHORS):
+            violations.append(
+                f"{label}: fabricated attribution/description mismatch against source_url filename "
+                f"(foreign filename token {sorted(foreign_in_fname)[0]!r} in {fname_raw!r})"
+            )
+    is_orbital_url = (host == "images-assets.nasa.gov" and bool(_NASA_ISS_SERIES_RE.search(fname_folded))) or bool(
+        _NASA_ISS_SERIES_RE.search(fname_folded)
+    )
+    if is_orbital_url and not (en_q_tokens & ORBITAL_SPACE_QUERY_TOKENS):
+        violations.append(
+            f"{label}: dark orbital ISS plate ({fname_raw!r}) forbidden on non-orbital shot query"
+        )
+
+
 def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, violations: list[str]) -> None:
     """Enforce subject & geographic coherence guards on a manifest entry."""
     query_text = str(entry.get("query") or "")
@@ -8432,6 +8664,9 @@ def _validate_manifest_entry_subject_and_geo_coherence(entry: dict, label: str, 
     desc_str = str(entry.get("description") or "")
     if len(desc_str) > MAX_MANIFEST_DESCRIPTION_CHARS:
         violations.append(f"{label}: description length {len(desc_str)} exceeds {MAX_MANIFEST_DESCRIPTION_CHARS}-char cap")
+    _validate_manifest_url_filename_and_orbital_coherence(
+        entry, label, en_q_tokens=en_q_tokens, q_tokens=q_tokens, q_raw_alpha=q_raw_alpha, violations=violations,
+    )
 
 
 def _validate_manifest_entry_editorial_and_coherence(
@@ -8509,7 +8744,7 @@ def _validate_manifest_entry_provenance_and_editorial(
         if non_empty_flags:
             violations.append(f"{label}: non-empty screening_flags={non_empty_flags!r} in manifest")
     audit_manifest_visual_verification(
-        entry, label, require_provenance=require_provenance, violations=violations, require_v6_keys=require_provenance,
+        entry, label, require_provenance=require_provenance, violations=violations, require_v7_keys=require_provenance,
     )
     validate_manifest_entry_sha256_and_disk_ocr(
         entry, label, rel_path_raw=rel_path_raw, root=root, root_resolved=root_resolved,
