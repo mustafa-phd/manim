@@ -4931,8 +4931,97 @@ def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tu
     return ordered_ids, span_tuples, aligned, total_dur
 
 
-def _qc_audit_retention_beats(drivers_name: str, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap: float) -> tuple[int, list[str]]:
-    """Validate aligned retention beats' visual configs, phrase lengths, target windows, and inter-beat deserts."""
+_SHOT_BOUNDARY_CUE_RE = re.compile(r"^([sS]\d+[a-z]?)([.:]).+")
+
+
+def _load_shot_boundary_helpers(root: Path | None):
+    """Compile `_is_overlay_cue_key` and `_next_shot_boundary` from `components/shot_helpers.py` without importing manim."""
+    base = Path(root) if root is not None else REPO_ROOT
+    sh_path = base / "components" / "shot_helpers.py"
+    if not sh_path.is_file():
+        return None
+    sh_tree = _parse_ast_cached(sh_path, filename=str(sh_path))
+    fn_map = {n.name: n for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
+    if "_is_overlay_cue_key" not in fn_map or "_next_shot_boundary" not in fn_map:
+        return None
+    ns: dict[str, object] = {
+        "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."),
+        "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
+        "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
+    }
+    for name in ("_is_overlay_cue_key", "_next_shot_boundary"):
+        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), str(sh_path), "exec"), ns)
+    return ns["_is_overlay_cue_key"], ns["_next_shot_boundary"]
+
+
+def _audit_retention_shot_boundaries(
+    drivers_name: str,
+    ordered_ids,
+    ret_beats_map: dict,
+    aligned: dict,
+    root: Path | None = None,
+) -> tuple[int, list[str]]:
+    """Verify no `RETENTION_BEATS` cue causes `_next_shot_boundary` to skip the next shot's first cue."""
+    from types import SimpleNamespace
+
+    helpers = _load_shot_boundary_helpers(root)
+    if helpers is None:
+        return 0, []
+    _is_overlay, _next_bound = helpers
+    checks = 0
+    violations: list[str] = []
+    for ch_id in ordered_ids:
+        a = aligned.get(ch_id) or {}
+        cue_times = {str(k): float(v["start"]) for k, v in a.items() if isinstance(v, dict) and "start" in v}
+        pending = [
+            {"cue_key": str(b[0]), "t": cue_times[str(b[0])]}
+            for b in ret_beats_map.get(ch_id, ())
+            if len(b) >= 4 and isinstance(b[3], dict) and str(b[0]) in cue_times
+        ]
+        shots: dict[str, dict] = {}
+        for ck, t_s in cue_times.items():
+            m = _SHOT_BOUNDARY_CUE_RE.match(ck)
+            if not m:
+                continue
+            owner = m.group(1).lower()
+            rec = shots.setdefault(owner, {"owner": owner, "raw_id": m.group(1), "sep": m.group(2), "cues": []})
+            rec["cues"].append((ck, t_s))
+        ordered_shots = sorted(shots.values(), key=lambda r: min(t for _, t in r["cues"]))
+        for rec in ordered_shots:
+            rec["cues"].sort(key=lambda item: item[1])
+        for prev_s, next_s in zip(ordered_shots, ordered_shots[1:]):
+            next_ck, next_t = next_s["cues"][0]
+            prev_ts = [t for _, t in prev_s["cues"] if t < next_t - 1e-6]
+            if not prev_ts:
+                continue
+            prev_t = max(prev_ts)
+            consumed = {ck for ck, t in cue_times.items() if t <= prev_t + 1e-6}
+            sc = SimpleNamespace(now=prev_t, cue_times=cue_times, _pending_visual_rehooks=pending)
+            if prev_s["sep"] == ":":
+                bound = _next_bound(sc, consumed, shot_id=prev_s["raw_id"])
+            else:
+                bound = _next_bound(sc, consumed, shot_prefixes=(f"{prev_s['owner']}.",))
+            checks += 1
+            if bound is None or float(bound) > next_t + 1e-4:
+                b_txt = "None" if bound is None else f"{float(bound):.3f}s"
+                violations.append(
+                    f"{drivers_name} {ch_id}:{next_ck} retention beat causes _next_shot_boundary overrun "
+                    f"({b_txt} > {next_t:.3f}s) from {prev_s['raw_id']} to {next_s['raw_id']}"
+                )
+    return checks, violations
+
+
+def _qc_audit_retention_beats(
+    drivers_name: str,
+    ordered_ids,
+    ch_cues,
+    ret_beats_map,
+    aligned,
+    max_retention_gap: float,
+    *,
+    root: Path | None = None,
+) -> tuple[int, list[str]]:
+    """Validate aligned retention beats' visual configs, phrase lengths, target windows, deserts, and shot boundaries."""
     target_windows = {"rehook_2m30_3m00": (150.0, 180.0), "rehook_5m30_6m00": (330.0, 360.0)}
     beat_timeline: list[tuple[float, str, str, str]] = []
     violations: list[str] = []
@@ -4974,6 +5063,114 @@ def _qc_audit_retention_beats(drivers_name: str, ordered_ids, ch_cues, ret_beats
     for (t1, c1, _, k1), (t2, c2, _, k2) in zip(beat_timeline, beat_timeline[1:]):
         if t2 - t1 > float(max_retention_gap) + 1e-6:
             violations.append(f"{drivers_name} aligned retention beat desert {t2 - t1:.2f}s > {float(max_retention_gap):.1f}s ({c1}:{k1} -> {c2}:{k2})")
+    b_checks, b_viols = _audit_retention_shot_boundaries(drivers_name, ordered_ids, ret_beats_map, aligned, root=root)
+    return checks + b_checks, violations + b_viols
+
+
+def _check_live_beats_engine_contracts(root: Path) -> tuple[int, list[str], bool]:
+    """Verify `_cine_engine` chains micro-beats after `live_beats`, `_reveal_show_body` syncs `_consumed_cues`,
+    and `_derive_live_beats_budget` does not exclude overlay re-hooks."""
+    sh_path = Path(root) / "components" / "shot_helpers.py"
+    if not sh_path.is_file():
+        return 0, [], False
+    sh_tree = _parse_ast_cached(sh_path, filename=str(sh_path))
+    fn_map = {n.name: n for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
+    checks, violations, blocked = 0, [], False
+    cine_fn = fn_map.get("_cine_engine")
+    if cine_fn is not None:
+        checks += 1
+        for node in ast.walk(cine_fn):
+            if not isinstance(node, ast.If) or not node.orelse:
+                continue
+            test_names = {n.id for n in ast.walk(node.test) if isinstance(n, ast.Name)}
+            if "live_beats" not in test_names:
+                continue
+            orelse_calls = {
+                (_call_func_name(c) or "")
+                for st in node.orelse
+                for c in ast.walk(st)
+                if isinstance(c, ast.Call)
+            }
+            if "_run_budgeted_micro_beats" in orelse_calls:
+                blocked = True
+                violations.append(
+                    "components/shot_helpers.py _cine_engine places _run_budgeted_micro_beats in live_beats else-branch "
+                    "(blocks extra_cues and trailing cues)"
+                )
+    show_fn = fn_map.get("_reveal_show_body")
+    if show_fn is not None:
+        checks += 1
+        show_names = {n.id for n in ast.walk(show_fn) if isinstance(n, ast.Name)} | {
+            n.attr for n in ast.walk(show_fn) if isinstance(n, ast.Attribute)
+        }
+        if "_consumed_cues" not in show_names and "_scene_consumed_cues" not in show_names:
+            violations.append("components/shot_helpers.py _reveal_show_body does not sync consumed cues to scene._consumed_cues")
+    budget_fn = fn_map.get("_derive_live_beats_budget")
+    if budget_fn is not None:
+        checks += 1
+        budget_calls = {(_call_func_name(c) or "") for c in ast.walk(budget_fn) if isinstance(c, ast.Call)}
+        if "_is_overlay_cue_key" in budget_calls:
+            violations.append(
+                "components/shot_helpers.py _derive_live_beats_budget excludes overlay cues via _is_overlay_cue_key"
+            )
+    return checks, violations, blocked
+
+
+def _audit_live_beats_reachability(
+    root,
+    ep_dir,
+    drivers_name: str,
+    ordered_ids,
+    aligned: dict,
+    focus_extra_cues: dict[str, list[tuple[str, str]]],
+) -> tuple[int, list[str]]:
+    """Verify runtime reachability of `extra_cues` and trailing cues on shots configuring `live_beats`."""
+    checks, violations, blocked = _check_live_beats_engine_contracts(Path(root))
+    live_beats_shots: set[str] = set()
+    chapters_dir = Path(ep_dir) / "chapters"
+    if chapters_dir.is_dir():
+        for sf in sorted(chapters_dir.glob("shots*.py")):
+            snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
+            for cls in snap["classes"]:
+                for node in ast.walk(cls):
+                    if isinstance(node, ast.Call) and any(kw.arg == "live_beats" for kw in node.keywords):
+                        live_beats_shots.add(cls.name)
+                        break
+    for ch_id in ordered_ids:
+        a = aligned.get(ch_id) or {}
+        for sn, ck in focus_extra_cues.get(ch_id, ()):
+            checks += 1
+            if blocked and sn in live_beats_shots:
+                violations.append(
+                    f"{drivers_name} {ch_id}:{sn} extra_cue {ck!r} is unreachable because live_beats blocks _run_budgeted_micro_beats"
+                )
+            entry = a.get(ck)
+            if isinstance(entry, dict) and "start" in entry:
+                ck_t = float(entry["start"])
+                owner = _shot_prefix_for_focus(sn).lower()
+                later_other = [
+                    float(v["start"])
+                    for k, v in a.items()
+                    if isinstance(k, str)
+                    and isinstance(v, dict)
+                    and "start" in v
+                    and _SHOT_BOUNDARY_CUE_RE.match(k)
+                    and _SHOT_BOUNDARY_CUE_RE.match(k).group(1).lower() != owner
+                    and float(v["start"]) < ck_t - 1e-4
+                    and any(
+                        float(pv["start"]) < float(v["start"])
+                        for pk, pv in a.items()
+                        if isinstance(pk, str)
+                        and isinstance(pv, dict)
+                        and "start" in pv
+                        and _SHOT_BOUNDARY_CUE_RE.match(pk)
+                        and _SHOT_BOUNDARY_CUE_RE.match(pk).group(1).lower() == owner
+                    )
+                ]
+                if later_other:
+                    violations.append(
+                        f"{drivers_name} {ch_id}:{sn} extra_cue {ck!r} ({ck_t:.2f}s) falls after next shot start ({min(later_other):.2f}s)"
+                    )
     return checks, violations
 
 
@@ -5005,7 +5202,7 @@ def _audit_aligned_retention_and_pacing(
     total_dur = bundle["total_dur"]
 
     checks_done, violations = _qc_audit_retention_beats(
-        drivers_name, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap,
+        drivers_name, ordered_ids, ch_cues, ret_beats_map, aligned, max_retention_gap, root=Path(root),
     )
 
     for ch_id in ordered_ids:
@@ -5049,7 +5246,8 @@ def _audit_aligned_retention_and_pacing(
                 violations.append(f"{drivers_name} aligned focus-push desert {gap:.2f}s > {float(max_focus_desert):.1f}s ({pair_key})")
 
     ast_checks, ast_viols = _audit_rehook_and_reveal_ast_parity(root, ep_dir)
-    return checks_done + ast_checks, violations + ast_viols
+    lb_checks, lb_viols = _audit_live_beats_reachability(root, ep_dir, drivers_name, ordered_ids, aligned, focus_extra_cues)
+    return checks_done + ast_checks + lb_checks, violations + ast_viols + lb_viols
 
 
 _THREE_D_BUILDER_NAMES = frozenset({

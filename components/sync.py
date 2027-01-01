@@ -1790,6 +1790,7 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         self._dispatched_retention_beats = []
         self._pending_visual_rehooks = []
         self._fired_visual_rehooks = set()
+        self._pending_transition_sfx_label = None
 
     def _ensure_sync_state(self):
         if not hasattr(self, "_sfx_events"):
@@ -2882,11 +2883,10 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             for idx, cls in enumerate(shots):
                 prev_before = getattr(self, "_prev_shot_group", None)
                 if idx > 0:
-                    self.cue_sound(
-                        "transition",
-                        label=f"{shots[idx - 1].__name__}->{cls.__name__}",
-                    )
+                    self._pending_transition_sfx_label = f"{shots[idx - 1].__name__}->{cls.__name__}"
                     self._sweep_leaked_mobjects(preserve_prev_group=True)
+                else:
+                    self._pending_transition_sfx_label = None
 
                 had_build = hasattr(self, "build")
                 old_build = getattr(self, "build", None) if had_build else None
@@ -2915,6 +2915,12 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
                         self.build = old_build
                     elif hasattr(self, "build"):
                         delattr(self, "build")
+
+                # Flush deferred transition SFX safely if a custom shot bypassed _reveal_shot_prelude
+                pending_sfx_lbl = getattr(self, "_pending_transition_sfx_label", None)
+                if pending_sfx_lbl:
+                    self._pending_transition_sfx_label = None
+                    self.cue_sound("transition", label=pending_sfx_lbl)
 
                 # If the new shot did not consume the prior shot's crossfade group, clean it up
                 if prev_before is not None and getattr(self, "_prev_shot_group", None) is prev_before:

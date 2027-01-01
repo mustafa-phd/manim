@@ -3576,3 +3576,85 @@ def test_fg_motion_guards_and_show_live_beats_headless(repo_ast_cache):
     ns["show_shot"](sc, "S11", "plate", None, [])
     assert holds == [0.0, 0.0, 0.85] and len(beats_ran) == 2 and beats_ran[0][1]["max_budget"] == 0.4
 
+
+def test_shot_owned_rehook_classification_and_s87_s90_plate_ownership(repo_ast_cache):
+    """Shot-owned cues stay non-overlay in _is_overlay_cue_key/_next_shot_boundary and never misfire on prior plates."""
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    fired_log: list[tuple] = []
+    ns: dict[str, object] = {
+        "re": re, "GOLD": "GOLD", "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."),
+        "_SHOT_OWNER_KEY_RE": re.compile(r"^([sS]\d+[a-z]?)[.:].+"),
+        "_SHOT_OWNER_NAME_RE": re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)"),
+        "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
+        "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
+        "play_rehook_beat": lambda sc, ck, txt, *, plate_mob=None, **_kw: (fired_log.append((ck, plate_mob)), f"b:{ck}")[1],
+        "_attach_progressive_fg_motion": lambda *a, **kw: None, "_maybe_run_extra_focus_push": lambda *a, **kw: 0.0,
+        "_run_in_shot_camera_focus_push": lambda *a, **kw: 0.0, "kinetic_hold": lambda *a, **kw: None,
+    }
+    for name in (
+        "_scene_consumed_cues", "_extract_cue_shot_owner", "_active_shot_owner", "_is_overlay_cue_key",
+        "_next_shot_boundary", "_normalize_cue_candidates", "_fire_pending_visual_rehooks",
+        "_complete_revealed_cue", "_bounded_kinetic_hold",
+    ):
+        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    sc = SimpleNamespace(
+        animate_mode=True, now=37.5, ch_end=90.0, _current_shot_name="S87SensitiveTransfer",
+        cue_times={"s87.sensitive": 37.5, "s90.unified_app": 40.586, "s92b.framework": 55.0, "rehook.mid": 39.0, "custom_overlay": 39.5},
+        _pending_visual_rehooks=[{"cue_key": "s90.unified_app", "t": 40.586, "text": "تطبيق"}, {"cue_key": "custom_overlay", "t": 39.5, "text": "x"}],
+        _fired_visual_rehooks=set(), _consumed_cues={"s87.sensitive"}, _shot_rehook_badges=[],
+    )
+    assert ns["_is_overlay_cue_key"](sc, "s90.unified_app") is False
+    assert ns["_is_overlay_cue_key"](sc, "S24:beat2") is False
+    assert ns["_is_overlay_cue_key"](sc, ("S24", "beat2")) is False
+    assert ns["_is_overlay_cue_key"](sc, "rehook.mid") is True and ns["_is_overlay_cue_key"](sc, "custom_overlay") is True
+    bound = ns["_next_shot_boundary"](sc, {"s87.sensitive"}, shot_prefixes=("s87.",))
+    assert abs(bound - 40.586) < 1e-6
+    ns["_bounded_kinetic_hold"](sc, "S87_plate", 0.85, next_shot_end=bound)
+    assert "s90.unified_app" not in sc._fired_visual_rehooks and ("custom_overlay", "S87_plate") in fired_log
+    sc._current_shot_name, sc.now = "S90OneRoofOneApp", 40.586
+    ns["_complete_revealed_cue"](sc, "s90.unified_app", ["m"], "S90_plate", consumed=sc._consumed_cues)
+    assert ("s90.unified_app", "S90_plate") in fired_log
+
+
+def test_live_beats_chains_micro_beats_overlay_budget_and_deferred_transition_sfx(repo_ast_cache):
+    """S24->S28 simulation: consumed_cues sync, overlay budget, micro-beat chaining, extra_cues push, and crossfade-locked transition SFX."""
+    from contextlib import nullcontext
+    fn_map = {n.name: n for n in repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py").body if isinstance(n, ast.FunctionDef)}
+    events, sfx_log, noop = [], [], (lambda *a, **kw: None)
+    ns: dict[str, object] = {
+        "re": re, "C": SimpleNamespace(BG="#000"), "GOLD": "GOLD", "HEADLINE_MAX_WIDTH": 10.0, "Group": lambda *a: list(a),
+        "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."), "_SHOT_OWNER_KEY_RE": re.compile(r"^([sS]\d+[a-z]?)[.:].+"),
+        "_SHOT_OWNER_NAME_RE": re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)"), "_chapter_end_time": lambda s: s.ch_end,
+        "_scene_now": lambda s: float(s.now), "_keep_plate_drifting": lambda p: nullcontext(),
+        "play_rehook_beat": lambda sc, ck, txt, *, plate_mob=None, **_kw: (events.append(("rehook", ck, round(sc.now, 3))), f"b:{ck}")[1],
+        "_kinetic_wait_until": lambda sc, p, t, cue_key=None: setattr(sc, "now", max(sc.now, float(t))),
+        "_preroll_wait_on_prev_plate": lambda sc, p, ft, lr, cue_key=None: setattr(sc, "now", max(sc.now, float(ft))) if ft else None,
+        "crossfade_plate": lambda sc, p, run_time=0.7: events.append(("crossfade", p, round(sc.now, 3))),
+        "_reveal_headline_cued": lambda sc, p, h, ck, **kw: setattr(sc, "now", sc.now + 0.2),
+        "_play_cine_step": lambda sc, m, k, cue_key=None, plate_mob=None: setattr(sc, "now", sc.now + 0.2),
+        "_play_fg_micro_beat": lambda sc, cands, p, idx, max_budget=None, min_budget=0.18: (events.append(("mb", idx)), setattr(sc, "now", sc.now + 0.2), True)[2],
+        "_attach_progressive_fg_motion": noop, "_attach_fg_motion_or_default": lambda *a, **kw: [], "_anchor_plate_behind_3d": noop,
+        "header": lambda: "logo", "ensure_logo": noop, "place_headline": noop, "lock_2d_hud": noop, "store_shot": noop,
+        "kinetic_hold": lambda sc, p, d: setattr(sc, "now", sc.now + d), "_extract_animation_targets": lambda a: [],
+        "get_shot_motion_controller": lambda sc: SimpleNamespace(suspended_targets=lambda *a: nullcontext()), "EASE": SimpleNamespace(standard=None, expressive=None),
+    }
+    names = ("_scene_consumed_cues", "_extract_cue_shot_owner", "_active_shot_owner", "_flush_pending_transition_sfx", "_is_overlay_cue_key", "_next_shot_boundary", "_normalize_cue_candidates", "_fire_pending_visual_rehooks", "_planned_focus_push_budget", "_maybe_run_extra_focus_push", "_run_in_shot_camera_focus_push", "_complete_revealed_cue", "_run_budgeted_micro_beats", "_bounded_kinetic_hold", "_reveal_shot_prelude", "_finalize_reveal_boundary", "_reveal_show_body", "_derive_live_beats_budget", "_run_live_beats", "_cine_engine")
+    exec(compile(ast.Module(body=[fn_map[n] for n in names], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    sc = SimpleNamespace(
+        animate_mode=True, now=80.0, ch_end=160.0, camera=SimpleNamespace(background_color=None), _current_shot_name="S24SocialAds",
+        cue_times={"S24:إعلانات": 81.0, "S24:لبرّا": 84.5, "rehook.ch04_math_twist": 85.725, "S24:b1": 89.0, "S24:beat2": 94.0, "S24:b3": 99.0, "S24:b4": 104.0, "S24:b5": 109.0, "S28:مبيعات": 115.395},
+        _pending_visual_rehooks=[{"cue_key": "rehook.ch04_math_twist", "t": 85.725, "text": "المفاجأة"}],
+        _fired_visual_rehooks=set(), _consumed_cues=set(), _shot_rehook_badges=[], _fired_extra_focus_cues=set(),
+        _active_shot_focus_push={"zoom": 1.07, "run_time": 0.65, "restore": True, "extra_cues": ("S24:beat2",), "label": "S24SocialAds"},
+        _pending_transition_sfx_label=None, cue_sound=lambda p, label="": sfx_log.append((p, label, round(sc.now, 3))),
+        camera_focus_push=lambda **kw: (setattr(sc, "now", sc.now + 0.2), {"elapsed_s": 0.2})[1],
+        play=lambda *a, run_time=0.5, **kw: setattr(sc, "now", sc.now + float(run_time)),
+    )
+    ns["_cine_engine"](sc, "S24_p", mode="show", shot_id="S24", head="H", head_cue="إعلانات", payload=[("لبرّا", "m1", "pop")], live_beats=lambda: [(["a"], 1.05, None)])
+    sc._pending_transition_sfx_label, sc._current_shot_name, sc._active_shot_focus_push = "S24SocialAds->S28SalesNotProfit", "S28SalesNotProfit", None
+    ns["_cine_engine"](sc, "S28_p", mode="show", shot_id="S28", head="H2", head_cue="مبيعات", payload=[])
+    assert "S24:لبرّا" in sc._consumed_cues and "S24:beat2" in sc._fired_extra_focus_cues and all(f"S24:{k}" in sc._consumed_cues for k in ("b1", "beat2", "b3", "b4", "b5"))
+    assert any(e[0] == "rehook" and e[1] == "rehook.ch04_math_twist" and e[2] <= 85.725 for e in events) and sfx_log == [("transition", "S24SocialAds->S28SalesNotProfit", 115.395)]
+
+

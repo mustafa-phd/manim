@@ -1091,13 +1091,75 @@ def _chapter_end_time(scene) -> float | None:
 
 
 _OVERLAY_CUE_PREFIXES = ("rehook.", "cta.")
+_SHOT_OWNER_KEY_RE = re.compile(r"^([sS]\d+[a-z]?)[.:].+")
+_SHOT_OWNER_NAME_RE = re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)")
+
+
+def _scene_consumed_cues(scene) -> set:
+    """Return (and initialize if missing) the scene's shared `_consumed_cues` set."""
+    consumed = getattr(scene, "_consumed_cues", None)
+    if consumed is None:
+        consumed = set()
+        scene._consumed_cues = consumed
+    return consumed
+
+
+def _extract_cue_shot_owner(key) -> str | None:
+    """Return canonical lowercase shot owner ID (e.g. `'s90'`, `'s24'`, `'s21b'`) if `key` is shot-owned."""
+    if isinstance(key, tuple) and len(key) >= 1:
+        raw = str(key[0]).strip()
+        return raw.lower() if raw else None
+    if isinstance(key, str):
+        m = _SHOT_OWNER_KEY_RE.match(key)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _active_shot_owner(scene) -> str | None:
+    """Return canonical lowercase shot owner ID for the scene's currently executing shot, if known."""
+    for attr in ("_active_shot_owner_id", "_current_shot_name"):
+        raw = str(getattr(scene, attr, "") or "").strip()
+        if not raw:
+            continue
+        m = _SHOT_OWNER_NAME_RE.match(raw)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _flush_pending_transition_sfx(scene) -> None:
+    """Emit any deferred inter-shot `'transition'` sound cue immediately before plate crossfade."""
+    label = getattr(scene, "_pending_transition_sfx_label", None)
+    if not label:
+        return
+    scene._pending_transition_sfx_label = None
+    cue_sound = getattr(scene, "cue_sound", None)
+    if callable(cue_sound):
+        cue_sound("transition", label=label)
 
 
 def _is_overlay_cue_key(scene, key) -> bool:
-    """Return True for non-shot overlay cue keys (`rehook.*`, `cta.*`, or pending visual re-hooks)
-    that must never be treated as next-shot boundaries."""
-    if isinstance(key, str) and key.lower().startswith(_OVERLAY_CUE_PREFIXES):
-        return True
+    r"""Return True for pure non-shot overlay cue keys (`rehook.*`, `cta.*`, or non-shot-scoped
+    pending visual re-hooks) that must never be treated as next-shot boundaries.
+
+    Shot-owned keys (`s<N>[a-z]?\..+`, `S<N>[a-z]?:.+`, and `(shot_id, cue)` tuples) are
+    always classified as non-overlay even when bound to a declarative visual re-hook.
+    """
+    if isinstance(key, tuple) and len(key) >= 1:
+        return False
+    if isinstance(key, str):
+        if key.lower().startswith(_OVERLAY_CUE_PREFIXES):
+            return True
+        if len(key) >= 4 and ((key[0] == "s" and "." in key) or (key[0] == "S" and ":" in key)):
+            sep = "." if key[0] == "s" else ":"
+            head, tail = key.split(sep, 1)
+            body = head[1:]
+            if tail and body and (
+                body.isdigit()
+                or (len(body) >= 2 and body[:-1].isdigit() and "a" <= body[-1] <= "z")
+            ):
+                return False
     pending = getattr(scene, "_pending_visual_rehooks", None)
     if pending:
         for spec in pending:
@@ -1225,11 +1287,9 @@ def _fire_pending_visual_rehooks(
     if fired is None:
         fired = set()
         scene._fired_visual_rehooks = fired
-    consumed = getattr(scene, "_consumed_cues", None)
-    if consumed is None:
-        consumed = set()
-        scene._consumed_cues = consumed
+    consumed = _scene_consumed_cues(scene)
     match_keys = set(_normalize_cue_candidates(cue_key)) if cue_key is not None else set()
+    active_owner = _active_shot_owner(scene)
 
     due: list[tuple[float, dict]] = []
     for spec in pending:
@@ -1242,6 +1302,9 @@ def _fire_pending_visual_rehooks(
         if match_keys and ck in match_keys:
             due.append((t_val, spec))
         elif up_to is not None and t_val <= float(up_to) - 1e-6:
+            ck_owner = _extract_cue_shot_owner(ck)
+            if ck_owner is not None and (active_owner is None or ck_owner != active_owner):
+                continue
             due.append((t_val, spec))
 
     if not due:
@@ -1519,6 +1582,7 @@ def _reveal_shot_prelude(
 ) -> None:
     """Shared reveal scaffold: preroll wait on previous plate followed by direct plate transition."""
     _preroll_wait_on_prev_plate(scene, plate_mob, first_t, lead_rt, cue_key=cue_key)
+    _flush_pending_transition_sfx(scene)
     rt = float(lead_rt if transition_rt is None else transition_rt)
     if use_crossfade:
         crossfade_plate(scene, plate_mob, run_time=rt)
@@ -1607,7 +1671,7 @@ def _reveal_show_body(
 ):
     """Execute word-cued headline + step reveals for `mode='show'`."""
     cue_times = getattr(scene, "cue_times", None) or {}
-    consumed_local: set = set()
+    consumed_local = _scene_consumed_cues(scene)
 
     def _lookup_cue_time(cue):
         if (shot_id, cue) in cue_times:
@@ -1749,10 +1813,7 @@ def _reveal_cued_body(
             groups[-1][1].append((mob, kind))
         else:
             groups.append((cue, [(mob, kind)]))
-    consumed = getattr(scene, "_consumed_cues", None)
-    if consumed is None:
-        consumed = set()
-        scene._consumed_cues = consumed
+    consumed = _scene_consumed_cues(scene)
 
     def _next_cued_bound(g_idx: int) -> float | None:
         if cue_times:
@@ -1843,7 +1904,7 @@ def _reveal_graph_body(
     """Execute diagram/network reveals for `mode='graph'`."""
     _prime_counters(chunks)
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
-    cue_times, consumed, cue_idx = getattr(scene, "cue_times", None) or {}, getattr(scene, "_consumed_cues", set()), 0
+    cue_times, consumed, cue_idx = getattr(scene, "cue_times", None) or {}, _scene_consumed_cues(scene), 0
 
     first_ck, first_t = None, None
     if pre_motion is None:
@@ -1906,7 +1967,7 @@ def _reveal_linear_body(
 ):
     """Execute linear kinetic step reveals for `mode='linear'`."""
     shot_cues = _resolve_shot_cues(scene, explicit_cues=cues, shot_prefix=shot_prefix)
-    cue_times, consumed, cue_idx = getattr(scene, "cue_times", None) or {}, getattr(scene, "_consumed_cues", set()), 0
+    cue_times, consumed, cue_idx = getattr(scene, "cue_times", None) or {}, _scene_consumed_cues(scene), 0
 
     first_ck, first_t = None, None
     lead_rt = 1.05 if head.width > 0.1 else 0.55
@@ -2005,10 +2066,7 @@ def _finalize_custom_end_cue(scene, plate_mob, placed_head, all_chunks: list, en
     """Run mid-shot micro-beats, visual rehooks, focus push, and end-cue wait for `mode='custom'`."""
     lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
     cue_times = getattr(scene, "cue_times", None) or {}
-    consumed_custom = getattr(scene, "_consumed_cues", None)
-    if consumed_custom is None:
-        consumed_custom = set()
-        scene._consumed_cues = consumed_custom
+    consumed_custom = _scene_consumed_cues(scene)
     prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
     hard_end = float(cue_times[end_cue]) if end_cue in cue_times else None
     if prefix and end_cue in cue_times:
@@ -2052,6 +2110,11 @@ def _reveal_custom_body(
     placed_head = head
     if begin_cue is not None:
         kb_wait(scene, _active_plate_for_wait(scene, plate_mob), begin_cue)
+        pending_lbl = getattr(scene, "_pending_transition_sfx_label", None)
+        if pending_lbl:
+            scene._pending_transition_sfx_label = None
+            if callable(getattr(scene, "cue_sound", None)):
+                scene.cue_sound("transition", label=pending_lbl)
         crossfade_plate(scene, plate_mob, run_time=min(0.6, scene.dur(begin_cue)))
         placed_head = _place_opening_headline(head)
         if placed_head.width > 0.1:
@@ -2171,7 +2234,9 @@ def _cine_engine(
         ensure_logo(scene)
 
     prev_rehook_badges = getattr(scene, "_shot_rehook_badges", None)
+    prev_owner_id = getattr(scene, "_active_shot_owner_id", None)
     scene._shot_rehook_badges = []
+    scene._active_shot_owner_id = shot_id or (shot_prefix.rstrip(".") if shot_prefix else "") or getattr(scene, "_current_shot_name", None)
     try:
         if mode == "custom":
             _reveal_custom_body(scene, plate_mob, head, items, begin_cue=begin_cue, end_cue=end_cue, animate_fn=animate_fn, hud_mobs=hud_mobs, fg_motion=fg_motion)
@@ -2180,13 +2245,13 @@ def _cine_engine(
         attached_ids: set[int] = set()
         if mode == "show":
             mobs, consumed, remaining, next_end = _reveal_show_body(scene, plate_mob, head, items, shot_id=shot_id, head_cue=head_cue, fg_motion=fg_motion, attached_ids=attached_ids)
-            eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
+            eff_hold = (0.0 if (live_beats is not None and not remaining) else 0.85) if hold is None else hold
         elif mode == "cued":
             mobs, consumed, remaining, next_end = _reveal_cued_body(scene, plate_mob, items, motion=motion, motion_cue=motion_cue, fg_motion=fg_motion, attached_ids=attached_ids)
             eff_hold = 0.9 if hold is None else hold
         elif mode == "linear":
             mobs, consumed, remaining, next_end = _reveal_linear_body(scene, plate_mob, head, items, cues=cues, shot_prefix=shot_prefix, fg_motion=fg_motion, attached_ids=attached_ids)
-            eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
+            eff_hold = (0.0 if (live_beats is not None and not remaining) else 0.85) if hold is None else hold
         else:
             mobs, consumed, remaining, next_end = _reveal_graph_body(scene, plate_mob, head, items, motion=motion, cues=cues, shot_prefix=shot_prefix, pre_motion=pre_motion, head_cue=head_cue, fg_motion=fg_motion, attached_ids=attached_ids)
             eff_hold = 1.4 if hold is None else hold
@@ -2195,8 +2260,7 @@ def _cine_engine(
         all_mobs = [*mobs, *spawned] if spawned else list(mobs)
         if live_beats is not None:
             _run_live_beats(scene, plate_mob, live_beats, max_budget=live_beats_max_budget, min_beat_rt=live_beats_min_rt)
-        else:
-            _run_budgeted_micro_beats(scene, remaining, mobs if mode == "linear" else all_mobs, plate_mob, consumed, next_shot_end=next_end)
+        _run_budgeted_micro_beats(scene, remaining, mobs if mode == "linear" else all_mobs, plate_mob, consumed, next_shot_end=next_end)
         fg_items = [*([head] if head is not None else []), *all_mobs]
         _bounded_kinetic_hold(scene, plate_mob, eff_hold, next_shot_end=next_end, fg_mobs=fg_items)
         store_shot(scene, Group(plate_mob, *fg_items, *list(scene._shot_rehook_badges)))
@@ -2204,6 +2268,7 @@ def _cine_engine(
             lock_2d_hud(scene, plate_mob, head)
     finally:
         scene._shot_rehook_badges = prev_rehook_badges
+        scene._active_shot_owner_id = prev_owner_id
 
 
 def show_shot(
@@ -2234,22 +2299,34 @@ def show_shot(
 
 
 def _derive_live_beats_budget(scene) -> float | None:
-    """Derive remaining time budget for `_run_live_beats` from `scene.cue_times` and chapter duration."""
+    """Derive remaining time budget for `_run_live_beats` from `scene.cue_times`,
+    pending in-shot overlay re-hooks, and chapter duration."""
     now = _scene_now(scene)
     bounds: list[float] = []
     ch_end = _chapter_end_time(scene)
     if ch_end is not None:
         bounds.append(ch_end - now)
     cue_times = getattr(scene, "cue_times", None) or {}
+    consumed = getattr(scene, "_consumed_cues", None) or set()
+    fired = getattr(scene, "_fired_visual_rehooks", None) or set()
     if cue_times:
-        consumed = getattr(scene, "_consumed_cues", None) or set()
         future_cues = [
             float(t)
             for k, t in cue_times.items()
-            if k not in consumed and not _is_overlay_cue_key(scene, k) and float(t) > now + 1e-4
+            if k not in consumed and k not in fired and float(t) > now + 1e-4
         ]
         if future_cues:
             bounds.append(min(future_cues) - now)
+    pending = getattr(scene, "_pending_visual_rehooks", None) or ()
+    for spec in pending:
+        if not isinstance(spec, dict):
+            continue
+        ck = str(spec.get("cue_key") or "")
+        if not ck or ck in consumed or ck in fired:
+            continue
+        t_val = cue_times.get(ck, spec.get("t"))
+        if t_val is not None and float(t_val) > now + 1e-4:
+            bounds.append(float(t_val) - now)
     if not bounds:
         return None
     return max(0.0, min(bounds))
