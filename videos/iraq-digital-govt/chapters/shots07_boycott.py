@@ -15,21 +15,15 @@ import math
 
 from episode_facts import (
     BUDGET_2027_ARTICLE19_TITLE_AR,
-    BUDGET_2027_CABINET_SESSION_DATE_AR,
     BUDGET_2027_UNVOTED_SHORT_AR,
     CABINET_DECISION_AR,
     CITED_DECISION_AR,
+    EPISODE_FACTS,
     MERGED_ENTITIES_CAVEAT_AR,
-    MINISTRY_STAFF_GROWTH_AR,
-    MINISTRY_STAFF_GROWTH_TARGET,
-    MINISTRY_STAFF_START_AR,
-    MINISTRY_STAFF_START_TARGET,
     RESEARCH_AUTHORITY_STAFF_APPROX,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
     TAX_BASIS_HEDGED_STRIP_AR,
-    YASIRI_DEPARTMENTS_MIN_AR,
-    YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
 )
 from manim import (
     DOWN,
@@ -54,6 +48,11 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar,
+    centered_stack,
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     CH05_PLATES,
     ar_scaled,
     ar_title,
@@ -65,16 +64,14 @@ from chapters._helpers import (
     rtl_row,
     rtl_stack,
     smartphone_mockup,
-    timeline_nodes_rtl,
-)
+    )
 from components import C, ShotScene
-from components.arabic import ar, ar_body_line, ar_date_range
+from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum
 from components.cards import layout_portrait_shot as _ch07_layout_portrait_shot
-from components.charts import rtl_bar_track
+from components.charts import rtl_bar_track, timeline_nodes_rtl
 from components.layout import (
     bullet_line as _ch07_bullet_line,
-    centered_stack,
     divider,
     flow_conduit,
     rtl_rail_column,
@@ -87,7 +84,6 @@ from components.three_d import dossier_3d, radial_gauge_3d
 from components.tokens import SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL, pct_num
 
-CREAM = C.CREAM
 _SURFACE_DARK = C.PANEL_DARK
 
 
@@ -138,13 +134,13 @@ class S45BoycottBlocs(ShotScene):
         )
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
-                _row.value_mob.set_color(CREAM)
+                _row.value_mob.set_color(C.CREAM)
 
         seat_colors = ([TEAL] * 8) + ([GOLD] * 6) + ([CORAL] * 4)
         seat_tiles = VGroup(*[
             RoundedRectangle(
                 corner_radius=0.06, width=0.48, height=0.34, fill_color=col, fill_opacity=0.92,
-                stroke_color=CREAM, stroke_width=1.0, stroke_opacity=0.80,
+                stroke_color=C.CREAM, stroke_width=1.0, stroke_opacity=0.80,
             ).next_to([(4.0 - (idx % 9)) * 0.58, (0.5 - (idx // 9)) * 0.44, 0], ORIGIN, buff=0)
             for idx, col in enumerate(seat_colors)
         ]).next_to([0, 0, 0], ORIGIN, buff=0)
@@ -187,11 +183,7 @@ class S45BoycottBlocs(ShotScene):
                 LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.03) for r in bars.rows], lag_ratio=0.16, run_time=0.90),
                 Indicate(others_col, color=CORAL, scale_factor=1.05, run_time=0.80),
             ),
-            fg_motion=[
-                ("float", seat_tiles, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", bars.rows[0], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-                ("pulse", others_rail, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.2, "phase": 1.1}),
-            ],
+            fg_motion=[*fg_float_pulse(seat_tiles, bars.rows[0], base_opacity=0.88, pulse_amp=0.10), *fg_pulse(others_rail, base_opacity=0.82, amp=0.16, freq=2.2, phase=1.1)],
         )
 
 
@@ -211,14 +203,14 @@ class S46WhyBoycott(ShotScene):
         hdr = grid.header_zone("اعتراض على توسيع الكابينة", accent=CORAL, title_size=SIZE.main_title)
 
         dep_nodes = VGroup(*[
-            RoundedRectangle(corner_radius=0.08, width=1.15, height=0.34, fill_color=TEAL, fill_opacity=0.92, stroke_color=CREAM, stroke_width=1.4, stroke_opacity=0.85)
+            RoundedRectangle(corner_radius=0.08, width=1.15, height=0.34, fill_color=TEAL, fill_opacity=0.92, stroke_color=C.CREAM, stroke_width=1.4, stroke_opacity=0.85)
             for _ in range(3)
         ]).arrange(RIGHT, buff=0.24)
         cab_tiles = VGroup(*[
             RoundedRectangle(
                 corner_radius=0.06, width=0.66, height=0.36,
                 fill_color=GOLD if i == 25 else CORAL, fill_opacity=0.22 if i == 25 else 0.88,
-                stroke_color=GOLD if i == 25 else CREAM, stroke_width=2.6 if i == 25 else 1.0,
+                stroke_color=GOLD if i == 25 else C.CREAM, stroke_width=2.6 if i == 25 else 1.0,
                 stroke_opacity=0.95 if i == 25 else 0.78,
             ).next_to([(6 - (i % 13)) * 0.78, -(i // 13) * 0.48, 0], ORIGIN, buff=0)
             for i in range(26)
@@ -230,7 +222,7 @@ class S46WhyBoycott(ShotScene):
             return rtl_row(
                 divider(color=col, width=0.045, height=0.76, orientation="v", style="bar", opacity=0.95),
                 bignum(num_txt, size=50, color=num_col),
-                ar_body_line(unit_txt, size=SIZE.body, color=CREAM, max_width=3.35, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+                ar_body_line(unit_txt, size=SIZE.body, color=C.CREAM, max_width=3.35, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
                 buff=0.14,
             )
 
@@ -244,7 +236,7 @@ class S46WhyBoycott(ShotScene):
         body = rtl_stack(cab_schematic, metrics_row, note, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
 
-        fg_specs = [("float", dep_nodes, {"amp": 0.024, "freq": 1.5})]
+        fg_specs = fg_float(dep_nodes, amp=0.024, freq=1.5)
         if vacant_tile is not None:
             fg_specs.append(("pulse", vacant_tile, {"base_opacity": 0.65, "amp": 0.30, "freq": 3.0}))
 
@@ -277,8 +269,8 @@ class S47Attendance261(ShotScene):
         def _kpi(val: str, lbl: str, col: str, sz: int) -> VGroup:
             return rtl_row(
                 divider(color=col, width=0.055, height=0.60, orientation="v", style="bar", opacity=0.95),
-                bignum(val, size=sz, color=CREAM),
-                ar_title(lbl, size=SIZE.h2, color=CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD"),
+                bignum(val, size=sz, color=C.CREAM),
+                ar_title(lbl, size=SIZE.h2, color=C.CREAM, max_width=3.6, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD"),
                 buff=0.24,
             )
 
@@ -293,7 +285,7 @@ class S47Attendance261(ShotScene):
         )
         for _row in bars.rows:
             if getattr(_row, "value_mob", None) is not None:
-                _row.value_mob.set_color(CREAM)
+                _row.value_mob.set_color(C.CREAM)
         body = rtl_stack(top_split, bars, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
 
@@ -307,11 +299,7 @@ class S47Attendance261(ShotScene):
                 Flash(hemi.get_center(), color=TEAL, line_length=0.20, flash_radius=0.95, run_time=0.60),
                 LaggedStart(Indicate(k_pres, color=TEAL, scale_factor=1.06), Indicate(k_abs, color=CORAL, scale_factor=1.06), lag_ratio=0.22, run_time=0.90),
             ),
-            fg_motion=[
-                ("float", hemi, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", hemi[1], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
-                ("pulse", k_pres[0], {"base_opacity": 0.85, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
-            ],
+            fg_motion=[*fg_float_pulse(hemi, hemi[1], base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2), *fg_pulse(k_pres[0], base_opacity=0.85, amp=0.14, phase=1.0)],
         )
 
 
@@ -347,7 +335,7 @@ class S48BoycottersVsAbsent(ShotScene):
         gap_row = rtl_row(
             divider(color=GOLD, width=0.045, height=0.96, orientation="v", style="bar", opacity=0.95),
             bignum("50", size=62, color=GOLD),
-            ar_body_line("نائباً غائباً بلا موقف معلن", size=SIZE.body, color=CREAM, max_width=8.6, alignment="RIGHT", strict_single_line=True),
+            ar_body_line("نائباً غائباً بلا موقف معلن", size=SIZE.body, color=C.CREAM, max_width=8.6, alignment="RIGHT", strict_single_line=True),
             buff=0.26,
         )
         body = rtl_stack(bars, strip_grp, gap_row, buff=0.28, aligned_edge=RIGHT)
@@ -364,10 +352,7 @@ class S48BoycottersVsAbsent(ShotScene):
                 Indicate(gold_bracket, color=GOLD, scale_factor=1.06, run_time=0.85),
                 Indicate(gap_row, color=GOLD, scale_factor=1.06, run_time=0.85),
             ),
-            fg_motion=[
-                ("pulse", seat_strip[:9], {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4}),
-                ("float", seat_strip[9:], {"amp": 0.022, "freq": 1.4}),
-            ],
+            fg_motion=[*fg_pulse(seat_strip[:9], base_opacity=0.85, amp=0.15, freq=2.4), *fg_float(seat_strip[9:], amp=0.022)],
         )
 
 
@@ -413,7 +398,7 @@ class S49QuotaFear(ShotScene):
                 Flash(glow_ring.get_center(), color=GOLD, line_length=0.20, flash_radius=0.85, run_time=0.60),
                 Indicate(gate_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
             ),
-            fg_motion=[("float", gate_prop, {"amp": 0.032, "freq": 1.4}), ("pulse", glow_ring, {"base_opacity": 0.60, "amp": 0.28, "freq": 2.4})],
+            fg_motion=fg_float_pulse(gate_prop, glow_ring, amp=0.032, base_opacity=0.60, pulse_amp=0.28, pulse_freq=2.4),
         )
 
 
@@ -431,7 +416,7 @@ class S50YasiriWarning(ShotScene):
             max_width=7.1,
             alignment="RIGHT",
         )
-        apex = RoundedRectangle(corner_radius=0.05, width=1.05, height=0.24, fill_color=CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.72, 0], ORIGIN, buff=0)
+        apex = RoundedRectangle(corner_radius=0.05, width=1.05, height=0.24, fill_color=C.CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.72, 0], ORIGIN, buff=0)
         tier2 = VGroup(*[
             RoundedRectangle(corner_radius=0.04, width=0.46, height=0.19, fill_color=GOLD, fill_opacity=0.92, stroke_width=0).next_to([(i - 2) * 1.04, 0.14, 0], ORIGIN, buff=0)
             for i in range(5)
@@ -451,18 +436,18 @@ class S50YasiriWarning(ShotScene):
 
         dept_row = rtl_row(
             divider(color=GOLD, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
-            ar_scaled(YASIRI_DEPARTMENTS_MIN_AR, size=26, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", weight="BOLD"),
+            ar_scaled(EPISODE_FACTS.yasiri_departments_min_ar, size=26, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", weight="BOLD"),
             buff=0.14,
         )
         sect_row = rtl_row(
             divider(color=CORAL, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
             ar_scaled("أكثر من", size=24, color=C.TEXT_SOFT, max_width=1.45, alignment="RIGHT"),
             bignum("75", size=38, color=CORAL),
-            ar_scaled("شعبة إدارية جديدة", size=24, color=CREAM, max_width=3.8, alignment="RIGHT"),
+            ar_scaled("شعبة إدارية جديدة", size=24, color=C.CREAM, max_width=3.8, alignment="RIGHT"),
             buff=0.14,
         )
         caveat_lbl = ar_scaled(
-            YASIRI_SECONDARY_SOURCE_CAVEAT_AR,
+            EPISODE_FACTS.yasiri_secondary_source_caveat_ar,
             size=24,
             color=C.TEXT_SOFT,
             max_width=6.6,
@@ -478,7 +463,7 @@ class S50YasiriWarning(ShotScene):
         )
         grid = rtl_grid()
         portrait = framed_portrait_clean("هيام الياسري.png", width=3.60, height=5.40, border=CORAL, border_width=10, focus=(0.5, 0.20))
-        title_mob = ar_title("تحذير من التوسع الهيكلي", size=SIZE.main_title, color=CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        title_mob = ar_title("تحذير من التوسع الهيكلي", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_lbl, apex, tier2, org_tree, dept_row, sect_row, caveat_lbl = self._build_org_pyramid_and_metrics()
 
         hl = divider(color=CORAL, width=6.8, opacity=0.45, stroke_width=1.6)
@@ -495,11 +480,7 @@ class S50YasiriWarning(ShotScene):
                 Indicate(org_tree, color=GOLD, scale_factor=1.05, run_time=0.85),
                 LaggedStart(Indicate(dept_row, color=CORAL, scale_factor=1.05), Indicate(sect_row, color=GOLD, scale_factor=1.05), lag_ratio=0.22, run_time=0.90),
             ),
-            fg_motion=[
-                ("float", org_tree, {"amp": 0.025, "freq": 1.6}),
-                ("pulse", apex, {"base_opacity": 0.86, "amp": 0.14, "freq": 2.2}),
-                ("pulse", tier2, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
-            ],
+            fg_motion=[*fg_float_pulse(org_tree, apex, amp=0.025, freq=1.6, base_opacity=0.86, pulse_amp=0.14, pulse_freq=2.2), *fg_pulse(tier2, base_opacity=0.84, amp=0.14, phase=1.0)],
         )
 
 
@@ -511,7 +492,7 @@ class S51CountingUnits(ShotScene):
 
     def _build_unit_comparison_columns(self):
         r_head = ar_title(
-            YASIRI_DEPARTMENTS_MIN_AR,
+            EPISODE_FACTS.yasiri_departments_min_ar,
             size=34,
             color=C.GOLD_LIGHT,
             max_width=4.8,
@@ -527,7 +508,7 @@ class S51CountingUnits(ShotScene):
         l_head = rtl_row(
             ar_body_line("أكثر من", size=SIZE.body, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             bignum("75", size=58, color=C.CORAL_TINT),
-            ar_body_line("شعبة", size=SIZE.body, color=CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            ar_body_line("شعبة", size=SIZE.body, color=C.CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             buff=0.14,
         )
         grid75 = _unit_grid(15, 5, CORAL, cell=0.22, gap=0.075)
@@ -564,7 +545,7 @@ class S51CountingUnits(ShotScene):
         hdr = grid.header_zone("وحدة العد غير محسومة", accent=GOLD, title_size=SIZE.main_title)
         split, right_col, left_col, sep, grid25, grid75, r_rule, l_rule = self._build_unit_comparison_columns()
 
-        caveat_note = ar_scaled(YASIRI_SECONDARY_SOURCE_CAVEAT_AR, size=24, color=C.TEXT_SOFT, max_width=10.4, alignment="CENTER")
+        caveat_note = ar_scaled(EPISODE_FACTS.yasiri_secondary_source_caveat_ar, size=24, color=C.TEXT_SOFT, max_width=10.4, alignment="CENTER")
         grid.place_in_body(VGroup(split, caveat_note).arrange(DOWN, buff=0.22), header_mob=hdr, gap=0.18)
         self.divider, self.right_icon, self.left_icon = sep, grid25, grid75
 
@@ -572,12 +553,7 @@ class S51CountingUnits(ShotScene):
             self, plate_mob,
             [(hdr, "right", "s51.unit"), (right_col, "grow", "s51.departments"), (sep, "create", "s51.departments"), (VGroup(left_col, caveat_note), "grow", "s51.over75")],
             motion=lambda scene: scene.play(LaggedStart(Indicate(grid25, color=TEAL, scale_factor=1.06), Indicate(grid75, color=CORAL, scale_factor=1.06), lag_ratio=0.25, run_time=0.95)),
-            fg_motion=[
-                ("float", grid25, {"amp": 0.028, "freq": 1.4, "phase": 0.0}),
-                ("float", grid75, {"amp": 0.028, "freq": 1.4, "phase": 1.4}),
-                ("pulse", r_rule, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.2, "phase": 0.0}),
-                ("pulse", l_rule, {"base_opacity": 0.72, "amp": 0.22, "freq": 2.2, "phase": 1.2}),
-            ],
+            fg_motion=[*fg_float(grid25, amp=0.028, phase=0.0), *fg_float_pulse(grid75, r_rule, amp=0.028, phase=1.4, base_opacity=0.72, pulse_amp=0.22, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(l_rule, base_opacity=0.72, amp=0.22, freq=2.2, phase=1.2)],
         )
 
 
@@ -611,7 +587,7 @@ class S52Number950vs590(ShotScene):
 
         doc_950 = _decree_unit(CITED_DECISION_AR, "قول الياسري", "غير منشور", CORAL, C.CRIMSON_DARK)
         doc_590 = _decree_unit(CABINET_DECISION_AR, "القرار المتداول", MERGED_ENTITIES_CAVEAT_AR, TEAL, C.TEAL_SURFACE, GOLD)
-        swap_txt = bignum("⇄", size=46, color=CREAM)
+        swap_txt = bignum("⇄", size=46, color=C.CREAM)
         clash = takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
         grid.place_in_body(rtl_stack(rtl_row(doc_950, swap_txt, doc_590, buff=0.28), clash, buff=0.40, aligned_edge=RIGHT), header_mob=hdr, gap=0.24)
         attach_fg_pulse(self, swap_txt, base_opacity=0.84, amp=0.14, freq=2.8)
@@ -623,7 +599,7 @@ class S52Number950vs590(ShotScene):
                 Wiggle(swap_txt, scale_value=1.14, rotation_angle=0.06, n_wiggles=2, run_time=0.85),
                 LaggedStart(Indicate(doc_950, color=CORAL, scale_factor=1.04), Indicate(doc_590, color=TEAL, scale_factor=1.04), lag_ratio=0.22, run_time=0.90),
             ),
-            fg_motion=[("float", doc_950[0], {"amp": 0.028, "freq": 1.4, "phase": 0.0}), ("float", doc_590[0], {"amp": 0.028, "freq": 1.4, "phase": 1.5})],
+            fg_motion=[*fg_float(doc_950[0], amp=0.028, phase=0.0), *fg_float(doc_590[0], amp=0.028, phase=1.5)],
         )
 
 
@@ -644,8 +620,8 @@ class S52bStaff300to600(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                ("البداية المعلنة", MINISTRY_STAFF_START_TARGET, MINISTRY_STAFF_START_AR, C.SKY_TINT),
-                ("الوصول بلا موعد محدد", MINISTRY_STAFF_GROWTH_TARGET, MINISTRY_STAFF_GROWTH_AR, C.GOLD_TINT),
+                ("البداية المعلنة", EPISODE_FACTS.ministry_staff_start_target, EPISODE_FACTS.ministry_staff_start_ar, C.SKY_TINT),
+                ("الوصول بلا موعد محدد", EPISODE_FACTS.ministry_staff_growth_target, EPISODE_FACTS.ministry_staff_growth_ar, C.GOLD_TINT),
                 ("كوادر هيئة البحث العلمي", RESEARCH_AUTHORITY_STAFF_APPROX, RESEARCH_AUTHORITY_STAFF_AR, C.TEAL_TINT),
             ],
             max_value=float(RESEARCH_AUTHORITY_STAFF_APPROX), width=11.10, bar_height=0.10, depth=0.08, row_buff=0.22, label_size=28,
@@ -675,7 +651,7 @@ class S52bStaff300to600(ShotScene):
                 Indicate(staff_caveat, color=GOLD, scale_factor=1.03, run_time=0.85),
                 Indicate(q_note, color=CORAL, scale_factor=1.03, run_time=0.85),
             ),
-            fg_motion=[("pulse", blocks[:6], {"base_opacity": 0.85, "amp": 0.15, "freq": 2.6}), ("float", blocks[:6], {"amp": 0.025, "freq": 1.8})],
+            fg_motion=[*fg_pulse(blocks[:6], base_opacity=0.85, amp=0.15, freq=2.6), *fg_float(blocks[:6], amp=0.025, freq=1.8)],
         )
 
 
@@ -695,7 +671,7 @@ class S53PostsBeforeBudget(ShotScene):
 
         ledger_doc = dossier_3d(width=1.75, depth=0.24, cover_color=C.SURFACE_ELEVATED, accent=GOLD, clause_lines=4, tilt_deg=(14, -20))
         r_hero = ar_title("بلا ميزانية", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.80, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        redact_lbl = ar("؟؟؟ د.ع", size=38, color=CREAM)
+        redact_lbl = ar("؟؟؟ د.ع", size=38, color=C.CREAM)
         redact_row = rtl_row(divider(color=CORAL, width=0.07, height=max(0.50, float(redact_lbl.height) + 0.08), orientation="v", style="bar", opacity=0.95), redact_lbl, buff=0.18)
         redact_rule = divider(color=CORAL, width=3.40, opacity=0.72, stroke_width=1.6)
         redact_grp = rtl_stack(redact_row, redact_rule, buff=0.10, aligned_edge=RIGHT)
@@ -720,7 +696,7 @@ class S53PostsBeforeBudget(ShotScene):
                 Indicate(redact_grp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(ledger_doc.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.65),
             ),
-            fg_motion=[("float", ledger_doc, {"amp": 0.03, "freq": 1.4}), ("pulse", redact_rule, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.6})],
+            fg_motion=fg_float_pulse(ledger_doc, redact_rule, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.6),
         )
 
 
@@ -738,7 +714,7 @@ class S53BBudgetTax10(ShotScene):
         )
         grid = rtl_grid()
         portrait = framed_portrait_clean("نبيل المرسومي.png", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.50, 0.26))
-        title_mob = ar_title("ضريبة النقال والإنترنت", size=SIZE.main_title, color=CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        title_mob = ar_title("ضريبة النقال والإنترنت", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
         phone = smartphone_mockup(
             accent=TEAL, badge_text="10%", title_text="النقال", sub_text=None, icon_name="phone-fill",
@@ -747,7 +723,7 @@ class S53BBudgetTax10(ShotScene):
         tax_row = rtl_row(
             divider(color=TEAL, width=0.045, height=0.50, orientation="v", style="bar", opacity=0.95),
             pct_num("10%", size=38, color=C.TEAL_TINT, weight="BOLD"),
-            ar_scaled("نقال وإنترنت", size=SIZE.body, color=CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
+            ar_scaled("نقال وإنترنت", size=SIZE.body, color=C.CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
             buff=0.14,
         )
         b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=24, weight="NORMAL")
@@ -756,7 +732,7 @@ class S53BBudgetTax10(ShotScene):
         col = rtl_stack(speaker_name, hl_s53b, rtl_row(phone, rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT), buff=0.44), buff=0.22, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.52)
 
-        s53b_fg = [("float", phone, {"amp": 0.038, "freq": 1.6}), ("pulse", tax_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})]
+        s53b_fg = fg_float_pulse(phone, tax_row[0], amp=0.038, freq=1.6, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2)
         if getattr(phone, "bio_ring", None) is not None:
             s53b_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
@@ -790,16 +766,16 @@ class S53EBudgetSessionDates(ShotScene):
         hdr = grid.header_zone("مواعيد جلسات الموازنة", accent=GOLD, title_size=SIZE.main_title)
 
         tl = timeline_nodes_rtl(
-            [("15/12", "مناقشة المسودة", C.GOLD_LIGHT), ("19/12", "جلسة إضافية", CREAM), (ar_date_range("26/12", "29/12"), "تأجيل بلا تصويت", C.GOLD_LIGHT)],
+            [("15/12", "مناقشة المسودة", C.GOLD_LIGHT), ("19/12", "جلسة إضافية", C.CREAM), (ar_date_range("26/12", "29/12"), "تأجيل بلا تصويت", C.GOLD_LIGHT)],
             orientation="vertical", accent=GOLD, max_item_width=6.0, label_size=SIZE.body, tag_size=34, buff=0.28,
         )
         stamp_bg = divider(color=CORAL, width=3.80, opacity=0.85, stroke_width=1.6)
         stamp = rtl_stack(ar_title("بلا تصويت — 29/12", size=SIZE.h2, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True), stamp_bg, buff=0.10, aligned_edge=RIGHT)
         doc_content = rtl_stack(
-            ar_title("حالة موازنة 2027", size=SIZE.subhead, color=CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
+            ar_title("حالة موازنة 2027", size=SIZE.subhead, color=C.CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
             divider(color=CORAL, width=4.4, opacity=0.55, stroke_width=1.6),
             _ch07_bullet_line(BUDGET_2027_UNVOTED_SHORT_AR, CORAL, max_width=4.8, size=26),
-            _ch07_bullet_line(f"حتى {BUDGET_2027_CABINET_SESSION_DATE_AR}", GOLD, max_width=4.8, size=26),
+            _ch07_bullet_line(f"حتى {EPISODE_FACTS.budget_2027_cabinet_session_date_ar}", GOLD, max_width=4.8, size=26),
             stamp, buff=0.26, aligned_edge=RIGHT,
         )
         summary = rtl_rail_column(doc_content, CORAL, rail_width=0.09, buff=0.24, aligned_edge=UP, height=float(doc_content.height) + 0.14)
@@ -819,7 +795,7 @@ class S53EBudgetSessionDates(ShotScene):
                 ShowPassingFlash(tl_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),
                 Indicate(stamp_bg, color=CORAL, scale_factor=1.08, run_time=0.85),
             ),
-            fg_motion=[("float", summary, {"amp": 0.025, "freq": 1.4}), ("pulse", stamp_bg, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.6})],
+            fg_motion=fg_float_pulse(summary, stamp_bg, amp=0.025, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.6),
         )
 
 
@@ -838,7 +814,7 @@ class S53FCelebrityAdFees(ShotScene):
         )
         grid = rtl_grid()
         portrait = framed_portrait_clean("نبيل المرسومي.png", width=3.60, height=5.40, border=CORAL, border_width=10, focus=(0.50, 0.26))
-        title_mob = ar_title("رسوم إعلانات المشاهير", size=SIZE.main_title, color=CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        title_mob = ar_title("رسوم إعلانات المشاهير", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
         phone = smartphone_mockup(
             accent=CORAL, badge_text="؟", title_text="إعلان", sub_text=None, icon_name="megaphone-fill",
@@ -850,13 +826,13 @@ class S53FCelebrityAdFees(ShotScene):
             buff=0.14,
         )
         l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=24, weight="NORMAL")
-        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", CREAM, max_width=4.85, size=24, weight="NORMAL")
+        l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", C.CREAM, max_width=4.85, size=24, weight="NORMAL")
         hl_s53f = divider(color=CORAL, width=6.8, opacity=0.48, stroke_width=1.6)
         col = rtl_stack(speaker_name, hl_s53f, rtl_row(phone, rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT), buff=0.44), buff=0.24, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, header_gap=0.22, full_width_header=True)
         col.align_to(portrait, UP)
 
-        s53f_fg = [("float", phone, {"amp": 0.038, "freq": 1.6}), ("pulse", hero_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})]
+        s53f_fg = fg_float_pulse(phone, hero_row[0], amp=0.038, freq=1.6, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2)
         if getattr(phone, "bio_ring", None) is not None:
             s53f_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
@@ -905,7 +881,7 @@ class S53CArticle19Retain80(ShotScene):
         bar_80 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.80, height=0.10, fill_color=GOLD, fill_opacity=0.95, stroke_width=0).align_to(bar_bg, RIGHT)
         bar_20 = RoundedRectangle(corner_radius=0.04, width=5.8 * 0.18, height=0.10, fill_color=TEAL, fill_opacity=0.88, stroke_width=0).align_to(bar_bg, LEFT)
         flow_ln = flow_conduit(bar_80.get_right() + LEFT * 0.08, bar_80.get_left() + RIGHT * 0.08, lint_ignore=False)
-        split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, attach_fg_flow_packets(self, flow_ln, color=CREAM, count=3, radius=0.05, speed=0.58))
+        split_bar = VGroup(bar_bg, bar_80, bar_20, flow_ln, attach_fg_flow_packets(self, flow_ln, color=C.CREAM, count=3, radius=0.05, speed=0.58))
 
         detail_stack = rtl_stack(art_title, detail_hl, p1, p2, split_bar, buff=0.28, aligned_edge=RIGHT)
         detail_rail = divider(color=GOLD, width=0.09, height=float(detail_stack.height) + 0.18, orientation="v", style="bar", opacity=0.95)
@@ -919,7 +895,7 @@ class S53CArticle19Retain80(ShotScene):
                 Flash(gauge.get_center(), color=GOLD, line_length=0.20, flash_radius=1.05, run_time=0.60),
                 Indicate(split_bar, color=TEAL, scale_factor=1.05, run_time=0.85),
             ),
-            fg_motion=[("spin", orbit_ring, {"rate": 0.36}), ("float", gauge, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=[("spin", orbit_ring, {"rate": 0.36}), *fg_float(gauge)],
         )
 
 
@@ -976,5 +952,5 @@ class S53DTax20CancelledVs10(ShotScene):
                 ShowPassingFlash(cal_l.copy().set_stroke(GOLD, width=4.5), time_width=0.5, run_time=0.85),
                 Circumscribe(basis, color=GOLD, fade_out=True, run_time=0.85),
             ),
-            fg_motion=[("pulse", cap_l, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4}), ("pulse", cap_r, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.4, "phase": 1.2})],
+            fg_motion=[*fg_pulse(cap_l, base_opacity=0.85, amp=0.15, freq=2.4), *fg_pulse(cap_r, base_opacity=0.85, amp=0.15, freq=2.4, phase=1.2)],
         )

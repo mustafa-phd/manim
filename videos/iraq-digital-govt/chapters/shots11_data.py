@@ -10,9 +10,9 @@ node framework) with continuous multi-layered Manim animations (`MoveAlongPath`,
 from __future__ import annotations
 
 from episode_facts import (
-    DATA_CENTER_OUTAGE_TARGET_PCT,
     DATA_GOVERNANCE_COMMITTEE_AR,
     DATA_GOVERNANCE_FRAMEWORK_AR,
+    EPISODE_FACTS,
 )
 from manim import (
     DOWN,
@@ -34,6 +34,8 @@ from manim import (
 from manim.animation.numbers import ChangeDecimalToValue
 
 from chapters._helpers import (
+    centered_stack as _centered_stack,
+    fg_float,
     CH11_PLATES,
     ar_title,
     cine_linear_hud as cine,
@@ -55,7 +57,6 @@ from components.cards import (
     layout_portrait_shot,
 )
 from components.layout import (
-    centered_stack as _centered_stack,
     counter_num as _counter_num,
     divider as _divider,
     split_columns,
@@ -66,14 +67,12 @@ from components.three_d import (
     cylinder_3d,
     dossier_3d,
     pedestal_3d,
-    plinth_3d,
     radial_gauge_3d,
 )
 from components.icons import load_icon
 from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL
 
-CREAM = C.CREAM
 glow = CH11_PLATES.glow_mob
 
 
@@ -100,7 +99,7 @@ class S87SensitiveTransfer(ShotScene):
 
         initial_count = 0 if getattr(self, "animate_mode", False) else 3
         count_num = _counter_num(initial_count, num_decimal_places=0, size=62, color=CORAL, weight="BOLD")
-        count_lbl = ar_body_line("مسارات بوعاء واحد", size=SIZE.body, color=CREAM, max_width=3.20, alignment="RIGHT")
+        count_lbl = ar_body_line("مسارات بوعاء واحد", size=SIZE.body, color=C.CREAM, max_width=3.20, alignment="RIGHT")
         vault_readout = rtl_row(vault_ic, count_num, count_lbl, buff=0.16, aligned_edge=ORIGIN)
         vault_col = _centered_stack(vault_core, vault_readout, buff=0.20)
 
@@ -110,7 +109,7 @@ class S87SensitiveTransfer(ShotScene):
             pipe = _divider(color=col, width=1.84, orientation="h", stroke_width=2.4, opacity=0.82)
             tip = Arrow(LEFT * 0.16, RIGHT * 0.22, buff=0, color=col, stroke_width=2.4, max_tip_length_to_length_ratio=0.55)
             tip.align_to(pipe, RIGHT)
-            pkt = Dot(pipe.get_center(), radius=0.09, color=CREAM)
+            pkt = Dot(pipe.get_center(), radius=0.09, color=C.CREAM)
             pkt.set_stroke(col, width=3.5)
             pipes.add(VGroup(pipe, tip))
             packets.add(pkt)
@@ -158,8 +157,8 @@ class S87SensitiveTransfer(ShotScene):
                 (
                     [
                         Indicate(vault_ic, scale_factor=1.14, color=GOLD),
-                        Indicate(vault_leds, scale_factor=1.18, color=CREAM),
-                        LaggedStart(*[ShowPassingFlash(pipes[i][0].copy().set_color(CREAM), time_width=0.45) for i in range(3)], lag_ratio=0.15),
+                        Indicate(vault_leds, scale_factor=1.18, color=C.CREAM),
+                        LaggedStart(*[ShowPassingFlash(pipes[i][0].copy().set_color(C.CREAM), time_width=0.45) for i in range(3)], lag_ratio=0.15),
                     ],
                     1.00,
                     EASE.standard,
@@ -191,23 +190,22 @@ class S88FearNotTransfer(ShotScene):
             inner_radius=1.36,
             depth=0.14,
             color=CORAL,
-            center_label=DATA_CENTER_OUTAGE_TARGET_PCT,
+            center_label=EPISODE_FACTS.data_center_outage_target_pct,
             subtitle="قانون عام",
             label_size=56,
             subtitle_size=SIZE.body,
             subtitle_weight="Regular",
             tilt_deg=(16, 0),
         )
-        gauge_plinth = plinth_3d(2.65, CORAL, height=0.07, depth=0.22, tilt_deg=(16, 0))
-        right_rig = _centered_stack(law_gauge, gauge_plinth, buff=0.14)
+        right_rig, gauge_plinth = plinth_with_mob(law_gauge, CORAL, width=2.65, buff=0.14, tilt_deg=(16, 0))
 
         # LEFT: Boxless editorial status hierarchy (no unlabeled decorative mini-meter strips)
         sec_title = _editorial_line("ضوابط قطاعية", TEAL, max_width=5.75, size=SIZE.card_title, color=C.TEAL_LIGHT, weight="Bold")
-        sec_sub = ar_body_line("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        sec_sub = ar_body_line("نظام التجارة فقط", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt1 = rtl_stack(sec_title, sec_sub, buff=0.18, aligned_edge=RIGHT)
 
         gen_title = _editorial_line("بلا قانون عام", CORAL, max_width=5.75, size=SIZE.card_title, color=C.CORAL_TINT, weight="Bold")
-        gen_sub = ar_body_line("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
+        gen_sub = ar_body_line("ولا جهة رقابة مختصة", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.75, alignment="RIGHT", strict_single_line=True)
         pt2 = rtl_stack(gen_title, gen_sub, buff=0.18, aligned_edge=RIGHT)
 
         left_stack = rtl_stack(pt1, pt2, buff=0.38, aligned_edge=RIGHT)
@@ -221,7 +219,7 @@ class S88FearNotTransfer(ShotScene):
             align_y_target=law_gauge.ring,
         )
         g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [("float", right_rig, {"amp": 0.03, "freq": 1.4})]
+        _fg = fg_float(right_rig)
         cine(
             self,
             p,
@@ -262,7 +260,7 @@ class S89WhoSeesData(ShotScene):
         )
         eye_ic = load_icon("eye-fill", height=0.54, color=GOLD, bg=C.SURFACE_ELEVATED)
         access_line = _divider(color=GOLD, width=1.15, orientation="h", stroke_width=2.8, opacity=0.88)
-        probe_dot = Dot(access_line.get_center(), radius=0.09, color=CREAM)
+        probe_dot = Dot(access_line.get_center(), radius=0.09, color=C.CREAM)
         probe_dot.set_stroke(CORAL, width=2.8)
         access_pkts = attach_fg_flow_packets(self, access_line, color=CORAL, count=2, radius=0.06, speed=0.52)
         conduit_mid = _centered_stack(eye_ic, Group(access_line, probe_dot, access_pkts), buff=0.22)
@@ -291,11 +289,7 @@ class S89WhoSeesData(ShotScene):
         divider = _divider(color=GOLD, height=max(eye_diagram.height, q_list.height), orientation="v", stroke_width=1.4, opacity=0.50)
         body = rtl_row(eye_diagram, divider, q_list, buff=0.48)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [
-            ("float", eye_ic, {"amp": 0.035, "freq": 1.6}),
-            ("float", law_dossier, {"amp": 0.03, "freq": 1.4, "phase": 1.0}),
-            ("pulse", db_cabinet.bays, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.0}),
-        ]
+        _fg = [*fg_float(eye_ic, amp=0.035, freq=1.6), *fg_float_pulse(law_dossier, db_cabinet.bays, phase=1.0, base_opacity=0.78, pulse_amp=0.20)]
         cine(
             self,
             p,
@@ -329,7 +323,7 @@ class S90OneRoofOneApp(ShotScene):
         conduits, pkts = VGroup(), VGroup()
         for col in (TEAL, SKY, CORAL):
             ln = _divider(color=col, width=1.36, orientation="h", stroke_width=2.4, opacity=0.84)
-            pk = Dot(ln.get_center(), radius=0.085, color=CREAM)
+            pk = Dot(ln.get_center(), radius=0.085, color=C.CREAM)
             pk.set_stroke(col, width=3.0)
             conduits.add(ln)
             pkts.add(pk)
@@ -360,13 +354,7 @@ class S90OneRoofOneApp(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         for i in range(3):
             feed_stack[i].match_y(points.rows[i])
-        _fg = [
-            ("float", phone, {"amp": 0.03, "freq": 1.5}),
-            ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-            ("flow", conduits[0], {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.52}),
-            ("flow", conduits[1], {"color": SKY, "count": 2, "radius": 0.055, "speed": 0.58}),
-            ("flow", conduits[2], {"color": CORAL, "count": 2, "radius": 0.055, "speed": 0.48}),
-        ]
+        _fg = [*fg_float(phone, freq=1.5), ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}), ("flow", conduits[0], {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.52}), ("flow", conduits[1], {"color": SKY, "count": 2, "radius": 0.055, "speed": 0.58}), ("flow", conduits[2], {"color": CORAL, "count": 2, "radius": 0.055, "speed": 0.48})]
         cine(
             self,
             p,
@@ -428,10 +416,7 @@ class S91AppWithoutLaw(ShotScene):
         body = split_columns(right_col, left_col, buff=1.35, aligned_edge=ORIGIN, divider=vs_div)
         g.place_in_body(body, header_mob=hdr, gap=0.22)
         self.divider, self.right_icon, self.left_icon = vs_div, right_col, left_col
-        _fg = [
-            ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-            ("float", missing_shield, {"amp": 0.035, "freq": 1.6}),
-        ]
+        _fg = [("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}), *fg_float(missing_shield, amp=0.035, freq=1.6)]
         cine(
             self,
             p,
@@ -475,17 +460,17 @@ class S92NoDate(ShotScene):
         right_rig, law_doc, cal_ic = self._build_missing_date_dossier()
 
         zero_num = bignum("0", size=84, color=C.CORAL_TINT, bg=C.BG)
-        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
+        zero_unit = ar_body_line("موعد معلن", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.2, alignment="RIGHT", strict_single_line=True)
         readout_top = rtl_row(zero_num, zero_unit, buff=0.20, aligned_edge=DOWN)
-        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        readout_sub = ar_body_line("بلا جدول ملزم", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.4, alignment="RIGHT", strict_single_line=True)
         law_bar = progress_bar_rtl(
-            "تقدم التشريع", 0.0, value_text=DATA_CENTER_OUTAGE_TARGET_PCT, is_percent=True, color=CORAL,
+            "تقدم التشريع", 0.0, value_text=EPISODE_FACTS.data_center_outage_target_pct, is_percent=True, color=CORAL,
             width=5.80, height=0.10, depth=0.08, label_size=SIZE.body, label_weight="Regular",
         )
         if getattr(law_bar, "value_mob", None) is not None:
             law_bar.value_mob.set_color(C.CORAL_TINT)
         stall_dot = Dot(law_bar.track.get_right(), radius=0.11, color=CORAL)
-        stall_dot.set_stroke(CREAM, width=2.4)
+        stall_dot.set_stroke(C.CREAM, width=2.4)
         stall_rail = _divider(color=CORAL, width=5.40, orientation="h", stroke_width=2.0, opacity=0.0).match_x(law_bar.track).match_y(law_bar.track)
         stall_pkts = attach_fg_flow_packets(self, stall_rail, color=CORAL, count=2, radius=0.055, speed=0.35)
         law_bar_grp = Group(law_bar, stall_rail, stall_dot, stall_pkts)
@@ -493,11 +478,7 @@ class S92NoDate(ShotScene):
         divider = _divider(color=CORAL, height=max(right_rig.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.48)
         body = split_columns(right_rig, left_col, buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = [
-            ("float", law_doc, {"amp": 0.035, "freq": 1.4}),
-            ("float", cal_ic, {"amp": 0.035, "freq": 1.6, "phase": 1.1}),
-            ("pulse", stall_dot, {"base_opacity": 0.72, "amp": 0.25, "freq": 2.2}),
-        ]
+        _fg = [*fg_float(law_doc, amp=0.035), *fg_float_pulse(cal_ic, stall_dot, amp=0.035, freq=1.6, phase=1.1, base_opacity=0.72, pulse_freq=2.2)]
         cine(
             self,
             p,
@@ -524,11 +505,11 @@ def _build_governance_flow_3d() -> tuple[Group, VGroup, Dot, VGroup]:
     n_law_gap = _gov_node(CORAL)
     link_approved = _divider(color=GOLD, width=1.70, orientation="h", stroke_width=3.2, opacity=0.95)
     link_missing = DashedLine(LEFT * 0.85, RIGHT * 0.85, color=CORAL, stroke_width=3.2, dash_length=0.14)
-    gov_pkt = Dot(link_approved.get_center(), radius=0.08, color=CREAM)
+    gov_pkt = Dot(link_approved.get_center(), radius=0.08, color=C.CREAM)
     gov_pkt.set_stroke(GOLD, width=2.5)
     gov_row = rtl_row(n_committee, VGroup(link_approved, gov_pkt), n_framework, link_missing, n_law_gap, buff=0.14)
-    gov_plinth = plinth_3d(5.20, GOLD, height=0.07, depth=0.22, fill_opacity=0.72, tilt_deg=(16, 0))
-    return _centered_stack(gov_row, gov_plinth, buff=0.10), n_law_gap, gov_pkt, link_approved
+    gov_rig, _ = plinth_with_mob(gov_row, GOLD, width=5.20, fill_opacity=0.72, buff=0.10, tilt_deg=(16, 0))
+    return gov_rig, n_law_gap, gov_pkt, link_approved
 
 
 class S92bDataGovernance(ShotScene):
@@ -557,14 +538,14 @@ class S92bDataGovernance(ShotScene):
         chair = _centered_stack(chair_portrait, chair_caption, buff=0.10)
 
         title_mob = fit_arabic_text(
-            "حوكمة البيانات", max_width=9.20, size=SIZE.main_title, color=CREAM, bg=C.BG,
+            "حوكمة البيانات", max_width=9.20, size=SIZE.main_title, color=C.CREAM, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
         )
         date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT, role="heading")
         gov_diagram, n_law_gap, gov_pkt, link_approved = _build_governance_flow_3d()
 
         committee_line = _editorial_line(DATA_GOVERNANCE_COMMITTEE_AR, GOLD, max_width=7.10, size=SIZE.body, color=C.GOLD_LIGHT)
-        framework_line = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=7.10, size=SIZE.body, color=CREAM)
+        framework_line = _editorial_line(DATA_GOVERNANCE_FRAMEWORK_AR, SKY, max_width=7.10, size=SIZE.body, color=C.CREAM)
         gap_line = _editorial_line("إطار إداري… بلا قانون عام", CORAL, max_width=7.10, size=SIZE.body, color=C.CORAL_TINT)
         editorial_block = rtl_stack(committee_line, framework_line, gap_line, buff=0.22, aligned_edge=RIGHT)
         left_col = rtl_stack(date_seal, gov_diagram, editorial_block, buff=0.30, aligned_edge=RIGHT)
@@ -572,10 +553,7 @@ class S92bDataGovernance(ShotScene):
         hdr, left_col = layout_portrait_shot(
             g, chair, title_mob, left_col, accent=GOLD, portrait_gap=0.52, title_gap=0.46, full_width_header=True,
         )
-        _fg = [
-            ("float", gov_diagram, {"amp": 0.03, "freq": 1.6}),
-            ("pulse", n_law_gap, {"base_opacity": 0.78, "amp": 0.20, "freq": 2.2}),
-        ]
+        _fg = fg_float_pulse(gov_diagram, n_law_gap, freq=1.6, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.2)
         cine(
             self, p, None,
             [(hdr, "rise"), (chair_portrait, "grow"), (chair_caption, "rise"), (date_seal, "pop"),
@@ -583,6 +561,6 @@ class S92bDataGovernance(ShotScene):
             fg_motion=_fg, live_beats=lambda: [
                 ([MoveAlongPath(gov_pkt, link_approved), Indicate(date_seal.bar, scale_factor=1.18, color=GOLD)], 1.00, EASE.expressive),
                 ([Wiggle(n_law_gap, scale_value=1.12, rotation_angle=0.06, n_wiggles=3),
-                  ShowPassingFlash(link_approved.copy().set_color(CREAM), time_width=0.45)], 0.90, EASE.standard),
+                  ShowPassingFlash(link_approved.copy().set_color(C.CREAM), time_width=0.45)], 0.90, EASE.standard),
             ],
         )

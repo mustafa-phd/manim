@@ -762,18 +762,20 @@ def test_ch04_ch07_ch10_chart_accuracy(repo_ast_cache):
 def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(repo_ast_cache):
     """Verify CBI 1,510 official selling rate (Oct 7, 2026), 2025-only 1,310 preservation, and boxless S21b rebuild."""
     import episode_facts as ef
-    assert ef.CBI_OFFICIAL_RATE_IQD == 1510
-    assert ef.CBI_OFFICIAL_RATE_AR == "1,510"
+    assert ef.EPISODE_FACTS.cbi_official_rate_iqd == 1510
+    assert ef.EPISODE_FACTS.cbi_official_rate_ar == "1,510"
     assert ef.CBI_OFFICIAL_RATE_2025_IQD == 1310
     assert ef.CBI_OFFICIAL_RATE_2025_AR == "1,310"
-    assert ef.DINAR_CONVERSION_USD_MILLIONS == 3.7
-    assert ef.DINAR_CONVERSION_USD_AR == "3.7"
+    assert ef.EPISODE_FACTS.dinar_conversion_usd_millions == 3.7
+    assert ef.EPISODE_FACTS.dinar_conversion_usd_ar == "3.7"
     s21b_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots04_money.py", "S21bDinarConversion")
     assert s21b_cls is not None
     s21b_names = repo_ast_cache.names_used(s21b_cls)
+    s21b_attrs = {n.attr for n in ast.walk(s21b_cls) if isinstance(n, ast.Attribute)}
     s21b_calls = repo_ast_cache.call_names(s21b_cls)
     s21b_strings = repo_ast_cache.string_constants(s21b_cls)
-    assert {"CBI_OFFICIAL_RATE_AR", "DINAR_CONVERSION_USD_AR", "content_w"}.issubset(s21b_names)
+    assert {"EPISODE_FACTS", "content_w"}.issubset(s21b_names)
+    assert {"cbi_official_rate_ar", "dinar_conversion_usd_ar"}.issubset(s21b_attrs)
     assert "_node_card" not in s21b_calls, "S21bDinarConversion must be boxless (no _node_card)"
     assert "_pill_badge" not in s21b_calls, "S21bDinarConversion must be boxless (no _pill_badge)"
     assert any(isinstance(kw, ast.keyword) and kw.arg == "icon_height" for kw in ast.walk(s21b_cls))
@@ -835,16 +837,7 @@ def test_ch08_ch14_decimal_font_width_caps_and_tall_phones_ast(repo_ast_cache):
                 if sz_kw is not None and isinstance(sz_kw.value, ast.Constant) and isinstance(sz_kw.value.value, (int, float)):
                     assert float(sz_kw.value.value) >= 38.0
     s124_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S124EndBridge")
-    s124_dims = [
-        (float(sub.value.elts[0].value), float(sub.value.elts[1].value))
-        for sub in ast.walk(s124_node)
-        if isinstance(sub, ast.Assign)
-        and any(isinstance(t, ast.Tuple) and [getattr(e, "id", "") for e in t.elts] == ["phone_w", "phone_h"] for t in sub.targets)
-        and isinstance(sub.value, ast.Tuple)
-        and len(sub.value.elts) == 2
-        and all(isinstance(e, ast.Constant) and isinstance(e.value, (int, float)) for e in sub.value.elts)
-    ]
-    assert s124_dims and s124_dims[0][1] / s124_dims[0][0] >= 1.85
+    assert s124_node is not None and "smartphone_mockup" in repo_ast_cache.call_names(s124_node)
 
 
 @pytest.mark.parametrize(
@@ -1448,12 +1441,13 @@ def test_foreground_caveats_parliament_quotes_grammar_and_orphan_removal(repo_as
     assert not any("iraqi_dinar_bundles_crop.jpg" in s for s in s04_strings)
     s07_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py")
     s07_names = repo_ast_cache.names_used(s07_tree)
+    s07_attrs = {n.attr for n in ast.walk(s07_tree) if isinstance(n, ast.Attribute)}
+    assert {"BUDGET_2027_ARTICLE19_TITLE_AR", "EPISODE_FACTS"}.issubset(s07_names)
     assert {
-        "BUDGET_2027_ARTICLE19_TITLE_AR",
-        "BUDGET_2027_CABINET_SESSION_DATE_AR",
-        "YASIRI_DEPARTMENTS_MIN_AR",
-        "YASIRI_SECONDARY_SOURCE_CAVEAT_AR",
-    }.issubset(s07_names)
+        "budget_2027_cabinet_session_date_ar",
+        "yasiri_departments_min_ar",
+        "yasiri_secondary_source_caveat_ar",
+    }.issubset(s07_attrs)
     assert not any("قسماً بالحد الأدنى" in s for s in repo_ast_cache.string_constants(s07_tree))
     s08_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots08_structure.py"))
     assert any("سبعة مجالات بثلاث مجموعات" in s for s in s08_strings)
@@ -1573,7 +1567,6 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
         ("shots06_origin.py", "S42VoteFirstMinister"),
         ("shots06_origin.py", "S44CvVerdict"),
         ("shots07_boycott.py", "S53CArticle19Retain80"),
-        ("shots14_tests.py", "_build_endbridge_phone"),
     ):
         node = (
             repo_ast_cache.find_func(CHAPTERS_DIR / fname, cls_name)
@@ -1849,6 +1842,7 @@ def test_s01hook_early_emblem_float_and_budgeted_closing_loop(repo_ast_cache):
             "kb_wait": lambda sc, _p, k: (clock.__setitem__("t", max(clock["t"], sc.cue_times[k])), events.append(("kb_wait", k))),
             "reveal_text": lambda _s, _m, run_time=0.5, **_kw: clock.__setitem__("t", clock["t"] + float(run_time)),
             "attach_fg_float": lambda _s, mob, **_kw: events.append(("attach_fg_float", mob.name)),
+            "fg_pulse": lambda mob, **kw: [("pulse", mob, kw)],
             "cine": lambda sc, _p, head, _c, **kw: (captured.setdefault("fg_motion", kw.get("fg_motion")), kw["animate_fn"](sc, head)),
             **{k: (lambda *_a, **_kw: None) for k in ("pop_in", "Create", "GrowFromEdge", "GrowFromCenter", "ShowPassingFlash", "Flash", "Indicate")},
         }
@@ -1863,5 +1857,37 @@ def test_s01hook_early_emblem_float_and_budgeted_closing_loop(repo_ast_cache):
     assert t_end <= aligned["s01.out"] + 1e-6 and t_end < aligned["s03.plate"]
     closing_sa = [rt for kind, rt in _run({})[1] if kind == "play"][-2:]
     assert all(rt > 0 for rt in closing_sa) and abs(sum(closing_sa) - 0.85) < 1e-6
+
+
+def test_consolidated_rigs_helpers_and_episode_facts_exports(repo_ast_cache):
+    """Verify shared rigs, balance_scale/smartphone_mockup adoption, framed_portrait_pair, and pruned exports."""
+    import episode_config as ec
+    import episode_facts as ef
+
+    sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    sh_defs = {n.name for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
+    assert {"grow_rtl_bars", "grow_vertical_bars", "sweep_scan_line"}.issubset(sh_defs)
+
+    rm_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")
+    assert any(isinstance(n, ast.FunctionDef) and n.name == "framed_portrait_pair" for n in rm_tree.body)
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots06_origin.py", "framed_portrait_pair") is None
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots06_origin.py", "portrait_pair_uniform") is None
+
+    assert "balance_scale" in repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S74CourtCase"))
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots14_tests.py", "_build_endbridge_phone") is None
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots10_obstacles.py", "_grow_rtl_bars") is None
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots13_gtmi.py", "_animate_bar_chart_growth") is None
+    assert repo_ast_cache.find_func(CHAPTERS_DIR / "shots13_gtmi.py", "_fg_hub_motion") is None
+
+    for ch_path in sorted(CHAPTERS_DIR.glob("shots*.py")):
+        assert not any(
+            isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CREAM" for t in n.targets)
+            for n in repo_ast_cache.get_tree(ch_path).body
+        ), ch_path.name
+
+    assert not hasattr(ec, "EPISODE_CONFIG") and not hasattr(ec, "SCRIPT_SEGMENTS_FILENAME")
+    for dead_sym in ("ALDARRAJI_ADVISOR_END_YEAR", "CASH_OUTSIDE_BANKS_AR", "ECOMMERCE_SALES_AR_FULL", "PROFIT_TAX_LOW_AR"):
+        assert not hasattr(ef, dead_sym) and dead_sym not in ef.__all__
+
 
 

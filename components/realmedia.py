@@ -437,6 +437,48 @@ def enforce_uniform_portrait_dimensions(portraits, width: float | None = None, h
     return items
 
 
+def framed_portrait_pair(
+    names_or_keys,
+    width: float | None = None,
+    height: float | None = None,
+    *,
+    border: str = C.GOLD,
+    borders=None,
+    border_width: int = 10,
+    radius: int = 44,
+    focus: tuple[float, float] = (0.5, 0.22),
+    people_dir: Path | None = None,
+    target_size=None,
+):
+    """Build multiple framed 2:3 person portraits with single-pass uniform width and height."""
+    eff_w, eff_h = resolve_portrait_dimensions(
+        width,
+        height,
+        default_width=DEFAULT_PORTRAIT_PAIR_WIDTH,
+        default_height=DEFAULT_PORTRAIT_PAIR_HEIGHT,
+    )
+    keys = list(names_or_keys)
+    border_list = list(borders) if borders is not None else [border] * len(keys)
+    if len(border_list) != len(keys):
+        raise ValueError("`borders` length must match `names_or_keys` length.")
+    bw = max(8, int(border_width))
+    portraits = [
+        framed_portrait(
+            k,
+            width=eff_w,
+            height=eff_h,
+            border=b,
+            border_width=bw,
+            radius=radius,
+            focus=focus,
+            people_dir=people_dir,
+            target_size=target_size,
+        )
+        for k, b in zip(keys, border_list)
+    ]
+    return enforce_uniform_portrait_dimensions(portraits, width=eff_w, height=eff_h)
+
+
 def _get_real_dir() -> Path:
     """Resolve REAL directory."""
     return REAL
@@ -671,6 +713,7 @@ __all__ = [
     "card",
     "enforce_uniform_portrait_dimensions",
     "framed_portrait",
+    "framed_portrait_pair",
     "load_portrait_registry",
     "render_bg_plate",
     "render_framed_portrait_plate",

@@ -13,7 +13,7 @@ import math
 
 from episode_facts import (
     ALDARRAJI_ADVISOR_TENURE_AR,
-    FEASIBILITY_STUDY_PAGES_AR,
+    EPISODE_FACTS,
     PARLIAMENT_VOTE_DATE_AR,
     STUDY_START_APPROX_DATE_AR,
     STUDY_START_APPROX_LABEL_AR,
@@ -25,6 +25,10 @@ from manim import (
 )
 
 from chapters._helpers import (
+    centered_stack,
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     CH05_PLATES, ar_scaled, ar_title, cine_cued_hud as cine,
     framed_portrait_clean, rtl_grid, rtl_row, rtl_stack,
 )
@@ -39,6 +43,7 @@ from components.layout import (
     scaled_bullet_line as _bullet_scaled,
     takeaway_strip,
 )
+from components.realmedia import framed_portrait_pair
 from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
@@ -56,7 +61,6 @@ from components.three_d import (
 from components.tokens import SIZE, ui_color as _ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
-CREAM = C.CREAM
 _SURFACE_DARK = C.PANEL_DARK
 _SURFACE_CARD = C.PANEL_SURFACE
 
@@ -174,77 +178,6 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
 # ------------------------------------------------------------------ S37
 
 
-
-def framed_portrait_pair(
-    names_or_keys,
-    width: float | None = None,
-    height: float | None = None,
-    *,
-    border: str = C.GOLD,
-    borders=None,
-    border_width: int = 10,
-    radius: int = 44,
-    focus: tuple[float, float] = (0.5, 0.22),
-    people_dir=None,
-):
-    """Build multiple framed 2:3 person portraits with guaranteed identical width and height."""
-    from components.realmedia import (
-        DEFAULT_PORTRAIT_PAIR_HEIGHT,
-        DEFAULT_PORTRAIT_PAIR_WIDTH,
-        enforce_uniform_portrait_dimensions,
-        framed_portrait,
-        resolve_portrait_dimensions,
-    )
-
-    eff_w, eff_h = resolve_portrait_dimensions(
-        width,
-        height,
-        default_width=DEFAULT_PORTRAIT_PAIR_WIDTH,
-        default_height=DEFAULT_PORTRAIT_PAIR_HEIGHT,
-    )
-    keys = list(names_or_keys)
-    border_list = list(borders) if borders is not None else [border] * len(keys)
-    if len(border_list) != len(keys):
-        raise ValueError("`borders` length must match `names_or_keys` length.")
-    portraits = [
-        framed_portrait(
-            k,
-            width=eff_w,
-            height=eff_h,
-            border=b,
-            border_width=border_width,
-            radius=radius,
-            focus=focus,
-            people_dir=people_dir,
-        )
-        for k, b in zip(keys, border_list)
-    ]
-    return enforce_uniform_portrait_dimensions(portraits, width=eff_w, height=eff_h)
-
-
-def portrait_pair_uniform(
-    person_keys: list[str] | tuple[str, ...],
-    width: float = 2.6,
-    height: float = 3.9,
-    *,
-    border: str = GOLD,
-    border_width: int = 10,
-):
-    """Render multiple 2:3 people portraits in the same shot with identical dimensions and clean borders."""
-    from components.realmedia import enforce_uniform_portrait_dimensions
-
-    bw = max(8, int(border_width))
-    pair = framed_portrait_pair(
-        list(person_keys),
-        width=width,
-        height=height,
-        border=border,
-        border_width=bw,
-    )
-    enforce_uniform_portrait_dimensions(list(pair), width=width, height=height)
-    return pair
-
-
 class S37Timeline(ShotScene):
     """80%-width RTL 4-milestone 3D institutional timeline with single-line aligned baselines and live flow packets."""
 
@@ -252,7 +185,6 @@ class S37Timeline(ShotScene):
     def _build_milestone_stage():
         from components.badges import fit_arabic_text
         from components.icons import load_icon
-        from components.layout import centered_stack
         from components.three_d import block_3d, plinth_3d, tower_3d
 
         milestones = [
@@ -266,14 +198,14 @@ class S37Timeline(ShotScene):
             pillar = tower_3d(height=pillar_h, width=0.74, depth=0.40, color=accent, fill_opacity=0.94, tilt_deg=(16, -20))
             base = plinth_3d(width=1.42, color=accent, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(pillar, DOWN, buff=0.04)
             cap = block_3d(width=0.58, height=0.10, depth=0.34, color=C.GOLD_LIGHT if accent == GOLD else accent, fill_opacity=0.92, tilt_deg=(16, -20)).next_to(pillar, UP, buff=0.02)
-            icon_mob = load_icon(icon_name, height=0.42, color=CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
+            icon_mob = load_icon(icon_name, height=0.42, color=C.CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
             pedestal = VGroup(base, pillar, cap, icon_mob)
             date_mob = fit_arabic_text(
                 date_txt, max_width=2.45, size=28, color=txt_col, bg=C.BG,
                 max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="BOLD",
             )
             lbl_mob = ar_body_line(
-                label_txt, size=SIZE.body, color=CREAM, max_width=2.45,
+                label_txt, size=SIZE.body, color=C.CREAM, max_width=2.45,
                 alignment="CENTER", weight="NORMAL", max_lines=1, strict_single_line=True,
             )
             meta = centered_stack(date_mob, lbl_mob, buff=0.14)
@@ -322,11 +254,7 @@ class S37Timeline(ShotScene):
                 ShowPassingFlash(conduit.copy().set_stroke(C.GOLD_LIGHT, width=6.0), time_width=0.45, run_time=0.95),
                 LaggedStart(*[Indicate(p, color=GOLD, scale_factor=1.08) for p in pedestals], lag_ratio=0.16, run_time=0.95),
             ),
-            fg_motion=[
-                ("flow", conduit, {"color": C.GOLD_LIGHT, "count": 4, "radius": 0.055, "speed": 0.36}),
-                *[("float", p, {"amp": 0.025, "freq": 1.4, "phase": i * 0.8}) for i, p in enumerate(pedestals)],
-                ("pulse", beacons[3], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
-            ],
+            fg_motion=[("flow", conduit, {"color": C.GOLD_LIGHT, "count": 4, "radius": 0.055, "speed": 0.36}), *[("float", p, {"amp": 0.025, "freq": 1.4, "phase": i * 0.8}) for i, p in enumerate(pedestals)], *fg_pulse(beacons[3], base_opacity=0.88, amp=0.10, freq=2.2)],
         )
 
 
@@ -377,7 +305,7 @@ class S38Overlap(ShotScene):
         scan_beam = Line(
             [ov_band.get_x(), ov_band.get_top()[1], 0],
             [ov_band.get_x(), ov_band.get_bottom()[1], 0],
-            color=CREAM, stroke_width=3.2, stroke_opacity=0.85,
+            color=C.CREAM, stroke_width=3.2, stroke_opacity=0.85,
         )
         ov_ticks = VGroup(*[
             DashedLine(
@@ -391,7 +319,7 @@ class S38Overlap(ShotScene):
         ov_n1 = bignum("4", size=62, color=C.GOLD_LIGHT)
         ov_mid = ar_body_line("إلى", size=28, color=C.TEXT_SOFT, max_width=1.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
-        ov_unit = ar_body_line("أشهر تداخل زمني مشترك", size=28, color=CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        ov_unit = ar_body_line("أشهر تداخل زمني مشترك", size=28, color=C.CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         callout = rtl_row(divider(color=GOLD, width=0.045, height=0.92, orientation="v", style="bar", opacity=0.95), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
         callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.40, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         return ov_band, ov_ticks, scan_beam, callout_wrap, ov_w
@@ -420,7 +348,7 @@ class S38Overlap(ShotScene):
                 Indicate(ov_band, color=GOLD, scale_factor=1.06, run_time=0.85),
                 Circumscribe(callout_wrap, color=GOLD, fade_out=True, run_time=0.90),
             ),
-            fg_motion=[("pulse", ov_band, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0})],
+            fg_motion=fg_pulse(ov_band),
         )
 
 
@@ -435,7 +363,7 @@ class S39Study133(ShotScene):
             width=1.95, depth=0.28, cover_color=C.SURFACE, accent=GOLD, clause_lines=4, tilt_deg=(14, -20),
         )
         r_hero = ar_title(
-            FEASIBILITY_STUDY_PAGES_AR, size=SIZE.card_title, color=C.GOLD_LIGHT,
+            EPISODE_FACTS.feasibility_study_pages_ar, size=SIZE.card_title, color=C.GOLD_LIGHT,
             max_width=3.20, alignment="RIGHT", max_lines=1, strict_single_line=True,
         )
         r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=SIZE.body)
@@ -496,12 +424,7 @@ class S39Study133(ShotScene):
                 Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
             ),
-            fg_motion=[
-                ("float", dossier_obj, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
-                ("float", folder_icon, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
-                ("pulse", stamp[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.4}),
-                ("pulse", folder_tab, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
-            ],
+            fg_motion=[*fg_float(dossier_obj, phase=0.0), *fg_float_pulse(folder_icon, stamp[0], phase=1.2, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.4), *fg_pulse(folder_tab, base_opacity=0.82, amp=0.14, phase=1.0)],
         )
 
 
@@ -514,7 +437,7 @@ class S40TwoStories(ShotScene):
     def _build_speaker_panel(self, portrait, name: str, tag: str, body_txt: str, *, color: str, fg_color: str, phase: float, row_buff: float):
         n_mob = ar_title(name, size=SIZE.h2, color=fg_color, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         t_mob = ar_body_line(tag, size=30, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
-        b_mob = ar_body_line(body_txt, size=30, color=CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
+        b_mob = ar_body_line(body_txt, size=30, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
         wave = _audio_waveform(self, color, width=2.10, bars=9, phase_offset=phase)
         note = rtl_stack(n_mob, divider(color=color, width=2.10, opacity=0.55, stroke_width=1.6), t_mob, b_mob, wave, buff=0.20, aligned_edge=RIGHT)
         return rtl_row(portrait, note, buff=row_buff), note, wave
@@ -526,7 +449,7 @@ class S40TwoStories(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone("روايتان لتأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
-        darraji_p, tamimi_p = portrait_pair_uniform(["darraji", "tamimi"], width=2.04, height=3.06, border=GOLD, border_width=10)
+        darraji_p, tamimi_p = framed_portrait_pair(["darraji", "tamimi"], width=2.04, height=3.06, border=GOLD, border_width=10)
 
         right_half, r_note, r_wave = self._build_speaker_panel(
             darraji_p, "محمد الدراجي", "الرواية الأولى", "تحضير سنة ونصف",
@@ -562,10 +485,7 @@ class S40TwoStories(ShotScene):
                 Wiggle(vs_txt, scale_value=1.12, rotation_angle=0.05, n_wiggles=2, run_time=0.85),
                 LaggedStart(Indicate(r_note, color=TEAL, scale_factor=1.04), Indicate(l_note, color=GOLD, scale_factor=1.04), lag_ratio=0.20, run_time=0.90),
             ),
-            fg_motion=[
-                ("float", r_wave, {"amp": 0.025, "freq": 1.6, "phase": 0.0}),
-                ("float", l_wave, {"amp": 0.025, "freq": 1.6, "phase": 1.4}),
-            ],
+            fg_motion=[*fg_float(r_wave, amp=0.025, freq=1.6, phase=0.0), *fg_float(l_wave, amp=0.025, freq=1.6, phase=1.4)],
         )
 
 
@@ -588,7 +508,7 @@ class S41BothExplain(ShotScene):
         # Concrete Visual Object in Center: Overlapping Glowing Venn Convergence Rings
         ring_r = Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0).next_to(RIGHT * 0.48, ORIGIN, buff=0)
         ring_l = Circle(radius=0.92, fill_color=GOLD, fill_opacity=0.16, stroke_color=GOLD, stroke_width=3.0).next_to(LEFT * 0.48, ORIGIN, buff=0)
-        core_dot = Dot(radius=0.12, color=CREAM)
+        core_dot = Dot(radius=0.12, color=C.CREAM)
         core_halo = Circle(radius=0.26, stroke_color=C.GOLD_LIGHT, stroke_width=2.4, stroke_opacity=0.95, fill_color=GOLD, fill_opacity=0.22)
         venn_prop = VGroup(ring_r, ring_l, core_halo, core_dot)
 
@@ -621,12 +541,7 @@ class S41BothExplain(ShotScene):
                 Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
                 Indicate(venn_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
             ),
-            fg_motion=[
-                ("float", venn_prop, {"amp": 0.035, "freq": 1.4}),
-                ("pulse", core_halo, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.6}),
-                ("pulse", ring_r, {"base_opacity": 0.75, "amp": 0.20, "freq": 1.9, "phase": 0.0}),
-                ("pulse", ring_l, {"base_opacity": 0.75, "amp": 0.20, "freq": 1.9, "phase": 1.5}),
-            ],
+            fg_motion=[*fg_float_pulse(venn_prop, core_halo, amp=0.035, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.6), *fg_pulse(ring_r, base_opacity=0.75, amp=0.20, freq=1.9, phase=0.0), *fg_pulse(ring_l, base_opacity=0.75, amp=0.20, freq=1.9, phase=1.5)],
         )
 
 
@@ -638,9 +553,9 @@ class S42VoteFirstMinister(ShotScene):
 
     def _build_confidence_column(self):
         speaker_name = ar_scaled("محمد الدراجي", size=32, color=C.GOLD_LIGHT, max_width=6.90, alignment="RIGHT", weight="BOLD")
-        speaker_role = ar_scaled("أول وزير للاقتصاد الرقمي", size=26, color=CREAM, max_width=6.90, alignment="RIGHT", weight="NORMAL")
+        speaker_role = ar_scaled("أول وزير للاقتصاد الرقمي", size=26, color=C.CREAM, max_width=6.90, alignment="RIGHT", weight="NORMAL")
         speaker_block = rtl_stack(speaker_name, speaker_role, buff=0.10, aligned_edge=RIGHT)
-        date_title = ar_scaled("15 تشرين الأول 2026", size=26, color=CREAM, max_width=6.2, alignment="RIGHT")
+        date_title = ar_scaled("15 تشرين الأول 2026", size=26, color=C.CREAM, max_width=6.2, alignment="RIGHT")
         date_row = rtl_row(divider(color=TEAL, width=0.045, height=0.42, orientation="v", style="bar", opacity=0.95), date_title, buff=0.16)
         p1 = _bullet_scaled("تصويت مجلس النواب على الكابينة الجديدة", GOLD, max_width=6.90, size=26)
         p2 = _bullet_scaled("تأسيس أول حقيبة مستقلة للاقتصاد الرقمي", TEAL, max_width=6.90, size=26)
@@ -665,7 +580,7 @@ class S42VoteFirstMinister(ShotScene):
         )
         grid = rtl_grid()
         portrait = framed_portrait_clean("darraji", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.5, 0.20))
-        title_mob = ar_scaled("نيل الثقة البرلمانية", size=SIZE.main_title, color=CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", weight="BOLD")
+        title_mob = ar_scaled("نيل الثقة البرلمانية", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", weight="BOLD")
         col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill = self._build_confidence_column()
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
@@ -679,11 +594,7 @@ class S42VoteFirstMinister(ShotScene):
                 Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
                 Indicate(conf_bar, color=TEAL, scale_factor=1.04, run_time=0.80),
             ),
-            fg_motion=[
-                ("float", conf_bar, {"amp": 0.024, "freq": 1.4}),
-                ("pulse", conf_fill, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
-                ("pulse", date_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
-            ],
+            fg_motion=[*fg_float_pulse(conf_bar, conf_fill, amp=0.024, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2), *fg_pulse(date_row[0], base_opacity=0.84, amp=0.14, phase=1.0)],
         )
 
 
@@ -703,7 +614,7 @@ class S43CvMinistries(ShotScene):
         portrait = framed_portrait_clean("darraji", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.5, 0.20))
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
-        title_mob = ar_title("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
+        title_mob = ar_title("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_name = ar_title("محمد صاحب الدراجي", size=SIZE.h2, color=GOLD, max_width=7.20, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
@@ -712,7 +623,7 @@ class S43CvMinistries(ShotScene):
             if float(y_mob.width) > 2.60:
                 y_mob.scale_to_fit_width(2.60)
             y_rail = divider(color=accent, width=0.06, height=max(0.46, float(y_mob.height) + 0.08), orientation="v", style="bar", opacity=0.95)
-            r_mob = ar_body_line(role_txt, size=SIZE.body, color=CREAM, max_width=3.80, alignment="RIGHT", strict_single_line=True)
+            r_mob = ar_body_line(role_txt, size=SIZE.body, color=C.CREAM, max_width=3.80, alignment="RIGHT", strict_single_line=True)
             return rtl_row(node_dot, rtl_row(y_rail, y_mob, buff=0.14), r_mob, buff=0.22), node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
@@ -763,7 +674,7 @@ class S44CvVerdict(ShotScene):
         portrait = framed_portrait_clean("darraji", width=3.20, height=4.80, border=GOLD, border_width=10, focus=(0.5, 0.20))
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
-        title_mob = ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
+        title_mob = ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=SIZE.main_title, color=C.CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
         speaker_name = ar_scaled("محمد صاحب الدراجي — مناصب سابقة", size=28, color=C.GOLD_LIGHT, max_width=7.10, alignment="RIGHT", weight="BOLD")
         p1 = _bullet_scaled("هيئة التصنيع الحربي — أُلغي تعيينه (2022)", CORAL, max_width=7.10, size=SIZE.body)
         _tenure_parts = [p.strip() for p in ALDARRAJI_ADVISOR_TENURE_AR.replace("–", "-").split("-", 1)]
@@ -771,11 +682,11 @@ class S44CvVerdict(ShotScene):
         p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({_tenure_rtl})", TEAL, max_width=7.10, size=SIZE.body)
 
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
-            lbl = ar_scaled(label, size=SIZE.body, color=CREAM, max_width=2.95, alignment="RIGHT")
+            lbl = ar_scaled(label, size=SIZE.body, color=C.CREAM, max_width=2.95, alignment="RIGHT")
             tr = rtl_bar_track(2.70, 0.18, corner_radius=0.05)
             fl = RoundedRectangle(corner_radius=0.05, width=max(0.28, 2.70 * frac), height=0.18, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(tr, RIGHT)
             bar_grp = VGroup(tr, fl)
-            tg = ar_scaled(tag, size=SIZE.body, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.05, alignment="CENTER")
+            tg = ar_scaled(tag, size=SIZE.body, color=C.GOLD_LIGHT if col == GOLD else C.CREAM, max_width=1.05, alignment="CENTER")
             return rtl_row(lbl, bar_grp, tg, buff=0.16), tg, bar_grp
 
         m_exp, _, m_exp_bar = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
@@ -800,8 +711,5 @@ class S44CvVerdict(ShotScene):
                 Indicate(dig_tag, color=CORAL, scale_factor=1.08, run_time=0.80),
                 Indicate(meters, color=GOLD, scale_factor=1.04, run_time=0.85),
             ),
-            fg_motion=[
-                ("pulse", m_exp_bar, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0}),
-                ("pulse", m_dig_bar, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.6}),
-            ],
+            fg_motion=[*fg_pulse(m_exp_bar, base_opacity=0.90, amp=0.10), *fg_pulse(m_dig_bar, base_opacity=0.85, amp=0.15, freq=2.6)],
         )

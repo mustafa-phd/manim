@@ -14,8 +14,7 @@ import math
 
 import numpy as np
 from episode_facts import (
-    RESEARCH_AUTHORITY_STAFF_2015_APPROX,
-    RESEARCH_AUTHORITY_STAFF_2015_AR,
+    EPISODE_FACTS,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
     SCIENCE_MERGER_YEAR_AR,
@@ -34,7 +33,6 @@ from manim import (
     Group,
     Indicate,
     LaggedStart,
-    Line,
     MoveAlongPath,
     Rotate,
     UpdateFromAlphaFunc,
@@ -42,6 +40,10 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar,
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     ar_paragraph,
     ar_title,
     centered_stack,
@@ -56,10 +58,11 @@ from chapters._helpers import (
     speedometer_gauge,
 )
 from components import ShotScene
-from components.arabic import ar, ar_body_line
+from components.arabic import ar_body_line
 from components.cards import layout_portrait_shot
 from components.charts import animate_speedometer_gauge
 from components.layout import (
+    balance_scale,
     bounded_scan_line,
     clamp_scan_line_to_parent,
     counter_num as _counter_num,
@@ -74,6 +77,7 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_scan_line,
+    grow_vertical_bars,
 )
 from components.three_d import block_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d
 from components.tokens import C, EASE, SIZE
@@ -156,7 +160,7 @@ class S67Founded2003(ShotScene):
         cine(
             self, p, hdr, [pillars_row, rail_grp, flow_pkts],
             motion=play_motion(lambda: LaggedStart(*[Indicate(c, color=GOLD, scale_factor=1.06) for c in cols], lag_ratio=0.25, run_time=1.35)),
-            place_head=False, fg_motion=[("pulse", rail_grp, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0})],
+            place_head=False, fg_motion=fg_pulse(rail_grp, base_opacity=0.86, amp=0.12),
         )
 
 
@@ -166,7 +170,7 @@ class S68Merged2015(ShotScene):
     @staticmethod
     def _build_transfer_column():
         hero_num = _counter_num(
-            RESEARCH_AUTHORITY_STAFF_2015_APPROX,
+            EPISODE_FACTS.research_authority_staff_2015_approx,
             num_decimal_places=0,
             group_with_commas=True,
             size=62,
@@ -228,7 +232,7 @@ class S68Merged2015(ShotScene):
 
         attach_fg_pulse(self, transfer_bar.fill, base_opacity=0.80, amp=0.18, freq=2.0)
 
-        target_n = int(RESEARCH_AUTHORITY_STAFF_2015_APPROX)
+        target_n = int(EPISODE_FACTS.research_authority_staff_2015_approx)
         cine(
             self, p, hdr, [portrait, left_col],
             motion=play_motion(
@@ -239,7 +243,7 @@ class S68Merged2015(ShotScene):
                 ],
                 lambda: (hero_num.set_value(target_n), _pulse_seq((top_stat, speaker_info), scale=1.05, run_time=0.80))[1],
             ),
-            place_head=False, fg_motion=[("float", portrait, {"amp": 0.025, "freq": 1.35})],
+            place_head=False, fg_motion=fg_float(portrait, amp=0.025, freq=1.35),
         )
 
 
@@ -306,7 +310,7 @@ class S69NineYears(ShotScene):
                 lambda: LaggedStart(*[Indicate(t, color=C.CREAM, scale_factor=1.30) for t in year_ticks], lag_ratio=0.10, run_time=1.35),
                 lambda: Flash(l_dot.get_center(), color=TEAL, line_length=0.22, flash_radius=0.36, run_time=0.55),
             ),
-            place_head=False, fg_motion=[("pulse", bridge_grp, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0})],
+            place_head=False, fg_motion=fg_pulse(bridge_grp, base_opacity=0.86, amp=0.12),
         )
 
 
@@ -391,7 +395,7 @@ class S70Law17(ShotScene):
                 Indicate(p1, color=GOLD, scale_factor=1.12, run_time=0.85),
                 Indicate(p2, color=GOLD, scale_factor=1.12, run_time=0.85),
             ]),
-            place_head=False, fg_motion=[("float", law_unit, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(law_unit),
         )
 
 
@@ -409,7 +413,7 @@ class S71FourThousand(ShotScene):
 
         # RIGHT: Comparative 3D Dual-Column Bar Chart (2015: 11,000 vs 2026: حوالي 4,000)
         bar_2015 = block_3d(1.15, 2.55, 0.34, SKY, fill_opacity=0.92, tilt_deg=(14, -18))
-        val_2015 = ar(RESEARCH_AUTHORITY_STAFF_2015_AR, size=SIZE.subhead, color=C.CREAM)
+        val_2015 = ar(EPISODE_FACTS.research_authority_staff_2015_ar, size=SIZE.subhead, color=C.CREAM)
         yr_2015 = ar(SCIENCE_MERGER_YEAR_AR, size=SIZE.card_title, color=C.CREAM)
         col_2015 = VGroup(val_2015, bar_2015, yr_2015).arrange(DOWN, buff=0.14)
 
@@ -441,23 +445,13 @@ class S71FourThousand(ShotScene):
         vdiv = divider(color=C.BORDER, height=max(chart_grp.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
         grid.place_in_body(rtl_row(chart_grp, vdiv, left_unit, buff=0.56), header_mob=hdr, gap=0.52)
 
-        def _grow_columns():
-            anims = []
-            for bar in (bar_2015, bar_2026):
-                bottom_y, height = bar.get_bottom()[1], bar.height
-                anims.append(
-                    UpdateFromAlphaFunc(
-                        bar,
-                        lambda m, a, b=bottom_y, h=height: m.stretch_to_fit_height(max(0.08, h * a)).align_to([0, b, 0], DOWN),
-                        run_time=1.05, rate_func=EASE.enter,
-                    )
-                )
-            return anims
-
         cine(
             self, p, hdr, [chart_grp, vdiv, left_unit],
-            motion=play_motion(_grow_columns, lambda: _pulse_seq((val_2015, val_2026), scale=1.10, run_time=0.80)),
-            place_head=False, fg_motion=[("pulse", chart_grp, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9})],
+            motion=play_motion(
+                lambda: grow_vertical_bars((bar_2015, bar_2026), min_h=0.08, run_time=1.05),
+                lambda: _pulse_seq((val_2015, val_2026), scale=1.10, run_time=0.80),
+            ),
+            place_head=False, fg_motion=fg_pulse(chart_grp, base_opacity=0.88, amp=0.10, freq=1.9),
         )
 
 
@@ -544,7 +538,7 @@ class S72Protests(ShotScene):
                 lambda: [animate_speedometer_gauge(dissent_meter, 84, start_value=32, run_time=1.05), Indicate(rights_meter.fill, color=CORAL, scale_factor=1.08, run_time=0.95)],
                 lambda: Indicate(slab_top, color=GOLD, scale_factor=1.06, run_time=0.65),
             ),
-            place_head=False, fg_motion=[("float", right_rig, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(right_rig),
         )
 
 
@@ -631,7 +625,7 @@ class S73PmGuarantee(ShotScene):
         cine(
             self, p, hdr, [right_unit, left_unit],
             motion=play_motion(lambda: [Indicate(d_head, color=CORAL, scale_factor=1.06, run_time=0.95), Indicate(binding_bar.fill, color=GOLD, scale_factor=1.08, run_time=0.95)]),
-            place_head=False, fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(right_unit),
         )
 
 
@@ -652,42 +646,30 @@ class S74CourtCase(ShotScene):
             title_size=SIZE.main_title,
         )
 
-        # Center-top Animated Courtroom Justice Scale (wide beam + labels cleanly BELOW pan trays)
-        half_span = 3.15
-        pillar = block_3d(0.18, 1.38, 0.18, GOLD, fill_opacity=0.92, tilt_deg=(10, 0))
-        base = block_3d(1.24, 0.18, 0.24, GOLD, fill_opacity=0.92, tilt_deg=(10, 0)).next_to(pillar, DOWN, buff=0.0)
-        pivot = Circle(arc_center=pillar.get_top(), radius=0.14, color=GOLD, fill_color=C.PANEL_DARK, fill_opacity=1.0, stroke_width=3.2)
-
-        # Tilted beam: RIGHT (قانون برلماني) heavier/lower, LEFT (قرار إداري) lighter/higher
-        beam = Line(
-            pivot.get_center() + np.array([-half_span, 0.22, 0.0]),
-            pivot.get_center() + np.array([half_span, -0.22, 0.0]),
-            color=GOLD,
-            stroke_width=2.8,
-        )
-
+        # Center-top Animated Courtroom Justice Scale using shared balance_scale()
         def _court_pan(label_txt: str, col: str) -> tuple[VGroup, VGroup]:
             bar = block_3d(2.75, 0.16, 0.20, col, fill_opacity=0.95, tilt_deg=(10, 0))
             lbl = ar_title(label_txt, size=SIZE.card_title, color=col, max_width=3.8, alignment="CENTER", strict_single_line=True)
-            # Label hangs cleanly BELOW the 3D pan tray so suspension cords NEVER cross Arabic letters
             grp = VGroup(bar, lbl).arrange(DOWN, buff=0.20)
+            grp.anchor = bar
             return grp, bar
 
         pan_r, pan_r_bar = _court_pan("قانون برلماني", C.TEAL_LIGHT)
         pan_l, pan_l_bar = _court_pan("قرار إداري", C.CORAL_SOFT)
-        pan_r.next_to(beam.get_end(), DOWN, buff=0.46)
-        pan_l.next_to(beam.get_start(), DOWN, buff=0.46)
-
-        # Dual V-suspension cords anchored cleanly to the left & right edges of each 3D pan tray
-        def _v_cords(top_pt, tray_bar, col: str) -> VGroup:
-            return VGroup(
-                Line(top_pt, tray_bar.get_top() + LEFT * 1.18, color=col, stroke_width=2.4, stroke_opacity=0.85),
-                Line(top_pt, tray_bar.get_top() + RIGHT * 1.18, color=col, stroke_width=2.4, stroke_opacity=0.85),
-            )
-
-        cords_r = _v_cords(beam.get_end(), pan_r_bar, TEAL)
-        cords_l = _v_cords(beam.get_start(), pan_l_bar, CORAL)
-        scale_grp = VGroup(pillar, base, beam, cords_r, cords_l, pivot, pan_r, pan_l)
+        pans_row = rtl_row(pan_r, pan_l, buff=1.80, aligned_edge=UP)
+        beam_y = max(pan_r_bar.get_top()[1], pan_l_bar.get_top()[1]) + 0.56
+        scale_rig = balance_scale(
+            left_anchor=pan_l_bar,
+            right_anchor=pan_r_bar,
+            beam_y=beam_y,
+            beam_color=GOLD,
+            right_color=TEAL,
+            left_color=CORAL,
+            pivot_fill=C.PANEL_DARK,
+            pivot_radius=0.14,
+        )
+        beam, pivot, chain_r, chain_l = scale_rig.beam, scale_rig.pivot, scale_rig.chain_r, scale_rig.chain_l
+        scale_grp = VGroup(scale_rig, pans_row)
 
         # Bottom crisp boxless legal split (Secondary copy at SIZE.body)
         r_note = ar_body_line("طعن بلا رقم منشور", max_width=5.2, size=SIZE.body, color=C.CREAM, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
@@ -703,6 +685,9 @@ class S74CourtCase(ShotScene):
 
         def _court_swing():
             piv_pt = pivot.get_center().copy()
+            half_span = beam.get_length() / 2.0
+            r_drop = max(0.24, beam.get_end()[1] - pan_r_bar.get_top()[1])
+            l_drop = max(0.24, beam.get_start()[1] - pan_l_bar.get_top()[1])
 
             def _swing(_m, alpha):
                 ang = -0.075 - 0.045 * math.sin(alpha * 2.0 * math.pi)
@@ -711,19 +696,17 @@ class S74CourtCase(ShotScene):
                     piv_pt + np.array([-half_span * math.cos(ang), -dy, 0.0]),
                     piv_pt + np.array([half_span * math.cos(ang), dy, 0.0]),
                 )
-                pan_r.next_to(beam.get_end(), DOWN, buff=0.46)
-                pan_l.next_to(beam.get_start(), DOWN, buff=0.46)
-                cords_r[0].put_start_and_end_on(beam.get_end(), pan_r_bar.get_top() + LEFT * 1.18)
-                cords_r[1].put_start_and_end_on(beam.get_end(), pan_r_bar.get_top() + RIGHT * 1.18)
-                cords_l[0].put_start_and_end_on(beam.get_start(), pan_l_bar.get_top() + LEFT * 1.18)
-                cords_l[1].put_start_and_end_on(beam.get_start(), pan_l_bar.get_top() + RIGHT * 1.18)
+                pan_r.next_to(beam.get_end(), DOWN, buff=r_drop)
+                pan_l.next_to(beam.get_start(), DOWN, buff=l_drop)
+                chain_r.put_start_and_end_on(beam.get_end(), pan_r.anchor.get_top())
+                chain_l.put_start_and_end_on(beam.get_start(), pan_l.anchor.get_top())
 
             return UpdateFromAlphaFunc(scale_grp, _swing, run_time=1.45, rate_func=EASE.standard)
 
         cine(
             self, p, hdr, [scale_grp, h_div, notes_row],
             motion=play_motion(_court_swing, lambda: _pulse_seq((r_note, l_note), scale=1.05, run_time=0.75)),
-            place_head=False, fg_motion=[("float", scale_grp, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(scale_grp),
         )
 
 
@@ -803,5 +786,5 @@ class S76ResearchFuture(ShotScene):
                 LaggedStart(*[Indicate(b, color=GOLD, scale_factor=1.12) for b in rev_bars], lag_ratio=0.20, run_time=1.2),
             ]),
             place_head=False,
-            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4}), ("pulse", trend_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2})],
+            fg_motion=fg_float_pulse(right_unit, trend_pkts, base_opacity=0.86, pulse_amp=0.12, pulse_freq=2.2),
         )

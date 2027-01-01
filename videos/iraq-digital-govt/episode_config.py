@@ -23,7 +23,6 @@ SOURCE_LANGUAGE: str = str(_EPISODE_META["source_language"])
 TARGET_LANGUAGE: str = str(_EPISODE_META["target_language"])
 CANONICAL_SCRIPT_FILENAME: str = str(_EPISODE_META["script_filename"])
 DEFAULT_OUTPUT_STEM: str = str(_EPISODE_META["output_stem"])
-SCRIPT_SEGMENTS_FILENAME: str = "script_segments.json"
 
 LOCKED_CANONICAL_PRIMARY_TITLE_AR: str = (
     "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية"
@@ -220,31 +219,6 @@ PORTRAIT_REGISTRY: dict[str, str] = {
     "احمد كاظم.png": "أحمد كاظم.png",
 }
 
-EPISODE_CONFIG: dict[str, object] = {
-    "episode_slug": EPISODE_SLUG,
-    "episode_id": EPISODE_ID,
-    "channel": CHANNEL_NAME,
-    "handle": CHANNEL_HANDLE,
-    "source_language": SOURCE_LANGUAGE,
-    "target_language": TARGET_LANGUAGE,
-    "canonical_script_filename": CANONICAL_SCRIPT_FILENAME,
-    "script_segments_filename": SCRIPT_SEGMENTS_FILENAME,
-    "default_output_stem": DEFAULT_OUTPUT_STEM,
-    "primary_title_ar": CANONICAL_PRIMARY_TITLE_AR,
-    "localized_title_en": LOCALIZED_TITLE_EN,
-    "localized_description_en": LOCALIZED_DESCRIPTION_EN,
-    "localized_sources_en": LOCALIZED_SOURCES_EN,
-    "localized_hashtags_en": LOCALIZED_HASHTAGS_EN,
-    "chapter_titles_ar": CHAPTER_TITLES_AR,
-    "chapter_titles_en": CHAPTER_TITLES_EN,
-    "bilingual_entity_anchors": BILINGUAL_ENTITY_ANCHORS,
-    "banned_caption_claim_patterns": BANNED_CAPTION_CLAIM_PATTERNS,
-    "wave9_required_ar_phrases": WAVE9_REQUIRED_AR_PHRASES,
-    "fixed_future_promise_patterns": FIXED_FUTURE_PROMISE_PATTERNS,
-    "canonical_ar_script_replacements": CANONICAL_AR_SCRIPT_REPLACEMENTS,
-    "portrait_registry": PORTRAIT_REGISTRY,
-}
-
 __all__ = [
     "BANNED_CAPTION_CLAIM_PATTERNS",
     "BILINGUAL_ENTITY_ANCHORS",
@@ -256,7 +230,6 @@ __all__ = [
     "CHAPTER_TITLES_AR",
     "CHAPTER_TITLES_EN",
     "DEFAULT_OUTPUT_STEM",
-    "EPISODE_CONFIG",
     "EPISODE_ID",
     "EPISODE_SLUG",
     "FIXED_FUTURE_PROMISE_PATTERNS",
@@ -266,7 +239,6 @@ __all__ = [
     "LOCALIZED_TITLE_EN",
     "LOCKED_CANONICAL_PRIMARY_TITLE_AR",
     "PORTRAIT_REGISTRY",
-    "SCRIPT_SEGMENTS_FILENAME",
     "SOURCE_LANGUAGE",
     "TARGET_LANGUAGE",
     "WAVE9_REQUIRED_AR_PHRASES",
