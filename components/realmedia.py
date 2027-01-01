@@ -3,7 +3,6 @@ vignette, scrims, rounded masks, soft shadows, glow), cached under
 `assets/real/graded/`, placed as ImageMobjects in Manim.
 
 Canonical implementation inside `components/` (zero upward root imports).
-Re-exported at root by `realmedia.py` for 100% backward compatibility.
 """
 from __future__ import annotations
 
@@ -23,16 +22,6 @@ try:
 except ImportError:  # pragma: no cover - optional in bare headless environments
     Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
 
-from components.icons import (
-    DEFAULT_SVG_RASTER_TIMEOUT,
-    _CHROMIUM_NETWORK_ISOLATION_ARGS as _CHROMIUM_NETWORK_ISOLATION_ARGS,
-    _DEFAULT_SVG_RASTER_SIZE as _DEFAULT_SVG_RASTER_SIZE,
-    _rasterize_svg_to_png as _rasterize_svg_to_png,
-    _try_browser_svg_rasterizers as _try_browser_svg_rasterizers,
-    _try_cli_svg_rasterizers as _try_cli_svg_rasterizers,
-    _validate_and_sanitize_svg_for_raster as _validate_and_sanitize_svg_for_raster,
-    validate_and_sanitize_svg_strict as validate_and_sanitize_svg_strict,
-)
 from components.plates import (
     INDIGO_RGB as INDIGO,
     PLATE_CACHE_VER,
@@ -45,7 +34,6 @@ from components.plates import (
     finish_plate_image as _finish_plate,
     get_frame_dimensions as _get_frame_dimensions,
     grade_image as _grade,
-    make_radial_glow_image as make_radial_glow_image,
     open_asset_rgb,
     render_glow_plate,
     resolve_contained_asset_path as _resolve_contained,
@@ -55,7 +43,6 @@ from components.plates import (
     shadow_layer as _shadow_layer,
 )
 from components.tokens import (
-    CHROMIUM_SVG_ISOLATION_ARGS as CHROMIUM_SVG_ISOLATION_ARGS,
     MAX_IMAGE_PIXELS,
     C,
     _manim,
@@ -673,7 +660,6 @@ __all__ = [
     "DEFAULT_PORTRAIT_PAIR_HEIGHT",
     "DEFAULT_PORTRAIT_PAIR_WIDTH",
     "DEFAULT_PORTRAIT_WIDTH",
-    "DEFAULT_SVG_RASTER_TIMEOUT",
     "GRADED",
     "INDIGO",
     "MAX_IMAGE_PIXELS",

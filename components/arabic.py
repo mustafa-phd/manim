@@ -888,27 +888,89 @@ def _make_kufi_decimal_mob_class(font_name: str, text_weight, font_size: float, 
 
 @lru_cache(maxsize=1)
 def _kufi_decimal_number_cls():
-    """Return a cached `DecimalNumber` subclass that builds glyphs without touching Manim's global cache."""
-    from manim import DOWN, ORIGIN, RIGHT, UP, DecimalNumber
+    """Return a cached `DecimalNumber` subclass that builds glyphs on public Manim CE 0.22 APIs."""
+    from manim import DEFAULT_FONT_SIZE, DOWN, LEFT, ORIGIN, RIGHT, UP, DecimalNumber, VMobject
 
     class _IsolatedKufiDecimal(DecimalNumber):
+        def __init__(
+            self,
+            number: float = 0,
+            num_decimal_places: int = 2,
+            mob_class=None,
+            include_sign: bool = False,
+            group_with_commas: bool = True,
+            digit_buff_per_font_unit: float = 0.001,
+            show_ellipsis: bool = False,
+            unit: str | None = None,
+            unit_buff_per_font_unit: float = 0.0,
+            include_background_rectangle: bool = False,
+            edge_to_fix=LEFT,
+            font_size: float = DEFAULT_FONT_SIZE,
+            stroke_width: float = 0,
+            fill_opacity: float = 1.0,
+            **kwargs,
+        ):
+            VMobject.__init__(
+                self,
+                stroke_width=stroke_width,
+                fill_opacity=fill_opacity,
+                **kwargs,
+            )
+            self.number = number
+            self.num_decimal_places = int(num_decimal_places)
+            self.include_sign = bool(include_sign)
+            self.mob_class = mob_class
+            self.group_with_commas = bool(group_with_commas)
+            self.digit_buff_per_font_unit = float(digit_buff_per_font_unit)
+            self.show_ellipsis = bool(show_ellipsis)
+            self.unit = unit
+            self.unit_buff_per_font_unit = float(unit_buff_per_font_unit)
+            self.include_background_rectangle = bool(include_background_rectangle)
+            self.edge_to_fix = edge_to_fix
+            self.kufi_font_size = float(font_size)
+            self.unit_sign = None
+            self.initial_height = 0.0
+            self._rebuild_glyphs(number)
+
+        @property
+        def font_size(self) -> float:
+            return self.kufi_font_size
+
+        @font_size.setter
+        def font_size(self, value: float) -> None:
+            new_size = float(value)
+            old_size = self.kufi_font_size
+            self.kufi_font_size = new_size
+            if old_size > 0.0 and new_size > 0.0 and abs(new_size - old_size) > 1e-12:
+                self.scale(new_size / old_size)
+
+        def _format_number(self, number: float) -> str:
+            dp = max(0, int(self.num_decimal_places))
+            rounded = round(float(number), dp)
+            if rounded == 0:
+                rounded = 0.0
+            sign_spec = "+" if self.include_sign else ""
+            comma_spec = "," if self.group_with_commas else ""
+            return f"{rounded:{sign_spec}{comma_spec}.{dp}f}"
+
         def _build_glyph(self, string: str, **kwargs):
             mob = self.mob_class(string, **kwargs)
-            mob.font_size = self._font_size
+            mob.font_size = self.font_size
             return mob
 
-        def _set_submobjects_from_number(self, number: float) -> None:
+        def _rebuild_glyphs(self, number: float) -> None:
             self.number = number
-            self.submobjects = []
+            self.set_submobjects([])
+            self.unit_sign = None
 
-            num_string = self._get_num_string(number)
+            num_string = self._format_number(number)
             self.add(*(self._build_glyph(ch, color=self.color) for ch in num_string))
 
             if self.show_ellipsis:
                 self.add(self._build_glyph("...", color=self.color))
 
             self.arrange(
-                buff=self.digit_buff_per_font_unit * self._font_size,
+                buff=self.digit_buff_per_font_unit * self.font_size,
                 aligned_edge=DOWN,
             )
 
@@ -919,7 +981,7 @@ def _kufi_decimal_number_cls():
                         self,
                         direction=RIGHT,
                         buff=(self.unit_buff_per_font_unit + self.digit_buff_per_font_unit)
-                        * self._font_size,
+                        * self.font_size,
                         aligned_edge=DOWN,
                     )
                 )
@@ -932,13 +994,29 @@ def _kufi_decimal_number_cls():
                     self[i].shift(self[i + 1].height * DOWN / 2)
                 elif c == ",":
                     self[i].shift(self[i].height * DOWN / 2)
-            if self.unit and self.unit.startswith("^"):
+            if self.unit and self.unit.startswith("^") and self.unit_sign is not None:
                 self.unit_sign.align_to(self, UP)
 
             self.initial_height = self.height
 
             if self.include_background_rectangle:
                 self.add_background_rectangle()
+
+        def set_value(self, number: float):
+            move_to_point = (
+                self.get_edge_center(self.edge_to_fix)
+                if self.edge_to_fix is not None
+                else self.get_center()
+            )
+            old_scale = (self.height / self.initial_height) if self.initial_height else 1.0
+            self._rebuild_glyphs(number)
+            if old_scale > 0.0 and abs(old_scale - 1.0) > 1e-6:
+                self.scale(old_scale)
+            if self.edge_to_fix is not None:
+                self.move_to(move_to_point, aligned_edge=self.edge_to_fix)
+            else:
+                self.move_to(move_to_point)
+            return self
 
     return _IsolatedKufiDecimal
 
@@ -1974,7 +2052,6 @@ def _build_write_rtl_class(Animation):
         """Gradual RTL reveal at configured brightness (no black/dim flash)."""
 
         def __init__(self, mob, word_timestamps=None, total_duration=None, **kw):
-            self._src = mob
             lines = _lines(mob)
             self._ordered = ([g for line in lines for g in reversed(line)]
                              if lines else list(reversed(mob.submobjects)))
@@ -1995,7 +2072,8 @@ def _build_write_rtl_class(Animation):
             else:
                 self._word_groups = None
             self._last_visible = None
-            super().__init__(mob, **kw)
+            introducer = kw.pop("introducer", True)
+            super().__init__(mob, introducer=introducer, **kw)
 
         def _set_visible(self, count):
             n = len(self._ordered)
@@ -2047,12 +2125,6 @@ def _build_write_rtl_class(Animation):
         def finish(self):
             self._set_visible(len(self._ordered))
             super().finish()
-
-        def clean_up_from_scene(self, scene):
-            self._set_visible(len(self._ordered))
-            super().clean_up_from_scene(scene)
-            if self._src not in scene.mobjects:
-                scene.add(self._src)
 
     return WriteRTL
 
@@ -2119,48 +2191,36 @@ def _build_pop_in_class(Animation, ImageMobject, VMobject):
         """Appear at configured opacity (preserving pre-dimmed fill/stroke/image opacities)."""
 
         def __init__(self, mob, shift=None, scale=None, **kw):
-            self._shift, self._scale, self._prev, self._shown = shift, scale, 0.0, False
-            self._leaves = [m for m in mob.get_family() if not m.submobjects]
-            self._orig = [_snapshot_leaf_opacity(leaf, ImageMobject, VMobject) for leaf in self._leaves]
-            super().__init__(mob, **kw)
-
-        def _set_shown(self, shown):
-            self._shown = shown
-            for leaf, orig in zip(self._leaves, self._orig):
-                _restore_leaf_opacity(leaf, orig, shown)
+            self._shift = shift
+            self._scale = scale
+            introducer = kw.pop("introducer", True)
+            super().__init__(mob, introducer=introducer, **kw)
 
         def begin(self):
             super().begin()
-            self._set_shown(False)
-            if self._shift is not None:
-                self.mobject.shift(-self._shift)
-            if self._scale is not None:
-                self.mobject.scale(self._scale)
+            self.interpolate_mobject(0.0)
 
         def interpolate_mobject(self, alpha):
-            if alpha > 0 and not self._shown:
-                self._set_shown(True)
-            delta = alpha - self._prev
-            if self._shift is not None and delta:
-                self.mobject.shift(self._shift * delta)
-            if self._scale is not None and delta:
-                before = self._scale + (1 - self._scale) * self._prev
-                after = self._scale + (1 - self._scale) * alpha
-                self.mobject.scale(after / before)
-            self._prev = alpha
+            self.mobject.become(self.starting_mobject.copy())
+            a = float(alpha)
+            if a <= 0.0:
+                _restore_family_opacity(
+                    _snapshot_family_opacity(self.mobject, ImageMobject, VMobject),
+                    shown=False,
+                )
+                return
+            if a >= 1.0:
+                return
+            if self._scale is not None:
+                s = float(self._scale) + (1.0 - float(self._scale)) * a
+                if s > 0.0 and abs(s - 1.0) > 1e-12:
+                    self.mobject.scale(s)
+            if self._shift is not None:
+                self.mobject.shift(-self._shift * (1.0 - a))
 
         def finish(self):
             self.interpolate_mobject(1.0)
-            if not self._shown:
-                self._set_shown(True)
             super().finish()
-
-        def clean_up_from_scene(self, scene):
-            if not self._shown:
-                self._set_shown(True)
-            super().clean_up_from_scene(scene)
-            if self.mobject not in scene.mobjects:
-                scene.add(self.mobject)
 
     return PopIn
 

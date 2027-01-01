@@ -60,7 +60,7 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_c
     lower = icons.sanitize_svg_markup(dirty).lower()
     assert all(tok not in lower for tok in ("<script", "evilns", "xml:base", "base=", "onload", "onclick", "evil.test", "@import", "image-set"))
     assert "<rect" in lower
-    from components import arabic, realmedia
+    from components import arabic
     from pipeline import common
     icons_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "icons.py")
     assert any(
@@ -69,7 +69,7 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_c
         and any(kw.arg == "offline" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in n.keywords)
         for n in ast.walk(icons_tree)
     )
-    assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS == realmedia.CHROMIUM_SVG_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
+    assert icons._CHROMIUM_NETWORK_ISOLATION_ARGS == icons.CHROMIUM_SVG_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
     assert {"--disable-javascript", "--proxy-server=http://127.0.0.1:0", "--proxy-bypass-list=<-loopback>"}.issubset(common.CHROMIUM_SVG_ISOLATION_ARGS)
     host_rules = [a for a in common.CHROMIUM_SVG_ISOLATION_ARGS if a.startswith("--host-resolver-rules=")]
     assert len(host_rules) == 1 and "MAP * ~NOTFOUND" in host_rules[0] and "MAP localhost ~NOTFOUND" in host_rules[0]
@@ -96,10 +96,9 @@ def test_bundled_brand_logo_and_sample_icon_sanitize_cleanly(repo_ast_cache):
     assert logo.is_file()
     cleaned = icons.sanitize_svg_markup(repo_ast_cache.get_text(logo))
     assert "<svg" in cleaned.lower()
-    from components import layout, realmedia
-    assert layout._rasterize_svg_to_png is realmedia._rasterize_svg_to_png
+    assert callable(icons._rasterize_svg_to_png)
     with pytest.raises(ValueError):
-        layout._strip_svg_gradients('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
+        icons._strip_svg_gradients('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>')
 
 
 # ---------------------------------------------------------------------------
@@ -2272,17 +2271,17 @@ def test_visual_qc_top_left_logo_clearance_24px(tmp_path: Path, pil_image, pil_d
 
 def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypatch):
     """Verify Chromium isolation flags, ImageMagick --/svg: guard, and rasterize_svg_chromium."""
-    from components import realmedia
+    from components import icons
     from pipeline import common
     iso = common.CHROMIUM_SVG_ISOLATION_ARGS
     assert "--proxy-bypass-list=<-loopback>" in iso
     assert "--proxy-bypass-list=" not in iso
     assert all(not (a.startswith("--proxy-bypass-list=") and "*" in a) for a in iso)
-    assert realmedia._CHROMIUM_NETWORK_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
+    assert icons._CHROMIUM_NETWORK_ISOLATION_ARGS == common.CHROMIUM_SVG_ISOLATION_ARGS
     im_cmds: list[list[str]] = []
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/magick" if name == "magick" else None)
     monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: (im_cmds.append(list(cmd)), subprocess.CompletedProcess(cmd, 1))[1])
-    realmedia._try_cli_svg_rasterizers(tmp_path / "in.svg", tmp_path / "out.png", 128, 10)
+    icons._try_cli_svg_rasterizers(tmp_path / "in.svg", tmp_path / "out.png", 128, 10)
     assert im_cmds and "--" not in im_cmds[0] and "-resize" in im_cmds[0]
     assert any(arg.startswith("svg:") for arg in im_cmds[0])
     monkeypatch.undo()
@@ -2338,7 +2337,7 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
     monkeypatch.setattr(icons, "_try_cli_svg_rasterizers", _fake_cli)
     monkeypatch.setattr(icons, "_try_browser_svg_rasterizers", lambda *a, **k: False)
     monkeypatch.setitem(sys.modules, "cairosvg", None)
-    assert realmedia._rasterize_svg_to_png(good_svg, out_png, size=64) is True
+    assert icons._rasterize_svg_to_png(good_svg, out_png, size=64) is True
     assert out_png.exists() and out_png.stat().st_size > 0 and len(replace_calls) == 1
     assert replace_calls[0][1] == out_png.resolve() and replace_calls[0][0].parent == out_png.resolve().parent
     assert not replace_calls[0][0].exists()
@@ -2396,7 +2395,7 @@ def test_product_logo_containment_and_iraq_map_svg_sanitization(tmp_path: Path, 
 @pytest.mark.requires_pil
 def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
     """132 MP (12000x11000) PNG is rejected before full decode across all pipeline/component image loaders."""
-    from components import layout, plates, realmedia
+    from components import plates, realmedia
     real_dir = tmp_path / "real"
     real_dir.mkdir(parents=True)
     bomb_png = real_dir / "bomb_132mp.png"
@@ -2413,7 +2412,7 @@ def test_64mp_decompression_bomb_cap_across_all_image_loaders(tmp_path: Path):
     with pytest.raises(ValueError, match="max pixel cap"):
         eng.open("bomb.png")
     with pytest.raises(ValueError, match="max pixel cap"):
-        layout._trim_transparent_png(bomb_png, tmp_path / "trimmed.png")
+        icons._trim_transparent_png(bomb_png, tmp_path / "trimmed.png")
     with pytest.raises(ValueError, match="max pixel cap"):
         media_selector._prepare_working_rgb_image(bomb_png, max_width=512)
     with pytest.raises(ValueError, match="max pixel cap"):

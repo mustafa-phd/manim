@@ -29,7 +29,6 @@ from components.layout import divider
 from components.tokens import (
     C,
     MIN_FONT_SIZE,
-    OPACITY,
     REPO_ROOT,
     LayoutOverflowError,
     alpha_composite_hex,
@@ -37,7 +36,6 @@ from components.tokens import (
     ensure_contrast,
     fit as _fit_mob,
     fit_box_with_font_tracking,
-    resolve_card_opacity,
     safe_ui_opacity as _safe_ui_opacity,
     set_effective_font_size,
     text_color as _text_color,
@@ -706,37 +704,6 @@ def fit_arabic_text(
     return fitted
 
 
-def label_plate(mob, color=GOLD, pad_x=0.38, pad_y=0.22, opacity=None,
-                radius=0.28, fill=C.BG, stroke_width=3):
-    """Contrast plate sized FROM the measured label + fixed padding."""
-    eff_op = resolve_card_opacity(opacity, default=OPACITY.plate)
-    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
-    safe_border = _ui_color(color, eff_bg)
-    bg = RoundedRectangle(
-        corner_radius=radius, width=mob.width + 2 * pad_x,
-        height=mob.height + 2 * pad_y, fill_color=fill,
-        fill_opacity=eff_op, stroke_color=safe_border, stroke_width=stroke_width,
-    )
-    bg.move_to(mob.get_center())
-    return Group(bg, mob)
-
-
-def pill(text, color, pad_x=0.62, pad_y=0.38, fill=C.BG,
-         opacity=None, stroke_width=3.5, radius=0.24):
-    """Dark plaque measured FROM its text with explicit padding on every side."""
-    eff_op = resolve_card_opacity(opacity, default=OPACITY.pill)
-    eff_bg = alpha_composite_hex(fill, C.BG, eff_op)
-    safe_border = _ui_color(color, eff_bg)
-    bg = RoundedRectangle(
-        corner_radius=radius, width=text.width + pad_x,
-        height=text.height + pad_y, fill_color=fill,
-        fill_opacity=eff_op, stroke_color=safe_border,
-        stroke_width=stroke_width,
-    )
-    bg.move_to(text.get_center())
-    return Group(bg, text)
-
-
 def qmark(size=120, color=GOLD, bg=C.BG):
     """Mirrored Arabic ؟ rendered strictly in Noto Kufi Arabic via Arabic shaping context."""
     safe_color = _text_color(color, bg) if bg is not None else color
@@ -752,6 +719,6 @@ __all__ = [
     "deep_icon", "safe_deep_icon", "icon_badge", "_flatten", "num", "big", "bignum", "pct_mark", "pct_num",
     "atomic_icon_text_row", "icon_text_row", "build_inline_metric_unit",
     "fit_arabic_text",
-    "label_plate", "pill", "divider",
+    "divider",
     "qmark",
 ]

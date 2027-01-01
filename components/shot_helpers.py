@@ -983,35 +983,49 @@ def _build_step_reveal_anim(mob, kind: str, *, mode: str = "show", extra_target=
 
 def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_mob=None) -> None:
     """Play a single word-cued reveal animation kind for `_cine_show` using native Manim APIs."""
+    def _play_step(*anims, run_time: float, rate_func=None) -> None:
+        play_anims = list(anims)
+        if plate_mob is not None and not getattr(plate_mob, "updaters", None):
+            play_anims.append(plate_mob.animate.scale(1.0 + 0.006 * max(0.2, float(run_time))))
+        play_kw: dict = {"run_time": run_time}
+        if rate_func is not None:
+            play_kw["rate_func"] = rate_func
+        scene.play(*play_anims, **play_kw)
+
     if kind == "draw":
         leaves = [m for m in mob.get_family() if not getattr(m, "submobjects", ())]
         anims = [Create(m) if (isinstance(m, VMobject) and m.get_fill_opacity() == 0) else pop_in(m) for m in leaves]
-        scene.play(*anims, run_time=1.1, rate_func=EASE.enter)
+        _play_step(*anims, run_time=1.1, rate_func=EASE.enter)
         for m in leaves:
             scene.remove(m)
         scene.add(mob)
     elif kind in ("growx", "growy"):
         axis = 0 if kind == "growx" else 1
-        anchor_x = mob.get_right()[0] if axis == 0 else mob.get_center()[0]
-        anchor_y = mob.get_center()[1] if axis == 0 else mob.get_bottom()[1]
-        state = {"f": 1.0}
+        anchor_x = float(mob.get_right()[0]) if axis == 0 else float(mob.get_center()[0])
+        anchor_y = float(mob.get_center()[1]) if axis == 0 else float(mob.get_bottom()[1])
+        target_snapshot = mob.copy()
+        _restore_family_opacity(_snapshot_family_opacity(mob), shown=False)
 
         def _stretch(m, alpha):
-            f = 0.02 + 0.98 * alpha
-            m.stretch(f / state["f"], axis)
-            state["f"] = f
-            dx = anchor_x - (m.get_right()[0] if axis == 0 else m.get_center()[0])
-            dy = anchor_y - (m.get_center()[1] if axis == 0 else m.get_bottom()[1])
+            m.become(target_snapshot.copy())
+            if alpha <= 0.0:
+                _restore_family_opacity(_snapshot_family_opacity(m), shown=False)
+                return
+            f = 0.02 + 0.98 * float(alpha)
+            m.stretch(f, axis)
+            dx = anchor_x - (float(m.get_right()[0]) if axis == 0 else float(m.get_center()[0]))
+            dy = anchor_y - (float(m.get_center()[1]) if axis == 0 else float(m.get_bottom()[1]))
             m.shift([dx, dy, 0])
 
         scene.add(mob)
-        scene.play(pop_in(mob), UpdateFromAlphaFunc(mob, _stretch), run_time=0.9 if axis == 0 else 1.0, rate_func=EASE.enter)
+        _play_step(UpdateFromAlphaFunc(mob, _stretch), run_time=0.9 if axis == 0 else 1.0, rate_func=EASE.enter)
+        mob.become(target_snapshot)
     elif kind == "count":
-        cnt = next((m for m in mob.get_family() if hasattr(m, "_final")), None)
+        cnt = next((m for m in mob.get_family() if hasattr(m, "_final_value")), None)
         if cnt is None:
-            scene.play(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
+            _play_step(pop_in(mob), run_time=0.6, rate_func=EASE.enter)
         else:
-            right_x, cy, final = cnt.get_right()[0], cnt.get_center()[1], cnt._final
+            right_x, cy, final = cnt.get_right()[0], cnt.get_center()[1], cnt._final_value
             cnt.set_value(0)
             cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
             scene.add(mob)
@@ -1020,48 +1034,64 @@ def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_
                 m.set_value(final * alpha)
                 m.shift([right_x - m.get_right()[0], cy - m.get_center()[1], 0])
 
-            scene.play(UpdateFromAlphaFunc(cnt, _count_rtl), run_time=1.1, rate_func=EASE.standard)
+            _play_step(UpdateFromAlphaFunc(cnt, _count_rtl), run_time=1.1, rate_func=EASE.standard)
             cnt.set_value(final)
             cnt.shift([right_x - cnt.get_right()[0], cy - cnt.get_center()[1], 0])
     elif kind == "stamp":
-        scene.play(pop_in(mob, scale=2.6), run_time=0.34, rate_func=EASE.expressive)
-        scene.play(mob.animate.scale(1.04), run_time=0.12, rate_func=EASE.expressive)
-        scene.play(mob.animate.scale(1 / 1.04), run_time=0.12, rate_func=EASE.standard)
+        seq = Succession(
+            pop_in(mob, scale=2.6, run_time=0.34, rate_func=EASE.expressive),
+            mob.animate(run_time=0.12, rate_func=EASE.expressive).scale(1.04),
+            mob.animate(run_time=0.12, rate_func=EASE.standard).scale(1 / 1.04),
+        )
+        _play_step(seq, run_time=0.58)
     elif kind == "tug":
-        scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
         x = mob.get_x()
-        scene.play(mob.animate.shift(LEFT * 0.34), run_time=0.3, rate_func=EASE.expressive)
-        scene.play(mob.animate.shift(RIGHT * 0.62), run_time=0.36, rate_func=EASE.expressive)
-        scene.play(mob.animate.set_x(x), run_time=0.3, rate_func=EASE.standard)
+        seq = Succession(
+            pop_in(mob, scale=0.8, run_time=0.45, rate_func=EASE.enter),
+            mob.animate(run_time=0.3, rate_func=EASE.expressive).shift(LEFT * 0.34),
+            mob.animate(run_time=0.36, rate_func=EASE.expressive).shift(RIGHT * 0.62),
+            mob.animate(run_time=0.3, rate_func=EASE.standard).set_x(x),
+        )
+        _play_step(seq, run_time=1.41)
     elif kind == "orbit":
         angle, point = mob._orbit
         start = mob.copy().rotate(-angle, about_point=point)
         scene.add(start)
-        scene.play(Rotate(start, angle=angle, about_point=point), run_time=1.2, rate_func=EASE.expressive)
+        _play_step(Rotate(start, angle=angle, about_point=point), run_time=1.2, rate_func=EASE.expressive)
         scene.remove(start)
         scene.add(mob)
     elif kind == "from":
-        fc = mob.get_center().copy()
+        fc = np.array(mob.get_center(), dtype=float).copy()
         shift0 = np.array(getattr(mob, "_from_shift", [0, 0, 0]), dtype=float)
         scale0 = getattr(mob, "_from_scale", 1.0) or 1.0
         rot0 = getattr(mob, "_from_rot", 0.0) or 0.0
-        state = {"s": 1.0, "r": 0.0}
+        target_snapshot = mob.copy()
+        _restore_family_opacity(_snapshot_family_opacity(mob), shown=False)
 
         def _from_anim(m, alpha):
-            s_now = 1.0 + (scale0 - 1.0) * (1 - alpha)
-            r_now = rot0 * (1 - alpha)
-            m.rotate(r_now - state["r"], about_point=fc)
-            m.scale(s_now / state["s"], about_point=fc)
-            state["s"], state["r"] = s_now, r_now
-            m.move_to(fc + shift0 * (1 - alpha))
+            m.become(target_snapshot.copy())
+            if alpha <= 0.0:
+                _restore_family_opacity(_snapshot_family_opacity(m), shown=False)
+                return
+            rem = 1.0 - float(alpha)
+            s_now = max(1e-6, 1.0 + (scale0 - 1.0) * rem)
+            r_now = rot0 * rem
+            if abs(r_now) > 1e-12:
+                m.rotate(r_now, about_point=fc)
+            if abs(s_now - 1.0) > 1e-12:
+                m.scale(s_now, about_point=fc)
+            m.move_to(fc + shift0 * rem)
 
         scene.add(mob)
-        scene.play(pop_in(mob), UpdateFromAlphaFunc(mob, _from_anim), run_time=1.0, rate_func=EASE.expressive_enter)
-        mob.move_to(fc)
+        _play_step(UpdateFromAlphaFunc(mob, _from_anim), run_time=1.0, rate_func=EASE.expressive_enter)
+        mob.become(target_snapshot)
     elif kind == "pulse":
-        scene.play(pop_in(mob, scale=0.8), run_time=0.45, rate_func=EASE.enter)
-        scene.play(mob.animate.scale(1.12), run_time=0.28, rate_func=EASE.expressive)
-        scene.play(mob.animate.scale(1 / 1.12), run_time=0.28, rate_func=EASE.standard)
+        seq = Succession(
+            pop_in(mob, scale=0.8, run_time=0.45, rate_func=EASE.enter),
+            mob.animate(run_time=0.28, rate_func=EASE.expressive).scale(1.12),
+            mob.animate(run_time=0.28, rate_func=EASE.standard).scale(1 / 1.12),
+        )
+        _play_step(seq, run_time=1.01)
     elif kind == "write":
         step_rt = _cue_run_time(scene, cue_key, 0.8)
         step_ts = cue_word_timestamps(scene, mob, cue_key, step_rt)
@@ -1069,7 +1099,7 @@ def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_
     else:
         anim, rf = _build_step_reveal_anim(mob, kind, mode="show")
         rt = 0.5 if kind == "pop" else (1.0 if kind == "zoom" else (0.55 if kind == "fade" else 0.6))
-        scene.play(anim, run_time=rt, rate_func=rf)
+        _play_step(anim, run_time=rt, rate_func=rf)
 
 
 def _chapter_end_time(scene) -> float | None:
@@ -2217,7 +2247,7 @@ def _cine_engine(
     """Single parameterized shot lifecycle driver unifying show, cued, graph, linear, and custom modes."""
     _anchor_plate_behind_3d(plate_mob)
     scene.camera.background_color = C.BG
-    items, logo = list(payload) if payload is not None else [], header()
+    items = list(payload) if payload is not None else []
     if mode == "linear":
         if head is None:
             head = Dot(radius=0.01).set_opacity(0)
@@ -2228,7 +2258,7 @@ def _cine_engine(
         place_headline(head, x=0.55 if head_x is None else head_x, max_width=head_max_width)
 
     if not getattr(scene, "animate_mode", False):
-        _cine_static_mount(scene, plate_mob, mode, head, items, logo)
+        _cine_static_mount(scene, plate_mob, mode, head, items, header())
         return
     if mode != "graph":
         ensure_logo(scene)

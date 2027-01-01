@@ -70,8 +70,7 @@ from chapters._helpers import (
 )
 from components import ShotScene
 from components.arabic import ar, ar_body_line, ar_numeric_expr
-from components.badges import build_inline_metric_unit
-from components.cards import bank_card_mockup, browser_screen_mockup
+from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, bignum, build_inline_metric_unit, fit_arabic_text
 from components.charts import animate_speedometer_gauge, gauge_rtl
 from components.icons import brand_lockup, load_brand_icon, load_icon, load_product_logo
 from components.layout import (
@@ -91,8 +90,246 @@ from components.shot_helpers import (
     attach_fg_scan_line,
 )
 from components.three_d import server_rack, bank_card_3d, block_3d, dossier_3d, frame_3d_safe, pedestal_3d
-from components.tokens import C, EASE, SIZE
-from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
+from components.tokens import (
+    C,
+    EASE,
+    MIN_FONT_SIZE,
+    SIZE,
+    fit_box_with_font_tracking,
+    scale_with_font_tracking,
+    ui_color as _ui_color,
+)
+
+BANK_CARD_ASPECT_RATIO = 85.60 / 53.98   # ISO/IEC 7810 ID-1 (~1.586:1)
+BROWSER_SCREEN_ASPECT_RATIO = 16.0 / 10.0  # 16:10 desktop browser viewport (1.6:1)
+
+
+def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
+    """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
+    chip_grp = None
+    if show_chip:
+        cw, ch = eff_w * 0.145, eff_h * 0.185
+        chip_rect = RoundedRectangle(
+            corner_radius=ch * 0.18, width=cw, height=ch,
+            fill_color=C.GOLD, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.3,
+        )
+        chip_h = Line(LEFT * (cw * 0.42), RIGHT * (cw * 0.42), color=C.BG_DEEP, stroke_width=1.2)
+        chip_v1 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(LEFT * (cw * 0.16))
+        chip_v2 = Line(UP * (ch * 0.42), DOWN * (ch * 0.42), color=C.BG_DEEP, stroke_width=1.2).shift(RIGHT * (cw * 0.16))
+        chip_grp = VGroup(chip_rect, chip_h, chip_v1, chip_v2).move_to(
+            [float(body.get_right()[0]) - eff_w * 0.18, float(body.get_center()[1]) + eff_h * 0.04, 0.0]
+        )
+
+    contactless = None
+    if show_contactless:
+        contactless = VGroup(
+            *[
+                Arc(
+                    radius=eff_h * (0.060 + idx * 0.045), start_angle=-0.65, angle=1.30,
+                    color=C.CREAM, stroke_width=1.7, stroke_opacity=0.92 - idx * 0.06,
+                )
+                for idx in range(3)
+            ]
+        ).move_to([float(body.get_left()[0]) + eff_w * 0.16, float(body.get_center()[1]) + eff_h * 0.04, 0.0])
+    return chip_grp, contactless
+
+
+def bank_card_mockup(
+    *,
+    width: float | None = 3.80,
+    height: float | None = None,
+    accent: str = C.GOLD,
+    card_color: str = C.SURFACE_ELEVATED,
+    brand_text: str | None = None,
+    holder_text: str | None = None,
+    number_text: str | None = None,
+    show_chip: bool = True,
+    show_contactless: bool = True,
+    show_stripe: bool = False,
+    bg: str = C.BG,
+):
+    """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(0.90, float(height))
+        eff_w = eff_h * BANK_CARD_ASPECT_RATIO
+    else:
+        eff_w = max(1.40, float(width if width is not None else 3.80))
+        eff_h = eff_w / BANK_CARD_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = eff_h * 0.085
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.06, height=eff_h + 0.06,
+        fill_color=C.SHADOW, fill_opacity=0.45, stroke_width=0,
+    ).shift(RIGHT * 0.08 + DOWN * 0.09)
+    body = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=card_color, fill_opacity=0.96, stroke_color=safe_accent, stroke_width=2.6,
+    )
+    accent_band = RoundedRectangle(
+        corner_radius=0.02, width=eff_w * 0.90, height=eff_h * 0.045,
+        fill_color=safe_accent, fill_opacity=0.88, stroke_width=0,
+    ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
+
+    parts: list = [drop_shadow, body, accent_band]
+    if show_stripe:
+        parts.append(
+            Rectangle(width=eff_w * 0.99, height=eff_h * 0.18, fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0)
+            .move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        )
+
+    chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
+    parts.extend(item for item in (chip_grp, contactless) if item is not None)
+
+    brand_mob = number_mob = holder_mob = None
+    if brand_text:
+        brand_mob = fit_arabic_text(
+            str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        parts.append(brand_mob)
+    if number_text:
+        number_mob = bignum(str(number_text), size=MIN_FONT_SIZE, color=C.TEXT, bg=card_color, weight="NORMAL")
+        max_num_w = eff_w * 0.80
+        cur_num_w = float(number_mob.width)
+        if cur_num_w > max_num_w and cur_num_w > 1e-6:
+            scale_with_font_tracking(number_mob, max_num_w / cur_num_w, base_font_size=MIN_FONT_SIZE)
+        number_mob.move_to([0.0, float(body.get_center()[1]) - eff_h * 0.16, 0.0])
+        parts.append(number_mob)
+    if holder_text:
+        holder_mob = fit_arabic_text(
+            str(holder_text), max_width=eff_w * 0.78, size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=card_color,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
+        ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
+        parts.append(holder_mob)
+
+    card = Group(*parts)
+    card.card_body, card.drop_shadow = body, drop_shadow
+    card.chip, card.contactless = chip_grp, contactless
+    card.brand_mob, card.number_mob, card.holder_mob = brand_mob, number_mob, holder_mob
+    card.card_width, card.card_height, card.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return card
+
+
+def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, show_url_bar: bool, url_text: str | None):
+    """Build the top browser toolbar, traffic-light controls, and optional URL bar."""
+    chrome_h = max(0.32, eff_h * 0.12)
+    chrome_bar = Rectangle(
+        width=eff_w - 0.06, height=chrome_h,
+        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=0,
+    ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
+    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
+        [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
+    )
+    parts: list = [chrome_bar, chrome_div]
+    chrome_mobs: list = [chrome_bar, chrome_div]
+
+    if show_controls:
+        dot_r = min(0.055, chrome_h * 0.16)
+        ctrl_dots = VGroup(
+            Dot(radius=dot_r, color=C.CORAL, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.GOLD, fill_opacity=0.92),
+            Dot(radius=dot_r, color=C.TEAL, fill_opacity=0.92),
+        ).arrange(RIGHT, buff=dot_r * 1.4).move_to(
+            [float(chrome_bar.get_left()[0]) + 0.34, float(chrome_bar.get_center()[1]), 0.0]
+        )
+        parts.append(ctrl_dots)
+        chrome_mobs.append(ctrl_dots)
+
+    url_bar = url_mob = None
+    if show_url_bar:
+        url_w, url_h = eff_w * 0.62, chrome_h * 0.56
+        url_bar = RoundedRectangle(
+            corner_radius=url_h / 2.0, width=url_w, height=url_h,
+            fill_color=C.BG_DEEP, fill_opacity=0.94, stroke_color=C.BORDER, stroke_width=1.0, stroke_opacity=0.72,
+        ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
+        parts.append(url_bar)
+        chrome_mobs.append(url_bar)
+        if url_text:
+            url_mob = bignum(str(url_text), size=MIN_FONT_SIZE, color=C.TEXT_SOFT, bg=C.BG_DEEP, weight="NORMAL")
+            fit_box_with_font_tracking(
+                url_mob, max_width=url_w * 0.86, max_height=url_h * 0.72, base_font_size=MIN_FONT_SIZE,
+            )
+            url_mob.move_to(url_bar.get_center())
+            parts.append(url_mob)
+    return chrome_h, chrome_bar, url_bar, url_mob, parts, chrome_mobs
+
+
+def _browser_viewport(chrome_bar, eff_w: float, eff_h: float, chrome_h: float, title_text: str | None, content_mob):
+    """Build the browser viewport rectangle and fit optional title + content inside it."""
+    vp_w = eff_w - 0.16
+    vp_h = max(0.80, eff_h - chrome_h - 0.18)
+    viewport = Rectangle(
+        width=vp_w, height=vp_h,
+        fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_color=C.BORDER, stroke_width=0.9, stroke_opacity=0.75,
+    ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
+
+    title_mob = None
+    inner_items: list = []
+    if title_text:
+        title_mob = fit_arabic_text(
+            str(title_text), max_width=vp_w * 0.86, size=SIZE.subhead, color=C.CREAM, bg=C.BG_DEEP,
+            max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="Bold",
+        )
+        inner_items.append(title_mob)
+    if content_mob is not None:
+        inner_items.append(content_mob)
+
+    inner = None
+    if inner_items:
+        inner = Group(*inner_items).arrange(DOWN, buff=0.18)
+        fit_box_with_font_tracking(inner, max_width=vp_w * 0.88, max_height=vp_h * 0.86)
+        inner.move_to(viewport.get_center())
+    return viewport, title_mob, inner
+
+
+def browser_screen_mockup(
+    *,
+    width: float | None = 5.60,
+    height: float | None = None,
+    accent: str = C.TEAL,
+    url_text: str | None = None,
+    title_text: str | None = None,
+    content_mob=None,
+    show_controls: bool = True,
+    show_url_bar: bool = True,
+    bg: str = C.BG,
+):
+    """Realistic-proportion 16:10 desktop browser window vector mockup (`~1.60:1` aspect ratio)."""
+    if height is not None and width is None:
+        eff_h = max(1.60, float(height))
+        eff_w = eff_h * BROWSER_SCREEN_ASPECT_RATIO
+    else:
+        eff_w = max(2.40, float(width if width is not None else 5.60))
+        eff_h = eff_w / BROWSER_SCREEN_ASPECT_RATIO
+
+    safe_accent = _ui_color(accent, bg)
+    corner_r = min(0.18, eff_h * 0.045)
+    drop_shadow = RoundedRectangle(
+        corner_radius=corner_r + 0.02, width=eff_w + 0.08, height=eff_h + 0.08,
+        fill_color=C.SHADOW, fill_opacity=0.46, stroke_width=0,
+    ).shift(RIGHT * 0.09 + DOWN * 0.10)
+    frame = RoundedRectangle(
+        corner_radius=corner_r, width=eff_w, height=eff_h,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.98, stroke_color=safe_accent, stroke_width=2.6,
+    )
+
+    chrome_h, chrome_bar, url_bar, url_mob, bar_parts, _bar_chrome = _browser_chrome_bar(
+        frame, eff_w, eff_h, show_controls, show_url_bar, url_text,
+    )
+    viewport, title_mob, inner = _browser_viewport(chrome_bar, eff_w, eff_h, chrome_h, title_text, content_mob)
+
+    parts: list = [drop_shadow, frame, *bar_parts, viewport]
+    if inner is not None:
+        parts.append(inner)
+
+    browser = Group(*parts)
+    browser.frame, browser.drop_shadow = frame, drop_shadow
+    browser.chrome_bar, browser.url_bar = chrome_bar, url_bar
+    browser.viewport, browser.screen = viewport, viewport
+    browser.url_mob, browser.title_mob, browser.content_mob = url_mob, title_mob, content_mob
+    browser.screen_width, browser.screen_height, browser.aspect_ratio = eff_w, eff_h, eff_w / eff_h
+    return browser
 
 
 def _grow_rtl_bars(bars, *, min_w: float = 0.06, bar_rt: float = 1.0, lag_ratio: float = 0.18, run_time: float = 1.35):

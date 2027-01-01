@@ -47,7 +47,6 @@ from components.tokens import (
     contrast_ratio,
     enforce_typography_hierarchy,
     ensure_contrast,
-    resolve_card_opacity,
     text_color,
     ui_color,
     validate_all_apca_pairs,
@@ -328,22 +327,6 @@ def test_atomic_same_line_icon_and_text_alignment():
     row = icon_text_row("shield-fill", big("التحول الرقمي", size=44), C.GOLD)
     assert row.icon_mob.get_center()[0] > row.text_mob.get_center()[0]
     assert abs(row.icon_mob.get_center()[1] - row.text_mob.get_center()[1]) < 0.08
-
-
-@pytest.mark.parametrize(("raw", "expected"), [(0.78, 0.88), (0.82, 0.90), (0.95, 0.94), (0.0, 0.0)])
-def test_resolve_card_opacity_clamped(raw: float, expected: float):
-    """Directive 3 (pure-Python): resolve_card_opacity gently bumps opacity and clamps <= 0.94."""
-    assert resolve_card_opacity(raw) == expected
-
-
-@pytest.mark.requires_manim
-def test_card_and_badge_opacity_bump_rendered():
-    """Directive 3 (Manim): badge/pill opacities are bumped and clamped in [0.84, 0.94]."""
-    from components.badges import big, label_plate, pill
-    pl = label_plate(big("بطاقة", size=38))
-    pi = pill(big("شارة", size=38), C.GOLD)
-    for op in (pl[0].get_fill_opacity(), pi[0].get_fill_opacity()):
-        assert 0.84 <= op <= 0.94, f"Expected bumped translucent opacity in [0.84, 0.94], got {op}"
 
 
 @pytest.mark.requires_manim
@@ -3656,5 +3639,297 @@ def test_live_beats_chains_micro_beats_overlay_budget_and_deferred_transition_sf
     ns["_cine_engine"](sc, "S28_p", mode="show", shot_id="S28", head="H2", head_cue="مبيعات", payload=[])
     assert "S24:لبرّا" in sc._consumed_cues and "S24:beat2" in sc._fired_extra_focus_cues and all(f"S24:{k}" in sc._consumed_cues for k in ("b1", "beat2", "b3", "b4", "b5"))
     assert any(e[0] == "rehook" and e[1] == "rehook.ch04_math_twist" and e[2] <= 85.725 for e in events) and sfx_log == [("transition", "S24SocialAds->S28SalesNotProfit", 115.395)]
+
+
+class _VecStub(list):
+    def copy(self):
+        return _VecStub(self)
+
+    def __add__(self, other):
+        return _VecStub(float(a) + float(b) for a, b in zip(self, other))
+
+    def __sub__(self, other):
+        return _VecStub(float(a) - float(b) for a, b in zip(self, other))
+
+    def __mul__(self, scalar):
+        return _VecStub(float(a) * float(scalar) for a in self)
+
+    __rmul__ = __mul__
+
+    def __neg__(self):
+        return _VecStub(-float(a) for a in self)
+
+
+class _AnimBuilderStub:
+    def __init__(self, mob, **kw):
+        self.mob, self.kw, self.ops = mob, kw, []
+
+    def __call__(self, **kw):
+        return _AnimBuilderStub(self.mob, **{**self.kw, **kw})
+
+    def scale(self, factor):
+        self.ops.append(("scale", float(factor)))
+        return self
+
+    def shift(self, vec):
+        self.ops.append(("shift", tuple(float(v) for v in vec)))
+        return self
+
+    def set_x(self, x):
+        self.ops.append(("set_x", float(x)))
+        return self
+
+
+class _MobStub:
+    def __init__(self, center=(1.0, 2.0, 0.0), width=2.0, height=1.0, fill_op=0.65, stroke_op=0.8, scale_val=1.0):
+        self.center = _VecStub(float(v) for v in center)
+        self.width, self.height = float(width), float(height)
+        self._fill_op, self._stroke_op = float(fill_op), float(stroke_op)
+        self.scale_val, self.rot, self.value = float(scale_val), 0.0, 0.0
+        self.submobjects, self.updaters = [], []
+
+    @property
+    def animate(self):
+        return _AnimBuilderStub(self)
+
+    def get_family(self):
+        return [self]
+
+    def get_center(self):
+        return self.center.copy()
+
+    def get_right(self):
+        return self.center + _VecStub([self.width / 2.0, 0.0, 0.0])
+
+    def get_bottom(self):
+        return self.center + _VecStub([0.0, -self.height / 2.0, 0.0])
+
+    def get_x(self):
+        return float(self.center[0])
+
+    def get_fill_opacity(self):
+        return self._fill_op
+
+    def get_stroke_opacity(self):
+        return self._stroke_op
+
+    def set_fill(self, opacity=1.0):
+        self._fill_op = float(opacity)
+        return self
+
+    def set_stroke(self, opacity=1.0):
+        self._stroke_op = float(opacity)
+        return self
+
+    def copy(self):
+        c = _MobStub(self.center.copy(), self.width, self.height, self._fill_op, self._stroke_op, self.scale_val)
+        c.rot, c.value = self.rot, self.value
+        return c
+
+    def become(self, other):
+        self.center, self.width, self.height = other.center.copy(), other.width, other.height
+        self._fill_op, self._stroke_op = other._fill_op, other._stroke_op
+        self.scale_val, self.rot = other.scale_val, other.rot
+        return self
+
+    def stretch(self, factor, axis):
+        if axis == 0:
+            self.width *= float(factor)
+        else:
+            self.height *= float(factor)
+        return self
+
+    def scale(self, factor, about_point=None):
+        f = float(factor)
+        self.scale_val *= f
+        self.width *= f
+        self.height *= f
+        if about_point is not None:
+            ap = _VecStub(float(v) for v in about_point)
+            self.center = ap + (self.center - ap) * f
+        return self
+
+    def rotate(self, angle, about_point=None):
+        self.rot += float(angle)
+        return self
+
+    def shift(self, vec):
+        self.center = self.center + _VecStub(float(v) for v in vec)
+        return self
+
+    def move_to(self, pt):
+        self.center = _VecStub(float(v) for v in pt)
+        return self
+
+    def set_value(self, val):
+        self.value = float(val)
+        return self
+
+
+def test_play_cine_step_count_snapshot_reveals_and_succession_drift(repo_ast_cache):
+    """Verify _play_cine_step count (_final_value), snapshot growx/growy/from, and Succession+drift for stamp/tug/pulse."""
+    _Update = type("_Update", (), {"__init__": lambda self, mob, fn: (setattr(self, "mobject", mob), setattr(self, "fn", fn)) and None})
+    _Succ = type("_Succ", (), {"__init__": lambda self, *anims: setattr(self, "anims", anims)})
+    play_log: list[tuple] = []
+
+    def _play(*anims, **kw):
+        play_log.append((anims, kw))
+        for a in anims:
+            if isinstance(a, _Update):
+                for alpha in (0.0, 0.5, 1.0):
+                    a.fn(a.mobject, alpha)
+
+    sc = SimpleNamespace(add=lambda *_m: None, remove=lambda *_m: None, play=_play)
+    fn_map = {n.name: n for n in repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py").body if isinstance(n, ast.FunctionDef)}
+    ns: dict[str, object] = {
+        "np": SimpleNamespace(array=lambda vals, dtype=float: _VecStub(float(v) for v in vals)),
+        "LEFT": _VecStub([-1.0, 0.0, 0.0]), "RIGHT": _VecStub([1.0, 0.0, 0.0]), "VMobject": _MobStub,
+        "Create": lambda m: ("Create", m), "Rotate": lambda m, **kw: ("Rotate", m, kw),
+        "Succession": _Succ, "UpdateFromAlphaFunc": _Update, "pop_in": lambda m, **kw: ("pop_in", m, kw),
+        "_snapshot_family_opacity": arabic._snapshot_family_opacity, "_restore_family_opacity": arabic._restore_family_opacity,
+        "EASE": SimpleNamespace(enter="enter", standard="standard", expressive="expressive", expressive_enter="expressive_enter"),
+        "_cue_run_time": lambda *_a, **_kw: 0.8, "cue_word_timestamps": lambda *_a, **_kw: None,
+        "reveal_text": lambda *_a, **_kw: None, "_build_step_reveal_anim": lambda m, k, mode="show": (("step", m, k), "enter"),
+    }
+    exec(compile(ast.Module(body=[fn_map["_play_cine_step"]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+    play_step, plate = ns["_play_cine_step"], _MobStub()
+
+    cnt = _MobStub()
+    cnt._final_value = 250.0
+    play_step(sc, cnt, "count", plate_mob=plate)
+    assert cnt.value == 250.0 and isinstance(play_log[-1][0][0], _Update) and len(play_log[-1][0]) == 2
+
+    for kind, attr, expected in (("growx", "width", 2.0), ("growy", "height", 1.0)):
+        play_log.clear()
+        m = _MobStub(center=(1.5, -0.5, 0.0), width=2.0, height=1.0, fill_op=0.45, stroke_op=0.75)
+        play_step(sc, m, kind, plate_mob=plate)
+        anims = play_log[0][0]
+        assert len(play_log) == 1 and isinstance(anims[0], _Update) and not any(isinstance(a, tuple) and a[0] == "pop_in" for a in anims)
+        assert abs(getattr(m, attr) - expected) < 1e-6 and abs(m.get_fill_opacity() - 0.45) < 1e-6
+
+    play_log.clear()
+    fm = _MobStub(center=(2.0, 1.0, 0.0), fill_op=0.55)
+    fm._from_shift, fm._from_scale, fm._from_rot = [1.0, -0.5, 0.0], 0.0, 0.4
+    play_step(sc, fm, "from", plate_mob=plate)
+    assert len(play_log) == 1 and isinstance(play_log[0][0][0], _Update)
+    assert all(abs(a - b) < 1e-9 for a, b in zip(fm.get_center(), [2.0, 1.0, 0.0])) and abs(fm.get_fill_opacity() - 0.55) < 1e-6
+
+    for kind, sub_count in (("stamp", 3), ("tug", 4), ("pulse", 3)):
+        play_log.clear()
+        play_step(sc, _MobStub(), kind, plate_mob=plate)
+        anims = play_log[0][0]
+        assert len(play_log) == 1 and isinstance(anims[0], _Succ) and len(anims[0].anims) == sub_count
+        assert isinstance(anims[1], _AnimBuilderStub) and anims[1].mob is plate
+
+
+def test_cine_engine_skips_header_on_animated_shots(repo_ast_cache):
+    """Verify _cine_engine only builds header() when animate_mode is False."""
+    fn_map = {n.name: n for n in repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py").body if isinstance(n, ast.FunctionDef)}
+    header_calls: list[int] = []
+    static_mounts: list[object] = []
+    noop = lambda *_a, **_kw: None
+    ns: dict[str, object] = {
+        "C": SimpleNamespace(BG="#000"),
+        "HEADLINE_MAX_WIDTH": 10.0,
+        "Group": lambda *a: list(a),
+        "_anchor_plate_behind_3d": noop,
+        "header": lambda: (header_calls.append(1), "LOGO")[1],
+        "ensure_logo": noop,
+        "place_headline": noop,
+        "_cine_static_mount": lambda _sc, _p, _m, _h, _it, logo: static_mounts.append(logo),
+        "_reveal_show_body": lambda *_a, **_kw: ([], set(), [], None),
+        "_attach_fg_motion_or_default": lambda *_a, **_kw: [],
+        "_run_budgeted_micro_beats": noop,
+        "_bounded_kinetic_hold": noop,
+        "store_shot": noop,
+    }
+    exec(compile(ast.Module(body=[fn_map["_cine_engine"]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
+
+    sc_anim = SimpleNamespace(animate_mode=True, camera=SimpleNamespace(background_color=None))
+    ns["_cine_engine"](sc_anim, "plate", mode="show", payload=[])
+    assert header_calls == [] and static_mounts == []
+
+    sc_static = SimpleNamespace(animate_mode=False, camera=SimpleNamespace(background_color=None))
+    ns["_cine_engine"](sc_static, "plate", mode="show", payload=[])
+    assert len(header_calls) == 1 and static_mounts == ["LOGO"]
+
+
+def test_write_rtl_and_pop_in_public_manim_animation_contracts():
+    """Verify WriteRTL and PopIn pass introducer=True, omit clean_up_from_scene, and PopIn interpolates from starting_mobject."""
+    class _BaseAnim:
+        def __init__(self, mobject, **kw):
+            self.mobject, self.introducer, self.starting_mobject = mobject, kw.get("introducer", False), None
+
+        def begin(self):
+            self.starting_mobject = self.mobject.copy()
+
+        def finish(self):
+            pass
+
+    WriteRTL = arabic._build_write_rtl_class(_BaseAnim)
+    PopIn = arabic._build_pop_in_class(_BaseAnim, type("_Img", (), {}), _MobStub)
+    assert "clean_up_from_scene" not in WriteRTL.__dict__ and "clean_up_from_scene" not in PopIn.__dict__
+    assert WriteRTL(_MobStub()).introducer is True
+
+    p_mob = _MobStub(center=(3.0, -1.0, 0.0), scale_val=1.0, fill_op=0.42, stroke_op=0.68)
+    p_anim = PopIn(p_mob, shift=_VecStub([0.0, 0.5, 0.0]), scale=0.0)
+    assert p_anim.introducer is True
+    p_anim.begin()
+    assert p_mob.get_fill_opacity() == 0.0 and p_mob.get_stroke_opacity() == 0.0
+    p_anim.interpolate_mobject(0.5)
+    assert abs(p_mob.scale_val - 0.5) < 1e-9 and abs(p_mob.get_fill_opacity() - 0.42) < 1e-9
+    assert all(abs(a - b) < 1e-9 for a, b in zip(p_mob.center, [3.0, -1.25, 0.0]))
+    p_anim.interpolate_mobject(1.0)
+    assert abs(p_mob.scale_val - 1.0) < 1e-12 and abs(p_mob.get_fill_opacity() - 0.42) < 1e-9
+    assert all(abs(a - b) < 1e-12 for a, b in zip(p_mob.center, [3.0, -1.0, 0.0]))
+
+
+def test_components_public_manim_api_and_mockup_boundaries(repo_ast_cache):
+    """Enforce zero private Manim API overrides/mutations in components/ and mockup relocation to shots10_obstacles.py."""
+    comp_dir = REPO_ROOT / "components"
+    for py_path in sorted(comp_dir.glob("*.py")):
+        tree = repo_ast_cache.get_tree(py_path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                assert node.name != "_set_submobjects_from_number", f"{py_path.name} overrides _set_submobjects_from_number"
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in ("_set_submobjects_from_number", "_get_num_string", "_font_size"), (
+                    f"{py_path.name} accesses private Manim attribute .{node.attr}"
+                )
+            if isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Attribute) and tgt.attr == "submobjects":
+                        raise AssertionError(f"{py_path.name} directly assigns .submobjects =")
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr":
+                if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) and node.args[1].value == "_font_size":
+                    raise AssertionError(f"{py_path.name} reads private _font_size via getattr")
+
+    # Dead symbols removed from components/
+    assert not hasattr(tok, "SMPTE_SAFE_RATIO")
+    assert not hasattr(tok, "resolve_card_opacity")
+    sync_tree = repo_ast_cache.get_tree(comp_dir / "sync.py")
+    redefined_wcag = {
+        tgt.id
+        for n in sync_tree.body
+        if isinstance(n, ast.Assign)
+        for tgt in n.targets
+        if isinstance(tgt, ast.Name) and tgt.id in {"WCAG_AA_NORMAL", "WCAG_AA_LARGE", "WCAG_AAA_NORMAL", "WCAG_AAA_LARGE"}
+    }
+    assert not redefined_wcag, f"components/sync.py redefines WCAG constants: {redefined_wcag}"
+
+    cards_fns = {n.name for n in repo_ast_cache.get_tree(comp_dir / "cards.py").body if isinstance(n, ast.FunctionDef)}
+    assert "bank_card_mockup" not in cards_fns and "browser_screen_mockup" not in cards_fns
+
+    ch10_tree = repo_ast_cache.get_tree(REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters" / "shots10_obstacles.py")
+    ch10_fns = {n.name: n for n in ch10_tree.body if isinstance(n, ast.FunctionDef)}
+    for fn_name in ("bank_card_mockup", "_browser_chrome_bar", "_browser_viewport", "browser_screen_mockup"):
+        assert fn_name in ch10_fns, f"Expected {fn_name} in shots10_obstacles.py"
+    assert "scale_with_font_tracking" in repo_ast_cache.call_names(ch10_fns["bank_card_mockup"])
+    assert "fit_box_with_font_tracking" in repo_ast_cache.call_names(ch10_fns["_browser_chrome_bar"])
+    assert "fit_box_with_font_tracking" in repo_ast_cache.call_names(ch10_fns["_browser_viewport"])
+    for fn_name in ("bank_card_mockup", "_browser_chrome_bar", "_browser_viewport"):
+        calls = repo_ast_cache.call_names(ch10_fns[fn_name])
+        assert "scale_to_fit_width" not in calls and "scale_to_fit_height" not in calls
+
 
 
