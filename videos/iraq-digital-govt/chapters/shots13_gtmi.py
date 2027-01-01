@@ -8,9 +8,12 @@ diagram, and baseline target-marker meters) with continuous multi-layered Manim 
 from __future__ import annotations
 
 from episode_facts import (
+    GTMI_IRAQ_GROUP_LABEL_AR,
     GTMI_IRAQ_SCORE,
+    GTMI_JORDAN_GROUP_LABEL_AR,
     GTMI_JORDAN_SCORE,
     GTMI_JORDAN_SCORE_AR,
+    GTMI_SAUDI_GROUP_LABEL_AR,
     GTMI_SAUDI_SCORE,
     GTMI_SAUDI_SCORE_AR,
     GTMI_SCALE_LABEL_AR,
@@ -649,7 +652,7 @@ class S107RealProblem(ShotScene):
 
 
 class S108SaudiJordan(ShotScene):
-    """Animated 3-country racing 3D bar chart (السعودية 99.64, الأردن 91.40, العراق 46.42) + dynamic gap counters."""
+    """Animated 3-country GTMI 2025 bar chart (Saudi A 99.64, Jordan A 91.40, Iraq C 46.42) + gap counters."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -665,9 +668,9 @@ class S108SaudiJordan(ShotScene):
 
         chart = bar_chart_rtl(
             [
-                ("السعودية · الفئة A", GTMI_SAUDI_SCORE, GTMI_SAUDI_SCORE_AR, C.GREEN_TINT),
-                ("الأردن · الفئة A", GTMI_JORDAN_SCORE, GTMI_JORDAN_SCORE_AR, C.SKY_TINT),
-                ("العراق · الفئة B", GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_TINT),
+                (GTMI_SAUDI_GROUP_LABEL_AR, GTMI_SAUDI_SCORE, GTMI_SAUDI_SCORE_AR, C.GREEN_TINT),
+                (GTMI_JORDAN_GROUP_LABEL_AR, GTMI_JORDAN_SCORE, GTMI_JORDAN_SCORE_AR, C.SKY_TINT),
+                (GTMI_IRAQ_GROUP_LABEL_AR, GTMI_IRAQ_SCORE, GTMI_2DP, C.GOLD_TINT),
             ],
             max_value=100.0,
             width=10.8,
@@ -679,24 +682,29 @@ class S108SaudiJordan(ShotScene):
         )
         sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
-        saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.22", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        saudi_unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
-        saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
-        saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
-        saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
+        def _gap_counter(delta: str, label: str, col: str) -> tuple[VGroup, VGroup]:
+            plus_grp = VGroup(
+                bignum("+", size=SIZE.h1, color=col, bg=C.BG),
+                bignum(delta, size=SIZE.h1, color=col, bg=C.BG),
+            ).arrange(RIGHT, buff=0.04)
+            unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
+            top = rtl_row(plus_grp, unit, buff=0.22, aligned_edge=DOWN)
+            lbl = ar_body_line(label, size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
+            return plus_grp, rtl_stack(top, lbl, buff=0.10, aligned_edge=RIGHT)
 
-        jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("44.98", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        jordan_unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
-        jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
-        jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
-        jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
+        saudi_plus, saudi_gap = _gap_counter("53.22", "فارق السعودية", C.GREEN_TINT)
+        jordan_plus, jordan_gap = _gap_counter("44.98", "فارق الأردن", C.SKY_TINT)
 
         v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.48)
         gaps = rtl_row(saudi_gap, v_div, jordan_gap, buff=1.15, aligned_edge=ORIGIN)
 
         body = centered_stack(chart, sep, gaps, buff=0.22)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [*fg_float(saudi_gap, freq=1.45, phase=0.0), *fg_float_pulse(jordan_gap, chart.rows[2].fill, freq=1.45, phase=1.4, base_opacity=0.80, pulse_amp=0.18), *fg_pulse(v_div, base_opacity=0.45, amp=0.30)]
+        _fg = [
+            *fg_float(saudi_gap, freq=1.45, phase=0.0),
+            *fg_float_pulse(jordan_gap, chart.rows[2].fill, freq=1.45, phase=1.4, base_opacity=0.80, pulse_amp=0.18),
+            *fg_pulse(v_div, base_opacity=0.45, amp=0.30),
+        ]
         cine(
             self,
             p,

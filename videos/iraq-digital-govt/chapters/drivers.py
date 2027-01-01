@@ -865,17 +865,18 @@ CH08_WORD_CUES = [
     ('s55.work_fields', 'مجالات عمل', 29.81),
     ('s55.beat1', 'وملاك وميزانية', 34.56),
     ('s55.three_groups', 'والحوكمة وتبسيط الإجراءات', 40.91),
-    ('s55.beat2', 'والكتاب المنقول', 47.23),
+    ('s60.transferred', 'والكتاب المنقول', 44.81),
+    ('s60.standalone_q', 'كل مجال دائرة وحدها', 49.50),
     ('rehook.ch08_turning_point', 'وهنا نوصل لأكبر نقطة تحوّل بالقصة كلها', 52.27),
-    ('s55.beat3', 'كوادر هيئة البحث العلمي', 55.98),
-    ('s55.beat4', 'بلا جدول ملاك منشور', 60.86),
+    ('s60.beat1', 'كوادر هيئة البحث العلمي', 55.98),
+    ('s60.beat2', 'بلا جدول ملاك منشور', 60.86),
     ('s56.company', 'الشركة العامة للأنظمة الإلكترونية', 66.86),
     ('s56.industry', 'شنو مصيرها', 69.20),
     ('s57.staff', 'تنتقل بملاكاتها', 70.39),
     ('s57.assets', 'وأصولها ومقراتها', 71.18),
     ('s57.beat1', 'تابعة لوزارة الصناعة والمعادن', 76.35),
     ('s57.beat2', 'لتجهيز فروع شركة', 79.50),
-    ('s60.transferred', 'فالسؤال يبقى', 82.24),
+    ('s57.beat3', 'فالسؤال يبقى', 82.24),
     ('s61.one_roof', 'الجديد هو جمع أدوات', 84.95),
     ('s61.clear_powers', 'قوة إذا الصلاحيات واضحة', 87.41),
     ('s62.disappeared', 'واختفاء «العلوم والتكنولوجيا»', 90.84),
@@ -900,7 +901,7 @@ class Chapter08(ChapterDriver):
     }
     SHOTS = (
         _s08.S54NotFromZero, _s08.S59WhereFrom, _s08.S55SevenDirectorates,
-        _s08.S56TheCompany, _s08.S57TransferScope, _s08.S60StandaloneOrMerged,
+        _s08.S60StandaloneOrMerged, _s08.S56TheCompany, _s08.S57TransferScope,
         _s08.S61ToolsExisted, _s08.S62NameShrunk, _s08.S65NotCosmetic,
     )
     RETENTION_BEATS = (

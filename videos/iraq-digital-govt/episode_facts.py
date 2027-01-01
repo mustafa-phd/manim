@@ -47,13 +47,17 @@ class EpisodeFacts:
     gtmi_jordan_score_ar: str = "91.40"
     gtmi_economies_count_ar: str = "197 اقتصاداً"
     gtmi_scale_label_ar: str = "من 100 · 197 اقتصاداً"
+    gtmi_saudi_group_label_ar: str = "السعودية · الفئة A"
+    gtmi_jordan_group_label_ar: str = "الأردن · الفئة A"
+    gtmi_iraq_group_label_ar: str = "العراق · الفئة C"
 
     # Jordan's former & current ministry names (used strictly for Jordan in S109JordanOneEntity)
     jordan_former_ministry_name_ar: str = "وزارة الاتصالات وتكنولوجيا المعلومات"
     jordan_current_ministry_name_ar: str = "وزارة الاقتصاد الرقمي والريادة"
 
-    # Mudher Mohammed Salih canonical official title
+    # Mudher Mohammed Salih & Mustafa Sanad canonical official titles
     mudher_salih_title_ar: str = "المستشار المالي لرئيس الوزراء"
+    mustafa_sanad_title_ar: str = "وزير الاتصالات مصطفى سند"
 
     # Hedged tax basis comparison strip (script-round36.txt:L45)
     tax_basis_hedged_strip_ar: str = "أساس الحساب ممكن يختلف بين النسبتين"
@@ -213,9 +217,13 @@ GTMI_JORDAN_SCORE: float = EPISODE_FACTS.gtmi_jordan_score
 GTMI_JORDAN_SCORE_AR: str = EPISODE_FACTS.gtmi_jordan_score_ar
 GTMI_ECONOMIES_COUNT_AR: str = EPISODE_FACTS.gtmi_economies_count_ar
 GTMI_SCALE_LABEL_AR: str = EPISODE_FACTS.gtmi_scale_label_ar
+GTMI_SAUDI_GROUP_LABEL_AR: str = EPISODE_FACTS.gtmi_saudi_group_label_ar
+GTMI_JORDAN_GROUP_LABEL_AR: str = EPISODE_FACTS.gtmi_jordan_group_label_ar
+GTMI_IRAQ_GROUP_LABEL_AR: str = EPISODE_FACTS.gtmi_iraq_group_label_ar
 JORDAN_FORMER_MINISTRY_NAME_AR: str = EPISODE_FACTS.jordan_former_ministry_name_ar
 JORDAN_CURRENT_MINISTRY_NAME_AR: str = EPISODE_FACTS.jordan_current_ministry_name_ar
 MUDHER_SALIH_TITLE_AR: str = EPISODE_FACTS.mudher_salih_title_ar
+MUSTAFA_SANAD_TITLE_AR: str = EPISODE_FACTS.mustafa_sanad_title_ar
 TAX_BASIS_HEDGED_STRIP_AR: str = EPISODE_FACTS.tax_basis_hedged_strip_ar
 DATA_GOVERNANCE_COMMITTEE_AR: str = EPISODE_FACTS.data_governance_committee_ar
 DATA_GOVERNANCE_FRAMEWORK_AR: str = EPISODE_FACTS.data_governance_framework_ar
@@ -415,6 +423,16 @@ def _audit_scene_fact_parity(
             f"{sf_name}:{cls_lineno} ({cls_name}): wrong title 'المستشار الاقتصادي' for Mudher Mohammed Salih; "
             "bind MUDHER_SALIH_TITLE_AR ('المستشار المالي لرئيس الوزراء') from episode_facts.py"
         )
+    if "النائب مصطفى سند" in joined_text:
+        hits.append(
+            f"{sf_name}:{cls_lineno} ({cls_name}): outdated title 'النائب مصطفى سند' for Minister of Communications Mustafa Sanad; "
+            "bind MUSTAFA_SANAD_TITLE_AR ('وزير الاتصالات مصطفى سند') from episode_facts.py"
+        )
+    if "الفئة B" in joined_text and ("العراق" in joined_text or "GTMI_IRAQ_SCORE" in names):
+        hits.append(
+            f"{sf_name}:{cls_lineno} ({cls_name}): wrong GTMI 2025 group 'الفئة B' paired with Iraq/GTMI_IRAQ_SCORE; "
+            "bind GTMI_IRAQ_GROUP_LABEL_AR ('العراق · الفئة C') from episode_facts.py"
+        )
     if cls_name == "S109JordanOneEntity":
         has_former = "JORDAN_FORMER_MINISTRY_NAME_AR" in names or "وزارة الاتصالات وتكنولوجيا المعلومات" in joined_text
         has_current = "JORDAN_CURRENT_MINISTRY_NAME_AR" in names or "وزارة الاقتصاد الرقمي والريادة" in joined_text
@@ -475,6 +493,8 @@ def audit_shot_class_facts(
                 violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Saudi score string {sval!r}; bind GTMI_SAUDI_SCORE_AR from episode_facts.py")
             if re.search(r"\b91\.40?\b", sval) and not has_jordan_const:
                 violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Jordan score string {sval!r}; bind GTMI_JORDAN_SCORE_AR from episode_facts.py")
+            if "الفئة B" in sval and ("العراق" in sval or "GTMI_IRAQ_SCORE" in names):
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): wrong GTMI 2025 Iraq group {sval!r}; bind GTMI_IRAQ_GROUP_LABEL_AR ('العراق · الفئة C') from episode_facts.py")
 
     if "CBI_OFFICIAL_RATE_2025_AR" not in names and "CBI_OFFICIAL_RATE_2025_IQD" not in names:
         for lineno, sval in str_constants:
@@ -578,9 +598,12 @@ __all__ = [
     "ESIGN_INSTRUCTIONS_ISSUER_AR",
     "EpisodeFacts",
     "GTMI_ECONOMIES_COUNT_AR",
+    "GTMI_IRAQ_GROUP_LABEL_AR",
     "GTMI_IRAQ_SCORE",
+    "GTMI_JORDAN_GROUP_LABEL_AR",
     "GTMI_JORDAN_SCORE",
     "GTMI_JORDAN_SCORE_AR",
+    "GTMI_SAUDI_GROUP_LABEL_AR",
     "GTMI_SAUDI_SCORE",
     "GTMI_SAUDI_SCORE_AR",
     "GTMI_SCALE_LABEL_AR",
@@ -595,6 +618,7 @@ __all__ = [
     "MERGED_ENTITIES_FULL_AR",
     "MINISTRY_GROUP_MONEY_SERVICES_AR",
     "MUDHER_SALIH_TITLE_AR",
+    "MUSTAFA_SANAD_TITLE_AR",
     "NON_OIL_REVENUE_IQD_TRILLIONS",
     "NON_OIL_REVENUE_USD_BILLIONS",
     "PARLIAMENT_VOTE_DATE_AR",

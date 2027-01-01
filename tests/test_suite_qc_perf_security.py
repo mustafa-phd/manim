@@ -9460,3 +9460,94 @@ def test_outer_margin_backdrop_luminance_gate_and_numpy_pil_parity(
     res_lit = qc_local.audit_clips_directory(episode_dir=lit_ep, **kw)
     assert not any("outer_margin_luminance" in v for v in res_lit["violations"])
 
+
+def test_sources_stdlib_validator_parity_freshness_and_strict_export(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, live_sources_payloads
+):
+    """Stdlib Draft-07 validator, unresolved parity, log freshness, and strict _audit_sources_export fail closed."""
+    from pipeline import sources_tool as st
+
+    monkeypatch.setitem(sys.modules, "jsonschema", None)
+    errs: list[str] = []
+    st._lint_jsonschema(REPO_ROOT / "plan" / "sources.schema.json", REPO_ROOT / "plan" / "sources.json", errs)
+    assert errs == []
+    bad_cat = live_sources_payloads.catalog_copy()
+    bad_cat["updated_at"] = "not-a-date"
+    bad_errs: list[str] = []
+    st._lint_jsonschema(
+        REPO_ROOT / "plan" / "sources.schema.json", REPO_ROOT / "plan" / "sources.json", bad_errs, catalog=bad_cat
+    )
+    assert bad_errs and "jsonschema validation failed" in bad_errs[0]
+    ep = tmp_path / "videos" / "ep"
+    ep.mkdir(parents=True)
+    (ep / "script.txt").write_text("كلمة أولى ثانية ثالثة\n", encoding="utf-8")
+    (ep / "episode.json").write_text(
+        json.dumps({"script_filename": "script.txt", "verification": {"unresolved_item_numbers": [141, 145]}}),
+        encoding="utf-8",
+    )
+    p_errs: list[str] = []
+    st._lint_episode_unresolved_parity(ep, {"unresolved_claims": [{"item_number": 141}]}, p_errs)
+    assert p_errs and "unresolved_item_numbers" in p_errs[0]
+    log_p = ep / "ver.md"
+    log_p.write_text("stale log without hash\n", encoding="utf-8")
+    l_errs: list[str] = []
+    st._lint_verification_log(str(log_p), set(), l_errs, ep_dir=ep)
+    assert any("SHA-256" in e for e in l_errs) and any("word count" in e for e in l_errs)
+    (tmp_path / "pipeline").mkdir(parents=True)
+    (tmp_path / "pipeline" / "sources_tool.py").write_text("# stub\n", encoding="utf-8")
+
+    def _fake_sources(args, **_kw):
+        return (0, "https://example.org/p/1\n", "") if args == ["export-youtube"] else (1, "", "ERROR: bad")
+
+    res = qc_local._audit_sources_export(tmp_path, sources_runner=_fake_sources)
+    assert res["ok"] is False and any("ERROR: bad" in v for v in res["violations"])
+
+
+def test_driver_word_cues_max_hold_and_topic_alignment_gates(tmp_path: Path, write_files, write_json):
+    """_audit_driver_word_cues flags >35s single-shot holds and mismatched shot-topic narration windows."""
+    ep = tmp_path / "videos" / "hold_demo"
+    filler = " ".join(f"نص{i}" for i in range(25))
+    narration = f"بداية الفصل سبع دوائر ومجالات عمل كثيرة {filler} سؤال الشركة والأنظمة."
+    write_files({"script.txt": narration + "\n"}, root=ep)
+    write_json(ep / "script_segments.json", {"segments": [{"segment_id": "seg_0001", "chapter": 8, "ar": narration}]})
+    drv = (
+        'CH08_WORD_CUES = [("s55.seven_fields", "سبع دوائر", 0.0), ("s60.transferred", "سؤال الشركة", 42.0)]\n'
+        "class Chapter08:\n    SHOTS = (_s08.S55SevenDirectorates, _s08.S60StandaloneOrMerged)\n"
+    )
+    write_files({"chapters/drivers.py": drv}, root=ep)
+    res = qc_local._audit_driver_word_cues(ep, "videos/hold_demo", strict_max_hold=True)
+    joined = "\n".join(res["violations"])
+    assert res["ok"] is False and "max-hold" in joined and "S60StandaloneOrMerged" in joined
+
+
+def test_episode_facts_sanad_gtmi_group_and_shot_deps_ast_parity(tmp_path: Path, write_files, write_json):
+    """Episode facts gate rejects outdated Sanad MP title & Iraq Group B; shot_deps AST gate catches missing modules."""
+    ep = tmp_path / "videos" / "iraq-digital-govt"
+    write_files(
+        {
+            "chapters/shots10_obstacles.py": (
+                "from episode_facts import EPISODE_FACTS\n"
+                "class S86SameSlogan:\n    def construct(self): return 'النائب مصطفى سند'\n"
+            ),
+            "chapters/shots13_gtmi.py": (
+                "from episode_facts import GTMI_IRAQ_SCORE\n"
+                "class S108SaudiJordan:\n    def construct(self): return ('العراق · الفئة B', GTMI_IRAQ_SCORE)\n"
+            ),
+            "chapters/drivers.py": (
+                "from chapters import shots10_obstacles as _s10\n"
+                "from chapters import shots11_data as _s11\n"
+                "class Chapter11:\n    SHOTS = (_s10.S86SameSlogan, _s11.S88FearNotTransfer)\n"
+            ),
+        },
+        root=ep,
+    )
+    write_json(ep / "episode.json", {"chapters": [{"scene": "Chapter11", "shot_deps": ["chapters/shots11_data.py"]}]})
+    facts_res = qc_local.check_episode_facts_caveats(episode_dir=ep, repo_root=tmp_path)
+    joined = "\n".join(facts_res["violations"])
+    assert facts_res["ok"] is False and "النائب مصطفى سند" in joined and "الفئة B" in joined
+    deps_res = qc_local._audit_episode_shot_deps_parity(ep, "videos/iraq-digital-govt")
+    assert deps_res["ok"] is False and any("shots10_obstacles.py" in v for v in deps_res["violations"])
+    live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
+    assert qc_local._audit_episode_shot_deps_parity(live_ep, "videos/iraq-digital-govt")["ok"] is True
+
+

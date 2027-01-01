@@ -20,6 +20,7 @@ from episode_facts import (
     DISPUTE_MECHANISM_CAVEAT_AR,
     DISPUTE_PROTECTION_HEDGED_AR,
     EPISODE_FACTS,
+    MUSTAFA_SANAD_TITLE_AR,
 )
 from manim import (
     DOWN,
@@ -1500,7 +1501,7 @@ class S85WhoIsResponsible(ShotScene):
 
 
 class S86SameSlogan(ShotScene):
-    """Large Dual 2:3 Portraits (مصطفى سند & محمد الدراجي) + Live Animated Slogan Audio Waveform."""
+    """Dual 2:3 ministerial portraits (مصطفى سند & محمد الدراجي) with animated slogan audio waveform."""
 
     def construct(self):
         p = plate("s86_digital_sovereignty_center.jpg", darken=0.42, tint=0.46)
@@ -1511,42 +1512,63 @@ class S86SameSlogan(ShotScene):
             title_size=SIZE.main_title,
         )
 
-        sanad_portrait = framed_portrait_clean(
-            "مصطفى سند.png",
-            width=3.20,
-            height=4.80,
-            border=SKY,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-        darraji_portrait = framed_portrait_clean(
-            "محمد صاحب الدراجي.png",
-            width=3.20,
-            height=4.80,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.22),
-        )
-        enforce_uniform_portrait_dimensions(
-            [sanad_portrait, darraji_portrait], width=3.20, height=4.80
-        )
-        sanad_label = ar_body_line("النائب مصطفى سند", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=3.4, alignment="CENTER", strict_single_line=True)
-        darraji_label = ar_body_line("الوزير محمد الدراجي", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=3.4, alignment="CENTER", strict_single_line=True)
-        sanad_unit = centered_stack(sanad_portrait, sanad_label, buff=0.10)
-        darraji_unit = centered_stack(darraji_portrait, darraji_label, buff=0.10)
+        portraits = [
+            framed_portrait_clean(
+                "مصطفى سند.png", width=3.04, height=4.56, border=SKY, border_width=10, focus=(0.5, 0.22)
+            ),
+            framed_portrait_clean(
+                "محمد صاحب الدراجي.png", width=3.04, height=4.56, border=GOLD, border_width=10, focus=(0.5, 0.22)
+            ),
+        ]
+        enforce_uniform_portrait_dimensions(portraits, width=3.04, height=4.56)
+        sanad_portrait, darraji_portrait = portraits
 
-        # CENTER: Animated Slogan Soundwave / Frequency Spectrum Bars
+        sanad_label = ar_body_line(
+            MUSTAFA_SANAD_TITLE_AR,
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.CREAM,
+            max_width=4.2,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        darraji_label = ar_body_line(
+            "الوزير محمد الدراجي",
+            size=SIZE.body,
+            weight="NORMAL",
+            color=C.GOLD_LIGHT,
+            max_width=4.2,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
+        sanad_unit = centered_stack(sanad_portrait, sanad_label, buff=0.14)
+        darraji_unit = centered_stack(darraji_portrait, darraji_label, buff=0.14)
+
         bar_heights = (0.45, 0.95, 1.45, 0.85, 1.65, 0.85, 1.45, 0.95, 0.45)
-        wave_bars = VGroup()
-        for idx, bh in enumerate(bar_heights):
-            col = SKY if idx < 4 else (GOLD if idx > 4 else C.CREAM)
-            wb = RoundedRectangle(corner_radius=0.05, width=0.12, height=bh, fill_color=col, fill_opacity=0.92, stroke_width=0)
-            wave_bars.add(wb)
-        wave_bars.arrange(RIGHT, buff=0.10)
-        slogan_lbl = ar_title("نفس الشعار", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        wave_bars = VGroup(
+            *(
+                RoundedRectangle(
+                    corner_radius=0.05,
+                    width=0.12,
+                    height=bh,
+                    fill_color=SKY if idx < 4 else (GOLD if idx > 4 else C.CREAM),
+                    fill_opacity=0.92,
+                    stroke_width=0,
+                )
+                for idx, bh in enumerate(bar_heights)
+            )
+        ).arrange(RIGHT, buff=0.10)
+        slogan_lbl = ar_title(
+            "نفس الشعار",
+            size=SIZE.card_title,
+            color=C.GOLD_LIGHT,
+            max_width=2.6,
+            alignment="CENTER",
+            strict_single_line=True,
+        )
         center_wave = centered_stack(wave_bars, slogan_lbl, buff=0.26)
 
-        pair = rtl_row(sanad_unit, center_wave, darraji_unit, buff=0.42, aligned_edge=UP)
+        pair = rtl_row(sanad_unit, center_wave, darraji_unit, buff=0.32, aligned_edge=UP)
         center_wave.match_y(sanad_portrait)
         grid.place_in_body(pair, header_mob=hdr, gap=0.26)
 
@@ -1555,14 +1577,24 @@ class S86SameSlogan(ShotScene):
             return [
                 UpdateFromAlphaFunc(
                     wave_bars,
-                    lambda m, alpha: [b.stretch_to_fit_height(max(0.28, base_h[i] * (0.65 + 0.55 * abs(math.sin(alpha * 2.5 * math.pi + i * 0.55))))) for i, b in enumerate(m)],
-                    run_time=1.55, rate_func=EASE.standard,
+                    lambda m, alpha: [
+                        b.stretch_to_fit_height(
+                            max(0.28, base_h[i] * (0.65 + 0.55 * abs(math.sin(alpha * 2.5 * math.pi + i * 0.55))))
+                        )
+                        for i, b in enumerate(m)
+                    ],
+                    run_time=1.55,
+                    rate_func=EASE.standard,
                 ),
                 _pulse_seq((sanad_unit, darraji_unit), scale=1.04, run_time=1.35),
             ]
 
         cine(
-            self, p, hdr, [pair],
+            self,
+            p,
+            hdr,
+            [pair],
             motion=play_motion(_wave_osc),
-            place_head=False, fg_motion=fg_float(pair, amp=0.025, freq=1.35),
+            place_head=False,
+            fg_motion=fg_float(pair, amp=0.025, freq=1.35),
         )

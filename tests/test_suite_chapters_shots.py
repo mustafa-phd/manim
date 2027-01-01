@@ -1650,7 +1650,7 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
     )
     assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S66NoExplanation") is None
     s13_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots13_gtmi.py"))
-    assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings)) and any("العراق · الفئة B" in s for s in s13_strings)
+    assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings)) and not any("الفئة B" in s for s in s13_strings)
     drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     drv_strings = set(repo_ast_cache.string_constants(drv_tree))
     assert "S26:beat1" not in drv_strings and "s38.invention" not in drv_strings
@@ -1888,6 +1888,37 @@ def test_consolidated_rigs_helpers_and_episode_facts_exports(repo_ast_cache):
     assert not hasattr(ec, "EPISODE_CONFIG") and not hasattr(ec, "SCRIPT_SEGMENTS_FILENAME")
     for dead_sym in ("ALDARRAJI_ADVISOR_END_YEAR", "CASH_OUTSIDE_BANKS_AR", "ECOMMERCE_SALES_AR_FULL", "PROFIT_TAX_LOW_AR"):
         assert not hasattr(ef, dead_sym) and dead_sym not in ef.__all__
+
+
+def test_ch08_s60_order_and_s86_s108_canonical_fact_bindings(repo_ast_cache):
+    """Verify Chapter08 S60StandaloneOrMerged cue ordering and canonical Sanad/GTMI bindings in S86 & S108."""
+    import episode_facts as ef
+
+    for sym in ("MUSTAFA_SANAD_TITLE_AR", "GTMI_SAUDI_GROUP_LABEL_AR", "GTMI_JORDAN_GROUP_LABEL_AR", "GTMI_IRAQ_GROUP_LABEL_AR"):
+        assert hasattr(ef, sym) and sym in ef.__all__
+    assert "وزير الاتصالات" in ef.MUSTAFA_SANAD_TITLE_AR and "الفئة C" in ef.GTMI_IRAQ_GROUP_LABEL_AR
+    s86_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots10_obstacles.py", "S86SameSlogan")
+    s108_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots13_gtmi.py", "S108SaudiJordan")
+    assert "MUSTAFA_SANAD_TITLE_AR" in repo_ast_cache.names_used(s86_cls)
+    assert {"GTMI_SAUDI_GROUP_LABEL_AR", "GTMI_JORDAN_GROUP_LABEL_AR", "GTMI_IRAQ_GROUP_LABEL_AR"}.issubset(
+        repo_ast_cache.names_used(s108_cls)
+    )
+    drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
+    ch08_cls = next(n for n in drv_tree.body if isinstance(n, ast.ClassDef) and n.name == "Chapter08")
+    shots_assign = next(
+        s for s in ch08_cls.body if isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in s.targets)
+    )
+    ch08_shots = [e.attr if isinstance(e, ast.Attribute) else e.id for e in shots_assign.value.elts]
+    assert ch08_shots.index("S60StandaloneOrMerged") == ch08_shots.index("S55SevenDirectorates") + 1
+    ch08_cues = next(
+        ast.literal_eval(n.value)
+        for n in drv_tree.body
+        if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CH08_WORD_CUES" for t in n.targets)
+    )
+    keys = [k for k, _, _ in ch08_cues]
+    assert keys.index("s60.transferred") < keys.index("rehook.ch08_turning_point") < keys.index("s60.beat1")
+    assert any(k == "s57.beat3" and p == "فالسؤال يبقى" for k, p, _ in ch08_cues)
+
 
 
 
