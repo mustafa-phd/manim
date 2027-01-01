@@ -355,12 +355,17 @@ class S90OneRoofOneApp(ShotScene):
         left_col = rtl_stack(ip_lbl, points, buff=0.32, aligned_edge=RIGHT)
         body = rtl_row(phone_rig, feed_stack, left_col, buff=0.46)
         left_col.match_y(phone)
-        feed_stack.match_y(phone)
+        for i in range(3):
+            feed_stack[i].match_y(points.rows[i])
         g.place_in_body(body, header_mob=hdr, gap=0.22)
+        for i in range(3):
+            feed_stack[i].match_y(points.rows[i])
         _fg = [
             ("float", phone, {"amp": 0.03, "freq": 1.5}),
             ("pulse", phone.bio_ring, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0, "scale_amp": 0.05}),
-            ("pulse", feed_stack, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.0}),
+            ("flow", conduits[0], {"color": TEAL, "count": 2, "radius": 0.055, "speed": 0.52}),
+            ("flow", conduits[1], {"color": SKY, "count": 2, "radius": 0.055, "speed": 0.58}),
+            ("flow", conduits[2], {"color": CORAL, "count": 2, "radius": 0.055, "speed": 0.48}),
         ]
         cine(
             self,
@@ -509,8 +514,10 @@ class S92NoDate(ShotScene):
 
 def _build_governance_flow_3d() -> tuple[Group, VGroup, Dot, VGroup]:
     """Build 3-node 3D data-governance flow diagram atop a tilted plinth for S92bDataGovernance."""
+    from manim import UP
+
     def _gov_node(col: str) -> VGroup:
-        return cylinder_3d(radius=0.25, height=0.20, color=col, fill_opacity=0.96, tilt_deg=(24, 0))
+        return cylinder_3d(radius=0.26, height=0.36, color=col, direction=UP, fill_opacity=0.96, tilt_deg=(24, -18))
 
     n_committee = _gov_node(GOLD)
     n_framework = _gov_node(SKY)
@@ -553,7 +560,7 @@ class S92bDataGovernance(ShotScene):
             "حوكمة البيانات", max_width=9.20, size=SIZE.main_title, color=CREAM, bg=C.BG,
             max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
         )
-        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT)
+        date_seal = _editorial_line("17 كانون الأول 2026", GOLD, max_width=6.80, size=SIZE.subhead, color=C.GOLD_LIGHT, role="heading")
         gov_diagram, n_law_gap, gov_pkt, link_approved = _build_governance_flow_3d()
 
         committee_line = _editorial_line(DATA_GOVERNANCE_COMMITTEE_AR, GOLD, max_width=7.10, size=SIZE.body, color=C.GOLD_LIGHT)

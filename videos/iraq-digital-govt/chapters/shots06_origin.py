@@ -46,7 +46,6 @@ from chapters._helpers import (
     rtl_grid,
     rtl_row,
     rtl_stack,
-    timeline_nodes_rtl,
 )
 from chapters._helpers import (
     cine_cued_hud as cine,
@@ -269,7 +268,46 @@ def portrait_pair_uniform(
 
 
 class S37Timeline(ShotScene):
-    """Vertical 4-milestone RTL origin timeline with flowing chronological pulses."""
+    """80%-width RTL 4-milestone 3D institutional timeline with pedestals, icons, and live flow packets."""
+
+    @staticmethod
+    def _build_milestone_stage():
+        from components.arabic import ar_paragraph
+        from components.badges import fit_arabic_text
+        from components.icons import load_icon
+        from components.layout import centered_stack
+        from components.three_d import block_3d, plinth_3d, tower_3d
+
+        milestones = [
+            (STUDY_START_APPROX_DATE_AR, STUDY_START_APPROX_LABEL_AR, GOLD, C.GOLD_LIGHT, 0.78, "file-earmark-text-fill"),
+            ("أيلول 2025", "نهاية المستشارية", TEAL, C.TEAL_LIGHT, 1.12, "briefcase-fill"),
+            ("حزيران 2026", "دراسة الجدوى", SKY, C.SKY_TINT, 1.48, "clipboard-data-fill"),
+            (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", GOLD, C.GOLD_LIGHT, 1.88, "bank2"),
+        ]
+        cols, pedestals, beacons = [], [], []
+        for date_txt, label_txt, accent, txt_col, pillar_h, icon_name in milestones:
+            pillar = tower_3d(height=pillar_h, width=0.74, depth=0.40, color=accent, fill_opacity=0.94, tilt_deg=(16, -20))
+            base = plinth_3d(width=1.42, color=accent, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(pillar, DOWN, buff=0.04)
+            cap = block_3d(width=0.58, height=0.10, depth=0.34, color=C.GOLD_LIGHT if accent == GOLD else accent, fill_opacity=0.92, tilt_deg=(16, -20)).next_to(pillar, UP, buff=0.02)
+            icon_mob = load_icon(icon_name, height=0.42, color=CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
+            pedestal = VGroup(base, pillar, cap, icon_mob)
+            date_mob = fit_arabic_text(date_txt, max_width=2.55, size=30, color=txt_col, bg=C.BG, max_lines=2, aligned_edge=ORIGIN, weight="BOLD")
+            lbl_mob = ar_paragraph(label_txt, size=26, color=CREAM, max_width=2.55, alignment="CENTER", weight="Regular", line_buff=0.08)
+            col = centered_stack(pedestal, centered_stack(date_mob, lbl_mob, buff=0.12), buff=0.20)
+            col.pedestal, col.base, col.beacon = pedestal, base, icon_mob
+            cols.append(col)
+            pedestals.append(pedestal)
+            beacons.append(icon_mob)
+
+        stage = rtl_row(*cols, buff=0.26, aligned_edge=DOWN)
+        ref_base = min((c.base for c in cols), key=lambda m: float(m.get_bottom()[1]))
+        base_y = float(ref_base.get_bottom()[1])
+        for c in cols:
+            c.pedestal.align_to(ref_base, DOWN)
+            c[1].next_to(c.base, DOWN, buff=0.24, coor_mask=[0, 1, 0])
+        rail_y = base_y + 0.07
+        conduit = Line([float(cols[0].base.get_center()[0]), rail_y, 0.0], [float(cols[-1].base.get_center()[0]), rail_y, 0.0], color=GOLD, stroke_width=4.0, stroke_opacity=0.80)
+        return VGroup(conduit, stage), conduit, cols, pedestals, beacons
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -284,44 +322,18 @@ class S37Timeline(ShotScene):
             glow=(0.5, 0.70, (255, 170, 70), 18),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "مسار تأسيس الوزارة",
-            accent=GOLD,
-            title_size=SIZE.main_title,
-        )
-
-        tl = timeline_nodes_rtl(
-            [
-                (STUDY_START_APPROX_DATE_AR, STUDY_START_APPROX_LABEL_AR, C.GOLD_LIGHT),
-                ("أيلول 2025", "نهاية المستشارية", CREAM),
-                ("حزيران 2026", "دراسة الجدوى", C.GOLD_LIGHT),
-                (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", CREAM),
-            ],
-            orientation="vertical",
-            accent=GOLD,
-            max_item_width=9.6,
-            label_size=SIZE.body,
-            tag_size=32,
-            buff=0.30,
-        )
-        grid.place_in_body(tl, header_mob=hdr, gap=0.24)
-
-        # Clean chronological signal line for beat flash (no overlapping halos/packets on 3D nodes)
-        rail_x = float(tl.rail.get_center()[0])
-        pulse_line = Line(
-            [rail_x, float(tl.rail.get_top()[1]) - 0.12, 0],
-            [rail_x, float(tl.rail.get_bottom()[1]) + 0.12, 0],
-            stroke_opacity=0,
+        hdr = grid.header_zone("مسار تأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
+        full_stage, conduit, cols, pedestals, beacons = self._build_milestone_stage()
+        grid.place_in_body(full_stage, header_mob=hdr, gap=0.24, fill_safe_width=True)
+        conduit.put_start_and_end_on(
+            [float(cols[0].base.get_center()[0]), float(cols[0].base.get_center()[1]), 0.0],
+            [float(cols[-1].base.get_center()[0]), float(cols[-1].base.get_center()[1]), 0.0],
         )
 
         def go(scene):
             scene.play(
-                ShowPassingFlash(pulse_line.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=0.95),
-                LaggedStart(
-                    *[Indicate(nd, color=GOLD, scale_factor=1.18) for nd in tl.nodes],
-                    lag_ratio=0.16,
-                    run_time=0.95,
-                ),
+                ShowPassingFlash(conduit.copy().set_stroke(C.GOLD_LIGHT, width=6.0), time_width=0.45, run_time=0.95),
+                LaggedStart(*[Indicate(p, color=GOLD, scale_factor=1.08) for p in pedestals], lag_ratio=0.16, run_time=0.95),
             )
 
         cine(
@@ -329,18 +341,20 @@ class S37Timeline(ShotScene):
             plate_mob,
             [
                 (hdr, "right", "s37.road"),
-                (VGroup(tl.rail, pulse_line), "create", "s37.road"),
-                (tl.rows[0], "right", "s37.apr"),
-                (tl.rows[1], "right", "s37.sep"),
-                (tl.rows[2], "right", "s37.jun"),
-                (tl.rows[3], "right", "s37.oct"),
+                (conduit, "create", "s37.road"),
+                (cols[0], "up", "s37.apr"),
+                (cols[1], "up", "s37.sep"),
+                (cols[2], "up", "s37.jun"),
+                (cols[3], "up", "s37.oct"),
             ],
             motion=go,
             fg_motion=[
-                ("float", tl.nodes[0], {"amp": 0.025, "freq": 1.4, "phase": 0.0}),
-                ("float", tl.nodes[1], {"amp": 0.025, "freq": 1.4, "phase": 0.8}),
-                ("float", tl.nodes[2], {"amp": 0.025, "freq": 1.4, "phase": 1.6}),
-                ("float", tl.nodes[3], {"amp": 0.025, "freq": 1.4, "phase": 2.4}),
+                ("flow", conduit, {"color": C.GOLD_LIGHT, "count": 4, "radius": 0.055, "speed": 0.36}),
+                ("float", pedestals[0], {"amp": 0.025, "freq": 1.4, "phase": 0.0}),
+                ("float", pedestals[1], {"amp": 0.025, "freq": 1.4, "phase": 0.8}),
+                ("float", pedestals[2], {"amp": 0.025, "freq": 1.4, "phase": 1.6}),
+                ("float", pedestals[3], {"amp": 0.025, "freq": 1.4, "phase": 2.4}),
+                ("pulse", beacons[3], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
             ],
         )
 
@@ -440,7 +454,7 @@ class S38Overlap(ShotScene):
                 (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
             ],
             motion=go,
-            fg_motion=[("pulse", ov_band, {"base_op": 0.65, "amp": 0.25, "freq": 2.0})],
+            fg_motion=[("pulse", ov_band, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0})],
         )
 
 
@@ -522,8 +536,8 @@ class S39Study133(ShotScene):
             fg_motion=[
                 ("float", dossier_obj, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
                 ("float", folder_icon, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
-                ("pulse", stamp[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.4}),
-                ("pulse", folder_tab, {"base_op": 0.82, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
+                ("pulse", stamp[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.4}),
+                ("pulse", folder_tab, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -669,9 +683,9 @@ class S41BothExplain(ShotScene):
             motion=go,
             fg_motion=[
                 ("float", venn_prop, {"amp": 0.035, "freq": 1.4}),
-                ("pulse", core_halo, {"base_op": 0.72, "amp": 0.24, "freq": 2.6}),
-                ("pulse", ring_r, {"base_op": 0.75, "amp": 0.20, "freq": 1.9, "phase": 0.0}),
-                ("pulse", ring_l, {"base_op": 0.75, "amp": 0.20, "freq": 1.9, "phase": 1.5}),
+                ("pulse", core_halo, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.6}),
+                ("pulse", ring_r, {"base_opacity": 0.75, "amp": 0.20, "freq": 1.9, "phase": 0.0}),
+                ("pulse", ring_l, {"base_opacity": 0.75, "amp": 0.20, "freq": 1.9, "phase": 1.5}),
             ],
         )
 
@@ -699,8 +713,9 @@ class S42VoteFirstMinister(ShotScene):
             fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
         ).align_to(conf_track, RIGHT).match_y(conf_track)
         conf_bar = VGroup(hemi_3d, VGroup(conf_track, conf_fill)).arrange(DOWN, buff=0.14)
-        col = rtl_stack(speaker_block, divider(color=GOLD, width=6.4, opacity=0.45, stroke_width=1.6), date_row, p1, p2, conf_bar, buff=0.24, aligned_edge=RIGHT)
-        return col, speaker_block, date_row, p1, p2, conf_bar, conf_fill
+        sep_div = divider(color=GOLD, width=6.4, opacity=0.45, stroke_width=1.6)
+        col = rtl_stack(speaker_block, sep_div, date_row, p1, p2, conf_bar, buff=0.24, aligned_edge=RIGHT)
+        return col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -711,7 +726,7 @@ class S42VoteFirstMinister(ShotScene):
         grid = rtl_grid()
         portrait = framed_portrait_clean("darraji", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.5, 0.20))
         title_mob = ar_scaled("نيل الثقة البرلمانية", size=SIZE.main_title, color=CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", weight="BOLD")
-        col, speaker_block, date_row, p1, p2, conf_bar, conf_fill = self._build_confidence_column()
+        col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill = self._build_confidence_column()
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
         def go(scene):
@@ -724,14 +739,14 @@ class S42VoteFirstMinister(ShotScene):
             self, plate_mob,
             [
                 (hdr, "right", "s42.vote"), (portrait, "right", "s42.minister"),
-                (VGroup(speaker_block, date_row), "grow", "s42.box"),
+                (VGroup(speaker_block, sep_div, date_row), "grow", "s42.box"),
                 (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
             motion=go,
             fg_motion=[
                 ("float", conf_bar, {"amp": 0.024, "freq": 1.4}),
-                ("pulse", conf_fill, {"base_op": 0.88, "amp": 0.10, "freq": 2.2}),
-                ("pulse", date_row[0], {"base_op": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
+                ("pulse", conf_fill, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
+                ("pulse", date_row[0], {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0, "phase": 1.0}),
             ],
         )
 
@@ -789,9 +804,10 @@ class S43CvMinistries(ShotScene):
         row3, d3 = _cv_station(ar_date_range("2015", "2016"), "وزير الصناعة والمعادن", CORAL)
 
         rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
+        sep_div = divider(color=GOLD, width=6.60, opacity=0.50, stroke_width=1.6)
         col = rtl_stack(
             speaker_name,
-            divider(color=GOLD, width=6.60, opacity=0.50, stroke_width=1.6),
+            sep_div,
             rows_stack,
             buff=0.34,
             aligned_edge=RIGHT,
@@ -820,7 +836,7 @@ class S43CvMinistries(ShotScene):
             [
                 (hdr, "right", "s43.name"),
                 (portrait, "right", "s43.masters"),
-                (speaker_name, "right", "s43.masters"),
+                (VGroup(speaker_name, sep_div), "right", "s43.masters"),
                 (VGroup(spine_line, spine_pkts), "create", "s43.masters"),
                 (row1, "right", "s43.masters"),
                 (row2, "right", "s43.reconstruction"),
@@ -828,9 +844,9 @@ class S43CvMinistries(ShotScene):
             ],
             motion=go,
             fg_motion=[
-                ("pulse", d1, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.0}),
-                ("pulse", d2, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.8}),
-                ("pulse", d3, {"base_op": 0.85, "amp": 0.15, "freq": 2.2, "phase": 1.6}),
+                ("pulse", d1, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.0}),
+                ("pulse", d2, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.8}),
+                ("pulse", d3, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 1.6}),
             ],
         )
 
@@ -931,7 +947,7 @@ class S44CvVerdict(ShotScene):
             ],
             motion=go,
             fg_motion=[
-                ("pulse", m_exp_bar, {"base_op": 0.90, "amp": 0.10, "freq": 2.0}),
-                ("pulse", m_dig_bar, {"base_op": 0.85, "amp": 0.15, "freq": 2.6}),
+                ("pulse", m_exp_bar, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0}),
+                ("pulse", m_dig_bar, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.6}),
             ],
         )

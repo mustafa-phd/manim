@@ -733,7 +733,7 @@ class S60StandaloneOrMerged(ShotScene):
         gears_assembly = VGroup(gear_r, gear_l)
 
         # Clean boxless split columns (zero RoundedRectangle cards or sharp top_strip bleed)
-        def _split_col(title: str, line1: str, line2: str, title_col: str, accent: str) -> VGroup:
+        def _split_col(title: str, line1: str, line2: str, title_col: str, accent: str, *, with_rail: bool = True) -> VGroup:
             t_mob = ar_title(
                 title,
                 size=SIZE.card_title,
@@ -762,13 +762,15 @@ class S60StandaloneOrMerged(ShotScene):
                 weight="NORMAL",
             )
             txt = rtl_stack(t_mob, rule, b1, b2, buff=0.22, aligned_edge=RIGHT)
+            if not with_rail:
+                return txt
             bar = divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95)
             return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
 
-        r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET)
-        l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, DIRECTORATE_STRUCTURE_CAVEAT_AR, C.GOLD_LIGHT, GOLD)
+        r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET, with_rail=True)
+        l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, DIRECTORATE_STRUCTURE_CAVEAT_AR, C.GOLD_LIGHT, GOLD, with_rail=False)
         vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
-        cols_row = rtl_row(r_col, vdiv, l_col, buff=0.38, aligned_edge=UP)
+        cols_row = split_columns(r_col, l_col, buff=0.46, aligned_edge=UP, divider=vdiv, symmetric=True)
 
         body = VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36)
         grid.place_in_body(body, header_mob=hdr, gap=0.36)
@@ -957,8 +959,6 @@ class S62NameShrunk(ShotScene):
             pair_buff=0.24,
         )
         decree_doc, browser_doc = comp.columns
-        decree_3d.next_to(vdiv, RIGHT, buff=1.50, coor_mask=[1, 0, 0])
-        browser_mockup.next_to(vdiv, LEFT, buff=1.50, coor_mask=[1, 0, 0])
         browser_mockup.match_y(decree_3d)
         grid.place_in_body(comp, header_mob=hdr, gap=0.34)
         self.divider = vdiv
@@ -1048,8 +1048,6 @@ class S65NotCosmetic(ShotScene):
             pair_buff=0.30,
         )
         right_unit, left_unit = comp.columns
-        workforce_3d.next_to(vdiv, RIGHT, buff=0.92, coor_mask=[1, 0, 0])
-        link_diag.next_to(vdiv, LEFT, buff=0.92, coor_mask=[1, 0, 0])
         link_diag.match_y(workforce_3d)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
         self.divider = vdiv

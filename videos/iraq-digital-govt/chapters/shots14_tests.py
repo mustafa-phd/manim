@@ -137,10 +137,10 @@ def _build_encrypted_vault_3d(scene, accent: str = TEAL) -> Group:
     plinth = pedestal_3d(width=2.45, height=0.16, depth=1.35, top_color=accent, tilt_deg=None)
     chassis = cabinet_3d(width=1.95, height=1.85, depth=0.72, accent=accent, bays=0, tilt_deg=None)
     chassis.next_to(plinth, UP, buff=-0.04)
-    dial = cylinder_3d(radius=0.52, height=0.22, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9)
-    dial.move_to([float(chassis.get_x()), float(chassis.get_y()), 0.72 / 2.0 + 0.22 / 2.0 + 0.02])
+    dial = cylinder_3d(radius=0.52, height=0.28, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9, tilt_deg=(24, -22))
+    dial.move_to([float(chassis.get_x()), float(chassis.get_y()), 0.72 / 2.0 + 0.28 / 2.0 + 0.02])
     vault_3d = Group(plinth, chassis, dial)
-    _apply_tilt(vault_3d, (16, 0))
+    _apply_tilt(vault_3d, (16, -18))
     frame_3d_safe(vault_3d)
 
     ring_outer = Circle(radius=1.38, stroke_color=accent, stroke_width=2.6, stroke_opacity=0.92, fill_opacity=0.0)
@@ -165,10 +165,10 @@ def _build_archive_cabinet_3d(accent: str = CORAL) -> Group:
     plinth = pedestal_3d(width=2.05, height=0.14, depth=0.95, top_color=accent, tilt_deg=None)
     cabinet_body = cabinet_3d(width=1.68, height=1.52, depth=0.72, accent=accent, bays=3, tilt_deg=None)
     cabinet_body.next_to(plinth, UP, buff=-0.04)
-    lock = cylinder_3d(radius=0.22, height=0.16, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9)
-    lock.move_to([float(cabinet_body.get_x()), float(cabinet_body.get_y()), 0.72 / 2.0 + 0.16 / 2.0 + 0.03])
+    lock = cylinder_3d(radius=0.22, height=0.22, color=GOLD, direction=OUT, fill_opacity=0.96, edge_stroke_width=0.9, tilt_deg=(24, -22))
+    lock.move_to([float(cabinet_body.get_x()), float(cabinet_body.get_y()), 0.72 / 2.0 + 0.22 / 2.0 + 0.03])
     cabinet = Group(plinth, cabinet_body, lock)
-    _apply_tilt(cabinet, (16, 0))
+    _apply_tilt(cabinet, (16, -18))
     frame_3d_safe(cabinet)
     grp = Group(cabinet)
     grp.lock = lock
@@ -535,7 +535,7 @@ class S114HundredDayPlan(ShotScene):
 
         # Extruded 3D milestone track rail + 3 directionally-shaded cylindrical station beacons aligned directly over each column
         def _cyl_node(accent: str):
-            return cylinder_3d(radius=0.28, height=0.22, color=accent, fill_opacity=0.96, tilt_deg=(24, 0))
+            return cylinder_3d(radius=0.28, height=0.34, color=accent, direction=UP, fill_opacity=0.96, tilt_deg=(24, -18))
 
         n1 = _cyl_node(GOLD)
         n2 = _cyl_node(CORAL)
@@ -844,8 +844,6 @@ class S117PrepareNotPublish(ShotScene):
         )
         body = Group(cols, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        r_dossier.next_to(divider, RIGHT, buff=1.45, coor_mask=[1, 0, 0])
-        l_cabinet.next_to(divider, LEFT, buff=1.45, coor_mask=[1, 0, 0])
         l_cabinet.match_y(r_dossier)
         self.divider = divider
         self.right_icon = r_dossier
@@ -1403,16 +1401,27 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         )
         body = Group(scale_rig, cols, condition_strip).arrange(DOWN, buff=0.26)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [
-            ("orbit", scale_mob.beam, {"oscillate_amp": 0.08, "freq": 1.6, "about_point": scale_mob.pivot.get_center()}),
-            ("pulse", scale_plinth, {"base_opacity": 0.70, "amp": 0.24, "freq": 2.0}),
-        ]
+        def _scale_fg_motion(scene):
+            from components.shot_helpers import _register_fg_updater, attach_fg_pulse
+
+            piv_pt = scale_mob.pivot.get_center().copy()
+            state = {"t": 0.0, "prev": 0.0}
+
+            def _rock(m, dt):
+                state["t"] += float(dt) * 1.6
+                ang = 0.08 * math.sin(state["t"])
+                m.rotate(ang - state["prev"], about_point=piv_pt)
+                state["prev"] = ang
+
+            _register_fg_updater(scene, scale_mob.beam, _rock, kind="spin")
+            attach_fg_pulse(scene, scale_plinth, base_opacity=0.70, amp=0.24, freq=2.0)
+
         cine(
             self,
             p,
             hdr,
             [(scale_rig, "grow"), (right_col, "rise"), (divider, "fade"), (left_col, "rise"), (condition_strip, "pop")],
-            fg_motion=_fg,
+            fg_motion=_scale_fg_motion,
             grid=g,
             live_beats=lambda: [
                 (
@@ -1585,7 +1594,7 @@ class S123Year2015(ShotScene):
         g.place_in_body(body, header_mob=hdr, gap=0.40)
         _fg = [
             ("float", c2, {"amp": 0.025, "freq": 1.3}),
-            ("pulse", gap_bar.fill, {"base_op": 0.88, "amp": 0.12, "freq": 1.8}),
+            ("pulse", gap_bar.fill, {"base_opacity": 0.88, "amp": 0.12, "freq": 1.8}),
         ]
         cine(
             self,

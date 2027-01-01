@@ -902,7 +902,7 @@ def _kufi_decimal_number_cls():
             self.submobjects = []
 
             num_string = self._get_num_string(number)
-            self.add(*(self._build_glyph(ch) for ch in num_string))
+            self.add(*(self._build_glyph(ch, color=self.color) for ch in num_string))
 
             if self.show_ellipsis:
                 self.add(self._build_glyph("...", color=self.color))
@@ -913,7 +913,7 @@ def _kufi_decimal_number_cls():
             )
 
             if self.unit is not None:
-                self.unit_sign = self._build_glyph(self.unit)
+                self.unit_sign = self._build_glyph(self.unit, color=self.color)
                 self.add(
                     self.unit_sign.next_to(
                         self,
@@ -2204,7 +2204,6 @@ def __getattr__(name: str):
 __all__ = [
     "AR_FONT",
     "DEFAULT_FONT_MATCH_TIMEOUT",
-    "FONT",
     "FSI",
     "LRI",
     "MIN_FONT_SIZE",

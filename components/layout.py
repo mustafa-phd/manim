@@ -362,10 +362,10 @@ def labeled_visual(visual, label, *, buff: float = 0.22, position: str = "below"
 
 
 def _resolve_primary_visual_target(mob):
-    """Return a primary visual sub-target (e.g. `gauge.ring` or `labeled_visual.visual`) if distinct."""
+    """Return a primary visual sub-target (e.g. `gauge.ring`, `labeled_visual.visual`, or `portrait`) if distinct."""
     if mob is None:
         return None
-    for attr in ("ring", "visual"):
+    for attr in ("ring", "visual", "portrait", "icon_mob", "prop"):
         cand = getattr(mob, attr, None)
         if cand is not None and cand is not mob and hasattr(cand, "get_y"):
             return cand
@@ -515,11 +515,17 @@ def _parent_inner_bounds(
     stacked 3D slab), and accounts for inner rim padding so scan beams never overhang.
     """
     eff_parent = target_submobject if target_submobject is not None else parent
-    vis_fn = None
-    if any("get_visible_bounds" in cls.__dict__ for cls in type(eff_parent).__mro__):
-        vis_fn = getattr(eff_parent, "get_visible_bounds", None)
+    vis_fn = getattr(eff_parent, "get_visible_bounds", None)
+    bounds = None
     if callable(vis_fn):
-        x0, x1, y0, y1 = vis_fn()
+        try:
+            cand = vis_fn()
+            if isinstance(cand, (tuple, list)) and len(cand) == 4:
+                bounds = tuple(float(v) for v in cand)
+        except Exception:
+            bounds = None
+    if bounds is not None:
+        x0, x1, y0, y1 = bounds
     else:
         x0 = float(eff_parent.get_left()[0])
         x1 = float(eff_parent.get_right()[0])
@@ -620,6 +626,27 @@ def clamp_scan_line_to_parent(
     return beam
 
 
+def _strip_redundant_center_rail(left_col, divider) -> None:
+    """Remove a vertical accent rail on the RIGHT edge of the left column when a center divider is present."""
+    if left_col is None or divider is None:
+        return
+    rail = getattr(left_col, "rail", None)
+    if rail is None:
+        return
+    subs = getattr(left_col, "submobjects", None) or ()
+    if rail not in subs:
+        return
+    try:
+        # In RTL layout, a left-column rail sits on its RIGHT edge directly facing the center divider.
+        rail_cx = float(rail.get_center()[0])
+        col_cx = float(left_col.get_center()[0])
+        if rail_cx >= col_cx - 1e-3:
+            left_col.remove(rail)
+            left_col.rail = None
+    except Exception:
+        return
+
+
 def split_columns(
     *items,
     buff: float = 0.50,
@@ -629,14 +656,19 @@ def split_columns(
     symmetric: bool = False,
     pair_buff: float = 0.22,
     min_divider_buff: float = 0.40,
+    max_width: float | None = SAFE_CONTENT_WIDTH,
+    strip_inner_rail: bool = True,
 ):
-    """Side-by-side RTL columns (index 0 rightmost) with symmetric column-pair support.
+    """Side-by-side RTL columns (index 0 rightmost) with symmetric 80% safe-width column budgets.
 
     - Passing `(visual, text_block)` 2-tuples automatically builds each column via
       `symmetric_column_pair()` so each visual prop is centered horizontally over its
       paired text block instead of pinned to a central divider.
+    - Enforces `max_width` (default `SAFE_CONTENT_WIDTH`, 80% safe width) column budgets.
     - Passing `symmetric=True` (or tuple pairs with `divider`) positions both columns
       symmetrically around the central `divider`.
+    - Automatically strips redundant inner vertical accent rails on the left column
+      directly adjacent to a central `divider` to prevent double center rails.
     - Enforces `min_divider_buff` clearance whenever a center `divider` is present.
     - Preserves `align_y_target` / `.ring` / `.visual` auto-centering for 2-column splits.
     """
@@ -648,9 +680,34 @@ def split_columns(
         else it
         for it in items
     ]
+    if divider is not None and len(cols) == 2 and strip_inner_rail:
+        _strip_redundant_center_rail(cols[1], divider)
+
+    eff_max_w = float(max_width) if (max_width is not None and float(max_width) > 0) else None
+    slot_budget = None
+    if divider is not None and len(cols) == 2 and eff_max_w is not None:
+        div_w = float(getattr(divider, "width", 0.0) or 0.0)
+        slot_budget = max(1.0, (eff_max_w - div_w - 2.0 * eff_buff) / 2.0)
+        if symmetric or has_pairs:
+            for c in cols:
+                if float(c.width) > slot_budget + 1e-4:
+                    fit(c, max_width=slot_budget, min_font_size=MIN_FONT_SIZE)
+        else:
+            total_w = float(cols[0].width) + float(cols[1].width) + div_w + 2.0 * eff_buff
+            if total_w > eff_max_w + 1e-4:
+                usable_cols_w = max(2.0, eff_max_w - div_w - 2.0 * eff_buff)
+                for c in cols:
+                    if float(c.width) > slot_budget + 1e-4:
+                        other_w = float(cols[1].width if c is cols[0] else cols[0].width)
+                        cap_w = max(slot_budget, usable_cols_w - min(other_w, slot_budget))
+                        if float(c.width) > cap_w + 1e-4:
+                            fit(c, max_width=cap_w, min_font_size=MIN_FONT_SIZE)
+
     if divider is not None and len(cols) == 2 and (symmetric or has_pairs):
         div_w = float(getattr(divider, "width", 0.0) or 0.0)
         slot_w = max(float(cols[0].width), float(cols[1].width))
+        if slot_budget is not None:
+            slot_w = min(slot_w, slot_budget)
         offset_x = div_w / 2.0 + eff_buff + slot_w / 2.0
         divider.move_to([0.0, 0.0, float(divider.get_z()) if hasattr(divider, "get_z") else 0.0])
         cols[0].move_to([offset_x, 0.0, float(cols[0].get_z()) if hasattr(cols[0], "get_z") else 0.0])
@@ -682,6 +739,8 @@ def split_columns(
     else:
         seq = [cols[0], divider, cols[1]] if (divider is not None and len(cols) == 2) else cols
         row = rtl_row(*seq, buff=eff_buff, aligned_edge=aligned_edge)
+    if eff_max_w is not None and float(row.width) > eff_max_w + 1e-4:
+        fit(row, max_width=eff_max_w, min_font_size=MIN_FONT_SIZE)
     if len(cols) == 2:
         eff_target = align_y_target
         if eff_target is None and not has_pairs and (aligned_edge is None or aligned_edge is ORIGIN):
@@ -690,6 +749,8 @@ def split_columns(
             _align_opposite_y(cols[0], cols[1], eff_target)
     row.columns = cols
     row.divider = divider
+    if slot_budget is not None:
+        row.column_budget = slot_budget
     return row
 
 
