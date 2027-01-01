@@ -191,11 +191,12 @@ def test_delivered_captions_pass_readability_and_parity(tmp_path: Path, repo_ast
     )
     _, bad_probs = cap_mod.validate_file(bad_srt)
     assert any("banned function word" in msg for _, msg in bad_probs)
-    for fname in ("captions.ar.srt", "captions.ar.vtt"):
-        cues_list, probs = cap_mod.validate_file(CAPTIONS_DIR / fname)
-        assert len(cues_list) == 403
+    ep_cuts = build_video.extract_episode_shot_cuts("iraq-digital-govt")
+    for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.ar.ttml"):
+        cues_list, probs = cap_mod.validate_file(CAPTIONS_DIR / fname, shot_cuts=ep_cuts)
+        assert len(cues_list) >= 403
         assert probs == [], f"{fname} failed validate_file: {probs[:5]}"
-    res = qc_local.check_captions_readability(CAPTIONS_DIR)
+    res = qc_local.check_captions_readability(CAPTIONS_DIR, shot_cuts=ep_cuts)
     assert res["ok"] is True, f"Caption readability failed: {res}"
 
 
@@ -634,7 +635,7 @@ def test_deterministic_caption_compiler_and_no_fuzzy_fallback(tmp_path: Path, re
     manifest = loc.load_script_segments(segments_path)
     ep_cuts = bv.extract_episode_shot_cuts("iraq-digital-govt")
     ar_cues, en_cues, cue_rows = loc.compile_bilingual_captions_from_segments(manifest, shot_cuts=ep_cuts)
-    assert len(ar_cues) == 403 and len(en_cues) == 403 and len(cue_rows) == 403
+    assert len(ar_cues) >= 403 and len(ar_cues) == len(en_cues) == len(cue_rows)
     assert sum(1 for seg in manifest["segments"] if seg.get("kind") == "sdh") == 5
     assert sum(1 for c in ar_cues if "[" in c.text and "]" in c.text) == 5
     assert all(a.start_srt == e.start_srt and a.end_srt == e.end_srt for a, e in zip(ar_cues, en_cues))
@@ -1260,7 +1261,7 @@ def test_synthesize_gemini_tts_http_size_cap_redirect_noproxy_and_offline_guard(
 
 
 def test_iraq_digital_govt_en_srt_vtt_caption_parity(repo_ast_cache):
-    """Verify English SRT and VTT captions have zero 'Pay By Qi' drift and matching 403-cue parity."""
+    """Verify English SRT and VTT captions have zero 'Pay By Qi' drift and matching cue parity."""
     cap_dir = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions"
     srt_text = repo_ast_cache.get_text(cap_dir / "captions.en.srt")
     vtt_text = repo_ast_cache.get_text(cap_dir / "captions.en.vtt")
@@ -1271,7 +1272,7 @@ def test_iraq_digital_govt_en_srt_vtt_caption_parity(repo_ast_cache):
     assert vtt_text.count("Pay with Qi") == srt_text.count("Pay with Qi") >= 6
     srt_cue_count = sum(1 for ln in srt_text.splitlines() if " --> " in ln)
     vtt_cue_count = sum(1 for ln in vtt_text.splitlines() if " --> " in ln)
-    assert srt_cue_count == vtt_cue_count == 403
+    assert srt_cue_count == vtt_cue_count >= 403
 
 
 def test_cadence_bufsize_parity_and_unified_editorial_policy(tmp_path: Path, repo_ast_cache):
@@ -2038,11 +2039,12 @@ def test_ttml10_integer_alpha_canonical_validator_and_release_packaging_parity(t
         p.write_text(bad_xml, encoding="utf-8")
         assert captions.validate_file(p, require_rtl_marks=False)[1]
         assert lp.validate_ttml_track(p, expected_language="ar", expected_direction="rtl")
+    ep_cuts = build_video.extract_episode_shot_cuts("iraq-digital-govt")
     for lang, direction in (("ar", "rtl"), ("en", "ltr")):
         shipped = REPO_ROOT / "videos" / "iraq-digital-govt" / "captions" / f"captions.{lang}.ttml"
         assert 'rgba(10, 14, 24, 217)' in repo_ast_cache.get_text(shipped)
-        cues_p, probs = captions.validate_file(shipped, require_rtl_marks=(lang == "ar"))
-        assert len(cues_p) == 403 and not probs
+        cues_p, probs = captions.validate_file(shipped, require_rtl_marks=(lang == "ar"), shot_cuts=ep_cuts)
+        assert len(cues_p) >= 403 and not probs
         assert not lp.validate_ttml_track(shipped, expected_language=lang, expected_direction=direction)
     pkg_names = {p.name for p in build_video.discover_default_package_files()}
     assert {"captions.ar.ttml", "captions.en.ttml"}.issubset(pkg_names)
@@ -3550,7 +3552,7 @@ def test_ttml10_paragraph_level_default_style_ar_and_en():
         errs = captions.validate_ttml_styles(root, expected_direction=direction)
         assert errs == [], f"{fname} failed TTML paragraph style validation: {errs}"
         p_elems = [el for el in root.iter() if el.tag.endswith("}p") or el.tag == "p"]
-        assert len(p_elems) == 403
+        assert len(p_elems) >= 403
         assert all(el.attrib.get("style") == "defaultStyle" for el in p_elems)
     ar_root = ET.parse(cap_dir / "captions.ar.ttml").getroot()
     first_p = next(el for el in ar_root.iter() if el.tag.endswith("}p") or el.tag == "p")
@@ -3560,23 +3562,24 @@ def test_ttml10_paragraph_level_default_style_ar_and_en():
 
 
 def test_make_captions_compiles_bilingual_sdh_parity(tmp_path: Path):
-    """Verify build_video.generate_captions compiles canonical 403-cue bilingual SRT/VTT/TTML preserving 5 SDH cues."""
+    """Verify build_video.generate_captions compiles shot-cut-aligned bilingual SRT/VTT/TTML preserving 5 SDH cues."""
     import xml.etree.ElementTree as ET
     from pipeline import captions as cap_mod
     ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    ep_cuts = build_video.extract_episode_shot_cuts("iraq-digital-govt")
     ar_srt, ar_vtt, n_cues, problems = build_video.generate_captions(
         script_path=ep_dir / "script-round36.txt", out_dir=tmp_path, episode="iraq-digital-govt",
     )
-    assert n_cues == 403 and problems == []
+    assert n_cues >= 403 and problems == []
     for fname in ("captions.ar.srt", "captions.ar.vtt", "captions.ar.ttml", "captions.en.srt", "captions.en.vtt", "captions.en.ttml"):
         assert (tmp_path / fname).is_file(), f"missing compiled caption track: {fname}"
     ar_cues = cap_mod.parse_srt(ar_srt.read_text(encoding="utf-8"))
     en_cues = cap_mod.parse_srt((tmp_path / "captions.en.srt").read_text(encoding="utf-8"))
-    assert len(ar_cues) == 403 and len(en_cues) == 403
+    assert len(ar_cues) == len(en_cues) == n_cues
     assert [(c.start_srt, c.end_srt) for c in ar_cues] == [(c.start_srt, c.end_srt) for c in en_cues]
     sdh_count = sum(1 for c in ar_cues if "[" in c.text and "]" in c.text)
     assert sdh_count >= 5
-    assert cap_mod.validate(cap_mod.parse_subtitles(ar_srt.read_text(encoding="utf-8")), max_cpl=42, max_cps=20.0, require_rtl_marks=True) == []
+    assert cap_mod.validate(cap_mod.parse_subtitles(ar_srt.read_text(encoding="utf-8")), max_cpl=42, max_cps=17.0, require_rtl_marks=True, shot_cuts=ep_cuts) == []
     assert cap_mod.validate_ttml_styles(ET.parse(tmp_path / "captions.ar.ttml").getroot(), expected_direction="rtl") == []
     assert cap_mod.validate_ttml_styles(ET.parse(tmp_path / "captions.en.ttml").getroot(), expected_direction="ltr") == []
 
@@ -4360,6 +4363,47 @@ def test_publish_kit_synthetic_disclosure_end_screen_sources_and_starter_shot(tm
     )
     assert "volume=10.50dB" in af_chain and audio_master.PREMIX_SAFETY_LIMITER_FILTER in af_chain
     assert lap.validate_kit()["passed"] is True
+
+
+def test_shot_cut_qc_fails_srt_vtt_ttml_and_bilingual_split_preserves_parity(tmp_path: Path):
+    """Synthetic shot-cut crossings fail SRT/WebVTT/TTML 1.0 QC and joint bilingual splitting resolves crossings cleanly."""
+    from pipeline import captions as cap_mod, localization_and_publish as lap, qc_local
+    ar_lines = [cap_mod.apply_rtl_marks("وزارة الاقتصاد الرقمي تعلن إطلاق منصة"), cap_mod.apply_rtl_marks("عراق باس لتوحيد المعاملات الحكومية.")]
+    en_lines = ["The Digital Economy Ministry announces", "Iraq Pass to unify state transactions."]
+    ar_cue = [cap_mod.SubtitleCue(1, "00:00:00,000", "00:00:05,000", "\n".join(ar_lines))]
+    en_cue = [cap_mod.SubtitleCue(1, "00:00:00,000", "00:00:05,000", "\n".join(en_lines))]
+    # 1) Verify synthetic crossing at 2.500s fails check_captions_readability for SRT, WebVTT, and TTML 1.0 independently
+    for fmt, writer in (
+        ("captions.ar.srt", lambda p: p.write_text(cap_mod.format_srt(ar_cue), encoding="utf-8")),
+        ("captions.en.srt", lambda p: p.write_text(cap_mod.format_srt(en_cue), encoding="utf-8")),
+        ("captions.ar.vtt", lambda p: p.write_text(cap_mod.format_vtt(ar_cue, language="ar"), encoding="utf-8")),
+        ("captions.en.vtt", lambda p: p.write_text(cap_mod.format_vtt(en_cue, language="en"), encoding="utf-8")),
+        ("captions.ar.ttml", lambda p: cap_mod.write_ttml([{"start": 0.0, "end": 5.0, "lines": ar_lines}], p, language="ar", direction="rtl", apply_rtl=False)),
+        ("captions.en.ttml", lambda p: cap_mod.write_ttml([{"start": 0.0, "end": 5.0, "lines": en_lines}], p, language="en", direction="ltr", apply_rtl=False)),
+    ):
+        case_dir = tmp_path / fmt.replace(".", "_")
+        cap_dir = case_dir / "captions"
+        cap_dir.mkdir(parents=True)
+        writer(cap_dir / fmt)
+        rep = qc_local.check_captions_readability(case_dir, shot_cuts=[2.5])
+        assert rep["ok"] is False and any("crosses shot cut" in v for v in rep["violations"]), f"{fmt}: {rep}"
+        assert qc_local.check_captions_readability(case_dir, shot_cuts=[6.0])["ok"] is True
+    # 2) Verify joint bilingual splitting resolves mid-cue shot cut with 1:1 parity, 0ms drift, and 0 crossings
+    manifest = {
+        "timeline_duration_s": 5.2,
+        "gap_s": 0.1,
+        "segments": [{
+            "segment_id": "s01",
+            "chapter": 1,
+            "kind": "narration",
+            "ar": "وزارة الاقتصاد الرقمي تعلن إطلاق منصة عراق باس لتوحيد المعاملات الحكومية.",
+            "en": "The Digital Economy Ministry announces Iraq Pass to unify state transactions.",
+        }],
+    }
+    split_ar, split_en, _rows = lap.compile_bilingual_captions_from_segments(manifest, shot_cuts=[2.5])
+    assert len(split_ar) == len(split_en) == 2
+    assert lap.verify_caption_sync(split_ar, split_en)["ok"] is True
+    assert lap.validate_en_captions(split_en, shot_cuts=[2.5]) == []
 
 
 # ---------------------------------------------------------------------------

@@ -647,9 +647,11 @@ def validate_en_captions(
     max_cpl: int = EN_MAX_CPL,
     max_cps: float = EN_MAX_CPS,
     max_lines: int = EN_MAX_LINES,
+    shot_cuts: Sequence[float] | None = None,
 ) -> list[str]:
     """Validate English cues against WCAG 2.2 SC 1.2.2 / Netflix timed-text limits."""
     errors: list[str] = []
+    cuts = _canonical_captions.parse_shot_cuts_arg(shot_cuts)
     for cue in en_cues:
         lines = [ln for ln in cue.text.splitlines() if ln.strip()]
         if not lines:
@@ -660,7 +662,9 @@ def validate_en_captions(
         for ln in lines:
             if len(ln) > max_cpl:
                 errors.append(f"Cue {cue.index}: line length {len(ln)} > {max_cpl} ({ln!r})")
-        dur = parse_srt_timestamp_seconds(cue.end_srt) - parse_srt_timestamp_seconds(cue.start_srt)
+        start_s = parse_srt_timestamp_seconds(cue.start_srt)
+        end_s = parse_srt_timestamp_seconds(cue.end_srt)
+        dur = end_s - start_s
         if dur <= 0:
             errors.append(f"Cue {cue.index}: non-positive duration {dur:.3f}s")
             continue
@@ -668,6 +672,10 @@ def validate_en_captions(
         cps = visible_chars / dur
         if cps > max_cps + 1e-6:
             errors.append(f"Cue {cue.index}: {cps:.2f} cps > {max_cps:g} cps")
+        if cuts:
+            for cut in cuts:
+                if start_s + 1e-3 < cut < end_s - 1e-3:
+                    errors.append(f"Cue {cue.index}: crosses shot cut at {cut:.3f}s")
     return errors
 
 
@@ -839,51 +847,361 @@ def _lp_prepare_bilingual_segment_budgets(
     return ar_lines_list, en_lines_list, fixed_durs, eff_chars_list, mins, maxs
 
 
+def _lp_en_visible_chars(en_lines: Sequence[str]) -> int:
+    return sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
+
+
+def _lp_is_sdh_ar_lines(ar_lines: Sequence[str]) -> bool:
+    cleaned = " ".join(_strip_bidi(" ".join(str(ln) for ln in ar_lines)).split())
+    return cleaned.startswith("[") and cleaned.endswith("]")
+
+
+def _lp_cue_eff_chars(ar_lines: Sequence[str], en_lines: Sequence[str]) -> int:
+    ar_ch = _canonical_captions._cue_visible_chars(ar_lines)
+    en_ch = _lp_en_visible_chars(en_lines)
+    return max(ar_ch, en_ch, 1)
+
+
+def _lp_cue_min_ms(ar_lines: Sequence[str], en_lines: Sequence[str], *, max_cps: float, fixed_ms: int | None = None) -> int:
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
+    if fixed_ms is not None:
+        return max(min_dur_ms, min(int(round(MAX_CAPTION_DUR_S * 1000)) - 50, fixed_ms))
+    eff_ch = _lp_cue_eff_chars(ar_lines, en_lines)
+    return max(min_dur_ms, int(math.ceil(eff_ch / (max_cps - 0.02) * 1000)))
+
+
+def _lp_wrap_ar_words_rtl(words: Sequence[str], *, max_cpl: int) -> list[str] | None:
+    if not words:
+        return None
+    wrapped = _best_two_line_wrap(
+        words,
+        max_cpl=max_cpl,
+        reject_tail=lambda w: w.rstrip(_ORPHAN_AR_PUNCT) in _canonical_captions.NO_LINE_END,
+    )
+    if wrapped is None:
+        return None
+    return [_canonical_captions.apply_rtl_marks(ln) for ln in wrapped]
+
+
+def _lp_wrap_en_words(words: Sequence[str], *, max_cpl: int, max_lines: int = EN_MAX_LINES) -> list[str] | None:
+    if not words:
+        return None
+    wrapped = _best_two_line_wrap(words, max_cpl=max_cpl)
+    if wrapped is None or len(wrapped) > max_lines:
+        return None
+    return wrapped
+
+
+def _lp_waterfill_interval_ms(
+    items: list[dict[str, object]],
+    left_ms: int,
+    right_ms: int,
+    *,
+    min_gap_ms: int,
+    pref_gap_ms: int,
+    max_cps: float,
+) -> None:
+    """Water-fill integer-ms cue timestamps strictly inside `[left_ms, right_ms]`."""
+    n = len(items)
+    if n == 0:
+        return
+    max_dur_ms = int(round(MAX_CAPTION_DUR_S * 1000)) - 50
+    mins_ms = [
+        _lp_cue_min_ms(it["ar_lines"], it["en_lines"], max_cps=max_cps, fixed_ms=it["fixed_ms"])  # type: ignore[arg-type]
+        for it in items
+    ]
+    maxs_ms = [
+        mins_ms[i] if items[i]["fixed_ms"] is not None else max_dur_ms
+        for i in range(n)
+    ]
+    span_ms = right_ms - left_ms
+    igap_ms = pref_gap_ms if (sum(mins_ms) + pref_gap_ms * max(0, n - 1) <= span_ms) else min_gap_ms
+    avail_active = span_ms - igap_ms * max(0, n - 1)
+    durs = list(mins_ms)
+    extra = avail_active - sum(durs)
+    cursor = left_ms
+    if items:
+        first_orig = items[0].get("orig_start_ms")
+        if first_orig is not None and extra > 0:
+            shift = min(extra, max(0, int(first_orig) - left_ms))  # type: ignore[arg-type]
+            if shift > 0:
+                cursor = left_ms + shift
+                extra -= shift
+    if extra > 0:
+        weights = [
+            0 if items[i]["fixed_ms"] is not None else _lp_cue_eff_chars(items[i]["ar_lines"], items[i]["en_lines"])  # type: ignore[arg-type]
+            for i in range(n)
+        ]
+        for _ in range(25):
+            if extra <= 0:
+                break
+            free = [i for i in range(n) if durs[i] < maxs_ms[i] and weights[i] > 0]
+            if not free:
+                break
+            w_sum = sum(weights[i] for i in free)
+            added = 0
+            for i in free:
+                inc = min(maxs_ms[i] - durs[i], int(extra * weights[i] / w_sum))
+                durs[i] += inc
+                added += inc
+            extra -= added
+            if added == 0:
+                for i in sorted(free, key=lambda idx: -weights[idx]):
+                    if extra <= 0:
+                        break
+                    if durs[i] < maxs_ms[i]:
+                        durs[i] += 1
+                        extra -= 1
+    for i, it in enumerate(items):
+        it["start_ms"] = cursor
+        it["end_ms"] = cursor + durs[i]
+        cursor += durs[i] + igap_ms
+
+
+def _lp_split_to_fit_left(
+    ar_words: Sequence[str],
+    en_words: Sequence[str],
+    *,
+    left_cap_ms: int,
+    right_cap_ms: int,
+    max_cpl: int,
+    max_cps: float,
+) -> tuple[list[str], list[str], list[str], list[str]] | None:
+    """Split AR and EN word lists so the left half strictly fits within `left_cap_ms`."""
+    if len(ar_words) < 2 or len(en_words) < 2:
+        return None
+    cap_mod = _canonical_captions
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
+    if left_cap_ms < min_dur_ms:
+        return None
+    target_ratio = left_cap_ms / max(left_cap_ms + max(right_cap_ms, min_dur_ms), 1)
+    max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.02))
+    if max_left_chars < 1:
+        return None
+
+    ar_cands: list[tuple[float, float, list[str], list[str]]] = []
+    for k in range(1, len(ar_words)):
+        l_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl)
+        r_ar = _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
+        if l_ar is None or r_ar is None:
+            continue
+        l_ch = cap_mod._cue_visible_chars(l_ar)
+        if l_ch > max_left_chars:
+            continue
+        r_ch = cap_mod._cue_visible_chars(r_ar)
+        ar_frac = l_ch / max(l_ch + r_ch, 1)
+        # Prefer filling left_cap_ms closely without exceeding it
+        fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
+        score = fill_gap * 12.0 + abs(ar_frac - target_ratio) * 2.0
+        ar_cands.append((score, ar_frac, l_ar, r_ar))
+    if not ar_cands:
+        return None
+    _, best_ar_frac, best_l_ar, best_r_ar = min(ar_cands, key=lambda x: x[0])
+
+    en_cands: list[tuple[float, list[str], list[str]]] = []
+    for j in range(1, len(en_words)):
+        if (en_words[j - 1].endswith(",") and en_words[j].startswith("It")) or (
+            en_words[j - 1].endswith(".") and en_words[j] == "and"
+        ):
+            continue
+        l_en = _lp_wrap_en_words(en_words[:j], max_cpl=max_cpl)
+        r_en = _lp_wrap_en_words(en_words[j:], max_cpl=max_cpl)
+        if l_en is None or r_en is None:
+            continue
+        l_ch = _lp_en_visible_chars(l_en)
+        if l_ch > max_left_chars:
+            continue
+        r_ch = _lp_en_visible_chars(r_en)
+        en_frac = l_ch / max(l_ch + r_ch, 1)
+        fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
+        score = fill_gap * 8.0 + abs(en_frac - best_ar_frac) * 6.0 + abs(en_frac - target_ratio) * 2.0
+        en_cands.append((score, l_en, r_en))
+    if not en_cands:
+        return None
+    _, best_l_en, best_r_en = min(en_cands, key=lambda x: x[0])
+    if _lp_cue_min_ms(best_l_ar, best_l_en, max_cps=max_cps) > left_cap_ms:
+        return None
+    return best_l_ar, best_r_ar, best_l_en, best_r_en
+
+
+def _lp_pack_window_to_shot_cuts(
+    window_cues: Sequence[dict[str, object]],
+    window_en: Sequence[Sequence[str]],
+    cuts_ms: Sequence[int],
+    *,
+    win_start_ms: int,
+    win_end_ms: int,
+    max_cps: float,
+    max_cpl: int,
+    min_gap_ms: int,
+    pref_gap_ms: int,
+    anchor_local_indices: set[int],
+) -> tuple[list[dict[str, object]], list[list[str]]]:
+    """Pack one contiguous timeline window `[win_start_ms, win_end_ms]` into shot intervals."""
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
+    inner_cuts = [c for c in cuts_ms if win_start_ms + 1 < c < win_end_ms - 1]
+    n_intervals = len(inner_cuts) + 1
+    iv_bounds = [
+        (win_start_ms if k == 0 else inner_cuts[k - 1], win_end_ms if k == len(inner_cuts) else inner_cuts[k] - min_gap_ms)
+        for k in range(n_intervals)
+    ]
+
+    queue: list[dict[str, object]] = []
+    for local_idx, (cue, en_lines) in enumerate(zip(window_cues, window_en)):
+        ar_lines = list(cue["lines"])  # type: ignore[arg-type]
+        s_ms = int(round(float(cue["start"]) * 1000))  # type: ignore[arg-type]
+        e_ms = int(round(float(cue["end"]) * 1000))  # type: ignore[arg-type]
+        is_sdh = _lp_is_sdh_ar_lines(ar_lines)
+        queue.append({
+            "ar_lines": ar_lines,
+            "en_lines": list(en_lines),
+            "is_sdh": is_sdh,
+            "no_split": is_sdh or (local_idx in anchor_local_indices),
+            "fixed_ms": (e_ms - s_ms) if is_sdh else None,
+            "orig_start_ms": s_ms,
+            "orig_dur_ms": max(min_dur_ms, e_ms - s_ms),
+        })
+
+    buckets: list[list[dict[str, object]]] = [[] for _ in range(n_intervals)]
+    k = 0
+    used_min_in_k = 0
+    q_idx = 0
+
+    while q_idx < len(queue) and k < n_intervals:
+        cur = queue[q_idx]
+        l_ms, r_ms = iv_bounds[k]
+        iv_span = max(0, r_ms - l_ms)
+        gap_before = min_gap_ms if buckets[k] else 0
+        c_min = _lp_cue_min_ms(cur["ar_lines"], cur["en_lines"], max_cps=max_cps, fixed_ms=cur["fixed_ms"])  # type: ignore[arg-type]
+        rem_min_in_k = iv_span - used_min_in_k
+
+        if c_min + gap_before <= rem_min_in_k:
+            buckets[k].append(cur)
+            used_min_in_k += gap_before + c_min
+            q_idx += 1
+            continue
+
+        left_cap = rem_min_in_k - gap_before
+        can_split_here = (not cur["is_sdh"]) and (
+            (not cur["no_split"]) or (c_min > iv_span) or (c_min > rem_min_in_k and left_cap >= 1650)
+        )
+        if can_split_here and left_cap >= min_dur_ms and k + 1 < n_intervals:
+            ar_w = " ".join(_strip_bidi(" ".join(cur["ar_lines"])).split()).split()  # type: ignore[arg-type]
+            en_w = " ".join(cur["en_lines"]).split()  # type: ignore[arg-type]
+            right_est = max(min_dur_ms, c_min - left_cap)
+            sp = _lp_split_to_fit_left(
+                ar_w, en_w,
+                left_cap_ms=left_cap,
+                right_cap_ms=right_est,
+                max_cpl=max_cpl,
+                max_cps=max_cps,
+            )
+            if sp is not None:
+                la, ra, le, re_ = sp
+                l_min = _lp_cue_min_ms(la, le, max_cps=max_cps)
+                r_min = _lp_cue_min_ms(ra, re_, max_cps=max_cps)
+                if l_min <= left_cap and r_min >= min_dur_ms:
+                    buckets[k].append({**cur, "ar_lines": la, "en_lines": le})
+                    queue[q_idx] = {**cur, "ar_lines": ra, "en_lines": re_, "orig_start_ms": iv_bounds[k + 1][0]}
+                    k += 1
+                    used_min_in_k = 0
+                    continue
+
+        k += 1
+        used_min_in_k = 0
+
+    while q_idx < len(queue):
+        buckets[-1].append(queue[q_idx])
+        q_idx += 1
+
+    out_ar: list[dict[str, object]] = []
+    out_en: list[list[str]] = []
+    for iv_i, b in enumerate(buckets):
+        if not b:
+            continue
+        l_ms, r_ms = iv_bounds[iv_i]
+        _lp_waterfill_interval_ms(b, l_ms, r_ms, min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, max_cps=max_cps)
+        for it in b:
+            out_ar.append({
+                "start": int(it["start_ms"]) / 1000.0,  # type: ignore[arg-type]
+                "end": int(it["end_ms"]) / 1000.0,  # type: ignore[arg-type]
+                "lines": list(it["ar_lines"]),  # type: ignore[arg-type]
+            })
+            out_en.append(list(it["en_lines"]))  # type: ignore[arg-type]
+    return out_ar, out_en
+
+
 def _lp_snap_bilingual_cues_to_shot_cuts(
     ar_cap_cues: list[dict[str, object]],
     en_lines_list: Sequence[Sequence[str]],
     shot_cuts: Sequence[float] | None,
     *,
     max_cps: float,
-) -> None:
-    """Snap bilingual cue boundaries to shot cuts when both AR and EN preserve duration, CPS, and gap."""
+    max_cpl: int = 42,
+    gap_s: float | None = None,
+    total_duration_s: float | None = None,
+    chapter_ids: Sequence[int | None] | None = None,
+) -> tuple[list[dict[str, object]], list[list[str]]]:
+    """Align and jointly split bilingual AR/EN cues at visual shot cuts with per-chapter water-fill."""
     cap_mod = _canonical_captions
     cuts = cap_mod.parse_shot_cuts_arg(shot_cuts)
     if not cuts or not ar_cap_cues:
-        return
-    for idx, cue in enumerate(ar_cap_cues):
-        start_s = float(cue["start"])  # type: ignore[arg-type]
-        end_s = float(cue["end"])  # type: ignore[arg-type]
-        ar_lines = list(cue["lines"])  # type: ignore[arg-type]
-        en_lines = list(en_lines_list[idx])
-        ar_ch = cap_mod._cue_visible_chars(ar_lines)
-        en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
-        min_needed = max(MIN_CAPTION_DUR_S, max(ar_ch, en_ch, 1) / (max_cps - 0.05))
-        prev_end = float(ar_cap_cues[idx - 1]["end"]) if idx > 0 else None  # type: ignore[arg-type]
-        next_start = float(ar_cap_cues[idx + 1]["start"]) if idx + 1 < len(ar_cap_cues) else None  # type: ignore[arg-type]
-        for cut in cuts:
-            if not (start_s + 1e-3 < cut < end_s - 1e-3):
-                continue
-            can_end = (cut - start_s) >= min_needed - 1e-6 and (cut - start_s) <= MAX_CAPTION_DUR_S + 1e-6
-            can_start = (
-                (end_s - cut) >= min_needed - 1e-6
-                and (end_s - cut) <= MAX_CAPTION_DUR_S + 1e-6
-                and (prev_end is None or cut >= prev_end + MIN_CAPTION_GAP_S - 1e-6)
-            )
-            prefer_end = (cut - start_s) >= (end_s - cut)
-            if prefer_end and can_end:
-                end_s = round(cut, 3)
-            elif (not prefer_end) and can_start:
-                start_s = round(cut, 3)
-            elif can_end:
-                end_s = round(cut, 3)
-            elif can_start:
-                start_s = round(cut, 3)
-            elif next_start is not None and (cut + min_needed) <= (next_start - MIN_CAPTION_GAP_S + 1e-6):
-                if (prev_end is None or cut >= prev_end + MIN_CAPTION_GAP_S - 1e-6) and min_needed <= MAX_CAPTION_DUR_S:
-                    start_s = round(cut, 3)
-                    end_s = round(max(end_s, cut + min_needed), 3)
-        cue["start"], cue["end"] = start_s, end_s
+        return ar_cap_cues, [list(lines) for lines in en_lines_list]
+
+    min_gap_ms = int(math.ceil(MIN_CAPTION_GAP_S * 1000)) + 1
+    pref_gap_ms = max(min_gap_ms, int(round((gap_s if gap_s is not None else 0.100) * 1000)))
+    total_ms = int(round((total_duration_s if total_duration_s is not None else max(float(c["end"]) for c in ar_cap_cues)) * 1000))
+    cuts_ms = sorted({int(round(c * 1000)) for c in cuts if 0 < int(round(c * 1000)) < total_ms})
+    if not cuts_ms:
+        return ar_cap_cues, [list(lines) for lines in en_lines_list]
+
+    # Group contiguous chapters when chapter metadata is present so chapter starts stay locked
+    groups: list[list[int]] = []
+    if chapter_ids is not None and len(chapter_ids) == len(ar_cap_cues) and any(c is not None for c in chapter_ids):
+        prev_ch = object()
+        for idx, ch in enumerate(chapter_ids):
+            if ch != prev_ch:
+                groups.append([idx])
+                prev_ch = ch
+            else:
+                groups[-1].append(idx)
+    else:
+        groups = [list(range(len(ar_cap_cues)))]
+
+    win_starts: list[int] = []
+    for gi, idxs in enumerate(groups):
+        if gi == 0:
+            win_starts.append(0)
+        else:
+            orig_s = int(round(float(ar_cap_cues[idxs[0]]["start"]) * 1000))  # type: ignore[arg-type]
+            near = [c for c in cuts_ms if orig_s - 300 <= c <= orig_s + 1800]
+            win_starts.append(near[0] if near else orig_s)
+    win_starts.append(total_ms)
+
+    out_ar: list[dict[str, object]] = []
+    out_en: list[list[str]] = []
+    for gi, idxs in enumerate(groups):
+        w_start = win_starts[gi]
+        if out_ar:
+            prev_end_ms = int(round(float(out_ar[-1]["end"]) * 1000))  # type: ignore[arg-type]
+            if w_start < prev_end_ms + min_gap_ms:
+                w_start = prev_end_ms + min_gap_ms
+        w_end = win_starts[gi + 1] - (min_gap_ms if gi + 1 < len(groups) else 0)
+        w_ar, w_en = _lp_pack_window_to_shot_cuts(
+            [ar_cap_cues[i] for i in idxs],
+            [en_lines_list[i] for i in idxs],
+            cuts_ms,
+            win_start_ms=w_start,
+            win_end_ms=w_end,
+            max_cps=max_cps,
+            max_cpl=max_cpl,
+            min_gap_ms=min_gap_ms,
+            pref_gap_ms=pref_gap_ms,
+            anchor_local_indices={0} if len(groups) > 1 else set(),
+        )
+        out_ar.extend(w_ar)
+        out_en.extend(w_en)
+    return out_ar, out_en
 
 
 def compile_bilingual_captions_from_segments(
@@ -938,7 +1256,20 @@ def compile_bilingual_captions_from_segments(
         t_ms += ms_durs[idx] + ms_gap
 
     if shot_cuts:
-        _lp_snap_bilingual_cues_to_shot_cuts(ar_cap_cues, en_lines_list, shot_cuts, max_cps=max_cps)
+        chapter_ids = [
+            int(seg["chapter"]) if (isinstance(seg, Mapping) and seg.get("chapter") is not None) else None
+            for seg in raw_segments
+        ]
+        ar_cap_cues, en_lines_list = _lp_snap_bilingual_cues_to_shot_cuts(
+            ar_cap_cues,
+            en_lines_list,
+            shot_cuts,
+            max_cps=max_cps,
+            max_cpl=max_cpl,
+            gap_s=eff_gap,
+            total_duration_s=eff_total,
+            chapter_ids=chapter_ids,
+        )
 
     ar_sub_cues: list[SubtitleCue] = []
     en_sub_cues: list[SubtitleCue] = []
@@ -953,10 +1284,13 @@ def compile_bilingual_captions_from_segments(
     ar_problems = cap_mod.validate(
         ar_cap_cues, max_cpl=max_cpl, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S,
         gap=MIN_CAPTION_GAP_S, require_rtl_marks=True, check_line_end=True,
+        shot_cuts=shot_cuts,
     )
     if ar_problems:
         raise ValueError(f"Compiled Arabic captions failed validation: {ar_problems[:5]}")
-    en_problems = validate_en_captions(en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES)
+    en_problems = validate_en_captions(
+        en_sub_cues, max_cpl=max_cpl, max_cps=max_cps, max_lines=EN_MAX_LINES, shot_cuts=shot_cuts,
+    )
     if en_problems:
         raise ValueError(f"Compiled English captions failed validation: {en_problems[:5]}")
     return ar_sub_cues, en_sub_cues, ar_cap_cues
@@ -2031,6 +2365,49 @@ def _lp_build_localization_manifest(
     }
 
 
+def _lp_resolve_paired_en_cues(
+    ar_cues: Sequence[SubtitleCue],
+    *,
+    manifest_path: Path,
+    episode_slug: str,
+    segments_path: Path | None,
+    repo_root: Path | None,
+    shot_cuts: Sequence[float] | None,
+) -> list[SubtitleCue] | None:
+    """Re-compile paired AR/EN cues from `script_segments.json` when split cues exceed raw segment count."""
+    inferred_root = repo_root
+    if inferred_root is None:
+        m_parent = Path(manifest_path).resolve().parent
+        if (m_parent / "episode_config.py").is_file() and m_parent.parent.name == "videos":
+            inferred_root = m_parent.parent.parent
+        else:
+            inferred_root = REPO_ROOT
+    resolved_segments = segments_path if segments_path is not None else resolve_script_segments_path(episode_slug, repo_root=inferred_root)
+    if not resolved_segments.is_file():
+        return None
+    eff_cuts = shot_cuts
+    if eff_cuts is None:
+        try:
+            from pipeline import build_video as _bv_mod
+            eff_cuts = _bv_mod.extract_episode_shot_cuts(episode_slug, repo_root=inferred_root) or None
+        except Exception:
+            eff_cuts = None
+    if not eff_cuts:
+        return None
+    seg_manifest = load_script_segments(resolved_segments, episode_slug=episode_slug)
+    compiled_ar, compiled_en, _ = compile_bilingual_captions_from_segments(seg_manifest, shot_cuts=eff_cuts)
+    if len(compiled_ar) != len(ar_cues):
+        return None
+    for a_disk, a_comp in zip(ar_cues, compiled_ar):
+        if (
+            a_disk.start_srt != a_comp.start_srt
+            or a_disk.end_srt != a_comp.end_srt
+            or normalize_ar_cue_key(a_disk.text) != normalize_ar_cue_key(a_comp.text)
+        ):
+            return None
+    return compiled_en
+
+
 def export_en_captions(
     ar_srt_path: Path = DEFAULT_AR_SRT,
     en_srt_path: Path = DEFAULT_EN_SRT,
@@ -2044,27 +2421,41 @@ def export_en_captions(
     episode_slug: str = DEFAULT_EPISODE_SLUG,
     segments_path: Path | None = None,
     repo_root: Path | None = None,
+    en_cues: Sequence[SubtitleCue] | None = None,
+    shot_cuts: Sequence[float] | None = None,
 ) -> dict[str, object]:
     """Generate and validate EN SRT, EN VTT, and localization_manifest.json deterministically."""
     ep_cfg, ar_cues, ep_cue_map, seg_list = _load_en_export_translation_inputs(
         ar_srt_path, manifest_path, episode_slug=episode_slug, segments_path=segments_path, repo_root=repo_root,
     )
-    en_cues = translate_cues_to_english(
-        ar_cues,
-        max_cpl=EN_MAX_CPL,
-        max_cps=EN_MAX_CPS,
-        cue_map=ep_cue_map,
-        segments=seg_list if (seg_list is not None and len(seg_list) == len(ar_cues)) else None,
-    )
-    sync_report = verify_caption_sync(ar_cues, en_cues)
+    resolved_en_cues: list[SubtitleCue] | None = list(en_cues) if en_cues is not None else None
+    if resolved_en_cues is None and seg_list is not None and len(seg_list) != len(ar_cues):
+        resolved_en_cues = _lp_resolve_paired_en_cues(
+            ar_cues,
+            manifest_path=manifest_path,
+            episode_slug=episode_slug,
+            segments_path=segments_path,
+            repo_root=repo_root,
+            shot_cuts=shot_cuts,
+        )
+    if resolved_en_cues is None:
+        resolved_en_cues = translate_cues_to_english(
+            ar_cues,
+            max_cpl=EN_MAX_CPL,
+            max_cps=EN_MAX_CPS,
+            cue_map=ep_cue_map,
+            segments=seg_list if (seg_list is not None and len(seg_list) == len(ar_cues)) else None,
+        )
+    en_cues_out = resolved_en_cues
+    sync_report = verify_caption_sync(ar_cues, en_cues_out)
     if not sync_report["ok"]:
         raise ValueError("English caption sync validation failed: " + "; ".join(sync_report["errors"]))  # type: ignore[arg-type]
-    en_quality_errors = validate_en_captions(en_cues)
+    en_quality_errors = validate_en_captions(en_cues_out, shot_cuts=shot_cuts)
     if en_quality_errors:
         raise ValueError("English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10]))
 
-    srt_content = format_srt(en_cues)
-    vtt_content = format_vtt(en_cues, language="en", kind="captions")
+    srt_content = format_srt(en_cues_out)
+    vtt_content = format_vtt(en_cues_out, language="en", kind="captions")
     vtt_errors = validate_vtt_headers(vtt_content, expected_language="en")
     if vtt_errors:
         raise ValueError("Generated English WebVTT invalid: " + "; ".join(vtt_errors))
@@ -2075,9 +2466,9 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        write_ttml(_lp_subcues_to_ttml_dicts(en_cues), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False)
+        write_ttml(_lp_subcues_to_ttml_dicts(en_cues_out), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False)
         en_ttml_errors = validate_ttml_track(
-            resolved_en_ttml, expected_language="en", expected_direction="ltr", reference_cues=en_cues,
+            resolved_en_ttml, expected_language="en", expected_direction="ltr", reference_cues=en_cues_out,
         )
         if en_ttml_errors:
             raise ValueError("Generated English TTML 1.0 invalid: " + "; ".join(en_ttml_errors))
@@ -2087,7 +2478,7 @@ def export_en_captions(
     caption_tracks = _build_caption_tracks_manifest(
         ar_srt_path=ar_srt_path, ar_vtt_path=ar_vtt_path, resolved_ar_ttml=resolved_ar_ttml,
         en_srt_path=en_srt_path, en_vtt_path=en_vtt_path, resolved_en_ttml=resolved_en_ttml,
-        cue_count=len(en_cues), base_dir=track_base_dir,
+        cue_count=len(en_cues_out), base_dir=track_base_dir,
     )
     manifest = _lp_build_localization_manifest(
         ep_cfg=ep_cfg, episode_slug=episode_slug, manifest_path=manifest_path,
@@ -2800,6 +3191,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     resolved_cadence_json = args.cadence_json if args.cadence_json is not None else ep_dir / "analytics_cadence.json"
     resolved_engagement_md = args.engagement_md if args.engagement_md is not None else ep_dir / "engagement_kit.md"
     segments_arg = resolved_segments if resolved_segments.is_file() else None
+    eff_shot_cuts = None
+    if args.compile_ar_captions or args.export_en_captions or args.sync_all:
+        try:
+            from pipeline import build_video as _bv_mod
+            eff_shot_cuts = _bv_mod.extract_episode_shot_cuts(ep_slug, repo_root=REPO_ROOT) or None
+        except Exception:
+            eff_shot_cuts = None
 
     if args.compile_ar_captions or args.sync_all:
         results["compile_ar_captions"] = compile_ar_captions_from_script(
@@ -2810,6 +3208,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             write_script=bool(args.sync_all),
             episode_slug=ep_slug,
             ar_ttml_path=args.ar_ttml,
+            shot_cuts=eff_shot_cuts,
         )
 
     if args.export_en_captions or args.sync_all:
@@ -2824,6 +3223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             en_ttml_path=args.en_ttml,
             episode_slug=ep_slug,
             segments_path=segments_arg,
+            shot_cuts=eff_shot_cuts,
         )
         results["export_en_captions"] = {
             "passed": True,
