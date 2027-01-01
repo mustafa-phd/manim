@@ -8671,7 +8671,12 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(
     """Verify --check-clip-ocr CLI/delivery wiring, AnnAssign hero lint_ignore guard, and branding/pacing delivery
     checks.
     """
-    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is False
+    monkeypatch.setattr(qc_local.shutil, "which", lambda name: "/usr/bin/tesseract" if name == "tesseract" else None)
+    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is True
+    assert qc_local.parse_args(["--audit-deliver", "--no-check-clip-ocr"]).check_clip_ocr is False
+    assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
+    monkeypatch.setattr(qc_local.shutil, "which", lambda _name: None)
+    assert qc_local.parse_args(["--audit-deliver"]).check_clip_ocr is None
     assert qc_local.parse_args(["--audit-deliver", "--check-clip-ocr"]).check_clip_ocr is True
     write_files(
         {
@@ -9303,3 +9308,152 @@ def test_freshness_static_still_projection_fail_closed_guards():
         full_func_refs={"runner": {"static_fn", "anim_fn"}, "anim_fn": set()},
     )
     assert "runner" in tainted_fc
+
+
+def test_freshness_episode_config_ast_filters_non_visual_symbols(tmp_path: Path):
+    """AST-level episode_config.py freshness ignores non-visual metadata and invalidates only referencing shots."""
+    repo = tmp_path / "repo"
+    ep = repo / "videos" / "ep"
+    ch_dir, clips_dir = ep / "chapters", ep / "clips"
+    ch_dir.mkdir(parents=True)
+    clips_dir.mkdir(parents=True)
+    (ep / "episode_config.py").write_text(
+        'LOCALIZED_DESCRIPTION_EN = "v1"\n'
+        'PORTRAIT_REGISTRY = {"ali": "ali_v1.png"}\n'
+        'TITLE_TAG = "v1"\n',
+        encoding="utf-8",
+    )
+    (ch_dir / "shots01_demo.py").write_text(
+        "from episode_config import PORTRAIT_REGISTRY\n"
+        "class S01Portrait:\n"
+        "    def construct(self):\n"
+        "        return PORTRAIT_REGISTRY['ali']\n"
+        "class S02Plain:\n"
+        "    def construct(self):\n"
+        "        return 'plain'\n",
+        encoding="utf-8",
+    )
+    for name in ("ch01_S01Portrait.png", "ch01_S02Plain.png"):
+        (clips_dir / name).write_bytes(b"PNG")
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+        "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+        "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+    }
+    for cmd in (["git", "init"], ["git", "add", "."], ["git", "commit", "-m", "base"]):
+        subprocess.run(cmd, cwd=repo, env=git_env, check=True, capture_output=True)
+    # 1) Non-visual metadata edit in episode_config.py leaves BOTH clips fresh
+    (ep / "episode_config.py").write_text(
+        'LOCALIZED_DESCRIPTION_EN = "v2 updated copy"\n'
+        'PORTRAIT_REGISTRY = {"ali": "ali_v1.png"}\n'
+        'TITLE_TAG = "v1"\n',
+        encoding="utf-8",
+    )
+    env2 = {**git_env, "GIT_AUTHOR_DATE": "2026-01-01T00:05:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:05:00Z"}
+    subprocess.run(["git", "add", "."], cwd=repo, env=env2, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "meta"], cwd=repo, env=env2, check=True, capture_output=True)
+    res_meta = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    assert res_meta["ok"] is True and res_meta["stale_clips"] == []
+    # 2) Visual PORTRAIT_REGISTRY edit invalidates ONLY S01Portrait, leaving S02Plain fresh
+    (ep / "episode_config.py").write_text(
+        'LOCALIZED_DESCRIPTION_EN = "v2 updated copy"\n'
+        'PORTRAIT_REGISTRY = {"ali": "ali_v2.png"}\n'
+        'TITLE_TAG = "v1"\n',
+        encoding="utf-8",
+    )
+    env3 = {**git_env, "GIT_AUTHOR_DATE": "2026-01-01T00:10:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:10:00Z"}
+    subprocess.run(["git", "add", "."], cwd=repo, env=env3, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "portrait"], cwd=repo, env=env3, check=True, capture_output=True)
+    res_vis = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True)
+    stale_names = {Path(s).name for s in res_vis["stale_clips"]}
+    assert res_vis["ok"] is False and stale_names == {"ch01_S01Portrait.png"}
+
+
+def test_clip_ocr_default_on_and_episode_plugin_approved_terms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """audit_clips_directory defaults OCR on when tesseract exists, forwards EpisodePlugin terms, and records status."""
+    from PIL import Image
+    from pipeline import media_selector
+
+    ep = tmp_path / "videos" / "demo"
+    clips_dir = ep / "clips"
+    clips_dir.mkdir(parents=True)
+    (ep / "episode.json").write_text(
+        json.dumps(
+            {
+                "slug": "demo",
+                "title_ar": "حلقة تجريبية",
+                "approved_english_terms": ["SuperQi", "GTMI"],
+                "approved_english_phrases": ["GovTech Maturity Index"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    img = Image.new("RGB", (1280, 720), (32, 34, 48))
+    img.save(clips_dir / "ch01_S01Demo.png")
+    seen_terms: list[tuple[str, ...]] = []
+
+    def _fake_screen(_path, **kw):
+        seen_terms.append(tuple(sorted(kw.get("approved_terms") or ())))
+        return {"passed": True, "flags": [], "ocr_used": True}
+
+    monkeypatch.setattr(media_selector, "screen_image_for_watermarks_and_logos", _fake_screen)
+    monkeypatch.setattr(qc_local.shutil, "which", lambda n: "/usr/bin/tesseract" if n == "tesseract" else None)
+    qc_local._CLIP_OCR_MEM_CACHE.clear()
+    res_default = qc_local.audit_clips_directory(episode_dir=ep, repo_root=tmp_path)
+    assert res_default["clip_ocr_status"] == "PASS"
+    assert len(seen_terms) == 1
+    assert {"superqi", "gtmi", "govtech maturity index"}.issubset(set(seen_terms[0]))
+    # Explicit opt-out skips OCR cleanly
+    res_optout = qc_local.audit_clips_directory(episode_dir=ep, repo_root=tmp_path, check_clip_ocr=False)
+    assert res_optout["clip_ocr_status"] == "SKIPPED_OPT_OUT"
+    assert len(seen_terms) == 1
+    # Missing tesseract reports OCR_UNAVAILABLE
+    monkeypatch.undo()
+    monkeypatch.setattr(qc_local.shutil, "which", lambda _n: None)
+    res_unavail = qc_local.audit_clips_directory(episode_dir=ep, repo_root=tmp_path)
+    assert res_unavail["clip_ocr_status"] == "OCR_UNAVAILABLE"
+
+
+def test_outer_margin_backdrop_luminance_gate_and_numpy_pil_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Outer-margin backdrop luminance gate catches crushed dark borders and matches across NumPy and pure-PIL."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+
+    assert qc_local._CLIP_QC_DISK_CACHE_VERSION >= 4
+    yy, xx = np.mgrid[0:720, 0:1280]
+    tex = ((xx + yy) % 5).astype(np.uint8)
+    # Bright center foreground on crushed near-black textured outer border (mean_luma >= 15, outer_margin < 10)
+    dark_arr = np.stack([3 + tex, 4 + tex, 7 + tex], axis=-1)
+    dark_img = Image.fromarray(dark_arr, mode="RGB")
+    ImageDraw.Draw(dark_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
+    m_np = qc_local._measure_clip_backdrop_metrics_from_image(dark_img)
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    m_pil = qc_local._measure_clip_backdrop_metrics_from_image(dark_img)
+    monkeypatch.undo()
+    assert abs(m_np["outer_margin_luminance"] - m_pil["outer_margin_luminance"]) <= 0.15
+    assert m_np["outer_margin_luminance"] < qc_local.CLIP_MIN_OUTER_MARGIN_LUMINANCE
+    # Well-lit textured outer backdrop passes
+    lit_arr = np.stack([18 + tex * 2, 22 + tex * 2, 34 + tex * 2], axis=-1)
+    lit_img = Image.fromarray(lit_arr, mode="RGB")
+    ImageDraw.Draw(lit_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
+    m_lit = qc_local._measure_clip_backdrop_metrics_from_image(lit_img)
+    assert m_lit["outer_margin_luminance"] >= qc_local.CLIP_MIN_OUTER_MARGIN_LUMINANCE
+    # End-to-end audit_clips_directory rejects crushed dark border and passes well-lit border
+    dark_ep, lit_ep = tmp_path / "videos" / "dark_ep", tmp_path / "videos" / "lit_ep"
+    dark_dir, lit_dir = dark_ep / "clips", lit_ep / "clips"
+    dark_dir.mkdir(parents=True)
+    lit_dir.mkdir(parents=True)
+    dark_img.save(dark_dir / "ch01_S01Dark.png")
+    lit_img.save(lit_dir / "ch01_S01Lit.png")
+    kw = dict(
+        repo_root=tmp_path, check_clip_ocr=False, check_cicp=False, check_srgb_fallback=False, check_logo_palette=False
+    )
+    res_dark = qc_local.audit_clips_directory(episode_dir=dark_ep, **kw)
+    assert any("outer_margin_luminance" in v for v in res_dark["violations"])
+    res_lit = qc_local.audit_clips_directory(episode_dir=lit_ep, **kw)
+    assert not any("outer_margin_luminance" in v for v in res_lit["violations"])
+

@@ -314,6 +314,10 @@ def _build_package_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument("--timeout", type=float, default=DEFAULT_FFPROBE_TIMEOUT, help="ffprobe timeout in seconds")
     ap.add_argument("--allow-missing-masters", action="store_true", help="Allow packaging deliverables without any video master (.mp4/.mov/.mkv/.webm/.avi/.m4v)")
     ap.add_argument("--c2pa-policy", choices=C2PA_POLICIES, default="strip", help="C2PA JUMBF manifest policy for media/image deliverables: 'strip' (default) or 'preserve' (opt-in).")
+    ap.add_argument("--clips-dir", help="Optional episode HD clips/ directory to verify with clip-level OCR screening.")
+    ap.add_argument("--episode", help="Optional episode slug under videos/<slug> whose clips/ directory should be verified with clip-level OCR.")
+    ap.add_argument("--no-check-clip-ocr", action="store_true", help="Explicitly opt out of clip-level OCR screening during packaging.")
+    ap.add_argument("--strict-clip-ocr", action="store_true", help="Fail closed if tesseract is missing or clip-level OCR screening did not pass.")
     return ap
 
 
@@ -464,11 +468,11 @@ def _pkg_validate_inputs_and_chapters(a) -> tuple[list[Path], list[Path], list[d
     return validated_all, primary_sources, chapters
 
 
-def _pkg_parse_qc_summary(qc_arg: str | None) -> tuple[object, object]:
-    """Load optional QC JSON report and normalize its status and findings."""
+def _pkg_parse_qc_summary(qc_arg: str | None) -> tuple[object, object, dict | None]:
+    """Load optional QC JSON report and normalize its status, findings, and raw dict."""
     qc = json.loads(Path(qc_arg).read_text(encoding="utf-8")) if qc_arg and Path(qc_arg).exists() else None
     if not isinstance(qc, dict):
-        return None, None
+        return None, None, None
     if qc.get("status") is not None:
         qc_status = qc["status"]
     elif "ok" in qc:
@@ -480,7 +484,96 @@ def _pkg_parse_qc_summary(qc_arg: str | None) -> tuple[object, object]:
     qc_findings = qc.get("findings")
     if qc_findings is None:
         qc_findings = qc.get("violations", qc.get("errors", []))
-    return qc_status, qc_findings
+    return qc_status, qc_findings, qc
+
+
+def _pkg_extract_qc_clip_ocr(qc: dict | None) -> tuple[str | None, list[str]]:
+    """Extract clip_ocr_status and OCR findings from a qc_local JSON report if present."""
+    if not isinstance(qc, dict):
+        return None, []
+    candidates = [qc]
+    checks = qc.get("checks")
+    if isinstance(checks, dict) and isinstance(checks.get("clips_hd"), dict):
+        candidates.append(checks["clips_hd"])
+    sub = qc.get("subcommands")
+    if isinstance(sub, dict):
+        for key in ("audit_clips", "audit_deliver"):
+            if isinstance(sub.get(key), dict):
+                candidates.append(sub[key])
+                sub_checks = sub[key].get("checks")
+                if isinstance(sub_checks, dict) and isinstance(sub_checks.get("clips_hd"), dict):
+                    candidates.append(sub_checks["clips_hd"])
+    for cand in candidates:
+        st = cand.get("clip_ocr_status")
+        if isinstance(st, str) and st.strip():
+            viols = [str(v) for v in (cand.get("violations") or []) if "ocr" in str(v).lower() or "tesseract" in str(v).lower()]
+            return st.strip().upper(), viols
+    return None, []
+
+
+def _pkg_evaluate_clip_ocr(a, qc_data: dict | None) -> tuple[str, list[str]]:
+    """Run or validate clip-level OCR screening and return (clip_ocr_status, findings)."""
+    strict = bool(getattr(a, "strict_clip_ocr", False))
+    opt_out = bool(getattr(a, "no_check_clip_ocr", False))
+    if opt_out:
+        if strict:
+            raise ValueError("Clip OCR cannot be skipped with --no-check-clip-ocr when --strict-clip-ocr is enabled")
+        return "SKIPPED_OPT_OUT", []
+
+    clips_dir_arg = getattr(a, "clips_dir", None)
+    episode_arg = getattr(a, "episode", None)
+    has_tesseract = bool(shutil.which("tesseract"))
+
+    if clips_dir_arg or episode_arg:
+        repo_root = Path(__file__).resolve().parent.parent
+        if clips_dir_arg:
+            cdir = Path(clips_dir_arg).resolve()
+            ep_dir = cdir.parent if cdir.name == "clips" else cdir
+            inferred_root = ep_dir.parent.parent if ep_dir.parent.name == "videos" else ep_dir.parent
+        else:
+            ep_dir = (repo_root / "videos" / str(episode_arg)).resolve()
+            inferred_root = repo_root
+        if not has_tesseract:
+            msg = "tesseract binary not found on PATH; clip-level OCR screening unavailable (fail-closed)"
+            if strict:
+                raise ValueError(msg)
+            return "OCR_UNAVAILABLE", [msg]
+        from pipeline import qc_local as _qc_local_mod
+
+        audit = _qc_local_mod.audit_clips_directory(
+            episode_dir=ep_dir,
+            repo_root=inferred_root,
+            require_exists=True,
+            require_full_coverage=False,
+            check_flat_background=False,
+            include_visual_qc=False,
+            check_cicp=False,
+            check_srgb_fallback=False,
+            check_clip_ocr=True,
+        )
+        status = str(audit.get("clip_ocr_status") or ("PASS" if audit.get("ok") else "FAIL")).upper()
+        findings = [str(v) for v in (audit.get("violations") or [])]
+        if status != "PASS" or not audit.get("ok"):
+            raise ValueError(f"Clip OCR screening failed (status={status}): {'; '.join(findings[:3]) or 'OCR failure'}")
+        return "PASS", []
+
+    qc_ocr_status, qc_ocr_findings = _pkg_extract_qc_clip_ocr(qc_data)
+    if qc_ocr_status == "FAIL":
+        raise ValueError(f"QC report recorded clip OCR failure: {'; '.join(qc_ocr_findings[:3]) or 'clip_ocr_status=FAIL'}")
+    if qc_ocr_status == "PASS":
+        return "PASS", []
+    if not has_tesseract:
+        msg = "tesseract binary not found on PATH; clip-level OCR status is fail-closed OCR_UNAVAILABLE"
+        if strict:
+            raise ValueError(msg)
+        return "OCR_UNAVAILABLE", [msg]
+    if qc_ocr_status is not None:
+        if strict:
+            raise ValueError(f"Strict clip OCR requires PASS, got {qc_ocr_status}")
+        return qc_ocr_status, qc_ocr_findings
+    if strict:
+        raise ValueError("Strict clip OCR requires --clips-dir, --episode, or a --qc report with clip_ocr_status=PASS")
+    return "NOT_CONFIGURED", []
 
 
 def main(argv=None):
@@ -490,6 +583,11 @@ def main(argv=None):
         raise SystemExit(f"{out} exists: use a new package name per version")
 
     validated_all, primary_sources, chapters = _pkg_validate_inputs_and_chapters(a)
+    qc_status, qc_findings, qc_data = _pkg_parse_qc_summary(a.qc)
+    try:
+        clip_ocr_status, clip_ocr_findings = _pkg_evaluate_clip_ocr(a, qc_data)
+    except (RuntimeError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
     cursor = len(a.files)
     metadata_src = validated_all[cursor] if a.metadata else None
     sources_src = validated_all[cursor + int(bool(a.metadata))] if a.sources else None
@@ -513,7 +611,6 @@ def main(argv=None):
         raise SystemExit(str(exc)) from exc
 
     atomic_write_text(out / "checksums.sha256", "".join(f"{e['sha256']}  {e['name']}\n" for e in entries), encoding="utf-8")
-    qc_status, qc_findings = _pkg_parse_qc_summary(a.qc)
     manifest = {
         "schema_version": "1.1.0",
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -525,6 +622,8 @@ def main(argv=None):
         "checksums_file": "checksums.sha256",
         "qc_status": qc_status,
         "qc_findings": qc_findings,
+        "clip_ocr_status": clip_ocr_status,
+        "clip_ocr_findings": clip_ocr_findings,
         "c2pa_audit": {
             "policy": a.c2pa_policy,
             "scanned_count": len(c2pa_state["entries"]),
@@ -536,7 +635,10 @@ def main(argv=None):
         "meta": dict(m.split("=", 1) for m in a.meta),
     }
     atomic_write_text(out / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"packaged {len(entries)} files -> {out} (chapters: {len(chapters)}, qc: {manifest['qc_status']})")
+    print(
+        f"packaged {len(entries)} files -> {out} "
+        f"(chapters: {len(chapters)}, qc: {manifest['qc_status']}, clip_ocr: {clip_ocr_status})"
+    )
 
 
 __all__ = [

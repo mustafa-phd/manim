@@ -501,8 +501,8 @@ class S106CoreAndTotal(ShotScene):
         plinth = plinth_3d(4.10, GOLD, height=0.14, depth=0.44, fill_opacity=0.86, tilt_deg=(14, -18)).next_to(towers, DOWN, buff=0.05)
         n_core = bignum(f"{core_avg:.1f}", size=42, color=C.TEAL_LIGHT, bg=C.BG).next_to(t_core, UP, buff=0.12)
         n_total = bignum(GTMI_2DP, size=44, color=C.GOLD_LIGHT, bg=C.BG).next_to(t_total, UP, buff=0.12)
-        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=1.82, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_core)
-        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=1.82, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_total)
+        lbl_core = ar_body_line("متوسط القوة", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=2.18, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_core)
+        lbl_total = ar_body_line("المحصلة الكلية", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=2.18, alignment="CENTER", max_lines=1, strict_single_line=True).next_to(plinth, DOWN, buff=0.16).match_x(t_total)
         drag_line = DashedLine(
             [float(t_core.get_left()[0]) - 0.08, float(t_total.get_top()[1]), 0.0],
             [float(t_total.get_right()[0]) + 0.08, float(t_total.get_top()[1]), 0.0],

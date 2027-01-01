@@ -218,9 +218,9 @@ def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, 
     chrome_h = max(0.32, eff_h * 0.12)
     chrome_bar = Rectangle(
         width=eff_w - 0.06, height=chrome_h,
-        fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_width=0,
+        fill_color=C.SURFACE_DEEP, fill_opacity=0.0, stroke_width=0,
     ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
-    chrome_div = divider(color=C.BORDER, width=eff_w - 0.06, stroke_width=1.2, opacity=0.65).move_to(
+    chrome_div = divider(color=C.CREAM, width=eff_w - 0.06, stroke_width=1.4, opacity=0.72).move_to(
         [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
     )
     parts: list = [chrome_bar, chrome_div]
@@ -243,7 +243,7 @@ def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, 
         url_w, url_h = eff_w * 0.62, chrome_h * 0.56
         url_bar = RoundedRectangle(
             corner_radius=url_h / 2.0, width=url_w, height=url_h,
-            fill_color=C.BG_DEEP, fill_opacity=0.94, stroke_color=C.BORDER, stroke_width=1.0, stroke_opacity=0.72,
+            fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.4, stroke_opacity=0.78,
         ).move_to([eff_w * 0.06, float(chrome_bar.get_center()[1]), 0.0])
         parts.append(url_bar)
         chrome_mobs.append(url_bar)
@@ -263,7 +263,7 @@ def _browser_viewport(chrome_bar, eff_w: float, eff_h: float, chrome_h: float, t
     vp_h = max(0.80, eff_h - chrome_h - 0.18)
     viewport = Rectangle(
         width=vp_w, height=vp_h,
-        fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_color=C.BORDER, stroke_width=0.9, stroke_opacity=0.75,
+        fill_color=C.BG_DEEP, fill_opacity=0.0, stroke_color=C.CREAM, stroke_width=1.2, stroke_opacity=0.75,
     ).move_to([0.0, float(chrome_bar.get_bottom()[1]) - vp_h / 2.0 - 0.06, 0.0])
 
     title_mob = None

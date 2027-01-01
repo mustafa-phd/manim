@@ -8293,3 +8293,59 @@ def test_idempotent_en_description_composer_and_duplicate_hashtag_parity(repo_as
     live_tags = lap.YT_HASHTAG_RE.findall(live_man["localized_description"])
     assert live_tags == ["#Iraq", "#DigitalEconomy", "#DigitalTransformation", "#AlfarqadiAliraqi"]
     assert lap.audit_localized_description_parity(live_man, "iraq-digital-govt") == []
+
+
+def test_package_delivery_clip_ocr_status_manifest_and_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """package_delivery records clip_ocr_status in manifest.json and fails closed on OCR errors/strict missing OCR."""
+    from pipeline import package_delivery, qc_local
+
+    clips_dir = tmp_path / "clips"
+    clips_dir.mkdir()
+    (clips_dir / "ch01_S01Demo.png").write_bytes(b"PNG")
+    dummy_txt = tmp_path / "notes.txt"
+    dummy_txt.write_text("delivery note", encoding="utf-8")
+
+    # 1) PASS recorded in manifest.json
+    monkeypatch.setattr(
+        qc_local,
+        "audit_clips_directory",
+        lambda *_a, **_kw: {"ok": True, "clip_ocr_status": "PASS", "clip_ocr_findings": []},
+    )
+    base_args = ["--allow-missing-masters", "--files", str(dummy_txt), "--clips-dir", str(clips_dir)]
+    out_pass = tmp_path / "pkg_pass"
+    package_delivery.main(["--out", str(out_pass), *base_args])
+    man_pass = json.loads((out_pass / "manifest.json").read_text(encoding="utf-8"))
+    assert man_pass["clip_ocr_status"] == "PASS" and man_pass["clip_ocr_findings"] == []
+
+    # 2) Explicit opt-out records SKIPPED_OPT_OUT
+    out_optout = tmp_path / "pkg_optout"
+    package_delivery.main(["--out", str(out_optout), *base_args, "--no-check-clip-ocr"])
+    man_optout = json.loads((out_optout / "manifest.json").read_text(encoding="utf-8"))
+    assert man_optout["clip_ocr_status"] == "SKIPPED_OPT_OUT"
+
+    # 3) OCR failure fails closed without writing manifest
+    monkeypatch.setattr(
+        qc_local,
+        "audit_clips_directory",
+        lambda *_a, **_kw: {
+            "ok": False,
+            "clip_ocr_status": "FAIL",
+            "clip_ocr_findings": ["clips/ch01_S01Demo.png: Getty"],
+        },
+    )
+    out_fail = tmp_path / "pkg_fail"
+    with pytest.raises(SystemExit, match="Clip OCR screening failed"):
+        package_delivery.main(["--out", str(out_fail), *base_args])
+    assert not (out_fail / "manifest.json").exists()
+
+    # 4) Missing tesseract fails closed when --strict-clip-ocr is enabled
+    monkeypatch.setattr(
+        qc_local,
+        "audit_clips_directory",
+        lambda *_a, **_kw: {"ok": True, "clip_ocr_status": "OCR_UNAVAILABLE", "clip_ocr_findings": []},
+    )
+    out_strict = tmp_path / "pkg_strict"
+    with pytest.raises(SystemExit, match="OCR_UNAVAILABLE"):
+        package_delivery.main(["--out", str(out_strict), *base_args, "--strict-clip-ocr"])
+    assert not (out_strict / "manifest.json").exists()
+
