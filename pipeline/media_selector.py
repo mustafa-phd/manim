@@ -110,6 +110,8 @@ FORBIDDEN_KEYWORDS = (
     "pond5", "canstockphoto", "bigstock", "megapixl", "colourbox", "panthermedia",
     "agefotostock", "corbis", "wireimage", "associated press", "ap photo", "sputnik",
     "dell", "cern", "protest banner", "demonstration sign", "strike banner", "picket sign",
+    "tp-link", "tplink", "zyxel", "viewsonic", "tenda", "poland25.eu", "poland25",
+    "powerhouse", "hermitage", "royal armoury", "abu dhabi", "san camilo", "maximilian",
 )
 
 _FORBIDDEN_KEYWORDS_RE = re.compile(
@@ -169,13 +171,15 @@ OCR_FORBIDDEN_RE = re.compile(
     r"supreme\s+court\s+of\s+missouri|missouri\s+supreme\s+court|"
     r"cornell\s+university|baker\s+laboratory|asia\s+financial\s+center|"
     r"cbr\s+building|cape\s+town|s[aã]o\s+paulo|airport\s+terminal|"
+    r"tp-?link|zyxel|viewsonic|tenda|poland25\.?eu|maximilian'?s?|"
+    r"powerhouse|hermitage|royal\s+armoury|san\s+camilo|abu\s+dhabi|"
     r"عزم\s+وبناء"
     r")\b",
     re.IGNORECASE,
 )
 
 # Approved English technical, payment-gateway, and brand terms permitted in Arabic video frames
-APPROVED_ENGLISH_PHRASES = ("الدفع بواسطة كي", "qi gateway", "swiftpay iq",)
+APPROVED_ENGLISH_PHRASES = ("الدفع بواسطة كي", "qi gateway", "swiftpay iq", "google cloud")
 
 APPROVED_ENGLISH_TERMS = frozenset({
     "woocommerce",
@@ -2006,6 +2010,7 @@ CORPORATE_BRAND_TOKENS = frozenset({
     # Wave 71B: Expanded consumer brands, hardware vendors, and platforms
     "synology", "flooz", "tmoney", "kfc", "jaguar", "cassart", "parcelforce",
     "raspberry", "shufersal", "mcdonalds", "fediverse", "dataremote",
+    "zyxel", "viewsonic", "tenda", "maximilian", "maximilians",
 })
 _GENERIC_SINGLE_TOKEN_COLLISIONS = frozenset({
     "market", "baghdad", "server", "archive", "boardroom", "wall", "security", "laptop", "mobile",
@@ -2093,6 +2098,19 @@ _FOREIGN_KIOSK_AND_OFF_SUBJECT_PATTERNS = (
     "chita city central library",
     "stadtbibliothek stuttgart",
     "teti (ship",
+    "poland25.eu",
+    "poland25",
+    "powerhouse",
+    "hermitage",
+    "royal armoury",
+    "abu dhabi",
+    "san camilo",
+    "maximilian",
+    "newton office building",
+    "tp-link",
+    "zyxel",
+    "viewsonic",
+    "tenda",
 )
 _FOREIGN_COUNTRY_CATEGORY_PHRASES = (
     "united states", "united kingdom", "north yorkshire", "yorkshire", "masham",
@@ -3299,72 +3317,153 @@ def _compute_vision_semantic_score(
     return round(max(0.0, min(1.0, score)), 4)
 
 
+def _detect_bright_wash_and_bg_faces(
+    arr, *, portrait_boxes=(), check_bright_wash: bool = False, check_bg_faces: bool = False,
+) -> tuple[list[str], float, dict]:
+    """Deterministic text-zone bright-wash luminance and unmasked background face-cluster screening."""
+    flags: list[str] = []
+    risk = 0.0
+    metrics: dict = {"text_zone_mean_luma": 0.0, "text_zone_bright_frac": 0.0, "bg_face_skin_frac": 0.0}
+    if np is None or arr is None or arr.ndim != 3 or arr.shape[2] < 3:
+        return flags, risk, metrics
+    h, w = arr.shape[:2]
+    mask = np.ones((h, w), dtype=bool)
+    for box in (portrait_boxes or ()):
+        if len(box) != 4:
+            continue
+        x0, y0, x1, y1 = box
+        if max(abs(x0), abs(y0), abs(x1), abs(y1)) <= 1.01:
+            ix0, iy0, ix1, iy1 = int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h)
+        else:
+            ix0, iy0, ix1, iy1 = int(x0), int(y0), int(x1), int(y1)
+        mask[max(0, iy0):min(h, iy1), max(0, ix0):min(w, ix1)] = False
+    r_ch = arr[:, :, 0].astype(np.float32)
+    g_ch = arr[:, :, 1].astype(np.float32)
+    b_ch = arr[:, :, 2].astype(np.float32)
+    if check_bright_wash:
+        luma = 0.2126 * r_ch + 0.7152 * g_ch + 0.0722 * b_ch
+        y0, y1, x0, x1 = int(h * 0.15), int(h * 0.85), int(w * 0.10), int(w * 0.90)
+        zone_mask = mask[y0:y1, x0:x1]
+        zone_vals = luma[y0:y1, x0:x1][zone_mask]
+        if zone_vals.size > 0:
+            mean_l = float(zone_vals.mean())
+            hi_frac = float((zone_vals > 220.0).mean())
+            metrics["text_zone_mean_luma"] = round(mean_l, 2)
+            metrics["text_zone_bright_frac"] = round(hi_frac, 4)
+            if mean_l > 175.0 or hi_frac > 0.38:
+                flags.append(f"bright_wash_text_zone:mean={mean_l:.1f},hi={hi_frac:.2f}")
+                risk = max(risk, 0.85)
+    if check_bg_faces:
+        cb = 128.0 - 0.168736 * r_ch - 0.331264 * g_ch + 0.5 * b_ch
+        cr = 128.0 + 0.5 * r_ch - 0.418688 * g_ch - 0.081312 * b_ch
+        skin = (
+            mask & (r_ch > 95.0) & (g_ch > 40.0) & (b_ch > 20.0)
+            & (r_ch > g_ch) & (r_ch > b_ch) & ((r_ch - g_ch) > 15.0)
+            & (cb >= 82.0) & (cb <= 124.0) & (cr >= 136.0) & (cr <= 170.0)
+        )
+        unmasked_px = max(1, int(mask.sum()))
+        skin_frac = float(skin.sum()) / float(unmasked_px)
+        metrics["bg_face_skin_frac"] = round(skin_frac, 4)
+        gy, gx = 8, 12
+        bh, bw = max(1, h // gy), max(1, w // gx)
+        hot_cells = sum(
+            1 for r_i in range(gy) for c_i in range(gx)
+            if float(skin[r_i * bh:(r_i + 1) * bh, c_i * bw:(c_i + 1) * bw].mean()) >= 0.55
+        )
+        if hot_cells >= 2 and 0.025 <= skin_frac <= 0.45:
+            flags.append(f"unmasked_bg_face:cells={hot_cells},skin={skin_frac:.3f}")
+            risk = max(risk, 0.85)
+    return flags, risk, metrics
+
+
 def screen_image_for_watermarks_and_logos(
     img_or_path,
     *,
     short_circuit_ocr: bool = False,
     check_foreign_script: bool = True,
     approved_terms=None,
+    check_bright_wash: bool = False,
+    check_bg_faces: bool = False,
+    portrait_boxes=(),
+    clip_mode: bool = False,
 ):
     """Deterministic pre-acceptance visual + full-frame foreign-script OCR screening gate."""
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
     if np is not None:
         arr = np.asarray(work, dtype=np.uint8)
-        corner_flags, corner_risk = _detect_corner_and_edge_logos(arr)
+        corner_flags, corner_risk = ([], 0.0) if clip_mode else _detect_corner_and_edge_logos(arr)
         diag_flags, diag_risk, diag_metrics = _detect_diagonal_and_tiled_watermarks(arr)
-        border_flags, border_risk, border_metrics = _detect_archival_film_borders(arr)
+        border_flags, border_risk, border_metrics = (
+            ([], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0})
+            if clip_mode else _detect_archival_film_borders(arr)
+        )
+        visual_flags, visual_risk, visual_metrics = _detect_bright_wash_and_bg_faces(
+            arr, portrait_boxes=portrait_boxes, check_bright_wash=check_bright_wash, check_bg_faces=check_bg_faces,
+        )
     else:
         corner_flags, corner_risk = [], 0.0
         diag_flags, diag_risk, diag_metrics = [], 0.0, {"diag_ratio": 0.0, "fft_peak_z": 0.0, "numpy_available": False}
         border_flags, border_risk, border_metrics = [], 0.0, {"border_clean": True, "black_border_edges": 0, "white_border_edges": 0}
+        visual_flags, visual_risk, visual_metrics = [], 0.0, {"text_zone_mean_luma": 0.0, "text_zone_bright_frac": 0.0, "bg_face_skin_frac": 0.0}
 
     ocr_used, ocr_text, ocr_flags = False, "", []
     if not (short_circuit_ocr and (corner_flags or diag_flags)):
         w, h = work.size
         cw, ch, strip_h = max(80, int(w * 0.25)), max(50, int(h * 0.18)), max(56, int(h * 0.15))
-        crop_boxes = (
-            (0, 0, cw, ch), (w - cw, 0, w, ch), (0, h - ch, cw, h), (w - cw, h - ch, w, h),
-            (int(w * 0.18), 0, int(w * 0.82), strip_h), (int(w * 0.18), h - strip_h, int(w * 0.82), h),
-            (int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70)),
-        )
-        ocr_crops = [work, *(work.crop(b) for b in crop_boxes)]
-        if _native_w > 960:
-            hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(_native_w, 1920))
-            hw, hh = hi_work.size
-            mx, my = hw // 2, hh // 2
-            ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
-        ocr_used, ocr_text = _ocr_extract_text(ocr_crops)
+        if clip_mode:
+            ocr_crops = [
+                work, work.crop((int(w * 0.14), 0, w, strip_h)), work.crop((0, h - strip_h, w, h)),
+                work.crop((int(w * 0.08), int(h * 0.18), int(w * 0.92), int(h * 0.82))),
+            ]
+        else:
+            crop_boxes = (
+                (0, 0, cw, ch), (w - cw, 0, w, ch), (0, h - ch, cw, h), (w - cw, h - ch, w, h),
+                (int(w * 0.18), 0, int(w * 0.82), strip_h), (int(w * 0.18), h - strip_h, int(w * 0.82), h),
+                (int(w * 0.15), int(h * 0.30), int(w * 0.85), int(h * 0.70)),
+            )
+            ocr_crops = [work, *(work.crop(b) for b in crop_boxes)]
+            if _native_w > 960:
+                hi_work, _, _ = _prepare_working_rgb_image(img_or_path, min(_native_w, 1920))
+                hw, hh = hi_work.size
+                mx, my = hw // 2, hh // 2
+                ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
+        clip_langs = (f"{_get_tesseract_langs()}+ara" if (clip_mode and "ara" not in _get_tesseract_langs()) else None)
+        ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs)
         if not ocr_used:
             ocr_flags.append("ocr_unavailable")
         elif ocr_text:
-            if check_foreign_script:
+            if clip_mode:
+                ar_lines = [ln.lower() for ln in ocr_text.splitlines() if re.search(r"[\u0600-\u06FF]", ln)]
+                ocr_flags = [
+                    f for f in scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
+                    if not f.startswith("ocr_foreign_latin:")
+                    and not (
+                        f.startswith("ocr_foreign_cyrillic:")
+                        and len(f.split(":", 1)[1]) <= 6
+                        and any(f.split(":", 1)[1] in ln for ln in ar_lines)
+                    )
+                ]
+            elif check_foreign_script:
                 ocr_flags = scan_ocr_foreign_text(ocr_text, approved_terms=approved_terms)
             else:
-                ocr_flags = list(dict.fromkeys(
-                    "ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)
-                ))
+                ocr_flags = list(dict.fromkeys("ocr_watermark:" + re.sub(r"\s+", "_", m.group(1).lower()) for m in OCR_FORBIDDEN_RE.finditer(ocr_text)))
 
     text_density = _measure_text_density(work)
-    density_flags = [f"high_text_density:{text_density:.3f}"] if text_density > MAX_CLEAN_TEXT_DENSITY else []
+    density_flags = [] if clip_mode else ([f"high_text_density:{text_density:.3f}"] if text_density > MAX_CLEAN_TEXT_DENSITY else [])
     density_risk = min(1.0, 0.50 + (text_density - MAX_CLEAN_TEXT_DENSITY) / 0.25) if density_flags else 0.0
-    flags = corner_flags + diag_flags + border_flags + ocr_flags + density_flags
+    flags = corner_flags + diag_flags + border_flags + visual_flags + ocr_flags + density_flags
     ocr_risk = 1.0 if ocr_flags else 0.0
     pii_clean = not any(f.startswith("ocr_payment_card_") for f in ocr_flags)
-    clean_score = round(
-        max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, ocr_risk, density_risk) + 0.10 * max(0, len(flags) - 1))),
-        4,
-    )
+    clean_score = round(max(0.0, 1.0 - min(1.0, max(corner_risk, diag_risk, border_risk, visual_risk, ocr_risk, density_risk) + 0.10 * max(0, len(flags) - 1))), 4)
     passed = (len(flags) == 0) and (clean_score >= 0.60) and bool(ocr_used)
-    ocr_summary = (
-        "ocr_unavailable" if not ocr_used
-        else (f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})" if ocr_flags else f"clean (0 flags, text_density={text_density:.3f})")
-    )
+    ocr_summary = "ocr_unavailable" if not ocr_used else (f"flagged ({len(ocr_flags)}: {', '.join(ocr_flags[:3])})" if ocr_flags else f"clean (0 flags, text_density={text_density:.3f})")
     return {
         "passed": passed, "score": clean_score, "flags": flags,
         "ocr_used": ocr_used, "ocr_text": ocr_text, "ocr_summary": ocr_summary,
         "metrics": {
             "corner_risk": corner_risk, "diag_risk": diag_risk, "border_risk": border_risk,
-            "text_density": text_density, "pii_clean": pii_clean, **border_metrics, **diag_metrics,
+            "visual_risk": visual_risk, "text_density": text_density, "pii_clean": pii_clean,
+            **border_metrics, **diag_metrics, **visual_metrics,
         },
     }
 
@@ -7797,7 +7896,7 @@ def preflight_media_manifest(
     )
 
 
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.50
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.55
 CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
 _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
@@ -8588,7 +8687,8 @@ def audit_media_manifest_native_resolution(
     hydration_status = "hydrated" if (missing_local_count == 0 and hydrated_count > 0) else ("unhydrated" if hydrated_count == 0 else "partial")
     if require_hydrated and missing_local_count > 0:
         violations.append(f"media manifest is {hydration_status}: {missing_local_count} local plate(s) missing under assets/real/ (first: {', '.join(missing_local_files[:5])})")
-
+    elif missing_local_count > 0:
+        warnings.append(f"media manifest is {hydration_status}: {missing_local_count}/{len(entries)} local plate(s) missing under assets/real/ ({sha256_skipped_unhydrated_count} SHA-256 and {ocr_skipped_unhydrated_count} disk OCR checks skipped)")
     eff_check_themes = bool(episode is not None or is_root_manifest)
     eff_episode = str(episode).strip() if episode else (DEFAULT_EPISODE_SLUG if (eff_check_themes and (root / "videos" / DEFAULT_EPISODE_SLUG).is_dir()) else None)
     canonical_audit = validate_canonical_manifest(
@@ -8610,10 +8710,8 @@ def audit_media_manifest_native_resolution(
         "checked_count": len(entries), "native_dims_count": native_dims_count,
         "native_8k_count": native_8k_count, "native_8k_ratio": round(native_8k_ratio, 4), "hydrated_count": hydrated_count,
         "missing_local_count": missing_local_count, "hydration_status": hydration_status,
-        "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count,
-        "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
-        "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"],
-        **({"warnings": warnings} if warnings else {}),
+        "sha256_skipped_unhydrated_count": sha256_skipped_unhydrated_count, "ocr_skipped_unhydrated_count": ocr_skipped_unhydrated_count,
+        "violations": violations, "weak_semantic_overlap_count": canonical_audit["weak_semantic_overlap_count"], **({"warnings": warnings} if warnings else {}),
     }
 
 

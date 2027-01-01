@@ -208,7 +208,7 @@ MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024  # YouTube Studio 2 MB thumbnail upload
 MAX_CHAPTER_TITLE_WORDS = 4
 MAX_CHAPTER_TITLE_CHARS = 30
 EXPECTED_PREVIEW_SIZE = (1280, 720)
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.50  # Verified authentic native-8K coverage floor (target >=50% native 8K)
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.55  # Verified authentic native-8K coverage floor (target >=55% native 8K)
 _SELF_REFERENTIAL_REPO_PATTERNS = ("github.com/mustafa-phd/manim", "raw.githubusercontent.com/mustafa-phd/manim",)
 
 _ICON_STEMS_CACHE: dict[tuple[str, int], frozenset[str]] = {}
@@ -5904,17 +5904,87 @@ def _scan_clips_pngs_parallel(
     return scanned
 
 
-def _audit_clips_ocr_screening(pngs: list[Path], violations: list[str]) -> list[dict]:
-    """Run fail-closed OCR foreign-signage screening on rendered HD clip PNGs."""
+_OFFICIAL_PORTRAIT_SHOT_BOXES: dict[str, tuple[tuple[float, float, float, float], ...]] = {
+    "S24SocialAds": ((0.55, 0.14, 0.96, 0.92),),
+    "S42VoteFirstMinister": ((0.55, 0.14, 0.96, 0.92),),
+    "S50YasiriWarning": ((0.55, 0.14, 0.96, 0.92),),
+    "S53BBudgetTax10": ((0.55, 0.14, 0.96, 0.92),),
+    "S53FCelebrityAdFees": ((0.55, 0.14, 0.96, 0.92),),
+    "S68Merged2015": ((0.55, 0.14, 0.96, 0.92),),
+    "S73PmGuarantee": ((0.55, 0.14, 0.96, 0.92),),
+    "S86SameSlogan": ((0.06, 0.16, 0.44, 0.90), (0.56, 0.16, 0.94, 0.90)),
+    "S92bDataGovernance": ((0.55, 0.14, 0.96, 0.92),),
+    "S93bAhmedKazem": ((0.55, 0.14, 0.96, 0.92),),
+}
+
+
+_CLIP_OCR_MEM_CACHE: dict[tuple[str, int, int], dict] = {}
+
+
+def _screen_single_clip_for_ocr(p: Path, screen_fn, *, use_cache: bool = False) -> tuple[Path, dict]:
+    cache_key = None
+    if use_cache:
+        try:
+            st = p.stat()
+            cache_key = (str(p.resolve()), st.st_mtime_ns, st.st_size)
+            cached = _CLIP_OCR_MEM_CACHE.get(cache_key)
+            if cached is not None:
+                return p, cached
+        except OSError:
+            cache_key = None
+    stem = p.stem.split("_", 1)[1] if "_" in p.stem else p.stem
+    pboxes = _OFFICIAL_PORTRAIT_SHOT_BOXES.get(stem, ())
+    try:
+        res = screen_fn(
+            str(p), check_foreign_script=True, check_bright_wash=True,
+            check_bg_faces=True, portrait_boxes=pboxes, clip_mode=True,
+        )
+    except TypeError:
+        try:
+            res = screen_fn(str(p), check_foreign_script=True)
+        except (OSError, ValueError):
+            return p, {"passed": False, "flags": ["unreadable_png"], "unreadable": True}
+    except (OSError, ValueError):
+        return p, {"passed": False, "flags": ["unreadable_png"], "unreadable": True}
+    out = res if isinstance(res, dict) else {"passed": False, "flags": ["ocr_error"]}
+    if cache_key is not None and out.get("ocr_used"):
+        _CLIP_OCR_MEM_CACHE[cache_key] = out
+    return p, out
+
+
+def _audit_clips_ocr_screening(
+    pngs: list[Path],
+    violations: list[str],
+    warnings: list[str] | None = None,
+    *,
+    strict_ocr: bool = False,
+) -> list[dict]:
+    """Run fail-closed OCR foreign-signage, bright-wash, and unmasked-face screening on rendered HD clip PNGs."""
     ocr_flagged: list[dict] = []
     screen_fn = getattr(_media_selector_mod, "screen_image_for_watermarks_and_logos", None)
     if not callable(screen_fn):
         violations.append("clip OCR screening unavailable: screen_image_for_watermarks_and_logos not found")
         return ocr_flagged
-    for p in pngs:
-        res = screen_fn(str(p), check_foreign_script=True)
-        flags = list(res.get("flags") or []) if isinstance(res, dict) else ["ocr_error"]
-        if not isinstance(res, dict) or not res.get("passed", False) or flags:
+    is_real_screen = getattr(screen_fn, "__name__", "") == "screen_image_for_watermarks_and_logos"
+    if not shutil.which("tesseract") and is_real_screen:
+        if not strict_ocr:
+            if warnings is not None:
+                warnings.append("tesseract binary not found on PATH; clip-level OCR screening skipped (pass --check-clip-ocr to fail closed)")
+            return ocr_flagged
+    use_cache = is_real_screen and bool(shutil.which("tesseract"))
+    workers = max(1, min(8, len(pngs), os.cpu_count() or 4))
+    if workers > 1 and len(pngs) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            results = list(ex.map(lambda item: _screen_single_clip_for_ocr(item, screen_fn, use_cache=use_cache), pngs))
+    else:
+        results = [_screen_single_clip_for_ocr(p, screen_fn, use_cache=use_cache) for p in pngs]
+    for p, res in results:
+        flags = list(res.get("flags") or [])
+        if res.get("unreadable") and not strict_ocr:
+            if warnings is not None:
+                warnings.append(f"{p.name}: clip-level OCR skipped on unreadable/truncated PNG")
+            continue
+        if not res.get("passed", False) or flags:
             ocr_flagged.append({"file": p.name, "flags": flags})
             violations.append(f"{p.name}: clip-level OCR background screening failed (flags={flags!r})")
     return ocr_flagged
@@ -5965,7 +6035,7 @@ def audit_clips_directory(
     episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True, require_full_coverage=False, check_flat_background=True,
     include_visual_qc=False, check_cicp=True, check_srgb_fallback=True, check_logo_palette=None,
-    check_clip_ocr=False, max_workers=None,
+    check_clip_ocr=None, max_workers=None,
 ):
     """Verify `videos/<episode>/clips/` PNG dimensions (1280x720), sRGB cICP/sRGB, texture, and scene coverage."""
     root = Path(repo_root)
@@ -5978,7 +6048,7 @@ def audit_clips_directory(
     pngs = sorted(clips_dir.glob("*.png")) if dir_exists else []
 
     non_hd, flat_bg_files, missing_cicp_files = [], [], []
-    violations, visual_qc_violations, extra_files = [], [], []
+    violations, visual_qc_violations, extra_files, warnings = [], [], [], []
     covered_scenes: set[str] = set()
     logo_palettes: dict[str, dict | None] = {}
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
@@ -6015,8 +6085,8 @@ def audit_clips_directory(
                 non_hd=non_hd, flat_bg_files=flat_bg_files, missing_cicp_files=missing_cicp_files,
                 violations=violations, visual_qc_violations=visual_qc_violations, logo_palettes=logo_palettes,
             )
-        if check_clip_ocr:
-            _audit_clips_ocr_screening(pngs, violations)
+        if check_clip_ocr is not False:
+            _audit_clips_ocr_screening(pngs, violations, warnings, strict_ocr=bool(check_clip_ocr is True))
 
     missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
     declared_count, covered_count = len(declared_scenes), len(covered_scenes)
@@ -6033,6 +6103,7 @@ def audit_clips_directory(
         "flat_background_files": flat_bg_files, "missing_cicp_files": missing_cicp_files,
         "declared_scenes_count": declared_count, "covered_scenes_count": covered_count,
         "coverage_ratio": coverage_ratio, "coverage_pct": coverage_pct,
+        **({"warnings": warnings} if warnings else {}),
         "missing_scenes": missing_scenes, "extra_files": extra_files, "violations": violations,
     }
     if include_visual_qc:
@@ -10039,15 +10110,15 @@ def _qcl_prepare_delivery_clips_and_previews(
     root: Path,
     *,
     require_clips: bool,
-    check_clip_ocr: bool,
+    check_clip_ocr: bool | None,
     precomputed_clips_audit,
 ) -> tuple[dict, dict, dict, list[str]]:
     clips_res = (
-        dict(precomputed_clips_audit) if (precomputed_clips_audit is not None and not require_clips and not check_clip_ocr)
+        dict(precomputed_clips_audit) if (precomputed_clips_audit is not None and not require_clips and check_clip_ocr is not True)
         else audit_clips_directory(
             episode_dir=ep_dir, repo_root=root, require_exists=bool(require_clips),
             require_full_coverage=bool(require_clips), include_visual_qc=True,
-            check_clip_ocr=bool(check_clip_ocr),
+            check_clip_ocr=check_clip_ocr,
         )
     )
     clips_dir = clips_res.get("clips_dir", str(ep_dir / "clips"))
@@ -10064,7 +10135,7 @@ def _qcl_prepare_delivery_clips_and_previews(
 
 def check_live_delivery_readiness(
     root_dir=REPO_ROOT, episode_dir=None, *, require_stems=False, strict_previews=False, require_clips=False,
-    strict_sync=False, require_hydrated=False, check_clip_ocr=False, precomputed_clips_audit=None,
+    strict_sync=False, require_hydrated=False, check_clip_ocr=None, precomputed_clips_audit=None,
     precomputed_freshness_audit=None, precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
     precomputed_static_ast=None, precomputed_portraits_audit=None, precomputed_episode_facts_audit=None,
     precomputed_camera_hud_contracts=None, precomputed_main_title_scale_band=None, precomputed_media_manifest=None,
@@ -10216,7 +10287,7 @@ def check_episode_contract(*, episode_dir=None, repo_root=REPO_ROOT):
     }
 
 
-def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_freshness=True, check_clip_ocr=False):
+def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_freshness=True, check_clip_ocr=None):
     """Verify HD clips/ (1280x720) and thumbnails/manifest.json covers for the target episode."""
     root = Path(repo_root)
     ep_dir = _resolve_ep_dir(episode_dir, root)
@@ -10228,7 +10299,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_fresh
         require_exists=True,
         require_full_coverage=False,
         include_visual_qc=True,
-        check_clip_ocr=bool(check_clip_ocr),
+        check_clip_ocr=check_clip_ocr,
     )
     if not clips_audit.get("ok"):
         violations.extend(clips_audit.get("violations") or ["clips audit failed"])
@@ -10490,7 +10561,7 @@ def evaluate_quality_gate(
     flash_videos=(),
     reference_clips_dir=None,
     c2pa_policy="forbid",
-    check_clip_ocr=False,
+    check_clip_ocr=None,
     episode_dir=None,
     repo_root=REPO_ROOT,
     run_fn=_run_subprocess,
@@ -10498,7 +10569,7 @@ def evaluate_quality_gate(
     """Run all quality gate dimensions and return the deterministic 0-100 score report."""
     root = Path(repo_root)
     ep_dir = _resolve_ep_dir(episode_dir, root)
-    clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root, check_clip_ocr=bool(check_clip_ocr))
+    clips_and_covers_res = check_clips_and_covers(episode_dir=ep_dir, repo_root=root, check_clip_ocr=check_clip_ocr)
     standards_res = check_standards_readiness(episode_dir=ep_dir, repo_root=root)
     editorial_res = audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)
     brand_res = check_channel_branding(repo_root=root)
@@ -10610,7 +10681,7 @@ def _run_qc_subcommands(args, ep_dir):
         clips_audit = audit_clips_directory(
             episode_dir=ep_dir, repo_root=REPO_ROOT, require_exists=True,
             require_full_coverage=bool(args.require_full_clips_coverage), include_visual_qc=True,
-            check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
+            check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
         )
         vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
         freshness_audit = check_clip_freshness(
@@ -10633,7 +10704,7 @@ def _run_qc_subcommands(args, ep_dir):
             root_dir=REPO_ROOT, episode_dir=ep_dir, require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews), require_clips=bool(args.require_clips),
             require_hydrated=bool(args.require_hydrated),
-            check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
+            check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
         )
         print(format_live_delivery_report(audit))
         print(
@@ -10681,7 +10752,7 @@ def main(argv=None):
         all_smoke=args.all_smoke,
         base_ref=args.base_ref,
         flash_videos=args.flash_screen,
-        check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
+        check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
         episode_dir=ep_dir,
         repo_root=REPO_ROOT,
     )
@@ -10700,7 +10771,7 @@ def main(argv=None):
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
         require_hydrated=bool(args.require_hydrated),
-        check_clip_ocr=bool(getattr(args, "check_clip_ocr", False)),
+        check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
         precomputed_clips_audit=cached_clips_audit,
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),

@@ -360,7 +360,7 @@ class S104Enablers36(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "ch08_10/lab.jpg",
-            darken=0.80,
+            darken=0.65,
             tint=0.60,
             blur=7,
             focus=(0.5, 0.45),

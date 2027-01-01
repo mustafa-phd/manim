@@ -181,7 +181,7 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
     return balance_scale(
         beam_half_width=2.15,
         pillar_height=0.96,
-        base_style="bar",
+        base_style="trapezoid",
         tilt_rad=tilt_rad,
         pan_radius=0.42,
         pan_drop=0.34,

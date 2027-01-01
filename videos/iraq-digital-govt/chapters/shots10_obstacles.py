@@ -771,7 +771,7 @@ class S81dLocal(ShotScene):
         return (chip, r_top, r_lbl, r_rem, r_bar), (qr_frame, qr_scan, l_top, l_lbl, l_rem, l_bar)
 
     def construct(self):
-        p = plate("s81d_local_card_sale.jpg", darken=0.36, tint=0.56)
+        p = plate("s81d_local_card_sale.jpg", darken=0.48, tint=0.42)
         grid = rtl_grid()
         hdr = grid.header_zone("ثانياً: المحلي والمحفظة", accent=TEAL, title_size=SIZE.main_title)
 
