@@ -19,36 +19,14 @@ from episode_facts import (
     STUDY_START_APPROX_LABEL_AR,
 )
 from manim import (
-    DOWN,
-    LEFT,
-    ORIGIN,
-    RIGHT,
-    UP,
-    Circle,
-    Circumscribe,
-    DashedLine,
-    Dot,
-    Flash,
-    Indicate,
-    LaggedStart,
-    Line,
-    RoundedRectangle,
-    ShowPassingFlash,
-    VGroup,
-    Wiggle,
+    DOWN, LEFT, ORIGIN, RIGHT, UP,
+    Circle, Circumscribe, DashedLine, Dot, Flash, Indicate, LaggedStart,
+    Line, RoundedRectangle, ShowPassingFlash, VGroup, Wiggle,
 )
 
 from chapters._helpers import (
-    CH05_PLATES,
-    ar_title,
-    ar_scaled,
-    framed_portrait_clean,
-    rtl_grid,
-    rtl_row,
-    rtl_stack,
-)
-from chapters._helpers import (
-    cine_cued_hud as cine,
+    CH05_PLATES, ar_scaled, ar_title, cine_cued_hud as cine,
+    framed_portrait_clean, rtl_grid, rtl_row, rtl_stack,
 )
 from components import C, ShotScene
 from components.arabic import ar_body_line, ar_date_range
@@ -311,15 +289,8 @@ class S37Timeline(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s37_timeline_iraq_flag.jpg",
-            focus=(0.5, 0.45),
-            darken=0.20,
-            tint=0.38,
-            warm=0.04,
-            sat=0.72,
-            blur=2.6,
-            scrims=(("top", 0.90, 0.55), ("bottom", 0.90, 0.55)),
-            glow=(0.5, 0.70, (255, 170, 70), 18),
+            "s37_timeline_iraq_flag.jpg", focus=(0.5, 0.45), darken=0.20, tint=0.38, warm=0.04, sat=0.72, blur=2.6,
+            scrims=(("top", 0.90, 0.55), ("bottom", 0.90, 0.55)), glow=(0.5, 0.70, (255, 170, 70), 18),
         )
         grid = rtl_grid()
         hdr = grid.header_zone("مسار تأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
@@ -330,30 +301,20 @@ class S37Timeline(ShotScene):
             [float(cols[-1].base.get_center()[0]), float(cols[-1].base.get_center()[1]), 0.0],
         )
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s37.road"), (conduit, "create", "s37.road"),
+                (cols[0], "up", "s37.apr"), (cols[1], "up", "s37.sep"),
+                (cols[2], "up", "s37.jun"), (cols[3], "up", "s37.oct"),
+            ],
+            motion=lambda scene: scene.play(
                 ShowPassingFlash(conduit.copy().set_stroke(C.GOLD_LIGHT, width=6.0), time_width=0.45, run_time=0.95),
                 LaggedStart(*[Indicate(p, color=GOLD, scale_factor=1.08) for p in pedestals], lag_ratio=0.16, run_time=0.95),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s37.road"),
-                (conduit, "create", "s37.road"),
-                (cols[0], "up", "s37.apr"),
-                (cols[1], "up", "s37.sep"),
-                (cols[2], "up", "s37.jun"),
-                (cols[3], "up", "s37.oct"),
-            ],
-            motion=go,
+            ),
             fg_motion=[
                 ("flow", conduit, {"color": C.GOLD_LIGHT, "count": 4, "radius": 0.055, "speed": 0.36}),
-                ("float", pedestals[0], {"amp": 0.025, "freq": 1.4, "phase": 0.0}),
-                ("float", pedestals[1], {"amp": 0.025, "freq": 1.4, "phase": 0.8}),
-                ("float", pedestals[2], {"amp": 0.025, "freq": 1.4, "phase": 1.6}),
-                ("float", pedestals[3], {"amp": 0.025, "freq": 1.4, "phase": 2.4}),
+                *[("float", p, {"amp": 0.025, "freq": 1.4, "phase": i * 0.8}) for i, p in enumerate(pedestals)],
                 ("pulse", beacons[3], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
             ],
         )
@@ -439,21 +400,16 @@ class S38Overlap(ShotScene):
         grid.place_in_body(body, header_mob=hdr, gap=0.18)
         attach_fg_scan_line(self, scan_beam, axis="x", span=ov_w - 0.35, speed=1.45)
 
-        def go(scene):
-            scene.play(
-                Indicate(ov_band, color=GOLD, scale_factor=1.06, run_time=0.85),
-                Circumscribe(callout_wrap, color=GOLD, fade_out=True, run_time=0.90),
-            )
-
         cine(
             self, plate_mob,
             [
-                (hdr, "right", "s38.adviser"),
-                (track1, "right", "s38.adviser"),
-                (track2, "right", "s38.idea"),
-                (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
+                (hdr, "right", "s38.adviser"), (track1, "right", "s38.adviser"),
+                (track2, "right", "s38.idea"), (VGroup(ov_band, ov_ticks, scan_beam, callout_wrap), "zoom", "s38.badge"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Indicate(ov_band, color=GOLD, scale_factor=1.06, run_time=0.85),
+                Circumscribe(callout_wrap, color=GOLD, fade_out=True, run_time=0.90),
+            ),
             fg_motion=[("pulse", ov_band, {"base_opacity": 0.65, "amp": 0.25, "freq": 2.0})],
         )
 
@@ -523,16 +479,13 @@ class S39Study133(ShotScene):
         dossier_scan = Line([dossier_obj.get_left()[0] + 0.20, dossier_obj.get_bottom()[1] - 0.08, 0], [dossier_obj.get_right()[0] - 0.20, dossier_obj.get_bottom()[1] - 0.08, 0], stroke_width=0, stroke_opacity=0.0)
         dossier_prop.add(scan_track, dossier_scan)
 
-        def go(scene):
-            scene.play(
-                Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
-                Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
-            )
-
         cine(
             self, plate_mob,
             [(hdr, "right", "s39.feasibility"), (folder_prop, "right", "s39.beat1"), (dossier_prop, "zoom", "s39.hero")],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
+                Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
+            ),
             fg_motion=[
                 ("float", dossier_obj, {"amp": 0.03, "freq": 1.4, "phase": 0.0}),
                 ("float", folder_icon, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
@@ -588,12 +541,6 @@ class S40TwoStories(ShotScene):
         split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
         attach_fg_pulse(self, vs_txt, base_opacity=0.84, amp=0.14, freq=2.4)
 
-        def go(scene):
-            scene.play(
-                Wiggle(vs_txt, scale_value=1.12, rotation_angle=0.05, n_wiggles=2, run_time=0.85),
-                LaggedStart(Indicate(r_note, color=TEAL, scale_factor=1.04), Indicate(l_note, color=GOLD, scale_factor=1.04), lag_ratio=0.20, run_time=0.90),
-            )
-
         cine(
             self, plate_mob,
             [
@@ -601,7 +548,10 @@ class S40TwoStories(ShotScene):
                 (darraji_p, "right", "s40.darraji"), (r_note, "up", "s40.right_words"),
                 (tamimi_p, "grow", "s40.left_words"), (l_note, "up", "s40.left_words"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Wiggle(vs_txt, scale_value=1.12, rotation_angle=0.05, n_wiggles=2, run_time=0.85),
+                LaggedStart(Indicate(r_note, color=TEAL, scale_factor=1.04), Indicate(l_note, color=GOLD, scale_factor=1.04), lag_ratio=0.20, run_time=0.90),
+            ),
             fg_motion=[
                 ("float", r_wave, {"amp": 0.025, "freq": 1.6, "phase": 0.0}),
                 ("float", l_wave, {"amp": 0.025, "freq": 1.6, "phase": 1.4}),
@@ -617,26 +567,13 @@ class S41BothExplain(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "ch02_04/boardroom.jpg",
-            crop=(0.18, 0.26, 0.82, 0.96),
-            focus=(0.5, 0.62),
-            darken=0.54,
-            tint=0.34,
-            sat=0.60,
-            scrims=(
-                ("top", 0.86, 0.48),
-                ("bottom", 0.90, 0.52),
-                ("left", 0.72, 0.48),
-                ("right", 0.72, 0.48),
-            ),
+            "ch02_04/boardroom.jpg", crop=(0.18, 0.26, 0.82, 0.96), focus=(0.5, 0.62),
+            darken=0.54, tint=0.34, sat=0.60,
+            scrims=(("top", 0.86, 0.48), ("bottom", 0.90, 0.52), ("left", 0.72, 0.48), ("right", 0.72, 0.48)),
             glow=(0.5, 0.58, (255, 190, 90), 30),
         )
         grid = rtl_grid()
-        hdr = grid.header_zone(
-            "الروايتان يمكن أن تجتمعا",
-            accent=GOLD,
-            title_size=SIZE.main_title,
-        )
+        hdr = grid.header_zone("الروايتان يمكن أن تجتمعا", accent=GOLD, title_size=SIZE.main_title)
 
         # Concrete Visual Object in Center: Overlapping Glowing Venn Convergence Rings
         ring_r = Circle(radius=0.92, fill_color=TEAL, fill_opacity=0.16, stroke_color=TEAL, stroke_width=3.0).next_to(RIGHT * 0.48, ORIGIN, buff=0)
@@ -664,23 +601,16 @@ class S41BothExplain(ShotScene):
         body = rtl_stack(split, bottom, buff=0.34, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s41.verdict"), (right_col, "right", "s41.right"),
+                (venn_prop, "grow", "s41.verdict"), (left_col, "up", "s41.left"), (bottom, "up", "s41.left"),
+            ],
+            motion=lambda scene: scene.play(
                 Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
                 Indicate(venn_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s41.verdict"),
-                (right_col, "right", "s41.right"),
-                (venn_prop, "grow", "s41.verdict"),
-                (left_col, "up", "s41.left"),
-                (bottom, "up", "s41.left"),
-            ],
-            motion=go,
+            ),
             fg_motion=[
                 ("float", venn_prop, {"amp": 0.035, "freq": 1.4}),
                 ("pulse", core_halo, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.6}),
@@ -729,20 +659,16 @@ class S42VoteFirstMinister(ShotScene):
         col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill = self._build_confidence_column()
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.64)
 
-        def go(scene):
-            scene.play(
-                Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
-                Indicate(conf_bar, color=TEAL, scale_factor=1.04, run_time=0.80),
-            )
-
         cine(
             self, plate_mob,
             [
                 (hdr, "right", "s42.vote"), (portrait, "right", "s42.minister"),
-                (VGroup(speaker_block, sep_div, date_row), "grow", "s42.box"),
-                (VGroup(p1, p2, conf_bar), "up", "s42.box"),
+                (VGroup(speaker_block, sep_div, date_row), "grow", "s42.box"), (VGroup(p1, p2, conf_bar), "up", "s42.box"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
+                Indicate(conf_bar, color=TEAL, scale_factor=1.04, run_time=0.80),
+            ),
             fg_motion=[
                 ("float", conf_bar, {"amp": 0.024, "freq": 1.4}),
                 ("pulse", conf_fill, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.2}),
@@ -759,29 +685,12 @@ class S43CvMinistries(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "baghdad_medical.jpg",
-            focus=(0.5, 0.45),
-            darken=0.56,
-            tint=0.38,
-            sat=0.74,
-            blur=2.6,
-            scrims=(
-                ("left", 0.88, 0.58),
-                ("bottom", 0.88, 0.48),
-                ("top", 0.86, 0.46),
-            ),
+            "baghdad_medical.jpg", focus=(0.5, 0.45), darken=0.56, tint=0.38, sat=0.74, blur=2.6,
+            scrims=(("left", 0.88, 0.58), ("bottom", 0.88, 0.48), ("top", 0.86, 0.46)),
             glow=(0.78, 0.42, (240, 180, 41), 26),
         )
         grid = rtl_grid()
-
-        portrait = framed_portrait_clean(
-            "darraji",
-            width=3.60,
-            height=5.40,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.20),
-        )
+        portrait = framed_portrait_clean("darraji", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.5, 0.20))
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
         title_mob = ar_title("المسار الوزاري والأكاديمي", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
@@ -789,15 +698,12 @@ class S43CvMinistries(ShotScene):
 
         def _cv_station(year_txt: str, role_txt: str, accent: str) -> tuple[VGroup, Dot]:
             node_dot = Dot(radius=0.10, color=accent)
-            # Boxless year label with crisp RTL vertical accent rail (no bordered RoundedRectangle pills)
             y_mob = bignum(year_txt, size=38, color=accent)
             if float(y_mob.width) > 2.60:
                 y_mob.scale_to_fit_width(2.60)
             y_rail = divider(color=accent, width=0.06, height=max(0.46, float(y_mob.height) + 0.08), orientation="v", style="bar", opacity=0.95)
-            y_badge = rtl_row(y_rail, y_mob, buff=0.14)
             r_mob = ar_body_line(role_txt, size=SIZE.body, color=CREAM, max_width=3.80, alignment="RIGHT", strict_single_line=True)
-            row = rtl_row(node_dot, y_badge, r_mob, buff=0.22)
-            return row, node_dot
+            return rtl_row(node_dot, rtl_row(y_rail, y_mob, buff=0.14), r_mob, buff=0.22), node_dot
 
         row1, d1 = _cv_station("2001", "ماجستير تقنية — لندن", TEAL)
         row2, d2 = _cv_station(ar_date_range("2010", "2014"), "وزير الإعمار والإسكان", GOLD)
@@ -805,49 +711,29 @@ class S43CvMinistries(ShotScene):
 
         rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
         sep_div = divider(color=GOLD, width=6.60, opacity=0.50, stroke_width=1.6)
-        col = rtl_stack(
-            speaker_name,
-            sep_div,
-            rows_stack,
-            buff=0.34,
-            aligned_edge=RIGHT,
-        )
+        col = rtl_stack(speaker_name, sep_div, rows_stack, buff=0.34, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.56)
 
-        # Connected vertical spine linking the 3 career nodes with glowing progression pulses
         spine_line = Line(d1.get_center(), d3.get_center(), color=GOLD, stroke_width=2.6, stroke_opacity=0.62)
         spine_pkts = attach_fg_flow_packets(self, spine_line, color=TEAL, count=2, radius=0.048, speed=0.48)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s43.name"), (portrait, "right", "s43.masters"),
+                (VGroup(speaker_name, sep_div), "right", "s43.masters"), (VGroup(spine_line, spine_pkts), "create", "s43.masters"),
+                (row1, "right", "s43.masters"), (row2, "right", "s43.reconstruction"), (row3, "right", "s43.industry"),
+            ],
+            motion=lambda scene: scene.play(
                 ShowPassingFlash(spine_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),
                 LaggedStart(
                     Indicate(row1, color=GOLD, scale_factor=1.03),
                     Indicate(row2, color=TEAL, scale_factor=1.03),
                     Indicate(row3, color=SKY, scale_factor=1.03),
-                    lag_ratio=0.18,
-                    run_time=0.95,
+                    lag_ratio=0.18, run_time=0.95,
                 ),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s43.name"),
-                (portrait, "right", "s43.masters"),
-                (VGroup(speaker_name, sep_div), "right", "s43.masters"),
-                (VGroup(spine_line, spine_pkts), "create", "s43.masters"),
-                (row1, "right", "s43.masters"),
-                (row2, "right", "s43.reconstruction"),
-                (row3, "right", "s43.industry"),
-            ],
-            motion=go,
-            fg_motion=[
-                ("pulse", d1, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.0}),
-                ("pulse", d2, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 0.8}),
-                ("pulse", d3, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": 1.6}),
-            ],
+            ),
+            fg_motion=[("pulse", d, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2, "phase": i * 0.8}) for i, d in enumerate((d1, d2, d3))],
         )
 
 
@@ -859,30 +745,12 @@ class S44CvVerdict(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s44_cv_verdict_modern_plaza.jpg",
-            focus=(0.48, 0.48),
-            darken=0.34,
-            tint=0.42,
-            sat=0.76,
-            blur=2.4,
-            scrims=(
-                ("top", 0.88, 0.48),
-                ("bottom", 0.90, 0.52),
-                ("right", 0.82, 0.52),
-                ("left", 0.88, 0.56),
-            ),
+            "s44_cv_verdict_modern_plaza.jpg", focus=(0.48, 0.48), darken=0.34, tint=0.42, sat=0.76, blur=2.4,
+            scrims=(("top", 0.88, 0.48), ("bottom", 0.90, 0.52), ("right", 0.82, 0.52), ("left", 0.88, 0.56)),
             glow=(0.55, 0.36, (45, 212, 191), 22),
         )
         grid = rtl_grid()
-
-        portrait = framed_portrait_clean(
-            "darraji",
-            width=3.20,
-            height=4.80,
-            border=GOLD,
-            border_width=10,
-            focus=(0.5, 0.20),
-        )
+        portrait = framed_portrait_clean("darraji", width=3.20, height=4.80, border=GOLD, border_width=10, focus=(0.5, 0.20))
 
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
         title_mob = ar_scaled("هل تكفي الخبرة لقيادة التحول؟", size=SIZE.main_title, color=CREAM, max_width=full_hdr_w, alignment="RIGHT", weight="BOLD")
@@ -892,18 +760,10 @@ class S44CvVerdict(ShotScene):
         _tenure_rtl = ar_date_range(_tenure_parts[0], _tenure_parts[1]) if len(_tenure_parts) == 2 else ALDARRAJI_ADVISOR_TENURE_AR
         p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({_tenure_rtl})", TEAL, max_width=7.10, size=SIZE.body)
 
-        # Concrete Visual Object: Dual Readiness Meter (Ministerial Experience vs Digital Transformation)
         def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
             lbl = ar_scaled(label, size=SIZE.body, color=CREAM, max_width=2.95, alignment="RIGHT")
             tr = rtl_bar_track(2.70, 0.18, corner_radius=0.05)
-            fl = RoundedRectangle(
-                corner_radius=0.05,
-                width=max(0.28, 2.70 * frac),
-                height=0.18,
-                fill_color=col,
-                fill_opacity=0.95,
-                stroke_width=0,
-            ).align_to(tr, RIGHT)
+            fl = RoundedRectangle(corner_radius=0.05, width=max(0.28, 2.70 * frac), height=0.18, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(tr, RIGHT)
             bar_grp = VGroup(tr, fl)
             tg = ar_scaled(tag, size=SIZE.body, color=C.GOLD_LIGHT if col == GOLD else CREAM, max_width=1.05, alignment="CENTER")
             return rtl_row(lbl, bar_grp, tg, buff=0.16), tg, bar_grp
@@ -914,38 +774,22 @@ class S44CvVerdict(ShotScene):
 
         hl_top = divider(color=GOLD, width=6.9, opacity=0.45, stroke_width=1.6)
         hl_mid = divider(color=CORAL, width=6.9, opacity=0.40, stroke_width=1.6)
-        col = rtl_stack(
-            speaker_name,
-            hl_top,
-            p1,
-            p2,
-            hl_mid,
-            meters,
-            buff=0.26,
-            aligned_edge=RIGHT,
-        )
+        col = rtl_stack(speaker_name, hl_top, p1, p2, hl_mid, meters, buff=0.26, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, portrait_gap=0.45, header_gap=0.22)
 
         attach_fg_pulse(self, dig_tag, base_opacity=0.80, amp=0.18, freq=2.8)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s44.digital"), (portrait, "right", "s44.digital"),
+                (VGroup(speaker_name, hl_top), "right", "s44.digital"), (p1, "right", "s44.military"),
+                (VGroup(p2, hl_mid), "up", "s44.adviser"), (meters, "grow", "s44.adviser"),
+            ],
+            motion=lambda scene: scene.play(
                 Indicate(dig_tag, color=CORAL, scale_factor=1.08, run_time=0.80),
                 Indicate(meters, color=GOLD, scale_factor=1.04, run_time=0.85),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s44.digital"),
-                (portrait, "right", "s44.digital"),
-                (VGroup(speaker_name, hl_top), "right", "s44.digital"),
-                (p1, "right", "s44.military"),
-                (VGroup(p2, hl_mid), "up", "s44.adviser"),
-                (meters, "grow", "s44.adviser"),
-            ],
-            motion=go,
+            ),
             fg_motion=[
                 ("pulse", m_exp_bar, {"base_opacity": 0.90, "amp": 0.10, "freq": 2.0}),
                 ("pulse", m_dig_bar, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.6}),

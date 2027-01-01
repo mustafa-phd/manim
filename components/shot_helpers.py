@@ -2001,6 +2001,41 @@ def _active_plate_for_wait(scene, fallback_plate):
     return fallback_plate
 
 
+def _finalize_custom_end_cue(scene, plate_mob, placed_head, all_chunks: list, end_cue: str, hud_mobs) -> None:
+    """Run mid-shot micro-beats, visual rehooks, focus push, and end-cue wait for `mode='custom'`."""
+    lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
+    cue_times = getattr(scene, "cue_times", None) or {}
+    consumed_custom = getattr(scene, "_consumed_cues", None)
+    if consumed_custom is None:
+        consumed_custom = set()
+        scene._consumed_cues = consumed_custom
+    prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
+    hard_end = float(cue_times[end_cue]) if end_cue in cue_times else None
+    if prefix and end_cue in cue_times:
+        end_t = float(cue_times[end_cue])
+        hard_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,), hard_end=end_t)
+        mid_cues = sorted(
+            (
+                (k, float(v))
+                for k, v in cue_times.items()
+                if isinstance(k, str)
+                and k != end_cue
+                and k not in consumed_custom
+                and k.startswith(prefix)
+                and _scene_now(scene) < float(v) < (hard_end if hard_end is not None else end_t)
+            ),
+            key=lambda kv: kv[1],
+        )
+        _run_budgeted_micro_beats(scene, mid_cues, all_chunks, plate_mob, consumed_custom, next_shot_end=hard_end)
+    custom_fg = [placed_head, *all_chunks]
+    _fire_pending_visual_rehooks(scene, plate_mob, up_to=hard_end, fg_mobs=custom_fg)
+    _run_in_shot_camera_focus_push(scene, plate_mob, fg_mobs=custom_fg, next_shot_end=hard_end, allow_defer=True)
+    kb_wait(scene, plate_mob, end_cue)
+    if getattr(scene, "_active_shot_focus_push", None):
+        post_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,) if prefix else ())
+        _run_in_shot_camera_focus_push(scene, plate_mob, fg_mobs=custom_fg, next_shot_end=post_end, allow_defer=False)
+
+
 def _reveal_custom_body(
     scene,
     plate_mob,
@@ -2057,39 +2092,7 @@ def _reveal_custom_body(
         all_chunks.extend(post_spawned)
 
     if end_cue is not None:
-        lock_2d_hud(scene, plate_mob, placed_head, *(hud_mobs or ()))
-        cue_times = getattr(scene, "cue_times", None) or {}
-        consumed_custom = getattr(scene, "_consumed_cues", None)
-        if consumed_custom is None:
-            consumed_custom = set()
-            scene._consumed_cues = consumed_custom
-        prefix = end_cue.split(".", 1)[0] + "." if "." in str(end_cue) else ""
-        hard_end = float(cue_times[end_cue]) if end_cue in cue_times else None
-        if prefix and end_cue in cue_times:
-            end_t = float(cue_times[end_cue])
-            hard_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,), hard_end=end_t)
-            mid_cues = sorted(
-                (
-                    (k, float(v))
-                    for k, v in cue_times.items()
-                    if isinstance(k, str)
-                    and k != end_cue
-                    and k not in consumed_custom
-                    and k.startswith(prefix)
-                    and _scene_now(scene) < float(v) < (hard_end if hard_end is not None else end_t)
-                ),
-                key=lambda kv: kv[1],
-            )
-            _run_budgeted_micro_beats(
-                scene, mid_cues, all_chunks, plate_mob, consumed_custom, next_shot_end=hard_end,
-            )
-        custom_fg = [placed_head, *all_chunks]
-        _fire_pending_visual_rehooks(scene, plate_mob, up_to=hard_end, fg_mobs=custom_fg)
-        _run_in_shot_camera_focus_push(scene, plate_mob, fg_mobs=custom_fg, next_shot_end=hard_end, allow_defer=True)
-        kb_wait(scene, plate_mob, end_cue)
-        if getattr(scene, "_active_shot_focus_push", None):
-            post_end = _next_shot_boundary(scene, consumed_custom, shot_prefixes=(prefix,) if prefix else ())
-            _run_in_shot_camera_focus_push(scene, plate_mob, fg_mobs=custom_fg, next_shot_end=post_end, allow_defer=False)
+        _finalize_custom_end_cue(scene, plate_mob, placed_head, all_chunks, end_cue, hud_mobs)
     else:
         custom_consumed = getattr(scene, "_consumed_cues", set())
         custom_prefixes = (begin_cue.split(".", 1)[0] + ".",) if (begin_cue and "." in str(begin_cue)) else ()
@@ -2665,6 +2668,31 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
     )
 
 
+def play_motion(*steps):
+    """Build a reusable `motion(scene)` callback from lazy animation factories.
+
+    Each step may be:
+    - a zero-arg callable returning an Animation or list/tuple of Animations (played via `scene.play`),
+    - a `(factory, play_kwargs)` tuple forwarding `play_kwargs` to `scene.play`, or
+    - a numeric duration forwarded to `scene.wait`.
+    """
+    def _run(scene):
+        for step in steps:
+            if isinstance(step, (int, float)):
+                scene.wait(float(step))
+                continue
+            factory, kw = step if (isinstance(step, tuple) and len(step) == 2 and isinstance(step[1], dict)) else (step, {})
+            anims = factory()
+            if anims is None:
+                continue
+            if isinstance(anims, (list, tuple)):
+                if anims:
+                    scene.play(*anims, **kw)
+            else:
+                scene.play(anims, **kw)
+    return _run
+
+
 __all__ = [
     "REAL_ROOT", "W", "H", "VER",
     "SAFE_X", "SAFE_Y", "SAFE_Y_BOTTOM",
@@ -2674,7 +2702,7 @@ __all__ = [
     "centered_stack", "labeled_visual", "split_columns",
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
-    "_pulse_seq",
+    "_pulse_seq", "play_motion",
     "ShotMotionController", "get_shot_motion_controller", "attach_fg_updater",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_spin", "attach_fg_scan_line", "attach_fg_pulse", "clear_fg_motion",
     "layout_portrait_shot",

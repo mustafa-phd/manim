@@ -55,18 +55,19 @@ from manim import (
 
 from components.badges import bignum, fit_arabic_text
 from chapters._helpers import (
-    speedometer_gauge,
     ar_paragraph,
     ar_title,
     bar_chart_rtl,
     ch08_10_plate as plate,
     cine_graph_hud as cine,
     framed_portrait_clean,
+    play_motion,
     progress_bar_rtl,
     rtl_grid,
     rtl_row,
     rtl_stack,
     smartphone_mockup,
+    speedometer_gauge,
 )
 from components import ShotScene
 from components.arabic import ar, ar_body_line, ar_numeric_expr
@@ -94,10 +95,24 @@ from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
 
+def _grow_rtl_bars(bars, *, min_w: float = 0.06, bar_rt: float = 1.0, lag_ratio: float = 0.18, run_time: float = 1.35):
+    """Build a staggered RTL bar-growth animation anchored to each bar's right edge."""
+    anims = []
+    for b in bars:
+        right_x, full_w = b.get_right()[0], b.width
+        anims.append(
+            UpdateFromAlphaFunc(
+                b,
+                lambda m, a, rx=right_x, wf=full_w: m.stretch_to_fit_width(max(min_w, wf * a)).align_to([rx, 0, 0], RIGHT),
+                run_time=bar_rt,
+                rate_func=EASE.enter,
+            )
+        )
+    return LaggedStart(*anims, lag_ratio=lag_ratio, run_time=run_time)
+
+
 def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip: bool, show_contactless: bool):
     """Build optional metallic EMV chip and contactless wave arcs for `bank_card_mockup`."""
-    from manim import Arc
-
     chip_grp = None
     if show_chip:
         cw, ch = eff_w * 0.145, eff_h * 0.185
@@ -118,7 +133,7 @@ def _bank_card_chip_and_contactless(body, eff_w: float, eff_h: float, show_chip:
             *[
                 Arc(
                     radius=eff_h * (0.060 + idx * 0.045), start_angle=-0.65, angle=1.30,
-                    color=C.TEXT_SOFT, stroke_width=1.7, stroke_opacity=0.84 - idx * 0.12,
+                    color=C.CREAM, stroke_width=1.7, stroke_opacity=0.92 - idx * 0.06,
                 )
                 for idx in range(3)
             ]
@@ -142,7 +157,6 @@ def bank_card_mockup(
 ):
     """Realistic-proportion ISO/IEC 7810 ID-1 bank card vector mockup (`~1.586:1` aspect ratio)."""
     from components.cards import BANK_CARD_ASPECT_RATIO
-    from components.layout import mark_lint_ignore
     from components.tokens import MIN_FONT_SIZE, ui_color as _ui_color
 
     if height is not None and width is None:
@@ -168,21 +182,14 @@ def bank_card_mockup(
     ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.12, 0.0])
 
     parts: list = [drop_shadow, body, accent_band]
-    chrome_mobs: list = [drop_shadow, body, accent_band]
-
     if show_stripe:
-        stripe = Rectangle(
-            width=eff_w * 0.99, height=eff_h * 0.18,
-            fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0,
-        ).move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
-        parts.append(stripe)
-        chrome_mobs.append(stripe)
+        parts.append(
+            Rectangle(width=eff_w * 0.99, height=eff_h * 0.18, fill_color=C.BG_DEEP, fill_opacity=0.96, stroke_width=0)
+            .move_to([0.0, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
+        )
 
     chip_grp, contactless = _bank_card_chip_and_contactless(body, eff_w, eff_h, show_chip, show_contactless)
-    for item in (chip_grp, contactless):
-        if item is not None:
-            parts.append(item)
-            chrome_mobs.append(item)
+    parts.extend(item for item in (chip_grp, contactless) if item is not None)
 
     brand_mob = number_mob = holder_mob = None
     if brand_text:
@@ -204,8 +211,6 @@ def bank_card_mockup(
         ).move_to([float(body.get_right()[0]) - eff_w * 0.45, float(body.get_bottom()[1]) + eff_h * 0.16, 0.0])
         parts.append(holder_mob)
 
-    for m in chrome_mobs:
-        mark_lint_ignore(m)
     card = Group(*parts)
     card.card_body, card.drop_shadow = body, drop_shadow
     card.chip, card.contactless = chip_grp, contactless
@@ -480,19 +485,13 @@ class S77AppBreaksDayOne(ShotScene):
 
         attach_fg_pulse(self, phone_ui.bio_ring, base_opacity=0.55, amp=0.25, freq=2.4)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, p, hdr, [phone_ui, left_col],
+            motion=play_motion(lambda: [
                 Rotate(phone_ui.scan_arc, angle=math.pi, about_point=phone_ui.bio_ring.get_center(), run_time=1.05),
                 Indicate(phone_ui.bio_ring, color=GOLD, scale_factor=1.12, run_time=1.05),
                 Indicate(pbar.fill, color=CORAL, scale_factor=1.06, run_time=0.95),
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [phone_ui, left_col],
-            motion=go,
+            ]),
             place_head=False,
             fg_motion=[
                 ("float", phone_ui, {"amp": 0.03, "freq": 1.5}),
@@ -567,24 +566,16 @@ class S78ThreeObstacles(ShotScene):
         train_ring.match_y(sys_visual)
         row = Group(col1, d1, col2, d2, col3)
         grid.place_in_body(row, header_mob=hdr, gap=0.46)
-        self.dividers = (d1, d2)
-        self.row_icons = (net_gauge, sys_visual, train_ring)
-
-        def go(scene):
-            pkt = Dot(point=rack_r.get_left(), radius=0.075, color=SKY)
-            scene.play(
-                animate_speedometer_gauge(net_gauge, 22, start_value=68, run_time=1.05),
-                MoveAlongPath(pkt, Line(rack_r.get_left(), broken_link.get_center()), run_time=0.85),
-                Indicate(x_mark, color=CORAL, scale_factor=1.35, run_time=0.95),
-                Indicate(train_ring.arc, color=GOLD, scale_factor=1.06, run_time=1.0),
-            )
+        self.dividers, self.row_icons = (d1, d2), (net_gauge, sys_visual, train_ring)
 
         cine(
-            self,
-            p,
-            hdr,
-            [col1, d1, col2, d2, col3],
-            motion=go,
+            self, p, hdr, [col1, d1, col2, d2, col3],
+            motion=play_motion(lambda: [
+                animate_speedometer_gauge(net_gauge, 22, start_value=68, run_time=1.05),
+                MoveAlongPath(Dot(point=rack_r.get_left(), radius=0.075, color=SKY), Line(rack_r.get_left(), broken_link.get_center()), run_time=0.85),
+                Indicate(x_mark, color=CORAL, scale_factor=1.35, run_time=0.95),
+                Indicate(train_ring.arc, color=GOLD, scale_factor=1.06, run_time=1.0),
+            ]),
             place_head=False,
             fg_motion=[
                 ("pulse", col1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
@@ -669,25 +660,19 @@ class S79ElectronicThenPaper(ShotScene):
         align_rtl_columns([right_unit, left_unit])
         grid.place_in_body(diagram, header_mob=hdr, gap=0.46)
 
-        def go(scene):
-            track = Line(belt_top.get_start() + UP * 0.30, belt_top.get_end() + UP * 0.30)
-            scene.play(
-                MoveAlongPath(doc_pkt, track, run_time=1.15, rate_func=EASE.standard),
-                *[Rotate(r, angle=math.pi * 1.5, about_point=r.get_center(), run_time=1.15) for r in rollers],
-            )
-            scene.play(
-                Indicate(stamp_mark, color=CORAL, scale_factor=1.35, run_time=0.70),
-                ShowPassingFlash(rev_arrow.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=0.85),
-            )
-
         cine(
-            self,
-            p,
-            hdr,
-            [right_unit, conveyor, left_unit],
-            motion=go,
-            place_head=False,
-            fg_motion=[("pulse", conveyor, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.1})],
+            self, p, hdr, [right_unit, conveyor, left_unit],
+            motion=play_motion(
+                lambda: [
+                    MoveAlongPath(doc_pkt, Line(belt_top.get_start() + UP * 0.30, belt_top.get_end() + UP * 0.30), run_time=1.15, rate_func=EASE.standard),
+                    *[Rotate(r, angle=math.pi * 1.5, about_point=r.get_center(), run_time=1.15) for r in rollers],
+                ],
+                lambda: [
+                    Indicate(stamp_mark, color=CORAL, scale_factor=1.35, run_time=0.70),
+                    ShowPassingFlash(rev_arrow.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=0.85),
+                ],
+            ),
+            place_head=False, fg_motion=[("pulse", conveyor, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.1})],
         )
 
 
@@ -751,25 +736,16 @@ class S80GatewaysUnavailable(ShotScene):
 
         attach_fg_pulse(self, r_rail, base_opacity=0.82, amp=0.16, freq=2.2)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, p, hdr, [global_ui, vdiv, local_ui],
+            motion=play_motion(lambda: [
                 Indicate(stripe_row, color=CORAL, scale_factor=1.05, run_time=0.65),
                 Indicate(paypal_row, color=CORAL, scale_factor=1.05, run_time=0.65),
                 Indicate(pos_card, color=GOLD, scale_factor=1.05, run_time=0.85),
                 ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=0.95),
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [global_ui, vdiv, local_ui],
-            motion=go,
+            ]),
             place_head=False,
-            fg_motion=[
-                ("float", global_ui, {"amp": 0.03, "freq": 1.4}),
-                ("float", local_ui, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
-            ],
+            fg_motion=[("float", global_ui, {"amp": 0.03, "freq": 1.4}), ("float", local_ui, {"amp": 0.03, "freq": 1.4, "phase": 1.2})],
         )
 
 
@@ -830,31 +806,13 @@ class S81QiGatewayFees(ShotScene):
         attach_fg_pulse(self, accent_rule, base_opacity=0.82, amp=0.16, freq=2.2)
         attach_fg_float(self, qi_card, amp=0.035, freq=1.6)
 
-        def go(scene):
-            anims = []
-            for r in chart.rows:
-                fill_m = r.fill
-                r_x = fill_m.get_right()[0]
-                w0 = fill_m.width
-                anims.append(
-                    UpdateFromAlphaFunc(
-                        fill_m,
-                        lambda m, a, rx=r_x, wf=w0: m.stretch_to_fit_width(max(0.06, wf * a)).align_to([rx, 0, 0], RIGHT),
-                        run_time=1.0,
-                        rate_func=EASE.enter,
-                    )
-                )
-            scene.play(LaggedStart(*anims, lag_ratio=0.18, run_time=1.35))
-            scene.play(ShowPassingFlash(accent_rule.copy().set_stroke(TEAL, width=6.5), time_width=0.5, run_time=0.85))
-
         cine(
-            self,
-            p,
-            hdr,
-            [terminal, vdiv, chart],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", terminal, {"amp": 0.03, "freq": 1.5})],
+            self, p, hdr, [terminal, vdiv, chart],
+            motion=play_motion(
+                lambda: _grow_rtl_bars([r.fill for r in chart.rows], min_w=0.06, bar_rt=1.0, lag_ratio=0.18, run_time=1.35),
+                lambda: ShowPassingFlash(accent_rule.copy().set_stroke(TEAL, width=6.5), time_width=0.5, run_time=0.85),
+            ),
+            place_head=False, fg_motion=[("float", terminal, {"amp": 0.03, "freq": 1.5})],
         )
 
 
@@ -914,24 +872,15 @@ class S81bSaleEffect(ShotScene):
         attach_fg_float(self, r_card, amp=0.03, freq=1.5)
         attach_fg_float(self, l_card, amp=0.03, freq=1.5, phase=1.4)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, p, hdr, [right_col, vdiv, left_col, footer],
+            motion=play_motion(lambda: [
                 Indicate(r_bar[1], color=GOLD, scale_factor=1.22, run_time=0.85),
                 Indicate(l_bar[1], color=CORAL, scale_factor=1.22, run_time=0.85),
                 _pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [right_col, vdiv, left_col, footer],
-            motion=go,
+            ]),
             place_head=False,
-            fg_motion=[
-                ("pulse", right_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
-                ("pulse", left_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.2}),
-            ],
+            fg_motion=[("pulse", right_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}), ("pulse", left_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.2})],
         )
 
 
@@ -1006,24 +955,15 @@ class S81cGatewayCapMiniApp(ShotScene):
         attach_fg_float(self, gw_card, amp=0.03, freq=1.5)
         attach_fg_float(self, mini_phone, amp=0.03, freq=1.5, phase=1.4)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, p, hdr, [right_unit, vdiv, left_unit],
+            motion=play_motion(lambda: [
                 Indicate(cap_meter.fill, color=GOLD, scale_factor=1.06, run_time=0.90),
                 Indicate(layer_pl, color=GOLD, scale_factor=1.08, run_time=0.90),
                 ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [right_unit, vdiv, left_unit],
-            motion=go,
+            ]),
             place_head=False,
-            fg_motion=[
-                ("float", right_unit, {"amp": 0.03, "freq": 1.4}),
-                ("float", left_unit, {"amp": 0.03, "freq": 1.4, "phase": 1.2}),
-            ],
+            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4}), ("float", left_unit, {"amp": 0.03, "freq": 1.4, "phase": 1.2})],
         )
 
 
@@ -1112,33 +1052,24 @@ class S81dLocal(ShotScene):
         attach_fg_scan_line(self, qr_scan, axis="y", span=min(0.56, float(qr_scan.scan_span)), speed=2.0)
         attach_fg_pulse(self, chip, base_opacity=0.80, amp=0.18, freq=2.2)
 
-        def go(scene):
+        def _qr_sweep():
             xl, xr = qr_frame.get_left()[0] + 0.08, qr_frame.get_right()[0] - 0.08
             yt, yb = qr_frame.get_top()[1] - 0.12, qr_frame.get_bottom()[1] + 0.12
-            scene.play(
+            return [
                 UpdateFromAlphaFunc(
                     qr_scan,
-                    lambda m, a: m.put_start_and_end_on(
-                        [xl, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0],
-                        [xr, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0],
-                    ),
+                    lambda m, a: m.put_start_and_end_on([xl, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0], [xr, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0]),
                     run_time=1.15,
                 ),
                 Indicate(chip, color=GOLD, scale_factor=1.25, run_time=0.95),
                 _pulse_seq((r_bar[1], l_bar[1]), scale=1.15, run_time=0.95),
-            )
+            ]
 
         cine(
-            self,
-            p,
-            hdr,
-            [right_col, vdiv, left_col, footer],
-            motion=go,
+            self, p, hdr, [right_col, vdiv, left_col, footer],
+            motion=play_motion(_qr_sweep),
             place_head=False,
-            fg_motion=[
-                ("pulse", r_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-                ("pulse", l_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2}),
-            ],
+            fg_motion=[("pulse", r_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}), ("pulse", l_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2})],
         )
 
 
@@ -1201,24 +1132,18 @@ class S81d2Small(ShotScene):
 
         attach_fg_pulse(self, shield, base_opacity=0.18, amp=0.14, freq=2.2)
 
-        def go(scene):
-            scene.play(
-                slider_knob.animate.shift(RIGHT * 0.55),
-                Indicate(shield_grp, color=GREEN, scale_factor=1.14, run_time=0.95),
-                LaggedStart(*[Indicate(r, color=TEAL, scale_factor=1.06) for r in chk_rows], lag_ratio=0.20, run_time=1.05),
-            )
-            scene.play(slider_knob.animate.shift(LEFT * 0.55), run_time=0.45)
-
         cine(
-            self,
-            p,
-            hdr,
-            [right_col, vdiv, left_col, footer],
-            motion=go,
+            self, p, hdr, [right_col, vdiv, left_col, footer],
+            motion=play_motion(
+                lambda: [
+                    slider_knob.animate.shift(RIGHT * 0.55),
+                    Indicate(shield_grp, color=GREEN, scale_factor=1.14, run_time=0.95),
+                    LaggedStart(*[Indicate(r, color=TEAL, scale_factor=1.06) for r in chk_rows], lag_ratio=0.20, run_time=1.05),
+                ],
+                (lambda: slider_knob.animate.shift(LEFT * 0.55), {"run_time": 0.45}),
+            ),
             place_head=False,
-            fg_motion=[
-                ("pulse", slider_knob, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.1, "scale_amp": 0.05}),
-            ],
+            fg_motion=[("pulse", slider_knob, {"base_opacity": 0.90, "amp": 0.08, "freq": 2.1, "scale_amp": 0.05})],
         )
 
 
@@ -1305,27 +1230,9 @@ class S81eQiMerchantChannels(ShotScene):
         table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14, aligned_edge=RIGHT)
         grid.place_in_body(table, header_mob=hdr, gap=0.28)
 
-        def go(scene):
-            anims = []
-            for b in (b1, b2, b3):
-                rx = b.get_right()[0]
-                wf = b.width
-                anims.append(
-                    UpdateFromAlphaFunc(
-                        b,
-                        lambda m, a, r_x=rx, w_f=wf: m.stretch_to_fit_width(max(0.08, w_f * a)).align_to([r_x, 0, 0], RIGHT),
-                        run_time=1.05,
-                        rate_func=EASE.enter,
-                    )
-                )
-            scene.play(LaggedStart(*anims, lag_ratio=0.20, run_time=1.35))
-
         cine(
-            self,
-            p,
-            hdr,
-            [r1, h1, r2, h2, r3],
-            motion=go,
+            self, p, hdr, [r1, h1, r2, h2, r3],
+            motion=play_motion(lambda: _grow_rtl_bars((b1, b2, b3), min_w=0.08, bar_rt=1.05, lag_ratio=0.20, run_time=1.35)),
             place_head=False,
             fg_motion=[
                 ("pulse", r1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
@@ -1405,32 +1312,17 @@ class S82EcommerceSystem(ShotScene):
 
         attach_fg_float(self, storefront, amp=0.035, freq=1.5)
 
-        def go(scene):
-            scene.play(
-                LaggedStart(
-                    *[ShowPassingFlash(ln.copy().set_stroke(GOLD, width=5.5), time_width=0.5) for ln in rails],
-                    lag_ratio=0.14,
-                    run_time=1.25,
-                ),
-                LaggedStart(
-                    *[Indicate(r, color=GOLD, scale_factor=1.05) for r in reg_rows],
-                    lag_ratio=0.14,
-                    run_time=1.25,
-                ),
-            )
-            scene.play(Indicate(reg_rows[3], color=CORAL, scale_factor=1.08, run_time=0.75))
-
         cine(
-            self,
-            p,
-            hdr,
-            [storefront, rails, flow_pkts, reg_rows],
-            motion=go,
+            self, p, hdr, [storefront, rails, flow_pkts, reg_rows],
+            motion=play_motion(
+                lambda: [
+                    LaggedStart(*[ShowPassingFlash(ln.copy().set_stroke(GOLD, width=5.5), time_width=0.5) for ln in rails], lag_ratio=0.14, run_time=1.25),
+                    LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.05) for r in reg_rows], lag_ratio=0.14, run_time=1.25),
+                ],
+                lambda: Indicate(reg_rows[3], color=CORAL, scale_factor=1.08, run_time=0.75),
+            ),
             place_head=False,
-            fg_motion=[
-                ("float", storefront, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", flow_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2}),
-            ],
+            fg_motion=[("float", storefront, {"amp": 0.03, "freq": 1.4}), ("pulse", flow_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2})],
         )
 
 
@@ -1506,27 +1398,14 @@ class S83NoDisputeMechanism(ShotScene):
         attach_fg_float(self, r_model, amp=0.03, freq=1.6)
         attach_fg_float(self, l_model, amp=0.03, freq=1.6, phase=math.pi)
 
-        def go(scene):
-            scene.play(
-                ShowPassingFlash(rail_r.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.95),
-                ShowPassingFlash(rail_l.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.95),
-            )
-            scene.play(
-                Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.56, run_time=0.65),
-                Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75),
-            )
-
         cine(
-            self,
-            p,
-            hdr,
-            [merchant, bridge, pkts_r, pkts_l, buyer],
-            motion=go,
+            self, p, hdr, [merchant, bridge, pkts_r, pkts_l, buyer],
+            motion=play_motion(
+                lambda: [ShowPassingFlash(rail_r.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.95), ShowPassingFlash(rail_l.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.95)],
+                lambda: [Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.56, run_time=0.65), Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75)],
+            ),
             place_head=False,
-            fg_motion=[
-                ("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}),
-                ("pulse", pkts_r, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0}),
-            ],
+            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), ("pulse", pkts_r, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0})],
         )
 
 
@@ -1580,25 +1459,17 @@ class S84AiNeedsGround(ShotScene):
         l_bot = _pillar_tag("التبريد", "صناعي؟", C.TEXT_LAVENDER)
         left_col = rtl_stack(l_top, l_bot, buff=0.95, aligned_edge=RIGHT)
 
-        layout = rtl_row(right_col, rack_unit, left_col, buff=0.65)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.60)
+        grid.place_in_body(rtl_row(right_col, rack_unit, left_col, buff=0.65), header_mob=hdr, gap=0.60)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, p, hdr, [right_col, rack_unit, left_col],
+            motion=play_motion(lambda: [
                 Rotate(fan1.blades, angle=math.pi * 2.0, about_point=fan1.get_center(), run_time=1.45, rate_func=EASE.standard),
                 Rotate(fan2.blades, angle=-math.pi * 2.0, about_point=fan2.get_center(), run_time=1.45, rate_func=EASE.standard),
                 LaggedStart(*[Indicate(d, color=C.CREAM, scale_factor=1.6) for d in leds], lag_ratio=0.18, run_time=1.45),
                 ShowPassingFlash(uplink_wave.copy().set_stroke(GOLD, width=5.5), time_width=0.5, run_time=1.2),
-            )
-
-        cine(
-            self,
-            p,
-            hdr,
-            [right_col, rack_unit, left_col],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", rack_unit, {"amp": 0.03, "freq": 1.4})],
+            ]),
+            place_head=False, fg_motion=[("float", rack_unit, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -1654,27 +1525,13 @@ class S85WhoIsResponsible(ShotScene):
 
         attach_fg_pulse(self, q_center, base_opacity=0.84, amp=0.14, freq=2.2)
 
-        def go(scene):
-            scene.play(
-                Rotate(radar_sweep_grp, angle=-2.0 * math.pi, about_point=r_outer.get_center(), run_time=1.85, rate_func=EASE.standard),
-                LaggedStart(
-                    Indicate(a_tr, color=GOLD, scale_factor=1.08),
-                    Indicate(a_br, color=SKY, scale_factor=1.08),
-                    Indicate(a_bl, color=CORAL, scale_factor=1.08),
-                    Indicate(a_tl, color=TEAL, scale_factor=1.08),
-                    lag_ratio=0.25,
-                    run_time=1.85,
-                ),
-            )
-
         cine(
-            self,
-            p,
-            hdr,
-            [right_col, radar, left_col],
-            motion=go,
-            place_head=False,
-            fg_motion=[("spin", radar_sweep_grp, {"rate": -0.45, "about_point": r_outer.get_center()})],
+            self, p, hdr, [right_col, radar, left_col],
+            motion=play_motion(lambda: [
+                Rotate(radar_sweep_grp, angle=-2.0 * math.pi, about_point=r_outer.get_center(), run_time=1.85, rate_func=EASE.standard),
+                LaggedStart(Indicate(a_tr, color=GOLD, scale_factor=1.08), Indicate(a_br, color=SKY, scale_factor=1.08), Indicate(a_bl, color=CORAL, scale_factor=1.08), Indicate(a_tl, color=TEAL, scale_factor=1.08), lag_ratio=0.25, run_time=1.85),
+            ]),
+            place_head=False, fg_motion=[("spin", radar_sweep_grp, {"rate": -0.45, "about_point": r_outer.get_center()})],
         )
 
 
@@ -1729,25 +1586,19 @@ class S86SameSlogan(ShotScene):
         center_wave.match_y(sanad_portrait)
         grid.place_in_body(pair, header_mob=hdr, gap=0.26)
 
-        def go(scene):
+        def _wave_osc():
             base_h = [b.height for b in wave_bars]
-
-            def _osc(m, alpha):
-                for idx, b in enumerate(m):
-                    h_new = max(0.28, base_h[idx] * (0.65 + 0.55 * abs(math.sin(alpha * 2.5 * math.pi + idx * 0.55))))
-                    b.stretch_to_fit_height(h_new)
-
-            scene.play(
-                UpdateFromAlphaFunc(wave_bars, _osc, run_time=1.55, rate_func=EASE.standard),
+            return [
+                UpdateFromAlphaFunc(
+                    wave_bars,
+                    lambda m, alpha: [b.stretch_to_fit_height(max(0.28, base_h[i] * (0.65 + 0.55 * abs(math.sin(alpha * 2.5 * math.pi + i * 0.55))))) for i, b in enumerate(m)],
+                    run_time=1.55, rate_func=EASE.standard,
+                ),
                 _pulse_seq((sanad_unit, darraji_unit), scale=1.04, run_time=1.35),
-            )
+            ]
 
         cine(
-            self,
-            p,
-            hdr,
-            [pair],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", pair, {"amp": 0.025, "freq": 1.35})],
+            self, p, hdr, [pair],
+            motion=play_motion(_wave_osc),
+            place_head=False, fg_motion=[("float", pair, {"amp": 0.025, "freq": 1.35})],
         )

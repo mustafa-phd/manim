@@ -596,6 +596,38 @@ def _assemble_rgba(
     return canvas
 
 
+def _attach_card_visible_bounds(mob, width: float, w: int, h: int, canvas_w: int, canvas_h: int, pos: tuple[int, int], tilt):
+    """Attach padding-compensated visible bounds & center helpers onto a photo card mobject."""
+    vis_w = float(width)
+    vis_h = float(width) * (float(h) / float(w))
+    if tilt:
+        in_l = in_r = max(0.0, min(0.45, (canvas_w - w) / (2.0 * max(1, canvas_w))))
+        in_t = in_b = max(0.0, min(0.45, (canvas_h - h) / (2.0 * max(1, canvas_h))))
+    else:
+        in_l = float(pos[0]) / float(max(1, canvas_w))
+        in_r = float(canvas_w - (pos[0] + w)) / float(max(1, canvas_w))
+        in_t = float(pos[1]) / float(max(1, canvas_h))
+        in_b = float(canvas_h - (pos[1] + h)) / float(max(1, canvas_h))
+
+    def _get_visible_bounds() -> tuple[float, float, float, float]:
+        left, right = float(mob.get_left()[0]), float(mob.get_right()[0])
+        bottom, top = float(mob.get_bottom()[1]), float(mob.get_top()[1])
+        span_x, span_y = right - left, top - bottom
+        return (left + span_x * in_l, right - span_x * in_r, bottom + span_y * in_b, top - span_y * in_t)
+
+    def _get_visible_center():
+        x0, x1, y0, y1 = _get_visible_bounds()
+        z = float(mob.get_z()) if hasattr(mob, "get_z") else 0.0
+        return np.array([(x0 + x1) / 2.0, (y0 + y1) / 2.0, z]) if np is not None else ((x0 + x1) / 2.0, (y0 + y1) / 2.0, z)
+
+    mob.visible_width, mob.visible_height = vis_w, vis_h
+    mob.visible_insets = (in_l, in_r, in_b, in_t)
+    mob.get_visible_bounds = _get_visible_bounds
+    mob.get_visible_center = _get_visible_center
+    mob.visible_bounds = _get_visible_bounds()
+    return mob
+
+
 def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
          rim=(240, 180, 41), tilt=0, target_size=None):
     """Foreground photo card: rounded mask, scaled gold rim, soft drop shadow, padding-compensated width."""
@@ -612,42 +644,20 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
     key = _cache_key(
         f"card_{Path(name).stem}",
         (
-            PLATE_CACHE_VER,
-            norm_name,
-            w,
-            h,
-            ratio,
-            scaled_radius,
-            scaled_rim_w,
-            pad_xy,
-            pos,
-            shadow_dy,
-            shadow_blur,
-            darken,
-            tint,
-            tuple(rim),
-            tilt,
+            PLATE_CACHE_VER, norm_name, w, h, ratio, scaled_radius, scaled_rim_w,
+            pad_xy, pos, shadow_dy, shadow_blur, darken, tint, tuple(rim), tilt,
         ),
         source_path=src_path,
     ) + ".png"
     out = _graded_path(key)
-    canvas_w = w + pad_xy
-    canvas_h = h + pad_xy
+    canvas_w, canvas_h = w + pad_xy, h + pad_xy
     if not _is_valid_cached_file(out):
-        img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12),
-                     "bottom", 0.45, 0.4)
+        img = _scrim(_grade(_cover(_open(name), w, h), darken, tint, sat=1.12), "bottom", 0.45, 0.4)
         photo = img.convert("RGBA")
         photo.putalpha(_rounded_mask(w, h, scaled_radius))
         out_img = _assemble_rgba(
-            photo,
-            (w + pad_xy, h + pad_xy),
-            pos,
-            shadow_dy,
-            scaled_radius,
-            shadow_blur,
-            tilt=tilt,
-            rim=rim + (235,),
-            rim_width=scaled_rim_w,
+            photo, (w + pad_xy, h + pad_xy), pos, shadow_dy, scaled_radius, shadow_blur,
+            tilt=tilt, rim=rim + (235,), rim_width=scaled_rim_w,
         )
         canvas_w, canvas_h = out_img.size
         _atomic_save(out_img, out)
@@ -655,43 +665,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
         with safe_open_image(out) as _im:
             canvas_w, canvas_h = _im.size
     mob = _plate_mobject(out, _compensated_canvas_width(width, w, canvas_w))
-    vis_w = float(width)
-    vis_h = float(width) * (float(h) / float(w))
-    if tilt:
-        in_l = in_r = max(0.0, min(0.45, (canvas_w - w) / (2.0 * max(1, canvas_w))))
-        in_t = in_b = max(0.0, min(0.45, (canvas_h - h) / (2.0 * max(1, canvas_h))))
-    else:
-        in_l = float(pos[0]) / float(max(1, canvas_w))
-        in_r = float(canvas_w - (pos[0] + w)) / float(max(1, canvas_w))
-        in_t = float(pos[1]) / float(max(1, canvas_h))
-        in_b = float(canvas_h - (pos[1] + h)) / float(max(1, canvas_h))
-
-    def _get_visible_bounds() -> tuple[float, float, float, float]:
-        left = float(mob.get_left()[0])
-        right = float(mob.get_right()[0])
-        bottom = float(mob.get_bottom()[1])
-        top = float(mob.get_top()[1])
-        span_x = right - left
-        span_y = top - bottom
-        return (
-            left + span_x * in_l,
-            right - span_x * in_r,
-            bottom + span_y * in_b,
-            top - span_y * in_t,
-        )
-
-    def _get_visible_center():
-        x0, x1, y0, y1 = _get_visible_bounds()
-        z = float(mob.get_z()) if hasattr(mob, "get_z") else 0.0
-        return np.array([(x0 + x1) / 2.0, (y0 + y1) / 2.0, z]) if np is not None else ((x0 + x1) / 2.0, (y0 + y1) / 2.0, z)
-
-    mob.visible_width = vis_w
-    mob.visible_height = vis_h
-    mob.visible_insets = (in_l, in_r, in_b, in_t)
-    mob.get_visible_bounds = _get_visible_bounds
-    mob.get_visible_center = _get_visible_center
-    mob.visible_bounds = _get_visible_bounds()
-    return mob
+    return _attach_card_visible_bounds(mob, width, w, h, canvas_w, canvas_h, pos, tilt)
 
 
 __all__ = [

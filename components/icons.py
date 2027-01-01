@@ -461,6 +461,65 @@ def _harmonious_secondary_color(primary_hex: str, bg_hex: str) -> str:
     return ensure_contrast(primary_hex, bg_hex, large=True, fallbacks=DEFAULT_ICON_SECONDARY_FALLBACKS)
 
 
+def _resolve_icon_colors(
+    eff_color: str,
+    secondary_color: str | None,
+    secondary_opacity: float,
+    *,
+    bg: str | None,
+    duotone: bool,
+    enforce_wcag: bool,
+) -> tuple[str, str | None, float]:
+    """Resolve WCAG-safe primary and optional secondary duotone colors/opacity for `load_icon()`."""
+    if enforce_wcag:
+        if bg is not None:
+            safe_primary = ui_color(eff_color, bg)
+        elif luminance(eff_color) < 0.05:
+            safe_primary = ui_color(eff_color, C.BG)
+        else:
+            safe_primary = eff_color
+    else:
+        safe_primary = eff_color
+
+    eff_bg = C.BG if bg is None else bg
+    effective_sec = _harmonious_secondary_color(safe_primary, eff_bg) if (secondary_color is None and duotone) else secondary_color
+    sec_op = max(0.0, min(1.0, float(secondary_opacity)))
+    if effective_sec is not None and bg is not None and enforce_wcag:
+        if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
+            effective_sec = _harmonious_secondary_color(safe_primary, bg)
+            sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
+    return safe_primary, effective_sec, sec_op
+
+
+def _apply_icon_layer_fills(
+    layers: list,
+    safe_primary: str,
+    effective_sec: str | None,
+    sec_op: float,
+    *,
+    bg: str | None,
+    enforce_wcag: bool,
+    eff_fallbacks: tuple[str, ...],
+) -> None:
+    """Apply primary/duotone fill colors and enforce WCAG non-text contrast across icon layers."""
+    for idx, layer in enumerate(layers):
+        if effective_sec is not None and idx == 0 and len(layers) >= 2:
+            layer.set_fill(effective_sec, opacity=sec_op).set_stroke(width=0)
+        else:
+            layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
+    if bg is not None and enforce_wcag:
+        fallback_sec = _harmonious_secondary_color(safe_primary, bg)
+        if contrast_ratio(fallback_sec, bg) < WCAG_AA_LARGE:
+            fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
+        for layer in layers:
+            op = float(layer.get_fill_opacity() or 0.0)
+            if op <= 0.0:
+                continue
+            col_hex = _mobject_color_hex(layer.get_fill_color())
+            if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
+                layer.set_fill(fallback_sec, opacity=1.0).set_stroke(width=0)
+
+
 def load_icon(
     name: str | Path,
     pack: str | None = None,
@@ -487,27 +546,9 @@ def load_icon(
     eff_color = C.TEXT if color is None else color
     eff_fallbacks = DEFAULT_ICON_SECONDARY_FALLBACKS if secondary_fallbacks is None else secondary_fallbacks
     eff_root = _ICONS_ROOT_STR if icons_root is None else icons_root
-
-    # Guard against raw black / near-black unmodified SVG colors on dark frames
-    if enforce_wcag:
-        if bg is not None:
-            safe_primary = ui_color(eff_color, bg)
-        elif luminance(eff_color) < 0.05:
-            safe_primary = ui_color(eff_color, C.BG)
-        else:
-            safe_primary = eff_color
-    else:
-        safe_primary = eff_color
-
-    eff_bg = C.BG if bg is None else bg
-    effective_sec = secondary_color
-    if effective_sec is None and duotone:
-        effective_sec = _harmonious_secondary_color(safe_primary, eff_bg)
-    sec_op = max(0.0, min(1.0, float(secondary_opacity)))
-    if effective_sec is not None and bg is not None and enforce_wcag:
-        if contrast_ratio(alpha_composite_hex(effective_sec, bg, sec_op), bg) < WCAG_AA_LARGE:
-            effective_sec = _harmonious_secondary_color(safe_primary, bg)
-            sec_op = safe_ui_opacity(effective_sec, bg, sec_op)
+    safe_primary, effective_sec, sec_op = _resolve_icon_colors(
+        eff_color, secondary_color, secondary_opacity, bg=bg, duotone=duotone, enforce_wcag=enforce_wcag,
+    )
 
     if isinstance(name, Path):
         contained = _assert_contained(name, eff_root)
@@ -515,48 +556,21 @@ def load_icon(
             raise FileNotFoundError(f"SVG file not found: {contained}")
         st = contained.stat()
         svg_text = _load_sanitized_svg_cached(
-            str(contained),
-            st.st_size,
-            st.st_mtime_ns,
-            _validate_color(safe_primary),
-            _validate_color(effective_sec),
+            str(contained), st.st_size, st.st_mtime_ns,
+            _validate_color(safe_primary), _validate_color(effective_sec),
         )
     else:
         svg_text = load_icon_svg_text(
-            name,
-            pack=pack,
-            style=style,
-            color=safe_primary,
-            secondary_color=effective_sec,
-            icons_root=eff_root,
+            name, pack=pack, style=style, color=safe_primary, secondary_color=effective_sec, icons_root=eff_root,
         )
 
     mob = _svg_text_to_mobject(svg_text)
-
-    layers = flatten_icon_layers(mob)
-    for idx, layer in enumerate(layers):
-        if effective_sec is not None and idx == 0 and len(layers) >= 2:
-            layer.set_fill(effective_sec, opacity=sec_op).set_stroke(width=0)
-        else:
-            layer.set_fill(safe_primary, opacity=1.0).set_stroke(width=0)
-
-    if bg is not None and enforce_wcag:
-        fallback_sec = _harmonious_secondary_color(safe_primary, bg)
-        if contrast_ratio(fallback_sec, bg) < WCAG_AA_LARGE:
-            fallback_sec = ensure_contrast(C.CLAY, bg, large=True, fallbacks=eff_fallbacks)
-        for layer in layers:
-            op = float(layer.get_fill_opacity() or 0.0)
-            if op <= 0.0:
-                continue
-            col_hex = _mobject_color_hex(layer.get_fill_color())
-            if contrast_ratio(alpha_composite_hex(col_hex, bg, op), bg) < WCAG_AA_LARGE:
-                layer.set_fill(fallback_sec, opacity=1.0).set_stroke(width=0)
-
-    eff_height = (
-        paired_icon_height(paired_text, max_height=max_width)
-        if paired_text is not None
-        else float(height)
+    _apply_icon_layer_fills(
+        flatten_icon_layers(mob), safe_primary, effective_sec, sec_op,
+        bg=bg, enforce_wcag=enforce_wcag, eff_fallbacks=eff_fallbacks,
     )
+
+    eff_height = paired_icon_height(paired_text, max_height=max_width) if paired_text is not None else float(height)
     mob.scale_to_fit_height(eff_height)
     eff_max_w = float(max_width) if max_width is not None else float(eff_height) * 1.30
     if float(mob.width) > eff_max_w and float(mob.width) > 1e-6:

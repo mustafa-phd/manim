@@ -414,6 +414,41 @@ def _horizontal_timeline_3d(
     return tl
 
 
+def _shaded_timeline_sphere(col: str, node_op: float):
+    """Build a shaded 3D sphere node for a vertical RTL timeline."""
+    node = Sphere(
+        radius=0.14, resolution=(10, 18),
+        fill_color=col, fill_opacity=node_op,
+        checkerboard_colors=[col, col], stroke_width=0,
+    )
+    node.set_shade_in_3d(False)
+    ctr, inv_r = node.get_center(), 1.0 / 0.14
+    for quad in node.submobjects:
+        d = quad.get_center() - ctr
+        light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
+        quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=node_op)
+        quad.set_shade_in_3d(False)
+    node._is_3d = True
+    return node
+
+
+def _vertical_timeline_rail(node_mobs: list, rail_x: float, safe_rail: str, rail_d: float, bg: str):
+    """Build the upright 3D spine connecting vertical timeline sphere nodes."""
+    if len(node_mobs) < 2:
+        return VGroup()
+    top_y, bot_y = float(node_mobs[0].get_center()[1]), float(node_mobs[-1].get_center()[1])
+    rail = _faceted_prism(
+        [0.07, max(0.20, abs(top_y - bot_y)), rail_d * 0.60],
+        safe_rail,
+        fill_opacity=_dark_ui_opacity(safe_rail, 0.92, bg=bg),
+        edge_color=_shade_hex_tone(safe_rail, 0.28),
+        edge_stroke_width=0.8,
+        edge_stroke_opacity=0.82,
+    ).move_to([rail_x, (top_y + bot_y) / 2.0, -rail_d * 0.25])
+    rail._is_3d = True
+    return rail
+
+
 def timeline_nodes_rtl(
     items,
     *,
@@ -437,7 +472,6 @@ def timeline_nodes_rtl(
     safe_rail = _ui_color(rail_color, bg)
     safe_tag_pt, safe_lbl_pt = enforce_typography_hierarchy(tag_size, label_size, min_step=6)
     lbl_fg = _text_color(C.CREAM, bg)
-
     parsed = [(tag, lbl, _ui_color(col, bg)) for tag, lbl, col in _parse_timeline_items(items, default_accent=accent)]
 
     if orientation == "horizontal":
@@ -453,21 +487,7 @@ def timeline_nodes_rtl(
     rail_d = max(0.14, float(depth))
 
     for tag, label, col in parsed:
-        node_op = _dark_ui_opacity(col, 0.98, bg=bg)
-        node = Sphere(
-            radius=0.14, resolution=(10, 18),
-            fill_color=col, fill_opacity=node_op,
-            checkerboard_colors=[col, col], stroke_width=0,
-        )
-        node.set_shade_in_3d(False)
-        ctr = node.get_center()
-        inv_r = 1.0 / 0.14
-        for quad in node.submobjects:
-            d = quad.get_center() - ctr
-            light = 0.50 * float(d[1]) * inv_r - 0.30 * float(d[0]) * inv_r + 0.30 * float(d[2]) * inv_r
-            quad.set_fill(_shade_hex_tone(col, max(-0.38, min(0.28, light * 0.34))), opacity=node_op)
-            quad.set_shade_in_3d(False)
-        node._is_3d = True
+        node = _shaded_timeline_sphere(col, _dark_ui_opacity(col, 0.98, bg=bg))
         txt = _build_timeline_label(
             tag, label, col,
             max_width=text_max_w, tag_size=safe_tag_pt, label_size=safe_lbl_pt,
@@ -489,29 +509,44 @@ def timeline_nodes_rtl(
         if abs(dx) > 1e-6:
             r.shift(RIGHT * dx)
 
-    if len(node_mobs) >= 2:
-        top_y = float(node_mobs[0].get_center()[1])
-        bot_y = float(node_mobs[-1].get_center()[1])
-        rail_h = max(0.20, abs(top_y - bot_y))
-        # Keep vertical faceted spine strictly upright along x=rail_x through all Sphere centers
-        rail = _faceted_prism(
-            [0.07, rail_h, rail_d * 0.60],
-            safe_rail,
-            fill_opacity=_dark_ui_opacity(safe_rail, 0.92, bg=bg),
-            edge_color=_shade_hex_tone(safe_rail, 0.28),
-            edge_stroke_width=0.8,
-            edge_stroke_opacity=0.82,
-        ).move_to([rail_x, (top_y + bot_y) / 2.0, -rail_d * 0.25])
-        rail._is_3d = True
-    else:
-        rail = VGroup()
-
+    rail = _vertical_timeline_rail(node_mobs, rail_x, safe_rail, rail_d, bg)
     tl = VGroup(rail, stack)
-    tl.rail = rail
-    tl.nodes = VGroup(*node_mobs)
-    tl.rows = rows
+    tl.rail, tl.nodes, tl.rows = rail, VGroup(*node_mobs), rows
     tl.labels = VGroup(*[r.text_mob for r in rows])
     return tl
+
+
+def _parse_bar_chart_items(items, is_percent: bool) -> list[tuple[str, float, str, str]]:
+    """Normalize dict/tuple bar chart specs into `(label, value, value_text, color)` tuples."""
+    parsed = []
+    for idx, it in enumerate(items):
+        if isinstance(it, dict):
+            lbl, val = str(it.get("label", "")), float(it.get("value", 0.0))
+            vtxt = it.get("value_text")
+            col = it.get("color", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
+        elif isinstance(it, (tuple, list)):
+            lbl = str(it[0]) if len(it) > 0 else ""
+            val = float(it[1]) if len(it) > 1 else 0.0
+            vtxt = it[2] if len(it) > 2 else None
+            col = it[3] if len(it) > 3 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
+        else:
+            raise ValueError(f"Unsupported bar_chart_rtl item: {it!r}")
+        if vtxt is None:
+            vtxt = _format_axis_value(val, is_percent)
+        parsed.append((lbl, val, str(vtxt), col))
+    return parsed
+
+
+def _build_bar_scale_axis(rows: list, scale_max: float, is_percent: bool, bg: str) -> Group:
+    """Build the RTL `0 .. scale_max` axis ticks aligned to the first bar track."""
+    axis_fg = _text_color(C.TEXT_SOFT, bg)
+    num_fn = pct_num if is_percent else bignum
+    t_zero = num_fn("0%" if is_percent else "0", size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+    t_max = num_fn(_format_axis_value(scale_max, is_percent), size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
+    ref_track = rows[0].track
+    t_zero.move_to([ref_track.get_right()[0] - t_zero.width / 2.0, 0.0, 0.0])
+    t_max.move_to([ref_track.get_left()[0] + t_max.width / 2.0, 0.0, 0.0])
+    return Group(t_max, t_zero)
 
 
 def bar_chart_rtl(
@@ -543,80 +578,50 @@ def bar_chart_rtl(
     """
     if not items:
         raise ValueError("bar_chart_rtl requires at least one item")
-    parsed = []
-    for idx, it in enumerate(items):
-        if isinstance(it, dict):
-            lbl = str(it.get("label", ""))
-            val = float(it.get("value", 0.0))
-            vtxt = it.get("value_text")
-            col = it.get("color", _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)])
-        elif isinstance(it, (tuple, list)):
-            lbl = str(it[0]) if len(it) > 0 else ""
-            val = float(it[1]) if len(it) > 1 else 0.0
-            vtxt = it[2] if len(it) > 2 else None
-            col = it[3] if len(it) > 3 else _DEFAULT_SERIES_PALETTE[idx % len(_DEFAULT_SERIES_PALETTE)]
-        else:
-            raise ValueError(f"Unsupported bar_chart_rtl item: {it!r}")
-        if vtxt is None:
-            vtxt = _format_axis_value(val, is_percent)
-        parsed.append((lbl, val, str(vtxt), col))
-
+    parsed = _parse_bar_chart_items(items, is_percent)
     scale_max = _resolve_bar_scale_max(
-        [v for _, v, _, _ in parsed],
-        max_value=max_value,
-        is_percent=is_percent,
-        show_scale_axis=show_scale_axis,
+        [v for _, v, _, _ in parsed], max_value=max_value, is_percent=is_percent, show_scale_axis=show_scale_axis,
     )
     rows = [
         progress_bar_rtl(
-            lbl,
-            max(0.0, min(1.0, val / scale_max)),
-            value_text=vtxt,
-            is_percent=is_percent,
-            color=col,
-            track_color=track_color,
-            width=width,
-            height=bar_height,
-            label_size=label_size,
-            label_weight=label_weight,
-            label_color=label_color,
-            label_max_width=label_max_width,
-            value_size=value_size,
-            value_weight=value_weight,
-            depth=depth,
-            tilt_deg=tilt_deg,
-            bg=bg,
+            lbl, max(0.0, min(1.0, val / scale_max)),
+            value_text=vtxt, is_percent=is_percent, color=col, track_color=track_color,
+            width=width, height=bar_height, label_size=label_size, label_weight=label_weight,
+            label_color=label_color, label_max_width=label_max_width, value_size=value_size,
+            value_weight=value_weight, depth=depth, tilt_deg=tilt_deg, bg=bg,
         )
         for lbl, val, vtxt, col in parsed
     ]
-    parts = list(rows)
-    axis_mob = None
-    if show_scale_axis:
-        axis_fg = _text_color(C.TEXT_SOFT, bg)
-        max_lbl = _format_axis_value(scale_max, is_percent)
-        zero_lbl = "0%" if is_percent else "0"
-        t_zero = (
-            pct_num(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
-            if is_percent
-            else bignum(zero_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
-        )
-        t_max = (
-            pct_num(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
-            if is_percent
-            else bignum(max_lbl, size=MIN_FONT_SIZE, color=axis_fg, bg=bg, weight="NORMAL")
-        )
-        ref_track = rows[0].track
-        t_zero.move_to([ref_track.get_right()[0] - t_zero.width / 2.0, 0.0, 0.0])
-        t_max.move_to([ref_track.get_left()[0] + t_max.width / 2.0, 0.0, 0.0])
-        axis_mob = Group(t_max, t_zero)
-        parts.append(axis_mob)
-
+    axis_mob = _build_bar_scale_axis(rows, scale_max, is_percent, bg) if show_scale_axis else None
+    parts = [*rows, axis_mob] if axis_mob is not None else list(rows)
     chart = Group(*parts).arrange(DOWN, buff=row_buff, aligned_edge=RIGHT)
     chart._is_3d = True
-    chart.rows = rows
-    chart.scale_max = scale_max
-    chart.scale_axis = axis_mob
+    chart.rows, chart.scale_max, chart.scale_axis = rows, scale_max, axis_mob
     return chart
+
+
+def _build_gauge_readout(
+    value, value_text, *, is_percent: bool, value_size, value_weight, label_size, val_fg: str, inner_r: float, ring_grp, front_z: float, bg: str,
+):
+    """Build and fit the center numeric readout for `gauge_rtl()`, returning `(val_mob, lbl_pt)`."""
+    if value_text is None:
+        raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
+        val_str = f"{raw_num}%" if is_percent else str(raw_num)
+    else:
+        val_str = str(value_text)
+    if float(label_size) < float(MIN_FONT_SIZE):
+        val_pt, lbl_pt = max(MIN_FONT_SIZE, int(value_size)), max(20, int(label_size))
+    else:
+        val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
+    num_fn = pct_num if (is_percent or _has_percent(val_str)) else bignum
+    val_mob = num_fn(val_str, size=val_pt, color=val_fg, bg=bg, weight="NORMAL" if value_weight is None else value_weight)
+    max_inner_w, max_inner_h = inner_r * 1.20, inner_r * 0.82
+    _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
+    fit_box_with_font_tracking(val_mob, max_width=max_inner_w, max_height=max_inner_h, base_font_size=val_pt)
+    val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
+    for _m in (val_mob, *val_mob.submobjects, *val_mob.family_members_with_points()):
+        _m._gauge_readout_of = id(ring_grp)
+    return val_mob, lbl_pt
 
 
 def gauge_rtl(
@@ -647,66 +652,27 @@ def gauge_rtl(
     eff_lbl_color = C.CREAM if label_color is None else label_color
 
     outer_r = float(radius)
-    ring_thickness = max(0.11, min(outer_r * 0.14, float(stroke_width) / 84.0))
-    inner_r = max(0.45, outer_r - ring_thickness)
-
+    inner_r = max(0.45, outer_r - max(0.11, min(outer_r * 0.14, float(stroke_width) / 84.0)))
     g3d = radial_gauge_3d(
-        frac,
-        outer_radius=outer_r,
-        inner_radius=inner_r,
-        depth=max(0.10, float(depth)),
-        color=color,
-        track_color=track_color,
-        center_label=None,
-        subtitle=None,
-        clockwise=True,
-        tilt_deg=None,
+        frac, outer_radius=outer_r, inner_radius=inner_r, depth=max(0.10, float(depth)),
+        color=color, track_color=track_color, center_label=None, subtitle=None, clockwise=True, tilt_deg=None,
     )
     ring_grp = VGroup(g3d.track, g3d.arc, g3d.core)
     _apply_level_tilt(ring_grp, tilt_deg)
     front_z = ring_grp.get_z() + ring_grp.depth / 2.0 + 0.08
 
-    if value_text is None:
-        raw_num = int(round(float(value))) if float(value).is_integer() else round(float(value), 1)
-        val_str = f"{raw_num}%" if is_percent else str(raw_num)
-    else:
-        val_str = str(value_text)
-    eff_label_weight = "Regular" if label_weight is None else label_weight
-    use_secondary_lbl = float(label_size) < float(MIN_FONT_SIZE)
-    if use_secondary_lbl:
-        val_pt = max(MIN_FONT_SIZE, int(value_size))
-        lbl_pt = max(20, int(label_size))
-    else:
-        val_pt, lbl_pt = enforce_typography_hierarchy(value_size, label_size, min_step=10)
-    use_pct = is_percent or _has_percent(val_str)
-    eff_val_weight = "NORMAL" if value_weight is None else value_weight
-    val_mob = (
-        pct_num(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
-        if use_pct
-        else bignum(val_str, size=val_pt, color=val_fg, bg=bg, weight=eff_val_weight)
+    val_mob, lbl_pt = _build_gauge_readout(
+        value, value_text, is_percent=is_percent, value_size=value_size, value_weight=value_weight,
+        label_size=label_size, val_fg=val_fg, inner_r=inner_r, ring_grp=ring_grp, front_z=front_z, bg=bg,
     )
-    # Tighten inner aperture clearance (<= 1.20 * inner_r width, <= 0.82 * inner_r height)
-    # without an overly high 38pt clamp so 5-char strings like '43.6%' sit cleanly inside the ring.
-    max_inner_w = inner_r * 1.20
-    max_inner_h = inner_r * 0.82
-    _fit_mob(val_mob, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
-    fit_box_with_font_tracking(val_mob, max_width=max_inner_w, max_height=max_inner_h, base_font_size=val_pt)
-    val_mob.move_to([ring_grp.get_center()[0], ring_grp.get_center()[1], front_z])
-    for _m in (val_mob, *val_mob.submobjects, *val_mob.family_members_with_points()):
-        _m._gauge_readout_of = id(ring_grp)
 
     lbl_mob = None
     if label is not None and str(label).strip():
         eff_lbl_max_w = float(label_max_width) if label_max_width is not None else max(2.6, outer_r * 2.4)
         lbl_mob = _render_chart_label(
-            str(label),
-            max_width=eff_lbl_max_w,
-            size=lbl_pt,
-            color=eff_lbl_color,
-            weight=eff_label_weight,
-            bg=bg,
-            max_lines=2,
-            strict_single_line=False,
+            str(label), max_width=eff_lbl_max_w, size=lbl_pt, color=eff_lbl_color,
+            weight="Regular" if label_weight is None else label_weight,
+            bg=bg, max_lines=2, strict_single_line=False,
         )
         lbl_mob.next_to(ring_grp, DOWN, buff=0.26)
         lbl_mob.set_x(float(ring_grp.get_center()[0]))
@@ -714,12 +680,8 @@ def gauge_rtl(
 
     gauge = Group(ring_grp, val_mob, lbl_mob) if lbl_mob is not None else Group(ring_grp, val_mob)
     gauge._is_3d = True
-    gauge.ring = ring_grp
-    gauge.arc = g3d.arc
-    gauge.track = g3d.track
-    gauge.core = g3d.core
-    gauge.value_mob = val_mob
-    gauge.label_mob = lbl_mob
+    gauge.ring, gauge.arc, gauge.track, gauge.core = ring_grp, g3d.arc, g3d.track, g3d.core
+    gauge.value_mob, gauge.label_mob = val_mob, lbl_mob
     return gauge
 
 
@@ -836,7 +798,6 @@ def _speedometer_build_readout_and_label(
                 stroke_opacity=0.0,
                 stroke_width=0.0,
             )
-            lbl_pad.lint_ignore = True
     return readout, lbl_mob, lbl_pad
 
 
