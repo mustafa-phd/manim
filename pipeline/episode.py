@@ -1155,7 +1155,7 @@ def _render_engagement_kit(slug: str, title: str) -> str:
 
 def _analytics_cadence_export_profiles() -> dict[str, dict[str, object]]:
     """Return canonical YouTube 8K60 and Facebook 1080p60 export profile specs for analytics_cadence.json."""
-    tts_mastering_yt = {
+    tts_yt = {
         "source_model": "gemini-3.8-flash-tts",
         "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
         "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
@@ -1166,67 +1166,26 @@ def _analytics_cadence_export_profiles() -> dict[str, dict[str, object]]:
         ),
         "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k",
     }
-    tts_mastering_fb = {**tts_mastering_yt, "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"}
+    common = {
+        "aspect_ratio": "16:9", "fps": 60, "scan_type": "progressive", "entropy_coding": "cabac",
+        "rate_control": "constrained_vbr", "supports_two_pass": True, "pix_fmt": "yuv420p",
+        "closed_gop": True, "gop_seconds": 2, "gop_frames": 120,
+        "color": "BT.709", "color_space": "bt709", "color_primaries": "bt709",
+        "color_transfer": "bt709", "color_range": "tv", "faststart": True,
+    }
     return {
         "youtube-8k60": {
-            "platform": "YouTube",
-            "aspect_ratio": "16:9",
-            "resolution": "7680x4320",
-            "fps": 60,
-            "scan_type": "progressive",
-            "video_codec": "libx265",
-            "video_tag": "hvc1",
-            "video_profile": "main",
-            "video_level": "6.2",
-            "entropy_coding": "cabac",
-            "rate_control": "constrained_vbr",
-            "supports_two_pass": True,
-            "pix_fmt": "yuv420p",
-            "min_bitrate": "2M",
-            "target_bitrate": "80M",
-            "max_bitrate": "120M",
-            "bufsize": "240M",
-            "closed_gop": True,
-            "gop_seconds": 2,
-            "gop_frames": 120,
-            "color": "BT.709",
-            "color_space": "bt709",
-            "color_primaries": "bt709",
-            "color_transfer": "bt709",
-            "color_range": "tv",
-            "faststart": True,
-            "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
-            "tts_mastering": tts_mastering_yt,
+            "platform": "YouTube", **common, "resolution": "7680x4320",
+            "video_codec": "libx265", "video_tag": "hvc1", "video_profile": "main", "video_level": "6.2",
+            "min_bitrate": "2M", "target_bitrate": "80M", "max_bitrate": "120M", "bufsize": "240M",
+            "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)", "tts_mastering": tts_yt,
         },
         "facebook-1080p60": {
-            "platform": "Facebook",
-            "aspect_ratio": "16:9",
-            "resolution": "1920x1080",
-            "fps": 60,
-            "scan_type": "progressive",
-            "video_codec": "libx264",
-            "video_tag": "avc1",
-            "video_profile": "high",
-            "video_level": "4.2",
-            "entropy_coding": "cabac",
-            "rate_control": "constrained_vbr",
-            "supports_two_pass": True,
-            "pix_fmt": "yuv420p",
-            "min_bitrate": "0.5M",
-            "target_bitrate": "10M",
-            "max_bitrate": "12M",
-            "bufsize": "20M",
-            "closed_gop": True,
-            "gop_seconds": 2,
-            "gop_frames": 120,
-            "color": "BT.709",
-            "color_space": "bt709",
-            "color_primaries": "bt709",
-            "color_transfer": "bt709",
-            "color_range": "tv",
-            "faststart": True,
+            "platform": "Facebook", **common, "resolution": "1920x1080",
+            "video_codec": "libx264", "video_tag": "avc1", "video_profile": "high", "video_level": "4.2",
+            "min_bitrate": "0.5M", "target_bitrate": "10M", "max_bitrate": "12M", "bufsize": "20M",
             "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
-            "tts_mastering": tts_mastering_fb,
+            "tts_mastering": {**tts_yt, "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"},
         },
     }
 
@@ -1236,81 +1195,42 @@ def _analytics_cadence_checklists(slug: str) -> tuple[dict[str, object], dict[st
     yt_checklist: dict[str, object] = {
         "initial_visibility": "Private",
         "required_steps": [
-            {
-                "step_id": "upload_private",
-                "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private ahead of the 16:00 Asia/Baghdad slot.",
-            },
-            {
-                "step_id": "verify_sdr_4320p60",
-                "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation.",
-            },
-            {
-                "step_id": "verify_audio_loudness",
-                "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping.",
-            },
-            {
-                "step_id": "verify_captions_and_chapters",
-                "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve.",
-            },
-            {
-                "step_id": "configure_youtube_end_screen",
-                "description": "Configure the YouTube Studio end screen (final 15-20s): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure.",
-            },
+            {"step_id": "upload_private", "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private ahead of the 16:00 Asia/Baghdad slot."},
+            {"step_id": "verify_sdr_4320p60", "description": "Open Stats for Nerds on the Private watch page and confirm 4320p60 (7680x4320@60) SDR BT.709 playback with AV1 or vp09 allocation."},
+            {"step_id": "verify_audio_loudness", "description": "Confirm Stats for Nerds Content Loudness is aligned to -14 LUFS / <= -1.0 dBTP with zero clipping."},
+            {"step_id": "verify_captions_and_chapters", "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly and chapter timestamps resolve."},
+            {"step_id": "configure_youtube_end_screen", "description": "Configure the YouTube Studio end screen (final 15-20s): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure."},
         ],
         "youtube_end_screen": {
-            "enabled": True,
-            "window_seconds_before_end": 20,
+            "enabled": True, "window_seconds_before_end": 20, "avoid_caption_overlap": True,
             "elements": [
                 {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
                 {"type": "subscribe", "channel_handle": "@alfarqadiiraq", "position": "bottom_right"},
             ],
-            "avoid_caption_overlap": True,
         },
         "synthetic_media_disclosure": {
             "containsSyntheticMedia": True,
             "rationale": "Narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA metadata remains forbidden (c2pa_policy='forbid').",
         },
-        "automated_pre_upload_gate": (
-            "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
-        ),
+        "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60",
     }
     fb_checklist: dict[str, object] = {
-        "platform": "Facebook",
-        "aspect_ratio": "16:9",
-        "export_profile": "facebook-1080p60",
-        "initial_visibility": "Draft",
+        "platform": "Facebook", "aspect_ratio": "16:9", "export_profile": "facebook-1080p60", "initial_visibility": "Draft",
         "required_steps": [
-            {
-                "step_id": "verify_facebook_1080p60_master",
-                "description": (
-                    "Run --verify-master <facebook_video_path> --profile facebook-1080p60 to verify "
-                    "1920x1080@60fps H.264 High@L4.2 BT.709 SDR and -14 LUFS audio."
-                ),
-            },
-            {
-                "step_id": "upload_draft_with_captions",
-                "description": (
-                    f"Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach "
-                    f"videos/{slug}/captions/captions.ar.srt, and select the approved 16:9 thumbnail."
-                ),
-            },
-            {
-                "step_id": "publish_and_pin_comment",
-                "description": (
-                    "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the first comment with "
-                    "the clean tracking-free YouTube watch URL placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>)."
-                ),
-            },
+            {"step_id": "verify_facebook_1080p60_master", "description": "Run --verify-master <facebook_video_path> --profile facebook-1080p60 to verify 1920x1080@60fps H.264 High@L4.2 BT.709 SDR and -14 LUFS audio."},
+            {"step_id": "upload_draft_with_captions", "description": f"Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach videos/{slug}/captions/captions.ar.srt, and select the approved 16:9 thumbnail."},
+            {"step_id": "publish_and_pin_comment", "description": "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the first comment with the clean tracking-free YouTube watch URL placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>)."},
         ],
-        "automated_pre_upload_gate": (
-            "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
-        ),
+        "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60",
     }
     return yt_checklist, fb_checklist
 
 
 def _analytics_cadence_iteration_schema() -> dict[str, object]:
     """Return the 48h/7d single-variable analytics iteration schema."""
+    def _m(label: str, floor: float, target: float, action: str) -> dict[str, object]:
+        return {"label": label, "unit": "percent", "floor_threshold": floor, "target_threshold": target, "single_variable_action_if_below_floor": action}
+
     return {
         "policy": {
             "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect remain measurable.",
@@ -1318,69 +1238,19 @@ def _analytics_cadence_iteration_schema() -> dict[str, object]:
         },
         "review_windows": {
             "48h": {
-                "window_hours": 48,
-                "purpose": "Early packaging (CTR), 0:30 intro retention, and initial APV signal.",
+                "window_hours": 48, "purpose": "Early packaging (CTR), 0:30 intro retention, and initial APV signal.",
                 "metrics": {
-                    "ctr": {
-                        "label": "Click-Through Rate (CTR)",
-                        "unit": "percent",
-                        "floor_threshold": 4.5,
-                        "target_threshold": 6.5,
-                        "single_variable_action_if_below_floor": (
-                            "Keep the approved thumbnail locked and test only a clearer Arabic title phrasing."
-                        ),
-                    },
-                    "retention_0_30": {
-                        "label": "0:30 Intro Retention",
-                        "unit": "percent",
-                        "floor_threshold": 60.0,
-                        "target_threshold": 75.0,
-                        "single_variable_action_if_below_floor": (
-                            "Tighten the opening 0-15s visual-to-question pacing in the next episode."
-                        ),
-                    },
-                    "apv": {
-                        "label": "Average Percentage Viewed (APV)",
-                        "unit": "percent",
-                        "floor_threshold": 26.0,
-                        "target_threshold": 45.0,
-                        "single_variable_action_if_below_floor": (
-                            "Add a clearer visual transition at the steepest mid-video drop-off point in the next episode."
-                        ),
-                    },
+                    "ctr": _m("Click-Through Rate (CTR)", 4.5, 6.5, "Keep the approved thumbnail locked and test only a clearer Arabic title phrasing."),
+                    "retention_0_30": _m("0:30 Intro Retention", 60.0, 75.0, "Tighten the opening 0-15s visual-to-question pacing in the next episode."),
+                    "apv": _m("Average Percentage Viewed (APV)", 26.0, 45.0, "Add a clearer visual transition at the steepest mid-video drop-off point in the next episode."),
                 },
             },
             "7d": {
-                "window_hours": 168,
-                "purpose": "Sustained browse/suggested performance and long-form APV durability.",
+                "window_hours": 168, "purpose": "Sustained browse/suggested performance and long-form APV durability.",
                 "metrics": {
-                    "ctr": {
-                        "label": "7-Day Browse & Suggested CTR",
-                        "unit": "percent",
-                        "floor_threshold": 4.0,
-                        "target_threshold": 6.0,
-                        "single_variable_action_if_below_floor": (
-                            "Iterate strictly on search-intent clarity in the next episode title."
-                        ),
-                    },
-                    "retention_0_30": {
-                        "label": "7-Day 0:30 Intro Retention",
-                        "unit": "percent",
-                        "floor_threshold": 60.0,
-                        "target_threshold": 75.0,
-                        "single_variable_action_if_below_floor": (
-                            "Provide earlier visual context in seconds 5-15 of the next episode."
-                        ),
-                    },
-                    "apv": {
-                        "label": "7-Day Average Percentage Viewed (APV)",
-                        "unit": "percent",
-                        "floor_threshold": 26.0,
-                        "target_threshold": 45.0,
-                        "single_variable_action_if_below_floor": (
-                            "Upgrade visual pacing in the single lowest-retention chapter template on the next episode."
-                        ),
-                    },
+                    "ctr": _m("7-Day Browse & Suggested CTR", 4.0, 6.0, "Iterate strictly on search-intent clarity in the next episode title."),
+                    "retention_0_30": _m("7-Day 0:30 Intro Retention", 60.0, 75.0, "Provide earlier visual context in seconds 5-15 of the next episode."),
+                    "apv": _m("7-Day Average Percentage Viewed (APV)", 26.0, 45.0, "Upgrade visual pacing in the single lowest-retention chapter template on the next episode."),
                 },
             },
         },
@@ -1441,6 +1311,30 @@ def _render_script_segments(slug: str) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
+def _compile_scaffold_captions(dest: Path, validated_name: str, root_dir: Path, *, force: bool) -> None:
+    captions_dir = dest / "captions"
+    ar_srt, ar_vtt, ar_ttml = captions_dir / "captions.ar.srt", captions_dir / "captions.ar.vtt", captions_dir / "captions.ar.ttml"
+    en_srt, en_vtt, en_ttml = captions_dir / "captions.en.srt", captions_dir / "captions.en.vtt", captions_dir / "captions.en.ttml"
+    manifest_path = dest / "localization_manifest.json"
+    required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
+    if not force and all(p.is_file() for p in required_compiled):
+        return
+    # Lazy import avoids circular top-level imports between episode.py and localization_and_publish.py.
+    from pipeline.localization_and_publish import compile_ar_captions_from_script, export_en_captions
+
+    compile_ar_captions_from_script(
+        script_path=dest / "script.txt",
+        ar_srt_path=ar_srt, ar_vtt_path=ar_vtt, ar_ttml_path=ar_ttml,
+        segments_path=dest / "script_segments.json", episode_slug=validated_name,
+    )
+    export_en_captions(
+        ar_srt_path=ar_srt, en_srt_path=en_srt, en_vtt_path=en_vtt,
+        manifest_path=manifest_path, metadata_seo_path=dest / "metadata_seo.md",
+        ar_vtt_path=ar_vtt, ar_ttml_path=ar_ttml, en_ttml_path=en_ttml,
+        episode_slug=validated_name, segments_path=dest / "script_segments.json", repo_root=root_dir,
+    )
+
+
 def scaffold_project(
     dest_dir: str | Path,
     *,
@@ -1498,44 +1392,7 @@ def scaffold_project(
         if not path.exists() or force:
             atomic_write_text(path, content, encoding="utf-8")
 
-    captions_dir = dest / "captions"
-    ar_srt = captions_dir / "captions.ar.srt"
-    ar_vtt = captions_dir / "captions.ar.vtt"
-    ar_ttml = captions_dir / "captions.ar.ttml"
-    en_srt = captions_dir / "captions.en.srt"
-    en_vtt = captions_dir / "captions.en.vtt"
-    en_ttml = captions_dir / "captions.en.ttml"
-    manifest_path = dest / "localization_manifest.json"
-    required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
-    if force or any(not p.is_file() for p in required_compiled):
-        # Lazy import avoids circular top-level imports between episode.py and localization_and_publish.py.
-        from pipeline.localization_and_publish import (
-            compile_ar_captions_from_script,
-            export_en_captions,
-        )
-
-        compile_ar_captions_from_script(
-            script_path=dest / "script.txt",
-            ar_srt_path=ar_srt,
-            ar_vtt_path=ar_vtt,
-            ar_ttml_path=ar_ttml,
-            segments_path=dest / "script_segments.json",
-            episode_slug=validated_name,
-        )
-        export_en_captions(
-            ar_srt_path=ar_srt,
-            en_srt_path=en_srt,
-            en_vtt_path=en_vtt,
-            manifest_path=manifest_path,
-            metadata_seo_path=dest / "metadata_seo.md",
-            ar_vtt_path=ar_vtt,
-            ar_ttml_path=ar_ttml,
-            en_ttml_path=en_ttml,
-            episode_slug=validated_name,
-            segments_path=dest / "script_segments.json",
-            repo_root=root_dir,
-        )
-
+    _compile_scaffold_captions(dest, validated_name, root_dir, force=force)
     return dest
 
 

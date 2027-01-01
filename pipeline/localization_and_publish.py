@@ -893,50 +893,27 @@ def _lp_wrap_en_words(words: Sequence[str], *, max_cpl: int, max_lines: int = EN
 
 
 def _lp_waterfill_interval_ms(
-    items: list[dict[str, object]],
-    left_ms: int,
-    right_ms: int,
-    *,
-    min_gap_ms: int,
-    pref_gap_ms: int,
-    max_cps: float,
+    items: list[dict[str, object]], left_ms: int, right_ms: int, *, min_gap_ms: int, pref_gap_ms: int, max_cps: float,
 ) -> None:
     """Water-fill integer-ms cue timestamps strictly inside `[left_ms, right_ms]`."""
     n = len(items)
-    if n == 0:
+    if not n:
         return
     max_dur_ms = int(round(MAX_CAPTION_DUR_S * 1000)) - 50
-    mins_ms = [
-        _lp_cue_min_ms(it["ar_lines"], it["en_lines"], max_cps=max_cps, fixed_ms=it["fixed_ms"])  # type: ignore[arg-type]
-        for it in items
-    ]
-    maxs_ms = [
-        mins_ms[i] if items[i]["fixed_ms"] is not None else max_dur_ms
-        for i in range(n)
-    ]
+    mins_ms = [_lp_cue_min_ms(it["ar_lines"], it["en_lines"], max_cps=max_cps, fixed_ms=it["fixed_ms"]) for it in items]  # type: ignore[arg-type]
+    maxs_ms = [mins_ms[i] if items[i]["fixed_ms"] is not None else max_dur_ms for i in range(n)]
     span_ms = right_ms - left_ms
     igap_ms = pref_gap_ms if (sum(mins_ms) + pref_gap_ms * max(0, n - 1) <= span_ms) else min_gap_ms
-    avail_active = span_ms - igap_ms * max(0, n - 1)
     durs = list(mins_ms)
-    extra = avail_active - sum(durs)
+    extra = (span_ms - igap_ms * max(0, n - 1)) - sum(durs)
     cursor = left_ms
-    if items:
-        first_orig = items[0].get("orig_start_ms")
-        if first_orig is not None and extra > 0:
-            shift = min(extra, max(0, int(first_orig) - left_ms))  # type: ignore[arg-type]
-            if shift > 0:
-                cursor = left_ms + shift
-                extra -= shift
+    if extra > 0 and (first_orig := items[0].get("orig_start_ms")) is not None:
+        if (shift := min(extra, max(0, int(first_orig) - left_ms))) > 0:  # type: ignore[arg-type]
+            cursor, extra = left_ms + shift, extra - shift
     if extra > 0:
-        weights = [
-            0 if items[i]["fixed_ms"] is not None else _lp_cue_eff_chars(items[i]["ar_lines"], items[i]["en_lines"])  # type: ignore[arg-type]
-            for i in range(n)
-        ]
+        weights = [0 if items[i]["fixed_ms"] is not None else _lp_cue_eff_chars(items[i]["ar_lines"], items[i]["en_lines"]) for i in range(n)]  # type: ignore[arg-type]
         for _ in range(25):
-            if extra <= 0:
-                break
-            free = [i for i in range(n) if durs[i] < maxs_ms[i] and weights[i] > 0]
-            if not free:
+            if extra <= 0 or not (free := [i for i in range(n) if durs[i] < maxs_ms[i] and weights[i] > 0]):
                 break
             w_sum = sum(weights[i] for i in free)
             added = 0
@@ -953,69 +930,43 @@ def _lp_waterfill_interval_ms(
                         durs[i] += 1
                         extra -= 1
     for i, it in enumerate(items):
-        it["start_ms"] = cursor
-        it["end_ms"] = cursor + durs[i]
+        it["start_ms"], it["end_ms"] = cursor, cursor + durs[i]
         cursor += durs[i] + igap_ms
 
 
 def _lp_split_to_fit_left(
-    ar_words: Sequence[str],
-    en_words: Sequence[str],
-    *,
-    left_cap_ms: int,
-    right_cap_ms: int,
-    max_cpl: int,
-    max_cps: float,
+    ar_words: Sequence[str], en_words: Sequence[str], *, left_cap_ms: int, right_cap_ms: int, max_cpl: int, max_cps: float,
 ) -> tuple[list[str], list[str], list[str], list[str]] | None:
     """Split AR and EN word lists so the left half strictly fits within `left_cap_ms`."""
-    if len(ar_words) < 2 or len(en_words) < 2:
+    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
+    max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.02))
+    if len(ar_words) < 2 or len(en_words) < 2 or left_cap_ms < min_dur_ms or max_left_chars < 1:
         return None
     cap_mod = _canonical_captions
-    min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
-    if left_cap_ms < min_dur_ms:
-        return None
     target_ratio = left_cap_ms / max(left_cap_ms + max(right_cap_ms, min_dur_ms), 1)
-    max_left_chars = int((left_cap_ms / 1000.0) * (max_cps - 0.02))
-    if max_left_chars < 1:
-        return None
 
     ar_cands: list[tuple[float, float, list[str], list[str]]] = []
     for k in range(1, len(ar_words)):
-        l_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl)
-        r_ar = _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
-        if l_ar is None or r_ar is None:
+        l_ar, r_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl), _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
+        if l_ar is None or r_ar is None or (l_ch := cap_mod._cue_visible_chars(l_ar)) > max_left_chars:
             continue
-        l_ch = cap_mod._cue_visible_chars(l_ar)
-        if l_ch > max_left_chars:
-            continue
-        r_ch = cap_mod._cue_visible_chars(r_ar)
-        ar_frac = l_ch / max(l_ch + r_ch, 1)
-        # Prefer filling left_cap_ms closely without exceeding it
+        ar_frac = l_ch / max(l_ch + cap_mod._cue_visible_chars(r_ar), 1)
         fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
-        score = fill_gap * 12.0 + abs(ar_frac - target_ratio) * 2.0
-        ar_cands.append((score, ar_frac, l_ar, r_ar))
+        ar_cands.append((fill_gap * 12.0 + abs(ar_frac - target_ratio) * 2.0, ar_frac, l_ar, r_ar))
     if not ar_cands:
         return None
     _, best_ar_frac, best_l_ar, best_r_ar = min(ar_cands, key=lambda x: x[0])
 
     en_cands: list[tuple[float, list[str], list[str]]] = []
     for j in range(1, len(en_words)):
-        if (en_words[j - 1].endswith(",") and en_words[j].startswith("It")) or (
-            en_words[j - 1].endswith(".") and en_words[j] == "and"
-        ):
+        if (en_words[j - 1].endswith(",") and en_words[j].startswith("It")) or (en_words[j - 1].endswith(".") and en_words[j] == "and"):
             continue
-        l_en = _lp_wrap_en_words(en_words[:j], max_cpl=max_cpl)
-        r_en = _lp_wrap_en_words(en_words[j:], max_cpl=max_cpl)
-        if l_en is None or r_en is None:
+        l_en, r_en = _lp_wrap_en_words(en_words[:j], max_cpl=max_cpl), _lp_wrap_en_words(en_words[j:], max_cpl=max_cpl)
+        if l_en is None or r_en is None or (l_ch := _lp_en_visible_chars(l_en)) > max_left_chars:
             continue
-        l_ch = _lp_en_visible_chars(l_en)
-        if l_ch > max_left_chars:
-            continue
-        r_ch = _lp_en_visible_chars(r_en)
-        en_frac = l_ch / max(l_ch + r_ch, 1)
+        en_frac = l_ch / max(l_ch + _lp_en_visible_chars(r_en), 1)
         fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
-        score = fill_gap * 8.0 + abs(en_frac - best_ar_frac) * 6.0 + abs(en_frac - target_ratio) * 2.0
-        en_cands.append((score, l_en, r_en))
+        en_cands.append((fill_gap * 8.0 + abs(en_frac - best_ar_frac) * 6.0 + abs(en_frac - target_ratio) * 2.0, l_en, r_en))
     if not en_cands:
         return None
     _, best_l_en, best_r_en = min(en_cands, key=lambda x: x[0])
@@ -1025,17 +976,8 @@ def _lp_split_to_fit_left(
 
 
 def _lp_pack_window_to_shot_cuts(
-    window_cues: Sequence[dict[str, object]],
-    window_en: Sequence[Sequence[str]],
-    cuts_ms: Sequence[int],
-    *,
-    win_start_ms: int,
-    win_end_ms: int,
-    max_cps: float,
-    max_cpl: int,
-    min_gap_ms: int,
-    pref_gap_ms: int,
-    anchor_local_indices: set[int],
+    window_cues: Sequence[dict[str, object]], window_en: Sequence[Sequence[str]], cuts_ms: Sequence[int], *,
+    win_start_ms: int, win_end_ms: int, max_cps: float, max_cpl: int, min_gap_ms: int, pref_gap_ms: int, anchor_local_indices: set[int],
 ) -> tuple[list[dict[str, object]], list[list[str]]]:
     """Pack one contiguous timeline window `[win_start_ms, win_end_ms]` into shot intervals."""
     min_dur_ms = int(math.ceil(MIN_CAPTION_DUR_S * 1000))
@@ -1045,109 +987,66 @@ def _lp_pack_window_to_shot_cuts(
         (win_start_ms if k == 0 else inner_cuts[k - 1], win_end_ms if k == len(inner_cuts) else inner_cuts[k] - min_gap_ms)
         for k in range(n_intervals)
     ]
-
     queue: list[dict[str, object]] = []
     for local_idx, (cue, en_lines) in enumerate(zip(window_cues, window_en)):
         ar_lines = list(cue["lines"])  # type: ignore[arg-type]
-        s_ms = int(round(float(cue["start"]) * 1000))  # type: ignore[arg-type]
-        e_ms = int(round(float(cue["end"]) * 1000))  # type: ignore[arg-type]
+        s_ms, e_ms = int(round(float(cue["start"]) * 1000)), int(round(float(cue["end"]) * 1000))  # type: ignore[arg-type]
         is_sdh = _lp_is_sdh_ar_lines(ar_lines)
         queue.append({
-            "ar_lines": ar_lines,
-            "en_lines": list(en_lines),
-            "is_sdh": is_sdh,
+            "ar_lines": ar_lines, "en_lines": list(en_lines), "is_sdh": is_sdh,
             "no_split": is_sdh or (local_idx in anchor_local_indices),
-            "fixed_ms": (e_ms - s_ms) if is_sdh else None,
-            "orig_start_ms": s_ms,
-            "orig_dur_ms": max(min_dur_ms, e_ms - s_ms),
+            "fixed_ms": (e_ms - s_ms) if is_sdh else None, "orig_start_ms": s_ms, "orig_dur_ms": max(min_dur_ms, e_ms - s_ms),
         })
 
     buckets: list[list[dict[str, object]]] = [[] for _ in range(n_intervals)]
-    k = 0
-    used_min_in_k = 0
-    q_idx = 0
-
+    k = used_min_in_k = q_idx = 0
     while q_idx < len(queue) and k < n_intervals:
         cur = queue[q_idx]
         l_ms, r_ms = iv_bounds[k]
-        iv_span = max(0, r_ms - l_ms)
-        gap_before = min_gap_ms if buckets[k] else 0
+        iv_span, gap_before = max(0, r_ms - l_ms), (min_gap_ms if buckets[k] else 0)
         c_min = _lp_cue_min_ms(cur["ar_lines"], cur["en_lines"], max_cps=max_cps, fixed_ms=cur["fixed_ms"])  # type: ignore[arg-type]
         rem_min_in_k = iv_span - used_min_in_k
-
         if c_min + gap_before <= rem_min_in_k:
             buckets[k].append(cur)
             used_min_in_k += gap_before + c_min
             q_idx += 1
             continue
-
         left_cap = rem_min_in_k - gap_before
-        can_split_here = (not cur["is_sdh"]) and (
-            (not cur["no_split"]) or (c_min > iv_span) or (c_min > rem_min_in_k and left_cap >= 1650)
-        )
-        if can_split_here and left_cap >= min_dur_ms and k + 1 < n_intervals:
+        can_split = (not cur["is_sdh"]) and ((not cur["no_split"]) or (c_min > iv_span) or (c_min > rem_min_in_k and left_cap >= 1650))
+        if can_split and left_cap >= min_dur_ms and k + 1 < n_intervals:
             ar_w = " ".join(_strip_bidi(" ".join(cur["ar_lines"])).split()).split()  # type: ignore[arg-type]
             en_w = " ".join(cur["en_lines"]).split()  # type: ignore[arg-type]
-            right_est = max(min_dur_ms, c_min - left_cap)
-            sp = _lp_split_to_fit_left(
-                ar_w, en_w,
-                left_cap_ms=left_cap,
-                right_cap_ms=right_est,
-                max_cpl=max_cpl,
-                max_cps=max_cps,
-            )
+            sp = _lp_split_to_fit_left(ar_w, en_w, left_cap_ms=left_cap, right_cap_ms=max(min_dur_ms, c_min - left_cap), max_cpl=max_cpl, max_cps=max_cps)
             if sp is not None:
                 la, ra, le, re_ = sp
-                l_min = _lp_cue_min_ms(la, le, max_cps=max_cps)
-                r_min = _lp_cue_min_ms(ra, re_, max_cps=max_cps)
-                if l_min <= left_cap and r_min >= min_dur_ms:
+                if _lp_cue_min_ms(la, le, max_cps=max_cps) <= left_cap and _lp_cue_min_ms(ra, re_, max_cps=max_cps) >= min_dur_ms:
                     buckets[k].append({**cur, "ar_lines": la, "en_lines": le})
                     queue[q_idx] = {**cur, "ar_lines": ra, "en_lines": re_, "orig_start_ms": iv_bounds[k + 1][0]}
-                    k += 1
-                    used_min_in_k = 0
+                    k, used_min_in_k = k + 1, 0
                     continue
+        k, used_min_in_k = k + 1, 0
 
-        k += 1
-        used_min_in_k = 0
-
-    while q_idx < len(queue):
-        buckets[-1].append(queue[q_idx])
-        q_idx += 1
-
+    buckets[-1].extend(queue[q_idx:])
     out_ar: list[dict[str, object]] = []
     out_en: list[list[str]] = []
     for iv_i, b in enumerate(buckets):
         if not b:
             continue
-        l_ms, r_ms = iv_bounds[iv_i]
-        _lp_waterfill_interval_ms(b, l_ms, r_ms, min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, max_cps=max_cps)
+        _lp_waterfill_interval_ms(b, *iv_bounds[iv_i], min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, max_cps=max_cps)
         for it in b:
-            out_ar.append({
-                "start": int(it["start_ms"]) / 1000.0,  # type: ignore[arg-type]
-                "end": int(it["end_ms"]) / 1000.0,  # type: ignore[arg-type]
-                "lines": list(it["ar_lines"]),  # type: ignore[arg-type]
-            })
+            out_ar.append({"start": int(it["start_ms"]) / 1000.0, "end": int(it["end_ms"]) / 1000.0, "lines": list(it["ar_lines"])})  # type: ignore[arg-type]
             out_en.append(list(it["en_lines"]))  # type: ignore[arg-type]
     return out_ar, out_en
 
 
 def _lp_snap_bilingual_cues_to_shot_cuts(
-    ar_cap_cues: list[dict[str, object]],
-    en_lines_list: Sequence[Sequence[str]],
-    shot_cuts: Sequence[float] | None,
-    *,
-    max_cps: float,
-    max_cpl: int = 42,
-    gap_s: float | None = None,
-    total_duration_s: float | None = None,
-    chapter_ids: Sequence[int | None] | None = None,
+    ar_cap_cues: list[dict[str, object]], en_lines_list: Sequence[Sequence[str]], shot_cuts: Sequence[float] | None, *,
+    max_cps: float, max_cpl: int = 42, gap_s: float | None = None, total_duration_s: float | None = None, chapter_ids: Sequence[int | None] | None = None,
 ) -> tuple[list[dict[str, object]], list[list[str]]]:
     """Align and jointly split bilingual AR/EN cues at visual shot cuts with per-chapter water-fill."""
-    cap_mod = _canonical_captions
-    cuts = cap_mod.parse_shot_cuts_arg(shot_cuts)
+    cuts = _canonical_captions.parse_shot_cuts_arg(shot_cuts)
     if not cuts or not ar_cap_cues:
         return ar_cap_cues, [list(lines) for lines in en_lines_list]
-
     min_gap_ms = int(math.ceil(MIN_CAPTION_GAP_S * 1000)) + 1
     pref_gap_ms = max(min_gap_ms, int(round((gap_s if gap_s is not None else 0.100) * 1000)))
     total_ms = int(round((total_duration_s if total_duration_s is not None else max(float(c["end"]) for c in ar_cap_cues)) * 1000))
@@ -1155,10 +1054,9 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
     if not cuts_ms:
         return ar_cap_cues, [list(lines) for lines in en_lines_list]
 
-    # Group contiguous chapters when chapter metadata is present so chapter starts stay locked
     groups: list[list[int]] = []
     if chapter_ids is not None and len(chapter_ids) == len(ar_cap_cues) and any(c is not None for c in chapter_ids):
-        prev_ch = object()
+        prev_ch: object = object()
         for idx, ch in enumerate(chapter_ids):
             if ch != prev_ch:
                 groups.append([idx])
@@ -1168,36 +1066,22 @@ def _lp_snap_bilingual_cues_to_shot_cuts(
     else:
         groups = [list(range(len(ar_cap_cues)))]
 
-    win_starts: list[int] = []
-    for gi, idxs in enumerate(groups):
-        if gi == 0:
-            win_starts.append(0)
-        else:
-            orig_s = int(round(float(ar_cap_cues[idxs[0]]["start"]) * 1000))  # type: ignore[arg-type]
-            near = [c for c in cuts_ms if orig_s - 300 <= c <= orig_s + 1800]
-            win_starts.append(near[0] if near else orig_s)
+    win_starts = [0]
+    for idxs in groups[1:]:
+        orig_s = int(round(float(ar_cap_cues[idxs[0]]["start"]) * 1000))  # type: ignore[arg-type]
+        near = [c for c in cuts_ms if orig_s - 300 <= c <= orig_s + 1800]
+        win_starts.append(near[0] if near else orig_s)
     win_starts.append(total_ms)
 
     out_ar: list[dict[str, object]] = []
     out_en: list[list[str]] = []
     for gi, idxs in enumerate(groups):
-        w_start = win_starts[gi]
-        if out_ar:
-            prev_end_ms = int(round(float(out_ar[-1]["end"]) * 1000))  # type: ignore[arg-type]
-            if w_start < prev_end_ms + min_gap_ms:
-                w_start = prev_end_ms + min_gap_ms
+        w_start = max(win_starts[gi], int(round(float(out_ar[-1]["end"]) * 1000)) + min_gap_ms) if out_ar else win_starts[gi]  # type: ignore[arg-type]
         w_end = win_starts[gi + 1] - (min_gap_ms if gi + 1 < len(groups) else 0)
         w_ar, w_en = _lp_pack_window_to_shot_cuts(
-            [ar_cap_cues[i] for i in idxs],
-            [en_lines_list[i] for i in idxs],
-            cuts_ms,
-            win_start_ms=w_start,
-            win_end_ms=w_end,
-            max_cps=max_cps,
-            max_cpl=max_cpl,
-            min_gap_ms=min_gap_ms,
-            pref_gap_ms=pref_gap_ms,
-            anchor_local_indices={0} if len(groups) > 1 else set(),
+            [ar_cap_cues[i] for i in idxs], [en_lines_list[i] for i in idxs], cuts_ms,
+            win_start_ms=w_start, win_end_ms=w_end, max_cps=max_cps, max_cpl=max_cpl,
+            min_gap_ms=min_gap_ms, pref_gap_ms=pref_gap_ms, anchor_local_indices={0} if len(groups) > 1 else set(),
         )
         out_ar.extend(w_ar)
         out_en.extend(w_en)
@@ -1537,49 +1421,33 @@ def lint_yt_paste_block(label: str, body_text: str, errors: list[str] | None = N
 def audit_youtube_paste_readiness(deliver_dir: Path, deliver_label: str, meta_text: str) -> list[str]:
     """Enforce plain-text YouTube Studio paste-readiness on Section 3, Section 4, and engagement_kit.md pinned comment."""
     violations: list[str] = []
-
-    def _body_after_heading(section_text: str) -> str:
-        lines = section_text.splitlines()
-        return "\n".join(lines[1:]).strip() if len(lines) > 1 else ""
-
-    sec3_raw = extract_metadata_seo_section(meta_text, 3)
-    sec3_body = _body_after_heading(sec3_raw) if sec3_raw else ""
+    _body = lambda s: "\n".join(s.splitlines()[1:]).strip() if s and len(s.splitlines()) > 1 else ""  # noqa: E731
+    sec3_body = _body(extract_metadata_seo_section(meta_text, 3))
     if sec3_body:
         lint_yt_paste_block(f"{deliver_label} metadata_seo.md Section 3", sec3_body, violations)
         sec3_hashtags = YT_HASHTAG_RE.findall(sec3_body)
         sec5_raw = extract_metadata_seo_section(meta_text, 5)
-        required_hashtags: list[str] = []
-        if sec5_raw:
-            m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", sec5_raw)
-            if m_yt_ht:
-                required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1))
+        m_yt_ht = re.search(r"يوتيوب:[^\n`]*`([^`]+)`", sec5_raw) if sec5_raw else None
+        required_hashtags = YT_HASHTAG_RE.findall(m_yt_ht.group(1)) if m_yt_ht else []
         if required_hashtags:
             missing_ht = [ht for ht in required_hashtags if ht not in sec3_hashtags]
             if missing_ht:
-                violations.append(
-                    f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}"
-                )
+                violations.append(f"{deliver_label}/metadata_seo.md Section 3 missing required YouTube hashtag(s): {', '.join(missing_ht)}")
         elif (deliver_dir / "sources_config.json").is_file() and len(sec3_hashtags) < 5:
-            violations.append(
-                f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})"
-            )
+            violations.append(f"{deliver_label}/metadata_seo.md Section 3 must include all 5 YouTube hashtags (found {len(sec3_hashtags)})")
 
-    sec4_raw = extract_metadata_seo_section(meta_text, 4)
-    sec4_body = _body_after_heading(sec4_raw) if sec4_raw else ""
+    sec4_body = _body(extract_metadata_seo_section(meta_text, 4))
     if sec4_body:
         lint_yt_paste_block(f"{deliver_label} metadata_seo.md Section 4", sec4_body, violations)
 
     eng_path = deliver_dir / "engagement_kit.md"
     if eng_path.is_file():
-        eng_text = eng_path.read_text(encoding="utf-8")
-        m_eng_pin = YT_PINNED_ENGAGEMENT_RE.search(eng_text)
+        m_eng_pin = YT_PINNED_ENGAGEMENT_RE.search(eng_path.read_text(encoding="utf-8"))
         if m_eng_pin:
             eng_pin_body = m_eng_pin.group(1).strip()
             lint_yt_paste_block(f"{deliver_label} engagement_kit.md Section 2 pinned comment", eng_pin_body, violations)
             if sec4_body and eng_pin_body != sec4_body:
-                violations.append(
-                    f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim"
-                )
+                violations.append(f"{deliver_label}/engagement_kit.md Section 2 YouTube pinned comment does not match metadata_seo.md Section 4 verbatim")
     return violations
 
 
@@ -1952,221 +1820,150 @@ def _verify_cadence_tts_profiles(cadence_path: Path, errors: list[str]) -> bool:
     if not isinstance(profiles, Mapping):
         errors.append("analytics_cadence.json missing publishing_cadence.long_form.export_profiles.")
         return False
-    expected_profile_specs = {
+    specs = {
         "youtube-8k60": {"resolution": "7680x4320", "video_codec": "libx265", "video_profile": "main", "pix_fmt": "yuv420p", "color_token": "BT.709"},
         "facebook-1080p60": {"resolution": "1920x1080", "video_codec": "libx264", "video_profile": "high", "pix_fmt": "yuv420p", "color_token": "BT.709"},
     }
-    ok = True
-    for prof_key, exp in expected_profile_specs.items():
+    err_before = len(errors)
+    for prof_key, exp in specs.items():
         prof = profiles.get(prof_key)
         if not isinstance(prof, Mapping):
             errors.append(f"analytics_cadence.json missing export profile {prof_key!r}.")
-            ok = False
             continue
         if str(prof.get("resolution") or "") != exp["resolution"]:
             errors.append(f"Export profile {prof_key!r} resolution must be {exp['resolution']}, got {prof.get('resolution')!r}.")
-            ok = False
         for k in ("video_codec", "video_profile", "pix_fmt"):
             if str(prof.get(k) or "").lower() != exp[k]:
                 errors.append(f"Export profile {prof_key!r} {k} must be {exp[k]!r}, got {prof.get(k)!r}.")
-                ok = False
         if exp["color_token"].upper() not in str(prof.get("color") or "").upper():
             errors.append(f"Export profile {prof_key!r} color must specify {exp['color_token']!r}, got {prof.get('color')!r}.")
-            ok = False
-        buf_errs = _validate_cadence_profile_bufsize({prof_key: prof})
-        if buf_errs:
-            errors.extend(buf_errs)
-            ok = False
+        errors.extend(_validate_cadence_profile_bufsize({prof_key: prof}))
         tts_cfg = prof.get("tts_mastering")
         if not isinstance(tts_cfg, Mapping):
             errors.append(f"Export profile {prof_key!r} missing 'tts_mastering' configuration.")
-            ok = False
-        else:
-            if str(tts_cfg.get("source_model") or "") != "gemini-3.8-flash-tts":
-                errors.append(f"{prof_key} tts_mastering.source_model must be 'gemini-3.8-flash-tts'.")
-                ok = False
-            if "soxr" not in str(tts_cfg.get("resample") or "").lower():
-                errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
-                ok = False
-            voice_chain = str(tts_cfg.get("voice_chain") or "")
-            voice_chain_lower = voice_chain.lower()
-            if "-3.0 dbfs" not in voice_chain_lower or "-1.5 dbtp" not in voice_chain_lower:
-                errors.append(
-                    f"{prof_key} tts_mastering.voice_chain must include '-3.0 dBFS' and '-1.5 dBTP' markers "
-                    f"(got {voice_chain!r})."
-                )
-                ok = False
-            if "aac" not in str(tts_cfg.get("delivery") or "").lower():
-                errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
-                ok = False
-    return ok
+            continue
+        if str(tts_cfg.get("source_model") or "") != "gemini-3.8-flash-tts":
+            errors.append(f"{prof_key} tts_mastering.source_model must be 'gemini-3.8-flash-tts'.")
+        if "soxr" not in str(tts_cfg.get("resample") or "").lower():
+            errors.append(f"{prof_key} tts_mastering.resample must reference 48 kHz soxr.")
+        vc = str(tts_cfg.get("voice_chain") or "")
+        if "-3.0 dbfs" not in vc.lower() or "-1.5 dbtp" not in vc.lower():
+            errors.append(f"{prof_key} tts_mastering.voice_chain must include '-3.0 dBFS' and '-1.5 dBTP' markers (got {vc!r}).")
+        if "aac" not in str(tts_cfg.get("delivery") or "").lower():
+            errors.append(f"{prof_key} tts_mastering.delivery must target AAC-LC 48 kHz.")
+    return len(errors) == err_before
 
 
-def _verify_manifest_ttml_tracks(
-    caption_tracks: Mapping[str, object],
-    manifest_path: Path,
-    errors: list[str],
-) -> bool:
-    ok = True
-    for ttml_key, srt_key, exp_lang, exp_dir in (("ar_ttml", "ar_srt", "ar", "rtl"), ("en_ttml", "en_srt", "en", "ltr"),):
+def _verify_manifest_ttml_tracks(caption_tracks: Mapping[str, object], manifest_path: Path, errors: list[str]) -> bool:
+    err_before = len(errors)
+    for ttml_key, srt_key, exp_lang, exp_dir in (("ar_ttml", "ar_srt", "ar", "rtl"), ("en_ttml", "en_srt", "en", "ltr")):
         raw_ttml = caption_tracks.get(ttml_key)
         if not raw_ttml:
             errors.append(f"localization_manifest.json caption_tracks missing {ttml_key!r}.")
-            ok = False
             continue
         try:
             ttml_file = _resolve_manifest_track_path(raw_ttml, manifest_path)
         except ValueError as exc:
             errors.append(f"Invalid {ttml_key} path in localization_manifest.json: {exc}")
-            ok = False
             continue
         ref_cues: list[SubtitleCue] | None = None
-        raw_srt = caption_tracks.get(srt_key)
-        if raw_srt:
+        if (raw_srt := caption_tracks.get(srt_key)):
             try:
                 srt_file = _resolve_manifest_track_path(raw_srt, manifest_path)
             except ValueError as exc:
                 errors.append(f"Invalid {srt_key} path in localization_manifest.json: {exc}")
-                ok = False
                 continue
             if srt_file.is_file():
                 ref_cues = parse_srt(srt_file.read_text(encoding="utf-8"))
-        ttml_errs = validate_ttml_track(ttml_file, expected_language=exp_lang, expected_direction=exp_dir, reference_cues=ref_cues)
-        if ttml_errs:
-            errors.extend(ttml_errs)
-            ok = False
-    return ok
+        errors.extend(validate_ttml_track(ttml_file, expected_language=exp_lang, expected_direction=exp_dir, reference_cues=ref_cues))
+    return len(errors) == err_before
 
 
 def verify_mla_packaging(
-    manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST,
-    cadence_path: Path = DEFAULT_CADENCE_JSON,
-    *,
-    stems_dir: Path | None = None,
+    manifest_path: Path = DEFAULT_LOCALIZATION_MANIFEST, cadence_path: Path = DEFAULT_CADENCE_JSON, *, stems_dir: Path | None = None,
 ) -> dict[str, object]:
     """Verify Multi-Language Audio (MLA), WCAG -20 dB dubbing stems, and TTS mastering packaging."""
     errors: list[str] = []
-    checks: dict[str, bool] = {}
-
+    manifest: dict[str, object] = {}
     if not manifest_path.is_file():
         errors.append(f"Missing localization manifest: {manifest_path}")
-        manifest: dict[str, object] = {}
     else:
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in {manifest_path}: {exc}")
-            manifest = {}
-
-    checks["mla_audio_spec"] = _verify_mla_audio_spec(manifest, errors)
-    checks["dubbing_wcag_20db"] = _verify_dubbing_wcag_spec(manifest, errors)
-    checks["tts_mastering_8k60_wired"] = _verify_cadence_tts_profiles(cadence_path, errors)
-
+    checks: dict[str, bool] = {
+        "mla_audio_spec": _verify_mla_audio_spec(manifest, errors),
+        "dubbing_wcag_20db": _verify_dubbing_wcag_spec(manifest, errors),
+        "tts_mastering_8k60_wired": _verify_cadence_tts_profiles(cadence_path, errors),
+    }
     if stems_dir is not None:
         stem_audit = _qc_core.audit_dubbing_stems(stems_dir, require_stems=True)
-        stems_ok = bool(stem_audit.get("ok"))
-        if not stems_ok:
+        checks["stems_dir_files"] = bool(stem_audit.get("ok"))
+        if not checks["stems_dir_files"]:
             errors.extend(str(v) for v in (stem_audit.get("violations") or []))
-        checks["stems_dir_files"] = stems_ok
-
     caption_tracks = manifest.get("caption_tracks") if isinstance(manifest, Mapping) else None
     if isinstance(caption_tracks, Mapping) and (caption_tracks.get("ar_ttml") or caption_tracks.get("en_ttml")):
         checks["ttml_1_0_parity"] = _verify_manifest_ttml_tracks(caption_tracks, manifest_path, errors)
-
-    return {
-        "passed": len(errors) == 0,
-        "manifest_path": str(manifest_path),
-        "cadence_path": str(cadence_path),
-        "checks": checks,
-        "errors": errors,
-    }
+    return {"passed": not errors, "manifest_path": str(manifest_path), "cadence_path": str(cadence_path), "checks": checks, "errors": errors}
 
 
-def check_facebook_to_youtube_funnel(
-    cadence: Mapping[str, object],
-    engagement_text: str,
-) -> dict[str, object]:
+def check_facebook_to_youtube_funnel(cadence: Mapping[str, object], engagement_text: str) -> dict[str, object]:
     """Validate the Facebook 1080p60 -> YouTube 8K60 cross-platform funnel contract."""
     errors: list[str] = []
     checks: dict[str, bool] = {}
-
     pub = cadence.get("publishing_cadence") if isinstance(cadence, Mapping) else {}
     lf = pub.get("long_form") if isinstance(pub, Mapping) else {}
     profiles = lf.get("export_profiles") if isinstance(lf, Mapping) else {}
 
-    # 1. Both 16:9 platform profiles (YouTube 8K60 & Facebook 1080p60) must be wired with TTS mastering
-    profiles_ok = True
+    n0 = len(errors)
     if not isinstance(profiles, Mapping):
         errors.append("Cross-platform funnel requires publishing_cadence.long_form.export_profiles.")
-        profiles_ok = False
     else:
-        for prof_key, plat_label, exp_res, exp_tag in (
-            ("youtube-8k60", "YouTube", "7680x4320", "8K60"),
-            ("facebook-1080p60", "Facebook", "1920x1080", "1080p60"),
-        ):
+        for prof_key, plat_label, exp_res, exp_tag in (("youtube-8k60", "YouTube", "7680x4320", "8K60"), ("facebook-1080p60", "Facebook", "1920x1080", "1080p60")):
             prof = profiles.get(prof_key)
             if not isinstance(prof, Mapping) or prof.get("resolution") != exp_res or prof.get("fps") != 60:
                 errors.append(f"{plat_label} publish profile must be aligned to {exp_tag} ({exp_res} @ 60fps).")
-                profiles_ok = False
             elif not isinstance(prof.get("tts_mastering"), Mapping):
                 errors.append(f"{prof_key} profile missing tts_mastering specification.")
-                profiles_ok = False
-    checks["platform_profiles_8k60_and_fb1080p60"] = profiles_ok
+    checks["platform_profiles_8k60_and_fb1080p60"] = len(errors) == n0
 
-    # 2. Both YouTube 8K60 and Facebook 1080p60 pre-upload checklists must be present and aligned
+    n1 = len(errors)
     yt_chk = cadence.get("private_upload_8k60_checklist") if isinstance(cadence, Mapping) else None
     fb_chk = cadence.get("facebook_1080p60_publish_checklist") if isinstance(cadence, Mapping) else None
-    checklists_ok = True
     if not isinstance(yt_chk, Mapping):
         errors.append("Missing 8K60 YouTube checklist 'private_upload_8k60_checklist' (do not use legacy 4K60 gate).")
-        checklists_ok = False
-    else:
-        yt_gate = str(yt_chk.get("automated_pre_upload_gate") or "")
-        if "--profile youtube-8k60" not in yt_gate:
-            errors.append("YouTube pre-upload gate must target '--profile youtube-8k60'.")
-            checklists_ok = False
+    elif "--profile youtube-8k60" not in str(yt_chk.get("automated_pre_upload_gate") or ""):
+        errors.append("YouTube pre-upload gate must target '--profile youtube-8k60'.")
     if not isinstance(fb_chk, Mapping):
         errors.append("Missing Facebook-to-YouTube funnel checklist 'facebook_1080p60_publish_checklist'.")
-        checklists_ok = False
     else:
-        if str(fb_chk.get("export_profile") or "") != "facebook-1080p60":
-            errors.append("facebook_1080p60_publish_checklist.export_profile must be 'facebook-1080p60'.")
-            checklists_ok = False
-        if str(fb_chk.get("aspect_ratio") or "") != "16:9":
-            errors.append("facebook_1080p60_publish_checklist.aspect_ratio must be '16:9'.")
-            checklists_ok = False
-        fb_gate = str(fb_chk.get("automated_pre_upload_gate") or "")
-        if "--profile facebook-1080p60" not in fb_gate:
+        for k, exp_v, msg in (
+            ("export_profile", "facebook-1080p60", "facebook_1080p60_publish_checklist.export_profile must be 'facebook-1080p60'."),
+            ("aspect_ratio", "16:9", "facebook_1080p60_publish_checklist.aspect_ratio must be '16:9'."),
+        ):
+            if str(fb_chk.get(k) or "") != exp_v:
+                errors.append(msg)
+        if "--profile facebook-1080p60" not in str(fb_chk.get("automated_pre_upload_gate") or ""):
             errors.append("Facebook pre-upload gate must target '--profile facebook-1080p60'.")
-            checklists_ok = False
-    checks["cross_platform_checklists"] = checklists_ok
+    checks["cross_platform_checklists"] = len(errors) == n1
 
-    # 3. Engagement kit must include Facebook 1080p60 publishing + pinned first comment + tracking-free links
-    eng_ok = True
-    if engagement_text:
-        for marker in ("Facebook 1080p60", "Meta Business Suite"):
-            if marker not in engagement_text:
-                errors.append(f"Facebook-to-YouTube funnel missing required engagement marker: {marker!r}.")
-                eng_ok = False
+    n2 = len(errors)
+    if not engagement_text:
+        errors.append("Engagement kit text is empty; cannot verify Facebook-to-YouTube funnel.")
+    else:
+        errors.extend(f"Facebook-to-YouTube funnel missing required engagement marker: {m!r}." for m in ("Facebook 1080p60", "Meta Business Suite") if m not in engagement_text)
         if "التعليق الأول المثبّت على فيسبوك" not in engagement_text and "Pinned" not in engagement_text:
             errors.append("Facebook-to-YouTube funnel missing Facebook pinned first comment guidance.")
-            eng_ok = False
         if _TRACKING_PARAM_RE.search(engagement_text):
             errors.append("Facebook-to-YouTube funnel links must not contain tracking parameters (utm_/fbclid/gclid).")
-            eng_ok = False
-    else:
-        errors.append("Engagement kit text is empty; cannot verify Facebook-to-YouTube funnel.")
-        eng_ok = False
-    checks["engagement_funnel_markers"] = eng_ok
+    checks["engagement_funnel_markers"] = len(errors) == n2
 
-    # 4. Shorts funnel keys must stay disabled for main 16:9 episode
-    no_shorts_ok = True
+    n3 = len(errors)
     if "shorts_to_long_funnel" in cadence or (isinstance(pub, Mapping) and "vertical_shorts" in pub):
         errors.append("Shorts funnel keys must not be present; main 16:9 episode uses Facebook 1080p60 -> YouTube 8K60 funnel.")
-        no_shorts_ok = False
-    checks["no_shorts_funnel_regression"] = no_shorts_ok
-
-    return {"ok": len(errors) == 0, "checks": checks, "errors": errors}
+    checks["no_shorts_funnel_regression"] = len(errors) == n3
+    return {"ok": not errors, "checks": checks, "errors": errors}
 
 
 def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
@@ -2898,110 +2695,72 @@ def _resolve_kit_editorial_rules(
 
 
 def _validate_kit_metadata_seo(
-    metadata_seo_path: Path,
-    *,
-    canonical_title_ar: str,
-    editorial_rules: Mapping[str, object] | None = None,
+    metadata_seo_path: Path, *, canonical_title_ar: str, editorial_rules: Mapping[str, object] | None = None,
 ) -> list[str]:
     """Validate forbidden strings, YouTube chapters, Facebook canonical title anchoring, and YouTube upload limits."""
-    errors: list[str] = []
     text = metadata_seo_path.read_text(encoding="utf-8")
-
-    errors.extend(_scan_forbidden_strings(text, metadata_seo_path.name, editorial_rules=editorial_rules))
-
+    name = metadata_seo_path.name
+    errors = list(_scan_forbidden_strings(text, name, editorial_rules=editorial_rules))
     yt_title, _, _ = extract_primary_title_and_opening(text)
-    sec3_raw = extract_metadata_seo_section(text, 3)
-    sec3_lines = sec3_raw.splitlines() if sec3_raw else []
+    sec3_lines = (extract_metadata_seo_section(text, 3) or "").splitlines()
     sec3_body = "\n".join(sec3_lines[1:]).strip() if len(sec3_lines) > 1 else ""
-    raw_tags = extract_tags_from_metadata(text)
-
-    for err in validate_youtube_upload_limits(title=yt_title, description=sec3_body, tags=raw_tags, max_title_chars=100):
-        errors.append(f"{metadata_seo_path.name}: {err}.")
-
-    # YouTube chapter checks (00:00 start, valid count, monotonic, >= 10s spacing)
+    errors.extend(f"{name}: {err}." for err in validate_youtube_upload_limits(
+        title=yt_title, description=sec3_body, tags=extract_tags_from_metadata(text), max_title_chars=100,
+    ))
     chapters = parse_chapters_from_metadata_seo(metadata_seo_path)
     if not chapters:
-        errors.append(f"{metadata_seo_path.name}: missing YouTube chapters section.")
+        errors.append(f"{name}: missing YouTube chapters section.")
     else:
         if len(chapters) == 2:
-            errors.append(f"{metadata_seo_path.name}: YouTube chapters require at least 3 entries (found 2).")
+            errors.append(f"{name}: YouTube chapters require at least 3 entries (found 2).")
         if int(chapters[0]["start_seconds"]) != 0:
-            errors.append(f"{metadata_seo_path.name}: first YouTube chapter must start at 00:00 (got {chapters[0]['timestamp']}).")
+            errors.append(f"{name}: first YouTube chapter must start at 00:00 (got {chapters[0]['timestamp']}).")
         for idx in range(1, len(chapters)):
-            prev_s = int(chapters[idx - 1]["start_seconds"])
-            cur_s = int(chapters[idx]["start_seconds"])
+            prev_s, cur_s = int(chapters[idx - 1]["start_seconds"]), int(chapters[idx]["start_seconds"])
             if cur_s <= prev_s:
-                errors.append(
-                    f"{metadata_seo_path.name}: YouTube chapter timestamps not strictly monotonic at chapter {idx + 1} "
-                    f"({chapters[idx]['timestamp']} <= {chapters[idx - 1]['timestamp']})."
-                )
+                errors.append(f"{name}: YouTube chapter timestamps not strictly monotonic at chapter {idx + 1} ({chapters[idx]['timestamp']} <= {chapters[idx - 1]['timestamp']}).")
             elif cur_s - prev_s < 10:
-                errors.append(
-                    f"{metadata_seo_path.name}: YouTube chapter {idx} duration ({cur_s - prev_s}s) is shorter than YouTube's 10s minimum."
-                )
-
-    # Facebook post title anchored to locked canonical Arabic title
+                errors.append(f"{name}: YouTube chapter {idx} duration ({cur_s - prev_s}s) is shorter than YouTube's 10s minimum.")
     sec6_raw = extract_metadata_seo_section(text, 6)
     if sec6_raw:
         m_fb = re.search(r"عنوان منشور فيسبوك[^\n`]*\n\s*`([^`]+)`", sec6_raw)
         if not m_fb:
-            errors.append(f"{metadata_seo_path.name}: Section 6 missing backticked Facebook post title.")
-        else:
-            fb_title = m_fb.group(1).strip()
-            if canonical_title_ar and canonical_title_ar not in fb_title:
-                errors.append(
-                    f"{metadata_seo_path.name}: Facebook post title ({fb_title!r}) must contain "
-                    f"the locked canonical Arabic title ({canonical_title_ar!r})."
-                )
+            errors.append(f"{name}: Section 6 missing backticked Facebook post title.")
+        elif canonical_title_ar and canonical_title_ar not in m_fb.group(1).strip():
+            errors.append(f"{name}: Facebook post title ({m_fb.group(1).strip()!r}) must contain the locked canonical Arabic title ({canonical_title_ar!r}).")
     return errors
 
 
 def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
     """Validate localized_description parity, synthetic media disclosure, and YouTube end-screen config."""
-    errors: list[str] = []
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         return [f"Invalid JSON in {manifest_path}: {exc}"]
+    name = manifest_path.name
     if not isinstance(manifest, dict):
-        return [f"{manifest_path.name} root must be a JSON object."]
-
-    errors.extend(audit_localized_description_parity(manifest, manifest_path.parent.name))
-    loc_desc = str(manifest.get("localized_description") or "")
-    chapters_en_text = str(manifest.get("chapters_en_text") or "").strip()
+        return [f"{name} root must be a JSON object."]
+    errors = list(audit_localized_description_parity(manifest, manifest_path.parent.name))
+    loc_desc, chapters_en_text = str(manifest.get("localized_description") or ""), str(manifest.get("chapters_en_text") or "").strip()
     if chapters_en_text and loc_desc:
-        missing_chapters = [
-            line.strip()
-            for line in chapters_en_text.splitlines()
-            if line.strip() and line.strip() not in loc_desc
-        ]
-        if missing_chapters:
-            errors.append(
-                f"{manifest_path.name}: localized_description missing English chapter timestamp(s): "
-                + ", ".join(missing_chapters[:5])
-            )
-
-    synth_flag = manifest.get("containsSyntheticMedia")
+        missing_ch = [ln.strip() for ln in chapters_en_text.splitlines() if ln.strip() and ln.strip() not in loc_desc]
+        if missing_ch:
+            errors.append(f"{name}: localized_description missing English chapter timestamp(s): {', '.join(missing_ch[:5])}")
+    synth_flag, disclosure = manifest.get("containsSyntheticMedia"), manifest.get("synthetic_media_disclosure")
     if not isinstance(synth_flag, bool):
-        errors.append(f"{manifest_path.name}: missing explicit boolean 'containsSyntheticMedia' disclosure field.")
-    disclosure = manifest.get("synthetic_media_disclosure")
+        errors.append(f"{name}: missing explicit boolean 'containsSyntheticMedia' disclosure field.")
     if not isinstance(disclosure, dict) or not str(disclosure.get("rationale") or "").strip():
-        errors.append(
-            f"{manifest_path.name}: missing 'synthetic_media_disclosure.rationale' explaining synthetic narration disclosure."
-        )
+        errors.append(f"{name}: missing 'synthetic_media_disclosure.rationale' explaining synthetic narration disclosure.")
     elif isinstance(synth_flag, bool) and disclosure.get("containsSyntheticMedia") is not synth_flag:
-        errors.append(
-            f"{manifest_path.name}: synthetic_media_disclosure.containsSyntheticMedia does not match top-level containsSyntheticMedia."
-        )
+        errors.append(f"{name}: synthetic_media_disclosure.containsSyntheticMedia does not match top-level containsSyntheticMedia.")
     elif disclosure.get("c2pa_policy") not in (None, "forbid"):
-        errors.append(f"{manifest_path.name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'.")
-
+        errors.append(f"{name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'.")
     end_screen = manifest.get("youtube_end_screen")
     if isinstance(end_screen, dict):
         if not isinstance(end_screen.get("enabled"), bool):
-            errors.append(f"{manifest_path.name}: youtube_end_screen.enabled must be a boolean.")
+            errors.append(f"{name}: youtube_end_screen.enabled must be a boolean.")
         elif end_screen["enabled"] and not end_screen.get("elements"):
-            errors.append(f"{manifest_path.name}: youtube_end_screen.elements must be non-empty when enabled.")
+            errors.append(f"{name}: youtube_end_screen.elements must be non-empty when enabled.")
     return errors
 
 
@@ -3152,45 +2911,36 @@ def build_cli() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_cli()
-    args = parser.parse_args(argv)
-
-    if not (
-        args.compile_ar_captions
-        or args.export_en_captions
-        or args.sync_all
-        or args.verify_master
-        or args.validate_kit
-        or args.validate_mla
-    ):
-        parser.print_help()
-        return 2
-
-    results: dict[str, object] = {}
-    exit_code = 0
-
+def _resolve_cli_episode_paths(args: argparse.Namespace) -> tuple[str, dict[str, Path | None]]:
     ep_dir = resolve_episode_dir(args.episode)
     ep_slug = ep_dir.name
     if not EPISODE_SLUG_RE.match(ep_slug):
         raise ValueError(f"Invalid episode slug: {args.episode!r}")
     ep_captions_dir = ep_dir / "captions"
+    resolved_segments = args.segments if args.segments is not None else resolve_script_segments_path(ep_slug)
+    return ep_slug, {
+        "script": args.script if args.script is not None else resolve_episode_script_path(ep_slug),
+        "segments": resolved_segments if resolved_segments.is_file() else None,
+        "ar_srt": args.ar_srt if args.ar_srt is not None else ep_captions_dir / "captions.ar.srt",
+        "ar_vtt": args.ar_vtt if args.ar_vtt is not None else ep_captions_dir / "captions.ar.vtt",
+        "en_srt": args.en_srt if args.en_srt is not None else ep_captions_dir / "captions.en.srt",
+        "en_vtt": args.en_vtt if args.en_vtt is not None else ep_captions_dir / "captions.en.vtt",
+        "manifest": args.manifest if args.manifest is not None else ep_dir / "localization_manifest.json",
+        "metadata_seo": args.metadata_seo if args.metadata_seo is not None else ep_dir / "metadata_seo.md",
+        "cadence_json": args.cadence_json if args.cadence_json is not None else ep_dir / "analytics_cadence.json",
+        "engagement_md": args.engagement_md if args.engagement_md is not None else ep_dir / "engagement_kit.md",
+    }
 
-    resolved_script = (
-        args.script if args.script is not None else resolve_episode_script_path(ep_slug)
-    )
-    resolved_segments = (
-        args.segments if args.segments is not None else resolve_script_segments_path(ep_slug)
-    )
-    resolved_ar_srt = args.ar_srt if args.ar_srt is not None else ep_captions_dir / "captions.ar.srt"
-    resolved_ar_vtt = args.ar_vtt if args.ar_vtt is not None else ep_captions_dir / "captions.ar.vtt"
-    resolved_en_srt = args.en_srt if args.en_srt is not None else ep_captions_dir / "captions.en.srt"
-    resolved_en_vtt = args.en_vtt if args.en_vtt is not None else ep_captions_dir / "captions.en.vtt"
-    resolved_manifest = args.manifest if args.manifest is not None else ep_dir / "localization_manifest.json"
-    resolved_metadata_seo = args.metadata_seo if args.metadata_seo is not None else ep_dir / "metadata_seo.md"
-    resolved_cadence_json = args.cadence_json if args.cadence_json is not None else ep_dir / "analytics_cadence.json"
-    resolved_engagement_md = args.engagement_md if args.engagement_md is not None else ep_dir / "engagement_kit.md"
-    segments_arg = resolved_segments if resolved_segments.is_file() else None
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_cli()
+    args = parser.parse_args(argv)
+    if not any((args.compile_ar_captions, args.export_en_captions, args.sync_all, args.verify_master, args.validate_kit, args.validate_mla)):
+        parser.print_help()
+        return 2
+
+    results: dict[str, object] = {}
+    exit_code = 0
+    ep_slug, paths = _resolve_cli_episode_paths(args)
     eff_shot_cuts = None
     if args.compile_ar_captions or args.export_en_captions or args.sync_all:
         try:
@@ -3201,71 +2951,42 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.compile_ar_captions or args.sync_all:
         results["compile_ar_captions"] = compile_ar_captions_from_script(
-            script_path=resolved_script,
-            ar_srt_path=resolved_ar_srt,
-            ar_vtt_path=resolved_ar_vtt,
-            segments_path=segments_arg,
-            write_script=bool(args.sync_all),
-            episode_slug=ep_slug,
-            ar_ttml_path=args.ar_ttml,
-            shot_cuts=eff_shot_cuts,
+            script_path=paths["script"], ar_srt_path=paths["ar_srt"], ar_vtt_path=paths["ar_vtt"],
+            segments_path=paths["segments"], write_script=bool(args.sync_all),
+            episode_slug=ep_slug, ar_ttml_path=args.ar_ttml, shot_cuts=eff_shot_cuts,
         )
-
     if args.export_en_captions or args.sync_all:
         manifest = export_en_captions(
-            ar_srt_path=resolved_ar_srt,
-            en_srt_path=resolved_en_srt,
-            en_vtt_path=resolved_en_vtt,
-            manifest_path=resolved_manifest,
-            metadata_seo_path=resolved_metadata_seo,
-            ar_vtt_path=resolved_ar_vtt,
-            ar_ttml_path=args.ar_ttml,
-            en_ttml_path=args.en_ttml,
-            episode_slug=ep_slug,
-            segments_path=segments_arg,
-            shot_cuts=eff_shot_cuts,
+            ar_srt_path=paths["ar_srt"], en_srt_path=paths["en_srt"], en_vtt_path=paths["en_vtt"],
+            manifest_path=paths["manifest"], metadata_seo_path=paths["metadata_seo"],
+            ar_vtt_path=paths["ar_vtt"], ar_ttml_path=args.ar_ttml, en_ttml_path=args.en_ttml,
+            episode_slug=ep_slug, segments_path=paths["segments"], shot_cuts=eff_shot_cuts,
         )
         results["export_en_captions"] = {
             "passed": True,
             "cue_count": manifest["caption_tracks"]["cue_count"],  # type: ignore[index]
             "chapters_count": len(manifest["chapters"]),  # type: ignore[arg-type]
-            "en_srt": str(resolved_en_srt),
-            "en_vtt": str(resolved_en_vtt),
-            "manifest": str(resolved_manifest),
+            "en_srt": str(paths["en_srt"]), "en_vtt": str(paths["en_vtt"]), "manifest": str(paths["manifest"]),
         }
-
     if args.verify_master:
         master_report = verify_master_export(
-            video_path=args.verify_master,
-            profile=args.profile,
-            timeout=args.timeout,
-            c2pa_policy=args.c2pa_policy,
+            video_path=args.verify_master, profile=args.profile, timeout=args.timeout, c2pa_policy=args.c2pa_policy,
         )
         results["verify_master"] = master_report
-        if not master_report["passed"]:
-            exit_code = 1
-
+        exit_code = exit_code or (0 if master_report["passed"] else 1)
     if args.validate_kit:
         kit_report = validate_kit(
-            cadence_path=resolved_cadence_json,
-            engagement_path=resolved_engagement_md,
-            metadata_seo_path=resolved_metadata_seo,
-            manifest_path=resolved_manifest,
-            episode_slug=ep_slug,
+            cadence_path=paths["cadence_json"], engagement_path=paths["engagement_md"],
+            metadata_seo_path=paths["metadata_seo"], manifest_path=paths["manifest"], episode_slug=ep_slug,
         )
         results["validate_kit"] = kit_report
-        if not kit_report["passed"]:
-            exit_code = 1
-
+        exit_code = exit_code or (0 if kit_report["passed"] else 1)
     if args.validate_mla:
         mla_report = verify_mla_packaging(
-            manifest_path=resolved_manifest,
-            cadence_path=resolved_cadence_json,
-            stems_dir=args.stems_dir,
+            manifest_path=paths["manifest"], cadence_path=paths["cadence_json"], stems_dir=args.stems_dir,
         )
         results["validate_mla"] = mla_report
-        if not mla_report["passed"]:
-            exit_code = 1
+        exit_code = exit_code or (0 if mla_report["passed"] else 1)
 
     print(json.dumps(results, ensure_ascii=False, indent=2))
     return exit_code
