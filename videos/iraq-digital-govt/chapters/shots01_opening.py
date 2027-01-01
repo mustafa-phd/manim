@@ -46,8 +46,10 @@ from manim import (
 from manim.utils.rate_functions import ease_out_cubic, smooth
 
 from chapters._helpers import (
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     speedometer_gauge,
-    ChapterPlateEngine,
     ar_title,
     centered_stack,
     chapter_plate,
@@ -67,6 +69,7 @@ from components.cards import editorial_list, layout_portrait_shot
 from components.charts import animate_speedometer_gauge, rtl_bar_track
 from components.layout import divider, reveal_text, scaled_ar_label
 from components.shot_helpers import (
+    ChapterPlateEngine,
     attach_fg_float,
     attach_fg_flow_packets,
     attach_fg_pulse,
@@ -973,9 +976,7 @@ class S01Hook(ShotScene):
 
         cine(
             self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out",
-            fg_motion=[
-                ("pulse", progress_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-            ],
+            fg_motion=fg_pulse(progress_bar, base_opacity=0.88, amp=0.10),
         )
 
 
@@ -1051,10 +1052,7 @@ class S02NoLaw(ShotScene):
 
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s02.plate", animate_fn=_animate,
-            fg_motion=[
-                ("float", legal_diagram, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", bar_590, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
-            ],
+            fg_motion=fg_float_pulse(legal_diagram, bar_590, base_opacity=0.88, pulse_amp=0.10),
         )
 
 
@@ -1277,11 +1275,7 @@ class S05Gtmi(ShotScene):
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s05.plate", end_cue="s05.out",
             animate_fn=_animate, hud_mobs=chunks,
-            fg_motion=[
-                ("float", iraq_gauge, {"amp": 0.03, "freq": 1.4}),
-                ("float", saudi_gauge, {"amp": 0.025, "freq": 1.4, "phase": 1.1}),
-                ("float", jordan_gauge, {"amp": 0.025, "freq": 1.4, "phase": 2.2}),
-            ],
+            fg_motion=[*fg_float(iraq_gauge), *fg_float(saudi_gauge, amp=0.025, phase=1.1), *fg_float(jordan_gauge, amp=0.025, phase=2.2)],
         )
 
 
@@ -1425,10 +1419,7 @@ class S07NameShrink(ShotScene):
         cine(
             self, plate, None, chunks, mode="custom", begin_cue="s07.plate", end_cue="s07.out",
             animate_fn=_animate, hud_mobs=hud_2d,
-            fg_motion=[
-                ("float", charter, {"amp": 0.04, "freq": 1.35}),
-                ("pulse", charter.seal, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.0}),
-            ],
+            fg_motion=fg_float_pulse(charter, charter.seal, amp=0.04, freq=1.35, base_opacity=0.88, pulse_amp=0.12),
         )
 
 

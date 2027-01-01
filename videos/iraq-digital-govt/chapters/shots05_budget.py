@@ -15,15 +15,9 @@ import math
 
 from episode_facts import (
     CBI_OFFICIAL_RATE_2025_AR,
-    CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS,
-    CUSTOMS_REVENUE_IQD_LOW_TRILLIONS,
-    CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
-    IMPOSSIBLE_TAX_CEILING_MILLIONS,
+    EPISODE_FACTS,
     NON_OIL_REVENUE_IQD_TRILLIONS,
     NON_OIL_REVENUE_USD_BILLIONS,
-    OIL_REVENUE_SHARE_PERCENT,
-    PROFIT_TAX_LOW_MILLIONS,
-    REPORTED_SAVINGS_MILLIONS,
 )
 from manim import (
     DOWN, LEFT, NORMAL, ORIGIN, RIGHT, UP,
@@ -32,6 +26,9 @@ from manim import (
 )
 
 from chapters._helpers import (
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     CH05_PLATES, ar_title, bar_chart_rtl, cine_cued_hud as cine,
     orbital_telemetry_ring, rtl_grid, rtl_row, rtl_stack, shot_bignum,
 )
@@ -55,7 +52,6 @@ from components.three_d import plinth_3d, radial_gauge_3d, tower_3d
 from components.tokens import C, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL
 
-CREAM = C.CREAM
 _SURFACE_DARK = C.PANEL_DARK
 _SURFACE_CARD = C.PANEL_SURFACE
 
@@ -170,7 +166,7 @@ class S31ExchangeRate1310(ShotScene):
         bar_lbl.next_to(bar_lbl.get_center() + LEFT * 0.18 + UP * (float(top_bar.get_y()) - float(bar_lbl.get_y())), ORIGIN, buff=0)
 
         hero_num = bignum(CBI_OFFICIAL_RATE_2025_AR, size=80, color=GOLD)
-        hero_unit = ar_title("دينار لكل دولار", size=SIZE.h2, color=CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        hero_unit = ar_title("دينار لكل دولار", size=SIZE.h2, color=C.CREAM, max_width=5.4, alignment="RIGHT", max_lines=1, strict_single_line=True)
         ticker_grp = rtl_stack(hero_num, hero_unit, buff=0.14, aligned_edge=RIGHT).next_to(bezel.get_center() + UP * 0.20, ORIGIN, buff=0)
 
         node_iqd = RoundedRectangle(corner_radius=0.10, width=1.65, height=0.68, fill_color=C.BG, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.2)
@@ -206,10 +202,7 @@ class S31ExchangeRate1310(ShotScene):
                 Indicate(terminal, color=GOLD, scale_factor=1.04, run_time=0.85),
                 Flash(live_ring.get_center(), color=TEAL, line_length=0.16, flash_radius=0.22, run_time=0.55),
             ),
-            fg_motion=[
-                ("float", terminal, {"amp": 0.032, "freq": 1.3}),
-                ("pulse", live_ring, {"base_opacity": 0.55, "amp": 0.35, "freq": 3.0}),
-            ],
+            fg_motion=fg_float_pulse(terminal, live_ring, amp=0.032, freq=1.3, base_opacity=0.55, pulse_amp=0.35, pulse_freq=3.0),
         )
 
 
@@ -231,8 +224,8 @@ class S32OilShare(ShotScene):
         hdr = grid.header_zone("النفط يغطي أغلب الإيرادات", accent=GOLD, title_size=SIZE.main_title)
 
         oil_gauge = radial_gauge_3d(
-            OIL_REVENUE_SHARE_PERCENT / 100.0, outer_radius=1.82, inner_radius=1.66, depth=0.14,
-            color=GOLD, track_color=TEAL, center_label=f"{OIL_REVENUE_SHARE_PERCENT}%",
+            EPISODE_FACTS.oil_revenue_share_percent / 100.0, outer_radius=1.82, inner_radius=1.66, depth=0.14,
+            color=GOLD, track_color=TEAL, center_label=f"{EPISODE_FACTS.oil_revenue_share_percent}%",
             subtitle="حصة النفط 2025", label_size=62, subtitle_size=28, value_weight="BOLD", tilt_deg=(18.0, 0.0),
         )
         orbit_ring = orbital_telemetry_ring(radius=1.88, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
@@ -242,12 +235,12 @@ class S32OilShare(ShotScene):
 
         def _flow_metric(num_txt: str, lbl_txt: str, frac: float, col: str):
             num_m = bignum(num_txt, size=50, color=col, weight="BOLD")
-            lbl_m = fit_arabic_text(lbl_txt, max_width=5.10, size=26, color=CREAM, max_lines=1, strict_single_line=True, weight="Regular")
+            lbl_m = fit_arabic_text(lbl_txt, max_width=5.10, size=26, color=C.CREAM, max_lines=1, strict_single_line=True, weight="Regular")
             top = rtl_row(num_m, lbl_m, buff=0.22)
             track = rtl_bar_track(6.10, 0.10, corner_radius=0.05)
             fill = RoundedRectangle(corner_radius=0.05, width=max(0.45, 6.10 * frac), height=0.10, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(track, RIGHT)
             flow_ln = flow_conduit(fill.get_right() + LEFT * 0.05, fill.get_left() + RIGHT * 0.05, lint_ignore=False)
-            pkts = attach_fg_flow_packets(self, flow_ln, color=CREAM, count=2, radius=0.045, speed=0.65)
+            pkts = attach_fg_flow_packets(self, flow_ln, color=C.CREAM, count=2, radius=0.045, speed=0.65)
             return VGroup(top, VGroup(track, fill, flow_ln, pkts)).arrange(DOWN, buff=0.14, aligned_edge=RIGHT)
 
         oil_block = _flow_metric("109", "تريليون · النفط", 0.88, GOLD)
@@ -266,7 +259,7 @@ class S32OilShare(ShotScene):
                 Flash(oil_gauge.get_center(), color=GOLD, line_length=0.22, flash_radius=1.15, run_time=0.65),
                 Indicate(left_zone, color=TEAL, scale_factor=1.03, run_time=0.85),
             ),
-            fg_motion=[("spin", orbit_ring, {"rate": 0.35}), ("float", oil_gauge, {"amp": 0.03, "freq": 1.4})],
+            fg_motion=[("spin", orbit_ring, {"rate": 0.35}), *fg_float(oil_gauge)],
         )
 
 
@@ -314,8 +307,8 @@ class S33NonOilTotal(ShotScene):
         sep_rule = divider(color=TEAL, width=11.10, opacity=0.35, stroke_width=1.6)
 
         non_oil_usd_millions = NON_OIL_REVENUE_USD_BILLIONS * 1000.0
-        non_oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / non_oil_usd_millions) * 100.0, 1)
-        oil_pct = round((IMPOSSIBLE_TAX_CEILING_MILLIONS / 83200.0) * 100.0, 1)
+        non_oil_pct = round((EPISODE_FACTS.impossible_tax_ceiling_millions / non_oil_usd_millions) * 100.0, 1)
+        oil_pct = round((EPISODE_FACTS.impossible_tax_ceiling_millions / 83200.0) * 100.0, 1)
         shares_chart = bar_chart_rtl(
             [
                 ("فرض المستحيل من غير النفطية", non_oil_pct, f"{round(non_oil_pct)}%", GOLD),
@@ -326,7 +319,7 @@ class S33NonOilTotal(ShotScene):
         )
         for _row in shares_chart.rows:
             if getattr(_row, "value_mob", None) is not None:
-                _row.value_mob.set_color(CREAM)
+                _row.value_mob.set_color(C.CREAM)
         body = rtl_stack(top_console, sep_rule, shares_chart, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
@@ -341,10 +334,7 @@ class S33NonOilTotal(ShotScene):
                 ShowPassingFlash(bridge_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
                 LaggedStart(Indicate(primary_node, color=TEAL, scale_factor=1.05), Indicate(secondary_node, color=GOLD, scale_factor=1.05), lag_ratio=0.22, run_time=0.95),
             ),
-            fg_motion=[
-                ("float", rate_badge, {"amp": 0.025, "freq": 1.5}),
-                ("pulse", rate_box, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.2}),
-            ],
+            fg_motion=fg_float_pulse(rate_badge, rate_box, amp=0.025, freq=1.5, base_opacity=0.82, pulse_amp=0.16, pulse_freq=2.2),
         )
 
 
@@ -370,7 +360,7 @@ class S33bHalfOilDay(ShotScene):
             Line(
                 [(0.94 if h % 3 == 0 else 0.98) * math.cos(math.pi / 2.0 - h * math.pi / 6.0), (0.94 if h % 3 == 0 else 0.98) * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
                 [1.04 * math.cos(math.pi / 2.0 - h * math.pi / 6.0), 1.04 * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
-                color=GOLD if h % 3 == 0 else CREAM, stroke_width=2.2 if h % 3 == 0 else 1.2,
+                color=GOLD if h % 3 == 0 else C.CREAM, stroke_width=2.2 if h % 3 == 0 else 1.2,
             )
             for h in range(12)
         ])
@@ -382,13 +372,13 @@ class S33bHalfOilDay(ShotScene):
             [
                 ("إيراد يوم نفطي واحد", 228, "228 مليون دولار", GOLD),
                 ("نصف يوم نفطي", 114, "114 مليون دولار", TEAL),
-                (f"ضريبة أرباح ({ar_numeric_expr('10%')})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", SKY),
+                (f"ضريبة أرباح ({ar_numeric_expr('10%')})", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", SKY),
             ],
             max_value=228.0, width=8.25, bar_height=0.11, depth=0.08, row_buff=0.30, label_size=26, value_weight="BOLD",
         )
         for _row in chart.rows:
             if getattr(_row, "value_mob", None) is not None:
-                _row.value_mob.set_color(CREAM)
+                _row.value_mob.set_color(C.CREAM)
 
         main_row = rtl_row(clock_dial, chart, buff=0.48)
         t_lbl = ar_body_line("أقل من نصف يوم نفطي بالسنة", size=26, color=C.TEXT_SOFT, max_width=10.4, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
@@ -409,7 +399,7 @@ class S33bHalfOilDay(ShotScene):
                 Flash(clock_dial.get_center(), color=GOLD, line_length=0.20, flash_radius=0.95, run_time=0.60),
                 LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.03) for r in chart.rows], lag_ratio=0.16, run_time=0.90),
             ),
-            fg_motion=[("float", clock_dial, {"amp": 0.03, "freq": 1.5})],
+            fg_motion=fg_float(clock_dial, freq=1.5),
         )
 
 
@@ -429,7 +419,7 @@ class S34CustomsAlone(ShotScene):
         hdr = grid.header_zone("الكمارك وحدها العتبة الأولى", accent=GOLD, title_size=SIZE.main_title)
 
         def _ship_container(w: float, h: float, col: str) -> VGroup:
-            body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.88, stroke_color=CREAM, stroke_width=1.8, stroke_opacity=0.65)
+            body = RoundedRectangle(corner_radius=0.05, width=w, height=h, fill_color=col, fill_opacity=0.88, stroke_color=C.CREAM, stroke_width=1.8, stroke_opacity=0.65)
             ribs = VGroup(*[Line(body.get_bottom() + RIGHT * (x * w * 0.42) + UP * 0.08, body.get_top() + RIGHT * (x * w * 0.42) + DOWN * 0.08, color=_SURFACE_DARK, stroke_width=2.2, stroke_opacity=0.45) for x in (-0.8, -0.4, 0.0, 0.4, 0.8)])
             return VGroup(body, ribs)
 
@@ -441,21 +431,21 @@ class S34CustomsAlone(ShotScene):
 
         boom_y = c_lift.get_top()[1] + 0.48
         boom = Line([quay.get_left()[0], boom_y, 0], [quay.get_right()[0], boom_y, 0], color=GOLD, stroke_width=2.8)
-        trolley = RoundedRectangle(corner_radius=0.04, width=0.52, height=0.15, fill_color=CREAM, fill_opacity=0.92, stroke_width=0).next_to([c_lift.get_x(), boom_y - 0.075, 0], ORIGIN, buff=0)
-        cable_l = Line(trolley.get_bottom() + LEFT * 0.14, c_lift.get_top() + LEFT * 0.56, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
-        cable_r = Line(trolley.get_bottom() + RIGHT * 0.14, c_lift.get_top() + RIGHT * 0.56, color=CREAM, stroke_width=1.8, stroke_opacity=0.75)
+        trolley = RoundedRectangle(corner_radius=0.04, width=0.52, height=0.15, fill_color=C.CREAM, fill_opacity=0.92, stroke_width=0).next_to([c_lift.get_x(), boom_y - 0.075, 0], ORIGIN, buff=0)
+        cable_l = Line(trolley.get_bottom() + LEFT * 0.14, c_lift.get_top() + LEFT * 0.56, color=C.CREAM, stroke_width=1.8, stroke_opacity=0.75)
+        cable_r = Line(trolley.get_bottom() + RIGHT * 0.14, c_lift.get_top() + RIGHT * 0.56, color=C.CREAM, stroke_width=1.8, stroke_opacity=0.75)
         lifted_assembly = VGroup(cable_l, cable_r, c_lift)
         crane_scene = VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley, lifted_assembly)
 
         iqd_pre = ar_body_line("من", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        iqd_lo = bignum(f"{CUSTOMS_REVENUE_IQD_LOW_TRILLIONS:.1f}", size=48, color=GOLD)
+        iqd_lo = bignum(f"{EPISODE_FACTS.customs_revenue_iqd_low_trillions:.1f}", size=48, color=GOLD)
         iqd_to = ar_body_line("إلى", size=26, color=C.TEXT_SOFT, max_width=0.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        iqd_hi = bignum(f"{CUSTOMS_REVENUE_IQD_HIGH_TRILLIONS:.1f}", size=48, color=GOLD)
-        iqd_unit = ar_body_line("تريليون دينار", size=26, color=CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
+        iqd_hi = bignum(f"{EPISODE_FACTS.customs_revenue_iqd_high_trillions:.1f}", size=48, color=GOLD)
+        iqd_unit = ar_body_line("تريليون دينار", size=26, color=C.CREAM, max_width=2.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         iqd_row = rtl_row(iqd_pre, iqd_lo, iqd_to, iqd_hi, iqd_unit, buff=0.12)
 
         usd_pre = ar_body_line("أكثر من", size=26, color=C.TEXT_SOFT, max_width=1.9, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
-        usd_num = bignum(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f}", size=50, color=TEAL)
+        usd_num = bignum(f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f}", size=50, color=TEAL)
         usd_unit = ar_body_line("مليار دولار", size=26, color=C.TEXT_SOFT, max_width=3.2, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         usd_row = rtl_row(usd_pre, usd_num, usd_unit, buff=0.16)
 
@@ -478,10 +468,7 @@ class S34CustomsAlone(ShotScene):
                 Wiggle(lifted_assembly, scale_value=1.05, rotation_angle=0.03, n_wiggles=2, run_time=0.95),
                 Indicate(metrics_col, color=GOLD, scale_factor=1.04, run_time=0.85),
             ),
-            fg_motion=[
-                ("float", lifted_assembly, {"amp": 0.055, "freq": 1.6}),
-                ("pulse", trolley, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
-            ],
+            fg_motion=fg_float_pulse(lifted_assembly, trolley, amp=0.055, freq=1.6, base_opacity=0.85, pulse_amp=0.14, pulse_freq=2.2),
         )
 
 
@@ -508,22 +495,22 @@ class S35FarFromSecond(ShotScene):
         towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.98, aligned_edge=DOWN)
         plinth = plinth_3d(width=4.48, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.28, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
-        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.28, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
-        n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.34, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
+        n_tax = scaled_ar_label(f"{EPISODE_FACTS.profit_tax_low_millions} مليون", max_width=1.28, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
+        n_sav = scaled_ar_label(f"{EPISODE_FACTS.reported_savings_millions} مليون", max_width=1.28, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
+        n_cus = scaled_ar_label(f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار", max_width=1.34, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
-            scaled_ar_label("فجوة الكمارك", max_width=2.10, color=CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
+            scaled_ar_label("فجوة الكمارك", max_width=2.10, color=C.CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
             buff=0.16,
         ).next_to(plinth, DOWN, buff=0.16)
         tower_stage = VGroup(plinth, towers, n_tax, n_sav, n_cus, gap_badge)
 
-        customs_m = int(CUSTOMS_REVENUE_USD_FLOOR_BILLIONS * 1000)
+        customs_m = int(EPISODE_FACTS.customs_revenue_usd_floor_billions * 1000)
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", customs_m, f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار دولار", C.GOLD_LIGHT),
-                ("توفير منقول", REPORTED_SAVINGS_MILLIONS, f"{REPORTED_SAVINGS_MILLIONS} مليون دولار", C.TEAL_LIGHT),
-                ("ضريبة افتراضية", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", C.SKY_TINT),
+                ("كمارك 2025 (أكثر من)", customs_m, f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار دولار", C.GOLD_LIGHT),
+                ("توفير منقول", EPISODE_FACTS.reported_savings_millions, f"{EPISODE_FACTS.reported_savings_millions} مليون دولار", C.TEAL_LIGHT),
+                ("ضريبة افتراضية", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", C.SKY_TINT),
             ],
             max_value=float(customs_m), width=5.65, bar_height=0.12, depth=0.08,
             row_buff=0.30, label_size=SIZE.body, value_size=36, value_weight="BOLD",
@@ -548,11 +535,7 @@ class S35FarFromSecond(ShotScene):
                 Indicate(gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
                 ShowPassingFlash(sep.copy().set_stroke(GOLD, width=4.0), time_width=0.5, run_time=0.80),
             ),
-            fg_motion=[
-                ("float", towers, {"amp": 0.03, "freq": 1.5}),
-                ("pulse", plinth, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0}),
-                ("pulse", gap_badge, {"base_opacity": 0.88, "amp": 0.12, "freq": 2.3}),
-            ],
+            fg_motion=[*fg_float_pulse(towers, plinth, freq=1.5, base_opacity=0.82, pulse_amp=0.14), *fg_pulse(gap_badge, base_opacity=0.88, amp=0.12, freq=2.3)],
         )
 
 
@@ -578,7 +561,7 @@ class S36WhyMinistry(ShotScene):
         )
         beam_assembly, fulcrum = scale_prop.beam, scale_prop.pivot
 
-        r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.35, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=C.CREAM, max_width=4.35, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_rule = divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6)
         r_b1 = _scaled_bullet_line("عائد مفيد", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         r_b2 = _scaled_bullet_line("يحتاج منهجية", TEAL, max_width=4.35, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
@@ -586,7 +569,7 @@ class S36WhyMinistry(ShotScene):
         r_stack.title_mob, r_stack.rule = r_head, r_rule
         right_col = rtl_rail_column(r_stack, TEAL, rail_width=0.09, buff=0.16, aligned_edge=UP)
 
-        l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_head = ar_title("ليس الثاني", size=SIZE.subhead, color=C.CREAM, max_width=4.45, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_rule = divider(color=CORAL, width=4.15, opacity=0.55, stroke_width=1.6)
         l_b1 = _scaled_bullet_line("أقل من نصف يوم", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
         l_b2 = _scaled_bullet_line("بعيد عن الكمارك", CORAL, max_width=4.45, size=SIZE.body, weight=NORMAL, fit_via_scale=False)
@@ -614,10 +597,7 @@ class S36WhyMinistry(ShotScene):
                 Wiggle(scale_prop, scale_value=1.05, rotation_angle=0.04, n_wiggles=2, run_time=0.90),
                 Circumscribe(verdict, color=GOLD, fade_out=True, run_time=0.85),
             ),
-            fg_motion=[
-                ("float", scale_prop, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", fulcrum, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),
-            ],
+            fg_motion=fg_float_pulse(scale_prop, fulcrum, base_opacity=0.85, pulse_amp=0.15, pulse_freq=2.2),
         )
 
 

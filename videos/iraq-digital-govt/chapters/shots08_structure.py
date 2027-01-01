@@ -16,15 +16,11 @@ from episode_facts import (
     CABINET_DECISION_AR,
     DIRECTORATE_MERGED_OPTION_AR,
     DIRECTORATE_STANDALONE_OPTION_AR,
-    DIRECTORATE_STRUCTURE_CAVEAT_AR,
+    EPISODE_FACTS,
     MERGED_ENTITIES_CAVEAT_AR,
     MERGED_ENTITIES_COUNT,
     MERGED_ENTITIES_COUNT_AR,
-    MINISTRY_FIELDS_COUNT,
-    MINISTRY_FIELDS_COUNT_AR,
     MINISTRY_GROUP_MONEY_SERVICES_AR,
-    MINISTRY_GROUP_PROTECTION_AR,
-    MINISTRY_GROUP_TECH_AR,
     RESEARCH_AUTHORITY_STAFF_AR,
     RESEARCH_AUTHORITY_STAFF_CAVEAT_AR,
 )
@@ -58,6 +54,11 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar,
+    centered_stack,
+    orbital_telemetry_ring,
+    fg_float,
+    fg_float_pulse,
     ar_paragraph,
     ar_title,
     ch08_10_plate as plate,
@@ -69,18 +70,16 @@ from chapters._helpers import (
     speedometer_gauge,
 )
 from components import ShotScene
-from components.arabic import ar, ar_body_line
+from components.arabic import ar_body_line
 from components.charts import animate_speedometer_gauge
 from components.layout import (
     balance_scale,
     bounded_scan_line,
-    centered_stack,
     clamp_scan_line_to_parent,
     counter_num as _counter_num,
     divider,
     flow_conduit,
     labeled_visual,
-    orbital_telemetry_ring,
     split_columns,
 )
 from components.realmedia import bg, card
@@ -90,6 +89,7 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_spin,
+    sweep_scan_line,
 )
 from components.three_d import block_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d
 from components.tokens import C, EASE, SIZE
@@ -255,7 +255,7 @@ class S54NotFromZero(ShotScene):
             return VGroup(num_mob, bar_base, lbl_mob).arrange(DOWN, buff=0.16)
 
         p1 = _pedestal(MERGED_ENTITIES_COUNT_AR, "جهات", SKY, numeric_val=MERGED_ENTITIES_COUNT)
-        p2 = _pedestal(MINISTRY_FIELDS_COUNT_AR, "مجالات", TEAL, numeric_val=MINISTRY_FIELDS_COUNT)
+        p2 = _pedestal(EPISODE_FACTS.ministry_fields_count_ar, "مجالات", TEAL, numeric_val=EPISODE_FACTS.ministry_fields_count)
         p3 = _pedestal("؟", "شركة", CORAL, numeric_val=None)
         ped_row = rtl_row(p1, p2, p3, buff=0.40, aligned_edge=DOWN)
 
@@ -297,7 +297,7 @@ class S54NotFromZero(ShotScene):
                     _pulse_seq((p1, p2, p3), scale=1.08, run_time=0.95),
                 ],
             ),
-            place_head=False, fg_motion=[("float", network_diag, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(network_diag),
         )
 
 
@@ -316,8 +316,8 @@ class S55SevenDirectorates(ShotScene):
         # RIGHT: Radial Org-Chart Wheel (3 color-coded sectors: 3/7 TEAL, 2/7 SKY, 2/7 CORAL)
         sector_specs = [
             (MINISTRY_GROUP_MONEY_SERVICES_AR, 3, TEAL, ["اقتصاد", "دفع", "حوكمة"]),
-            (MINISTRY_GROUP_TECH_AR, 2, SKY, ["الذكاء", "الابتكار"]),
-            (MINISTRY_GROUP_PROTECTION_AR, 2, CORAL, ["السيبراني", "البيانات"]),
+            (EPISODE_FACTS.ministry_group_tech_ar, 2, SKY, ["الذكاء", "الابتكار"]),
+            (EPISODE_FACTS.ministry_group_protection_ar, 2, CORAL, ["السيبراني", "البيانات"]),
         ]
         wheel_arcs = VGroup()
         wheel_nodes = VGroup()
@@ -351,7 +351,7 @@ class S55SevenDirectorates(ShotScene):
         hub_bg = Circle(radius=0.82, color=GOLD, fill_color=C.PANEL_DARK, fill_opacity=0.98, stroke_width=3.0)
         hub_core = Circle(arc_center=hub_bg.get_center(), radius=0.26, color=GOLD, fill_color=GOLD, fill_opacity=0.90, stroke_width=0)
         wheel_ring = VGroup(orbit_ring, wheel_arcs, wheel_nodes, hub_bg, hub_core).scale(0.96)
-        wheel_lbl = ar_title(f"{MINISTRY_FIELDS_COUNT_AR} مجالات", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.0, alignment="CENTER", strict_single_line=True)
+        wheel_lbl = ar_title(f"{EPISODE_FACTS.ministry_fields_count_ar} مجالات", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.0, alignment="CENTER", strict_single_line=True)
         wheel = VGroup(wheel_ring, wheel_lbl).arrange(DOWN, buff=0.22)
 
         # LEFT: 3 Stepped 3D Architectural Pillars with crisp accented group labels & lighter secondary copy
@@ -382,7 +382,7 @@ class S55SevenDirectorates(ShotScene):
                 ],
                 lambda: _pulse_seq(pillar_rows, scale=1.05, run_time=0.9),
             ),
-            place_head=False, fg_motion=[("float", wheel, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(wheel),
         )
 
 
@@ -451,16 +451,8 @@ class S56TheCompany(ShotScene):
             d.match_x(pipe).match_y(pipe)
 
         def _scan_sweep():
-            x_l, x_r, y_bot, y_top = scan_line.scan_bounds
             return [
-                UpdateFromAlphaFunc(
-                    scan_line,
-                    lambda m, a: m.put_start_and_end_on(
-                        [x_l, y_top - (y_top - y_bot) * abs(math.sin(a * math.pi)), 0.0],
-                        [x_r, y_top - (y_top - y_bot) * abs(math.sin(a * math.pi)), 0.0],
-                    ),
-                    run_time=1.35,
-                ),
+                sweep_scan_line(scan_line, run_time=1.35),
                 *[MoveAlongPath(d, pipe, run_time=1.25, rate_func=EASE.standard) for d, pipe in zip(packet_dots, pipe_lines)],
             ]
 
@@ -468,7 +460,7 @@ class S56TheCompany(ShotScene):
             self, p, hdr, [portal_window, vdiv, blueprint_col, packet_dots],
             motion=play_motion(_scan_sweep, lambda: _pulse_seq(rows, scale=1.06, run_time=0.85)),
             place_head=False,
-            fg_motion=[("float", portal_window, {"amp": 0.03, "freq": 1.4}), ("pulse", packet_dots, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})],
+            fg_motion=fg_float_pulse(portal_window, packet_dots, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
         )
 
 
@@ -567,7 +559,7 @@ class S57TransferScope(ShotScene):
         cine(
             self, p, hdr, [scale_rig, r_pan, center_gauge, l_pan],
             motion=play_motion(_scale_swing, lambda: animate_speedometer_gauge(center_gauge, 50, start_value=78, run_time=0.65)),
-            place_head=False, fg_motion=[("float", center_gauge, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(center_gauge),
         )
 
 
@@ -659,7 +651,7 @@ class S59WhereFrom(ShotScene):
                 lambda: Indicate(hub_title, color=GOLD, scale_factor=1.06, run_time=0.55),
             ),
             place_head=False,
-            fg_motion=[("float", hub_assembly, {"amp": 0.03, "freq": 1.4}), ("pulse", flow_pkts, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})],
+            fg_motion=fg_float_pulse(hub_assembly, flow_pkts, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
         )
 
 
@@ -695,7 +687,7 @@ class S60StandaloneOrMerged(ShotScene):
             return rtl_row(divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95), txt, buff=0.22, aligned_edge=UP)
 
         r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET, with_rail=True)
-        l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, DIRECTORATE_STRUCTURE_CAVEAT_AR, C.GOLD_LIGHT, GOLD, with_rail=False)
+        l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, EPISODE_FACTS.directorate_structure_caveat_ar, C.GOLD_LIGHT, GOLD, with_rail=False)
         vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         cols_row = split_columns(r_col, l_col, buff=0.46, aligned_edge=UP, divider=vdiv, symmetric=True)
         grid.place_in_body(VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36), header_mob=hdr, gap=0.36)
@@ -713,7 +705,7 @@ class S60StandaloneOrMerged(ShotScene):
                 ],
                 lambda: _pulse_seq((r_col, l_col), scale=1.04, run_time=0.85),
             ),
-            place_head=False, fg_motion=[("float", gears_assembly, {"amp": 0.03, "freq": 1.5})],
+            place_head=False, fg_motion=fg_float(gears_assembly, freq=1.5),
         )
 
 
@@ -791,7 +783,7 @@ class S61ToolsExisted(ShotScene):
                 (lambda: [*[ShowPassingFlash(ln.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5) for ln in c_lines], clash_r.animate.shift(LEFT * 0.10), clash_l.animate.shift(RIGHT * 0.10)], {"run_time": 0.75, "rate_func": EASE.expressive}),
                 (lambda: [clash_r.animate.shift(RIGHT * 0.10), clash_l.animate.shift(LEFT * 0.10)], {"run_time": 0.45, "rate_func": EASE.standard}),
             ),
-            place_head=False, fg_motion=[("float", roof_section, {"amp": 0.025, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(roof_section, amp=0.025),
         )
 
 
@@ -876,7 +868,7 @@ class S62NameShrunk(ShotScene):
                 lambda: [ShowPassingFlash(r_rule.copy().set_stroke(TEAL, width=4.8), time_width=0.45, run_time=0.95), Create(redact_bar, run_time=0.85, rate_func=EASE.expressive)],
                 lambda: [Indicate(stamp, color=CORAL, scale_factor=1.10, run_time=0.75), Indicate(decree_3d.header_bar, color=GOLD, scale_factor=1.10, run_time=0.75)],
             ),
-            place_head=False, fg_motion=[("float", decree_3d, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(decree_3d),
         )
 
 
@@ -953,5 +945,5 @@ class S65NotCosmetic(ShotScene):
                 ],
                 lambda: [Indicate(gap_q, color=CORAL, scale_factor=1.35, run_time=0.65), Flash(gap_q.get_center(), color=CORAL, line_length=0.20, flash_radius=0.35, run_time=0.55)],
             ),
-            place_head=False, fg_motion=[("float", workforce_3d, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(workforce_3d),
         )

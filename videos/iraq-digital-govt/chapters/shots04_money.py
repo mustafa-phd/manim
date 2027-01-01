@@ -15,17 +15,10 @@ from functools import partial
 from pathlib import Path
 
 from episode_facts import (
-    CBI_OFFICIAL_RATE_AR,
-    CORPORATE_TAX_RATE_PERCENT,
-    DINAR_CONVERSION_USD_AR,
     ECOMMERCE_SALES_AR,
-    ECOMMERCE_SALES_BILLIONS,
-    IMPOSSIBLE_TAX_CEILING_MILLIONS,
-    PROFIT_TAX_HIGH_MILLIONS,
-    PROFIT_TAX_LOW_MILLIONS,
+    EPISODE_FACTS,
     PROFIT_TAX_MARGIN_SCENARIO_FULL_AR,
     PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR,
-    REPORTED_SAVINGS_SHORT_AR,
 )
 from manim import (
     BOLD,
@@ -48,6 +41,8 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar_bullet,
+    plinth_with_mob,
     bar_chart_rtl,
     CH02_PLATES,
     chapter_plate,
@@ -72,7 +67,6 @@ from components.layout import (
     ar_single_label as _ch04_lbl,
     divider,
     scaled_ar_label as _ch04_scaled_lbl,
-    scaled_bullet_line as _scaled_bullet_line,
 )
 from components.shot_helpers import attach_fg_float, attach_fg_flow_packets, attach_fg_pulse
 from components.three_d import block_3d, plinth_3d, radial_gauge_3d, tower_3d
@@ -80,14 +74,6 @@ from components.tokens import C, EASE, SIZE, ui_color
 from components.badges import CORAL, GOLD, SKY, TEAL
 
 _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
-_ch04_scaled_bullet = partial(
-    _scaled_bullet_line,
-    dot_radius=0.06,
-    buff=0.16,
-    text_pad=0.30,
-    use_ui_color=True,
-    fit_via_scale=False,
-)
 
 
 # ------------------------------------------------------------------ S21
@@ -309,8 +295,7 @@ def ch04_build_s28_sales_vs_profit_visual(ecommerce_sales_ar: str, corp_tax_rate
 
     # Concrete 3D visual: 100% Gross Sales block tower vs 20% Net Profit slice on matching plinths
     sales_tower = tower_3d(height=1.78, width=1.45, depth=0.42, color=gold_c, fill_opacity=0.92)
-    sales_plinth = plinth_3d(width=1.95, color=gold_c, height=0.10, depth=0.46, fill_opacity=0.80, tilt_deg=None).next_to(sales_tower, DOWN, buff=0.04)
-    sales_3d = VGroup(sales_plinth, sales_tower)
+    sales_3d, sales_plinth = plinth_with_mob(sales_tower, gold_c, width=1.95, height=0.10, depth=0.46, fill_opacity=0.80, buff=0.04, tilt_deg=None)
 
     sales_hero = ar_single_label(f"{ecommerce_sales_ar} دولار", max_width=col_w, color=C.GOLD_LIGHT, size=46, alignment="RIGHT", weight=BOLD)
     r_head = scaled_ar_label("حجم المبيعات 100%", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
@@ -365,7 +350,7 @@ class S21TradeJump(ShotScene):
 
         n1 = shot_bignum("4.0", size=38, color=C.SKY_LIGHT).scale(0.80).next_to(t1, UP, buff=0.10)
         n2 = shot_bignum("5.5", size=38, color=C.TEAL_LIGHT).scale(0.80).next_to(t2, UP, buff=0.10)
-        n3 = shot_bignum(f"{ECOMMERCE_SALES_BILLIONS:.1f}", size=38, color=C.GOLD_LIGHT).scale(0.85).next_to(t3, UP, buff=0.10)
+        n3 = shot_bignum(f"{EPISODE_FACTS.ecommerce_sales_billions:.1f}", size=38, color=C.GOLD_LIGHT).scale(0.85).next_to(t3, UP, buff=0.10)
         trend = Arrow(
             n1.get_top() + UP * 0.36, n3.get_top() + UP * 0.40,
             color=gold_c, buff=0.04, stroke_width=2.8, max_tip_length_to_length_ratio=0.14,
@@ -375,7 +360,7 @@ class S21TradeJump(ShotScene):
         tower_stage.trend = trend
         tower_stage.base_plinth = base_plinth
 
-        _flat_stage, chart, warn_strip = ch04_build_s21_commerce_visual(ECOMMERCE_SALES_BILLIONS)
+        _flat_stage, chart, warn_strip = ch04_build_s21_commerce_visual(EPISODE_FACTS.ecommerce_sales_billions)
         v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
         top_split = rtl_row(tower_stage, v_div, chart, buff=0.34, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, warn_strip, buff=0.28, aligned_edge=RIGHT)
@@ -436,7 +421,7 @@ class S21bDinarConversion(ShotScene):
         coral_c, teal_c, gold_c = ui_color(CORAL, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
 
         pipe, flow_rail, verdict, c_iqd, op_div, c_rate, op_eq, c_usd = ch04_build_s21b_currency_pipeline(
-            ECOMMERCE_SALES_BILLIONS, CBI_OFFICIAL_RATE_AR, DINAR_CONVERSION_USD_AR, icon_height=0.92
+            EPISODE_FACTS.ecommerce_sales_billions, EPISODE_FACTS.cbi_official_rate_ar, EPISODE_FACTS.dinar_conversion_usd_ar, icon_height=0.92
         )
         content_w = float(pipe.width)
         assert content_w > 0
@@ -614,8 +599,8 @@ class S23AppTaxLaw(ShotScene):
         r_head = _ch04_lbl("توجّه الوزارة", max_width=2.95, color=C.GOLD_LIGHT, size=42, alignment="RIGHT", weight=BOLD)
         r_hdr_row = rtl_row(r_icon, r_head, buff=0.16)
         r_bar = divider(color=gold_c, width=3.10, stroke_width=2.0, opacity=0.85)
-        r_b1 = _ch04_scaled_bullet("ضرائب تطبيقات", GOLD, 3.20, size=26, weight=NORMAL)
-        r_b2 = _ch04_scaled_bullet("رسوم عالمية", GOLD, 3.20, size=26, weight=NORMAL)
+        r_b1 = ar_bullet("ضرائب تطبيقات", GOLD, 3.20, size=26, weight=NORMAL)
+        r_b2 = ar_bullet("رسوم عالمية", GOLD, 3.20, size=26, weight=NORMAL)
         r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
@@ -628,8 +613,8 @@ class S23AppTaxLaw(ShotScene):
         l_head = _ch04_lbl("نص الدستور", max_width=2.95, color=C.CORAL_TINT, size=42, alignment="RIGHT", weight=BOLD)
         l_hdr_row = rtl_row(l_icon, l_head, buff=0.16)
         l_bar = divider(color=coral_c, width=3.10, stroke_width=2.0, opacity=0.85)
-        l_b1 = _ch04_scaled_bullet("بقانون فقط", CORAL, 3.20, size=26, weight=NORMAL)
-        l_b2 = _ch04_scaled_bullet("بلا قيمة مضافة", CORAL, 3.20, size=26, weight=NORMAL)
+        l_b1 = ar_bullet("بقانون فقط", CORAL, 3.20, size=26, weight=NORMAL)
+        l_b2 = ar_bullet("بلا قيمة مضافة", CORAL, 3.20, size=26, weight=NORMAL)
         l_folio = rtl_stack(l_hdr_row, l_bar, l_b1, l_b2, buff=0.30, aligned_edge=RIGHT)
 
         row = rtl_row(right_group, center_div, l_folio, buff=0.34, aligned_edge=ORIGIN)
@@ -726,8 +711,8 @@ class S24SocialAds(ShotScene):
         offshore_t2.align_to(src_t2, DOWN)
 
         rule = divider(color=coral_c, width=info_w, stroke_width=1.6, opacity=0.68)
-        b1 = _ch04_scaled_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
-        b2 = _ch04_scaled_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
+        b1 = ar_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
+        b2 = ar_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
 
         secondary_block = rtl_stack(speaker_block, ad_strip, rule, bullets_block, buff=0.22, aligned_edge=RIGHT)
@@ -871,9 +856,9 @@ class S26MarketReality(ShotScene):
         panel_w = 5.25
         p_head = _ch04_lbl("شلون تنجمع؟", max_width=panel_w, color=C.GOLD_LIGHT, size=44, weight=BOLD)
         p_rule = divider(color=gold_c, width=panel_w, stroke_width=2.0, opacity=0.82)
-        b1 = _ch04_scaled_bullet("دفع عند الاستلام", GOLD, panel_w, size=26, weight=NORMAL)
-        b2 = _ch04_scaled_bullet("بلا آلية جباية", CORAL, panel_w, size=26, weight=NORMAL)
-        b3 = _ch04_scaled_bullet("صفحات غير مسجلة", GOLD, panel_w, size=26, weight=NORMAL)
+        b1 = ar_bullet("دفع عند الاستلام", GOLD, panel_w, size=26, weight=NORMAL)
+        b2 = ar_bullet("بلا آلية جباية", CORAL, panel_w, size=26, weight=NORMAL)
+        b3 = ar_bullet("صفحات غير مسجلة", GOLD, panel_w, size=26, weight=NORMAL)
         supporting_panel = rtl_stack(cod_flow, p_head, p_rule, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
 
         grid.split(
@@ -951,7 +936,7 @@ class S27SavingClaim(ShotScene):
 
         info_w = 6.75
         full_hdr_w = grid.safe_x - grid.LOGO_CLEAR_LEFT_X
-        title_mob = _ch04_scaled_lbl(f"{REPORTED_SAVINGS_SHORT_AR} دولار: توفير؟", max_width=full_hdr_w, color=C.TEXT, size=SIZE.main_title, alignment="RIGHT", weight=BOLD)
+        title_mob = _ch04_scaled_lbl(f"{EPISODE_FACTS.reported_savings_short_ar} دولار: توفير؟", max_width=full_hdr_w, color=C.TEXT, size=SIZE.main_title, alignment="RIGHT", weight=BOLD)
 
         speaker_name = _ch04_scaled_lbl("مصطفى الموسوي", max_width=info_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
         speaker_sub = _ch04_scaled_lbl("تصريح 10 كانون الأول", max_width=info_w, color=C.GOLD_LIGHT, size=SIZE.body, alignment="RIGHT", weight=NORMAL)
@@ -977,8 +962,8 @@ class S27SavingClaim(ShotScene):
         eq_strip = rtl_row(save_col, neq_badge, rev_col, buff=0.34)
 
         rule = divider(color=gold_c, width=info_w, stroke_width=1.6, opacity=0.68)
-        b1 = _ch04_scaled_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=SIZE.body, weight=NORMAL)
-        b2 = _ch04_scaled_bullet("التوفير الإداري لا يساوي الإيراد الجديد", CORAL, info_w, size=SIZE.body, weight=NORMAL)
+        b1 = ar_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=SIZE.body, weight=NORMAL)
+        b2 = ar_bullet("التوفير الإداري لا يساوي الإيراد الجديد", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         bullets_block = rtl_stack(b1, b2, buff=0.18, aligned_edge=RIGHT)
 
         secondary_block = rtl_stack(speaker_block, eq_strip, rule, bullets_block, buff=0.26, aligned_edge=RIGHT)
@@ -1042,8 +1027,7 @@ class S28SalesNotProfit(ShotScene):
         col_w = 4.65
 
         sales_tower = tower_3d(height=1.78, width=1.45, depth=0.42, color=gold_c, fill_opacity=0.92, tilt_deg=(16, -20))
-        sales_plinth = plinth_3d(width=1.95, color=gold_c, height=0.10, depth=0.46, fill_opacity=0.80, tilt_deg=(16, -20)).next_to(sales_tower, DOWN, buff=0.04)
-        sales_3d = VGroup(sales_plinth, sales_tower)
+        sales_3d, sales_plinth = plinth_with_mob(sales_tower, gold_c, width=1.95, height=0.10, depth=0.46, fill_opacity=0.80, buff=0.04, tilt_deg=(16, -20))
 
         sales_hero = _ch04_lbl(f"{ECOMMERCE_SALES_AR} دولار", max_width=col_w, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="RIGHT", weight=BOLD)
         r_head = _ch04_scaled_lbl("حجم المبيعات 100%", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
@@ -1052,7 +1036,7 @@ class S28SalesNotProfit(ShotScene):
         r_col = rtl_row(divider(color=gold_c, width=0.055, height=float(r_stack.height), orientation="v", style="bar"), r_stack, buff=0.22, aligned_edge=UP)
 
         _flat_row, _flat_r, funnel_arr, _flat_l, _flat_s, _flat_ps, _flat_p = ch04_build_s28_sales_vs_profit_visual(
-            ECOMMERCE_SALES_AR, CORPORATE_TAX_RATE_PERCENT
+            ECOMMERCE_SALES_AR, EPISODE_FACTS.corporate_tax_rate_percent
         )
 
         profit_ghost = RoundedRectangle(corner_radius=0.06, width=1.45, height=1.78, fill_color=C.TEAL_SURFACE, fill_opacity=0.55, stroke_color=C.TEAL_LIGHT, stroke_width=1.8, stroke_opacity=0.92)
@@ -1061,7 +1045,7 @@ class S28SalesNotProfit(ShotScene):
         profit_3d = VGroup(profit_plinth, profit_ghost, profit_slice)
 
         tax_hero = rtl_row(
-            pct_num(str(CORPORATE_TAX_RATE_PERCENT), size=SIZE.card_title, color=C.TEAL_LIGHT, weight=BOLD),
+            pct_num(str(EPISODE_FACTS.corporate_tax_rate_percent), size=SIZE.card_title, color=C.TEAL_LIGHT, weight=BOLD),
             _ch04_scaled_lbl("ضريبة أرباح", max_width=2.85, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD),
             buff=0.20,
         )
@@ -1120,12 +1104,12 @@ class S29TheMath(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone(PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR, accent=GOLD, title_size=SIZE.main_title)
         teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
-        tax_pct = ar_numeric_expr(f"{CORPORATE_TAX_RATE_PERCENT}%")
+        tax_pct = ar_numeric_expr(f"{EPISODE_FACTS.corporate_tax_rate_percent}%")
 
         specs = [
-            (0.40, teal_c, 0.95, str(PROFIT_TAX_LOW_MILLIONS), C.TEAL_LIGHT, 0.76),
-            (0.76, gold_c, 0.95, str(PROFIT_TAX_HIGH_MILLIONS), C.GOLD_LIGHT, 0.76),
-            (2.48, coral_c, 0.96, str(IMPOSSIBLE_TAX_CEILING_MILLIONS), C.CORAL_TINT, 0.82),
+            (0.40, teal_c, 0.95, str(EPISODE_FACTS.profit_tax_low_millions), C.TEAL_LIGHT, 0.76),
+            (0.76, gold_c, 0.95, str(EPISODE_FACTS.profit_tax_high_millions), C.GOLD_LIGHT, 0.76),
+            (2.48, coral_c, 0.96, str(EPISODE_FACTS.impossible_tax_ceiling_millions), C.CORAL_TINT, 0.82),
         ]
         towers = VGroup(*[
             tower_3d(height=h, width=0.68, depth=0.38, color=col, fill_opacity=op, tilt_deg=(16, -20))
@@ -1144,11 +1128,11 @@ class S29TheMath(ShotScene):
 
         bars = bar_chart_rtl(
             [
-                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", TEAL),
-                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", PROFIT_TAX_HIGH_MILLIONS, f"{PROFIT_TAX_HIGH_MILLIONS} مليون دولار", GOLD),
-                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", IMPOSSIBLE_TAX_CEILING_MILLIONS, f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار", CORAL),
+                (f"هامش {ar_numeric_expr('10%')} (ضريبة {tax_pct})", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", TEAL),
+                (f"هامش {ar_numeric_expr('20%')} (ضريبة {tax_pct})", EPISODE_FACTS.profit_tax_high_millions, f"{EPISODE_FACTS.profit_tax_high_millions} مليون دولار", GOLD),
+                (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", EPISODE_FACTS.impossible_tax_ceiling_millions, f"{EPISODE_FACTS.impossible_tax_ceiling_millions} مليون دولار", CORAL),
             ],
-            max_value=float(IMPOSSIBLE_TAX_CEILING_MILLIONS),
+            max_value=float(EPISODE_FACTS.impossible_tax_ceiling_millions),
             width=7.10, bar_height=0.12, depth=0.08, row_buff=0.32,
             label_size=26, value_size=38, value_weight="BOLD",
         )
@@ -1212,10 +1196,10 @@ class S29bImpossible840(ShotScene):
             scrims=(("top", 0.88, 0.44), ("bottom", 0.92, 0.54)),
         )
         grid = rtl_grid()
-        pct_of_b = round(IMPOSSIBLE_TAX_CEILING_MILLIONS / 10)
-        shortfall = 1000 - IMPOSSIBLE_TAX_CEILING_MILLIONS
+        pct_of_b = round(EPISODE_FACTS.impossible_tax_ceiling_millions / 10)
+        shortfall = 1000 - EPISODE_FACTS.impossible_tax_ceiling_millions
         coral_c = ui_color(CORAL, C.BG)
-        hdr = grid.header_zone(f"فرض المستحيل: {IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone(f"فرض المستحيل: {EPISODE_FACTS.impossible_tax_ceiling_millions} مليون", accent=CORAL, title_size=SIZE.main_title)
 
         gauge = radial_gauge_3d(
             pct_of_b / 100.0,
@@ -1235,8 +1219,8 @@ class S29bImpossible840(ShotScene):
                 _m.set_color(C.CREAM)
         pbar = progress_bar_rtl(
             "السقف",
-            IMPOSSIBLE_TAX_CEILING_MILLIONS / 1000.0,
-            value_text=f"{IMPOSSIBLE_TAX_CEILING_MILLIONS} مليون دولار",
+            EPISODE_FACTS.impossible_tax_ceiling_millions / 1000.0,
+            value_text=f"{EPISODE_FACTS.impossible_tax_ceiling_millions} مليون دولار",
             color=GOLD,
             width=7.30,
             height=0.11,

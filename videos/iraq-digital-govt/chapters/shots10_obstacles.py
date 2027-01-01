@@ -19,11 +19,7 @@ import numpy as np
 from episode_facts import (
     DISPUTE_MECHANISM_CAVEAT_AR,
     DISPUTE_PROTECTION_HEDGED_AR,
-    QI_INTL_COMMISSION_HIGH_PCT,
-    QI_INTL_COMMISSION_LOW_PCT,
-    QI_LOCAL_COMMISSION_PCT,
-    QI_SMALL_TICKET_THRESHOLD_AR,
-    QI_TXN_CAP_IQD_AR,
+    EPISODE_FACTS,
 )
 from manim import (
     DOWN,
@@ -54,6 +50,11 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar,
+    centered_stack,
+    fg_float,
+    fg_float_pulse,
+    fg_pulse,
     ar_paragraph,
     ar_title,
     bar_chart_rtl,
@@ -69,14 +70,13 @@ from chapters._helpers import (
     speedometer_gauge,
 )
 from components import ShotScene
-from components.arabic import ar, ar_body_line, ar_numeric_expr
+from components.arabic import ar_body_line, ar_numeric_expr
 from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET, bignum, build_inline_metric_unit, fit_arabic_text
 from components.charts import animate_speedometer_gauge, gauge_rtl
 from components.icons import brand_lockup, load_brand_icon, load_icon, load_product_logo
 from components.layout import (
     align_rtl_columns,
     bounded_scan_line,
-    centered_stack,
     clamp_scan_line_to_parent,
     divider,
     split_columns,
@@ -88,6 +88,8 @@ from components.shot_helpers import (
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_scan_line,
+    grow_rtl_bars,
+    sweep_scan_line,
 )
 from components.three_d import server_rack, bank_card_3d, block_3d, dossier_3d, frame_3d_safe, pedestal_3d
 from components.tokens import (
@@ -332,22 +334,6 @@ def browser_screen_mockup(
     return browser
 
 
-def _grow_rtl_bars(bars, *, min_w: float = 0.06, bar_rt: float = 1.0, lag_ratio: float = 0.18, run_time: float = 1.35):
-    """Build a staggered RTL bar-growth animation anchored to each bar's right edge."""
-    anims = []
-    for b in bars:
-        right_x, full_w = b.get_right()[0], b.width
-        anims.append(
-            UpdateFromAlphaFunc(
-                b,
-                lambda m, a, rx=right_x, wf=full_w: m.stretch_to_fit_width(max(min_w, wf * a)).align_to([rx, 0, 0], RIGHT),
-                run_time=bar_rt,
-                rate_func=EASE.enter,
-            )
-        )
-    return LaggedStart(*anims, lag_ratio=lag_ratio, run_time=run_time)
-
-
 def _fan_blades(radius: float = 0.34, color: str = VIOLET) -> VGroup:
     """Spinning 4-blade cooling fan mobject."""
     ring = Circle(radius=radius, color=color, fill_color=C.PANEL_DARK, fill_opacity=0.92, stroke_width=2.6)
@@ -488,10 +474,7 @@ class S77AppBreaksDayOne(ShotScene):
                 Indicate(pbar.fill, color=CORAL, scale_factor=1.06, run_time=0.95),
             ]),
             place_head=False,
-            fg_motion=[
-                ("float", phone_ui, {"amp": 0.03, "freq": 1.5}),
-                ("spin", phone_ui.scan_arc, {"rate": 0.85, "about_point": phone_ui.bio_ring.get_center()}),
-            ],
+            fg_motion=[*fg_float(phone_ui, freq=1.5), ("spin", phone_ui.scan_arc, {"rate": 0.85, "about_point": phone_ui.bio_ring.get_center()})],
         )
 
 
@@ -572,11 +555,7 @@ class S78ThreeObstacles(ShotScene):
                 Indicate(train_ring.arc, color=GOLD, scale_factor=1.06, run_time=1.0),
             ]),
             place_head=False,
-            fg_motion=[
-                ("pulse", col1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
-                ("pulse", col2, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.0}),
-                ("pulse", col3, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 2.0}),
-            ],
+            fg_motion=[*fg_pulse(col1, base_opacity=0.88, amp=0.10, freq=1.9), *fg_pulse(col2, base_opacity=0.88, amp=0.10, freq=1.9, phase=1.0), *fg_pulse(col3, base_opacity=0.88, amp=0.10, freq=1.9, phase=2.0)],
         )
 
 
@@ -667,7 +646,7 @@ class S79ElectronicThenPaper(ShotScene):
                     ShowPassingFlash(rev_arrow.copy().set_stroke(GOLD, width=6.0), time_width=0.5, run_time=0.85),
                 ],
             ),
-            place_head=False, fg_motion=[("pulse", conveyor, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.1})],
+            place_head=False, fg_motion=fg_pulse(conveyor, base_opacity=0.86, amp=0.12, freq=2.1),
         )
 
 
@@ -740,7 +719,7 @@ class S80GatewaysUnavailable(ShotScene):
                 ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=0.95),
             ]),
             place_head=False,
-            fg_motion=[("float", global_ui, {"amp": 0.03, "freq": 1.4}), ("float", local_ui, {"amp": 0.03, "freq": 1.4, "phase": 1.2})],
+            fg_motion=[*fg_float(global_ui), *fg_float(local_ui, phase=1.2)],
         )
 
 
@@ -758,10 +737,10 @@ class S81QiGatewayFees(ShotScene):
         col_w = max(4.45, float(r_head.width))
         r_rule = divider(color=GOLD, width=col_w, stroke_width=2.4, opacity=0.72)
         rate1 = ar_body_line(
-            f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}",
+            f"محلي: {ar_numeric_expr(EPISODE_FACTS.qi_local_commission_pct)}",
             size=SIZE.body, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
         )
-        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
+        intl_range = f"{ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)} إلى {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}"
         rate2 = ar_body_line(
             f"دولي: {intl_range}",
             size=SIZE.body, color=C.CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
@@ -778,9 +757,9 @@ class S81QiGatewayFees(ShotScene):
         terminal, qi_card, accent_rule = self._build_qi_terminal()
         chart = bar_chart_rtl(
             [
-                ("محلي · كي", 1.0, QI_LOCAL_COMMISSION_PCT, C.TEAL_LIGHT),
-                ("دولي · أدنى", 2.0, QI_INTL_COMMISSION_LOW_PCT, C.GOLD_LIGHT),
-                ("دولي أعلى", 2.75, QI_INTL_COMMISSION_HIGH_PCT, C.CORAL_SOFT),
+                ("محلي · كي", 1.0, EPISODE_FACTS.qi_local_commission_pct, C.TEAL_LIGHT),
+                ("دولي · أدنى", 2.0, EPISODE_FACTS.qi_intl_commission_low_pct, C.GOLD_LIGHT),
+                ("دولي أعلى", 2.75, EPISODE_FACTS.qi_intl_commission_high_pct, C.CORAL_SOFT),
             ],
             max_value=3.5,
             width=4.65,
@@ -804,10 +783,10 @@ class S81QiGatewayFees(ShotScene):
         cine(
             self, p, hdr, [terminal, vdiv, chart],
             motion=play_motion(
-                lambda: _grow_rtl_bars([r.fill for r in chart.rows], min_w=0.06, bar_rt=1.0, lag_ratio=0.18, run_time=1.35),
+                lambda: grow_rtl_bars(chart, min_w=0.06, bar_rt=1.0, lag_ratio=0.18, run_time=1.35),
                 lambda: ShowPassingFlash(accent_rule.copy().set_stroke(TEAL, width=6.5), time_width=0.5, run_time=0.85),
             ),
-            place_head=False, fg_motion=[("float", terminal, {"amp": 0.03, "freq": 1.5})],
+            place_head=False, fg_motion=fg_float(terminal, freq=1.5),
         )
 
 
@@ -829,7 +808,7 @@ class S81bSaleEffect(ShotScene):
             "2,000", "دينار", value_size=64, unit_size=SIZE.body, value_color=GOLD, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.16
         )
         r_top = rtl_row(r_card, r_hero, buff=0.22, aligned_edge=ORIGIN)
-        r_rate = ar_body_line(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        r_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)}", size=SIZE.body, weight="NORMAL", color=C.GOLD_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         r_bar = rtl_row(
             block_3d(4.42, 0.16, 0.12, TEAL, fill_opacity=0.92, tilt_deg=(10, 0)),
             block_3d(0.18, 0.16, 0.16, GOLD, fill_opacity=0.98, tilt_deg=(10, 0)),
@@ -844,7 +823,7 @@ class S81bSaleEffect(ShotScene):
             "2,750", "دينار", value_size=64, unit_size=SIZE.body, value_color=CORAL, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.16
         )
         l_top = rtl_row(l_card, l_hero, buff=0.22, aligned_edge=ORIGIN)
-        l_rate = ar_body_line(f"دولي · {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}", size=SIZE.body, weight="NORMAL", color=C.CORAL_SOFT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
+        l_rate = ar_body_line(f"دولي · {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}", size=SIZE.body, weight="NORMAL", color=C.CORAL_SOFT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         l_bar = rtl_row(
             block_3d(4.36, 0.16, 0.12, TEAL, fill_opacity=0.92, tilt_deg=(10, 0)),
             block_3d(0.24, 0.16, 0.16, CORAL, fill_opacity=0.98, tilt_deg=(10, 0)),
@@ -875,7 +854,7 @@ class S81bSaleEffect(ShotScene):
                 _pulse_seq((r_hero, l_hero), scale=1.06, run_time=0.95),
             ]),
             place_head=False,
-            fg_motion=[("pulse", right_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}), ("pulse", left_col, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.2})],
+            fg_motion=[*fg_pulse(right_col, base_opacity=0.88, amp=0.10, freq=1.9), *fg_pulse(left_col, base_opacity=0.88, amp=0.10, freq=1.9, phase=1.2)],
         )
 
 
@@ -899,7 +878,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         cap_meter = progress_bar_rtl(
             "سقف العمولة",
             1.0,
-            value_text=QI_TXN_CAP_IQD_AR,
+            value_text=EPISODE_FACTS.qi_txn_cap_iqd_ar,
             is_percent=False,
             color=GOLD,
             width=4.70,
@@ -910,7 +889,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         )
         if getattr(cap_meter, "value_mob", None) is not None:
             cap_meter.value_mob.set_color(C.CREAM)
-        r_rate = ar_body_line(f"محلي: {ar_numeric_expr(QI_LOCAL_COMMISSION_PCT)}", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT")
+        r_rate = ar_body_line(f"محلي: {ar_numeric_expr(EPISODE_FACTS.qi_local_commission_pct)}", size=SIZE.body, color=C.CREAM, max_width=4.8, alignment="RIGHT")
         r_inner = Group(r_head, r_brand, gw_card, cap_meter, r_rate).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         r_rail = divider(color=TEAL, height=r_inner.height, orientation="v", stroke_width=2.6, opacity=1.0)
         right_unit = rtl_row(r_rail, r_inner, buff=0.26, aligned_edge=UP)
@@ -958,7 +937,7 @@ class S81cGatewayCapMiniApp(ShotScene):
                 ShowPassingFlash(vdiv.copy().set_stroke(GOLD, width=5.5), time_width=0.45, run_time=1.0),
             ]),
             place_head=False,
-            fg_motion=[("float", right_unit, {"amp": 0.03, "freq": 1.4}), ("float", left_unit, {"amp": 0.03, "freq": 1.4, "phase": 1.2})],
+            fg_motion=[*fg_float(right_unit), *fg_float(left_unit, phase=1.2)],
         )
 
 
@@ -1048,14 +1027,8 @@ class S81dLocal(ShotScene):
         attach_fg_pulse(self, chip, base_opacity=0.80, amp=0.18, freq=2.2)
 
         def _qr_sweep():
-            xl, xr = qr_frame.get_left()[0] + 0.08, qr_frame.get_right()[0] - 0.08
-            yt, yb = qr_frame.get_top()[1] - 0.12, qr_frame.get_bottom()[1] + 0.12
             return [
-                UpdateFromAlphaFunc(
-                    qr_scan,
-                    lambda m, a: m.put_start_and_end_on([xl, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0], [xr, yt - (yt - yb) * abs(math.sin(a * math.pi)), 0.0]),
-                    run_time=1.15,
-                ),
+                sweep_scan_line(qr_scan, run_time=1.15),
                 Indicate(chip, color=GOLD, scale_factor=1.25, run_time=0.95),
                 _pulse_seq((r_bar[1], l_bar[1]), scale=1.15, run_time=0.95),
             ]
@@ -1064,7 +1037,7 @@ class S81dLocal(ShotScene):
             self, p, hdr, [right_col, vdiv, left_col, footer],
             motion=play_motion(_qr_sweep),
             place_head=False,
-            fg_motion=[("pulse", r_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}), ("pulse", l_bar[1], {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0, "phase": 1.2})],
+            fg_motion=[*fg_pulse(r_bar[1], base_opacity=0.88, amp=0.10), *fg_pulse(l_bar[1], base_opacity=0.88, amp=0.10, phase=1.2)],
         )
 
 
@@ -1089,7 +1062,7 @@ class S81d2Small(ShotScene):
         )
         r_top = rtl_row(shield_grp, r_hero, buff=0.28)
         r_sub = ar_body_line(
-            f"جوه {QI_SMALL_TICKET_THRESHOLD_AR}",
+            f"جوه {EPISODE_FACTS.qi_small_ticket_threshold_ar}",
             size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True,
         )
         slider_track = divider(color=C.BORDER, width=4.4, stroke_width=2.4, opacity=0.75)
@@ -1214,7 +1187,7 @@ class S81eQiMerchantChannels(ShotScene):
         grid = rtl_grid()
         hdr = grid.header_zone("قنوات كي للتاجر", accent=GOLD, title_size=SIZE.main_title)
 
-        intl_range = f"{ar_numeric_expr(QI_INTL_COMMISSION_LOW_PCT)} إلى {ar_numeric_expr(QI_INTL_COMMISSION_HIGH_PCT)}"
+        intl_range = f"{ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_low_pct)} إلى {ar_numeric_expr(EPISODE_FACTS.qi_intl_commission_high_pct)}"
         mini_range = f"{ar_numeric_expr('2%')} إلى {ar_numeric_expr('6%')}"
         r1, b1 = self._channel_row("الدفع بواسطة كي", [f"محلي: {ar_numeric_expr('1%')}", f"دولي: {intl_range}"], C.TEAL_LIGHT, 0.48, logo_file="qi.svg", device_kind="card")
         r2, b2 = self._channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg", device_kind="qr")
@@ -1227,13 +1200,9 @@ class S81eQiMerchantChannels(ShotScene):
 
         cine(
             self, p, hdr, [r1, h1, r2, h2, r3],
-            motion=play_motion(lambda: _grow_rtl_bars((b1, b2, b3), min_w=0.08, bar_rt=1.05, lag_ratio=0.20, run_time=1.35)),
+            motion=play_motion(lambda: grow_rtl_bars((b1, b2, b3), min_w=0.08, bar_rt=1.05, lag_ratio=0.20, run_time=1.35)),
             place_head=False,
-            fg_motion=[
-                ("pulse", r1, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9}),
-                ("pulse", r2, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 1.0}),
-                ("pulse", r3, {"base_opacity": 0.88, "amp": 0.10, "freq": 1.9, "phase": 2.0}),
-            ],
+            fg_motion=[*fg_pulse(r1, base_opacity=0.88, amp=0.10, freq=1.9), *fg_pulse(r2, base_opacity=0.88, amp=0.10, freq=1.9, phase=1.0), *fg_pulse(r3, base_opacity=0.88, amp=0.10, freq=1.9, phase=2.0)],
         )
 
 
@@ -1317,7 +1286,7 @@ class S82EcommerceSystem(ShotScene):
                 lambda: Indicate(reg_rows[3], color=CORAL, scale_factor=1.08, run_time=0.75),
             ),
             place_head=False,
-            fg_motion=[("float", storefront, {"amp": 0.03, "freq": 1.4}), ("pulse", flow_pkts, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2})],
+            fg_motion=fg_float_pulse(storefront, flow_pkts, base_opacity=0.86, pulse_amp=0.12, pulse_freq=2.2),
         )
 
 
@@ -1400,7 +1369,7 @@ class S83NoDisputeMechanism(ShotScene):
                 lambda: [Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.56, run_time=0.65), Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75)],
             ),
             place_head=False,
-            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), ("pulse", pkts_r, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.0})],
+            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), *fg_pulse(pkts_r, base_opacity=0.84, amp=0.14)],
         )
 
 
@@ -1464,7 +1433,7 @@ class S84AiNeedsGround(ShotScene):
                 LaggedStart(*[Indicate(d, color=C.CREAM, scale_factor=1.6) for d in leds], lag_ratio=0.18, run_time=1.45),
                 ShowPassingFlash(uplink_wave.copy().set_stroke(GOLD, width=5.5), time_width=0.5, run_time=1.2),
             ]),
-            place_head=False, fg_motion=[("float", rack_unit, {"amp": 0.03, "freq": 1.4})],
+            place_head=False, fg_motion=fg_float(rack_unit),
         )
 
 
@@ -1595,5 +1564,5 @@ class S86SameSlogan(ShotScene):
         cine(
             self, p, hdr, [pair],
             motion=play_motion(_wave_osc),
-            place_head=False, fg_motion=[("float", pair, {"amp": 0.025, "freq": 1.35})],
+            place_head=False, fg_motion=fg_float(pair, amp=0.025, freq=1.35),
         )

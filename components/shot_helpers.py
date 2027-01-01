@@ -2772,6 +2772,90 @@ def _pulse_seq(mobs, scale: float = 1.04, run_time: float = 1.2):
     )
 
 
+def grow_rtl_bars(
+    bars_or_chart,
+    *,
+    min_w: float = 0.06,
+    bar_rt: float = 1.0,
+    lag_ratio: float = 0.18,
+    run_time: float | None = None,
+    rate_func=None,
+):
+    """Return a staggered RTL bar-growth animation anchored to each bar's right edge.
+
+    Accepts either a `bar_chart_rtl` object (with `.rows` containing `.fill`) or an iterable of bar mobjects.
+    """
+    rows = getattr(bars_or_chart, "rows", None)
+    bars = [getattr(r, "fill", None) for r in rows] if rows is not None else list(bars_or_chart)
+    rf = EASE.enter if rate_func is None else rate_func
+    anims = []
+    for bar in bars:
+        if bar is None or (hasattr(bar, "__len__") and len(bar) == 0):
+            continue
+        full_w = float(getattr(bar, "width", 0.0))
+        if full_w <= 1e-4:
+            continue
+        target_w = max(full_w, float(min_w))
+        right_edge = bar.get_right().copy()
+
+        def _grow_bar(mob, alpha, _tw=target_w, _re=right_edge, _mw=float(min_w)):
+            w = max(_mw, _tw * max(0.02, float(alpha)))
+            mob.stretch_to_fit_width(w)
+            mob.align_to(_re, RIGHT)
+
+        anims.append(UpdateFromAlphaFunc(bar, _grow_bar, run_time=bar_rt, rate_func=rf))
+    kwargs = {"lag_ratio": lag_ratio}
+    if run_time is not None:
+        kwargs["run_time"] = run_time
+    return LaggedStart(*anims, **kwargs)
+
+
+def grow_vertical_bars(
+    bars,
+    *,
+    min_h: float = 0.08,
+    run_time: float = 1.05,
+    rate_func=None,
+) -> list:
+    """Return vertical bar-growth animations growing each bar upward from its bottom edge."""
+    rf = EASE.enter if rate_func is None else rate_func
+    anims = []
+    for bar in bars:
+        if bar is None:
+            continue
+        base_pt = bar.get_bottom().copy()
+        target_h = max(float(getattr(bar, "height", 0.0)), float(min_h))
+
+        def _grow_col(mob, alpha, _bp=base_pt, _th=target_h, _mh=float(min_h)):
+            h = max(_mh, _th * max(0.02, float(alpha)))
+            mob.stretch_to_fit_height(h)
+            mob.align_to(_bp, DOWN)
+
+        anims.append(UpdateFromAlphaFunc(bar, _grow_col, run_time=run_time, rate_func=rf))
+    return anims
+
+
+def sweep_scan_line(
+    scan_line,
+    *,
+    bounds: tuple[float, float, float, float] | None = None,
+    run_time: float = 1.25,
+    rate_func=None,
+):
+    """Return a vertical harmonic scanline-sweep animation bounded to `(x_l, x_r, y_bot, y_top)`."""
+    x_l, x_r, y_bot, y_top = bounds if bounds is not None else scan_line.scan_bounds
+    span_y = float(y_top) - float(y_bot)
+
+    def _sweep(mob, alpha):
+        y = float(y_top) - span_y * abs(math.sin(float(alpha) * math.pi))
+        mob.put_start_and_end_on([float(x_l), y, 0.0], [float(x_r), y, 0.0])
+
+    kwargs = {"run_time": run_time}
+    if rate_func is not None:
+        kwargs["rate_func"] = rate_func
+    return UpdateFromAlphaFunc(scan_line, _sweep, **kwargs)
+
+
 def play_motion(*steps):
     """Build a reusable `motion(scene)` callback from lazy animation factories.
 
@@ -2806,7 +2890,7 @@ __all__ = [
     "centered_stack", "labeled_visual", "split_columns",
     "ChapterPlateEngine",
     "shot_big", "shot_bignum",
-    "_pulse_seq", "play_motion",
+    "_pulse_seq", "grow_rtl_bars", "grow_vertical_bars", "sweep_scan_line", "play_motion",
     "ShotMotionController", "get_shot_motion_controller", "attach_fg_updater",
     "attach_fg_float", "attach_fg_flow_packets", "attach_fg_spin", "attach_fg_scan_line", "attach_fg_pulse", "clear_fg_motion",
     "layout_portrait_shot",

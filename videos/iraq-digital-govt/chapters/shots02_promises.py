@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from episode_facts import (
     CANONICAL_MINISTRY_NAME_AR,
-    CASH_OUTSIDE_BANKS_PERCENT,
+    EPISODE_FACTS,
     MUDHER_SALIH_TITLE_AR,
 )
 from manim import (
@@ -39,7 +39,6 @@ from chapters._helpers import (
     bar_chart_rtl,
     chapter_plate as _ch02_plate,
     framed_portrait_clean,
-    gauge_rtl,
     iraq_pass_phone,
     rtl_grid,
     rtl_row,
@@ -52,6 +51,7 @@ from components.cards import (
     boxless_callout as _boxless_callout,
     layout_portrait_shot,
 )
+from components.charts import gauge_rtl
 from components.icons import load_product_logo
 from components.icons import load_icon
 from components.layout import (
@@ -162,7 +162,7 @@ def ch02_build_s12_total_1048():
     """Build the 3 concrete visuals, proportional split bar, KPI equation row, and
     caveat bar for S12Total1048 (457 paper + 591 electronic = 1,048 total)."""
     from manim import DOWN, LEFT, RIGHT, UP, Dot, Group, RoundedRectangle, VGroup
-    from components.arabic import ar as _ar_core
+    from chapters._helpers import ar as _ar_core
     from components.cards import boxless_callout
     from components.icons import load_product_logo
     from components.layout import divider
@@ -248,7 +248,7 @@ def ch02_build_s12_total_1048():
 
 def _ch02_merge_entity(label: str, accent_col: str, *, is_ur: bool):
     """Build a boxless Ur Portal or IraqPass entity badge (emblem + title + accent rule)."""
-    from components.arabic import ar as _ar_core
+    from chapters._helpers import ar as _ar_core
     from components.tokens import text_color
 
     emblem = (
@@ -833,15 +833,15 @@ class S17Cash94(ShotScene):
     def construct(self):
         plate_mob = _ch02_plate("piggy.jpg", darken=0.26, tint=0.34, focus=(0.48, 0.56))
         grid = rtl_grid()
-        hdr = grid.header_zone(f"{CASH_OUTSIDE_BANKS_PERCENT}% خارج المصارف", accent=CORAL, title_size=SIZE.main_title)
+        hdr = grid.header_zone(f"{EPISODE_FACTS.cash_outside_banks_percent}% خارج المصارف", accent=CORAL, title_size=SIZE.main_title)
         gauge = radial_gauge_3d(
-            CASH_OUTSIDE_BANKS_PERCENT / 100.0,
+            EPISODE_FACTS.cash_outside_banks_percent / 100.0,
             outer_radius=1.74,
             inner_radius=1.58,
             depth=0.14,
             color=C.CORAL_TINT,
             track_color=C.TEAL_LIGHT,
-            center_label=f"{CASH_OUTSIDE_BANKS_PERCENT}%",
+            center_label=f"{EPISODE_FACTS.cash_outside_banks_percent}%",
             subtitle="خارج المصارف",
             label_size=54,
             subtitle_size=26,
@@ -852,7 +852,7 @@ class S17Cash94(ShotScene):
             if hasattr(_m, "text"):
                 _m.set_color(C.CREAM)
         bars = bar_chart_rtl(
-            [("خارج المصارف", CASH_OUTSIDE_BANKS_PERCENT, f"{CASH_OUTSIDE_BANKS_PERCENT}%", C.CORAL_TINT), ("داخل المصارف", 100 - CASH_OUTSIDE_BANKS_PERCENT, f"{100 - CASH_OUTSIDE_BANKS_PERCENT}%", C.TEAL_LIGHT)],
+            [("خارج المصارف", EPISODE_FACTS.cash_outside_banks_percent, f"{EPISODE_FACTS.cash_outside_banks_percent}%", C.CORAL_TINT), ("داخل المصارف", 100 - EPISODE_FACTS.cash_outside_banks_percent, f"{100 - EPISODE_FACTS.cash_outside_banks_percent}%", C.TEAL_LIGHT)],
             max_value=100.0, width=6.95, bar_height=0.12, depth=0.08, row_buff=0.28,
             label_size=26, label_weight=NORMAL, label_color=C.CREAM, value_weight=BOLD, is_percent=True,
         )

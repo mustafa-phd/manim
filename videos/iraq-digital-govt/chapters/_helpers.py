@@ -9,14 +9,12 @@ from __future__ import annotations
 from functools import partial
 
 from components.arabic import ar, ar_paragraph, ar_title
-from components.badges import GOLD
+from components.badges import GOLD, fit_arabic_text
 from components.cards import rtl_grid, smartphone_mockup
 from components.charts import (
     bar_chart_rtl,
-    gauge_rtl,
     progress_bar_rtl,
     speedometer_gauge,
-    timeline_nodes_rtl,
 )
 from components.layout import (
     centered_stack,
@@ -24,6 +22,7 @@ from components.layout import (
     rtl_row,
     rtl_stack,
     scaled_ar_label as _scaled_ar_label,
+    scaled_bullet_line as _scaled_bullet_line,
 )
 from components.realmedia import bg as _bg
 from components.shot_helpers import (
@@ -37,7 +36,7 @@ from components.shot_helpers import (
     show_shot as _show_shot,
 )
 from components.three_d import plinth_3d
-from components.tokens import C
+from components.tokens import C, SIZE
 
 # Episode-specific 4K chapter plate engines for iraq-digital-govt
 CH02_PLATES = ChapterPlateEngine("ch02_04", cache_subdir="graded", center_mode=False)
@@ -133,6 +132,15 @@ cine_cued_hud = partial(_cine, mode="cued")
 cine_graph_hud = partial(_cine, mode="graph")
 cue_word_timestamps = partial(_cue_word_timestamps, relative=True)
 ar_scaled = partial(_scaled_ar_label, fit_via_scale=True)
+ar_bullet = partial(
+    _scaled_bullet_line,
+    dot_radius=0.056,
+    buff=0.16,
+    text_pad=0.30,
+    use_ui_color=True,
+    weight="NORMAL",
+    fit_via_scale=False,
+)
 ch08_10_plate = partial(
     chapter_plate,
     engine=None,
@@ -141,6 +149,38 @@ ch08_10_plate = partial(
     tint=0.45,
     scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
 )
+
+_UNSET = object()
+
+
+def ar_line(
+    text: str,
+    max_width: float,
+    *,
+    size: int = SIZE.body,
+    color: str = C.CREAM,
+    weight: str | None = None,
+    bg: str = C.BG,
+    aligned_edge=_UNSET,
+    **kwargs,
+):
+    """Canonical single-line RTL Arabic text helper wrapping `fit_arabic_text`."""
+    from manim import RIGHT
+
+    edge = RIGHT if aligned_edge is _UNSET else aligned_edge
+    call_kw = {
+        "max_width": max_width,
+        "size": size,
+        "color": color,
+        "bg": bg,
+        "max_lines": 1,
+        "aligned_edge": edge,
+        "strict_single_line": True,
+        **kwargs,
+    }
+    if weight is not None:
+        call_kw["weight"] = weight
+    return fit_arabic_text(text, **call_kw)
 
 
 def plinth_with_mob(
@@ -152,12 +192,45 @@ def plinth_with_mob(
     depth: float = 0.22,
     fill_opacity: float = 0.88,
     buff: float = 0.14,
+    tilt_deg=_UNSET,
 ):
     """Assemble `mob` atop a matching 3D plinth (`Group(mob, plinth)`) and return `(group, plinth)`."""
     from manim import DOWN, Group
 
-    plinth = plinth_3d(width, accent, height=height, depth=depth, fill_opacity=fill_opacity)
+    plinth_kw = {"height": height, "depth": depth, "fill_opacity": fill_opacity}
+    if tilt_deg is not _UNSET:
+        plinth_kw["tilt_deg"] = tilt_deg
+    plinth = plinth_3d(width, accent, **plinth_kw)
     return Group(mob, plinth).arrange(DOWN, buff=buff), plinth
+
+
+def fg_float(
+    mob,
+    *,
+    amp: float = 0.03,
+    freq: float = 1.4,
+    phase: float | None = None,
+) -> list:
+    """Return a single-element foreground float motion spec list."""
+    opts: dict[str, float] = {"amp": amp, "freq": freq}
+    if phase is not None:
+        opts["phase"] = phase
+    return [("float", mob, opts)]
+
+
+def fg_pulse(
+    mob,
+    *,
+    base_opacity: float = 0.65,
+    amp: float = 0.25,
+    freq: float = 2.0,
+    phase: float | None = None,
+) -> list:
+    """Return a single-element foreground pulse motion spec list."""
+    opts: dict[str, float] = {"base_opacity": base_opacity, "amp": amp, "freq": freq}
+    if phase is not None:
+        opts["phase"] = phase
+    return [("pulse", mob, opts)]
 
 
 def fg_float_pulse(
@@ -166,14 +239,16 @@ def fg_float_pulse(
     *,
     amp: float = 0.03,
     freq: float = 1.4,
+    phase: float | None = None,
     base_opacity: float = 0.65,
     pulse_amp: float = 0.25,
     pulse_freq: float = 2.0,
+    pulse_phase: float | None = None,
 ) -> list:
     """Return the canonical float + plinth-pulse foreground motion spec list."""
     return [
-        ("float", float_mob, {"amp": amp, "freq": freq}),
-        ("pulse", pulse_mob, {"base_opacity": base_opacity, "amp": pulse_amp, "freq": pulse_freq}),
+        *fg_float(float_mob, amp=amp, freq=freq, phase=phase),
+        *fg_pulse(pulse_mob, base_opacity=base_opacity, amp=pulse_amp, freq=pulse_freq, phase=pulse_phase),
     ]
 
 
@@ -204,11 +279,14 @@ __all__ = [
     "CH02_PLATES",
     "CH05_PLATES",
     "CH11_PLATES",
-    "ChapterPlateEngine",
     "chapter_plate",
     "ch08_10_plate",
+    "ar_line",
     "ar_scaled",
+    "ar_bullet",
     "plinth_with_mob",
+    "fg_float",
+    "fg_pulse",
     "fg_float_pulse",
     "iraq_pass_phone",
     "smartphone_mockup",
@@ -222,9 +300,7 @@ __all__ = [
     "rtl_grid",
     "progress_bar_rtl",
     "bar_chart_rtl",
-    "gauge_rtl",
     "speedometer_gauge",
-    "timeline_nodes_rtl",
     "lock_2d_hud",
     "show_cued",
     "cine_cued_hud",

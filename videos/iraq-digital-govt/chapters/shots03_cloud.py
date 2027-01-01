@@ -21,9 +21,8 @@ from pipeline.common import _atomic_write_text
 
 from functools import partial
 
-from episode_facts import NDC_LAUNCH_AR
+from episode_facts import EPISODE_FACTS
 from manim import (
-    BOLD,
     DOWN,
     LEFT,
     NORMAL,
@@ -42,6 +41,10 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar_bullet,
+    ar_scaled,
+    ar_title,
+    centered_stack,
     CH02_PLATES,
     chapter_plate,
     rtl_grid,
@@ -57,11 +60,7 @@ from components.arabic import auto_isolate_bidi
 from components.icons import load_brand_icon
 from components.layout import (
     align_rtl_columns,
-    ar_single_label as _ar_single_label,
-    centered_stack,
     divider as _divider,
-    scaled_ar_label as _scaled_ar_label,
-    scaled_bullet_line as _scaled_bullet_line,
     split_columns,
 )
 from components.icons import load_icon
@@ -71,10 +70,6 @@ from components.tokens import C, EASE, SIZE, text_color, ui_color
 from components.badges import CORAL, GOLD, TEAL
 
 _ch03_plate = partial(chapter_plate, sat=1.12)
-
-_ch03_primary_lbl = partial(_ar_single_label, color=C.CREAM, size=SIZE.card_title, alignment="RIGHT", weight=BOLD)
-_ch03_secondary_lbl = partial(_scaled_ar_label, color=C.CREAM, size=26, alignment="RIGHT", weight=NORMAL)
-_ch03_secondary_bullet = partial(_scaled_bullet_line, dot_radius=0.056, text_pad=0.30, use_ui_color=True, weight=NORMAL, fit_via_scale=False)
 
 
 # ------------------------------------------------------------------ S18
@@ -257,12 +252,12 @@ class S18CloudPromise(ShotScene):
         map_col = ch03_build_s18_iraq_map_stage(C.INDIGO_MAP)
         v_div = _divider(color=violet_c, height=min(map_col.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
 
-        col_title = _ch03_primary_lbl("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT")
+        col_title = ar_title("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT", strict_single_line=True)
         shield_ic = load_icon("shield-lock-fill", height=0.44, color=ui_color(C.SKY_LIGHT, C.BG), bg=C.BG)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
         rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.58)
-        b1 = _ch03_secondary_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
-        b2 = _ch03_secondary_bullet("بلا قانون حماية", CORAL, 5.15, size=26)
+        b1 = ar_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
+        b2 = ar_bullet("بلا قانون حماية", CORAL, 5.15, size=26)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.28, aligned_edge=RIGHT)
 
         composition = split_columns(
@@ -345,7 +340,7 @@ class S19CloudExists(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone("السحابة موجودة قبل الوزارة", accent=TEAL, title_size=SIZE.main_title)
-        rack_2023 = ch03_build_server_rack_column(NDC_LAUNCH_AR, "المركز الوطني", TEAL, width=5.10)
+        rack_2023 = ch03_build_server_rack_column(EPISODE_FACTS.ndc_launch_ar, "المركز الوطني", TEAL, width=5.10)
         mou_2026 = ch03_build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.85)
         r_top_row, r_rule, r_icon, r_sub_lbl = rack_2023[0], rack_2023[1], rack_2023[2], rack_2023[3]
         l_top_row, l_rule, l_icon, l_sub_lbl = mou_2026[0], mou_2026[1], mou_2026[2], mou_2026[3]
@@ -432,15 +427,17 @@ class S19bGoogleCommerce(ShotScene):
                 Circle(radius=0.13, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.2),
                 Circle(radius=0.065, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0),
             )
-            tag_mob = _ch03_primary_lbl(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT")
+            tag_mob = ar_title(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT", strict_single_line=True)
             lbl_max_w = row_w - 0.65 if has_google else row_w
-            lbl_mob = _ch03_secondary_lbl(
+            lbl_mob = ar_scaled(
                 auto_isolate_bidi(label, allow_latin=True),
                 max_width=lbl_max_w,
                 color=lbl_fg,
                 size=26,
                 alignment="RIGHT",
+                weight=NORMAL,
                 allow_latin=True,
+                fit_via_scale=False,
             )
             if has_google:
                 g_logo = load_brand_icon("brands/google_color", paired_text=lbl_mob)
@@ -470,8 +467,8 @@ class S19bGoogleCommerce(ShotScene):
         rack_blades.next_to(rack_chassis, ORIGIN, buff=0)
         rack_model = VGroup(rack_chassis, rack_blades)
         visual_row = rtl_row(mou_doc, neq_sym, rack_model, buff=0.20)
-        vs_lbl1 = _ch03_primary_lbl("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER")
-        vs_lbl2 = _ch03_secondary_lbl("لا مركز بيانات مشتغلاً", max_width=4.75, color=C.CORAL_TINT, size=SIZE.body, alignment="CENTER")
+        vs_lbl1 = ar_title("مذكرة تفاهم فقط", max_width=4.75, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="CENTER", strict_single_line=True)
+        vs_lbl2 = ar_scaled("لا مركز بيانات مشتغلاً", max_width=4.75, color=C.CORAL_TINT, size=SIZE.body, alignment="CENTER", weight=NORMAL, fit_via_scale=False)
         vs_col = Group(visual_row, vs_lbl1, vs_lbl2).arrange(DOWN, buff=0.26)
         return vs_col, mou_doc, neq_sym, rack_model, rack_blades, vs_lbl1
 
@@ -584,19 +581,19 @@ class S20CloudQuestion(ShotScene):
         dup_racks = VGroup(_mini_rack(CORAL), x2_mob, _mini_rack(CORAL)).arrange(LEFT, buff=0.22)
 
         shield_ic = load_icon("shield-lock-fill", height=0.46, color=gold_c, bg=C.BG)
-        r_ttl_txt = _ch03_primary_lbl("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT")
+        r_ttl_txt = ar_title("مركز 2023", max_width=4.45, color=C.TEAL_LIGHT, size=SIZE.subhead, alignment="RIGHT", strict_single_line=True)
         r_ttl = rtl_row(shield_ic, r_ttl_txt, buff=0.18)
         r_rule = _divider(color=teal_c, width=5.05, stroke_width=2.6, opacity=0.84)
-        r_b1 = _ch03_secondary_bullet("البناء على القائم", TEAL, 5.05, size=SIZE.body, dot_radius=0.060)
-        r_b2 = _ch03_secondary_bullet("تجنب الازدواج", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
+        r_b1 = ar_bullet("البناء على القائم", TEAL, 5.05, size=SIZE.body, dot_radius=0.060)
+        r_b2 = ar_bullet("تجنب الازدواج", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         r_text = VGroup(r_ttl, r_rule, rtl_stack(r_b1, r_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         dup_ic = load_icon("shield-exclamation", height=0.46, color=coral_c, bg=C.BG)
-        l_ttl_txt = _ch03_primary_lbl("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT")
+        l_ttl_txt = ar_title("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT", strict_single_line=True)
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
         l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.72)
-        l_b1 = _ch03_secondary_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)
-        l_b2 = _ch03_secondary_bullet("ملكية البيانات؟", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
+        l_b1 = ar_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)
+        l_b2 = ar_bullet("ملكية البيانات؟", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
         v_div = _divider(color=gold_c, height=4.65, orientation="v", stroke_width=2.2, opacity=0.45)

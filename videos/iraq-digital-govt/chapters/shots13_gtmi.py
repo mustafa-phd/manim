@@ -34,6 +34,11 @@ from manim import (
 )
 
 from chapters._helpers import (
+    ar_title,
+    centered_stack,
+    fg_float,
+    fg_pulse,
+    ar_line,
     speedometer_gauge,
     CH11_PLATES,
     bar_chart_rtl,
@@ -47,15 +52,14 @@ from chapters._helpers import (
     rtl_stack,
 )
 from components import ShotScene
-from components.arabic import ar_body_line, ar_title
-from components.badges import bignum, fit_arabic_text
+from components.arabic import ar_body_line
+from components.badges import bignum
 from components.charts import animate_speedometer_gauge
 from components.cards import editorial_line as _editorial_line
 from components.layout import (
-    centered_stack,
     divider as _divider,
 )
-from components.shot_helpers import attach_fg_flow_packets
+from components.shot_helpers import attach_fg_flow_packets, grow_rtl_bars
 from components.three_d import (
     block_3d,
     cylinder_3d,
@@ -67,38 +71,7 @@ from components.three_d import (
 from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, GREEN, SKY, TEAL, VIOLET
 
-CREAM = C.CREAM
 GTMI_2DP = f"{GTMI_IRAQ_SCORE:.2f}"
-
-
-def _animate_bar_chart_growth(chart, *, run_time: float = 1.15):
-    """Return a LaggedStart animation growing every 3D RTL bar fill from right to left."""
-    from manim import LaggedStart, UpdateFromAlphaFunc
-
-    anims = []
-    for row in getattr(chart, "rows", ()):
-        fill = getattr(row, "fill", None)
-        if fill is None or len(fill) == 0 or float(getattr(fill, "width", 0.0)) <= 1e-4:
-            continue
-        target_w = max(float(fill.width), 0.04)
-        right_edge = fill.get_right().copy()
-
-        def _grow_bar(mob, alpha, _tw=target_w, _re=right_edge):
-            w = max(0.04, _tw * max(0.02, float(alpha)))
-            mob.stretch_to_fit_width(w)
-            mob.align_to(_re, RIGHT)
-
-        anims.append(UpdateFromAlphaFunc(fill, _grow_bar, run_time=run_time, rate_func=EASE.expressive))
-    return LaggedStart(*anims, lag_ratio=0.16)
-
-def _fg_hub_motion(gauge, *, pulse_freq: float = 2.0) -> list:
-    """Float a speedometer gauge while pulsing its outer hub ring."""
-    return [
-        ("float", gauge, {"amp": 0.03, "freq": 1.4}),
-        ("pulse", gauge.hub_outer, {"base_opacity": 0.78, "amp": 0.18, "freq": pulse_freq}),
-    ]
-
-
 
 
 def _build_unified_ministry_hub_3d(scene) -> Group:
@@ -186,13 +159,13 @@ class S102GtmiRecall(ShotScene):
             p,
             hdr,
             [(g_mob, "pop"), (divider, "fade")] + [(r, "rise") for r in pillars.rows],
-            fg_motion=_fg_hub_motion(g_mob),
+            fg_motion=fg_float_pulse(g_mob, g_mob.hub_outer, base_opacity=0.78, pulse_amp=0.18),
             grid=g,
             live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(g_mob, GTMI_IRAQ_SCORE, start_value=0.0, run_time=1.25),
-                        _animate_bar_chart_growth(pillars, run_time=1.15),
+                        grow_rtl_bars(pillars, min_w=0.04, bar_rt=1.15, lag_ratio=0.16, rate_func=EASE.expressive),
                     ],
                     1.25,
                     EASE.expressive,
@@ -248,16 +221,7 @@ class S102bCore60(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        lead = fit_arabic_text(
-            "البنية التقنية تعمل فعلاً",
-            max_width=6.45,
-            size=SIZE.card_title,
-            color=C.SKY_TINT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        lead = ar_line("البنية التقنية تعمل فعلاً", 6.45, size=SIZE.card_title, color=C.SKY_TINT)
         pt2 = _editorial_line("أعلى من المتوسط العام", GOLD, max_width=6.45, size=SIZE.body, color=C.TEXT_SOFT)
         left_col = rtl_stack(comp_bars, lead, pt2, buff=0.26, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, left_col, buff=0.46, aligned_edge=ORIGIN)
@@ -273,7 +237,7 @@ class S102bCore60(ShotScene):
                 (
                     [
                         animate_speedometer_gauge(g_mob, 60.48, start_value=0.0, run_time=1.20),
-                        _animate_bar_chart_growth(comp_bars, run_time=1.10),
+                        grow_rtl_bars(comp_bars, min_w=0.04, bar_rt=1.10, lag_ratio=0.16, rate_func=EASE.expressive),
                     ],
                     1.20,
                     EASE.expressive,
@@ -328,7 +292,7 @@ class S103Services64(ShotScene):
             label_size=SIZE.body,
             label_weight="Regular",
         )
-        ic1 = _editorial_line("واجهات ومنصات تعمل فعلاً", TEAL, max_width=6.10, size=SIZE.body, color=CREAM)
+        ic1 = _editorial_line("واجهات ومنصات تعمل فعلاً", TEAL, max_width=6.10, size=SIZE.body, color=C.CREAM)
         ic2 = _editorial_line("أعلى محور بمؤشر العراق", GOLD, max_width=6.10, size=SIZE.body, color=C.GOLD_LIGHT)
 
         left_col = rtl_stack(comp_bars, ic1, ic2, buff=0.28, aligned_edge=RIGHT)
@@ -345,7 +309,7 @@ class S103Services64(ShotScene):
                 (
                     [
                         animate_speedometer_gauge(g_mob, 63.88, start_value=0.0, run_time=1.20),
-                        _animate_bar_chart_growth(comp_bars, run_time=1.10),
+                        grow_rtl_bars(comp_bars, min_w=0.04, bar_rt=1.10, lag_ratio=0.16, rate_func=EASE.expressive),
                     ],
                     1.20,
                     EASE.expressive,
@@ -387,19 +351,10 @@ class S104Enablers36(ShotScene):
         right_col, g_plinth = plinth_with_mob(g_mob, VIOLET, width=2.45)
         divider = _divider(color=VIOLET, height=4.0, orientation="v", stroke_width=1.6, opacity=0.72)
 
-        lead = fit_arabic_text(
-            "خمسة ممكنات",
-            max_width=6.40,
-            size=SIZE.subhead,
-            color=C.VIOLET_TINT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        lead = ar_line("خمسة ممكنات", 6.40, size=SIZE.subhead, color=C.VIOLET_TINT)
 
         def _enabler_item(label: str, col: str) -> Group:
-            return _editorial_line(label, col, max_width=2.85, size=SIZE.body, color=CREAM)
+            return _editorial_line(label, col, max_width=2.85, size=SIZE.body, color=C.CREAM)
 
         e1 = _enabler_item("الاستراتيجية", VIOLET)
         e2 = _enabler_item("المؤسسات", SKY)
@@ -485,19 +440,10 @@ class S105Engagement25(ShotScene):
         right_col, g_plinth = plinth_with_mob(g_mob, CORAL, width=2.50)
         divider = _divider(color=CORAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
-        lead = fit_arabic_text(
-            "غياب المواطن",
-            max_width=6.30,
-            size=SIZE.subhead,
-            color=C.CORAL_SOFT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        p1 = _editorial_line("التغذية الراجعة", CORAL, max_width=6.20, size=SIZE.body, color=CREAM)
-        p2 = _editorial_line("البيانات المفتوحة", GOLD, max_width=6.20, size=SIZE.body, color=CREAM)
-        p3 = _editorial_line("الحكومة المفتوحة", SKY, max_width=6.20, size=SIZE.body, color=CREAM)
+        lead = ar_line("غياب المواطن", 6.30, size=SIZE.subhead, color=C.CORAL_SOFT)
+        p1 = _editorial_line("التغذية الراجعة", CORAL, max_width=6.20, size=SIZE.body, color=C.CREAM)
+        p2 = _editorial_line("البيانات المفتوحة", GOLD, max_width=6.20, size=SIZE.body, color=C.CREAM)
+        p3 = _editorial_line("الحكومة المفتوحة", SKY, max_width=6.20, size=SIZE.body, color=C.CREAM)
         eng_bar = progress_bar_rtl(
             "المشاركة الرقمية",
             0.2504,
@@ -569,9 +515,9 @@ class S106CoreAndTotal(ShotScene):
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
         strong_hdr = ar_title("الأنظمة والخدمات: فوق 60", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        strong_sub = ar_body_line("الخدمات 63.88 · الأنظمة 60.48", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
         weak_hdr = ar_title("الممكنات والمشاركة: دون 37", size=SIZE.h2, color=C.CORAL_TINT, max_width=5.25, alignment="RIGHT", strict_single_line=True)
-        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
+        weak_sub = ar_body_line("الممكنات 36.31 · المشاركة 25.04", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=5.25, alignment="RIGHT", strict_single_line=True)
         half_bar = progress_bar_rtl(
             "أقل من النصف",
             GTMI_IRAQ_SCORE / 100.0,
@@ -593,10 +539,7 @@ class S106CoreAndTotal(ShotScene):
             p,
             hdr,
             [(right_stage, "pop"), (divider, "fade"), (left_col, "rise")],
-            fg_motion=[
-                ("float", towers, {"amp": 0.03, "freq": 1.45}),
-                ("pulse", n_total, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
-            ],
+            fg_motion=fg_float_pulse(towers, n_total, freq=1.45, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
             grid=g,
             live_beats=lambda: [
                 (
@@ -628,16 +571,7 @@ class S107RealProblem(ShotScene):
         hdr = g.header_zone("وين الخلل الحقيقي؟", accent=GOLD, title_size=SIZE.main_title)
 
         # RIGHT (Primary): Governance Gap Hero Gauge (30.7)
-        diag_title = fit_arabic_text(
-            "فجوة الحوكمة",
-            max_width=5.20,
-            size=SIZE.subhead,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        diag_title = ar_line("فجوة الحوكمة", 5.20, size=SIZE.subhead, color=C.GOLD_LIGHT)
         gap_gauge = speedometer_gauge(
             30.68,
             "متوسط الركيزتين",
@@ -656,7 +590,7 @@ class S107RealProblem(ShotScene):
             "الممكنات والمشاركة هما الفجوة",
             size=SIZE.body,
             weight="NORMAL",
-            color=CREAM,
+            color=C.CREAM,
             max_width=5.20,
             alignment="CENTER",
             strict_single_line=True,
@@ -699,13 +633,13 @@ class S107RealProblem(ShotScene):
             p,
             hdr,
             [(right_diag, "pop"), (divider, "fade")] + [(r, "rise") for r in chart.rows],
-            fg_motion=_fg_hub_motion(gap_gauge, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(gap_gauge, gap_gauge.hub_outer, base_opacity=0.78, pulse_amp=0.18, pulse_freq=2.2),
             grid=g,
             live_beats=lambda: [
                 (
                     [
                         animate_speedometer_gauge(gap_gauge, 30.68, start_value=0.0, run_time=1.15),
-                        _animate_bar_chart_growth(chart, run_time=1.15),
+                        grow_rtl_bars(chart, min_w=0.04, bar_rt=1.15, lag_ratio=0.16, rate_func=EASE.expressive),
                     ],
                     1.20,
                     EASE.expressive,
@@ -746,15 +680,15 @@ class S108SaudiJordan(ShotScene):
         sep = _divider(color=C.BORDER, width=10.8, orientation="h", stroke_width=1.4, opacity=0.45)
 
         saudi_plus = VGroup(bignum("+", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG), bignum("53.22", size=SIZE.h1, color=C.GREEN_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        saudi_unit = ar_body_line("نقطة", size=28, color=CREAM, max_width=2.2, alignment="RIGHT")
+        saudi_unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
         saudi_top = rtl_row(saudi_plus, saudi_unit, buff=0.22, aligned_edge=DOWN)
-        saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
+        saudi_lbl = ar_body_line("فارق السعودية", size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
         saudi_gap = rtl_stack(saudi_top, saudi_lbl, buff=0.10, aligned_edge=RIGHT)
 
         jordan_plus = VGroup(bignum("+", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG), bignum("44.98", size=SIZE.h1, color=C.SKY_TINT, bg=C.BG)).arrange(RIGHT, buff=0.04)
-        jordan_unit = ar_body_line("نقطة", size=28, color=CREAM, max_width=2.2, alignment="RIGHT")
+        jordan_unit = ar_body_line("نقطة", size=28, color=C.CREAM, max_width=2.2, alignment="RIGHT")
         jordan_top = rtl_row(jordan_plus, jordan_unit, buff=0.22, aligned_edge=DOWN)
-        jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=CREAM, max_width=4.2, alignment="RIGHT")
+        jordan_lbl = ar_body_line("فارق الأردن", size=SIZE.body, color=C.CREAM, max_width=4.2, alignment="RIGHT")
         jordan_gap = rtl_stack(jordan_top, jordan_lbl, buff=0.10, aligned_edge=RIGHT)
 
         v_div = _divider(color=C.BORDER, height=1.25, orientation="v", stroke_width=1.4, opacity=0.48)
@@ -762,12 +696,7 @@ class S108SaudiJordan(ShotScene):
 
         body = centered_stack(chart, sep, gaps, buff=0.22)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [
-            ("float", saudi_gap, {"amp": 0.03, "freq": 1.45, "phase": 0.0}),
-            ("float", jordan_gap, {"amp": 0.03, "freq": 1.45, "phase": 1.4}),
-            ("pulse", chart.rows[2].fill, {"base_opacity": 0.80, "amp": 0.18, "freq": 2.0}),
-            ("pulse", v_div, {"base_opacity": 0.45, "amp": 0.30, "freq": 2.0}),
-        ]
+        _fg = [*fg_float(saudi_gap, freq=1.45, phase=0.0), *fg_float_pulse(jordan_gap, chart.rows[2].fill, freq=1.45, phase=1.4, base_opacity=0.80, pulse_amp=0.18), *fg_pulse(v_div, base_opacity=0.45, amp=0.30)]
         cine(
             self,
             p,
@@ -778,7 +707,7 @@ class S108SaudiJordan(ShotScene):
             live_beats=lambda: [
                 (
                     [
-                        _animate_bar_chart_growth(chart, run_time=1.30),
+                        grow_rtl_bars(chart, min_w=0.04, bar_rt=1.30, lag_ratio=0.16, rate_func=EASE.expressive),
                         Indicate(saudi_plus, scale_factor=1.12, color=GREEN),
                         Indicate(jordan_plus, scale_factor=1.12, color=SKY),
                     ],
@@ -794,42 +723,24 @@ class S109JordanOneEntity(ShotScene):
 
     def _build_transformation_col(self):
         """Build the Jordan former-vs-current ministry transformation comparison column."""
-        old_ttl = fit_arabic_text(
-            "سابقاً",
-            max_width=6.35,
-            size=SIZE.card_title,
-            color=C.SKY_TINT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        old_ttl = ar_line("سابقاً", 6.35, size=SIZE.card_title, color=C.SKY_TINT)
         old_sub = _editorial_line(
             JORDAN_FORMER_MINISTRY_NAME_AR,
             SKY,
             max_width=6.35,
             size=SIZE.body,
-            color=CREAM,
+            color=C.CREAM,
         )
-        new_ttl = fit_arabic_text(
-            "اليوم",
-            max_width=6.35,
-            size=SIZE.card_title,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        new_ttl = ar_line("اليوم", 6.35, size=SIZE.card_title, color=C.GOLD_LIGHT)
         new_sub = _editorial_line(
             JORDAN_CURRENT_MINISTRY_NAME_AR,
             GOLD,
             max_width=6.35,
             size=SIZE.body,
-            color=CREAM,
+            color=C.CREAM,
         )
-        new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=CREAM)
-        trc_caveat = _editorial_line(JORDAN_TRC_CAVEAT_AR, SKY, max_width=6.35, size=SIZE.body, color=CREAM)
+        new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=C.CREAM)
+        trc_caveat = _editorial_line(JORDAN_TRC_CAVEAT_AR, SKY, max_width=6.35, size=SIZE.body, color=C.CREAM)
         mid_sep = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
         left_col = rtl_stack(
             old_ttl,
@@ -859,27 +770,14 @@ class S109JordanOneEntity(ShotScene):
         hdr = g.header_zone("الأردن: تحويل لا إضافة", accent=GOLD, title_size=SIZE.main_title)
 
         hub_3d = _build_unified_ministry_hub_3d(self)
-        hub_cap = fit_arabic_text(
-            "وزارة واحدة · 2019",
-            max_width=4.45,
-            size=SIZE.card_title,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
+        hub_cap = ar_line("وزارة واحدة · 2019", 4.45, size=SIZE.card_title, color=C.GOLD_LIGHT)
         right_col = Group(hub_3d, hub_cap).arrange(DOWN, buff=0.22)
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
         left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat) = self._build_transformation_col()
 
         row = rtl_row(right_col, divider, left_col, buff=0.32, aligned_edge=ORIGIN)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
-        _fg = [
-            ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-            ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}),
-            ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
-        ]
+        _fg = [*fg_float(hub_3d.tower, amp=0.035, freq=1.5), ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}), *fg_pulse(hub_3d.orbit[0], base_opacity=0.50, amp=0.30, freq=2.1)]
         cine(
             self,
             p,
@@ -932,19 +830,10 @@ class S110Benchmark(ShotScene):
         right_col, g_plinth = plinth_with_mob(g_mob, GOLD, width=2.75)
         divider = _divider(color=GOLD, height=3.9, orientation="v", stroke_width=1.4, opacity=0.48)
 
-        tests_hdr = fit_arabic_text(
-            "ثلاثة معايير للحكم",
-            max_width=6.00,
-            size=SIZE.card_title,
-            color=C.GOLD_LIGHT,
-            bg=C.BG,
-            max_lines=1,
-            aligned_edge=RIGHT,
-            strict_single_line=True,
-        )
-        t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=CREAM)
-        t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=CREAM)
-        t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=CREAM)
+        tests_hdr = ar_line("ثلاثة معايير للحكم", 6.00, size=SIZE.card_title, color=C.GOLD_LIGHT)
+        t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=C.CREAM)
+        t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=C.CREAM)
+        t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=C.CREAM)
         tests_div = _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45)
         tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
