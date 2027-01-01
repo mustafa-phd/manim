@@ -832,10 +832,12 @@ def _extract_chapter_word_cues(
 
     try:
         mod = importlib.import_module(f"chapters.{anim_path.stem}")
-        for name in candidate_names:
-            val = getattr(mod, name, None)
-            if isinstance(val, (list, tuple)):
-                return list(val)
+        mod_file = getattr(mod, "__file__", None)
+        if mod_file and Path(mod_file).resolve() == anim_path.resolve():
+            for name in candidate_names:
+                val = getattr(mod, name, None)
+                if isinstance(val, (list, tuple)):
+                    return list(val)
     except Exception:
         return []
     return []

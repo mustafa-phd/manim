@@ -557,8 +557,8 @@ class S51CountingUnits(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s51_second_formula_sections.jpg", focus=(0.5, 0.45), darken=0.60, tint=0.40, sat=0.62, blur=2.4,
-            scrims=(("top", 0.88, 0.54), ("bottom", 0.90, 0.54), ("left", 0.84, 0.52), ("right", 0.84, 0.52)),
+            "s51_second_formula_sections.jpg", focus=(0.5, 0.45), darken=0.74, tint=0.32, sat=0.68, blur=1.8,
+            scrims=(("top", 0.68, 0.38), ("bottom", 0.72, 0.40), ("left", 0.42, 0.28), ("right", 0.42, 0.28)),
         )
         grid = rtl_grid()
         hdr = grid.header_zone("وحدة العد غير محسومة", accent=GOLD, title_size=SIZE.main_title)

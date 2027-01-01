@@ -3691,10 +3691,10 @@ def test_ast_bold_headings_and_fit_width_guards():
 
 
 def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path):
-    """Manifest QC enforces 0.50 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and domestic/sign/riverbank plates."""
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.50
+    """Manifest QC enforces 0.55 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and domestic/sign/riverbank plates."""
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.55
     mpath = tmp_path / "m.json"
-    # 1. Ratio floor 0.50 rejects 1/3 (33.3%) and accepts 1/2 (50.0%)
+    # 1. Ratio floor 0.55 rejects 1/3 (33.3%) and 1/2 (50.0%) and accepts 2/3 (66.7%)
     ratio_entries = [
         make_manifest_entry(path="p1.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_P1.jpg"),
         make_manifest_entry(path="p2.jpg", source_width=4096, source_height=2304, is_8k=False, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_P2.jpg"),
@@ -3703,7 +3703,11 @@ def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path)
     mpath.write_text(json.dumps(ratio_entries), encoding="utf-8")
     low_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
     assert low_res["ok"] is False and any("min_native_8k_ratio" in v for v in low_res["violations"])
-    mpath.write_text(json.dumps(ratio_entries[:2]), encoding="utf-8")
+    mpath.write_text(json.dumps([
+        ratio_entries[0],
+        make_manifest_entry(path="p2b.jpg", source_width=7680, source_height=4320, is_8k=True, source_url="https://upload.wikimedia.org/wikipedia/commons/a/a4/Baghdad_P2B.jpg"),
+        ratio_entries[2],
+    ]), encoding="utf-8")
     ok_res = qc_local.check_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, min_native_8k_ratio=qc_local.MIN_MANIFEST_NATIVE_8K_RATIO)
     assert ok_res["ok"] is True
     # 2. Corporate brand, Iraqi Arabic ministry foreign US lab (no English MENA tokens), residential interior, traffic sign, rural riverbank
@@ -5489,6 +5493,56 @@ def assert_audit_violations(report: dict, *expected_tokens, ok: bool = False, ca
             assert any(tok in v for v in violations), f"Missing {tok!r} in {violations}"
         else:
             assert any(tok.lower() in v.lower() for v in violations), f"Missing {tok!r} in {violations}"
+
+
+def test_expanded_denylists_and_google_cloud_allowlist():
+    """Verify hardware/signage/landmark denylists block off-subject tokens while preserving Google Cloud allowlist."""
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO > 0.50
+    for token in ("TP-LINK", "ZyXEL", "ViewSonic", "POLAND25.EU", "Powerhouse", "San Camilo", "Hermitage", "Royal Armoury", "Abu Dhabi"):
+        assert media_selector.OCR_FORBIDDEN_RE.search(token), f"OCR_FORBIDDEN_RE missed {token!r}"
+        assert any(p in token.lower() for p in media_selector._FOREIGN_KIOSK_AND_OFF_SUBJECT_PATTERNS) or token.lower() in media_selector.CORPORATE_BRAND_TOKENS or any(
+            k in token.lower() for k in media_selector.FORBIDDEN_KEYWORDS
+        ), f"Denylist missed {token!r}"
+    assert "google cloud" in media_selector.APPROVED_ENGLISH_PHRASES
+    assert media_selector.scan_ocr_foreign_text("Google Cloud 2026 WooCommerce Shopify PayPal") == []
+    assert any("ocr_watermark" in f for f in media_selector.scan_ocr_foreign_text("TP-LINK router POLAND25.EU"))
+    assert any("ocr_foreign_cyrillic" in f for f in media_selector.scan_ocr_foreign_text("Максимилиан центр"))
+
+
+def test_clip_ocr_auto_mode_and_unhydrated_manifest_warning(tmp_path: Path, monkeypatch):
+    """Auto clip OCR warns when tesseract is absent, fails closed when strict, and manifest audit warns on missing local plates."""
+    from PIL import Image
+
+    clip = tmp_path / "ch01_S01Hook.png"
+    Image.new("RGB", (64, 36), (12, 16, 24)).save(clip)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    v_auto, w_auto = [], []
+    qc_local._audit_clips_ocr_screening([clip], v_auto, w_auto, strict_ocr=False)
+    assert v_auto == [] and any("tesseract" in w.lower() for w in w_auto)
+    v_strict, w_strict = [], []
+    qc_local._audit_clips_ocr_screening([clip], v_strict, w_strict, strict_ocr=True)
+    assert any("ocr_unavailable" in v.lower() or "tesseract" in v.lower() for v in v_strict)
+    mpath = tmp_path / "m.json"
+    mpath.write_text(json.dumps([make_manifest_entry(path="ch01_01/missing.jpg", source_width=7680, source_height=4320, is_8k=True)]), encoding="utf-8")
+    res = media_selector.audit_media_manifest_native_resolution(manifest_path=mpath, repo_root=tmp_path, require_hydrated=False)
+    assert any("missing under assets/real" in w.lower() for w in res.get("warnings", []))
+
+
+@pytest.mark.requires_pil
+def test_bright_wash_and_portrait_masked_bg_face_screening():
+    """Verify deterministic text-zone bright-wash detection and portrait-masked vs unmasked background face screening."""
+    import numpy as np
+
+    bright = np.full((360, 640, 3), 235, dtype=np.uint8)
+    b_flags, _, _ = media_selector._detect_bright_wash_and_bg_faces(bright, check_bright_wash=True, check_bg_faces=False)
+    assert any(f.startswith("bright_wash_text_zone:") for f in b_flags)
+    skin_scene = np.full((360, 640, 3), 20, dtype=np.uint8)
+    skin_scene[80:220, 420:540] = (195, 138, 108)
+    f_unmasked, _, _ = media_selector._detect_bright_wash_and_bg_faces(skin_scene, check_bg_faces=True)
+    assert any(f.startswith("unmasked_bg_face:") for f in f_unmasked)
+    f_masked, _, _ = media_selector._detect_bright_wash_and_bg_faces(skin_scene, portrait_boxes=((0.62, 0.18, 0.90, 0.68),), check_bg_faces=True)
+    assert f_masked == []
+
 
 
 

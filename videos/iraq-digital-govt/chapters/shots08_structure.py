@@ -667,7 +667,7 @@ class S60StandaloneOrMerged(ShotScene):
     """Animated Interlocking Toothed Mechanical Gears over Clean Boxless Split Columns (standalone vs merged question)."""
 
     def construct(self):
-        p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.46, tint=0.44)
+        p = plate("ch11_14/s93_digital_transform_hub.jpg", darken=0.35, tint=0.44)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "دائرة وحدها لو مدموجة؟",
