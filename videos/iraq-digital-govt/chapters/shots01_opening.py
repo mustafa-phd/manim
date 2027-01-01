@@ -936,6 +936,7 @@ class S01Hook(ShotScene):
             hdr_rt = max(0.35, min(0.75, frame1_rt))
             reveal_text(scene, main_title, run_time=hdr_rt, plate_mob=plate, word_timestamps=cue_word_timestamps(scene, main_title, "s01.plate", hdr_rt))
             scene.play(pop_in(emblem, shift=UP * 0.16), Create(title_rule), pop_in(subtitle, shift=UP * 0.12), plate.animate.scale(1.03), run_time=frame1_rt, rate_func=ease_out_cubic)
+            attach_fg_float(scene, emblem, amp=0.03, freq=1.4)
 
             rows = list(pillars.rows)
             for idx, (row_mob, cue_key) in enumerate(zip(rows, ("s01.iraq_pass", "s01.cloud", "s01.google_cloud"))):
@@ -962,16 +963,17 @@ class S01Hook(ShotScene):
                 loop_rt = scene.dur("s01.loop", cap=0.90)
             else:
                 loop_rt = 0.85
+            flash_rt = round(max(0.0, loop_rt) * 0.55, 3)
+            indicate_rt = max(0.0, loop_rt - flash_rt)
             if hasattr(scene, "cue_sound"):
                 scene.cue_sound("hero_pop", label="S01Hook.digital_opportunity")
-            scene.play(ShowPassingFlash(title_rule.copy().set_color(C.CREAM), time_width=0.45), Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10), plate.animate.scale(1.02), run_time=loop_rt, rate_func=ease_out_cubic)
-            scene.play(Indicate(subtitle, scale_factor=1.04, color=GOLD), Indicate(progress_bar.fulcrum, scale_factor=1.18, color=GOLD), run_time=0.55)
+            scene.play(ShowPassingFlash(title_rule.copy().set_color(C.CREAM), time_width=0.45), Flash(progress_bar.fulcrum.get_center(), color=GOLD, line_length=0.22, num_lines=10), plate.animate.scale(1.02), run_time=flash_rt, rate_func=ease_out_cubic)
+            scene.play(Indicate(subtitle, scale_factor=1.04, color=GOLD), Indicate(progress_bar.fulcrum, scale_factor=1.18, color=GOLD), run_time=indicate_rt)
             lock_2d_hud(scene, *chunks)
 
         cine(
             self, plate, None, chunks, mode="custom", animate_fn=_animate, end_cue="s01.out",
             fg_motion=[
-                ("float", emblem, {"amp": 0.03, "freq": 1.4}),
                 ("pulse", progress_bar, {"base_opacity": 0.88, "amp": 0.10, "freq": 2.0}),
             ],
         )
