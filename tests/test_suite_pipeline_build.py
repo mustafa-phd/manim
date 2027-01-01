@@ -6857,6 +6857,12 @@ def test_fail_closed_dubbing_stems_mla_delegation_and_corrupt_mp4_packaging(tmp_
     assert not (pkg_out / "manifest.json").exists()
 
 
+def _probe_hevc_nal_units(video_path, *, timeout=qc_core.DEFAULT_QC_FFMPEG_TIMEOUT):
+    """Test-only HEVC-filtered wrapper around `qc_core._probe_video_nal_units`."""
+    res = qc_core._probe_video_nal_units(video_path, timeout=timeout)
+    return res if (res and res.get("codec_name") == "hevc") else None
+
+
 def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_mp4_box
 ):
@@ -6919,7 +6925,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
     )
     closed_mp4 = tmp_path / "closed_stco.mp4"
     closed_mp4.write_bytes(_build_mp4([_nal(32) + _nal(33) + _nal(34) + _nal(19), _nal(1), _nal(20)]))
-    res_closed = qc_core._probe_hevc_nal_units(closed_mp4)
+    res_closed = _probe_hevc_nal_units(closed_mp4)
     assert res_closed == {
         "codec_name": "hevc",
         "idr_count": 2,
@@ -6940,7 +6946,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
             len_size=2,
         )
     )
-    res_open = qc_core._probe_hevc_nal_units(open_mp4)
+    res_open = _probe_hevc_nal_units(open_mp4)
     assert (
         res_open is not None
         and res_open["cra_count"] == 1
@@ -6949,7 +6955,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
     )
     avc_mp4 = tmp_path / "h264.mp4"
     avc_mp4.write_bytes(_build_mp4([_nal(1)], codec_tag=b"avc1"))
-    assert qc_core._probe_hevc_nal_units(avc_mp4) is None
+    assert _probe_hevc_nal_units(avc_mp4) is None
     for name, raw in (
         ("bad_hvcc.mp4", _build_mp4([_nal(19)], hvcc_payload=b"\x01\x02")),
         ("bad_stco.mp4", _build_mp4([_nal(19)], bad_stco=999_999)),
@@ -6958,7 +6964,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
         p = tmp_path / name
         p.write_bytes(raw)
         with pytest.raises(RuntimeError):
-            qc_core._probe_hevc_nal_units(p)
+            _probe_hevc_nal_units(p)
 
 
 def test_mp4_h264_nal_pure_python_sei_co64_stz2_and_malformed(
@@ -7030,7 +7036,7 @@ def test_mp4_h264_nal_pure_python_sei_co64_stz2_and_malformed(
         "first_au_is_idr": True,
         "closed_gop": True,
     }
-    assert qc_core._probe_hevc_nal_units(closed_mp4) is None
+    assert _probe_hevc_nal_units(closed_mp4) is None
     # Multi-message SEI: payloadType=5 (4 bytes containing 0x00 0x00 0x03 emulation prevention) + payloadType=6
     # (Recovery Point)
     sei_rbsp_escaped = b"\x05\x04\x00\x00\x03\x01\x02\x06\x01\x80\x80"
@@ -7171,7 +7177,7 @@ def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Pa
                 else real_popen(cmd, *a, **kw)
             ),
         )
-        pure = qc_core._probe_hevc_nal_units(mp4, timeout=60)
+        pure = _probe_hevc_nal_units(mp4, timeout=60)
         monkeypatch.setattr(qc_core.subprocess, "Popen", real_popen)
         assert pure == ref
         if tag == "open":
@@ -7182,7 +7188,7 @@ def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Pa
                     check=True,
                     timeout=60,
                 )
-                fb = qc_core._probe_hevc_nal_units(alt, timeout=60)
+                fb = _probe_hevc_nal_units(alt, timeout=60)
                 assert fb == ref and fb["cra_count"] >= 1 and fb["closed_gop"] is False
     killed, closed = [], []
     slow_stderr = type(

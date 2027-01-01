@@ -31,6 +31,7 @@ from pipeline.common import (
     CANONICAL_EXPORT_PROFILES,
     DEFAULT_QC_FFMPEG_TIMEOUT,
     EXPORT_PROFILE_ALIASES,
+    FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     URL_STRIP_RE as _EDITORIAL_URL_STRIP_RE,
     WCAG_BG_HEADROOM_DB,
     atomic_write_text,
@@ -97,7 +98,7 @@ def _compile_editorial_pattern(pat: str) -> re.Pattern[str]:
     return compiled
 
 
-def _get_compiled_episode_term_rules(
+def get_compiled_episode_term_rules(
     editorial_rules: object, field: str = "forbidden_terms"
 ) -> tuple[tuple[re.Pattern[str], str, str], ...]:
     if editorial_rules is None:
@@ -149,7 +150,7 @@ def scan_editorial_policy_text(
     term_rules = (
         compiled_forbidden_terms
         if compiled_forbidden_terms is not None
-        else _get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
+        else get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
     )
     for compiled_pat, lbl, repl in term_rules:
         if compiled_pat.search(text):
@@ -204,7 +205,6 @@ DEFAULT_WARN_PHASE_CORRELATION = 0.25
 DEFAULT_MAX_DC_OFFSET = 0.01
 DEFAULT_MAX_FLAT_FACTOR = 3.0
 DEFAULT_CLIPPING_PEAK_DB = -0.1
-FFMPEG_LOCAL_PROTOCOL_WHITELIST = "file,pipe"
 
 
 def iter_boxes(fh: BinaryIO, start: int = 0, end: int | None = None) -> Iterator[tuple[bytes, int, int, int]]:
@@ -859,12 +859,6 @@ def _extract_video_nal_length_size(
     raise RuntimeError("Malformed MP4 stsd box (no readable video sample entry)")
 
 
-def _extract_hvcc_nal_length_size(fh: BinaryIO, stsd_ds: int, stsd_end: int, *, handler_is_vide: bool) -> tuple[str, int]:
-    """Inspect ``stsd`` to classify the video track as ``('hevc', nal_len_size)`` or ``('non_hevc', 0)``."""
-    kind, nal_len = _extract_video_nal_length_size(fh, stsd_ds, stsd_end, handler_is_vide=handler_is_vide, target_codec="hevc")
-    return (kind, nal_len) if kind == "hevc" else ("non_hevc", 0)
-
-
 def _iter_stz2_compact_sizes(fh: BinaryIO, table_start: int, sample_count: int, field_size: int) -> Iterator[int]:
     emitted, offset = 0, table_start
     while emitted < sample_count:
@@ -1449,20 +1443,6 @@ def _probe_video_codec_name(safe_path: str, timeout: float) -> str:
     if c_proc.returncode != 0:
         return ""
     return (c_proc.stdout or "").strip().splitlines()[0].strip().lower() if (c_proc.stdout or "").strip() else ""
-
-
-def _probe_hevc_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:
-    """Audit HEVC bitstream NAL unit types in O(1) RAM via pure-Python MP4 parsing with streaming FFmpeg fallback."""
-    safe_path = safe_ffmpeg_io_path(path)
-    codec_name = _probe_video_codec_name(safe_path, timeout)
-    if codec_name not in ("hevc", "h265"):
-        return None
-    status, mp4_summary = _probe_mp4_hevc_nal_pure_python(Path(path))
-    if status == "hevc":
-        return mp4_summary
-    if status == "non_hevc":
-        return None
-    return _stream_hevc_trace_headers(path, safe_path, timeout=timeout)
 
 
 def _probe_video_nal_units(path, timeout=DEFAULT_QC_FFMPEG_TIMEOUT) -> dict[str, object] | None:

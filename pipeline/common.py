@@ -299,6 +299,16 @@ MIN_MANIFEST_NATIVE_WIDTH = 3840
 MIN_MANIFEST_NATIVE_HEIGHT = 2160
 STRICT_8K_NATIVE_WIDTH = 7680
 STRICT_8K_NATIVE_HEIGHT = 4320
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.60
+CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
+
+# Canonical YouTube metadata & chapter limits (single source of truth)
+MAX_YT_TITLE_CHARS = 70
+MAX_YT_DESCRIPTION_CHARS = 5000
+MAX_YT_TAGS_CHARS = 500
+MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024
+MAX_CHAPTER_TITLE_WORDS = 4
+MAX_CHAPTER_TITLE_CHARS = 30
 ARABIC_DIACRITICS_RE = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
 # Canonical shared editorial/chapter regexes (single source of truth across episode, qc_core, qc_local)
@@ -1198,13 +1208,39 @@ def safe_ffmpeg_io_path(
     return raw
 
 
-def sha256_file(path: str | Path, *, chunk_size: int = 1 << 20) -> str:
-    """Compute the lowercase hex SHA-256 digest of a file using bounded streaming reads."""
+def sha256_file_and_size(path: str | Path, *, chunk_size: int = 1 << 20) -> tuple[int, str]:
+    """Compute ``(file_size_bytes, lowercase_hex_sha256)`` using bounded streaming reads."""
     h = hashlib.sha256()
+    total = 0
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(chunk_size), b""):
+            total += len(chunk)
             h.update(chunk)
-    return h.hexdigest()
+    return total, h.hexdigest()
+
+
+def sha256_file(path: str | Path, *, chunk_size: int = 1 << 20) -> str:
+    """Compute the lowercase hex SHA-256 digest of a file using bounded streaming reads."""
+    return sha256_file_and_size(path, chunk_size=chunk_size)[1]
+
+
+def format_chapters_txt(
+    chapters: Sequence[object],
+    *,
+    title_key: str = "title",
+    trailing_newline: bool = True,
+) -> str:
+    """Format parsed chapter dicts or ``(timestamp, title)`` tuples into YouTube-ready plain-text ``chapters.txt``."""
+    lines: list[str] = []
+    for entry in chapters:
+        if isinstance(entry, Mapping):
+            ts_str = str(entry["timestamp"])
+            title_val = str(entry[title_key])
+        else:
+            ts_str, title_val = entry  # type: ignore[misc]
+        lines.append(f"{ts_str} {title_val}")
+    body = "\n".join(lines)
+    return f"{body}\n" if trailing_newline else body
 
 
 def parse_frame_rate(raw: object) -> float:
@@ -1633,6 +1669,7 @@ __all__ = sorted({
     "ARABIC_DIACRITICS_RE",
     "BIDI_CONTROL_CHARS_RE",
     "CANONICAL_EXPORT_PROFILES",
+    "CANONICAL_MANIFEST_NATIVE_8K_RATIO",
     "CHAPTER_LINE_MULTILINE_RE",
     "CHAPTER_LINE_RE",
     "CHROMIUM_SVG_ISOLATION_ARGS",
@@ -1645,9 +1682,16 @@ __all__ = sorted({
     "EXPORT_PROFILE_ALIASES",
     "FFMPEG_LOCAL_PROTOCOL_WHITELIST",
     "MAX_CAPTION_DUR_S",
+    "MAX_CHAPTER_TITLE_CHARS",
+    "MAX_CHAPTER_TITLE_WORDS",
     "MAX_IMAGE_PIXELS",
+    "MAX_YT_DESCRIPTION_CHARS",
+    "MAX_YT_TAGS_CHARS",
+    "MAX_YT_THUMBNAIL_BYTES",
+    "MAX_YT_TITLE_CHARS",
     "MIN_CAPTION_DUR_S",
     "MIN_CAPTION_GAP_S",
+    "MIN_MANIFEST_NATIVE_8K_RATIO",
     "MIN_MANIFEST_NATIVE_HEIGHT",
     "MIN_MANIFEST_NATIVE_WIDTH",
     "OfflineModeError",
@@ -1672,6 +1716,7 @@ __all__ = sorted({
     "ffprobe_field",
     "ffprobe_json",
     "ffprobe_typed",
+    "format_chapters_txt",
     "has_srgb_cicp",
     "inject_png_cicp",
     "inject_png_cicp_bytes",
@@ -1699,6 +1744,7 @@ __all__ = sorted({
     "safe_open_image",
     "sanitize_svg_markup",
     "sha256_file",
+    "sha256_file_and_size",
     "validate_and_sanitize_svg_strict",
 })
 

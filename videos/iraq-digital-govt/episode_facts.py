@@ -7,6 +7,7 @@ and `videos/iraq-digital-govt/script-round36.txt`.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
@@ -283,6 +284,277 @@ def find_stale_figures(text: str) -> list[str]:
     raw = str(text or "")
     return [tok for tok in STALE_FIGURES_FORBIDDEN if tok in raw]
 
+
+VERIFIED_EPISODE_PCT_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "0%",
+        "0.5%",
+        "1%",
+        "2%",
+        "2.75%",
+        "6%",
+        "10%",
+        "15%",
+        "20%",
+        "21%",
+        "43.6%",
+        "46.4%",
+        "46.42%",
+        "56.4%",
+        "79%",
+        "80%",
+        "88%",
+        "94%",
+        "100%",
+    }
+)
+_SHOT_PCT_LITERAL_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*[%٪]")
+_ASSET_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|svg|webp|mp4|wav|json)$", re.IGNORECASE)
+
+
+def audit_shot_file_facts(sf_name: str, str_constants) -> list[str]:
+    """Episode-scoped file-level fact checks (misleading beat tags and uncaveated Category B literals)."""
+    violations: list[str] = []
+    for node in str_constants:
+        val = node.value
+        lineno = getattr(node, "lineno", 0)
+        if val == "s52.published":
+            violations.append(
+                f"{sf_name}:{lineno}: misleading 's52.published' beat tag on unpublished Decision 590"
+            )
+        for m in re.finditer(r"\b4,?000\b", val):
+            prefix = val[max(0, m.start() - 12) : m.start()]
+            if (
+                "~" not in prefix
+                and "حوالي" not in prefix
+                and "نحو" not in prefix
+                and "تقريباً" not in prefix
+                and not re.search(r"\b(?:about|approx|est\.?|nearly)\b", prefix, re.IGNORECASE)
+            ):
+                violations.append(f"{sf_name}:{lineno}: uncaveated Category B '4,000' literal {val!r}")
+    return violations
+
+
+def _audit_audited_nine_shot_parity(
+    sf_name: str,
+    cls_name: str,
+    cls_lineno: int,
+    str_constants: list[tuple[int, str]],
+    names: set[str],
+    joined_text: str,
+) -> list[str]:
+    """Declarative AST parity checks for the nine audited Round 36 shots and S29 plate ban."""
+    hits: list[str] = []
+    loc = f"{sf_name}:{cls_lineno} ({cls_name})"
+    if "غير مُصوَّتة" in joined_text or "غير مصوتة" in joined_text:
+        hits.append(f"{loc}: ungrammatical Arabic 'غير مصوتة'; bind BUDGET_2027_UNVOTED_SHORT_AR ('لم تُصوَّت بعد')")
+    if cls_name == "S29TheMath":
+        if "kirkuk_bazaar.jpg" in joined_text:
+            hits.append(f"{loc}: banned off-subject plate 'kirkuk_bazaar.jpg' on S29TheMath; use a verified financial/e-commerce plate")
+        has_margin = bool(names & {"PROFIT_TAX_MARGIN_SCENARIO_LABEL_AR", "PROFIT_TAX_MARGIN_SCENARIO_FULL_AR"}) or "ضريبة سيناريو الهامش" in joined_text
+        if "ضريبة الأرباح الواقعية" in joined_text or not has_margin:
+            hits.append(f"{loc}: S29TheMath must frame $84M-$168M as a hypothetical margin scenario ('ضريبة سيناريو الهامش')")
+    elif cls_name == "S37Timeline":
+        has_approx = bool(names & {"STUDY_START_APPROX_DATE_AR", "STUDY_START_APPROX_LABEL_AR"}) or any(
+            k in joined_text for k in ("تقديراً", "تقديرا", "غير موثق", "تقريباً")
+        )
+        if not has_approx:
+            hits.append(f"{loc}: S37Timeline must mark study start as unverified/approximate (STUDY_START_APPROX_DATE_AR)")
+        if "تشرين 2026" in joined_text or not ("PARLIAMENT_VOTE_DATE_AR" in names or "15 تشرين الأول 2026" in joined_text):
+            hits.append(f"{loc}: S37Timeline has ambiguous parliament vote date; bind PARLIAMENT_VOTE_DATE_AR ('15 تشرين الأول 2026')")
+    elif cls_name == "S53EBudgetSessionDates":
+        if not (bool(names & {"BUDGET_2027_UNVOTED_SHORT_AR", "BUDGET_2027_CABINET_SESSION_STATUS_AR"}) or "لم تُصوَّت بعد" in joined_text):
+            hits.append(f"{loc}: S53EBudgetSessionDates missing grammatical 'لم تُصوَّت بعد' status")
+    elif cls_name == "S55SevenDirectorates":
+        if "المالية" in joined_text or not ("MINISTRY_GROUP_MONEY_SERVICES_AR" in names or "فلوس وخدمات" in joined_text):
+            hits.append(f"{loc}: S55SevenDirectorates must name group one 'فلوس وخدمات' instead of 'المالية'")
+    elif cls_name == "S60StandaloneOrMerged":
+        has_split = any(k in joined_text for k in ("الذكاء والأمن السيبراني", "البيانات والابتكار", "جهات قائمة"))
+        has_q = bool(names & {"DIRECTORATE_STANDALONE_OPTION_AR", "DIRECTORATE_MERGED_OPTION_AR"}) or ("دائرة وحدها" in joined_text and "مدموج" in joined_text)
+        if has_split or not has_q:
+            hits.append(f"{loc}: S60StandaloneOrMerged must not invent an unverified directorate split")
+    elif cls_name == "S83NoDisputeMechanism":
+        has_hedged = bool(names & {"DISPUTE_MECHANISM_CAVEAT_AR", "DISPUTE_PROTECTION_HEDGED_AR"}) or "مو منشورة بوضوح" in joined_text
+        if "بلا مسار تحكيم" in joined_text or not has_hedged:
+            hits.append(f"{loc}: S83NoDisputeMechanism must hedge dispute mechanisms as 'مو منشورة بوضوح'")
+    elif cls_name == "S98Instructions2025":
+        if not ("ESIGN_INSTRUCTIONS_ISSUER_AR" in names or "الاتصالات" in joined_text):
+            hits.append(f"{loc}: S98Instructions2025 omits Ministry of Communications issuer (ESIGN_INSTRUCTIONS_ISSUER_AR)")
+    elif cls_name == "S122Verdict":
+        if "بلا ميزانية" in joined_text or not ("VERDICT_NO_ANNOUNCED_COST_AR" in names or "بلا كلفة معلنة" in joined_text):
+            hits.append(f"{loc}: S122Verdict uses unhedged cost wording ('بلا ميزانية'); bind VERDICT_NO_ANNOUNCED_COST_AR")
+        has_bare_auth = any(sval.strip() == "بلا صلاحيات" for _, sval in str_constants)
+        if has_bare_auth or not ("VERDICT_NO_SETTLED_AUTHORITY_AR" in names or "بلا صلاحيات محسومة" in joined_text):
+            hits.append(f"{loc}: S122Verdict uses unhedged authority wording ('بلا صلاحيات'); bind VERDICT_NO_SETTLED_AUTHORITY_AR")
+    return hits
+
+
+def _audit_scene_fact_parity(
+    sf_name: str,
+    cls_name: str,
+    cls_lineno: int,
+    str_constants: list[tuple[int, str]],
+    names: set[str],
+    joined_text: str,
+) -> list[str]:
+    """Declarative scene-fact parity gate catching script-to-shot factual contradictions."""
+    hits = _audit_audited_nine_shot_parity(sf_name, cls_name, cls_lineno, str_constants, names, joined_text)
+    if cls_name == "S114HundredDayPlan" or "خطة المئة يوم" in joined_text:
+        if "15 تشرين الأول 2026" in joined_text or "قرار البرلمان" in joined_text:
+            hits.append(
+                f"{sf_name}:{cls_lineno} ({cls_name}): mismatched 100-day plan date ('15 تشرين الأول 2026' / 'قرار البرلمان'); "
+                "bind HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR ('18 تشرين الثاني 2026') from episode_facts.py"
+            )
+    if "يختلف كلياً" in joined_text or "يختلف كليا" in joined_text:
+        hits.append(
+            f"{sf_name}:{cls_lineno} ({cls_name}): unhedged tax basis phrasing ('يختلف كلياً'); "
+            "bind TAX_BASIS_HEDGED_STRIP_AR ('أساس الحساب ممكن يختلف بين النسبتين') from episode_facts.py"
+        )
+    if "مظهر محمد صالح" in joined_text and "المستشار الاقتصادي" in joined_text:
+        hits.append(
+            f"{sf_name}:{cls_lineno} ({cls_name}): wrong title 'المستشار الاقتصادي' for Mudher Mohammed Salih; "
+            "bind MUDHER_SALIH_TITLE_AR ('المستشار المالي لرئيس الوزراء') from episode_facts.py"
+        )
+    if cls_name == "S109JordanOneEntity":
+        has_former = "JORDAN_FORMER_MINISTRY_NAME_AR" in names or "وزارة الاتصالات وتكنولوجيا المعلومات" in joined_text
+        has_current = "JORDAN_CURRENT_MINISTRY_NAME_AR" in names or "وزارة الاقتصاد الرقمي والريادة" in joined_text
+        has_trc_caveat = "JORDAN_TRC_CAVEAT_AR" in names or "هيئة تنظيم اتصالات مستقلة" in joined_text
+        if "تحويل الاتصالات" in joined_text or not has_former:
+            hits.append(
+                f"{sf_name}:{cls_lineno} ({cls_name}): incomplete Jordan former ministry name; "
+                "bind JORDAN_FORMER_MINISTRY_NAME_AR ('وزارة الاتصالات وتكنولوجيا المعلومات') from episode_facts.py"
+            )
+        if not has_current:
+            hits.append(
+                f"{sf_name}:{cls_lineno} ({cls_name}): incomplete Jordan current ministry name; "
+                "bind JORDAN_CURRENT_MINISTRY_NAME_AR ('وزارة الاقتصاد الرقمي والريادة') from episode_facts.py"
+            )
+        if not has_trc_caveat:
+            hits.append(
+                f"{sf_name}:{cls_lineno} ({cls_name}): S109JordanOneEntity omits Jordan independent TRC caveat; "
+                "bind JORDAN_TRC_CAVEAT_AR ('مع هيئة تنظيم اتصالات مستقلة') from episode_facts.py"
+            )
+    for lineno, sval in str_constants:
+        if re.search(r"197\s+اقتصادا(?!ً)", sval):
+            hits.append(
+                f"{sf_name}:{lineno} ({cls_name}): missing tanween in '197 اقتصادا' ({sval!r}); "
+                "bind GTMI_ECONOMIES_COUNT_AR / GTMI_SCALE_LABEL_AR ('197 اقتصاداً') from episode_facts.py"
+            )
+    return hits
+
+
+def audit_shot_class_facts(
+    sf_name: str,
+    cls_name: str,
+    cls_lineno: int,
+    names: set[str],
+    str_constants: list[tuple[int, str]],
+    num_constants: list[tuple[int, int | float]],
+    joined_text: str,
+) -> list[str]:
+    """Episode-scoped shot-class AST audit for iraq-digital-govt facts, caveats, and parity rules."""
+    violations: list[str] = []
+    for lineno, sval in str_constants:
+        if "اللجنة العليا لحوكمة البيانات" in sval:
+            violations.append(
+                f"{sf_name}:{lineno} ({cls_name}): conflated committee name {sval!r}; "
+                "bind DATA_GOVERNANCE_COMMITTEE_AR and DATA_GOVERNANCE_FRAMEWORK_AR from episode_facts.py"
+            )
+
+    cls_upper = cls_name.upper()
+    if "GTMI" in cls_upper or "SAUDIJORDAN" in cls_upper or "مؤشر النضج" in joined_text or "GTMI_IRAQ_SCORE" in names:
+        has_saudi_const = "GTMI_SAUDI_SCORE" in names or "GTMI_SAUDI_SCORE_AR" in names
+        has_jordan_const = "GTMI_JORDAN_SCORE" in names or "GTMI_JORDAN_SCORE_AR" in names
+        for lineno, num in num_constants:
+            if num in (99.64, 99.5) and not has_saudi_const:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Saudi score {num!r}; bind GTMI_SAUDI_SCORE / GTMI_SAUDI_SCORE_AR from episode_facts.py")
+            if num in (91.4, 91.40) and not has_jordan_const:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Jordan score {num!r}; bind GTMI_JORDAN_SCORE / GTMI_JORDAN_SCORE_AR from episode_facts.py")
+        for lineno, sval in str_constants:
+            if re.search(r"\b(?:99\.64|99\.5)\b", sval) and not has_saudi_const:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Saudi score string {sval!r}; bind GTMI_SAUDI_SCORE_AR from episode_facts.py")
+            if re.search(r"\b91\.40?\b", sval) and not has_jordan_const:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded GTMI Jordan score string {sval!r}; bind GTMI_JORDAN_SCORE_AR from episode_facts.py")
+
+    if "CBI_OFFICIAL_RATE_2025_AR" not in names and "CBI_OFFICIAL_RATE_2025_IQD" not in names:
+        for lineno, sval in str_constants:
+            if not _ASSET_EXT_RE.search(sval) and re.search(r"\b1,?310\b", sval):
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded 2025 CBI rate literal {sval!r}; bind CBI_OFFICIAL_RATE_2025_AR from episode_facts.py")
+
+    if "MERGED2015" in cls_upper or "دمج" in joined_text or "التعليم العالي" in joined_text or "إلغاء الوزارة" in joined_text:
+        has_merger_const = "SCIENCE_MERGER_YEAR_AR" in names or "SCIENCE_MERGER_YEAR" in names
+        for lineno, sval in str_constants:
+            if _ASSET_EXT_RE.search(sval):
+                continue
+            if "إلغاء الوزارة" in sval and "2016" in sval:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): wrong Science Ministry merger year '2016' in {sval!r}; bind SCIENCE_MERGER_YEAR_AR ('2015') from episode_facts.py")
+            elif re.search(r"\b2015\b", sval) and not has_merger_const:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): hardcoded Science Ministry merger year '2015' in {sval!r}; bind SCIENCE_MERGER_YEAR_AR from episode_facts.py")
+
+    for lineno, sval in str_constants:
+        if _ASSET_EXT_RE.search(sval):
+            continue
+        for m in _SHOT_PCT_LITERAL_RE.finditer(sval):
+            if f"{m.group(1)}%" not in VERIFIED_EPISODE_PCT_ALLOWLIST:
+                violations.append(f"{sf_name}:{lineno} ({cls_name}): unsourced percentage literal {m.group(0)!r} in {sval!r} (must be backed by episode_facts.py or verified episode allowlist)")
+
+    if any(k in joined_text for k in ("غير النفطية", "تريليون دينار")) or bool(names & {"NON_OIL_REVENUE_IQD_TRILLIONS", "NON_OIL_REVENUE_USD_BILLIONS"}):
+        for lineno, num in num_constants:
+            if num in (11.5, 11500.0, 11500):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls_name}): hardcoded non-oil revenue drift literal {num!r}; "
+                    "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                )
+        for lineno, sval in str_constants:
+            if re.search(r"\b11\.5\b", sval) or re.search(r"\b11,?500(?:\.0)?\b", sval):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls_name}): hardcoded non-oil revenue drift string {sval!r}; "
+                    "bind NON_OIL_REVENUE_USD_BILLIONS (11.43) from episode_facts.py"
+                )
+            if re.search(r"\b15\s+تريليون", sval) or (sval.strip() == "15" and "تريليون دينار" in joined_text):
+                violations.append(
+                    f"{sf_name}:{lineno} ({cls_name}): hardcoded '15' trillion IQD non-oil revenue; "
+                    "bind NON_OIL_REVENUE_IQD_TRILLIONS (14.977) from episode_facts.py"
+                )
+
+    caveat_rules = (
+        (
+            bool(names & {"RESEARCH_AUTHORITY_STAFF_AR", "RESEARCH_AUTHORITY_STAFF_APPROX", "RESEARCH_AUTHORITY_STAFF_EN"})
+            or bool(re.search(r"\b4,?000\b", joined_text)),
+            bool(names & {"RESEARCH_AUTHORITY_STAFF_CAVEAT_AR", "RESEARCH_AUTHORITY_STAFF_FULL_AR"}) or "بلا جدول ملاك منشور" in joined_text,
+            "renders Category B ~4,000 staff claim without RESEARCH_AUTHORITY_STAFF_CAVEAT_AR / 'بلا جدول ملاك منشور'",
+        ),
+        (
+            (("CITED_DECISION_AR" in names or "950" in joined_text) and ("CABINET_DECISION_AR" in names or "590" in joined_text))
+            or bool(names & {"MERGED_ENTITIES_COUNT_AR", "MERGED_ENTITIES_COUNT", "MERGED_ENTITIES_FULL_AR"})
+            or "5 جهات" in joined_text
+            or ("5" in joined_text and ("جهات قائمة" in joined_text or "جهات منقولة" in joined_text)),
+            bool(names & {"MERGED_ENTITIES_CAVEAT_AR", "MERGED_ENTITIES_FULL_AR"}) or "قرار غير منشور" in joined_text,
+            "renders Category B Decision 590 / merged entities claim without MERGED_ENTITIES_CAVEAT_AR / 'قرار غير منشور'",
+        ),
+        (
+            ("مهلة" in joined_text and ("أشهر" in joined_text or "3" in joined_text)) or ("مسودة" in joined_text and "أشهر" in joined_text),
+            bool(names & {"DRAFT_LAW_DEADLINE_CAVEAT_AR", "DRAFT_LAW_DEADLINE_FULL_AR"}) or "بلا مصدر منشور" in joined_text,
+            "renders Category B 3-month draft deadline claim without DRAFT_LAW_DEADLINE_CAVEAT_AR / 'بلا مصدر منشور'",
+        ),
+        (
+            "المادة 19" in joined_text or "مادة 19" in joined_text,
+            any(k in joined_text for k in ("مسودة", "مشروع", "غير نافذ")) or "BUDGET_2027_ARTICLE19_TITLE_AR" in names,
+            "references Article 19 without 'مسودة' / draft qualification",
+        ),
+        (
+            "موازنة 2027" in joined_text and "لحد التسجيل" in joined_text,
+            False,
+            "stale 'لحد التسجيل' phrasing on 2027 budget (require date-qualified Dec 29 wording)",
+        ),
+    )
+    for triggered, satisfied, msg in caveat_rules:
+        if triggered and not satisfied:
+            violations.append(f"{sf_name}:{cls_lineno} ({cls_name}): {msg}")
+
+    violations.extend(_audit_scene_fact_parity(sf_name, cls_name, cls_lineno, str_constants, names, joined_text))
+    return violations
+
 __all__ = [
     "ALDARRAJI_ADVISOR_TENURE_AR",
     "BUDGET_2027_ARTICLE19_TITLE_AR",
@@ -342,5 +614,8 @@ __all__ = [
     "TAX_BASIS_HEDGED_STRIP_AR",
     "VERDICT_NO_ANNOUNCED_COST_AR",
     "VERDICT_NO_SETTLED_AUTHORITY_AR",
+    "VERIFIED_EPISODE_PCT_ALLOWLIST",
+    "audit_shot_class_facts",
+    "audit_shot_file_facts",
     "find_stale_figures",
 ]

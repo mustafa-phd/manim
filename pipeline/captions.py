@@ -231,7 +231,7 @@ def fits(words, max_cpl):
     return split_lines(words, max_cpl, strict=True) is not None
 
 
-def _cue_visible_chars(lines) -> int:
+def cue_visible_chars(lines) -> int:
     return sum(visible_len(line) for line in lines) + max(0, len(lines) - 1)
 
 
@@ -302,7 +302,7 @@ def _cap_dp_split_slice_strict(
     return None if best_k is None else [" ".join(words[i:best_k]), " ".join(words[best_k:j])]
 
 
-def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_words_per_cue: int = 24):
+def dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_words_per_cue: int = 24):
     """Fast prefix-sum DP segmentation of ``words`` into ``target_cues`` compliant 1-2 line Arabic cues."""
     n_words = len(words)
     if n_words < target_cues:
@@ -381,7 +381,7 @@ def _dp_wrap(words, target_cues: int, max_cpl: int = 42, band: int = 60, max_wor
 
 
 def _needed_dur(lines, max_cps: float, min_dur: float) -> float:
-    return max(min_dur, _cue_visible_chars(lines) / max_cps)
+    return max(min_dur, cue_visible_chars(lines) / max_cps)
 
 
 def _push_start(cues, idx: int, new_start: float, gap: float, max_cps: float, min_dur: float, max_dur: float) -> bool:
@@ -447,7 +447,7 @@ def _cue_timing_valid(
     dur = end - start
     if dur <= 0.0 or dur < min_dur - 1e-3 or dur > max_dur + 1e-3:
         return False
-    return (_cue_visible_chars(lines) / dur) <= max_cps + 1e-6
+    return (cue_visible_chars(lines) / dur) <= max_cps + 1e-6
 
 
 def _try_split_cue_at_cut(
@@ -752,7 +752,7 @@ def validate(
             problems.append((i, f"duration {dur:.2f}s > {max_dur}s"))
         if dur < min_dur - 1e-3:
             problems.append((i, f"duration {dur:.2f}s < {min_dur:.3f}s"))
-        if (cps := _cue_visible_chars(lines) / dur) > max_cps + 1e-6:
+        if (cps := cue_visible_chars(lines) / dur) > max_cps + 1e-6:
             problems.append((i, f"{cps:.1f} cps > {max_cps:g} cps limit"))
         for cut in cuts:
             if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
@@ -977,7 +977,7 @@ def format_vtt(
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
     top_suffix = f" {top_cue_settings.strip()}" if top_cue_settings and top_cue_settings.strip() else ""
     for cue in cues:
-        use_top = end_screen_start_s is not None and _parse_ttml_clock_seconds(cue.end_vtt) > end_screen_start_s
+        use_top = end_screen_start_s is not None and parse_ttml_clock_seconds(cue.end_vtt) > end_screen_start_s
         suffix = top_suffix if use_top else settings_suffix
         out.append(f"{cue.start_vtt} --> {cue.end_vtt}{suffix}")
         out.append(cue.text.strip())
@@ -1030,7 +1030,7 @@ def _decode_ttml_bytes_safe(raw: bytes) -> str:
     return text
 
 
-def _parse_ttml_clock_seconds(raw: str) -> float:
+def parse_ttml_clock_seconds(raw: str) -> float:
     """Parse HH:MM:SS.mmm (or HH:MM:SS,mmm) TTML media timestamp to seconds."""
     norm = raw.strip().replace(",", ".")
     parts = norm.split(":")
@@ -1228,8 +1228,8 @@ def _cap_validate_ttml_cues(root, *, parse_cues: bool, require_rtl_marks: bool, 
             continue
         if parse_cues:
             try:
-                start_s = _parse_ttml_clock_seconds(begin_raw)
-                end_s = _parse_ttml_clock_seconds(end_raw)
+                start_s = parse_ttml_clock_seconds(begin_raw)
+                end_s = parse_ttml_clock_seconds(end_raw)
             except ValueError as exc:
                 violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
                 continue
@@ -1448,7 +1448,7 @@ def _infer_end_screen_start_from_vtt(vtt_path: Path) -> float | None:
         m = vtt_line_re.match(ln.strip())
         if not m:
             continue
-        end_s = _parse_ttml_clock_seconds(m.group(1))
+        end_s = parse_ttml_clock_seconds(m.group(1))
         if "line:10%,start" in m.group(2):
             if first_top_end is None:
                 first_top_end = end_s
