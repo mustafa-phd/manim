@@ -456,5 +456,32 @@
       "item-149 (verified full text of Gazette 4818)",
       "تثبت\\s+.*العدد\\s+4818"
     ]
-  ]
+  ],
+  "export_qa_audit_extra_patterns": [
+    [
+      "category-b 25/75 phrasing",
+      "25\\s+قسماً\\s+وأكثر\\s+من\\s+75\\s+شعبة"
+    ],
+    [
+      "category-b 4000 staff phrasing",
+      "(?:حوالي\\s+)?(?:أربعة آلاف|4[،,]?000)\\s+موظف\\s+وباحث"
+    ],
+    [
+      "category-b case 261 phrasing",
+      "261/اتحادية/2026"
+    ]
+  ],
+  "youtube_forbidden_cat_b_extra": [
+    "25\\s+قسماً\\s+وأكثر\\s+من\\s+75\\s+شعبة",
+    "261/اتحادية/2026",
+    "أربعة\\s+آلاف\\s+موظف\\s+وباحث"
+  ],
+  "engagement_caveat_parity_rules": [
+    {
+      "trigger_pattern": "84[–\\-]168",
+      "required_pattern": "840",
+      "message": "caveat parity violation — mentions $84–168M margin scenario without distinguishing the $840M theoretical 15%-of-revenue tax ceiling"
+    }
+  ],
+  "legacy_list_marker": "أضافها مصطفى بقائمة"
 }

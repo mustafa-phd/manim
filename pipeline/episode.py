@@ -20,6 +20,7 @@ from typing import Any
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
 
+from pipeline.captions import SubtitleCue, apply_rtl_marks, format_srt, format_vtt, write_ttml
 from pipeline.common import (
     CHAPTER_LINE_MULTILINE_RE as _MD_CHAPTER_LINE_RE,
     CHAPTER_LINE_RE as _TXT_CHAPTER_LINE_RE,
@@ -28,10 +29,13 @@ from pipeline.common import (
     DEFAULT_MASTERING_FFMPEG_TIMEOUT as DEFAULT_MASTERING_FFMPEG_TIMEOUT,
     DEFAULT_PACKAGE_TIMEOUT as DEFAULT_PACKAGE_TIMEOUT,
     DEFAULT_QC_FFMPEG_TIMEOUT as DEFAULT_QC_FFMPEG_TIMEOUT,
+    DUBBING_SFX_GAIN_BOUNDS_DB,
+    WCAG_BG_HEADROOM_DB,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     is_bare_homepage_url as is_bare_homepage_url,
 )
+from pipeline.qc_core import scan_editorial_policy_text
 
 _bootstrap_cli_package(__package__, __file__)
 
@@ -44,6 +48,9 @@ EPISODE_DIR = VIDEOS_DIR / DEFAULT_EPISODE_SLUG
 DIST_DIR = EPISODE_DIR
 DELIVER_DIR = DIST_DIR
 DEFAULT_DUBBING_STEMS_DIR = DIST_DIR / "dubbing_stems"
+DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
+DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
+DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
 SCRIPT_PATH = EPISODE_DIR / "script.txt"
 
 EPISODE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -62,15 +69,26 @@ SOURCES_QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("script-round filename", re.compile(r"script-round\d*", re.IGNORECASE)),
     ("raw news-scan log", re.compile(r"مسح أخبار")),
     ("internal item marker", re.compile(r"(?:^|[\s(،؛])(?:بند[اَي]?\s*#?\d+|أصل بند|شطر من بند|نقطة\s+\d+\s+محسومة|محسوم الدليل)")),
-    ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|أضافها مصطفى بقائمة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
+    ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
     ("audit-run log phrase", re.compile(r"(?:لم يكن له مصدر|مسجل بالسجل|قبل هذا التشغيل|بعد جولة ثالثة|بعد جولة جديدة|مهددة بالتقادم)")),
     ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
 )
 
 
-def find_sources_qa_leaks(text: str) -> list[str]:
-    """Return QA/audit-log leak labels found in exported source text."""
-    return [label for label, pat in SOURCES_QA_LEAK_PATTERNS if pat.search(text)]
+def find_sources_qa_leaks(
+    text: str,
+    *,
+    episode: str | Path | None = None,
+    repo_root: str | Path = REPO_ROOT,
+) -> list[str]:
+    """Return QA/audit-log leak labels found in exported source text (including episode-scoped leak rules)."""
+    hits = [label for label, pat in SOURCES_QA_LEAK_PATTERNS if pat.search(text)]
+    plugin = load_episode_plugin(episode, repo_root=repo_root, required=False)
+    if plugin is not None:
+        for rule in plugin.editorial_rules.extra_qa_leak_patterns:
+            if re.search(rule.pattern, text) and rule.label not in hits:
+                hits.append(rule.label)
+    return hits
 
 _CANONICAL_WORK_DIRS = ("chapters", "clips", "captions", "audio", "thumbnails", "qc",)
 
@@ -167,6 +185,7 @@ class EpisodeEditorialRules:
     metadata_opening_forbidden_terms: tuple[EpisodeForbiddenTermRule, ...] = ()
     screen_forbidden_terms: tuple[dict[str, object], ...] = ()
     phone_emblem_rules: tuple[dict[str, object], ...] = ()
+    extra_qa_leak_patterns: tuple[EpisodeForbiddenTermRule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -196,6 +215,10 @@ class EpisodePlugin:
     media_asset_bases: Mapping[str, str] = field(default_factory=dict)
     phone_tiles: tuple[str, ...] = ()
     editorial_rules: EpisodeEditorialRules = field(default_factory=EpisodeEditorialRules)
+    approved_english_phrases: tuple[str, ...] = ()
+    approved_english_terms: tuple[str, ...] = ()
+    forbidden_asset_substrings: tuple[str, ...] = ()
+    legacy_end_of_shot_deserts: tuple[str, ...] = ()
     schema_version: int = 1
 
     def __post_init__(self) -> None:
@@ -476,6 +499,7 @@ def _parse_episode_plugin_dict(
             dict(r) for r in (raw_editorial.get("screen_forbidden_terms") or ()) if isinstance(r, Mapping)
         ),
         phone_emblem_rules=tuple(dict(r) for r in (raw_editorial.get("phone_emblem_rules") or ()) if isinstance(r, Mapping)),
+        extra_qa_leak_patterns=_parse_plugin_term_rules(raw_editorial.get("extra_qa_leak_patterns")),
     )
 
     return EpisodePlugin(
@@ -521,6 +545,18 @@ def _parse_episode_plugin_dict(
         media_asset_bases=media_bases,
         phone_tiles=tuple(str(x).strip() for x in (data.get("phone_tiles") or ()) if str(x).strip()),
         editorial_rules=editorial_rules,
+        approved_english_phrases=tuple(
+            str(x).strip() for x in (data.get("approved_english_phrases") or ()) if str(x).strip()
+        ),
+        approved_english_terms=tuple(
+            str(x).strip().lower() for x in (data.get("approved_english_terms") or ()) if str(x).strip()
+        ),
+        forbidden_asset_substrings=tuple(
+            str(x).strip().lower() for x in (data.get("forbidden_asset_substrings") or ()) if str(x).strip()
+        ),
+        legacy_end_of_shot_deserts=tuple(
+            str(x).strip() for x in (data.get("legacy_end_of_shot_deserts") or ()) if str(x).strip()
+        ),
         schema_version=int(data.get("schema_version") or 1),
     )
 
@@ -1379,7 +1415,15 @@ def _render_script_segments(slug: str) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def _compile_scaffold_captions(dest: Path, validated_name: str, root_dir: Path, *, force: bool) -> None:
+def _compile_scaffold_captions(
+    dest: Path,
+    validated_name: str,
+    root_dir: Path,
+    *,
+    clean_title: str,
+    force: bool,
+) -> None:
+    """Compile starter bilingual AR/EN SRT, WebVTT, TTML 1.0, and localization_manifest.json via ``pipeline.captions``."""
     captions_dir = dest / "captions"
     ar_srt, ar_vtt, ar_ttml = captions_dir / "captions.ar.srt", captions_dir / "captions.ar.vtt", captions_dir / "captions.ar.ttml"
     en_srt, en_vtt, en_ttml = captions_dir / "captions.en.srt", captions_dir / "captions.en.vtt", captions_dir / "captions.en.ttml"
@@ -1387,20 +1431,126 @@ def _compile_scaffold_captions(dest: Path, validated_name: str, root_dir: Path, 
     required_compiled = (ar_srt, ar_vtt, ar_ttml, en_srt, en_vtt, en_ttml, manifest_path)
     if not force and all(p.is_file() for p in required_compiled):
         return
-    # Lazy import avoids circular top-level imports between episode.py and localization_and_publish.py.
-    from pipeline.localization_and_publish import compile_ar_captions_from_script, export_en_captions
 
-    compile_ar_captions_from_script(
-        script_path=dest / "script.txt",
-        ar_srt_path=ar_srt, ar_vtt_path=ar_vtt, ar_ttml_path=ar_ttml,
-        segments_path=dest / "script_segments.json", episode_slug=validated_name,
-    )
-    export_en_captions(
-        ar_srt_path=ar_srt, en_srt_path=en_srt, en_vtt_path=en_vtt,
-        manifest_path=manifest_path, metadata_seo_path=dest / "metadata_seo.md",
-        ar_vtt_path=ar_vtt, ar_ttml_path=ar_ttml, en_ttml_path=en_ttml,
-        episode_slug=validated_name, segments_path=dest / "script_segments.json", repo_root=root_dir,
-    )
+    ar_cues = [
+        SubtitleCue(1, "00:00:00,000", "00:00:02,800", apply_rtl_marks(_STARTER_NARRATION_AR)),
+        SubtitleCue(2, "00:00:02,900", "00:00:04,000", apply_rtl_marks(_STARTER_SDH_AR)),
+    ]
+    en_cues = [
+        SubtitleCue(1, "00:00:00,000", "00:00:02,800", _STARTER_NARRATION_EN),
+        SubtitleCue(2, "00:00:02,900", "00:00:04,000", _STARTER_SDH_EN),
+    ]
+    ar_ttml_rows = [
+        {"start": 0.0, "end": 2.8, "lines": [apply_rtl_marks(_STARTER_NARRATION_AR)]},
+        {"start": 2.9, "end": 4.0, "lines": [apply_rtl_marks(_STARTER_SDH_AR)]},
+    ]
+    en_ttml_rows = [
+        {"start": 0.0, "end": 2.8, "lines": [_STARTER_NARRATION_EN]},
+        {"start": 2.9, "end": 4.0, "lines": [_STARTER_SDH_EN]},
+    ]
+    atomic_write_text(ar_srt, format_srt(ar_cues), encoding="utf-8")
+    atomic_write_text(ar_vtt, format_vtt(ar_cues, language="ar", kind="captions"), encoding="utf-8")
+    write_ttml(ar_ttml_rows, ar_ttml, language="ar", direction="rtl", apply_rtl=True)
+    atomic_write_text(en_srt, format_srt(en_cues), encoding="utf-8")
+    atomic_write_text(en_vtt, format_vtt(en_cues, language="en", kind="captions"), encoding="utf-8")
+    write_ttml(en_ttml_rows, en_ttml, language="en", direction="ltr", apply_rtl=False)
+
+    slug_title = " ".join(part.capitalize() for part in re.split(r"[-_]+", validated_name) if part)
+    ep_cfg = load_episode_config(validated_name, repo_root=root_dir, required=False)
+    localized_title = str(getattr(ep_cfg, "LOCALIZED_TITLE_EN", f"Analytical Episode: {slug_title}"))
+    base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", f"Data-driven institutional analysis episode ({validated_name})."))
+    chapters = [{"index": 1, "timestamp": "00:00", "start_seconds": 0, "title_ar": "المقدمة", "title_en": "Intro"}]
+    chapters_en = [{"index": 1, "timestamp": "00:00", "start_seconds": 0, "title": "Intro"}]
+    chapters_en_text = "00:00 Intro"
+    localized_description = f"{base_desc_en}\n\nChapters\n{chapters_en_text}"
+    manifest: dict[str, object] = {
+        "schema_version": "1.0.0",
+        "episode_slug": validated_name,
+        "episode_id": validated_name,
+        "channel": "Alfarqadi Aliraqi",
+        "handle": "@alfarqadiiraq",
+        "source_language": "ar-IQ",
+        "target_language": "en",
+        "master_locked": True,
+        "containsSyntheticMedia": True,
+        "synthetic_media_disclosure": {
+            "containsSyntheticMedia": True,
+            "rationale": "Arabic narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA provenance metadata remains forbidden (c2pa_policy='forbid').",
+            "c2pa_policy": "forbid",
+        },
+        "youtube_end_screen": {
+            "enabled": True,
+            "window_seconds_before_end": 20,
+            "elements": [
+                {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
+                {"type": "subscribe", "channel_handle": "@alfarqadiiraq", "position": "bottom_right"},
+            ],
+            "avoid_caption_overlap": True,
+        },
+        "primary_title_ar": clean_title,
+        "localized_title": localized_title,
+        "localized_description": localized_description,
+        "chapters": chapters,
+        "chapters_en": chapters_en,
+        "chapters_en_text": chapters_en_text,
+        "captions_sync": {
+            "ok": True,
+            "ar_cue_count": 2,
+            "en_cue_count": 2,
+            "first_timestamp": "00:00:00,000",
+            "last_timestamp": "00:00:04,000",
+            "exact_timing_match": True,
+            "errors": [],
+        },
+        "caption_tracks": {
+            "ar_srt": "captions/captions.ar.srt",
+            "ar_vtt": "captions/captions.ar.vtt",
+            "ar_ttml": "captions/captions.ar.ttml",
+            "ar_vtt_headers": ["WEBVTT", "Kind: captions", "Language: ar"],
+            "en_srt": "captions/captions.en.srt",
+            "en_vtt": "captions/captions.en.vtt",
+            "en_ttml": "captions/captions.en.ttml",
+            "en_vtt_headers": ["WEBVTT", "Kind: captions", "Language: en"],
+            "cue_count": 2,
+        },
+        "mla_audio_spec": {
+            "delivery_mode": "standalone_youtube_studio_mla",
+            "codec": "aac",
+            "audio_profile": "aac_low",
+            "container": "m4a",
+            "sample_rate_hz": 48000,
+            "channels": 2,
+            "channel_layout": "stereo",
+            "audio_bitrate": "256k",
+            "loudness_target_lufs": -14.0,
+            "true_peak_max_dbtp": -1.0,
+            "two_pass_loudnorm": True,
+            "cli_command": f"python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/{validated_name}/mla_audio_en.m4a",
+        },
+        "dubbing_me_stem_spec": {
+            "sample_rate_hz": 48000,
+            "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
+            "bit_depth": 24,
+            "channels": 2,
+            "channel_layout": "stereo",
+            "container_format": "WAV (PCM_S24LE)",
+            "loudness_target_lufs": -14.0,
+            "loudness_tolerance_lu": 1.0,
+            "true_peak_max_dbtp": -1.0,
+            "stems": [
+                {"stem_id": "dialogue_ar_iq", "role": "Locked Iraqi Arabic master narration (dry mono-centered in 48 kHz stereo bus)", "sample_rate_hz": 48000, "target_lufs": -14.0},
+                {"stem_id": "me_stem_48khz", "role": "Full Music & Effects (M&E) minus dialogue for multi-language YouTube Audio Track dubbing", "sample_rate_hz": 48000, "ducking_headroom_db": WCAG_BG_HEADROOM_DB},
+                {"stem_id": "sfx_bus_48khz", "role": "Procedural institutional SFX bus (transition, hero_pop, counter_tick, alert, stinger) synced to master timecode", "sample_rate_hz": 48000, "gain_bounds_db": list(DUBBING_SFX_GAIN_BOUNDS_DB)},
+                {"stem_id": "dub_en_guide", "role": f"English dubbing reference track timed strictly to videos/{validated_name}/captions/captions.en.srt boundaries", "sample_rate_hz": 48000, "target_lufs": -14.0},
+            ],
+            "editorial_rules": [
+                "Dubbing and localization begin strictly after the Arabic master video and audio are locked.",
+                "No dubbed track or translated subtitle may alter any figure, date, source attribution, or caveat.",
+                "All dubbed stems must match the exact 48 kHz master duration and frame grid (60 fps) with zero drift.",
+            ],
+        },
+    }
+    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def scaffold_project(
@@ -1425,7 +1575,6 @@ def scaffold_project(
     clean_title = " ".join((title or "حلقة جديدة بالقالب المؤسسي").splitlines()).strip()
     if "\u063a\u0648\u063a\u0644" in clean_title:
         raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
-    from pipeline.qc_core import scan_editorial_policy_text
 
     title_policy_hits = scan_editorial_policy_text(clean_title, location="episode title")
     if title_policy_hits:
@@ -1464,7 +1613,7 @@ def scaffold_project(
         if not path.exists() or force:
             atomic_write_text(path, content, encoding="utf-8")
 
-    _compile_scaffold_captions(dest, validated_name, root_dir, force=force)
+    _compile_scaffold_captions(dest, validated_name, root_dir, clean_title=clean_title, force=force)
     return dest
 
 

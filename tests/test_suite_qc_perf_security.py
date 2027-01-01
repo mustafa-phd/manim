@@ -6036,10 +6036,10 @@ def test_ast_bold_headings_and_fit_width_guards():
 
 
 def test_manifest_coherence_brand_foreign_ar_and_domestic_guards(tmp_path: Path):
-    """Manifest QC enforces 0.55 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and
+    """Manifest QC enforces 0.60 native 8K ratio floor and blocks corporate brands, Iraqi-AR foreign labs, and
     domestic/sign/riverbank plates.
     """
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.55
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
     mpath = tmp_path / "m.json"
     # 1. Ratio floor 0.55 rejects 1/3 (33.3%) and 1/2 (50.0%) and accepts 2/3 (66.7%)
     ratio_entries = [

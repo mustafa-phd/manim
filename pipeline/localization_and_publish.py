@@ -37,7 +37,6 @@ if __package__ in (None, ""):
 
 from pipeline import captions as _canonical_captions
 from pipeline import qc_core as _qc_core
-from pipeline.audio_master import EXPORT_PROFILES
 from pipeline.captions import SubtitleCue, format_srt, format_vtt as format_vtt, parse_srt
 from pipeline.common import (
     CANONICAL_EXPORT_PROFILES,
@@ -47,22 +46,31 @@ from pipeline.common import (
     DUBBING_SFX_GAIN_BOUNDS_DB,
     FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     MAX_CAPTION_DUR_S,
+    MAX_CHAPTER_TITLE_CHARS,
+    MAX_CHAPTER_TITLE_WORDS,
+    MAX_YT_DESCRIPTION_CHARS,
+    MAX_YT_TAGS_CHARS,
+    MAX_YT_THUMBNAIL_BYTES,
+    MAX_YT_TITLE_CHARS,
     MIN_CAPTION_DUR_S,
     MIN_CAPTION_GAP_S,
     WCAG_BG_HEADROOM_DB,
     atomic_write_text,
-    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
+    format_chapters_txt,
     project_export_profile,
     resolve_export_profile,
     resolve_export_profile_name,
     run_subprocess,
+    safe_ffmpeg_io_path,
 )
 from pipeline.episode import (
+    DEFAULT_AR_SRT,
     DEFAULT_EPISODE_SLUG,
+    DEFAULT_LOCALIZATION_MANIFEST,
     DIST_DIR,
-    REPO_ROOT,
     EPISODE_SLUG_RE,
+    REPO_ROOT,
     load_episode_config,
     load_episode_plugin,
     parse_chapters_from_markdown,
@@ -70,17 +78,26 @@ from pipeline.episode import (
     resolve_episode_dir,
     resolve_episode_script_path,
 )
+from pipeline.shot_discovery import extract_episode_shot_cuts
 
 _bootstrap_cli_package(__package__, __file__)
 
+_DEFAULT_OUTPUT_STEM = (
+    load_episode_plugin(DEFAULT_EPISODE_SLUG, required=False).output_stem
+    if load_episode_plugin(DEFAULT_EPISODE_SLUG, required=False) is not None
+    else "output"
+)
+EXPORT_PROFILES: dict[str, dict[str, object]] = {
+    name: project_export_profile(name, view="mastering", output_stem=_DEFAULT_OUTPUT_STEM)
+    for name in CANONICAL_EXPORT_PROFILES
+}
+
 DEFAULT_CAPTIONS_DIR = DIST_DIR / "captions"
-DEFAULT_AR_SRT = DEFAULT_CAPTIONS_DIR / "captions.ar.srt"
 DEFAULT_AR_VTT = DEFAULT_CAPTIONS_DIR / "captions.ar.vtt"
 DEFAULT_EN_SRT = DEFAULT_CAPTIONS_DIR / "captions.en.srt"
 DEFAULT_EN_VTT = DEFAULT_CAPTIONS_DIR / "captions.en.vtt"
 DEFAULT_CANONICAL_SCRIPT = resolve_episode_script_path(DEFAULT_EPISODE_SLUG)
 DEFAULT_SCRIPT_SEGMENTS = DIST_DIR / "script_segments.json"
-DEFAULT_LOCALIZATION_MANIFEST = DIST_DIR / "localization_manifest.json"
 DEFAULT_METADATA_SEO = DIST_DIR / "metadata_seo.md"
 DEFAULT_CADENCE_JSON = DIST_DIR / "analytics_cadence.json"
 DEFAULT_ENGAGEMENT_MD = DIST_DIR / "engagement_kit.md"
@@ -838,7 +855,7 @@ def _lp_prepare_bilingual_segment_budgets(
             mins.append(sdh_dur)
             maxs.append(sdh_dur)
         else:
-            ar_ch = cap_mod._cue_visible_chars(ar_lines)
+            ar_ch = cap_mod.cue_visible_chars(ar_lines)
             en_ch = sum(len(ln) for ln in en_lines) + max(0, len(en_lines) - 1)
             eff_ch = max(ar_ch, en_ch, 1)
             fixed_durs.append(None)
@@ -858,7 +875,7 @@ def _lp_is_sdh_ar_lines(ar_lines: Sequence[str]) -> bool:
 
 
 def _lp_cue_eff_chars(ar_lines: Sequence[str], en_lines: Sequence[str]) -> int:
-    ar_ch = _canonical_captions._cue_visible_chars(ar_lines)
+    ar_ch = _canonical_captions.cue_visible_chars(ar_lines)
     en_ch = _lp_en_visible_chars(en_lines)
     return max(ar_ch, en_ch, 1)
 
@@ -949,9 +966,9 @@ def _lp_split_to_fit_left(
     ar_cands: list[tuple[float, float, list[str], list[str]]] = []
     for k in range(1, len(ar_words)):
         l_ar, r_ar = _lp_wrap_ar_words_rtl(ar_words[:k], max_cpl=max_cpl), _lp_wrap_ar_words_rtl(ar_words[k:], max_cpl=max_cpl)
-        if l_ar is None or r_ar is None or (l_ch := cap_mod._cue_visible_chars(l_ar)) > max_left_chars:
+        if l_ar is None or r_ar is None or (l_ch := cap_mod.cue_visible_chars(l_ar)) > max_left_chars:
             continue
-        ar_frac = l_ch / max(l_ch + cap_mod._cue_visible_chars(r_ar), 1)
+        ar_frac = l_ch / max(l_ch + cap_mod.cue_visible_chars(r_ar), 1)
         fill_gap = max(0, max_left_chars - l_ch) / max(max_left_chars, 1)
         ar_cands.append((fill_gap * 12.0 + abs(ar_frac - target_ratio) * 2.0, ar_frac, l_ar, r_ar))
     if not ar_cands:
@@ -1200,8 +1217,8 @@ def _compile_ar_cues_from_plain_script(
     words = text.split()
     if len(words) < target_cues:
         raise ValueError(f"Script has only {len(words)} words, fewer than target_cues={target_cues}.")
-    _ranges, cue_lines_list = cap_mod._dp_wrap(words, target_cues=target_cues, max_cpl=max_cpl)
-    char_counts = [cap_mod._cue_visible_chars(lines) for lines in cue_lines_list]
+    _ranges, cue_lines_list = cap_mod.dp_wrap(words, target_cues=target_cues, max_cpl=max_cpl)
+    char_counts = [cap_mod.cue_visible_chars(lines) for lines in cue_lines_list]
     active_s = total_duration_s - gap_s * (target_cues - 1)
     mins = [max(0.90, ch / (max_cps - 0.15)) for ch in char_counts]
     maxs = [6.95 for _ in char_counts]
@@ -1261,8 +1278,6 @@ def _resolve_episode_shot_cuts_optional(
     if not (root / "videos" / episode_slug / "chapters").is_dir():
         return None
     try:
-        from pipeline.build_video import extract_episode_shot_cuts
-
         return extract_episode_shot_cuts(episode_slug, repo_root=root) or None
     except Exception:
         return None
@@ -1276,7 +1291,7 @@ def _compute_end_screen_bounds(
     repo_root: Path | None = None,
 ) -> tuple[int, float | None]:
     """Return (window_seconds_before_end, end_screen_start_s) for the compiled caption track."""
-    total_dur_s = _canonical_captions._parse_ttml_clock_seconds(cues[-1].end_vtt)
+    total_dur_s = _canonical_captions.parse_ttml_clock_seconds(cues[-1].end_vtt)
     eff_cuts = shot_cuts if shot_cuts is not None else _resolve_episode_shot_cuts_optional(episode_slug, repo_root=repo_root)
     win = compute_end_screen_window_seconds(eff_cuts, total_dur_s)
     return win, (total_dur_s - float(win)) if total_dur_s > win else None
@@ -1372,13 +1387,6 @@ def compile_ar_captions_from_script(
         "ar_ttml": str(resolved_ar_ttml),
     }
 
-
-MAX_YT_TITLE_CHARS = 70
-MAX_YT_DESCRIPTION_CHARS = 5000
-MAX_YT_TAGS_CHARS = 500
-MAX_YT_THUMBNAIL_BYTES = 2 * 1024 * 1024
-MAX_CHAPTER_TITLE_WORDS = 4
-MAX_CHAPTER_TITLE_CHARS = 30
 
 YT_BACKTICK_TS_RE = re.compile(r"`\d{1,2}:\d{2}(?::\d{2})?`")
 YT_BULLET_CHAPTER_RE = re.compile(r"^\s*-\s+`?\d{1,2}:\d{2}(?::\d{2})?`?\s+", re.MULTILINE)
@@ -2043,7 +2051,7 @@ def check_facebook_to_youtube_funnel(cadence: Mapping[str, object], engagement_t
 
 def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     """Format localized English chapter timestamps for YouTube Studio English description paste."""
-    return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
+    return format_chapters_txt(chapters, title_key="title_en", trailing_newline=False)
 
 
 def _strip_primary_sources_section(desc: str) -> str:
@@ -2315,8 +2323,7 @@ def _lp_resolve_paired_en_cues(
     eff_cuts = shot_cuts
     if eff_cuts is None:
         try:
-            from pipeline import build_video as _bv_mod
-            eff_cuts = _bv_mod.extract_episode_shot_cuts(episode_slug, repo_root=inferred_root) or None
+            eff_cuts = extract_episode_shot_cuts(episode_slug, repo_root=inferred_root) or None
         except Exception:
             eff_cuts = None
     if not eff_cuts:
@@ -2875,7 +2882,7 @@ def _validate_end_screen_vtt_cues(vtt_path: Path, end_screen_start_s: float, lab
         m = vtt_ts_re.match(ln.strip())
         if not m:
             continue
-        end_s = _canonical_captions._parse_ttml_clock_seconds(m.group(2))
+        end_s = _canonical_captions.parse_ttml_clock_seconds(m.group(2))
         if end_s > end_screen_start_s and "line:10%,start" not in m.group(3):
             errors.append(
                 f"{label}: WebVTT cue ending at {m.group(2)} (line {idx}) overlaps end-screen window "
@@ -2898,7 +2905,7 @@ def _validate_end_screen_ttml_cues(ttml_path: Path, end_screen_start_s: float, l
         end_raw = p_el.attrib.get("end", "")
         if not end_raw:
             continue
-        end_s = _canonical_captions._parse_ttml_clock_seconds(end_raw)
+        end_s = _canonical_captions.parse_ttml_clock_seconds(end_raw)
         if end_s > end_screen_start_s:
             overlapping += 1
             if p_el.attrib.get("region") != "topRegion":
@@ -2931,7 +2938,7 @@ def _validate_kit_end_screen_config(manifest: Mapping[str, object], manifest_pat
     cap_sync = manifest.get("captions_sync")
     if isinstance(cap_sync, Mapping) and cap_sync.get("last_timestamp"):
         try:
-            total_end_s = _canonical_captions._parse_ttml_clock_seconds(str(cap_sync["last_timestamp"]))
+            total_end_s = _canonical_captions.parse_ttml_clock_seconds(str(cap_sync["last_timestamp"]))
         except ValueError:
             total_end_s = None
     ep_slug = str(manifest.get("episode_slug") or "").strip()
@@ -3192,8 +3199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     eff_shot_cuts = None
     if args.compile_ar_captions or args.export_en_captions or args.sync_all:
         try:
-            from pipeline import build_video as _bv_mod
-            eff_shot_cuts = _bv_mod.extract_episode_shot_cuts(ep_slug, repo_root=REPO_ROOT) or None
+            eff_shot_cuts = extract_episode_shot_cuts(ep_slug, repo_root=REPO_ROOT) or None
         except Exception:
             eff_shot_cuts = None
 

@@ -219,8 +219,43 @@
         "label": "non-canonical ministry name 'وزارة الاقتصاد الرقمي والحوكمة' in opening/editorial metadata",
         "replacement": "وزارة الاقتصاد الرقمي"
       }
+    ],
+    "extra_qa_leak_patterns": [
+      {
+        "pattern": "أضافها مصطفى بقائمة",
+        "label": "internal audit process note"
+      }
     ]
   },
+  "approved_english_phrases": [
+    "الدفع بواسطة كي",
+    "qi gateway",
+    "swiftpay iq",
+    "google cloud"
+  ],
+  "approved_english_terms": [
+    "woocommerce",
+    "shopify",
+    "stripe",
+    "paypal",
+    "areeba",
+    "swiftpay",
+    "commercis",
+    "zaincash",
+    "asiapay",
+    "fib",
+    "gtmi",
+    "govtech",
+    "iqd",
+    "iq",
+    "qi"
+  ],
+  "forbidden_asset_substrings": [
+    "iraqpass_health_2021"
+  ],
+  "legacy_end_of_shot_deserts": [
+    "ch09:S74CourtCase -> ch09:S76ResearchFuture"
+  ],
   "verification": {
     "log_filename": "verification-round36.md",
     "unresolved_item_numbers": [141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 278],

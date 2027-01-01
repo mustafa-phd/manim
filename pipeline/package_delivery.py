@@ -30,9 +30,11 @@ from pipeline.common import (
     FFMPEG_LOCAL_PROTOCOL_WHITELIST,
     atomic_write_bytes,
     atomic_write_text,
-    safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
+    ffprobe_json,
+    format_chapters_txt as format_chapters_txt,
     run_subprocess,
+    safe_ffmpeg_io_path,
     sha256_file,
 )
 from pipeline.episode import (
@@ -237,30 +239,22 @@ def ensure_ffprobe():
 
 
 def media_facts(path, timeout: float = DEFAULT_FFPROBE_TIMEOUT):
-    ffprobe_bin = ensure_ffprobe()
-    safe_path = safe_ffmpeg_io_path(path, label="ffprobe path")
-    cmd = [
-        ffprobe_bin, "-v", "error",
-        "-show_entries", "stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",
-        "-of", "json", "-protocol_whitelist", FFMPEG_LOCAL_PROTOCOL_WHITELIST, "-i", safe_path,
-    ]
+    ensure_ffprobe()
     try:
-        p = run_subprocess(cmd, check=False, timeout=timeout)
+        j = ffprobe_json(
+            path,
+            entries=("stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt,sample_rate:format=duration",),
+            timeout=timeout,
+            check=False,
+            runner=run_subprocess,
+        )
     except FileNotFoundError as exc:
         raise RuntimeError(
             "ffprobe not found on PATH: install FFmpeg/ffprobe to inspect media deliverables (e.g. apt install ffmpeg)"
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"ffprobe timed out after {timeout}s while inspecting {path}") from exc
-    if p.returncode:
-        return None
-    j = json.loads(p.stdout or "{}")
-    return {"streams": j.get("streams"), "duration": j.get("format", {}).get("duration")} if j.get("streams") else None
-
-
-def format_chapters_txt(chapters: list[dict[str, object]]) -> str:
-    """Format parsed chapter entries into YouTube-ready plain-text `chapters.txt`."""
-    return "\n".join(f"{c['timestamp']} {c['title']}" for c in chapters) + "\n"
+    return {"streams": j.get("streams"), "duration": (j.get("format") or {}).get("duration")} if j.get("streams") else None
 
 
 def _target_package_name(src: Path) -> str:

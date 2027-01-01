@@ -54,6 +54,7 @@ if __package__ in (None, ""):
 from components.tokens import SFX_PRESETS as SFX_PRESETS
 from pipeline import align as align_mod
 from pipeline import captions as cap_mod
+from pipeline import localization_and_publish as _lap
 from pipeline import qc_core as _qc_core
 from pipeline.common import (
     CANONICAL_EXPORT_PROFILES,
@@ -1261,7 +1262,6 @@ def generate_captions_for_profile(script_path=SCRIPT_PATH, out_dir=DELIVER_DIR,
 
     script_p = Path(script_path)
     seg_path = script_p.parent / "script_segments.json"
-    from pipeline import localization_and_publish as _lap
 
     if seg_path.is_file() and max_sec is None and target_duration is None:
         ep_slug = str(episode_slug or script_p.parent.name or DEFAULT_EPISODE_SLUG)

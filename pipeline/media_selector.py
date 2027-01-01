@@ -53,18 +53,22 @@ if __package__ in (None, ""):
 
 from components.plates import DEFAULT_H, DEFAULT_W, atomic_save_image, register_asset_resolver
 from pipeline.common import (
+    CANONICAL_MANIFEST_NATIVE_8K_RATIO,
     MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS,
+    MIN_MANIFEST_NATIVE_8K_RATIO as MIN_MANIFEST_NATIVE_8K_RATIO,
     MIN_MANIFEST_NATIVE_HEIGHT,
     MIN_MANIFEST_NATIVE_WIDTH,
     STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
     STRICT_8K_NATIVE_WIDTH as STRICT_8K_NATIVE_WIDTH,
     ARABIC_DIACRITICS_RE,
+    atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_ast_cached,
     require_online,
     run_subprocess,
     safe_int,
     safe_open_image,
+    sha256_file_and_size,
 )
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
@@ -178,32 +182,22 @@ OCR_FORBIDDEN_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Approved English technical, payment-gateway, and brand terms permitted in Arabic video frames
-APPROVED_ENGLISH_PHRASES = ("الدفع بواسطة كي", "qi gateway", "swiftpay iq", "google cloud")
+# Approved English technical and episode-scoped brand terms permitted in Arabic video frames
+_DEFAULT_EPISODE_PLUGIN = load_episode_plugin(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT, required=False)
+APPROVED_ENGLISH_PHRASES: tuple[str, ...] = (
+    tuple(_DEFAULT_EPISODE_PLUGIN.approved_english_phrases)
+    if _DEFAULT_EPISODE_PLUGIN is not None
+    else ()
+)
 
-APPROVED_ENGLISH_TERMS = frozenset({
-    "woocommerce",
-    "shopify",
-    "stripe",
-    "paypal",
-    "areeba",
-    "swiftpay",
-    "commercis",
-    "zaincash",
-    "asiapay",
-    "fib",
-    "gtmi",
-    "govtech",
+_GENERIC_APPROVED_ENGLISH_TERMS = frozenset({
     "ai",
     "api",
     "url",
     "qr",
     "gps",
     "pos",
-    "iqd",
     "usd",
-    "iq",
-    "qi",
     "m",
     "b",
     "k",
@@ -211,6 +205,11 @@ APPROVED_ENGLISH_TERMS = frozenset({
     "4k",
     "8k",
 })
+APPROVED_ENGLISH_TERMS = _GENERIC_APPROVED_ENGLISH_TERMS | (
+    frozenset(_DEFAULT_EPISODE_PLUGIN.approved_english_terms)
+    if _DEFAULT_EPISODE_PLUGIN is not None
+    else frozenset()
+)
 
 BLOCKED_MILITARY_DOMAINS = frozenset({"www.dvidshub.net", "dvidshub.net", "d1ldvf68ux039x.cloudfront.net"})
 
@@ -264,7 +263,11 @@ def _is_valid_luhn_pan(digits: str) -> bool:
                 d -= 9
         total += d
     return (total % 10) == 0
-_APPROVED_PHRASE_RE = re.compile(r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b", re.IGNORECASE)
+_APPROVED_PHRASE_RE = (
+    re.compile(r"\b(?:" + "|".join(re.escape(p) for p in APPROVED_ENGLISH_PHRASES) + r")\b", re.IGNORECASE)
+    if APPROVED_ENGLISH_PHRASES
+    else re.compile(r"(?!)")
+)
 
 # Strict remote photo resolution, streaming size cap & Content-Type gates
 MIN_REMOTE_WIDTH = 3840
@@ -3545,18 +3548,8 @@ def _resolve_discovered_asset_literal(val, base, real_root):
     return resolved.relative_to(real_root).as_posix()
 
 
-class _AssetAndCallVisitor(ast.NodeVisitor):
-    """Single-pass AST visitor collecting canonical image asset literals and called function names.
-
-    Skips docstrings and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`).
-    """
-
-    def __init__(self, base: Path, real_root: Path):
-        self.base = base
-        self.real_root = real_root
-        self.rels: set[str] = set()
-        self.called: set[str] = set()
-        self._skip_literals = False
+class _AssetScopeSkipMixin:
+    """Docstring-skipping AST traversal mixin for module, class, and function scopes."""
 
     def _visit_body_skip_docstring(self, body: list[ast.stmt]) -> None:
         start = 0
@@ -3586,6 +3579,20 @@ class _AssetAndCallVisitor(ast.NodeVisitor):
         self._visit_body_skip_docstring(node.body)
 
     visit_AsyncFunctionDef = visit_FunctionDef
+
+
+class _AssetAndCallVisitor(_AssetScopeSkipMixin, ast.NodeVisitor):
+    """Single-pass AST visitor collecting canonical image asset literals and called function names.
+
+    Skips docstrings and generated cache output assignments (`out =`, `key =`, `GRADED /`, `PLATES /`).
+    """
+
+    def __init__(self, base: Path, real_root: Path):
+        self.base = base
+        self.real_root = real_root
+        self.rels: set[str] = set()
+        self.called: set[str] = set()
+        self._skip_literals = False
 
     def visit_Assign(self, node: ast.Assign) -> None:
         target_names = [t.id for t in node.targets if isinstance(t, ast.Name)]
@@ -3718,16 +3725,6 @@ def _resolve_helper_asset_closure(fn_direct, external_helpers=None) -> dict[str,
             if len(resolved[name]) > before:
                 changed = True
     return {name: imgs for name, imgs in resolved.items() if imgs}
-
-
-def _build_helper_asset_map(tree, base, real_root, external_helpers=None):
-    """Map top-level helper functions in a module to the transitive set of image assets they load."""
-    fn_direct = {
-        node.name: _extract_ast_image_literals_and_calls(node, base, real_root)
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-    }
-    return _resolve_helper_asset_closure(fn_direct, external_helpers=external_helpers)
 
 
 def _load_realmedia_helper_assets(repo_root: Path, real_root: Path) -> dict[str, set[str]]:
@@ -6508,24 +6505,11 @@ def normalize_manifest_entry(rec: dict) -> dict:
 
 
 def _atomic_write_manifest(records: list[dict], manifest_path: Path = MANIFEST_JSON) -> Path:
-    """Atomically write normalized manifest records to ``manifest_path`` via temp file + ``os.replace``."""
+    """Atomically write normalized manifest records to ``manifest_path`` via `common.atomic_write_text`."""
     dest = Path(manifest_path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
     normalized = [normalize_manifest_entry(r) for r in records]
     payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=f".{dest.stem}.", suffix=".tmp.json")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(payload)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_name, dest)
-    except Exception:
-        try:
-            Path(tmp_name).unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    atomic_write_text(dest, payload)
     return dest
 
 
@@ -6556,20 +6540,6 @@ _MANIFEST_REUSE_FIELDS = (
     "vision_semantic_score",
     "ocr_summary",
 )
-
-
-def _compute_file_sha256_and_size(path: Path) -> tuple[int, str]:
-    """Compute `(file_size, sha256_hex)` using 64 KiB streaming reads."""
-    h = hashlib.sha256()
-    total = 0
-    with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(STREAM_CHUNK_BYTES)
-            if not chunk:
-                break
-            total += len(chunk)
-            h.update(chunk)
-    return total, h.hexdigest()
 
 
 def _load_manifest_index(manifest_path: Path | None = None) -> dict[str, dict]:
@@ -6674,7 +6644,7 @@ def _resolve_cached_asset(
     """Validate and return metadata for an existing local asset under ``assets/real/``."""
     if not (dest.exists() and dest.stat().st_size > 0):
         return None
-    file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+    file_size, content_sha256 = sha256_file_and_size(dest)
     if file_size > MAX_IMAGE_BYTES:
         logger.warning("Cached asset %s exceeds MAX_IMAGE_BYTES (%d > %d); rejecting and re-resolving.", norm_rel, file_size, MAX_IMAGE_BYTES)
         _ms_append_err(fallback_errors, "cached_byte_cap", "FileTooLarge", f"cached {file_size:,} bytes exceeds MAX_IMAGE_BYTES ({MAX_IMAGE_BYTES:,})")
@@ -6838,7 +6808,7 @@ def _try_fetch_direct_remote(
             min_width=min_width, min_height=min_height, min_aspect=MIN_REMOTE_ASPECT,
             crop_box=crop_box, out_context=dl_ctx,
         )
-        file_size, actual_sha256 = _compute_file_sha256_and_size(dest)
+        file_size, actual_sha256 = sha256_file_and_size(dest)
         exp_sha = str(expected_sha256 or "").strip().lower()
         if exp_sha and actual_sha256.lower() != exp_sha:
             _reject(f"{stage} SHA-256 mismatch for {norm_rel}: expected {exp_sha}, got {actual_sha256}")
@@ -7074,7 +7044,7 @@ def _attach_file_hash_metadata(meta: dict, rel_path: str) -> dict:
     try:
         _norm, dest = validate_asset_rel_path(rel_path)
         if dest.exists() and dest.stat().st_size > 0:
-            file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+            file_size, content_sha256 = sha256_file_and_size(dest)
             meta["file_size"] = file_size
             meta["content_sha256"] = content_sha256
             meta["screening_schema_version"] = SCREENING_SCHEMA_VERSION
@@ -8304,9 +8274,6 @@ def preflight_media_manifest(
     )
 
 
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.60
-CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
-
 _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
     "visual_inspection_wave51a",
     "visual_inspection_wave54d",
@@ -8316,7 +8283,6 @@ _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({
     "verified_photo_v5",
     "vision_ocr_verified_v6",
 })
-_BOILERPLATE_SCREENING_METHODS = _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS
 _WAVE_MASS_STAMP_METHOD_RE = re.compile(r"^(?:visual_inspection_)?wave\d+[a-z]?.*$", re.IGNORECASE)
 _BOILERPLATE_SCREENING_NOTE_RE = re.compile(
     r"^(?:wave\s*\d+[a-z]?\s+)?visually\s+verified\s+native\s+[48]k\s+subject[- ]matched\s+"
@@ -9190,7 +9156,7 @@ def _hydrate_single_entry(
         and not str(rec.get("source_url") or "").strip()
     )
     if dest.is_file() and dest.stat().st_size > 0:
-        fsize, actual_sha = _compute_file_sha256_and_size(dest)
+        fsize, actual_sha = sha256_file_and_size(dest)
         if fsize <= MAX_IMAGE_BYTES and (not expected_sha or actual_sha.lower() == expected_sha):
             return norm_rel, "already_present", ""
         if is_local_ai_plate:
@@ -9224,7 +9190,7 @@ def _hydrate_single_entry(
             min_height=min_h,
             min_aspect=MIN_REMOTE_ASPECT,
         )
-        fsize, actual_sha = _compute_file_sha256_and_size(dest)
+        fsize, actual_sha = sha256_file_and_size(dest)
         if fsize > MAX_IMAGE_BYTES:
             dest.unlink(missing_ok=True)
             return norm_rel, "download_error", f"Downloaded size {fsize:,} exceeds MAX_IMAGE_BYTES"
@@ -9330,7 +9296,7 @@ def _upgrade_single_entry_to_8k(
             return None, norm_rel, f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found (got {meta.get('source_type')} {new_w}x{new_h})"
 
         os.replace(tmp_dest, dest)
-        file_size, content_sha256 = _compute_file_sha256_and_size(dest)
+        file_size, content_sha256 = sha256_file_and_size(dest)
         out_plate_w, out_plate_h = (plate_w, plate_h) if is_valid_ai_8k else (DEFAULT_W, DEFAULT_H)
         default_note = (
             f"Upgraded AI 8K plate ({new_w}x{new_h} -> {out_plate_w}x{out_plate_h}), pending visual verification."

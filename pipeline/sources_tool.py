@@ -15,22 +15,31 @@ from datetime import date
 import json
 import pathlib
 import re
-import site
 import sys
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-PLAN_DIR = REPO_ROOT / "plan"
-if __package__ in (None, ""):
-    site.addsitedir(str(REPO_ROOT))
-
+from pipeline.captions import parse_subtitle_end_seconds, ts as _format_srt_ts
 from pipeline.common import (
+    BIDI_CONTROL_CHARS_RE as _BIDI_STRIP_RE,
+    MAX_CHAPTER_TITLE_CHARS,
+    MAX_CHAPTER_TITLE_WORDS,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
+    format_chapters_txt,
     is_bare_homepage_url,
 )
-from pipeline.episode import DEFAULT_EPISODE_SLUG, parse_timestamp_seconds, resolve_episode_dir
+from pipeline.episode import (
+    DEFAULT_AR_SRT as DEFAULT_AR_SRT,
+    DEFAULT_EPISODE_SLUG,
+    DEFAULT_LOCALIZATION_MANIFEST as DEFAULT_LOCALIZATION_MANIFEST,
+    REPO_ROOT,
+    SOURCES_QA_LEAK_PATTERNS as QA_LEAK_PATTERNS,
+    load_episode_config,
+    parse_chapters_from_markdown,
+    parse_timestamp_seconds,
+    resolve_episode_dir,
+)
 from pipeline.localization_and_publish import (
     YT_HASHTAG_RE,
     YT_PINNED_ENGAGEMENT_RE,
@@ -38,6 +47,7 @@ from pipeline.localization_and_publish import (
     update_localized_description_chapters,
 )
 
+PLAN_DIR = REPO_ROOT / "plan"
 _bootstrap_cli_package(__package__, __file__)
 
 def load_episode_manifest(
@@ -92,9 +102,6 @@ DEFAULT_SCHEMA = PLAN_DIR / "sources.schema.json"
 DEFAULT_CATALOG = PLAN_DIR / "sources.json"
 DEFAULT_MARKDOWN = PLAN_DIR / "مصادر.md"
 DEFAULT_LOG = DEFAULT_EPISODE_DIR / _DEFAULT_LOG_FILENAME
-DEFAULT_METADATA = DEFAULT_EPISODE_DIR / "metadata_seo.md"
-DEFAULT_AR_SRT = DEFAULT_EPISODE_DIR / "captions" / "captions.ar.srt"
-DEFAULT_LOCALIZATION_MANIFEST = DEFAULT_EPISODE_DIR / "localization_manifest.json"
 CANONICAL_VERIFICATION_LOG_REL = f"videos/{DEFAULT_EPISODE_SLUG}/{_DEFAULT_LOG_FILENAME}"
 VERIFIED_SOURCES_SECTION_RE = re.compile(
     r"^المصادر الموثّقة(?:\s*\([^)\n]+\))?(.*?)(?=\n\n#[^\s#]|\n#[^\s#]|\n---\s*$|\n## |\Z)",
@@ -122,26 +129,22 @@ UNRESOLVED_VERIFICATION_REFS: frozenset[str] = frozenset(
     f"{CANONICAL_VERIFICATION_LOG_REL}#item-{n}" for n in UNRESOLVED_CATEGORY_B_NUMBERS
 )
 
-# Strict QA/audit-log leak patterns forbidden in viewer-facing copy (export-youtube, مصادر.md, metadata_seo.md)
-QA_LEAK_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("SHA-256 hash", re.compile(r"SHA-?256", re.IGNORECASE)),
-    ("script-round filename", re.compile(r"script-round\d*", re.IGNORECASE)),
-    ("raw news-scan log", re.compile(r"مسح أخبار")),
-    ("internal item marker", re.compile(r"(?:^|[\s(،؛])(?:بند[اَي]?\s*#?\d+|أصل بند|شطر من بند|نقطة\s+\d+\s+محسومة|محسوم الدليل)")),
-    ("internal audit process note", re.compile(r"(?:فحص آلي|بهذا التشغيل|تحقق سكربت|تحقق الجولة\s+\d+|تدقيق تقييم السكربت|سجل تحقق الجولة|أضافها مصطفى بقائمة|بصيغة السكربت|في تدقيق أمثلة السكربت|تدقيق صياغات)")),
-    ("audit-run log phrase", re.compile(r"(?:لم يكن له مصدر|مسجل بالسجل|قبل هذا التشغيل|بعد جولة ثالثة|بعد جولة جديدة|مهددة بالتقادم)")),
-    ("negative/missing-source verdict", re.compile(r"(?:غير قابلة للتحقق|ما زال(?:ت|ا)?\s+(?:غير ظاهر|بلا\s+(?:أي\s+)?مصدر|بلا نص مقروء)|لم يُظهر أي|غير مدعومة|لا يغيّر أي ادعاء|بلا قراءة النص الكامل|غير مسندة|لا يُعتمد سنداً|قابل للدفاع|مع تنبيه تقدم|ولا يناقضه أي مصدر|مؤكد من ريلين)")),
-)
-
-# Category B unverified claim assertions forbidden as verified facts in metadata_seo.md
+# Category B unverified claim assertions & episode-scoped rules loaded from sources_config.json
+_DEFAULT_SOURCES_CFG: dict[str, Any] = load_episode_sources_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
 _RAW_FORBIDDEN_CAT_B_PATTERNS = (
-    load_episode_sources_config(DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT).get("metadata_forbidden_cat_b_patterns")
+    _DEFAULT_SOURCES_CFG.get("metadata_forbidden_cat_b_patterns")
     or _DEFAULT_VERIFICATION_CFG.get("metadata_forbidden_cat_b_patterns")
     or ()
 )
 METADATA_FORBIDDEN_CAT_B_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (str(label), re.compile(str(pattern)))
     for label, pattern in _RAW_FORBIDDEN_CAT_B_PATTERNS
+)
+_LEGACY_LIST_MARKER: str = str(_DEFAULT_SOURCES_CFG.get("legacy_list_marker") or "")
+_ENGAGEMENT_CAVEAT_PARITY_RULES: tuple[tuple[re.Pattern[str], re.Pattern[str], str], ...] = tuple(
+    (re.compile(str(r["trigger_pattern"])), re.compile(str(r["required_pattern"])), str(r["message"]))
+    for r in (_DEFAULT_SOURCES_CFG.get("engagement_caveat_parity_rules") or ())
+    if isinstance(r, dict) and r.get("trigger_pattern") and r.get("required_pattern") and r.get("message")
 )
 
 
@@ -312,19 +315,15 @@ EXPORT_QA_AUDIT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("raw audit heading quote", re.compile(r"^«[^»]+»\s*(?:وبدايتها|$)")),
     ("verification-confirmation log phrasing", re.compile(r"(?:وقع|أُطلقت)\s+فعلاً")),
-    ("category-b 25/75 phrasing", re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة")),
-    ("category-b 4000 staff phrasing", re.compile(r"(?:حوالي\s+)?(?:أربعة آلاف|4[،,]?000)\s+موظف\s+وباحث")),
-    ("category-b case 261 phrasing", re.compile(r"261/اتحادية/2026")),
+    *(
+        (str(label), re.compile(str(pattern)))
+        for label, pattern in (_DEFAULT_SOURCES_CFG.get("export_qa_audit_extra_patterns") or ())
+    ),
     ("recheck/deleted/cat-b status marker", re.compile(r"يُعاد التحقق|محذوف من السكربت|لم يُستشهد|الفئة ب")),
 )
 
-# Backwards-compatible alias for callers referencing YOUTUBE_QA_AUDIT_PATTERNS
-YOUTUBE_QA_AUDIT_PATTERNS = EXPORT_QA_AUDIT_PATTERNS
-
-_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = (
-    re.compile(r"25\s+قسماً\s+وأكثر\s+من\s+75\s+شعبة"),
-    re.compile(r"261/اتحادية/2026"),
-    re.compile(r"أربعة\s+آلاف\s+موظف\s+وباحث"),
+_YOUTUBE_FORBIDDEN_CAT_B_EXTRA: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(str(pat)) for pat in (_DEFAULT_SOURCES_CFG.get("youtube_forbidden_cat_b_extra") or ())
 )
 
 
@@ -370,8 +369,6 @@ METADATA_CURATED_SPECS: tuple[tuple[str, str, str, str], ...] = tuple(
     (str(a), str(b), str(c), str(d))
     for a, b, c, d in _EP_SOURCES_CFG.get("metadata_curated_specs", ())
 )
-MAX_CHAPTER_TITLE_WORDS = 4
-MAX_CHAPTER_TITLE_CHARS = 30
 
 
 def _build_canonical_chapters(
@@ -418,10 +415,7 @@ UNPRODUCED_FIXED_DATE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("unproduced fixed promise: Jan 2027", re.compile(r"\bJan\.?\s+2027\b", re.IGNORECASE)),
 )
 
-_BIDI_STRIP_RE = re.compile(r"[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
-
 _SRT_CUE_END_RE = re.compile(r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2})[,.](\d{3})")
-_CHAPTER_LINE_RE = re.compile(r"^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.+)$", re.MULTILINE)
 
 DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
 HTTPS_RE = re.compile(r"^https://[^\s]+$")
@@ -838,15 +832,17 @@ def _st_build_source_record(
         primary_url = cits[0]["url"] if cits else (f"https://{dom}" if status in ("discovery_domain", "verified") else None)
     elif verified_cits:
         status, primary_url = "verified", verified_cits[0]["url"]
+        has_legacy_marker = bool(_LEGACY_LIST_MARKER and _LEGACY_LIST_MARKER in raw_u)
         proof_summary_ar = (
-            raw_u if (raw_u and "أضافها مصطفى بقائمة" not in raw_u and not raw_u.startswith("تحقق سكربت الوزارة"))
+            raw_u if (raw_u and not has_legacy_marker and not raw_u.startswith("تحقق سكربت الوزارة"))
             else verified_cits[0]["claim_ar"]
         )
     elif cits:
         status, primary_url, proof_summary_ar = cits[0]["status"], cits[0]["url"], cits[0]["claim_ar"]
     else:
         status, primary_url = "discovery_domain", f"https://{dom}"
-        if raw_u and "أضافها مصطفى بقائمة" not in raw_u:
+        has_legacy_marker = bool(_LEGACY_LIST_MARKER and _LEGACY_LIST_MARKER in raw_u)
+        if raw_u and not has_legacy_marker:
             proof_summary_ar = raw_u
         elif rec.get("section") == "institutional":
             proof_summary_ar = raw_u or f"مرجع دولي/مؤسسي معتمد للتحقق المقارن ({inst_name})."
@@ -854,7 +850,9 @@ def _st_build_source_record(
             proof_summary_ar = f"مصدر بحث معتمد من قائمة مصطفى (2026-11-10) ضمن فئة {BEAT_LABELS_AR[beat]}."
 
     v_slugs = set(UPCOMING_VIDEO_DOMAIN_MAP.get(dom, []))
-    if (cits or ver_refs or rec.get("section") in {"table", "bullet", "bullet_split"}) and ("أضافها مصطفى بقائمة" not in rec.get("raw_usage", "") or cits):
+    raw_rec_usage = rec.get("raw_usage", "")
+    rec_has_legacy_marker = bool(_LEGACY_LIST_MARKER and _LEGACY_LIST_MARKER in raw_rec_usage)
+    if (cits or ver_refs or rec.get("section") in {"table", "bullet", "bullet_split"}) and (not rec_has_legacy_marker or cits):
         v_slugs.add("digital-economy-ministry")
 
     return {
@@ -891,7 +889,7 @@ def build_catalog(
             aliases_by_target.setdefault("facebook.com", set()).add("fb.com")
         elif dom in merged:
             duplicates_merged += 1
-            if "أضافها مصطفى بقائمة" in merged[dom]["raw_usage"] and "أضافها مصطفى بقائمة" not in rec["raw_usage"]:
+            if _LEGACY_LIST_MARKER and _LEGACY_LIST_MARKER in merged[dom]["raw_usage"] and _LEGACY_LIST_MARKER not in rec["raw_usage"]:
                 merged[dom]["raw_usage"] = rec["raw_usage"]
         else:
             merged[dom] = rec
@@ -1247,12 +1245,10 @@ def format_timestamp_mmss(seconds: int) -> str:
 
 def parse_srt_end_seconds(srt_path: pathlib.Path) -> tuple[float, str]:
     """Return (end_seconds, end_srt_timestamp_str) for the final cue via canonical `pipeline.captions`."""
-    from pipeline.captions import parse_subtitle_end_seconds, ts
-
     end_sec = parse_subtitle_end_seconds(srt_path)
     if end_sec is None:
         raise ValueError(f"No subtitle cue timestamps found in {srt_path}")
-    return end_sec, ts(end_sec, ",")
+    return end_sec, _format_srt_ts(end_sec, ",")
 
 
 def find_unproduced_date_promises(text: str) -> list[str]:
@@ -1321,8 +1317,6 @@ def resolve_chapters_from_srt(
 
 def extract_chapters_from_metadata(meta_text: str) -> list[dict[str, Any]]:
     """Extract plain YouTube chapter entries (`MM:SS` & `HH:MM:SS`) from `الفصول الزمنية (Chapters)` in metadata_seo.md."""
-    from pipeline.episode import parse_chapters_from_markdown
-
     return parse_chapters_from_markdown(meta_text)
 
 
@@ -1340,7 +1334,7 @@ def render_chapters_txt(
     chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
 ) -> str:
     """Render YouTube/delivery-ready plain-text `chapters.txt` (`MM:SS Title`)."""
-    return "\n".join(f"{ts_str} {title_ar}" for ts_str, title_ar in chapters) + "\n"
+    return format_chapters_txt(chapters)
 
 
 def _st_validate_manifest_chapters(
@@ -1393,7 +1387,7 @@ def _st_validate_manifest_chapters(
             errors.append(f"{manifest_path}: captions_sync.last_timestamp ({cap_sync['last_timestamp']}) != {srt_path} end ({srt_end_str})")
 
 
-def _st_load_dir_chapter_anchors(
+def load_dir_chapter_anchors(
     ep_dir: pathlib.Path,
 ) -> tuple[tuple[int, str, str, str], ...]:
     """Load episode-scoped chapter cue anchors from ep_dir without falling back to default episode."""
@@ -1419,7 +1413,7 @@ def _st_validate_live_srt_chapters(
     errors: list[str],
 ) -> tuple[tuple[str, str], ...] | None:
     """Resolve live chapter timestamps from SRT anchors and flag any drift against metadata_seo.md."""
-    eff_anchors = chapter_anchors if chapter_anchors is not None else _st_load_dir_chapter_anchors(meta_path.parent)
+    eff_anchors = chapter_anchors if chapter_anchors is not None else load_dir_chapter_anchors(meta_path.parent)
     if not eff_anchors:
         return None
     try:
@@ -1573,8 +1567,6 @@ def _verify_chapter_title_parity(
     ep_cfg_path = ep_dir / "episode_config.py"
     if ep_cfg_path.is_file():
         try:
-            from pipeline.episode import load_episode_config
-
             ep_cfg = load_episode_config(ep_dir.name, required=False)
         except Exception:
             ep_cfg = None
@@ -2280,8 +2272,9 @@ def _lint_metadata_and_chapters(
     if eng_text:
         eng_urls = [u for u in URL_RE.findall(eng_text) if "<YOUTUBE_VIDEO_ID>" not in u and "youtu.be/<" not in u and "youtube.com/watch?v=<" not in u]
         _lint_metadata_urls(eng_urls, meta_path=engagement_path, block_label="engagement_kit.md", registry_label="engagement_kit.md URL", catalog_verified_urls=catalog_verified_urls, published_source_urls=set(), errors=errors)
-        if re.search(r"84[–\-]168", eng_text) and not re.search(r"840", eng_text):
-            errors.append(f"{engagement_path}: caveat parity violation — mentions $84–168M margin scenario without distinguishing the $840M theoretical 15%-of-revenue tax ceiling")
+        for trig_re, req_re, msg in _ENGAGEMENT_CAVEAT_PARITY_RULES:
+            if trig_re.search(eng_text) and not req_re.search(eng_text):
+                errors.append(f"{engagement_path}: {msg}")
 
     _st_lint_yt_blocks_and_ab_title(meta_path, meta_text, m_sec4, engagement_path, eng_text, ep_ar_srt, errors)
     srt_arg, manifest_arg = getattr(args, "srt", None), getattr(args, "manifest", None)

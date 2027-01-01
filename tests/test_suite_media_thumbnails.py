@@ -1749,8 +1749,8 @@ def test_canonical_manifest_schema_normalizer_empty_report_and_url_contracts(tmp
 
 
 def test_manifest_8k_ratio_floor_and_off_subject_coherence_guards(tmp_path: Path, write_json):
-    """Verify MIN_MANIFEST_NATIVE_8K_RATIO=0.55 and rejection of brand, Iraqi-AR foreign lab, and domestic/sign/riverbank plates."""
-    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.55
+    """Verify MIN_MANIFEST_NATIVE_8K_RATIO=0.60 and rejection of brand, Iraqi-AR foreign lab, and domestic/sign/riverbank plates."""
+    assert qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
     wm = "https://upload.wikimedia.org/wikipedia/commons/a/"
     bad_entries = [
         make_manifest_entry(p, canonical=True, source_url=wm + u, query=q, context_ar=ar, source_width=sw, source_height=sh,
@@ -2225,7 +2225,7 @@ def test_preflight_description_denylist_and_lccn_flickr_series_stems(tmp_path: P
 
 def test_qc_local_boilerplate_notes_and_coherence_policy():
     """Boilerplate screening_notes rejection and coherence-first 8K/4K resolution ratio policy."""
-    assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.55
+    assert qc_local.CANONICAL_MANIFEST_NATIVE_8K_RATIO == qc_local.MIN_MANIFEST_NATIVE_8K_RATIO == 0.60
     v_stamp: list[str] = []
     media_selector.audit_manifest_visual_verification(
         {"visual_verified": True, "screening_method": "visual_inspection_wave51a",
