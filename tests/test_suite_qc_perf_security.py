@@ -626,10 +626,10 @@ def test_manifest_provenance_and_rendered_ocr_qc(tmp_path: Path, write_files, wr
     write_files({"assets/real/ch01/ok.jpg": ok_bytes})
     ok_sha = hashlib.sha256(ok_bytes).hexdigest()
     good_entry = {
-        "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo", "source_domain": "upload.wikimedia.org",
+        "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "wikimedia", "source_domain": "upload.wikimedia.org",
         "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Clean.jpg", "width": 7680, "height": 4320,
         "source_width": 7680, "source_height": 4320, "is_4k": True, "is_8k": True, "visual_verified": True,
-        "screening_schema_version": 6, "vision_semantic_score": 0.90, "ocr_summary": "clean (0 flags, text_density=0.02)",
+        "screening_schema_version": 7, "vision_semantic_score": 0.90, "ocr_summary": "clean (0 flags, text_density=0.02)",
         "content_sha256": ok_sha, "subject_tag": "baghdad_architecture",
     }
     good_rep = qc_local.check_media_manifest_native_resolution(manifest_path=write_json("good_manifest.json", [good_entry]), repo_root=tmp_path, require_provenance=True)
@@ -3153,11 +3153,11 @@ def test_headless_smoke_and_manifest_disk_ocr_pil_fallback(tmp_path: Path, monke
     real_f.write_bytes(raw)
     mf = tmp_path / "m.json"
     mf.write_text(json.dumps([{
-        "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "real_photo",
+        "path": "ch01/ok.jpg", "source_type": "remote", "source_category": "wikimedia",
         "source_domain": "upload.wikimedia.org", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Clean.jpg",
         "width": 7680, "height": 4320, "source_width": 7680, "source_height": 4320,
         "is_4k": True, "is_8k": True, "visual_verified": True,
-        "screening_schema_version": 6, "vision_semantic_score": 0.90,
+        "screening_schema_version": 7, "vision_semantic_score": 0.90,
         "ocr_summary": "clean (0 flags, text_density=0.02)",
         "content_sha256": hashlib.sha256(raw).hexdigest(), "subject_tag": "baghdad_architecture",
     }]), encoding="utf-8")
