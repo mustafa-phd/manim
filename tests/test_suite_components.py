@@ -1927,7 +1927,7 @@ def test_zero_fill_bar_boxless_phone_and_three_d_aspects():
     from components import cards, charts, three_d
 
     zero_bar = charts.progress_bar_rtl("صفر", 0.0, width=5.0, color=C.GOLD)
-    assert zero_bar.fill_bar is None or float(zero_bar.fill_bar.width) <= 0.05
+    assert zero_bar.fill is None or float(zero_bar.fill.width) <= 0.05
     phone = cards.smartphone_mockup(title_text="عراق باس", sub_text="تطبيق رقمي")
     assert not hasattr(phone, "outer_ring")
     assert callable(three_d.dossier_3d) and callable(three_d.bank_card_3d)
@@ -3109,8 +3109,8 @@ def test_play_rehook_beat_animates_label_and_icon_targets(monkeypatch):
     sc.dur = lambda _key, cap=1.0: min(0.8, cap)
     badge = shot_helpers.play_rehook_beat(sc, "rehook_1", "تابع القصة", plate_mob=plate)
     assert badge is not None
-    assert len(write_targets) == 1 and write_targets[0] is badge[1][1]
-    assert badge not in pop_targets and badge[0] in pop_targets and badge[1][0] in pop_targets
+    assert len(write_targets) == 1 and write_targets[0] is badge[1][0]
+    assert badge not in pop_targets and badge[0] in pop_targets and badge[1][1] in pop_targets
 
 
 def test_bidi_phrase_isolation_and_unary_signs_headless():

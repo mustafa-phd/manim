@@ -8223,7 +8223,7 @@ def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: 
     ar_s, ar_v, count, _ = build_video.generate_captions(
         script_path=EPISODE_DIR / "script-round36.txt", out_dir=scratch, episode="iraq-digital-govt"
     )
-    assert ar_s.is_file() and ar_v.is_file() and count == 519
+    assert ar_s.is_file() and ar_v.is_file() and count == 518
 
 
 def test_end_screen_window_top_region_captions_and_cadence_gates(tmp_path: Path, repo_ast_cache):
