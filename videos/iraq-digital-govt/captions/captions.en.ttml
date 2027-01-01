@@ -20,6 +20,10 @@
               tts:origin="10% 75%"
               tts:extent="80% 15%"
               tts:displayAlign="after"/>
+      <region xml:id="topRegion"
+              tts:origin="10% 10%"
+              tts:extent="80% 15%"
+              tts:displayAlign="before"/>
     </layout>
   </head>
   <body region="bottomRegion" style="bodyStyle">
@@ -542,10 +546,10 @@
       <p begin="00:29:12.125" end="00:29:14.074" style="defaultStyle">oil' don't. Who pays? You.</p>
       <p begin="00:29:14.158" end="00:29:18.352" style="defaultStyle">Who benefits? Structures so far—you<br/>only when tests pass. If they pass,</p>
       <p begin="00:29:18.436" end="00:29:21.388" style="defaultStyle">the equation flips:<br/>phone services finish and your</p>
-      <p begin="00:29:21.472" end="00:29:22.650" style="defaultStyle">money is tracked.</p>
-      <p begin="00:29:22.734" end="00:29:27.269" style="defaultStyle">Next video: we open Ur Portal &amp; Iraq Pass<br/>and test a real mobile transaction</p>
-      <p begin="00:29:27.353" end="00:29:31.594" style="defaultStyle">step by step—what works and what sends<br/>you back to paper. See you there.</p>
-      <p begin="00:29:31.678" end="00:29:33.178" style="defaultStyle">[SFX: Soft music]</p>
+      <p begin="00:29:21.472" end="00:29:22.650" region="topRegion" style="defaultStyle">money is tracked.</p>
+      <p begin="00:29:22.734" end="00:29:27.269" region="topRegion" style="defaultStyle">Next video: we open Ur Portal &amp; Iraq Pass<br/>and test a real mobile transaction</p>
+      <p begin="00:29:27.353" end="00:29:31.594" region="topRegion" style="defaultStyle">step by step—what works and what sends<br/>you back to paper. See you there.</p>
+      <p begin="00:29:31.678" end="00:29:33.178" region="topRegion" style="defaultStyle">[SFX: Soft music]</p>
     </div>
   </body>
 </tt>

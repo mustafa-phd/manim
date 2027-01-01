@@ -4114,6 +4114,117 @@ def live_sources_lint_result() -> tuple[int, str]:
     return rc, buf.getvalue()
 
 
+def test_auto_sync_chapters_live_srt_drift_deeplinks_and_min_chapters(tmp_path: Path, repo_ast_cache):
+    """Auto-sync chapters in generate_captions, live SRT & deep-link drift gates, multi-episode lint, and <3 chapter rejection."""
+    import argparse
+    from pipeline import localization_and_publish as lap, sources_tool as st
+    ep_srt = EPISODE_DIR / "captions" / "captions.ar.srt"
+    live_ch = st.resolve_chapters_from_srt(ep_srt)
+    meta_ch = [(c["timestamp"], c["title_ar"]) for c in st.extract_chapters_from_metadata(repo_ast_cache.get_text(EPISODE_DIR / "metadata_seo.md"))]
+    assert tuple(meta_ch) == live_ch
+    assert repo_ast_cache.get_text(EPISODE_DIR / "release_package" / "chapters.txt") == st.render_chapters_txt(live_ch)
+    # 1) Live SRT 1s drift & engagement_kit deep-link drift both fail closed
+    d_dir = tmp_path / "drift_ep"
+    d_dir.mkdir()
+    d_meta = d_dir / "metadata_seo.md"
+    d_meta.write_text("الفصول الزمنية (Chapters)\n00:00 المقدمة\n00:10 الأهداف\n00:20 الخلاصة\n", encoding="utf-8")
+    d_srt = d_dir / "captions.ar.srt"
+    d_srt.write_text("1\n00:00:00,000 --> 00:00:05,000\nبداية المقدمة\n\n2\n00:00:11,000 --> 00:00:15,000\nهدف المشروع\n\n3\n00:00:20,000 --> 00:00:25,000\nالخلاصة النهائية\n", encoding="utf-8")
+    d_eng = d_dir / "engagement_kit.md"
+    d_eng.write_text("- `00:10` **الأهداف:** نص (`https://youtu.be/<YOUTUBE_VIDEO_ID>?t=9`)\n", encoding="utf-8")
+    anchors = ((1, "المقدمة", "Intro", "بداية"), (2, "الأهداف", "Goals", "هدف"), (3, "الخلاصة", "Summary", "الخلاصة"))
+    errs = st.validate_chapter_sync(d_meta, srt_path=d_srt, expected_chapters=(("00:00", "المقدمة"), ("00:10", "الأهداف"), ("00:20", "الخلاصة")), chapter_anchors=anchors)
+    assert any("drifted vs live SRT" in e for e in errs) and any("shareable deep-link" in e for e in errs)
+    # 2) Multi-episode _lint_metadata_and_chapters uses episode bundle rather than static CANONICAL_CHAPTERS
+    m_dir = tmp_path / "videos" / "ep-multi"
+    m_dir.mkdir(parents=True)
+    (m_dir / "episode.json").write_text(json.dumps({"slug": "ep-multi", "chapters": [{"index": 1, "title_ar": "المقدمة", "title_en": "Intro"}, {"index": 2, "title_ar": "الأهداف", "title_en": "Goals"}, {"index": 3, "title_ar": "الخلاصة", "title_en": "Summary"}]}), encoding="utf-8")
+    (m_dir / "sources_config.json").write_text(json.dumps({"canonical_chapters": ["00:00", "00:11", "00:20"], "chapter_cue_anchors": [[1, "بداية"], [2, "هدف"], [3, "الخلاصة"]]}), encoding="utf-8")
+    m_meta = m_dir / "metadata_seo.md"
+    m_meta.write_text("## 1. عنوان\n`عنوان`\n## 3. وصف\nالفصول الزمنية (Chapters)\n00:00 المقدمة\n00:11 الأهداف\n00:20 الخلاصة\nالمصادر الموثّقة\n- https://www.worldbank.org/en/programs/govtech/gtmi\n", encoding="utf-8")
+    lint_errs: list[str] = []
+    st._lint_metadata_and_chapters(m_meta, {"sources": []}, (), argparse.Namespace(episode="ep-multi", srt=str(d_srt), manifest=None), d_srt, m_dir / "missing.json", lint_errs)
+    assert not any("CANONICAL_CHAPTERS" in e or "drifted vs live SRT" in e for e in lint_errs)
+    # 3) 1-chapter metadata fails _validate_kit_metadata_seo (< 3 entries)
+    one_ch = tmp_path / "one_ch.md"
+    one_ch.write_text("## 1. عنوان\n`عنوان`\n## 3. وصف\nالفصول الزمنية (Chapters)\n00:00 المقدمة\n", encoding="utf-8")
+    assert any("at least 3 entries (found 1)" in e for e in lap._validate_kit_metadata_seo(one_ch, canonical_title_ar="عنوان"))
+    # 4) generate_captions cleanly skips anchor resync on standalone scratch dir
+    scratch = tmp_path / "scratch_caps"
+    ar_s, ar_v, count, _ = build_video.generate_captions(script_path=EPISODE_DIR / "script-round36.txt", out_dir=scratch, episode="iraq-digital-govt")
+    assert ar_s.is_file() and ar_v.is_file() and count == 522
+
+
+def test_end_screen_window_top_region_captions_and_cadence_gates(tmp_path: Path, repo_ast_cache):
+    """End-screen window alignment (11s <= S124EndBridge), top-region WebVTT/TTML cues with RTL isolates, and manifest/cadence gates."""
+    from pipeline import captions as cap_mod, localization_and_publish as lap
+    cuts = build_video.extract_episode_shot_cuts("iraq-digital-govt")
+    end_s = cap_mod.parse_subtitle_end_seconds(EPISODE_DIR / "captions" / "captions.ar.srt")
+    assert lap.compute_end_screen_window_seconds(cuts, end_s) == 11
+    manifest = repo_ast_cache.get_json(EPISODE_DIR / "localization_manifest.json")
+    cadence = repo_ast_cache.get_json(EPISODE_DIR / "analytics_cadence.json")
+    assert manifest["youtube_end_screen"]["window_seconds_before_end"] == 11
+    yt_chk = cadence["private_upload_8k60_checklist"]
+    assert yt_chk["youtube_end_screen"]["window_seconds_before_end"] == 11 and yt_chk["synthetic_media_disclosure"]["containsSyntheticMedia"] is True
+    assert any(s.get("step_id") == "configure_youtube_end_screen" for s in yt_chk["required_steps"])
+    # Top-region WebVTT & TTML placement preserves RTL BiDi isolates and leaves earlier cues in bottomRegion
+    sub_cues = [cap_mod.SubtitleCue(1, "00:00:01,000", "00:00:05,000", "مقدمة"), cap_mod.SubtitleCue(2, "00:00:20,000", "00:00:25,000", "خاتمة")]
+    vtt_txt = cap_mod.format_vtt(sub_cues, language="ar", end_screen_start_s=15.0)
+    assert cap_mod.WEBVTT_CUE_SETTINGS in vtt_txt and cap_mod.WEBVTT_TOP_CUE_SETTINGS in vtt_txt
+    vtt_out = tmp_path / "sample.ar.vtt"
+    ttml_out = tmp_path / "sample.ar.ttml"
+    raw_cues = [{"start": 1.0, "end": 5.0, "lines": ["مقدمة"]}, {"start": 20.0, "end": 25.0, "lines": ["خاتمة"]}]
+    cap_mod.write_vtt(raw_cues, vtt_out, language="ar", end_screen_start_s=15.0)
+    cap_mod.write_ttml(raw_cues, ttml_out, language="ar", direction="rtl", apply_rtl=True, end_screen_start_s=15.0)
+    ttml_txt = ttml_out.read_text(encoding="utf-8")
+    assert 'xml:id="topRegion"' in ttml_txt and 'tts:origin="10% 10%"' in ttml_txt and 'tts:displayAlign="before"' in ttml_txt
+    assert 'region="topRegion"' in ttml_txt and "\u2067" in ttml_txt
+    # Validator fails when window > closing shot or when active-window cue stays in bottom region
+    bad_man = json.loads(json.dumps(manifest))
+    bad_man["youtube_end_screen"]["window_seconds_before_end"] = 20
+    bad_man_p = tmp_path / "bad_manifest.json"
+    bad_man_p.write_text(json.dumps(bad_man, ensure_ascii=False), encoding="utf-8")
+    assert any("exceeds closing" in e for e in lap._validate_kit_localization_manifest(bad_man_p))
+    bad_vtt = tmp_path / "bottom_only.vtt"
+    bad_vtt.write_text(cap_mod.format_vtt(sub_cues, language="ar"), encoding="utf-8")
+    vtt_errs: list[str] = []
+    lap._validate_end_screen_vtt_cues(bad_vtt, 15.0, "test", vtt_errs)
+    assert any("line:10%,start" in e for e in vtt_errs)
+    bad_cad = json.loads(json.dumps(cadence))
+    bad_cad["private_upload_8k60_checklist"].pop("youtube_end_screen", None)
+    cad_errs: list[str] = []
+    lap._lp_validate_cadence_payload(bad_cad, cad_errs)
+    assert any("youtube_end_screen" in e for e in cad_errs)
+
+
+def test_idempotent_en_description_composer_and_duplicate_hashtag_parity(repo_ast_cache):
+    """Idempotent _compose_localized_description_en on repeated edits and duplicate-hashtag/section parity audit."""
+    from pipeline import localization_and_publish as lap
+    base = "Lead summary.\n\nKey Figures, Institutions & Topics: CBI, MoDEG.\n\nChapters\n00:00 Intro\n\nPrimary Institutional Sources:\n- Old Source: https://example.com\n\n#Iraq #IraqPass #DigitalEconomy\n\n#Iraq #DigitalEconomy"
+    ch_txt = "00:00 Intro\n01:00 Analysis\n02:00 Verdict"
+    src_v1 = "Primary Institutional Sources\n- Source A: https://example.com/a\n- Visual Licensing: Open."
+    src_v2 = "Primary Institutional Sources\n- Source A (updated): https://example.com/a\n- Visual Licensing: Open."
+    tags_v1 = "#Iraq #DigitalEconomy #DigitalTransformation #AlfarqadiAliraqi"
+    composed_1 = lap._compose_localized_description_en(base, ch_txt, src_v1, tags_v1)
+    composed_2 = lap._compose_localized_description_en(composed_1, ch_txt, src_v1, tags_v1)
+    assert composed_1 == composed_2
+    assert "Key Figures, Institutions & Topics: CBI, MoDEG." in composed_1
+    assert "#IraqPass" not in composed_1 and composed_1.count("Primary Institutional Sources") == 1
+    composed_3 = lap._compose_localized_description_en(composed_2, ch_txt, src_v2, tags_v1)
+    assert composed_3.count("Primary Institutional Sources") == 1 and "Source A (updated)" in composed_3
+    # audit_localized_description_parity catches case-insensitive duplicates, repeated headings, and stacked hashtag lines
+    dup_hits = lap.audit_localized_description_parity({"localized_description": f"{composed_3}\n\n#iraq #ExtraTag"}, "ep")
+    assert any("duplicate hashtags" in h for h in dup_hits) and any("stacked hashtag" in h for h in dup_hits)
+    hdr_hits = lap.audit_localized_description_parity({"localized_description": f"{composed_3}\n\nChapters\n00:00 Extra\n\nPrimary Institutional Sources\n- Dup"}, "ep")
+    assert any("repeated 'Chapters'" in h for h in hdr_hits) and any("repeated 'Primary Institutional Sources'" in h for h in hdr_hits)
+    # Live iraq-digital-govt manifest has 4 unique hashtags, zero duplicates, and passes parity
+    live_man = repo_ast_cache.get_json(EPISODE_DIR / "localization_manifest.json")
+    live_tags = lap.YT_HASHTAG_RE.findall(live_man["localized_description"])
+    assert live_tags == ["#Iraq", "#DigitalEconomy", "#DigitalTransformation", "#AlfarqadiAliraqi"]
+    assert lap.audit_localized_description_parity(live_man, "iraq-digital-govt") == []
+
+
+
 
 
 

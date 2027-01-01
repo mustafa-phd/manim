@@ -119,10 +119,35 @@
         "description": "Confirm 4K thumbnail displays cleanly at mobile size (no channel logo, crisp Kufam contrast) and stage the Iraqi-dialect pinned comment."
       },
       {
+        "step_id": "configure_youtube_end_screen",
+        "description": "Configure the YouTube Studio end screen (final 11s inside S124EndBridge): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure."
+      },
+      {
         "step_id": "flip_public_on_schedule",
         "description": "Only after all checks pass, schedule or flip visibility from Private to Public at 16:00 Asia/Baghdad (Tuesday or Saturday)."
       }
     ],
+    "youtube_end_screen": {
+      "enabled": true,
+      "window_seconds_before_end": 11,
+      "avoid_caption_overlap": true,
+      "elements": [
+        {
+          "type": "video",
+          "mode": "best_for_viewer",
+          "position": "bottom_left"
+        },
+        {
+          "type": "subscribe",
+          "channel_handle": "@alfarqadiiraq",
+          "position": "bottom_right"
+        }
+      ]
+    },
+    "synthetic_media_disclosure": {
+      "containsSyntheticMedia": true,
+      "rationale": "Narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA metadata remains forbidden (c2pa_policy='forbid')."
+    },
     "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
   },
   "facebook_1080p60_publish_checklist": {

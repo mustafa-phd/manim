@@ -1395,13 +1395,94 @@ def _st_validate_manifest_chapters(
             errors.append(f"{manifest_path}: captions_sync.last_timestamp ({cap_sync['last_timestamp']}) != {srt_path} end ({srt_end_str})")
 
 
+def _st_load_dir_chapter_anchors(
+    ep_dir: pathlib.Path,
+) -> tuple[tuple[int, str, str, str], ...]:
+    """Load episode-scoped chapter cue anchors from ep_dir without falling back to default episode."""
+    ep_json = ep_dir / "episode.json"
+    src_cfg = ep_dir / "sources_config.json"
+    if not (ep_json.is_file() and src_cfg.is_file()):
+        return ()
+    ep_manifest = json.loads(ep_json.read_text(encoding="utf-8"))
+    ep_chapters_by_idx = {
+        int(ch["index"]): ch
+        for ch in (ep_manifest.get("chapters") or ())
+        if isinstance(ch, dict) and "index" in ch
+    }
+    ep_sources_cfg = json.loads(src_cfg.read_text(encoding="utf-8"))
+    return _build_chapter_cue_anchors(ep_sources_cfg.get("chapter_cue_anchors", ()), ep_chapters_by_idx)
+
+
+def _st_validate_live_srt_chapters(
+    meta_path: pathlib.Path,
+    srt_path: pathlib.Path,
+    chapters: list[dict[str, Any]],
+    chapter_anchors: tuple[tuple[int, str, str, str], ...] | None,
+    errors: list[str],
+) -> tuple[tuple[str, str], ...] | None:
+    """Resolve live chapter timestamps from SRT anchors and flag any drift against metadata_seo.md."""
+    eff_anchors = chapter_anchors if chapter_anchors is not None else _st_load_dir_chapter_anchors(meta_path.parent)
+    if not eff_anchors:
+        return None
+    try:
+        live_chapters = resolve_chapters_from_srt(srt_path, anchors=eff_anchors)
+    except ValueError as exc:
+        errors.append(f"Live SRT chapter resolution failed for {srt_path}: {exc}")
+        return None
+    if len(live_chapters) != len(chapters):
+        errors.append(f"{meta_path}: chapter count ({len(chapters)}) != live SRT chapters ({len(live_chapters)}) in {srt_path}")
+        return live_chapters
+    for idx, ((live_ts, live_title), mdc) in enumerate(zip(live_chapters, chapters), start=1):
+        live_sec = parse_timestamp_seconds(live_ts)
+        if mdc["timestamp"] != live_ts or mdc["start_seconds"] != live_sec:
+            errors.append(
+                f"{meta_path}: chapter {idx} ({live_title}) drifted vs live SRT {srt_path} "
+                f"({mdc['timestamp']}/{mdc['start_seconds']}s != {live_ts}/{live_sec}s)"
+            )
+        if mdc["title_ar"].strip() != live_title.strip():
+            errors.append(f"{meta_path}: chapter {idx} title_ar ({mdc['title_ar']!r}) != live anchor ({live_title!r})")
+    return live_chapters
+
+
+def _st_validate_engagement_deeplinks(
+    engagement_path: pathlib.Path,
+    reference_chapters: tuple[tuple[str, str], ...],
+    errors: list[str],
+) -> None:
+    """Verify every shareable `?t=<seconds>` deep-link in engagement_kit.md matches resolved chapter start seconds."""
+    if not engagement_path.is_file():
+        return
+    ch_by_title: dict[str, tuple[str, int]] = {
+        title_ar.strip(): (ts_str, parse_timestamp_seconds(ts_str))
+        for ts_str, title_ar in reference_chapters
+    }
+    for line in engagement_path.read_text(encoding="utf-8").splitlines():
+        m = _ENG_SHAREABLE_LINE_RE.match(line)
+        if not m:
+            continue
+        _prefix, old_ts, rest, title_ar = m.groups()
+        matched = ch_by_title.get(title_ar.strip())
+        if matched is None:
+            continue
+        exp_ts, exp_sec = matched
+        if old_ts != exp_ts:
+            errors.append(f"{engagement_path}: shareable timestamp for {title_ar.strip()!r} is {old_ts}, expected {exp_ts}")
+        m_link = re.search(r"(?:\?t=|&t=)(\d+)", rest)
+        if m_link and int(m_link.group(1)) != exp_sec:
+            errors.append(
+                f"{engagement_path}: shareable deep-link ?t={m_link.group(1)} for {title_ar.strip()!r} "
+                f"does not match chapter start ?t={exp_sec} ({exp_ts})"
+            )
+
+
 def validate_chapter_sync(
     meta_path: pathlib.Path,
     srt_path: pathlib.Path | None = None,
     manifest_path: pathlib.Path | None = None,
     expected_chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS,
+    chapter_anchors: tuple[tuple[int, str, str, str], ...] | None = None,
 ) -> list[str]:
-    """Validate chapter monotonicity, canonical sync, SRT timeline bounds, and manifest parity."""
+    """Validate chapter monotonicity, canonical sync, live SRT anchor parity, deep-links, and manifest parity."""
     errors: list[str] = []
     if not meta_path.exists():
         return [f"Metadata file not found for chapter sync: {meta_path}"]
@@ -1438,6 +1519,7 @@ def validate_chapter_sync(
         )
 
     srt_end_str: str | None = None
+    live_chapters: tuple[tuple[str, str], ...] | None = None
     if srt_path is not None:
         if not srt_path.exists():
             errors.append(f"Caption SRT file not found for chapter sync: {srt_path}")
@@ -1452,7 +1534,9 @@ def validate_chapter_sync(
                         f"Chapter timeline drift: last chapter ({chapters[-1]['timestamp']} = {seconds[-1]}s) "
                         f">= final SRT end time ({srt_end_str} = {srt_end_sec:.3f}s) in {srt_path}"
                     )
+                live_chapters = _st_validate_live_srt_chapters(meta_path, srt_path, chapters, chapter_anchors, errors)
 
+    _st_validate_engagement_deeplinks(meta_path.parent / "engagement_kit.md", live_chapters or expected_chapters, errors)
     if manifest_path is not None:
         _st_validate_manifest_chapters(manifest_path, meta_path, chapters, srt_path, srt_end_str, errors)
     return errors
@@ -1652,7 +1736,7 @@ def sync_chapters_to_files(
 
 
 _ENG_SHAREABLE_LINE_RE = re.compile(r"^(-\s*`)(\d{1,2}:\d{2}(?::\d{2})?)(`\s*\*\*([^:*]+):\*\*.*)$")
-_ENG_YT_DEEPLINK_RE = re.compile(r"(https://(?:youtu\.be|www\.youtube\.com/watch\?v=)<YOUTUBE_VIDEO_ID>(?:\?t=|&t=))\d+(s?)")
+_ENG_YT_DEEPLINK_RE = re.compile(r"(https://(?:youtu\.be/|www\.youtube\.com/watch\?v=)<YOUTUBE_VIDEO_ID>(?:\?t=|&t=))\d+(s?)")
 
 
 def sync_engagement_shareable_timestamps(
@@ -2168,7 +2252,34 @@ def _lint_metadata_and_chapters(
     srt_arg, manifest_arg = getattr(args, "srt", None), getattr(args, "manifest", None)
     srt_path = pathlib.Path(srt_arg) if srt_arg else (ep_ar_srt if ep_ar_srt.exists() else None)
     manifest_path = pathlib.Path(manifest_arg) if manifest_arg else (ep_loc_manifest if ep_loc_manifest.exists() else None)
-    errors.extend(validate_chapter_sync(meta_path=meta_path, srt_path=srt_path, manifest_path=manifest_path))
+    ep_expected_chapters: tuple[tuple[str, str], ...] = CANONICAL_CHAPTERS
+    ep_cue_anchors: tuple[tuple[int, str, str, str], ...] | None = None
+    if (meta_path.parent / "episode.json").is_file() and (meta_path.parent / "sources_config.json").is_file():
+        _, loaded_chapters, loaded_anchors, _ = _load_episode_sync_bundle(
+            meta_path.parent,
+            repo_root=meta_path.parent.parent.parent if meta_path.parent.parent.name == "videos" else REPO_ROOT,
+        )
+        if loaded_chapters:
+            ep_expected_chapters = loaded_chapters
+        ep_cue_anchors = loaded_anchors
+    else:
+        ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
+        try:
+            _, loaded_chapters, loaded_anchors, _ = _load_episode_sync_bundle(ep_slug)
+            if loaded_chapters:
+                ep_expected_chapters = loaded_chapters
+            ep_cue_anchors = loaded_anchors
+        except (FileNotFoundError, ValueError):
+            pass
+    errors.extend(
+        validate_chapter_sync(
+            meta_path=meta_path,
+            srt_path=srt_path,
+            manifest_path=manifest_path,
+            expected_chapters=ep_expected_chapters,
+            chapter_anchors=ep_cue_anchors,
+        )
+    )
 
 
 def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors: list[str]) -> None:
