@@ -1028,7 +1028,7 @@ class S28SalesNotProfit(ShotScene):
 
     def construct(self):
         plate_mob = _ch04_plate(
-            "card_laptop.jpg",
+            "s28_sales_not_profit.jpg",
             darken=0.44,
             tint=0.30,
             focus=(0.35, 0.45),

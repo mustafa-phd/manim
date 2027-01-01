@@ -16,7 +16,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from conftest import FakeHttpResponse, make_jpeg_bytes, make_manifest_entry  # noqa: E402
+from conftest import FakeHttpResponse, make_jpeg_bytes, make_manifest_entry as _conftest_make_manifest_entry  # noqa: E402
+
+
+def make_manifest_entry(path: str = "baghdad_clean.jpg", *, canonical: bool = False, **overrides) -> dict:
+    if canonical and "screening_method" not in overrides:
+        overrides["screening_method"] = "vision_ocr_verified_v7"
+    return _conftest_make_manifest_entry(path, canonical=canonical, **overrides)
 from pipeline import media_selector, qc_local, thumbnail_gen  # noqa: E402
 from pipeline.common import read_png_dimensions, safe_open_image  # noqa: E402
 
@@ -401,7 +407,7 @@ def test_committed_media_manifest_schema_and_preflight_integrity(live_media_mani
     assert set(rep["sub_4k_paths"]).issubset(iraqi_dinar_banknote_paths), f"Unexpected sub-4K: {rep['sub_4k_paths']}"
     assert rep["native_4k_count"] == rep["total_assets"] - len(rep["sub_4k_paths"])
     records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
-    assert len(records) == 144
+    assert len(records) == 145
     key_sets = {tuple(sorted(r.keys())) for r in records}
     assert len(key_sets) == 1 and next(iter(key_sets)) == tuple(sorted(media_selector.CANONICAL_MANIFEST_KEYS))
     for r in records:
@@ -432,7 +438,7 @@ def test_committed_media_manifest_landscape_composite_and_denylist_integrity(rep
     rebuilt_paths = {
         *iraqi_dinar_paths, "ch08_10/datacenter2.jpg", "ch08_10/s81d_local_card_sale.jpg",
         "ch11_14/s92b_data_governance_controls.jpg", "ch08_10/s78_internet_legacy_training.jpg",
-        "ch11_14/s106_gtmi_core_and_total.jpg", "ch11_14/s93_digital_transform_hub.jpg",
+        "ch11_14/s106_gtmi_core_and_total.jpg", "ch08_10/s60_standalone_or_merged.jpg",
         "ch08_10/office_night_fix.jpg", "ch08_10/s69_nine_years_limbo.jpg",
         "ch11_14/s99_market_esignature_activation.jpg", "ch11_14/s105_citizen_engagement_25.jpg", "ch08_10/univ_gate_baghdad.jpg",
     }
@@ -1062,7 +1068,7 @@ def test_photo_diversity_gate_zero_cross_chapter_and_headless_wikimedia(monkeypa
 
 def test_cultural_signage_metadata_and_ocr_denylist():
     """Cultural/signage metadata denylist, positive anchors, and OCR screening reject off-subject/foreign plates."""
-    assert media_selector.SCREENING_SCHEMA_VERSION == 6
+    assert media_selector.SCREENING_SCHEMA_VERSION == 7
     for sample in (
         "Historic church bell tower with crucifix in city square",
         "Gothic cathedral steeple overlooking town",
@@ -1118,7 +1124,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
         "ch11_14/s101_central_bank_monetary.jpg",
     ):
         rec = by_path[rel]
-        assert rec["screening_schema_version"] == 6
+        assert rec["screening_schema_version"] == 7
         assert float(rec.get("vision_semantic_score") or 0.0) >= 0.70
         assert len(str(rec.get("description") or "")) <= 200
         assert not str(rec.get("screening_method", "")).startswith("automated_")
@@ -1126,7 +1132,7 @@ def test_ch12_replacements_and_148_entry_manifest_preflight(live_media_manifest_
         assert all(frag not in rec["source_url"].lower() for frag in old_defective_fragments)
     assert [r["path"] for r in records if str(r.get("screening_method", "")).strip().lower().startswith("automated_")] == []
     rep = live_media_manifest_preflight
-    assert rep["schema_uniform"] is True and rep["total_assets"] == 144
+    assert rep["schema_uniform"] is True and rep["total_assets"] == 145
     assert rep["unused_paths"] == [] and rep["invalid_provenance_paths"] == []
     assert rep["photo_diversity"]["cross_chapter_reuse_count"] == 0 and rep["photo_diversity"]["unique_photo_diversity_ratio"] >= 0.95
 
@@ -1499,7 +1505,7 @@ _BANNED_OFF_SUBJECT_URLS = (
 )
 _VERIFIED_8K_FLAGGED_PATHS = (
     "s04_dollar_central_bank_baghdad.jpg", "ch02_04/wallet_coins.jpg", "ch05_07/baghdad_path.jpg",
-    "ch02_04/kirkuk_bazaar2.jpg", "ch11_14/s93_digital_transform_hub.jpg",
+    "ch02_04/kirkuk_bazaar2.jpg", "ch08_10/s60_standalone_or_merged.jpg",
     "ch08_10/bridge_night.jpg", "ch08_10/s62_ministry_name_shrunk.jpg", "ch08_10/phone_paper_fix.jpg",
     "ch11_14/s92b_data_governance_controls.jpg", "ch11_14/s107_governance_real_problem.jpg",
     "ch11_14/s124_end_bridge_science_story.jpg",
@@ -1817,7 +1823,7 @@ def test_contaminated_and_accented_geo_denylist_and_canonical_8k_manifest(repo_a
     # Canonical manifest: coherence-first policy (100% native 4K+ and >=50% native 8K), 0 stale shots, real descriptions persisted
     records = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
     by_path = {r["path"]: r for r in records}
-    assert len(records) == 144
+    assert len(records) == 145
     assert all(int(r["source_width"]) >= 3840 and int(r["source_height"]) >= 2160 for r in records)
     native_8k = sum(1 for r in records if r["is_8k"] is True and int(r["source_width"]) >= 7680 and int(r["source_height"]) >= 4320)
     assert native_8k / len(records) >= 0.50, f"Expected >=50% native 8K, got {native_8k}/{len(records)}"
@@ -1926,7 +1932,7 @@ def test_portrait_and_manifest_qc_hardening(tmp_path: Path, live_media_manifest_
     assert any("omits explicit height=" in h for h in layout_hits), layout_hits
     # check_media_manifest_native_resolution reports unhydrated SHA-256 & OCR skip counts
     res = live_media_manifest_qc
-    assert res["checked_count"] == 144
+    assert res["checked_count"] == 145
     assert "sha256_skipped_unhydrated_count" in res
     assert "ocr_skipped_unhydrated_count" in res
 
@@ -2268,10 +2274,10 @@ def test_canonical_manifest_coherence_and_provenance(live_media_manifest_preflig
     """Canonical assets/media_manifest.json has zero legacy visual-inspection stamps, preserved CPU plate, and passes preflight."""
     assert not (REPO_ROOT / "IMAGE-SOURCES.md").exists(), "IMAGE-SOURCES.md must never be created"
     manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
-    assert len(manifest) == 144
+    assert len(manifest) == 145
     assert not any(e.get("screening_method") == "visual_inspection_wave51a" for e in manifest)
     cpu_entry = next(e for e in manifest if e["path"] == "cpu_processor.jpg")
-    assert "AMD_CPU" in cpu_entry["source_url"] and "S06Title" in (cpu_entry.get("shots") or [])
+    assert "AMD_CPU" not in cpu_entry["source_url"] and "S06Title" in (cpu_entry.get("shots") or [])
     pf = live_media_manifest_preflight_disk
     assert pf["metadata_valid"] is True
     assert pf["manifest_4k_ready"] is True
@@ -3082,6 +3088,88 @@ def test_safe_open_image_png_lazy_load_pre_post_idat_exif_and_bomb_cap(tmp_path:
         assert j_im.size == (30, 60)
     with pytest.raises(ValueError, match="exceeds max pixel cap"):
         common.safe_open_image(plain_png, max_pixels=100)
+
+
+def test_v7_provenance_parity_ocr_summary_and_legacy_v6_rejection():
+    """Schema v7 enforces source_domain/source_url parity, host-matched source_category, measured ocr_summary, and rejects v6."""
+    assert media_selector.SCREENING_SCHEMA_VERSION == 7
+    base = make_manifest_entry("ch02_04/v7_ok.jpg", canonical=True, content_sha256="a" * 64)
+    ok_viols: list[str] = []
+    media_selector.audit_manifest_visual_verification(base, base["path"], require_provenance=True, violations=ok_viols)
+    assert ok_viols == [], ok_viols
+    bad_cases = [
+        {"source_domain": "images-assets.nasa.gov"},
+        {"source_url": "https://images-assets.nasa.gov/image/iss073e0134535/iss073e0134535~orig.jpg", "source_domain": "images-assets.nasa.gov", "source_category": "wikimedia"},
+        {"ocr_summary": "clean_ocr_verified_v6"},
+        {"ocr_summary": "clean_zero_text"},
+        {"screening_schema_version": 6},
+        {"screening_method": "vision_ocr_verified_v6"},
+    ]
+    for patch in bad_cases:
+        rec = {**base, **patch}
+        viols: list[str] = []
+        media_selector.audit_manifest_visual_verification(rec, rec["path"], require_provenance=True, violations=viols)
+        assert viols, f"Expected provenance violation for {patch}"
+
+
+def test_v7_denylist_ocr_brands_palaces_and_geo_coherence():
+    """v7 blocks foreign political logos, European palaces, consumer brands, Cyrillic OCR, MENA mismatches, and dark ISS on non-orbital shots."""
+    for meta in (
+        "POLAND25.EU Presidency Ministerial Meeting",
+        "Hermitage Palace St Petersburg gallery hall",
+        "Royal Palace of Turin ceremonial chamber",
+        "Schloss_Neumarkt courtyard facade",
+        "Golestan Palace Tehran mirrors hall",
+        "Säynätsalo Town Hall courtyard Finland",
+        "Kombinat_Espenhain industrial complex",
+        "Souk_Al-Mubarakiya Kuwait market alley",
+    ):
+        assert media_selector.is_metadata_clean(meta, "") is False, f"Expected metadata rejection: {meta}"
+    for foreign_url in (
+        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Marrakech_Medina_alley.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/a/a2/Houmet_Souk_Djerba_Tunisia.jpg",
+    ):
+        viols: list[str] = []
+        media_selector._validate_manifest_entry_subject_and_geo_coherence(
+            {"query": "baghdad local market street", "description": "Market alley", "attribution": "Wikimedia Commons", "source_url": foreign_url},
+            "geo_check.jpg", viols,
+        )
+        assert viols, f"Expected MENA geo mismatch rejection for {foreign_url}"
+    for ocr_text in ("POLAND25.EU", "ZyXEL", "ViewSonic", "ASUS ROG", "Corsair", "Tenda", "AMD", "МИНИСТЕРСТВО ЦИФРОВОГО РАЗВИТИЯ"):
+        flags = media_selector.scan_ocr_foreign_text(ocr_text)
+        assert flags, f"Expected OCR flag for {ocr_text!r}"
+    fab_viols: list[str] = []
+    media_selector._validate_manifest_entry_subject_and_geo_coherence(
+        {"query": "baghdad parliament session hall", "description": "Baghdad parliament chamber", "attribution": "Baghdad parliament session", "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Schloss_Neumarkt_hall.jpg"},
+        "fab_check.jpg", fab_viols,
+    )
+    assert fab_viols, "Expected fabricated Baghdad attribution mismatch to be rejected"
+    orb_viols: list[str] = []
+    media_selector._validate_manifest_entry_subject_and_geo_coherence(
+        {"query": "baghdad ministry office desk paperwork", "description": "Night view from space", "attribution": "NASA ISS", "source_url": "https://images-assets.nasa.gov/image/iss073e0134535/iss073e0134535~orig.jpg"},
+        "orb_check.jpg", orb_viols,
+    )
+    assert orb_viols, "Expected dark ISS orbital photo on non-orbital query to be rejected"
+
+
+def test_v7_provider_agnostic_series_stems_clusters_and_waiver_deletion():
+    """Series normalizer unifies NASA+Wikimedia ISS, LoC, Openverse, multi-word & Arabic landmarks; waivers are deleted."""
+    assert not hasattr(media_selector, "_LEGACY_CROSS_CHAPTER_SHOT_PLATES")
+    assert not hasattr(media_selector, "_LEGACY_ADJACENT_EXACT_PLATE_REUSE")
+    assert not hasattr(media_selector, "_FOREIGN_LOCATION_CLUSTER_RE")
+    nasa_stem = media_selector.normalize_media_series_stem("https://images-assets.nasa.gov/image/iss071e123456/iss071e123456~orig.jpg")
+    wm_iss_stem = media_selector.normalize_media_series_stem("https://upload.wikimedia.org/wikipedia/commons/2/2f/Baghdad_at_night_%28iss073e0134535%29.jpg")
+    assert nasa_stem == "nasa_iss_orbital" and wm_iss_stem == "nasa_iss_orbital"
+    assert media_selector.normalize_media_series_stem("https://tile.loc.gov/image-services/iiif/service:pnp:matpc:12345/full/pct:100/0/default.jpg")
+    assert media_selector.normalize_media_series_stem("https://api.openverse.org/v1/images/abcd1234-ef56/thumb/")
+    assert media_selector.normalize_media_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a1/Courtyard_of_the_Iraq_Museum_01.jpg") == "iraq_museum"
+    assert media_selector.normalize_media_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a2/S%C3%A4yn%C3%A4tsalo_Town_Hall_courtyard.jpg") == "saynatsalo_town_hall"
+    assert media_selector.normalize_media_series_stem("https://upload.wikimedia.org/wikipedia/commons/a/a3/%D8%A7%D9%84%D8%A8%D8%A7%D8%A8_%D8%A7%D9%84%D9%88%D8%B3%D8%B7%D8%A7%D9%86%D9%8A_2022.jpg") == "bab_al_wastani"
+    rec_foreign = {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Marrakech_souk_market.jpg", "query": "baghdad local commerce"}
+    assert media_selector._extract_subject_cluster_key(rec_foreign)
+    rec_intended = {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Estonia_Tallinn_e_gov_center.jpg", "query": "estonia tallinn digital government benchmark"}
+    assert media_selector._extract_subject_cluster_key(rec_intended) == ""
+
 
 
 
