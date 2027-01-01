@@ -3377,17 +3377,16 @@ def _detect_bright_wash_and_bg_faces(
 
 
 def screen_image_for_watermarks_and_logos(
-    img_or_path,
-    *,
-    short_circuit_ocr: bool = False,
-    check_foreign_script: bool = True,
-    approved_terms=None,
-    check_bright_wash: bool = False,
-    check_bg_faces: bool = False,
-    portrait_boxes=(),
-    clip_mode: bool = False,
+    img_or_path, *, short_circuit_ocr: bool = False, check_foreign_script: bool = True,
+    approved_terms=None, check_bright_wash: bool = False, check_bg_faces: bool = False,
+    portrait_boxes=(), clip_mode: bool = False,
 ):
     """Deterministic pre-acceptance visual + full-frame foreign-script OCR screening gate."""
+    if clip_mode and Image is None and isinstance(img_or_path, (str, Path)):
+        return {
+            "passed": False, "score": 0.0, "flags": ["ocr_unavailable"],
+            "ocr_used": False, "ocr_text": "", "ocr_summary": "ocr_unavailable", "metrics": {},
+        }
     work, _native_w, _native_h = _prepare_working_rgb_image(img_or_path, 960)
     if np is not None:
         arr = np.asarray(work, dtype=np.uint8)
@@ -3428,7 +3427,7 @@ def screen_image_for_watermarks_and_logos(
                 mx, my = hw // 2, hh // 2
                 ocr_crops.extend(hi_work.crop(b) for b in ((0, 0, mx, my), (mx, 0, hw, my), (0, my, mx, hh), (mx, my, hw, hh)))
         clip_langs = (f"{_get_tesseract_langs()}+ara" if (clip_mode and "ara" not in _get_tesseract_langs()) else None)
-        ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs)
+        ocr_used, ocr_text = _ocr_extract_text(ocr_crops, langs=clip_langs) if clip_langs else _ocr_extract_text(ocr_crops)
         if not ocr_used:
             ocr_flags.append("ocr_unavailable")
         elif ocr_text:
