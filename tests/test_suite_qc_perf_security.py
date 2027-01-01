@@ -579,9 +579,9 @@ def test_media_selector_headless_numpy_none_guards(tmp_path: Path, monkeypatch: 
         monkeypatch.setattr(media_selector, "Image", SimpleNamespace(Resampling=SimpleNamespace(BILINEAR=2)))
         dark_stub, bright_stub = FakeRGBImage((18, 0, 43), size=(16, 9)), FakeRGBImage((250, 250, 250), size=(16, 9))
         monkeypatch.setattr(media_selector, "_prepare_working_rgb_image", lambda img, _mw: (img, 16, 9))
-        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (True, ""))
+        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops, **_kw: (True, ""))
         assert media_selector.screen_image_for_watermarks_and_logos(dark_stub)["passed"] is True
-        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops: (False, ""))
+        monkeypatch.setattr(media_selector, "_ocr_extract_text", lambda _crops, **_kw: (False, ""))
         ocr_unavailable = media_selector.screen_image_for_watermarks_and_logos(dark_stub)
         assert ocr_unavailable["passed"] is False
         assert "ocr_unavailable" in ocr_unavailable["flags"]
@@ -5510,12 +5510,10 @@ def test_expanded_denylists_and_google_cloud_allowlist():
     assert any("ocr_foreign_cyrillic" in f for f in media_selector.scan_ocr_foreign_text("Максимилиан центр"))
 
 
-def test_clip_ocr_auto_mode_and_unhydrated_manifest_warning(tmp_path: Path, monkeypatch):
+def test_clip_ocr_auto_mode_and_unhydrated_manifest_warning(tmp_path: Path, monkeypatch, make_png_bytes):
     """Auto clip OCR warns when tesseract is absent, fails closed when strict, and manifest audit warns on missing local plates."""
-    from PIL import Image
-
     clip = tmp_path / "ch01_S01Hook.png"
-    Image.new("RGB", (64, 36), (12, 16, 24)).save(clip)
+    clip.write_bytes(make_png_bytes(1280, 720))
     monkeypatch.setattr(shutil, "which", lambda _name: None)
     v_auto, w_auto = [], []
     qc_local._audit_clips_ocr_screening([clip], v_auto, w_auto, strict_ocr=False)
