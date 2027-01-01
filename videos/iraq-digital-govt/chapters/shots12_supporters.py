@@ -28,6 +28,7 @@ from manim import (
     Circle,
     CurvedArrow,
     DashedLine,
+    DashedVMobject,
     Dot,
     Group,
     Indicate,
@@ -35,6 +36,7 @@ from manim import (
     Line,
     MoveAlongPath,
     Rectangle,
+    RoundedRectangle,
     ShowPassingFlash,
     VGroup,
     Wiggle,
@@ -126,21 +128,26 @@ def _node_pillar(
 
 
 def _build_vacant_chair_3d(accent: str = SKY) -> Group:
-    """Extruded true-3D vacant ministerial cabinet chair on a stepped institutional pedestal."""
-    plinth = pedestal_3d(width=1.95, height=0.18, depth=1.35, color=C.SURFACE_ELEVATED, top_color=GOLD, tilt_deg=(16, -22))
-    pedestal = block_3d(width=0.26, height=0.46, depth=0.26, color=GOLD, tilt_deg=(16, -22))
-    seat = block_3d(width=1.12, height=0.18, depth=0.96, color=accent, tilt_deg=(16, -22))
-    backrest = block_3d(width=1.12, height=0.96, depth=0.18, color=accent, accent=GOLD, tilt_deg=(16, -22))
-    arm_r = block_3d(width=0.16, height=0.44, depth=0.86, color=C.SURFACE, tilt_deg=(16, -22))
-    arm_l = block_3d(width=0.16, height=0.44, depth=0.86, color=C.SURFACE, tilt_deg=(16, -22))
+    """Extruded true-3D vacant ministerial cabinet chair assembled in local 3D before a single group tilt."""
+    from components.three_d import _apply_tilt
 
-    pedestal.next_to(plinth, UP, buff=-0.04)
-    seat.next_to(pedestal, UP, buff=-0.04)
-    backrest.next_to(seat, UP, buff=-0.04)
-    arm_r.next_to(seat, RIGHT, buff=-0.08).align_to(seat, DOWN)
-    arm_l.next_to(seat, LEFT, buff=-0.08).align_to(seat, DOWN)
+    plinth = pedestal_3d(width=1.95, height=0.18, depth=1.35, color=C.SURFACE_ELEVATED, top_color=GOLD, tilt_deg=(0, 0))
+    pedestal = block_3d(width=0.26, height=0.46, depth=0.26, color=GOLD, tilt_deg=(0, 0))
+    seat = block_3d(width=1.12, height=0.18, depth=0.96, color=accent, tilt_deg=(0, 0))
+    backrest = block_3d(width=1.12, height=0.92, depth=0.18, color=accent, accent=GOLD, tilt_deg=(0, 0))
+    arm_r = block_3d(width=0.16, height=0.40, depth=0.86, color=C.SURFACE, tilt_deg=(0, 0))
+    arm_l = block_3d(width=0.16, height=0.40, depth=0.86, color=C.SURFACE, tilt_deg=(0, 0))
+
+    # Assemble all components in local 3D coordinates so every joint connects cleanly
+    plinth.move_to([0.0, 0.0, 0.0])
+    pedestal.move_to([0.0, 0.09 + 0.23, 0.0])
+    seat.move_to([0.0, 0.55 + 0.09, 0.0])
+    backrest.move_to([0.0, 0.73 + 0.46 - 0.04, -0.39])
+    arm_r.move_to([0.48, 0.73 + 0.20 - 0.02, -0.04])
+    arm_l.move_to([-0.48, 0.73 + 0.20 - 0.02, -0.04])
 
     chair_3d = Group(plinth, pedestal, seat, backrest, arm_r, arm_l)
+    _apply_tilt(chair_3d, (16, -22))
     frame_3d_safe(chair_3d)
     return chair_3d
 
@@ -206,9 +213,9 @@ def _build_collision_ring_3d(scene) -> Group:
     t2.next_to(ring_outer.get_top(), UP, buff=-0.26)
     t3.next_to(ring_outer.get_left(), LEFT, buff=-0.38)
 
-    arc_r = CurvedArrow(t1.get_top(), t2.get_right(), angle=0.35, color=CORAL, stroke_width=3.4)
-    arc_l = CurvedArrow(t2.get_left(), t3.get_top(), angle=0.35, color=CORAL, stroke_width=3.4)
-    arc_b = CurvedArrow(t3.get_bottom(), t1.get_bottom(), angle=0.38, color=CORAL, stroke_width=3.4)
+    arc_r = CurvedArrow(t1.get_top() + UP * 0.08, t2.get_right() + RIGHT * 0.08, angle=0.35, color=CORAL, stroke_width=3.4)
+    arc_l = CurvedArrow(t2.get_left() + LEFT * 0.08, t3.get_top() + UP * 0.08, angle=0.35, color=CORAL, stroke_width=3.4)
+    arc_b = CurvedArrow(t3.get_bottom() + DOWN * 0.14, t1.get_bottom() + DOWN * 0.14, angle=0.42, color=CORAL, stroke_width=3.4)
     flow_ln = flow_conduit(t1.get_center(), t3.get_center())
     pkts = attach_fg_flow_packets(scene, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.52)
 
@@ -340,27 +347,41 @@ class S93bAhmedKazem(ShotScene):
             aligned_edge=RIGHT,
             strict_single_line=True,
         )
-        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=SIZE.subhead, color=CREAM)
+        pt1 = _editorial_line("فرصة لتنظيم الملف", TEAL, max_width=6.00, size=SIZE.subhead, color=CREAM, role="heading")
         sub1 = ar_body_line("تجميع التشكيلات بجهة واحدة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk1 = rtl_stack(pt1, sub1, buff=0.14, aligned_edge=RIGHT)
 
         sep_mid = _divider(color=C.BORDER, width=5.80, orientation="h", stroke_width=1.4, opacity=0.45)
 
-        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=SIZE.subhead, color=C.GOLD_LIGHT)
+        pt2 = _editorial_line("بشرط صلاحيات واضحة", GOLD, max_width=6.00, size=SIZE.subhead, color=C.GOLD_LIGHT, role="heading")
         sub2 = ar_body_line("قرار ملزم وميزانية مستقلة", size=SIZE.body, weight="NORMAL", color=C.TEXT_SOFT, max_width=6.00, alignment="RIGHT", strict_single_line=True)
         blk2 = rtl_stack(pt2, sub2, buff=0.14, aligned_edge=RIGHT)
 
-        # Concrete 3D consolidation pillars: 3 agencies merging into 1 unified mandate bar
-        p_a = block_3d(1.65, 0.18, 0.14, TEAL, fill_opacity=0.92, tilt_deg=(10, 0))
-        p_b = block_3d(1.65, 0.18, 0.14, SKY, fill_opacity=0.92, tilt_deg=(10, 0))
-        p_c = block_3d(1.65, 0.18, 0.14, GOLD, fill_opacity=0.92, tilt_deg=(10, 0))
-        mandate_rig = rtl_row(p_a, p_b, p_c, buff=0.24)
+        # Concrete 3D consolidation architecture: 3 agency towers converging via live conduit into unified ministry hub
+        t_a = tower_3d(width=0.58, height=0.68, depth=0.36, color=C.SURFACE_ELEVATED, accent=TEAL, floors=2, tilt_deg=(14, -18))
+        t_b = tower_3d(width=0.58, height=0.86, depth=0.36, color=C.SURFACE_ELEVATED, accent=SKY, floors=3, tilt_deg=(14, -18))
+        t_c = tower_3d(width=0.68, height=1.08, depth=0.42, color=C.SURFACE_ELEVATED, accent=GOLD, floors=3, tilt_deg=(14, -18))
+        towers_row = rtl_row(t_a, t_b, t_c, buff=0.85, aligned_edge=DOWN)
+        mandate_plinth = plinth_3d(5.60, TEAL, height=0.10, depth=0.32, fill_opacity=0.82, tilt_deg=(14, -18)).next_to(towers_row, DOWN, buff=0.04)
+        mandate_link = Line(
+            [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
+            [float(t_c.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
+            color=GOLD,
+            stroke_width=3.0,
+            stroke_opacity=0.85,
+        )
+        mandate_rig = Group(mandate_plinth, mandate_link, towers_row)
 
-        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.24, aligned_edge=RIGHT)
+        left_block = rtl_stack(role_sub, blk1, sep_mid, blk2, mandate_rig, buff=0.22, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, speaker, title_mob, left_block, accent=TEAL, portrait_gap=0.52, title_gap=0.48, full_width_header=True)
+        mandate_link.put_start_and_end_on(
+            [float(t_a.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
+            [float(t_c.get_center()[0]), float(mandate_plinth.get_center()[1]), 0.0],
+        )
         _fg = [
             ("float", speaker, {"amp": 0.025, "freq": 1.35}),
-            ("float", mandate_rig, {"amp": 0.025, "freq": 1.5, "phase": 0.7}),
+            ("float", towers_row, {"amp": 0.028, "freq": 1.5, "phase": 0.7}),
+            ("flow", mandate_link, {"color": C.GOLD_LIGHT, "count": 3, "radius": 0.055, "speed": 0.45}),
             ("pulse", pt1.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 0.0}),
             ("pulse", pt2.bar, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.0, "phase": 1.2}),
         ]
@@ -515,17 +536,31 @@ class S95MinisterSolved(ShotScene):
         b2 = _editorial_line("بلا قانون خاص منشور", GOLD, max_width=6.60, size=SIZE.body, color=CREAM)
         b3 = _editorial_line("بلا ميزانية مستقلة", CORAL, max_width=6.60, size=SIZE.body, color=C.CORAL_SOFT)
 
-        # Concrete 3-indicator 3D status bar (1 solved TEAL + 2 unresolved GOLD/CORAL)
-        ind1 = block_3d(1.85, 0.20, 0.14, TEAL, fill_opacity=0.95, tilt_deg=(10, 0))
-        ind2 = block_3d(1.85, 0.20, 0.14, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.88, tilt_deg=(10, 0))
-        ind3 = block_3d(1.85, 0.20, 0.14, C.SURFACE_ELEVATED, accent=CORAL, fill_opacity=0.88, tilt_deg=(10, 0))
-        status_rig = rtl_row(ind1, ind2, ind3, buff=0.28)
+        # Concrete 3D 3-pillar institutional balance (1 active TEAL ministry pillar vs 2 stalled GOLD/CORAL foundation plinths)
+        ind1 = tower_3d(width=0.72, height=1.08, depth=0.40, color=TEAL, accent=C.TEAL_LIGHT, floors=3, tilt_deg=(14, -18))
+        ind2 = block_3d(width=0.72, height=0.34, depth=0.40, color=C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.88, tilt_deg=(14, -18))
+        ind3 = block_3d(width=0.72, height=0.28, depth=0.40, color=C.SURFACE_ELEVATED, accent=CORAL, fill_opacity=0.88, tilt_deg=(14, -18))
+        pillars_row = rtl_row(ind1, ind2, ind3, buff=0.95, aligned_edge=DOWN)
+        status_plinth = plinth_3d(5.80, GOLD, height=0.10, depth=0.34, fill_opacity=0.82, tilt_deg=(14, -18)).next_to(pillars_row, DOWN, buff=0.04)
+        status_link = Line(
+            [float(ind1.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
+            [float(ind3.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
+            color=TEAL,
+            stroke_width=2.8,
+            stroke_opacity=0.82,
+        )
+        status_rig = Group(status_plinth, status_link, pillars_row)
 
-        left_block = rtl_stack(hdr_row, hdr_rule, status_rig, b1, b2, b3, buff=0.26, aligned_edge=RIGHT)
+        left_block = rtl_stack(hdr_row, hdr_rule, status_rig, b1, b2, b3, buff=0.22, aligned_edge=RIGHT)
         hdr, left_block = layout_portrait_shot(g, minister, title_mob, left_block, accent=GOLD, portrait_gap=0.56, title_gap=0.48, full_width_header=True)
+        status_link.put_start_and_end_on(
+            [float(ind1.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
+            [float(ind3.get_center()[0]), float(status_plinth.get_center()[1]), 0.0],
+        )
         _fg = [
             ("float", minister, {"amp": 0.025, "freq": 1.35}),
-            ("float", status_rig, {"amp": 0.025, "freq": 1.5, "phase": 0.8}),
+            ("float", ind1, {"amp": 0.032, "freq": 1.5, "phase": 0.4}),
+            ("flow", status_link, {"color": GOLD, "count": 3, "radius": 0.055, "speed": 0.42}),
             ("pulse", b1.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.0, "phase": 0.0}),
             ("pulse", b3.bar, {"base_opacity": 0.72, "amp": 0.24, "freq": 2.2, "phase": 1.4}),
         ]
@@ -586,8 +621,6 @@ class S96DedicatedMinistry(ShotScene):
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
         cols = split_columns((bridge_viz, r_text), (bp_viz, l_text), buff=0.52, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.30)
         right_col, left_col = cols.columns
-        bridge_viz.next_to(divider, RIGHT, buff=0.95, coor_mask=[1, 0, 0])
-        bp_viz.next_to(divider, LEFT, buff=0.95, coor_mask=[1, 0, 0])
         g.place_in_body(cols, header_mob=hdr, gap=0.40, fill_safe_width=True)
         self.divider, self.right_icon, self.left_icon = divider, bridge_viz, bp_viz
         _fg = fg_float_pulse(bp_viz, bridge_arc, amp=0.035, base_opacity=0.62, pulse_amp=0.30)
@@ -732,28 +765,22 @@ class S98Instructions2025(ShotScene):
 
         divider = _divider(color=TEAL, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
 
-        # LEFT (Secondary): Boxless Documentary Absence Layout (zero ghost_box)
-        l_ttl = fit_arabic_text(
-            "الوزارة الجديدة", max_width=4.85, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True,
-        )
-        l_status = ar_body_line(
-            "غير موجودة آنذاك",
-            size=SIZE.body,
-            weight="NORMAL",
-            color=C.CORAL_TINT,
-            max_width=4.85,
-            alignment="RIGHT",
-            strict_single_line=True,
-        )
+        absent_plinth = pedestal_3d(width=2.10, height=0.16, depth=0.80, color=C.SURFACE_ELEVATED, top_color=CORAL, tilt_deg=(16, -20))
+        absent_outline = DashedVMobject(RoundedRectangle(width=1.42, height=1.24, corner_radius=0.08, color=CORAL, stroke_width=2.4, stroke_opacity=0.85), num_dashes=20, dashed_ratio=0.55).next_to(absent_plinth, UP, buff=0.08)
+        absent_q = ar("؟", size=54, color=C.CORAL_TINT, weight="BOLD").match_x(absent_outline).match_y(absent_outline)
+        absent_viz = Group(absent_plinth, absent_outline, absent_q)
+        l_ttl = fit_arabic_text("الوزارة الجديدة", max_width=4.85, size=SIZE.card_title, color=C.CORAL_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True)
+        l_status = ar_body_line("غير موجودة آنذاك", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=4.85, alignment="RIGHT", strict_single_line=True)
         l_pt1 = _editorial_line("لم تكن قائمة", CORAL, max_width=4.85, size=SIZE.body, color=CREAM)
         l_pt2 = _editorial_line("سبقت التأسيس", GOLD, max_width=4.85, size=SIZE.body, color=CREAM)
-        left_col = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.26, aligned_edge=RIGHT)
-
-        cols = rtl_row(right_col, divider, left_col, buff=0.56, aligned_edge=ORIGIN)
-        g.place_in_body(cols, header_mob=hdr, gap=0.38)
+        left_meta = rtl_stack(l_ttl, l_status, l_pt1, l_pt2, buff=0.20, aligned_edge=RIGHT)
+        cols = split_columns((gazette, gazette_meta), (absent_viz, left_meta), buff=0.56, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.22)
+        right_col, left_col = cols.columns
+        g.place_in_body(cols, header_mob=hdr, gap=0.32, fill_safe_width=True)
         _fg = [
             ("float", gazette, {"amp": 0.035, "freq": 1.5}),
+            ("float", absent_viz, {"amp": 0.032, "freq": 1.6, "phase": 1.1}),
+            ("pulse", absent_outline, {"base_opacity": 0.65, "amp": 0.28, "freq": 2.2}),
             ("pulse", l_pt1.bar, {"base_opacity": 0.68, "amp": 0.26, "freq": 2.0, "phase": 0.0}),
             ("pulse", l_pt2.bar, {"base_opacity": 0.68, "amp": 0.26, "freq": 2.0, "phase": 1.2}),
         ]
@@ -815,9 +842,7 @@ class S99MarketActivation(ShotScene):
         divider = _divider(color=GOLD, height=4.20, orientation="v", stroke_width=1.4, opacity=0.48)
         cols = split_columns((leg_3d, r_text), (chart_viz, l_text), buff=0.52, aligned_edge=UP, divider=divider, symmetric=True, pair_buff=0.22)
         right_col, left_col = cols.columns
-        leg_3d.next_to(divider, RIGHT, buff=1.05, coor_mask=[1, 0, 0])
-        chart_viz.next_to(divider, LEFT, buff=1.05, coor_mask=[1, 0, 0])
-        g.place_in_body(cols, header_mob=hdr, gap=0.34)
+        g.place_in_body(cols, header_mob=hdr, gap=0.34, fill_safe_width=True)
         self.divider, self.right_icon, self.left_icon = divider, leg_3d, chart_viz
         cine(
             self,

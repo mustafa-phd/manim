@@ -501,38 +501,38 @@ def ch01_institutional_charter_3d():
     coral_c = _ui_color(CORAL, C.BG)
 
     tablet_depth = block_3d(
-        width=3.10, height=4.35, depth=0.24, color=C.NAVY_DEEP,
+        width=3.10, height=4.68, depth=0.24, color=C.NAVY_DEEP,
         fill_opacity=0.96, tilt_deg=(-4.5, 8.0),
     )
     tablet_face = RoundedRectangle(
-        width=3.02, height=4.26, corner_radius=0.14,
+        width=3.02, height=4.58, corner_radius=0.14,
         fill_color=C.NAVY_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.6,
     )
     cornice = block_3d(
-        width=2.52, height=0.22, depth=0.20, color=gold_c,
+        width=2.52, height=0.20, depth=0.18, color=gold_c,
         fill_opacity=0.92,
     )
-    cornice.align_to(tablet_face, UP).shift(DOWN * 0.28)
+    cornice.align_to(tablet_face, UP).shift(DOWN * 0.20)
 
     hdr_lines = VGroup(
-        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.09, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
-        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.07, fill_color=gold_c, fill_opacity=0.90, stroke_width=0),
-    ).arrange(DOWN, buff=0.10, aligned_edge=RIGHT)
-    hdr_lines.next_to(cornice, DOWN, buff=0.22).align_to(cornice, RIGHT)
+        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.085, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.065, fill_color=gold_c, fill_opacity=0.90, stroke_width=0),
+    ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
+    hdr_lines.next_to(cornice, DOWN, buff=0.16).align_to(cornice, RIGHT)
 
     clauses = VGroup()
     redacted_marks = VGroup()
     for idx in range(4):
         if idx < 2:
             bar = block_3d(
-                width=2.36, height=0.24, depth=0.16, color=teal_c,
+                width=2.36, height=0.22, depth=0.14, color=teal_c,
                 fill_opacity=0.92,
             )
             clauses.add(bar)
         else:
             slot = DashedVMobject(
                 RoundedRectangle(
-                    width=2.36, height=0.24, corner_radius=0.04,
+                    width=2.36, height=0.22, corner_radius=0.04,
                     color=coral_c, stroke_width=2.0, stroke_opacity=0.80,
                 ),
                 num_dashes=18, dashed_ratio=0.58,
@@ -543,27 +543,27 @@ def ch01_institutional_charter_3d():
             )
             redacted_marks.add(strike)
             clauses.add(VGroup(slot, strike))
-    clauses.arrange(DOWN, buff=0.22)
-    clauses.next_to(hdr_lines, DOWN, buff=0.34).match_x(tablet_face)
+    clauses.arrange(DOWN, buff=0.16)
+    clauses.next_to(hdr_lines, DOWN, buff=0.22).match_x(tablet_face)
 
     from components.three_d import cylinder_3d
 
     seal_cyl = cylinder_3d(
-        radius=0.40,
-        height=0.18,
+        radius=0.36,
+        height=0.20,
         color=gold_c,
         direction=[0, 0, 1],
         fill_opacity=0.94,
         resolution=(1, 24),
-        tilt_deg=(14, -10),
+        tilt_deg=(54, -22),
     )
-    seal_ring = Circle(radius=0.30, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82).shift(OUT * 0.10)
-    seal_core = Dot(radius=0.075, color=teal_c).shift(OUT * 0.11)
+    seal_ring = Circle(radius=0.24, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82).shift(OUT * 0.10)
+    seal_core = Dot(radius=0.065, color=teal_c).shift(OUT * 0.11)
     seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
-    seal_grp.align_to(tablet_face, DOWN).align_to(cornice, LEFT).shift(UP * 0.28 + RIGHT * 0.12)
+    seal_grp.next_to(clauses, DOWN, buff=0.28).align_to(cornice, LEFT).shift(RIGHT * 0.08)
 
     sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.72)
-    sig_line.next_to(seal_grp, RIGHT, buff=0.28).match_y(seal_grp)
+    sig_line.next_to(seal_grp, RIGHT, buff=0.26).match_y(seal_grp)
 
     base_plinth = plinth_3d(
         width=3.28, color=gold_c, height=0.14, depth=0.26, fill_opacity=0.78,

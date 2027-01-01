@@ -363,9 +363,6 @@ class S19CloudExists(ShotScene):
             symmetric=True,
         )
         align_rtl_columns([r_col_grp, l_col_grp])
-        icon_gap = 0.85
-        r_icon.next_to(v_div, RIGHT, buff=icon_gap, coor_mask=[1, 0, 0])
-        l_icon.next_to(v_div, LEFT, buff=icon_gap, coor_mask=[1, 0, 0])
         r_icon.match_y(l_icon)
         r_rule.align_to(l_rule, DOWN)
         r_sub_lbl.match_x(r_icon)
@@ -600,9 +597,6 @@ class S20CloudQuestion(ShotScene):
         r_col, l_col = pair.columns[0], pair.columns[1]
         r_col.title_mob, l_col.title_mob = r_ttl, l_ttl
         align_rtl_columns([r_col, l_col])
-        icon_gap = 0.68
-        sovereign_rack.next_to(v_div, RIGHT, buff=icon_gap, coor_mask=[1, 0, 0])
-        dup_racks.next_to(v_div, LEFT, buff=icon_gap, coor_mask=[1, 0, 0])
         sovereign_rack.match_y(dup_racks)
         l_rule.align_to(r_rule, DOWN)
         grid.place_in_body(pair, header_mob=hdr, gap=0.20)

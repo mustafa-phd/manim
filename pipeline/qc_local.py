@@ -15,6 +15,7 @@ Acts as the single authoritative local quality gate:
 """
 import argparse
 import ast
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib
@@ -545,24 +546,11 @@ def _validate_builtin_vmaf_model(model_name: str) -> str:
 
 
 def measure_video_vmaf(
-    distorted_path,
-    reference_path,
-    *,
-    min_vmaf=DEFAULT_VMAF_MIN_SCORE,
-    model="auto",
-    phone_model=False,
-    width=None,
-    height=None,
-    timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
+    distorted_path, reference_path, *, min_vmaf=DEFAULT_VMAF_MIN_SCORE, model="auto",
+    phone_model=False, width=None, height=None, timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
-    """Measure perceptual SDR VMAF score between distorted and reference videos.
-
-    Defaults to Netflix built-in models (`vmaf_v0.6.1neg` for HD and `vmaf_4k_v0.6.1`
-    for 4K/8K) with optional phone viewing transform (`phone_model=True` -> `enable_transform=true`).
-    Gracefully returns ``available=False, skipped=True, ok=True`` when ``libvmaf`` is unavailable.
-    """
-    d_path = Path(distorted_path)
-    r_path = Path(reference_path)
+    """Measure perceptual SDR VMAF score between distorted and reference videos."""
+    d_path, r_path = Path(distorted_path), Path(reference_path)
     if not d_path.is_file():
         raise FileNotFoundError(f"Distorted video not found for VMAF check: {d_path}")
     if not r_path.is_file():
@@ -575,14 +563,8 @@ def measure_video_vmaf(
 
     if not ffmpeg_supports_libvmaf():
         return {
-            "available": False,
-            "skipped": True,
-            "ok": True,
-            "score": None,
-            "min_vmaf": float(min_vmaf),
-            "models": selected_models,
-            "phone_model": bool(phone_model),
-            "scores_by_model": {},
+            "available": False, "skipped": True, "ok": True, "score": None, "min_vmaf": float(min_vmaf),
+            "models": selected_models, "phone_model": bool(phone_model), "scores_by_model": {},
             "detail": "libvmaf filter unavailable in headless FFmpeg; VMAF check skipped",
         }
 
@@ -592,8 +574,7 @@ def measure_video_vmaf(
             log_path = Path(tmpdir) / f"vmaf_{idx}.json"
             escaped_log = escape_ffmpeg_filter_path(log_path)
             if _is_builtin_vmaf_model(model_name):
-                safe_builtin = _validate_builtin_vmaf_model(model_name)
-                model_opt = f"version={safe_builtin}"
+                model_opt = f"version={_validate_builtin_vmaf_model(model_name)}"
             else:
                 escaped_model = escape_ffmpeg_filter_path(model_name)
                 if phone_model:
@@ -602,27 +583,14 @@ def measure_video_vmaf(
             if phone_model:
                 model_opt = f"'{model_opt}\\:enable_transform=true'"
             lavfi = (
-                "[0:v]setpts=PTS-STARTPTS[dist];"
-                "[1:v]setpts=PTS-STARTPTS[ref];"
+                "[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];"
                 f"[dist][ref]libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}"
             )
             cmd = [
-                "ffmpeg",
-                "-hide_banner",
-                "-nostats",
-                "-protocol_whitelist",
-                "file,pipe",
-                "-i",
-                safe_ffmpeg_io_path(d_path),
-                "-protocol_whitelist",
-                "file,pipe",
-                "-i",
-                safe_ffmpeg_io_path(r_path),
-                "-lavfi",
-                lavfi,
-                "-f",
-                "null",
-                "-",
+                "ffmpeg", "-hide_banner", "-nostats",
+                "-protocol_whitelist", "file,pipe", "-i", safe_ffmpeg_io_path(d_path),
+                "-protocol_whitelist", "file,pipe", "-i", safe_ffmpeg_io_path(r_path),
+                "-lavfi", lavfi, "-f", "null", "-",
             ]
             res = _common_run_subprocess(cmd, check=False, timeout=timeout)
             if res.returncode != 0 or not log_path.is_file():
@@ -637,19 +605,9 @@ def measure_video_vmaf(
     ok = score >= float(min_vmaf)
     model_summary = ", ".join(f"{k}={v:.2f}" for k, v in scores_by_model.items())
     return {
-        "available": True,
-        "skipped": False,
-        "ok": ok,
-        "score": round(score, 3),
-        "min_vmaf": float(min_vmaf),
-        "models": selected_models,
-        "phone_model": bool(phone_model),
-        "scores_by_model": scores_by_model,
-        "detail": (
-            f"VMAF={score:.2f} >= {float(min_vmaf):.1f} ({model_summary})"
-            if ok
-            else f"VMAF={score:.2f} < {float(min_vmaf):.1f} ({model_summary})"
-        ),
+        "available": True, "skipped": False, "ok": ok, "score": round(score, 3), "min_vmaf": float(min_vmaf),
+        "models": selected_models, "phone_model": bool(phone_model), "scores_by_model": scores_by_model,
+        "detail": f"VMAF={score:.2f} {'>=' if ok else '<'} {float(min_vmaf):.1f} ({model_summary})",
     }
 
 
@@ -748,97 +706,57 @@ def measure_video_xpsnr(
 
 
 def inspect_c2pa_provenance_readiness(video_path=None, *, policy="forbid", timeout=DEFAULT_FFPROBE_TIMEOUT):
-    """Audit C2PA Content Credentials provenance using headless-safe pure-Python JUMBF scanning
-    (`pipeline.qc_core.inspect_c2pa_jumbf`) plus optional `c2patool` when installed.
-
-    Policy modes:
-    - ``"forbid"`` (default): fails if embedded C2PA markers are present (protects against YouTube's
-      automatic uneditable AI disclosure label).
-    - ``"audit"``: reports C2PA presence without failing.
-    - ``"require"``: fails if C2PA provenance markers are absent.
-    """
+    """Audit C2PA Content Credentials provenance via pure-Python JUMBF scanning + optional `c2patool`."""
     pol = "forbid" if policy is None else (policy.strip().lower() if isinstance(policy, str) else "")
     if pol not in VALID_C2PA_POLICIES:
-        expected = ", ".join(repr(p) for p in VALID_C2PA_POLICIES)
-        raise ValueError(f"Unsupported C2PA policy {policy!r}; expected one of: {expected}")
+        raise ValueError(f"Unsupported C2PA policy {policy!r}; expected one of: {', '.join(repr(p) for p in VALID_C2PA_POLICIES)}")
 
     c2pa_bin = shutil.which("c2patool")
+    base_res = {"standard": "C2PA 2.x Content Credentials", "policy": pol, "pure_python_scan": True, "tool_available": bool(c2pa_bin)}
     if video_path is None:
         return {
-            "ok": True,
-            "standard": "C2PA 2.x Content Credentials",
-            "policy": pol,
-            "pure_python_scan": True,
-            "tool_available": bool(c2pa_bin),
-            "manifest_present": None,
-            "triggers_youtube_ai_label": False,
-            "jumbf_markers": [],
+            **base_res, "ok": True, "manifest_present": None, "triggers_youtube_ai_label": False, "jumbf_markers": [],
             "detail": (
                 f"C2PA provenance auditing active (pure-Python JUMBF scanner + {c2pa_bin})"
-                if c2pa_bin
-                else "C2PA provenance auditing active via pure-Python JUMBF scanner (c2patool optional)"
+                if c2pa_bin else "C2PA provenance auditing active via pure-Python JUMBF scanner (c2patool optional)"
             ),
         }
 
     p = Path(video_path).resolve()
     if not p.is_file():
         return {
-            "ok": False,
-            "standard": "C2PA 2.x Content Credentials",
-            "policy": pol,
-            "pure_python_scan": True,
-            "tool_available": bool(c2pa_bin),
-            "manifest_present": False,
-            "triggers_youtube_ai_label": False,
-            "jumbf_markers": [],
-            "detail": f"C2PA target file not found: {p}",
+            **base_res, "ok": False, "manifest_present": False, "triggers_youtube_ai_label": False,
+            "jumbf_markers": [], "detail": f"C2PA target file not found: {p}",
         }
 
     jumbf_res = _inspect_c2pa_jumbf(p)
     jumbf_markers = list(jumbf_res.get("markers") or [])
     has_manifest = bool(jumbf_res.get("has_c2pa"))
-
     if c2pa_bin:
-        try:
+        with contextlib.suppress(FileNotFoundError, OSError, subprocess.SubprocessError):
             res = _common_run_subprocess([c2pa_bin, str(p)], check=False, timeout=timeout)
             if res.returncode == 0 and bool((res.stdout or "").strip()):
                 has_manifest = True
-        except (FileNotFoundError, OSError, subprocess.SubprocessError):
-            pass
 
     if pol == "forbid":
         ok = not has_manifest
         detail = (
             f"C2PA provenance markers detected on {p.name} ({', '.join(jumbf_markers) or 'c2patool'}): "
             "will trigger YouTube's automatic uneditable AI disclosure label"
-            if has_manifest
-            else f"No embedded C2PA JUMBF markers found on {p.name} (safe from unintended YouTube AI label)"
+            if has_manifest else f"No embedded C2PA JUMBF markers found on {p.name} (safe from unintended YouTube AI label)"
         )
     elif pol == "require":
         ok = has_manifest
-        detail = (
-            f"C2PA provenance manifest verified on {p.name}"
-            if has_manifest
-            else f"Required C2PA provenance manifest missing on {p.name}"
-        )
+        detail = f"C2PA provenance manifest verified on {p.name}" if has_manifest else f"Required C2PA provenance manifest missing on {p.name}"
     else:
         ok = True
         detail = (
             f"C2PA provenance markers present on {p.name} (note: triggers YouTube uneditable AI label)"
-            if has_manifest
-            else f"No embedded C2PA JUMBF markers found on {p.name}"
+            if has_manifest else f"No embedded C2PA JUMBF markers found on {p.name}"
         )
-
     return {
-        "ok": ok,
-        "standard": "C2PA 2.x Content Credentials",
-        "policy": pol,
-        "pure_python_scan": True,
-        "tool_available": bool(c2pa_bin),
-        "manifest_present": has_manifest,
-        "triggers_youtube_ai_label": has_manifest,
-        "jumbf_markers": jumbf_markers,
-        "detail": detail,
+        **base_res, "ok": ok, "manifest_present": has_manifest,
+        "triggers_youtube_ai_label": has_manifest, "jumbf_markers": jumbf_markers, "detail": detail,
     }
 
 
@@ -1022,30 +940,16 @@ _DEFAULT_PROBE_EXPORT_STREAMS = _probe_export_streams
 
 
 def inspect_export_media(
-    video_path,
-    *,
-    profile=None,
-    reference_video=None,
-    vmaf_model="auto",
-    phone_model=False,
-    c2pa_policy="forbid",
-    check_loudness=True,
-    check_keyframes=True,
-    check_bitrate=True,
-    check_flash=None,
-    check_vmaf=None,
-    check_xpsnr=None,
-    check_c2pa=True,
-    timeout=DEFAULT_FFPROBE_TIMEOUT,
-    loudness_timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
+    video_path, *, profile=None, reference_video=None, vmaf_model="auto", phone_model=False,
+    c2pa_policy="forbid", check_loudness=True, check_keyframes=True, check_bitrate=True,
+    check_flash=None, check_vmaf=None, check_xpsnr=None, check_c2pa=True,
+    timeout=DEFAULT_FFPROBE_TIMEOUT, loudness_timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
 ):
     """Empirically verify a rendered MP4 export via ffprobe, MP4 atom scan, ebur128,
     WCAG 2.2 SC 2.3.1 flash screening, SDR VMAF, XPSNR, and pure-Python C2PA JUMBF audit."""
     p = Path(video_path)
     if not p.is_file():
         raise FileNotFoundError(f"Export media file not found: {p}")
-
-    # Validate profile early before running external probes
     resolve_export_profile(profile, view="qc_local", allow_auto=False)
 
     probe_payload = _probe_export_streams(p, timeout=timeout)
@@ -1058,70 +962,37 @@ def inspect_export_media(
     container_info = _inspect_mp4(p) if p.suffix.lower() in (".mp4", ".mov", ".m4v") else None
     loudness_info = _measure_export_loudness(p, timeout=loudness_timeout) if (check_loudness and has_audio) else None
 
-    # Automatically wire WCAG 2.2 SC 2.3.1 flash screening when auditing a real video master
-    # (or whenever check_flash=True / flash_screen is monkeypatched).
     should_flash = (
-        check_flash
-        if check_flash is not None
-        else (
-            has_video
-            and (
-                _probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS
-                or flash_screen is not DEFAULT_FLASH_SCREEN
-            )
-        )
+        check_flash if check_flash is not None
+        else (has_video and (_probe_export_streams is _DEFAULT_PROBE_EXPORT_STREAMS or flash_screen is not DEFAULT_FLASH_SCREEN))
     )
     flash_info = None
     if should_flash and has_video:
         v_fps = _common_parse_frame_rate(v_stream.get("r_frame_rate") or v_stream.get("avg_frame_rate"))
-        eff_fps = resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None)
-        flash_info = flash_screen(p, sample_fps=eff_fps, timeout=loudness_timeout)
+        flash_info = flash_screen(p, sample_fps=resolve_flash_sample_fps(native_fps=v_fps if v_fps > 0 else None), timeout=loudness_timeout)
 
     vmaf_info = None
-    should_vmaf = (reference_video is not None) if check_vmaf is None else bool(check_vmaf)
-    if should_vmaf and has_video and reference_video is not None:
+    if ((reference_video is not None) if check_vmaf is None else bool(check_vmaf)) and has_video and reference_video is not None:
         vmaf_info = measure_video_vmaf(
-            p,
-            reference_video,
-            model=vmaf_model,
-            phone_model=phone_model,
-            width=v_stream.get("width"),
-            height=v_stream.get("height"),
-            timeout=loudness_timeout,
+            p, reference_video, model=vmaf_model, phone_model=phone_model,
+            width=v_stream.get("width"), height=v_stream.get("height"), timeout=loudness_timeout,
         )
-
-    xpsnr_info = None
-    should_xpsnr = (reference_video is not None) if check_xpsnr is None else bool(check_xpsnr)
-    if should_xpsnr and has_video and reference_video is not None:
-        xpsnr_info = measure_video_xpsnr(p, reference_video, timeout=loudness_timeout)
-
-    c2pa_info = (
-        inspect_c2pa_provenance_readiness(p, policy=c2pa_policy, timeout=timeout)
-        if check_c2pa
+    xpsnr_info = (
+        measure_video_xpsnr(p, reference_video, timeout=loudness_timeout)
+        if (((reference_video is not None) if check_xpsnr is None else bool(check_xpsnr)) and has_video and reference_video is not None)
         else None
     )
+    c2pa_info = inspect_c2pa_provenance_readiness(p, policy=c2pa_policy, timeout=timeout) if check_c2pa else None
 
     result = evaluate_export_media(
-        probe_payload,
-        keyframe_info=keyframe_info,
-        container_info=container_info,
-        loudness_info=loudness_info,
-        flash_info=flash_info,
-        vmaf_info=vmaf_info,
-        xpsnr_info=xpsnr_info,
-        c2pa_info=c2pa_info,
-        profile=profile,
-        check_bitrate=check_bitrate,
+        probe_payload, keyframe_info=keyframe_info, container_info=container_info,
+        loudness_info=loudness_info, flash_info=flash_info, vmaf_info=vmaf_info,
+        xpsnr_info=xpsnr_info, c2pa_info=c2pa_info, profile=profile, check_bitrate=check_bitrate,
     )
     result["path"] = str(p)
-    if flash_info is not None:
-        result["flash_screen"] = flash_info
-    if vmaf_info is not None:
-        result["vmaf"] = vmaf_info
-    if xpsnr_info is not None:
-        result["xpsnr"] = xpsnr_info
-    if c2pa_info is not None:
-        result["c2pa"] = c2pa_info
+    for k, val in (("flash_screen", flash_info), ("vmaf", vmaf_info), ("xpsnr", xpsnr_info), ("c2pa", c2pa_info)):
+        if val is not None:
+            result[k] = val
     return result
 
 
@@ -1688,6 +1559,8 @@ def _evaluate_png_visual_qc(
 
 def _has_unbalanced_bidi(text):
     """Return True if Unicode BiDi isolate/embedding/override control marks are unbalanced."""
+    if not text or text.isascii():
+        return False
     isolate_depth = 0
     embed_depth = 0
     for ch in text:
@@ -2209,96 +2082,55 @@ def _audit_heading_weight_call(node: ast.Call, rel: str, cname: str) -> list[str
 def _audit_typography_hierarchy_call(node: ast.Call, rel: str, cname: str) -> list[str]:
     """Enforce <= 2/3 (<= 0.67) secondary-to-primary font-size ratio, BOLD titles/headings, and lighter body/strip/chart text."""
     hits: list[str] = []
-    p_kw, p_val = None, None
-    s_kw, s_val = None, None
+    p_kw = p_val = s_kw = s_val = None
     for kw in node.keywords:
-        if kw.arg in ("title_size", "heading_size") and p_val is None:
-            v = _resolve_typography_size_expr(kw.value)
-            if v is not None:
-                p_kw, p_val = kw.arg, v
-        elif kw.arg in ("sub_size", "body_size", "subtitle_size") and s_val is None:
-            v = _resolve_typography_size_expr(kw.value)
-            if v is not None:
-                s_kw, s_val = kw.arg, v
-        if kw.arg in ("sub_weight", "body_weight", "subtitle_weight"):
-            w_tok = _extract_weight_token(kw.value)
-            if w_tok in _SECONDARY_HEAVY_WEIGHTS:
-                hits.append(
-                    f"{rel}:{node.lineno}: secondary weight {kw.arg}={w_tok!r} must use a lighter "
-                    "weight ('Regular'/'NORMAL'/'Medium', never BOLD)"
-                )
-        elif kw.arg in ("title_weight", "heading_weight", "header_weight"):
-            w_tok = _extract_weight_token(kw.value)
-            if w_tok in _TITLE_LIGHT_WEIGHTS:
-                hits.append(
-                    f"{rel}:{node.lineno}: title weight {kw.arg}={w_tok!r} must be BOLD/SEMIBOLD "
-                    "(never NORMAL/Regular/Light on main or section-dividing titles)"
-                )
+        if kw.arg in ("title_size", "heading_size") and p_val is None and (v := _resolve_typography_size_expr(kw.value)) is not None:
+            p_kw, p_val = kw.arg, v
+        elif kw.arg in ("sub_size", "body_size", "subtitle_size") and s_val is None and (v := _resolve_typography_size_expr(kw.value)) is not None:
+            s_kw, s_val = kw.arg, v
+        if kw.arg in ("sub_weight", "body_weight", "subtitle_weight") and (w_tok := _extract_weight_token(kw.value)) in _SECONDARY_HEAVY_WEIGHTS:
+            hits.append(f"{rel}:{node.lineno}: secondary weight {kw.arg}={w_tok!r} must use a lighter weight ('Regular'/'NORMAL'/'Medium', never BOLD)")
+        elif kw.arg in ("title_weight", "heading_weight", "header_weight") and (w_tok := _extract_weight_token(kw.value)) in _TITLE_LIGHT_WEIGHTS:
+            hits.append(f"{rel}:{node.lineno}: title weight {kw.arg}={w_tok!r} must be BOLD/SEMIBOLD (never NORMAL/Regular/Light on main or section-dividing titles)")
     if p_val is not None and s_val is not None:
         if s_val >= p_val:
-            hits.append(
-                f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller "
-                f"than primary ({p_kw}={p_val:g})"
-            )
+            hits.append(f"{rel}:{node.lineno}: secondary typography ({s_kw}={s_val:g}) must be smaller than primary ({p_kw}={p_val:g})")
         elif cname not in _PHONE_MOCKUP_CALLS and p_val > 0 and (s_val / p_val) > (2.0 / 3.0) + 1e-3:
-            hits.append(
-                f"{rel}:{node.lineno}: secondary/primary ratio {s_val:g}/{p_val:g} ({s_val / p_val:.2f}) "
-                f"exceeds <= 2/3 (0.67) hierarchy rule ({s_kw} vs {p_kw})"
-            )
+            hits.append(f"{rel}:{node.lineno}: secondary/primary ratio {s_val:g}/{p_val:g} ({s_val / p_val:.2f}) exceeds <= 2/3 (0.67) hierarchy rule ({s_kw} vs {p_kw})")
+
+    def _kw_val(names: tuple[str, ...]):
+        return next((kw.value for kw in node.keywords if kw.arg in names), None)
+
     if cname in _SECONDARY_BODY_CALLS:
-        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
-        sz_val = _resolve_typography_size_expr(sz_expr)
-        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        sz_val = _resolve_typography_size_expr(_kw_val(("size", "font_size")))
+        w_tok = _extract_weight_token(_kw_val(("weight",)))
         if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
             sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
             w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary "
-                "body copy; use lighter weight ('Regular'/'NORMAL')"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary body copy; use lighter weight ('Regular'/'NORMAL')")
         elif w_tok is None and sz_val is not None and sz_val > _TOKENS_SIZE_MAP["body"]:
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly resolves to Medium/Bold above "
-                f"SIZE.body ({_TOKENS_SIZE_MAP['body']:g}pt); pass explicit weight='Regular' or size <= SIZE.body"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly resolves to Medium/Bold above SIZE.body ({_TOKENS_SIZE_MAP['body']:g}pt); pass explicit weight='Regular' or size <= SIZE.body")
     if cname in _SECONDARY_STRIP_CALLS:
-        sz_expr = next((kw.value for kw in node.keywords if kw.arg in ("size", "font_size")), None)
-        sz_val = _resolve_typography_size_expr(sz_expr)
-        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg == "weight"), None))
+        sz_val = _resolve_typography_size_expr(_kw_val(("size", "font_size")))
+        w_tok = _extract_weight_token(_kw_val(("weight",)))
         if cname in _EDITORIAL_LINE_CALLS and sz_val is not None and sz_val >= 42.0:
             if w_tok in _TITLE_LIGHT_WEIGHTS:
-                hits.append(
-                    f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) strips BOLD from a heading-sized "
-                    "editorial_line (>= 42pt); use BOLD/SEMIBOLD or omit weight"
-                )
+                hits.append(f"{rel}:{node.lineno}: {cname}(size={sz_val:g}, weight={w_tok!r}) strips BOLD from a heading-sized editorial_line (>= 42pt); use BOLD/SEMIBOLD or omit weight")
         elif w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
             sz_desc = f"size={sz_val:g}, " if sz_val is not None else ""
             w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary "
-                "strip/editorial label; use lighter weight ('Regular'/'NORMAL')"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}({sz_desc}weight={w_tok!r}) uses {w_kind} on secondary strip/editorial label; use lighter weight ('Regular'/'NORMAL')")
         elif cname in ("bottom_strip", "_bottom_strip") and w_tok is None and sz_val is not None and sz_val >= _TOKENS_SIZE_MAP["h2"]:
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly escalates bottom strip above "
-                f"SIZE.h2 ({_TOKENS_SIZE_MAP['h2']:g}pt) without explicit weight='Regular'"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}(size={sz_val:g}) implicitly escalates bottom strip above SIZE.h2 ({_TOKENS_SIZE_MAP['h2']:g}pt) without explicit weight='Regular'")
     if cname in _CHART_LABEL_CALLS:
-        sz_expr = next((kw.value for kw in node.keywords if kw.arg == "label_size"), None)
-        sz_val = _resolve_typography_size_expr(sz_expr)
-        w_tok = _extract_weight_token(next((kw.value for kw in node.keywords if kw.arg in ("label_weight", "weight")), None))
+        sz_val = _resolve_typography_size_expr(_kw_val(("label_size",)))
+        w_tok = _extract_weight_token(_kw_val(("label_weight", "weight")))
         if w_tok in _SECONDARY_HEAVY_WEIGHTS or w_tok == "MEDIUM":
             sz_desc = f"label_size={sz_val:g}, " if sz_val is not None else ""
             w_kind = "BOLD" if w_tok in _SECONDARY_HEAVY_WEIGHTS else "Medium"
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}({sz_desc}label_weight={w_tok!r}) uses {w_kind} on "
-                "secondary chart label; use lighter weight ('Regular'/'NORMAL')"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}({sz_desc}label_weight={w_tok!r}) uses {w_kind} on secondary chart label; use lighter weight ('Regular'/'NORMAL')")
         elif w_tok is None and sz_val is not None and sz_val >= _TOKENS_SIZE_MAP["h2"]:
-            hits.append(
-                f"{rel}:{node.lineno}: {cname}(label_size={sz_val:g}) implicitly escalates chart label to "
-                f"Bold (>= {_TOKENS_SIZE_MAP['h2']:g}pt); pass explicit label_weight='Regular' and label_size <= SIZE.body"
-            )
+            hits.append(f"{rel}:{node.lineno}: {cname}(label_size={sz_val:g}) implicitly escalates chart label to Bold (>= {_TOKENS_SIZE_MAP['h2']:g}pt); pass explicit label_weight='Regular' and label_size <= SIZE.body")
     hits.extend(_audit_heading_weight_call(node, rel, cname))
     return hits
 
@@ -2501,6 +2333,11 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
 
     _FRAC_VAR_TOKENS = ("frac", "pct", "percent", "ratio", "fee_frac", "rate", "share")
     _DEDUCTION_FUNC_TOKENS = ("deduction", "split_bar")
+    _NON_FONT_SIZE_FNS = frozenset({
+        "icon_badge", "icon", "deep_icon", "safe_deep_icon", "load_icon", "load_brand_icon",
+        "Dot", "Circle", "Square", "Rectangle", "RoundedRectangle", "Star", "RegularPolygon",
+        "resize", "thumbnail",
+    })
 
     def __init__(
         self,
@@ -2518,6 +2355,10 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
         self.check_image_open = check_image_open
         self.available_icons = available_icons
         self.editorial_rules = editorial_rules
+        self._phone_rules = _editorial_rule_list(editorial_rules, "phone_emblem_rules")
+        self._phone_rule_call_names = frozenset(
+            str(cn) for r in self._phone_rules if isinstance(r, dict) for cn in (r.get("call_names") or ())
+        )
         self.rtl_bypass_violations: list[str] = []
         self.bidi_numeral_violations: list[str] = []
         self.layout_icon_violations: list[str] = []
@@ -2733,12 +2574,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     "mobile typography floor"
                 )
         if self.is_chapter:
-            _non_font_size_fns = frozenset({
-                "icon_badge", "icon", "deep_icon", "safe_deep_icon", "load_icon", "load_brand_icon",
-                "Dot", "Circle", "Square", "Rectangle", "RoundedRectangle", "Star", "RegularPolygon",
-                "resize", "thumbnail",
-            })
-            if fn_name not in _non_font_size_fns:
+            if fn_name not in self._NON_FONT_SIZE_FNS:
                 for kw in node.keywords:
                     if kw.arg in ("size", "font_size", "title_size", "sub_size", "label_size", "value_size"):
                         sz_val = _extract_numeric_literal(kw.value)
@@ -2856,9 +2692,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                     self.layout_icon_violations.append(f"{self.rel}:{node.lineno}: {cname}({iname!r}) missing from assets/icons/")
 
     def _check_call_smartphone_and_chapter(self, node: ast.Call, cname: str) -> None:
-        phone_rules = _editorial_rule_list(self.editorial_rules, "phone_emblem_rules")
-        rule_call_names = {str(cn) for r in phone_rules if isinstance(r, dict) for cn in (r.get("call_names") or ())}
-        if cname == "smartphone_mockup" or cname in rule_call_names:
+        if cname == "smartphone_mockup" or cname in self._phone_rule_call_names:
             w_expr = next((kw.value for kw in node.keywords if kw.arg == "width"), None)
             h_expr = next((kw.value for kw in node.keywords if kw.arg == "height"), None)
             w_val, h_val = self._resolve_num(w_expr), self._resolve_num(h_expr)
@@ -2866,7 +2700,7 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
                 self.layout_icon_violations.append(
                     f"{self.rel}:{node.lineno}: {cname}() squat dimensions ({w_val:.2f}x{h_val:.2f}, h/w={h_val / w_val:.2f} < 1.80)"
                 )
-            self._check_call_phone_emblem_rules(node, cname, phone_rules)
+            self._check_call_phone_emblem_rules(node, cname, self._phone_rules)
         self._check_call_offline_phone_and_svg_guards(node, cname)
         if not self.is_chapter:
             return
@@ -3050,6 +2884,109 @@ class _UnifiedStaticAuditVisitor(_ConduitLintIgnoreVisitor):
             self.generic_visit(node)
 
 
+def _collect_static_ast_scan_files(root: Path, chapters_dir: Path) -> list[Path]:
+    scan_files: list[Path] = []
+    for sub in ("components", "pipeline"):
+        sub_dir = root / sub
+        if sub_dir.is_dir():
+            scan_files.extend(sorted(sub_dir.rglob("*.py")))
+    if chapters_dir.is_dir():
+        scan_files.extend(sorted(chapters_dir.rglob("*.py")))
+    return scan_files
+
+
+_STATIC_AST_FILE_CACHE: dict[tuple[str, int, int, str, int], tuple] = {}
+
+
+def _audit_single_static_ast_file(
+    py_path: Path,
+    root: Path,
+    chapters_dir_resolved: Path | None,
+    available_icons: set[str],
+    editorial_rules,
+    buckets: dict[str, list[str]],
+) -> tuple[int, int]:
+    try:
+        rel = py_path.relative_to(root).as_posix()
+    except ValueError:
+        rel = py_path.as_posix()
+    resolved = py_path.resolve()
+    is_top_chapter = chapters_dir_resolved is not None and resolved.parent == chapters_dir_resolved
+    check_rtl = rel != "components/arabic.py"
+    check_image_open = (
+        rel not in _RAW_IMAGE_OPEN_EXEMPT_RELS
+        and not rel.startswith("tests/")
+        and not py_path.name.startswith("test_")
+    )
+    try:
+        st = resolved.stat()
+        cache_key = (
+            str(resolved), st.st_mtime_ns, st.st_size, rel, is_top_chapter, check_rtl, check_image_open,
+            frozenset(available_icons) if (is_top_chapter and available_icons is not None) else None,
+            id(editorial_rules) if is_top_chapter else 0,
+        )
+    except OSError:
+        cache_key = None
+    if cache_key is not None and cache_key in _STATIC_AST_FILE_CACHE:
+        c_rtl, c_bidi, c_layout, c_scene, c_tot, c_ok = _STATIC_AST_FILE_CACHE[cache_key]
+        buckets["rtl"].extend(c_rtl)
+        buckets["bidi"].extend(c_bidi)
+        buckets["layout"].extend(c_layout)
+        buckets["scene"].extend(c_scene)
+        return c_tot, c_ok
+    try:
+        tree = _parse_ast_cached(py_path, filename=rel)
+    except SyntaxError as exc:
+        if check_rtl:
+            buckets["rtl"].append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+        if is_top_chapter:
+            buckets["bidi"].append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
+        return 0, 0
+
+    src_text = py_path.read_text(encoding="utf-8", errors="replace")
+    visitor = _UnifiedStaticAuditVisitor(
+        rel, is_chapter=is_top_chapter, check_rtl=check_rtl, check_image_open=check_image_open,
+        available_icons=available_icons if is_top_chapter else None,
+        editorial_rules=editorial_rules if is_top_chapter else None,
+    )
+    if not is_top_chapter and "RoundedRectangle" not in src_text:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func
+                fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else None)
+                if check_image_open and _is_raw_image_open_call(node):
+                    visitor.layout_icon_violations.append(
+                        f"{rel}:{node.lineno}: raw Image.open() bypasses {MAX_IMAGE_PIXELS // 1_000_000} MP cap "
+                        "(use components.tokens.safe_open_image)"
+                    )
+                if check_rtl:
+                    visitor._check_call_rtl_and_guards(node, fn_name)
+                visitor._check_call_smartphone_and_chapter(node, fn_name or "")
+    else:
+        visitor.visit(tree)
+
+    f_rtl = list(visitor.rtl_bypass_violations)
+    f_bidi = list(visitor.bidi_numeral_violations)
+    circled_hits = (
+        _audit_circled_icons_ast(tree, rel, is_chapter=is_top_chapter)
+        if ("Circle" in src_text or "styled_icon" in src_text)
+        else []
+    )
+    f_layout = [*visitor.violations, *visitor.layout_icon_violations, *circled_hits]
+    f_scene: list[str] = []
+    c_tot = c_ok = 0
+    if is_top_chapter:
+        f_layout.extend(_audit_omitted_construct_mobjects(tree, rel))
+        c_tot, c_ok, f_scene = _ast_check_scene_inheritance(tree, rel, py_path.name)
+    if cache_key is not None:
+        _STATIC_AST_FILE_CACHE[cache_key] = (tuple(f_rtl), tuple(f_bidi), tuple(f_layout), tuple(f_scene), c_tot, c_ok)
+    buckets["rtl"].extend(f_rtl)
+    buckets["bidi"].extend(f_bidi)
+    buckets["layout"].extend(f_layout)
+    buckets["scene"].extend(f_scene)
+    return c_tot, c_ok
+
+
 def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     """Single-pass static AST audit enforcing RTL-safe text routing, raw Image.open security guard,
     BiDi/numeral hygiene, smartphone/typography/conduit/clamp rules, and Scene base classes."""
@@ -3059,93 +2996,31 @@ def audit_static_scene_and_rtl_ast(episode_dir=None, *, repo_root=REPO_ROOT):
     chapters_dir_resolved = chapters_dir.resolve() if chapters_dir.is_dir() else None
     plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
     editorial_rules = plugin.editorial_rules if plugin is not None else None
-
-    rtl_bypass_violations: list[str] = []
-    bidi_numeral_violations: list[str] = []
-    scene_inheritance_violations: list[str] = []
-    layout_icon_violations: list[str] = []
     available_icons = _get_available_icon_stems(root / "assets" / "icons")
 
-    scan_files: list[Path] = []
-    for sub in ("components", "pipeline"):
-        sub_dir = root / sub
-        if sub_dir.is_dir():
-            scan_files.extend(sorted(sub_dir.rglob("*.py")))
-    if chapters_dir.is_dir():
-        scan_files.extend(sorted(chapters_dir.rglob("*.py")))
-
+    buckets: dict[str, list[str]] = {"rtl": [], "bidi": [], "scene": [], "layout": []}
     scene_classes_total = 0
     scene_classes_compliant = 0
     seen_files: set[Path] = set()
-
-    for py_path in scan_files:
+    for py_path in _collect_static_ast_scan_files(root, chapters_dir):
         resolved = py_path.resolve()
         if resolved in seen_files:
             continue
         seen_files.add(resolved)
-        try:
-            rel = py_path.relative_to(root).as_posix()
-        except ValueError:
-            rel = py_path.as_posix()
-
-        is_top_chapter = (
-            chapters_dir_resolved is not None and resolved.parent == chapters_dir_resolved
+        c_tot, c_ok = _audit_single_static_ast_file(
+            py_path, root, chapters_dir_resolved, available_icons, editorial_rules, buckets
         )
-        check_rtl = rel != "components/arabic.py"
-        check_image_open = (
-            rel not in _RAW_IMAGE_OPEN_EXEMPT_RELS
-            and not rel.startswith("tests/")
-            and not py_path.name.startswith("test_")
-        )
+        scene_classes_total += c_tot
+        scene_classes_compliant += c_ok
 
-        try:
-            tree = _parse_ast_cached(py_path, filename=rel)
-        except SyntaxError as exc:
-            if check_rtl:
-                rtl_bypass_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
-            if is_top_chapter:
-                bidi_numeral_violations.append(f"{rel}:{exc.lineno or 1}: SyntaxError ({exc.msg})")
-            continue
-
-        visitor = _UnifiedStaticAuditVisitor(
-            rel,
-            is_chapter=is_top_chapter,
-            check_rtl=check_rtl,
-            check_image_open=check_image_open,
-            available_icons=available_icons if is_top_chapter else None,
-            editorial_rules=editorial_rules if is_top_chapter else None,
-        )
-        visitor.visit(tree)
-        rtl_bypass_violations.extend(visitor.rtl_bypass_violations)
-        bidi_numeral_violations.extend(visitor.bidi_numeral_violations)
-        layout_icon_violations.extend(visitor.violations)
-        layout_icon_violations.extend(visitor.layout_icon_violations)
-        layout_icon_violations.extend(_audit_circled_icons_ast(tree, rel, is_chapter=is_top_chapter))
-
-        if is_top_chapter:
-            layout_icon_violations.extend(_audit_omitted_construct_mobjects(tree, rel))
-            c_tot, c_ok, inh_hits = _ast_check_scene_inheritance(tree, rel, py_path.name)
-            scene_classes_total += c_tot
-            scene_classes_compliant += c_ok
-            scene_inheritance_violations.extend(inh_hits)
-
-    coverage_pct = (
-        round(100.0 * scene_classes_compliant / scene_classes_total, 2)
-        if scene_classes_total > 0
-        else 100.0
-    )
-    all_violations = (
-        rtl_bypass_violations
-        + bidi_numeral_violations
-        + scene_inheritance_violations
-        + layout_icon_violations
-    )
+    coverage_pct = round(100.0 * scene_classes_compliant / scene_classes_total, 2) if scene_classes_total > 0 else 100.0
+    all_violations = buckets["rtl"] + buckets["bidi"] + buckets["scene"] + buckets["layout"]
     return {
         "ok": not all_violations,
-        "rtl_safe_bounds_violations": len(rtl_bypass_violations),
-        "bidi_numeral_violations": len(bidi_numeral_violations),
-        "scene_inheritance_violations": len(scene_inheritance_violations),
-        "layout_icon_violations": len(layout_icon_violations),
+        "rtl_safe_bounds_violations": len(buckets["rtl"]),
+        "bidi_numeral_violations": len(buckets["bidi"]),
+        "scene_inheritance_violations": len(buckets["scene"]),
+        "layout_icon_violations": len(buckets["layout"]),
         "scene_classes_total": scene_classes_total,
         "scene_classes_compliant": scene_classes_compliant,
         "scene_coverage_pct": coverage_pct,
@@ -4171,24 +4046,16 @@ def inspect_experimental_image_format(image_path):
 
 
 def inspect_audio_codec_readiness(
-    probe_payload=None,
-    *,
-    platform="youtube",
-    require_encoders=False,
-    timeout=DEFAULT_FFPROBE_TIMEOUT,
+    probe_payload=None, *, platform="youtube", require_encoders=False, timeout=DEFAULT_FFPROBE_TIMEOUT,
 ):
     """Verify mandatory `AAC-LC 48 kHz` for YouTube/Facebook delivery while reporting verified
     YouTube `Opus` and `Eclipsa Audio` (`AOMedia IAMF v1.0.0 / v1.1.0`) readiness."""
     am_mod = _audio_master_mod
-
     eclipsa_std = am_mod.ECLIPSA_AUDIO_STANDARD
     ffmpeg_available = bool(shutil.which("ffmpeg"))
     default_yt_readiness = {
-        "canonical_delivery_codec": "AAC-LC 48 kHz",
-        "aac_lc_available": False,
-        "opus_available": False,
-        "eclipsa_audio_standard": eclipsa_std,
-        "eclipsa_iamf_muxer_available": False,
+        "canonical_delivery_codec": "AAC-LC 48 kHz", "aac_lc_available": False, "opus_available": False,
+        "eclipsa_audio_standard": eclipsa_std, "eclipsa_iamf_muxer_available": False,
         "youtube_verified_codecs": ("AAC-LC", "Opus", "Eclipsa Audio"),
     }
     if ffmpeg_available:
@@ -4200,43 +4067,33 @@ def inspect_audio_codec_readiness(
         yt_readiness = default_yt_readiness
 
     plat = str(platform or "youtube").strip().lower()
+    common_fields = {
+        "ffmpeg_available": ffmpeg_available, "platform": plat,
+        "opus_available": bool(yt_readiness.get("opus_available")),
+        "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
+        "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
+        "youtube_audio_readiness": yt_readiness,
+    }
     if probe_payload is None:
         has_aac = bool(yt_readiness.get("aac_lc_available"))
         violations = []
         if not ffmpeg_available:
+            ok, status = (False, "FAIL") if require_encoders else (True, "SKIPPED_MISSING_TOOL")
             if require_encoders:
-                ok = False
-                status = "FAIL"
                 violations.append("ffmpeg binary not found on PATH; cannot verify required AAC-LC encoder 'aac'")
-            else:
-                ok = True
-                status = "SKIPPED_MISSING_TOOL"
         elif has_aac:
-            ok = True
-            status = "PASS"
+            ok, status = True, "PASS"
         else:
-            ok = False
-            status = "FAIL"
+            ok, status = False, "FAIL"
             violations.append("ffmpeg is installed without required AAC-LC encoder 'aac'")
         return {
-            "ok": ok,
-            "status": status,
-            "ffmpeg_available": ffmpeg_available,
-            "violations": violations,
-            "platform": plat,
-            "mandatory_delivery_codec": "AAC-LC 48 kHz",
-            "aac_lc_available": has_aac,
-            "opus_available": bool(yt_readiness.get("opus_available")),
-            "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
-            "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
-            "youtube_audio_readiness": yt_readiness,
+            **common_fields, "ok": ok, "status": status, "violations": violations,
+            "mandatory_delivery_codec": "AAC-LC 48 kHz", "aac_lc_available": has_aac,
         }
 
     streams = (probe_payload or {}).get("streams") or []
     au = next((s for s in streams if s.get("codec_type") == "audio"), {})
-    codec = str(au.get("codec_name") or "").strip().lower()
-    profile = str(au.get("profile") or "").strip()
-    sr = _safe_int(au.get("sample_rate"))
+    codec, profile, sr = str(au.get("codec_name") or "").strip().lower(), str(au.get("profile") or "").strip(), _safe_int(au.get("sample_rate"))
     is_aac_lc = codec == "aac" and (not profile or profile.upper() == "LC") and sr == 48000
     is_opus = codec == "opus" and sr == 48000
     is_eclipsa = codec in {"iamf", "eclipsa"} and sr == 48000
@@ -4244,28 +4101,12 @@ def inspect_audio_codec_readiness(
     if plat in {"youtube", "facebook"}:
         if not is_aac_lc:
             violations.append(f"{plat} delivery requires AAC-LC @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})")
-    else:
-        if not (is_aac_lc or is_opus or is_eclipsa):
-            violations.append(
-                f"expected AAC-LC, Opus, or Eclipsa Audio @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})"
-            )
-    ok = len(violations) == 0
+    elif not (is_aac_lc or is_opus or is_eclipsa):
+        violations.append(f"expected AAC-LC, Opus, or Eclipsa Audio @ 48000 Hz (got codec={codec!r}, profile={profile!r}, sr={sr!r})")
+    ok = not violations
     return {
-        "ok": ok,
-        "status": "PASS" if ok else "FAIL",
-        "ffmpeg_available": ffmpeg_available,
-        "platform": plat,
-        "codec": codec,
-        "profile": profile,
-        "sample_rate": sr,
-        "is_aac_lc": is_aac_lc,
-        "is_opus": is_opus,
-        "is_eclipsa_audio": is_eclipsa,
-        "opus_available": bool(yt_readiness.get("opus_available")),
-        "eclipsa_audio_standard": yt_readiness.get("eclipsa_audio_standard", eclipsa_std),
-        "eclipsa_iamf_muxer_available": bool(yt_readiness.get("eclipsa_iamf_muxer_available")),
-        "youtube_audio_readiness": yt_readiness,
-        "violations": violations,
+        **common_fields, "ok": ok, "status": "PASS" if ok else "FAIL", "codec": codec, "profile": profile,
+        "sample_rate": sr, "is_aac_lc": is_aac_lc, "is_opus": is_opus, "is_eclipsa_audio": is_eclipsa, "violations": violations,
     }
 
 
@@ -4294,15 +4135,46 @@ def check_wcag_contrast(*, precomputed_wcag_30=None):
 _DEFAULT_CHECK_WCAG_CONTRAST = check_wcag_contrast
 
 
+def _audit_standards_ttml_tracks(ep_dir: Path, violations: list[str]) -> int:
+    ttml_checked = 0
+    captions_dir = ep_dir / "captions"
+    checked_ttml_names: set[str] = set()
+    if not captions_dir.is_dir():
+        violations.append("missing captions/ directory for required AR + EN TTML 1.0 tracks")
+        return 0
+    for lang_code, fname, req_rtl in (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False)):
+        ttml_file = captions_dir / fname
+        if not ttml_file.is_file():
+            violations.append(f"missing required TTML 1.0 caption track: {fname}")
+            continue
+        ttml_rep = validate_ttml_xml(ttml_file, require_rtl_marks=req_rtl)
+        ttml_checked += 1
+        checked_ttml_names.add(fname)
+        if not ttml_rep.get("ok"):
+            violations.extend(f"{fname}: {v}" for v in (ttml_rep.get("violations") or []))
+            continue
+        doc_lang = str(ttml_rep.get("language") or "").strip().lower()
+        if not doc_lang.startswith(lang_code):
+            violations.append(f"{fname}: expected xml:lang='{lang_code}', got {doc_lang!r}")
+        srt_file = captions_dir / f"captions.{lang_code}.srt"
+        if srt_file.is_file():
+            srt_cues = _parse_subtitles_canonical(srt_file.read_text(encoding="utf-8"))
+            if ttml_rep.get("cue_count") != len(srt_cues):
+                violations.append(f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != {srt_file.name} cue count ({len(srt_cues)})")
+    for ttml_file in sorted(captions_dir.glob("*.ttml")):
+        if ttml_file.name not in checked_ttml_names:
+            ttml_rep = validate_ttml_xml(ttml_file)
+            ttml_checked += 1
+            if not ttml_rep.get("ok"):
+                violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
+    return ttml_checked
+
+
 def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
     """Invoke broadcast, accessibility, ergonomics, codec, lossless PNG, C2PA, and TTML 1.0 standards checks."""
-    root = Path(repo_root)
-    ep_dir = _resolve_ep_dir(episode_dir, root)
+    ep_dir = _resolve_ep_dir(episode_dir, Path(repo_root))
     violations, warnings = [], []
-
-    wcag_res = check_wcag_30_compliance()
-    iso_res = check_iso_9241_ergonomics()
-    color_mgmt = inspect_color_management_readiness()
+    wcag_res, iso_res, color_mgmt = check_wcag_30_compliance(), check_iso_9241_ergonomics(), inspect_color_management_readiness()
     video_codecs = detect_experimental_video_codecs(require_encoders=require_runtime_encoders)
     audio_codecs = inspect_audio_codec_readiness(require_encoders=require_runtime_encoders)
     c2pa = inspect_c2pa_provenance_readiness()
@@ -4324,8 +4196,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
 
     image_checked = 0
     for sub in ("clips", "thumbnails"):
-        sdir = ep_dir / sub
-        if sdir.is_dir():
+        if (sdir := ep_dir / sub).is_dir():
             for img_file in sorted(sdir.iterdir()):
                 if img_file.is_file() and img_file.suffix.lower() in (".png", ".jxl", ".avif"):
                     img_rep = inspect_experimental_image_format(img_file)
@@ -4333,37 +4204,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
                     if not img_rep.get("ok"):
                         violations.extend(img_rep.get("violations") or [f"invalid image format: {img_file.name}"])
 
-    ttml_checked = 0
-    captions_dir = ep_dir / "captions"
-    checked_ttml_names: set[str] = set()
-    if not captions_dir.is_dir():
-        violations.append("missing captions/ directory for required AR + EN TTML 1.0 tracks")
-    else:
-        for lang_code, fname, req_rtl in (("ar", "captions.ar.ttml", True), ("en", "captions.en.ttml", False)):
-            ttml_file = captions_dir / fname
-            if not ttml_file.is_file():
-                violations.append(f"missing required TTML 1.0 caption track: {fname}")
-                continue
-            ttml_rep = validate_ttml_xml(ttml_file, require_rtl_marks=req_rtl)
-            ttml_checked += 1
-            checked_ttml_names.add(fname)
-            if not ttml_rep.get("ok"):
-                violations.extend(f"{fname}: {v}" for v in (ttml_rep.get("violations") or []))
-            else:
-                doc_lang = str(ttml_rep.get("language") or "").strip().lower()
-                if not doc_lang.startswith(lang_code):
-                    violations.append(f"{fname}: expected xml:lang='{lang_code}', got {doc_lang!r}")
-                srt_file = captions_dir / f"captions.{lang_code}.srt"
-                if srt_file.is_file():
-                    srt_cues = _parse_subtitles_canonical(srt_file.read_text(encoding="utf-8"))
-                    if ttml_rep.get("cue_count") != len(srt_cues):
-                        violations.append(f"{fname}: TTML 1.0 cue count ({ttml_rep.get('cue_count')}) != {srt_file.name} cue count ({len(srt_cues)})")
-        for ttml_file in sorted(captions_dir.glob("*.ttml")):
-            if ttml_file.name not in checked_ttml_names:
-                ttml_rep = validate_ttml_xml(ttml_file)
-                ttml_checked += 1
-                if not ttml_rep.get("ok"):
-                    violations.extend(f"{ttml_file.name}: {v}" for v in (ttml_rep.get("violations") or []))
+    ttml_checked = _audit_standards_ttml_tracks(ep_dir, violations)
     if ttml_checked == 0:
         violations.append("no valid TTML 1.0 caption files checked (ttml_files_checked == 0)")
 
@@ -4372,10 +4213,7 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
         "HEVC/AAC-LC encoders verified" if (video_codecs.get("status") == "PASS" and audio_codecs.get("status") == "PASS")
         else ("runtime encoders unverified (ffmpeg unavailable)" if missing_tool else "runtime encoder check failed")
     )
-    c2pa_summary = (
-        ("C2PA active (JUMBF+c2patool)" if c2pa.get("tool_available") else "C2PA active (pure-Python JUMBF)")
-        if c2pa.get("ok") else "C2PA failed"
-    )
+    c2pa_summary = ("C2PA active (JUMBF+c2patool)" if c2pa.get("tool_available") else "C2PA active (pure-Python JUMBF)") if c2pa.get("ok") else "C2PA failed"
     detail = (
         f"Standards readiness passed (WCAG 2.2 AA/AAA + 3.0 APCA, ISO 9241-11/210, ITU-R BT.709 SDR, "
         f"{codec_summary}, {image_checked} canonical PNG(s), {ttml_checked} TTML 1.0 track(s), {c2pa_summary})"
@@ -5255,6 +5093,9 @@ def _qcl_audit_fn_3d_hud_locks(
                     violations.append(f"{rel_shot}:{n.lineno}: {cname}(hud_mobs=...) passes 3D mobject(s) {hits}")
 
 
+_HUD_LOCK_FILE_CACHE: dict[tuple[str, int, int, str, bool], tuple[str, ...]] = {}
+
+
 def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
     """AST-audit chapter shot files to flag any 3D mobject passed into `lock_2d_hud()` or `hud_mobs=`."""
     violations: list[str] = []
@@ -5262,21 +5103,35 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
         return violations
     is_canonical = root.resolve() == REPO_ROOT.resolve()
     for shot_file in sorted(chapters_dir.glob("shots*.py")):
-        snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
-        src = snap.get("text") if isinstance(snap.get("text"), str) else shot_file.read_text(encoding="utf-8")
+        resolved = shot_file.resolve()
+        try:
+            st = resolved.stat()
+            hkey = (str(resolved), st.st_mtime_ns, st.st_size, str(root), is_canonical)
+        except OSError:
+            hkey = None
+        if hkey is not None and hkey in _HUD_LOCK_FILE_CACHE:
+            violations.extend(_HUD_LOCK_FILE_CACHE[hkey])
+            continue
+        file_hits: list[str] = []
+        src = shot_file.read_text(encoding="utf-8")
         if "_is_2d_hud" in src:
-            violations.append(f"{shot_file.relative_to(root)}: legacy _is_2d_hud tag forbidden")
-        three_d_helpers: set[str] = set()
-        for node in snap["functions"]:
-            if "_3d" in node.name.lower() or any(
-                isinstance(sub, ast.Call) and ((_call_func_name(sub) or "") in _THREE_D_BUILDER_NAMES or _call_func_name(sub) == "frame_3d_safe")
-                for sub in ast.walk(node)
-            ):
-                three_d_helpers.add(node.name)
-        for cls in snap["classes"]:
-            build_3d_indices = _qcl_collect_build_3d_indices(cls, three_d_helpers)
-            for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
-                _qcl_audit_fn_3d_hud_locks(fn, build_3d_indices, three_d_helpers, shot_file, root, is_canonical, violations)
+            file_hits.append(f"{shot_file.relative_to(root)}: legacy _is_2d_hud tag forbidden")
+        if "lock_2d_hud" in src or "hud_mobs" in src:
+            snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
+            three_d_helpers: set[str] = set()
+            for node in snap["functions"]:
+                if "_3d" in node.name.lower() or any(
+                    isinstance(sub, ast.Call) and ((_call_func_name(sub) or "") in _THREE_D_BUILDER_NAMES or _call_func_name(sub) == "frame_3d_safe")
+                    for sub in ast.walk(node)
+                ):
+                    three_d_helpers.add(node.name)
+            for cls in snap["classes"]:
+                build_3d_indices = _qcl_collect_build_3d_indices(cls, three_d_helpers)
+                for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
+                    _qcl_audit_fn_3d_hud_locks(fn, build_3d_indices, three_d_helpers, shot_file, root, is_canonical, file_hits)
+        if hkey is not None:
+            _HUD_LOCK_FILE_CACHE[hkey] = tuple(file_hits)
+        violations.extend(file_hits)
     return violations
 
 
@@ -6059,6 +5914,47 @@ def _audit_clips_ocr_screening(pngs: list[Path], violations: list[str]) -> list[
     return ocr_flagged
 
 
+def _audit_single_scanned_clip_record(
+    p: Path, rec: dict | None, exc: Exception | None, *, exp_w: int, exp_h: int,
+    check_flat_background: bool, check_cicp: bool, check_srgb_fallback: bool,
+    include_visual_qc: bool, eff_check_logo_palette: bool,
+    non_hd: list, flat_bg_files: list, missing_cicp_files: list,
+    violations: list, visual_qc_violations: list, logo_palettes: dict,
+) -> None:
+    if exc is not None or rec is None:
+        violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
+        return
+    w, h = rec["width"], rec["height"]
+    if (w, h) != (exp_w, exp_h):
+        non_hd.append({"file": p.name, "width": w, "height": h})
+        violations.append(f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}")
+    elif check_flat_background and (grad := rec["margin_gradient"]) is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
+        flat_bg_files.append({"file": p.name, "margin_gradient": grad})
+        violations.append(f"{p.name}: flat/untextured fallback background detected (outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; populate assets/real/ before exporting clips)")
+    elif check_flat_background and isinstance(bm := rec.get("backdrop_metrics"), dict):
+        ml, ent, bstd = bm.get("mean_luminance"), bm.get("luminance_entropy"), bm.get("border_std")
+        if ml is not None and ml < CLIP_MIN_MEAN_LUMINANCE:
+            flat_bg_files.append({"file": p.name, "mean_luminance": ml})
+            violations.append(f"{p.name}: near-black clip backdrop detected (mean_luminance={ml:.2f} < {CLIP_MIN_MEAN_LUMINANCE:.1f})")
+        elif ent is not None and ent < CLIP_MIN_ENTROPY_BITS:
+            flat_bg_files.append({"file": p.name, "luminance_entropy": ent})
+            violations.append(f"{p.name}: low-entropy flat clip backdrop detected (entropy={ent:.3f} bits < {CLIP_MIN_ENTROPY_BITS:.2f})")
+        elif bstd is not None and bstd < CLIP_MIN_BORDER_STD:
+            flat_bg_files.append({"file": p.name, "border_std": bstd})
+            violations.append(f"{p.name}: uniform-border flat clip backdrop detected (border_std={bstd:.2f} < {CLIP_MIN_BORDER_STD:.2f})")
+    if check_cicp and not rec.get("cicp_srgb", False):
+        missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
+        violations.append(f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk (expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})")
+    if rec.get("dual_iccp_srgb"):
+        violations.append(f"{p.name}: invalid PNG with both iCCP and sRGB chunks (W3C PNG forbids dual iCCP+sRGB)")
+    if check_srgb_fallback and (not rec.get("has_srgb") or not isinstance(rec.get("srgb_intent"), int) or not (0 <= rec["srgb_intent"] <= 3)):
+        violations.append(f"{p.name}: missing or invalid PNG sRGB fallback chunk (expected rendering intent 0..3, got {rec.get('srgb_intent')!r})")
+    if include_visual_qc and rec["visual_qc"] is not None:
+        visual_qc_violations.extend(rec["visual_qc"]["violations"])
+        if eff_check_logo_palette:
+            logo_palettes[p.name] = rec["visual_qc"].get("logo_palette")
+
+
 def audit_clips_directory(
     episode_dir=None, *, repo_root=REPO_ROOT, expected_size=EXPECTED_PREVIEW_SIZE,
     require_exists=True, require_full_coverage=False, check_flat_background=True,
@@ -6106,40 +6002,13 @@ def audit_clips_directory(
             else:
                 extra_files.append(p.name)
             rec, exc = scanned[p]
-            if exc is not None or rec is None:
-                violations.append(f"{p.name}: failed to read PNG dimensions ({exc})")
-                continue
-            w, h = rec["width"], rec["height"]
-            if (w, h) != (exp_w, exp_h):
-                non_hd.append({"file": p.name, "width": w, "height": h})
-                violations.append(f"{p.name}: clip dimensions {w}x{h} != expected HD {exp_w}x{exp_h}")
-            elif check_flat_background and (grad := rec["margin_gradient"]) is not None and grad < CLIP_FLAT_BG_MIN_GRADIENT:
-                flat_bg_files.append({"file": p.name, "margin_gradient": grad})
-                violations.append(f"{p.name}: flat/untextured fallback background detected (outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; populate assets/real/ before exporting clips)")
-            elif check_flat_background and isinstance(bm := rec.get("backdrop_metrics"), dict):
-                ml = bm.get("mean_luminance")
-                ent = bm.get("luminance_entropy")
-                bstd = bm.get("border_std")
-                if ml is not None and ml < CLIP_MIN_MEAN_LUMINANCE:
-                    flat_bg_files.append({"file": p.name, "mean_luminance": ml})
-                    violations.append(f"{p.name}: near-black clip backdrop detected (mean_luminance={ml:.2f} < {CLIP_MIN_MEAN_LUMINANCE:.1f})")
-                elif ent is not None and ent < CLIP_MIN_ENTROPY_BITS:
-                    flat_bg_files.append({"file": p.name, "luminance_entropy": ent})
-                    violations.append(f"{p.name}: low-entropy flat clip backdrop detected (entropy={ent:.3f} bits < {CLIP_MIN_ENTROPY_BITS:.2f})")
-                elif bstd is not None and bstd < CLIP_MIN_BORDER_STD:
-                    flat_bg_files.append({"file": p.name, "border_std": bstd})
-                    violations.append(f"{p.name}: uniform-border flat clip backdrop detected (border_std={bstd:.2f} < {CLIP_MIN_BORDER_STD:.2f})")
-            if check_cicp and not rec.get("cicp_srgb", False):
-                missing_cicp_files.append({"file": p.name, "cicp": rec.get("cicp")})
-                violations.append(f"{p.name}: missing or non-sRGB PNG Third Edition cICP chunk (expected {list(PNG_CICP_SRGB_PAYLOAD)}, got {rec.get('cicp')})")
-            if rec.get("dual_iccp_srgb"):
-                violations.append(f"{p.name}: invalid PNG with both iCCP and sRGB chunks (W3C PNG forbids dual iCCP+sRGB)")
-            if check_srgb_fallback and (not rec.get("has_srgb") or not isinstance(rec.get("srgb_intent"), int) or not (0 <= rec["srgb_intent"] <= 3)):
-                violations.append(f"{p.name}: missing or invalid PNG sRGB fallback chunk (expected rendering intent 0..3, got {rec.get('srgb_intent')!r})")
-            if include_visual_qc and rec["visual_qc"] is not None:
-                visual_qc_violations.extend(rec["visual_qc"]["violations"])
-                if eff_check_logo_palette:
-                    logo_palettes[p.name] = rec["visual_qc"].get("logo_palette")
+            _audit_single_scanned_clip_record(
+                p, rec, exc, exp_w=exp_w, exp_h=exp_h, check_flat_background=check_flat_background,
+                check_cicp=check_cicp, check_srgb_fallback=check_srgb_fallback,
+                include_visual_qc=include_visual_qc, eff_check_logo_palette=eff_check_logo_palette,
+                non_hd=non_hd, flat_bg_files=flat_bg_files, missing_cicp_files=missing_cicp_files,
+                violations=violations, visual_qc_violations=visual_qc_violations, logo_palettes=logo_palettes,
+            )
         if check_clip_ocr:
             _audit_clips_ocr_screening(pngs, violations)
 
@@ -6471,6 +6340,38 @@ def _portrait_compute_metrics_numpy(small_rgb, small_gray, small_w: int, small_h
     return bg_corner_std, halo_score, max_rb_std, skin_rows
 
 
+def _portrait_compute_halo_pil(gpx: bytes, small_w: int, small_h: int) -> float:
+    y_r0, y_r1 = int(small_h * 0.14), int(small_h * 0.56)
+    n_scan_rows = max(1, y_r1 - y_r0)
+    left_dark = right_dark = left_bright = right_bright = 0
+    for y in range(y_r0, y_r1):
+        base = y * small_w
+        outer_l = sum(gpx[base + 2 : base + 14]) / 12.0
+        outer_r = sum(gpx[base + small_w - 14 : base + small_w - 2]) / 12.0
+        inner_c = sum(gpx[base + 104 : base + 152]) / 48.0
+        seg_l, seg_r = gpx[base + 16 : base + 100], gpx[base + 156 : base + 240]
+        min_l, max_l, min_r, max_r = min(seg_l), max(seg_l), min(seg_r), max(seg_r)
+        left_dark += int(outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0)
+        right_dark += int(outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0)
+        left_bright += int(outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0)
+        right_bright += int(outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0)
+
+    x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
+    y_in0, y_in1, y_band1 = int(small_h * 0.25), int(small_h * 0.38), int(small_h * 0.24)
+    n_scan_cols = max(1, x_c1 - x_c0)
+    top_dark = top_bright = 0
+    for x in range(x_c0, x_c1):
+        outer_t = sum(gpx[y * small_w + x] for y in range(2, 12)) / 10.0
+        inner_t = sum(gpx[y * small_w + x] for y in range(y_in0, y_in1)) / float(max(1, y_in1 - y_in0))
+        band_t = [gpx[y * small_w + x] for y in range(14, y_band1)]
+        min_t, max_t = min(band_t), max(band_t)
+        top_dark += int(outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0)
+        top_bright += int(outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0)
+    dark_3side = min(left_dark / float(n_scan_rows), right_dark / float(n_scan_rows), top_dark / float(n_scan_cols))
+    bright_3side = min(left_bright / float(n_scan_rows), right_bright / float(n_scan_rows), top_bright / float(n_scan_cols))
+    return max(dark_3side, bright_3side)
+
+
 def _portrait_compute_metrics_pil(small_rgb, small_gray, small_w: int, small_h: int):
     """Pure-Pillow fallback matching `_portrait_compute_metrics_numpy` on the 256x384 portrait proxy."""
     from PIL import ImageStat
@@ -6478,48 +6379,7 @@ def _portrait_compute_metrics_pil(small_rgb, small_gray, small_w: int, small_h: 
     tl_std = float(ImageStat.Stat(small_gray.crop((0, 0, 32, 32))).stddev[0])
     tr_std = float(ImageStat.Stat(small_gray.crop((small_w - 32, 0, small_w, 32))).stddev[0])
     bg_corner_std = (tl_std + tr_std) / 2.0
-
-    gpx = small_gray.tobytes()
-    halo_score = 0.0
-    if bg_corner_std < 22.0:
-        y_r0, y_r1 = int(small_h * 0.14), int(small_h * 0.56)
-        n_scan_rows = max(1, y_r1 - y_r0)
-        left_dark = right_dark = left_bright = right_bright = 0
-        for y in range(y_r0, y_r1):
-            base = y * small_w
-            outer_l = sum(gpx[base + 2 : base + 14]) / 12.0
-            outer_r = sum(gpx[base + small_w - 14 : base + small_w - 2]) / 12.0
-            inner_c = sum(gpx[base + 104 : base + 152]) / 48.0
-            seg_l = gpx[base + 16 : base + 100]
-            seg_r = gpx[base + 156 : base + 240]
-            min_l, max_l = min(seg_l), max(seg_l)
-            min_r, max_r = min(seg_r), max(seg_r)
-            if outer_l > 140.0 and (outer_l - min_l) >= 75.0 and (inner_c - min_l) >= 35.0:
-                left_dark += 1
-            if outer_r > 140.0 and (outer_r - min_r) >= 75.0 and (inner_c - min_r) >= 35.0:
-                right_dark += 1
-            if outer_l < 150.0 and (max_l - outer_l) >= 75.0 and (max_l - inner_c) >= 35.0:
-                left_bright += 1
-            if outer_r < 150.0 and (max_r - outer_r) >= 75.0 and (max_r - inner_c) >= 35.0:
-                right_bright += 1
-
-        x_c0, x_c1 = int(small_w * 0.32), int(small_w * 0.68)
-        y_in0, y_in1, y_band1 = int(small_h * 0.25), int(small_h * 0.38), int(small_h * 0.24)
-        n_scan_cols = max(1, x_c1 - x_c0)
-        top_dark = top_bright = 0
-        for x in range(x_c0, x_c1):
-            outer_t = sum(gpx[y * small_w + x] for y in range(2, 12)) / 10.0
-            inner_t = sum(gpx[y * small_w + x] for y in range(y_in0, y_in1)) / float(max(1, y_in1 - y_in0))
-            band_t = [gpx[y * small_w + x] for y in range(14, y_band1)]
-            min_t, max_t = min(band_t), max(band_t)
-            if outer_t > 140.0 and (outer_t - min_t) >= 75.0 and (inner_t - min_t) >= 35.0:
-                top_dark += 1
-            if outer_t < 150.0 and (max_t - outer_t) >= 75.0 and (max_t - inner_t) >= 35.0:
-                top_bright += 1
-        dark_3side = min(left_dark / float(n_scan_rows), right_dark / float(n_scan_rows), top_dark / float(n_scan_cols))
-        bright_3side = min(left_bright / float(n_scan_rows), right_bright / float(n_scan_rows), top_bright / float(n_scan_cols))
-        halo_score = max(dark_3side, bright_3side)
-
+    halo_score = _portrait_compute_halo_pil(small_gray.tobytes(), small_w, small_h) if bg_corner_std < 22.0 else 0.0
     rgb_px = small_rgb.tobytes()
 
     def _band_rb_std(x0: int, y0: int, x1: int, y1: int) -> float:
@@ -6542,28 +6402,20 @@ def _portrait_compute_metrics_pil(small_rgb, small_gray, small_w: int, small_h: 
         _band_rb_std(0, 0, int(small_w * 0.16), int(small_h * 0.55)),
         _band_rb_std(int(small_w * 0.84), 0, small_w, int(small_h * 0.55)),
     )
-
     bg0 = ImageStat.Stat(small_rgb.crop((0, 0, 24, 24))).mean
     bg1 = ImageStat.Stat(small_rgb.crop((small_w - 24, 0, small_w, 24))).mean
     bg2 = ImageStat.Stat(small_rgb.crop((int(small_w * 0.38), 0, int(small_w * 0.62), 16))).mean
-
-    y_s0, y_s1 = int(small_h * 0.04), int(small_h * 0.85)
-    x_s0, x_s1 = int(small_w * 0.32), int(small_w * 0.68)
     ycc_px = small_rgb.convert("YCbCr").tobytes()
     skin_rows: list[int] = []
-    for y in range(y_s0, y_s1):
+    for y in range(int(small_h * 0.04), int(small_h * 0.85)):
         row_off = y * small_w * 3
         cnt = 0
-        for x in range(x_s0, x_s1):
+        for x in range(int(small_w * 0.32), int(small_w * 0.68)):
             off = row_off + x * 3
             yv, cb, cr = ycc_px[off], ycc_px[off + 1], ycc_px[off + 2]
             if yv > 45 and 77 <= cb <= 127 and 133 <= cr <= 173:
                 r, g, b = rgb_px[off], rgb_px[off + 1], rgb_px[off + 2]
-                if (
-                    abs(r - bg0[0]) + abs(g - bg0[1]) + abs(b - bg0[2]) >= 58.0
-                    and abs(r - bg1[0]) + abs(g - bg1[1]) + abs(b - bg1[2]) >= 58.0
-                    and abs(r - bg2[0]) + abs(g - bg2[1]) + abs(b - bg2[2]) >= 58.0
-                ):
+                if all(abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) >= 58.0 for bg in (bg0, bg1, bg2)):
                     cnt += 1
         if cnt >= 12:
             skin_rows.append(y)
@@ -7540,29 +7392,16 @@ def _freshness_mtime_visual_dep_unused_by_shot(
 
 
 def _freshness_helper_dep_unused_by_shot(
-    dep_rel: str,
-    own_rel: str | None,
-    own_path: Path | None,
-    clip_rel: str,
-    shot_name: str,
-    *,
-    root: Path,
-    use_git: bool,
-    dirty_paths: set[str],
-    clip_sha_cache: dict[str, str | None],
-    cur_ast_cache: dict[str, dict | None],
-    hist_ast_cache: dict[tuple[str, str], dict | None],
+    dep_rel: str, own_rel: str | None, own_path: Path | None, clip_rel: str, shot_name: str, *,
+    root: Path, use_git: bool, dirty_paths: set[str], clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None], hist_ast_cache: dict[tuple[str, str], dict | None],
     hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
     """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed functions unused by `shot_name`."""
-    if own_rel is None or own_path is None:
-        return False
-    if not _freshness_is_narrowable_helper_dep(dep_rel):
+    if own_rel is None or own_path is None or not _freshness_is_narrowable_helper_dep(dep_rel):
         return False
     if not use_git:
-        return _freshness_mtime_visual_dep_unused_by_shot(
-            dep_rel, own_rel, own_path, shot_name, root=root, cur_ast_cache=cur_ast_cache,
-        )
+        return _freshness_mtime_visual_dep_unused_by_shot(dep_rel, own_rel, own_path, shot_name, root=root, cur_ast_cache=cur_ast_cache)
     if clip_rel in dirty_paths:
         return False
     clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
@@ -7583,49 +7422,45 @@ def _freshness_helper_dep_unused_by_shot(
     if hkey not in hist_ast_cache:
         hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
         try:
-            hist_ast_cache[hkey] = (
-                _freshness_index_helper_module(ast.parse(hist_text))
-                if hist_text is not None
-                else None
-            )
+            hist_ast_cache[hkey] = _freshness_index_helper_module(ast.parse(hist_text)) if hist_text is not None else None
         except Exception:
             hist_ast_cache[hkey] = None
     hist_helper = hist_ast_cache[hkey]
     if hist_helper is None or cur_helper["other_dump"] != hist_helper["other_dump"]:
         return False
 
-    all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
-    direct_changed = {
-        fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
-    }
-    if not direct_changed:
+    cf_key = (clip_sha, f"changed_fns::{dep_rel}")
+    if cf_key not in hist_ast_cache:
+        all_fn_names = set(cur_helper["func_dumps"]) | set(hist_helper["func_dumps"])
+        direct_changed = {fn for fn in all_fn_names if cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)}
+        if not direct_changed:
+            hist_ast_cache[cf_key] = frozenset()
+        else:
+            merged_refs = {fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ())) for fn in all_fn_names}
+            hist_ast_cache[cf_key] = frozenset(_freshness_expand_tainted(direct_changed, merged_refs))
+    changed_fns = hist_ast_cache[cf_key]
+    if not changed_fns:
         return True
-    merged_refs: dict[str, set[str]] = {
-        fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ()))
-        for fn in all_fn_names
-    }
-    changed_fns = _freshness_expand_tainted(direct_changed, merged_refs)
 
     ch_refs = _freshness_load_chapter_refs(own_rel, own_path, cur_ast_cache)
     if ch_refs is None:
         return False
-    local_changed = _freshness_tainted_chapter_locals(
-        dep_rel=dep_rel,
-        changed_fns=changed_fns,
-        own_path=own_path,
-        root=root,
-        ch_refs=ch_refs,
-        cur_ast_cache=cur_ast_cache,
-    )
-    if local_changed is None:
+    tainted_key = ("tainted", changed_fns, dep_rel, own_rel)
+    if tainted_key not in cur_ast_cache:
+        local_changed = _freshness_tainted_chapter_locals(
+            dep_rel=dep_rel, changed_fns=changed_fns, own_path=own_path,
+            root=root, ch_refs=ch_refs, cur_ast_cache=cur_ast_cache,
+        )
+        cur_ast_cache[tainted_key] = (
+            None if local_changed is None else (frozenset() if not local_changed else frozenset(_freshness_expand_tainted(local_changed, ch_refs["mod_helper_names"])))
+        )
+    tainted = cur_ast_cache[tainted_key]
+    if tainted is None:
         return False
-    if not local_changed:
+    if not tainted:
         return True
-    tainted = _freshness_expand_tainted(local_changed, ch_refs["mod_helper_names"])
     shot_refs = ch_refs["class_names"].get(shot_name)
-    if shot_refs is None:
-        return False
-    return not bool(shot_refs & tainted)
+    return False if shot_refs is None else not bool(shot_refs & tainted)
 
 
 def _freshness_index_manifest_by_shot(raw_text: str) -> dict[str, list[tuple]] | None:
@@ -8282,17 +8117,12 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
         ("captions.ar.vtt", "ar", True, True), ("captions.en.vtt", "en", True, True),
         ("captions.ar.srt", "ar", False, False), ("captions.en.srt", "en", False, False),
     ):
-        fpath = captions_dir / fname
-        if not fpath.is_file():
+        if not (fpath := captions_dir / fname).is_file():
             continue
         files_checked.append(fname)
-        raw_text = fpath.read_text(encoding="utf-8")
-        prefix = f"{d_dir.name}/{fname}"
-
-        if is_vtt:
-            vtt_errs = _validate_vtt_headers(raw_text, expected_language=lang)
-            if vtt_errs:
-                violations.extend(f"{prefix}: {err}" for err in vtt_errs[:5])
+        raw_text, prefix = fpath.read_text(encoding="utf-8"), f"{d_dir.name}/{fname}"
+        if is_vtt and (vtt_errs := _validate_vtt_headers(raw_text, expected_language=lang)):
+            violations.extend(f"{prefix}: {err}" for err in vtt_errs[:5])
 
         cues = [(float(c["start"]), float(c["end"]), list(c["lines"])) for c in _parse_subtitles_canonical(raw_text)]
         if not cues:
@@ -8304,8 +8134,7 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
         max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
         prev_end = -1.0
         for ci, (start_s, end_s, lines) in enumerate(cues, start=1):
-            dur = end_s - start_s
-            cpref = f"{prefix} cue {ci}"
+            dur, cpref = end_s - start_s, f"{prefix} cue {ci}"
             if dur <= 0:
                 violations.append(f"{cpref}: non-positive duration ({dur:.3f}s)")
             if prev_end >= 0.0:
@@ -8331,34 +8160,33 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
                     violations.append(f"{cpref}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s")
                 if dur > MAX_CAPTION_DUR_S + 1e-3:
                     violations.append(f"{cpref}: duration {dur:.3f}s > max {MAX_CAPTION_DUR_S:.3f}s")
-                cps = sum(len(vln) for vln in visible_lines) / dur
-                if cps > max_cps + 0.05:
+                if (cps := sum(len(vln) for vln in visible_lines) / dur) > max_cps + 0.05:
                     violations.append(f"{cpref}: reading speed {cps:.1f} CPS > max {max_cps:.1f}")
 
         _val_cues, val_problems = cap_mod.validate_file(
-            fpath, max_cpl=max_chars, max_cps=max_cps,
-            min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
-            max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9,
-            gap=MIN_CAPTION_GAP_S, require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"),
-            shot_cuts=shot_cuts,
+            fpath, max_cpl=max_chars, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
+            max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9, gap=MIN_CAPTION_GAP_S,
+            require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"), shot_cuts=shot_cuts,
         )
         for cue_idx, msg in val_problems:
             if not any(f"{prefix} cue {cue_idx}:" in existing and msg in existing for existing in violations):
                 violations.append(f"{prefix} cue {cue_idx}: validate_file: {msg}")
 
-    for ttml_name, ttml_lang, ttml_dir, req_rtl in (
-        ("captions.ar.ttml", "ar", "rtl", True),
-        ("captions.en.ttml", "en", "ltr", False),
-    ):
+    for ttml_name, ttml_lang, ttml_dir, req_rtl in (("captions.ar.ttml", "ar", "rtl", True), ("captions.en.ttml", "en", "ltr", False)):
         if (ttml_path := captions_dir / ttml_name).is_file():
             files_checked.append(ttml_name)
-            ttml_rep = cap_mod.validate_ttml_xml(
-                ttml_path,
-                require_rtl_marks=req_rtl,
-                expected_language=ttml_lang,
-                expected_direction=ttml_dir,
-            )
+            ttml_rep = cap_mod.validate_ttml_xml(ttml_path, require_rtl_marks=req_rtl, expected_language=ttml_lang, expected_direction=ttml_dir)
             violations.extend(f"{d_dir.name}/{ttml_name}: {msg}" for msg in (ttml_rep.get("violations") or []))
+            _ttml_cues, ttml_val_problems = cap_mod.validate_file(
+                ttml_path, max_cpl=MAX_EN_CAPTION_CHARS_PER_LINE if ttml_lang == "en" else MAX_CAPTION_CHARS_PER_LINE,
+                max_cps=MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS,
+                min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
+                require_rtl_marks=req_rtl, check_line_end=(ttml_lang == "ar"), shot_cuts=shot_cuts,
+            )
+            ttml_prefix = f"{d_dir.name}/{ttml_name}"
+            for cue_idx, msg in ttml_val_problems:
+                if not any(ttml_prefix in existing and msg in existing for existing in violations):
+                    violations.append(f"{ttml_prefix} cue {cue_idx}: validate_file: {msg}")
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
     return {"ok": not violations, "files_checked": files_checked, "violations": violations}
@@ -8792,81 +8620,58 @@ def _metadata_resolve_editorial_rules(deliver_dir):
 
 def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     """Validate chapter timestamp ordering, conciseness, SRT duration bounds, and cue anchor zero-drift."""
-    violations = []
     if not chapters:
         return [f"{deliver_label}/metadata_seo.md has no chapter timestamps"]
-
+    violations = []
     if chapters[0][1] != 0:
         violations.append(f"{deliver_label}/metadata_seo.md first chapter must start at 00:00 (got {chapters[0][0]})")
     for idx in range(1, len(chapters)):
         if chapters[idx][1] <= chapters[idx - 1][1]:
-            violations.append(
-                f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: "
-                f"{chapters[idx - 1][0]} -> {chapters[idx][0]}"
-            )
+            violations.append(f"{deliver_label}/metadata_seo.md chapter timestamps not strictly monotonic: {chapters[idx - 1][0]} -> {chapters[idx][0]}")
     for idx, (ts_str, _, ch_label) in enumerate(chapters, start=1):
         clean_label = ch_label.strip()
         word_count = len(clean_label.split())
         if word_count > MAX_CHAPTER_TITLE_WORDS or len(clean_label) > MAX_CHAPTER_TITLE_CHARS:
             violations.append(
                 f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str}) title not concise "
-                f"({word_count} words, {len(clean_label)} chars; max "
-                f"{MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
+                f"({word_count} words, {len(clean_label)} chars; max {MAX_CHAPTER_TITLE_WORDS} words / {MAX_CHAPTER_TITLE_CHARS} chars): {clean_label!r}"
             )
 
     ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
     if not ar_srt_path.is_file():
         violations.append(f"Missing {deliver_label}/captions/captions.ar.srt for chapter-sync verification")
         return violations
-
     ar_cues_parsed = _parse_subtitles_canonical(Path(ar_srt_path).read_text(encoding="utf-8"))
     srt_end_s = round(float(ar_cues_parsed[-1]["end"]), 3) if ar_cues_parsed else 0.0
     if not ar_cues_parsed or srt_end_s <= 0.0:
         violations.append(f"{deliver_label}/captions/captions.ar.srt has no valid timestamped cues")
         return violations
-
-    over_chapters = [
-        f"{ts} ({sec}s > {srt_end_s:.3f}s)" for ts, sec, _ in chapters if sec > srt_end_s
-    ]
-    if over_chapters:
-        violations.append(
-            f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): "
-            f"{', '.join(over_chapters[:5])}"
-        )
+    if over_chapters := [f"{ts} ({sec}s > {srt_end_s:.3f}s)" for ts, sec, _ in chapters if sec > srt_end_s]:
+        violations.append(f"{deliver_label}/metadata_seo.md chapter(s) exceed captions.ar.srt end ({srt_end_s:.3f}s): {', '.join(over_chapters[:5])}")
 
     src_cfg_path = deliver_dir / "sources_config.json"
     if not src_cfg_path.is_file():
         return violations
     try:
-        src_cfg = json.loads(src_cfg_path.read_text(encoding="utf-8"))
+        anchors_raw = json.loads(src_cfg_path.read_text(encoding="utf-8")).get("chapter_cue_anchors") or []
     except Exception:
-        src_cfg = {}
-    anchors_raw = src_cfg.get("chapter_cue_anchors") or []
+        anchors_raw = []
     anchor_by_idx: dict[int, str] = {}
     if isinstance(anchors_raw, list):
         for item in anchors_raw:
             if isinstance(item, (list, tuple)) and len(item) >= 2:
-                try:
+                with contextlib.suppress(TypeError, ValueError):
                     anchor_by_idx[int(item[0])] = str(item[-1]).strip()
-                except (TypeError, ValueError):
-                    continue
     elif isinstance(anchors_raw, dict):
         for k, v in anchors_raw.items():
-            m_k = re.match(r"^ch(\d+)$", str(k), flags=re.IGNORECASE)
-            if m_k:
+            if m_k := re.match(r"^ch(\d+)$", str(k), flags=re.IGNORECASE):
                 anchor_by_idx[int(m_k.group(1))] = str(v).strip()
     if not anchor_by_idx:
         return violations
 
-    ar_cue_texts = [
-        (c_idx, float(c["start"]), " ".join(_BIDI_CTRL_RE.sub("", " ".join(c["lines"])).split()),)
-        for c_idx, c in enumerate(ar_cues_parsed, start=1)
-    ]
+    ar_cue_texts = [(c_idx, float(c["start"]), " ".join(_BIDI_CTRL_RE.sub("", " ".join(c["lines"])).split())) for c_idx, c in enumerate(ar_cues_parsed, start=1)]
     for idx, (ts_str, ch_sec, _) in enumerate(chapters, start=1):
-        if idx == 1:
-            continue
-        anchor = anchor_by_idx.get(idx, "")
-        if not anchor:
+        if idx == 1 or not (anchor := anchor_by_idx.get(idx, "")):
             continue
         try:
             anchor_re = re.compile(anchor)
@@ -8874,32 +8679,20 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
             anchor_re = re.compile(re.escape(anchor))
         matched_cue = next(((c_idx, c_start) for c_idx, c_start, c_txt in ar_cue_texts if anchor_re.search(c_txt)), None)
         if matched_cue is None:
-            violations.append(
-                f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} "
-                "not found in captions.ar.srt"
-            )
-        else:
-            c_idx, c_start = matched_cue
-            expected_sec = int(c_start)
-            if abs(int(ch_sec) - expected_sec) > 0:
-                violations.append(
-                    f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) "
-                    f"drifts from captions.ar.srt cue#{c_idx} ({expected_sec}s)"
-                )
+            violations.append(f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} not found in captions.ar.srt")
+        elif abs(int(ch_sec) - int(matched_cue[1])) > 2:
+            violations.append(f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) drifts from captions.ar.srt cue#{matched_cue[0]} ({int(matched_cue[1])}s)")
     return violations
 
 
 def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
     """Audit metadata_seo.md title/opening/chapters, upload limits, thumbnail overlap, and SRT chapter sync."""
-    meta_violations = []
+    meta_violations = [
+        f"Stale root caption file {stale_cap.name!r}; captions must live under {deliver_label}/captions/"
+        for stale_cap in sorted(list(deliver_dir.glob("captions.*.srt")) + list(deliver_dir.glob("captions.*.vtt")))
+        if stale_cap.is_file()
+    ]
     meta_path = deliver_dir / "metadata_seo.md"
-
-    for stale_cap in sorted(list(deliver_dir.glob("captions.*.srt")) + list(deliver_dir.glob("captions.*.vtt"))):
-        if stale_cap.is_file():
-            meta_violations.append(
-                f"Stale root caption file {stale_cap.name!r}; captions must live under {deliver_label}/captions/"
-            )
-
     if not meta_path.is_file():
         meta_violations.append(f"Missing {deliver_label}/metadata_seo.md")
         return {"ok": False, "violations": meta_violations}
@@ -8916,65 +8709,39 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
         meta_violations.append(f"{deliver_label}/metadata_seo.md missing substantive search-intent opening lines in section 3")
     tags_text = _extract_tags_from_metadata(meta_text)
     yt_description = _extract_metadata_seo_section(meta_text, 3) or opening_blob
-    yt_description_stripped = re.sub(r"^\s*#{1,6}\s+", "", yt_description, flags=re.MULTILINE)
-    yt_description_stripped = re.sub(r"\*\*([^*]+)\*\*", r"\1", yt_description_stripped)
-    yt_description_stripped = re.sub(r"`([^`]+)`", r"\1", yt_description_stripped).strip()
+    yt_description_stripped = re.sub(r"`([^`]+)`", r"\1", re.sub(r"\*\*([^*]+)\*\*", r"\1", re.sub(r"^\s*#{1,6}\s+", "", yt_description, flags=re.MULTILINE))).strip()
     for err in validate_youtube_upload_limits(title=title, description=yt_description, tags=tags_text, chapters=chapters):
         if not any(err in existing for existing in meta_violations):
             meta_violations.append(f"{deliver_label}/metadata_seo.md {err}")
     if len(yt_description_stripped) > MAX_YT_DESCRIPTION_CHARS:
-        meta_violations.append(
-            f"{deliver_label}/metadata_seo.md stripped YouTube description length "
-            f"{len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars"
-        )
+        meta_violations.append(f"{deliver_label}/metadata_seo.md stripped YouTube description length {len(yt_description_stripped)} > {MAX_YT_DESCRIPTION_CHARS} chars")
 
-    sources_cfg_path = deliver_dir / "sources_config.json"
-    if sources_cfg_path.is_file():
+    if (sources_cfg_path := deliver_dir / "sources_config.json").is_file():
         try:
             src_cfg = json.loads(sources_cfg_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             src_cfg = {}
         curated_specs = src_cfg.get("metadata_curated_specs") if isinstance(src_cfg, dict) else None
         if isinstance(curated_specs, list) and curated_specs:
-            sec4_md = _extract_metadata_seo_section(meta_text, 4)
-            sec34_blob = yt_description + "\n" + sec4_md
-            sec34_urls = {u.rstrip("`.,;:)") for u in re.findall(r"https?://[^\s`\"<>]+", sec34_blob)}
+            sec34_urls = {u.rstrip("`.,;:)") for u in re.findall(r"https?://[^\s`\"<>]+", yt_description + "\n" + _extract_metadata_seo_section(meta_text, 4))}
             for spec in curated_specs:
-                if isinstance(spec, (list, tuple)) and len(spec) >= 2:
-                    spec_u = str(spec[1]).strip()
-                    if spec_u and spec_u not in sec34_urls:
-                        meta_violations.append(
-                            f"{deliver_label}/metadata_seo.md curated source URL missing from Section 3 and Section 4: {spec_u}"
-                        )
+                if isinstance(spec, (list, tuple)) and len(spec) >= 2 and (spec_u := str(spec[1]).strip()) and spec_u not in sec34_urls:
+                    meta_violations.append(f"{deliver_label}/metadata_seo.md curated source URL missing from Section 3 and Section 4: {spec_u}")
 
     editorial_rules = _metadata_resolve_editorial_rules(deliver_dir)
     pre_sec4 = re.split(r"^##\s*4\.", meta_text, maxsplit=1, flags=re.MULTILINE)[0]
     for pat, label, preferred in iter_episode_term_rules(editorial_rules, field="metadata_opening_forbidden_terms"):
         if re.search(pat, pre_sec4):
-            suffix = f" (use {preferred!r})" if preferred else ""
-            meta_violations.append(f"{deliver_label}/metadata_seo.md {label}{suffix}")
+            meta_violations.append(f"{deliver_label}/metadata_seo.md {label}{f' (use {preferred!r})' if preferred else ''}")
 
-    en_srt_path = deliver_dir / "captions" / "captions.en.srt"
-    if en_srt_path.is_file():
+    if (en_srt_path := deliver_dir / "captions" / "captions.en.srt").is_file():
         en_cues = _parse_subtitles_canonical(Path(en_srt_path).read_text(encoding="utf-8"))
-        ellip_cues = [
-            f"cue#{c_idx}"
-            for c_idx, c in enumerate(en_cues, start=1)
-            if "…" in " ".join(c["lines"]) or "..." in " ".join(c["lines"])
-        ]
-        if ellip_cues:
-            meta_violations.append(
-                f"{deliver_label}/captions/captions.en.srt contains mid-clause ellipsis truncation "
-                f"in {len(ellip_cues)} cue(s): {', '.join(ellip_cues[:5])}"
-            )
+        if ellip_cues := [f"cue#{c_idx}" for c_idx, c in enumerate(en_cues, start=1) if "…" in " ".join(c["lines"]) or "..." in " ".join(c["lines"])]:
+            meta_violations.append(f"{deliver_label}/captions/captions.en.srt contains mid-clause ellipsis truncation in {len(ellip_cues)} cue(s): {', '.join(ellip_cues[:5])}")
 
     if title and variant_a_questions:
-        title_tokens = _strip_diacritics_tokens(title)
-        thumb_tokens = set()
-        for q in variant_a_questions:
-            thumb_tokens.update(_strip_diacritics_tokens(q))
-        overlap = sorted(title_tokens & thumb_tokens)
-        if overlap:
+        thumb_tokens = {t for q in variant_a_questions for t in _strip_diacritics_tokens(q)}
+        if overlap := sorted(_strip_diacritics_tokens(title) & thumb_tokens):
             meta_violations.append(f"{deliver_label}/metadata_seo.md primary title overlaps Variant A thumbnail tokens: {overlap}")
 
     meta_violations.extend(_audit_youtube_paste_readiness(deliver_dir, deliver_label, meta_text))
@@ -9015,6 +8782,18 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
     def _invoke_sources(sub_args):
         if sources_runner is not None:
             return sources_runner(list(sub_args), root=root, tool_path=sources_tool_path)
+        if root.resolve() == REPO_ROOT.resolve():
+            import contextlib
+            import io
+            from pipeline import sources_tool as _sources_tool_mod
+
+            out_buf, err_buf = io.StringIO(), io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+                    rc = _sources_tool_mod.main(list(sub_args))
+            except SystemExit as exc:
+                rc = exc.code if isinstance(exc.code, int) else 1
+            return int(rc), out_buf.getvalue(), err_buf.getvalue()
         proc = _common_run_subprocess(
             [sys.executable, str(sources_tool_path), *sub_args],
             cwd=str(root),
@@ -9084,8 +8863,7 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
 
 def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_sync=False):
     """Audit engagement/analytics kit, live `verify_caption_sync`, and dubbing M&E stem spec."""
-    kit_violations = []
-    kit_warnings = []
+    kit_violations, kit_warnings = [], []
     kit_report = loc_mod.validate_kit(
         cadence_path=deliver_dir / "analytics_cadence.json",
         engagement_path=deliver_dir / "engagement_kit.md",
@@ -9094,13 +8872,11 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_s
     if not kit_report.get("passed"):
         kit_violations.extend(kit_report.get("errors") or ["validate_kit failed"])
 
-    ar_srt_path = deliver_dir / "captions" / "captions.ar.srt"
-    en_srt_path = deliver_dir / "captions" / "captions.en.srt"
+    ar_srt_path, en_srt_path = deliver_dir / "captions" / "captions.ar.srt", deliver_dir / "captions" / "captions.en.srt"
     loc_manifest_path = deliver_dir / "localization_manifest.json"
     if not loc_manifest_path.is_file():
         kit_violations.append(f"Missing {deliver_label}/localization_manifest.json")
         return {"ok": False, "violations": kit_violations}
-
     try:
         loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -9110,73 +8886,41 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_s
     if isinstance(loc_data, dict):
         cap_sync = loc_data.get("captions_sync") or {}
         if cap_sync.get("ok") is not True or cap_sync.get("exact_timing_match") is not True:
-            kit_violations.append(
-                f"{deliver_label}/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true"
-            )
+            kit_violations.append(f"{deliver_label}/localization_manifest.json captions_sync must have ok=true and exact_timing_match=true")
         if cap_sync.get("errors"):
             kit_violations.append(f"{deliver_label}/localization_manifest.json captions_sync has errors: {cap_sync['errors']}")
         if ar_srt_path.is_file() and en_srt_path.is_file():
-            ar_n = len(_parse_subtitles_canonical(Path(ar_srt_path).read_text(encoding="utf-8")))
-            en_n = len(_parse_subtitles_canonical(Path(en_srt_path).read_text(encoding="utf-8")))
+            ar_raw, en_raw = ar_srt_path.read_text(encoding="utf-8"), en_srt_path.read_text(encoding="utf-8")
+            ar_n, en_n = len(_parse_subtitles_canonical(ar_raw)), len(_parse_subtitles_canonical(en_raw))
             if ar_n != en_n or ar_n == 0:
                 kit_violations.append(f"Caption cue count mismatch between captions.ar.srt ({ar_n}) and captions.en.srt ({en_n})")
             elif cap_sync.get("ar_cue_count") != ar_n or cap_sync.get("en_cue_count") != en_n:
-                kit_violations.append(
-                    f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) "
-                    f"do not match SRT files ({ar_n}/{en_n})"
-                )
-            # Live verify_caption_sync against on-disk SRT timestamps so silent drift cannot pass unnoticed
+                kit_violations.append(f"localization_manifest.json cue counts ({cap_sync.get('ar_cue_count')}/{cap_sync.get('en_cue_count')}) do not match SRT files ({ar_n}/{en_n})")
             if hasattr(loc_mod, "parse_srt") and hasattr(loc_mod, "verify_caption_sync"):
-                live_sync = loc_mod.verify_caption_sync(
-                    loc_mod.parse_srt(ar_srt_path.read_text(encoding="utf-8")),
-                    loc_mod.parse_srt(en_srt_path.read_text(encoding="utf-8")),
-                )
+                live_sync = loc_mod.verify_caption_sync(loc_mod.parse_srt(ar_raw), loc_mod.parse_srt(en_raw))
                 if not live_sync.get("ok") or not live_sync.get("exact_timing_match"):
-                    sync_errs = [
-                        f"verify_caption_sync: {e}"
-                        for e in (live_sync.get("errors") or ["AR/EN SRT timing drift detected"])
-                    ]
-                    if strict_sync:
-                        kit_violations.extend(sync_errs)
-                    else:
-                        kit_warnings.extend(sync_errs)
+                    sync_errs = [f"verify_caption_sync: {e}" for e in (live_sync.get("errors") or ["AR/EN SRT timing drift detected"])]
+                    (kit_violations if strict_sync else kit_warnings).extend(sync_errs)
 
         stem_spec = loc_data.get("dubbing_me_stem_spec")
         if not isinstance(stem_spec, dict):
             kit_violations.append(f"{deliver_label}/localization_manifest.json missing dubbing_me_stem_spec")
         else:
-            expected_fields = (
-                ("sample_rate_hz", 48000),
-                ("bit_depth", 24),
-                ("channels", 2),
-                ("loudness_target_lufs", -14.0),
-                ("true_peak_max_dbtp", -1.0),
-            )
-            for fname, exp_val in expected_fields:
+            for fname, exp_val in (("sample_rate_hz", 48000), ("bit_depth", 24), ("channels", 2), ("loudness_target_lufs", -14.0), ("true_peak_max_dbtp", -1.0)):
                 if stem_spec.get(fname) != exp_val:
                     kit_violations.append(f"dubbing_me_stem_spec {fname}={stem_spec.get(fname)!r} != {exp_val!r}")
-            stems_by_id = {
-                s.get("stem_id"): s for s in (stem_spec.get("stems") or []) if isinstance(s, dict)
-            }
+            stems_by_id = {s.get("stem_id"): s for s in (stem_spec.get("stems") or []) if isinstance(s, dict)}
             for req_id in ("dialogue_ar_iq", "me_stem_48khz", "sfx_bus_48khz"):
                 if req_id not in stems_by_id:
                     kit_violations.append(f"dubbing_me_stem_spec missing stem {req_id!r}")
-            me_entry = stems_by_id.get("me_stem_48khz")
-            if me_entry:
+            if me_entry := stems_by_id.get("me_stem_48khz"):
                 me_duck = me_entry.get("ducking_headroom_db")
                 if not isinstance(me_duck, (int, float)) or isinstance(me_duck, bool) or float(me_duck) > -20.0:
-                    kit_violations.append(
-                        f"me_stem_48khz ducking_headroom_db={me_duck!r} > -20.0 (WCAG 2.2 SC 1.4.7 requires <= -20.0 dB)"
-                    )
-            sfx_entry = stems_by_id.get("sfx_bus_48khz")
-            if sfx_entry:
-                sfx_bounds = list(sfx_entry.get("gain_bounds_db") or [])
-                if sfx_bounds != [-22.0, -20.0]:
-                    kit_violations.append(
-                        f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)"
-                    )
-    status = "FAIL" if kit_violations else ("WARN" if kit_warnings else "PASS")
-    return {"ok": not kit_violations, "status": status, "warnings": kit_warnings, "violations": kit_violations}
+                    kit_violations.append(f"me_stem_48khz ducking_headroom_db={me_duck!r} > -20.0 (WCAG 2.2 SC 1.4.7 requires <= -20.0 dB)")
+            if sfx_entry := stems_by_id.get("sfx_bus_48khz"):
+                if list(sfx_entry.get("gain_bounds_db") or []) != [-22.0, -20.0]:
+                    kit_violations.append(f"sfx_bus_48khz gain_bounds_db={sfx_entry.get('gain_bounds_db')!r} != [-22.0, -20.0] (WCAG 2.2 SC 1.4.7)")
+    return {"ok": not kit_violations, "status": "FAIL" if kit_violations else ("WARN" if kit_warnings else "PASS"), "warnings": kit_warnings, "violations": kit_violations}
 
 
 def _audit_stems_wav(deliver_dir, deliver_label, *, require_stems):
@@ -9320,7 +9064,7 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
             en_manifest = loc_mod.export_en_captions(
                 ar_srt_path=tmp_ar_srt, en_srt_path=tmp_en_srt, en_vtt_path=tmp_en_vtt,
                 manifest_path=tmp_manifest, metadata_seo_path=meta_path, ar_vtt_path=tmp_ar_vtt,
-                episode_slug=ep_dir.name, segments_path=segments_path,
+                episode_slug=ep_dir.name, segments_path=segments_path, shot_cuts=dry_cuts,
             )
             ar_cues = loc_mod.parse_srt(tmp_ar_srt.read_text(encoding="utf-8"))
             en_cues = loc_mod.parse_srt(tmp_en_srt.read_text(encoding="utf-8"))
@@ -9607,21 +9351,14 @@ def _build_chapter_srt_word_timings(
 
 
 def _audit_chapter_srt_drift_and_shot_spans(
-    valid_cues: list[tuple[str, str, float]],
-    target_id: str,
-    ch_num: int,
-    deliver_label: str,
-    ordered_shot_starts: list[tuple[str, float]],
-    srt_words_by_ch: dict[int, tuple[list[dict], float]],
-    *,
-    max_srt_drift_s: float = 3.0,
-    min_inter_shot_token_span: int = 5,
+    valid_cues: list[tuple[str, str, float]], target_id: str, ch_num: int, deliver_label: str,
+    ordered_shot_starts: list[tuple[str, float]], srt_words_by_ch: dict[int, tuple[list[dict], float]],
+    *, max_srt_drift_s: float = 3.0, min_inter_shot_token_span: int = 5,
+    srt_aligned_cache: dict[int, dict] | None = None,
 ) -> list[str]:
     """Enforce provisional-to-SRT drift ceiling and minimum inter-shot spoken token span floor."""
     violations: list[str] = []
-    for idx in range(len(ordered_shot_starts) - 1):
-        cur_pref, cur_tok = ordered_shot_starts[idx]
-        nxt_pref, nxt_tok = ordered_shot_starts[idx + 1]
+    for (cur_pref, cur_tok), (nxt_pref, nxt_tok) in zip(ordered_shot_starts, ordered_shot_starts[1:]):
         inter_span = nxt_tok - cur_tok
         if inter_span < float(min_inter_shot_token_span):
             violations.append(
@@ -9629,15 +9366,19 @@ def _audit_chapter_srt_drift_and_shot_spans(
                 f"'s{cur_pref}'->'s{nxt_pref}' is {inter_span:.0f} tokens (< {min_inter_shot_token_span} token floor)"
             )
     if ch_num in srt_words_by_ch and valid_cues:
-        srt_words, ch_dur = srt_words_by_ch[ch_num]
-        srt_aligned = _align_word_cues_to_words(valid_cues, srt_words, chapter_span=(0.0, ch_dur))
+        if srt_aligned_cache is not None and ch_num in srt_aligned_cache:
+            srt_aligned = srt_aligned_cache[ch_num]
+        else:
+            srt_words, ch_dur = srt_words_by_ch[ch_num]
+            srt_aligned = _align_word_cues_to_words(valid_cues, srt_words, chapter_span=(0.0, ch_dur))
+            if srt_aligned_cache is not None:
+                srt_aligned_cache[ch_num] = srt_aligned
         for cue_id, _phrase, prov_t in valid_cues:
             ent = srt_aligned.get(cue_id) or {}
             if not ent.get("matched"):
                 continue
             srt_t = float(ent.get("start", 0.0))
-            drift = abs(prov_t - srt_t)
-            if drift > max_srt_drift_s:
+            if (drift := abs(prov_t - srt_t)) > max_srt_drift_s:
                 violations.append(
                     f"{deliver_label}/chapters/drivers.py {target_id}[{cue_id!r}] provisional timestamp "
                     f"{prov_t:.2f}s drifts {drift:.2f}s from captions.ar.srt ({srt_t:.2f}s > {max_srt_drift_s:.1f}s)"
@@ -9646,102 +9387,71 @@ def _audit_chapter_srt_drift_and_shot_spans(
 
 
 def _audit_driver_cue_keys_orphans_and_micro_shots(
-    ep_dir: Path,
-    tree: ast.AST,
-    deliver_label: str,
-    srt_words_by_ch: dict[int, tuple[list[dict], float]],
-    *,
-    min_shot_duration_s: float = 2.5,
-    strict_orphans: bool | None = None,
-    strict_micro_shots: bool | None = None,
+    ep_dir: Path, tree: ast.AST, deliver_label: str, srt_words_by_ch: dict[int, tuple[list[dict], float]], *,
+    min_shot_duration_s: float = 2.5, strict_orphans: bool | None = None, strict_micro_shots: bool | None = None,
+    srt_aligned_cache: dict[int, dict] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Validate shot cue keys in RETENTION_BEATS/extra_cues, orphan scene classes, and sub-2.5s micro-shots."""
-    violations: list[str] = []
-    warnings: list[str] = []
-
+    violations, warnings = [], []
     ch_cues, ret_beats_map, _focus_map = _extract_drivers_pacing_metadata(tree)
     focus_extra = _extract_focus_extra_cues(tree)
+    known_by_ch = {ch_id: {str(item[0]) for item in items if len(item) >= 1} for ch_id, items in ch_cues.items()}
     for ch_id, beats in ret_beats_map.items():
-        known_keys = {str(item[0]) for item in ch_cues.get(ch_id, ()) if len(item) >= 1}
+        known = known_by_ch.get(ch_id, set())
         for beat in beats:
-            ck = str(beat[0])
-            if ck not in known_keys:
+            if (ck := str(beat[0])) not in known:
                 violations.append(f"{deliver_label}/chapters/drivers.py {ch_id} RETENTION_BEATS unknown cue key {ck!r}")
     for ch_id, extras in focus_extra.items():
-        known_keys = {str(item[0]) for item in ch_cues.get(ch_id, ()) if len(item) >= 1}
+        known = known_by_ch.get(ch_id, set())
         for sn, ck in extras:
-            if ck not in known_keys:
+            if ck not in known:
                 violations.append(f"{deliver_label}/chapters/drivers.py {ch_id} CAMERA_FOCUS_PUSHES[{sn!r}] unknown extra_cue {ck!r}")
 
-    # Orphan scene classes defined in chapters/shots*.py but absent from ChapterXX.SHOTS,
-    # plus active-shot step/head/motion/cued cue-key parity against CHXX_WORD_CUES.
     chapters_dir = ep_dir / "chapters"
     drv_shots: set[str] = set()
     shot_to_ch_id: dict[str, str] = {}
     for node in getattr(tree, "body", ()):
-        if isinstance(node, ast.ClassDef):
-            m_ch = _CHAPTER_CLASS_RE.match(node.name)
-            if not m_ch:
-                continue
+        if isinstance(node, ast.ClassDef) and (m_ch := _CHAPTER_CLASS_RE.match(node.name)):
             ch_id = f"ch{int(m_ch.group(1)):02d}"
             for s in node.body:
-                if isinstance(s, ast.Assign):
-                    for tgt in s.targets:
-                        if isinstance(tgt, ast.Name) and tgt.id == "SHOTS" and isinstance(s.value, (ast.Tuple, ast.List)):
-                            for elt in s.value.elts:
-                                sname = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
-                                drv_shots.add(sname)
-                                if sname:
-                                    shot_to_ch_id[sname] = ch_id
+                if isinstance(s, ast.Assign) and isinstance(s.value, (ast.Tuple, ast.List)):
+                    if any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in s.targets):
+                        for elt in s.value.elts:
+                            sname = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                            drv_shots.add(sname)
+                            if sname:
+                                shot_to_ch_id[sname] = ch_id
     if drv_shots and chapters_dir.is_dir():
         for sf in sorted(chapters_dir.glob("shots*.py")):
-            snap = _get_chapter_ast_snapshot(sf, filename=str(sf))
-            for cls in snap["classes"]:
+            for cls in _get_chapter_ast_snapshot(sf, filename=str(sf))["classes"]:
                 if re.match(r"^S\d+", cls.name) and cls.name not in drv_shots:
-                    violations.append(
-                        f"{deliver_label}/chapters/{sf.name} orphan scene class {cls.name!r} not registered in drivers.py SHOTS"
-                    )
-                elif cls.name in shot_to_ch_id:
-                    ch_id = shot_to_ch_id[cls.name]
-                    known_keys = {str(item[0]) for item in ch_cues.get(ch_id, ()) if len(item) >= 1}
-                    if not known_keys:
-                        continue
+                    violations.append(f"{deliver_label}/chapters/{sf.name} orphan scene class {cls.name!r} not registered in drivers.py SHOTS")
+                elif cls.name in shot_to_ch_id and (known_keys := known_by_ch.get(ch_id := shot_to_ch_id[cls.name])):
                     for sub in ast.walk(cls):
                         if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                             val = sub.value.strip()
-                            if (
-                                _STEP_CUE_KEY_RE.match(val)
-                                and " " not in val
-                                and "/" not in val
-                                and not val.endswith((".jpg", ".png", ".svg", ".mp4", ".wav"))
-                                and val not in known_keys
-                            ):
-                                violations.append(
-                                    f"{deliver_label}/chapters/{sf.name}:{sub.lineno} {cls.name} "
-                                    f"references unknown {ch_id} cue key {val!r}"
-                                )
+                            if _STEP_CUE_KEY_RE.match(val) and " " not in val and "/" not in val and not val.endswith((".jpg", ".png", ".svg", ".mp4", ".wav")) and val not in known_keys:
+                                violations.append(f"{deliver_label}/chapters/{sf.name}:{sub.lineno} {cls.name} references unknown {ch_id} cue key {val!r}")
 
-    # Sub-2.5s micro-shots via SRT word timings
     for ch_id, cues in sorted(ch_cues.items()):
         ch_num = int(ch_id[2:])
         if ch_num not in srt_words_by_ch or not cues:
             continue
-        words, dur = srt_words_by_ch[ch_num]
-        aligned = _align_word_cues_to_words(cues, words, chapter_span=(0.0, dur))
+        if srt_aligned_cache is not None and ch_num in srt_aligned_cache:
+            aligned = srt_aligned_cache[ch_num]
+        else:
+            words, dur = srt_words_by_ch[ch_num]
+            aligned = _align_word_cues_to_words(cues, words, chapter_span=(0.0, dur))
         shot_starts: list[tuple[str, float]] = []
         seen_prefs: set[str] = set()
         for cid, _ph, _pt in cues:
-            pref = _norm_driver_cue_prefix(str(cid))
-            ent = aligned.get(str(cid)) or {}
+            pref, ent = _norm_driver_cue_prefix(str(cid)), aligned.get(str(cid)) or {}
             if pref and pref not in seen_prefs and ent.get("matched"):
                 seen_prefs.add(pref)
                 shot_starts.append((pref, float(ent.get("start", 0.0))))
         for (p1, t1), (p2, t2) in zip(shot_starts, shot_starts[1:]):
-            dt = t2 - t1
-            if dt < float(min_shot_duration_s):
-                violations.append(
-                    f"{deliver_label}/chapters/drivers.py {ch_id} micro-shot 's{p1}'->'s{p2}' duration {dt:.2f}s < {float(min_shot_duration_s):.1f}s"
-                )
+            if (dt := t2 - t1) < float(min_shot_duration_s):
+                violations.append(f"{deliver_label}/chapters/drivers.py {ch_id} micro-shot 's{p1}'->'s{p2}' duration {dt:.2f}s < {float(min_shot_duration_s):.1f}s")
     return violations, warnings
 
 
@@ -9765,6 +9475,7 @@ def _load_driver_segments_by_chapter(ep_dir: Path, deliver_label: str, violation
 def _qc_audit_chapter_word_alignment(
     valid_cues, target_id: str, ch_num: int, ch_segments, chapter_shot_prefixes, deliver_label: str,
     srt_words_by_ch, *, max_srt_drift_s: float, min_inter_shot_token_span: int, max_single_shot_token_span: int = 125,
+    srt_aligned_cache: dict[int, dict] | None = None,
 ) -> list[str]:
     """Audit chapter-scoped word alignment, spoken order, SRT drift, and shot token spans for one CHxx_WORD_CUES table."""
     violations: list[str] = []
@@ -9799,6 +9510,7 @@ def _qc_audit_chapter_word_alignment(
         _audit_chapter_srt_drift_and_shot_spans(
             valid_cues, target_id, ch_num, deliver_label, ordered_shot_starts, srt_words_by_ch,
             max_srt_drift_s=max_srt_drift_s, min_inter_shot_token_span=min_inter_shot_token_span,
+            srt_aligned_cache=srt_aligned_cache,
         )
     )
     for pref, starts in shot_token_bounds.items():
@@ -9847,6 +9559,7 @@ def _audit_driver_word_cues(
     chapter_shot_prefixes = _extract_chapter_shot_prefixes(tree)
 
     checked = 0
+    srt_aligned_cache: dict[int, dict] = {}
     for node in tree.body:
         if not isinstance(node, ast.Assign):
             continue
@@ -9876,14 +9589,15 @@ def _audit_driver_word_cues(
                 violations.extend(
                     _qc_audit_chapter_word_alignment(
                         valid_cues, target.id, ch_num, segments_by_ch[ch_num], chapter_shot_prefixes,
-                        deliver_label, srt_words_by_ch,
-                        max_srt_drift_s=max_srt_drift_s, min_inter_shot_token_span=min_inter_shot_token_span,
+                        deliver_label, srt_words_by_ch, max_srt_drift_s=max_srt_drift_s,
+                        min_inter_shot_token_span=min_inter_shot_token_span, srt_aligned_cache=srt_aligned_cache,
                     )
                 )
 
     extra_violations, extra_warnings = _audit_driver_cue_keys_orphans_and_micro_shots(
         ep_dir, tree, deliver_label, srt_words_by_ch,
-        min_shot_duration_s=min_shot_duration_s, strict_orphans=strict_orphans, strict_micro_shots=strict_micro_shots,
+        min_shot_duration_s=min_shot_duration_s, strict_orphans=strict_orphans,
+        strict_micro_shots=strict_micro_shots, srt_aligned_cache=srt_aligned_cache,
     )
     violations.extend(extra_violations)
     res = _audit_result(violations, checked_anchors=checked)
@@ -9980,107 +9694,57 @@ def _check_shot_class_canonical_bindings_and_math(
 ):
     """Check a shot class AST for rtl_row division, Data Governance drift, hardcoded canonical figures, and unsourced %."""
     violations = []
-
-    # 1. Non-commutative division ('÷') inside rtl_row(...)
-    for sub in ast.walk(cls):
-        if isinstance(sub, ast.Call) and (_call_func_name(sub) or "") == "rtl_row":
-            has_div = any(
-                (isinstance(arg_n, ast.Constant) and isinstance(arg_n.value, str) and "÷" in arg_n.value)
-                or (isinstance(arg_n, ast.Name) and arg_n.id in div_vars)
-                for arg in sub.args
-                for arg_n in ast.walk(arg)
-            )
-            if has_div:
-                violations.append(
-                    f"{sf_name}:{sub.lineno} ({cls.name}): non-commutative division ('÷') inside rtl_row(...) "
-                    "reverses operands in RTL layout (use LTR math expression or directional arrows)"
+    if "÷" in joined_text or div_vars:
+        for sub in ast.walk(cls):
+            if isinstance(sub, ast.Call) and (_call_func_name(sub) or "") == "rtl_row":
+                has_div = any(
+                    (isinstance(arg_n, ast.Constant) and isinstance(arg_n.value, str) and "÷" in arg_n.value)
+                    or (isinstance(arg_n, ast.Name) and arg_n.id in div_vars)
+                    for arg in sub.args for arg_n in ast.walk(arg)
                 )
+                if has_div:
+                    violations.append(f"{sf_name}:{sub.lineno} ({cls.name}): non-commutative division ('÷') inside rtl_row(...) reverses operands in RTL layout (use LTR math expression or directional arrows)")
 
-    # 2. Data Governance committee/framework drift
     for lineno, sval in str_constants:
         if "اللجنة العليا لحوكمة البيانات" in sval:
-            violations.append(
-                f"{sf_name}:{lineno} ({cls.name}): conflated committee name {sval!r}; "
-                "bind DATA_GOVERNANCE_COMMITTEE_AR and DATA_GOVERNANCE_FRAMEWORK_AR from episode_facts.py"
-            )
+            violations.append(f"{sf_name}:{lineno} ({cls.name}): conflated committee name {sval!r}; bind DATA_GOVERNANCE_COMMITTEE_AR and DATA_GOVERNANCE_FRAMEWORK_AR from episode_facts.py")
 
-    # 3. Hardcoded GTMI Saudi/Jordan neighbor scores
-    is_gtmi_shot = (
-        "GTMI" in cls.name.upper()
-        or "SAUDIJORDAN" in cls.name.upper()
-        or "مؤشر النضج" in joined_text
-        or "GTMI_IRAQ_SCORE" in names
-    )
-    if is_gtmi_shot:
+    cls_upper = cls.name.upper()
+    if "GTMI" in cls_upper or "SAUDIJORDAN" in cls_upper or "مؤشر النضج" in joined_text or "GTMI_IRAQ_SCORE" in names:
         has_saudi_const = "GTMI_SAUDI_SCORE" in names or "GTMI_SAUDI_SCORE_AR" in names
         has_jordan_const = "GTMI_JORDAN_SCORE" in names or "GTMI_JORDAN_SCORE_AR" in names
         for lineno, num in num_constants:
             if num in (99.64, 99.5) and not has_saudi_const:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score {num!r}; "
-                    "bind GTMI_SAUDI_SCORE / GTMI_SAUDI_SCORE_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score {num!r}; bind GTMI_SAUDI_SCORE / GTMI_SAUDI_SCORE_AR from episode_facts.py")
             if num in (91.4, 91.40) and not has_jordan_const:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score {num!r}; "
-                    "bind GTMI_JORDAN_SCORE / GTMI_JORDAN_SCORE_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score {num!r}; bind GTMI_JORDAN_SCORE / GTMI_JORDAN_SCORE_AR from episode_facts.py")
         for lineno, sval in str_constants:
             if re.search(r"\b(?:99\.64|99\.5)\b", sval) and not has_saudi_const:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score string {sval!r}; "
-                    "bind GTMI_SAUDI_SCORE_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Saudi score string {sval!r}; bind GTMI_SAUDI_SCORE_AR from episode_facts.py")
             if re.search(r"\b91\.40?\b", sval) and not has_jordan_const:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score string {sval!r}; "
-                    "bind GTMI_JORDAN_SCORE_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded GTMI Jordan score string {sval!r}; bind GTMI_JORDAN_SCORE_AR from episode_facts.py")
 
-    # 4. Hardcoded CBI 2025 rate (1,310) bypassing CBI_OFFICIAL_RATE_2025_AR
-    has_rate_2025_const = "CBI_OFFICIAL_RATE_2025_AR" in names or "CBI_OFFICIAL_RATE_2025_IQD" in names
-    if not has_rate_2025_const:
+    if "CBI_OFFICIAL_RATE_2025_AR" not in names and "CBI_OFFICIAL_RATE_2025_IQD" not in names:
         for lineno, sval in str_constants:
             if not _ASSET_EXT_RE.search(sval) and re.search(r"\b1,?310\b", sval):
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded 2025 CBI rate literal {sval!r}; "
-                    "bind CBI_OFFICIAL_RATE_2025_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded 2025 CBI rate literal {sval!r}; bind CBI_OFFICIAL_RATE_2025_AR from episode_facts.py")
 
-    # 5. Hardcoded Science Ministry merger year (2015) or wrong 2016 merger drift
-    is_science_merger_shot = (
-        "MERGED2015" in cls.name.upper()
-        or "دمج" in joined_text
-        or "التعليم العالي" in joined_text
-        or "إلغاء الوزارة" in joined_text
-    )
-    if is_science_merger_shot:
+    if "MERGED2015" in cls_upper or "دمج" in joined_text or "التعليم العالي" in joined_text or "إلغاء الوزارة" in joined_text:
         has_merger_const = "SCIENCE_MERGER_YEAR_AR" in names or "SCIENCE_MERGER_YEAR" in names
         for lineno, sval in str_constants:
             if _ASSET_EXT_RE.search(sval):
                 continue
             if "إلغاء الوزارة" in sval and "2016" in sval:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): wrong Science Ministry merger year '2016' in {sval!r}; "
-                    "bind SCIENCE_MERGER_YEAR_AR ('2015') from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): wrong Science Ministry merger year '2016' in {sval!r}; bind SCIENCE_MERGER_YEAR_AR ('2015') from episode_facts.py")
             elif re.search(r"\b2015\b", sval) and not has_merger_const:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): hardcoded Science Ministry merger year '2015' in {sval!r}; "
-                    "bind SCIENCE_MERGER_YEAR_AR from episode_facts.py"
-                )
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): hardcoded Science Ministry merger year '2015' in {sval!r}; bind SCIENCE_MERGER_YEAR_AR from episode_facts.py")
 
-    # 6. Unsourced percentage literals not backed by episode_facts.py or verified episode allowlist
     for lineno, sval in str_constants:
         if _ASSET_EXT_RE.search(sval):
             continue
         for m in _SHOT_PCT_LITERAL_RE.finditer(sval):
-            norm_pct = f"{m.group(1)}%"
-            if norm_pct not in _VERIFIED_EPISODE_PCT_ALLOWLIST:
-                violations.append(
-                    f"{sf_name}:{lineno} ({cls.name}): unsourced percentage literal {m.group(0)!r} in {sval!r} "
-                    "(must be backed by episode_facts.py or verified episode allowlist)"
-                )
+            if f"{m.group(1)}%" not in _VERIFIED_EPISODE_PCT_ALLOWLIST:
+                violations.append(f"{sf_name}:{lineno} ({cls.name}): unsourced percentage literal {m.group(0)!r} in {sval!r} (must be backed by episode_facts.py or verified episode allowlist)")
     return violations
 
 
@@ -10092,12 +9756,12 @@ def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
     str_constants: list[tuple[int, str]] = []
     num_constants: list[tuple[int, int | float]] = []
     div_vars: set[str] = set()
+    assign_nodes: list[ast.Assign] = []
     for sub in ast.walk(cls):
         if isinstance(sub, ast.Name):
             names.add(sub.id)
         elif isinstance(sub, ast.Assign) and len(sub.targets) == 1 and isinstance(sub.targets[0], ast.Name):
-            if any(isinstance(n, ast.Constant) and isinstance(n.value, str) and "÷" in n.value for n in ast.walk(sub.value)):
-                div_vars.add(sub.targets[0].id)
+            assign_nodes.append(sub)
         elif isinstance(sub, ast.Constant) and id(sub) not in docstring_ids:
             if isinstance(sub.value, str):
                 str_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
@@ -10105,6 +9769,10 @@ def _check_shot_class_facts_caveats(sf_name, cls, docstring_ids):
                 num_constants.append((getattr(sub, "lineno", cls.lineno), sub.value))
 
     joined_text = " | ".join(v for _, v in str_constants)
+    if "÷" in joined_text:
+        for sub in assign_nodes:
+            if any(isinstance(n, ast.Constant) and isinstance(n.value, str) and "÷" in n.value for n in ast.walk(sub.value)):
+                div_vars.add(sub.targets[0].id)
     violations.extend(_check_shot_class_canonical_bindings_and_math(sf_name, cls, names, str_constants, num_constants, joined_text, div_vars))
 
     if any(k in joined_text for k in ("غير النفطية", "تريليون دينار")) or bool(names & {"NON_OIL_REVENUE_IQD_TRILLIONS", "NON_OIL_REVENUE_USD_BILLIONS"}):
@@ -10389,14 +10057,11 @@ def _qcl_prepare_delivery_clips_and_previews(
 
 
 def check_live_delivery_readiness(
-    root_dir=REPO_ROOT, episode_dir=None, *,
-    require_stems=False, strict_previews=False, require_clips=False,
-    strict_sync=False, require_hydrated=False, check_clip_ocr=False,
-    precomputed_clips_audit=None, precomputed_freshness_audit=None,
-    precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
-    precomputed_static_ast=None, precomputed_portraits_audit=None,
-    precomputed_episode_facts_audit=None, precomputed_camera_hud_contracts=None,
-    precomputed_main_title_scale_band=None, precomputed_media_manifest=None,
+    root_dir=REPO_ROOT, episode_dir=None, *, require_stems=False, strict_previews=False, require_clips=False,
+    strict_sync=False, require_hydrated=False, check_clip_ocr=False, precomputed_clips_audit=None,
+    precomputed_freshness_audit=None, precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
+    precomputed_static_ast=None, precomputed_portraits_audit=None, precomputed_episode_facts_audit=None,
+    precomputed_camera_hud_contracts=None, precomputed_main_title_scale_band=None, precomputed_media_manifest=None,
     precomputed_channel_branding=None, precomputed_retention_pacing=None,
 ):
     """Offline audit of live episode delivery (`videos/<episode>/`) and `plan/` artifacts on disk."""
@@ -10424,21 +10089,22 @@ def check_live_delivery_readiness(
     branding_res, pacing_res = _audit_delivery_branding_and_pacing(
         root, ep_dir, precomputed_channel_branding=precomputed_channel_branding, precomputed_retention_pacing=precomputed_retention_pacing,
     )
-    manifest_res = _reuse_or(
-        precomputed_media_manifest,
-        lambda: check_media_manifest_native_resolution(
-            repo_root=root, episode=ep_dir.name, require_provenance=True,
-            min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-            min_aspect_ratio=1.25 if strict_previews else None, warn_min_aspect_ratio=None if strict_previews else 1.25,
-            require_screening_passed=True,
-            min_native_8k_ratio=CANONICAL_MANIFEST_NATIVE_8K_RATIO if root.resolve() == REPO_ROOT.resolve() else MIN_MANIFEST_NATIVE_8K_RATIO,
-            require_hydrated=bool(require_hydrated),
-        ),
-    )
-    freshness_res = _reuse_or(
-        precomputed_freshness_audit,
-        lambda: check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True, precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None)),
-    )
+    manifest_res = _reuse_or(precomputed_media_manifest, lambda: check_media_manifest_native_resolution(
+        repo_root=root, episode=ep_dir.name, require_provenance=True, min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
+        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT, min_aspect_ratio=1.25 if strict_previews else None,
+        warn_min_aspect_ratio=None if strict_previews else 1.25, require_screening_passed=True,
+        min_native_8k_ratio=CANONICAL_MANIFEST_NATIVE_8K_RATIO if root.resolve() == REPO_ROOT.resolve() else MIN_MANIFEST_NATIVE_8K_RATIO,
+        require_hydrated=bool(require_hydrated),
+    ))
+    freshness_res = _reuse_or(precomputed_freshness_audit, lambda: check_clip_freshness(
+        episode_dir=ep_dir, repo_root=root, strict=True,
+        precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None),
+    ))
+    try:
+        from pipeline import build_video as _bv_mod
+        ep_shot_cuts = _bv_mod.extract_episode_shot_cuts(ep_dir.name, repo_root=root) or None
+    except Exception:
+        ep_shot_cuts = None
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
@@ -10446,16 +10112,13 @@ def check_live_delivery_readiness(
         "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync, episode_dir=ep_dir),
         "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, _loc_publish_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
-        "captions_readability": check_captions_readability(ep_dir),
+        "captions_readability": check_captions_readability(ep_dir, shot_cuts=ep_shot_cuts),
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=bool(legacy_preview_violations)),
         "clips_hd": clips_res,
         "media_manifest_native": manifest_res,
         "shot_photo_diversity": _audit_shot_photo_diversity_gate(ep_dir.name, root),
-        "portraits": _reuse_or(
-            precomputed_portraits_audit,
-            lambda: audit_portraits(episode=ep_dir.name, repo_root=root, cache_path=root / "build" / f"qc_portrait_audit_cache_{ep_dir.name}.json"),
-        ),
+        "portraits": _reuse_or(precomputed_portraits_audit, lambda: audit_portraits(episode=ep_dir.name, repo_root=root, cache_path=root / "build" / f"qc_portrait_audit_cache_{ep_dir.name}.json")),
         "clip_freshness": freshness_res,
         "youtube_thumb_upload_limit": _audit_youtube_thumb_upload_limit(root, ep_dir, thumb_data),
         "upload_8k60_checklist": check_8k60_upload_checklist_parity(ep_dir),

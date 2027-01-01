@@ -509,7 +509,7 @@ class S35FarFromSecond(ShotScene):
         plinth = plinth_3d(width=4.15, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
         n_tax = scaled_ar_label(f"{PROFIT_TAX_LOW_MILLIONS} مليون", max_width=1.65, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.12)
-        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.65, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.52)
+        n_sav = scaled_ar_label(f"{REPORTED_SAVINGS_MILLIONS} مليون", max_width=1.65, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.12)
         n_cus = scaled_ar_label(f"{CUSTOMS_REVENUE_USD_FLOOR_BILLIONS:.1f} مليار", max_width=1.65, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.10)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
@@ -526,7 +526,7 @@ class S35FarFromSecond(ShotScene):
             CUSTOMS_REVENUE_USD_FLOOR_BILLIONS, REPORTED_SAVINGS_MILLIONS, PROFIT_TAX_LOW_MILLIONS,
         )
         note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
-        top_split = rtl_row(tower_stage, sep, chart, buff=0.24, aligned_edge=ORIGIN)
+        top_split = rtl_row(tower_stage, sep, chart, buff=0.38, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 

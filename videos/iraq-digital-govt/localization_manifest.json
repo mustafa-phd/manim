@@ -222,10 +222,10 @@
   "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:35 National Cloud\n04:30 The Math\n07:07 2025 Budget\n09:38 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:41 Ministry Structure\n18:26 Research Authority Crisis\n20:10 Transaction Test\n22:54 Power Struggle\n24:12 Ministry Supporters\n25:27 GTMI 2025 Index\n27:11 Three Practical Tests",
   "captions_sync": {
     "ok": true,
-    "ar_cue_count": 403,
-    "en_cue_count": 403,
+    "ar_cue_count": 522,
+    "en_cue_count": 522,
     "first_timestamp": "00:00:00,000",
-    "last_timestamp": "00:29:31,600",
+    "last_timestamp": "00:29:33,178",
     "exact_timing_match": true,
     "errors": []
   },
@@ -246,7 +246,7 @@
       "Kind: captions",
       "Language: en"
     ],
-    "cue_count": 403
+    "cue_count": 522
   },
   "mla_audio_spec": {
     "delivery_mode": "standalone_youtube_studio_mla",

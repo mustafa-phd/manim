@@ -1828,58 +1828,42 @@ def _lint_text_leaks(
     return out
 
 
-def _st_lint_source_citations(
-    idx: int,
-    dom: str,
-    status: Any,
-    cits_list: list[dict[str, Any]],
-    errors: list[str],
-) -> None:
+def _st_lint_source_citations(idx: int, dom: str, status: Any, cits_list: list[dict[str, Any]], errors: list[str]) -> None:
     """Validate individual citations within a catalog source entry."""
     for c_idx, cit in enumerate(cits_list):
-        c_status = cit.get("status")
+        c_status, curl_any = cit.get("status"), cit.get("url")
+        pfx = f"sources[{idx}].citations[{c_idx}] ({dom})"
         if status in {"verified", "unresolved_category_b"} and c_status == "discovery_domain":
-            errors.append(
-                f"sources[{idx}].citations[{c_idx}] ({dom}): citation inside {status} domain "
-                "cannot carry status == 'discovery_domain'"
-            )
-        curl_any = cit.get("url")
+            errors.append(f"{pfx}: citation inside {status} domain cannot carry status == 'discovery_domain'")
         if isinstance(curl_any, str):
             if has_tracking_params(curl_any):
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains tracking query param: {curl_any}")
+                errors.append(f"{pfx}: citation URL contains tracking query param: {curl_any}")
             if has_unencoded_non_ascii(curl_any):
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): citation URL contains unencoded non-ASCII characters: {curl_any}")
+                errors.append(f"{pfx}: citation URL contains unencoded non-ASCII characters: {curl_any}")
         claim_ar_any = str(cit.get("claim_ar") or "")
         if claim_ar_any.strip():
-            errors.extend(
-                _lint_text_leaks(
-                    claim_ar_any,
-                    is_verified=(c_status == "verified"),
-                    verified_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): citation",
-                    other_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status={c_status}): citation",
-                    allow_negative_verdict=(c_status == "unresolved_category_b"),
-                )
-            )
+            errors.extend(_lint_text_leaks(
+                claim_ar_any, is_verified=(c_status == "verified"),
+                verified_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status=verified): citation",
+                other_prefix=f"sources[{idx}].citations[{c_idx}] ({dom}, status={c_status}): citation",
+                allow_negative_verdict=(c_status == "unresolved_category_b"),
+            ))
         if c_status == "verified":
             if not isinstance(curl_any, str) or not HTTPS_RE.match(curl_any):
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing https:// url")
+                errors.append(f"{pfx}: verified citation missing https:// url")
             elif is_bare_homepage_url(curl_any):
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses bare domain root URL: {curl_any}")
+                errors.append(f"{pfx}: verified citation uses bare domain root URL: {curl_any}")
             elif is_generic_index_url(curl_any):
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation uses generic index URL: {curl_any}")
+                errors.append(f"{pfx}: verified citation uses generic index URL: {curl_any}")
             if not claim_ar_any.strip():
-                errors.append(f"sources[{idx}].citations[{c_idx}] ({dom}): verified citation missing claim_ar")
+                errors.append(f"{pfx}: verified citation missing claim_ar")
             if is_unresolved_ref(cit.get("verification_ref")):
-                errors.append(
-                    f"sources[{idx}].citations[{c_idx}] ({dom}): unresolved Category B/pending ref "
-                    f"marked as verified: {cit.get('verification_ref')}"
-                )
+                errors.append(f"{pfx}: unresolved Category B/pending ref marked as verified: {cit.get('verification_ref')}")
 
 
 def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> set[str]:
     seen_domains: set[str] = set()
     all_registered: set[str] = set()
-
     for idx, src in enumerate(sources):
         dom = src.get("domain", "")
         if dom.startswith("www."):
@@ -1890,14 +1874,12 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
             errors.append(f"sources[{idx}]: duplicate domain: {dom}")
         seen_domains.add(dom)
         all_registered.add(dom)
-
         for alias in src.get("aliases", []):
             if alias.startswith("www.") or not DOMAIN_RE.match(alias):
                 errors.append(f"sources[{idx}]: invalid alias: {alias}")
             if alias in all_registered:
                 errors.append(f"sources[{idx}]: alias collides with existing domain/alias: {alias}")
             all_registered.add(alias)
-
         status, purl = src.get("status"), src.get("primary_url")
         if status == "verified":
             if not isinstance(purl, str) or not HTTPS_RE.match(purl):
@@ -1912,16 +1894,9 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
                 errors.append(f"sources[{idx}] ({dom}): primary_url contains unencoded non-ASCII characters: {purl}")
             if not src.get("proof_summary_ar", "").strip():
                 errors.append(f"sources[{idx}] ({dom}): verified source missing proof_summary_ar")
-
         cits_list = src.get("citations", [])
-        verified_cit_urls = {
-            strip_tracking_params(c["url"].strip()) for c in cits_list
-            if c.get("status") == "verified" and isinstance(c.get("url"), str) and c["url"].strip()
-        }
-        unresolved_cit_urls = {
-            strip_tracking_params(c["url"].strip()) for c in cits_list
-            if c.get("status") != "verified" and isinstance(c.get("url"), str) and c["url"].strip()
-        }
+        verified_cit_urls = {strip_tracking_params(c["url"].strip()) for c in cits_list if c.get("status") == "verified" and isinstance(c.get("url"), str) and c["url"].strip()}
+        unresolved_cit_urls = {strip_tracking_params(c["url"].strip()) for c in cits_list if c.get("status") != "verified" and isinstance(c.get("url"), str) and c["url"].strip()}
         has_verified_citation = any(c.get("status") == "verified" for c in cits_list)
         if status != "verified" and has_verified_citation:
             errors.append(f"sources[{idx}] ({dom}): non-verified domain (status={status}) contains verified citation(s)")
@@ -1929,15 +1904,10 @@ def _lint_catalog_sources(sources: list[dict[str, Any]], errors: list[str]) -> s
             clean_purl = strip_tracking_params(purl.strip())
             if clean_purl in unresolved_cit_urls and clean_purl not in verified_cit_urls:
                 errors.append(f"sources[{idx}] ({dom}): primary_url points to an unresolved citation while verified citation(s) exist: {purl}")
-
-        errors.extend(
-            _lint_text_leaks(
-                src.get("proof_summary_ar", ""),
-                is_verified=(status == "verified"),
-                verified_prefix=f"sources[{idx}] ({dom}): verified proof_summary_ar",
-                other_prefix=f"sources[{idx}] ({dom}): proof_summary_ar",
-            )
-        )
+        errors.extend(_lint_text_leaks(
+            src.get("proof_summary_ar", ""), is_verified=(status == "verified"),
+            verified_prefix=f"sources[{idx}] ({dom}): verified proof_summary_ar", other_prefix=f"sources[{idx}] ({dom}): proof_summary_ar",
+        ))
         if status == "discovery_domain" and src.get("verification_refs") and not cits_list:
             errors.append(f"sources[{idx}] ({dom}): discovery_domain carries verification_refs ({len(src['verification_refs'])}) with empty citations[]")
         _st_lint_source_citations(idx, dom, status, cits_list, errors)
@@ -2214,103 +2184,77 @@ def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
-    schema_path = pathlib.Path(args.schema).resolve()
-    catalog_path = pathlib.Path(args.catalog).resolve()
-    md_path = pathlib.Path(args.markdown)
+    schema_path, catalog_path, md_path = pathlib.Path(args.schema).resolve(), pathlib.Path(args.catalog).resolve(), pathlib.Path(args.markdown)
     errors: list[str] = []
-
     _lint_jsonschema(schema_path, catalog_path, errors)
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     sources = catalog.get("sources", [])
-
     all_registered = _lint_catalog_sources(sources, errors)
     actual_md_urls = _lint_markdown_sync(md_path, catalog_path, catalog, errors)
-
-    ep_slug = getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG
-    ep_dir = resolve_episode_dir(ep_slug, repo_root=REPO_ROOT)
+    ep_dir = resolve_episode_dir(getattr(args, "episode", None) or DEFAULT_EPISODE_SLUG, repo_root=REPO_ROOT)
     meta_path = pathlib.Path(args.metadata) if getattr(args, "metadata", None) else ep_dir / "metadata_seo.md"
     curated_specs_for_ep = _lint_episode_sources_config(meta_path, ep_dir, md_path, sources, actual_md_urls, errors)
     _lint_metadata_and_chapters(
-        meta_path,
-        catalog,
-        curated_specs_for_ep,
-        args,
-        ep_dir / "captions" / "captions.ar.srt",
-        ep_dir / "localization_manifest.json",
-        errors,
+        meta_path, catalog, curated_specs_for_ep, args,
+        ep_dir / "captions" / "captions.ar.srt", ep_dir / "localization_manifest.json", errors,
     )
     _lint_verification_log(args.log, all_registered, errors)
-
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
         return 1
-
-    print(
-        f"OK: {len(sources)} unique domains, 0 duplicates, 0 www. prefixes, "
-        f"schema valid, markdown in sync"
-        + (f", 0 unregistered domains in {args.log}" if args.log else "")
-    )
+    print(f"OK: {len(sources)} unique domains, 0 duplicates, 0 www. prefixes, schema valid, markdown in sync" + (f", 0 unregistered domains in {args.log}" if args.log else ""))
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Shuhra editorial source catalog CLI")
     sub = parser.add_subparsers(dest="command", required=True)
-
-    p_mig = sub.add_parser("migrate", help="One-time migration from legacy مصادر.md and verification log")
-    p_mig.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<slug>")
-    p_mig.add_argument("--input-md", default=str(DEFAULT_MARKDOWN), help="Path to legacy مصادر.md")
-    p_mig.add_argument("--log", default=None, help="Path to episode verification log (defaults to episode.json verification.log_filename)")
-    p_mig.add_argument("--output", default=str(DEFAULT_CATALOG), help="Output path for sources.json")
-    p_mig.set_defaults(func=cmd_migrate)
-
-    p_gen = sub.add_parser("generate-markdown", help="Deterministically regenerate plan/مصادر.md")
-    p_gen.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_gen.add_argument("--output", default=str(DEFAULT_MARKDOWN), help="Output path for مصادر.md")
-    p_gen.set_defaults(func=cmd_generate_markdown)
-
-    p_yt = sub.add_parser("export-youtube", help="Export verified citations only for YouTube descriptions")
-    p_yt.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_yt.add_argument("--video", default=None, help="Filter by video slug")
-    p_yt.set_defaults(func=cmd_export_youtube)
-
-    p_sync = sub.add_parser(
-        "sync-metadata",
-        help="Deterministically sync verified deep institutional sources and canonical chapters into metadata_seo.md",
+    specs = (
+        ("migrate", "One-time migration from legacy مصادر.md and verification log", cmd_migrate, (
+            ("--episode", DEFAULT_EPISODE_SLUG, "Episode slug under videos/<slug>"),
+            ("--input-md", str(DEFAULT_MARKDOWN), "Path to legacy مصادر.md"),
+            ("--log", None, "Path to episode verification log (defaults to episode.json verification.log_filename)"),
+            ("--output", str(DEFAULT_CATALOG), "Output path for sources.json"),
+        )),
+        ("generate-markdown", "Deterministically regenerate plan/مصادر.md", cmd_generate_markdown, (
+            ("--catalog", str(DEFAULT_CATALOG), "Path to sources.json"),
+            ("--output", str(DEFAULT_MARKDOWN), "Output path for مصادر.md"),
+        )),
+        ("export-youtube", "Export verified citations only for YouTube descriptions", cmd_export_youtube, (
+            ("--catalog", str(DEFAULT_CATALOG), "Path to sources.json"),
+            ("--video", None, "Filter by video slug"),
+        )),
+        ("sync-metadata", "Deterministically sync verified deep institutional sources and canonical chapters into metadata_seo.md", cmd_sync_metadata, (
+            ("--episode", DEFAULT_EPISODE_SLUG, "Episode slug or path under videos/<slug>"),
+            ("--catalog", str(DEFAULT_CATALOG), "Path to sources.json"),
+            ("--metadata", None, "Path to videos/<episode>/metadata_seo.md"),
+        )),
+        ("sync-chapters", "Deterministically sync canonical chapters into metadata_seo.md, localization_manifest.json, and optional chapters.txt", cmd_sync_chapters, (
+            ("--episode", DEFAULT_EPISODE_SLUG, "Episode slug or path under videos/<slug>"),
+            ("--metadata", None, "Path to videos/<episode>/metadata_seo.md"),
+            ("--srt", None, "Path to videos/<episode>/captions/captions.ar.srt for timeline validation"),
+            ("--manifest", None, "Path to videos/<episode>/localization_manifest.json"),
+            ("--chapters-txt", None, "Optional output path for plain-text chapters.txt"),
+        )),
+        ("lint", "Validate schema, normalization, sync, chapter timeline, and optional verification log", cmd_lint, (
+            ("--episode", DEFAULT_EPISODE_SLUG, "Episode slug under videos/<slug>"),
+            ("--schema", str(DEFAULT_SCHEMA), "Path to sources.schema.json"),
+            ("--catalog", str(DEFAULT_CATALOG), "Path to sources.json"),
+            ("--markdown", str(DEFAULT_MARKDOWN), "Path to مصادر.md"),
+            ("--metadata", None, "Path to videos/<episode>/metadata_seo.md"),
+            ("--srt", None, "Optional SRT path for chapter-vs-caption timeline check"),
+            ("--manifest", None, "Optional localization_manifest.json path for 1:1 chapter sync check"),
+            ("--log", None, "Optional verification log to scan for missed domains"),
+        )),
     )
-    p_sync.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug or path under videos/<slug>")
-    p_sync.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_sync.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
-    p_sync.set_defaults(func=cmd_sync_metadata)
-
-    p_ch = sub.add_parser(
-        "sync-chapters",
-        help="Deterministically sync canonical chapters into metadata_seo.md, localization_manifest.json, and optional chapters.txt",
-    )
-    p_ch.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug or path under videos/<slug>")
-    p_ch.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
-    p_ch.add_argument("--srt", default=None, help="Path to videos/<episode>/captions/captions.ar.srt for timeline validation")
-    p_ch.add_argument("--manifest", default=None, help="Path to videos/<episode>/localization_manifest.json")
-    p_ch.add_argument("--chapters-txt", default=None, help="Optional output path for plain-text chapters.txt")
-    p_ch.add_argument(
-        "--from-srt",
-        action="store_true",
-        help="Dynamically resolve chapter timestamps from spoken Arabic anchors in --srt",
-    )
-    p_ch.set_defaults(func=cmd_sync_chapters)
-
-    p_lint = sub.add_parser("lint", help="Validate schema, normalization, sync, chapter timeline, and optional verification log")
-    p_lint.add_argument("--episode", default=DEFAULT_EPISODE_SLUG, help="Episode slug under videos/<slug>")
-    p_lint.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to sources.schema.json")
-    p_lint.add_argument("--catalog", default=str(DEFAULT_CATALOG), help="Path to sources.json")
-    p_lint.add_argument("--markdown", default=str(DEFAULT_MARKDOWN), help="Path to مصادر.md")
-    p_lint.add_argument("--metadata", default=None, help="Path to videos/<episode>/metadata_seo.md")
-    p_lint.add_argument("--srt", default=None, help="Optional SRT path for chapter-vs-caption timeline check")
-    p_lint.add_argument("--manifest", default=None, help="Optional localization_manifest.json path for 1:1 chapter sync check")
-    p_lint.add_argument("--log", default=None, help="Optional verification log to scan for missed domains")
-    p_lint.set_defaults(func=cmd_lint)
-
+    for name, desc, fn, arg_specs in specs:
+        sp = sub.add_parser(name, help=desc)
+        for flag, default, help_text in arg_specs:
+            sp.add_argument(flag, default=default, help=help_text)
+        if name == "sync-chapters":
+            sp.add_argument("--from-srt", action="store_true", help="Dynamically resolve chapter timestamps from spoken Arabic anchors in --srt")
+        sp.set_defaults(func=fn)
     return parser
 
 

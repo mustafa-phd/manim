@@ -521,7 +521,7 @@ class S72Protests(ShotScene):
             width=5.20,
             height=0.10,
             depth=0.08,
-            label_size=SIZE.body + 4,
+            label_size=28,
             label_weight="Regular",
         )
         l_body = ar_body_line("ضياع المخصصات", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
@@ -695,7 +695,8 @@ class S74CourtCase(ShotScene):
         vdiv = divider(color=C.BORDER, height=0.85, orientation="v", stroke_width=1.4, opacity=0.38)
         notes_row = rtl_row(r_note, vdiv, l_note, buff=0.36)
 
-        body = VGroup(scale_grp, divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45), notes_row).arrange(DOWN, buff=0.24)
+        h_div = divider(color=GOLD, width=10.6, stroke_width=2.0, opacity=0.45)
+        body = VGroup(scale_grp, h_div, notes_row).arrange(DOWN, buff=0.24)
         grid.place_in_body(body, header_mob=hdr, gap=0.44)
 
         attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.2)
@@ -720,7 +721,7 @@ class S74CourtCase(ShotScene):
             return UpdateFromAlphaFunc(scale_grp, _swing, run_time=1.45, rate_func=EASE.standard)
 
         cine(
-            self, p, hdr, [scale_grp, notes_row],
+            self, p, hdr, [scale_grp, h_div, notes_row],
             motion=play_motion(_court_swing, lambda: _pulse_seq((r_note, l_note), scale=1.05, run_time=0.75)),
             place_head=False, fg_motion=[("float", scale_grp, {"amp": 0.03, "freq": 1.4})],
         )

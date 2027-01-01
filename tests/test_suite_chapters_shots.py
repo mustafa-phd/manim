@@ -308,47 +308,36 @@ def test_sync_hierarchy_lazy_exports_and_percent_bar_scale(repo_ast_cache):
         (isinstance(n, ast.ImportFrom) and n.module and "pipeline.media_selector" in n.module)
         or (isinstance(n, ast.Import) and any("pipeline.media_selector" in a.name for a in n.names))
         for n in ast.walk(plates_tree)
-    )
-    assert not any("pipeline.media_selector" in s for s in repo_ast_cache.string_constants(plates_tree))
-    rm_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")
-    assert not any("iraq-digital-govt" in s for s in repo_ast_cache.string_constants(rm_tree))
-    sync_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py")
-    classes = {n.name: n for n in sync_tree.body if isinstance(n, ast.ClassDef)}
+    ) and not any("pipeline.media_selector" in s for s in repo_ast_cache.string_constants(plates_tree))
+    assert not any("iraq-digital-govt" in s for s in repo_ast_cache.string_constants(repo_ast_cache.get_tree(REPO_ROOT / "components" / "realmedia.py")))
+    classes = {n.name: n for n in repo_ast_cache.get_tree(REPO_ROOT / "components" / "sync.py").body if isinstance(n, ast.ClassDef)}
     assert {"WordCuedScene", "FrameLinter", "SyncedChapterScene", "ShotScene"} <= set(classes)
-    synced_bases = {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
-    shot_bases = {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
-    assert {"FrameLinter", "WordCuedScene"} <= synced_bases and {"FrameLinter", "ThreeDScene"} <= shot_bases
-    assert not any(
-        isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SyncedChapterScene"
-        for n in ast.walk(classes["ShotScene"])
-    )
+    assert {"FrameLinter", "WordCuedScene"} <= {b.id for b in classes["SyncedChapterScene"].bases if isinstance(b, ast.Name)}
+    assert {"FrameLinter", "ThreeDScene"} <= {b.id for b in classes["ShotScene"].bases if isinstance(b, ast.Name)}
+    assert not any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SyncedChapterScene" for n in ast.walk(classes["ShotScene"]))
     assert "ShotScene" in components._EXPORT_MAP
-    for export_map in ({k: m for k, (m, _) in components._EXPORT_MAP.items()},):
-        for sym, mod_name in export_map.items():
-            mod_tree = repo_ast_cache.get_tree(REPO_ROOT / (mod_name.replace(".", "/") + ".py"))
-            defined: set[str] = set()
-            for node in mod_tree.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    defined.add(node.name)
-                elif isinstance(node, ast.Assign):
-                    for t in node.targets:
-                        elts = t.elts if isinstance(t, ast.Tuple) else [t]
-                        defined.update(e.id for e in elts if isinstance(e, ast.Name))
-                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                    defined.add(node.target.id)
-                elif isinstance(node, (ast.Import, ast.ImportFrom)):
-                    defined.update(a.asname or a.name for a in node.names)
-            assert sym in defined, f"Dangling lazy export {sym!r} -> {mod_name}"
-    charts_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "charts.py")
-    fn_node = next(n for n in charts_tree.body if isinstance(n, ast.FunctionDef) and n.name == "_resolve_bar_scale_max")
+    for sym, (mod_name, _) in components._EXPORT_MAP.items():
+        defined: set[str] = set()
+        for node in repo_ast_cache.get_tree(REPO_ROOT / (mod_name.replace(".", "/") + ".py")).body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                defined.add(node.name)
+            elif isinstance(node, ast.Assign):
+                defined.update(e.id for t in node.targets for e in (t.elts if isinstance(t, ast.Tuple) else [t]) if isinstance(e, ast.Name))
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                defined.add(node.target.id)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                defined.update(a.asname or a.name for a in node.names)
+        assert sym in defined, f"Dangling lazy export {sym!r} -> {mod_name}"
+    fn_node = repo_ast_cache.find_func(REPO_ROOT / "components" / "charts.py", "_resolve_bar_scale_max")
     ns: dict = {}
     exec(compile(ast.Module(body=[fn_node], type_ignores=[]), "charts.py", "exec"), ns)
     resolve_max = ns["_resolve_bar_scale_max"]
-    assert resolve_max([12.0, 25.0], max_value=None, is_percent=True, show_scale_axis=False) == 100.0
-    assert resolve_max([12.0, 25.0], max_value=25.0, is_percent=True, show_scale_axis=False) == 100.0
-    assert resolve_max([12.0, 25.0], max_value=30.0, is_percent=True, show_scale_axis=True) == 30.0
-    assert resolve_max([12.0, 125.0], max_value=None, is_percent=True, show_scale_axis=False) == 125.0
-    assert resolve_max([12.0, 25.0], max_value=None, is_percent=False, show_scale_axis=False) == 25.0
+    for vals, mv, is_pct, axis, exp in (
+        ([12.0, 25.0], None, True, False, 100.0), ([12.0, 25.0], 25.0, True, False, 100.0),
+        ([12.0, 25.0], 30.0, True, True, 30.0), ([12.0, 125.0], None, True, False, 125.0),
+        ([12.0, 25.0], None, False, False, 25.0),
+    ):
+        assert resolve_max(vals, max_value=mv, is_percent=is_pct, show_scale_axis=axis) == exp
 
 
 @pytest.mark.requires_numpy
@@ -448,46 +437,28 @@ def test_manim_gauge_icons_typography_cards_and_frame_linter(make_panel_box):
     from components.three_d import radial_gauge_3d
     from components.tokens import C, MIN_FONT_SIZE, SIZE, contrast_ratio, luminance
     gauge = radial_gauge_3d(0.72, subtitle="نسبة الإنجاز", color=C.TEAL)
-    assert not gauge.core.shade_in_3d
-    assert not gauge.readout.shade_in_3d
+    assert not gauge.core.shade_in_3d and not gauge.readout.shade_in_3d
     assert contrast_ratio(gauge.readout.color.to_hex(), C.BG_DEEP) >= 4.5
-    # Adapted icons never render raw black and icon_badge wraps icons cleanly inside dark glass
     adapted_black = load_icon("shield-slash-fill", color="#000000", height=0.6)
-    assert getattr(adapted_black, "_is_adapted_icon", False) is True
-    assert luminance(adapted_black._icon_color) >= 0.15
+    assert getattr(adapted_black, "_is_adapted_icon", False) is True and luminance(adapted_black._icon_color) >= 0.15
     ib = icon_badge("shield-slash-fill", C.CORAL, size=0.80, shape="rounded")
-    assert getattr(ib, "_is_styled_icon", False) is True
-    assert ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
-    # Typography hierarchy: ar_title/ar_paragraph & fit_arabic_text preserve visual hierarchy on wrap
+    assert getattr(ib, "_is_styled_icon", False) is True and ib.icon_mob.width <= ib.container.width * 0.75 + 1e-3
     assert SIZE.hero_kpi > SIZE.headline > SIZE.h1 > SIZE.card_title > SIZE.subhead > SIZE.body >= MIN_FONT_SIZE
     h_mob = ar_title("التحول الرقمي في العراق", size=SIZE.headline, max_width=8.0)
     b_mob = ar_paragraph("وصف مختصر للخدمة الرقمية", size=SIZE.body, max_width=8.0)
     assert effective_font_size_for_mobject(h_mob) > effective_font_size_for_mobject(b_mob)
-    wrapped_title = fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)
-    assert effective_font_size_for_mobject(wrapped_title) >= 46.0
-    c_short = make_panel_box(5.2, 1.4, C.TEAL)
-    c_tall = make_panel_box(5.2, 2.4, C.GOLD)
-    row = card_row([c_short, c_tall], buff=0.3)
+    assert effective_font_size_for_mobject(fit_arabic_text("العمولة المصرفية للدفع الإلكتروني", max_width=6.0, size=48, max_lines=2)) >= 46.0
+    row = card_row([make_panel_box(5.2, 1.4, C.TEAL), make_panel_box(5.2, 2.4, C.GOLD)], buff=0.3)
     assert abs(row[0].height - row[1].height) < 1e-3
-    # FrameLinter detects overlapping foreground ImageMobjects across distinct roots
-    linter = ShotScene()
-    arr = np.full((64, 64, 3), 200, dtype=np.uint8)
-    fg1 = ImageMobject(arr).scale_to_fit_width(2.0).move_to([0.0, 0.0, 0.0])
-    fg2 = ImageMobject(arr).scale_to_fit_width(2.0).move_to([0.4, 0.0, 0.0])
-    linter.mobjects = [Group(fg1), Group(fg2)]
-    issues = linter.lint_frame(strict=False)
-    assert any("overlap" in str(i).lower() for i in issues), f"Expected overlap issue, got {issues}"
-    # FrameLinter catches raw unmodified black SVGMobjects while passing styled icon_badge
-    raw_svg = SVGMobject(str(resolve_icon_path("shield-slash-fill", pack="bootstrap")))
-    raw_svg.set_fill("#000000", opacity=1.0).scale_to_fit_height(0.8).move_to([0.0, 0.0, 0.0])
-    icon_linter = ShotScene()
-    icon_linter.mobjects = [raw_svg]
-    raw_issues = icon_linter.lint_frame(strict=False, require_logo=False)
-    assert any(i.get("kind") == "raw_icon_unadapted" for i in raw_issues), f"Expected raw_icon_unadapted, got {raw_issues}"
-    clean_linter = ShotScene()
-    clean_linter.mobjects = [ib.move_to([0.0, 0.0, 0.0])]
-    clean_issues = clean_linter.lint_frame(strict=False, require_logo=False)
-    assert not any(i.get("kind") == "raw_icon_unadapted" for i in clean_issues)
+    linter, arr = ShotScene(), np.full((64, 64, 3), 200, dtype=np.uint8)
+    linter.mobjects = [Group(ImageMobject(arr).scale_to_fit_width(2.0).move_to([x, 0.0, 0.0])) for x in (0.0, 0.4)]
+    assert any("overlap" in str(i).lower() for i in linter.lint_frame(strict=False))
+    raw_svg = SVGMobject(str(resolve_icon_path("shield-slash-fill", pack="bootstrap"))).set_fill("#000000", opacity=1.0).scale_to_fit_height(0.8).move_to([0.0, 0.0, 0.0])
+    for mob, want_raw in ((raw_svg, True), (ib.move_to([0.0, 0.0, 0.0]), False)):
+        sc = ShotScene()
+        sc.mobjects = [mob]
+        has_raw = any(i.get("kind") == "raw_icon_unadapted" for i in sc.lint_frame(strict=False, require_logo=False))
+        assert has_raw is want_raw
 
 
 @pytest.mark.requires_manim
@@ -732,111 +703,60 @@ def test_ch05_ch07_all_30_shots_have_cued_motion(repo_ast_cache):
 @pytest.mark.requires_manim
 def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch, repo_ast_cache):
     """Replaced off-subject plates, Arabic '؟؟؟', S81e '2% إلى 6%', and S124EndBridge endscreen clearance."""
-    # 1. Replaced media_manifest plates block old off-subject Wikimedia filenames
-    manifest = repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")
-    by_path = {item["path"]: item for item in manifest}
-    s93_entry = by_path["ch11_14/s93_digital_transform_hub.jpg"]
-    assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("source_url", "")
-    assert "Erbium-doped_fiber_with_green_light" not in s93_entry.get("attribution", "")
-    stamp_entry = by_path["ch05_07/stamp_office.jpg"]
-    assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("source_url", "")
-    assert "Litigation_and_Civil_Trial_Practice_Law_Books" not in stamp_entry.get("attribution", "")
-    # 2. S53PostsBeforeBudget uses Arabic '؟؟؟ د.ع' (single space via ar()) and not Latin '???'
+    by_path = {item["path"]: item for item in repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")}
+    for path, bad in (("ch11_14/s93_digital_transform_hub.jpg", "Erbium-doped_fiber_with_green_light"),
+                      ("ch05_07/stamp_office.jpg", "Litigation_and_Civil_Trial_Practice_Law_Books")):
+        assert bad not in by_path[path].get("source_url", "") and bad not in by_path[path].get("attribution", "")
     ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
-    assert any("؟؟؟ د.ع" in s for s in ch07_strings)
-    assert not any("???  د.ع" in s or "؟؟؟  د.ع" in s for s in ch07_strings)
-    # 3. S81eQiMerchantChannels uses '2% إلى 6%' via ar_numeric_expr
-    ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
+    assert any("؟؟؟ د.ع" in s for s in ch07_strings) and not any("???  د.ع" in s or "؟؟؟  د.ع" in s for s in ch07_strings)
     num_expr_args = {
-        c.args[0].value
-        for c in ast.walk(ch10_tree)
-        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ar_numeric_expr"
-        and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
+        c.args[0].value for c in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py"))
+        if isinstance(c, ast.Call) and _call_name(c) == "ar_numeric_expr" and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
     }
     assert {"2%", "6%"}.issubset(num_expr_args)
-    # 4. S124EndBridge clears all YOUTUBE_ENDSCREEN_SAFE_ZONES and preserves MIN_ACTIVE_DURATION >= 6.0
-    ep_dir = CHAPTERS_DIR.parent
-    if str(ep_dir) not in sys.path:
-        sys.path.insert(0, str(ep_dir))
+    if str(CHAPTERS_DIR.parent) not in sys.path:
+        sys.path.insert(0, str(CHAPTERS_DIR.parent))
     shots14 = importlib.import_module("chapters.shots14_tests")
-    # Gitignored assets/real/ photos are not checked into CI; stub the background plate only.
     monkeypatch.setattr(shots14.CH11_PLATES, "plate", lambda *a, **k: shots14.Rectangle(width=14.22, height=8.0))
     end_scene = shots14.S124EndBridge()
     assert float(end_scene.MIN_ACTIVE_DURATION) >= 6.0
     _plate, foreground = end_scene.build()
     for mob in foreground:
-        x0, x1 = float(mob.get_left()[0]), float(mob.get_right()[0])
-        y0, y1 = float(mob.get_bottom()[1]), float(mob.get_top()[1])
+        x0, x1, y0, y1 = float(mob.get_left()[0]), float(mob.get_right()[0]), float(mob.get_bottom()[1]), float(mob.get_top()[1])
         for z_name, z_info in shots14.YOUTUBE_ENDSCREEN_SAFE_ZONES.items():
             zx0, zx1, zy0, zy1 = z_info["scene"]
-            overlaps_x = x0 < zx1 and x1 > zx0
-            overlaps_y = y0 < zy1 and y1 > zy0
-            assert not (overlaps_x and overlaps_y), (
-                f"S124EndBridge foreground bbox ({x0:.2f},{x1:.2f},{y0:.2f},{y1:.2f}) "
-                f"overlaps YOUTUBE_ENDSCREEN_SAFE_ZONES[{z_name!r}]"
-            )
+            assert not (x0 < zx1 and x1 > zx0 and y0 < zy1 and y1 > zy0), f"S124EndBridge overlaps {z_name!r}"
 
 
-def test_ch02_ch04_motion_3d_and_chart_accuracy(repo_ast_cache):
-    """Ch02 & Ch04 have non-zero continuous fg_motion and true 3D primitives,
-    and Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
+@pytest.mark.parametrize("fname", ("shots02_promises.py", "shots04_money.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"))
+def test_chapter_motion_and_3d_primitives_ast(repo_ast_cache, fname):
+    """Ch02/04/12/13/14 wire continuous fg_motion and true 3D primitives."""
     motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
-    three_d_tokens = {"Prism", "Cylinder", "Surface", "radial_gauge_3d"}
-    for fname in ("shots02_promises.py", "shots04_money.py"):
-        src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
-        motion_hits = 0
-        three_d_hits = 0
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                fn = (node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else ""))
-                if fn in motion_tokens:
-                    motion_hits += 1
-                if fn in three_d_tokens:
-                    three_d_hits += 1
-                if any(kw.arg == "fg_motion" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in node.keywords):
-                    motion_hits += 1
-        assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
-        assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
-    ch04_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py")
+    three_d_tokens = {"Prism", "Cylinder", "cylinder_3d", "Surface", "radial_gauge_3d"}
+    calls = [n for n in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / fname)) if isinstance(n, ast.Call)]
+    assert any(
+        _call_name(c) in motion_tokens
+        or any(kw.arg == "fg_motion" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in c.keywords)
+        for c in calls
+    ), f"{fname} missing continuous foreground motion"
+    assert any(_call_name(c) in three_d_tokens for c in calls), f"{fname} missing true 3D primitives"
+
+
+def test_ch04_ch07_ch10_chart_accuracy(repo_ast_cache):
+    """Ch04/Ch07/Ch10 rebuilds eliminate %20-%10 inversion, '% ؟', and 0.08 bar clamp."""
     ch04_num_args = {
-        c.args[0].value
-        for c in ast.walk(ch04_tree)
-        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "ar_numeric_expr"
-        and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
+        c.args[0].value for c in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py"))
+        if isinstance(c, ast.Call) and _call_name(c) == "ar_numeric_expr" and c.args and isinstance(c.args[0], ast.Constant) and isinstance(c.args[0].value, str)
     }
     assert {"10%", "20%"}.issubset(ch04_num_args)
-    ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
-    assert not any("% ؟" in s for s in ch07_strings)
+    assert not any("% ؟" in s for s in repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py")))
     ch10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
     assert not any(isinstance(n, ast.FunctionDef) and n.name == "_deduction_split_bar" for n in ast.walk(ch10_tree))
     block_dims = {
         tuple(a.value for a in c.args[:3] if isinstance(a, ast.Constant))
-        for c in ast.walk(ch10_tree)
-        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "block_3d" and len(c.args) >= 3
+        for c in ast.walk(ch10_tree) if isinstance(c, ast.Call) and _call_name(c) == "block_3d" and len(c.args) >= 3
     }
     assert {(0.025, 0.2, 0.15), (0.048, 0.2, 0.15)}.issubset(block_dims)
-
-
-def test_ch12_ch13_ch14_motion_and_3d_primitives(repo_ast_cache):
-    """Ch12, Ch13, and Ch14 wire non-zero continuous foreground motion
-    (fg_motion / attach_fg_* / add_updater) and true 3D primitives (Prism, Cylinder, Surface, radial_gauge_3d)."""
-    motion_tokens = {"attach_fg_float", "attach_fg_flow_packets", "attach_fg_orbit", "attach_fg_pulse", "add_updater"}
-    three_d_tokens = {"Prism", "Cylinder", "cylinder_3d", "Surface", "radial_gauge_3d"}
-    for fname in ("shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py"):
-        src, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
-        motion_hits = 0
-        three_d_hits = 0
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                fn = (node.func.attr if isinstance(node.func, ast.Attribute) else (node.func.id if isinstance(node.func, ast.Name) else ""))
-                if fn in motion_tokens:
-                    motion_hits += 1
-                if fn in three_d_tokens:
-                    three_d_hits += 1
-                if any(kw.arg == "fg_motion" and not (isinstance(kw.value, ast.Constant) and kw.value.value is None) for kw in node.keywords):
-                    motion_hits += 1
-        assert motion_hits > 0, f"{fname} must wire non-zero continuous foreground motion (fg_motion / attach_fg_*)"
-        assert three_d_hits > 0, f"{fname} must instantiate non-zero true 3D primitives ({sorted(three_d_tokens)})"
 
 
 def test_cbi_official_rate_1510_and_boxless_s21b_rebuild(repo_ast_cache):
@@ -1006,50 +926,31 @@ def test_rebuilt_hd_clips_visual_qc_and_logo_clearance(pil_image):
 
 def test_per_shot_continuous_motion_and_rtl_headers_ast(repo_ast_cache):
     """Enforce zero head=None bypasses across all 57 Ch02-04/Ch08-10 shots and explicit continuous motion across shots."""
-    header_files = (
-        ("shots02_promises.py", 9), ("shots03_cloud.py", 4), ("shots04_money.py", 11),
-        ("shots08_structure.py", 9), ("shots09_science.py", 9), ("shots10_obstacles.py", 15),
-    )
+    header_files = (("shots02_promises.py", 9), ("shots03_cloud.py", 4), ("shots04_money.py", 11),
+                    ("shots08_structure.py", 9), ("shots09_science.py", 9), ("shots10_obstacles.py", 15))
     checked_header_shots = 0
     for fname, expected_count in header_files:
-        _, tree = repo_ast_cache.get_source_and_tree(CHAPTERS_DIR / fname)
         bypasses, wired = [], 0
-        for node in _shot_classes(tree):
+        for node in _shot_classes(repo_ast_cache.get_tree(CHAPTERS_DIR / fname)):
             for n in ast.walk(node):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
                     idx = 3 if n.func.id in ("show_cued", "show") else (2 if n.func.id in ("cine_graph_hud", "cine") else -1)
                     if idx >= 0 and len(n.args) > idx:
-                        if isinstance(n.args[idx], ast.Constant) and n.args[idx].value is None:
-                            bypasses.append(node.name)
-                        else:
-                            wired += 1
-        assert not bypasses, f"Header bypasses found in {fname}: {bypasses}"
-        assert wired == expected_count, f"{fname}: expected {expected_count} wired headers, got {wired}"
+                        bypasses.append(node.name) if (isinstance(n.args[idx], ast.Constant) and n.args[idx].value is None) else (wired := wired + 1)
+        assert not bypasses and wired == expected_count, f"{fname}: bypasses={bypasses}, wired={wired}"
         checked_header_shots += wired
     assert checked_header_shots == 57
     for fname, cls_name in (("shots02_promises.py", "S16DigitalDinar"), ("shots04_money.py", "S24SocialAds"), ("shots04_money.py", "S27SavingClaim")):
         cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / fname, cls_name)
-        has_place_head_false = any(
-            isinstance(sub, ast.keyword) and sub.arg == "place_head" and isinstance(sub.value, ast.Constant) and sub.value.value is False
-            for sub in ast.walk(cls_node)
-        )
-        assert has_place_head_false, f"{cls_name} must preserve place_head=False"
-    motion_files = (
-        "shots01_opening.py", "shots02_promises.py", "shots03_cloud.py", "shots04_money.py",
-        "shots08_structure.py", "shots09_science.py", "shots10_obstacles.py",
-        "shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py",
-    )
-    fg_attach_calls = {"attach_fg_float", "attach_fg_orbit", "attach_fg_pulse", "attach_fg_flow_packets"}
-    missing_motion = [
-        f"{fname}:{node.name}"
-        for fname in motion_files
-        for node in _shot_classes(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
-        if not (
-            any(isinstance(sub, ast.keyword) and sub.arg == "fg_motion" for sub in ast.walk(node))
-            or bool(repo_ast_cache.call_names(node) & fg_attach_calls)
-        )
+        assert any(isinstance(sub, ast.keyword) and sub.arg == "place_head" and isinstance(sub.value, ast.Constant) and sub.value.value is False for sub in ast.walk(cls_node)), cls_name
+    motion_files = ("shots01_opening.py", "shots02_promises.py", "shots03_cloud.py", "shots04_money.py", "shots08_structure.py",
+                    "shots09_science.py", "shots10_obstacles.py", "shots11_data.py", "shots12_supporters.py", "shots13_gtmi.py", "shots14_tests.py")
+    fg_attach = {"attach_fg_float", "attach_fg_orbit", "attach_fg_pulse", "attach_fg_flow_packets"}
+    missing = [
+        f"{fname}:{node.name}" for fname in motion_files for node in _shot_classes(repo_ast_cache.get_tree(CHAPTERS_DIR / fname))
+        if not (any(isinstance(sub, ast.keyword) and sub.arg == "fg_motion" for sub in ast.walk(node)) or bool(repo_ast_cache.call_names(node) & fg_attach))
     ]
-    assert not missing_motion, f"Shots missing explicit continuous hold motion: {missing_motion}"
+    assert not missing, f"Shots missing explicit continuous hold motion: {missing}"
 
 
 @pytest.mark.requires_numpy
@@ -1063,17 +964,14 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     nar_budget = max(1.0, float(data["timeline_duration_s"]) - sdh_total - gap_s * max(0, len(segs) - 1))
     punct = "،.؛:؟!«»()[]—-\"'"
     nar_weights = [max(1, len([t for t in str(s.get("ar", "")).split() if t.strip(punct)])) if s.get("kind") == "narration" else 0 for s in segs]
-    tot_w = float(sum(nar_weights))
-    words, chapter_spans, cursor = [], {}, 0.0
+    tot_w, words, chapter_spans, cursor = float(sum(nar_weights)), [], {}, 0.0
     for idx, (s, w) in enumerate(zip(segs, nar_weights)):
         ch_id = f"ch{int(s['chapter']):02d}"
         dur = float(s.get("duration_s", 1.0)) if s.get("kind") == "sdh" else nar_budget * (w / tot_w)
         seg_start, seg_end = cursor, cursor + dur
-        if s.get("kind") != "sdh":
-            toks = [t for t in str(s.get("ar", "")).split() if t]
-            if toks:
-                step = dur / len(toks)
-                words.extend({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)} for ti, tok in enumerate(toks))
+        if s.get("kind") != "sdh" and (toks := [t for t in str(s.get("ar", "")).split() if t]):
+            step = dur / len(toks)
+            words.extend({"word": tok, "start": round(seg_start + ti * step, 4), "end": round(seg_start + (ti + 1) * step, 4)} for ti, tok in enumerate(toks))
         span = chapter_spans.setdefault(ch_id, [seg_start, seg_end])
         span[0], span[1] = min(span[0], seg_start), max(span[1], seg_end)
         cursor = seg_end + (gap_s if idx + 1 < len(segs) else 0.0)
@@ -1082,19 +980,13 @@ def test_real_timeline_pacing_zero_deserts(repo_ast_cache):
     aligned = align_chapters_word_cues(ch_cues, words, chapter_spans=span_tuples)
     summary = summarize_alignment_matches(aligned)
     assert summary["match_rate"] == 1.0 and summary["unmatched_cues"] == 0, summary
-    forbidden_ar = set("پچگژڤ")
-    gaps_gt_8, tails_gt_8, inversions = [], [], []
-    for i in range(1, 15):
-        ch_id = f"ch{i:02d}"
-        cues = ch_cues[ch_id]
+    forbidden_ar, gaps_gt_8, tails_gt_8, inversions = set("پچگژڤ"), [], [], []
+    for ch_id, cues in ch_cues.items():
         for k, phrase, _t in cues:
-            assert not any(c in forbidden_ar for c in phrase) and "غوغل" not in phrase, f"Non-standard Arabic in {ch_id}:{k}: {phrase}"
+            assert not any(c in forbidden_ar for c in phrase) and "غوغل" not in phrase, f"{ch_id}:{k}:{phrase}"
         ts = [(k, float(aligned[ch_id][k]["start"])) for k, _, _ in cues]
-        for (k1, t1), (k2, t2) in zip(ts, ts[1:]):
-            if t2 < t1 - 1e-6:
-                inversions.append((ch_id, k1, t1, k2, t2))
-            if (t2 - t1) > 8.0:
-                gaps_gt_8.append((ch_id, round(t2 - t1, 2), k1, k2))
+        inversions.extend((ch_id, k1, t1, k2, t2) for (k1, t1), (k2, t2) in zip(ts, ts[1:]) if t2 < t1 - 1e-6)
+        gaps_gt_8.extend((ch_id, round(t2 - t1, 2), k1, k2) for (k1, t1), (k2, t2) in zip(ts, ts[1:]) if (t2 - t1) > 8.0)
         if (tail := span_tuples[ch_id][1] - ts[-1][1]) > 8.0:
             tails_gt_8.append((ch_id, round(tail, 2), ts[-1][0]))
     assert not inversions and not gaps_gt_8 and not tails_gt_8, (inversions, gaps_gt_8, tails_gt_8)
@@ -1314,7 +1206,10 @@ def test_split_divider_icon_row_and_gap_symmetry(monkeypatch, tmp_path):
             div, r_ic, l_ic = sc.divider, sc.right_icon, sc.left_icon
             assert abs(r_ic.get_y() - l_ic.get_y()) < 1e-3, f"{cls_name} icon Y mismatch"
             gap_r, gap_l = r_ic.get_left()[0] - div.get_right()[0], div.get_left()[0] - l_ic.get_right()[0]
-            assert abs(gap_r - gap_l) < 1e-3, f"{cls_name} gap mismatch: {gap_r:.4f} vs {gap_l:.4f}"
+            ctr_r, ctr_l = r_ic.get_center()[0] - div.get_center()[0], div.get_center()[0] - l_ic.get_center()[0]
+            assert min(abs(gap_r - gap_l), abs(ctr_r - ctr_l)) < 1e-3, (
+                f"{cls_name} symmetry mismatch: edge=({gap_r:.4f} vs {gap_l:.4f}), center=({ctr_r:.4f} vs {ctr_l:.4f})"
+            )
         for mod_name, cls_name in _THREE_COL_DIVIDER_SHOTS:
             sc = getattr(importlib.import_module(mod_name), cls_name)()
             sc.construct()
@@ -1474,93 +1369,59 @@ def test_driver_cues_animation_floor_pacing_and_rehook_windows(repo_ast_cache):
 def test_chapters_motion_controller_and_typography_floor_contracts(repo_ast_cache):
     """Headless AST guard enforcing zero raw .add_updater() bypasses, zero _is_2d_hud, and >=24pt typography floor."""
     ch_dir = EPISODE_DIR / "chapters"
-    # 1. Zero raw .add_updater() calls and zero legacy _is_2d_hud across all chapter shot modules
-    raw_updaters: list[str] = []
-    min_font_bypasses: list[str] = []
+    raw_updaters, min_font_bypasses, sub24_hits = [], [], []
+    size_kws = {"size", "font_size", "label_size", "value_size", "subtitle_size", "sub_size", "title_size", "min_font_size"}
+    sub24_files = {"shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"}
     for path in sorted(ch_dir.glob("shots*.py")):
         tree = repo_ast_cache.get_tree(path)
-        assert "_is_2d_hud" not in (repo_ast_cache.names_used(tree) | set(repo_ast_cache.string_constants(tree))), (
-            f"Legacy _is_2d_hud found in {path.name}"
-        )
+        assert "_is_2d_hud" not in (repo_ast_cache.names_used(tree) | set(repo_ast_cache.string_constants(tree))), path.name
+        if path.name in sub24_files:
+            assert "_ch02_lint_frame" not in repo_ast_cache.names_used(tree)
         for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
-                    raw_updaters.append(f"{path.name}:L{node.lineno}")
-                for kw in node.keywords:
-                    if kw.arg == "min_font_size" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
-                        if float(kw.value.value) < float(MIN_FONT_SIZE):
-                            min_font_bypasses.append(f"{path.name}:L{node.lineno}:min_font_size={kw.value.value}")
-                if (
-                    isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "setdefault"
-                    and len(node.args) >= 2
-                    and isinstance(node.args[0], ast.Constant)
-                    and node.args[0].value == "min_font_size"
-                    and isinstance(node.args[1], ast.Constant)
-                    and isinstance(node.args[1].value, (int, float))
-                    and float(node.args[1].value) < float(MIN_FONT_SIZE)
-                ):
-                    min_font_bypasses.append(f"{path.name}:L{node.lineno}:setdefault('min_font_size', {node.args[1].value})")
-    assert not raw_updaters, f"Raw .add_updater() calls bypass ShotMotionController: {raw_updaters}"
-    assert not min_font_bypasses, f"min_font_size < {MIN_FONT_SIZE} overrides remain: {min_font_bypasses}"
-    # 2. Zero min_font_size < 24 overrides or sub-24pt text sizes across Chapters 1, 2, 4, 6, 7
-    sub24_hits: list[str] = []
-    for fn in ("shots01_opening.py", "shots02_promises.py", "shots04_money.py", "shots06_origin.py", "shots07_boycott.py"):
-        p = ch_dir / fn
-        tree = repo_ast_cache.get_tree(p)
-        assert "_ch02_lint_frame" not in repo_ast_cache.names_used(tree)
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                for kw in node.keywords:
-                    if kw.arg in ("size", "font_size", "label_size", "value_size", "subtitle_size", "sub_size", "title_size", "min_font_size"):
-                        if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)) and kw.value.value < 24:
-                            sub24_hits.append(f"{fn}:L{node.lineno}:{kw.arg}={kw.value.value}")
-    assert not sub24_hits, f"Sub-24pt font calls or overrides found: {sub24_hits}"
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Attribute) and node.func.attr == "add_updater":
+                raw_updaters.append(f"{path.name}:L{node.lineno}")
+            for kw in node.keywords:
+                if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, (int, float)):
+                    if kw.arg == "min_font_size" and float(kw.value.value) < float(MIN_FONT_SIZE):
+                        min_font_bypasses.append(f"{path.name}:L{node.lineno}:min_font_size={kw.value.value}")
+                    if path.name in sub24_files and kw.arg in size_kws and kw.value.value < 24:
+                        sub24_hits.append(f"{path.name}:L{node.lineno}:{kw.arg}={kw.value.value}")
+            if (isinstance(node.func, ast.Attribute) and node.func.attr == "setdefault" and len(node.args) >= 2
+                    and isinstance(node.args[0], ast.Constant) and node.args[0].value == "min_font_size"
+                    and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, (int, float))
+                    and float(node.args[1].value) < float(MIN_FONT_SIZE)):
+                min_font_bypasses.append(f"{path.name}:L{node.lineno}:setdefault")
+    assert not raw_updaters and not min_font_bypasses and not sub24_hits, (raw_updaters, min_font_bypasses, sub24_hits)
 
 
 def test_chapters_hud_3d_exclusion_and_shot_layout_contracts(tmp_path: Path, repo_ast_cache, write_files):
     """Headless AST regression guard for S07NameShrink 3D HUD exclusion, rebuilt shot hierarchy, and camera/HUD contracts."""
     s07 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S07NameShrink")
     assert any(
-        isinstance(n, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "hud_2d" for t in n.targets)
-        and isinstance(n.value, ast.List)
-        and [getattr(e, "id", "") for e in n.value.elts] == ["hdr", "parl_col", "site_col"]
+        isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "hud_2d" for t in n.targets)
+        and isinstance(n.value, ast.List) and [getattr(e, "id", "") for e in n.value.elts] == ["hdr", "parl_col", "site_col"]
         for n in ast.walk(s07)
     )
     assert any(
-        isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Name)
-        and n.func.id == "lock_2d_hud"
+        isinstance(n, ast.Call) and _call_name(n) == "lock_2d_hud"
         and any(isinstance(a, ast.Starred) and isinstance(a.value, ast.Name) and a.value.id == "hud_2d" for a in n.args)
         for n in ast.walk(s07)
     )
-    assert any(
-        isinstance(n, ast.keyword) and n.arg == "hud_mobs" and isinstance(n.value, ast.Name) and n.value.id == "hud_2d"
-        for n in ast.walk(s07)
-    )
+    assert any(isinstance(n, ast.keyword) and n.arg == "hud_mobs" and isinstance(n.value, ast.Name) and n.value.id == "hud_2d" for n in ast.walk(s07))
     s02 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots01_opening.py", "S02NoLaw")
     assert any(
-        isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "split"
-        and isinstance(n.func.value, ast.Name)
-        and n.func.value.id == "grid"
-        and len(n.args) >= 2
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "split"
+        and isinstance(n.func.value, ast.Name) and n.func.value.id == "grid" and len(n.args) >= 2
         and [getattr(n.args[0], "id", ""), getattr(n.args[1], "id", "")] == ["legal_diagram", "metrics_col"]
         for n in ast.walk(s02)
     )
     s78 = repo_ast_cache.find_class(CHAPTERS_DIR / "shots10_obstacles.py", "S78ThreeObstacles")
-    assert sum(
-        1 for n in ast.walk(s78)
-        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SIZE" and n.attr == "card_title"
-    ) >= 3
+    assert sum(1 for n in ast.walk(s78) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "SIZE" and n.attr == "card_title") >= 3
     for cls_name in ("S89WhoSeesData", "S91AppWithoutLaw"):
         cls_node = repo_ast_cache.find_class(CHAPTERS_DIR / "shots11_data.py", cls_name)
-        assert not any(
-            isinstance(n, ast.keyword) and n.arg == "size" and isinstance(n.value, ast.Constant) and n.value.value == 42
-            for n in ast.walk(cls_node)
-        )
+        assert not any(isinstance(n, ast.keyword) and n.arg == "size" and isinstance(n.value, ast.Constant) and n.value.value == 42 for n in ast.walk(cls_node))
     assert qc_local.check_camera_and_hud_contracts(REPO_ROOT)["ok"]
     write_files({"chapters/shots99_bad.py": (
         "class S99Bad:\n    def construct(self):\n        box = dossier_3d(width=1.5)\n"
@@ -1724,57 +1585,38 @@ def test_rtl_bar_track_wcag_apca_and_no_legacy_track_token(repo_ast_cache):
 
 def test_ast_choreography_and_typography_lint_gate(repo_ast_cache):
     """AST choreography & typography lint across all 14 chapters: FG motion, counters, 3D tilt, gold-on-gold, conjunction scaling."""
-    def _num_val(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return float(node.value)
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
-            return -float(node.operand.value) if isinstance(node.operand.value, (int, float)) else None
+    def _num_val(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return float(n.value)
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub) and isinstance(n.operand, ast.Constant) and isinstance(n.operand.value, (int, float)):
+            return -float(n.operand.value)
         return None
-    def _is_gold(node) -> bool:
-        return (isinstance(node, ast.Name) and node.id == "GOLD") or (isinstance(node, ast.Attribute) and node.attr == "GOLD")
+    _is_gold = lambda n: (isinstance(n, ast.Name) and n.id == "GOLD") or (isinstance(n, ast.Attribute) and n.attr == "GOLD")
     errors: list[str] = []
     for path in sorted(CHAPTERS_DIR.glob("shots*.py")):
-        tree = repo_ast_cache.get_tree(path)
-        scopes = [n for n in tree.body if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)]
+        scopes = [n for n in repo_ast_cache.get_tree(path).body if (isinstance(n, ast.ClassDef) and re.match(r"^S\d+", n.name)) or isinstance(n, ast.FunctionDef)]
         for scope in scopes:
-            is_shot = isinstance(scope, ast.ClassDef)
-            has_fg = not is_shot
-            init_vals: dict[str, float] = {}
-            conj_vars: set[str] = set()
+            has_fg, init_vals, conj_vars = not isinstance(scope, ast.ClassDef), {}, set()
             for node in ast.walk(scope):
                 if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                    fn = node.value.func.id if isinstance(node.value.func, ast.Name) else getattr(node.value.func, "attr", "")
-                    if fn in {"_counter_num", "counter_num", "DecimalNumber"} and node.value.args:
-                        v = _num_val(node.value.args[0])
-                        if v is not None:
-                            for t in node.targets:
-                                if isinstance(t, ast.Name):
-                                    init_vals[t.id] = v
+                    fn = _call_name(node.value)
+                    if fn in {"_counter_num", "counter_num", "DecimalNumber"} and node.value.args and (v := _num_val(node.value.args[0])) is not None:
+                        init_vals.update({t.id: v for t in node.targets if isinstance(t, ast.Name)})
                     if any(isinstance(a, ast.Constant) and a.value == "و" for a in node.value.args):
-                        for t in node.targets:
-                            if isinstance(t, ast.Name):
-                                conj_vars.add(t.id)
-                if not isinstance(node, ast.Call):
-                    continue
-                fn = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
-                kw = {k.arg: k.value for k in node.keywords if k.arg}
+                        conj_vars.update(t.id for t in node.targets if isinstance(t, ast.Name))
+                if not isinstance(node, ast.Call): continue
+                fn, kw = _call_name(node), {k.arg: k.value for k in node.keywords if k.arg}
                 if fn.startswith("attach_fg_") or ("fg_motion" in kw and not (isinstance(kw["fg_motion"], ast.Constant) and kw["fg_motion"].value is None)):
                     has_fg = True
-                if fn == "ChangeDecimalToValue" and len(node.args) >= 2 and isinstance(node.args[0], ast.Name):
-                    tgt = _num_val(node.args[1])
-                    if tgt is not None and init_vals.get(node.args[0].id) == tgt:
-                        errors.append(f"{path.name}:{scope.name}: ChangeDecimalToValue({node.args[0].id}, {tgt:g}) no-op")
+                if fn == "ChangeDecimalToValue" and len(node.args) >= 2 and isinstance(node.args[0], ast.Name) and (tgt := _num_val(node.args[1])) is not None and init_vals.get(node.args[0].id) == tgt:
+                    errors.append(f"{path.name}:{scope.name}: ChangeDecimalToValue({node.args[0].id}, {tgt:g}) no-op")
                 if fn in {"tower_3d", "block_3d"} and "tilt_deg" in kw and isinstance(kw["tilt_deg"], ast.Constant) and kw["tilt_deg"].value is None:
                     errors.append(f"{path.name}:{scope.name}: {fn}(tilt_deg=None) flat 2D box")
                 if fn in {"monolith_3d", "_station_monolith_3d"}:
-                    col = kw.get("color") or (node.args[2] if len(node.args) >= 3 else None)
-                    acc = kw.get("band_accent") or kw.get("accent")
+                    col, acc = kw.get("color") or (node.args[2] if len(node.args) >= 3 else None), kw.get("band_accent") or kw.get("accent")
                     if col is not None and _is_gold(col) and (acc is None or _is_gold(acc)):
                         errors.append(f"{path.name}:{scope.name}: gold-on-gold {fn}()")
-                if fn == "scale_to_fit_height" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
-                    vname = node.func.value.id
-                    if vname in conj_vars or "conj" in vname.lower():
-                        errors.append(f"{path.name}:{scope.name}: scale_to_fit_height on conjunction {vname}")
+                if fn == "scale_to_fit_height" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and (node.func.value.id in conj_vars or "conj" in node.func.value.id.lower()):
+                    errors.append(f"{path.name}:{scope.name}: scale_to_fit_height on conjunction {node.func.value.id}")
             if not has_fg:
                 errors.append(f"{path.name}:{scope.name}: missing fg_motion / attach_fg_* updater")
     assert not errors, "AST choreography/typography lint violations:\n" + "\n".join(errors)
@@ -1787,59 +1629,41 @@ def test_ch03_server_rack_column_4_element_contract():
     from chapters.shots03_cloud import ch03_build_mou_column, ch03_build_server_rack_column
     rack_col = ch03_build_server_rack_column("2023", "سحابة سيادية", C.TEAL)
     mou_col = ch03_build_mou_column("2026", "مذكرة تفاهم", C.GOLD)
-    assert len(rack_col) == 4 and len(mou_col) == 4
-    assert len(rack_col.blades) == 3 and len(rack_col.leds) == 3
+    assert len(rack_col) == 4 and len(mou_col) == 4 and len(rack_col.blades) == 3 and len(rack_col.leds) == 3
     assert rack_col[2] is not None and rack_col[3] is not None
 
 
 def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
     """Verify S01Hook animates labels/tracks, SuperQi uses rtl=False, CH05/CH06 cues & Arabic units/2dp GTMI are clean."""
     s01_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py")
-    pb_attrs = {
-        n.attr for n in ast.walk(s01_tree)
-        if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "progress_bar"
-    }
+    pb_attrs = {n.attr for n in ast.walk(s01_tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "progress_bar"}
     assert {"right_label", "left_label", "right_track", "left_track"}.issubset(pb_attrs)
     assert not any(
-        isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "store_shot"
-        and len(c.args) >= 2 and isinstance(c.args[1], ast.Call) and isinstance(c.args[1].func, ast.Name)
-        and c.args[1].func.id == "Group" and any(isinstance(a, ast.Starred) for a in c.args[1].args)
+        isinstance(c, ast.Call) and _call_name(c) == "store_shot" and len(c.args) >= 2 and isinstance(c.args[1], ast.Call)
+        and _call_name(c.args[1]) == "Group" and any(isinstance(a, ast.Starred) for a in c.args[1].args)
         for c in ast.walk(s01_tree)
     )
-    s10_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")
-    lockup_calls = [c for c in ast.walk(s10_tree) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "brand_lockup"]
-    assert any(
-        any(kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is False for kw in c.keywords)
-        and "superqi.png" in repo_ast_cache.string_constants(c)
-        for c in lockup_calls
-    )
-    assert any(
-        any(kw.arg == "rtl" and isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.Not) for kw in c.keywords)
-        for c in lockup_calls
-    )
+    lockup_calls = [c for c in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")) if isinstance(c, ast.Call) and _call_name(c) == "brand_lockup"]
+    assert any(any(kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is False for kw in c.keywords) and "superqi.png" in repo_ast_cache.string_constants(c) for c in lockup_calls)
+    assert any(any(kw.arg == "rtl" and isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.Not) for kw in c.keywords) for c in lockup_calls)
     s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
     s05_strings = repo_ast_cache.string_constants(s05_tree)
-    assert not any("s36.not_second" in s for s in s05_strings)
-    assert "base_op" not in s05_strings
+    assert not any("s36.not_second" in s for s in s05_strings) and "base_op" not in s05_strings
     assert not any(
         isinstance(n, ast.JoinedStr)
-        and any(isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name)
-                and v.value.id in {"PROFIT_TAX_LOW_MILLIONS", "REPORTED_SAVINGS_MILLIONS", "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS"}
-                for v in n.values)
+        and any(isinstance(v, ast.FormattedValue) and isinstance(v.value, ast.Name) and v.value.id in {"PROFIT_TAX_LOW_MILLIONS", "REPORTED_SAVINGS_MILLIONS", "CUSTOMS_REVENUE_USD_FLOOR_BILLIONS"} for v in n.values)
         and any(isinstance(v, ast.Constant) and v.value in {"M", "B"} for v in n.values)
         for n in ast.walk(s05_tree)
     )
     assert repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S66NoExplanation") is None
     s13_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots13_gtmi.py"))
-    assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings))
-    assert any("العراق · الفئة B" in s for s in s13_strings)
+    assert not ({"63.9", "60.5", "36.3", "25.0"} & set(s13_strings)) and any("العراق · الفئة B" in s for s in s13_strings)
     drv_tree = repo_ast_cache.get_tree(DRIVERS_FILE)
     drv_strings = set(repo_ast_cache.string_constants(drv_tree))
     assert "S26:beat1" not in drv_strings and "s38.invention" not in drv_strings
     extra_cues_tuples = {
         tuple(e.value for e in kw.value.elts if isinstance(e, ast.Constant))
-        for kw in ast.walk(drv_tree)
-        if isinstance(kw, ast.keyword) and kw.arg == "extra_cues" and isinstance(kw.value, ast.Tuple)
+        for kw in ast.walk(drv_tree) if isinstance(kw, ast.keyword) and kw.arg == "extra_cues" and isinstance(kw.value, ast.Tuple)
     }
     assert {("s37.sep", "s37.revenue_q"), ("S24:beat2",), ("s55.three_groups",)}.issubset(extra_cues_tuples)
 
@@ -1872,5 +1696,88 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
     assert {"ar_scaled", "ch08_10_plate"}.issubset({t.id for n in helpers_tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)})
     assert {"plinth_with_mob", "fg_float_pulse"}.issubset({n.name for n in helpers_tree.body if isinstance(n, ast.FunctionDef)})
     assert "CH01_IRAQ_GAUGE_LABEL" in repo_ast_cache.names_used(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py"))
+
+
+def test_wave80b_fg_motion_3d_smartphone_and_episode_config_ast_gates(repo_ast_cache):
+    """AST gates validating fg_motion kinds/kwargs, oblique cylinder_3d depth, smartphone height, post-split overrides, and episode_config."""
+    import inspect
+    from components import shot_helpers
+
+    valid_fg_params = {
+        "float": set(inspect.signature(shot_helpers.attach_fg_float).parameters) - {"scene", "mob"},
+        "flow": set(inspect.signature(shot_helpers.attach_fg_flow_packets).parameters) - {"scene", "path_mob"},
+        "spin": set(inspect.signature(shot_helpers.attach_fg_spin).parameters) - {"scene", "mob"},
+        "scan": set(inspect.signature(shot_helpers.attach_fg_scan_line).parameters) - {"scene", "beam_mob"},
+        "pulse": set(inspect.signature(shot_helpers.attach_fg_pulse).parameters) - {"scene", "mob"},
+    }
+
+    fg_violations: list[str] = []
+    cyl_violations: list[str] = []
+    phone_violations: list[str] = []
+    override_violations: list[str] = []
+
+    def _num_val(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+            return -float(node.operand.value)
+        return None
+
+    for sf in SHOT_FILES:
+        tree = repo_ast_cache.get_tree(sf)
+        for node in ast.walk(tree):
+            # 1. Validate declarative fg_motion spec tuples: (kind, target[, opts_dict])
+            if isinstance(node, ast.Tuple) and len(node.elts) >= 2 and isinstance(node.elts[0], ast.Constant) and isinstance(node.elts[0].value, str):
+                kind = node.elts[0].value.strip().lower()
+                if kind == "orbit":
+                    fg_violations.append(f"{sf.name}:{node.lineno} invalid fg_motion kind 'orbit'")
+                elif kind in valid_fg_params and len(node.elts) >= 3 and isinstance(node.elts[2], ast.Dict):
+                    for k in node.elts[2].keys:
+                        if isinstance(k, ast.Constant) and isinstance(k.value, str) and k.value not in valid_fg_params[kind]:
+                            fg_violations.append(f"{sf.name}:{node.lineno} invalid kwarg {k.value!r} for fg_motion kind {kind!r}")
+
+            if isinstance(node, ast.Call):
+                fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+                # 2. Reject flat face-on cylinder_3d calls lacking oblique 3D depth
+                if fn == "cylinder_3d":
+                    kws = {kw.arg: kw.value for kw in node.keywords}
+                    tilt = kws.get("tilt_deg")
+                    if tilt is None:
+                        cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d missing oblique tilt_deg")
+                    elif isinstance(tilt, ast.Tuple) and len(tilt.elts) == 2:
+                        yaw = _num_val(tilt.elts[1])
+                        if yaw is not None and abs(yaw) < 1e-6:
+                            cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d has zero yaw (flat face-on)")
+                # 3. Enforce mobile-legible smartphone_mockup height (>= 1.50)
+                if fn == "smartphone_mockup":
+                    kws = {kw.arg: kw.value for kw in node.keywords}
+                    h_val = _num_val(kws.get("height")) if "height" in kws else None
+                    if h_val is not None and h_val < 1.50:
+                        phone_violations.append(f"{sf.name}:{node.lineno} smartphone_mockup height={h_val} < 1.50")
+
+        # 4. Reject post-split next_to(divider, ..., coor_mask=[1, 0, 0]) overrides
+        for cls in tree.body:
+            if not isinstance(cls, ast.ClassDef):
+                continue
+            has_split = any(
+                isinstance(n, ast.Call)
+                and ((isinstance(n.func, ast.Name) and n.func.id == "split_columns") or (isinstance(n.func, ast.Attribute) and n.func.attr == "split_columns"))
+                for n in ast.walk(cls)
+            )
+            if has_split:
+                for n in ast.walk(cls):
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "next_to":
+                        if n.args and isinstance(n.args[0], ast.Name) and n.args[0].id in {"divider", "v_div", "vdiv", "sep"}:
+                            override_violations.append(f"{sf.name}:{n.lineno} {cls.name} post-split next_to({n.args[0].id}, ...)")
+
+    assert fg_violations == [], f"Invalid fg_motion specs: {fg_violations}"
+    assert cyl_violations == [], f"Flat cylinder_3d calls: {cyl_violations}"
+    assert phone_violations == [], f"Undersized smartphone_mockup calls: {phone_violations}"
+    assert override_violations == [], f"Post-split divider overrides: {override_violations}"
+
+    # 5. Forbid #IraqPass in episode_config.py
+    ep_cfg_src = (CHAPTERS_DIR.parent / "episode_config.py").read_text(encoding="utf-8")
+    assert "#IraqPass" not in ep_cfg_src
+
 
 

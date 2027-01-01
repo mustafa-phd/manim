@@ -1466,7 +1466,7 @@ class FrameLinter:
         draw_order: dict[int, int] | None = None,
         record,
     ) -> None:
-        """Check WCAG 2.2 SC 1.4.11 (>= 3.0:1) & WCAG 3.0 APCA (|Lc| >= 20) on non-text UI tracks and borders."""
+        """Check WCAG 2.2 SC 1.4.11 (>= 3.0:1) & WCAG 3.0 APCA (|Lc| >= 45) on non-text UI tracks and borders."""
         for m in ui_elements:
             try:
                 ml, mr, mb, mt = _bbox(m)

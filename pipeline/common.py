@@ -437,6 +437,38 @@ def resolve_export_profile_name(profile: str) -> str:
     return canonical
 
 
+_PROFILE_VIEW_MAPS: dict[str, tuple[tuple[str, str], ...]] = {
+    "pre_upload": (
+        ("name", "name"), ("platform", "platform_label"), ("width", "width"), ("height", "height"),
+        ("codecs", "accepted_pre_upload_codecs"), ("preferred_codec", "codec_name"),
+        ("codec_label", "codec_label"), ("color", "color_space"), ("audio_sample_rate", "audio_sample_rate"),
+        ("loudness_lufs", "loudness_lufs"), ("loudness_tolerance_lu", "loudness_tolerance_lu"),
+        ("true_peak_dbtp", "true_peak_dbtp"), ("fix_codec", "fix_codec"), ("fix_resolution", "fix_resolution"),
+    ),
+    "qc_core": (
+        ("name", "name"), ("width", "width"), ("height", "height"), ("fps", "fps"),
+        ("codec_name", "codec_name"), ("profile", "ffprobe_profile"), ("level", "ffprobe_level"),
+        ("pix_fmt", "pix_fmt"), ("video_tag", "video_tag"), ("color_space", "color_space"),
+        ("color_primaries", "color_primaries"), ("color_range", "color_range"),
+        ("min_bitrate_mbps", "qc_min_bitrate_mbps"), ("target_bitrate_mbps", "target_bitrate_mbps"),
+        ("max_bitrate_mbps", "qc_max_bitrate_mbps"), ("audio_channels", "audio_channels"),
+        ("audio_sample_rate", "audio_sample_rate"), ("audio_bitrate", "audio_bitrate"),
+        ("min_audio_bitrate_bps", "qc_min_audio_bitrate_bps"),
+    ),
+    "qc_local": (
+        ("name", "name"), ("color_standard", "color_standard"), ("codec_name", "codec_name"),
+        ("profile", "ffprobe_profile"), ("pix_fmt", "pix_fmt"), ("color_space", "color_space"),
+        ("color_primaries", "color_primaries"), ("color_transfer", "color_trc"),
+        ("color_range", "color_range"), ("width", "width"), ("height", "height"),
+        ("fps", "fps"), ("level", "ffprobe_level"), ("min_bitrate_mbps", "qc_min_bitrate_mbps"),
+        ("target_bitrate_mbps", "target_bitrate_mbps"), ("max_bitrate_mbps", "qc_max_bitrate_mbps"),
+        ("audio_sample_rate", "audio_sample_rate"), ("loudness_standard", "loudness_standard"),
+        ("loudness_lufs", "loudness_lufs"), ("loudness_tolerance_lu", "loudness_tolerance_lu"),
+        ("true_peak_max_dbtp", "true_peak_dbtp"),
+    ),
+}
+
+
 def project_export_profile(
     profile: str | Mapping[str, object],
     *,
@@ -458,87 +490,29 @@ def project_export_profile(
     if view == "mastering":
         spec: dict[str, object] = dict(_MASTERING_PROFILE_DEFAULTS)
         for k, v in canonical.items():
-            if k in _MASTERING_OMIT_KEYS:
-                continue
-            spec[k] = list(v) if isinstance(v, tuple) and k == "valid_color_transfers" else v
+            if k not in _MASTERING_OMIT_KEYS:
+                spec[k] = list(v) if isinstance(v, tuple) and k == "valid_color_transfers" else v
         spec["loudness_standard"] = "youtube"
         if output_stem:
             spec["default_filename"] = f"{output_stem}_{canonical['filename_suffix']}.mp4"
         return spec
+    field_map = _PROFILE_VIEW_MAPS.get(view)
+    if field_map is None:
+        raise ValueError(f"Unsupported export profile view {view!r}")
+    out: dict[str, object] = {dst: canonical[src] for dst, src in field_map}
     if view == "pre_upload":
-        return {
-            "name": canonical["name"],
-            "platform": canonical["platform_label"],
-            "width": canonical["width"],
-            "height": canonical["height"],
-            "codecs": canonical["accepted_pre_upload_codecs"],
-            "preferred_codec": canonical["codec_name"],
-            "codec_label": canonical["codec_label"],
-            "min_fps": _PRE_UPLOAD_MIN_FPS,
-            "color": canonical["color_space"],
-            "audio_sample_rate": canonical["audio_sample_rate"],
-            "loudness_lufs": canonical["loudness_lufs"],
-            "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
-            "true_peak_dbtp": canonical["true_peak_dbtp"],
-            "fix_codec": canonical["fix_codec"],
-            "fix_resolution": canonical["fix_resolution"],
-        }
-    if view == "qc_core":
-        return {
-            "name": canonical["name"],
-            "width": canonical["width"],
-            "height": canonical["height"],
-            "fps": canonical["fps"],
-            "codec_name": canonical["codec_name"],
-            "profile": canonical["ffprobe_profile"],
-            "level": canonical["ffprobe_level"],
-            "pix_fmt": canonical["pix_fmt"],
-            "video_tag": canonical["video_tag"],
-            "color_space": canonical["color_space"],
-            "color_primaries": canonical["color_primaries"],
-            "valid_color_transfers": tuple(canonical["valid_color_transfers"]),
-            "color_range": canonical["color_range"],
-            "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
-            "target_bitrate_mbps": canonical["target_bitrate_mbps"],
-            "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
-            "audio_channels": canonical["audio_channels"],
-            "audio_sample_rate": canonical["audio_sample_rate"],
-            "audio_bitrate": canonical["audio_bitrate"],
-            "min_audio_bitrate_bps": canonical["qc_min_audio_bitrate_bps"],
-        }
-    if view == "qc_local":
-        prof: dict[str, object] = {
-            "name": canonical["name"],
-            "color_standard": canonical["color_standard"],
-            "codec_name": canonical["codec_name"],
-            "profile": canonical["ffprobe_profile"],
-            "pix_fmt": canonical["pix_fmt"],
-            "color_space": canonical["color_space"],
-            "color_primaries": canonical["color_primaries"],
-            "color_transfer": canonical["color_trc"],
-            "color_transfers": tuple(canonical["valid_color_transfers"]),
-            "color_range": canonical["color_range"],
-            "width": canonical["width"],
-            "height": canonical["height"],
-            "fps": canonical["fps"],
-            "level": canonical["ffprobe_level"],
-            "min_bitrate_mbps": canonical["qc_min_bitrate_mbps"],
-            "target_bitrate_mbps": canonical["target_bitrate_mbps"],
-            "max_bitrate_mbps": canonical["qc_max_bitrate_mbps"],
-            "audio_sample_rate": canonical["audio_sample_rate"],
-            "loudness_standard": canonical["loudness_standard"],
-            "loudness_lufs": canonical["loudness_lufs"],
-            "loudness_tolerance_lu": canonical["loudness_tolerance_lu"],
-            "true_peak_max_dbtp": canonical["true_peak_dbtp"],
-        }
+        out["min_fps"] = _PRE_UPLOAD_MIN_FPS
+    elif view == "qc_core":
+        out["valid_color_transfers"] = tuple(canonical["valid_color_transfers"])
+    elif view == "qc_local":
+        out["color_transfers"] = tuple(canonical["valid_color_transfers"])
         if canonical.get("video_tag"):
-            prof["codec_tag_string"] = canonical["video_tag"]
+            out["codec_tag_string"] = canonical["video_tag"]
         if canonical.get("qc_optional_mezzanine_codec"):
-            prof["optional_mezzanine_codec"] = canonical["qc_optional_mezzanine_codec"]
+            out["optional_mezzanine_codec"] = canonical["qc_optional_mezzanine_codec"]
         if canonical.get("experimental"):
-            prof["experimental"] = True
-        return prof
-    raise ValueError(f"Unsupported export profile view {view!r}")
+            out["experimental"] = True
+    return out
 
 
 def resolve_export_profile(

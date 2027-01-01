@@ -105,7 +105,7 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     """3D architectural unified ministry hub: stepped podium, pillared central tower, dome crown, merged wings & conduits."""
     base_plinth = pedestal_3d(width=2.70, height=0.18, depth=1.48, color=C.SURFACE_DEEP, top_color=C.SURFACE_ELEVATED, tilt_deg=(16, 0))
     core = tower_3d(width=1.36, height=1.24, depth=0.88, color=C.SURFACE_DEEP, accent=GOLD, floors=3, tilt_deg=(16, 0))
-    crown = cylinder_3d(radius=0.46, height=0.26, color=C.GOLD_LIGHT, fill_opacity=0.96, tilt_deg=(16, 0))
+    crown = cylinder_3d(radius=0.46, height=0.34, color=C.GOLD_LIGHT, direction=UP, fill_opacity=0.96, tilt_deg=(24, -18))
 
     core.next_to(base_plinth, UP, buff=-0.02)
     crown.next_to(core, UP, buff=0.02)
@@ -879,7 +879,7 @@ class S109JordanOneEntity(ShotScene):
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         _fg = [
             ("float", hub_3d.tower, {"amp": 0.035, "freq": 1.5}),
-            ("orbit", hub_3d.orbit, {"rate": 0.42}),
+            ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}),
             ("pulse", hub_3d.orbit[0], {"base_opacity": 0.50, "amp": 0.30, "freq": 2.1}),
         ]
         cine(
@@ -947,14 +947,15 @@ class S110Benchmark(ShotScene):
         t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=CREAM)
         t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=CREAM)
         t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=CREAM)
-        tests_col = rtl_stack(tests_hdr, _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45), t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
+        tests_div = _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45)
+        tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)
         cine(
             self,
             p,
             hdr,
-            [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
+            [(right_col, "pop"), (divider, "fade"), (tests_hdr, "rise"), (tests_div, "fade"), (t1, "rise"), (t2, "rise"), (t3, "rise")],
             fg_motion=fg_float_pulse(g_mob, g_plinth),
             grid=g,
             live_beats=lambda: [
