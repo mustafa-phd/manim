@@ -45,7 +45,7 @@
     "accent": "TEAL",
     "context_ar": "مدينة الطب ومشاريع الإعمار",
     "motif": "skyline",
-    "query": "Baghdad medical city building architecture",
+    "query": "Baghdad historic landmark building architecture Iraq",
     "transparent": false
   },
   "baghdad_nasa": {
@@ -164,7 +164,7 @@
     "accent": "GOLD",
     "context_ar": "فجر بغداد ونهر دجلة — نطاق نقل الصلاحيات والمؤسسات",
     "motif": "skyline",
-    "query": "Baghdad sunrise dawn Tigris river",
+    "query": "Iraq traditional mudhif heritage architecture river",
     "transparent": false
   },
   "documents": {
@@ -178,7 +178,7 @@
     "accent": "GOLD",
     "context_ar": "باب الجلسة — المقاطعون مقابل الغائبين",
     "motif": "arch",
-    "query": "meeting room table office interior",
+    "query": "meeting room table federal building interior washington",
     "transparent": false
   },
   "earth_night": {
@@ -546,7 +546,7 @@
     "transparent": false
   },
   "s124_end_bridge_science_story": {
-    "query": "river bridge twilight evening lights ayer keroh",
+    "query": "Baghdad Qishla clock tower historic colonnade architecture Iraq",
     "context_ar": "أفق بغداد ليلاً — جسر الختام نحو اختبار المعاملة الرقمية في الحلقة القادمة",
     "motif": "skyline",
     "accent": "GOLD",
@@ -703,7 +703,7 @@
     "accent": "GOLD",
     "context_ar": "الفارق بين النواب المقاطعين المعلنين والغائبين لأسباب أخرى",
     "motif": "parliament",
-    "query": "Baghdad civic landmark Iraqi flag building",
+    "query": "Baghdad historic civic building facade Iraq",
     "transparent": false
   },
   "s50_yasiri_25_departments": {
@@ -931,7 +931,7 @@
     "accent": "GOLD",
     "context_ar": "الحاجة لتفعيل التوقيع الإلكتروني فعلياً في السوق العراقي",
     "motif": "market",
-    "query": "Mosul spice market street Iraq commerce",
+    "query": "Baghdad Mutanabbi Saray market street Iraq commerce",
     "transparent": false
   },
   "servers_cables": {

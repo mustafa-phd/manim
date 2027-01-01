@@ -4318,6 +4318,84 @@ def _resolve_url_and_dims(
     return fallback_url, w, h
 
 
+_KEYLESS_DIVERSITY_PROVIDERS = frozenset({"loc", "wellcome", "archive_org", "openverse"})
+SINGLE_PROVIDER_DOMINANCE_THRESHOLD = 0.85
+
+
+def _classify_provider_family(url_or_domain: str) -> str:
+    """Map an allowlisted URL or host string to its canonical provider family name."""
+    raw = str(url_or_domain or "").strip().lower()
+    if not raw:
+        return ""
+    host = (urlparse(raw).hostname or "").lower() if "://" in raw else raw.split("/", 1)[0].split(":", 1)[0]
+    if not host:
+        return ""
+    if host in ("upload.wikimedia.org", "commons.wikimedia.org"):
+        return "wikimedia"
+    if host in ("images-assets.nasa.gov", "images-api.nasa.gov", "images.nasa.gov", "www.nasa.gov"):
+        return "nasa"
+    if host in ("tile.loc.gov", "www.loc.gov", "loc.gov"):
+        return "loc"
+    if host in ("iiif.wellcomecollection.org", "api.wellcomecollection.org", "wellcomecollection.org"):
+        return "wellcome"
+    if host == "archive.org" or host.endswith(".archive.org"):
+        return "archive_org"
+    if host in ("api.openverse.org", "openverse.org", "live.staticflickr.com", "images.rawpixel.com", "cdn.stocksnap.io", "pd.w.org"):
+        return "openverse"
+    if host in ("ids.si.edu", "api.si.edu", "www.si.edu"):
+        return "smithsonian"
+    if host in ("images.pexels.com", "api.pexels.com", "www.pexels.com"):
+        return "pexels"
+    if host in ("cdn.pixabay.com", "pixabay.com"):
+        return "pixabay"
+    if host in ("images.unsplash.com", "api.unsplash.com", "unsplash.com"):
+        return "unsplash"
+    return host
+
+
+def _upgrade_openverse_fullres_url(raw_url: str, allowed_domains) -> tuple[str, bool, str]:
+    """Upgrade Openverse thumbnail/IIIF URLs to full-resolution master URLs when allowlisted.
+
+    Returns ``(url, upgraded_flag, iiif_info_url)``.
+    """
+    url = str(raw_url or "").strip()
+    if not url:
+        return "", False, ""
+    if url.startswith("//"):
+        url = "https:" + url
+    elif url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    low_url = url.lower()
+    # Wikimedia Commons /thumb/ URL -> original master file URL
+    if host == "upload.wikimedia.org" and "/thumb/" in path:
+        parts = path.split("/thumb/", 1)
+        tail = parts[1].rsplit("/", 1)[0] if "/" in parts[1] else ""
+        if tail:
+            master = f"https://upload.wikimedia.org{parts[0]}/{tail}"
+            if is_url_allowed(master, allowed_domains):
+                return master, True, ""
+    # Library of Congress IIIF -> full native resolution
+    if host == "tile.loc.gov" and "/image-services/iiif/" in low_url:
+        if "/full/" in url:
+            base = url.split("/full/", 1)[0]
+            return f"{base}/full/pct:100/0/default.jpg", True, f"{base}/info.json"
+        if low_url.endswith("/info.json"):
+            base = url[:-len("/info.json")]
+            return f"{base}/full/pct:100/0/default.jpg", True, url
+    # Wellcome IIIF -> full max resolution
+    if host == "iiif.wellcomecollection.org":
+        if "/full/" in url:
+            base = url.split("/full/", 1)[0]
+            return f"{base}/full/max/0/default.jpg", True, f"{base}/info.json"
+        if low_url.endswith("/info.json"):
+            base = url[:-len("/info.json")]
+            return f"{base}/full/max/0/default.jpg", True, url
+    return url, False, ""
+
+
 def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, _query):
     raw_lic = str(item.get("license") or "").strip()
     if not raw_lic:
@@ -4325,11 +4403,30 @@ def _norm_openverse_item(item, allowed_domains, timeout, min_width, min_height, 
     lic = _OPENVERSE_SHORT_LICENSES.get(raw_lic.lower(), raw_lic.upper())
     if not is_commercial_derivative_open_license(lic):
         return None
+    orig_candidate = str(item.get("original_url") or "").strip()
+    base_url = orig_candidate if (orig_candidate and is_url_allowed(orig_candidate, allowed_domains)) else str(item.get("url") or "").strip()
+    url, upgraded, iiif_info_url = _upgrade_openverse_fullres_url(base_url, allowed_domains)
+    if not url:
+        return None
+    w = 0 if upgraded else _safe_positive_int(item.get("width"))
+    h = 0 if upgraded else _safe_positive_int(item.get("height"))
+    if (w <= 0 or h <= 0) and iiif_info_url and is_url_allowed(iiif_info_url, allowed_domains):
+        info_data = _fetch_api_json(
+            iiif_info_url, allowed_domains, label="Openverse IIIF Info", query=_query,
+            params={}, timeout=timeout, raise_on_error=False,
+        )
+        if isinstance(info_data, dict):
+            w = _safe_positive_int(info_data.get("width")) or _safe_positive_int(info_data.get("maxWidth"))
+            h = _safe_positive_int(info_data.get("height")) or _safe_positive_int(info_data.get("maxHeight"))
+    if (w <= 0 or h <= 0) and is_url_allowed(url, allowed_domains):
+        w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
+    if w <= 0 or h <= 0:
+        return None
     title = str(item.get("title") or "")
     creator = str(item.get("creator") or "Openverse Contributor")
     tags = " ".join(str(t.get("name") or "") for t in (item.get("tags") or []) if isinstance(t, dict))
     return _make_candidate(
-        item.get("url"), allowed_domains, w=item.get("width"), h=item.get("height"),
+        url, allowed_domains, w=w, h=h,
         license_name=lic, attribution=f"{creator[:80]} via Openverse ({title[:80]})",
         title=title, description=tags, allow_unknown_dims=False, min_width=min_width, min_height=min_height,
     )
@@ -4398,19 +4495,40 @@ def _is_loc_item_public_domain(item: dict) -> bool:
 def _extract_loc_image_candidate(item, allowed_domains):
     """Extract the highest-resolution allowlisted raster/IIIF image URL and dimensions from a LoC item.
 
+    Inspects ``image_url``, ``resources[].image``, and nested ``resources[].files`` master entries.
     Resets thumbnail `#w=&h=` fragment dimensions to `(0, 0)` when rewriting IIIF URLs
-    to `/full/pct:100/0/default.jpg` so `fetch_loc_candidates()` resolves real full-size
+    to `/full/pct:100/0/default.jpg` so `_norm_loc_item()` resolves real full-size
     dimensions from `info.json`.
     """
-    raw_urls = list(item.get("image_url") or []) + [
-        res["image"] for res in (item.get("resources") or [])
-        if isinstance(res, dict) and isinstance(res.get("image"), str)
+    candidates: list[tuple[str, int, int]] = [
+        (raw, 0, 0) for raw in reversed(list(item.get("image_url") or [])) if isinstance(raw, str)
     ]
+    for res in reversed(list(item.get("resources") or [])):
+        if not isinstance(res, dict):
+            continue
+        if isinstance(res.get("image"), str):
+            candidates.append((res["image"], 0, 0))
+        files_field = res.get("files")
+        if isinstance(files_field, list):
+            for group in files_field:
+                entries = group if isinstance(group, list) else ([group] if isinstance(group, dict) else [])
+                for fobj in entries:
+                    if not isinstance(fobj, dict):
+                        continue
+                    furl = fobj.get("url")
+                    if not isinstance(furl, str):
+                        continue
+                    fsize = _safe_positive_int(fobj.get("size"))
+                    if fsize > MAX_IMAGE_BYTES:
+                        continue
+                    candidates.append((
+                        furl,
+                        _safe_positive_int(fobj.get("width")),
+                        _safe_positive_int(fobj.get("height")),
+                    ))
     raster_exts = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff")
     best_url, best_w, best_h, best_rank = "", 0, 0, (-1, -1)
-    for raw in reversed(raw_urls):
-        if not isinstance(raw, str):
-            continue
+    for raw, hint_w, hint_h in candidates:
         url = raw.strip()
         if url.startswith("//"):
             url = "https:" + url
@@ -4420,15 +4538,20 @@ def _extract_loc_image_candidate(item, allowed_domains):
         low_path = (parsed.path or "").lower()
         if low_path.endswith(".svg") or "/static/images/" in low_path:
             continue
-        fw = fh = 0
+        fw, fh = hint_w, hint_h
         if parsed.fragment:
             mw = re.search(r"(?:^|&)w=(\d+)", parsed.fragment)
             mh = re.search(r"(?:^|&)h=(\d+)", parsed.fragment)
-            fw, fh = (int(mw.group(1)) if mw else 0), (int(mh.group(1)) if mh else 0)
+            fw = fw or (int(mw.group(1)) if mw else 0)
+            fh = fh or (int(mh.group(1)) if mh else 0)
             url = url.split("#", 1)[0]
         is_iiif = "tile.loc.gov/image-services/iiif/" in url.lower()
         if is_iiif and "/full/" in url:
             url = f"{url.split('/full/', 1)[0]}/full/pct:100/0/default.jpg"
+            low_path = urlparse(url).path.lower()
+            fw, fh = 0, 0
+        elif is_iiif and url.lower().endswith("/info.json"):
+            url = f"{url[:-len('/info.json')]}/full/pct:100/0/default.jpg"
             low_path = urlparse(url).path.lower()
             fw, fh = 0, 0
         if not is_iiif and not low_path.endswith(raster_exts):
@@ -4455,7 +4578,10 @@ def _norm_loc_item(item, allowed_domains, timeout, min_width, min_height, query)
             label="LoC IIIF Info", query=query, params={}, timeout=timeout, raise_on_error=False,
         )
         if isinstance(info_data, dict):
-            w, h = _safe_positive_int(info_data.get("width")), _safe_positive_int(info_data.get("height"))
+            w = _safe_positive_int(info_data.get("width")) or _safe_positive_int(info_data.get("maxWidth"))
+            h = _safe_positive_int(info_data.get("height")) or _safe_positive_int(info_data.get("maxHeight"))
+    if w <= 0 or h <= 0:
+        w, h = _probe_remote_image_dimensions(url, allowed_domains, timeout=timeout)
     if w <= 0 or h <= 0:
         return None
     title = str(item.get("title") or "")
@@ -4741,6 +4867,11 @@ def _select_wellcome_iiif_location(locations: list, thumb: dict) -> tuple[str, s
             info_url = f"{iiif_base}/info.json"
             raw_url = f"{iiif_base}/full/max/0/default.jpg"
             pri = 2
+        elif "/image/" in (urlparse(raw_loc).path or "").lower():
+            iiif_base = raw_loc.rstrip("/")
+            info_url = f"{iiif_base}/info.json"
+            raw_url = f"{iiif_base}/full/max/0/default.jpg"
+            pri = 2
         else:
             info_url = ""
             raw_url = raw_loc
@@ -4780,7 +4911,9 @@ def _norm_wellcome_item(item, allowed_domains, timeout, min_width, min_height, q
         return None
     thumb = item.get("thumbnail") if isinstance(item.get("thumbnail"), dict) else {}
     source = item.get("source") if isinstance(item.get("source"), dict) else {}
-    locations = item.get("locations") if isinstance(item.get("locations"), list) else []
+    locations = list(item.get("locations") or []) if isinstance(item.get("locations"), list) else []
+    if isinstance(source.get("locations"), list):
+        locations.extend(source["locations"])
     raw_url, info_url, lic = _select_wellcome_iiif_location(locations, thumb)
     if not raw_url or not lic:
         return None
@@ -4791,7 +4924,8 @@ def _norm_wellcome_item(item, allowed_domains, timeout, min_width, min_height, q
             params={}, timeout=timeout, raise_on_error=False,
         )
         if isinstance(info_data, dict):
-            w, h = _safe_positive_int(info_data.get("width")), _safe_positive_int(info_data.get("height"))
+            w = _safe_positive_int(info_data.get("width")) or _safe_positive_int(info_data.get("maxWidth"))
+            h = _safe_positive_int(info_data.get("height")) or _safe_positive_int(info_data.get("maxHeight"))
     if w <= 0 or h <= 0:
         return None
     title = str(item.get("title") or source.get("title") or "").strip()
@@ -4804,6 +4938,7 @@ def _norm_wellcome_item(item, allowed_domains, timeout, min_width, min_height, q
 
 
 _ARCHIVE_ORG_VALID_EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
+_ARCHIVE_ORG_DERIVED_EXTS = (".jpg", ".jpeg", ".png")
 
 
 def _norm_archive_org_item(doc, allowed_domains, timeout, min_width, min_height, _query):
@@ -4823,26 +4958,39 @@ def _norm_archive_org_item(doc, allowed_domains, timeout, min_width, min_height,
     cdn_server = str((meta or {}).get("server") or (meta or {}).get("d1") or "").strip().lower()
     if cdn_server and not is_url_allowed(f"https://{cdn_server}/", allowed_domains):
         return None
-    best_file, best_size = None, -1
+    best_orig, best_orig_rank = None, (-1, -1)
+    best_deriv, best_deriv_rank = None, (-1, -1)
     for fobj in files:
         if not isinstance(fobj, dict):
             continue
         fname = str(fobj.get("name") or "").strip()
         low_name, fmt_low = fname.lower(), str(fobj.get("format") or "").strip().lower()
-        if not low_name.endswith(_ARCHIVE_ORG_VALID_EXTS) or any(
+        if any(
             t in low_name for t in ("__ia_thumb", "_thumb.jpg", "_thumb.png", "/thumb/")
-        ) or "thumb" in fmt_low or str(fobj.get("source") or "").strip().lower() not in ("original", ""):
+        ) or "thumb" in fmt_low:
             continue
         fsize = _safe_positive_int(fobj.get("size"))
-        if fsize <= MAX_IMAGE_BYTES and fsize > best_size:
-            best_size, best_file = fsize, fobj
+        if fsize > MAX_IMAGE_BYTES:
+            continue
+        src_kind = str(fobj.get("source") or "").strip().lower()
+        fw = _safe_positive_int(fobj.get("width"))
+        fh = _safe_positive_int(fobj.get("height"))
+        rank = (fw * fh, fsize)
+        if src_kind in ("original", "") and low_name.endswith(_ARCHIVE_ORG_VALID_EXTS):
+            if rank > best_orig_rank:
+                best_orig_rank, best_orig = rank, fobj
+        elif src_kind == "derivative" and low_name.endswith(_ARCHIVE_ORG_DERIVED_EXTS):
+            if rank > best_deriv_rank:
+                best_deriv_rank, best_deriv = rank, fobj
+    best_file = best_orig or best_deriv
     if not best_file:
         return None
     raw_url = f"https://archive.org/download/{quote(ident, safe='')}/{quote(str(best_file.get('name') or '').strip(), safe='/')}"
     if "/services/img/" in raw_url.lower():
         return None
-    w = _safe_positive_int(best_file.get("width")) or _safe_positive_int(doc.get("width"))
-    h = _safe_positive_int(best_file.get("height")) or _safe_positive_int(doc.get("height"))
+    meta_info = (meta or {}).get("metadata") if isinstance((meta or {}).get("metadata"), dict) else {}
+    w = _safe_positive_int(best_file.get("width")) or _safe_positive_int(doc.get("width")) or _safe_positive_int(meta_info.get("width"))
+    h = _safe_positive_int(best_file.get("height")) or _safe_positive_int(doc.get("height")) or _safe_positive_int(meta_info.get("height"))
     if w <= 0 or h <= 0:
         w, h = _probe_remote_image_dimensions(raw_url, allowed_domains, timeout=timeout)
     if w <= 0 or h <= 0:
@@ -5218,11 +5366,40 @@ def fetch_multidomain_4k_candidates(
                     break
 
     band_millipoints = max(1, int(round(SEMANTIC_SCORE_BAND_WIDTH * 1000)))
+    for cand in scored:
+        cand["provider_family"] = _classify_provider_family(cand.get("url") or cand.get("source_domain") or "")
     scored.sort(
         key=lambda c: (
             1 if c.get("_rel_accepted") else 0,
             int(round(float(c.get("semantic_score", 0.0)) * 1000)) // band_millipoints,
             1 if c.get("is_8k") else 0,
+            float(c.get("semantic_score", 0.0)),
+            1 if c.get("is_4k") else 0,
+            int(c.get("width") or 0),
+            c.get("url", ""),
+        ),
+        reverse=True,
+    )
+    band_provider_counts: dict[tuple[int, int, int, str], int] = {}
+    rank_meta: dict[str, tuple[int, float]] = {}
+    for cand in scored:
+        acc_i = 1 if cand.get("_rel_accepted") else 0
+        band_i = int(round(float(cand.get("semantic_score", 0.0)) * 1000)) // band_millipoints
+        is8k_i = 1 if cand.get("is_8k") else 0
+        prov = cand.get("provider_family") or ""
+        slot_key = (acc_i, band_i, is8k_i, prov)
+        prov_rank = band_provider_counts.get(slot_key, 0)
+        band_provider_counts[slot_key] = prov_rank + 1
+        div_bonus = 0.04 if (is8k_i and prov_rank == 0 and prov in _KEYLESS_DIVERSITY_PROVIDERS) else 0.0
+        rank_meta[cand.get("url", "")] = (prov_rank, float(cand.get("semantic_score", 0.0)) + div_bonus)
+
+    scored.sort(
+        key=lambda c: (
+            1 if c.get("_rel_accepted") else 0,
+            int(round(float(c.get("semantic_score", 0.0)) * 1000)) // band_millipoints,
+            1 if c.get("is_8k") else 0,
+            -rank_meta.get(c.get("url", ""), (0, 0.0))[0] if c.get("is_8k") else 0,
+            rank_meta.get(c.get("url", ""), (0, 0.0))[1],
             float(c.get("semantic_score", 0.0)),
             1 if c.get("is_4k") else 0,
             int(c.get("width") or 0),
@@ -7714,6 +7891,8 @@ def _empty_preflight_state() -> dict:
         "invalid_provenance_paths": [], "duplicate_url_paths": [], "thumb_url_paths": [],
         "invalid_url_paths": [], "path_containment_violation_paths": [], "unused_paths": [],
         "dimension_drift_paths": [], "live_error_paths": [], "source_domains": {},
+        "provider_counts": {},
+        "resolution_buckets": {"sub_4k": 0, "3840_4999": 0, "5000_5999": 0, "6000_7679": 0, "native_8k": 0},
         "missing_files": [], "fallback_paths": [],
     }
 
@@ -7739,9 +7918,26 @@ def _build_preflight_report(
         "theme_drift_paths": [], "domain_mismatch_paths": [], "semantic_score_drift_paths": [],
         "weak_semantic_overlap_paths": [], "weak_semantic_overlap_count": 0,
     }
+    prov_counts = dict(sorted((st.get("provider_counts") or {}).items(), key=lambda kv: (-kv[1], kv[0])))
+    total_n = int(total_assets)
+    native_8k_ratio = round(int(st.get("native_8k_count", 0)) / float(total_n), 4) if total_n > 0 else 0.0
+    if prov_counts and total_n > 0:
+        dom_prov, dom_cnt = next(iter(prov_counts.items()))
+        dom_share = round(int(dom_cnt) / float(total_n), 4)
+        single_dom = dom_share > SINGLE_PROVIDER_DOMINANCE_THRESHOLD
+    else:
+        dom_prov, dom_share, single_dom = "", 0.0, False
+    res_buckets = dict(st.get("resolution_buckets") or {"sub_4k": 0, "3840_4999": 0, "5000_5999": 0, "6000_7679": 0, "native_8k": 0})
     return {
-        "manifest_exists": bool(manifest_exists), "chapter": chapter or "", "total_assets": int(total_assets),
+        "manifest_exists": bool(manifest_exists), "chapter": chapter or "", "total_assets": total_n,
         **st, **hyd,
+        "provider_counts": prov_counts,
+        "provider_diversity_count": len(prov_counts),
+        "dominant_provider": dom_prov,
+        "dominant_provider_share": dom_share,
+        "single_provider_dominance": single_dom,
+        "resolution_buckets": res_buckets,
+        "native_8k_ratio": native_8k_ratio,
         "sub_4k_count": len(st["sub_4k_paths"]), "sub_8k_count": len(st["sub_8k_paths"]),
         "domain_diversity_count": len(st["source_domains"]), "schema_uniform": bool(sch["schema_uniform"]),
         "legacy_field_paths": list(sch["legacy_field_paths"]), "schema_drift_paths": list(sch["schema_drift_paths"]),
@@ -7873,6 +8069,18 @@ def _ms_audit_manifest_resolution_and_source(
         state["native_8k_count"] += 1
     elif not is_transparent:
         state["sub_8k_paths"].append(rel)
+    buckets = state.get("resolution_buckets")
+    if isinstance(buckets, dict) and not is_transparent:
+        if actual_8k and not is_downscaled_thumb:
+            buckets["native_8k"] = buckets.get("native_8k", 0) + 1
+        elif not actual_4k or is_downscaled_thumb:
+            buckets["sub_4k"] = buckets.get("sub_4k", 0) + 1
+        elif eff_w < 5000:
+            buckets["3840_4999"] = buckets.get("3840_4999", 0) + 1
+        elif eff_w < 6000:
+            buckets["5000_5999"] = buckets.get("5000_5999", 0) + 1
+        else:
+            buckets["6000_7679"] = buckets.get("6000_7679", 0) + 1
     if check_unused and rel not in referenced_paths:
         state["unused_paths"].append(rel)
 
@@ -7893,12 +8101,17 @@ def _ms_audit_manifest_resolution_and_source(
 _HOST_ALLOWED_SOURCE_CATEGORIES: dict[str, frozenset[str]] = {
     "images-assets.nasa.gov": frozenset({"nasa", "government", "real_photo"}),
     "upload.wikimedia.org": frozenset({"wikimedia", "real_photo"}),
-    "tile.loc.gov": frozenset({"loc", "government", "real_photo"}),
-    "www.loc.gov": frozenset({"loc", "government", "real_photo"}),
-    "loc.gov": frozenset({"loc", "government", "real_photo"}),
-    "api.openverse.org": frozenset({"openverse", "real_photo"}),
-    "openverse.org": frozenset({"openverse", "real_photo"}),
-    "live.staticflickr.com": frozenset({"openverse", "real_photo"}),
+    "tile.loc.gov": frozenset({"loc", "government", "archive", "real_photo"}),
+    "www.loc.gov": frozenset({"loc", "government", "archive", "real_photo"}),
+    "loc.gov": frozenset({"loc", "government", "archive", "real_photo"}),
+    "iiif.wellcomecollection.org": frozenset({"wellcome", "archive", "real_photo"}),
+    "archive.org": frozenset({"archive_org", "archive", "real_photo"}),
+    "api.openverse.org": frozenset({"openverse", "aggregator", "real_photo"}),
+    "openverse.org": frozenset({"openverse", "aggregator", "real_photo"}),
+    "live.staticflickr.com": frozenset({"openverse", "aggregator", "real_photo"}),
+    "images.rawpixel.com": frozenset({"openverse", "aggregator", "real_photo"}),
+    "cdn.stocksnap.io": frozenset({"openverse", "aggregator", "real_photo"}),
+    "pd.w.org": frozenset({"openverse", "aggregator", "real_photo"}),
 }
 _MEASURED_OCR_SUMMARY_RE = re.compile(r"^clean \(0 flags, text_density=\d+(?:\.\d+)?\)$")
 
@@ -7966,6 +8179,9 @@ def _audit_single_manifest_record(
     src_url = str(rec.get("source_url") or "").strip()
     if src_domain:
         state["source_domains"][src_domain] = state["source_domains"].get(src_domain, 0) + 1
+    prov_family = _classify_provider_family(src_url or src_domain)
+    if prov_family and isinstance(state.get("provider_counts"), dict):
+        state["provider_counts"][prov_family] = state["provider_counts"].get(prov_family, 0) + 1
     if src_url:
         if not is_url_allowed(src_url, allowed_domains) or is_blacklisted_media_url(src_url):
             state["invalid_url_paths"].append(rel)
@@ -8088,7 +8304,7 @@ def preflight_media_manifest(
     )
 
 
-MIN_MANIFEST_NATIVE_8K_RATIO = 0.55
+MIN_MANIFEST_NATIVE_8K_RATIO = 0.60
 CANONICAL_MANIFEST_NATIVE_8K_RATIO = MIN_MANIFEST_NATIVE_8K_RATIO
 
 _UNCONDITIONAL_BOILERPLATE_SCREENING_METHODS = frozenset({

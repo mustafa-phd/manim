@@ -2576,7 +2576,7 @@ def test_exif_luhn_indic_border_and_homonym_screening(tmp_path: Path):
 def test_plate_cache_ver_and_negative_content_homonym_relevance_guards():
     """Bumped PLATE_CACHE_VER and negative-content/homonym rejection in score_candidate_relevance."""
     from components import plates
-    assert plates.PLATE_CACHE_VER == "mustafa-dec30-8k-exif4"
+    assert plates.PLATE_CACHE_VER == "mustafa-dec31-8k-lumafloor5"
     bad_cases = [
         ("government ministry coordination", "Small statuette of a naked woman.jpg", "nude figurine"),
         ("digital server rack", "Board on elephant corridor in Anaimalai Tiger Reserve.jpg", "wildlife sign"),
@@ -3169,6 +3169,150 @@ def test_v7_provider_agnostic_series_stems_clusters_and_waiver_deletion():
     assert media_selector._extract_subject_cluster_key(rec_foreign)
     rec_intended = {"source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Estonia_Tallinn_e_gov_center.jpg", "query": "estonia tallinn digital government benchmark"}
     assert media_selector._extract_subject_cluster_key(rec_intended) == ""
+
+
+def test_provider_telemetry_and_manifest_8k_upgrade(live_media_manifest_preflight, repo_ast_cache):
+    """Verify preflight provider/bucket telemetry, >=3 keyless providers, 8K ratio bump, and Baghdad s124 replacement."""
+    rep = live_media_manifest_preflight
+    assert rep["metadata_valid"] is True and rep["manifest_4k_ready"] is True
+    assert isinstance(rep["provider_counts"], dict)
+    assert rep["provider_diversity_count"] >= 3
+    assert {"wikimedia", "loc", "nasa"}.issubset(rep["provider_counts"].keys())
+    assert sum(rep["provider_counts"].values()) == rep["total_assets"]
+    assert isinstance(rep["resolution_buckets"], dict)
+    assert sum(rep["resolution_buckets"].values()) == rep["total_assets"]
+    assert rep["resolution_buckets"]["native_8k"] == rep["native_8k_count"]
+    assert rep["native_8k_ratio"] >= media_selector.MIN_MANIFEST_NATIVE_8K_RATIO >= 0.60
+    assert isinstance(rep["dominant_provider"], str) and rep["dominant_provider"]
+    assert 0.0 < rep["dominant_provider_share"] <= 1.0
+    assert rep["single_provider_dominance"] is (rep["dominant_provider_share"] > media_selector.SINGLE_PROVIDER_DOMINANCE_THRESHOLD)
+
+    entries = repo_ast_cache.get_json(media_selector.MANIFEST_JSON)
+    by_path = {r["path"]: r for r in entries}
+    s124 = by_path["ch11_14/s124_end_bridge_science_story.jpg"]
+    assert "Ayer_Keroh" not in s124["source_url"]
+    assert s124["is_8k"] is True and s124["source_width"] >= 7680 and s124["source_height"] >= 4320
+    assert "baghdad" in (s124["query"] + " " + s124["description"]).lower() or "بغداد" in (s124["description"] + " " + s124["attribution"])
+    for bag_path in ("s04_dollar_central_bank_baghdad.jpg", "ch11_14/pexels_3778622.jpg"):
+        rec = by_path[bag_path]
+        assert "baghdad" in (rec["source_url"] + " " + rec["description"]).lower()
+
+
+def test_keyless_8k_ranking_and_fullres_normalizers(monkeypatch):
+    """Verify keyless native-8K provider-diversity ranking and full-size IIIF/master extraction in normalizers."""
+    allowed = media_selector.load_allowed_domains()
+    # 1. Keyless native-8K candidates from LoC & Wellcome compete fairly against Wikimedia within the same semantic band
+    wm_base = {
+        "source_domain": "upload.wikimedia.org", "license": "CC0", "attribution": "WM Test",
+        "title": "Baghdad historic architecture courtyard", "description": "Baghdad historic architecture", "categories": "Baghdad", "is_4k": True,
+    }
+    monkeypatch.setattr(media_selector, "fetch_wikimedia_candidates", lambda *_a, **_kw: [
+        {**wm_base, "url": "https://upload.wikimedia.org/wikipedia/commons/a/a1/Baghdad_arch_1.jpg", "width": 8000, "height": 4500, "is_8k": True},
+        {**wm_base, "url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Baghdad_arch_2.jpg", "width": 7800, "height": 4388, "is_8k": True},
+    ])
+    monkeypatch.setattr(media_selector, "fetch_loc_candidates", lambda *_a, **_kw: [
+        {
+            "source_domain": "tile.loc.gov", "license": "Public Domain", "attribution": "LoC Test",
+            "title": "Baghdad historic architecture", "description": "Baghdad architecture", "categories": "Baghdad",
+            "url": "https://tile.loc.gov/image-services/iiif/service:pnp:matpc:10001/full/pct:100/0/default.jpg",
+            "width": 8688, "height": 4887, "is_4k": True, "is_8k": True,
+        }
+    ])
+    monkeypatch.setattr(media_selector, "fetch_wellcome_candidates", lambda *_a, **_kw: [
+        {
+            "source_domain": "iiif.wellcomecollection.org", "license": "CC-BY 4.0", "attribution": "Wellcome Test",
+            "title": "Baghdad historic architecture", "description": "Baghdad architecture", "categories": "Baghdad",
+            "url": "https://iiif.wellcomecollection.org/image/V0099999/full/max/0/default.jpg",
+            "width": 8200, "height": 4612, "is_4k": True, "is_8k": True,
+        }
+    ])
+    for fn_name in ("fetch_openverse_candidates", "fetch_nasa_candidates", "fetch_archive_org_candidates"):
+        monkeypatch.setattr(media_selector, fn_name, lambda *_a, **_kw: [])
+    ranked = media_selector.fetch_multidomain_4k_candidates("Baghdad historic architecture", allowed, min_width=7680, min_height=4320)
+    top3_providers = {c["provider_family"] for c in ranked[:3]}
+    assert {"loc", "wellcome", "wikimedia"} == top3_providers
+
+    # 2. Expanded full-resolution extraction in _norm_openverse_item, _norm_loc_item, _norm_wellcome_item, _norm_archive_org_item
+    monkeypatch.setattr(media_selector, "_probe_remote_image_dimensions", lambda *_a, **_kw: (8256, 5504))
+    ov = media_selector._norm_openverse_item(
+        {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Baghdad_Gate.jpg/1024px-Baghdad_Gate.jpg",
+            "license": "by-sa", "width": 1024, "height": 683, "title": "Baghdad Gate", "creator": "Test",
+        },
+        allowed, 8, 7680, 4320, "Baghdad Gate",
+    )
+    assert ov is not None and "/thumb/" not in ov["url"] and ov["width"] == 8256
+
+    monkeypatch.setattr(media_selector, "_fetch_api_json", lambda url, *_a, **_kw: (
+        {"width": 8688, "height": 5792} if "info.json" in url else {
+            "server": "ia800100.us.archive.org",
+            "files": [
+                {"name": "huge_master.tif", "source": "original", "size": str(media_selector.MAX_IMAGE_BYTES + 1024)},
+                {"name": "highres_deriv.jpg", "source": "derivative", "size": "4500000", "width": "8000", "height": "5000"},
+            ],
+        }
+    ))
+    loc_cand = media_selector._norm_loc_item(
+        {
+            "title": "Civic Archive Hall", "rights": ["No known restrictions on publication."],
+            "resources": [{"files": [[{"url": "https://tile.loc.gov/image-services/iiif/service:pnp:highsm:12345/info.json"}]]}],
+        },
+        allowed, 8, 7680, 4320, "Civic Archive Hall",
+    )
+    assert loc_cand is not None and loc_cand["url"].endswith("/full/pct:100/0/default.jpg") and loc_cand["width"] == 8688
+    wc_cand = media_selector._norm_wellcome_item(
+        {"source": {"title": "Historic Archive Building", "locations": [{"url": "https://iiif.wellcomecollection.org/image/V0054321", "license": {"label": "CC-BY 4.0"}}]}},
+        allowed, 8, 7680, 4320, "Historic Archive Building",
+    )
+    assert wc_cand is not None and wc_cand["url"].endswith("/full/max/0/default.jpg") and wc_cand["width"] == 8688
+    ia_cand = media_selector._norm_archive_org_item(
+        {"identifier": "iraq-archive-8k", "title": "Iraq Archive", "licenseurl": "https://creativecommons.org/publicdomain/zero/1.0/"},
+        allowed, 8, 7680, 4320, "Iraq Archive",
+    )
+    assert ia_cand is not None and ia_cand["url"].endswith("/highres_deriv.jpg") and ia_cand["width"] == 8000
+
+
+def test_post_scrim_luminance_floor_monotonicity_and_pil_parity(monkeypatch, pil_image):
+    """Verify grade_image and finish_plate_image enforce >15 outer-margin luma floor, <=84 ceiling, monotonicity, WCAG/APCA, and NumPy/PIL parity."""
+    from components import colors as C
+    from components import plates
+    from pipeline.qc_local import APCA_LC_FLUENT_BODY, apca_contrast, contrast_ratio, rgb_to_hex
+
+    def _luma(rgb):
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+    # 1. Crushed dark night plate stays > 15 outer-margin luma after heavy darkening + scrims, and <= BG_PLATE_TONEMAP_CEIL
+    dark_night = pil_image.new("RGB", (160, 90), (14, 16, 22))
+    graded_np = plates.grade_image(dark_night, darken=0.26, tint=0.32, sat=1.1, con=1.08)
+    finished_np = plates.finish_plate_image(graded_np, scrims=(("top", 0.94, 0.40), ("bottom", 0.90, 0.45)), vignette_strength=0.55)
+    luma_np = plates._measure_outer_margin_luma(finished_np)
+    assert 15.0 < luma_np <= plates.BG_PLATE_TONEMAP_CEIL
+    margin_hex = rgb_to_hex(finished_np.getpixel((4, 4)))
+    assert contrast_ratio("#FFFFFF", margin_hex) >= 7.0
+    assert abs(apca_contrast("#FFFFFF", margin_hex)) >= APCA_LC_FLUENT_BODY
+    assert contrast_ratio(C.CREAM, margin_hex) >= 7.0
+
+    # 2. Pure-black synthetic mask is NEVER lifted
+    black_mask = pil_image.new("RGB", (64, 36), (0, 0, 0))
+    assert plates.grade_image(black_mask, darken=0.30, tint=0.0, sat=1.0, con=1.0).getpixel((8, 8)) == (0, 0, 0)
+    assert plates.finish_plate_image(black_mask, scrims=(("bottom", 0.8, 0.4),), vignette_strength=0.5).getpixel((8, 8)) == (0, 0, 0)
+
+    # 3. Bright daytime plate monotonicity across darken=0.85 stays intact
+    darkens = [0.50, 0.70, 0.80, 0.84, 0.849, 0.85, 0.851, 0.86, 0.92, 0.96]
+    bright = pil_image.new("RGB", (16, 16), (220, 220, 220))
+    lumas = [_luma(plates.grade_image(bright, darken=d, tint=0.0, sat=1.0, con=1.0).getpixel((8, 8))) for d in darkens]
+    for i in range(1, len(lumas)):
+        assert lumas[i] >= lumas[i - 1] - 1.0
+    assert abs(lumas[darkens.index(0.851)] - lumas[darkens.index(0.849)]) < 8.0
+
+    # 4. Pure-PIL fallback path matches NumPy path within ±1.5 sRGB levels
+    monkeypatch.setattr(plates, "np", None)
+    graded_pil = plates.grade_image(dark_night, darken=0.26, tint=0.32, sat=1.1, con=1.08)
+    finished_pil = plates.finish_plate_image(graded_pil, scrims=(("top", 0.94, 0.40), ("bottom", 0.90, 0.45)), vignette_strength=0.55)
+    luma_pil = plates._measure_outer_margin_luma(finished_pil)
+    assert 15.0 < luma_pil <= plates.BG_PLATE_TONEMAP_CEIL
+    assert abs(luma_pil - luma_np) <= 1.5
+
 
 
 
