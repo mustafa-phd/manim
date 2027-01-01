@@ -60,9 +60,10 @@ from pipeline.common import (
     STRICT_8K_NATIVE_HEIGHT as STRICT_8K_NATIVE_HEIGHT,
     STRICT_8K_NATIVE_WIDTH as STRICT_8K_NATIVE_WIDTH,
     ARABIC_DIACRITICS_RE,
-    atomic_write_text,
+    atomic_write_json,
     bootstrap_cli_package as _bootstrap_cli_package,
     parse_ast_cached,
+    read_json_file,
     require_online,
     run_subprocess,
     safe_int,
@@ -478,7 +479,7 @@ def load_episode_theme_library(episode: str | Path | None = None, *, repo_root: 
     if not themes_path.is_file():
         return {}
     try:
-        raw = json.loads(themes_path.read_text(encoding="utf-8"))
+        raw = read_json_file(themes_path)
     except (OSError, json.JSONDecodeError):
         return {}
     if not isinstance(raw, dict):
@@ -3013,30 +3014,26 @@ def _ocr_extract_text(crops, timeout=10, langs=None):
 
     ocr_env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
     chunks: list[str] = []
-    for crop in active_crops:
-        for variant in _prepare_ocr_variants(crop):
-            fd, tmp_name = tempfile.mkstemp(prefix="ocr_crop_", suffix=".png")
-            os.close(fd)
-            tmp_path = Path(tmp_name)
-            try:
-                variant.save(tmp_path)
-                proc = run_subprocess(
-                    [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
-                    check=False, timeout=timeout, env=ocr_env,
-                )
-                if proc.returncode != 0:
+    with tempfile.TemporaryDirectory(prefix="ocr_crop_") as tmp_dir:
+        tmp_path = Path(tmp_dir) / "crop.png"
+        for crop in active_crops:
+            for variant in _prepare_ocr_variants(crop):
+                try:
+                    variant.save(tmp_path)
+                    proc = run_subprocess(
+                        [tesseract_bin, str(tmp_path), "stdout", "-l", lang_arg, "--psm", "11", "tsv"],
+                        check=False, timeout=timeout, env=ocr_env,
+                    )
+                    if proc.returncode != 0:
+                        return False, ""
+                    if proc.stdout:
+                        txt = _parse_tesseract_tsv_text(proc.stdout)
+                        if txt:
+                            chunks.append(txt)
+                            if OCR_FORBIDDEN_RE.search(txt):
+                                return True, "\n".join(chunks)
+                except Exception:
                     return False, ""
-                if proc.stdout:
-                    txt = _parse_tesseract_tsv_text(proc.stdout)
-                    if txt:
-                        chunks.append(txt)
-                        if OCR_FORBIDDEN_RE.search(txt):
-                            return True, "\n".join(chunks)
-            except Exception:
-                return False, ""
-            finally:
-                with contextlib.suppress(OSError):
-                    tmp_path.unlink(missing_ok=True)
     return True, "\n".join(chunks)
 
 
@@ -6505,12 +6502,10 @@ def normalize_manifest_entry(rec: dict) -> dict:
 
 
 def _atomic_write_manifest(records: list[dict], manifest_path: Path = MANIFEST_JSON) -> Path:
-    """Atomically write normalized manifest records to ``manifest_path`` via `common.atomic_write_text`."""
+    """Atomically write normalized manifest records to ``manifest_path`` via `common.atomic_write_json`."""
     dest = Path(manifest_path)
     normalized = [normalize_manifest_entry(r) for r in records]
-    payload = json.dumps(normalized, ensure_ascii=False, indent=2) + "\n"
-    atomic_write_text(dest, payload)
-    return dest
+    return atomic_write_json(dest, normalized)
 
 
 def _matches_chapter_prefix(rel_path: str, chapter: str | None) -> bool:
@@ -6555,7 +6550,7 @@ def _load_manifest_index(manifest_path: Path | None = None) -> dict[str, dict]:
         if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
             return cached[2]
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = read_json_file(path)
     except Exception:
         return {}
     if not isinstance(raw, list):
@@ -7704,7 +7699,7 @@ def _resolve_episode_themes_path(root: Path, episode: str | None) -> tuple[Path 
     if not themes_path.is_file():
         return ep_dir, {}
     try:
-        data = json.loads(themes_path.read_text(encoding="utf-8"))
+        data = read_json_file(themes_path)
         return ep_dir, data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError) as exc:
         return ep_dir, {"__json_error__": str(exc)}
@@ -8229,7 +8224,7 @@ def preflight_media_manifest(
     if not mpath.is_file():
         return _empty_preflight_report(verify_live=verify_live, strict_8k=strict_8k, chapter=chapter, manifest_only=manifest_only)
 
-    all_records = _normalize_manifest_records(json.loads(mpath.read_text(encoding="utf-8")))
+    all_records = _normalize_manifest_records(read_json_file(mpath))
     records = [r for r in all_records if _matches_chapter_prefix(str(r.get("path") or ""), chapter)]
     allowed_domains = load_allowed_domains()
     is_repo_manifest = (manifest_path is None or mpath.resolve() == MANIFEST_JSON.resolve()) and not chapter
@@ -8589,7 +8584,7 @@ def _load_disk_ocr_cache(root_resolved: Path) -> dict[str, dict]:
                     lock_file.parent.mkdir(parents=True, exist_ok=True)
                     lock_fh = lock_file.open("a+b")
                     _fcntl.flock(lock_fh.fileno(), _fcntl.LOCK_SH)
-                raw = json.loads(cache_file.read_text(encoding="utf-8"))
+                raw = read_json_file(cache_file)
                 if isinstance(raw, dict):
                     _DISK_OCR_CACHE_MEM.update(raw)
             except Exception:
@@ -8617,15 +8612,14 @@ def _save_disk_ocr_cache(root_resolved: Path) -> None:
             merged: dict[str, dict] = {}
             if cache_file.is_file():
                 try:
-                    existing = json.loads(cache_file.read_text(encoding="utf-8"))
+                    existing = read_json_file(cache_file)
                     if isinstance(existing, dict):
                         merged.update(existing)
                 except Exception:
                     pass
             merged.update(_DISK_OCR_CACHE_MEM)
             _DISK_OCR_CACHE_MEM.update(merged)
-            payload = json.dumps(merged, ensure_ascii=False, indent=2)
-            atomic_write_text(cache_file, payload)
+            atomic_write_json(cache_file, merged)
         except Exception:
             pass
         finally:
@@ -8988,7 +8982,7 @@ def _load_media_manifest_entries(mpath: Path):
     if not mpath.is_file():
         return None, {"ok": True, "status": "SKIPPED_MISSING", **base, "violations": []}
     try:
-        entries = json.loads(mpath.read_text(encoding="utf-8"))
+        entries = read_json_file(mpath)
     except json.JSONDecodeError as exc:
         return None, {"ok": False, "status": "FAIL", **base, "violations": [f"Invalid JSON in {mpath.name}: {exc}"]}
     if not isinstance(entries, list):
@@ -9200,7 +9194,7 @@ def hydrate_local_assets(
             "sha256_mismatches": [], "errors": {str(mpath): "Manifest file not found"},
         }
 
-    all_records = _normalize_manifest_records(json.loads(mpath.read_text(encoding="utf-8")))
+    all_records = _normalize_manifest_records(read_json_file(mpath))
     manifest_normalized = False
     if normalize_manifest and not _audit_manifest_schema(all_records)["schema_uniform"]:
         _atomic_write_manifest(all_records, mpath)
@@ -9326,7 +9320,7 @@ def upgrade_chapter_to_8k(
     if not mpath.is_file():
         raise FileNotFoundError(f"Manifest not found: {mpath}")
 
-    raw = json.loads(mpath.read_text(encoding="utf-8"))
+    raw = read_json_file(mpath)
     records = [normalize_manifest_entry(r) for r in _normalize_manifest_records(raw)]
     allowed_domains = load_allowed_domains()
     used_urls: set[str] = {str(r.get("source_url") or "").strip() for r in records if r.get("source_url")}

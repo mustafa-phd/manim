@@ -9086,19 +9086,13 @@ def test_freshness_shared_chapter_index_and_content_dump_memoization(tmp_path: P
     assert len(dump_calls) == 2
 
 
-def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(tmp_path: Path, write_files):
+def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files
+):
     """QC passes on iraq-digital-govt and flags injected shot-boundary overruns and live_beats-blocked extra_cues."""
     checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
     assert checks > 0 and viols == [], viols
     buggy_sh = (
-        "def _is_overlay_cue_key(scene, key):\n"
-        "    return any(isinstance(s, dict) and s.get('cue_key') == key for s in (getattr(scene, "
-        "'_pending_visual_rehooks', None) or ()))\n"
-        "def _next_shot_boundary(scene, consumed_keys, *, shot_prefixes=(), shot_id=None, hard_end=None):\n"
-        "    ct = getattr(scene, 'cue_times', None) or {}\n"
-        "    vals = [float(v) for k, v in ct.items() if k not in consumed_keys and not _is_overlay_cue_key(scene, k) "
-        "and float(v) >= _scene_now(scene) - 1e-4]\n"
-        "    return min(vals) if vals else None\n"
         "def _cine_engine(live_beats=None):\n"
         "    if live_beats is not None:\n"
         "        _run_live_beats()\n"
@@ -9136,6 +9130,20 @@ def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(t
             ),
         }
     )
+
+    def _buggy_next_bound(scene, consumed_keys, *, shot_prefixes=(), shot_id=None, hard_end=None):
+        pending = getattr(scene, "_pending_visual_rehooks", None) or ()
+        pending_keys = {s.get("cue_key") for s in pending if isinstance(s, dict)}
+        ct = getattr(scene, "cue_times", None) or {}
+        now = float(getattr(scene, "now", 0.0))
+        vals = [
+            float(v)
+            for k, v in ct.items()
+            if k not in consumed_keys and k not in pending_keys and float(v) >= now - 1e-4
+        ]
+        return min(vals) if vals else None
+
+    monkeypatch.setattr(qc_local, "_next_shot_boundary", _buggy_next_bound)
     joined = "\n".join(qc_local._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo")[1])
     assert "retention beat causes _next_shot_boundary overrun" in joined
     assert "places _run_budgeted_micro_beats in live_beats else-branch" in joined
@@ -9549,5 +9557,53 @@ def test_episode_facts_sanad_gtmi_group_and_shot_deps_ast_parity(tmp_path: Path,
     assert deps_res["ok"] is False and any("shots10_obstacles.py" in v for v in deps_res["violations"])
     live_ep = REPO_ROOT / "videos" / "iraq-digital-govt"
     assert qc_local._audit_episode_shot_deps_parity(live_ep, "videos/iraq-digital-govt")["ok"] is True
+
+
+def test_zero_production_exec_eval_and_direct_cues_boundary_import(repo_ast_cache):
+    """Production pipeline/ and components/ ASTs have zero exec()/eval(); qc_local uses components.cues directly."""
+    from components import cues
+
+    hits: list[str] = []
+    for folder in ("pipeline", "components"):
+        for py_path in sorted((REPO_ROOT / folder).rglob("*.py")):
+            tree = repo_ast_cache.get_tree(py_path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("exec", "eval"):
+                    hits.append(f"{py_path.relative_to(REPO_ROOT)}:{node.lineno}:{node.func.id}")
+    assert hits == [], f"Forbidden exec/eval in production code: {hits}"
+    assert qc_local._next_shot_boundary is cues.next_shot_boundary
+    assert not hasattr(qc_local, "_load_shot_boundary_helpers")
+
+
+def test_end_screen_ttml_rejects_doctype_and_entity_declarations(tmp_path: Path):
+    """_validate_end_screen_ttml_cues rejects XML DOCTYPE and ENTITY declarations cleanly."""
+    from pipeline import localization_and_publish as lap
+
+    payloads = (
+        '<!DOCTYPE tt SYSTEM "http://evil.example/dtd"><tt xmlns="http://www.w3.org/ns/ttml"/>',
+        '<!ENTITY xxe SYSTEM "file:///etc/passwd"><tt xmlns="http://www.w3.org/ns/ttml"/>',
+    )
+    for idx, xml_body in enumerate(payloads):
+        ttml_file = tmp_path / f"bad_{idx}.ttml"
+        ttml_file.write_text(xml_body, encoding="utf-8")
+        errs: list[str] = []
+        lap._validate_end_screen_ttml_cues(ttml_file, 10.0, f"bad_{idx}", errs)
+        assert errs and any("DOCTYPE/ENTITY" in e for e in errs), errs
+
+
+def test_common_json_io_and_stable_digest_helpers(tmp_path: Path):
+    """read_json_file, atomic_write_json (0644 + trailing newline), and stable_json_digest behave deterministically."""
+    from pipeline import common
+
+    out = common.atomic_write_json(tmp_path / "sub" / "state.json", {"b": 2, "a": "عراق"}, sort_keys=True)
+    raw = out.read_text(encoding="utf-8")
+    assert raw.endswith("\n") and "عراق" in raw
+    assert (out.stat().st_mode & 0o777) == 0o644
+    assert common.read_json_file(out) == {"a": "عراق", "b": 2}
+    d1 = common.stable_json_digest({"x": 1, "y": [2, 3]})
+    d2 = common.stable_json_digest({"y": [2, 3], "x": 1})
+    assert d1 == d2 and len(d1) == 24
+    assert len(common.stable_json_digest({"x": 1}, length=12)) == 12
+
 
 

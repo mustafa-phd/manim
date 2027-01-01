@@ -4353,29 +4353,24 @@ def test_rehook_overlay_boundary_and_show_body_prewait(repo_ast_cache):
     """Overlay cue keys (rehook.*/cta.*/pending) are never shot boundaries, and _reveal_show_body fires pre-wait
     rehooks.
     """
+    from components.cues import _next_shot_boundary
+
     sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
     fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
-    ns: dict[str, object] = {
-        "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."),
-        "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
-        "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
-    }
-    for name in ("_is_overlay_cue_key", "_next_shot_boundary"):
-        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), "<shot_helpers>", "exec"), ns)
     sc = SimpleNamespace(
         now=47.2,
         ch_end=95.0,
         cue_times={"S13:شهاداتها": 47.17, "rehook.ch02_zero_cash": 50.03, "S13:beat1": 55.04, "S15:الهدف": 60.25},
         _pending_visual_rehooks=[{"cue_key": "custom_overlay", "t": 51.0}],
     )
-    assert ns["_next_shot_boundary"](sc, {"S13:شهاداتها"}, shot_id="S13") == 60.25
+    assert _next_shot_boundary(sc, {"S13:شهاداتها"}, shot_id="S13") == 60.25
     sc_end = SimpleNamespace(
         now=85.0,
         ch_end=91.0,
         cue_times={"s76.last": 84.0, "rehook.ch09_practical_wall": 87.9, "cta.midroll_subscribe": 89.0},
         _pending_visual_rehooks=[],
     )
-    assert ns["_next_shot_boundary"](sc_end, {"s76.last"}, shot_prefixes=("s76.",)) == 91.0
+    assert _next_shot_boundary(sc_end, {"s76.last"}, shot_prefixes=("s76.",)) == 91.0
     assert "_fire_pending_visual_rehooks" in repo_ast_cache.call_names(fn_map["_reveal_show_body"])
     assert "_anchor_plate_behind_3d" in repo_ast_cache.call_names(fn_map["_cine_engine"])
     assert "_build_step_reveal_anim" in fn_map
@@ -4888,6 +4883,8 @@ def test_fg_motion_guards_and_show_live_beats_headless(repo_ast_cache):
 
 def test_shot_owned_rehook_classification_and_s87_s90_plate_ownership(repo_ast_cache):
     """Shot-owned cues stay non-overlay in _is_overlay_cue_key/_next_shot_boundary and never misfire on prior plates."""
+    from components.cues import _is_overlay_cue_key, _next_shot_boundary
+
     sh_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
     fn_map = {n.name: n for n in sh_tree.body if isinstance(n, ast.FunctionDef)}
     fired_log: list[tuple] = []
@@ -4899,6 +4896,8 @@ def test_shot_owned_rehook_classification_and_s87_s90_plate_ownership(repo_ast_c
         "_SHOT_OWNER_NAME_RE": re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)"),
         "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
         "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
+        "_is_overlay_cue_key": _is_overlay_cue_key,
+        "_next_shot_boundary": _next_shot_boundary,
         "play_rehook_beat": lambda sc, ck, txt, *, plate_mob=None, **_kw: (
             fired_log.append((ck, plate_mob)),
             f"b:{ck}",
@@ -4912,8 +4911,6 @@ def test_shot_owned_rehook_classification_and_s87_s90_plate_ownership(repo_ast_c
         "_scene_consumed_cues",
         "_extract_cue_shot_owner",
         "_active_shot_owner",
-        "_is_overlay_cue_key",
-        "_next_shot_boundary",
         "_normalize_cue_candidates",
         "_fire_pending_visual_rehooks",
         "_complete_revealed_cue",
@@ -5008,13 +5005,15 @@ def test_live_beats_chains_micro_beats_overlay_budget_and_deferred_transition_sf
         "get_shot_motion_controller": lambda sc: SimpleNamespace(suspended_targets=lambda *a: nullcontext()),
         "EASE": SimpleNamespace(standard=None, expressive=None),
     }
+    from components.cues import _is_overlay_cue_key, _next_shot_boundary
+
+    ns["_is_overlay_cue_key"] = _is_overlay_cue_key
+    ns["_next_shot_boundary"] = _next_shot_boundary
     names = (
         "_scene_consumed_cues",
         "_extract_cue_shot_owner",
         "_active_shot_owner",
         "_flush_pending_transition_sfx",
-        "_is_overlay_cue_key",
-        "_next_shot_boundary",
         "_normalize_cue_candidates",
         "_fire_pending_visual_rehooks",
         "_planned_focus_push_budget",

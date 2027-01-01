@@ -47,6 +47,7 @@ from pipeline.common import (
     _svg_local_name as _local_name,
     _svg_preclean_text as _preclean_svg_text,
     _svg_sanitize_element_tree as _sanitize_svg_element,
+    run_subprocess,
     safe_open_image,
     sanitize_svg_markup as sanitize_svg_markup,
     validate_and_sanitize_svg_strict as validate_and_sanitize_svg_strict,
@@ -745,7 +746,7 @@ def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeo
         ])
     for cmd in candidates:
         try:
-            res = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout)
+            res = run_subprocess(cmd, check=False, timeout=timeout, text=False)
             if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
                 return True
         except subprocess.TimeoutExpired:
@@ -789,13 +790,13 @@ def _try_browser_svg_rasterizers(sanitized_markup: str, out_png: Path, size: int
         with tempfile.NamedTemporaryFile(mode="w", suffix=".html", encoding="utf-8", delete=False) as tmp_html:
             tmp_html.write(html_doc)
             tmp_html_path = Path(tmp_html.name).resolve()
-        res = subprocess.run(
+        res = run_subprocess(
             [
                 chrome_bin, "--headless", *CHROMIUM_SVG_ISOLATION_ARGS,
                 "--default-background-color=00000000",
                 f"--window-size={size},{size}", f"--screenshot={out_png}", tmp_html_path.as_uri(),
             ],
-            capture_output=True, check=False, timeout=timeout,
+            check=False, timeout=timeout, text=False,
         )
         if res.returncode == 0 and out_png.exists() and out_png.stat().st_size > 0:
             return True

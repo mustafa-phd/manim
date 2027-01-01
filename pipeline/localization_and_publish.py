@@ -55,10 +55,12 @@ from pipeline.common import (
     MIN_CAPTION_DUR_S,
     MIN_CAPTION_GAP_S,
     WCAG_BG_HEADROOM_DB,
+    atomic_write_json,
     atomic_write_text,
     bootstrap_cli_package as _bootstrap_cli_package,
     format_chapters_txt,
     project_export_profile,
+    read_json_file,
     resolve_export_profile,
     resolve_export_profile_name,
     run_subprocess,
@@ -497,7 +499,7 @@ def load_script_segments(
     cached = _SCRIPT_SEGMENTS_CACHE.get(cache_key)
     if cached is not None:
         return cached
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json_file(path)
     if not isinstance(data, dict):
         raise ValueError(f"{path} root must be a JSON object.")
     segments = data.get("segments")
@@ -2055,7 +2057,7 @@ def _verify_cadence_tts_profiles(cadence_path: Path, errors: list[str]) -> bool:
         errors.append(f"Missing cadence file for TTS/8K60 check: {cadence_path}")
         return False
     try:
-        cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
+        cadence = read_json_file(cadence_path)
     except json.JSONDecodeError as exc:
         errors.append(f"Invalid JSON in {cadence_path}: {exc}")
         return False
@@ -2136,7 +2138,7 @@ def verify_mla_packaging(
         errors.append(f"Missing localization manifest: {manifest_path}")
     else:
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest = read_json_file(manifest_path)
         except json.JSONDecodeError as exc:
             errors.append(f"Invalid JSON in {manifest_path}: {exc}")
     checks: dict[str, bool] = {
@@ -2381,7 +2383,7 @@ def _resolve_existing_localized_description(manifest_path: Path, ep_cfg: object,
     base_desc_en = str(getattr(ep_cfg, "LOCALIZED_DESCRIPTION_EN", ""))
     if manifest_path.is_file():
         try:
-            existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            existing_manifest = read_json_file(manifest_path)
             if (
                 isinstance(existing_manifest, Mapping)
                 and str(existing_manifest.get("episode_slug") or "") == str(getattr(ep_cfg, "EPISODE_SLUG", episode_slug))
@@ -2586,7 +2588,7 @@ def export_en_captions(
         metadata_seo_path=metadata_seo_path, sync_report=sync_report, caption_tracks=caption_tracks,
         end_screen_window_s=end_screen_window_s,
     )
-    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(manifest_path, manifest)
     return manifest
 
 
@@ -3057,7 +3059,15 @@ def _validate_end_screen_vtt_cues(vtt_path: Path, end_screen_start_s: float, lab
 def _validate_end_screen_ttml_cues(ttml_path: Path, end_screen_start_s: float, label: str, errors: list[str]) -> None:
     """Verify TTML 1.0 declares topRegion and assigns it to every cue overlapping the active end-screen window."""
     try:
-        root = ET.fromstring(ttml_path.read_text(encoding="utf-8"))
+        raw_xml = ttml_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        errors.append(f"{label}: invalid TTML XML encoding/read error: {exc}")
+        return
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", raw_xml, re.IGNORECASE):
+        errors.append(f"{label}: security violation: XML DOCTYPE/ENTITY declarations are forbidden in TTML")
+        return
+    try:
+        root = ET.fromstring(raw_xml)
     except ET.ParseError as exc:
         errors.append(f"{label}: invalid TTML XML: {exc}")
         return
@@ -3142,7 +3152,7 @@ def _validate_kit_end_screen_config(manifest: Mapping[str, object], manifest_pat
 def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
     """Validate localized_description parity, synthetic media disclosure, and YouTube end-screen config."""
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = read_json_file(manifest_path)
     except json.JSONDecodeError as exc:
         return [f"Invalid JSON in {manifest_path}: {exc}"]
     name = manifest_path.name
