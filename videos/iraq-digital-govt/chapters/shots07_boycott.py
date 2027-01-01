@@ -73,6 +73,7 @@ from components.charts import rtl_bar_track, timeline_nodes_rtl
 from components.layout import (
     bullet_line as _ch07_bullet_line,
     divider,
+    fitted_rule,
     flow_conduit,
     rtl_rail_column,
     scaled_bullet_line as _ch07_bullet_scaled,
@@ -411,10 +412,11 @@ class S50YasiriWarning(ShotScene):
     def _build_org_pyramid_and_metrics(self):
         speaker_lbl = ar_scaled(
             "هيام الياسري — نائبة ووزيرة اتصالات سابقة",
-            size=25,
+            size=28,
             color=CORAL,
             max_width=7.1,
             alignment="RIGHT",
+            weight="BOLD",
         )
         apex = RoundedRectangle(corner_radius=0.05, width=1.05, height=0.24, fill_color=C.CREAM, fill_opacity=0.90, stroke_width=0).next_to([0, 0.72, 0], ORIGIN, buff=0)
         tier2 = VGroup(*[
@@ -466,7 +468,7 @@ class S50YasiriWarning(ShotScene):
         title_mob = ar_title("تحذير من التوسع الهيكلي", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_lbl, apex, tier2, org_tree, dept_row, sect_row, caveat_lbl = self._build_org_pyramid_and_metrics()
 
-        hl = divider(color=CORAL, width=6.8, opacity=0.45, stroke_width=1.6)
+        hl = fitted_rule([speaker_lbl, org_tree, dept_row, sect_row], color=CORAL, opacity=0.45, stroke_width=1.6, max_width=6.9)
         col = rtl_stack(speaker_lbl, hl, org_tree, dept_row, sect_row, caveat_lbl, buff=0.20, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.58)
 
@@ -491,29 +493,25 @@ class S51CountingUnits(ShotScene):
     """Side-by-side 25-block GOLD Grid vs 75-block CORAL Grid visually proving the 3x unit gap."""
 
     def _build_unit_comparison_columns(self):
-        r_head = ar_title(
-            EPISODE_FACTS.yasiri_departments_min_ar,
-            size=34,
-            color=C.GOLD_LIGHT,
-            max_width=4.8,
-            alignment="RIGHT",
-            max_lines=1,
-            strict_single_line=True,
-            weight="BOLD",
+        r_head = rtl_row(
+            ar_body_line("على الأقل", size=28, color=C.TEXT_SOFT, max_width=2.0, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            bignum("25", size=48, color=C.GOLD_LIGHT),
+            ar_body_line("قسماً", size=28, color=C.CREAM, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            buff=0.14,
         )
         grid25 = _unit_grid(5, 5, GOLD, cell=0.31, gap=0.09)
         r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.8, size=SIZE.body)
-        r_rule = divider(color=GOLD, width=4.7, opacity=0.48, stroke_width=1.6)
+        r_rule = fitted_rule([r_head, grid25, r_sub], color=GOLD, opacity=0.48, stroke_width=1.6, max_width=4.7)
 
         l_head = rtl_row(
-            ar_body_line("أكثر من", size=SIZE.body, color=C.TEXT_SOFT, max_width=1.7, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
-            bignum("75", size=58, color=C.CORAL_TINT),
-            ar_body_line("شعبة", size=SIZE.body, color=C.CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            ar_body_line("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
+            bignum("75", size=48, color=C.CORAL_TINT),
+            ar_body_line("شعبة", size=28, color=C.CREAM, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
             buff=0.14,
         )
         grid75 = _unit_grid(15, 5, CORAL, cell=0.22, gap=0.075)
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.8, size=SIZE.body)
-        l_rule = divider(color=CORAL, width=4.7, opacity=0.48, stroke_width=1.6)
+        l_rule = fitted_rule([l_head, grid75, l_sub], color=CORAL, opacity=0.48, stroke_width=1.6, max_width=4.7)
 
         sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95)
         r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
@@ -523,8 +521,7 @@ class S51CountingUnits(ShotScene):
         r_body.title_mob, r_body.visual = r_top, grid25
         l_body.title_mob, l_body.visual = l_top, grid75
 
-        split = split_columns(r_body, l_body, buff=0.46, aligned_edge=UP, divider=sep, symmetric=True)
-        # Align headings & rules cleanly without shifting grid25 into r_rule
+        split = split_columns(r_body, l_body, buff=0.52, min_divider_buff=0.45, aligned_edge=UP, divider=sep, symmetric=True, align_headings=True)
         low_rule = r_rule if float(r_rule.get_bottom()[1]) <= float(l_rule.get_bottom()[1]) else l_rule
         r_top.align_to(low_rule, DOWN)
         l_top.align_to(low_rule, DOWN)

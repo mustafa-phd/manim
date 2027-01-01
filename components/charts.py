@@ -36,8 +36,14 @@ from manim import (
 
 from components.arabic import ar as _ar_core, ar_numeric_markup
 from components.badges import _dark_ui_opacity, big, bignum, fit_arabic_text, pct_num
-from components.layout import LayoutOverflowError, fit as _fit_mob
-from components.three_d import _apply_level_tilt, _faceted_prism, _shade_hex_tone, cylinder_3d, radial_gauge_3d
+from components.layout import (
+    SAFE_CONTENT_WIDTH,
+    LayoutOverflowError,
+    align_rtl_columns,
+    divider,
+    fit as _fit_mob,
+)
+from components.three_d import _apply_level_tilt, _faceted_prism, _shade_hex_tone, block_3d, cylinder_3d, radial_gauge_3d
 from components.tokens import (
     C,
     EASE,
@@ -935,11 +941,170 @@ def animate_speedometer_gauge(
     return UpdateFromAlphaFunc(gauge, _sweep, run_time=float(run_time), rate_func=rate_func)
 
 
+def fixed_slot_timeline_rtl(
+    columns,
+    *,
+    width: float = SAFE_CONTENT_WIDTH,
+    rail_color: str = C.TEAL,
+    beacon_colors=None,
+    beacon_radius: float = 0.24,
+    beacon_height: float = 0.30,
+    rail_height: float = 0.14,
+    rail_depth: float = 0.34,
+    rail_position: str = "above",
+    col_buff: float = 0.36,
+    show_dividers: bool = True,
+    divider_color: str = C.BORDER,
+    divider_height: float | None = None,
+    tilt_deg=(16, 0),
+    bg: str = C.BG,
+) -> Group:
+    """Fixed-slot RTL horizontal timeline decoupling beacon & column X coordinates from label widths."""
+    cols = list(columns)
+    n = len(cols)
+    if n == 0:
+        raise ValueError("fixed_slot_timeline_rtl requires at least one column")
+    eff_w = min(float(width), float(SAFE_CONTENT_WIDTH))
+    slot_w = eff_w / float(n)
+    xs = [eff_w / 2.0 - (i + 0.5) * slot_w for i in range(n)]
+    col_max_w = max(1.2, slot_w - (0.24 if show_dividers else 0.16))
+
+    for col, x in zip(cols, xs):
+        if float(col.width) > col_max_w + 1e-4:
+            _fit_mob(col, max_width=col_max_w, min_font_size=MIN_FONT_SIZE)
+        col.move_to([x, 0.0, float(col.get_z()) if hasattr(col, "get_z") else 0.0])
+    top_y = max(float(c.get_top()[1]) for c in cols)
+    for col in cols:
+        col.shift(UP * (top_y - float(col.get_top()[1])))
+    align_rtl_columns(cols)
+
+    divs = VGroup()
+    if show_dividers and n >= 2:
+        max_col_h = max(float(c.height) for c in cols)
+        dh = float(divider_height) if divider_height is not None else max(1.2, max_col_h * 0.92)
+        mid_y = top_y - max_col_h / 2.0
+        for i in range(n - 1):
+            mx = 0.5 * (xs[i] + xs[i + 1])
+            d_col = divider_color[i] if isinstance(divider_color, (list, tuple)) else divider_color
+            divs.add(divider(color=d_col, height=dh, orientation="v", stroke_width=1.4, opacity=0.45).move_to([mx, mid_y, 0.0]))
+    cols_grp = Group(*cols, *divs.submobjects) if len(divs) else Group(*cols)
+
+    safe_rail = _ui_color(rail_color, bg)
+    rail_3d = block_3d(width=eff_w, height=rail_height, depth=rail_depth, color=safe_rail, fill_opacity=0.88, tilt_deg=tilt_deg, bg=bg)
+    cap_r = block_3d(width=0.14, height=rail_height * 1.45, depth=rail_depth * 1.08, color=C.GOLD, fill_opacity=0.94, tilt_deg=tilt_deg, bg=bg)
+    cap_l = block_3d(width=0.14, height=rail_height * 1.45, depth=rail_depth * 1.08, color=C.GOLD, fill_opacity=0.94, tilt_deg=tilt_deg, bg=bg)
+    cap_r.move_to([eff_w / 2.0, 0.0, 0.0])
+    cap_l.move_to([-eff_w / 2.0, 0.0, 0.0])
+    rail_grp = VGroup(rail_3d, cap_r, cap_l)
+
+    b_cols = list(beacon_colors) if beacon_colors is not None else [_DEFAULT_SERIES_PALETTE[i % len(_DEFAULT_SERIES_PALETTE)] for i in range(n)]
+    beacons = VGroup(*[
+        cylinder_3d(
+            radius=beacon_radius, height=beacon_height, color=_ui_color(b_cols[i % len(b_cols)], bg),
+            direction=UP, fill_opacity=0.96, tilt_deg=(24, -18), bg=bg,
+        ).move_to([xs[i], 0.0, 0.0])
+        for i in range(n)
+    ])
+    flow_line = Line([xs[0], 0.0, 0.0], [xs[-1], 0.0, 0.0], color=C.GOLD, stroke_width=2.0, stroke_opacity=0.0)
+    track_grp = VGroup(rail_grp, flow_line, beacons)
+    if rail_position == "below":
+        track_grp.next_to(cols_grp, DOWN, buff=col_buff, coor_mask=[0, 1, 0])
+    else:
+        track_grp.next_to(cols_grp, UP, buff=col_buff, coor_mask=[0, 1, 0])
+
+    tl = Group(track_grp, cols_grp)
+    tl.track, tl.rail, tl.beacons, tl.columns, tl.dividers = track_grp, rail_grp, beacons, cols, divs
+    tl.slot_xs, tl.flow_line, tl.labels_group = xs, flow_line, cols_grp
+    return tl
+
+
+def aligned_meter_table_rtl(
+    rows,
+    *,
+    label_slot_width: float = 3.10,
+    bar_width: float = 2.75,
+    bar_height: float = 0.18,
+    tag_slot_width: float = 1.05,
+    col_buff: float = 0.18,
+    row_buff: float = 0.22,
+    label_size: int = SIZE.body,
+    tag_size: int = SIZE.body,
+    corner_radius: float = 0.05,
+    track_factory=None,
+    bg: str = C.BG,
+) -> VGroup:
+    """Multi-row RTL comparison meter table with fixed label slots so all tracks align on identical X edges."""
+    if not rows:
+        raise ValueError("aligned_meter_table_rtl requires at least one row")
+    lbl_w, bar_w, tag_w, gap = float(label_slot_width), float(bar_width), float(tag_slot_width), float(col_buff)
+    total_w = lbl_w + gap + bar_w + (gap + tag_w if tag_w > 0 else 0.0)
+    x_right = total_w / 2.0
+    track_right_x = x_right - lbl_w - gap
+    track_center_x = track_right_x - bar_w / 2.0
+    tag_center_x = track_right_x - bar_w - gap - tag_w / 2.0
+
+    row_mobs, tracks, fills, labels, tags, bars = [], [], [], [], [], []
+    for spec in rows:
+        if isinstance(spec, dict):
+            lbl_txt, frac, col, tag_txt = str(spec["label"]), float(spec["fraction"]), str(spec.get("color", C.GOLD)), str(spec.get("tag", ""))
+            tag_col = str(spec.get("tag_color", C.GOLD_LIGHT if col == C.GOLD else C.CREAM))
+        else:
+            lbl_txt, frac, col = str(spec[0]), float(spec[1]), str(spec[2])
+            tag_txt = str(spec[3]) if len(spec) > 3 and spec[3] is not None else ""
+            tag_col = str(spec[4]) if len(spec) > 4 and spec[4] is not None else (C.GOLD_LIGHT if col == C.GOLD else C.CREAM)
+        safe_col = _ui_color(col, bg)
+        lbl = fit_arabic_text(
+            lbl_txt, max_width=lbl_w, size=int(label_size), color=C.CREAM, bg=bg,
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="NORMAL",
+        )
+        lbl.move_to([x_right - float(lbl.width) / 2.0, 0.0, 0.0])
+        tr = (
+            track_factory(bar_w, bar_height)
+            if callable(track_factory)
+            else rtl_bar_track(bar_w, bar_height, corner_radius=corner_radius, bg=bg)
+        ).move_to([track_center_x, 0.0, 0.0])
+        clamped = max(0.0, min(1.0, frac))
+        fl = RoundedRectangle(
+            corner_radius=corner_radius, width=max(0.24, bar_w * clamped), height=bar_height,
+            fill_color=safe_col, fill_opacity=0.95, stroke_width=0,
+        ).align_to(tr, RIGHT).match_y(tr)
+        bar_grp = VGroup(tr, fl)
+        parts = [lbl, bar_grp]
+        tg = None
+        if tag_txt and tag_w > 0:
+            tg = fit_arabic_text(
+                tag_txt, max_width=tag_w, size=int(tag_size), color=tag_col, bg=bg,
+                max_lines=1, strict_single_line=True, weight="NORMAL",
+            )
+            tg.move_to([tag_center_x, 0.0, 0.0])
+            parts.append(tg)
+        row_v = VGroup(*parts)
+        row_v.label_mob, row_v.track, row_v.fill, row_v.bar_grp, row_v.tag_mob = lbl, tr, fl, bar_grp, tg
+        row_mobs.append(row_v)
+        tracks.append(tr)
+        fills.append(fl)
+        labels.append(lbl)
+        tags.append(tg)
+        bars.append(bar_grp)
+
+    table = VGroup(*row_mobs).arrange(DOWN, buff=float(row_buff), aligned_edge=RIGHT)
+    # Re-pin every track & fill X identically after vertical arrange
+    ref_rx = float(tracks[0].get_right()[0])
+    for r, tr in zip(row_mobs, tracks):
+        dx = ref_rx - float(tr.get_right()[0])
+        if abs(dx) > 1e-6:
+            r.bar_grp.shift(RIGHT * dx)
+    table.rows, table.tracks, table.fills, table.labels, table.tags, table.bars = row_mobs, tracks, fills, labels, tags, bars
+    return table
+
+
 __all__ = [
     "radial_gauge_3d",
     "rtl_bar_track",
     "progress_bar_rtl",
     "timeline_nodes_rtl",
+    "fixed_slot_timeline_rtl",
+    "aligned_meter_table_rtl",
     "bar_chart_rtl",
     "gauge_rtl",
     "speedometer_gauge",

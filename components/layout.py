@@ -707,16 +707,17 @@ def split_columns(
     align_y_target=None,
     symmetric: bool = False,
     pair_buff: float = 0.22,
-    min_divider_buff: float = 0.40,
+    min_divider_buff: float = 0.45,
     max_width: float | None = SAFE_CONTENT_WIDTH,
     strip_inner_rail: bool = True,
+    align_headings: bool = False,
 ):
     """Side-by-side RTL columns (index 0 rightmost) with symmetric 80% safe-width column budgets.
 
     - Passing `(visual, text_block)` 2-tuples builds each column via `symmetric_column_pair()`.
-    - Enforces `max_width` (default `SAFE_CONTENT_WIDTH`), `min_divider_buff`, and strips redundant
-      inner vertical accent rails on the left column adjacent to a central `divider`.
-    - Preserves `align_y_target` / `.ring` / `.visual` auto-centering for 2-column splits.
+    - Enforces `max_width` (default `SAFE_CONTENT_WIDTH`), `min_divider_buff` (>= 0.45 default),
+      strips redundant inner vertical accent rails on the left column adjacent to a central `divider`,
+      and optionally aligns paired column headings flush-top across unequal-height columns.
     """
     eff_buff = max(float(buff), float(min_divider_buff)) if divider is not None else float(buff)
     has_pairs = any(isinstance(it, tuple) and len(it) == 2 for it in items)
@@ -741,10 +742,18 @@ def split_columns(
         fit(row, max_width=eff_max_w, min_font_size=MIN_FONT_SIZE)
     if len(cols) == 2:
         eff_target = align_y_target
-        if eff_target is None and not has_pairs and (aligned_edge is None or aligned_edge is ORIGIN):
+        if eff_target is None and not has_pairs and not align_headings and (aligned_edge is None or aligned_edge is ORIGIN):
             eff_target = _resolve_primary_visual_target(cols[0]) or _resolve_primary_visual_target(cols[1])
         if eff_target is not None:
             _align_opposite_y(cols[0], cols[1], eff_target)
+    if align_headings and len(cols) >= 2:
+        heads = [h for c in cols if (h := _extract_column_slot(c, ("title_mob", "title", "heading"))) is not None]
+        if len(heads) == len(cols):
+            target_top = max(float(h.get_top()[1]) for h in heads)
+            for col, h in zip(cols, heads):
+                dy = target_top - float(h.get_top()[1])
+                if abs(dy) > 1e-6:
+                    col.shift(UP * dy)
     row.columns = cols
     row.divider = divider
     if slot_budget is not None:
@@ -1099,14 +1108,83 @@ def flow_conduit(start, end, *, lint_ignore: bool = True) -> Line:
     return mark_lint_ignore(track) if lint_ignore else track
 
 
-def _balance_scale_beam_rig(left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color):
+def fitted_rule(
+    siblings,
+    *,
+    color: str = C.GOLD,
+    min_width: float = 0.80,
+    max_width: float | None = None,
+    pad: float = 0.0,
+    stroke_width: float = 1.6,
+    opacity: float = 0.45,
+    style: str = "line",
+    height: float = 0.04,
+):
+    """Build a horizontal divider sized to the actual rendered width of `siblings`."""
+    items = [siblings] if isinstance(siblings, (Group, VMobject)) else list(siblings or ())
+    widths = [float(getattr(m, "width", 0.0) or 0.0) for m in items if m is not None]
+    target_w = max(float(min_width), (max(widths) if widths else float(min_width)) + float(pad))
+    if max_width is not None:
+        target_w = min(target_w, float(max_width))
+    return divider(
+        color=color,
+        width=target_w,
+        height=height,
+        orientation="h",
+        style=style,
+        opacity=opacity,
+        stroke_width=stroke_width,
+    )
+
+
+def _balance_scale_beam_rig(
+    left_anchor,
+    right_anchor,
+    beam_y,
+    beam_color,
+    pivot_fill,
+    pivot_radius,
+    left_color,
+    right_color,
+    *,
+    show_pedestal: bool = False,
+    pedestal_bottom_y: float | None = None,
+):
     y_pos = float(beam_y) if beam_y is not None else max(float(left_anchor.get_top()[1]), float(right_anchor.get_top()[1])) + 0.34
-    beam = Line([float(left_anchor.get_center()[0]), y_pos, 0.0], [float(right_anchor.get_center()[0]), y_pos, 0.0], color=beam_color, stroke_width=2.4)
+    beam = Line([float(left_anchor.get_center()[0]), y_pos, 0.0], [float(right_anchor.get_center()[0]), y_pos, 0.0], color=beam_color, stroke_width=2.6)
     pivot = Circle(arc_center=beam.get_center(), radius=pivot_radius, color=beam_color, fill_color=pivot_fill, fill_opacity=1.0, stroke_width=3.5)
     chain_r = Line(beam.get_right(), right_anchor.get_top(), color=right_color, stroke_width=3.0, stroke_opacity=0.88)
     chain_l = Line(beam.get_left(), left_anchor.get_top(), color=left_color, stroke_width=3.0, stroke_opacity=0.88)
-    rig = VGroup(beam, chain_r, chain_l, pivot)
+    pillar, base = None, None
+    parts = []
+    if show_pedestal:
+        cx = float(pivot.get_center()[0])
+        bot_y = (
+            float(pedestal_bottom_y)
+            if pedestal_bottom_y is not None
+            else min(float(left_anchor.get_bottom()[1]), float(right_anchor.get_bottom()[1])) - 0.56
+        )
+        pillar_h = max(0.42, y_pos - bot_y)
+        pillar = tag_ui_contrast(
+            Rectangle(width=0.16, height=pillar_h, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=beam_color, stroke_width=1.8),
+            check_stroke=True,
+        )
+        pillar.move_to([cx, y_pos - pillar_h / 2.0, 0.0])
+        p_bot = float(pillar.get_bottom()[1])
+        base = Polygon(
+            [cx - 0.72, p_bot - 0.22, 0.0],
+            [cx + 0.72, p_bot - 0.22, 0.0],
+            [cx + 0.46, p_bot, 0.0],
+            [cx - 0.46, p_bot, 0.0],
+            fill_color=beam_color,
+            fill_opacity=0.92,
+            stroke_width=0,
+        )
+        parts.extend([base, pillar])
+    parts.extend([beam, chain_r, chain_l, pivot])
+    rig = VGroup(*parts)
     rig.beam, rig.pivot, rig.chain_r, rig.chain_l = beam, pivot, chain_r, chain_l
+    rig.pillar, rig.base = pillar, base
     return rig
 
 
@@ -1129,11 +1207,16 @@ def balance_scale(
     left_anchor=None,
     right_anchor=None,
     beam_y: float | None = None,
+    show_pedestal: bool = False,
+    pedestal_bottom_y: float | None = None,
     lint_ignore: bool = False,
 ) -> VGroup:
     """Shared geometric balance scale builder (beam-rig mode or pedestal mode)."""
     if left_anchor is not None and right_anchor is not None:
-        rig = _balance_scale_beam_rig(left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color)
+        rig = _balance_scale_beam_rig(
+            left_anchor, right_anchor, beam_y, beam_color, pivot_fill, pivot_radius, left_color, right_color,
+            show_pedestal=show_pedestal, pedestal_bottom_y=pedestal_bottom_y,
+        )
         return mark_lint_ignore(rig) if lint_ignore else rig
 
     if base_style == "bar":
@@ -1145,7 +1228,16 @@ def balance_scale(
             Rectangle(width=0.16, height=pillar_height, fill_color=C.SURFACE_ELEVATED, fill_opacity=0.96, stroke_color=beam_color, stroke_width=1.8),
             check_stroke=True,
         )
-        base = Polygon([-0.72, -1.18, 0], [0.72, -1.18, 0], [0.46, -0.94, 0], [-0.46, -0.94, 0], fill_color=beam_color, fill_opacity=0.90, stroke_width=0)
+        p_bot = float(pillar.get_bottom()[1])
+        base = Polygon(
+            [-0.72, p_bot - 0.24, 0.0],
+            [0.72, p_bot - 0.24, 0.0],
+            [0.46, p_bot, 0.0],
+            [-0.46, p_bot, 0.0],
+            fill_color=beam_color,
+            fill_opacity=0.90,
+            stroke_width=0,
+        )
         pivot = Circle(radius=pivot_radius, fill_color=pivot_fill, fill_opacity=1.0, stroke_color=beam_color, stroke_width=3.6).next_to(pillar.get_top(), ORIGIN, buff=0)
 
     if cord_style == "dual":
@@ -1177,6 +1269,7 @@ def balance_scale(
 
     scale_mob = VGroup(base, pillar, arm_grp, pivot)
     scale_mob.beam, scale_mob.pivot, scale_mob.pan_l, scale_mob.pan_r = arm_grp, pivot, pan_l, pan_r
+    scale_mob.pillar, scale_mob.base = pillar, base
     return mark_lint_ignore(scale_mob) if lint_ignore else scale_mob
 
 
@@ -1222,7 +1315,7 @@ __all__ = [
     "bounded_scan_line", "clamp_scan_line_to_parent", "split_columns", "place_rtl",
     "LayoutOverflowError", "register_card_compactor",
     "fit", "clamp_safe",
-    "mark_lint_ignore", "divider", "mini_meter", "counter_num",
+    "mark_lint_ignore", "divider", "fitted_rule", "mini_meter", "counter_num",
     "ar_single_label", "scaled_ar_label", "bullet_line", "scaled_bullet_line",
     "orbital_telemetry_ring", "flow_conduit", "balance_scale", "takeaway_strip",
 ]

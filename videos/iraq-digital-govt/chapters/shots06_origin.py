@@ -20,8 +20,8 @@ from episode_facts import (
 )
 from manim import (
     DOWN, LEFT, ORIGIN, RIGHT, UP,
-    Circle, Circumscribe, DashedLine, Dot, Flash, Indicate, LaggedStart,
-    Line, RoundedRectangle, ShowPassingFlash, VGroup, Wiggle,
+    Circle, Circumscribe, DashedLine, Dot, Flash, Group, Indicate, LaggedStart,
+    Line, Rectangle, RoundedRectangle, ShowPassingFlash, VGroup, Wiggle,
 )
 
 from chapters._helpers import (
@@ -36,11 +36,13 @@ from components import C, ShotScene
 from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum
 from components.cards import layout_portrait_shot as _layout_portrait_shot
-from components.charts import rtl_bar_track
+from components.charts import aligned_meter_table_rtl, rtl_bar_track
 from components.layout import (
     bullet_line as _ch06_bullet_line,
     divider,
+    fitted_rule,
     scaled_bullet_line as _bullet_scaled,
+    split_columns,
     takeaway_strip,
 )
 from components.realmedia import framed_portrait_pair
@@ -179,13 +181,13 @@ def _audio_waveform(scene, color: str, width: float = 2.6, bars: int = 9, phase_
 
 
 class S37Timeline(ShotScene):
-    """80%-width RTL 4-milestone 3D institutional timeline with single-line aligned baselines and live flow packets."""
+    """80%-width RTL 4-milestone fixed-slot 3D institutional timeline with upright towers, flush caps, and live flow packets."""
 
     @staticmethod
     def _build_milestone_stage():
         from components.badges import fit_arabic_text
         from components.icons import load_icon
-        from components.three_d import block_3d, plinth_3d, tower_3d
+        from components.three_d import plinth_3d, tower_3d
 
         milestones = [
             (STUDY_START_APPROX_DATE_AR, STUDY_START_APPROX_LABEL_AR, GOLD, C.GOLD_LIGHT, 0.78, "file-earmark-text-fill"),
@@ -193,39 +195,51 @@ class S37Timeline(ShotScene):
             ("حزيران 2026", "دراسة الجدوى", SKY, C.SKY_TINT, 1.48, "clipboard-data-fill"),
             (PARLIAMENT_VOTE_DATE_AR, "تصويت البرلمان", GOLD, C.GOLD_LIGHT, 1.88, "bank2"),
         ]
+        n = len(milestones)
+        slot_w = 2.76
+        cap_max_w = 3.40
+        slot_anchors = VGroup(*[
+            Rectangle(width=slot_w, height=0.02, fill_opacity=0.0, stroke_opacity=0.0)
+            for _ in range(n)
+        ]).arrange(LEFT, buff=0.0)
+
         cols, pedestals, beacons = [], [], []
-        for date_txt, label_txt, accent, txt_col, pillar_h, icon_name in milestones:
-            pillar = tower_3d(height=pillar_h, width=0.74, depth=0.40, color=accent, fill_opacity=0.94, tilt_deg=(16, -20))
-            base = plinth_3d(width=1.42, color=accent, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(pillar, DOWN, buff=0.04)
-            cap = block_3d(width=0.58, height=0.10, depth=0.34, color=C.GOLD_LIGHT if accent == GOLD else accent, fill_opacity=0.92, tilt_deg=(16, -20)).next_to(pillar, UP, buff=0.02)
-            icon_mob = load_icon(icon_name, height=0.42, color=C.CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
-            pedestal = VGroup(base, pillar, cap, icon_mob)
+        for idx, (date_txt, label_txt, accent, txt_col, pillar_h, icon_name) in enumerate(milestones):
+            pillar = tower_3d(
+                height=pillar_h, width=0.72, depth=0.38, color=accent,
+                accent=C.GOLD_LIGHT if accent == GOLD else accent,
+                cap_color=C.GOLD_LIGHT if accent == GOLD else accent,
+                cap_height=0.09, fill_opacity=0.94, tilt_deg=(16, 0),
+            )
+            base = plinth_3d(width=1.46, color=accent, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, 0)).next_to(pillar, DOWN, buff=0.02)
+            icon_mob = load_icon(icon_name, height=0.42, color=C.CREAM, bg=C.BG).next_to(pillar, UP, buff=0.16)
+            pedestal = VGroup(base, pillar, icon_mob)
             date_mob = fit_arabic_text(
-                date_txt, max_width=3.45, size=24, color=txt_col, bg=C.BG,
+                date_txt, max_width=cap_max_w, size=24, color=txt_col, bg=C.BG,
                 max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="BOLD",
             )
             lbl_mob = ar_body_line(
-                label_txt, size=SIZE.body, color=C.CREAM, max_width=2.60,
+                label_txt, size=SIZE.body, color=C.CREAM, max_width=cap_max_w,
                 alignment="CENTER", weight="NORMAL", max_lines=1, strict_single_line=True,
             )
             meta = centered_stack(date_mob, lbl_mob, buff=0.14)
-            col = centered_stack(pedestal, meta, buff=0.22)
+            col = centered_stack(pedestal, meta, buff=0.24).match_x(slot_anchors[idx])
             col.pedestal, col.base, col.meta, col.beacon = pedestal, base, meta, icon_mob
             cols.append(col)
             pedestals.append(pedestal)
             beacons.append(icon_mob)
 
-        stage = rtl_row(*cols, buff=0.18, aligned_edge=DOWN)
         ref_base = min((c.base for c in cols), key=lambda m: float(m.get_bottom()[1]))
         base_y = float(ref_base.get_bottom()[1])
-        for c in cols:
-            c.pedestal.align_to(ref_base, DOWN)
-            c.meta.next_to(c.base, DOWN, buff=0.22, coor_mask=[0, 1, 0])
+        for c, slot in zip(cols, slot_anchors):
+            c.pedestal.align_to(ref_base, DOWN).match_x(slot)
+            c.meta.next_to(c.base, DOWN, buff=0.24).match_x(slot)
+        stage = VGroup(*cols)
         rail_y = base_y + 0.07
         conduit = Line(
-            [float(cols[0].base.get_center()[0]), rail_y, 0.0],
-            [float(cols[-1].base.get_center()[0]), rail_y, 0.0],
-            color=GOLD, stroke_width=4.0, stroke_opacity=0.80,
+            [float(slot_anchors[0].get_center()[0]) + slot_w * 0.44, rail_y, 0.0],
+            [float(slot_anchors[-1].get_center()[0]) - slot_w * 0.44, rail_y, 0.0],
+            color=GOLD, stroke_width=4.0, stroke_opacity=0.82,
         )
         return VGroup(conduit, stage), conduit, cols, pedestals, beacons
 
@@ -238,10 +252,10 @@ class S37Timeline(ShotScene):
         hdr = grid.header_zone("مسار تأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
         full_stage, conduit, cols, pedestals, beacons = self._build_milestone_stage()
         grid.place_in_body(full_stage, header_mob=hdr, gap=0.24, fill_safe_width=True)
-        conduit.put_start_and_end_on(
-            [float(cols[0].base.get_center()[0]), float(cols[0].base.get_center()[1]), 0.0],
-            [float(cols[-1].base.get_center()[0]), float(cols[-1].base.get_center()[1]), 0.0],
-        )
+        ry = float(cols[0].base.get_center()[1])
+        half_span = float(cols[0].base.get_center()[0] - cols[-1].base.get_center()[0]) / 2.0 + 0.78
+        cx = 0.5 * float(cols[0].base.get_center()[0] + cols[-1].base.get_center()[0])
+        conduit.put_start_and_end_on([cx + half_span, ry, 0.0], [cx - half_span, ry, 0.0])
 
         cine(
             self, plate_mob,
@@ -356,11 +370,11 @@ class S38Overlap(ShotScene):
 
 
 class S39Study133(ShotScene):
-    """True-3D ISO A4 (1:1.414) 133-Page Dossier vs Portrait June 2026 Folder with flush-top alignment."""
+    """True-3D ISO A4 (1:1.414) 133-Page Dossier vs Portrait June 2026 Folder with flush-top matched headings."""
 
     def _build_dossier_side(self):
         dossier_obj = dossier_3d(
-            width=1.95, depth=0.28, cover_color=C.SURFACE, accent=GOLD, clause_lines=4, tilt_deg=(14, -20),
+            width=1.70, depth=0.26, cover_color=C.SURFACE, accent=GOLD, clause_lines=4, tilt_deg=(14, -20),
         )
         r_hero = ar_title(
             EPISODE_FACTS.feasibility_study_pages_ar, size=SIZE.card_title, color=C.GOLD_LIGHT,
@@ -372,11 +386,20 @@ class S39Study133(ShotScene):
             "غير منشور", size=30, color=CORAL, max_width=2.60, alignment="RIGHT", max_lines=1, strict_single_line=True,
         )
         stamp = rtl_row(divider(color=CORAL, width=0.045, height=0.44, orientation="v", style="bar", opacity=0.95), stamp_txt, buff=0.14)
-        r_text = rtl_stack(r_hero, divider(color=GOLD, width=2.90, opacity=0.50, stroke_width=1.6), r_b1, r_b2, stamp, buff=0.24, aligned_edge=RIGHT)
-        return rtl_row(dossier_obj, r_text, buff=0.30, aligned_edge=ORIGIN), dossier_obj, stamp
+        r_rule = fitted_rule([r_hero, r_b1, r_b2, stamp], color=GOLD, opacity=0.50, stroke_width=1.6)
+        r_text = rtl_stack(r_hero, r_rule, r_b1, r_b2, stamp, buff=0.22, aligned_edge=RIGHT)
+        scan_track = Line(dossier_obj.get_top(), dossier_obj.get_bottom(), color=GOLD, stroke_width=1.4, stroke_opacity=0.22).match_x(dossier_obj)
+        dossier_scan = Line(
+            [dossier_obj.get_left()[0] + 0.16, dossier_obj.get_center()[1], 0.0],
+            [dossier_obj.get_right()[0] - 0.16, dossier_obj.get_center()[1], 0.0],
+            color=C.GOLD_LIGHT, stroke_width=2.2, stroke_opacity=0.58,
+        )
+        side = rtl_row(Group(dossier_obj, scan_track, dossier_scan), r_text, buff=0.22, aligned_edge=UP)
+        side.title_mob = r_hero
+        return side, dossier_obj, stamp, dossier_scan
 
     def _build_folder_side(self):
-        folder_w = 2.00
+        folder_w = 1.90
         folder_h = round(folder_w * 1.414, 3)
         folder_body = RoundedRectangle(
             corner_radius=0.12, width=folder_w, height=folder_h,
@@ -394,11 +417,14 @@ class S39Study133(ShotScene):
             for idx, y in enumerate((0.55, 0.15, -0.25, -0.65))
         ])
         folder_icon = VGroup(folder_tab, folder_body, folder_lines)
-        l_hero = ar_title("دراسة 2026", size=SIZE.h2, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
+        l_hero = ar_title("دراسة 2026", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=SIZE.body)
         l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=SIZE.body)
-        f_content = rtl_stack(l_hero, divider(color=TEAL, width=2.75, opacity=0.50, stroke_width=1.6), l_b1, l_b2, buff=0.24, aligned_edge=RIGHT)
-        return rtl_row(folder_icon, f_content, buff=0.28, aligned_edge=ORIGIN), folder_icon, folder_tab
+        l_rule = fitted_rule([l_hero, l_b1, l_b2], color=TEAL, opacity=0.50, stroke_width=1.6)
+        f_content = rtl_stack(l_hero, l_rule, l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)
+        side = rtl_row(folder_icon, f_content, buff=0.22, aligned_edge=UP)
+        side.title_mob = l_hero
+        return side, folder_icon, folder_tab
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
@@ -408,18 +434,17 @@ class S39Study133(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone("وثيقتان بلا نص منشور", accent=GOLD, title_size=SIZE.main_title)
-        dossier_prop, dossier_obj, stamp = self._build_dossier_side()
+        dossier_prop, dossier_obj, stamp, dossier_scan = self._build_dossier_side()
         folder_prop, folder_icon, folder_tab = self._build_folder_side()
 
-        split = rtl_row(dossier_prop, folder_prop, buff=0.52, aligned_edge=ORIGIN)
+        v_div = divider(color=GOLD, height=max(float(dossier_prop.height), float(folder_prop.height)), orientation="v", stroke_width=1.4, opacity=0.42)
+        split = split_columns(dossier_prop, folder_prop, buff=0.50, min_divider_buff=0.45, aligned_edge=UP, divider=v_div, align_headings=True)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
-        scan_track = Line([dossier_obj.get_right()[0] - 0.25, dossier_obj.get_top()[1] - 0.35, 0], [dossier_obj.get_right()[0] - 0.25, dossier_obj.get_bottom()[1] + 0.35, 0], stroke_width=0, stroke_opacity=0.0)
-        dossier_scan = Line([dossier_obj.get_left()[0] + 0.20, dossier_obj.get_bottom()[1] - 0.08, 0], [dossier_obj.get_right()[0] - 0.20, dossier_obj.get_bottom()[1] - 0.08, 0], stroke_width=0, stroke_opacity=0.0)
-        dossier_prop.add(scan_track, dossier_scan)
+        attach_fg_scan_line(self, dossier_scan, axis="y", span=float(dossier_obj.height) * 0.72, speed=1.2)
 
         cine(
             self, plate_mob,
-            [(hdr, "right", "s39.feasibility"), (folder_prop, "right", "s39.beat1"), (dossier_prop, "zoom", "s39.hero")],
+            [(hdr, "right", "s39.feasibility"), (folder_prop, "right", "s39.beat1"), (v_div, "fade", "s39.beat1"), (dossier_prop, "zoom", "s39.hero")],
             motion=lambda scene: scene.play(
                 Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
@@ -436,10 +461,11 @@ class S40TwoStories(ShotScene):
 
     def _build_speaker_panel(self, portrait, name: str, tag: str, body_txt: str, *, color: str, fg_color: str, phase: float, row_buff: float):
         n_mob = ar_title(name, size=SIZE.h2, color=fg_color, max_width=2.70, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        t_mob = ar_body_line(tag, size=30, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
-        b_mob = ar_body_line(body_txt, size=30, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
+        t_mob = ar_body_line(tag, size=SIZE.body, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
+        b_mob = ar_body_line(body_txt, size=28, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
         wave = _audio_waveform(self, color, width=2.10, bars=9, phase_offset=phase)
-        note = rtl_stack(n_mob, divider(color=color, width=2.10, opacity=0.55, stroke_width=1.6), t_mob, b_mob, wave, buff=0.20, aligned_edge=RIGHT)
+        sp_rule = fitted_rule([n_mob, t_mob, b_mob], color=color, opacity=0.55, stroke_width=1.6, max_width=2.70)
+        note = rtl_stack(n_mob, sp_rule, t_mob, b_mob, wave, buff=0.20, aligned_edge=RIGHT)
         return rtl_row(portrait, note, buff=row_buff), note, wave
 
     def construct(self):
@@ -449,29 +475,23 @@ class S40TwoStories(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone("روايتان لتأسيس الوزارة", accent=GOLD, title_size=SIZE.main_title)
-        darraji_p, tamimi_p = framed_portrait_pair(["darraji", "tamimi"], width=2.04, height=3.06, border=GOLD, border_width=10)
+        darraji_p, tamimi_p = framed_portrait_pair(["darraji", "tamimi"], width=1.78, height=2.67, border=GOLD, border_width=10)
 
         right_half, r_note, r_wave = self._build_speaker_panel(
             darraji_p, "محمد الدراجي", "الرواية الأولى", "تحضير سنة ونصف",
-            color=TEAL, fg_color=C.TEAL_LIGHT, phase=0.0, row_buff=0.16,
+            color=TEAL, fg_color=C.TEAL_LIGHT, phase=0.0, row_buff=0.18,
         )
         left_half, l_note, l_wave = self._build_speaker_panel(
             tamimi_p, "رياض التميمي", "الرواية الثانية", "حصة خدمات",
             color=VIOLET, fg_color=C.TEXT_LAVENDER, phase=1.7, row_buff=0.18,
         )
         sep_top = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
-        vs_txt = ar_body_line("مقابل", size=30, color=C.GOLD_LIGHT, max_width=1.40, alignment="CENTER", strict_single_line=True)
+        vs_txt = ar_body_line("مقابل", size=SIZE.body, color=C.GOLD_LIGHT, max_width=1.40, alignment="CENTER", strict_single_line=True)
         sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
-        split = rtl_row(right_half, sep, left_half, buff=0.28)
-        y_top_body = float(hdr.get_bottom()[1]) - 0.62
-        avail_h = max(1.0, y_top_body - grid.bottom_floor)
-        if split.width > grid.width:
-            split.scale_to_fit_width(grid.width)
-        if split.height > avail_h:
-            split.scale_to_fit_height(avail_h)
-        split.next_to([0.0, (y_top_body + grid.bottom_floor) / 2.0, 0.0], ORIGIN, buff=0)
+        split = split_columns(right_half, left_half, buff=0.45, min_divider_buff=0.45, divider=sep, aligned_edge=ORIGIN)
+        grid.place_in_body(split, header_mob=hdr, gap=0.26)
         attach_fg_pulse(self, vs_txt, base_opacity=0.84, amp=0.14, freq=2.4)
 
         cine(
@@ -681,20 +701,26 @@ class S44CvVerdict(ShotScene):
         _tenure_rtl = ar_date_range(_tenure_parts[0], _tenure_parts[1]) if len(_tenure_parts) == 2 else ALDARRAJI_ADVISOR_TENURE_AR
         p2 = _bullet_scaled(f"مستشار فني لرئيس الوزراء ({_tenure_rtl})", TEAL, max_width=7.10, size=SIZE.body)
 
-        def _meter_row(label: str, frac: float, col: str, tag: str) -> tuple[VGroup, VGroup, VGroup]:
-            lbl = ar_scaled(label, size=SIZE.body, color=C.CREAM, max_width=2.95, alignment="RIGHT")
-            tr = rtl_bar_track(2.70, 0.18, corner_radius=0.05)
-            fl = RoundedRectangle(corner_radius=0.05, width=max(0.28, 2.70 * frac), height=0.18, fill_color=col, fill_opacity=0.95, stroke_width=0).align_to(tr, RIGHT)
-            bar_grp = VGroup(tr, fl)
-            tg = ar_scaled(tag, size=SIZE.body, color=C.GOLD_LIGHT if col == GOLD else C.CREAM, max_width=1.05, alignment="CENTER")
-            return rtl_row(lbl, bar_grp, tg, buff=0.16), tg, bar_grp
+        meters = aligned_meter_table_rtl(
+            [
+                ("خبرة وزارية", 0.85, GOLD, "عالية", C.GOLD_LIGHT),
+                ("ملف التحول الرقمي", 0.22, CORAL, "؟", C.CREAM),
+            ],
+            label_slot_width=3.05,
+            bar_width=2.75,
+            bar_height=0.18,
+            tag_slot_width=1.00,
+            col_buff=0.16,
+            row_buff=0.24,
+            label_size=SIZE.body,
+            tag_size=SIZE.body,
+            track_factory=lambda w, h: rtl_bar_track(w, h, corner_radius=0.07),
+        )
+        m_exp_bar, m_dig_bar = meters.bars[0], meters.bars[1]
+        dig_tag = meters.tags[1]
 
-        m_exp, _, m_exp_bar = _meter_row("خبرة وزارية", 0.85, GOLD, "عالية")
-        m_dig, dig_tag, m_dig_bar = _meter_row("ملف التحول الرقمي", 0.22, CORAL, "؟")
-        meters = rtl_stack(m_exp, m_dig, buff=0.22, aligned_edge=RIGHT)
-
-        hl_top = divider(color=GOLD, width=6.9, opacity=0.45, stroke_width=1.6)
-        hl_mid = divider(color=CORAL, width=6.9, opacity=0.40, stroke_width=1.6)
+        hl_top = fitted_rule([speaker_name, p1, p2], color=GOLD, opacity=0.45, stroke_width=1.6, max_width=7.0)
+        hl_mid = fitted_rule([p1, p2, meters], color=CORAL, opacity=0.40, stroke_width=1.6, max_width=7.0)
         col = rtl_stack(speaker_name, hl_top, p1, p2, hl_mid, meters, buff=0.26, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, portrait_gap=0.45, header_gap=0.22)
 
@@ -711,5 +737,9 @@ class S44CvVerdict(ShotScene):
                 Indicate(dig_tag, color=CORAL, scale_factor=1.08, run_time=0.80),
                 Indicate(meters, color=GOLD, scale_factor=1.04, run_time=0.85),
             ),
-            fg_motion=[*fg_pulse(m_exp_bar, base_opacity=0.90, amp=0.10), *fg_pulse(m_dig_bar, base_opacity=0.85, amp=0.15, freq=2.6)],
+            fg_motion=[
+                *fg_float(meters.fills[0], amp=0.015, freq=1.6),
+                *fg_pulse(m_exp_bar, base_opacity=0.90, amp=0.10),
+                *fg_pulse(m_dig_bar, base_opacity=0.85, amp=0.15, freq=2.6),
+            ],
         )

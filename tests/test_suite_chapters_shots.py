@@ -1921,5 +1921,36 @@ def test_ch08_s60_order_and_s86_s108_canonical_fact_bindings(repo_ast_cache):
     assert any(k == "s57.beat3" and p == "فالسؤال يبقى" for k, p, _ in ch08_cues)
 
 
+def test_rebuilt_3d_props_and_rtl_layout_typography_contracts(repo_ast_cache):
+    """Verify rebuilt shots use upright 3D props, grounded pedestal scale, fixed-grid RTL helpers, and matched typography."""
+    s50_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots07_boycott.py", "S50YasiriWarning")
+    s50_calls = [n for n in ast.walk(s50_cls) if isinstance(n, ast.Call) and _call_name(n) == "ar_scaled"]
+    assert any(
+        any("هيام الياسري" in s for s in repo_ast_cache.string_constants(c))
+        and any(k.arg == "weight" and isinstance(k.value, ast.Constant) and k.value.value == "BOLD" for k in c.keywords)
+        for c in s50_calls
+    )
+    s51_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots07_boycott.py", "S51CountingUnits")
+    s51_bignums = [
+        next((k.value.value for k in n.keywords if k.arg == "size" and isinstance(k.value, ast.Constant)), None)
+        for n in ast.walk(s51_cls)
+        if isinstance(n, ast.Call) and _call_name(n) == "bignum"
+    ]
+    assert len(s51_bignums) == 2 and s51_bignums[0] == s51_bignums[1]
+    assert "aligned_meter_table_rtl" in repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots06_origin.py", "S44CvVerdict"))
+    assert "fixed_slot_timeline_rtl" in repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S114HundredDayPlan"))
+    assert "radial_gauge_3d" in repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S113DraftDeadline"))
+    assert "fitted_rule" in repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots13_gtmi.py", "S110Benchmark"))
+    s56_calls = repo_ast_cache.call_names(repo_ast_cache.find_class(CHAPTERS_DIR / "shots08_structure.py", "S56TheCompany"))
+    assert {"tower_3d", "cabinet_3d", "server_rack"}.issubset(s56_calls) and "card" not in s56_calls
+    s74_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots09_science.py", "S74CourtCase")
+    assert any(
+        isinstance(n, ast.Call) and _call_name(n) == "balance_scale"
+        and any(k.arg == "show_pedestal" and isinstance(k.value, ast.Constant) and k.value.value is True for k in n.keywords)
+        for n in ast.walk(s74_cls)
+    )
+
+
+
 
 

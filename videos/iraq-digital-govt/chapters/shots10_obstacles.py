@@ -1054,10 +1054,10 @@ class S81d2Small(ShotScene):
             np.array([0.0, -0.72, 0.0]),
             np.array([-0.52, -0.22, 0.0]),
             np.array([-0.62, 0.45, 0.0]),
-            color=GREEN, fill_color=GREEN, fill_opacity=0.18, stroke_width=2.4,
+            color=GREEN, fill_color=GREEN, fill_opacity=0.20, stroke_width=2.6,
         )
-        shield_0 = ar("0", size=62, color=GREEN).match_x(shield).match_y(shield)
-        shield_grp = VGroup(shield, shield_0)
+        shield_emblem = load_icon("check-lg", height=0.54, color=C.CREAM, bg=C.BG).match_x(shield).match_y(shield)
+        shield_grp = VGroup(shield, shield_emblem)
         r_hero, _, _ = build_inline_metric_unit(
             "0", "د.ع", value_size=76, unit_size=SIZE.body, value_color=GREEN, unit_color=C.CREAM, aligned_edge=DOWN, buff=0.18
         )
@@ -1089,7 +1089,7 @@ class S81d2Small(ShotScene):
         left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
 
         vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
-        top_row = rtl_row(right_col, vdiv, left_col, buff=0.52, aligned_edge=ORIGIN)
+        top_row = split_columns(right_col, left_col, buff=0.56, min_divider_buff=0.45, aligned_edge=ORIGIN, divider=vdiv)
 
         foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
         qi_tag_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT", strict_single_line=True)
@@ -1296,10 +1296,40 @@ class S83NoDisputeMechanism(ShotScene):
 
     @staticmethod
     def _build_terminals_and_bridge():
-        r_plinth = pedestal_3d(2.50, 0.24, 0.36, GOLD, fill_opacity=0.94, tilt_deg=(12, 0))
-        r_term = block_3d(1.85, 1.56, 0.34, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.98, tilt_deg=(12, 0))
-        r_screen = Rectangle(width=1.40, height=0.88, fill_color=GOLD, fill_opacity=0.26, stroke_color=GOLD, stroke_width=2.2).match_x(r_term).match_y(r_term)
-        r_model = VGroup(VGroup(r_term, r_screen), r_plinth).arrange(DOWN, buff=0.06)
+        # Natural 16:10 3D merchant POS / laptop terminal with live payment UI chrome
+        r_plinth = pedestal_3d(2.60, 0.22, 0.38, GOLD, fill_opacity=0.94, tilt_deg=(12, 0))
+        r_lid = block_3d(2.16, 1.35, 0.18, C.SURFACE_ELEVATED, accent=GOLD, fill_opacity=0.98, tilt_deg=(12, 0))
+        r_screen = RoundedRectangle(
+            corner_radius=0.06, width=1.92, height=1.08,
+            fill_color=C.PANEL_DARK, fill_opacity=0.96, stroke_color=GOLD, stroke_width=2.0,
+        ).match_x(r_lid).match_y(r_lid)
+        r_topbar = RoundedRectangle(
+            corner_radius=0.03, width=1.74, height=0.14,
+            fill_color=GOLD, fill_opacity=0.86, stroke_width=0,
+        )
+        r_dots = VGroup(*[
+            Dot(radius=0.032, color=col)
+            for col in (CORAL, C.GOLD_LIGHT, TEAL)
+        ]).arrange(RIGHT, buff=0.06).match_y(r_topbar).align_to(r_topbar, LEFT)
+        r_topbar_grp = VGroup(r_topbar, r_dots)
+        r_chip = RoundedRectangle(
+            corner_radius=0.04, width=0.46, height=0.32,
+            fill_color=GOLD, fill_opacity=0.32, stroke_color=C.GOLD_LIGHT, stroke_width=1.6,
+        )
+        r_bars = VGroup(
+            RoundedRectangle(corner_radius=0.03, width=1.04, height=0.11, fill_color=C.CREAM, fill_opacity=0.82, stroke_width=0),
+            RoundedRectangle(corner_radius=0.03, width=0.78, height=0.09, fill_color=TEAL, fill_opacity=0.90, stroke_width=0),
+            RoundedRectangle(corner_radius=0.03, width=0.92, height=0.09, fill_color=GOLD, fill_opacity=0.78, stroke_width=0),
+        ).arrange(DOWN, buff=0.08, aligned_edge=RIGHT)
+        r_ui_mid = rtl_row(r_chip, r_bars, buff=0.14)
+        r_pay_btn = RoundedRectangle(
+            corner_radius=0.04, width=1.70, height=0.18,
+            fill_color=TEAL, fill_opacity=0.88, stroke_width=0,
+        )
+        r_ui_stack = VGroup(r_topbar_grp, r_ui_mid, r_pay_btn).arrange(DOWN, buff=0.11).match_x(r_screen).match_y(r_screen)
+        r_deck = block_3d(2.38, 0.14, 0.44, C.SURFACE_ELEVATED, accent=C.GOLD_LIGHT, fill_opacity=0.96, tilt_deg=(12, 0))
+        r_laptop = VGroup(VGroup(r_lid, r_screen, r_ui_stack), r_deck).arrange(DOWN, buff=0.02)
+        r_model = VGroup(r_laptop, r_plinth).arrange(DOWN, buff=0.06)
         r_head = ar_title("التاجر", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.6, alignment="CENTER", strict_single_line=True)
         r_body = ar_body_line(DISPUTE_PROTECTION_HEDGED_AR, size=SIZE.body, color=C.CREAM, max_width=3.85, alignment="CENTER")
         r_txt = VGroup(r_head, r_body).arrange(DOWN, buff=0.18)
