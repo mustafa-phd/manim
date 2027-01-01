@@ -950,10 +950,31 @@ class S118TransparentAccount(ShotScene):
 
     @staticmethod
     def _build_ledger_band():
-        """Build the $150M financial ledger metric and 3D breakdown bars."""
+        """Build the 3D breakdown bars on RIGHT (primary) and $150M ledger metric on LEFT (secondary)."""
+        bar_base = plinth_3d(4.40, GOLD, height=0.07, depth=0.22, fill_opacity=0.90)
+        b_col1 = block_3d(width=0.64, height=1.34, depth=0.42, color=GOLD, fill_opacity=0.94, tilt_deg=(16, -16))
+        b_col2 = block_3d(width=0.64, height=0.88, depth=0.42, color=SKY, fill_opacity=0.94, tilt_deg=(16, -16))
+        b_col3 = block_3d(width=0.64, height=0.46, depth=0.42, color=CORAL, fill_opacity=0.94, tilt_deg=(16, -16))
+        bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.86, aligned_edge=DOWN)
+        bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
+        b_lbl1 = fit_arabic_text(
+            "الوفورات", max_width=1.12, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT,
+            bg=C.BG, max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.12).match_x(b_col1)
+        b_lbl2 = fit_arabic_text(
+            "الكلفة", max_width=1.12, size=SIZE.body, weight="Regular", color=C.SKY_TINT,
+            bg=C.BG, max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.12).match_x(b_col2)
+        b_lbl3 = fit_arabic_text(
+            "الفجوة", max_width=1.12, size=SIZE.body, weight="Regular", color=C.CORAL_TINT,
+            bg=C.BG, max_lines=1, aligned_edge=ORIGIN, strict_single_line=True,
+        ).next_to(bar_base, DOWN, buff=0.12).match_x(b_col3)
+        ledger_bars = Group(bar_base, bars_3d, Group(b_lbl1, b_lbl2, b_lbl3))
+        frame_3d_safe(bars_3d)
+
         savings_metric = fit_arabic_text(
             REPORTED_SAVINGS_AR,
-            max_width=5.40,
+            max_width=4.85,
             size=SIZE.h1,
             color=C.GOLD_TINT,
             bg=C.BG,
@@ -966,8 +987,9 @@ class S118TransparentAccount(ShotScene):
             size=SIZE.body,
             weight="NORMAL",
             color=C.CORAL_TINT,
-            max_width=5.40,
+            max_width=4.85,
             alignment="RIGHT",
+            max_lines=1,
             strict_single_line=True,
         )
         ledger_text = rtl_stack(savings_metric, lead, buff=0.16, aligned_edge=RIGHT)
@@ -975,21 +997,10 @@ class S118TransparentAccount(ShotScene):
             corner_radius=0.04, width=0.09, height=max(1.30, float(ledger_text.height)),
             fill_color=GOLD, fill_opacity=0.95, stroke_width=0,
         )
-        ledger_right = rtl_row(ledger_rail, ledger_text, buff=0.20)
+        ledger_left = rtl_row(ledger_rail, ledger_text, buff=0.20)
 
-        bar_base = plinth_3d(4.45, GOLD, height=0.07, depth=0.22, fill_opacity=0.90)
-        b_col1 = block_3d(width=0.66, height=1.34, depth=0.42, color=GOLD, fill_opacity=0.94, tilt_deg=(16, -16))
-        b_col2 = block_3d(width=0.66, height=0.88, depth=0.42, color=SKY, fill_opacity=0.94, tilt_deg=(16, -16))
-        b_col3 = block_3d(width=0.66, height=0.46, depth=0.42, color=CORAL, fill_opacity=0.94, tilt_deg=(16, -16))
-        bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.48, aligned_edge=DOWN)
-        bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
-        b_lbl1 = fit_arabic_text("الوفورات", max_width=1.28, size=SIZE.body, weight="Regular", color=C.GOLD_LIGHT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col1)
-        b_lbl2 = fit_arabic_text("الكلفة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.SKY_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col2)
-        b_lbl3 = fit_arabic_text("الفجوة", max_width=1.18, size=SIZE.body, weight="Regular", color=C.CORAL_TINT, bg=C.BG, max_lines=1, aligned_edge=RIGHT, strict_single_line=True).next_to(bar_base, DOWN, buff=0.10).match_x(b_col3)
-        ledger_bars = Group(bar_base, bars_3d, Group(b_lbl1, b_lbl2, b_lbl3))
-        frame_3d_safe(bars_3d)
         divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.48)
-        ledger = split_columns(ledger_right, ledger_bars, divider=divider, buff=0.52)
+        ledger = split_columns(ledger_bars, ledger_left, divider=divider, buff=0.52)
         return ledger, ledger_bars, savings_metric, (b_col1, b_col2, b_col3)
 
     @staticmethod
