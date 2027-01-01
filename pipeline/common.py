@@ -28,6 +28,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 
@@ -259,6 +260,25 @@ def atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
     return dest
+
+
+def stable_json_digest(payload: Any, *, length: int = 24) -> str:
+    """Return a deterministic lowercase hex SHA-256 prefix for a JSON-serializable payload."""
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:length]
+
+
+def read_json_file(path: str | Path) -> Any:
+    """Read and parse a UTF-8 JSON file from ``path``."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def atomic_write_json(
+    path: str | Path, payload: Any, *, indent: int | None = 2, ensure_ascii: bool = False,
+    sort_keys: bool = False, separators: tuple[str, str] | None = None,
+) -> Path:
+    """Atomically write ``payload`` as UTF-8 JSON with ``0644`` permissions and trailing newline."""
+    text = json.dumps(payload, indent=indent, ensure_ascii=ensure_ascii, sort_keys=sort_keys, separators=separators)
+    return atomic_write_text(path, text + "\n", encoding="utf-8")
 
 
 def atomic_write_bytes(path: str | Path, data: bytes) -> int:
@@ -1711,6 +1731,7 @@ __all__ = sorted({
     "WCAG_BG_HEADROOM_DB",
     "atomic_copy_file",
     "atomic_write_bytes",
+    "atomic_write_json",
     "atomic_write_text",
     "bootstrap_cli_package",
     "enforce_pillow_pixel_cap",
@@ -1732,6 +1753,7 @@ __all__ = sorted({
     "probe_media",
     "project_export_profile",
     "rasterize_svg",
+    "read_json_file",
     "read_png_cicp",
     "read_png_cicp_bytes",
     "read_png_dimensions",
@@ -1747,6 +1769,7 @@ __all__ = sorted({
     "sanitize_svg_markup",
     "sha256_file",
     "sha256_file_and_size",
+    "stable_json_digest",
     "validate_and_sanitize_svg_strict",
 })
 

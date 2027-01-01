@@ -29,9 +29,11 @@ from pipeline.common import (
     BIDI_CONTROL_CHARS_RE as _BIDI_STRIP_RE,
     MAX_CHAPTER_TITLE_CHARS,
     MAX_CHAPTER_TITLE_WORDS,
+    atomic_write_json,
     atomic_write_text,
     format_chapters_txt,
     is_bare_homepage_url,
+    read_json_file,
 )
 from pipeline.episode import (
     DEFAULT_AR_SRT as DEFAULT_AR_SRT,
@@ -64,7 +66,7 @@ def load_episode_manifest(
     if not ep_json.is_file():
         return {}
     try:
-        data = json.loads(ep_json.read_text(encoding="utf-8"))
+        data = read_json_file(ep_json)
     except (OSError, json.JSONDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -92,7 +94,7 @@ def load_episode_sources_config(
     if not cfg_path.is_file():
         return {}
     try:
-        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        data = read_json_file(cfg_path)
     except (OSError, json.JSONDecodeError):
         return {}
     return data if isinstance(data, dict) else {}
@@ -548,7 +550,7 @@ def _load_catalog_json_safe(catalog_path: pathlib.Path = DEFAULT_CATALOG) -> dic
     if not catalog_path.is_file():
         return {}
     try:
-        data = json.loads(catalog_path.read_text(encoding="utf-8"))
+        data = read_json_file(catalog_path)
         return data if isinstance(data, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
@@ -1094,7 +1096,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
 
     md_text = source_md.read_text(encoding="utf-8")
     catalog, report = build_catalog(md_text, log_path)
-    atomic_write_text(out_json, json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(out_json, catalog)
 
     print("Migration complete:")
     for k, v in report.items():
@@ -1398,13 +1400,13 @@ def load_dir_chapter_anchors(
     src_cfg = ep_dir / "sources_config.json"
     if not (ep_json.is_file() and src_cfg.is_file()):
         return ()
-    ep_manifest = json.loads(ep_json.read_text(encoding="utf-8"))
+    ep_manifest = read_json_file(ep_json)
     ep_chapters_by_idx = {
         int(ch["index"]): ch
         for ch in (ep_manifest.get("chapters") or ())
         if isinstance(ch, dict) and "index" in ch
     }
-    ep_sources_cfg = json.loads(src_cfg.read_text(encoding="utf-8"))
+    ep_sources_cfg = read_json_file(src_cfg)
     return _build_chapter_cue_anchors(ep_sources_cfg.get("chapter_cue_anchors", ()), ep_chapters_by_idx)
 
 
@@ -1546,7 +1548,7 @@ def _verify_chapter_title_parity(
     ep_dir = meta_path.parent
     ep_json_path = ep_dir / "episode.json"
     if ep_json_path.is_file():
-        ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+        ep_data = read_json_file(ep_json_path)
         ep_chapters = ep_data.get("chapters") or []
         if ep_chapters:
             if len(ep_chapters) != len(chapters):
@@ -1628,13 +1630,13 @@ def _st_resolve_chapter_anchors(
         _, _, loaded_anchors, _ = _load_episode_sync_bundle(ep_dir)
         return loaded_anchors or CHAPTER_CUE_ANCHORS
     if (ep_dir / "episode.json").is_file() and (ep_dir / "sources_config.json").is_file():
-        ep_manifest = json.loads((ep_dir / "episode.json").read_text(encoding="utf-8"))
+        ep_manifest = read_json_file(ep_dir / "episode.json")
         ep_chapters_by_idx = {
             int(ch["index"]): ch
             for ch in (ep_manifest.get("chapters") or ())
             if isinstance(ch, dict) and "index" in ch
         }
-        ep_sources_cfg = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))
+        ep_sources_cfg = read_json_file(ep_dir / "sources_config.json")
         return _build_chapter_cue_anchors(ep_sources_cfg.get("chapter_cue_anchors", ()), ep_chapters_by_idx) or CHAPTER_CUE_ANCHORS
     return CHAPTER_CUE_ANCHORS
 
@@ -1670,7 +1672,7 @@ def _st_sync_manifest_chapters(
         )
     if srt_end_str is not None and isinstance(manifest.get("captions_sync"), dict):
         manifest["captions_sync"]["last_timestamp"] = srt_end_str
-    atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    atomic_write_json(manifest_path, manifest)
 
 
 def sync_chapters_to_files(
@@ -1703,9 +1705,9 @@ def sync_chapters_to_files(
     default_sources_cfg = meta_path.parent / "sources_config.json"
     eff_sources_cfg = sources_config_path or (default_sources_cfg if default_sources_cfg.is_file() else None)
     if eff_sources_cfg is not None and eff_sources_cfg.is_file():
-        cfg_data = json.loads(eff_sources_cfg.read_text(encoding="utf-8"))
+        cfg_data = read_json_file(eff_sources_cfg)
         cfg_data["canonical_chapters"] = [ts_str for ts_str, _title_ar in chapters]
-        atomic_write_text(eff_sources_cfg, json.dumps(cfg_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        atomic_write_json(eff_sources_cfg, cfg_data)
 
     block = render_metadata_chapters_block(chapters)
     meta_text = meta_path.read_text(encoding="utf-8")
@@ -1837,7 +1839,7 @@ def cmd_sync_metadata(args: argparse.Namespace) -> int:
 
 
 def cmd_export_youtube(args: argparse.Namespace) -> int:
-    catalog = json.loads(pathlib.Path(args.catalog).read_text(encoding="utf-8"))
+    catalog = read_json_file(args.catalog)
     video_slug = args.video
 
     # Warn on stderr if video has unresolved claims
@@ -2015,7 +2017,7 @@ def _lint_jsonschema(
 ) -> None:
     """Validate `catalog_path` against `schema_path` in process with Draft-07 semantics (stdlib fallback)."""
     try:
-        payload = catalog if catalog is not None else json.loads(catalog_path.read_text(encoding="utf-8"))
+        payload = catalog if catalog is not None else read_json_file(catalog_path)
     except (OSError, json.JSONDecodeError) as exc:
         errors.append(f"jsonschema failed to parse catalog {catalog_path}: {exc}")
         return
@@ -2212,7 +2214,7 @@ def _lint_episode_sources_config(
     for cfg_candidate in (meta_path.parent / "sources_config.json", ep_dir / "sources_config.json"):
         if cfg_candidate.is_file():
             try:
-                loaded_cfg = json.loads(cfg_candidate.read_text(encoding="utf-8"))
+                loaded_cfg = read_json_file(cfg_candidate)
                 if isinstance(loaded_cfg, dict):
                     ep_cfg_obj = loaded_cfg
                     break
@@ -2333,7 +2335,7 @@ def _st_lint_yt_blocks_and_ab_title(
     for cfg_cand in (meta_path.parent / "sources_config.json", ep_ar_srt.parent.parent / "sources_config.json"):
         if cfg_cand.is_file():
             try:
-                cfg_data = json.loads(cfg_cand.read_text(encoding="utf-8"))
+                cfg_data = read_json_file(cfg_cand)
                 canon_meta = cfg_data.get("canonical_episode_metadata") if isinstance(cfg_data, dict) else None
                 if isinstance(canon_meta, dict) and isinstance(canon_meta.get("title_ar_ab"), str):
                     cfg_ab_title = canon_meta["title_ar_ab"].strip()
@@ -2449,7 +2451,7 @@ def _lint_episode_unresolved_parity(
     if not ep_json.is_file():
         return
     try:
-        ep_data = json.loads(ep_json.read_text(encoding="utf-8"))
+        ep_data = read_json_file(ep_json)
     except (OSError, json.JSONDecodeError):
         return
     ver = ep_data.get("verification")
@@ -2486,7 +2488,7 @@ def _lint_verification_log(
         errors.append(f"Unregistered domains in {log_path} ({len(missing)}): " + ", ".join(missing))
     if ep_dir is not None and (ep_json := ep_dir / "episode.json").is_file():
         try:
-            script_name = str(json.loads(ep_json.read_text(encoding="utf-8")).get("script_filename") or "").strip()
+            script_name = str(read_json_file(ep_json).get("script_filename") or "").strip()
         except (OSError, json.JSONDecodeError):
             script_name = ""
         script_path = (ep_dir / script_name) if script_name else None
@@ -2508,7 +2510,7 @@ def _lint_verification_log(
 def cmd_lint(args: argparse.Namespace) -> int:
     schema_path, catalog_path, md_path = pathlib.Path(args.schema).resolve(), pathlib.Path(args.catalog).resolve(), pathlib.Path(args.markdown)
     errors: list[str] = []
-    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    catalog = read_json_file(catalog_path)
     _lint_jsonschema(schema_path, catalog_path, errors, catalog=catalog)
     sources = catalog.get("sources", [])
     all_registered = _lint_catalog_sources(sources, errors)

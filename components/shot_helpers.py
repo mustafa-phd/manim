@@ -57,6 +57,15 @@ from components.badges import (
     qmark,
 )
 from components.cards import layout_portrait_shot as layout_portrait_shot
+from components.cues import (
+    _OVERLAY_CUE_PREFIXES as _OVERLAY_CUE_PREFIXES,
+    _chapter_end_time as _chapter_end_time,
+    _is_overlay_cue_key as _is_overlay_cue_key,
+    _next_shot_boundary as _next_shot_boundary,
+    _scene_now as _scene_now,
+    is_overlay_cue_key as is_overlay_cue_key,
+    next_shot_boundary as next_shot_boundary,
+)
 from components.icons import load_icon, paired_icon_height
 from components.layout import (
     HEADLINE_MAX_WIDTH,
@@ -839,13 +848,6 @@ def _attach_fg_motion_or_default(
 MAX_KINETIC_SEGMENT_SEC = 2.0
 
 
-def _scene_now(scene) -> float:
-    now = getattr(scene, "now", None)
-    if isinstance(now, (int, float)):
-        return float(now)
-    return float(getattr(scene, "time", 0.0))
-
-
 def kinetic_hold(scene, plate_mob, duration: float = 0.85, max_segment: float = MAX_KINETIC_SEGMENT_SEC):
     """Replace static waits with gentle continuous Ken Burns drift in <= 2.0s segments
     (strictly enforcing <= 4.0s max static hold with explicit theme.EASE motion)."""
@@ -1102,25 +1104,6 @@ def _play_cine_step(scene, mob, kind: str, *, cue_key: str | None = None, plate_
         _play_step(anim, run_time=rt, rate_func=rf)
 
 
-def _chapter_end_time(scene) -> float | None:
-    """Return chapter end timestamp on the scene's clock if audio duration is configured."""
-    t0 = float(getattr(scene, "t0", 0.0) or 0.0)
-    target_dur = None
-    if hasattr(scene, "compensated_target_duration"):
-        try:
-            target_dur = scene.compensated_target_duration()
-        except Exception:
-            target_dur = None
-    if target_dur is None:
-        raw_dur = getattr(scene, "audio_duration", None)
-        if isinstance(raw_dur, (int, float)) and raw_dur > 0:
-            target_dur = float(raw_dur)
-    if target_dur is None:
-        return None
-    return t0 + float(target_dur)
-
-
-_OVERLAY_CUE_PREFIXES = ("rehook.", "cta.")
 _SHOT_OWNER_KEY_RE = re.compile(r"^([sS]\d+[a-z]?)[.:].+")
 _SHOT_OWNER_NAME_RE = re.compile(r"^([sS]\d+[a-z]?)(?:[^a-z]|$)")
 
@@ -1167,77 +1150,6 @@ def _flush_pending_transition_sfx(scene) -> None:
     cue_sound = getattr(scene, "cue_sound", None)
     if callable(cue_sound):
         cue_sound("transition", label=label)
-
-
-def _is_overlay_cue_key(scene, key) -> bool:
-    r"""Return True for pure non-shot overlay cue keys (`rehook.*`, `cta.*`, or non-shot-scoped
-    pending visual re-hooks) that must never be treated as next-shot boundaries.
-
-    Shot-owned keys (`s<N>[a-z]?\..+`, `S<N>[a-z]?:.+`, and `(shot_id, cue)` tuples) are
-    always classified as non-overlay even when bound to a declarative visual re-hook.
-    """
-    if isinstance(key, tuple) and len(key) >= 1:
-        return False
-    if isinstance(key, str):
-        if key.lower().startswith(_OVERLAY_CUE_PREFIXES):
-            return True
-        if len(key) >= 4 and ((key[0] == "s" and "." in key) or (key[0] == "S" and ":" in key)):
-            sep = "." if key[0] == "s" else ":"
-            head, tail = key.split(sep, 1)
-            body = head[1:]
-            if tail and body and (
-                body.isdigit()
-                or (len(body) >= 2 and body[:-1].isdigit() and "a" <= body[-1] <= "z")
-            ):
-                return False
-    pending = getattr(scene, "_pending_visual_rehooks", None)
-    if pending:
-        for spec in pending:
-            if isinstance(spec, dict) and spec.get("cue_key") == key:
-                return True
-    return False
-
-
-def _next_shot_boundary(
-    scene,
-    consumed_keys,
-    *,
-    shot_prefixes: tuple[str, ...] | set[str] = (),
-    shot_id: str | None = None,
-    hard_end: float | None = None,
-) -> float | None:
-    """Return the earliest upper timestamp boundary before the next shot cue or chapter end."""
-    bounds: list[float] = []
-    if hard_end is not None:
-        bounds.append(float(hard_end))
-    ch_end = _chapter_end_time(scene)
-    if ch_end is not None:
-        bounds.append(ch_end)
-
-    cue_times = getattr(scene, "cue_times", None) or {}
-    if cue_times:
-        now = _scene_now(scene)
-        lower_prefixes = tuple(str(p).lower() for p in shot_prefixes if p)
-        id_prefix = f"{shot_id}:".lower() if shot_id else None
-        for k, v in cue_times.items():
-            if k in consumed_keys or _is_overlay_cue_key(scene, k):
-                continue
-            if shot_id:
-                if (isinstance(k, tuple) and len(k) >= 1 and k[0] == shot_id) or (
-                    isinstance(k, str) and id_prefix and k.lower().startswith(id_prefix)
-                ):
-                    continue
-            if lower_prefixes and isinstance(k, str):
-                kl = k.lower()
-                if any(kl.startswith(p) for p in lower_prefixes):
-                    continue
-            t = float(v)
-            if t >= now - 1e-4:
-                bounds.append(t)
-
-    if not bounds:
-        return None
-    return min(bounds)
 
 
 def _play_fg_micro_beat(

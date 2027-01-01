@@ -41,6 +41,7 @@ if __package__ in (None, ""):
 
 from components import tokens as _theme_tokens
 from components.cues import (
+    _next_shot_boundary as _next_shot_boundary,
     align_chapters_word_cues as _align_chapters_word_cues,
     align_word_cues_to_words as _align_word_cues_to_words,
 )
@@ -100,7 +101,7 @@ from pipeline.common import (
     STRICT_8K_NATIVE_WIDTH,  # noqa: F401
     URL_STRIP_RE as _URL_STRIP_RE,
     ARABIC_DIACRITICS_RE,
-    atomic_write_text,
+    atomic_write_json,
     bootstrap_cli_package as _bootstrap_cli_package,
     ffmpeg_has_feature as _common_ffmpeg_has_feature,
     ffprobe_json as _common_ffprobe_json,
@@ -108,12 +109,15 @@ from pipeline.common import (
     parse_ast_cached as _parse_ast_cached,
     parse_frame_rate as _common_parse_frame_rate,
     project_export_profile,
+    read_json_file,
     read_png_dimensions,
     resolve_export_profile,
     run_subprocess as _common_run_subprocess,
     safe_float as _common_safe_float,
     safe_int as _common_safe_int,
     safe_open_image,
+    sha256_file,
+    stable_json_digest,
 )
 from pipeline.episode import (
     DEFAULT_EPISODE_SLUG,
@@ -610,7 +614,7 @@ def measure_video_vmaf(
             res = _common_run_subprocess(cmd, check=False, timeout=timeout)
             if res.returncode != 0 or not log_path.is_file():
                 raise RuntimeError(f"FFmpeg libvmaf ({model_name}) failed: {(res.stderr or '').strip()[-400:]}")
-            payload = json.loads(log_path.read_text(encoding="utf-8"))
+            payload = read_json_file(log_path)
             m_score = _safe_float(((payload.get("pooled_metrics") or {}).get("vmaf") or {}).get("mean"))
             if m_score is None:
                 raise RuntimeError(f"Unable to parse pooled_metrics.vmaf.mean from libvmaf JSON output ({model_name})")
@@ -4899,7 +4903,7 @@ def _load_aligned_episode_cues(ep_dir) -> dict | None:
     if not ch_cues:
         return None
     try:
-        data = json.loads(segments_path.read_text(encoding="utf-8"))
+        data = read_json_file(segments_path)
     except Exception:
         return None
     ordered_ids, span_tuples, aligned, total_dur = _build_aligned_chapter_word_cues(ch_cues, data)
@@ -5148,26 +5152,6 @@ def _build_aligned_chapter_word_cues(ch_cues: dict[str, list], data: dict) -> tu
 _SHOT_BOUNDARY_CUE_RE = re.compile(r"^([sS]\d+[a-z]?)([.:]).+")
 
 
-def _load_shot_boundary_helpers(root: Path | None):
-    """Compile `_is_overlay_cue_key` and `_next_shot_boundary` from `components/shot_helpers.py` without importing manim."""
-    base = Path(root) if root is not None else REPO_ROOT
-    sh_path = base / "components" / "shot_helpers.py"
-    if not sh_path.is_file():
-        return None
-    sh_tree = _parse_ast_cached(sh_path, filename=str(sh_path))
-    fn_map = {n.name: n for n in getattr(sh_tree, "body", ()) if isinstance(n, ast.FunctionDef)}
-    if "_is_overlay_cue_key" not in fn_map or "_next_shot_boundary" not in fn_map:
-        return None
-    ns: dict[str, object] = {
-        "_OVERLAY_CUE_PREFIXES": ("rehook.", "cta."),
-        "_chapter_end_time": lambda s: getattr(s, "ch_end", None),
-        "_scene_now": lambda s: float(getattr(s, "now", 0.0)),
-    }
-    for name in ("_is_overlay_cue_key", "_next_shot_boundary"):
-        exec(compile(ast.Module(body=[fn_map[name]], type_ignores=[]), str(sh_path), "exec"), ns)
-    return ns["_is_overlay_cue_key"], ns["_next_shot_boundary"]
-
-
 def _audit_retention_shot_boundaries(
     drivers_name: str,
     ordered_ids,
@@ -5178,10 +5162,7 @@ def _audit_retention_shot_boundaries(
     """Verify no `RETENTION_BEATS` cue causes `_next_shot_boundary` to skip the next shot's first cue."""
     from types import SimpleNamespace
 
-    helpers = _load_shot_boundary_helpers(root)
-    if helpers is None:
-        return 0, []
-    _is_overlay, _next_bound = helpers
+    _ = root
     checks = 0
     violations: list[str] = []
     for ch_id in ordered_ids:
@@ -5212,9 +5193,9 @@ def _audit_retention_shot_boundaries(
             consumed = {ck for ck, t in cue_times.items() if t <= prev_t + 1e-6}
             sc = SimpleNamespace(now=prev_t, cue_times=cue_times, _pending_visual_rehooks=pending)
             if prev_s["sep"] == ":":
-                bound = _next_bound(sc, consumed, shot_id=prev_s["raw_id"])
+                bound = _next_shot_boundary(sc, consumed, shot_id=prev_s["raw_id"])
             else:
-                bound = _next_bound(sc, consumed, shot_prefixes=(f"{prev_s['owner']}.",))
+                bound = _next_shot_boundary(sc, consumed, shot_prefixes=(f"{prev_s['owner']}.",))
             checks += 1
             if bound is None or float(bound) > next_t + 1e-4:
                 b_txt = "None" if bound is None else f"{float(bound):.3f}s"
@@ -6314,6 +6295,29 @@ def _inspect_clip_png_single_pass(
 _CLIP_QC_DISK_CACHE_VERSION = 4
 
 
+def _load_versioned_json_cache(cache_path: Path | None, version: int) -> tuple[dict[str, dict], bool]:
+    """Load versioned JSON disk cache (`{"version": v, "entries": {...}}`); return `(entries, valid)`."""
+    if cache_path is None or not cache_path.is_file():
+        return {}, True
+    try:
+        data = read_json_file(cache_path)
+    except (OSError, json.JSONDecodeError, ValueError):
+        return {}, False
+    if not isinstance(data, dict) or data.get("version") != version:
+        return {}, False
+    entries = data.get("entries")
+    return (entries, True) if isinstance(entries, dict) else ({}, False)
+
+
+def _save_versioned_json_cache(cache_path: Path | None, version: int, entries: dict[str, dict]) -> None:
+    if cache_path is None:
+        return
+    try:
+        atomic_write_json(cache_path, {"version": version, "entries": entries}, indent=None, separators=(",", ":"))
+    except OSError:
+        return
+
+
 def _clip_qc_options_signature(
     *,
     expected_size,
@@ -6346,31 +6350,15 @@ def _clip_qc_options_signature(
         "pil_available": importlib.util.find_spec("PIL") is not None,
         "logo_meta": logo_meta,
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:24]
+    return stable_json_digest(payload)
 
 
 def _load_clip_qc_disk_cache(cache_path: Path | None) -> dict[str, dict]:
-    if cache_path is None or not cache_path.is_file():
-        return {}
-    try:
-        data = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return {}
-    if not isinstance(data, dict) or data.get("version") != _CLIP_QC_DISK_CACHE_VERSION:
-        return {}
-    entries = data.get("entries")
-    return entries if isinstance(entries, dict) else {}
+    return _load_versioned_json_cache(cache_path, _CLIP_QC_DISK_CACHE_VERSION)[0]
 
 
 def _save_clip_qc_disk_cache(cache_path: Path | None, entries: dict[str, dict]) -> None:
-    if cache_path is None:
-        return
-    try:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"version": _CLIP_QC_DISK_CACHE_VERSION, "entries": entries}, separators=(",", ":"))
-        atomic_write_text(cache_path, payload)
-    except OSError:
-        return
+    _save_versioned_json_cache(cache_path, _CLIP_QC_DISK_CACHE_VERSION, entries)
 
 
 def _qc_clip_cache_lookup(pngs, disk_cache_path: Path | None, opt_sig: str, entries: dict):
@@ -6817,7 +6805,7 @@ def _portrait_load_provenance_manifest(people_dir, *, require_metadata=False):
     metadata_path = people_dir / "portraits_metadata.json"
     if metadata_path.is_file():
         try:
-            raw_meta = json.loads(metadata_path.read_text(encoding="utf-8"))
+            raw_meta = read_json_file(metadata_path)
             if isinstance(raw_meta, dict) and isinstance(raw_meta.get("portraits"), dict):
                 return raw_meta["portraits"], violations
             violations.append("assets/people/portraits_metadata.json: invalid schema (expected top-level 'portraits' object)")
@@ -6834,7 +6822,7 @@ def _portrait_validate_provenance(ppath, fname_str, metadata_entries, *, require
     meta = metadata_entries.get(fname_str)
     if not isinstance(meta, dict):
         return [f"assets/people/{fname_str}: missing provenance entry in portraits_metadata.json"]
-    actual_sha = hashlib.sha256(ppath.read_bytes()).hexdigest()
+    actual_sha = sha256_file(ppath)
     expected_sha = str(meta.get("sha256") or "").strip().lower()
     if expected_sha != actual_sha:
         violations.append(
@@ -7311,32 +7299,16 @@ def _portrait_cache_options_sig(
         "max_face_height_ratio": float(max_face_height_ratio),
         "has_pil": bool(has_pil),
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:24]
+    return stable_json_digest(payload)
 
 
 def _load_portrait_audit_cache(cache_path: Path | None) -> tuple[dict[str, dict], bool]:
     """Load versioned portrait audit cache; return `(entries, valid_version)`."""
-    if cache_path is None or not cache_path.is_file():
-        return {}, True
-    try:
-        data = json.loads(cache_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError):
-        return {}, False
-    if not isinstance(data, dict) or data.get("version") != _PORTRAIT_AUDIT_CACHE_VERSION:
-        return {}, False
-    entries = data.get("entries")
-    return (entries, True) if isinstance(entries, dict) else ({}, False)
+    return _load_versioned_json_cache(cache_path, _PORTRAIT_AUDIT_CACHE_VERSION)
 
 
 def _save_portrait_audit_cache(cache_path: Path | None, entries: dict[str, dict]) -> None:
-    if cache_path is None:
-        return
-    try:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"version": _PORTRAIT_AUDIT_CACHE_VERSION, "entries": entries}, separators=(",", ":"))
-        atomic_write_text(cache_path, payload)
-    except OSError:
-        return
+    _save_versioned_json_cache(cache_path, _PORTRAIT_AUDIT_CACHE_VERSION, entries)
 
 
 def _qcl_audit_portrait_pixels(
@@ -8343,21 +8315,43 @@ def _freshness_helper_other_equal(cur_helper: dict, hist_helper: dict) -> bool:
     return cur_helper["other_dump"] == hist_helper["other_dump"]
 
 
+_IMPORT_FROM_COMP_RE = re.compile(r"^ImportFrom\(0,'components\.([a-zA-Z0-9_]+)','([a-zA-Z0-9_]+)','([a-zA-Z0-9_]+)'\)$")
+
+
+def _freshness_resolve_reexported_node(
+    imp_sig: str | None, *, root: Path | None, cur_ast_cache: dict[str, dict | None] | None,
+) -> tuple[ast.AST | None, list[str] | None]:
+    if not imp_sig or root is None or cur_ast_cache is None or not (m := _IMPORT_FROM_COMP_RE.match(imp_sig)):
+        return None, None
+    mod_path = root / "components" / f"{m.group(1)}.py"
+    mod_idx = _freshness_load_cached_helper_index(mod_path, root=root, cur_ast_cache=cur_ast_cache) if mod_path.is_file() else None
+    return (mod_idx.get("func_nodes", {}).get(m.group(2)), mod_idx.get("src_lines")) if mod_idx else (None, None)
+
+
 def _freshness_helper_symbol_changed(
     fn: str,
     cur_helper: dict,
     hist_helper: dict,
     *,
     static_still: bool = False,
+    root: Path | None = None,
+    cur_ast_cache: dict[str, dict | None] | None = None,
 ) -> bool:
     """Return True if symbol `fn` differs between `cur_helper` and `hist_helper`, optionally comparing static-still projections."""
     c_nodes, h_nodes = cur_helper.get("func_nodes", {}), hist_helper.get("func_nodes", {})
     c_node, h_node = c_nodes.get(fn), h_nodes.get(fn)
+    c_src_lines = cur_helper.get("src_lines")
+    if c_node is None and h_node is not None:
+        re_node, re_lines = _freshness_resolve_reexported_node(
+            cur_helper["func_dumps"].get(fn), root=root, cur_ast_cache=cur_ast_cache
+        )
+        if re_node is not None:
+            c_node, c_src_lines = re_node, re_lines
     if (c_node is None) != (h_node is None):
         return True
     if c_node is None and h_node is None:
         return cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
-    c_seg = _freshness_node_source_segment(c_node, cur_helper.get("src_lines"))
+    c_seg = _freshness_node_source_segment(c_node, c_src_lines)
     h_seg = _freshness_node_source_segment(h_node, hist_helper.get("src_lines"))
     if c_seg is not None and c_seg == h_seg:
         return False
@@ -8628,7 +8622,9 @@ def _freshness_helper_dep_unused_by_shot(
         all_fn_names = set(cur_helper["func_refs"]) | set(hist_helper["func_refs"])
         direct_changed = {
             fn for fn in all_fn_names
-            if _freshness_helper_symbol_changed(fn, cur_helper, hist_helper, static_still=use_static)
+            if _freshness_helper_symbol_changed(
+                fn, cur_helper, hist_helper, static_still=use_static, root=root, cur_ast_cache=cur_ast_cache
+            )
         }
         if not direct_changed:
             hist_ast_cache[cf_key] = frozenset()
@@ -9754,7 +9750,7 @@ def check_8k60_upload_checklist_parity(deliver_dir):
     if not cadence_path.is_file():
         return {"ok": False, "violations": ["Missing analytics_cadence.json for 8K60 upload checklist parity"]}
     try:
-        cadence = json.loads(cadence_path.read_text(encoding="utf-8"))
+        cadence = read_json_file(cadence_path)
     except json.JSONDecodeError as exc:
         return {"ok": False, "violations": [f"Invalid JSON in analytics_cadence.json: {exc}"]}
 
@@ -10026,7 +10022,7 @@ def _audit_thumbnails_manifest(root, deliver_dir, deliver_label, plugin):
         thumb_violations.append(f"Missing thumbnail manifest: {thumb_manifest_path.relative_to(root)}")
     else:
         try:
-            thumb_data = json.loads(thumb_manifest_path.read_text(encoding="utf-8"))
+            thumb_data = read_json_file(thumb_manifest_path)
         except json.JSONDecodeError as exc:
             thumb_violations.append(f"Invalid JSON in {deliver_label}/thumbnails/manifest.json: {exc}")
 
@@ -10148,7 +10144,7 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
     if not src_cfg_path.is_file():
         return violations
     try:
-        anchors_raw = json.loads(src_cfg_path.read_text(encoding="utf-8")).get("chapter_cue_anchors") or []
+        anchors_raw = read_json_file(src_cfg_path).get("chapter_cue_anchors") or []
     except Exception:
         anchors_raw = []
     anchor_by_idx: dict[int, str] = {}
@@ -10213,7 +10209,7 @@ def _audit_metadata_seo(deliver_dir, deliver_label, variant_a_questions):
 
     if (sources_cfg_path := deliver_dir / "sources_config.json").is_file():
         try:
-            src_cfg = json.loads(sources_cfg_path.read_text(encoding="utf-8"))
+            src_cfg = read_json_file(sources_cfg_path)
         except json.JSONDecodeError:
             src_cfg = {}
         curated_specs = src_cfg.get("metadata_curated_specs") if isinstance(src_cfg, dict) else None
@@ -10253,7 +10249,7 @@ def _resolve_episode_verification_log(episode_dir):
     if not ep_json.is_file():
         return None
     try:
-        data = json.loads(ep_json.read_text(encoding="utf-8"))
+        data = read_json_file(ep_json)
     except Exception:
         return None
     ver = data.get("verification") if isinstance(data, dict) else None
@@ -10346,7 +10342,7 @@ def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_s
         kit_violations.append(f"Missing {deliver_label}/localization_manifest.json")
         return {"ok": False, "violations": kit_violations}
     try:
-        loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+        loc_data = read_json_file(loc_manifest_path)
     except json.JSONDecodeError as exc:
         kit_violations.append(f"Invalid JSON in {deliver_label}/localization_manifest.json: {exc}")
         return {"ok": False, "violations": kit_violations}
@@ -10599,7 +10595,7 @@ def _qc_audit_chapter_start_parity(ep_dir: Path, deliver_label: str, segs_list: 
         return []
     violations: list[str] = []
     try:
-        loc_data = json.loads(loc_manifest_path.read_text(encoding="utf-8"))
+        loc_data = read_json_file(loc_manifest_path)
         ar_cues = _parse_subtitles_canonical(ar_srt_path.read_text(encoding="utf-8"))
         if isinstance(loc_data, dict) and len(ar_cues) == len(segs_list):
             first_seg_start_by_ch: dict[int, float] = {}
@@ -10963,7 +10959,7 @@ def _load_driver_segments_by_chapter(ep_dir: Path, deliver_label: str, violation
     segments_path = ep_dir / "script_segments.json"
     if segments_path.is_file():
         try:
-            seg_data = json.loads(segments_path.read_text(encoding="utf-8"))
+            seg_data = read_json_file(segments_path)
             all_segments = [s for s in (seg_data.get("segments") or []) if isinstance(s, dict)]
             for seg in all_segments:
                 if seg.get("chapter") is not None:
@@ -11181,7 +11177,7 @@ def _audit_episode_shot_deps_parity(ep_dir: Path, deliver_label: str) -> dict:
     if not drivers_path.is_file() or not ep_json_path.is_file():
         return {"ok": True, "status": "SKIPPED_MISSING", "checked_chapters": 0, "violations": []}
     try:
-        ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+        ep_data = read_json_file(ep_json_path)
         tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
     except Exception as exc:
         return {"ok": False, "status": "FAIL", "checked_chapters": 0, "violations": [f"{deliver_label}: parse error: {exc}"]}
@@ -11233,7 +11229,7 @@ def _audit_title_en_parity(ep_dir, deliver_label):
     ep_json_path = ep_dir / "episode.json"
     if ep_json_path.is_file():
         try:
-            ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+            ep_data = read_json_file(ep_json_path)
             titles["episode.json"] = str(ep_data.get("title_en") or "").strip()
         except Exception as exc:
             violations.append(f"{deliver_label}/episode.json parse error: {exc}")
@@ -11260,7 +11256,7 @@ def _audit_title_en_parity(ep_dir, deliver_label):
     loc_path = ep_dir / "localization_manifest.json"
     if loc_path.is_file():
         try:
-            loc_data = json.loads(loc_path.read_text(encoding="utf-8"))
+            loc_data = read_json_file(loc_path)
             titles["localization_manifest.json"] = str(loc_data.get("localized_title") or "").strip()
             if "localized_description" in loc_data:
                 violations.extend(_audit_localized_description_parity(loc_data, deliver_label))
@@ -11657,7 +11653,7 @@ def check_clips_and_covers(*, episode_dir=None, repo_root=REPO_ROOT, check_fresh
     cover_count = 0
     if thumb_manifest.is_file():
         try:
-            tdata = json.loads(thumb_manifest.read_text(encoding="utf-8"))
+            tdata = read_json_file(thumb_manifest)
         except Exception as exc:
             violations.append(f"thumbnails/manifest.json invalid JSON: {exc}")
         else:
@@ -12043,7 +12039,7 @@ def _run_qc_subcommands(args, ep_dir):
         return False
     if args.score_json:
         json_payload = next(iter(ran_results.values())) if len(ran_results) == 1 else {"ok": overall_ok, "subcommands": ran_results}
-        atomic_write_text(args.score_json, json.dumps(json_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(args.score_json, json_payload)
     if not overall_ok:
         sys.exit(1)
     return True
@@ -12119,7 +12115,7 @@ def main(argv=None):
     report["live_audit"] = live_audit
 
     if args.score_json:
-        atomic_write_text(args.score_json, json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(args.score_json, report)
 
     if report["score"] < 100 or not report["passed"] or not live_audit.get("ok"):
         if report["score"] < 100 or not report["passed"]:

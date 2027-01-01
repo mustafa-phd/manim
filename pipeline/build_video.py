@@ -68,6 +68,7 @@ from pipeline.common import (
     run_subprocess,
     safe_ffmpeg_io_path,
     safe_open_image,
+    sha256_file,
 )
 
 _bootstrap_cli_package(__package__, __file__)
@@ -1173,7 +1174,7 @@ def _digest_file_stat_cached(path: Path, size: int, mtime_ns: int) -> bytes:
     cached = _FILE_DIGEST_STAT_CACHE.get(key)
     if cached is not None and cached[0] == size and cached[1] == mtime_ns:
         return cached[2]
-    digest = hashlib.sha256(path.read_bytes()).digest()
+    digest = bytes.fromhex(sha256_file(path))
     _FILE_DIGEST_STAT_CACHE[key] = (size, mtime_ns, digest)
     return digest
 
@@ -1429,7 +1430,7 @@ def _shared_python_dep_files(root: Path, ep_dir: Path) -> list[Path]:
 
 def _digest_dep_file(dep: Path) -> bytes:
     if dep.is_file():
-        return hashlib.sha256(dep.read_bytes()).digest()
+        return bytes.fromhex(sha256_file(dep))
     return b"<missing>\n"
 
 
