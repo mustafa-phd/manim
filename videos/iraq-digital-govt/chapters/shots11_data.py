@@ -451,8 +451,8 @@ class S92NoDate(ShotScene):
     def construct(self):
         p = CH11_PLATES.plate(
             "calendar.jpg",
-            darken=0.78, tint=0.28, blur=1.0, focus=(0.50, 0.45),
-            scrims=(("top", 0.50, 0.28), ("bottom", 0.54, 0.32)),
+            darken=0.52, tint=0.40, blur=1.0, focus=(0.50, 0.45),
+            scrims=(("top", 0.72, 0.38), ("bottom", 0.76, 0.42)),
             z_index=-10,
         )
         g = rtl_grid()

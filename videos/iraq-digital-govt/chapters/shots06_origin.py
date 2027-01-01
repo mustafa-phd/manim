@@ -201,11 +201,11 @@ class S37Timeline(ShotScene):
             icon_mob = load_icon(icon_name, height=0.42, color=C.CREAM, bg=C.BG).next_to(cap, UP, buff=0.14)
             pedestal = VGroup(base, pillar, cap, icon_mob)
             date_mob = fit_arabic_text(
-                date_txt, max_width=2.45, size=28, color=txt_col, bg=C.BG,
+                date_txt, max_width=3.45, size=24, color=txt_col, bg=C.BG,
                 max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="BOLD",
             )
             lbl_mob = ar_body_line(
-                label_txt, size=SIZE.body, color=C.CREAM, max_width=2.45,
+                label_txt, size=SIZE.body, color=C.CREAM, max_width=2.60,
                 alignment="CENTER", weight="NORMAL", max_lines=1, strict_single_line=True,
             )
             meta = centered_stack(date_mob, lbl_mob, buff=0.14)
@@ -215,7 +215,7 @@ class S37Timeline(ShotScene):
             pedestals.append(pedestal)
             beacons.append(icon_mob)
 
-        stage = rtl_row(*cols, buff=0.34, aligned_edge=DOWN)
+        stage = rtl_row(*cols, buff=0.18, aligned_edge=DOWN)
         ref_base = min((c.base for c in cols), key=lambda m: float(m.get_bottom()[1]))
         base_y = float(ref_base.get_bottom()[1])
         for c in cols:

@@ -492,12 +492,12 @@ class S35FarFromSecond(ShotScene):
         t_customs = tower_3d(height=2.55, width=0.82, depth=0.40, color=gold_c, fill_opacity=0.95, tilt_deg=(16, -20))
         t_saving = tower_3d(height=0.42, width=0.66, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
         t_tax = tower_3d(height=0.28, width=0.66, depth=0.38, color=sky_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=0.98, aligned_edge=DOWN)
-        plinth = plinth_3d(width=4.48, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
+        towers = VGroup(t_tax, t_saving, t_customs).arrange(RIGHT, buff=1.22, aligned_edge=DOWN)
+        plinth = plinth_3d(width=4.68, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.84, tilt_deg=(16, -20)).next_to(towers, DOWN, buff=0.04)
 
-        n_tax = scaled_ar_label(f"{EPISODE_FACTS.profit_tax_low_millions} مليون", max_width=1.28, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
-        n_sav = scaled_ar_label(f"{EPISODE_FACTS.reported_savings_millions} مليون", max_width=1.28, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
-        n_cus = scaled_ar_label(f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار", max_width=1.34, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
+        n_tax = scaled_ar_label(f"{EPISODE_FACTS.profit_tax_low_millions} مليون", max_width=1.63, color=C.SKY_TINT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_tax, UP, buff=0.14)
+        n_sav = scaled_ar_label(f"{EPISODE_FACTS.reported_savings_millions} مليون", max_width=1.63, color=C.TEAL_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_saving, UP, buff=0.14)
+        n_cus = scaled_ar_label(f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار", max_width=1.63, color=C.GOLD_LIGHT, size=SIZE.footnote, alignment="CENTER", weight="BOLD").next_to(t_customs, UP, buff=0.12)
         gap_badge = rtl_row(
             shot_bignum("21×", size=38, color=coral_c),
             scaled_ar_label("فجوة الكمارك", max_width=2.10, color=C.CREAM, size=SIZE.body, alignment="RIGHT", weight=NORMAL),
@@ -508,16 +508,16 @@ class S35FarFromSecond(ShotScene):
         customs_m = int(EPISODE_FACTS.customs_revenue_usd_floor_billions * 1000)
         chart = bar_chart_rtl(
             [
-                ("كمارك 2025 (أكثر من)", customs_m, f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار دولار", C.GOLD_LIGHT),
+                ("كمارك 2025 (فوق)", customs_m, f"{EPISODE_FACTS.customs_revenue_usd_floor_billions:.1f} مليار دولار", C.GOLD_LIGHT),
                 ("توفير منقول", EPISODE_FACTS.reported_savings_millions, f"{EPISODE_FACTS.reported_savings_millions} مليون دولار", C.TEAL_LIGHT),
                 ("ضريبة افتراضية", EPISODE_FACTS.profit_tax_low_millions, f"{EPISODE_FACTS.profit_tax_low_millions} مليون دولار", C.SKY_TINT),
             ],
-            max_value=float(customs_m), width=5.65, bar_height=0.12, depth=0.08,
-            row_buff=0.30, label_size=SIZE.body, value_size=36, value_weight="BOLD",
+            max_value=float(customs_m), width=5.45, bar_height=0.12, depth=0.08,
+            row_buff=0.30, label_size=SIZE.body, value_size=32, value_weight="BOLD",
         )
         sep = divider(color=GOLD, height=2.95, orientation="v", opacity=0.42, stroke_width=1.6)
-        note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
-        top_split = rtl_row(tower_stage, sep, chart, buff=0.38, aligned_edge=ORIGIN)
+        note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=10.80)
+        top_split = rtl_row(tower_stage, sep, chart, buff=0.18, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 

@@ -327,6 +327,7 @@ _STEP_CUE_KEY_RE = re.compile(r"^(?:[Ss]\d+[A-Za-z]?\d*[:.]|ch\d+\.)")
 CLIP_FLAT_BG_MARGIN_PX = 36
 CLIP_FLAT_BG_MIN_GRADIENT = 0.065
 CLIP_MIN_MEAN_LUMINANCE = 15.0
+CLIP_MIN_OUTER_MARGIN_LUMINANCE = 10.0
 CLIP_MIN_ENTROPY_BITS = 3.25
 CLIP_MIN_BORDER_STD = 0.85
 
@@ -405,7 +406,8 @@ _QC_CLI_ARG_SPECS = (
     (("--smoke-providers",), {"action": "store_true", "help": "Opt-in local live-smoke check for active API-backed media domain providers (never run in CI)."}),
     (("--require-clips",), {"action": "store_true", "help": "Fail --audit-dist when videos/<episode>/clips/ is missing, empty, or lacks full Scene coverage."}),
     (("--require-full-clips-coverage",), {"action": "store_true", "help": "Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/."}),
-    (("--check-clip-ocr",), {"action": "store_true", "help": "Run fail-closed OCR foreign-signage screening on rendered HD clip PNGs during --audit-clips / --audit-deliver."}),
+    (("--check-clip-ocr",), {"action": "store_true", "default": None, "help": "Force fail-closed OCR foreign-signage screening on rendered HD clip PNGs during --audit-clips / --audit-deliver (enabled by default when tesseract is on PATH)."}),
+    (("--no-check-clip-ocr",), {"dest": "check_clip_ocr", "action": "store_false", "help": "Explicitly opt out of clip-level OCR screening for local dev runs."}),
     (("--require-hydrated",), {"action": "store_true", "help": "Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/."}),
 )
 
@@ -414,7 +416,10 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Run local sandbox QC for the institutional Arabic Manim pipeline.")
     for flags, kwargs in _QC_CLI_ARG_SPECS:
         parser.add_argument(*flags, **kwargs)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.check_clip_ocr is None and shutil.which("tesseract"):
+        args.check_clip_ocr = True
+    return args
 
 
 # ---------------------------------------------------------------------------
@@ -6185,7 +6190,7 @@ def _measure_clip_outer_margin_gradient_from_image(rgb_im, *, arr=None, band=CLI
 
 
 def _measure_clip_backdrop_metrics_from_image(rgb_im, *, arr=None, band=CLIP_FLAT_BG_MARGIN_PX):
-    """Measure grayscale mean luminance, Shannon entropy (bits), and outer-border std from an open RGB image."""
+    """Measure grayscale mean luminance, outer-margin luminance, Shannon entropy (bits), and outer-border std."""
     w, h = rgb_im.size
     b = max(12, min(int(band), h // 10))
     logo_x = int(w * 0.20)
@@ -6207,8 +6212,14 @@ def _measure_clip_backdrop_metrics_from_image(rgb_im, *, arr=None, band=CLIP_FLA
             lum[logo_y : h - b, 0:b].ravel(),
             lum[b : h - b, w - b : w].ravel(),
         ])
+        outer_margin_lum = float(borders.mean()) if borders.size else 0.0
         border_std = float(borders.std()) if borders.size else 0.0
-        return {"mean_luminance": round(mean_lum, 2), "luminance_entropy": round(entropy, 4), "border_std": round(border_std, 4)}
+        return {
+            "mean_luminance": round(mean_lum, 2),
+            "outer_margin_luminance": round(outer_margin_lum, 2),
+            "luminance_entropy": round(entropy, 4),
+            "border_std": round(border_std, 4),
+        }
     gray = rgb_im.convert("L")
     hist = gray.histogram()
     total = float(max(1, sum(hist)))
@@ -6218,9 +6229,23 @@ def _measure_clip_backdrop_metrics_from_image(rgb_im, *, arr=None, band=CLIP_FLA
     entropy = -sum((c / floor_total) * math.log2(c / floor_total) for c in floor_hist if c > 0)
     from PIL import ImageStat
     boxes = ((logo_x, 0, w, b), (0, h - b, w, h), (0, logo_y, b, h - b), (w - b, b, w, h - b))
-    stds = [ImageStat.Stat(gray.crop(box)).stddev[0] for box in boxes if box[2] > box[0] and box[3] > box[1]]
+    stds = []
+    border_px = 0
+    border_sum = 0.0
+    for box in boxes:
+        if box[2] > box[0] and box[3] > box[1]:
+            st = ImageStat.Stat(gray.crop(box))
+            stds.append(st.stddev[0])
+            border_px += int(st.count[0])
+            border_sum += float(st.sum[0])
+    outer_margin_lum = (border_sum / float(border_px)) if border_px > 0 else 0.0
     border_std = float(statistics.mean(stds)) if stds else 0.0
-    return {"mean_luminance": round(mean_lum, 2), "luminance_entropy": round(entropy, 4), "border_std": round(border_std, 4)}
+    return {
+        "mean_luminance": round(mean_lum, 2),
+        "outer_margin_luminance": round(outer_margin_lum, 2),
+        "luminance_entropy": round(entropy, 4),
+        "border_std": round(border_std, 4),
+    }
 
 
 def _inspect_clip_png_single_pass(
@@ -6286,7 +6311,7 @@ def _inspect_clip_png_single_pass(
     return rec
 
 
-_CLIP_QC_DISK_CACHE_VERSION = 3
+_CLIP_QC_DISK_CACHE_VERSION = 4
 
 
 def _clip_qc_options_signature(
@@ -6462,15 +6487,37 @@ _OFFICIAL_PORTRAIT_SHOT_BOXES: dict[str, tuple[tuple[float, float, float, float]
 }
 
 
-_CLIP_OCR_MEM_CACHE: dict[tuple[str, int, int], dict] = {}
+_CLIP_OCR_MEM_CACHE: dict[tuple[str, int, int, tuple[str, ...]], dict] = {}
 
 
-def _screen_single_clip_for_ocr(p: Path, screen_fn, *, use_cache: bool = False) -> tuple[Path, dict]:
+def _resolve_episode_ocr_approved_terms(ep_dir: Path, root: Path) -> tuple[str, ...]:
+    """Collect approved on-screen English terms and phrases from `EpisodePlugin` for clip OCR."""
+    plugin = load_episode_plugin(ep_dir.name, repo_root=root, required=False)
+    if plugin is None:
+        return ()
+    seen: set[str] = set()
+    terms: list[str] = []
+    for raw in (*plugin.approved_english_terms, *plugin.approved_english_phrases):
+        tok = str(raw or "").strip().lower()
+        if tok and tok not in seen:
+            seen.add(tok)
+            terms.append(tok)
+    return tuple(terms)
+
+
+def _screen_single_clip_for_ocr(
+    p: Path,
+    screen_fn,
+    *,
+    use_cache: bool = False,
+    approved_terms: tuple[str, ...] | None = None,
+) -> tuple[Path, dict]:
+    terms_tuple = tuple(sorted({str(t).strip().lower() for t in (approved_terms or ()) if str(t).strip()}))
     cache_key = None
     if use_cache:
         try:
             st = p.stat()
-            cache_key = (str(p.resolve()), st.st_mtime_ns, st.st_size)
+            cache_key = (str(p.resolve()), st.st_mtime_ns, st.st_size, terms_tuple)
             cached = _CLIP_OCR_MEM_CACHE.get(cache_key)
             if cached is not None:
                 return p, cached
@@ -6478,14 +6525,20 @@ def _screen_single_clip_for_ocr(p: Path, screen_fn, *, use_cache: bool = False) 
             cache_key = None
     stem = p.stem.split("_", 1)[1] if "_" in p.stem else p.stem
     pboxes = _OFFICIAL_PORTRAIT_SHOT_BOXES.get(stem, ())
+    call_terms = terms_tuple or None
     try:
         res = screen_fn(
-            str(p), check_foreign_script=True, check_bright_wash=True,
+            str(p), check_foreign_script=True, approved_terms=call_terms, check_bright_wash=True,
             check_bg_faces=True, portrait_boxes=pboxes, clip_mode=True,
         )
     except TypeError:
         try:
-            res = screen_fn(str(p), check_foreign_script=True)
+            res = screen_fn(str(p), check_foreign_script=True, approved_terms=call_terms)
+        except TypeError:
+            try:
+                res = screen_fn(str(p), check_foreign_script=True)
+            except (OSError, ValueError):
+                return p, {"passed": False, "flags": ["unreadable_png"], "unreadable": True}
         except (OSError, ValueError):
             return p, {"passed": False, "flags": ["unreadable_png"], "unreadable": True}
     except (OSError, ValueError):
@@ -6502,6 +6555,7 @@ def _audit_clips_ocr_screening(
     warnings: list[str] | None = None,
     *,
     strict_ocr: bool = False,
+    approved_terms: tuple[str, ...] | list[str] | set[str] | None = None,
 ) -> list[dict]:
     """Run fail-closed OCR foreign-signage, bright-wash, and unmasked-face screening on rendered HD clip PNGs."""
     ocr_flagged: list[dict] = []
@@ -6515,13 +6569,19 @@ def _audit_clips_ocr_screening(
             if warnings is not None:
                 warnings.append("tesseract binary not found on PATH; clip-level OCR screening skipped (pass --check-clip-ocr to fail closed)")
             return ocr_flagged
+    norm_terms = tuple(str(t).strip().lower() for t in (approved_terms or ()) if str(t).strip())
     use_cache = is_real_screen and bool(shutil.which("tesseract"))
     workers = max(1, min(8, len(pngs), os.cpu_count() or 4))
     if workers > 1 and len(pngs) > 1:
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            results = list(ex.map(lambda item: _screen_single_clip_for_ocr(item, screen_fn, use_cache=use_cache), pngs))
+            results = list(
+                ex.map(
+                    lambda item: _screen_single_clip_for_ocr(item, screen_fn, use_cache=use_cache, approved_terms=norm_terms),
+                    pngs,
+                )
+            )
     else:
-        results = [_screen_single_clip_for_ocr(p, screen_fn, use_cache=use_cache) for p in pngs]
+        results = [_screen_single_clip_for_ocr(p, screen_fn, use_cache=use_cache, approved_terms=norm_terms) for p in pngs]
     for p, res in results:
         flags = list(res.get("flags") or [])
         if res.get("unreadable") and not strict_ocr:
@@ -6552,10 +6612,17 @@ def _audit_single_scanned_clip_record(
         flat_bg_files.append({"file": p.name, "margin_gradient": grad})
         violations.append(f"{p.name}: flat/untextured fallback background detected (outer-margin gradient={grad:.4f} < {CLIP_FLAT_BG_MIN_GRADIENT:.3f}; populate assets/real/ before exporting clips)")
     elif check_flat_background and isinstance(bm := rec.get("backdrop_metrics"), dict):
-        ml, ent, bstd = bm.get("mean_luminance"), bm.get("luminance_entropy"), bm.get("border_std")
+        ml, oml = bm.get("mean_luminance"), bm.get("outer_margin_luminance")
+        ent, bstd = bm.get("luminance_entropy"), bm.get("border_std")
         if ml is not None and ml < CLIP_MIN_MEAN_LUMINANCE:
             flat_bg_files.append({"file": p.name, "mean_luminance": ml})
             violations.append(f"{p.name}: near-black clip backdrop detected (mean_luminance={ml:.2f} < {CLIP_MIN_MEAN_LUMINANCE:.1f})")
+        elif oml is not None and oml < CLIP_MIN_OUTER_MARGIN_LUMINANCE:
+            flat_bg_files.append({"file": p.name, "outer_margin_luminance": oml})
+            violations.append(
+                f"{p.name}: crushed dark outer-margin clip backdrop detected "
+                f"(outer_margin_luminance={oml:.2f} < {CLIP_MIN_OUTER_MARGIN_LUMINANCE:.1f})"
+            )
         elif ent is not None and ent < CLIP_MIN_ENTROPY_BITS:
             flat_bg_files.append({"file": p.name, "luminance_entropy": ent})
             violations.append(f"{p.name}: low-entropy flat clip backdrop detected (entropy={ent:.3f} bits < {CLIP_MIN_ENTROPY_BITS:.2f})")
@@ -6595,6 +6662,7 @@ def audit_clips_directory(
     violations, visual_qc_violations, extra_files, warnings = [], [], [], []
     covered_scenes: set[str] = set()
     logo_palettes: dict[str, dict | None] = {}
+    clip_ocr_status = "SKIPPED_NO_CLIPS"
     logo_ref_path = root / "assets" / "brand" / "logo_nobg.png"
     eff_check_logo_palette = bool(check_logo_palette) if check_logo_palette is not None else (bool(include_visual_qc) and logo_ref_path.is_file())
 
@@ -6629,8 +6697,29 @@ def audit_clips_directory(
                 non_hd=non_hd, flat_bg_files=flat_bg_files, missing_cicp_files=missing_cicp_files,
                 violations=violations, visual_qc_violations=visual_qc_violations, logo_palettes=logo_palettes,
             )
+        clip_ocr_status = "SKIPPED_OPT_OUT"
         if check_clip_ocr is not False:
-            _audit_clips_ocr_screening(pngs, violations, warnings, strict_ocr=bool(check_clip_ocr is True))
+            ep_approved_terms = _resolve_episode_ocr_approved_terms(ep_dir, root)
+            ocr_before_v = len(violations)
+            ocr_before_w = len(warnings)
+            _audit_clips_ocr_screening(
+                pngs,
+                violations,
+                warnings,
+                strict_ocr=bool(check_clip_ocr is True),
+                approved_terms=ep_approved_terms,
+            )
+            if len(violations) > ocr_before_v:
+                ocr_new_v = violations[ocr_before_v:]
+                clip_ocr_status = (
+                    "OCR_UNAVAILABLE"
+                    if any("ocr_unavailable" in v.lower() or "tesseract" in v.lower() for v in ocr_new_v)
+                    else "FAIL"
+                )
+            elif any("tesseract" in w.lower() for w in warnings[ocr_before_w:]):
+                clip_ocr_status = "OCR_UNAVAILABLE"
+            else:
+                clip_ocr_status = "PASS"
 
     missing_scenes = [s for s in declared_scenes if s not in covered_scenes]
     declared_count, covered_count = len(declared_scenes), len(covered_scenes)
@@ -6647,6 +6736,7 @@ def audit_clips_directory(
         "flat_background_files": flat_bg_files, "missing_cicp_files": missing_cicp_files,
         "declared_scenes_count": declared_count, "covered_scenes_count": covered_count,
         "coverage_ratio": coverage_ratio, "coverage_pct": coverage_pct,
+        "clip_ocr_status": clip_ocr_status,
         **({"warnings": warnings} if warnings else {}),
         "missing_scenes": missing_scenes, "extra_files": extra_files, "violations": violations,
     }
@@ -8721,6 +8811,134 @@ def _freshness_facts_dep_unused_by_shot(
     return not bool(changed & shot_refs)
 
 
+_NON_VISUAL_EPISODE_CONFIG_SYMBOLS: frozenset[str] = frozenset({
+    "LOCALIZED_SOURCES_EN",
+    "LOCALIZED_DESCRIPTION_EN",
+    "LOCALIZED_HASHTAGS_EN",
+    "LOCALIZED_TITLE_EN",
+    "BANNED_CAPTION_CLAIM_PATTERNS",
+    "BILINGUAL_ENTITY_ANCHORS",
+    "WAVE9_REQUIRED_AR_PHRASES",
+    "FIXED_FUTURE_PROMISE_PATTERNS",
+    "CANONICAL_AR_SCRIPT_REPLACEMENTS",
+    "EPISODE_SLUG",
+    "EPISODE_ID",
+    "SOURCE_LANGUAGE",
+    "TARGET_LANGUAGE",
+    "CANONICAL_SCRIPT_FILENAME",
+    "DEFAULT_OUTPUT_STEM",
+    "CHANNEL_HANDLE",
+    "CHANNEL_NAME",
+    "CHAPTER_TITLES_EN",
+})
+
+_PORTRAIT_HELPER_CALL_NAMES: frozenset[str] = frozenset({
+    "PORTRAIT_REGISTRY",
+    "framed_portrait",
+    "framed_portrait_clean",
+    "portrait_card",
+    "dual_portrait",
+    "resolve_portrait_path",
+    "load_portrait_registry",
+})
+
+
+def _freshness_index_episode_config_symbols(tree: ast.Module) -> dict[str, str]:
+    """Index top-level symbol assignments in `episode_config.py` to normalized AST dumps."""
+    sym_dumps: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            name = node.target.id
+            if name != "__all__" and not name.startswith("_"):
+                sym_dumps[name] = _freshness_ast_dump_cached(node.value, include_attributes=False)
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id != "__all__" and not tgt.id.startswith("_"):
+                    sym_dumps[tgt.id] = _freshness_ast_dump_cached(node.value, include_attributes=False)
+    return sym_dumps
+
+
+def _freshness_episode_config_dep_unused_by_shot(
+    dep_rel: str,
+    own_rel: str | None,
+    own_path: Path | None,
+    clip_rel: str,
+    shot_name: str,
+    *,
+    root: Path,
+    use_git: bool,
+    dirty_paths: set[str],
+    clip_sha_cache: dict[str, str | None],
+    cur_ast_cache: dict[str, dict | None],
+    hist_ast_cache: dict[tuple[str, str], dict | None],
+    hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
+) -> bool:
+    """Return True if `episode_config.py` only changed non-visual metadata or symbols unused by `shot_name`."""
+    if not (dep_rel == "episode_config.py" or dep_rel.endswith("/episode_config.py")):
+        return False
+    if not use_git or clip_rel in dirty_paths or own_rel is None or own_path is None:
+        return False
+    clip_sha = _freshness_get_clip_sha(clip_rel, root=root, clip_sha_cache=clip_sha_cache)
+    if not clip_sha:
+        return False
+
+    cur_key = f"ep_cfg::{dep_rel}"
+    if cur_key not in cur_ast_cache:
+        try:
+            cur_ast_cache[cur_key] = _freshness_index_episode_config_symbols(_parse_ast_cached(root / dep_rel, filename=dep_rel))
+        except (OSError, SyntaxError):
+            cur_ast_cache[cur_key] = None
+    cur_syms = cur_ast_cache[cur_key]
+    if cur_syms is None:
+        return False
+
+    hkey = (clip_sha, cur_key)
+    if hkey not in hist_ast_cache:
+        hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
+        try:
+            hist_ast_cache[hkey] = (
+                _freshness_index_episode_config_symbols(ast.parse(hist_text))
+                if hist_text is not None
+                else None
+            )
+        except Exception:
+            hist_ast_cache[hkey] = None
+    hist_syms = hist_ast_cache[hkey]
+    if hist_syms is None:
+        return False
+
+    changed = {
+        k for k in (set(cur_syms) | set(hist_syms))
+        if cur_syms.get(k) != hist_syms.get(k) and k not in _NON_VISUAL_EPISODE_CONFIG_SYMBOLS
+    }
+    if not changed:
+        return True
+
+    own_key = f"shot_refs::{own_rel}"
+    if own_key not in cur_ast_cache:
+        try:
+            tree = _parse_ast_cached(own_path, filename=own_rel)
+            refs_by_cls: dict[str, set[str]] = {}
+            mod_refs: set[str] = set()
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    refs_by_cls[node.name] = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+                elif not isinstance(node, (ast.Import, ast.ImportFrom)):
+                    mod_refs.update(n.id for n in ast.walk(node) if isinstance(n, ast.Name))
+            cur_ast_cache[own_key] = {"classes": refs_by_cls, "module": mod_refs}
+        except (OSError, SyntaxError):
+            cur_ast_cache[own_key] = None
+    own_idx = cur_ast_cache[own_key]
+    if own_idx is None or shot_name not in own_idx["classes"]:
+        return False
+    shot_refs = own_idx["classes"][shot_name] | own_idx["module"]
+    if "episode_config" in shot_refs:
+        return False
+    if "PORTRAIT_REGISTRY" in changed and (shot_refs & _PORTRAIT_HELPER_CALL_NAMES or shot_name in _OFFICIAL_PORTRAIT_SHOT_BOXES):
+        return False
+    return not bool(changed & shot_refs)
+
+
 def _freshness_manifest_dep_unchanged_for_shot(
     dep_rel: str,
     clip_rel: str,
@@ -8981,6 +9199,7 @@ def _freshness_evaluate_single_clip(
             if (
                 _freshness_helper_dep_unused_by_shot(dep_rel, own_rel_for_dep, own_path, png_rel, shot_name, **dep_ctx)
                 or _freshness_facts_dep_unused_by_shot(dep_rel, own_rel_for_dep, own_path, png_rel, shot_name, **dep_ctx)
+                or _freshness_episode_config_dep_unused_by_shot(dep_rel, own_rel_for_dep, own_path, png_rel, shot_name, **dep_ctx)
                 or _freshness_manifest_dep_unchanged_for_shot(dep_rel, png_rel, shot_name, **dep_ctx)
             ):
                 continue
@@ -9057,7 +9276,13 @@ def _freshness_prefetch_hist_blobs(
         own_rel_for_dep = owning[0] if owning is not None else None
         for dep_rel, dep_ts, _dep_git in strict_deps_ts:
             if (dep_ts - clip_ts) > slack:
-                if dep_rel == "assets/media_manifest.json" or dep_rel == "episode_facts.py" or dep_rel.endswith("/episode_facts.py"):
+                if (
+                    dep_rel == "assets/media_manifest.json"
+                    or dep_rel == "episode_facts.py"
+                    or dep_rel.endswith("/episode_facts.py")
+                    or dep_rel == "episode_config.py"
+                    or dep_rel.endswith("/episode_config.py")
+                ):
                     needed_hist_specs.append((clip_sha, dep_rel))
                 elif (
                     own_rel_for_dep is not None
@@ -11625,7 +11850,7 @@ def _run_qc_subcommands(args, ep_dir):
         clips_audit = audit_clips_directory(
             episode_dir=ep_dir, repo_root=REPO_ROOT, require_exists=True,
             require_full_coverage=bool(args.require_full_clips_coverage), include_visual_qc=True,
-            check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
+            check_clip_ocr=getattr(args, "check_clip_ocr", None),
         )
         vis_audit = clips_audit.get("visual_qc") or {"ok": True, "violations": []}
         freshness_audit = check_clip_freshness(
@@ -11648,7 +11873,7 @@ def _run_qc_subcommands(args, ep_dir):
             root_dir=REPO_ROOT, episode_dir=ep_dir, require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews), require_clips=bool(args.require_clips),
             require_hydrated=bool(args.require_hydrated),
-            check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
+            check_clip_ocr=getattr(args, "check_clip_ocr", None),
         )
         print(format_live_delivery_report(audit))
         print(
@@ -11696,7 +11921,7 @@ def main(argv=None):
         all_smoke=args.all_smoke,
         base_ref=args.base_ref,
         flash_videos=args.flash_screen,
-        check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
+        check_clip_ocr=getattr(args, "check_clip_ocr", None),
         episode_dir=ep_dir,
         repo_root=REPO_ROOT,
     )
@@ -11715,7 +11940,7 @@ def main(argv=None):
         root_dir=REPO_ROOT,
         episode_dir=ep_dir,
         require_hydrated=bool(args.require_hydrated),
-        check_clip_ocr=(True if getattr(args, "check_clip_ocr", False) else None),
+        check_clip_ocr=getattr(args, "check_clip_ocr", None),
         precomputed_clips_audit=cached_clips_audit,
         precomputed_freshness_audit=cached_freshness_audit,
         precomputed_standards_readiness=report.get("standards_readiness"),

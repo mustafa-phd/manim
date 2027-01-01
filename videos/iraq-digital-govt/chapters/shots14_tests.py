@@ -873,9 +873,9 @@ class S118TransparentAccount(ShotScene):
         b_col3 = block_3d(width=0.64, height=0.46, depth=0.42, color=CORAL, fill_opacity=0.94, tilt_deg=(16, -16))
         bars_3d = rtl_row(b_col1, b_col2, b_col3, buff=0.86, aligned_edge=DOWN)
         bars_3d.next_to(bar_base, UP, buff=0.02).match_x(bar_base)
-        b_lbl1 = ar_line("الوفورات", 1.12, weight="Regular", color=C.GOLD_LIGHT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col1)
-        b_lbl2 = ar_line("الكلفة", 1.12, weight="Regular", color=C.SKY_TINT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col2)
-        b_lbl3 = ar_line("الفجوة", 1.12, weight="Regular", color=C.CORAL_TINT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col3)
+        b_lbl1 = ar_line("الوفورات", 1.24, weight="Regular", color=C.GOLD_LIGHT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col1)
+        b_lbl2 = ar_line("الكلفة", 1.24, weight="Regular", color=C.SKY_TINT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col2)
+        b_lbl3 = ar_line("الفجوة", 1.24, weight="Regular", color=C.CORAL_TINT, aligned_edge=ORIGIN).next_to(bar_base, DOWN, buff=0.12).match_x(b_col3)
         ledger_bars = Group(bar_base, bars_3d, Group(b_lbl1, b_lbl2, b_lbl3))
         frame_3d_safe(bars_3d)
 
