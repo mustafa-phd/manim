@@ -252,6 +252,7 @@ def atomic_write_text(path: str | Path, content: str, encoding: str = "utf-8") -
             fh.flush()
             os.fsync(fh.fileno())
             tmp_path = Path(fh.name)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, dest)
         tmp_path = None
     finally:

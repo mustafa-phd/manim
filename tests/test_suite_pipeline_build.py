@@ -7351,8 +7351,23 @@ def test_release_packaging_discovery_and_repeated_video_cli_validation(tmp_path:
 
 
 @pytest.mark.parametrize(("allow_missing", "expect_ok"), [(True, True), (False, False)])
-def test_release_packaging_e2e_allow_and_fail_closed(tmp_path: Path, capfd, allow_missing, expect_ok):
-    """Real non-monkeypatched build_video.main(--package) allow-missing-masters and fail-closed rejection."""
+def test_release_packaging_e2e_allow_and_fail_closed(
+    tmp_path: Path, capfd, monkeypatch, allow_missing, expect_ok
+):
+    """Real build_video.main(--package) allow-missing & fail-closed checks without mutating tracked files."""
+    tracked_outputs = (
+        EPISODE_DIR / "localization_manifest.json",
+        CAPTIONS_DIR / "captions.en.srt",
+        CAPTIONS_DIR / "captions.en.vtt",
+        CAPTIONS_DIR / "captions.en.ttml",
+    )
+    before_stats = {p: (p.stat().st_mtime_ns, p.stat().st_mode & 0o777) for p in tracked_outputs if p.is_file()}
+    orig_loc = build_video.run_localization_and_publish
+    monkeypatch.setattr(
+        build_video,
+        "run_localization_and_publish",
+        lambda **kw: orig_loc(**{**kw, "export_en_captions": False}),
+    )
     out_dir = tmp_path / ("pkg_allow_e2e" if allow_missing else "pkg_fail_e2e")
     argv = ["--package", "--episode", "iraq-digital-govt", "--out", str(out_dir)]
     if allow_missing:
@@ -7378,6 +7393,17 @@ def test_release_packaging_e2e_allow_and_fail_closed(tmp_path: Path, capfd, allo
             and "--allow-missing-masters" in (captured.out + captured.err)
             and not (out_dir / "manifest.json").exists()
         )
+    for p, prev in before_stats.items():
+        assert (p.stat().st_mtime_ns, p.stat().st_mode & 0o777) == prev, f"Tracked file mutated: {p}"
+
+
+def test_atomic_write_text_preserves_0644_permissions(tmp_path: Path):
+    """atomic_write_text writes mode 0o644 matching atomic_write_bytes (not NamedTemporaryFile 0o600)."""
+    txt_p = build_video.atomic_write_text(tmp_path / "manifest.json", '{"ok": true}\n')
+    bin_p = tmp_path / "blob.bin"
+    build_video.atomic_write_bytes(bin_p, b"ok")
+    assert (txt_p.stat().st_mode & 0o777) == 0o644
+    assert (bin_p.stat().st_mode & 0o777) == 0o644
 
 
 def test_release_packaging_multi_video_bundling_and_makefile_parity(tmp_path: Path):
