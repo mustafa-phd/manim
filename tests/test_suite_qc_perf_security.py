@@ -9373,9 +9373,11 @@ def test_freshness_episode_config_ast_filters_non_visual_symbols(tmp_path: Path)
     assert res_vis["ok"] is False and stale_names == {"ch01_S01Portrait.png"}
 
 
-def test_clip_ocr_default_on_and_episode_plugin_approved_terms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.requires_pil
+def test_clip_ocr_default_on_and_episode_plugin_approved_terms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pil_image
+):
     """audit_clips_directory defaults OCR on when tesseract exists, forwards EpisodePlugin terms, and records status."""
-    from PIL import Image
     from pipeline import media_selector
 
     ep = tmp_path / "videos" / "demo"
@@ -9392,7 +9394,7 @@ def test_clip_ocr_default_on_and_episode_plugin_approved_terms(tmp_path: Path, m
         ),
         encoding="utf-8",
     )
-    img = Image.new("RGB", (1280, 720), (32, 34, 48))
+    img = pil_image.new("RGB", (1280, 720), (32, 34, 48))
     img.save(clips_dir / "ch01_S01Demo.png")
     seen_terms: list[tuple[str, ...]] = []
 
@@ -9418,18 +9420,19 @@ def test_clip_ocr_default_on_and_episode_plugin_approved_terms(tmp_path: Path, m
     assert res_unavail["clip_ocr_status"] == "OCR_UNAVAILABLE"
 
 
-def test_outer_margin_backdrop_luminance_gate_and_numpy_pil_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.requires_pil
+@pytest.mark.requires_numpy
+def test_outer_margin_backdrop_luminance_gate_and_numpy_pil_parity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, np_mod, pil_image, pil_draw
+):
     """Outer-margin backdrop luminance gate catches crushed dark borders and matches across NumPy and pure-PIL."""
-    import numpy as np
-    from PIL import Image, ImageDraw
-
     assert qc_local._CLIP_QC_DISK_CACHE_VERSION >= 4
-    yy, xx = np.mgrid[0:720, 0:1280]
-    tex = ((xx + yy) % 5).astype(np.uint8)
+    yy, xx = np_mod.mgrid[0:720, 0:1280]
+    tex = ((xx + yy) % 5).astype(np_mod.uint8)
     # Bright center foreground on crushed near-black textured outer border (mean_luma >= 15, outer_margin < 10)
-    dark_arr = np.stack([3 + tex, 4 + tex, 7 + tex], axis=-1)
-    dark_img = Image.fromarray(dark_arr, mode="RGB")
-    ImageDraw.Draw(dark_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
+    dark_arr = np_mod.stack([3 + tex, 4 + tex, 7 + tex], axis=-1)
+    dark_img = pil_image.fromarray(dark_arr, mode="RGB")
+    pil_draw.Draw(dark_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
     m_np = qc_local._measure_clip_backdrop_metrics_from_image(dark_img)
     monkeypatch.setitem(sys.modules, "numpy", None)
     m_pil = qc_local._measure_clip_backdrop_metrics_from_image(dark_img)
@@ -9437,9 +9440,9 @@ def test_outer_margin_backdrop_luminance_gate_and_numpy_pil_parity(tmp_path: Pat
     assert abs(m_np["outer_margin_luminance"] - m_pil["outer_margin_luminance"]) <= 0.15
     assert m_np["outer_margin_luminance"] < qc_local.CLIP_MIN_OUTER_MARGIN_LUMINANCE
     # Well-lit textured outer backdrop passes
-    lit_arr = np.stack([18 + tex * 2, 22 + tex * 2, 34 + tex * 2], axis=-1)
-    lit_img = Image.fromarray(lit_arr, mode="RGB")
-    ImageDraw.Draw(lit_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
+    lit_arr = np_mod.stack([18 + tex * 2, 22 + tex * 2, 34 + tex * 2], axis=-1)
+    lit_img = pil_image.fromarray(lit_arr, mode="RGB")
+    pil_draw.Draw(lit_img).rectangle([240, 140, 1040, 580], fill=(220, 220, 230))
     m_lit = qc_local._measure_clip_backdrop_metrics_from_image(lit_img)
     assert m_lit["outer_margin_luminance"] >= qc_local.CLIP_MIN_OUTER_MARGIN_LUMINANCE
     # End-to-end audit_clips_directory rejects crushed dark border and passes well-lit border

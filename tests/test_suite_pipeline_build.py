@@ -8306,6 +8306,7 @@ def test_package_delivery_clip_ocr_status_manifest_and_fail_closed(tmp_path: Pat
     dummy_txt.write_text("delivery note", encoding="utf-8")
 
     # 1) PASS recorded in manifest.json
+    monkeypatch.setattr(package_delivery.shutil, "which", lambda n: "/usr/bin/tesseract" if n == "tesseract" else None)
     monkeypatch.setattr(
         qc_local,
         "audit_clips_directory",
@@ -8338,14 +8339,14 @@ def test_package_delivery_clip_ocr_status_manifest_and_fail_closed(tmp_path: Pat
         package_delivery.main(["--out", str(out_fail), *base_args])
     assert not (out_fail / "manifest.json").exists()
 
-    # 4) Missing tesseract fails closed when --strict-clip-ocr is enabled
-    monkeypatch.setattr(
-        qc_local,
-        "audit_clips_directory",
-        lambda *_a, **_kw: {"ok": True, "clip_ocr_status": "OCR_UNAVAILABLE", "clip_ocr_findings": []},
-    )
+    # 4) Missing tesseract records OCR_UNAVAILABLE and fails closed when --strict-clip-ocr is enabled
+    monkeypatch.setattr(package_delivery.shutil, "which", lambda _n: None)
+    out_unavail = tmp_path / "pkg_unavail"
+    package_delivery.main(["--out", str(out_unavail), *base_args])
+    man_unavail = json.loads((out_unavail / "manifest.json").read_text(encoding="utf-8"))
+    assert man_unavail["clip_ocr_status"] == "OCR_UNAVAILABLE"
     out_strict = tmp_path / "pkg_strict"
-    with pytest.raises(SystemExit, match="OCR_UNAVAILABLE"):
+    with pytest.raises(SystemExit, match="tesseract.*unavailable"):
         package_delivery.main(["--out", str(out_strict), *base_args, "--strict-clip-ocr"])
     assert not (out_strict / "manifest.json").exists()
 
