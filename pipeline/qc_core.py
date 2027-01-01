@@ -1257,12 +1257,6 @@ def _probe_mp4_video_nal_pure_python(
     return "fallback", None
 
 
-def _probe_mp4_hevc_nal_pure_python(path: Path) -> tuple[str, dict[str, object] | None]:
-    """Inspect ISO BMFF MP4/MOV HEVC NAL headers in O(1) RAM."""
-    status, summary = _probe_mp4_video_nal_pure_python(path, target_codec="hevc")
-    return ("non_hevc", None) if status == "non_target" else (status, summary)
-
-
 def _qcc_drain_stderr_with_deadline(stderr, cmd: list[str], timeout: float, deadline: float, consume_line) -> None:
     """Read lines from a subprocess stderr stream with strict wall-clock deadline enforcement."""
     fd: int | None = None

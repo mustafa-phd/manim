@@ -43,6 +43,7 @@ from pipeline.common import (
     CHROMIUM_SVG_ISOLATION_ARGS,
     _SVG_NS,
     _atomic_write_text,
+    atomic_write_text,
     _svg_local_name as _local_name,
     _svg_preclean_text as _preclean_svg_text,
     _svg_sanitize_element_tree as _sanitize_svg_element,
@@ -132,11 +133,6 @@ _STYLE_STROKE_RE = re.compile(r"stroke(?:-[a-z]+)?\s*:\s*[^;]+;?", flags=re.IGNO
 def _hex_color_re() -> re.Pattern[str]:
     """Lazily compile the hex color validator regex on first color validation call."""
     return re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
-
-
-def _et():
-    """Return xml.etree.ElementTree module."""
-    return ET
 
 
 def _validate_color(color: str | None) -> str | None:
@@ -328,7 +324,6 @@ def _strip_ns(tag: str) -> str:
 
 def _parse_and_sanitize_svg(svg_markup: str, *, reject_dtd: bool = True):
     """Parse and sanitize SVG markup strictly in a single XML pass, returning `(root_el, ET)`."""
-    ET = _et()
     text = _preclean_svg_text(svg_markup, reject_dtd=reject_dtd)
     ET.register_namespace("", _SVG_NS)
     ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
@@ -353,9 +348,8 @@ def _load_sanitized_svg_cached(
     """Single-parse, sanitize, optionally colorize, and cache an SVG file by path + stat identity."""
     with open(svg_path_str, encoding="utf-8") as fh:
         raw_text = fh.read()
-    ET = _et()
     try:
-        root_el, ET = _parse_and_sanitize_svg(raw_text, reject_dtd=True)
+        root_el, _ = _parse_and_sanitize_svg(raw_text, reject_dtd=True)
     except ValueError as exc:
         raise ValueError(f"{exc}: {svg_path_str}") from exc
     except ET.ParseError as exc:
@@ -729,10 +723,6 @@ def brand_lockup(
 # SVG Rasterization & Persistent Brand-Logo Pipeline (relocated from layout.py)
 # ---------------------------------------------------------------------------
 
-def _validate_and_sanitize_svg_for_raster(raw_markup: str) -> str:
-    """Strictly reject DTD/ENTITY, <script>, and external http/https/file references before sanitizing SVG."""
-    return validate_and_sanitize_svg_strict(raw_markup)
-
 
 def _try_cli_svg_rasterizers(tmp_svg_path: Path, out_png: Path, size: int, timeout: int) -> bool:
     """Attempt native CLI SVG rasterizers (rsvg-convert, resvg, inkscape, ImageMagick)."""
@@ -830,7 +820,7 @@ def _rasterize_svg_to_png(
     if not svg_path.is_file():
         return False
 
-    sanitized_markup = _validate_and_sanitize_svg_for_raster(svg_path.read_text(encoding="utf-8"))
+    sanitized_markup = validate_and_sanitize_svg_strict(svg_path.read_text(encoding="utf-8"))
     out_png.parent.mkdir(parents=True, exist_ok=True)
 
     tmp_svg_path: Path | None = None
@@ -865,6 +855,7 @@ def _rasterize_svg_to_png(
             rendered = _try_browser_svg_rasterizers(sanitized_markup, tmp_png_path, size, timeout)
 
         if rendered and tmp_png_path.exists() and tmp_png_path.stat().st_size > 0:
+            os.chmod(tmp_png_path, 0o644)
             os.replace(tmp_png_path, out_png)
             tmp_png_path = None
             return True
@@ -1171,10 +1162,7 @@ def _rasterize_logo_layers() -> dict | None:
             "svg_viewbox": _LOGO_SVG_VIEWBOX,
             "sat_viewbox": _LOGO_SAT_VIEWBOX,
         }
-        meta_tmp = _tmp("._logo_meta.", ".json")
-        meta_tmp.write_text(json.dumps(meta), encoding="utf-8")
-        os.replace(meta_tmp, layers_meta)
-        tmp_files.remove(meta_tmp)
+        atomic_write_text(layers_meta, json.dumps(meta))
         return {**paths, **meta}
     except Exception:
         return None

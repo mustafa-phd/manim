@@ -187,6 +187,7 @@ def _strip_c2pa_mp4(src: Path, dst: Path, *, timeout: float) -> bool:
             on_error="raise",
             timeout=timeout,
         )
+        os.chmod(tmp_remux, 0o644)
         os.replace(tmp_remux, dst)
     return True
 

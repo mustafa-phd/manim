@@ -1149,7 +1149,7 @@ def rasterize_svg(
     else:
         raw_svg, source_label = str(svg_source), str(out_png)
 
-    sanitized_svg = sanitize_svg_markup(validate_and_sanitize_svg_strict(raw_svg), reject_dtd=True)
+    sanitized_svg = validate_and_sanitize_svg_strict(raw_svg)
     dest = Path(out_png)
     dest.parent.mkdir(parents=True, exist_ok=True)
     w, h = int(width), int(height)
@@ -1611,6 +1611,7 @@ def atomic_copy_file(src: str | Path, dst: str | Path) -> Path:
         ) as fh:
             tmp_path = Path(fh.name)
         shutil.copy2(src_p, tmp_path)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, dst_p)
         tmp_path = None
     finally:

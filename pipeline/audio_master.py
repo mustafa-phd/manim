@@ -66,6 +66,7 @@ from pipeline.common import (
     TTML_1_0_VERSION,
     WCAG_BG_HEADROOM_DB,
     parse_loudnorm_json_stderr,
+    atomic_write_bytes,
     atomic_write_text,
     safe_ffmpeg_io_path,
     bootstrap_cli_package as _bootstrap_cli_package,
@@ -4101,22 +4102,8 @@ def _save_gemini_tts_checkpoint_atomic(
     pcm_bytes: bytes,
 ) -> Path:
     """Atomically write a normalized 24 kHz mono s16le PCM chunk to checkpoint_dir via temp rename."""
-    ckpt_dir.mkdir(parents=True, exist_ok=True)
     dest = ckpt_dir / f"chunk_{cache_key}.pcm"
-    fd, tmp_name = tempfile.mkstemp(prefix=f".chunk_{cache_key[:12]}_", suffix=".tmp", dir=str(ckpt_dir))
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(pcm_bytes)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, dest)
-    except Exception:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(dest, pcm_bytes)
     return dest
 
 

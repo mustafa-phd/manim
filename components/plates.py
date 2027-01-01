@@ -27,6 +27,7 @@ from components.tokens import (
     is_offline_mode,
     safe_open_image,
 )
+from pipeline.common import sha256_file
 
 try:
     from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
@@ -271,11 +272,7 @@ def _hash_file_cached(
     st_ino: int,
 ) -> str:
     """Stream-hash a file with SHA-256, cached by full 5-tuple stat identity."""
-    h = hashlib.sha256()
-    with Path(resolved_path).open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return sha256_file(resolved_path)
 
 
 def _source_fingerprint(source_path):
