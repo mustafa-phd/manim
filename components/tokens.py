@@ -937,6 +937,7 @@ def atomic_save_image(img, dest_path, **save_kwargs) -> Path:
         img.save(tmp_path, **save_kwargs)
         if not tmp_path.is_file() or tmp_path.stat().st_size <= 0:
             raise OSError(f"Atomic image save produced empty file: {tmp_path}")
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, dest_path)
     except Exception:
         try:

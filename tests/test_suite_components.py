@@ -5423,3 +5423,48 @@ def test_components_public_manim_api_and_mockup_boundaries(repo_ast_cache):
     for fn_name in ("bank_card_mockup", "_browser_chrome_bar", "_browser_viewport"):
         calls = repo_ast_cache.call_names(ch10_fns[fn_name])
         assert "scale_to_fit_width" not in calls and "scale_to_fit_height" not in calls
+
+
+def test_atomic_save_image_0644_and_rasterize_svg_single_sanitize(tmp_path, monkeypatch):
+    """Verify atomic_save_image preserves 0644 permissions and rasterize_svg sanitizes SVG once."""
+    import os
+    import stat
+
+    from pipeline import common as cmn
+
+    class _StubImg:
+        def save(self, path, **_kwargs):
+            Path(path).write_bytes(b"\x89PNG\r\n\x1a\nstub")
+
+    out_img = tok.atomic_save_image(_StubImg(), tmp_path / "plate.png")
+    assert out_img.is_file() and out_img.read_bytes() == b"\x89PNG\r\n\x1a\nstub"
+    if os.name != "nt":
+        assert stat.S_IMODE(out_img.stat().st_mode) == 0o644
+
+    calls = []
+    orig_sanitize = cmn.sanitize_svg_markup
+
+    def _spy_sanitize(markup, *args, **kwargs):
+        calls.append(markup)
+        return orig_sanitize(markup, *args, **kwargs)
+
+    def _fake_backend(_backend, *, tmp_raw_png, **_kwargs):
+        tmp_raw_png.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        os.chmod(tmp_raw_png, 0o600)
+        return True
+
+    monkeypatch.setattr(cmn, "sanitize_svg_markup", _spy_sanitize)
+    monkeypatch.setattr(cmn, "_cmn_try_rasterize_svg_backend", _fake_backend)
+
+    out_svg_png = cmn.rasterize_svg(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        tmp_path / "icon.png",
+        width=64,
+        height=64,
+        backends=("rsvg-convert",),
+    )
+    assert len(calls) == 1
+    assert out_svg_png.is_file()
+    if os.name != "nt":
+        assert stat.S_IMODE(out_svg_png.stat().st_mode) == 0o644
+

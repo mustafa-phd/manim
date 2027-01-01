@@ -3314,6 +3314,32 @@ def test_post_scrim_luminance_floor_monotonicity_and_pil_parity(monkeypatch, pil
     assert abs(luma_pil - luma_np) <= 1.5
 
 
+def test_atomic_copy_file_and_tts_checkpoint_preserve_0644(tmp_path):
+    """Verify atomic_copy_file and _save_gemini_tts_checkpoint_atomic emit 0644 files."""
+    import os
+    import stat
+
+    from pipeline import audio_master
+    from pipeline.common import atomic_copy_file
+
+    src = tmp_path / "secret.bin"
+    src.write_bytes(b"payload-bytes")
+    if os.name != "nt":
+        os.chmod(src, 0o600)
+
+    dst = atomic_copy_file(src, tmp_path / "copied.bin")
+    assert dst.read_bytes() == b"payload-bytes"
+    if os.name != "nt":
+        assert stat.S_IMODE(dst.stat().st_mode) == 0o644
+
+    ckpt = audio_master._save_gemini_tts_checkpoint_atomic(tmp_path / "ckpt", "deadbeef1234", b"\x01\x02\x03\x04")
+    assert ckpt == tmp_path / "ckpt" / "chunk_deadbeef1234.pcm"
+    assert ckpt.read_bytes() == b"\x01\x02\x03\x04"
+    if os.name != "nt":
+        assert stat.S_IMODE(ckpt.stat().st_mode) == 0o644
+
+
+
 
 
 

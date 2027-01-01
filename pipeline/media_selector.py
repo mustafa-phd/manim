@@ -21,7 +21,6 @@ import base64
 import concurrent.futures
 import contextlib
 import email.utils
-import hashlib
 import html
 import importlib.util
 import inspect
@@ -68,6 +67,7 @@ from pipeline.common import (
     run_subprocess,
     safe_int,
     safe_open_image,
+    sha256_file,
     sha256_file_and_size,
 )
 from pipeline.episode import (
@@ -8609,7 +8609,6 @@ def _save_disk_ocr_cache(root_resolved: Path) -> None:
     with _DISK_OCR_CACHE_LOCK:
         lock_file = cache_file.with_suffix(".lock")
         lock_fh = None
-        tmp_path = None
         try:
             cache_file.parent.mkdir(parents=True, exist_ok=True)
             if _fcntl is not None:
@@ -8626,20 +8625,9 @@ def _save_disk_ocr_cache(root_resolved: Path) -> None:
             merged.update(_DISK_OCR_CACHE_MEM)
             _DISK_OCR_CACHE_MEM.update(merged)
             payload = json.dumps(merged, ensure_ascii=False, indent=2)
-            fd, tmp_name = tempfile.mkstemp(dir=str(cache_file.parent), prefix=f".{cache_file.stem}.", suffix=".tmp")
-            tmp_path = Path(tmp_name)
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(payload)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_path, cache_file)
-            tmp_path = None
+            atomic_write_text(cache_file, payload)
         except Exception:
-            if tmp_path is not None:
-                try:
-                    tmp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            pass
         finally:
             if lock_fh is not None:
                 try:
@@ -8672,16 +8660,11 @@ def validate_manifest_entry_sha256_and_disk_ocr(
         resolved = _resolve_manifest_local_plate(rel_path_raw, root, root_resolved)
         if resolved is None:
             return
-        h_sha = hashlib.sha256()
-        with resolved.open("rb") as fh:
-            for chunk in iter(lambda: fh.read(65536), b""):
-                h_sha.update(chunk)
-        actual_sha = h_sha.hexdigest()
+        actual_sha = sha256_file(resolved)
         if actual_sha != sha_str:
             violations.append(f"{label}: on-disk SHA-256 mismatch (manifest={sha_str[:12]}..., disk={actual_sha[:12]}...)")
         try:
-            from PIL import Image as _PilImage
-            with _PilImage.open(resolved) as _raw_exif_im:
+            with safe_open_image(resolved, apply_exif_transpose=False) as _raw_exif_im:
                 _exif = _raw_exif_im.getexif() if hasattr(_raw_exif_im, "getexif") else None
                 _orient = _exif.get(274) if _exif else None
                 if _orient in (2, 3, 4, 5, 6, 7, 8):
@@ -9295,6 +9278,7 @@ def _upgrade_single_entry_to_8k(
             tmp_dest.unlink(missing_ok=True)
             return None, norm_rel, f"No verified >={NATIVE_8K_WIDTH}x{NATIVE_8K_HEIGHT} photo found (got {meta.get('source_type')} {new_w}x{new_h})"
 
+        os.chmod(tmp_dest, 0o644)
         os.replace(tmp_dest, dest)
         file_size, content_sha256 = sha256_file_and_size(dest)
         out_plate_w, out_plate_h = (plate_w, plate_h) if is_valid_ai_8k else (DEFAULT_W, DEFAULT_H)
