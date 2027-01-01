@@ -30,6 +30,7 @@ from pathlib import Path
 import re
 import site
 import subprocess
+import xml.etree.ElementTree as ET
 
 if __package__ in (None, ""):
     site.addsitedir(str(Path(__file__).resolve().parent.parent))
@@ -1233,6 +1234,54 @@ def _compile_ar_cues_from_plain_script(
     return sub_cues
 
 
+def compute_end_screen_window_seconds(
+    shot_cuts: Sequence[float] | None,
+    total_duration_s: float | None,
+    *,
+    default_window: int = 20,
+) -> int:
+    """Compute YouTube end-screen window (5..20s) that fits strictly inside the closing shot."""
+    if shot_cuts and total_duration_s is not None and total_duration_s > 0.0:
+        prev_cuts = [float(c) for c in shot_cuts if float(c) < total_duration_s - 1e-6]
+        if prev_cuts:
+            closing_dur = total_duration_s - max(prev_cuts)
+            window = min(20, int(math.floor(closing_dur)))
+            if 5 <= window <= 20:
+                return window
+    return default_window
+
+
+def _resolve_episode_shot_cuts_optional(
+    episode_slug: str,
+    *,
+    repo_root: Path | None = None,
+) -> list[float] | None:
+    """Best-effort deterministic shot-cut extraction when episode chapter drivers exist."""
+    root = repo_root or REPO_ROOT
+    if not (root / "videos" / episode_slug / "chapters").is_dir():
+        return None
+    try:
+        from pipeline.build_video import extract_episode_shot_cuts
+
+        return extract_episode_shot_cuts(episode_slug, repo_root=root) or None
+    except Exception:
+        return None
+
+
+def _compute_end_screen_bounds(
+    cues: Sequence[SubtitleCue],
+    *,
+    episode_slug: str,
+    shot_cuts: Sequence[float] | None,
+    repo_root: Path | None = None,
+) -> tuple[int, float | None]:
+    """Return (window_seconds_before_end, end_screen_start_s) for the compiled caption track."""
+    total_dur_s = _canonical_captions._parse_ttml_clock_seconds(cues[-1].end_vtt)
+    eff_cuts = shot_cuts if shot_cuts is not None else _resolve_episode_shot_cuts_optional(episode_slug, repo_root=repo_root)
+    win = compute_end_screen_window_seconds(eff_cuts, total_dur_s)
+    return win, (total_dur_s - float(win)) if total_dur_s > win else None
+
+
 def compile_ar_captions_from_script(
     script_path: Path = DEFAULT_CANONICAL_SCRIPT,
     ar_srt_path: Path = DEFAULT_AR_SRT,
@@ -1295,8 +1344,9 @@ def compile_ar_captions_from_script(
         )
         sdh_count = 0
 
+    _win_s, end_screen_start_s = _compute_end_screen_bounds(sub_cues, episode_slug=episode_slug, shot_cuts=shot_cuts)
     srt_content = format_srt(sub_cues)
-    vtt_content = format_vtt(sub_cues, language="ar", kind="captions")
+    vtt_content = format_vtt(sub_cues, language="ar", kind="captions", end_screen_start_s=end_screen_start_s)
     vtt_errors = validate_vtt_headers(vtt_content, expected_language="ar")
     if vtt_errors:
         raise ValueError("Compiled Arabic WebVTT invalid: " + "; ".join(vtt_errors))
@@ -1305,7 +1355,7 @@ def compile_ar_captions_from_script(
     atomic_write_text(ar_vtt_path, vtt_content, encoding="utf-8")
 
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else Path(ar_srt_path).with_suffix(".ttml")
-    write_ttml(_lp_subcues_to_ttml_dicts(sub_cues), resolved_ar_ttml, language="ar", direction="rtl", apply_rtl=True)
+    write_ttml(_lp_subcues_to_ttml_dicts(sub_cues), resolved_ar_ttml, language="ar", direction="rtl", apply_rtl=True, end_screen_start_s=end_screen_start_s)
     ttml_errors = validate_ttml_track(resolved_ar_ttml, expected_language="ar", expected_direction="rtl", reference_cues=sub_cues)
     if ttml_errors:
         raise ValueError("Compiled Arabic TTML 1.0 invalid: " + "; ".join(ttml_errors))
@@ -1514,8 +1564,14 @@ def update_localized_description_chapters(localized_description: str, chapters_e
     return f"{desc}\n\n{chapters_block}".strip()
 
 
+def _is_hashtag_only_line(line: str) -> bool:
+    """Return True when a non-empty line consists solely of whitespace-separated YouTube hashtags."""
+    tokens = line.strip().split()
+    return bool(tokens) and all(YT_HASHTAG_RE.fullmatch(tok) for tok in tokens)
+
+
 def audit_localized_description_parity(loc_data: Mapping[str, object], deliver_label: str) -> list[str]:
-    """Validate ``localized_description`` presence, length cap, YouTube paste-readiness, and chapter timestamp parity."""
+    """Validate ``localized_description`` presence, length cap, YouTube paste-readiness, chapter parity, and zero duplicate sections/hashtags."""
     hits: list[str] = []
     desc = str(loc_data.get("localized_description") or "").strip()
     if not desc:
@@ -1540,6 +1596,25 @@ def audit_localized_description_parity(loc_data: Mapping[str, object], deliver_l
                 f"{deliver_label}/localization_manifest.json localized_description chapter timestamps "
                 f"{desc_ts} do not match manifest chapters {expected_ts}"
             )
+    seen_tags: set[str] = set()
+    dup_tags: list[str] = []
+    for tag in YT_HASHTAG_RE.findall(desc):
+        key = tag.lower()
+        if key in seen_tags and key not in dup_tags:
+            dup_tags.append(key)
+        seen_tags.add(key)
+    if dup_tags:
+        hits.append(
+            f"{deliver_label}/localization_manifest.json localized_description contains duplicate hashtags: {', '.join(dup_tags)}"
+        )
+    if len(re.findall(r"(?im)^Chapters:?\s*$", desc)) > 1:
+        hits.append(f"{deliver_label}/localization_manifest.json localized_description contains repeated 'Chapters' heading")
+    if len(re.findall(r"(?im)^Primary Institutional Sources:?\s*$", desc)) > 1:
+        hits.append(
+            f"{deliver_label}/localization_manifest.json localized_description contains repeated 'Primary Institutional Sources' heading"
+        )
+    if sum(1 for ln in desc.splitlines() if _is_hashtag_only_line(ln)) > 1:
+        hits.append(f"{deliver_label}/localization_manifest.json localized_description contains multiple stacked hashtag blocks")
     return hits
 
 
@@ -1971,20 +2046,60 @@ def format_chapters_en_text(chapters: Sequence[dict[str, object]]) -> str:
     return "\n".join(f"{c['timestamp']} {c['title_en']}" for c in chapters)
 
 
+def _strip_primary_sources_section(desc: str) -> str:
+    """Remove any existing `Primary Institutional Sources` heading and its bullet list from an EN description."""
+    lines = desc.splitlines()
+    out: list[str] = []
+    in_sources = False
+    for ln in lines:
+        stripped = ln.strip()
+        if re.match(r"(?i)^Primary Institutional Sources:?\s*$", stripped):
+            in_sources = True
+            continue
+        if in_sources:
+            if not stripped or stripped.startswith(("-", "•", "*")):
+                continue
+            if _is_hashtag_only_line(stripped):
+                in_sources = False
+                out.append(ln)
+                continue
+            in_sources = False
+        out.append(ln)
+    return "\n".join(out).strip()
+
+
+def _pop_trailing_hashtag_lines(desc: str) -> tuple[str, list[str]]:
+    """Strip all trailing hashtag-only lines (and blank lines between them), returning (body, popped_lines)."""
+    lines = desc.splitlines()
+    popped: list[str] = []
+    idx = len(lines) - 1
+    while idx >= 0:
+        stripped = lines[idx].strip()
+        if not stripped:
+            idx -= 1
+            continue
+        if _is_hashtag_only_line(stripped):
+            popped.append(stripped)
+            idx -= 1
+            continue
+        break
+    popped.reverse()
+    return "\n".join(lines[: idx + 1]).strip(), popped
+
+
 def _compose_localized_description_en(
     base_description: str,
     chapters_en_text: str,
     sources_en: str = "",
     hashtags_en: str = "",
 ) -> str:
-    """Assemble full English YouTube description with chapters, primary sources, and hashtags (<= 5,000 chars)."""
+    """Idempotently assemble full English YouTube description with chapters, primary sources, and hashtags (<= 5,000 chars)."""
     desc = base_description.strip()
     clean_chapters = chapters_en_text.strip()
     chapters_block = f"Chapters\n{clean_chapters}" if clean_chapters else ""
     if chapters_block:
         if EN_CHAPTERS_BLOCK_RE.search(desc):
             desc = EN_CHAPTERS_BLOCK_RE.sub(lambda _: chapters_block + "\n", desc, count=1).rstrip()
-            desc = re.sub(r"\n{3,}", "\n\n", desc)
         elif clean_chapters not in desc:
             marker = "Primary Institutional Sources"
             if marker in desc:
@@ -1992,12 +2107,26 @@ def _compose_localized_description_en(
                 desc = f"{head.rstrip()}\n\n{chapters_block}\n\n{marker}{tail}"
             else:
                 desc = f"{desc}\n\n{chapters_block}" if desc else chapters_block
-    if sources_en.strip() and sources_en.strip() not in desc:
-        desc = f"{desc}\n\n{sources_en.strip()}" if desc else sources_en.strip()
-    if hashtags_en.strip() and hashtags_en.strip() not in desc:
-        desc = f"{desc}\n\n{hashtags_en.strip()}" if desc else hashtags_en.strip()
-    if len(desc) > 5000:
-        raise ValueError(f"Composed English localized_description exceeds 5000 chars ({len(desc)} chars).")
+    clean_sources = sources_en.strip()
+    clean_hashtags = hashtags_en.strip()
+    preserved_tags: list[str] = []
+    if clean_hashtags:
+        desc, _ = _pop_trailing_hashtag_lines(desc)
+    elif clean_sources:
+        desc, preserved_tags = _pop_trailing_hashtag_lines(desc)
+    if clean_sources:
+        desc = _strip_primary_sources_section(desc)
+        desc = f"{desc}\n\n{clean_sources}" if desc else clean_sources
+    if clean_hashtags:
+        desc = f"{desc}\n\n{clean_hashtags}" if desc else clean_hashtags
+    elif preserved_tags:
+        tags_block = "\n".join(preserved_tags)
+        desc = f"{desc}\n\n{tags_block}" if desc else tags_block
+    desc = re.sub(r"\n{3,}", "\n\n", desc).strip()
+    if len(desc) > MAX_YT_DESCRIPTION_CHARS:
+        raise ValueError(
+            f"Composed English localized_description exceeds {MAX_YT_DESCRIPTION_CHARS} chars ({len(desc)} chars)."
+        )
     return desc
 
 
@@ -2101,6 +2230,7 @@ def _lp_build_localization_manifest(
     metadata_seo_path: Path,
     sync_report: dict[str, object],
     caption_tracks: dict[str, object],
+    end_screen_window_s: int = 20,
 ) -> dict[str, object]:
     """Assemble the canonical localization_manifest.json payload from episode config and tracks."""
     chapters = (
@@ -2142,7 +2272,7 @@ def _lp_build_localization_manifest(
         },
         "youtube_end_screen": {
             "enabled": True,
-            "window_seconds_before_end": 20,
+            "window_seconds_before_end": int(end_screen_window_s),
             "elements": [
                 {"type": "video", "mode": "best_for_viewer", "position": "bottom_left"},
                 {"type": "subscribe", "channel_handle": str(getattr(ep_cfg, "CHANNEL_HANDLE", "@alfarqadiiraq")), "position": "bottom_right"},
@@ -2251,8 +2381,11 @@ def export_en_captions(
     if en_quality_errors:
         raise ValueError("English caption WCAG/Netflix validation failed: " + "; ".join(en_quality_errors[:10]))
 
+    end_screen_window_s, end_screen_start_s = _compute_end_screen_bounds(
+        en_cues_out, episode_slug=episode_slug, shot_cuts=shot_cuts, repo_root=repo_root,
+    )
     srt_content = format_srt(en_cues_out)
-    vtt_content = format_vtt(en_cues_out, language="en", kind="captions")
+    vtt_content = format_vtt(en_cues_out, language="en", kind="captions", end_screen_start_s=end_screen_start_s)
     vtt_errors = validate_vtt_headers(vtt_content, expected_language="en")
     if vtt_errors:
         raise ValueError("Generated English WebVTT invalid: " + "; ".join(vtt_errors))
@@ -2263,7 +2396,7 @@ def export_en_captions(
     resolved_ar_ttml = ar_ttml_path if ar_ttml_path is not None else ar_srt_path.with_suffix(".ttml")
     resolved_en_ttml = en_ttml_path if en_ttml_path is not None else en_srt_path.with_suffix(".ttml")
     if en_ttml_path is not None or resolved_en_ttml.is_file() or resolved_ar_ttml.is_file():
-        write_ttml(_lp_subcues_to_ttml_dicts(en_cues_out), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False)
+        write_ttml(_lp_subcues_to_ttml_dicts(en_cues_out), resolved_en_ttml, language="en", direction="ltr", apply_rtl=False, end_screen_start_s=end_screen_start_s)
         en_ttml_errors = validate_ttml_track(
             resolved_en_ttml, expected_language="en", expected_direction="ltr", reference_cues=en_cues_out,
         )
@@ -2280,6 +2413,7 @@ def export_en_captions(
     manifest = _lp_build_localization_manifest(
         ep_cfg=ep_cfg, episode_slug=episode_slug, manifest_path=manifest_path,
         metadata_seo_path=metadata_seo_path, sync_report=sync_report, caption_tracks=caption_tracks,
+        end_screen_window_s=end_screen_window_s,
     )
     atomic_write_text(manifest_path, json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
@@ -2711,8 +2845,11 @@ def _validate_kit_metadata_seo(
     if not chapters:
         errors.append(f"{name}: missing YouTube chapters section.")
     else:
-        if len(chapters) == 2:
-            errors.append(f"{name}: YouTube chapters require at least 3 entries (found 2).")
+        if len(chapters) < 3:
+            sibling_srt = metadata_seo_path.parent / "captions" / "captions.ar.srt"
+            srt_end = _canonical_captions.parse_subtitle_end_seconds(sibling_srt) if sibling_srt.is_file() else None
+            if not (len(chapters) == 1 and srt_end is not None and srt_end < 20.0):
+                errors.append(f"{name}: YouTube chapters require at least 3 entries (found {len(chapters)}).")
         if int(chapters[0]["start_seconds"]) != 0:
             errors.append(f"{name}: first YouTube chapter must start at 00:00 (got {chapters[0]['timestamp']}).")
         for idx in range(1, len(chapters)):
@@ -2729,6 +2866,106 @@ def _validate_kit_metadata_seo(
         elif canonical_title_ar and canonical_title_ar not in m_fb.group(1).strip():
             errors.append(f"{name}: Facebook post title ({m_fb.group(1).strip()!r}) must contain the locked canonical Arabic title ({canonical_title_ar!r}).")
     return errors
+
+
+def _validate_end_screen_vtt_cues(vtt_path: Path, end_screen_start_s: float, label: str, errors: list[str]) -> None:
+    """Verify every WebVTT cue overlapping the active end-screen window uses top safe-margin positioning."""
+    vtt_ts_re = re.compile(r"^(\d{2}:\d{2}:\d{2}\.\d{3})\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})(.*)$")
+    for idx, ln in enumerate(vtt_path.read_text(encoding="utf-8").splitlines(), 1):
+        m = vtt_ts_re.match(ln.strip())
+        if not m:
+            continue
+        end_s = _canonical_captions._parse_ttml_clock_seconds(m.group(2))
+        if end_s > end_screen_start_s and "line:10%,start" not in m.group(3):
+            errors.append(
+                f"{label}: WebVTT cue ending at {m.group(2)} (line {idx}) overlaps end-screen window "
+                f"(>= {end_screen_start_s:.3f}s) without top safe-margin settings (line:10%,start)."
+            )
+
+
+def _validate_end_screen_ttml_cues(ttml_path: Path, end_screen_start_s: float, label: str, errors: list[str]) -> None:
+    """Verify TTML 1.0 declares topRegion and assigns it to every cue overlapping the active end-screen window."""
+    try:
+        root = ET.fromstring(ttml_path.read_text(encoding="utf-8"))
+    except ET.ParseError as exc:
+        errors.append(f"{label}: invalid TTML XML: {exc}")
+        return
+    ns = "http://www.w3.org/ns/ttml"
+    xml_id_attr = "{http://www.w3.org/XML/1998/namespace}id"
+    regions = {r.attrib.get(xml_id_attr) for r in root.findall(f".//{{{ns}}}region")}
+    overlapping = 0
+    for idx, p_el in enumerate(root.findall(f".//{{{ns}}}p"), 1):
+        end_raw = p_el.attrib.get("end", "")
+        if not end_raw:
+            continue
+        end_s = _canonical_captions._parse_ttml_clock_seconds(end_raw)
+        if end_s > end_screen_start_s:
+            overlapping += 1
+            if p_el.attrib.get("region") != "topRegion":
+                errors.append(
+                    f"{label}: TTML cue #{idx} ending at {end_raw} overlaps end-screen window "
+                    f"(>= {end_screen_start_s:.3f}s) without region='topRegion'."
+                )
+    if overlapping and "topRegion" not in regions:
+        errors.append(f"{label}: TTML missing declared <region xml:id='topRegion'> for active end-screen cues.")
+
+
+def _validate_kit_end_screen_config(manifest: Mapping[str, object], manifest_path: Path, errors: list[str]) -> None:
+    """Validate youtube_end_screen window bounds (5..20s, <= closing shot) and top-region caption placement."""
+    name = manifest_path.name
+    end_screen = manifest.get("youtube_end_screen")
+    if not isinstance(end_screen, dict):
+        return
+    if not isinstance(end_screen.get("enabled"), bool):
+        errors.append(f"{name}: youtube_end_screen.enabled must be a boolean.")
+        return
+    if not end_screen["enabled"]:
+        return
+    if not end_screen.get("elements"):
+        errors.append(f"{name}: youtube_end_screen.elements must be non-empty when enabled.")
+    win = end_screen.get("window_seconds_before_end")
+    if not isinstance(win, int) or isinstance(win, bool) or not (5 <= win <= 20):
+        errors.append(f"{name}: youtube_end_screen.window_seconds_before_end must be an int in 5..20 (got {win!r}).")
+        return
+    total_end_s: float | None = None
+    cap_sync = manifest.get("captions_sync")
+    if isinstance(cap_sync, Mapping) and cap_sync.get("last_timestamp"):
+        try:
+            total_end_s = _canonical_captions._parse_ttml_clock_seconds(str(cap_sync["last_timestamp"]))
+        except ValueError:
+            total_end_s = None
+    ep_slug = str(manifest.get("episode_slug") or "").strip()
+    m_parent = manifest_path.resolve().parent
+    inferred_root = m_parent.parent.parent if m_parent.parent.name == "videos" else REPO_ROOT
+    cuts = _resolve_episode_shot_cuts_optional(ep_slug, repo_root=inferred_root) if ep_slug else None
+    if cuts and total_end_s is not None:
+        prev_cuts = [float(c) for c in cuts if float(c) < total_end_s - 1e-6]
+        if prev_cuts:
+            closing_dur = total_end_s - max(prev_cuts)
+            if win > closing_dur + 1e-6:
+                errors.append(
+                    f"{name}: youtube_end_screen.window_seconds_before_end ({win}s) exceeds closing "
+                    f"end-screen-safe shot duration ({closing_dur:.3f}s)."
+                )
+    if end_screen.get("avoid_caption_overlap") is True and total_end_s is not None and total_end_s > float(win):
+        end_screen_start_s = total_end_s - float(win)
+        tracks = manifest.get("caption_tracks")
+        if isinstance(tracks, Mapping):
+            for key, validator in (
+                ("ar_vtt", _validate_end_screen_vtt_cues),
+                ("en_vtt", _validate_end_screen_vtt_cues),
+                ("ar_ttml", _validate_end_screen_ttml_cues),
+                ("en_ttml", _validate_end_screen_ttml_cues),
+            ):
+                raw_rel = tracks.get(key)
+                if not raw_rel:
+                    continue
+                try:
+                    p = _resolve_manifest_track_path(raw_rel, manifest_path)
+                except ValueError:
+                    continue
+                if p.is_file():
+                    validator(p, end_screen_start_s, f"{name}:{key}", errors)
 
 
 def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
@@ -2755,17 +2992,12 @@ def _validate_kit_localization_manifest(manifest_path: Path) -> list[str]:
         errors.append(f"{name}: synthetic_media_disclosure.containsSyntheticMedia does not match top-level containsSyntheticMedia.")
     elif disclosure.get("c2pa_policy") not in (None, "forbid"):
         errors.append(f"{name}: synthetic_media_disclosure.c2pa_policy must remain 'forbid'.")
-    end_screen = manifest.get("youtube_end_screen")
-    if isinstance(end_screen, dict):
-        if not isinstance(end_screen.get("enabled"), bool):
-            errors.append(f"{name}: youtube_end_screen.enabled must be a boolean.")
-        elif end_screen["enabled"] and not end_screen.get("elements"):
-            errors.append(f"{name}: youtube_end_screen.elements must be non-empty when enabled.")
+    _validate_kit_end_screen_config(manifest, manifest_path, errors)
     return errors
 
 
 def _lp_validate_cadence_payload(cadence: dict[str, object], errors: list[str]) -> None:
-    """Validate publishing cadence, 8K60 upload checklist, and 48h/7d analytics windows."""
+    """Validate publishing cadence, 8K60 upload checklist, end-screen & synthetic disclosure, and 48h/7d analytics windows."""
     pub = cadence.get("publishing_cadence") or {}
     lf = pub.get("long_form") or {}
     if set(lf.get("days") or []) != {"Tuesday", "Saturday"}:
@@ -2785,7 +3017,23 @@ def _lp_validate_cadence_payload(cadence: dict[str, object], errors: list[str]) 
         if yt_chk.get("initial_visibility") != "Private":
             errors.append("Private-upload checklist initial_visibility must be 'Private'.")
         steps_blob = json.dumps(yt_chk.get("required_steps") or [], ensure_ascii=False).lower()
-        errors.extend(f"Private-upload 8K60 checklist missing required check for {t!r}." for t in ("vp09", "4320p60", "stats for nerds", "loudness", "caption") if t not in steps_blob)
+        errors.extend(
+            f"Private-upload 8K60 checklist missing required check for {t!r}."
+            for t in ("vp09", "4320p60", "stats for nerds", "loudness", "caption", "end screen", "containssyntheticmedia")
+            if t not in steps_blob
+        )
+        end_scr = yt_chk.get("youtube_end_screen")
+        if not isinstance(end_scr, dict) or not isinstance(end_scr.get("enabled"), bool):
+            errors.append("Private-upload 8K60 checklist missing valid 'youtube_end_screen' config block.")
+        elif end_scr["enabled"]:
+            win = end_scr.get("window_seconds_before_end")
+            if not isinstance(win, int) or isinstance(win, bool) or not (5 <= win <= 20):
+                errors.append(f"Private-upload 8K60 checklist youtube_end_screen.window_seconds_before_end must be int 5..20 (got {win!r}).")
+            if not end_scr.get("elements"):
+                errors.append("Private-upload 8K60 checklist youtube_end_screen.elements must be non-empty when enabled.")
+        synth = yt_chk.get("synthetic_media_disclosure")
+        if not isinstance(synth, dict) or not isinstance(synth.get("containsSyntheticMedia"), bool) or not str(synth.get("rationale") or "").strip():
+            errors.append("Private-upload 8K60 checklist missing valid 'synthetic_media_disclosure' block.")
 
     windows = (cadence.get("analytics_iteration_schema") or {}).get("review_windows") or {}
     for win_key in ("48h", "7d"):

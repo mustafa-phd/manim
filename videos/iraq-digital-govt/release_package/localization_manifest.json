@@ -1,0 +1,310 @@
+{
+  "schema_version": "1.0.0",
+  "episode_slug": "iraq-digital-govt",
+  "episode_id": "iraq-digital-economy-ministry-2026",
+  "channel": "Alfarqadi Aliraqi",
+  "handle": "@alfarqadiiraq",
+  "source_language": "ar-IQ",
+  "target_language": "en",
+  "master_locked": true,
+  "containsSyntheticMedia": true,
+  "synthetic_media_disclosure": {
+    "containsSyntheticMedia": true,
+    "rationale": "Arabic narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA provenance metadata remains forbidden (c2pa_policy='forbid').",
+    "c2pa_policy": "forbid"
+  },
+  "youtube_end_screen": {
+    "enabled": true,
+    "window_seconds_before_end": 11,
+    "elements": [
+      {
+        "type": "video",
+        "mode": "best_for_viewer",
+        "position": "bottom_left"
+      },
+      {
+        "type": "subscribe",
+        "channel_handle": "@alfarqadiiraq",
+        "position": "bottom_right"
+      }
+    ],
+    "avoid_caption_overlap": true
+  },
+  "primary_title_ar": "وزارة الاقتصاد الرقمي - حيث بدأت الكتابة، تبدأ الدولة الرقمية",
+  "localized_title": "Iraq's Digital Economy Ministry: Iraq Pass or App Fees?",
+  "localized_description": "Iraq's Digital Economy Ministry: will Iraq Pass end paperwork or add delivery app taxes?\nWe test the $5.6B e-commerce math ($84M–$168M tax), 94% cash reality, jurisdiction clashes, and legal mandate.\n\nYour paperwork and your wallet are today's practical test. Iraq's Minister of Digital Economy promised the digital economy could become Iraq's second-largest revenue source after oil, announcing preparations for an 'Iraq Pass' app, a push toward 'zero cash,' and a national cloud inside Iraq. Yet the ministry still has no published parliamentary law defining its mandate and no disclosed budget. In this episode, we test the ministry with official figures and documents across three checks: the math (how much can e-commerce profit taxes realistically raise versus Iraq's 2025 actual budget and customs?), the law on the ground (the Scientific Research Authority transfer crisis and jurisdiction overlap), and a real end-to-end mobile transaction without paper — plus an evergreen follow-up testing Ur Portal and Iraq Pass step by step.\n\nKey Figures, Institutions & Topics: Minister Mohammed Sahib Al-Darraji, Spokesperson Mustafa Al-Mousawi, MP Hiyam Al-Yasiri, PM Ali Al-Zaidi, Haider Al-Abadi, Mohammed Shia' Al-Sudani, Mustafa Sanad, Mudher Mohammed Saleh, Nabil Al-Marsoumi, Riyadh Al-Tamimi, Youssef Al-Kilabi, and Ahmed Kadhim; Central Bank of Iraq (CBI), Ministry of Communications, Communications and Media Commission (CMC), Ministry of Higher Education, Scientific Research Authority, National Data Center, Council of Ministers, Parliament, Federal Supreme Court, Ministry of Finance, Kurdistan Region, Saudi Arabia & Jordan comparisons, Pay with Qi / Qi Wallet / SuperQi vs. Stripe & PayPal, Electronic Signature Law, Decision 590, and the 100-Day Plan.\n\nChapters\n00:00 Intro\n02:00 The Goals\n03:36 National Cloud\n04:31 The Math\n07:07 2025 Budget\n09:39 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:41 Ministry Structure\n18:26 Research Authority Crisis\n20:11 Transaction Test\n22:54 Power Struggle\n24:12 Ministry Supporters\n25:28 GTMI 2025 Index\n27:13 Three Practical Tests\n\nPrimary Institutional Sources\n- World Bank — GovTech Maturity Index (GTMI 2025): https://www.worldbank.org/en/programs/govtech/gtmi\n- Ministry of Digital Economy (Official Site): https://modeg.gov.iq/ar/articles/31982b09-a7d1-493c-960b-6aa1a7731abb\n- Iraqi News Agency (INA) — Minister Statements & Al-Thabat Forum: https://ina.iq/ar/economie/278346-.html\n- Baidar Center — Ur Portal for E-Government Services: https://www.baidarcenter.org/en/wp-content/uploads/2025/06/124.pdf\n- Al-Sabaah Official Newspaper — Currency Outside Banks: https://alsabaah.iq/uploads/public_files/2026-11/6526.pdf\n- Central Bank of Iraq (CBI) — Official Exchange Rates 2026: https://cbi.iq/static/uploads/up/file-179845377962146.xlsx\n- Al-Bayan Center — Non-Oil Revenues 2023–2025: https://www.bayancenter.org/wp-content/uploads/2026/08/%D8%AA%D8%AD%D8%AF%D9%8A-%D8%A7%D9%84%D8%AA%D9%86%D9%88%D9%8A%D8%B9-%D8%A7%D9%84%D9%85%D8%A7%D9%84%D9%8A-%D9%81%D9%8A-%D8%A7%D9%84%D8%B9%D8%B1%D8%A7%D9%82-%D9%82%D8%B1%D8%A7%D8%A1%D8%A9-%D9%81%D9%8A-%D9%88%D8%A7%D9%82%D8%B9-%D9%88%D9%85%D8%B3%D8%AA%D9%82%D8%A8%D9%84-%D8%A7%D9%84%D8%A5%D9%8A%D8%B1%D8%A7%D8%AF%D8%A7%D8%AA-%D8%BA%D9%8A%D8%B1-%D8%A7%D9%84%D9%86%D9%81%D8%B7%D9%8A%D8%A9-2023-2025.pdf\n- Deloitte — Iraq Tax Highlights 2026: https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-iraqhighlights-2026.pdf\n- Ministry of Justice — Official Gazette No. 4847 (10 Nov 2025): https://moj.gov.iq/upload/pdf/461362d071946ab0_4847.pdf\n- Stripe — Supported Countries (Stripe Global): https://stripe.com/global\n- Pay with Qi & Qi Wallet (SuperQi) — Unified Terms & Fee Schedule: https://www.qi.iq/arabic/terms-conditions\n- Full Source Index (25 verified sources): All detailed links and institutional documents are published in this description and the pinned comment.\n- Visual Licensing: All images and icons used in this episode are commercially licensed or open-licensed under their original source terms.\n\n#Iraq #DigitalEconomy #DigitalTransformation #AlfarqadiAliraqi",
+  "chapters": [
+    {
+      "index": 1,
+      "timestamp": "00:00",
+      "start_seconds": 0,
+      "title_ar": "المقدمة",
+      "title_en": "Intro"
+    },
+    {
+      "index": 2,
+      "timestamp": "02:00",
+      "start_seconds": 120,
+      "title_ar": "الأهداف",
+      "title_en": "The Goals"
+    },
+    {
+      "index": 3,
+      "timestamp": "03:36",
+      "start_seconds": 216,
+      "title_ar": "السحابة الوطنية",
+      "title_en": "National Cloud"
+    },
+    {
+      "index": 4,
+      "timestamp": "04:31",
+      "start_seconds": 271,
+      "title_ar": "الحسابات",
+      "title_en": "The Math"
+    },
+    {
+      "index": 5,
+      "timestamp": "07:07",
+      "start_seconds": 427,
+      "title_ar": "موازنة 2025",
+      "title_en": "2025 Budget"
+    },
+    {
+      "index": 6,
+      "timestamp": "09:39",
+      "start_seconds": 579,
+      "title_ar": "ولادة الوزارة",
+      "title_en": "Birth of the Ministry"
+    },
+    {
+      "index": 7,
+      "timestamp": "12:56",
+      "start_seconds": 776,
+      "title_ar": "التصويت وموازنة 2027",
+      "title_en": "Vote & 2027 Budget"
+    },
+    {
+      "index": 8,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
+      "title_ar": "هيكل الوزارة",
+      "title_en": "Ministry Structure"
+    },
+    {
+      "index": 9,
+      "timestamp": "18:26",
+      "start_seconds": 1106,
+      "title_ar": "أزمة هيئة البحث العلمي",
+      "title_en": "Research Authority Crisis"
+    },
+    {
+      "index": 10,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
+      "title_ar": "اختبار المعاملة",
+      "title_en": "Transaction Test"
+    },
+    {
+      "index": 11,
+      "timestamp": "22:54",
+      "start_seconds": 1374,
+      "title_ar": "صراع الصلاحيات",
+      "title_en": "Power Struggle"
+    },
+    {
+      "index": 12,
+      "timestamp": "24:12",
+      "start_seconds": 1452,
+      "title_ar": "مؤيدو الوزارة",
+      "title_en": "Ministry Supporters"
+    },
+    {
+      "index": 13,
+      "timestamp": "25:28",
+      "start_seconds": 1528,
+      "title_ar": "مؤشر GTMI 2025",
+      "title_en": "GTMI 2025 Index"
+    },
+    {
+      "index": 14,
+      "timestamp": "27:13",
+      "start_seconds": 1633,
+      "title_ar": "الاختبارات الثلاثة",
+      "title_en": "Three Practical Tests"
+    }
+  ],
+  "chapters_en": [
+    {
+      "index": 1,
+      "timestamp": "00:00",
+      "start_seconds": 0,
+      "title": "Intro"
+    },
+    {
+      "index": 2,
+      "timestamp": "02:00",
+      "start_seconds": 120,
+      "title": "The Goals"
+    },
+    {
+      "index": 3,
+      "timestamp": "03:36",
+      "start_seconds": 216,
+      "title": "National Cloud"
+    },
+    {
+      "index": 4,
+      "timestamp": "04:31",
+      "start_seconds": 271,
+      "title": "The Math"
+    },
+    {
+      "index": 5,
+      "timestamp": "07:07",
+      "start_seconds": 427,
+      "title": "2025 Budget"
+    },
+    {
+      "index": 6,
+      "timestamp": "09:39",
+      "start_seconds": 579,
+      "title": "Birth of the Ministry"
+    },
+    {
+      "index": 7,
+      "timestamp": "12:56",
+      "start_seconds": 776,
+      "title": "Vote & 2027 Budget"
+    },
+    {
+      "index": 8,
+      "timestamp": "16:41",
+      "start_seconds": 1001,
+      "title": "Ministry Structure"
+    },
+    {
+      "index": 9,
+      "timestamp": "18:26",
+      "start_seconds": 1106,
+      "title": "Research Authority Crisis"
+    },
+    {
+      "index": 10,
+      "timestamp": "20:11",
+      "start_seconds": 1211,
+      "title": "Transaction Test"
+    },
+    {
+      "index": 11,
+      "timestamp": "22:54",
+      "start_seconds": 1374,
+      "title": "Power Struggle"
+    },
+    {
+      "index": 12,
+      "timestamp": "24:12",
+      "start_seconds": 1452,
+      "title": "Ministry Supporters"
+    },
+    {
+      "index": 13,
+      "timestamp": "25:28",
+      "start_seconds": 1528,
+      "title": "GTMI 2025 Index"
+    },
+    {
+      "index": 14,
+      "timestamp": "27:13",
+      "start_seconds": 1633,
+      "title": "Three Practical Tests"
+    }
+  ],
+  "chapters_en_text": "00:00 Intro\n02:00 The Goals\n03:36 National Cloud\n04:31 The Math\n07:07 2025 Budget\n09:39 Birth of the Ministry\n12:56 Vote & 2027 Budget\n16:41 Ministry Structure\n18:26 Research Authority Crisis\n20:11 Transaction Test\n22:54 Power Struggle\n24:12 Ministry Supporters\n25:28 GTMI 2025 Index\n27:13 Three Practical Tests",
+  "captions_sync": {
+    "ok": true,
+    "ar_cue_count": 522,
+    "en_cue_count": 522,
+    "first_timestamp": "00:00:00,000",
+    "last_timestamp": "00:29:33,178",
+    "exact_timing_match": true,
+    "errors": []
+  },
+  "caption_tracks": {
+    "ar_srt": "videos/iraq-digital-govt/captions/captions.ar.srt",
+    "ar_vtt": "videos/iraq-digital-govt/captions/captions.ar.vtt",
+    "ar_ttml": "videos/iraq-digital-govt/captions/captions.ar.ttml",
+    "ar_vtt_headers": [
+      "WEBVTT",
+      "Kind: captions",
+      "Language: ar"
+    ],
+    "en_srt": "videos/iraq-digital-govt/captions/captions.en.srt",
+    "en_vtt": "videos/iraq-digital-govt/captions/captions.en.vtt",
+    "en_ttml": "videos/iraq-digital-govt/captions/captions.en.ttml",
+    "en_vtt_headers": [
+      "WEBVTT",
+      "Kind: captions",
+      "Language: en"
+    ],
+    "cue_count": 522
+  },
+  "mla_audio_spec": {
+    "delivery_mode": "standalone_youtube_studio_mla",
+    "codec": "aac",
+    "audio_profile": "aac_low",
+    "container": "m4a",
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "channel_layout": "stereo",
+    "audio_bitrate": "256k",
+    "loudness_target_lufs": -14.0,
+    "true_peak_max_dbtp": -1.0,
+    "two_pass_loudnorm": true,
+    "cli_command": "python3 pipeline/audio_master.py --export-mla --dub-lang en --voice <dub.wav> --out videos/iraq-digital-govt/mla_audio_en.m4a"
+  },
+  "dubbing_me_stem_spec": {
+    "sample_rate_hz": 48000,
+    "resampler": "aresample=48000:resampler=soxr:precision=28:dither_method=triangular",
+    "bit_depth": 24,
+    "channels": 2,
+    "channel_layout": "stereo",
+    "container_format": "WAV (PCM_S24LE)",
+    "loudness_target_lufs": -14.0,
+    "loudness_tolerance_lu": 1.0,
+    "true_peak_max_dbtp": -1.0,
+    "stems": [
+      {
+        "stem_id": "dialogue_ar_iq",
+        "role": "Locked Iraqi Arabic master narration (dry mono-centered in 48 kHz stereo bus)",
+        "sample_rate_hz": 48000,
+        "target_lufs": -14.0
+      },
+      {
+        "stem_id": "me_stem_48khz",
+        "role": "Full Music & Effects (M&E) minus dialogue for multi-language YouTube Audio Track dubbing",
+        "sample_rate_hz": 48000,
+        "ducking_headroom_db": -20.0
+      },
+      {
+        "stem_id": "sfx_bus_48khz",
+        "role": "Procedural institutional SFX bus (transition, hero_pop, counter_tick, alert, stinger) synced to master timecode",
+        "sample_rate_hz": 48000,
+        "gain_bounds_db": [
+          -22.0,
+          -20.0
+        ]
+      },
+      {
+        "stem_id": "dub_en_guide",
+        "role": "English dubbing reference track timed strictly to videos/iraq-digital-govt/captions/captions.en.srt boundaries",
+        "sample_rate_hz": 48000,
+        "target_lufs": -14.0
+      }
+    ],
+    "editorial_rules": [
+      "Dubbing and localization begin strictly after the Arabic master video and audio are locked.",
+      "No dubbed track or translated subtitle may alter any figure, date, source attribution, or caveat.",
+      "All dubbed stems must match the exact 48 kHz master duration and frame grid (60 fps) with zero drift."
+    ]
+  }
+}

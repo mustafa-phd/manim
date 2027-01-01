@@ -48,6 +48,7 @@ from pipeline.common import (
 _bootstrap_cli_package(__package__, __file__)
 
 WEBVTT_CUE_SETTINGS = "line:90%,end position:50% size:80% align:center"
+WEBVTT_TOP_CUE_SETTINGS = "line:10%,start position:50% size:80% align:center"
 WEBVTT_STYLE_BLOCK = (
     "STYLE\n"
     "::cue {\n"
@@ -796,11 +797,15 @@ def _validate_vtt_cue_settings(timing_lines: Sequence[str]) -> list[tuple[int, s
         }
         line_raw = settings.get("line")
         if not line_raw:
-            problems.append((cue_idx, "WebVTT cue missing 'line' setting (expected <= 90%,end for 10% bottom safe margin)"))
-        elif not (m_line := _VTT_LINE_PCT_RE.match(line_raw)) or m_line.group(2) != "end":
-            problems.append((cue_idx, f"WebVTT line={line_raw!r} must use percentage with ',end' alignment to protect 10% bottom safe margin"))
-        elif (line_val := float(m_line.group(1))) > 90.0 + 1e-6:
-            problems.append((cue_idx, f"WebVTT line={line_val:g}% > 90% bottom safe margin"))
+            problems.append((cue_idx, "WebVTT cue missing 'line' setting (expected <= 90%,end or >= 10%,start for 10% safe margins)"))
+        elif not (m_line := _VTT_LINE_PCT_RE.match(line_raw)) or m_line.group(2) not in ("end", "start"):
+            problems.append((cue_idx, f"WebVTT line={line_raw!r} must use percentage with ',end' or ',start' alignment to protect 10% safe margins"))
+        else:
+            line_val, line_align = float(m_line.group(1)), m_line.group(2)
+            if line_align == "end" and line_val > 90.0 + 1e-6:
+                problems.append((cue_idx, f"WebVTT line={line_val:g}% > 90% bottom safe margin"))
+            elif line_align == "start" and (line_val < 10.0 - 1e-6 or line_val > 50.0 + 1e-6):
+                problems.append((cue_idx, f"WebVTT line={line_val:g}%,start outside 10%..50% top safe margin"))
 
         size_raw, size_val = settings.get("size"), None
         if not size_raw:
@@ -959,6 +964,8 @@ def format_vtt(
     *,
     include_style: bool = True,
     cue_settings: str = WEBVTT_CUE_SETTINGS,
+    end_screen_start_s: float | None = None,
+    top_cue_settings: str = WEBVTT_TOP_CUE_SETTINGS,
 ) -> str:
     """Serialize SubtitleCue sequence to standards-compliant WebVTT (.vtt)."""
     if not cues:
@@ -968,8 +975,11 @@ def format_vtt(
         out.append(webvtt_style_block(language).rstrip("\n"))
         out.append("")
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
+    top_suffix = f" {top_cue_settings.strip()}" if top_cue_settings and top_cue_settings.strip() else ""
     for cue in cues:
-        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{settings_suffix}")
+        use_top = end_screen_start_s is not None and _parse_ttml_clock_seconds(cue.end_vtt) > end_screen_start_s
+        suffix = top_suffix if use_top else settings_suffix
+        out.append(f"{cue.start_vtt} --> {cue.end_vtt}{suffix}")
         out.append(cue.text.strip())
         out.append("")
     return "\n".join(out)
@@ -1342,13 +1352,19 @@ def write_vtt(
     *,
     include_style: bool = True,
     cue_settings: str = WEBVTT_CUE_SETTINGS,
+    end_screen_start_s: float | None = None,
+    top_cue_settings: str = WEBVTT_TOP_CUE_SETTINGS,
 ):
     header = f"WEBVTT\nKind: captions\nLanguage: {language}\n"
     blocks = [header]
     if include_style:
         blocks.append(webvtt_style_block(language))
     settings_suffix = f" {cue_settings.strip()}" if cue_settings and cue_settings.strip() else ""
-    blocks.extend(f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{settings_suffix}\n" + "\n".join(c["lines"]) + "\n" for c in cues)
+    top_suffix = f" {top_cue_settings.strip()}" if top_cue_settings and top_cue_settings.strip() else ""
+    for c in cues:
+        use_top = end_screen_start_s is not None and float(c["end"]) > end_screen_start_s
+        suffix = top_suffix if use_top else settings_suffix
+        blocks.append(f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{suffix}\n" + "\n".join(c["lines"]) + "\n")
     atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
 
 
@@ -1364,6 +1380,7 @@ def render_ttml_xml(
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
+    end_screen_start_s: float | None = None,
 ) -> str:
     """Render cues to YouTube-compatible TTML 1.0 XML with language-aware fonts and RTL BiDi isolates."""
     lang = str(language or "ar").strip()
@@ -1371,6 +1388,19 @@ def render_ttml_xml(
     text_dir = "rtl" if is_rtl == "rtl" else "ltr"
     unicode_bidi = "embed" if text_dir == "rtl" else "normal"
     font_family = _xml_escape(ttml_font_family_for_language(lang), {'"': "&quot;"})
+    layout_lines = [
+        '      <region xml:id="bottomRegion"',
+        '              tts:origin="10% 75%"',
+        '              tts:extent="80% 15%"',
+        '              tts:displayAlign="after"/>',
+    ]
+    if end_screen_start_s is not None:
+        layout_lines.extend([
+            '      <region xml:id="topRegion"',
+            '              tts:origin="10% 10%"',
+            '              tts:extent="80% 15%"',
+            '              tts:displayAlign="before"/>',
+        ])
     lines_out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<tt xmlns="{TTML_1_0_NAMESPACE}"',
@@ -1390,10 +1420,7 @@ def render_ttml_xml(
         f'             tts:unicodeBidi="{unicode_bidi}"/>',
         "    </styling>",
         "    <layout>",
-        '      <region xml:id="bottomRegion"',
-        '              tts:origin="10% 75%"',
-        '              tts:extent="80% 15%"',
-        '              tts:displayAlign="after"/>',
+        *layout_lines,
         "    </layout>",
         "  </head>",
         '  <body region="bottomRegion" style="bodyStyle">',
@@ -1404,9 +1431,32 @@ def render_ttml_xml(
         end = ts(c["end"], ".")
         raw_lines = [apply_rtl_marks(ln) if (apply_rtl and text_dir == "rtl") else ln for ln in c["lines"]]
         escaped = "<br/>".join(_xml_escape(ln) for ln in raw_lines)
-        lines_out.append(f'      <p begin="{begin}" end="{end}" style="defaultStyle">{escaped}</p>')
+        region_attr = ' region="topRegion"' if (end_screen_start_s is not None and float(c["end"]) > end_screen_start_s) else ""
+        lines_out.append(f'      <p begin="{begin}" end="{end}"{region_attr} style="defaultStyle">{escaped}</p>')
     lines_out.extend(["    </div>", "  </body>", "</tt>", ""])
     return "\n".join(lines_out)
+
+
+def _infer_end_screen_start_from_vtt(vtt_path: Path) -> float | None:
+    """Infer end-screen threshold from a sibling WebVTT file that already marks top safe-margin cues."""
+    if not vtt_path.is_file():
+        return None
+    vtt_line_re = re.compile(r"^\d{2}:\d{2}:\d{2}\.\d{3}\s+-->\s+(\d{2}:\d{2}:\d{2}\.\d{3})(.*)$")
+    last_bottom_end: float | None = None
+    first_top_end: float | None = None
+    for ln in vtt_path.read_text(encoding="utf-8").splitlines():
+        m = vtt_line_re.match(ln.strip())
+        if not m:
+            continue
+        end_s = _parse_ttml_clock_seconds(m.group(1))
+        if "line:10%,start" in m.group(2):
+            if first_top_end is None:
+                first_top_end = end_s
+        elif first_top_end is None:
+            last_bottom_end = end_s
+    if first_top_end is None:
+        return None
+    return last_bottom_end if last_bottom_end is not None else max(0.0, first_top_end - 1e-3)
 
 
 def write_ttml(
@@ -1416,10 +1466,15 @@ def write_ttml(
     language: str = "ar",
     direction: str | None = None,
     apply_rtl: bool = True,
+    end_screen_start_s: float | None = None,
 ) -> Path:
     """Write YouTube-compatible TTML 1.0 XML timed-text file with language-aware fonts and RTL BiDi isolates."""
     out_p = Path(path)
-    atomic_write_text(out_p, render_ttml_xml(cues, language=language, direction=direction, apply_rtl=apply_rtl), encoding="utf-8")
+    eff_start = end_screen_start_s if end_screen_start_s is not None else _infer_end_screen_start_from_vtt(out_p.with_suffix(".vtt"))
+    xml = render_ttml_xml(
+        cues, language=language, direction=direction, apply_rtl=apply_rtl, end_screen_start_s=eff_start,
+    )
+    atomic_write_text(out_p, xml, encoding="utf-8")
     return out_p
 
 

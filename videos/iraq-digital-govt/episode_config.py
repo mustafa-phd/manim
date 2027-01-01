@@ -47,7 +47,9 @@ LOCALIZED_SOURCES_EN: str = (
     "- Deloitte — Iraq Tax Highlights 2026: https://www.deloitte.com/content/dam/assets-shared/docs/services/tax/2026/dttl-tax-iraqhighlights-2026.pdf\n"
     "- Ministry of Justice — Official Gazette No. 4847 (10 Nov 2025): https://moj.gov.iq/upload/pdf/461362d071946ab0_4847.pdf\n"
     "- Stripe — Supported Countries (Stripe Global): https://stripe.com/global\n"
-    "- Pay with Qi & Qi Wallet (SuperQi) — Unified Terms & Fee Schedule: https://www.qi.iq/arabic/terms-conditions"
+    "- Pay with Qi & Qi Wallet (SuperQi) — Unified Terms & Fee Schedule: https://www.qi.iq/arabic/terms-conditions\n"
+    "- Full Source Index (25 verified sources): All detailed links and institutional documents are published in this description and the pinned comment.\n"
+    "- Visual Licensing: All images and icons used in this episode are commercially licensed or open-licensed under their original source terms."
 )
 LOCALIZED_HASHTAGS_EN: str = "#Iraq #DigitalEconomy #DigitalTransformation #AlfarqadiAliraqi"
 LOCALIZED_DESCRIPTION_EN = (

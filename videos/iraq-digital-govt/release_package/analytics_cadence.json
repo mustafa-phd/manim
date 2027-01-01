@@ -1,0 +1,258 @@
+{
+  "schema_version": "1.0.0",
+  "platform_brand": "Alfarqadi Aliraqi",
+  "handle": "@alfarqadiiraq",
+  "timezone": "Asia/Baghdad",
+  "episode_id": "iraq-digital-economy-ministry-2026",
+  "publishing_cadence": {
+    "long_form": {
+      "days": [
+        "Tuesday",
+        "Saturday"
+      ],
+      "publish_time_local": "16:00",
+      "timezone": "Asia/Baghdad",
+      "format": "16:9 Main Video — YouTube 8K60 SDR (7680x4320 @ 60fps, progressive, H.265 / HEVC Main libx265 hvc1, yuv420p, Constrained/2-pass VBR 80–120 Mbps, Closed GOP 2s, ITU-R BT.709 SDR, AAC-LC 48 kHz 384k, -14 LUFS) & Facebook 1080p60 SDR (1920x1080 @ 60fps, progressive, H.264 High@L4.2 libx264 avc1, yuv420p, CABAC, Constrained/2-pass VBR 10M target / 12M max, Closed GOP 2s, ITU-R BT.709, AAC-LC 48 kHz 256k, -14 LUFS)",
+      "export_profiles": {
+        "youtube-8k60": {
+          "platform": "YouTube",
+          "aspect_ratio": "16:9",
+          "resolution": "7680x4320",
+          "fps": 60,
+          "scan_type": "progressive",
+          "video_codec": "libx265",
+          "video_tag": "hvc1",
+          "video_profile": "main",
+          "video_level": "6.2",
+          "entropy_coding": "cabac",
+          "rate_control": "constrained_vbr",
+          "supports_two_pass": true,
+          "pix_fmt": "yuv420p",
+          "min_bitrate": "2M",
+          "target_bitrate": "80M",
+          "max_bitrate": "120M",
+          "bufsize": "240M",
+          "closed_gop": true,
+          "gop_seconds": 2,
+          "gop_frames": 120,
+          "b_frames": 2,
+          "refs": 3,
+          "tune": "animation",
+          "color": "BT.709",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "color_range": "tv",
+          "faststart": true,
+          "audio": "AAC-LC 48 kHz stereo 384k (-14 LUFS, <= -1.0 dBTP)",
+          "tts_mastering": {
+            "source_model": "gemini-3.8-flash-tts",
+            "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
+            "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.5 dBTP AAC headroom) -> -1.5 dBFS AAC peak alimiter",
+            "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 384k"
+          }
+        },
+        "facebook-1080p60": {
+          "platform": "Facebook",
+          "aspect_ratio": "16:9",
+          "resolution": "1920x1080",
+          "fps": 60,
+          "scan_type": "progressive",
+          "video_codec": "libx264",
+          "video_tag": "avc1",
+          "video_profile": "high",
+          "video_level": "4.2",
+          "entropy_coding": "cabac",
+          "rate_control": "constrained_vbr",
+          "supports_two_pass": true,
+          "pix_fmt": "yuv420p",
+          "min_bitrate": "0.5M",
+          "target_bitrate": "10M",
+          "max_bitrate": "12M",
+          "bufsize": "20M",
+          "closed_gop": true,
+          "gop_seconds": 2,
+          "gop_frames": 120,
+          "b_frames": 2,
+          "refs": 4,
+          "tune": "animation",
+          "color": "BT.709",
+          "color_space": "bt709",
+          "color_primaries": "bt709",
+          "color_transfer": "bt709",
+          "color_range": "tv",
+          "faststart": true,
+          "audio": "AAC-LC 48 kHz stereo 256k (-14 LUFS, <= -1.0 dBTP)",
+          "tts_mastering": {
+            "source_model": "gemini-3.8-flash-tts",
+            "ingest": "24 kHz 16-bit mono PCM WAV (zero lossy intermediate)",
+            "resample": "48 kHz soxr precision=28 triangular dither (fallback filter_size=256)",
+            "voice_chain": "highpass=80Hz -> de-harsh/presence EQ -> deesser -> transparent acompressor -> -3.0 dBFS premix safety alimiter -> 2-pass EBU R128 loudnorm (-14.0 LUFS / -1.5 dBTP AAC headroom) -> -1.5 dBFS AAC peak alimiter",
+            "delivery": "AAC-LC (-profile:a aac_low) 48 kHz stereo 256k"
+          }
+        }
+      }
+    }
+  },
+  "private_upload_8k60_checklist": {
+    "initial_visibility": "Private",
+    "required_steps": [
+      {
+        "step_id": "upload_private",
+        "description": "Upload the finalized 8K60 H.265 Main ITU-R BT.709 SDR master as Private at least 6 hours before the 16:00 Asia/Baghdad slot."
+      },
+      {
+        "step_id": "verify_sdr_4320p60",
+        "description": "Open the Private watch page, enable Stats for Nerds, and confirm SDR BT.709 playback reaches 4320p60 (7680x4320@60) with AV1 or vp09 stream allocation."
+      },
+      {
+        "step_id": "verify_audio_loudness",
+        "description": "Confirm Stats for Nerds Content Loudness is near 0 dB / -14 LUFS target (48 kHz stereo, true peak <= -1.0 dBTP, LRA <= 11.0 LU, 3-second short-term <= -8.5 LUFS, zero clipping or silence gaps; enforced by default via --verify-master FFmpeg loudness measurement)."
+      },
+      {
+        "step_id": "verify_captions_and_chapters",
+        "description": "Verify Arabic (ar) and English (en) caption tracks sync cleanly on screen, all 14 chapter timestamps resolve in the scrub bar, and every primary institutional source link in the description (plus the full 25-source index across the description and pinned comment) opens cleanly without truncation."
+      },
+      {
+        "step_id": "verify_thumbnail_and_pinned_comment",
+        "description": "Confirm 4K thumbnail displays cleanly at mobile size (no channel logo, crisp Kufam contrast) and stage the Iraqi-dialect pinned comment."
+      },
+      {
+        "step_id": "configure_youtube_end_screen",
+        "description": "Configure the YouTube Studio end screen (final 11s inside S124EndBridge): 1 Best-for-viewer/follow-up video element + 1 subscribe element inside safe margins, and confirm containsSyntheticMedia disclosure."
+      },
+      {
+        "step_id": "flip_public_on_schedule",
+        "description": "Only after all checks pass, schedule or flip visibility from Private to Public at 16:00 Asia/Baghdad (Tuesday or Saturday)."
+      }
+    ],
+    "youtube_end_screen": {
+      "enabled": true,
+      "window_seconds_before_end": 11,
+      "avoid_caption_overlap": true,
+      "elements": [
+        {
+          "type": "video",
+          "mode": "best_for_viewer",
+          "position": "bottom_left"
+        },
+        {
+          "type": "subscribe",
+          "channel_handle": "@alfarqadiiraq",
+          "position": "bottom_right"
+        }
+      ]
+    },
+    "synthetic_media_disclosure": {
+      "containsSyntheticMedia": true,
+      "rationale": "Narration synthesized with Gemini 3.8 Flash TTS; embedded C2PA metadata remains forbidden (c2pa_policy='forbid')."
+    },
+    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <master_video_path> --profile youtube-8k60"
+  },
+  "facebook_1080p60_publish_checklist": {
+    "platform": "Facebook",
+    "aspect_ratio": "16:9",
+    "export_profile": "facebook-1080p60",
+    "initial_visibility": "Draft",
+    "required_steps": [
+      {
+        "step_id": "verify_facebook_1080p60_master",
+        "description": "Run the automated pre-upload gate (`--verify-master <facebook_video_path> --profile facebook-1080p60`, which enables FFmpeg loudness measurement by default) to confirm 1920x1080@60fps H.264 High@L4.2, BT.709 color, 48 kHz AAC-LC 256k stereo, -14 LUFS / <= -1.0 dBTP, LRA <= 11.0 LU, and 3-second short-term <= -8.5 LUFS."
+      },
+      {
+        "step_id": "upload_draft_with_captions",
+        "description": "Upload the 16:9 1080p60 master as a Draft in Meta Business Suite, attach videos/iraq-digital-govt/captions/captions.ar.srt (including WCAG 2.2 SC 1.2.2 non-speech SFX cues), and select the approved 16:9 thumbnail (no channel logo)."
+      },
+      {
+        "step_id": "publish_and_pin_comment",
+        "description": "Publish at 16:00 Asia/Baghdad (Tuesday or Saturday) and pin the Iraqi-dialect engagement comment with the YouTube watch link placeholder (https://www.youtube.com/watch?v=<YOUTUBE_VIDEO_ID>) and clean tracking-free source references."
+      }
+    ],
+    "automated_pre_upload_gate": "python3 pipeline/localization_and_publish.py --verify-master <facebook_video_path> --profile facebook-1080p60"
+  },
+  "analytics_iteration_schema": {
+    "policy": {
+      "single_variable_rule": "Change strictly ONE variable per subsequent episode so cause and effect stay measurable.",
+      "editorial_guardrail": "Never chase a metric by cutting substantive topics, sources, caveats, or episode duration."
+    },
+    "review_windows": {
+      "48h": {
+        "window_hours": 48,
+        "purpose": "Early packaging (CTR), opening hook survival (0:30 retention), and initial long-form APV signal.",
+        "metrics": {
+          "ctr": {
+            "label": "Click-Through Rate (CTR)",
+            "unit": "percent",
+            "floor_threshold": 4.5,
+            "target_threshold": 6.5,
+            "strong_threshold": 8.5,
+            "single_variable_action_if_below_floor": "Keep the single approved cover design locked (youtube_4k.png / facebook_1080p.png — never self-swap thumbnails); if still below floor after 48h, test only the shorter A/B title variant without altering the cover."
+          },
+          "retention_0_30": {
+            "label": "0:30 Intro Retention",
+            "unit": "percent",
+            "floor_threshold": 60.0,
+            "target_threshold": 75.0,
+            "strong_threshold": 85.0,
+            "shuhra_target_range": [
+              75.0,
+              85.0
+            ],
+            "single_variable_action_if_below_floor": "Tighten the 0-15s visual-to-question pacing in the next episode's opening hook (sharper pocket-and-transaction question in seconds 0-5) without removing any core facts."
+          },
+          "apv": {
+            "label": "Average Percentage Viewed (APV)",
+            "unit": "percent",
+            "floor_threshold": 26.0,
+            "target_threshold": 45.0,
+            "strong_threshold": 55.0,
+            "shuhra_target_range": [
+              45.0,
+              55.0
+            ],
+            "single_variable_action_if_below_floor": "Identify the single steepest mid-video drop-off timestamp and add a stronger 30-45s visual focus push or micro-turn in the next episode's equivalent chapter."
+          }
+        }
+      },
+      "7d": {
+        "window_hours": 168,
+        "purpose": "Sustained browse/suggested performance, returning viewer trust, and long-form APV durability.",
+        "metrics": {
+          "ctr": {
+            "label": "7-Day Browse & Suggested CTR",
+            "unit": "percent",
+            "floor_threshold": 4.0,
+            "target_threshold": 6.0,
+            "strong_threshold": 8.0,
+            "single_variable_action_if_below_floor": "Keep the approved single-design cover template locked and iterate strictly on title clarity and search-intent phrasing for the next episode."
+          },
+          "retention_0_30": {
+            "label": "7-Day 0:30 Intro Retention",
+            "unit": "percent",
+            "floor_threshold": 60.0,
+            "target_threshold": 75.0,
+            "strong_threshold": 85.0,
+            "shuhra_target_range": [
+              75.0,
+              85.0
+            ],
+            "single_variable_action_if_below_floor": "Audit whether browse viewers need earlier visual context in seconds 5-15 and adjust only the opening visual plate transition on the next episode."
+          },
+          "apv": {
+            "label": "7-Day Average Percentage Viewed (APV)",
+            "unit": "percent",
+            "floor_threshold": 26.0,
+            "target_threshold": 45.0,
+            "strong_threshold": 55.0,
+            "shuhra_target_range": [
+              45.0,
+              55.0
+            ],
+            "single_variable_action_if_below_floor": "Inspect chapter-by-chapter retention curve (14 chapters) and upgrade only the single lowest-retention chapter template with stronger 3D data motion in the next episode."
+          }
+        }
+      }
+    }
+  }
+}

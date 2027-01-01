@@ -20,6 +20,10 @@
               tts:origin="10% 75%"
               tts:extent="80% 15%"
               tts:displayAlign="after"/>
+      <region xml:id="topRegion"
+              tts:origin="10% 10%"
+              tts:extent="80% 15%"
+              tts:displayAlign="before"/>
     </layout>
   </head>
   <body region="bottomRegion" style="bodyStyle">
@@ -542,10 +546,10 @@
       <p begin="00:29:12.125" end="00:29:14.074" style="defaultStyle">⁧‏للثانية بعد النفط. منو يدفع؟ أنت.‏⁩</p>
       <p begin="00:29:14.158" end="00:29:18.352" style="defaultStyle">⁧‏منو يستفيد؟ لليوم التشكيلات، وتصير⁩<br/>⁧‏أنت بس بتحقق الاختبارات. إذا تحققت،‏⁩</p>
       <p begin="00:29:18.436" end="00:29:21.388" style="defaultStyle">⁧‏تنقلب المعادلة: معاملتك⁩<br/>⁧‏تخلص من الموبايل وفلوسك⁩</p>
-      <p begin="00:29:21.472" end="00:29:22.650" style="defaultStyle">⁧‏تنحسب وتنعرف وجهتها.‏⁩</p>
-      <p begin="00:29:22.734" end="00:29:27.269" style="defaultStyle">⁧‏وبالفيديو الجاي نفتح ملف بوابة أور⁩<br/>⁧‏وعراق باس ونختبر معاملة حقيقية من الموبايل⁩</p>
-      <p begin="00:29:27.353" end="00:29:31.594" style="defaultStyle">⁧‏كدامكم خطوة بخطوة، حتى نشوف بعيننا⁩<br/>⁧‏شنو اللي يخلص وشنو اللي يرجّعك للورق.‏⁩</p>
-      <p begin="00:29:31.678" end="00:29:33.178" style="defaultStyle">⁧‏[موسيقى هادئة]‏⁩</p>
+      <p begin="00:29:21.472" end="00:29:22.650" region="topRegion" style="defaultStyle">⁧‏تنحسب وتنعرف وجهتها.‏⁩</p>
+      <p begin="00:29:22.734" end="00:29:27.269" region="topRegion" style="defaultStyle">⁧‏وبالفيديو الجاي نفتح ملف بوابة أور⁩<br/>⁧‏وعراق باس ونختبر معاملة حقيقية من الموبايل⁩</p>
+      <p begin="00:29:27.353" end="00:29:31.594" region="topRegion" style="defaultStyle">⁧‏كدامكم خطوة بخطوة، حتى نشوف بعيننا⁩<br/>⁧‏شنو اللي يخلص وشنو اللي يرجّعك للورق.‏⁩</p>
+      <p begin="00:29:31.678" end="00:29:33.178" region="topRegion" style="defaultStyle">⁧‏[موسيقى هادئة]‏⁩</p>
     </div>
   </body>
 </tt>
