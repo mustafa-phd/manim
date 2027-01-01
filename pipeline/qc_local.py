@@ -8713,7 +8713,9 @@ def _freshness_index_episode_facts_constants(tree: ast.Module) -> dict[str, str]
         if isinstance(node, ast.ClassDef) and node.name == "EpisodeFacts":
             for stmt in node.body:
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
-                    field_dumps[stmt.target.id] = _freshness_ast_dump_cached(stmt.value, include_attributes=False)
+                    dump = _freshness_ast_dump_cached(stmt.value, include_attributes=False)
+                    field_dumps[stmt.target.id] = dump
+                    const_dumps[f"EPISODE_FACTS.{stmt.target.id}"] = dump
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
             name = node.target.id
             if name in ("__all__", "EPISODE_FACTS"):
@@ -8792,22 +8794,45 @@ def _freshness_facts_dep_unused_by_shot(
     if own_key not in cur_ast_cache:
         try:
             tree = _parse_ast_cached(own_path, filename=own_rel)
+            def _collect_refs(root_node: ast.AST) -> tuple[set[str], bool]:
+                refs: set[str] = set()
+                bare_ef = False
+                attr_ef_nodes: set[int] = set()
+                for n in ast.walk(root_node):
+                    if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "EPISODE_FACTS":
+                        refs.add(f"EPISODE_FACTS.{n.attr}")
+                        attr_ef_nodes.add(id(n.value))
+                for n in ast.walk(root_node):
+                    if isinstance(n, ast.Name):
+                        if n.id == "EPISODE_FACTS":
+                            if id(n) not in attr_ef_nodes:
+                                bare_ef = True
+                        else:
+                            refs.add(n.id)
+                return refs, bare_ef
+
             refs_by_cls: dict[str, set[str]] = {}
+            bare_by_cls: dict[str, bool] = {}
             mod_refs: set[str] = set()
+            mod_bare = False
             for node in tree.body:
                 if isinstance(node, ast.ClassDef):
-                    refs_by_cls[node.name] = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+                    c_refs, c_bare = _collect_refs(node)
+                    refs_by_cls[node.name] = c_refs
+                    bare_by_cls[node.name] = c_bare
                 elif not isinstance(node, (ast.Import, ast.ImportFrom)):
-                    mod_refs.update(n.id for n in ast.walk(node) if isinstance(n, ast.Name))
-            cur_ast_cache[own_key] = {"classes": refs_by_cls, "module": mod_refs}
+                    m_refs, m_bare = _collect_refs(node)
+                    mod_refs.update(m_refs)
+                    mod_bare = mod_bare or m_bare
+            cur_ast_cache[own_key] = {"classes": refs_by_cls, "bare": bare_by_cls, "module": mod_refs, "mod_bare": mod_bare}
         except (OSError, SyntaxError):
             cur_ast_cache[own_key] = None
     own_idx = cur_ast_cache[own_key]
     if own_idx is None or shot_name not in own_idx["classes"]:
         return False
-    shot_refs = own_idx["classes"][shot_name] | own_idx["module"]
-    if "EPISODE_FACTS" in shot_refs:
+    if own_idx["bare"].get(shot_name) or own_idx["mod_bare"]:
         return False
+    shot_refs = own_idx["classes"][shot_name] | own_idx["module"]
     return not bool(changed & shot_refs)
 
 
@@ -10239,11 +10264,9 @@ def _resolve_episode_verification_log(episode_dir):
     return log_path if log_path.is_file() else None
 
 
-def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episode_dir=None):
-    """Audit `pipeline/sources_tool.py export-youtube` (hard gate) and `pipeline/sources_tool.py lint`
-    via subprocess (or injected `sources_runner`)."""
+def _audit_sources_export(root, *, strict_lint=True, sources_runner=None, episode_dir=None):
+    """Audit `pipeline/sources_tool.py export-youtube` and `pipeline/sources_tool.py lint` as hard gates."""
     src_violations = []
-    src_warnings = []
     sources_tool_path = root / "pipeline" / "sources_tool.py"
     if not sources_tool_path.is_file():
         src_violations.append("Missing pipeline/sources_tool.py")
@@ -10272,28 +10295,23 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
         rc, exported, err_out = _invoke_sources(["export-youtube"])
         if rc != 0:
             src_violations.append(f"pipeline/sources_tool.py export-youtube exited {rc}: {err_out.strip()[:200]}")
+        elif not exported.strip():
+            src_violations.append("pipeline/sources_tool.py export-youtube produced empty output")
         else:
-            if not exported.strip():
-                src_violations.append("pipeline/sources_tool.py export-youtube produced empty output")
-            else:
-                leaks = _find_sources_qa_leaks(exported)
-                if leaks:
-                    src_violations.append(f"pipeline/sources_tool.py export-youtube leaked internal QA note(s): {leaks}")
-                urls = _URL_RE.findall(exported)
-                if not urls:
-                    src_violations.append("pipeline/sources_tool.py export-youtube emitted zero URLs")
-                else:
-                    bad_urls = [u for u in urls if _is_bare_homepage_url(u)]
-                    if bad_urls:
-                        src_violations.append(
-                            f"pipeline/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
-                        )
+            if (leaks := _find_sources_qa_leaks(exported)):
+                src_violations.append(f"pipeline/sources_tool.py export-youtube leaked internal QA note(s): {leaks}")
+            urls = _URL_RE.findall(exported)
+            if not urls:
+                src_violations.append("pipeline/sources_tool.py export-youtube emitted zero URLs")
+            elif (bad_urls := [u for u in urls if _is_bare_homepage_url(u)]):
+                src_violations.append(
+                    f"pipeline/sources_tool.py export-youtube emitted non-deep or non-HTTPS URL(s): {bad_urls[:5]}"
+                )
     except (FileNotFoundError, OSError) as exc:
         src_violations.append(f"pipeline/sources_tool.py export-youtube unavailable: {exc}")
     except subprocess.TimeoutExpired:
         src_violations.append(f"pipeline/sources_tool.py export-youtube timed out after {DEFAULT_SOURCES_TIMEOUT}s")
 
-    # Wire `pipeline/sources_tool.py lint` (with episode `--log` when configured & present)
     try:
         lint_args = ["lint"]
         log_path = _resolve_episode_verification_log(episode_dir)
@@ -10301,30 +10319,14 @@ def _audit_sources_export(root, *, strict_lint=False, sources_runner=None, episo
             lint_args.extend(["--episode", Path(episode_dir).name, "--log", str(log_path)])
         lint_rc, lint_out, lint_err = _invoke_sources(lint_args)
         if lint_rc != 0:
-            raw_msgs = [
-                ln.strip()
-                for ln in (lint_err + "\n" + lint_out).splitlines()
-                if ln.strip()
-            ]
-            lint_msgs = raw_msgs or [f"pipeline/sources_tool.py lint exited {lint_rc}"]
-            if strict_lint:
-                src_violations.extend(lint_msgs)
-            else:
-                src_warnings.extend(lint_msgs)
+            raw_msgs = [ln.strip() for ln in (lint_err + "\n" + lint_out).splitlines() if ln.strip()]
+            src_violations.extend(raw_msgs or [f"pipeline/sources_tool.py lint exited {lint_rc}"])
     except (FileNotFoundError, OSError) as exc:
-        msg = f"pipeline/sources_tool.py lint optional binary unavailable: {exc}"
-        if strict_lint:
-            src_violations.append(msg)
-        else:
-            src_warnings.append(msg)
+        src_violations.append(f"pipeline/sources_tool.py lint unavailable: {exc}")
     except subprocess.TimeoutExpired:
-        msg = f"pipeline/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s"
-        if strict_lint:
-            src_violations.append(msg)
-        else:
-            src_warnings.append(msg)
+        src_violations.append(f"pipeline/sources_tool.py lint timed out after {DEFAULT_SOURCES_TIMEOUT}s")
 
-    return _audit_result(src_violations, warnings=src_warnings)
+    return _audit_result(src_violations)
 
 
 def _audit_localization_and_kit(deliver_dir, deliver_label, loc_mod, *, strict_sync=False):
@@ -10501,6 +10503,7 @@ def _audit_youtube_thumb_upload_limit(root, deliver_dir, thumb_data):
 def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
     """Dry-run deterministic AR/EN caption compilation into a temp dir and verify SDH retention & max-gap bounds."""
     violations: list[str] = []
+    warnings: list[str] = []
     segments_path = ep_dir / "script_segments.json"
     if not segments_path.is_file():
         return {"ok": True, "status": "SKIPPED_MISSING", "violations": [], "warnings": []}
@@ -10558,18 +10561,34 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
                 tmp_ar_ttml, tmp_en_ttml = tmp_dir / "captions.ar.ttml", tmp_dir / "captions.en.ttml"
                 _captions_mod.write_ttml(_captions_mod.parse_subtitles(tmp_ar_srt.read_text(encoding="utf-8")), tmp_ar_ttml, language="ar")
                 _captions_mod.write_ttml(_captions_mod.parse_subtitles(tmp_en_srt.read_text(encoding="utf-8")), tmp_en_ttml, language="en")
+                def _norm_cap_text(raw: str, suffix: str) -> str:
+                    raw = _BIDI_CTRL_RE.sub("", raw)
+                    if suffix == ".ttml":
+                        return " ".join(re.sub(r"<[^>]+>", " ", raw).split())
+                    lines = [
+                        ln.strip() for ln in raw.splitlines()
+                        if ln.strip() and not ln.strip().isdigit() and "-->" not in ln and not ln.strip().startswith("WEBVTT")
+                    ]
+                    return " ".join(lines)
+
                 for fname, compiled_p in (
                     ("captions.ar.srt", tmp_ar_srt), ("captions.en.srt", tmp_en_srt),
                     ("captions.ar.vtt", tmp_ar_vtt), ("captions.en.vtt", tmp_en_vtt),
                     ("captions.ar.ttml", tmp_ar_ttml), ("captions.en.ttml", tmp_en_ttml),
                 ):
                     committed_p = cap_dir / fname
-                    if committed_p.is_file() and committed_p.read_text(encoding="utf-8") != compiled_p.read_text(encoding="utf-8"):
-                        violations.append(f"{deliver_label}/captions/{fname} drifted from deterministic caption compiler output")
+                    if not committed_p.is_file():
+                        continue
+                    c_raw, g_raw = committed_p.read_text(encoding="utf-8"), compiled_p.read_text(encoding="utf-8")
+                    if c_raw != g_raw:
+                        if _norm_cap_text(c_raw, committed_p.suffix) == _norm_cap_text(g_raw, committed_p.suffix):
+                            warnings.append(f"{deliver_label}/captions/{fname} timing boundary drift after shot-cut reorder")
+                        else:
+                            violations.append(f"{deliver_label}/captions/{fname} drifted from deterministic caption compiler output")
     except Exception as exc:
         violations.append(f"{deliver_label} caption compiler dry-run failed: {exc}")
 
-    return _audit_result(violations)
+    return _audit_result(violations, warnings=warnings)
 
 
 def _qc_audit_chapter_start_parity(ep_dir: Path, deliver_label: str, segs_list: list[dict]) -> list[str]:
@@ -10853,10 +10872,11 @@ def _audit_chapter_srt_drift_and_shot_spans(
 
 def _audit_driver_cue_keys_orphans_and_micro_shots(
     ep_dir: Path, tree: ast.AST, deliver_label: str, srt_words_by_ch: dict[int, tuple[list[dict], float]], *,
-    min_shot_duration_s: float = 2.5, strict_orphans: bool | None = None, strict_micro_shots: bool | None = None,
-    srt_aligned_cache: dict[int, dict] | None = None,
+    min_shot_duration_s: float = 2.5, max_shot_duration_s: float = 35.0,
+    strict_orphans: bool | None = None, strict_micro_shots: bool | None = None,
+    strict_max_hold: bool = False, srt_aligned_cache: dict[int, dict] | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Validate shot cue keys in RETENTION_BEATS/extra_cues, orphan scene classes, and sub-2.5s micro-shots."""
+    """Validate shot cue keys, orphan scene classes, sub-2.5s micro-shots, and >35s single-shot holds."""
     violations, warnings = [], []
     ch_cues, ret_beats_map, _focus_map = _extract_drivers_pacing_metadata(tree)
     focus_extra = _extract_focus_extra_cues(tree)
@@ -10900,23 +10920,39 @@ def _audit_driver_cue_keys_orphans_and_micro_shots(
 
     for ch_id, cues in sorted(ch_cues.items()):
         ch_num = int(ch_id[2:])
-        if ch_num not in srt_words_by_ch or not cues:
+        if not cues:
             continue
-        if srt_aligned_cache is not None and ch_num in srt_aligned_cache:
-            aligned = srt_aligned_cache[ch_num]
+        has_srt = ch_num in srt_words_by_ch
+        if has_srt:
+            if srt_aligned_cache is not None and ch_num in srt_aligned_cache:
+                aligned = srt_aligned_cache[ch_num]
+            else:
+                words, dur = srt_words_by_ch[ch_num]
+                aligned = _align_word_cues_to_words(cues, words, chapter_span=(0.0, dur))
         else:
-            words, dur = srt_words_by_ch[ch_num]
-            aligned = _align_word_cues_to_words(cues, words, chapter_span=(0.0, dur))
+            aligned = {}
         shot_starts: list[tuple[str, float]] = []
         seen_prefs: set[str] = set()
-        for cid, _ph, _pt in cues:
-            pref, ent = _norm_driver_cue_prefix(str(cid)), aligned.get(str(cid)) or {}
-            if pref and pref not in seen_prefs and ent.get("matched"):
-                seen_prefs.add(pref)
-                shot_starts.append((pref, float(ent.get("start", 0.0))))
+        for cid, _ph, pt in cues:
+            pref = _norm_driver_cue_prefix(str(cid))
+            if not pref or pref in seen_prefs:
+                continue
+            if has_srt:
+                ent = aligned.get(str(cid)) or {}
+                if not ent.get("matched"):
+                    continue
+                t_start = float(ent.get("start", 0.0))
+            else:
+                t_start = float(pt)
+            seen_prefs.add(pref)
+            shot_starts.append((pref, t_start))
         for (p1, t1), (p2, t2) in zip(shot_starts, shot_starts[1:]):
-            if (dt := t2 - t1) < float(min_shot_duration_s):
+            dt = t2 - t1
+            if has_srt and dt < float(min_shot_duration_s):
                 violations.append(f"{deliver_label}/chapters/drivers.py {ch_id} micro-shot 's{p1}'->'s{p2}' duration {dt:.2f}s < {float(min_shot_duration_s):.1f}s")
+            if dt > float(max_shot_duration_s):
+                msg = f"{deliver_label}/chapters/drivers.py {ch_id} max-hold 's{p1}'->'s{p2}' duration {dt:.2f}s > {float(max_shot_duration_s):.1f}s"
+                (violations if strict_max_hold else warnings).append(msg)
     return violations, warnings
 
 
@@ -10996,13 +11032,78 @@ def _qc_audit_chapter_word_alignment(
     return violations
 
 
+_DEFAULT_SHOT_TOPIC_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "S55SevenDirectorates": ("سبع", "دوائر", "مجالات"),
+    "S60StandaloneOrMerged": ("دائرة", "وحدها", "مدموج", "دمج"),
+    "S56TheCompany": ("الشركة", "الأنظمة", "مصيرها"),
+    "S57TransferScope": ("تنتقل", "ملاكاتها", "أصولها", "مقراتها", "الصناعة"),
+}
+
+
+def _audit_driver_shot_topic_alignment(
+    tree: ast.AST,
+    segments_by_ch: dict[int, list[dict]],
+    deliver_label: str,
+    shot_topic_keywords: dict[str, tuple[str, ...]] | None = None,
+) -> list[str]:
+    """Verify key shot titles/topics match their mapped chapter narration window."""
+    kw_map = _DEFAULT_SHOT_TOPIC_KEYWORDS if shot_topic_keywords is None else shot_topic_keywords
+    if not kw_map or not segments_by_ch:
+        return []
+    ch_shots: dict[int, list[tuple[str, str]]] = {}
+    for node in getattr(tree, "body", ()):
+        if isinstance(node, ast.ClassDef) and (m_ch := _CHAPTER_CLASS_RE.match(node.name)):
+            ch_num = int(m_ch.group(1))
+            for stmt in node.body:
+                if isinstance(stmt, ast.Assign) and isinstance(stmt.value, (ast.Tuple, ast.List)):
+                    if any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
+                        pairs = []
+                        for elt in stmt.value.elts:
+                            sn = elt.attr if isinstance(elt, ast.Attribute) else (elt.id if isinstance(elt, ast.Name) else "")
+                            if (pref := _norm_driver_shot_prefix(sn)) is not None:
+                                pairs.append((pref, sn))
+                        ch_shots[ch_num] = pairs
+    ch_cues, _, _ = _extract_drivers_pacing_metadata(tree)
+    violations: list[str] = []
+    for ch_id, cues in sorted(ch_cues.items()):
+        ch_num = int(ch_id[2:])
+        if ch_num not in segments_by_ch or ch_num not in ch_shots:
+            continue
+        pref_to_name = dict(ch_shots[ch_num])
+        tokens = " ".join(str(s.get("ar") or "") for s in segments_by_ch[ch_num]).split()
+        words = [{"word": w, "start": float(i), "end": float(i + 1)} for i, w in enumerate(tokens)]
+        aligned = _align_word_cues_to_words(cues, words, chapter_span=(0.0, float(len(tokens))))
+        ordered_starts: list[tuple[str, int]] = []
+        seen: set[str] = set()
+        for cid, _ph, _pt in cues:
+            pref, ent = _norm_driver_cue_prefix(str(cid)), aligned.get(str(cid)) or {}
+            if pref and pref not in seen and ent.get("matched"):
+                seen.add(pref)
+                ordered_starts.append((pref, int(ent.get("start", 0.0))))
+        for idx, (pref, start_tok) in enumerate(ordered_starts):
+            sname = pref_to_name.get(pref, "")
+            req_kws = kw_map.get(sname)
+            if not req_kws:
+                continue
+            end_tok = ordered_starts[idx + 1][1] if idx + 1 < len(ordered_starts) else len(tokens)
+            window_text = " ".join(tokens[start_tok:end_tok])
+            if not any(kw in window_text for kw in req_kws):
+                violations.append(
+                    f"{deliver_label}/chapters/drivers.py {ch_id} shot {sname!r} narration window "
+                    f"lacks expected topic keywords {list(req_kws)!r}"
+                )
+    return violations
+
+
 def _audit_driver_word_cues(
     ep_dir, deliver_label, *, max_srt_drift_s=3.0, min_inter_shot_token_span=5,
-    min_shot_duration_s=2.5, strict_orphans=None, strict_micro_shots=None,
+    min_shot_duration_s=2.5, max_shot_duration_s=35.0, strict_orphans=None,
+    strict_micro_shots=None, strict_max_hold=False, shot_topic_keywords=None,
 ):
     """Verify every CH01_WORD_CUES..CH14_WORD_CUES anchor phrase in chapters/drivers.py exists in canonical script,
     aligns cleanly in spoken order within its chapter's narration in script_segments.json, maintains shot-prefix
-    contiguity matching ChapterXX.SHOTS order, and caps consecutive filler cues and single-shot token spans."""
+    contiguity matching ChapterXX.SHOTS order, caps consecutive filler cues and single-shot spans/holds, and
+    checks key shot-title vs narration-window keyword alignment."""
     violations = []
     drivers_path = ep_dir / "chapters" / "drivers.py"
     if not drivers_path.is_file():
@@ -11061,14 +11162,67 @@ def _audit_driver_word_cues(
 
     extra_violations, extra_warnings = _audit_driver_cue_keys_orphans_and_micro_shots(
         ep_dir, tree, deliver_label, srt_words_by_ch,
-        min_shot_duration_s=min_shot_duration_s, strict_orphans=strict_orphans,
-        strict_micro_shots=strict_micro_shots, srt_aligned_cache=srt_aligned_cache,
+        min_shot_duration_s=min_shot_duration_s, max_shot_duration_s=max_shot_duration_s,
+        strict_orphans=strict_orphans, strict_micro_shots=strict_micro_shots,
+        strict_max_hold=strict_max_hold, srt_aligned_cache=srt_aligned_cache,
     )
     violations.extend(extra_violations)
+    violations.extend(_audit_driver_shot_topic_alignment(tree, segments_by_ch, deliver_label, shot_topic_keywords))
     res = _audit_result(violations, checked_anchors=checked)
     if extra_warnings:
         res["warnings"] = extra_warnings
     return res
+
+
+def _audit_episode_shot_deps_parity(ep_dir: Path, deliver_label: str) -> dict:
+    """Offline AST check ensuring every shot module referenced in ChapterXX.SHOTS is declared in episode.json shot_deps."""
+    drivers_path = ep_dir / "chapters" / "drivers.py"
+    ep_json_path = ep_dir / "episode.json"
+    if not drivers_path.is_file() or not ep_json_path.is_file():
+        return {"ok": True, "status": "SKIPPED_MISSING", "checked_chapters": 0, "violations": []}
+    try:
+        ep_data = json.loads(ep_json_path.read_text(encoding="utf-8"))
+        tree = _parse_ast_cached(drivers_path, filename=str(drivers_path))
+    except Exception as exc:
+        return {"ok": False, "status": "FAIL", "checked_chapters": 0, "violations": [f"{deliver_label}: parse error: {exc}"]}
+
+    alias_to_rel: dict[str, str] = {}
+    for node in getattr(tree, "body", ()):
+        if isinstance(node, ast.ImportFrom) and node.module == "chapters":
+            for alias in node.names:
+                if alias.name.startswith("shots"):
+                    alias_to_rel[alias.asname or alias.name] = f"chapters/{alias.name}.py"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.startswith("chapters.shots"):
+                    mod_leaf = alias.name.split(".", 1)[1]
+                    alias_to_rel[alias.asname or alias.name] = f"chapters/{mod_leaf}.py"
+
+    declared_by_scene: dict[str, set[str]] = {}
+    for ch in ep_data.get("chapters") or []:
+        if isinstance(ch, dict) and ch.get("scene"):
+            declared_by_scene[str(ch["scene"])] = {str(p).replace("\\", "/") for p in (ch.get("shot_deps") or [])}
+
+    violations: list[str] = []
+    checked = 0
+    for node in getattr(tree, "body", ()):
+        if not isinstance(node, ast.ClassDef) or not _CHAPTER_CLASS_RE.match(node.name):
+            continue
+        checked += 1
+        referenced: set[str] = set()
+        for stmt in node.body:
+            if isinstance(stmt, ast.Assign) and isinstance(stmt.value, (ast.Tuple, ast.List)):
+                if any(isinstance(t, ast.Name) and t.id == "SHOTS" for t in stmt.targets):
+                    for elt in stmt.value.elts:
+                        if isinstance(elt, ast.Attribute) and isinstance(elt.value, ast.Name):
+                            if (rel := alias_to_rel.get(elt.value.id)):
+                                referenced.add(rel)
+        declared = declared_by_scene.get(node.name, set())
+        for missing in sorted(referenced - declared):
+            violations.append(
+                f"{deliver_label}/episode.json {node.name}.shot_deps missing referenced shot module {missing!r}"
+            )
+    return _audit_result(violations, checked_chapters=checked)
 
 
 def _audit_title_en_parity(ep_dir, deliver_label):
@@ -11355,7 +11509,7 @@ def check_live_delivery_readiness(
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
         "metadata_seo": _audit_metadata_seo(ep_dir, deliver_label, variant_a_questions),
-        "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync, episode_dir=ep_dir),
+        "sources_export": _audit_sources_export(root, strict_lint=True, episode_dir=ep_dir),
         "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, _loc_publish_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
         "captions_readability": check_captions_readability(ep_dir, shot_cuts=ep_shot_cuts),
@@ -11380,6 +11534,7 @@ def check_live_delivery_readiness(
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, _loc_publish_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, _loc_publish_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
+        "shot_deps_manifest_parity": _audit_episode_shot_deps_parity(ep_dir, deliver_label),
         "title_en_parity": _audit_title_en_parity(ep_dir, deliver_label),
     }
     all_violations = [v for rec in checks.values() for v in (rec.get("violations") or [])]

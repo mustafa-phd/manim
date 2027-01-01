@@ -12,12 +12,17 @@ from __future__ import annotations
 
 import argparse
 from datetime import date
+import hashlib
 import json
 import pathlib
 import re
+import site
 import sys
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
+
+if not __package__:
+    site.addsitedir(str(pathlib.Path(__file__).resolve().parent.parent))
 
 from pipeline.captions import parse_subtitle_end_seconds, ts as _format_srt_ts
 from pipeline.common import (
@@ -25,7 +30,6 @@ from pipeline.common import (
     MAX_CHAPTER_TITLE_CHARS,
     MAX_CHAPTER_TITLE_WORDS,
     atomic_write_text,
-    bootstrap_cli_package as _bootstrap_cli_package,
     format_chapters_txt,
     is_bare_homepage_url,
 )
@@ -48,7 +52,6 @@ from pipeline.localization_and_publish import (
 )
 
 PLAN_DIR = REPO_ROOT / "plan"
-_bootstrap_cli_package(__package__, __file__)
 
 def load_episode_manifest(
     episode: str | pathlib.Path | None = None,
@@ -1884,6 +1887,125 @@ def _get_draft7_validator(schema_path: pathlib.Path) -> Any:
     return validator
 
 
+_SCHEMA_JSON_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+
+
+def _load_schema_cached(schema_path: pathlib.Path) -> dict[str, Any]:
+    resolved = schema_path.resolve()
+    st = resolved.stat()
+    key = (str(resolved), int(st.st_mtime_ns), int(st.st_size))
+    schema = _SCHEMA_JSON_CACHE.get(key)
+    if schema is None:
+        schema = json.loads(resolved.read_text(encoding="utf-8"))
+        if len(_SCHEMA_JSON_CACHE) >= 32:
+            _SCHEMA_JSON_CACHE.clear()
+        _SCHEMA_JSON_CACHE[key] = schema
+    return schema
+
+
+def _stdlib_type_ok(value: Any, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "null":
+        return value is None
+    return True
+
+
+def _resolve_local_ref(root_schema: dict[str, Any], ref: str) -> dict[str, Any]:
+    if not ref.startswith("#/"):
+        raise ValueError(f"Unsupported $ref: {ref}")
+    node: Any = root_schema
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        node = node[part]
+    if not isinstance(node, dict):
+        raise ValueError(f"$ref target is not an object: {ref}")
+    return node
+
+
+def _stdlib_validate_node(
+    instance: Any,
+    schema: dict[str, Any],
+    root_schema: dict[str, Any],
+    path: tuple[int | str, ...],
+    out: list[tuple[tuple[int | str, ...], str]],
+) -> None:
+    if "$ref" in schema:
+        _stdlib_validate_node(instance, _resolve_local_ref(root_schema, str(schema["$ref"])), root_schema, path, out)
+        return
+    if "type" in schema:
+        types = [schema["type"]] if isinstance(schema["type"], str) else list(schema["type"])
+        if not any(_stdlib_type_ok(instance, t) for t in types):
+            out.append((path, f"{instance!r} is not of type {', '.join(types)}"))
+            return
+    if "const" in schema and (instance != schema["const"] or type(instance) is not type(schema["const"])):
+        out.append((path, f"{schema['const']!r} was expected"))
+    if "enum" in schema and not any(instance == v and type(instance) is type(v) for v in schema["enum"]):
+        out.append((path, f"{instance!r} is not one of {schema['enum']!r}"))
+    if "not" in schema and isinstance(schema["not"], dict):
+        sub_errs: list[tuple[tuple[int | str, ...], str]] = []
+        _stdlib_validate_node(instance, schema["not"], root_schema, path, sub_errs)
+        if not sub_errs:
+            out.append((path, f"{instance!r} should not match forbidden subschema"))
+    if isinstance(instance, str):
+        if "minLength" in schema and len(instance) < int(schema["minLength"]):
+            out.append((path, f"{instance!r} is too short (minLength {schema['minLength']})"))
+        if "pattern" in schema and not re.search(str(schema["pattern"]), instance):
+            out.append((path, f"{instance!r} does not match {schema['pattern']!r}"))
+    if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+        if "minimum" in schema and instance < schema["minimum"]:
+            out.append((path, f"{instance!r} is less than the minimum of {schema['minimum']}"))
+    if isinstance(instance, list):
+        if "minItems" in schema and len(instance) < int(schema["minItems"]):
+            out.append((path, f"array has {len(instance)} items, fewer than minItems {schema['minItems']}"))
+        if schema.get("uniqueItems"):
+            seen: set[str] = set()
+            for item in instance:
+                sig = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                if sig in seen:
+                    out.append((path, f"array contains duplicate item {item!r}"))
+                    break
+                seen.add(sig)
+        if isinstance(schema.get("items"), dict):
+            for idx, item in enumerate(instance):
+                _stdlib_validate_node(item, schema["items"], root_schema, (*path, idx), out)
+    if isinstance(instance, dict):
+        for req in schema.get("required", ()):
+            if req not in instance:
+                out.append((path, f"{req!r} is a required property"))
+        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        addl = schema.get("additionalProperties", True)
+        for k, v in instance.items():
+            if k in props and isinstance(props[k], dict):
+                _stdlib_validate_node(v, props[k], root_schema, (*path, k), out)
+            elif addl is False:
+                out.append((path, f"Additional properties are not allowed ({k!r} was unexpected)"))
+            elif isinstance(addl, dict):
+                _stdlib_validate_node(v, addl, root_schema, (*path, k), out)
+    if "if" in schema and isinstance(schema["if"], dict):
+        if_errs: list[tuple[tuple[int | str, ...], str]] = []
+        _stdlib_validate_node(instance, schema["if"], root_schema, path, if_errs)
+        if not if_errs and isinstance(schema.get("then"), dict):
+            _stdlib_validate_node(instance, schema["then"], root_schema, path, out)
+
+
+def _stdlib_validate_schema(schema: dict[str, Any], payload: Any) -> list[tuple[tuple[int | str, ...], str]]:
+    """Validate `payload` against the Draft-07 subset used by `plan/sources.schema.json` using Python stdlib."""
+    errs: list[tuple[tuple[int | str, ...], str]] = []
+    _stdlib_validate_node(payload, schema, schema, (), errs)
+    return sorted(errs, key=lambda item: ([str(p) for p in item[0]], item[1]))
+
+
 def _lint_jsonschema(
     schema_path: pathlib.Path,
     catalog_path: pathlib.Path,
@@ -1891,26 +2013,34 @@ def _lint_jsonschema(
     *,
     catalog: Any = None,
 ) -> None:
-    """Validate `catalog_path` against `schema_path` in process with Draft-07 semantics."""
-    try:
-        validator = _get_draft7_validator(schema_path)
-    except ModuleNotFoundError:
-        errors.append("jsonschema Python package is not installed (install `jsonschema>=4.0`)")
-        return
-    except (OSError, json.JSONDecodeError, Exception) as exc:
-        errors.append(f"jsonschema failed to load schema {schema_path}: {exc}")
-        return
+    """Validate `catalog_path` against `schema_path` in process with Draft-07 semantics (stdlib fallback)."""
     try:
         payload = catalog if catalog is not None else json.loads(catalog_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         errors.append(f"jsonschema failed to parse catalog {catalog_path}: {exc}")
         return
-    schema_errs = sorted(validator.iter_errors(payload), key=lambda e: (list(e.absolute_path), e.message))
+    schema_errs: list[tuple[tuple[int | str, ...], str]] = []
+    try:
+        validator = _get_draft7_validator(schema_path)
+        schema_errs = [
+            (tuple(err.absolute_path), err.message)
+            for err in sorted(validator.iter_errors(payload), key=lambda e: (list(e.absolute_path), e.message))
+        ]
+    except ModuleNotFoundError:
+        try:
+            schema = _load_schema_cached(schema_path)
+            schema_errs = _stdlib_validate_schema(schema, payload)
+        except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
+            errors.append(f"jsonschema failed to load schema {schema_path}: {exc}")
+            return
+    except (OSError, json.JSONDecodeError, Exception) as exc:
+        errors.append(f"jsonschema failed to load schema {schema_path}: {exc}")
+        return
     if schema_errs:
         formatted = []
-        for err in schema_errs[:12]:
-            loc = "$" + "".join(f"[{p!r}]" if isinstance(p, int) else f".{p}" for p in err.absolute_path)
-            formatted.append(f"  {loc}: {err.message}")
+        for err_path, msg in schema_errs[:12]:
+            loc = "$" + "".join(f"[{p!r}]" if isinstance(p, int) else f".{p}" for p in err_path)
+            formatted.append(f"  {loc}: {msg}")
         more = f"\n  ... (+{len(schema_errs) - 12} more)" if len(schema_errs) > 12 else ""
         errors.append("jsonschema validation failed:\n" + "\n".join(formatted) + more)
 
@@ -2310,7 +2440,41 @@ def _lint_metadata_and_chapters(
     )
 
 
-def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors: list[str]) -> None:
+def _lint_episode_unresolved_parity(
+    ep_dir: pathlib.Path,
+    catalog: dict[str, Any],
+    errors: list[str],
+) -> None:
+    ep_json = ep_dir / "episode.json"
+    if not ep_json.is_file():
+        return
+    try:
+        ep_data = json.loads(ep_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return
+    ver = ep_data.get("verification")
+    if not isinstance(ver, dict) or not isinstance(ver.get("unresolved_item_numbers"), list):
+        return
+    ep_items = sorted({int(n) for n in ver["unresolved_item_numbers"]})
+    cat_items = sorted({
+        int(c["item_number"])
+        for c in catalog.get("unresolved_claims", [])
+        if isinstance(c, dict) and isinstance(c.get("item_number"), int)
+    })
+    if ep_items != cat_items:
+        errors.append(
+            f"{ep_json}: verification.unresolved_item_numbers {ep_items} does not match "
+            f"plan/sources.json unresolved_claims {cat_items}"
+        )
+
+
+def _lint_verification_log(
+    log_arg: str | None,
+    all_registered: set[str],
+    errors: list[str],
+    *,
+    ep_dir: pathlib.Path | None = None,
+) -> None:
     if not log_arg:
         return
     log_path = pathlib.Path(log_arg)
@@ -2320,6 +2484,25 @@ def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors
     missing = [h for h in sorted(scan_log_domains(log_path)) if not is_domain_covered(h, all_registered)]
     if missing:
         errors.append(f"Unregistered domains in {log_path} ({len(missing)}): " + ", ".join(missing))
+    if ep_dir is not None and (ep_json := ep_dir / "episode.json").is_file():
+        try:
+            script_name = str(json.loads(ep_json.read_text(encoding="utf-8")).get("script_filename") or "").strip()
+        except (OSError, json.JSONDecodeError):
+            script_name = ""
+        script_path = (ep_dir / script_name) if script_name else None
+        if script_path is not None and script_path.is_file():
+            raw_script = script_path.read_bytes()
+            sha_prefix = hashlib.sha256(raw_script).hexdigest()[:8]
+            word_count = len(raw_script.decode("utf-8").split())
+            log_text = log_path.read_text(encoding="utf-8")
+            if sha_prefix not in log_text:
+                errors.append(
+                    f"{log_path}: stale verification log missing current {script_name} SHA-256 prefix {sha_prefix}"
+                )
+            if f"{word_count:,}" not in log_text and str(word_count) not in log_text:
+                errors.append(
+                    f"{log_path}: stale verification log missing current {script_name} word count {word_count:,}"
+                )
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
@@ -2337,7 +2520,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
         meta_path, catalog, curated_specs_for_ep, args,
         ep_dir / "captions" / "captions.ar.srt", ep_dir / "localization_manifest.json", errors,
     )
-    _lint_verification_log(args.log, all_registered, errors)
+    _lint_episode_unresolved_parity(ep_dir, catalog, errors)
+    _lint_verification_log(args.log, all_registered, errors, ep_dir=ep_dir)
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
