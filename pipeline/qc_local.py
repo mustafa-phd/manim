@@ -4928,23 +4928,26 @@ _THREE_D_BUILDER_NAMES = frozenset({
     "Prism", "Cylinder", "Sphere", "Cube", "Cone", "Torus", "Surface", "ThreeDVMobject",
 })
 
-_HERO_LINT_IGNORE_BUILDERS = _THREE_D_BUILDER_NAMES | frozenset({
-    "card", "panel", "metric_card", "kpi_card", "hero_card", "stat_card",
-    "portrait_card", "speaker_card", "callout_card", "bar_chart", "donut_chart",
-    "radial_gauge", "table", "VGroup", "Group",
-})
-_LEGACY_NEW_3D_HUD_LOCK_BASELINE = frozenset({("shots01_opening.py", "arch")})
+_ALLOWED_LINT_IGNORE_CALLS = frozenset({"flow_conduit"})
 
 
-def _hero_bypass_target_label(expr: ast.AST, hero_vars: set[str]) -> str | None:
-    """Return a label if `expr` is a hero builder call or a variable bound to one."""
+def _is_flow_conduit_target(expr: ast.AST, conduit_vars: set[str]) -> bool:
+    """Return True only if `expr` is an invisible `flow_conduit` track call or variable."""
     if isinstance(expr, ast.Call):
-        inner = _call_func_name(expr) or ""
-        if inner in _HERO_LINT_IGNORE_BUILDERS or "_3d" in inner.lower():
-            return f"{inner}(...)"
-    elif isinstance(expr, ast.Name) and expr.id in hero_vars:
+        return (_call_func_name(expr) or "") in _ALLOWED_LINT_IGNORE_CALLS
+    return isinstance(expr, ast.Name) and expr.id in conduit_vars
+
+
+def _lint_bypass_target_label(expr: ast.AST) -> str:
+    """Return a concise readable label for an AST target expression in lint-bypass violations."""
+    if isinstance(expr, ast.Call):
+        inner = _call_func_name(expr) or "call"
+        return f"{inner}(...)"
+    if isinstance(expr, ast.Name):
         return expr.id
-    return None
+    if isinstance(expr, ast.Attribute):
+        return f"{_lint_bypass_target_label(expr.value)}.{expr.attr}"
+    return ast.unparse(expr)
 
 
 def _audit_hero_lint_ignore_bypasses(
@@ -4953,8 +4956,10 @@ def _audit_hero_lint_ignore_bypasses(
     *,
     strict: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Flag FrameLinter `mark_lint_ignore`, direct `.lint_ignore`/`._lint_ignore` attribute,
-    `setattr(...)`, and `lint_ignore=True` keyword bypasses on hero assemblies."""
+    """Flag all FrameLinter `mark_lint_ignore`, `_mark_lint_ignore`, `.lint_ignore`/`._lint_ignore`
+    attribute, `setattr(...)`, and `lint_ignore=True` keyword bypasses in `shots*.py` files,
+    allowing only invisible `flow_conduit` tracks."""
+    del strict  # Blanket chapter lint-ignore ban is always enforced.
     violations: list[str] = []
     warnings: list[str] = []
     if not chapters_dir.is_dir():
@@ -4962,34 +4967,37 @@ def _audit_hero_lint_ignore_bypasses(
     for shot_file in sorted(chapters_dir.glob("shots*.py")):
         snap = _get_chapter_ast_snapshot(shot_file, filename=str(shot_file))
         rel = shot_file.relative_to(root).as_posix()
-        hero_vars: set[str] = set()
+        conduit_vars: set[str] = set()
         for node in snap["assigns"]:
-            if isinstance(node.value, ast.Call):
-                cname = _call_func_name(node.value) or ""
-                if cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower():
-                    for tgt in node.targets:
-                        if isinstance(tgt, ast.Name):
-                            hero_vars.add(tgt.id)
+            if isinstance(node.value, ast.Call) and (_call_func_name(node.value) or "") in _ALLOWED_LINT_IGNORE_CALLS:
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name):
+                        conduit_vars.add(tgt.id)
         for node in snap.get("ann_assigns", ()):
-            if isinstance(node.target, ast.Name) and isinstance(node.value, ast.Call):
-                cname = _call_func_name(node.value) or ""
-                if cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower():
-                    hero_vars.add(node.target.id)
+            if (
+                isinstance(node.target, ast.Name)
+                and isinstance(node.value, ast.Call)
+                and (_call_func_name(node.value) or "") in _ALLOWED_LINT_IGNORE_CALLS
+            ):
+                conduit_vars.add(node.target.id)
         for node in snap["assigns"]:
             if not _is_truthy_lint_ignore_expr(node.value):
                 continue
             for tgt in node.targets:
-                if isinstance(tgt, ast.Attribute) and tgt.attr in ("lint_ignore", "_lint_ignore"):
-                    hit_label = _hero_bypass_target_label(tgt.value, hero_vars)
-                    if hit_label is not None:
-                        violations.append(
-                            f"{rel}:{node.lineno}: FrameLinter {hit_label}.{tgt.attr} = True bypass on hero assembly is forbidden"
-                        )
+                if (
+                    isinstance(tgt, ast.Attribute)
+                    and tgt.attr in ("lint_ignore", "_lint_ignore")
+                    and not _is_flow_conduit_target(tgt.value, conduit_vars)
+                ):
+                    hit_label = _lint_bypass_target_label(tgt.value)
+                    violations.append(
+                        f"{rel}:{node.lineno}: FrameLinter {hit_label}.{tgt.attr} = True bypass on hero assembly is forbidden"
+                    )
         for call in snap["calls"]:
             cname = _call_func_name(call) or ""
             if cname in ("mark_lint_ignore", "_mark_lint_ignore") and call.args:
-                hit_label = _hero_bypass_target_label(call.args[0], hero_vars)
-                if hit_label is not None:
+                if not _is_flow_conduit_target(call.args[0], conduit_vars):
+                    hit_label = _lint_bypass_target_label(call.args[0])
                     violations.append(f"{rel}:{call.lineno}: FrameLinter {cname}({hit_label}) bypass on hero assembly is forbidden")
             elif (
                 cname == "setattr"
@@ -4998,12 +5006,12 @@ def _audit_hero_lint_ignore_bypasses(
                 and call.args[1].value in ("lint_ignore", "_lint_ignore")
                 and _is_truthy_lint_ignore_expr(call.args[2])
             ):
-                hit_label = _hero_bypass_target_label(call.args[0], hero_vars)
-                if hit_label is not None:
+                if not _is_flow_conduit_target(call.args[0], conduit_vars):
+                    hit_label = _lint_bypass_target_label(call.args[0])
                     violations.append(
                         f"{rel}:{call.lineno}: FrameLinter setattr({hit_label}, {call.args[1].value!r}, True) bypass on hero assembly is forbidden"
                     )
-            elif (cname in _HERO_LINT_IGNORE_BUILDERS or "_3d" in cname.lower()) and _call_has_truthy_lint_ignore_kw(call):
+            elif cname not in _ALLOWED_LINT_IGNORE_CALLS and _call_has_truthy_lint_ignore_kw(call):
                 violations.append(
                     f"{rel}:{call.lineno}: FrameLinter {cname}(..., lint_ignore=True) bypass on hero assembly is forbidden"
                 )
@@ -5040,7 +5048,6 @@ def _qcl_audit_fn_3d_hud_locks(
     three_d_helpers: set[str],
     shot_file: Path,
     root: Path,
-    is_canonical: bool,
     violations: list[str],
 ) -> None:
     local_3d: set[str] = set()
@@ -5083,17 +5090,17 @@ def _qcl_audit_fn_3d_hud_locks(
         cname = _call_func_name(n) or ""
         if cname == "lock_2d_hud":
             for arg in n.args[1:]:
-                hits = [h for h in sorted(_expr_3d_hits(arg)) if not (is_canonical and (shot_file.name, h) in _LEGACY_NEW_3D_HUD_LOCK_BASELINE)]
+                hits = sorted(_expr_3d_hits(arg))
                 if hits:
                     violations.append(f"{rel_shot}:{n.lineno}: lock_2d_hud() passes 3D mobject(s) {hits}")
         for kw in n.keywords:
             if kw.arg == "hud_mobs":
-                hits = [h for h in sorted(_expr_3d_hits(kw.value)) if not (is_canonical and (shot_file.name, h) in _LEGACY_NEW_3D_HUD_LOCK_BASELINE)]
+                hits = sorted(_expr_3d_hits(kw.value))
                 if hits:
                     violations.append(f"{rel_shot}:{n.lineno}: {cname}(hud_mobs=...) passes 3D mobject(s) {hits}")
 
 
-_HUD_LOCK_FILE_CACHE: dict[tuple[str, int, int, str, bool], tuple[str, ...]] = {}
+_HUD_LOCK_FILE_CACHE: dict[tuple[str, int, int, str], tuple[str, ...]] = {}
 
 
 def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
@@ -5101,12 +5108,11 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
     violations: list[str] = []
     if not chapters_dir.is_dir():
         return violations
-    is_canonical = root.resolve() == REPO_ROOT.resolve()
     for shot_file in sorted(chapters_dir.glob("shots*.py")):
         resolved = shot_file.resolve()
         try:
             st = resolved.stat()
-            hkey = (str(resolved), st.st_mtime_ns, st.st_size, str(root), is_canonical)
+            hkey = (str(resolved), st.st_mtime_ns, st.st_size, str(root))
         except OSError:
             hkey = None
         if hkey is not None and hkey in _HUD_LOCK_FILE_CACHE:
@@ -5128,7 +5134,7 @@ def _audit_chapter_3d_hud_locks(chapters_dir: Path, root: Path) -> list[str]:
             for cls in snap["classes"]:
                 build_3d_indices = _qcl_collect_build_3d_indices(cls, three_d_helpers)
                 for fn in (n for n in cls.body if isinstance(n, ast.FunctionDef)):
-                    _qcl_audit_fn_3d_hud_locks(fn, build_3d_indices, three_d_helpers, shot_file, root, is_canonical, file_hits)
+                    _qcl_audit_fn_3d_hud_locks(fn, build_3d_indices, three_d_helpers, shot_file, root, file_hits)
         if hkey is not None:
             _HUD_LOCK_FILE_CACHE[hkey] = tuple(file_hits)
         violations.extend(file_hits)

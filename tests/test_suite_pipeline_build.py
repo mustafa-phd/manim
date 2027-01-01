@@ -4032,6 +4032,50 @@ def test_shot_cut_qc_fails_srt_vtt_ttml_and_bilingual_split_preserves_parity(tmp
     assert lap.validate_en_captions(split_en, shot_cuts=[2.5]) == []
 
 
+def test_scaffold_bg_photo_plate_and_accent_ring_trough_contrast(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Verify --bg-photo wires components.realmedia.bg offline and accent_ring trough passes WCAG 2.2 + APCA."""
+    from components import realmedia
+    from components.tokens import APCA_LC_LARGE, C, WCAG_AA_LARGE, alpha_composite_hex, apca_contrast, contrast_ratio, ui_color
+
+    real_dir = tmp_path / "assets" / "real" / "ch01"
+    real_dir.mkdir(parents=True)
+    plate_file = real_dir / "baghdad_plate.jpg"
+    plate_file.write_bytes(b"\xff\xd8\xff\xd9")
+
+    rc = episode.new_episode_main([
+        "new", "ep-plate-qc", "--title", "حلقة خلفية فوتوغرافية",
+        "--bg-photo", "assets/real/ch01/baghdad_plate.jpg", "--repo-root", str(tmp_path),
+    ])
+    assert rc == 0
+    dest = tmp_path / "videos" / "ep-plate-qc"
+    intro_path = dest / "chapters" / "shots01_intro.py"
+    intro_src = intro_path.read_text(encoding="utf-8")
+    assert "from components.realmedia import bg" in intro_src
+    assert 'BG_PHOTO_ASSET = "ch01/baghdad_plate.jpg"' in intro_src
+    assert "config.background_color = C.BG" not in intro_src
+    assert "ui_color(C.ACCENT, C.BG)" in intro_src
+    assert json.loads((dest / "episode.json").read_text(encoding="utf-8"))["media_asset_bases"]["shots01_intro.py"] == "ch01"
+
+    tree = ast.parse(intro_src, filename=str(intro_path))
+    consts = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in {"BG_PHOTO_ASSET", "ACCENT_RING_BASE_OPACITY", "ACCENT_RING_PULSE_AMP"}
+    }
+    trough_alpha = float(consts["ACCENT_RING_BASE_OPACITY"]) - float(consts["ACCENT_RING_PULSE_AMP"])
+    trough_hex = alpha_composite_hex(ui_color(C.ACCENT, C.BG), C.BG, trough_alpha)
+    assert contrast_ratio(trough_hex, C.BG) >= WCAG_AA_LARGE
+    assert abs(apca_contrast(trough_hex, C.BG)) >= APCA_LC_LARGE
+
+    monkeypatch.setenv("MANIM_OFFLINE", "1")
+    monkeypatch.setattr(realmedia, "REAL", tmp_path / "assets" / "real")
+    assert realmedia._ensure_src_path(str(consts["BG_PHOTO_ASSET"])) == plate_file.resolve()
+
+    with pytest.raises(ValueError, match="assets/real"):
+        episode.scaffold_project("ep-bad-plate", bg_photo="../../etc/passwd", in_videos=True, repo_root=tmp_path)
+
+
 # ---------------------------------------------------------------------------
 # Local Pipeline-Build-Only Fixtures
 # ---------------------------------------------------------------------------
