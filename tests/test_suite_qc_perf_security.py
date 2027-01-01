@@ -5760,6 +5760,79 @@ def test_mobile_layout_ast_guards_heading_bar_pitch_and_portrait_subtitle(tmp_pa
     assert good_res["ok"], good_res["violations"]
 
 
+def test_freshness_static_still_projection_anim_only_vs_static_edits(tmp_path: Path):
+    """Animation-only shot_helpers edits cause 0 false taint while static-mount and pre-return edits taint dependent clips."""
+    repo, ep = tmp_path / "static_proj_repo", tmp_path / "static_proj_repo" / "videos" / "demo"
+    for d in (repo / "components", ep / "chapters", ep / "clips"):
+        d.mkdir(parents=True)
+    git = lambda *args, t=1700000000: subprocess.run(  # noqa: E731
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=15,
+        env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_AUTHOR_DATE": f"{t} +0000", "GIT_COMMITTER_DATE": f"{t} +0000"},
+    )
+    git("init")
+    base_sh = (
+        "def _cine_static_mount(scene, items): scene.add(*items)\n"
+        "def _reveal_body(scene, items): return items\n"
+        "def _cine_engine(scene, items, *, hold=0.85, live_beats=None, fg_motion=None):\n"
+        "    x = len(items)\n"
+        "    if not getattr(scene, 'animate_mode', False):\n"
+        "        _cine_static_mount(scene, items)\n"
+        "        return\n"
+        "    _reveal_body(scene, items)\n"
+        "def show_shot(scene, items, *, hold=0.85, live_beats=None, fg_motion=None):\n"
+        "    return _cine_engine(scene, items, hold=hold, live_beats=live_beats, fg_motion=fg_motion)\n"
+    )
+    sh_path = repo / "components" / "shot_helpers.py"
+    sh_path.write_text(base_sh, encoding="utf-8")
+    (ep / "chapters" / "shots01_demo.py").write_text("from components.shot_helpers import show_shot\nclass S01Demo:\n    def construct(self): show_shot(self, [])\n", encoding="utf-8")
+    (ep / "clips" / "ch01_S01Demo.png").write_bytes(b"png")
+    git("add", "."); git("commit", "-m", "base", t=1700000000)
+    anim_sh = base_sh.replace("return items", "return list(items)").replace("hold=0.85", "hold=1.25, live_beats_max_budget=None").replace("fg_motion=fg_motion)", "fg_motion=fg_motion, live_beats_max_budget=live_beats_max_budget)").replace("    _reveal_body(scene, items)", "    _reveal_body(scene, items)\n    eff = hold")
+    sh_path.write_text(anim_sh, encoding="utf-8")
+    git("add", "components/shot_helpers.py"); git("commit", "-m", "anim_only", t=1700000500)
+    assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)["ok"] is True
+    sh_path.write_text(anim_sh.replace("scene.add(*items)", "scene.add(items)"), encoding="utf-8")
+    git("add", "components/shot_helpers.py"); git("commit", "-m", "static_mount", t=1700001000)
+    assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)["ok"] is False
+    sh_path.write_text(anim_sh.replace("x = len(items)", "x = len(items) + 1"), encoding="utf-8")
+    git("add", "components/shot_helpers.py"); git("commit", "-m", "pre_return", t=1700001500)
+    assert qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)["ok"] is False
+
+
+def test_freshness_static_still_projection_fail_closed_guards():
+    """Static-still projection fails closed on dynamic dispatch, star imports, and mutated module-level state."""
+    def _changed(src_a: str, src_b: str, fn: str) -> tuple[bool, dict]:
+        idx_a = qc_local._freshness_index_helper_module(ast.parse(src_a), src_text=src_a, lazy=True)
+        idx_b = qc_local._freshness_index_helper_module(ast.parse(src_b), src_text=src_b, lazy=True)
+        return qc_local._freshness_helper_symbol_changed(fn, idx_b, idx_a, static_still=True), idx_b
+
+    # 1) Dynamic dispatch (eval, dynamic getattr, globals()) fails closed
+    dyn_a = "def f(scene, k):\n    getattr(scene, k)()\n    if not getattr(scene, 'animate_mode', False): return\n    x = 1\n"
+    dyn_b = dyn_a.replace("x = 1", "x = 2")
+    chg_dyn, idx_dyn = _changed(dyn_a, dyn_b, "f")
+    assert chg_dyn is True and "f" in idx_dyn["static_fail_closed"]
+    ev_a = "def f(scene):\n    eval('1')\n    if not getattr(scene, 'animate_mode', False): return\n    x = 1\n"
+    chg_ev, idx_ev = _changed(ev_a, ev_a.replace("x = 1", "x = 2"), "f")
+    assert chg_ev is True and "f" in idx_ev["static_fail_closed"]
+    # 2) Star import fails closed across entire module
+    star_a = "from components.cards import *\ndef f(scene):\n    if not getattr(scene, 'animate_mode', False): return\n    x = 1\n"
+    chg_star, idx_star = _changed(star_a, star_a.replace("x = 1", "x = 2"), "f")
+    assert chg_star is True and idx_star["has_star_import"] is True and "f" in idx_star["static_fail_closed"]
+    # 3) Mutated module-level state (global statement and module container mutation) fails closed
+    glob_a = "STATE = 0\ndef f(scene):\n    global STATE\n    if not getattr(scene, 'animate_mode', False): return\n    STATE = 1\n"
+    chg_glob, idx_glob = _changed(glob_a, glob_a.replace("STATE = 1", "STATE = 2"), "f")
+    assert chg_glob is True and "f" in idx_glob["static_fail_closed"]
+    mut_a = "CACHE = []\ndef f(scene):\n    if not getattr(scene, 'animate_mode', False): return\n    CACHE.append(1)\n"
+    chg_mut, idx_mut = _changed(mut_a, mut_a.replace("CACHE.append(1)", "CACHE.append(2)"), "f")
+    assert chg_mut is True and "f" in idx_mut["static_fail_closed"]
+    # 4) _freshness_expand_tainted respects static-only edges and falls back to full edges for fail-closed functions
+    tainted_static = qc_local._freshness_expand_tainted({"anim_fn"}, {"runner": {"static_fn"}, "anim_fn": set()}, fail_closed_fns=set(), full_func_refs={"runner": {"static_fn", "anim_fn"}, "anim_fn": set()})
+    assert "runner" not in tainted_static
+    tainted_fc = qc_local._freshness_expand_tainted({"anim_fn"}, {"runner": {"static_fn"}, "anim_fn": set()}, fail_closed_fns={"runner"}, full_func_refs={"runner": {"static_fn", "anim_fn"}, "anim_fn": set()})
+    assert "runner" in tainted_fc
+
+
+
 
 
 

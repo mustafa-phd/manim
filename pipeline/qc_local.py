@@ -16,6 +16,7 @@ Acts as the single authoritative local quality gate:
 import argparse
 import ast
 import contextlib
+import copy
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib
@@ -7721,16 +7722,307 @@ def _freshness_get_clip_sha(clip_rel: str, *, root: Path, clip_sha_cache: dict[s
     return clip_sha_cache[clip_rel]
 
 
-def _freshness_expand_tainted(seed: set[str], func_refs: dict[str, set[str]]) -> set[str]:
-    """Transitively expand tainted function names through intra-module name references."""
-    tainted = set(seed)
-    changed = True
-    while changed:
-        changed = False
-        for fname, refs in func_refs.items():
-            if fname not in tainted and (refs & tainted):
-                tainted.add(fname)
+_FRESHNESS_ANIM_ONLY_KW_PARAMS = frozenset({
+    "live_beats", "live_beats_max_budget", "live_beats_min_rt", "hold",
+    "fg_motion", "lock_hud", "head_cue", "motion", "motion_cue",
+    "pre_motion", "cues", "begin_cue", "end_cue", "animate_fn", "hud_mobs",
+})
+_FRESHNESS_DYNAMIC_DISPATCH_CALLS = frozenset({
+    "eval", "exec", "__import__", "globals", "locals", "vars", "setattr", "delattr",
+})
+_FRESHNESS_MUTATING_METHODS = frozenset({
+    "append", "extend", "insert", "pop", "remove", "clear", "update",
+    "setdefault", "add", "discard", "sort", "reverse",
+})
+
+
+def _freshness_is_animate_mode_expr(expr: ast.expr) -> bool:
+    """Return True if `expr` reads `animate_mode` (via `getattr(..., 'animate_mode', False/None)` or `.animate_mode`)."""
+    if isinstance(expr, ast.Attribute) and expr.attr == "animate_mode":
+        return True
+    if (
+        isinstance(expr, ast.Call)
+        and isinstance(expr.func, ast.Name)
+        and expr.func.id == "getattr"
+        and 2 <= len(expr.args) <= 3
+        and isinstance(expr.args[1], ast.Constant)
+        and expr.args[1].value == "animate_mode"
+    ):
+        if len(expr.args) == 2:
+            return True
+        default_arg = expr.args[2]
+        return isinstance(default_arg, ast.Constant) and default_arg.value in (False, None)
+    return False
+
+
+def _freshness_is_not_animate_mode_guard(test: ast.expr) -> bool:
+    """Return True if `test` is guaranteed True when `animate_mode=False`."""
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        return _freshness_is_animate_mode_expr(test.operand)
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or):
+        return any(_freshness_is_not_animate_mode_guard(v) for v in test.values)
+    return False
+
+
+def _freshness_project_static_stmts(stmts: list[ast.stmt]) -> tuple[list[ast.stmt], bool]:
+    """Strip statements unreachable in static-still (`animate_mode=False`) execution without mutating the source AST."""
+    out: list[ast.stmt] = []
+    changed = False
+    for idx, stmt in enumerate(stmts):
+        if isinstance(stmt, ast.If):
+            if _freshness_is_not_animate_mode_guard(stmt.test):
+                proj_body, b_chg = _freshness_project_static_stmts(stmt.body)
+                if b_chg or stmt.orelse:
+                    changed = True
+                    new_if = copy.copy(stmt)
+                    new_if.body = proj_body
+                    new_if.orelse = []
+                    out.append(new_if)
+                else:
+                    out.append(stmt)
+                if proj_body and isinstance(proj_body[-1], ast.Return):
+                    if idx + 1 < len(stmts):
+                        changed = True
+                    break
+                continue
+            if _freshness_is_animate_mode_expr(stmt.test):
                 changed = True
+                if stmt.orelse:
+                    proj_else, _ = _freshness_project_static_stmts(stmt.orelse)
+                    out.extend(proj_else)
+                continue
+            proj_body, b_chg = _freshness_project_static_stmts(stmt.body)
+            proj_else, e_chg = _freshness_project_static_stmts(stmt.orelse)
+            if b_chg or e_chg:
+                changed = True
+                new_if = copy.copy(stmt)
+                new_if.body, new_if.orelse = proj_body, proj_else
+                out.append(new_if)
+            else:
+                out.append(stmt)
+            continue
+        if isinstance(stmt, (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+            proj_body, b_chg = _freshness_project_static_stmts(stmt.body)
+            has_orelse = hasattr(stmt, "orelse")
+            proj_else, e_chg = _freshness_project_static_stmts(stmt.orelse) if has_orelse else ([], False)
+            if b_chg or e_chg:
+                changed = True
+                new_s = copy.copy(stmt)
+                new_s.body = proj_body
+                if has_orelse:
+                    new_s.orelse = proj_else
+                out.append(new_s)
+            else:
+                out.append(stmt)
+            continue
+        if isinstance(stmt, ast.Try):
+            proj_body, b_chg = _freshness_project_static_stmts(stmt.body)
+            proj_else, e_chg = _freshness_project_static_stmts(stmt.orelse)
+            proj_fin, f_chg = _freshness_project_static_stmts(stmt.finalbody)
+            new_handlers: list[ast.ExceptHandler] = []
+            h_chg = False
+            for h in stmt.handlers:
+                hb, chg = _freshness_project_static_stmts(h.body)
+                if chg:
+                    h_chg = True
+                    nh = copy.copy(h)
+                    nh.body = hb
+                    new_handlers.append(nh)
+                else:
+                    new_handlers.append(h)
+            if b_chg or e_chg or f_chg or h_chg:
+                changed = True
+                new_t = copy.copy(stmt)
+                new_t.body, new_t.orelse, new_t.finalbody, new_t.handlers = proj_body, proj_else, proj_fin, new_handlers
+                out.append(new_t)
+            else:
+                out.append(stmt)
+            continue
+        out.append(stmt)
+    return out, changed
+
+
+def _freshness_strip_anim_kwargs_copy(node: ast.AST) -> ast.AST:
+    """Return a copy-on-write AST with pure animation-only forwarding kwargs stripped from `ast.Call` nodes."""
+    has_anim_kw = any(
+        isinstance(sub, ast.Call)
+        and any(k.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and isinstance(k.value, (ast.Name, ast.Constant)) for k in sub.keywords)
+        for sub in ast.walk(node)
+    )
+    if not has_anim_kw:
+        return node
+
+    def _clone(n: ast.AST) -> ast.AST:
+        new_n = copy.copy(n)
+        for field, val in ast.iter_fields(n):
+            if field == "keywords" and isinstance(n, ast.Call):
+                setattr(new_n, field, [
+                    _clone(k) for k in val
+                    if not (k.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and isinstance(k.value, (ast.Name, ast.Constant)))
+                ])
+            elif isinstance(val, list):
+                setattr(new_n, field, [_clone(item) if isinstance(item, ast.AST) else item for item in val])
+            elif isinstance(val, ast.AST):
+                setattr(new_n, field, _clone(val))
+        return new_n
+
+    return _clone(node)
+
+
+def _freshness_strip_unused_anim_params(
+    fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
+    proj_body: list[ast.stmt],
+) -> tuple[ast.arguments, bool]:
+    """Drop animation-only keyword parameters from `fn_node.args` when unreferenced in `proj_body`."""
+    args = fn_node.args
+    if not any(a.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS for a in (*args.kwonlyargs, *args.args)):
+        return args, False
+    body_names = {n.id for stmt in proj_body for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+    new_kwonly: list[ast.arg] = []
+    new_kwdefaults: list[ast.expr | None] = []
+    changed = False
+    for ka, kd in zip(args.kwonlyargs, args.kw_defaults):
+        if ka.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and ka.arg not in body_names:
+            changed = True
+            continue
+        new_kwonly.append(ka)
+        new_kwdefaults.append(kd)
+    n_pos = len(args.args)
+    n_def = len(args.defaults)
+    def_offset = n_pos - n_def
+    new_pos: list[ast.arg] = []
+    new_defs: list[ast.expr] = []
+    for idx, pa in enumerate(args.args):
+        has_def = idx >= def_offset
+        if has_def and pa.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and pa.arg not in body_names:
+            changed = True
+            continue
+        new_pos.append(pa)
+        if has_def:
+            new_defs.append(args.defaults[idx - def_offset])
+    if not changed:
+        return args, False
+    new_args = copy.copy(args)
+    new_args.args = new_pos
+    new_args.defaults = new_defs
+    new_args.kwonlyargs = new_kwonly
+    new_args.kw_defaults = new_kwdefaults
+    return new_args, True
+
+
+def _freshness_func_fail_closed(
+    full_fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    proj_fn: ast.FunctionDef | ast.AsyncFunctionDef,
+    *,
+    mod_globals: set[str],
+) -> bool:
+    """Return True when a function must fail closed to full-AST tainting (dynamic dispatch, star import, or mutated module state)."""
+    param_names = {
+        a.arg for a in (*full_fn.args.posonlyargs, *full_fn.args.args, *full_fn.args.kwonlyargs)
+    }
+    if full_fn.args.vararg:
+        param_names.add(full_fn.args.vararg.arg)
+    if full_fn.args.kwarg:
+        param_names.add(full_fn.args.kwarg.arg)
+    local_assigned: set[str] = set()
+    for node in ast.walk(full_fn):
+        if isinstance(node, ast.Global):
+            return True
+        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+            return True
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            local_assigned.add(node.id)
+    tracked_globals = mod_globals - param_names - local_assigned
+    if tracked_globals:
+        for node in ast.walk(full_fn):
+            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
+                targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
+                for t in targets:
+                    if isinstance(t, (ast.Subscript, ast.Attribute)):
+                        root = t.value
+                        while isinstance(root, (ast.Subscript, ast.Attribute)):
+                            root = root.value
+                        if isinstance(root, ast.Name) and root.id in tracked_globals:
+                            return True
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                if node.func.attr in _FRESHNESS_MUTATING_METHODS:
+                    root = node.func.value
+                    while isinstance(root, (ast.Subscript, ast.Attribute)):
+                        root = root.value
+                    if isinstance(root, ast.Name) and root.id in tracked_globals:
+                        return True
+    for node in ast.walk(proj_fn):
+        if not isinstance(node, ast.Call):
+            continue
+        fn = node.func
+        if isinstance(fn, ast.Name):
+            if fn.id in _FRESHNESS_DYNAMIC_DISPATCH_CALLS:
+                return True
+            if fn.id == "getattr" and len(node.args) >= 2 and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
+                return True
+        elif isinstance(fn, ast.Attribute) and fn.attr == "import_module":
+            return True
+        elif isinstance(fn, ast.Call) and isinstance(fn.func, ast.Name) and fn.func.id == "getattr":
+            return True
+    return False
+
+
+def _freshness_project_static_still_func(
+    fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
+    *,
+    mod_globals: set[str],
+    full_refs: set[str],
+    has_star_import: bool,
+) -> tuple[ast.FunctionDef | ast.AsyncFunctionDef, set[str], bool]:
+    """Compute `(projected_node, static_refs, fail_closed)` for a top-level helper function."""
+    if has_star_import:
+        return fn_node, full_refs, True
+    proj_body, body_changed = _freshness_project_static_stmts(fn_node.body)
+    stripped_body = [_freshness_strip_anim_kwargs_copy(s) for s in proj_body]
+    kw_changed = any(a is not b for a, b in zip(stripped_body, proj_body))
+    new_args, args_changed = _freshness_strip_unused_anim_params(fn_node, stripped_body)
+    if body_changed or kw_changed or args_changed:
+        proj_fn = copy.copy(fn_node)
+        proj_fn.body = stripped_body
+        proj_fn.args = new_args
+    else:
+        proj_fn = fn_node
+    if _freshness_func_fail_closed(fn_node, proj_fn, mod_globals=mod_globals):
+        return fn_node, full_refs, True
+    if proj_fn is fn_node:
+        return fn_node, full_refs, False
+    static_refs = {n.id for n in ast.walk(proj_fn) if isinstance(n, ast.Name)}
+    return proj_fn, static_refs, False
+
+
+def _freshness_expand_tainted(
+    seed: set[str],
+    func_refs: dict[str, set[str]],
+    *,
+    fail_closed_fns: set[str] | frozenset[str] = frozenset(),
+    full_func_refs: dict[str, set[str]] | None = None,
+) -> set[str]:
+    """Transitively expand tainted function names through intra-module reference edges (O(V+E) worklist)."""
+    if not seed:
+        return set()
+    callers_of: dict[str, list[str]] = {}
+    all_names = set(func_refs) | (set(full_func_refs) if full_func_refs is not None else set())
+    for fname in all_names:
+        refs = (
+            full_func_refs.get(fname, func_refs.get(fname, ()))
+            if (full_func_refs is not None and fname in fail_closed_fns)
+            else func_refs.get(fname, ())
+        )
+        for ref in refs:
+            callers_of.setdefault(ref, []).append(fname)
+    tainted = set(seed)
+    stack = list(seed)
+    while stack:
+        cur = stack.pop()
+        for caller in callers_of.get(cur, ()):
+            if caller not in tainted:
+                tainted.add(caller)
+                stack.append(caller)
     return tainted
 
 
@@ -7767,20 +8059,46 @@ def _freshness_simple_binding(stmt: ast.stmt) -> tuple[str, ast.expr] | None:
 
 
 def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None, lazy: bool = False) -> dict:
-    """Index a helper/component module AST into symbol nodes/dumps, internal `func_refs`,
+    """Index a helper/component module AST into full symbol nodes/dumps/refs alongside static-still AST projections,
     per-module `import_aliases`, and `other_dump` (with optional lazy content-keyed dumping)."""
     src_lines = src_text.splitlines() if src_text is not None else None
+    body = getattr(tree, "body", ())
+    mod_globals: set[str] = set()
+    has_star_import = False
+    for stmt in body:
+        if isinstance(stmt, ast.ImportFrom) and any(a.name == "*" for a in stmt.names):
+            has_star_import = True
+        elif isinstance(stmt, ast.Assign):
+            for t in stmt.targets:
+                if isinstance(t, ast.Name):
+                    mod_globals.add(t.id)
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            mod_globals.add(stmt.target.id)
     func_nodes: dict[str, ast.AST] = {}
     func_dumps: dict[str, str] = {}
     func_refs: dict[str, set[str]] = {}
+    static_func_nodes: dict[str, ast.AST] = {}
+    static_func_dumps: dict[str, str] = {}
+    static_func_refs: dict[str, set[str]] = {}
+    static_fail_closed: set[str] = set()
     import_aliases: dict[str, dict[str, set[str]]] = {}
     other_nodes: list[ast.stmt] = []
-    for stmt in getattr(tree, "body", ()):
+    for stmt in body:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             func_nodes[stmt.name] = stmt
+            full_refs = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+            func_refs[stmt.name] = full_refs
+            proj_node, s_refs, failed_closed = _freshness_project_static_still_func(
+                stmt, mod_globals=mod_globals, full_refs=full_refs, has_star_import=has_star_import,
+            )
+            static_func_nodes[stmt.name] = proj_node
+            static_func_refs[stmt.name] = s_refs
+            if failed_closed:
+                static_fail_closed.add(stmt.name)
             if not lazy:
-                func_dumps[stmt.name] = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
-            func_refs[stmt.name] = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+                full_dump = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
+                func_dumps[stmt.name] = full_dump
+                static_func_dumps[stmt.name] = full_dump if proj_node is stmt else _freshness_ast_dump_cached(proj_node, include_attributes=False)
             continue
         binding = _freshness_simple_binding(stmt)
         if binding is not None:
@@ -7789,9 +8107,14 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
                 other_nodes.append(stmt)
             else:
                 func_nodes[target_name] = stmt
+                static_func_nodes[target_name] = stmt
+                b_refs = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
+                func_refs[target_name] = b_refs
+                static_func_refs[target_name] = b_refs
                 if not lazy:
-                    func_dumps[target_name] = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
-                func_refs[target_name] = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
+                    b_dump = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
+                    func_dumps[target_name] = b_dump
+                    static_func_dumps[target_name] = b_dump
             continue
         if isinstance(stmt, ast.ImportFrom) and stmt.module:
             stem = _freshness_module_stem_from_import(stmt.module)
@@ -7810,8 +8133,11 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
                 and all(a.name != "*" and (a.asname or a.name) not in func_nodes and (a.asname or a.name) not in func_dumps for a in stmt.names)
             ):
                 for alias, local_name in zip(stmt.names, local_names):
-                    func_dumps[local_name] = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
+                    imp_sig = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
+                    func_dumps[local_name] = imp_sig
+                    static_func_dumps[local_name] = imp_sig
                     func_refs[local_name] = set()
+                    static_func_refs[local_name] = set()
                 continue
         other_nodes.append(stmt)
         if isinstance(stmt, ast.Import):
@@ -7828,6 +8154,11 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
         "func_nodes": func_nodes,
         "func_dumps": func_dumps,
         "func_refs": func_refs,
+        "static_func_nodes": static_func_nodes,
+        "static_func_dumps": static_func_dumps,
+        "static_func_refs": static_func_refs,
+        "static_fail_closed": static_fail_closed,
+        "has_star_import": has_star_import,
         "import_aliases": import_aliases,
         "shot_helpers_aliases": import_aliases.get("shot_helpers", {}),
         "other_nodes": other_nodes,
@@ -7856,24 +8187,54 @@ def _freshness_helper_other_equal(cur_helper: dict, hist_helper: dict) -> bool:
     return cur_helper["other_dump"] == hist_helper["other_dump"]
 
 
-def _freshness_helper_symbol_changed(fn: str, cur_helper: dict, hist_helper: dict) -> bool:
-    """Return True if symbol `fn` differs between `cur_helper` and `hist_helper`, skipping `ast.dump` when source matches."""
-    c_dumps, h_dumps = cur_helper["func_dumps"], hist_helper["func_dumps"]
+def _freshness_helper_symbol_changed(
+    fn: str,
+    cur_helper: dict,
+    hist_helper: dict,
+    *,
+    static_still: bool = False,
+) -> bool:
+    """Return True if symbol `fn` differs between `cur_helper` and `hist_helper`, optionally comparing static-still projections."""
     c_nodes, h_nodes = cur_helper.get("func_nodes", {}), hist_helper.get("func_nodes", {})
     c_node, h_node = c_nodes.get(fn), h_nodes.get(fn)
     if (c_node is None) != (h_node is None):
-        if c_node is None and h_node is None:
-            return c_dumps.get(fn) != h_dumps.get(fn)
         return True
-    if c_node is not None and h_node is not None:
-        c_seg = _freshness_node_source_segment(c_node, cur_helper.get("src_lines"))
-        h_seg = _freshness_node_source_segment(h_node, hist_helper.get("src_lines"))
-        if c_seg is not None and c_seg == h_seg:
-            return False
-        if fn not in c_dumps:
-            c_dumps[fn] = _freshness_dump_node_content_cached(c_node, cur_helper.get("src_lines"), include_attributes=False)
-        if fn not in h_dumps:
-            h_dumps[fn] = _freshness_dump_node_content_cached(h_node, hist_helper.get("src_lines"), include_attributes=False)
+    if c_node is None and h_node is None:
+        return cur_helper["func_dumps"].get(fn) != hist_helper["func_dumps"].get(fn)
+    c_seg = _freshness_node_source_segment(c_node, cur_helper.get("src_lines"))
+    h_seg = _freshness_node_source_segment(h_node, hist_helper.get("src_lines"))
+    if c_seg is not None and c_seg == h_seg:
+        return False
+    use_static = (
+        static_still
+        and not cur_helper.get("has_star_import")
+        and not hist_helper.get("has_star_import")
+        and fn not in cur_helper.get("static_fail_closed", ())
+        and fn not in hist_helper.get("static_fail_closed", ())
+        and "static_func_nodes" in cur_helper
+        and "static_func_nodes" in hist_helper
+    )
+    if use_static:
+        c_sdumps, h_sdumps = cur_helper["static_func_dumps"], hist_helper["static_func_dumps"]
+        c_snode, h_snode = cur_helper["static_func_nodes"].get(fn), hist_helper["static_func_nodes"].get(fn)
+        if fn not in c_sdumps and c_snode is not None:
+            c_sdumps[fn] = (
+                _freshness_dump_node_content_cached(c_snode, cur_helper.get("src_lines"), include_attributes=False)
+                if c_snode is c_node
+                else _freshness_ast_dump_cached(c_snode, include_attributes=False)
+            )
+        if fn not in h_sdumps and h_snode is not None:
+            h_sdumps[fn] = (
+                _freshness_dump_node_content_cached(h_snode, hist_helper.get("src_lines"), include_attributes=False)
+                if h_snode is h_node
+                else _freshness_ast_dump_cached(h_snode, include_attributes=False)
+            )
+        return c_sdumps.get(fn) != h_sdumps.get(fn)
+    c_dumps, h_dumps = cur_helper["func_dumps"], hist_helper["func_dumps"]
+    if fn not in c_dumps:
+        c_dumps[fn] = _freshness_dump_node_content_cached(c_node, cur_helper.get("src_lines"), include_attributes=False)
+    if fn not in h_dumps:
+        h_dumps[fn] = _freshness_dump_node_content_cached(h_node, hist_helper.get("src_lines"), include_attributes=False)
     return c_dumps.get(fn) != h_dumps.get(fn)
 
 
@@ -7952,7 +8313,12 @@ def _freshness_tainted_chapter_locals(
             for fn in changed_fns:
                 sh_seed.update(sh_mod_aliases.get(fn, ()))
             if sh_seed:
-                tainted_sh_fns = _freshness_expand_tainted(sh_seed, sh_idx["func_refs"])
+                sh_refs = sh_idx["func_refs"] if sh_idx.get("has_star_import") else sh_idx.get("static_func_refs", sh_idx["func_refs"])
+                tainted_sh_fns = _freshness_expand_tainted(
+                    sh_seed, sh_refs,
+                    fail_closed_fns=sh_idx.get("static_fail_closed", ()),
+                    full_func_refs=sh_idx["func_refs"],
+                )
                 ch_sh_aliases = module_aliases.get("shot_helpers", {})
                 if "*" in ch_sh_aliases:
                     return None
@@ -7977,7 +8343,12 @@ def _freshness_tainted_chapter_locals(
             for fn in src_fns:
                 ep_seed.update(ep_mod_aliases.get(fn, ()))
         if ep_seed:
-            tainted_ep_helpers = _freshness_expand_tainted(ep_seed, ep_helper_idx["func_refs"])
+            ep_refs = ep_helper_idx["func_refs"] if ep_helper_idx.get("has_star_import") else ep_helper_idx.get("static_func_refs", ep_helper_idx["func_refs"])
+            tainted_ep_helpers = _freshness_expand_tainted(
+                ep_seed, ep_refs,
+                fail_closed_fns=ep_helper_idx.get("static_fail_closed", ()),
+                full_func_refs=ep_helper_idx["func_refs"],
+            )
             ch_helpers_aliases = module_aliases.get("_helpers", {})
             if "*" in ch_helpers_aliases:
                 return None
@@ -8058,7 +8429,7 @@ def _freshness_helper_dep_unused_by_shot(
     cur_ast_cache: dict[str, dict | None], hist_ast_cache: dict[tuple[str, str], dict | None],
     hist_blob_cache: dict[tuple[str, str], str | None] | None = None,
 ) -> bool:
-    """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed functions unused by `shot_name`."""
+    """Return True if `chapters/_helpers.py` or a strict `components/*.py` module only changed static-unreachable or unused symbols."""
     if own_rel is None or own_path is None or not _freshness_is_narrowable_helper_dep(dep_rel):
         return False
     if not use_git:
@@ -8097,13 +8468,27 @@ def _freshness_helper_dep_unused_by_shot(
 
     cf_key = (clip_sha, f"changed_fns::{dep_rel}")
     if cf_key not in hist_ast_cache:
+        use_static = not (cur_helper.get("has_star_import") or hist_helper.get("has_star_import"))
         all_fn_names = set(cur_helper["func_refs"]) | set(hist_helper["func_refs"])
-        direct_changed = {fn for fn in all_fn_names if _freshness_helper_symbol_changed(fn, cur_helper, hist_helper)}
+        direct_changed = {
+            fn for fn in all_fn_names
+            if _freshness_helper_symbol_changed(fn, cur_helper, hist_helper, static_still=use_static)
+        }
         if not direct_changed:
             hist_ast_cache[cf_key] = frozenset()
         else:
-            merged_refs = {fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ())) for fn in all_fn_names}
-            hist_ast_cache[cf_key] = frozenset(_freshness_expand_tainted(direct_changed, merged_refs))
+            c_srefs = cur_helper.get("static_func_refs", cur_helper["func_refs"]) if use_static else cur_helper["func_refs"]
+            h_srefs = hist_helper.get("static_func_refs", hist_helper["func_refs"]) if use_static else hist_helper["func_refs"]
+            merged_static_refs = {fn: set(c_srefs.get(fn, ())) | set(h_srefs.get(fn, ())) for fn in all_fn_names}
+            merged_full_refs = {fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ())) for fn in all_fn_names}
+            fail_closed = (
+                (cur_helper.get("static_fail_closed", set()) | hist_helper.get("static_fail_closed", set()))
+                if use_static
+                else all_fn_names
+            )
+            hist_ast_cache[cf_key] = frozenset(
+                _freshness_expand_tainted(direct_changed, merged_static_refs, fail_closed_fns=fail_closed, full_func_refs=merged_full_refs)
+            )
     changed_fns = hist_ast_cache[cf_key]
     if not changed_fns:
         return True
