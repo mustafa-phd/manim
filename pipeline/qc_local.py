@@ -564,6 +564,29 @@ def _validate_builtin_vmaf_model(model_name: str) -> str:
     return s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
+def _build_perceptual_qc_filtergraph(
+    *,
+    metric_filter: str,
+    dist_input: str,
+    ref_input: str,
+    metric_input_order: tuple[str, str],
+) -> str:
+    """Build a canonical SDR BT.709 cross-resolution perceptual QC filtergraph.
+
+    Normalizes both distorted and reference streams with ``settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p``,
+    scales distorted to reference via ``scale2ref=flags=bicubic``, and wires the final metric filter
+    using the requested pad order (``('dist', 'ref')`` for ``libvmaf``, ``('ref', 'dist')`` for ``xpsnr``).
+    """
+    norm = "settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p"
+    first_pad, second_pad = metric_input_order
+    return (
+        f"[{dist_input}]{norm}[dist0];"
+        f"[{ref_input}]{norm}[ref0];"
+        "[dist0][ref0]scale2ref=flags=bicubic[dist][ref];"
+        f"[{first_pad}][{second_pad}]{metric_filter}"
+    )
+
+
 def measure_video_vmaf(
     distorted_path, reference_path, *, min_vmaf=DEFAULT_VMAF_MIN_SCORE, model="auto",
     phone_model=False, width=None, height=None, timeout=DEFAULT_QC_FFMPEG_TIMEOUT,
@@ -601,9 +624,11 @@ def measure_video_vmaf(
                 model_opt = f"path={escaped_model}"
             if phone_model:
                 model_opt = f"'{model_opt}\\:enable_transform=true'"
-            lavfi = (
-                "[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];"
-                f"[dist][ref]libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}"
+            lavfi = _build_perceptual_qc_filtergraph(
+                metric_filter=f"libvmaf=model={model_opt}:log_fmt=json:log_path={escaped_log}",
+                dist_input="0:v",
+                ref_input="1:v",
+                metric_input_order=("dist", "ref"),
             )
             cmd = [
                 "ffmpeg", "-hide_banner", "-nostats",
@@ -698,7 +723,12 @@ def measure_video_xpsnr(
         "-i",
         safe_ffmpeg_io_path(d_path),
         "-lavfi",
-        "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr",
+        _build_perceptual_qc_filtergraph(
+            metric_filter="xpsnr",
+            dist_input="1:v",
+            ref_input="0:v",
+            metric_input_order=("ref", "dist"),
+        ),
         "-f",
         "null",
         "-",
@@ -992,9 +1022,23 @@ def inspect_export_media(
 
     vmaf_info = None
     if ((reference_video is not None) if check_vmaf is None else bool(check_vmaf)) and has_video and reference_video is not None:
+        vmaf_width, vmaf_height = v_stream.get("width"), v_stream.get("height")
+        try:
+            ref_probe = _probe_export_streams(Path(reference_video), timeout=timeout)
+        except Exception:
+            ref_probe = None
+        if isinstance(ref_probe, dict):
+            ref_v = next(
+                (s for s in (ref_probe.get("streams") or []) if isinstance(s, dict) and s.get("codec_type") == "video"),
+                None,
+            )
+            if ref_v is not None:
+                ref_w, ref_h = _safe_int(ref_v.get("width")), _safe_int(ref_v.get("height"))
+                if ref_w and ref_h:
+                    vmaf_width, vmaf_height = ref_w, ref_h
         vmaf_info = measure_video_vmaf(
             p, reference_video, model=vmaf_model, phone_model=phone_model,
-            width=v_stream.get("width"), height=v_stream.get("height"), timeout=loudness_timeout,
+            width=vmaf_width, height=vmaf_height, timeout=loudness_timeout,
         )
     xpsnr_info = (
         measure_video_xpsnr(p, reference_video, timeout=loudness_timeout)

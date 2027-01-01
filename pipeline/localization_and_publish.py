@@ -2625,6 +2625,7 @@ def _measure_audio_loudness_ffmpeg(
         "dc_offset": res.get("dc_offset"),
         "flat_factor": res.get("flat_factor"),
         "peak_level_db": res.get("peak_level_db"),
+        "is_silent": bool(res.get("is_silent", False)),
     }, None
 
 
@@ -2663,6 +2664,7 @@ def _collect_master_loudness_info(
     for sig_key in ("phase_correlation_mean", "dc_offset", "flat_factor", "peak_level_db"):
         if measured.get(sig_key) is not None:
             loudness_info[sig_key] = float(measured[sig_key])  # type: ignore[arg-type]
+    loudness_info["is_silent"] = bool(measured.get("is_silent", False))
     return loudness_info, lufs, true_peak, lra, short_term_max, momentary_max, lra_applicable
 
 
@@ -3111,8 +3113,13 @@ def _validate_kit_end_screen_config(manifest: Mapping[str, object], manifest_pat
     total_end_s: float | None = None
     cap_sync = manifest.get("captions_sync")
     if isinstance(cap_sync, Mapping) and cap_sync.get("last_timestamp"):
+        raw_ts = str(cap_sync["last_timestamp"])
         try:
-            total_end_s = _canonical_captions.parse_ttml_clock_seconds(str(cap_sync["last_timestamp"]))
+            total_end_s = (
+                _canonical_captions.parse_srt_timestamp_seconds(raw_ts)
+                if "," in raw_ts
+                else _canonical_captions.parse_ttml_clock_seconds(raw_ts)
+            )
         except ValueError:
             total_end_s = None
     ep_slug = str(manifest.get("episode_slug") or "").strip()
