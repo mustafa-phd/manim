@@ -692,6 +692,59 @@ class RTLGrid:
         each = round(usable_w / float(n), 4)
         return tuple(each for _ in range(n))
 
+    def _fit_body_mob_to_bounds(
+        self, mob, avail_w: float, avail_h: float, *, header_mob, gap: float, y0: float, y1: float,
+        fill_safe_width: bool, target_width_ratio: float | None,
+    ) -> tuple[float, float]:
+        """Scale/compact `mob` to fit safe body bounds, returning `(y1_eff, avail_h_eff)`."""
+        if fill_safe_width or target_width_ratio is not None:
+            ratio = 0.96 if target_width_ratio is None else max(0.50, min(1.0, float(target_width_ratio)))
+            cur_w, cur_h = float(mob.width), float(mob.height)
+            if 1e-4 < cur_w < avail_w * ratio - 1e-4 and cur_h > 1e-4:
+                scale_up = min((avail_w * ratio) / cur_w, (avail_h * 0.98) / cur_h)
+                if scale_up > 1.02:
+                    scale_with_font_tracking(mob, scale_up)
+
+        if mob.width > avail_w and mob.width > 0:
+            _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
+        if mob.height > avail_h and mob.height > 0 and mob.width > 0:
+            _fit_mob(mob, max_width=mob.width * (avail_h / mob.height), min_font_size=MIN_FONT_SIZE)
+
+        y1_eff, avail_h_eff = y1, avail_h
+        if mob.height > avail_h_eff + 1e-4:
+            if header_mob is not None and float(gap) > 0.12:
+                _, _, _, y1_eff = self.body_bounds(header_mob=header_mob, gap=0.12)
+                avail_h_eff = max(0.8, y1_eff - y0)
+                if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                    _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+            if mob.height > avail_h_eff + 1e-4 and _compact_card_padding(mob, min_pad_y=0.22):
+                if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
+                    _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
+        return y1_eff, avail_h_eff
+
+    @staticmethod
+    def _clamp_and_verify_body_bounds(mob, x0: float, x1: float, y0: float, y1_eff: float, strict: bool) -> None:
+        """Clamp `mob` inside `[x0, x1] x [y0, y1_eff]` and raise `LayoutOverflowError` if strict check fails."""
+        if mob.get_right()[0] > x1:
+            mob.shift(LEFT * (mob.get_right()[0] - x1))
+        if mob.get_left()[0] < x0:
+            mob.shift(RIGHT * (x0 - mob.get_left()[0]))
+        if mob.get_top()[1] > y1_eff:
+            mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
+        if mob.get_bottom()[1] < y0:
+            mob.shift(UP * (y0 - mob.get_bottom()[1]))
+        if strict and (
+            float(mob.get_left()[0]) < x0 - 1e-3
+            or float(mob.get_right()[0]) > x1 + 1e-3
+            or float(mob.get_bottom()[1]) < y0 - 1e-3
+            or float(mob.get_top()[1]) > y1_eff + 1e-3
+        ):
+            raise LayoutOverflowError(
+                f"Body content bbox ([{mob.get_left()[0]:.2f}, {mob.get_right()[0]:.2f}] x "
+                f"[{mob.get_bottom()[1]:.2f}, {mob.get_top()[1]:.2f}]) breaches safe body bounds "
+                f"([{x0:.2f}, {x1:.2f}] x [{y0:.2f}, {y1_eff:.2f}])."
+            )
+
     def place_in_body(
         self,
         mob,
@@ -706,87 +759,67 @@ class RTLGrid:
     ):
         """Fit and position ``mob`` strictly inside the safe body zone (`SAFE_X = 5.69`, 80% width)."""
         x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
-        avail_w = max(1.0, x1 - x0)
-        avail_h = max(0.8, y1 - y0)
-
-        if fill_safe_width or target_width_ratio is not None:
-            ratio = 0.96 if target_width_ratio is None else max(0.50, min(1.0, float(target_width_ratio)))
-            desired_w = avail_w * ratio
-            cur_w = float(mob.width)
-            cur_h = float(mob.height)
-            if 1e-4 < cur_w < desired_w - 1e-4 and cur_h > 1e-4:
-                scale_up = min(desired_w / cur_w, (avail_h * 0.98) / cur_h)
-                if scale_up > 1.02:
-                    scale_with_font_tracking(mob, scale_up)
-
-        if mob.width > avail_w and mob.width > 0:
-            _fit_mob(mob, max_width=avail_w, min_font_size=MIN_FONT_SIZE)
-        if mob.height > avail_h and mob.height > 0 and mob.width > 0:
-            _fit_mob(mob, max_width=mob.width * (avail_h / mob.height), min_font_size=MIN_FONT_SIZE)
-
-        y1_eff = y1
-        avail_h_eff = avail_h
-        if mob.height > avail_h_eff + 1e-4:
-            if header_mob is not None and float(gap) > 0.12:
-                _, _, _, y1_eff = self.body_bounds(header_mob=header_mob, gap=0.12)
-                avail_h_eff = max(0.8, y1_eff - y0)
-                if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
-                    _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
-
-            if mob.height > avail_h_eff + 1e-4:
-                if _compact_card_padding(mob, min_pad_y=0.22):
-                    if mob.height > avail_h_eff and mob.height > 0 and mob.width > 0:
-                        _fit_mob(mob, max_width=mob.width * (avail_h_eff / mob.height), min_font_size=MIN_FONT_SIZE)
-
+        avail_w, avail_h = max(1.0, x1 - x0), max(0.8, y1 - y0)
+        y1_eff, avail_h_eff = self._fit_body_mob_to_bounds(
+            mob, avail_w, avail_h, header_mob=header_mob, gap=gap, y0=y0, y1=y1,
+            fill_safe_width=fill_safe_width, target_width_ratio=target_width_ratio,
+        )
         if mob.width > avail_w + 1e-4 and strict:
             raise LayoutOverflowError(
                 f"Body content width ({mob.width:.2f}) exceeds safe body span "
                 f"({avail_w:.2f}, x=[{x0:.2f}, {x1:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
                 "pass a narrower card width or reduce copy."
             )
-
         if mob.height > avail_h_eff + 1e-4 and strict:
             raise LayoutOverflowError(
                 f"Body content height ({mob.height:.2f}) exceeds safe body span "
                 f"({avail_h_eff:.2f}, y=[{y0:.2f}, {y1_eff:.2f}]) at MIN_FONT_SIZE={MIN_FONT_SIZE}pt; "
                 "pass a tighter height_budget/max_height or reduce copy."
             )
-
-        if align.upper() == "RIGHT":
-            cx = x1 - mob.width / 2.0
-        elif align.upper() == "LEFT":
-            cx = x0 + mob.width / 2.0
-        else:
-            cx = (x0 + x1) / 2.0
-        if valign.upper() == "TOP":
-            cy = y1_eff - mob.height / 2.0
-        elif valign.upper() == "BOTTOM":
-            cy = y0 + mob.height / 2.0
-        else:
-            cy = (y0 + y1_eff) / 2.0
+        al, va = align.upper(), valign.upper()
+        cx = (x1 - mob.width / 2.0) if al == "RIGHT" else ((x0 + mob.width / 2.0) if al == "LEFT" else (x0 + x1) / 2.0)
+        cy = (y1_eff - mob.height / 2.0) if va == "TOP" else ((y0 + mob.height / 2.0) if va == "BOTTOM" else (y0 + y1_eff) / 2.0)
         mob.move_to([cx, cy, 0.0])
-
-        if mob.get_right()[0] > x1:
-            mob.shift(LEFT * (mob.get_right()[0] - x1))
-        if mob.get_left()[0] < x0:
-            mob.shift(RIGHT * (x0 - mob.get_left()[0]))
-        if mob.get_top()[1] > y1_eff:
-            mob.shift(DOWN * (mob.get_top()[1] - y1_eff))
-        if mob.get_bottom()[1] < y0:
-            mob.shift(UP * (y0 - mob.get_bottom()[1]))
-
-        if strict and (
-            float(mob.get_left()[0]) < x0 - 1e-3
-            or float(mob.get_right()[0]) > x1 + 1e-3
-            or float(mob.get_bottom()[1]) < y0 - 1e-3
-            or float(mob.get_top()[1]) > y1_eff + 1e-3
-        ):
-            raise LayoutOverflowError(
-                f"Body content bbox ([{mob.get_left()[0]:.2f}, {mob.get_right()[0]:.2f}] x "
-                f"[{mob.get_bottom()[1]:.2f}, {mob.get_top()[1]:.2f}]) breaches safe body bounds "
-                f"([{x0:.2f}, {x1:.2f}] x [{y0:.2f}, {y1_eff:.2f}])."
-            )
+        self._clamp_and_verify_body_bounds(mob, x0, x1, y0, y1_eff, strict)
         return mob
+
+    @staticmethod
+    def _enforce_split_column_budgets(
+        right_mob, left_mob, pri_budget: float, sec_budget: float, usable_w: float, avail_h: float,
+        *, balanced: bool, enforce_hierarchy: bool, both_cards: bool,
+    ) -> None:
+        """Fit right/left split columns to their RTL hierarchy or balanced width budgets."""
+        def _cap(mob, budget: float) -> None:
+            if float(mob.width) > budget + 1e-4:
+                _tighten_card_width(mob, budget)
+                if float(mob.width) > budget + 1e-4:
+                    _fit_mob(mob, max_width=budget, min_font_size=MIN_FONT_SIZE)
+
+        if balanced:
+            _cap(right_mob, pri_budget)
+            _cap(left_mob, sec_budget)
+        elif enforce_hierarchy:
+            r_w, l_w = float(right_mob.width), float(left_mob.width)
+            if l_w > sec_budget + 1e-4 and (l_w > r_w + 1e-4 or (r_w + l_w) > usable_w + 1e-4):
+                _cap(left_mob, sec_budget)
+                l_w = float(left_mob.width)
+            if not both_cards and r_w > 1e-4 and r_w < l_w - 1e-4:
+                r_h = max(1e-4, float(right_mob.height))
+                target_w = min(pri_budget, max(l_w * 1.10, usable_w - l_w))
+                target_up = min(target_w / r_w, (avail_h * 0.96) / r_h, 2.20)
+                if target_up > 1.02:
+                    scale_with_font_tracking(right_mob, target_up)
+                    r_w = float(right_mob.width)
+            if r_w > 1e-4 and l_w > r_w + 1e-4:
+                _cap(left_mob, max(2.0, min(sec_budget, r_w * 0.88)))
+
+    @staticmethod
+    def _annotate_split_result(placed, right_mob, left_mob, pri_ratio: float, pri_budget: float, sec_budget: float, avail_w: float):
+        placed.primary_mob, placed.secondary_mob = right_mob, left_mob
+        placed.primary_ratio = pri_ratio
+        placed.column_budgets = (pri_budget, sec_budget)
+        placed.safe_width_utilization = round(float(placed.width) / avail_w, 4)
+        return placed
 
     def split(
         self,
@@ -806,46 +839,17 @@ class RTLGrid:
     ):
         """RTL 2-zone split across the 80% safe width (`SAFE_X = 5.69`, `11.38` span)."""
         x0, x1, y0, y1 = self.body_bounds(header_mob=header_mob, gap=gap)
-        avail_w = max(2.0, x1 - x0)
-        avail_h = max(1.0, y1 - y0)
-        if balanced and primary_ratio is None:
-            pri_ratio = 0.50
-        else:
-            pri_ratio = self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio)
+        avail_w, avail_h = max(2.0, x1 - x0), max(1.0, y1 - y0)
+        pri_ratio = 0.50 if (balanced and primary_ratio is None) else (self.DEFAULT_PRIMARY_RATIO if primary_ratio is None else float(primary_ratio))
         pri_ratio = max(0.40, min(0.75, pri_ratio))
         usable_w = max(2.0, avail_w - float(buff))
-        pri_budget = usable_w * pri_ratio
-        sec_budget = usable_w * (1.0 - pri_ratio)
+        pri_budget, sec_budget = usable_w * pri_ratio, usable_w * (1.0 - pri_ratio)
         both_cards = _get_card_spec(right_mob) is not None and _get_card_spec(left_mob) is not None
 
-        if balanced:
-            if float(right_mob.width) > pri_budget + 1e-4:
-                _tighten_card_width(right_mob, pri_budget)
-                if float(right_mob.width) > pri_budget + 1e-4:
-                    _fit_mob(right_mob, max_width=pri_budget, min_font_size=MIN_FONT_SIZE)
-            if float(left_mob.width) > sec_budget + 1e-4:
-                _tighten_card_width(left_mob, sec_budget)
-                if float(left_mob.width) > sec_budget + 1e-4:
-                    _fit_mob(left_mob, max_width=sec_budget, min_font_size=MIN_FONT_SIZE)
-        elif enforce_hierarchy:
-            r_w, l_w = float(right_mob.width), float(left_mob.width)
-            if l_w > sec_budget + 1e-4 and (l_w > r_w + 1e-4 or (r_w + l_w) > usable_w + 1e-4):
-                _tighten_card_width(left_mob, sec_budget)
-                if float(left_mob.width) > sec_budget + 1e-4:
-                    _fit_mob(left_mob, max_width=sec_budget, min_font_size=MIN_FONT_SIZE)
-                l_w = float(left_mob.width)
-            if not both_cards and r_w > 1e-4 and r_w < l_w - 1e-4:
-                r_h = max(1e-4, float(right_mob.height))
-                target_w = min(pri_budget, max(l_w * 1.10, usable_w - l_w))
-                target_up = min(target_w / r_w, (avail_h * 0.96) / r_h, 2.20)
-                if target_up > 1.02:
-                    scale_with_font_tracking(right_mob, target_up)
-                    r_w = float(right_mob.width)
-            if r_w > 1e-4 and l_w > r_w + 1e-4:
-                cap_sec = max(2.0, min(sec_budget, r_w * 0.88))
-                _tighten_card_width(left_mob, cap_sec)
-                if float(left_mob.width) > cap_sec + 1e-4:
-                    _fit_mob(left_mob, max_width=cap_sec, min_font_size=MIN_FONT_SIZE)
+        self._enforce_split_column_budgets(
+            right_mob, left_mob, pri_budget, sec_budget, usable_w, avail_h,
+            balanced=balanced, enforce_hierarchy=enforce_hierarchy, both_cards=both_cards,
+        )
 
         eff_buff = float(buff)
         if balanced:
@@ -855,36 +859,18 @@ class RTLGrid:
 
         if equalize_heights:
             if both_cards:
-                row = card_row(
-                    [right_mob, left_mob],
-                    buff=eff_buff,
-                    aligned_edge=UP if aligned_edge is None else aligned_edge,
-                    rtl=True,
-                )
+                row = card_row([right_mob, left_mob], buff=eff_buff, aligned_edge=UP if aligned_edge is None else aligned_edge, rtl=True)
                 placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
-                placed.primary_mob = right_mob
-                placed.secondary_mob = left_mob
-                placed.primary_ratio = pri_ratio
-                placed.column_budgets = (pri_budget, sec_budget)
-                placed.safe_width_utilization = round(float(placed.width) / avail_w, 4)
-                return placed
+                return self._annotate_split_result(placed, right_mob, left_mob, pri_ratio, pri_budget, sec_budget, avail_w)
             equalize_card_heights([right_mob, left_mob])
         row = rtl_row(right_mob, left_mob, buff=eff_buff, aligned_edge=aligned_edge)
         resolved_y_target = align_y_target
         if resolved_y_target is None and (aligned_edge is None or aligned_edge is ORIGIN):
-            resolved_y_target = (
-                _resolve_primary_visual_target(right_mob)
-                or _resolve_primary_visual_target(left_mob)
-            )
+            resolved_y_target = _resolve_primary_visual_target(right_mob) or _resolve_primary_visual_target(left_mob)
         if resolved_y_target is not None:
             _align_opposite_y(right_mob, left_mob, resolved_y_target)
         placed = self.place_in_body(row, header_mob=header_mob, gap=gap, strict=strict)
-        placed.primary_mob = right_mob
-        placed.secondary_mob = left_mob
-        placed.primary_ratio = pri_ratio
-        placed.column_budgets = (pri_budget, sec_budget)
-        placed.safe_width_utilization = round(float(placed.width) / avail_w, 4)
-        return placed
+        return self._annotate_split_result(placed, right_mob, left_mob, pri_ratio, pri_budget, sec_budget, avail_w)
 
     def speaker_split(
         self,
@@ -1338,6 +1324,18 @@ def _phone_assemble_body(
     return phone_body, caption_mob
 
 
+def _phone_arrange_inner_stack(ui_sections: list, inner_max_w: float, inner_top_y: float, content_bot_y: float, show_app_grid: bool) -> Group:
+    """Arrange and fit inner smartphone UI sections within the screen viewport."""
+    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
+    if len(inner_stack) > 0:
+        if float(inner_stack.width) > inner_max_w:
+            fit_box_with_font_tracking(inner_stack, max_width=inner_max_w)
+        if float(inner_stack.height) > max(0.8, inner_top_y - content_bot_y):
+            fit_box_with_font_tracking(inner_stack, max_height=max(0.8, inner_top_y - content_bot_y))
+        inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
+    return inner_stack
+
+
 def smartphone_mockup(
     *,
     width: float = 2.08,
@@ -1375,7 +1373,6 @@ def smartphone_mockup(
 ):
     """Episode-agnostic tall modern smartphone vector mockup at canonical `9:19.5` scale."""
     ref_w, ref_h = 2.08, 4.50
-    eff_status = accent if status_color is None else status_color
     bezel, screen, scr_w, island, status_chrome, status_pill, home_bar = _phone_shell_and_chrome(
         ref_w, ref_h, accent, icon_name, show_status_chrome,
     )
@@ -1383,7 +1380,7 @@ def smartphone_mockup(
     inner_top_y, inner_bot_y = float(island.get_bottom()[1]) - 0.12, float(home_bar.get_top()[1]) + 0.12
 
     ui_sections, chip_grp, verified, scan_arc, icon_mob, bio_ring = _phone_emblem_header(
-        inner_max_w, accent, eff_status, icon_name, emblem_text, emblem_mob,
+        inner_max_w, accent, accent if status_color is None else status_color, icon_name, emblem_text, emblem_mob,
         show_chip=show_chip, show_app_grid=show_app_grid, show_scan_arc=show_scan_arc, show_bio_header=show_bio_header,
     )
     text_secs, badge_mob, title_mob, sub_mob = _phone_text_sections(
@@ -1405,18 +1402,9 @@ def smartphone_mockup(
     if qr_bar_section is not None:
         ui_sections.append(qr_bar_section)
 
-    dock_grp, content_bot_y = Group(), inner_bot_y
-    if show_dock:
-        dock_grp = _phone_dock(inner_max_w, accent, home_bar, dock_icons)
-        content_bot_y = float(dock_grp.get_top()[1]) + 0.14
-
-    inner_stack = Group(*ui_sections).arrange(DOWN, buff=0.14 if show_app_grid else 0.15) if ui_sections else Group()
-    if len(inner_stack) > 0:
-        if float(inner_stack.width) > inner_max_w:
-            fit_box_with_font_tracking(inner_stack, max_width=inner_max_w)
-        if float(inner_stack.height) > max(0.8, inner_top_y - content_bot_y):
-            fit_box_with_font_tracking(inner_stack, max_height=max(0.8, inner_top_y - content_bot_y))
-        inner_stack.move_to([0.0, (inner_top_y + content_bot_y) / 2.0, 0.0])
+    dock_grp = _phone_dock(inner_max_w, accent, home_bar, dock_icons) if show_dock else Group()
+    content_bot_y = (float(dock_grp.get_top()[1]) + 0.14) if show_dock else inner_bot_y
+    inner_stack = _phone_arrange_inner_stack(ui_sections, inner_max_w, inner_top_y, content_bot_y, show_app_grid)
 
     for m in (bezel, screen, status_pill, scan_arc, qr_grp, home_bar, app_tiles_grp, dock_grp, status_chrome, chip_grp):
         if m is not None:

@@ -761,22 +761,67 @@ class FrameLinter:
 
         return violations
 
+    @staticmethod
+    def _is_full_bleed_plate(img_mob) -> bool:
+        try:
+            return float(img_mob.width) >= 12.5 or float(img_mob.height) >= 7.0
+        except Exception:
+            return True
+
+    def _collect_subtree_lint_targets(
+        self, top_mob, top_is_group: bool, buckets: dict, foreground_line_ids: set[int], order_seq: int,
+    ) -> int:
+        """Walk one foreground top-level mobject and classify its descendants into lint buckets."""
+        draw_order = buckets["draw_order"]
+        for m, is_text, root_id, ancestors in _walk_mobjects_with_context([top_mob]):
+            if getattr(m, "lint_ignore", False):
+                continue
+            if id(m) not in draw_order:
+                draw_order[id(m)] = order_seq
+                order_seq += 1
+            if isinstance(m, ImageMobject):
+                buckets["photo_plates"].append(m)
+                if not self._is_full_bleed_plate(m):
+                    buckets["foreground_images"].append((m, root_id, ancestors))
+                    buckets["obstacle_records"].append((m, root_id, ancestors, top_is_group))
+            elif is_text:
+                buckets["texts"].append(m)
+                buckets["text_records"].append((m, root_id, ancestors))
+            else:
+                if isinstance(m, SVGMobject):
+                    buckets["foreground_icons"].append(m)
+                if _is_foreground_line(m) and not (set(ancestors) & foreground_line_ids):
+                    buckets["foreground_lines"].append((m, root_id, ancestors))
+                    foreground_line_ids.add(id(m))
+                ui_spec = getattr(m, "_ui_contrast_spec", None)
+                try:
+                    if m.has_points():
+                        if float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
+                            buckets["shapes"].append(m)
+                        if ui_spec is not None or (
+                            not isinstance(m, (SVGMobject, *ATOMIC_SHAPE_TYPES))
+                            and not getattr(m, "submobjects", None)
+                        ):
+                            buckets["ui_elements"].append(m)
+                    elif ui_spec is not None:
+                        buckets["ui_elements"].append(m)
+                except Exception:
+                    pass
+                if _is_obstacle_shape(m):
+                    buckets["obstacle_records"].append((m, root_id, ancestors, top_is_group))
+        return order_seq
+
     def _collect_lint_targets(self) -> dict:
         """Collect active foreground texts, shapes, UI elements, photo plates, icons, obstacles, and draw order."""
-        texts, text_records, shapes, ui_elements = [], [], [], []
-        photo_plates, foreground_images, foreground_icons, obstacle_records = [], [], [], []
-        foreground_lines = []
+        buckets = {
+            "texts": [], "text_records": [], "shapes": [], "ui_elements": [],
+            "draw_order": {}, "photo_plates": [], "foreground_images": [],
+            "foreground_icons": [], "foreground_lines": [], "obstacle_records": [],
+            "caption_root_ids": set(),
+        }
         foreground_line_ids: set[int] = set()
-        caption_root_ids: set[int] = set()
-        draw_order: dict[int, int] = {}
         order_seq = 0
         logo = getattr(self, "_logo_mob", None)
-
-        def _is_full_bleed_plate(img_mob) -> bool:
-            try:
-                return float(img_mob.width) >= 12.5 or float(img_mob.height) >= 7.0
-            except Exception:
-                return True
 
         for top_mob in list(self.mobjects):
             if getattr(top_mob, "lint_ignore", False) or (logo is not None and top_mob is logo):
@@ -785,72 +830,53 @@ class FrameLinter:
             if top_z >= 1000:
                 continue
             if getattr(top_mob, "is_caption", False):
-                caption_root_ids.add(id(top_mob))
+                buckets["caption_root_ids"].add(id(top_mob))
             if isinstance(top_mob, ImageMobject):
-                photo_plates.append(top_mob)
-                if top_z >= 0 and not _is_full_bleed_plate(top_mob):
-                    foreground_images.append((top_mob, id(top_mob), frozenset()))
-                    obstacle_records.append((top_mob, id(top_mob), frozenset(), False))
+                buckets["photo_plates"].append(top_mob)
+                if top_z >= 0 and not self._is_full_bleed_plate(top_mob):
+                    buckets["foreground_images"].append((top_mob, id(top_mob), frozenset()))
+                    buckets["obstacle_records"].append((top_mob, id(top_mob), frozenset(), False))
                 continue
             if top_z < 0:
                 for child, _is_t in _walk_mobjects(getattr(top_mob, "submobjects", ())):
                     if isinstance(child, ImageMobject) and not getattr(child, "lint_ignore", False):
-                        photo_plates.append(child)
+                        buckets["photo_plates"].append(child)
                 continue
             top_is_group = (
                 bool(getattr(top_mob, "submobjects", None))
                 and not _is_text_mobject(top_mob)
                 and not isinstance(top_mob, ATOMIC_SHAPE_TYPES)
             )
-            for m, is_text, root_id, ancestors in _walk_mobjects_with_context([top_mob]):
-                if getattr(m, "lint_ignore", False):
-                    continue
-                if id(m) not in draw_order:
-                    draw_order[id(m)] = order_seq
-                    order_seq += 1
-                if isinstance(m, ImageMobject):
-                    photo_plates.append(m)
-                    if not _is_full_bleed_plate(m):
-                        foreground_images.append((m, root_id, ancestors))
-                        obstacle_records.append((m, root_id, ancestors, top_is_group))
-                elif is_text:
-                    texts.append(m)
-                    text_records.append((m, root_id, ancestors))
-                else:
-                    if isinstance(m, SVGMobject):
-                        foreground_icons.append(m)
-                    if _is_foreground_line(m) and not (set(ancestors) & foreground_line_ids):
-                        foreground_lines.append((m, root_id, ancestors))
-                        foreground_line_ids.add(id(m))
-                    ui_spec = getattr(m, "_ui_contrast_spec", None)
-                    try:
-                        if m.has_points():
-                            if float(getattr(m, "fill_opacity", 0.0) or 0.0) > 0.0:
-                                shapes.append(m)
-                            if ui_spec is not None or (
-                                not isinstance(m, (SVGMobject, *ATOMIC_SHAPE_TYPES))
-                                and not getattr(m, "submobjects", None)
-                            ):
-                                ui_elements.append(m)
-                        elif ui_spec is not None:
-                            ui_elements.append(m)
-                    except Exception:
-                        pass
-                    if _is_obstacle_shape(m):
-                        obstacle_records.append((m, root_id, ancestors, top_is_group))
-        return {
-            "texts": texts,
-            "text_records": text_records,
-            "shapes": shapes,
-            "ui_elements": ui_elements,
-            "draw_order": draw_order,
-            "photo_plates": photo_plates,
-            "foreground_images": foreground_images,
-            "foreground_icons": foreground_icons,
-            "foreground_lines": foreground_lines,
-            "obstacle_records": obstacle_records,
-            "caption_root_ids": caption_root_ids,
-        }
+            order_seq = self._collect_subtree_lint_targets(
+                top_mob, top_is_group, buckets, foreground_line_ids, order_seq,
+            )
+        return buckets
+
+    @staticmethod
+    def _resolve_contrast_background(
+        m,
+        bbox: tuple[float, float, float, float],
+        probe_hex: str,
+        *,
+        base_bg: str,
+        photo_cache: list,
+        shape_cache: list,
+        draw_order: dict[int, int] | None = None,
+    ) -> tuple[str, bool]:
+        """Resolve effective background hex behind `m` from photo plates and occluded shapes."""
+        l, r, b, tp = bbox
+        cx, cy = (l + r) / 2.0, (b + tp) / 2.0
+        bg_under, photo_backed = base_bg, False
+        for plate, p_bbox in photo_cache:
+            sampled = _sample_photo_bg_hex(plate, l, r, b, tp, probe_hex, bg_under, photo_bbox=p_bbox)
+            if sampled is not None:
+                bg_under, photo_backed = sampled, True
+        back_hex, opaque_cover = _effective_bg_from_cache(
+            cx, cy, bg_under, shape_cache, exclude=m,
+            target_z=float(getattr(m, "z_index", 0.0) or 0.0),
+            target_draw_order=draw_order.get(id(m)) if draw_order is not None else None,
+        )
+        return back_hex, (False if opaque_cover else photo_backed)
 
     def _lint_text_contrast(
         self,
@@ -872,28 +898,17 @@ class FrameLinter:
         try:
             l, r, b, tp = cached_bbox(m)
             cx, cy = (l + r) / 2.0, (b + tp) / 2.0
-            bg_under = base_bg
-            photo_backed = False
+            bg_under, photo_backed = base_bg, False
             for plate, p_bbox in photo_cache:
-                sampled = _sample_photo_bg_hex(
-                    plate, l, r, b, tp, fg_hex, bg_under, photo_bbox=p_bbox
-                )
+                sampled = _sample_photo_bg_hex(plate, l, r, b, tp, fg_hex, bg_under, photo_bbox=p_bbox)
                 if sampled is not None:
-                    bg_under = sampled
-                    photo_backed = True
-            m_z = float(getattr(m, "z_index", 0.0) or 0.0)
-            m_ord = draw_order.get(id(m)) if draw_order is not None else None
+                    bg_under, photo_backed = sampled, True
             back_hex, opaque_cover = _effective_bg_from_cache(
-                cx,
-                cy,
-                bg_under,
-                shape_cache,
-                exclude=m,
-                target_z=m_z,
-                target_draw_order=m_ord,
+                cx, cy, bg_under, shape_cache, exclude=m,
+                target_z=float(getattr(m, "z_index", 0.0) or 0.0),
+                target_draw_order=draw_order.get(id(m)) if draw_order is not None else None,
             )
-            if opaque_cover:
-                photo_backed = False
+            photo_backed = False if opaque_cover else photo_backed
             eff_fg = _blend_hex(fg_hex, back_hex, alpha) if alpha < 1.0 else fg_hex
             is_large = eff_fs is not None and eff_fs >= LARGE_TEXT_FONT_SIZE
             ratio = contrast_ratio(eff_fg, back_hex)
@@ -901,49 +916,28 @@ class FrameLinter:
             aaa_need = WCAG_AAA_LARGE if is_large else WCAG_AAA_NORMAL
             need = aaa_need if require_aaa else aa_need
             wcag_pass = (ratio >= aaa_need) if require_aaa else wcag_ok(eff_fg, back_hex, large=is_large)
-            wcag_aaa_pass = ratio >= aaa_need
             lc = apca_contrast(eff_fg, back_hex)
-            abs_lc = abs(lc)
             need_lc = APCA_LARGE_MIN_LC if is_large else APCA_BODY_MIN_LC
-            apca_pass = abs_lc >= need_lc
+            apca_pass = abs(lc) >= need_lc
             if not wcag_pass or not apca_pass:
                 tier = "AAA" if require_aaa else "AA"
-                reasons = []
-                if not wcag_pass:
-                    reasons.append(f"WCAG 2.2 {tier} {ratio:.2f}:1 < {need:.1f}:1")
-                if not apca_pass:
-                    reasons.append(f"APCA |Lc|={abs_lc:.1f} < {need_lc:.0f}")
+                reasons = [
+                    *([] if wcag_pass else [f"WCAG 2.2 {tier} {ratio:.2f}:1 < {need:.1f}:1"]),
+                    *([] if apca_pass else [f"APCA |Lc|={abs(lc):.1f} < {need_lc:.0f}"]),
+                ]
                 record(
-                    "low_contrast",
-                    m,
-                    label,
-                    (
-                        f"{label!r} {'photo-backed ' if photo_backed else ''}contrast "
-                        f"{eff_fg} on {back_hex}: {'; '.join(reasons)}"
-                    ),
-                    fg=eff_fg,
-                    bg=back_hex,
-                    ratio=round(ratio, 2),
-                    required_ratio=need,
-                    wcag_aaa_pass=wcag_aaa_pass,
-                    apca_lc=round(lc, 1),
-                    required_apca_lc=need_lc,
-                    photo_backed=photo_backed,
+                    "low_contrast", m, label,
+                    f"{label!r} {'photo-backed ' if photo_backed else ''}contrast {eff_fg} on {back_hex}: {'; '.join(reasons)}",
+                    fg=eff_fg, bg=back_hex, ratio=round(ratio, 2), required_ratio=need,
+                    wcag_aaa_pass=ratio >= aaa_need, apca_lc=round(lc, 1),
+                    required_apca_lc=need_lc, photo_backed=photo_backed,
                 )
         except Exception as exc:
-            logger.error(
-                "[layout-lint] unexpected contrast check error for %r: %s: %s",
-                label,
-                type(exc).__name__,
-                exc,
-            )
+            logger.error("[layout-lint] unexpected contrast check error for %r: %s: %s", label, type(exc).__name__, exc)
             record(
-                "lint_error",
-                m,
-                label,
+                "lint_error", m, label,
                 f"Unexpected contrast lint error for {label!r}: {type(exc).__name__}: {exc}",
-                check="contrast",
-                error_type=type(exc).__name__,
+                check="contrast", error_type=type(exc).__name__,
             )
 
     def _lint_text_mobjects(
@@ -1359,6 +1353,33 @@ class FrameLinter:
                         element_type=l_name,
                     )
 
+    @staticmethod
+    def _collect_icon_visible_hexes(ic_mob, record) -> list[tuple[str, float]]:
+        """Extract visible `(fill_hex, opacity)` pairs from an SVG icon's point-bearing leaves."""
+        try:
+            members = ic_mob.family_members_with_points()
+        except Exception as exc:
+            record(
+                "lint_error", ic_mob, _describe_mobject(ic_mob),
+                f"Unexpected icon family inspection error: {type(exc).__name__}: {exc}",
+            )
+            return []
+        visible_hexes: list[tuple[str, float]] = []
+        for leaf in members or ():
+            try:
+                op = float(leaf.get_fill_opacity() or 0.0)
+                if op <= 0.1:
+                    continue
+                col_hex = _to_hex(leaf.get_fill_color())
+                if col_hex:
+                    visible_hexes.append((col_hex, op))
+            except Exception as exc:
+                record(
+                    "lint_error", leaf, _describe_mobject(ic_mob),
+                    f"Unexpected icon leaf color inspection error: {type(exc).__name__}: {exc}",
+                )
+        return visible_hexes
+
     def _lint_raw_icons(
         self,
         foreground_icons: list,
@@ -1371,92 +1392,34 @@ class FrameLinter:
     ) -> None:
         """Detect low-contrast SVG icons failing WCAG 2.2 SC 1.4.11 (>= 3.0:1) or WCAG 3.0 APCA."""
         for ic_mob in foreground_icons:
-            try:
-                members = ic_mob.family_members_with_points()
-            except Exception as exc:
-                record(
-                    "lint_error",
-                    ic_mob,
-                    _describe_mobject(ic_mob),
-                    f"Unexpected icon family inspection error: {type(exc).__name__}: {exc}",
-                )
-                continue
-            if not members:
-                continue
-            visible_hexes = []
-            for leaf in members:
-                try:
-                    op = float(leaf.get_fill_opacity() or 0.0)
-                    if op <= 0.1:
-                        continue
-                    col_hex = _to_hex(leaf.get_fill_color())
-                    if col_hex:
-                        visible_hexes.append((col_hex, op))
-                except Exception as exc:
-                    record(
-                        "lint_error",
-                        leaf,
-                        _describe_mobject(ic_mob),
-                        f"Unexpected icon leaf color inspection error: {type(exc).__name__}: {exc}",
-                    )
-                    continue
+            visible_hexes = self._collect_icon_visible_hexes(ic_mob, record)
             if not visible_hexes:
                 continue
             try:
-                il, ir, ib, it = _bbox(ic_mob)
-                icx, icy = (il + ir) / 2.0, (ib + it) / 2.0
-                probe_hex = visible_hexes[0][0]
-                bg_under = base_bg
-                for plate, p_bbox in photo_cache:
-                    sampled = _sample_photo_bg_hex(
-                        plate, il, ir, ib, it, probe_hex, bg_under, photo_bbox=p_bbox
-                    )
-                    if sampled is not None:
-                        bg_under = sampled
-                ic_bg, _ = _effective_bg_from_cache(
-                    icx,
-                    icy,
-                    bg_under,
-                    shape_cache,
-                    exclude=ic_mob,
-                    target_z=float(getattr(ic_mob, "z_index", 0.0) or 0.0),
-                    target_draw_order=draw_order.get(id(ic_mob)) if draw_order is not None else None,
+                ic_bg, _ = self._resolve_contrast_background(
+                    ic_mob, _bbox(ic_mob), visible_hexes[0][0],
+                    base_bg=base_bg, photo_cache=photo_cache, shape_cache=shape_cache, draw_order=draw_order,
                 )
             except Exception as exc:
                 record(
-                    "lint_error",
-                    ic_mob,
-                    _describe_mobject(ic_mob),
+                    "lint_error", ic_mob, _describe_mobject(ic_mob),
                     f"Unexpected icon background lookup error: {type(exc).__name__}: {exc}",
                 )
                 ic_bg = base_bg
-            eff_hexes = [
-                _blend_hex(ch, ic_bg, op) if op < 1.0 else ch
-                for ch, op in visible_hexes
-            ]
+            eff_hexes = [_blend_hex(ch, ic_bg, op) if op < 1.0 else ch for ch, op in visible_hexes]
             max_ratio = max(contrast_ratio(eh, ic_bg) for eh in eff_hexes)
             best_lc = max((apca_contrast(eh, ic_bg) for eh in eff_hexes), key=abs)
-            max_abs_lc = abs(best_lc)
-            if max_ratio < WCAG_NON_TEXT_MIN_RATIO or max_abs_lc < APCA_NON_TEXT_MIN_LC:
-                reasons = []
-                if max_ratio < WCAG_NON_TEXT_MIN_RATIO:
-                    reasons.append(f"WCAG 2.2 SC 1.4.11 {max_ratio:.2f}:1 < {WCAG_NON_TEXT_MIN_RATIO:.1f}:1")
-                if max_abs_lc < APCA_NON_TEXT_MIN_LC:
-                    reasons.append(f"APCA |Lc|={max_abs_lc:.1f} < {APCA_NON_TEXT_MIN_LC:.0f}")
+            if max_ratio < WCAG_NON_TEXT_MIN_RATIO or abs(best_lc) < APCA_NON_TEXT_MIN_LC:
+                reasons = [
+                    *([] if max_ratio >= WCAG_NON_TEXT_MIN_RATIO else [f"WCAG 2.2 SC 1.4.11 {max_ratio:.2f}:1 < {WCAG_NON_TEXT_MIN_RATIO:.1f}:1"]),
+                    *([] if abs(best_lc) >= APCA_NON_TEXT_MIN_LC else [f"APCA |Lc|={abs(best_lc):.1f} < {APCA_NON_TEXT_MIN_LC:.0f}"]),
+                ]
                 ic_label = _describe_mobject(ic_mob)
                 record(
-                    "raw_icon_unadapted",
-                    ic_mob,
-                    ic_label,
-                    (
-                        f"Low-contrast SVG icon {ic_label!r} on {ic_bg}: "
-                        f"{'; '.join(reasons)}; use icon_badge()/safe_deep_icon()"
-                    ),
-                    bg=ic_bg,
-                    ratio=round(max_ratio, 2),
-                    required_ratio=WCAG_NON_TEXT_MIN_RATIO,
-                    apca_lc=round(best_lc, 1),
-                    required_apca_lc=APCA_NON_TEXT_MIN_LC,
+                    "raw_icon_unadapted", ic_mob, ic_label,
+                    f"Low-contrast SVG icon {ic_label!r} on {ic_bg}: {'; '.join(reasons)}; use icon_badge()/safe_deep_icon()",
+                    bg=ic_bg, ratio=round(max_ratio, 2), required_ratio=WCAG_NON_TEXT_MIN_RATIO,
+                    apca_lc=round(best_lc, 1), required_apca_lc=APCA_NON_TEXT_MIN_LC,
                 )
 
     @staticmethod
@@ -1677,6 +1640,27 @@ class FrameLinter:
                 )
         return text_boxes
 
+    def _make_lint_recorder(self, now: float, violations: list[dict]):
+        def _record(kind, mob, label, detail, **extra):
+            v = {
+                "kind": kind, "severity": "error", "time": now,
+                "mobject": type(mob).__name__ if mob is not None else "Scene",
+                "label": str(label), "detail": detail, **extra,
+            }
+            violations.append(v)
+            self._layout_violations.append(v)
+            logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
+        return _record
+
+    def _enforce_lint_strictness(self, violations: list[dict], strict: bool | None) -> None:
+        is_strict = self.strict_lint if strict is None else bool(strict)
+        if is_strict and violations:
+            raise LayoutLintError(violations)
+        if strict is None and self.strict_structural_lint:
+            structural = [v for v in violations if v.get("kind") in STRUCTURAL_VIOLATION_KINDS]
+            if structural:
+                raise LayoutLintError(structural)
+
     def lint_frame(
         self,
         bounds=None,
@@ -1696,32 +1680,16 @@ class FrameLinter:
     ) -> list[dict]:
         """Run full construct-time layout lint on the active scene frame."""
         self._ensure_sync_state()
-        now = round(self.now, 3)
         violations: list[dict] = list(self.lint_frame_bounds(bounds=bounds))
-
         eff_min_pt = max(
             float(MIN_FONT_SIZE),
             float(min_font_size) if min_font_size is not None else float(MIN_FONT_SIZE_LANDSCAPE),
         )
         targets = self._collect_lint_targets()
-        raw_bg = getattr(getattr(self, "camera", None), "background_color", C.BG)
-        base_bg = _to_hex(raw_bg) or C.BG
+        base_bg = _to_hex(getattr(getattr(self, "camera", None), "background_color", C.BG)) or C.BG
+        record = self._make_lint_recorder(round(self.now, 3), violations)
 
-        def _record(kind, mob, label, detail, **extra):
-            v = {
-                "kind": kind,
-                "severity": "error",
-                "time": now,
-                "mobject": type(mob).__name__ if mob is not None else "Scene",
-                "label": str(label),
-                "detail": detail,
-                **extra,
-            }
-            violations.append(v)
-            self._layout_violations.append(v)
-            logger.warning("[layout-lint] %s: %s at t=%.3fs", kind, detail, now)
-
-        photo_cache, shape_cache, _cached_text_bbox = self._prepare_lint_caches(targets, check_contrast, _record)
+        photo_cache, shape_cache, _cached_text_bbox = self._prepare_lint_caches(targets, check_contrast, record)
         text_root_by_id = {id(m): root_id for m, root_id, _anc in targets["text_records"]}
         caption_flagged_roots = self._lint_text_mobjects(
             targets["texts"], text_root_by_id, targets["caption_root_ids"],
@@ -1729,58 +1697,36 @@ class FrameLinter:
             check_caption_zone=check_caption_zone, caption_zone_y=caption_zone_y,
             base_bg=base_bg, photo_cache=photo_cache, shape_cache=shape_cache,
             draw_order=targets["draw_order"], require_aaa=require_aaa,
-            cached_bbox=_cached_text_bbox, record=_record,
+            cached_bbox=_cached_text_bbox, record=record,
         )
         if (check_caption_zone or caption_zone_y is not None) and targets["obstacle_records"]:
             self._lint_caption_obstacles(
                 targets["obstacle_records"], targets["caption_root_ids"],
-                caption_flagged_roots, caption_zone_y=caption_zone_y, record=_record,
+                caption_flagged_roots, caption_zone_y=caption_zone_y, record=record,
             )
 
         need_logo = self.require_logo_lint if require_logo is None else bool(require_logo)
         if need_logo and not self._has_persistent_top_left_logo():
-            _record(
+            record(
                 "missing_logo", None, "assets/brand/logo_nobg.png",
                 "Persistent full-color top-left logo (assets/brand/logo_nobg.png) is missing from frame",
             )
 
-        text_boxes = self._collect_lint_text_boxes(targets["text_records"], _cached_text_bbox, _record)
+        text_boxes = self._collect_lint_text_boxes(targets["text_records"], _cached_text_bbox, record)
         if check_overlap and len(text_boxes) > 1:
-            self._lint_text_overlaps(text_boxes, min_text_clearance=min_text_clearance, record=_record)
+            self._lint_text_overlaps(text_boxes, min_text_clearance=min_text_clearance, record=record)
         if check_element_collisions:
-            self._lint_element_collisions(
-                text_boxes, targets["obstacle_records"], targets["foreground_images"], record=_record,
-            )
-            self._lint_line_text_collisions(text_boxes, targets["foreground_lines"], record=_record)
+            self._lint_element_collisions(text_boxes, targets["obstacle_records"], targets["foreground_images"], record=record)
+            self._lint_line_text_collisions(text_boxes, targets["foreground_lines"], record=record)
         if check_logo_clearance and (text_boxes or targets["obstacle_records"]):
-            self._lint_logo_clearance(text_boxes, targets["obstacle_records"], record=_record)
+            self._lint_logo_clearance(text_boxes, targets["obstacle_records"], record=record)
+        contrast_kw = dict(base_bg=base_bg, photo_cache=photo_cache, shape_cache=shape_cache, draw_order=targets["draw_order"], record=record)
         if check_contrast and targets["foreground_icons"]:
-            self._lint_raw_icons(
-                targets["foreground_icons"],
-                base_bg=base_bg,
-                photo_cache=photo_cache,
-                shape_cache=shape_cache,
-                draw_order=targets["draw_order"],
-                record=_record,
-            )
+            self._lint_raw_icons(targets["foreground_icons"], **contrast_kw)
         if check_contrast and check_ui_contrast and targets["ui_elements"]:
-            self._lint_non_text_ui_contrast(
-                targets["ui_elements"],
-                base_bg=base_bg,
-                photo_cache=photo_cache,
-                shape_cache=shape_cache,
-                draw_order=targets["draw_order"],
-                record=_record,
-            )
-        self._lint_flat_3d_shading(_record)
-
-        is_strict = self.strict_lint if strict is None else bool(strict)
-        if is_strict and violations:
-            raise LayoutLintError(violations)
-        if strict is None and self.strict_structural_lint:
-            structural = [v for v in violations if v.get("kind") in STRUCTURAL_VIOLATION_KINDS]
-            if structural:
-                raise LayoutLintError(structural)
+            self._lint_non_text_ui_contrast(targets["ui_elements"], **contrast_kw)
+        self._lint_flat_3d_shading(record)
+        self._enforce_lint_strictness(violations, strict)
         return violations
 
 
@@ -2216,6 +2162,29 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             return "loop_seamless_return"
         return "stinger"
 
+    @staticmethod
+    def _parse_retention_beat_spec(beat) -> tuple[str, str, str, object, object, object] | None:
+        """Normalize a dict or tuple/list retention beat into `(cue_key, label, kind, preset, at, visual)`."""
+        if isinstance(beat, dict):
+            cue_key = str(beat.get("cue_key") or beat.get("cue") or "")
+            sfx_label = str(beat.get("label") or beat.get("sfx_label") or cue_key or "retention_beat")
+            beat_kind = str(beat.get("beat_kind") or beat.get("kind") or "stinger")
+            return cue_key, sfx_label, beat_kind, beat.get("preset"), beat.get("at"), beat.get("visual")
+        if isinstance(beat, (tuple, list)) and len(beat) >= 3:
+            cue_key, sfx_label, beat_kind = str(beat[0]), str(beat[1]), str(beat[2])
+            explicit_preset, visual_cfg = None, None
+            if len(beat) >= 4 and beat[3] is not None:
+                if isinstance(beat[3], dict):
+                    visual_cfg = dict(beat[3])
+                elif str(beat[3]) == "custom":
+                    visual_cfg = "custom"
+                else:
+                    explicit_preset = str(beat[3])
+            if len(beat) >= 5 and beat[4] is not None:
+                visual_cfg = dict(beat[4]) if isinstance(beat[4], dict) else str(beat[4])
+            return cue_key, sfx_label, beat_kind, explicit_preset, None, visual_cfg
+        return None
+
     def dispatch_retention_beats(self, beats=None) -> list[dict]:
         """Honor declared `RETENTION_BEATS` metadata at runtime, emitting tension/riser/sub_drop
         SFX cues cleanly into `self._sfx_events` without duplicating events already scheduled
@@ -2226,42 +2195,15 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             return []
 
         dispatched: list[dict] = []
-        already_dispatched = {
-            (rec.get("cue_key"), rec.get("label"))
-            for rec in self._dispatched_retention_beats
-        }
+        already_dispatched = {(rec.get("cue_key"), rec.get("label")) for rec in self._dispatched_retention_beats}
         pending_visual_keys = {
-            spec.get("cue_key")
-            for spec in getattr(self, "_pending_visual_rehooks", ())
-            if isinstance(spec, dict)
+            spec.get("cue_key") for spec in getattr(self, "_pending_visual_rehooks", ()) if isinstance(spec, dict)
         }
         for beat in raw_beats:
-            explicit_preset = None
-            explicit_at = None
-            visual_cfg = None
-            if isinstance(beat, dict):
-                cue_key = str(beat.get("cue_key") or beat.get("cue") or "")
-                sfx_label = str(beat.get("label") or beat.get("sfx_label") or cue_key or "retention_beat")
-                beat_kind = str(beat.get("beat_kind") or beat.get("kind") or "stinger")
-                explicit_preset = beat.get("preset")
-                explicit_at = beat.get("at")
-                visual_cfg = beat.get("visual")
-            elif isinstance(beat, (tuple, list)) and len(beat) >= 3:
-                cue_key = str(beat[0])
-                sfx_label = str(beat[1])
-                beat_kind = str(beat[2])
-                if len(beat) >= 4 and beat[3] is not None:
-                    if isinstance(beat[3], dict):
-                        visual_cfg = dict(beat[3])
-                    elif str(beat[3]) == "custom":
-                        visual_cfg = "custom"
-                    else:
-                        explicit_preset = str(beat[3])
-                if len(beat) >= 5 and beat[4] is not None:
-                    visual_cfg = dict(beat[4]) if isinstance(beat[4], dict) else str(beat[4])
-            else:
+            parsed = self._parse_retention_beat_spec(beat)
+            if parsed is None:
                 continue
-
+            cue_key, sfx_label, beat_kind, explicit_preset, explicit_at, visual_cfg = parsed
             if (cue_key, sfx_label) in already_dispatched:
                 continue
 
@@ -2273,45 +2215,28 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             else:
                 beat_t = float(self.now)
 
-            existing = next(
-                (ev for ev in self._sfx_events if ev.get("label") == sfx_label),
-                None,
-            )
+            existing = next((ev for ev in self._sfx_events if ev.get("label") == sfx_label), None)
             if existing is not None:
                 existing.setdefault("beat_kind", beat_kind)
                 if cue_key:
                     existing.setdefault("cue_key", cue_key)
                 event = existing
             else:
-                event = self.cue_sound(
-                    preset,
-                    label=sfx_label,
-                    at=beat_t,
-                    beat_kind=beat_kind,
-                    cue_key=cue_key or None,
-                )
+                event = self.cue_sound(preset, label=sfx_label, at=beat_t, beat_kind=beat_kind, cue_key=cue_key or None)
 
             if isinstance(visual_cfg, dict) and visual_cfg.get("text") and cue_key and cue_key not in pending_visual_keys:
                 self._pending_visual_rehooks.append({
-                    "cue_key": cue_key,
-                    "t": float(event["t"]),
-                    "text": str(visual_cfg["text"]),
-                    "accent": visual_cfg.get("accent", "GOLD"),
-                    "icon_name": visual_cfg.get("icon_name"),
-                    "style": str(visual_cfg.get("style", "plate")),
-                    "bottom_buff": visual_cfg.get("bottom_buff"),
+                    "cue_key": cue_key, "t": float(event["t"]), "text": str(visual_cfg["text"]),
+                    "accent": visual_cfg.get("accent", "GOLD"), "icon_name": visual_cfg.get("icon_name"),
+                    "style": str(visual_cfg.get("style", "plate")), "bottom_buff": visual_cfg.get("bottom_buff"),
                 })
                 pending_visual_keys.add(cue_key)
 
             rec = {
-                "cue_key": cue_key,
-                "label": sfx_label,
-                "beat_kind": beat_kind,
-                "preset": event.get("preset", preset),
-                "t": event["t"],
+                "cue_key": cue_key, "label": sfx_label, "beat_kind": beat_kind,
+                "preset": event.get("preset", preset), "t": event["t"],
                 "global_t": event.get("global_t", event["t"]),
-                "timestamp_mode": event.get("timestamp_mode", "local"),
-                "visual": visual_cfg,
+                "timestamp_mode": event.get("timestamp_mode", "local"), "visual": visual_cfg,
             }
             self._dispatched_retention_beats.append(rec)
             already_dispatched.add((cue_key, sfx_label))

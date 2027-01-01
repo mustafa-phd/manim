@@ -32,6 +32,7 @@ from components.shot_helpers import (
     cine_linear_hud,
     cue_word_timestamps as _cue_word_timestamps,
     lock_2d_hud as _lock_2d_hud,
+    play_motion,
     shot_bignum,
     show_shot as _show_shot,
 )
@@ -230,6 +231,7 @@ __all__ = [
     "cine_graph_hud",
     "cine_linear_hud",
     "cue_word_timestamps",
+    "play_motion",
     "shot_bignum",
     "framed_portrait_clean",
 ]

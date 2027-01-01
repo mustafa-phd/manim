@@ -26,40 +26,14 @@ from episode_facts import (
     REPORTED_SAVINGS_MILLIONS,
 )
 from manim import (
-    DOWN,
-    LEFT,
-    NORMAL,
-    ORIGIN,
-    RIGHT,
-    UP,
-    Arc,
-    Circle,
-    Circumscribe,
-    Dot,
-    Flash,
-    Group,
-    Indicate,
-    LaggedStart,
-    Line,
-    Rectangle,
-    RoundedRectangle,
-    ShowPassingFlash,
-    VGroup,
-    Wiggle,
+    DOWN, LEFT, NORMAL, ORIGIN, RIGHT, UP,
+    Arc, Circle, Circumscribe, Dot, Flash, Group, Indicate, LaggedStart,
+    Line, Rectangle, RoundedRectangle, ShowPassingFlash, VGroup, Wiggle,
 )
 
 from chapters._helpers import (
-    CH05_PLATES,
-    ar_title,
-    bar_chart_rtl,
-    rtl_grid,
-    rtl_row,
-    rtl_stack,
-    orbital_telemetry_ring,
-    shot_bignum,
-)
-from chapters._helpers import (
-    cine_cued_hud as cine,
+    CH05_PLATES, ar_title, bar_chart_rtl, cine_cued_hud as cine,
+    orbital_telemetry_ring, rtl_grid, rtl_row, rtl_stack, shot_bignum,
 )
 from components import ShotScene
 from components.arabic import ar_body_line, ar_numeric_expr
@@ -225,17 +199,13 @@ class S31ExchangeRate1310(ShotScene):
         split = rtl_row(terminal, secondary, buff=0.38)
         grid.place_in_body(split, header_mob=hdr, gap=0.20)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [(hdr, "right", "s31.label"), (terminal, "zoom", "s31.hero"), (secondary, "up", "s31.unit")],
+            motion=lambda scene: scene.play(
                 Indicate(terminal, color=GOLD, scale_factor=1.04, run_time=0.85),
                 Flash(live_ring.get_center(), color=TEAL, line_length=0.16, flash_radius=0.22, run_time=0.55),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [(hdr, "right", "s31.label"), (terminal, "zoom", "s31.hero"), (secondary, "up", "s31.unit")],
-            motion=go,
+            ),
             fg_motion=[
                 ("float", terminal, {"amp": 0.032, "freq": 1.3}),
                 ("pulse", live_ring, {"base_opacity": 0.55, "amp": 0.35, "freq": 3.0}),
@@ -261,18 +231,9 @@ class S32OilShare(ShotScene):
         hdr = grid.header_zone("النفط يغطي أغلب الإيرادات", accent=GOLD, title_size=SIZE.main_title)
 
         oil_gauge = radial_gauge_3d(
-            OIL_REVENUE_SHARE_PERCENT / 100.0,
-            outer_radius=1.82,
-            inner_radius=1.66,
-            depth=0.14,
-            color=GOLD,
-            track_color=TEAL,
-            center_label=f"{OIL_REVENUE_SHARE_PERCENT}%",
-            subtitle="حصة النفط 2025",
-            label_size=62,
-            subtitle_size=28,
-            value_weight="BOLD",
-            tilt_deg=(18.0, 0.0),
+            OIL_REVENUE_SHARE_PERCENT / 100.0, outer_radius=1.82, inner_radius=1.66, depth=0.14,
+            color=GOLD, track_color=TEAL, center_label=f"{OIL_REVENUE_SHARE_PERCENT}%",
+            subtitle="حصة النفط 2025", label_size=62, subtitle_size=28, value_weight="BOLD", tilt_deg=(18.0, 0.0),
         )
         orbit_ring = orbital_telemetry_ring(radius=1.88, color=GOLD, accent=TEAL).next_to(oil_gauge.get_center() + UP * 0.44, ORIGIN, buff=0)
         gauge_unit = VGroup(orbit_ring, oil_gauge)
@@ -298,21 +259,14 @@ class S32OilShare(ShotScene):
         split = split_columns(gauge_unit, left_zone, buff=0.56, align_y_target=oil_gauge.ring)
         grid.place_in_body(split, header_mob=hdr, gap=0.16)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [(hdr, "right", "s32.ring"), (gauge_unit, "grow", "s32.centre"), (left_zone, "up", "s32.leader")],
+            motion=lambda scene: scene.play(
                 Flash(oil_gauge.get_center(), color=GOLD, line_length=0.22, flash_radius=1.15, run_time=0.65),
                 Indicate(left_zone, color=TEAL, scale_factor=1.03, run_time=0.85),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [(hdr, "right", "s32.ring"), (gauge_unit, "grow", "s32.centre"), (left_zone, "up", "s32.leader")],
-            motion=go,
-            fg_motion=[
-                ("spin", orbit_ring, {"rate": 0.35}),
-                ("float", oil_gauge, {"amp": 0.03, "freq": 1.4}),
-            ],
+            ),
+            fg_motion=[("spin", orbit_ring, {"rate": 0.35}), ("float", oil_gauge, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -325,12 +279,7 @@ class S33NonOilTotal(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "portcrane.jpg",
-            focus=(0.5, 0.42),
-            darken=0.60,
-            tint=0.34,
-            sat=0.76,
-            blur=2.6,
+            "portcrane.jpg", focus=(0.5, 0.42), darken=0.60, tint=0.34, sat=0.76, blur=2.6,
             scrims=(("top", 0.86, 0.50), ("right", 0.78, 0.52), ("left", 0.78, 0.52), ("bottom", 0.90, 0.54)),
             glow=(0.5, 0.38, (45, 212, 191), 28),
         )
@@ -372,14 +321,8 @@ class S33NonOilTotal(ShotScene):
                 ("فرض المستحيل من غير النفطية", non_oil_pct, f"{round(non_oil_pct)}%", GOLD),
                 ("فرض المستحيل من إيراد النفط", oil_pct, f"{round(oil_pct)}%", CORAL),
             ],
-            max_value=100.0,
-            width=11.10,
-            bar_height=0.11,
-            depth=0.08,
-            row_buff=0.30,
-            label_size=26,
-            value_weight="BOLD",
-            is_percent=True,
+            max_value=100.0, width=11.10, bar_height=0.11, depth=0.08,
+            row_buff=0.30, label_size=26, value_weight="BOLD", is_percent=True,
         )
         for _row in shares_chart.rows:
             if getattr(_row, "value_mob", None) is not None:
@@ -387,23 +330,17 @@ class S33NonOilTotal(ShotScene):
         body = rtl_stack(top_console, sep_rule, shares_chart, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s33.year"), (primary_node, "zoom", "s33.hero"),
+                (VGroup(bridge_grp, bridge_pkts, sep_rule), "create", "s33.approx"),
+                (secondary_node, "zoom", "s33.approx"), (shares_chart, "up", "s33.customs"),
+            ],
+            motion=lambda scene: scene.play(
                 ShowPassingFlash(bridge_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.95),
                 LaggedStart(Indicate(primary_node, color=TEAL, scale_factor=1.05), Indicate(secondary_node, color=GOLD, scale_factor=1.05), lag_ratio=0.22, run_time=0.95),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s33.year"),
-                (primary_node, "zoom", "s33.hero"),
-                (VGroup(bridge_grp, bridge_pkts, sep_rule), "create", "s33.approx"),
-                (secondary_node, "zoom", "s33.approx"),
-                (shares_chart, "up", "s33.customs"),
-            ],
-            motion=go,
+            ),
             fg_motion=[
                 ("float", rate_badge, {"amp": 0.025, "freq": 1.5}),
                 ("pulse", rate_box, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.2}),
@@ -419,12 +356,7 @@ class S33bHalfOilDay(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s33b_half_oil_day_export.jpg",
-            focus=(0.5, 0.45),
-            darken=0.38,
-            tint=0.40,
-            sat=0.76,
-            blur=2.8,
+            "s33b_half_oil_day_export.jpg", focus=(0.5, 0.45), darken=0.38, tint=0.40, sat=0.76, blur=2.8,
             scrims=(("top", 0.88, 0.52), ("bottom", 0.90, 0.56), ("left", 0.92, 0.62), ("right", 0.84, 0.55)),
             glow=(0.62, 0.40, (240, 180, 41), 18),
         )
@@ -434,17 +366,14 @@ class S33bHalfOilDay(ShotScene):
         dial_bg = Circle(radius=1.08, fill_color=_SURFACE_DARK, fill_opacity=0.92, stroke_color=GOLD, stroke_width=2.0)
         half_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi, stroke_color=TEAL, stroke_width=2.4, stroke_opacity=0.88)
         tax_arc = Arc(radius=0.88, start_angle=math.pi / 2.0, angle=-math.pi * (84.0 / 114.0), stroke_color=SKY, stroke_width=2.4, stroke_opacity=0.95)
-        ticks = VGroup(
-            *[
-                Line(
-                    [(0.94 if h % 3 == 0 else 0.98) * math.cos(math.pi / 2.0 - h * math.pi / 6.0), (0.94 if h % 3 == 0 else 0.98) * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
-                    [1.04 * math.cos(math.pi / 2.0 - h * math.pi / 6.0), 1.04 * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
-                    color=GOLD if h % 3 == 0 else CREAM,
-                    stroke_width=2.2 if h % 3 == 0 else 1.2,
-                )
-                for h in range(12)
-            ]
-        )
+        ticks = VGroup(*[
+            Line(
+                [(0.94 if h % 3 == 0 else 0.98) * math.cos(math.pi / 2.0 - h * math.pi / 6.0), (0.94 if h % 3 == 0 else 0.98) * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
+                [1.04 * math.cos(math.pi / 2.0 - h * math.pi / 6.0), 1.04 * math.sin(math.pi / 2.0 - h * math.pi / 6.0), 0],
+                color=GOLD if h % 3 == 0 else CREAM, stroke_width=2.2 if h % 3 == 0 else 1.2,
+            )
+            for h in range(12)
+        ])
         hand = Line([0, 0, 0], [0.64 * math.cos(math.pi / 2.0 - 2.3), 0.64 * math.sin(math.pi / 2.0 - 2.3), 0], color=CORAL, stroke_width=3.4)
         pivot = Dot(radius=0.075, color=GOLD)
         clock_dial = VGroup(dial_bg, half_arc, tax_arc, ticks, hand, pivot)
@@ -455,13 +384,7 @@ class S33bHalfOilDay(ShotScene):
                 ("نصف يوم نفطي", 114, "114 مليون دولار", TEAL),
                 (f"ضريبة أرباح ({ar_numeric_expr('10%')})", PROFIT_TAX_LOW_MILLIONS, f"{PROFIT_TAX_LOW_MILLIONS} مليون دولار", SKY),
             ],
-            max_value=228.0,
-            width=8.25,
-            bar_height=0.11,
-            depth=0.08,
-            row_buff=0.30,
-            label_size=26,
-            value_weight="BOLD",
+            max_value=228.0, width=8.25, bar_height=0.11, depth=0.08, row_buff=0.30, label_size=26, value_weight="BOLD",
         )
         for _row in chart.rows:
             if getattr(_row, "value_mob", None) is not None:
@@ -475,24 +398,17 @@ class S33bHalfOilDay(ShotScene):
 
         attach_fg_updater(self, hand, lambda m, dt: m.rotate(-0.65 * dt, about_point=pivot.get_center()), kind="spin")
 
-        def go(scene):
-            scene.play(
+        cine(
+            self, plate_mob,
+            [
+                (hdr, "right", "s33b.day"), (clock_dial, "grow", "s33b.day"),
+                (chart.rows[0], "right", "s33b.day"), (chart.rows[1], "right", "s33b.half"),
+                (chart.rows[2], "right", "s33b.tax"), (takeaway, "up", "s33b.half"),
+            ],
+            motion=lambda scene: scene.play(
                 Flash(clock_dial.get_center(), color=GOLD, line_length=0.20, flash_radius=0.95, run_time=0.60),
                 LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.03) for r in chart.rows], lag_ratio=0.16, run_time=0.90),
-            )
-
-        cine(
-            self,
-            plate_mob,
-            [
-                (hdr, "right", "s33b.day"),
-                (clock_dial, "grow", "s33b.day"),
-                (chart.rows[0], "right", "s33b.day"),
-                (chart.rows[1], "right", "s33b.half"),
-                (chart.rows[2], "right", "s33b.tax"),
-                (takeaway, "up", "s33b.half"),
-            ],
-            motion=go,
+            ),
             fg_motion=[("float", clock_dial, {"amp": 0.03, "freq": 1.5})],
         )
 
@@ -505,13 +421,8 @@ class S34CustomsAlone(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "container_lift.jpg",
-            crop=(0.025, 0.125, 0.975, 0.925),
-            focus=(0.5, 0.5),
-            darken=0.50,
-            tint=0.36,
-            sat=0.58,
-            blur=3.6,
+            "container_lift.jpg", crop=(0.025, 0.125, 0.975, 0.925), focus=(0.5, 0.5),
+            darken=0.50, tint=0.36, sat=0.58, blur=3.6,
             scrims=(("top", 0.84, 0.46), ("bottom", 0.88, 0.52), ("left", 0.65, 0.48), ("right", 0.65, 0.48)),
         )
         grid = rtl_grid()
@@ -556,23 +467,17 @@ class S34CustomsAlone(ShotScene):
         body = rtl_stack(main_split, threshold_note, buff=0.36, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
-        def go(scene):
-            scene.play(
-                Wiggle(lifted_assembly, scale_value=1.05, rotation_angle=0.03, n_wiggles=2, run_time=0.95),
-                Indicate(metrics_col, color=GOLD, scale_factor=1.04, run_time=0.85),
-            )
-
         cine(
-            self,
-            plate_mob,
+            self, plate_mob,
             [
-                (hdr, "right", "s34.cables"),
-                (VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley), "grow", "s34.box"),
-                (lifted_assembly, "drop", "s34.box"),
-                (metrics_col, "zoom", "s34.approx"),
+                (hdr, "right", "s34.cables"), (VGroup(quay, c_bot1, c_bot2, c_mid, boom, trolley), "grow", "s34.box"),
+                (lifted_assembly, "drop", "s34.box"), (metrics_col, "zoom", "s34.approx"),
                 (threshold_note, "up", "s34.quay_gold"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Wiggle(lifted_assembly, scale_value=1.05, rotation_angle=0.03, n_wiggles=2, run_time=0.95),
+                Indicate(metrics_col, color=GOLD, scale_factor=1.04, run_time=0.85),
+            ),
             fg_motion=[
                 ("float", lifted_assembly, {"amp": 0.055, "freq": 1.6}),
                 ("pulse", trolley, {"base_opacity": 0.85, "amp": 0.14, "freq": 2.2}),
@@ -589,12 +494,7 @@ class S35FarFromSecond(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s35_digital_vs_oil_gap.jpg",
-            focus=(0.5, 0.45),
-            darken=0.28,
-            tint=0.42,
-            sat=0.58,
-            blur=3.2,
+            "s35_digital_vs_oil_gap.jpg", focus=(0.5, 0.45), darken=0.28, tint=0.42, sat=0.58, blur=3.2,
             scrims=(("top", 0.88, 0.48), ("bottom", 0.92, 0.52), ("left", 0.88, 0.45)),
             glow=(0.72, 0.35, (240, 180, 41), 20),
         )
@@ -623,25 +523,15 @@ class S35FarFromSecond(ShotScene):
         tower_stage.gap_badge = gap_badge
 
         _flat_stage, sep, chart, _flat_note = ch05_build_s35_customs_gap_visual(
-            CUSTOMS_REVENUE_USD_FLOOR_BILLIONS,
-            REPORTED_SAVINGS_MILLIONS,
-            PROFIT_TAX_LOW_MILLIONS,
+            CUSTOMS_REVENUE_USD_FLOOR_BILLIONS, REPORTED_SAVINGS_MILLIONS, PROFIT_TAX_LOW_MILLIONS,
         )
         note = takeaway_strip("التوفير لا يُجمع مع الضريبة كإيراد جديد", CORAL, width=11.00)
         top_split = rtl_row(tower_stage, sep, chart, buff=0.24, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, note, buff=0.26, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
-        def go(scene):
-            scene.play(
-                Indicate(tower_stage.t_customs, color=GOLD, scale_factor=1.08, run_time=0.80),
-                Indicate(tower_stage.gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
-                ShowPassingFlash(sep.copy().set_stroke(GOLD, width=4.0), time_width=0.5, run_time=0.80),
-            )
-
         cine(
-            self,
-            plate_mob,
+            self, plate_mob,
             [
                 (hdr, "right", "s35.title"),
                 (Group(tower_stage.plinth, tower_stage.t_customs, tower_stage[4], sep, chart.rows[0]), "right", "s35.tower"),
@@ -649,7 +539,11 @@ class S35FarFromSecond(ShotScene):
                 (Group(tower_stage.towers[0], tower_stage[2], tower_stage.gap_badge, chart.rows[2]), "right", "s35.tax"),
                 (note, "up", "s35.tower_lab"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Indicate(tower_stage.t_customs, color=GOLD, scale_factor=1.08, run_time=0.80),
+                Indicate(tower_stage.gap_badge, color=CORAL, scale_factor=1.12, run_time=0.80),
+                ShowPassingFlash(sep.copy().set_stroke(GOLD, width=4.0), time_width=0.5, run_time=0.80),
+            ),
             fg_motion=[
                 ("float", tower_stage.towers, {"amp": 0.03, "freq": 1.5}),
                 ("pulse", tower_stage.plinth, {"base_opacity": 0.82, "amp": 0.14, "freq": 2.0}),
@@ -666,37 +560,19 @@ class S36WhyMinistry(ShotScene):
 
     def construct(self):
         plate_mob = CH05_PLATES.plate2(
-            "s36_why_ministry_born.jpg",
-            focus=(0.5, 0.45),
-            darken=0.56,
-            tint=0.36,
-            sat=0.75,
-            blur=2.6,
+            "s36_why_ministry_born.jpg", focus=(0.5, 0.45), darken=0.56, tint=0.36, sat=0.75, blur=2.6,
             scrims=(("top", 0.88, 0.50), ("bottom", 0.90, 0.52), ("left", 0.76, 0.52), ("right", 0.76, 0.52)),
-            glow=(0.76, 0.42, (240, 180, 41), 32),
-            w=3840,
-            h=2160,
+            glow=(0.76, 0.42, (240, 180, 41), 32), w=3840, h=2160,
         )
         grid = rtl_grid()
         hdr = grid.header_zone("عائد مفيد.. لكنه ليس الثاني", accent=GOLD, title_size=SIZE.main_title)
 
         scale_prop = balance_scale(
-            beam_half_width=0.56,
-            pillar_height=2.25,
-            base_style="trapezoid",
-            tilt_dy=0.16,
-            pan_radius=0.22,
-            pan_drop=0.48,
-            left_color=CORAL,
-            right_color=TEAL,
-            beam_color=GOLD,
-            pivot_fill=_SURFACE_DARK,
-            pivot_radius=0.15,
-            cord_style="single",
-            show_dots=True,
+            beam_half_width=0.56, pillar_height=2.25, base_style="trapezoid", tilt_dy=0.16,
+            pan_radius=0.22, pan_drop=0.48, left_color=CORAL, right_color=TEAL, beam_color=GOLD,
+            pivot_fill=_SURFACE_DARK, pivot_radius=0.15, cord_style="single", show_dots=True,
         )
-        beam_assembly = scale_prop.beam
-        fulcrum = scale_prop.pivot
+        beam_assembly, fulcrum = scale_prop.beam, scale_prop.pivot
 
         r_head = ar_title("العائد الضريبي", size=SIZE.subhead, color=CREAM, max_width=4.35, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_rule = divider(color=TEAL, width=4.15, opacity=0.55, stroke_width=1.6)
@@ -723,23 +599,17 @@ class S36WhyMinistry(ShotScene):
 
         ch05_attach_sway(self, beam_assembly, max_angle=0.06, freq=1.6)
 
-        def go(scene):
-            scene.play(
-                Wiggle(scale_prop, scale_value=1.05, rotation_angle=0.04, n_wiggles=2, run_time=0.90),
-                Circumscribe(verdict, color=GOLD, fade_out=True, run_time=0.85),
-            )
-
         cine(
-            self,
-            plate_mob,
+            self, plate_mob,
             [
-                (hdr, "right", "s36.useful"),
-                (scale_prop, "grow", "s36.useful"),
-                (right_col, "right", "s36.useful"),
-                (left_col, "up", "s36.second"),
+                (hdr, "right", "s36.useful"), (scale_prop, "grow", "s36.useful"),
+                (right_col, "right", "s36.useful"), (left_col, "up", "s36.second"),
                 (verdict, "up", "s36.which_law"),
             ],
-            motion=go,
+            motion=lambda scene: scene.play(
+                Wiggle(scale_prop, scale_value=1.05, rotation_angle=0.04, n_wiggles=2, run_time=0.90),
+                Circumscribe(verdict, color=GOLD, fade_out=True, run_time=0.85),
+            ),
             fg_motion=[
                 ("float", scale_prop, {"amp": 0.03, "freq": 1.4}),
                 ("pulse", fulcrum, {"base_opacity": 0.85, "amp": 0.15, "freq": 2.2}),

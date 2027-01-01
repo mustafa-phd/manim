@@ -54,19 +54,19 @@ from manim import (
     RoundedRectangle,
     ShowPassingFlash,
     UpdateFromAlphaFunc,
-    ValueTracker,
     VGroup,
 )
 
 from chapters._helpers import (
-    speedometer_gauge,
     ar_paragraph,
     ar_title,
     ch08_10_plate as plate,
     cine_graph_hud as cine,
+    play_motion,
     rtl_grid,
     rtl_row,
     rtl_stack,
+    speedometer_gauge,
 )
 from components import ShotScene
 from components.arabic import ar, ar_body_line
@@ -284,32 +284,20 @@ class S54NotFromZero(ShotScene):
         attach_fg_float(self, hub, amp=0.04, freq=1.5)
         attach_fg_pulse(self, hub_orbit, base_opacity=0.65, amp=0.22, freq=2.2)
 
-        def go(scene):
-            scene.play(
-                Rotate(hub_orbit, angle=math.pi * 1.2, about_point=hub_outer.get_center(), run_time=1.35, rate_func=EASE.standard),
-                *[
-                    MoveAlongPath(d, lnk, run_time=1.25, rate_func=EASE.enter)
-                    for d, lnk in zip(pulse_dots, links)
-                ],
-                LaggedStart(
-                    *[ShowPassingFlash(lnk.copy().set_stroke(GOLD, width=5.0), time_width=0.45) for lnk in links],
-                    lag_ratio=0.12,
-                    run_time=1.30,
-                ),
-            )
-            scene.play(
-                Flash(hub_outer.get_center(), color=GOLD, line_length=0.24, flash_radius=0.95, run_time=0.55),
-                _pulse_seq((p1, p2, p3), scale=1.08, run_time=0.95),
-            )
-
         cine(
-            self,
-            p,
-            hdr,
-            [network_diag, vdiv, left_panel],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", network_diag, {"amp": 0.03, "freq": 1.4})],
+            self, p, hdr, [network_diag, vdiv, left_panel],
+            motion=play_motion(
+                lambda: [
+                    Rotate(hub_orbit, angle=math.pi * 1.2, about_point=hub_outer.get_center(), run_time=1.35, rate_func=EASE.standard),
+                    *[MoveAlongPath(d, lnk, run_time=1.25, rate_func=EASE.enter) for d, lnk in zip(pulse_dots, links)],
+                    LaggedStart(*[ShowPassingFlash(lnk.copy().set_stroke(GOLD, width=5.0), time_width=0.45) for lnk in links], lag_ratio=0.12, run_time=1.30),
+                ],
+                lambda: [
+                    Flash(hub_outer.get_center(), color=GOLD, line_length=0.24, flash_radius=0.95, run_time=0.55),
+                    _pulse_seq((p1, p2, p3), scale=1.08, run_time=0.95),
+                ],
+            ),
+            place_head=False, fg_motion=[("float", network_diag, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -383,28 +371,18 @@ class S55SevenDirectorates(ShotScene):
         pillar_rows.arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
         vdiv = divider(color=C.BORDER, height=max(wheel.height, pillar_rows.height), orientation="v", stroke_width=1.4, opacity=0.38)
-        layout = rtl_row(wheel, vdiv, pillar_rows, buff=0.68, aligned_edge=ORIGIN)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.42)
-
-        def go(scene):
-            scene.play(
-                Rotate(orbit_ring, angle=-math.pi * 1.1, about_point=hub_bg.get_center(), run_time=1.3, rate_func=EASE.standard),
-                LaggedStart(
-                    *[Indicate(sec, color=GOLD, scale_factor=1.08) for sec in wheel_arcs],
-                    lag_ratio=0.25,
-                    run_time=1.2,
-                ),
-            )
-            scene.play(_pulse_seq(pillar_rows, scale=1.05, run_time=0.9))
+        grid.place_in_body(rtl_row(wheel, vdiv, pillar_rows, buff=0.68, aligned_edge=ORIGIN), header_mob=hdr, gap=0.42)
 
         cine(
-            self,
-            p,
-            hdr,
-            [wheel, vdiv, pillar_rows],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", wheel, {"amp": 0.03, "freq": 1.4})],
+            self, p, hdr, [wheel, vdiv, pillar_rows],
+            motion=play_motion(
+                lambda: [
+                    Rotate(orbit_ring, angle=-math.pi * 1.1, about_point=hub_bg.get_center(), run_time=1.3, rate_func=EASE.standard),
+                    LaggedStart(*[Indicate(sec, color=GOLD, scale_factor=1.08) for sec in wheel_arcs], lag_ratio=0.25, run_time=1.2),
+                ],
+                lambda: _pulse_seq(pillar_rows, scale=1.05, run_time=0.9),
+            ),
+            place_head=False, fg_motion=[("float", wheel, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -472,9 +450,9 @@ class S56TheCompany(ShotScene):
         for d, pipe in zip(packet_dots, pipe_lines):
             d.match_x(pipe).match_y(pipe)
 
-        def go(scene):
+        def _scan_sweep():
             x_l, x_r, y_bot, y_top = scan_line.scan_bounds
-            scene.play(
+            return [
                 UpdateFromAlphaFunc(
                     scan_line,
                     lambda m, a: m.put_start_and_end_on(
@@ -483,24 +461,14 @@ class S56TheCompany(ShotScene):
                     ),
                     run_time=1.35,
                 ),
-                *[
-                    MoveAlongPath(d, pipe, run_time=1.25, rate_func=EASE.standard)
-                    for d, pipe in zip(packet_dots, pipe_lines)
-                ],
-            )
-            scene.play(_pulse_seq(rows, scale=1.06, run_time=0.85))
+                *[MoveAlongPath(d, pipe, run_time=1.25, rate_func=EASE.standard) for d, pipe in zip(packet_dots, pipe_lines)],
+            ]
 
         cine(
-            self,
-            p,
-            hdr,
-            [portal_window, vdiv, blueprint_col, packet_dots],
-            motion=go,
+            self, p, hdr, [portal_window, vdiv, blueprint_col, packet_dots],
+            motion=play_motion(_scan_sweep, lambda: _pulse_seq(rows, scale=1.06, run_time=0.85)),
             place_head=False,
-            fg_motion=[
-                ("float", portal_window, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", packet_dots, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
-            ],
+            fg_motion=[("float", portal_window, {"amp": 0.03, "freq": 1.4}), ("pulse", packet_dots, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})],
         )
 
 
@@ -573,14 +541,13 @@ class S57TransferScope(ShotScene):
 
         attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.0)
 
-        def go(scene):
-            tilt = ValueTracker(0.0)
+        def _scale_swing():
             pivot_pt = pivot.get_center().copy()
             r_drop = max(0.18, beam.get_end()[1] - r_anchor.get_top()[1])
             l_drop = max(0.18, beam.get_start()[1] - l_anchor.get_top()[1])
             half_span = beam.get_length() / 2.0
 
-            def _sync_scale(m, alpha):
+            def _sync_scale(_m, alpha):
                 ang = 0.085 * math.sin(alpha * 2.0 * math.pi)
                 dy = math.sin(ang) * half_span * 0.48
                 beam.put_start_and_end_on(
@@ -592,21 +559,15 @@ class S57TransferScope(ShotScene):
                 chain_r.put_start_and_end_on(beam.get_end(), r_pan.anchor.get_top())
                 chain_l.put_start_and_end_on(beam.get_start(), l_pan.anchor.get_top())
 
-            scene.play(
+            return [
                 animate_speedometer_gauge(center_gauge, 78, start_value=22, run_time=0.75),
                 UpdateFromAlphaFunc(scale_rig, _sync_scale, run_time=1.35, rate_func=EASE.standard),
-            )
-            scene.play(animate_speedometer_gauge(center_gauge, 50, start_value=78, run_time=0.65))
-            _ = tilt
+            ]
 
         cine(
-            self,
-            p,
-            hdr,
-            [scale_rig, r_pan, center_gauge, l_pan],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", center_gauge, {"amp": 0.03, "freq": 1.4})],
+            self, p, hdr, [scale_rig, r_pan, center_gauge, l_pan],
+            motion=play_motion(_scale_swing, lambda: animate_speedometer_gauge(center_gauge, 50, start_value=78, run_time=0.65)),
+            place_head=False, fg_motion=[("float", center_gauge, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -686,30 +647,19 @@ class S59WhereFrom(ShotScene):
         attach_fg_spin(self, hub_ring, rate=0.42)
         attach_fg_pulse(self, hub_ring[0], base_opacity=0.45, amp=0.25, freq=2.2)
 
-        def go(scene):
-            scene.play(
-                LaggedStart(
-                    *[ShowPassingFlash(ln.copy().set_stroke(C.CREAM, width=5.5), time_width=0.45) for ln in conduit_tracks],
-                    lag_ratio=0.12,
-                    run_time=1.15,
-                ),
-                ShowPassingFlash(collector_bus.copy().set_stroke(C.CREAM, width=5.5), time_width=0.45, run_time=1.15),
-                ShowPassingFlash(main_trunk.copy().set_stroke(C.CREAM, width=6.0), time_width=0.50, run_time=1.15),
-                LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.05) for r in all_rows], lag_ratio=0.10, run_time=1.25),
-            )
-            scene.play(Indicate(hub_title, color=GOLD, scale_factor=1.06, run_time=0.55))
-
         cine(
-            self,
-            p,
-            hdr,
-            [hub_assembly, bus_grp, flow_pkts, sources_col],
-            motion=go,
+            self, p, hdr, [hub_assembly, bus_grp, flow_pkts, sources_col],
+            motion=play_motion(
+                lambda: [
+                    LaggedStart(*[ShowPassingFlash(ln.copy().set_stroke(C.CREAM, width=5.5), time_width=0.45) for ln in conduit_tracks], lag_ratio=0.12, run_time=1.15),
+                    ShowPassingFlash(collector_bus.copy().set_stroke(C.CREAM, width=5.5), time_width=0.45, run_time=1.15),
+                    ShowPassingFlash(main_trunk.copy().set_stroke(C.CREAM, width=6.0), time_width=0.50, run_time=1.15),
+                    LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.05) for r in all_rows], lag_ratio=0.10, run_time=1.25),
+                ],
+                lambda: Indicate(hub_title, color=GOLD, scale_factor=1.06, run_time=0.55),
+            ),
             place_head=False,
-            fg_motion=[
-                ("float", hub_assembly, {"amp": 0.03, "freq": 1.4}),
-                ("pulse", flow_pkts, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2}),
-            ],
+            fg_motion=[("float", hub_assembly, {"amp": 0.03, "freq": 1.4}), ("pulse", flow_pkts, {"base_opacity": 0.84, "amp": 0.14, "freq": 2.2})],
         )
 
 
@@ -732,66 +682,36 @@ class S60StandaloneOrMerged(ShotScene):
         gear_l.rotate(math.pi / 8.0)
         gears_assembly = VGroup(gear_r, gear_l)
 
-        # Clean boxless split columns (zero RoundedRectangle cards or sharp top_strip bleed)
         def _split_col(title: str, line1: str, line2: str, title_col: str, accent: str) -> VGroup:
-            t_mob = ar_title(
-                title,
-                size=SIZE.card_title,
-                color=title_col,
-                max_width=4.80,
-                alignment="RIGHT",
-                strict_single_line=True,
+            txt = rtl_stack(
+                ar_title(title, size=SIZE.card_title, color=title_col, max_width=4.80, alignment="RIGHT", strict_single_line=True),
+                divider(color=accent, width=4.60, stroke_width=2.6, opacity=0.80),
+                ar_body_line(line1, size=SIZE.body, color=C.CREAM, max_width=4.80, alignment="RIGHT", strict_single_line=True, weight="NORMAL"),
+                ar_body_line(line2, size=SIZE.body, color=C.TEXT_SOFT, max_width=4.80, alignment="RIGHT", strict_single_line=True, weight="NORMAL"),
+                buff=0.22, aligned_edge=RIGHT,
             )
-            rule = divider(color=accent, width=4.60, stroke_width=2.6, opacity=0.80)
-            b1 = ar_body_line(
-                line1,
-                size=SIZE.body,
-                color=C.CREAM,
-                max_width=4.80,
-                alignment="RIGHT",
-                strict_single_line=True,
-                weight="NORMAL",
-            )
-            b2 = ar_body_line(
-                line2,
-                size=SIZE.body,
-                color=C.TEXT_SOFT,
-                max_width=4.80,
-                alignment="RIGHT",
-                strict_single_line=True,
-                weight="NORMAL",
-            )
-            txt = rtl_stack(t_mob, rule, b1, b2, buff=0.22, aligned_edge=RIGHT)
-            bar = divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95)
-            return rtl_row(bar, txt, buff=0.22, aligned_edge=UP)
+            return rtl_row(divider(color=accent, height=txt.height, orientation="v", stroke_width=2.6, opacity=0.95), txt, buff=0.22, aligned_edge=UP)
 
         r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET)
         l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, DIRECTORATE_STRUCTURE_CAVEAT_AR, C.GOLD_LIGHT, GOLD)
         vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         cols_row = rtl_row(r_col, vdiv, l_col, buff=0.38, aligned_edge=UP)
-
-        body = VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36)
-        grid.place_in_body(body, header_mob=hdr, gap=0.36)
+        grid.place_in_body(VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36), header_mob=hdr, gap=0.36)
 
         attach_fg_spin(self, gear_r, rate=0.45)
         attach_fg_spin(self, gear_l, rate=-0.56)
 
-        def go(scene):
-            scene.play(
-                Rotate(gear_r, angle=math.pi * 0.8, about_point=gear_r.get_center(), run_time=1.5, rate_func=EASE.standard),
-                Rotate(gear_l, angle=-math.pi * 1.0, about_point=gear_l.get_center(), run_time=1.5, rate_func=EASE.standard),
-                Indicate(gear_l, color=CORAL, scale_factor=1.08, run_time=1.0),
-            )
-            scene.play(_pulse_seq((r_col, l_col), scale=1.04, run_time=0.85))
-
         cine(
-            self,
-            p,
-            hdr,
-            [gears_assembly, cols_row],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", gears_assembly, {"amp": 0.03, "freq": 1.5})],
+            self, p, hdr, [gears_assembly, cols_row],
+            motion=play_motion(
+                lambda: [
+                    Rotate(gear_r, angle=math.pi * 0.8, about_point=gear_r.get_center(), run_time=1.5, rate_func=EASE.standard),
+                    Rotate(gear_l, angle=-math.pi * 1.0, about_point=gear_l.get_center(), run_time=1.5, rate_func=EASE.standard),
+                    Indicate(gear_l, color=CORAL, scale_factor=1.08, run_time=1.0),
+                ],
+                lambda: _pulse_seq((r_col, l_col), scale=1.04, run_time=0.85),
+            ),
+            place_head=False, fg_motion=[("float", gears_assembly, {"amp": 0.03, "freq": 1.5})],
         )
 
 
@@ -856,37 +776,20 @@ class S61ToolsExisted(ShotScene):
         vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
         outcomes = split_columns(right_col, left_col, buff=0.46, aligned_edge=UP, divider=vdiv)
 
-        body = centered_stack(roof_section, outcomes, buff=0.34)
-        grid.place_in_body(body, header_mob=hdr, gap=0.36)
-
-        def go(scene):
-            scene.play(
-                ShowPassingFlash(rafter_r.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.9),
-                ShowPassingFlash(rafter_l.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.9),
-                Indicate(core_3d, color=GOLD, scale_factor=1.08, run_time=0.9),
-            )
-            scene.play(
-                *[ShowPassingFlash(ln.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5) for ln in c_lines],
-                clash_r.animate.shift(LEFT * 0.10),
-                clash_l.animate.shift(RIGHT * 0.10),
-                run_time=0.75,
-                rate_func=EASE.expressive,
-            )
-            scene.play(
-                clash_r.animate.shift(RIGHT * 0.10),
-                clash_l.animate.shift(LEFT * 0.10),
-                run_time=0.45,
-                rate_func=EASE.standard,
-            )
+        grid.place_in_body(centered_stack(roof_section, outcomes, buff=0.34), header_mob=hdr, gap=0.36)
 
         cine(
-            self,
-            p,
-            hdr,
-            [roof_section, right_col, vdiv, left_col],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", roof_section, {"amp": 0.025, "freq": 1.4})],
+            self, p, hdr, [roof_section, right_col, vdiv, left_col],
+            motion=play_motion(
+                lambda: [
+                    ShowPassingFlash(rafter_r.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.9),
+                    ShowPassingFlash(rafter_l.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5, run_time=0.9),
+                    Indicate(core_3d, color=GOLD, scale_factor=1.08, run_time=0.9),
+                ],
+                (lambda: [*[ShowPassingFlash(ln.copy().set_stroke(C.CREAM, width=5.5), time_width=0.5) for ln in c_lines], clash_r.animate.shift(LEFT * 0.10), clash_l.animate.shift(RIGHT * 0.10)], {"run_time": 0.75, "rate_func": EASE.expressive}),
+                (lambda: [clash_r.animate.shift(RIGHT * 0.10), clash_l.animate.shift(LEFT * 0.10)], {"run_time": 0.45, "rate_func": EASE.standard}),
+            ),
+            place_head=False, fg_motion=[("float", roof_section, {"amp": 0.025, "freq": 1.4})],
         )
 
 
@@ -967,24 +870,13 @@ class S62NameShrunk(ShotScene):
 
         attach_fg_pulse(self, redact_bar, base_opacity=0.85, amp=0.15, freq=2.4)
 
-        def go(scene):
-            scene.play(
-                ShowPassingFlash(r_rule.copy().set_stroke(TEAL, width=4.8), time_width=0.45, run_time=0.95),
-                Create(redact_bar, run_time=0.85, rate_func=EASE.expressive),
-            )
-            scene.play(
-                Indicate(stamp, color=CORAL, scale_factor=1.10, run_time=0.75),
-                Indicate(decree_3d.header_bar, color=GOLD, scale_factor=1.10, run_time=0.75),
-            )
-
         cine(
-            self,
-            p,
-            hdr,
-            [decree_doc, vdiv, browser_doc],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", decree_3d, {"amp": 0.03, "freq": 1.4})],
+            self, p, hdr, [decree_doc, vdiv, browser_doc],
+            motion=play_motion(
+                lambda: [ShowPassingFlash(r_rule.copy().set_stroke(TEAL, width=4.8), time_width=0.45, run_time=0.95), Create(redact_bar, run_time=0.85, rate_func=EASE.expressive)],
+                lambda: [Indicate(stamp, color=CORAL, scale_factor=1.10, run_time=0.75), Indicate(decree_3d.header_bar, color=GOLD, scale_factor=1.10, run_time=0.75)],
+            ),
+            place_head=False, fg_motion=[("float", decree_3d, {"amp": 0.03, "freq": 1.4})],
         )
 
 
@@ -1052,27 +944,16 @@ class S65NotCosmetic(ShotScene):
         link_diag.next_to(vdiv, LEFT, buff=0.92, coor_mask=[1, 0, 0])
         link_diag.match_y(workforce_3d)
         grid.place_in_body(comp, header_mob=hdr, gap=0.44)
-        self.divider = vdiv
-        self.right_icon = workforce_3d
-        self.left_icon = link_diag
-
-        def go(scene):
-            p_dot = Dot(point=seg_r.get_start(), radius=0.08, color=GOLD)
-            scene.play(
-                LaggedStart(*[Indicate(pr, color=C.CREAM, scale_factor=1.12) for pr in pillars_3d], lag_ratio=0.10, run_time=1.25),
-                MoveAlongPath(p_dot, seg_r, run_time=0.95, rate_func=EASE.enter),
-            )
-            scene.play(
-                Indicate(gap_q, color=CORAL, scale_factor=1.35, run_time=0.65),
-                Flash(gap_q.get_center(), color=CORAL, line_length=0.20, flash_radius=0.35, run_time=0.55),
-            )
+        self.divider, self.right_icon, self.left_icon = vdiv, workforce_3d, link_diag
 
         cine(
-            self,
-            p,
-            hdr,
-            [right_unit, vdiv, left_unit],
-            motion=go,
-            place_head=False,
-            fg_motion=[("float", workforce_3d, {"amp": 0.03, "freq": 1.4})],
+            self, p, hdr, [right_unit, vdiv, left_unit],
+            motion=play_motion(
+                lambda: [
+                    LaggedStart(*[Indicate(pr, color=C.CREAM, scale_factor=1.12) for pr in pillars_3d], lag_ratio=0.10, run_time=1.25),
+                    MoveAlongPath(Dot(point=seg_r.get_start(), radius=0.08, color=GOLD), seg_r, run_time=0.95, rate_func=EASE.enter),
+                ],
+                lambda: [Indicate(gap_q, color=CORAL, scale_factor=1.35, run_time=0.65), Flash(gap_q.get_center(), color=CORAL, line_length=0.20, flash_radius=0.35, run_time=0.55)],
+            ),
+            place_head=False, fg_motion=[("float", workforce_3d, {"amp": 0.03, "freq": 1.4})],
         )
