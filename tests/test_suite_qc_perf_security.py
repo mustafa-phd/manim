@@ -5676,6 +5676,49 @@ def test_freshness_shared_chapter_index_and_content_dump_memoization(tmp_path: P
     assert len(dump_calls) == 2
 
 
+def test_qc_retention_shot_boundary_overrun_and_live_beats_reachability_audits(tmp_path: Path, write_files):
+    """QC passes on iraq-digital-govt and flags injected shot-boundary overruns and live_beats-blocked extra_cues."""
+    checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
+    assert checks > 0 and viols == [], viols
+    buggy_sh = (
+        "def _is_overlay_cue_key(scene, key):\n"
+        "    return any(isinstance(s, dict) and s.get('cue_key') == key for s in (getattr(scene, '_pending_visual_rehooks', None) or ()))\n"
+        "def _next_shot_boundary(scene, consumed_keys, *, shot_prefixes=(), shot_id=None, hard_end=None):\n"
+        "    ct = getattr(scene, 'cue_times', None) or {}\n"
+        "    vals = [float(v) for k, v in ct.items() if k not in consumed_keys and not _is_overlay_cue_key(scene, k) and float(v) >= _scene_now(scene) - 1e-4]\n"
+        "    return min(vals) if vals else None\n"
+        "def _cine_engine(live_beats=None):\n"
+        "    if live_beats is not None:\n"
+        "        _run_live_beats()\n"
+        "    else:\n"
+        "        _run_budgeted_micro_beats()\n"
+        "def _reveal_show_body(): _complete_revealed_cue()\n"
+        "def _reveal_cued_body(): _complete_revealed_cue()\n"
+        "def _reveal_graph_body(): _complete_revealed_cue()\n"
+        "def _reveal_linear_body(): _complete_revealed_cue()\n"
+        "def _derive_live_beats_budget(scene): return _is_overlay_cue_key(scene, 'k')\n"
+    )
+    drivers_src = (
+        "CH01_WORD_CUES = [('s01.a', 'كلمة اولى', 0.5), ('s01.beat2', 'كلمة ثانية', 2.0), ('s02.start', 'كلمة ثالثة', 4.0), ('s03.end', 'كلمة رابعة', 6.5)]\n"
+        "class Chapter01:\n    SHOTS = (S01Demo, S02Next)\n"
+        "    RETENTION_BEATS = (('s02.start', 'rehook s02', 'rehook_pattern_interrupt', {'text': 'عنوان'}),)\n"
+        "    CAMERA_FOCUS_PUSHES = {'S01Demo': focus(extra_cues=('s01.beat2',))}\n"
+    )
+    write_files({
+        "components/shot_helpers.py": buggy_sh,
+        "videos/demo/script_segments.json": json.dumps({"timeline_duration_s": 8.0, "gap_s": 0.1, "segments": [{"chapter": 1, "kind": "narration", "ar": "كلمة اولى كلمة ثانية كلمة ثالثة كلمة رابعة"}]}),
+        "videos/demo/chapters/drivers.py": drivers_src,
+        "videos/demo/chapters/shots01_demo.py": "class S01Demo:\n    def construct(self):\n        show(self, 'S01', live_beats=lambda: [])\nclass S02Next:\n    def construct(self): pass\n",
+    })
+    joined = "\n".join(qc_local._audit_aligned_retention_and_pacing(tmp_path, tmp_path / "videos" / "demo")[1])
+    assert "retention beat causes _next_shot_boundary overrun" in joined
+    assert "places _run_budgeted_micro_beats in live_beats else-branch" in joined
+    assert "extra_cue 's01.beat2' is unreachable because live_beats blocks _run_budgeted_micro_beats" in joined
+    assert "_reveal_show_body does not sync consumed cues" in joined
+    assert "_derive_live_beats_budget excludes overlay cues" in joined
+
+
+
 
 
 
