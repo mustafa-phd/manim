@@ -1138,6 +1138,7 @@ def generate_captions(script_path=SCRIPT_PATH, out_dir=None, wps=2.35, *, episod
             en_ttml_path=en_ttml,
             episode_slug=ep_slug,
             segments_path=seg_path,
+            shot_cuts=eff_shot_cuts,
         )
         return ar_srt, ar_vtt, int(ar_rep["cue_count"]), []
     return audio_master.generate_captions_for_profile(

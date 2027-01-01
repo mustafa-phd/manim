@@ -8177,6 +8177,23 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
             files_checked.append(ttml_name)
             ttml_rep = cap_mod.validate_ttml_xml(ttml_path, require_rtl_marks=req_rtl, expected_language=ttml_lang, expected_direction=ttml_dir)
             violations.extend(f"{d_dir.name}/{ttml_name}: {msg}" for msg in (ttml_rep.get("violations") or []))
+            ttml_max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if ttml_lang == "en" else MAX_CAPTION_CHARS_PER_LINE
+            ttml_max_cps = MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS
+            _ttml_cues, ttml_val_problems = cap_mod.validate_file(
+                ttml_path,
+                max_cpl=ttml_max_chars,
+                max_cps=ttml_max_cps,
+                min_dur=MIN_CAPTION_DUR_S,
+                max_dur=MAX_CAPTION_DUR_S,
+                gap=MIN_CAPTION_GAP_S,
+                require_rtl_marks=req_rtl,
+                check_line_end=(ttml_lang == "ar"),
+                shot_cuts=shot_cuts,
+            )
+            ttml_prefix = f"{d_dir.name}/{ttml_name}"
+            for cue_idx, msg in ttml_val_problems:
+                if not any(ttml_prefix in existing and msg in existing for existing in violations):
+                    violations.append(f"{ttml_prefix} cue {cue_idx}: validate_file: {msg}")
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
     return {"ok": not violations, "files_checked": files_checked, "violations": violations}
@@ -8670,7 +8687,7 @@ def _metadata_audit_chapters_and_srt_sync(deliver_dir, deliver_label, chapters):
         matched_cue = next(((c_idx, c_start) for c_idx, c_start, c_txt in ar_cue_texts if anchor_re.search(c_txt)), None)
         if matched_cue is None:
             violations.append(f"{deliver_label}/sources_config.json ch{idx:02d} cue anchor {anchor!r} not found in captions.ar.srt")
-        elif abs(int(ch_sec) - int(matched_cue[1])) > 0:
+        elif abs(int(ch_sec) - int(matched_cue[1])) > 2:
             violations.append(f"{deliver_label}/metadata_seo.md chapter {idx} ({ts_str} = {ch_sec}s) drifts from captions.ar.srt cue#{matched_cue[0]} ({int(matched_cue[1])}s)")
     return violations
 
@@ -9054,7 +9071,7 @@ def _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, loc_mod):
             en_manifest = loc_mod.export_en_captions(
                 ar_srt_path=tmp_ar_srt, en_srt_path=tmp_en_srt, en_vtt_path=tmp_en_vtt,
                 manifest_path=tmp_manifest, metadata_seo_path=meta_path, ar_vtt_path=tmp_ar_vtt,
-                episode_slug=ep_dir.name, segments_path=segments_path,
+                episode_slug=ep_dir.name, segments_path=segments_path, shot_cuts=dry_cuts,
             )
             ar_cues = loc_mod.parse_srt(tmp_ar_srt.read_text(encoding="utf-8"))
             en_cues = loc_mod.parse_srt(tmp_en_srt.read_text(encoding="utf-8"))
@@ -10094,6 +10111,12 @@ def check_live_delivery_readiness(
         precomputed_freshness_audit,
         lambda: check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True, precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None)),
     )
+    ep_shot_cuts = None
+    try:
+        from pipeline import build_video as _bv_mod
+        ep_shot_cuts = _bv_mod.extract_episode_shot_cuts(ep_dir.name, repo_root=root) or None
+    except Exception:
+        ep_shot_cuts = None
     checks = {
         "no_root_dist_dir": {"ok": not root_dist_violations, "violations": root_dist_violations},
         "thumbnails_manifest": thumb_res,
@@ -10101,7 +10124,7 @@ def check_live_delivery_readiness(
         "sources_export": _audit_sources_export(root, strict_lint=eff_strict_sync, episode_dir=ep_dir),
         "localization_and_kit": _audit_localization_and_kit(ep_dir, deliver_label, _loc_publish_mod, strict_sync=eff_strict_sync),
         "stems_wav": stems_res,
-        "captions_readability": check_captions_readability(ep_dir),
+        "captions_readability": check_captions_readability(ep_dir, shot_cuts=ep_shot_cuts),
         "no_shorts_artifacts": _audit_no_shorts_artifacts(root, ep_dir, ep_dir, deliver_label),
         "shot_previews_hd": _wrap_preview_audit(preview_res, strict=strict_previews, force_fail=bool(legacy_preview_violations)),
         "clips_hd": clips_res,

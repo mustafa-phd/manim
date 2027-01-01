@@ -1,2003 +1,2431 @@
 1
-00:00:00,000 --> 00:00:02,315
+00:00:00,000 --> 00:00:02,269
 Your paperwork & wallet: today's test.
 
 2
-00:00:02,415 --> 00:00:03,525
+00:00:02,369 --> 00:00:03,479
 [SFX: Intro music]
 
 3
-00:00:03,625 --> 00:00:07,645
+00:00:03,579 --> 00:00:07,522
 Iraq's Digital Economy Ministry: with
 Iraq Pass & cloud computing,
 
 4
-00:00:07,745 --> 00:00:12,435
-and Google Cloud talks—will it end
-paper? Or will his app fees
+00:00:07,622 --> 00:00:10,251
+and Google Cloud
+talks—will it end paper? Or
 
 5
-00:00:12,535 --> 00:00:16,920
+00:00:10,335 --> 00:00:12,466
+will his app fees
+
+6
+00:00:12,566 --> 00:00:16,949
 raise delivery costs, or open new posts
 & allowances, as MP
 
-6
-00:00:17,020 --> 00:00:21,162
+7
+00:00:17,049 --> 00:00:21,188
 Hayam Al-Yasiri warned? Big vow:
 #2 after oil in state revenue.
 
-7
-00:00:21,272 --> 00:00:25,586
+8
+00:00:21,272 --> 00:00:25,602
 On the GovTech Maturity Index, Iraq
 scores below half out of 100.
 
-8
-00:00:25,686 --> 00:00:30,315
+9
+00:00:25,686 --> 00:00:30,286
 Writing was born here on clay tablets.
 Yet citizens still chase paper files.
 
-9
-00:00:30,415 --> 00:00:34,800
+10
+00:00:30,386 --> 00:00:34,744
 A reported slogan says: 'Where writing
 began, the digital state begins'—
 
-10
-00:00:34,900 --> 00:00:39,651
-no official source. Not the slogan:
-who pays, and who benefits?
-
 11
-00:00:39,751 --> 00:00:44,319
+00:00:34,844 --> 00:00:39,080
+no official source. Not
+the slogan: who pays, and who
+
+12
+00:00:39,164 --> 00:00:39,998
+benefits?
+
+13
+00:00:40,098 --> 00:00:44,525
 Minister Mohammed Al-Darraji said at
 Al-Thabat Forum on Nov 4, and repeated
 
-12
-00:00:44,419 --> 00:00:49,048
+14
+00:00:44,625 --> 00:00:49,111
 Nov 6: his ministry will be #2 after oil
 in revenues. He said: not ambition,
 
-13
-00:00:49,148 --> 00:00:53,290
-but duty. What is #2? By what year?
-Per his statement, it operates
+15
+00:00:49,211 --> 00:00:50,746
+but duty. What is #2? By
 
-14
-00:00:53,390 --> 00:00:57,532
+16
+00:00:50,830 --> 00:00:53,248
+what year? Per his statement, it operates
+
+17
+00:00:53,348 --> 00:00:57,358
 by Parliament & Cabinet decisions,
 with no published law on powers
 
-15
-00:00:57,632 --> 00:01:02,139
+18
+00:00:57,458 --> 00:01:01,822
 and no disclosed cost. We run 3 tests:
 the math, the law on the ground,
 
-16
-00:01:02,239 --> 00:01:07,172
+19
+00:01:01,922 --> 00:01:06,700
 and one mobile transaction. Test 1:
 the math, across its four goals,
 
-17
-00:01:07,272 --> 00:01:11,475
+20
+00:01:06,800 --> 00:01:10,869
 one by one, as math stems.
 Before the verdict, supporters' best case,
 
-18
-00:01:11,575 --> 00:01:16,082
-from the minister to digital expert
-Ahmad Kadhim. Parliament voted Oct 15,
+21
+00:01:10,969 --> 00:01:13,387
+from the minister to digital expert Ahmad
 
-19
-00:01:16,182 --> 00:01:20,263
+22
+00:01:13,471 --> 00:01:15,420
+Kadhim. Parliament voted Oct 15,
+
+23
+00:01:15,504 --> 00:01:19,462
 2026 for Digital Economy, Governance,
 Science and Technology.
 
-20
-00:01:20,363 --> 00:01:24,748
+24
+00:01:19,546 --> 00:01:23,800
 Its site calls it only the Ministry
 of Digital Economy & Governance.
 
-21
-00:01:24,848 --> 00:01:28,807
+25
+00:01:23,884 --> 00:01:27,725
 A second slogan is cited: 'From Clay
 to Light,' with a Nov 7
 
-22
-00:01:28,907 --> 00:01:33,170
+26
+00:01:27,809 --> 00:01:31,945
 2026 launch, with no published official
 source. Two cited phrases,
 
-23
-00:01:33,270 --> 00:01:37,229
+27
+00:01:32,029 --> 00:01:35,869
 or two wordings for one identity?
 It needs clarity. Names matter:
 
-24
-00:01:37,329 --> 00:01:41,897
-they define who is inside or outside,
-its powers, and its cost. These goals
+28
+00:01:35,953 --> 00:01:39,556
+they define who is inside or
+outside, its powers, and its
 
-25
-00:01:41,997 --> 00:01:46,443
+29
+00:01:39,640 --> 00:01:40,729
+cost. These goals
+
+30
+00:01:40,829 --> 00:01:45,502
 weren't one list; we gathered them from
 statements: Iraq Pass, zero cash,
 
-26
-00:01:46,543 --> 00:01:50,989
+31
+00:01:45,602 --> 00:01:50,275
 data localization on a national cloud,
 and #2 after oil.
 
-27
-00:01:51,089 --> 00:01:55,840
+32
+00:01:50,375 --> 00:01:55,369
 At the Forum on Dec 7, he also listed
 personal data protection as a main duty.
 
-28
-00:01:55,940 --> 00:02:00,569
+33
+00:01:55,469 --> 00:02:00,335
 Data protection isn't a 4th goal; it
 pairs with localization & governance.
 
-29
-00:02:00,669 --> 00:02:04,202
+34
+00:02:00,440 --> 00:02:03,856
 That's the goal map; now we test each.
 Goal 1: Iraq Pass.
 
-30
-00:02:04,302 --> 00:02:08,748
+35
+00:02:03,940 --> 00:02:08,240
 Nov 6, the minister noted launch prep—
 yet no launch date or service list
 
-31
-00:02:08,848 --> 00:02:12,990
-has appeared. Before it, Ur Portal has
-existed since 2021.
+36
+00:02:08,324 --> 00:02:09,738
+has appeared. Before it,
 
-32
-00:02:13,090 --> 00:02:17,536
-In an April 2025 gov media release,
-its services reached 1,048:
+37
+00:02:09,822 --> 00:02:12,542
+Ur Portal has existed since 2021.
 
-33
-00:02:17,636 --> 00:02:22,265
+38
+00:02:12,642 --> 00:02:14,394
+In an April 2025 gov media
+
+39
+00:02:14,478 --> 00:02:17,034
+release, its services reached 1,048:
+
+40
+00:02:17,134 --> 00:02:21,652
 591 electronic and 457 paper-based.
 That was that release's count,
 
-34
-00:02:22,365 --> 00:02:26,872
-not today's. A paper service counted on
-an e-portal? Still, a base exists;
+41
+00:02:21,752 --> 00:02:24,488
+not today's. A paper service counted on an
 
-35
-00:02:26,972 --> 00:02:31,296
+42
+00:02:24,572 --> 00:02:26,413
+e-portal? Still, a base exists;
+
+43
+00:02:26,513 --> 00:02:30,732
 the ministry isn't starting from zero.
 The National Center for Digital
 
-36
-00:02:31,396 --> 00:02:35,781
+44
+00:02:30,832 --> 00:02:35,111
 Transformation took over National Data
 Center duties in November 2025,
 
-37
-00:02:35,881 --> 00:02:39,779
+45
+00:02:35,211 --> 00:02:39,014
 per published rules. Is Ur Portal
 included in that transfer?
 
-38
-00:02:39,879 --> 00:02:43,960
-Published text must name it. Test:
-will Iraq Pass unify or copy Ur?
+46
+00:02:39,114 --> 00:02:40,540
+Published text must name
 
-39
-00:02:44,060 --> 00:02:48,263
-Note: Health used this name earlier
-for COVID tests and certificates,
+47
+00:02:40,624 --> 00:02:43,166
+it. Test: will Iraq Pass unify or copy Ur?
 
-40
-00:02:48,363 --> 00:02:52,383
-so the name needs clear distinction.
-The bigger question is next:
+48
+00:02:43,266 --> 00:02:44,295
+Note: Health used
 
-41
-00:02:52,483 --> 00:02:56,686
-even with one app, how does Iraq reach
-zero cash when most money sits
+49
+00:02:44,379 --> 00:02:47,535
+this name earlier for
+COVID tests and certificates,
 
-42
-00:02:56,786 --> 00:03:01,049
+50
+00:02:47,635 --> 00:02:50,433
+so the name needs clear
+distinction. The bigger
+
+51
+00:02:50,517 --> 00:02:51,846
+question is next:
+
+52
+00:02:51,946 --> 00:02:55,450
+even with one app, how does
+Iraq reach zero cash when most
+
+53
+00:02:55,534 --> 00:02:56,378
+money sits
+
+54
+00:02:56,478 --> 00:03:00,667
 outside banks? That leads to Goal 2,
 before the sharpest math figure.
 
-43
-00:03:01,149 --> 00:03:05,717
+55
+00:03:00,796 --> 00:03:05,213
 Goal 2: zero cash. The minister said
 currency issuance is CBI's alone;
 
-44
-00:03:05,817 --> 00:03:10,324
-the ministry's role is technical support.
+56
+00:03:05,313 --> 00:03:06,315
+the ministry's
+
+57
+00:03:06,399 --> 00:03:09,728
+role is technical support.
 PM financial advisor Mudher
 
-45
-00:03:10,424 --> 00:03:14,687
+58
+00:03:09,828 --> 00:03:13,991
 Mohammed Salih said the e-dinar is
 a digital extension, not new cash.
 
-46
-00:03:14,787 --> 00:03:19,355
-So monetary tools aren't the ministry's
-alone. In Sept 2026 CBI-cited data,
+59
+00:03:14,091 --> 00:03:17,600
+So monetary tools aren't the
+ministry's alone. In Sept 2026
 
-47
-00:03:19,455 --> 00:03:23,962
+60
+00:03:17,684 --> 00:03:18,769
+CBI-cited data,
+
+61
+00:03:18,869 --> 00:03:23,592
 about 94% of issued currency
 sat outside banks.
 
-48
-00:03:24,062 --> 00:03:28,508
+62
+00:03:23,692 --> 00:03:28,351
 That doesn't separate circulation from
 hoarding, nor measure e-payments.
 
-49
-00:03:28,608 --> 00:03:32,506
+63
+00:03:28,451 --> 00:03:32,534
 Does 'zero cash' mean literal zero
 or cutting cash? Either way,
 
-50
-00:03:32,606 --> 00:03:35,835
+64
+00:03:32,634 --> 00:03:36,015
 it needs a plan for bank trust
 with a published date.
 
-51
-00:03:35,935 --> 00:03:40,381
+65
+00:03:36,099 --> 00:03:40,443
 Goal 3: data localization. The National
 Data Center opened in August
 
-52
-00:03:40,481 --> 00:03:45,354
+66
+00:03:40,543 --> 00:03:45,304
 2023, showing stages of a national cloud
 to host agency systems inside Iraq.
 
-53
-00:03:45,454 --> 00:03:49,717
+67
+00:03:45,404 --> 00:03:47,665
 On Dec 6, Erem Business wrote that the
+
+68
+00:03:47,749 --> 00:03:50,831
 National Center for Digital
 
-54
-00:03:49,817 --> 00:03:54,080
+69
+00:03:50,915 --> 00:03:53,149
 Transformation gives it to agencies.
+
+70
+00:03:53,233 --> 00:03:55,354
 On Dec 13, 2026, the minister met
 
-55
-00:03:54,180 --> 00:03:59,053
+71
+00:03:55,438 --> 00:04:00,151
 Google's regional head & UK Commercis.
 Per the ministry's statement,
 
-56
-00:03:59,153 --> 00:04:03,843
+72
+00:04:00,235 --> 00:04:04,771
 Commercis is a certified Google regional
 partner. They announced MoU prep for
 
-57
-00:04:03,943 --> 00:04:08,511
+73
+00:04:04,855 --> 00:04:09,273
 cloud and data centers. He asked Google
 for an Iraq office—just a request.
 
-58
-00:04:08,611 --> 00:04:12,692
+74
+00:04:09,357 --> 00:04:13,303
 The next day, per the ministry, it signed
 a cooperation MoU with
 
-59
-00:04:12,792 --> 00:04:17,177
+75
+00:04:13,387 --> 00:04:17,629
 Commercis for a national cloud, data
 center, and Iraqi staff training.
 
-60
-00:04:17,277 --> 00:04:21,601
+76
+00:04:17,713 --> 00:04:21,895
 Per the ministry, Google showed
 readiness to invest—yet readiness
 
-61
-00:04:21,701 --> 00:04:26,269
-and an MoU aren't a working center.
-Google gave no binding sum or date.
+77
+00:04:21,979 --> 00:04:25,572
+and an MoU aren't a working
+center. Google gave no binding
 
-62
-00:04:26,369 --> 00:04:30,693
+78
+00:04:25,656 --> 00:04:26,568
+sum or date.
+
+79
+00:04:26,668 --> 00:04:31,284
 Finish what exists or start a parallel
 track? At what cost? Whose data?
 
-63
-00:04:30,793 --> 00:04:34,265
+80
+00:04:31,368 --> 00:04:34,726
 Now Goal 4: the math deciding '#2 after
 oil.'
 
-64
-00:04:34,365 --> 00:04:35,425
+81
+00:04:34,826 --> 00:04:35,886
 [SFX: Counter]
 
-65
-00:04:35,525 --> 00:04:40,398
+82
+00:04:35,986 --> 00:04:40,701
 Reports on the Oct 2026 vote and oath
 cited a quote tied to the minister:
 
-66
-00:04:40,498 --> 00:04:44,579
+83
+00:04:40,801 --> 00:04:44,749
 about $4 billion for e-commerce, with
 no specific year stated.
 
-67
-00:04:44,679 --> 00:04:48,577
+84
+00:04:44,849 --> 00:04:48,621
 On Nov 4, he cited five-and-a-half
 billion dollars for 2025.
 
-68
-00:04:48,677 --> 00:04:52,819
+85
+00:04:48,721 --> 00:04:52,729
 On Nov 21, the figure appeared in INA
 and NINA
 
-69
-00:04:52,919 --> 00:04:57,122
+86
+00:04:52,829 --> 00:04:56,896
 in dinars for 2025: 5.6 billion.
 Two days later
 
-70
-00:04:57,222 --> 00:05:01,729
-Al-Masalah wrote dollars. Dinars was
-likely a unit error, not a 2nd quote.
+87
+00:04:56,996 --> 00:04:58,882
+Al-Masalah wrote dollars. Dinars
 
-71
-00:05:01,829 --> 00:05:05,179
+88
+00:04:58,966 --> 00:05:01,449
+was likely a unit error, not a 2nd quote.
+
+89
+00:05:01,533 --> 00:05:04,785
 Because in dinars, at CBI's official
 bank selling rate,
 
-72
-00:05:05,279 --> 00:05:09,238
+90
+00:05:04,869 --> 00:05:08,713
 1,510 per dollar, it equals only about
 3.7 million dollars.
 
-73
-00:05:09,338 --> 00:05:13,358
+91
+00:05:08,797 --> 00:05:12,700
 That's $3.7M. So reported figures went:
 $4 billion,
 
-74
-00:05:13,458 --> 00:05:17,539
+92
+00:05:12,784 --> 00:05:16,746
 then 5.5, then $5.6 billion.
 New data
 
-75
-00:05:17,639 --> 00:05:21,902
+93
+00:05:16,830 --> 00:05:20,970
 or another estimate? The first lacks
 a settled year in reports we saw.
 
-76
-00:05:22,002 --> 00:05:26,509
+94
+00:05:21,054 --> 00:05:25,431
 The last lacks a year or method.
 Lock down currency, method, definition:
 
-77
-00:05:26,609 --> 00:05:30,933
+95
+00:05:25,515 --> 00:05:29,714
 platform sales, or all online sales?
 Per the minister, most activity
 
-78
-00:05:31,033 --> 00:05:35,662
-runs on foreign servers and apps,
-so it sits mostly outside tax intake,
+96
+00:05:29,798 --> 00:05:31,158
+runs on foreign servers
 
-79
-00:05:35,762 --> 00:05:39,965
-not legally exempt. He cited social-media
-ads Iraq, in his words,
+97
+00:05:31,242 --> 00:05:34,495
+and apps, so it sits
+mostly outside tax intake,
 
-80
-00:05:40,065 --> 00:05:44,085
+98
+00:05:34,595 --> 00:05:38,271
+not legally exempt. He cited
+social-media ads Iraq, in his
+
+99
+00:05:38,355 --> 00:05:39,190
+words,
+
+100
+00:05:39,290 --> 00:05:43,201
 hadn't benefited from. Platforms like
 Meta, TikTok, and YouTube,
 
-81
-00:05:44,185 --> 00:05:48,266
+101
+00:05:43,301 --> 00:05:47,271
 per Transport Committee deputy chair
 Yusuf Al-Kilabi on Dec 7,
 
-82
-00:05:48,366 --> 00:05:51,838
+102
+00:05:47,371 --> 00:05:50,748
 still had no Iraq offices.
 Per Al-Kilabi's same quote,
 
-83
-00:05:51,938 --> 00:05:56,080
+103
+00:05:50,848 --> 00:05:54,877
 the state collected no taxes from them,
 and ad money flowed abroad.
 
-84
-00:05:56,180 --> 00:06:00,565
-At recording, no published definition
-of '#2 after oil': budget revenue,
+104
+00:05:54,977 --> 00:05:56,813
+At recording, no published
 
-85
-00:06:00,665 --> 00:06:05,050
-sector activity, or fees & exports?
-Without a definition/year, no audit.
+105
+00:05:56,897 --> 00:05:59,625
+definition of '#2
+after oil': budget revenue,
 
-86
-00:06:05,150 --> 00:06:09,779
+106
+00:05:59,725 --> 00:06:01,301
+sector activity, or fees &
+
+107
+00:06:01,385 --> 00:06:04,336
+exports? Without a
+definition/year, no audit.
+
+108
+00:06:04,436 --> 00:06:08,923
 Here's the surprise flipping all math:
 if we calculate e-commerce profits
 
-87
-00:06:09,879 --> 00:06:14,569
+109
+00:06:09,023 --> 00:06:13,569
 at the highest stated figure, can it hit
 half an oil day? Let's do the math,
 
-88
-00:06:14,669 --> 00:06:18,993
+110
+00:06:13,669 --> 00:06:17,861
 then see who really pays the bill.
 Before math, how high do you think
 
-89
-00:06:19,093 --> 00:06:23,113
+111
+00:06:17,961 --> 00:06:21,857
 its profit tax gets? Test narrowly:
 e-commerce profit tax alone,
 
-90
-00:06:23,213 --> 00:06:27,781
-using the highest dollar figure:
-$5.6 billion is sales, not profit,
+112
+00:06:21,957 --> 00:06:25,794
+using the highest dollar
+figure: $5.6 billion is sales, not
 
-91
-00:06:27,881 --> 00:06:32,084
-treated as 1 year to match annual
-revenue. Assume a 10% net margin
+113
+00:06:25,878 --> 00:06:26,722
+profit,
 
-92
-00:06:32,184 --> 00:06:36,326
+114
+00:06:26,822 --> 00:06:30,672
+treated as 1 year to match
+annual revenue. Assume a 10% net
+
+115
+00:06:30,756 --> 00:06:31,590
+margin
+
+116
+00:06:31,690 --> 00:06:35,717
 and Iraq's 15% corporate tax
 (not a universal rule for all sellers).
 
-93
-00:06:36,426 --> 00:06:40,933
+117
+00:06:35,817 --> 00:06:40,200
 Assuming all profit is taxed in Iraq,
 the result is $84 million.
 
-94
-00:06:41,033 --> 00:06:45,540
+118
+00:06:40,300 --> 00:06:44,683
 At a 20% margin, $168M ($84M–$168M).
 Even if 100% of sales were net profit
 
-95
-00:06:45,640 --> 00:06:50,147
-taxed here—an impossible ceiling—the tax
-is $840 million: under $1 billion
+119
+00:06:44,783 --> 00:06:47,862
+taxed here—an
+impossible ceiling—the tax is $840
 
-96
-00:06:50,247 --> 00:06:54,937
+120
+00:06:47,946 --> 00:06:49,597
+million: under $1 billion
+
+121
+00:06:49,697 --> 00:06:54,783
 by $160 million. Illustrative scenario—
 not a forecast or all sector revenue.
 
-97
-00:06:55,037 --> 00:06:59,240
+122
+00:06:54,883 --> 00:06:59,441
 Exemptions lower it; a later legal
 turnover levy could raise it.
 
-98
-00:06:59,340 --> 00:07:04,091
+123
+00:06:59,541 --> 00:07:04,693
 Actual early collection may be lower.
 If they shift to direct fees
 
-99
-00:07:04,191 --> 00:07:07,055
+124
+00:07:04,793 --> 00:07:07,897
 on each order, how much hits
 citizens' pockets?
 
-100
-00:07:07,155 --> 00:07:11,967
+125
+00:07:07,981 --> 00:07:12,730
 Compare with 2025 actuals: oil covered
 ~88% of state revenues,
 
-101
-00:07:12,067 --> 00:07:16,940
-(109T dinars), non-oil ~15T. At CBI's
-2025 bank selling rate
+126
+00:07:12,830 --> 00:07:16,557
+(109T dinars), non-oil
+~15T. At CBI's 2025 bank
 
-102
-00:07:17,040 --> 00:07:21,913
-of 1,310 dinars per dollar, non-oil
-revenue was about $11.43
+127
+00:07:16,641 --> 00:07:17,645
+selling rate
 
-103
-00:07:22,013 --> 00:07:27,068
+128
+00:07:17,729 --> 00:07:21,274
+of 1,310 dinars per
+dollar, non-oil revenue was
+
+129
+00:07:21,358 --> 00:07:22,495
+about $11.43
+
+130
+00:07:22,595 --> 00:07:27,567
 billion. So even the impossible ceiling
 is ~7% of non-oil revenue,
 
-104
-00:07:27,168 --> 00:07:31,919
+131
+00:07:27,667 --> 00:07:32,338
 and just 1% of oil revenue. Divide that
 oil revenue by 365 days:
 
-105
-00:07:32,019 --> 00:07:36,709
-it equals roughly $228 million per day.
-So $84 million
+132
+00:07:32,438 --> 00:07:33,755
+it equals roughly $228
 
-106
-00:07:36,809 --> 00:07:41,194
+133
+00:07:33,839 --> 00:07:37,204
+million per day. So $84 million
+
+134
+00:07:37,288 --> 00:07:41,538
 is under half an oil day. A 10% margin
 is under 1% of non-oil revenue,
 
-107
-00:07:41,294 --> 00:07:45,557
-and 20% is ~1.5%. Customs alone, across
-different reported figures,
+135
+00:07:41,622 --> 00:07:43,510
+and 20% is ~1.5%. Customs alone,
 
-108
-00:07:45,657 --> 00:07:49,860
+136
+00:07:43,594 --> 00:07:44,637
+across different
+
+137
+00:07:44,721 --> 00:07:46,148
+reported figures,
+
+138
+00:07:46,248 --> 00:07:50,353
 was between 2.4 trillion
 and 2.6 trillion dinars.
 
-109
-00:07:49,960 --> 00:07:54,041
+139
+00:07:50,453 --> 00:07:54,438
 That's over $1.8B—more than double
 the impossible $840M ceiling.
 
-110
-00:07:54,141 --> 00:07:58,587
+140
+00:07:54,538 --> 00:07:58,881
 If '#2' means second single source
 (excluding customs from the ministry),
 
-111
-00:07:58,687 --> 00:08:02,950
+141
+00:07:58,981 --> 00:08:03,145
 it must at least beat customs—a first
 threshold, not full proof alone
 
-112
-00:08:03,050 --> 00:08:07,070
+142
+00:08:03,245 --> 00:08:07,170
 of #2. Useful revenue, yet far from
 oil without a wider definition
 
-113
-00:08:07,170 --> 00:08:11,433
+143
+00:08:07,270 --> 00:08:11,434
 and published data. Math alone isn't
 enough: who pays & who decides?
 
-114
-00:08:11,533 --> 00:08:15,492
-On Nov 6, the minister backed taxing
-tech applications,
+144
+00:08:11,534 --> 00:08:14,627
+On Nov 6, the minister backed taxing tech
 
-115
-00:08:15,592 --> 00:08:20,099
+145
+00:08:14,711 --> 00:08:15,544
+applications,
+
+146
+00:08:15,644 --> 00:08:20,007
 and reportedly backed fees on global
 apps. The Constitution says taxes
 
-116
-00:08:20,199 --> 00:08:24,462
+147
+00:08:20,107 --> 00:08:24,234
 and fees require a law, and Iraq has no
 general VAT.
 
-117
-00:08:24,562 --> 00:08:29,130
+148
+00:08:24,334 --> 00:08:28,755
 So any fee needs a law and real intake,
 especially from foreign platforms.
 
-118
-00:08:29,230 --> 00:08:33,615
-If charged per order, costs pass into
-delivery & service prices, paid by
+149
+00:08:28,855 --> 00:08:30,800
+If charged per order, costs pass
 
-119
-00:08:33,715 --> 00:08:38,466
+150
+00:08:30,884 --> 00:08:33,181
+into delivery & service prices, paid by
+
+151
+00:08:33,281 --> 00:08:37,876
 citizens and small businesses—with no
 published guarantee costs won't pass on.
 
-120
-00:08:38,566 --> 00:08:42,951
+152
+00:08:37,976 --> 00:08:40,273
 Collection from cash-on-delivery social
+
+153
+00:08:40,357 --> 00:08:42,445
 sellers remains unpublished.
 
-121
-00:08:43,051 --> 00:08:47,254
-Another figure: $150 million, reported as
-annual savings
+154
+00:08:42,545 --> 00:08:44,447
+Another figure: $150 million,
 
-122
-00:08:47,354 --> 00:08:51,435
+155
+00:08:44,531 --> 00:08:46,711
+reported as annual savings
+
+156
+00:08:46,795 --> 00:08:50,742
 from efficiency & resource gains,
 with no verbatim text. On Dec 10,
 
-123
-00:08:51,535 --> 00:08:55,433
+157
+00:08:50,826 --> 00:08:54,597
 2026, spokesman Mustafa Al-Musawi said:
 it will save $150
 
-124
-00:08:55,533 --> 00:08:59,736
+158
+00:08:54,681 --> 00:08:58,747
 million even in worst cases, with
 no timeframe. Annual or one-time?
 
-125
-00:08:59,836 --> 00:09:04,160
+159
+00:08:58,831 --> 00:09:03,015
 Savings, revenue, or both? No method
 was published. Savings aren't
 
-126
-00:09:04,260 --> 00:09:08,463
+160
+00:09:03,099 --> 00:09:07,164
 revenue, so don't add them to taxes.
 Compare separately: savings,
 
-127
-00:09:08,563 --> 00:09:12,948
-even if annual, $150 million; margin tax
-scenario $84
+161
+00:09:07,248 --> 00:09:08,132
+even if annual,
 
-128
-00:09:13,048 --> 00:09:17,433
+162
+00:09:08,216 --> 00:09:11,719
+$150 million; margin tax scenario $84
+
+163
+00:09:11,819 --> 00:09:16,096
 million/year. Each alone sits far below
 2025 customs,
 
-129
-00:09:17,533 --> 00:09:22,162
+164
+00:09:16,196 --> 00:09:20,710
 over $1.8B, and app fees still have no
 published rate to calculate.
 
-130
-00:09:22,262 --> 00:09:26,465
+165
+00:09:20,810 --> 00:09:24,908
 In follow-up, we'll test '#2 after oil'
 with published figures—
 
-131
-00:09:26,565 --> 00:09:30,828
-subscribe now to get the comparison
-as figures drop. Math test done:
+166
+00:09:25,008 --> 00:09:28,096
+subscribe now to get the
+comparison as figures drop.
 
-132
-00:09:30,928 --> 00:09:34,765
+167
+00:09:28,180 --> 00:09:29,510
+Math test done:
+
+168
+00:09:29,610 --> 00:09:31,666
 possible & useful, yet short of #2
+
+169
+00:09:31,750 --> 00:09:34,831
 after oil narrowly.
 
-133
-00:09:34,865 --> 00:09:37,911
+170
+00:09:34,931 --> 00:09:39,601
 Even if funds arrive, under what law?
 Who decides?
 
-134
-00:09:38,011 --> 00:09:42,944
+171
+00:09:39,685 --> 00:09:44,459
 Test 2 has 3 files: how it began & who
 leads it, what it costs,
 
-135
-00:09:43,044 --> 00:09:47,673
+172
+00:09:44,559 --> 00:09:49,037
 and who owns powers & data. Each file
 hits paperwork & wallet. Per minister:
 
-136
-00:09:47,773 --> 00:09:52,646
+173
+00:09:49,137 --> 00:09:53,852
 Parliament Decision 76 and Cabinet
 Decision 590 in 2026.
 
-137
-00:09:52,746 --> 00:09:57,375
+174
+00:09:53,952 --> 00:09:58,430
 On Dec 13, 2026, the Federal Court
 dismissed broader suits:
 
-138
-00:09:57,475 --> 00:10:02,226
+175
+00:09:58,530 --> 00:10:03,127
 deputy PMs and creating ministries
 without law—for lack of standing.
 
-139
-00:10:02,326 --> 00:10:07,077
+176
+00:10:03,227 --> 00:10:07,824
 The challenge cited Constitution Article
 86, which states
 
-140
-00:10:07,177 --> 00:10:11,562
+177
+00:10:07,924 --> 00:10:12,167
 ministry creation, duties, and powers
 are set by law. Yet the ruling was
 
-141
-00:10:11,662 --> 00:10:16,413
+178
+00:10:12,267 --> 00:10:16,864
 procedural—not settling legality,
 who decides, collects, or is accountable.
 
-142
-00:10:16,513 --> 00:10:20,959
+179
+00:10:16,964 --> 00:10:21,266
 A 3-month law vow is cited with no
 published source
 
-143
-00:10:21,059 --> 00:10:25,262
+180
+00:10:21,366 --> 00:10:25,432
 proving its text or start—so we won't
 count time; with no start date,
 
-144
-00:10:25,362 --> 00:10:29,565
-any countdown is invented. Even if
-true, it's a vow, not binding law.
+181
+00:10:25,532 --> 00:10:26,651
+any countdown is
 
-145
-00:10:29,665 --> 00:10:34,111
-File 1: the study. He said at the
-Digital Economy Forum on Dec 7, 2026:
+182
+00:10:26,735 --> 00:10:29,870
+invented. Even if true,
+it's a vow, not binding law.
 
-146
-00:10:34,211 --> 00:10:38,353
+183
+00:10:29,970 --> 00:10:32,440
+File 1: the study. He said at the Digital
+
+184
+00:10:32,524 --> 00:10:34,469
+Economy Forum on Dec 7, 2026:
+
+185
+00:10:34,569 --> 00:10:38,576
 an in-depth study taking, he said,
 over 1.5 years—specifying
 
-147
-00:10:38,453 --> 00:10:43,021
+186
+00:10:38,676 --> 00:10:43,096
 17 to 18 months. On Nov 21 he said the
 idea began about a year earlier;
 
-148
-00:10:43,121 --> 00:10:47,263
+187
+00:10:43,196 --> 00:10:47,203
 3 days prior, he said the study took over
 a year. Idea, prep, study:
 
-149
-00:10:47,363 --> 00:10:51,687
+188
+00:10:47,303 --> 00:10:51,487
 three possible stages—starts, lengths,
 and approval remain unexplained.
 
-150
-00:10:51,787 --> 00:10:56,355
-The June 2026 feasibility study came
-after Ali Al-Zaidi's cabinet formed,
+189
+00:10:51,587 --> 00:10:54,356
+The June 2026
+feasibility study came after Ali
 
-151
-00:10:56,455 --> 00:11:00,597
+190
+00:10:54,440 --> 00:10:56,031
+Al-Zaidi's cabinet formed,
+
+191
+00:10:56,131 --> 00:11:00,137
 advising a specialist body. Cited
 starts trace to the prior cabinet,
 
-152
-00:11:00,697 --> 00:11:05,265
+192
+00:11:00,237 --> 00:11:04,655
 before Ali Al-Zaidi. He reportedly cited
 an unverified 133-pg. study,
 
-153
-00:11:05,365 --> 00:11:10,420
+193
+00:11:04,755 --> 00:11:09,645
 with no published document proving its
 context. Will they publish both studies?
 
-154
-00:11:10,520 --> 00:11:14,479
+194
+00:11:09,745 --> 00:11:13,574
 Publishing them verifies their math.
 Next: two origin stories.
 
-155
-00:11:14,579 --> 00:11:18,721
+195
+00:11:13,674 --> 00:11:17,680
 Second question: how was it born?
 Al-Darraji said in November:
 
-156
-00:11:18,821 --> 00:11:23,024
-an economic decision begun 1.5 years
-ago, not from this cabinet.
+196
+00:11:17,780 --> 00:11:19,076
+an economic decision
 
-157
-00:11:23,124 --> 00:11:27,570
+197
+00:11:19,160 --> 00:11:21,877
+begun 1.5 years ago,
+not from this cabinet.
+
+198
+00:11:21,961 --> 00:11:26,274
 Conversely, INA quoted MP Riyadh
 Al-Tamimi on Oct 15
 
-158
-00:11:27,670 --> 00:11:31,933
+199
+00:11:26,358 --> 00:11:30,492
 saying the portfolio went to Khadamat.
 His quote proves his claim, not
 
-159
-00:11:32,033 --> 00:11:36,479
+200
+00:11:30,576 --> 00:11:34,889
 quotas alone. Both stories can coexist:
 prep started before this cabinet,
 
-160
-00:11:36,579 --> 00:11:40,842
-plus allocation to that bloc.
+201
+00:11:34,973 --> 00:11:35,808
+plus
+
+202
+00:11:35,892 --> 00:11:39,671
+allocation to that bloc.
 Al-Darraji co-founded Khadamat and is
 
-161
-00:11:40,942 --> 00:11:45,327
+203
+00:11:39,771 --> 00:11:44,161
 in its leadership—not quota proof,
 but it makes the question legitimate.
 
-162
-00:11:45,427 --> 00:11:49,264
+204
+00:11:44,261 --> 00:11:48,102
 Allocation doesn't disprove the study;
 publish it and its cost.
 
-163
-00:11:49,364 --> 00:11:53,627
+205
+00:11:48,319 --> 00:11:52,442
 Before judging its birth, a sharper
 question hits the budget directly:
 
-164
-00:11:53,804 --> 00:11:57,869
-what does this expansion cost, and
-why did 3 blocs boycott the vote?
+206
+00:11:52,542 --> 00:11:53,720
+what does this
 
-165
-00:11:57,969 --> 00:12:02,598
-Who leads it? Mohammed Al-Darraji was
-Construction Minister (2010–2014),
+207
+00:11:53,804 --> 00:11:57,043
+expansion cost, and why
+did 3 blocs boycott the vote?
 
-166
-00:12:02,698 --> 00:12:07,266
+208
+00:11:57,143 --> 00:12:00,749
+Who leads it? Mohammed
+Al-Darraji was Construction Minister
+
+209
+00:12:00,833 --> 00:12:01,777
+(2010–2014),
+
+210
+00:12:01,877 --> 00:12:06,303
 then Industry Minister (2015–2016), and
 chaired Military Industrialization
 
-167
-00:12:07,366 --> 00:12:12,178
+211
+00:12:06,403 --> 00:12:11,066
 from 2021. Then the Federal Court voided
 his appointment
 
-168
-00:12:12,278 --> 00:12:16,968
+212
+00:12:11,166 --> 00:12:15,710
 in Nov 2022 after a challenge over
 violating statutory qualification rules.
 
-169
-00:12:17,068 --> 00:12:21,331
+213
+00:12:15,810 --> 00:12:19,941
 He holds an MSc in IT engineering
 management from London South Bank
 
-170
-00:12:21,431 --> 00:12:25,694
+214
+00:12:20,041 --> 00:12:24,172
 University (2001), per his nomination
 file, also citing cybersecurity
 
-171
-00:12:25,794 --> 00:12:29,997
+215
+00:12:24,272 --> 00:12:28,344
 and smart-portal work. He served as
 tech advisor to PM Mohammed Shia'
 
-172
-00:12:30,097 --> 00:12:34,421
+216
+00:12:30,097 --> 00:12:34,424
 Al-Sudani from Nov 2022 to Sept 2025.
 
-173
-00:12:34,521 --> 00:12:38,724
+217
+00:12:34,524 --> 00:12:38,729
 If the 1.5-year timeline holds before
 his Nov statements,
 
-174
-00:12:38,824 --> 00:12:42,966
+218
+00:12:38,829 --> 00:12:42,973
 his final advisor months overlapped
 its start—roughly 4 to 5 months,
 
-175
-00:12:43,066 --> 00:12:47,451
+219
+00:12:43,073 --> 00:12:47,462
 through Sept 2025 depending on dates.
 He has technical background
 
-176
-00:12:47,551 --> 00:12:52,302
+220
+00:12:47,562 --> 00:12:52,316
 and long government experience. Not
 doubting him: is it enough at this scale?
 
-177
-00:12:52,402 --> 00:12:56,544
+221
+00:12:52,416 --> 00:12:56,560
 Who is his tech team? Politically,
 creation costs didn't please all.
 
-178
-00:12:56,644 --> 00:13:01,029
-On vote day, 3 blocs boycotted:
-Huqooq, Ishraqat Kanon, Abshir Ya Iraq,
+222
+00:12:56,644 --> 00:12:59,397
+On vote day, 3 blocs boycotted: Huqooq,
 
-179
-00:13:01,129 --> 00:13:05,453
+223
+00:12:59,481 --> 00:13:01,338
+Ishraqat Kanon, Abshir Ya Iraq,
+
+224
+00:13:01,438 --> 00:13:05,691
 plus Badr and independent MPs. They
 boycotted the full cabinet session,
 
-180
-00:13:05,553 --> 00:13:09,816
+225
+00:13:05,791 --> 00:13:09,565
 not just this ministry—protesting
-cabinet expansion. Ministers winning
+cabinet expansion. Ministers
 
-181
-00:13:09,916 --> 00:13:13,997
+226
+00:13:09,649 --> 00:13:10,496
+winning
+
+227
+00:13:10,596 --> 00:13:14,678
 reached 25 of 26 portfolios (1 vacant,
 including the new ministry),
 
-182
-00:13:14,097 --> 00:13:18,543
+228
+00:13:14,778 --> 00:13:19,227
 plus 3 deputy PMs—all admin expansion.
 Every new post counts:
 
-183
-00:13:18,643 --> 00:13:23,028
+229
+00:13:19,327 --> 00:13:23,715
 who pays, and what returns to citizens?
 261 MPs attended the session
 
-184
-00:13:23,128 --> 00:13:27,696
+230
+00:13:23,799 --> 00:13:28,270
 out of 329—so 68 were absent.
 The 3 blocs hold 18 MPs
 
-185
-00:13:27,796 --> 00:13:32,181
-of 329 in this Parliament: 6 Huqooq,
-8 Ishraqat Kanon,
+231
+00:13:28,370 --> 00:13:29,920
+of 329 in this Parliament:
 
-186
-00:13:32,281 --> 00:13:36,362
+232
+00:13:30,004 --> 00:13:33,095
+6 Huqooq, 8 Ishraqat Kanon,
+
+233
+00:13:33,195 --> 00:13:37,421
 and 4 Abshir Ya Iraq. Other absences
 were unexplained—we don't know
 
-187
-00:13:36,462 --> 00:13:40,725
+234
+00:13:37,521 --> 00:13:41,938
 how many truly boycotted. File 2:
 exact cost of this ministry's units.
 
-188
-00:13:40,825 --> 00:13:45,637
-Will it become new party quotas, or curb
-posts and control spending?
+235
+00:13:42,022 --> 00:13:44,010
+Will it become new party quotas,
 
-189
-00:13:45,737 --> 00:13:50,305
-MP Hayam Al-Yasiri warned against this,
+236
+00:13:44,094 --> 00:13:46,974
+or curb posts and control spending?
+
+237
+00:13:47,074 --> 00:13:47,922
+MP Hayam
+
+238
+00:13:48,006 --> 00:13:51,994
+Al-Yasiri warned against this,
 per reports of her press conference
 
-190
-00:13:50,405 --> 00:13:54,668
+239
+00:13:52,094 --> 00:13:56,326
 on Oct 27. She is a former Telecoms
 Minister—a party directly affected
 
-191
-00:13:54,768 --> 00:13:58,971
+240
+00:13:56,426 --> 00:14:00,597
 by jurisdiction. That weighs her warning,
 not erases it. Per reports,
 
-192
-00:13:59,071 --> 00:14:03,578
-the new structure creates at least 25
-departments and dozens of divisions.
+241
+00:14:00,697 --> 00:14:04,626
+the new structure creates at
+least 25 departments and dozens of
 
-193
-00:14:03,678 --> 00:14:08,002
+242
+00:14:04,710 --> 00:14:05,545
+divisions.
+
+243
+00:14:05,629 --> 00:14:09,826
 Some reports cite 75+ divisions; exact
 count needs the full transcript
 
-194
-00:14:08,102 --> 00:14:12,731
+244
+00:14:09,910 --> 00:14:12,038
 to settle. She cited Decision 950,
+
+245
+00:14:12,122 --> 00:14:14,461
 while the circulated Cabinet
 
-195
-00:14:12,831 --> 00:14:17,277
+246
+00:14:14,561 --> 00:14:18,940
 decision number is 590—either a citation
 error or an unpublished document
 
-196
-00:14:17,377 --> 00:14:22,006
+247
+00:14:19,040 --> 00:14:23,599
 we can't settle. Each unit can mean a
 head, allowances, and new admin posts.
 
-197
-00:14:22,106 --> 00:14:26,735
+248
+00:14:23,699 --> 00:14:28,258
 Create posts with no funding?
 At the Engineers seminar on Nov 21, 2026,
 
-198
-00:14:26,835 --> 00:14:31,586
+249
+00:14:28,358 --> 00:14:33,037
 the minister said it starts at ~300
 and reaches ~600 staff,
 
-199
-00:14:31,686 --> 00:14:35,645
+250
+00:14:33,121 --> 00:14:37,039
 with no timeline. Does 600 cover all
 staff or only ministry HQ?
 
-200
-00:14:35,745 --> 00:14:40,069
+251
+00:14:37,139 --> 00:14:41,418
 Research Authority staff say ~4,000
 alone, with no published roster;
 
-201
-00:14:40,169 --> 00:14:44,798
-we'll return to them. Still no published
-budget, setup cost, or line item.
+252
+00:14:41,518 --> 00:14:43,506
+we'll return to them. Still no
 
-202
-00:14:44,898 --> 00:14:49,405
+253
+00:14:43,590 --> 00:14:46,127
+published budget,
+setup cost, or line item.
+
+254
+00:14:46,227 --> 00:14:50,594
 More urgent for your wallet than unit
 counts: where will 2027 budget money
 
-203
-00:14:49,505 --> 00:14:54,012
+255
+00:14:50,694 --> 00:14:55,061
 come from, and will phone/internet taxes
 return in a new form? Here enters
 
-204
-00:14:54,112 --> 00:14:58,680
-the budget: showing ministry cost and
-pocketbook taxes. Fees on apps,
+256
+00:14:55,161 --> 00:14:58,289
+the budget: showing
+ministry cost and pocketbook
 
-205
-00:14:58,780 --> 00:15:03,226
-or ultimately on people? Cabinet debated
-the draft 2027 budget
+257
+00:14:58,373 --> 00:14:59,793
+taxes. Fees on apps,
 
-206
-00:15:03,326 --> 00:15:07,650
+258
+00:14:59,893 --> 00:15:00,975
+or ultimately on
+
+259
+00:15:01,059 --> 00:15:04,655
+people? Cabinet
+debated the draft 2027 budget
+
+260
+00:15:04,739 --> 00:15:08,925
 on Dec 15, 2026. Cabinet's statement set
 an extra session
 
-207
-00:15:07,750 --> 00:15:11,892
+261
+00:15:09,009 --> 00:15:13,018
 Saturday Dec 19 to vote and refer it.
 Yet media reports said
 
-208
-00:15:11,992 --> 00:15:16,560
+262
+00:15:13,102 --> 00:15:17,524
 it voted and referred it that same day.
 Two accounts—not a minor detail. On
 
-209
-00:15:16,660 --> 00:15:21,533
+263
+00:15:17,608 --> 00:15:22,326
 Dec 26, the vote was postponed to
 Tuesday Dec 29,
 
-210
-00:15:21,633 --> 00:15:26,566
+264
+00:15:22,410 --> 00:15:27,187
 so the 2027 budget, as of Dec 29,
 is unvoted. What matters isn't who broke
 
-211
-00:15:26,666 --> 00:15:31,295
-the news: until enacted & published,
-it isn't binding law. Circulated draft,
+265
+00:15:27,271 --> 00:15:31,045
+the news: until enacted &
+published, it isn't binding law.
 
-212
-00:15:31,395 --> 00:15:35,841
+266
+00:15:31,129 --> 00:15:32,145
+Circulated draft,
+
+267
+00:15:32,245 --> 00:15:36,608
 per economist Nabil Al-Marsoumi and
 reports claiming to see it,
 
-213
-00:15:35,941 --> 00:15:40,265
+268
+00:15:36,708 --> 00:15:40,951
 lists a 10% sales tax on mobile phones
 and internet. Some reports
 
-214
-00:15:40,365 --> 00:15:45,055
+269
+00:15:41,051 --> 00:15:45,653
 call it 'continuation,' others 'new' in
 the draft; official text is needed.
 
-215
-00:15:45,155 --> 00:15:49,297
-Al-Marsoumi also cites fees on influencer
-and creator ads,
+270
+00:15:45,753 --> 00:15:49,278
+Al-Marsoumi also cites
+fees on influencer and creator
 
-216
-00:15:49,397 --> 00:15:53,965
+271
+00:15:49,362 --> 00:15:50,196
+ads,
+
+272
+00:15:50,296 --> 00:15:54,728
 with no published rate. He also cites
 draft Article 19: per his review,
 
-217
-00:15:54,065 --> 00:15:58,024
-it lets ministers and governors
-set/adjust fees by admin rules,
+273
+00:15:54,828 --> 00:15:56,187
+it lets ministers and
 
-218
-00:15:58,124 --> 00:16:02,509
+274
+00:15:56,271 --> 00:15:58,693
+governors set/adjust fees by admin rules,
+
+275
+00:15:58,777 --> 00:16:03,032
 and keep 80% of those fee revenues.
 Would that cover Digital Economy
 
-219
-00:16:02,609 --> 00:16:06,872
+276
+00:16:03,116 --> 00:16:07,252
 if passed? How does it fit the rule that
 fees require a law?
 
-220
-00:16:06,972 --> 00:16:11,357
+277
+00:16:07,336 --> 00:16:11,591
 Note: these are general draft budget
 items, not solely this ministry's,
 
-221
-00:16:11,457 --> 00:16:15,842
+278
+00:16:11,675 --> 00:16:15,930
 nor is its share known if passed.
 This follows the May 2026 court ruling
 
-222
-00:16:15,942 --> 00:16:20,266
+279
+00:16:16,014 --> 00:16:20,209
 canceling the 20% levy on recharge cards
 and electronic apps,
 
-223
-00:16:20,366 --> 00:16:24,447
-because it was a tax—and taxes require a
-law. 10% is lower
+280
+00:16:20,293 --> 00:16:21,128
+because it was
 
-224
-00:16:24,547 --> 00:16:28,567
+281
+00:16:21,212 --> 00:16:24,393
+a tax—and taxes
+require a law. 10% is lower
+
+282
+00:16:24,493 --> 00:16:28,530
 than the canceled 20%, yet the base
 may differ: phone & internet,
 
-225
-00:16:28,667 --> 00:16:33,052
+283
+00:16:28,630 --> 00:16:33,034
 not just cards and apps. Real burden
 needs enacted text and formula,
 
-226
-00:16:33,152 --> 00:16:38,085
+284
+00:16:33,134 --> 00:16:38,090
 not just comparing rates: continuation,
 lighter substitute for canceled 20%,
 
-227
-00:16:38,185 --> 00:16:41,110
+285
+00:16:38,190 --> 00:16:41,126
 or new form? Money alone can't build
 a ministry.
 
-228
-00:16:41,210 --> 00:16:45,534
+286
+00:16:41,210 --> 00:16:45,505
 What really shifted, and what stayed
 elsewhere? Not built from scratch:
 
-229
-00:16:45,634 --> 00:16:49,897
+287
+00:16:45,634 --> 00:16:49,901
 a Cabinet Secretariat letter cites
 merging five bodies into it.
 
-230
-00:16:49,997 --> 00:16:54,991
-Three from PM's Office: National Center
-for Digital Transform., AI Directorate,
+288
+00:16:50,001 --> 00:16:54,330
+Three from PM's Office: National
+Center for Digital Transform., AI
 
-231
-00:16:55,091 --> 00:16:59,598
+289
+00:16:54,414 --> 00:16:55,251
+Directorate,
+
+290
+00:16:55,351 --> 00:16:59,736
 and Cybersecurity. From National Security
 Advisory: Geographic Data.
 
-232
-00:16:59,698 --> 00:17:04,692
+291
+00:16:59,836 --> 00:17:04,695
 Fifth, Scientific Research Authority.
 It cites its assets, yet what shifts
 
-233
-00:17:04,792 --> 00:17:09,604
+292
+00:17:04,795 --> 00:17:09,476
 with each body—all staff & HQs, or part?
 Seven new directorates are cited,
 
-234
-00:17:09,704 --> 00:17:13,663
-yet only domains are published,
-not official names. That matters,
+293
+00:17:09,576 --> 00:17:12,893
+yet only domains are
+published, not official names. That
 
-235
-00:17:13,763 --> 00:17:17,783
+294
+00:17:12,977 --> 00:17:13,814
+matters,
+
+295
+00:17:13,914 --> 00:17:17,831
 a formal name means a director,
 roster, and budget. Seven domains,
 
-236
-00:17:17,883 --> 00:17:22,025
+296
+00:17:17,931 --> 00:17:21,968
 in 3 groups—money & services: digital
 economy, e-payments,
 
-237
-00:17:22,125 --> 00:17:26,449
+297
+00:17:22,068 --> 00:17:26,283
 governance & simplification; tech: AI
 and innovation; protection:
 
-238
-00:17:26,549 --> 00:17:30,812
+298
+00:17:26,383 --> 00:17:30,539
 cybersecurity, information & data.
 The letter itself merged some.
 
-239
-00:17:30,912 --> 00:17:35,724
+299
+00:17:30,639 --> 00:17:35,329
 Is each domain its own directorate or
 merged? Now the biggest turning point:
 
-240
-00:17:35,824 --> 00:17:40,270
+300
+00:17:35,429 --> 00:17:37,981
 not just org charts—protesting Research
+
+301
+00:17:38,065 --> 00:17:39,776
 Authority staff (estimated at
 
-241
-00:17:40,370 --> 00:17:44,451
-~4,000 staff & researchers with no
-published roster) protested,
+302
+00:17:39,876 --> 00:17:41,706
+~4,000 staff & researchers with
 
-242
-00:17:44,551 --> 00:17:47,415
+303
+00:17:41,790 --> 00:17:44,037
+no published roster) protested,
+
+304
+00:17:44,121 --> 00:17:46,900
 and your daily transaction
 reveals the truth.
 
-243
-00:17:47,515 --> 00:17:50,318
+305
+00:17:46,984 --> 00:17:49,705
 With it, the State Electronic
 Systems Company:
 
-244
-00:17:50,418 --> 00:17:54,377
-what is its fate—full staff,
-assets, and HQs, or a partial shift?
+306
+00:17:49,789 --> 00:17:52,628
+what is its fate—full
+staff, assets, and HQs, or
 
-245
-00:17:54,477 --> 00:17:59,106
+307
+00:17:52,712 --> 00:17:54,031
+a partial shift?
+
+308
+00:17:54,131 --> 00:17:56,172
 A Dec 15 post still lists it under
+
+309
+00:17:56,256 --> 00:17:58,701
 the Ministry of Industry & Minerals,
 
-246
-00:17:59,206 --> 00:18:03,348
+310
+00:17:58,801 --> 00:18:02,858
 citing a contract to equip a state
 firm's branches with an e-system.
 
-247
-00:18:03,448 --> 00:18:07,529
+311
+00:18:02,958 --> 00:18:06,955
 Is a transfer set, and how far?
 The new step gathers existing tools
 
-248
-00:18:07,629 --> 00:18:11,953
-under one roof: strength if powers
-are clear, overlap if split.
+312
+00:18:07,055 --> 00:18:08,069
+under one roof:
 
-249
-00:18:12,053 --> 00:18:16,195
+313
+00:18:08,153 --> 00:18:10,790
+strength if powers are clear, overlap if
+
+314
+00:18:10,874 --> 00:18:11,850
+split.
+
+315
+00:18:11,950 --> 00:18:16,703
 Dropping 'Science & Tech' from the
 site header with no explanation
 
-250
-00:18:16,295 --> 00:18:20,254
+316
+00:18:16,787 --> 00:18:20,959
 wasn't cosmetic to Authority staff—
 'Science' is what links them
 
-251
-00:18:20,354 --> 00:18:24,922
+317
+00:18:21,043 --> 00:18:25,460
 to the new ministry. File 3: who owns
 decisions & data? The science crisis.
 
-252
-00:18:25,022 --> 00:18:26,132
+318
+00:18:25,544 --> 00:18:26,654
 [SFX: Whoosh]
 
-253
-00:18:26,232 --> 00:18:30,252
-Iraq had a Science & Technology Ministry
-since 2003, later
+319
+00:18:26,738 --> 00:18:30,376
+Iraq had a Science &
+Technology Ministry since 2003,
 
-254
-00:18:30,460 --> 00:18:34,798
-merged into Higher Education in 2015
-under Abadi's streamlining. 11,000
+320
+00:18:30,460 --> 00:18:31,311
+later
 
-255
-00:18:34,898 --> 00:18:39,161
+321
+00:18:31,411 --> 00:18:34,514
+merged into Higher
+Education in 2015 under Abadi's
+
+322
+00:18:34,598 --> 00:18:36,012
+streamlining. 11,000
+
+323
+00:18:36,112 --> 00:18:40,238
 staff shifted to Higher Education,
 per Al-Mada citing 2016 officials.
 
-256
-00:18:39,261 --> 00:18:43,464
-The merger lacked a law for ~9 years,
-until Law 17 of 2024—
+324
+00:18:40,338 --> 00:18:43,463
+The merger lacked a law
+for ~9 years, until Law 17 of
 
-257
-00:18:43,564 --> 00:18:47,949
-passed in May and published July 22 that
-same year,
+325
+00:18:43,547 --> 00:18:44,605
+2024—
 
-258
-00:18:48,049 --> 00:18:52,312
+326
+00:18:44,705 --> 00:18:46,386
+passed in May and published
+
+327
+00:18:46,470 --> 00:18:49,126
+July 22 that same year,
+
+328
+00:18:49,226 --> 00:18:53,356
 founding the Scientific Research
 Authority under Higher Ed. Staff
 
-259
-00:18:52,412 --> 00:18:57,224
-protesting say it has ~4,000 staff &
-researchers not yet settled (no roster).
+329
+00:18:53,456 --> 00:18:57,706
+protesting say it has ~4,000
+staff & researchers not yet settled (no
 
-260
-00:18:57,324 --> 00:19:01,466
+330
+00:18:57,790 --> 00:18:58,623
+roster).
+
+331
+00:18:58,723 --> 00:19:02,737
 Two rosters, two years—don't subtract
 them to invent 7,000 missing
 
-261
-00:19:01,566 --> 00:19:06,012
+332
+00:19:02,837 --> 00:19:07,146
 without a roster. In 2026, a decision
 to shift it to this ministry broke.
 
-262
-00:19:06,112 --> 00:19:10,619
+333
+00:19:07,246 --> 00:19:11,614
 That sparked the transfer crisis. Per
 protesters, they rallied in Jadriya,
 
-263
-00:19:10,719 --> 00:19:15,470
+334
+00:19:11,714 --> 00:19:13,956
 rejecting a move to a ministry without
+
+335
+00:19:14,040 --> 00:19:16,577
 a founding law, fearing lost perks.
 
-264
-00:19:15,570 --> 00:19:19,894
+336
+00:19:16,677 --> 00:19:20,866
 The PM then issued an Oct 28 directive
 ensuring transferees' allowances
 
-265
-00:19:19,994 --> 00:19:24,318
+337
+00:19:20,966 --> 00:19:25,155
 and perks stay intact and untouched.
 The minister vowed to anchor them
 
-266
-00:19:24,418 --> 00:19:28,560
+338
+00:19:25,239 --> 00:19:29,253
 in the budget—a directive isn't law.
 A legal challenge over the move
 
-267
-00:19:28,660 --> 00:19:33,106
-was cited, with no verified case ID.
-The legal test: how do you move
+339
+00:19:29,353 --> 00:19:31,242
+was cited, with no verified case
 
-268
-00:19:33,206 --> 00:19:37,348
+340
+00:19:31,326 --> 00:19:34,061
+ID. The legal test: how do you move
+
+341
+00:19:34,161 --> 00:19:38,294
 a statutory body by decree? When will
 the law change? Per reports,
 
-269
-00:19:37,448 --> 00:19:42,016
+342
+00:19:38,394 --> 00:19:42,953
 the minister wants research turned into
 projects. What protects research
 
-270
-00:19:42,116 --> 00:19:46,806
+343
+00:19:43,037 --> 00:19:47,646
 with no quick profit inside a
 revenue-focused ministry? Science's share
 
-271
-00:19:46,906 --> 00:19:51,413
+344
+00:19:47,746 --> 00:19:52,176
 of decisions & budget, and its metric
 (quick profit vs long gain), unseen.
 
-272
-00:19:51,513 --> 00:19:56,386
+345
+00:19:52,276 --> 00:19:57,065
 Before judging law and researchers,
 a bigger surprise awaits in practice:
 
-273
-00:19:56,486 --> 00:20:01,054
-why do Iraqi sellers and citizens hit an
+346
+00:19:57,165 --> 00:19:58,662
+why do Iraqi sellers and
+
+347
+00:19:58,746 --> 00:20:01,786
+citizens hit an
 e-payment wall from step one?
 
-274
-00:20:01,154 --> 00:20:05,844
-Verdict on math and law together is clear
-now: neither does tax revenue hit
+348
+00:20:01,886 --> 00:20:03,312
+Verdict on math and law
 
-275
-00:20:05,944 --> 00:20:10,756
+349
+00:20:03,396 --> 00:20:06,518
+together is clear now:
+neither does tax revenue hit
+
+350
+00:20:06,602 --> 00:20:11,255
 half an oil day, nor do shifted tools
 have a law settling cover & leadership.
 
-276
-00:20:10,856 --> 00:20:14,389
+351
+00:20:11,339 --> 00:20:14,865
 Now the daily test that hits you:
 does a transaction
 
-277
-00:20:14,489 --> 00:20:18,874
-finish by phone or not? Testable now,
+352
+00:20:14,965 --> 00:20:15,877
+finish by phone
+
+353
+00:20:15,961 --> 00:20:20,229
+or not? Testable now,
 without waiting for laws. Imagine:
 
-278
-00:20:18,974 --> 00:20:23,237
+354
+00:20:20,313 --> 00:20:24,494
 you upload IDs by phone, connection
 drops midway, and you restart.
 
-279
-00:20:23,337 --> 00:20:27,844
+355
+00:20:24,594 --> 00:20:28,655
 If internet is weak or unaffordable,
-the transaction breaks at step one.
+the transaction breaks at step
 
-280
-00:20:27,944 --> 00:20:31,903
+356
+00:20:28,739 --> 00:20:29,574
+one.
+
+357
+00:20:29,674 --> 00:20:33,534
 If agency systems don't link and
 staff aren't trained on them,
 
-281
-00:20:32,003 --> 00:20:36,388
+358
+00:20:33,634 --> 00:20:37,910
 even a mobile filing ends with:
 'Come back in person with paper files.'
 
-282
-00:20:36,488 --> 00:20:40,508
+359
+00:20:38,010 --> 00:20:40,266
 Plus, startups face payment gateway
+
+360
+00:20:40,350 --> 00:20:41,941
 barriers and their costs.
 
-283
-00:20:40,608 --> 00:20:45,176
-Stripe & PayPal do not support sellers
-in Iraq per published country lists.
+361
+00:20:42,041 --> 00:20:45,577
+Stripe & PayPal do not
+support sellers in Iraq per published
 
-284
-00:20:45,276 --> 00:20:49,235
+362
+00:20:45,661 --> 00:20:46,556
+country lists.
+
+363
+00:20:46,656 --> 00:20:50,534
 No Iraq account opens on either;
 sellers use local gateways like
 
-285
-00:20:49,335 --> 00:20:53,416
+364
+00:20:50,634 --> 00:20:54,632
 Pay with Qi or others to connect a
 WooCommerce or Shopify store.
 
-286
-00:20:53,516 --> 00:20:56,623
+365
+00:20:54,716 --> 00:20:57,759
 For the math, one official example:
 Pay with Qi and
 
-287
-00:20:56,723 --> 00:21:00,317
+366
+00:20:57,859 --> 00:21:01,379
 Qi Wallet / SuperQi per unified terms.
 
-288
-00:21:00,417 --> 00:21:05,229
+367
+00:21:01,479 --> 00:21:06,194
 Pay with Qi charges 1% on local cards,
 capped at 50,000 IQD per transaction,
 
-289
-00:21:05,329 --> 00:21:09,471
+368
+00:21:06,294 --> 00:21:10,351
 and 2%–2.75% on international cards;
 
-290
-00:21:09,571 --> 00:21:14,504
+369
+00:21:10,451 --> 00:21:15,285
 setup, integration & support are free
 with no monthly fee, per contract.
 
-291
-00:21:14,604 --> 00:21:19,477
+370
+00:21:15,385 --> 00:21:20,160
 First, international: a 100,000 IQD sale
 via Pay with Qi costs 2,000–2,750 IQD,
 
-292
-00:21:19,577 --> 00:21:23,840
+371
+00:21:20,244 --> 00:21:24,426
 leaving the merchant 97,250 to 98,000
 IQD net after the gateway fee.
 
-293
-00:21:23,940 --> 00:21:28,021
-If the merchant joins the Mini App
-platform inside SuperQi, a 2%–6%
+372
+00:21:24,526 --> 00:21:26,020
+If the merchant joins the
 
-294
-00:21:28,121 --> 00:21:32,384
+373
+00:21:26,104 --> 00:21:28,835
+Mini App platform inside SuperQi, a 2%–6%
+
+374
+00:21:28,935 --> 00:21:33,280
 platform fee is added on top of the 1%
 acquiring fee.
 
-295
-00:21:32,484 --> 00:21:37,174
+375
+00:21:33,380 --> 00:21:38,160
 Real cost depends on sales channel, card
 type, and contract—not one flat rate
 
-296
-00:21:37,274 --> 00:21:42,025
+376
+00:21:38,244 --> 00:21:42,992
 for the market. Second, local & wallet:
 on Pay with Qi, local cards cost 1%—
 
-297
-00:21:42,125 --> 00:21:46,571
+377
+00:21:43,076 --> 00:21:47,430
 a 100,000 IQD sale costs just 1,000 IQD,
 leaving 99,000 IQD net;
 
-298
-00:21:46,671 --> 00:21:50,569
+378
+00:21:47,530 --> 00:21:51,346
 Via Qi Wallet & SuperQi QR,
 paying with a Qi card or wallet
 
-299
-00:21:50,669 --> 00:21:54,993
+379
+00:21:51,446 --> 00:21:55,681
 is 0%—keeping all 100,000 IQD—
 while other local cards
 
-300
-00:21:55,093 --> 00:21:59,478
+380
+00:21:55,781 --> 00:22:00,075
 via QR cost 0.5%—just 500 IQD,
 leaving 99,500 IQD net.
 
-301
-00:21:59,578 --> 00:22:03,659
+381
+00:22:00,175 --> 00:22:04,170
 Third, small orders: locally under
 5,000 IQD
 
-302
-00:22:03,759 --> 00:22:08,266
-via Pay with Qi is 0%—completely free—
-but onboarding needs an active site
+382
+00:22:04,270 --> 00:22:05,344
+via Pay with Qi is
 
-303
-00:22:08,366 --> 00:22:12,508
+383
+00:22:05,428 --> 00:22:08,736
+0%—completely free— but
+onboarding needs an active site
+
+384
+00:22:08,836 --> 00:22:12,855
 or app with return, delivery & privacy
 policies plus 3D Secure.
 
-304
-00:22:12,608 --> 00:22:17,115
+385
+00:22:12,955 --> 00:22:17,329
 Choosing Qi's gateway, wallet, or
 mini-app depends on business & contract;
 
-305
-00:22:17,215 --> 00:22:21,905
-we'll compare other local gateways in
-a dedicated short follow-up video.
+386
+00:22:17,429 --> 00:22:19,142
+we'll compare other local
 
-306
-00:22:22,005 --> 00:22:26,086
+387
+00:22:19,226 --> 00:22:22,081
+gateways in a
+dedicated short follow-up video.
+
+388
+00:22:22,181 --> 00:22:26,251
 So what does a small seller pay to start?
 E-Commerce Regulation 4
 
-307
-00:22:26,186 --> 00:22:30,389
-of 2025 governs licenses, consumer rights,
-and customer data,
+389
+00:22:26,351 --> 00:22:29,145
+of 2025 governs
+licenses, consumer rights, and
 
-308
-00:22:30,489 --> 00:22:35,057
+390
+00:22:29,229 --> 00:22:30,711
+customer data,
+
+391
+00:22:30,811 --> 00:22:35,258
 with Trade as licensor. Trade launched
 Al-Tajir in April 2026,
 
-309
-00:22:35,157 --> 00:22:39,664
+392
+00:22:35,358 --> 00:22:39,746
 before the new ministry. Yet tax rules
 and buyer/seller protections in
 
-310
-00:22:39,764 --> 00:22:44,697
+393
+00:22:39,846 --> 00:22:44,649
 payment disputes aren't published clearly.
 The same protection hits AI and cloud:
 
-311
-00:22:44,797 --> 00:22:49,365
+394
+00:22:44,797 --> 00:22:49,372
 data, power, cooling & leadership need
 published answers. Without them,
 
-312
-00:22:49,465 --> 00:22:54,155
+395
+00:22:49,472 --> 00:22:54,171
 costs & overlap grow. The test goes past
 payment to data and decisions.
 
-313
-00:22:54,255 --> 00:22:57,909
+396
+00:22:54,255 --> 00:22:57,891
 Now the leadership test:
 AI and innovation tie to
 
-314
-00:22:58,009 --> 00:23:01,238
-data centers & cloud.
-Answers needed: which data
+397
+00:22:57,991 --> 00:23:00,233
+data centers & cloud. Answers needed:
 
-315
-00:23:01,338 --> 00:23:05,114
+398
+00:23:00,317 --> 00:23:01,311
+which data
+
+399
+00:23:01,411 --> 00:23:05,262
 opens? Where is it processed
 locally? What power & cooling
 
-316
-00:23:05,214 --> 00:23:09,904
+400
+00:23:05,362 --> 00:23:10,146
 keep 24/7 uptime? Transactions
 need a clear leader, or tools become a
 
-317
-00:23:10,004 --> 00:23:14,755
+401
+00:23:10,246 --> 00:23:15,092
 new burden. Who leads: this
 ministry, Telecoms, CBI, or the Media &
 
-318
-00:23:14,855 --> 00:23:19,423
+402
+00:23:15,176 --> 00:23:19,646
 Comms Commission? How is the Kurdistan
 Region aligned? The minister says
 
-319
-00:23:19,523 --> 00:23:24,030
-synergy, not overlap. Yet Telecoms
-under Mustafa Sanad opened Baghdad Data
+403
+00:23:19,746 --> 00:23:23,382
+synergy, not overlap. Yet
+Telecoms under Mustafa Sanad opened
 
-320
-00:23:24,130 --> 00:23:28,454
+404
+00:23:23,466 --> 00:23:24,299
+Baghdad Data
+
+405
+00:23:24,383 --> 00:23:28,566
 Center Nov 5 with a stated goal:
 data sovereignty. Monetary policy
 
-321
-00:23:28,554 --> 00:23:33,000
+406
+00:23:28,650 --> 00:23:32,953
 stays at CBI. CMC regulates
 telecoms and media. If each body
 
-322
-00:23:33,100 --> 00:23:37,790
+407
+00:23:33,037 --> 00:23:37,575
 works alone, overlap grows; with
 clear powers, it shrinks. Sensitive data:
 
-323
-00:23:37,890 --> 00:23:42,458
-geographic, cyber, and citizen data—
-especially in a unified app. Sectoral
+408
+00:23:37,659 --> 00:23:41,017
+geographic, cyber, and
+citizen data— especially in a
 
-324
-00:23:42,558 --> 00:23:47,431
-rules exist, like customer data in
-E-Commerce Reg. 4/2025. On Dec 17, 2026,
+409
+00:23:41,101 --> 00:23:42,358
+unified app. Sectoral
 
-325
-00:23:47,531 --> 00:23:52,282
+410
+00:23:42,458 --> 00:23:43,654
+rules exist, like
+
+411
+00:23:43,738 --> 00:23:46,690
+customer data in
+E-Commerce Reg. 4/2025. On Dec
+
+412
+00:23:46,774 --> 00:23:47,622
+17, 2026,
+
+413
+00:23:47,722 --> 00:23:52,430
 the Digital Transformation & AI Supreme
 Committee met under PM Ali al-Zaidi
 
-326
-00:23:52,382 --> 00:23:57,194
-and approved the National Data
-Governance Framework, per his office. This
+414
+00:23:52,530 --> 00:23:53,676
+and approved the
 
-327
-00:23:57,294 --> 00:24:01,984
+415
+00:23:53,760 --> 00:23:57,438
+National Data Governance
+Framework, per his office. This
+
+416
+00:23:57,538 --> 00:24:02,340
 committee could lead—yet are its
 decisions binding on ministries? That
 
-328
-00:24:02,084 --> 00:24:06,774
+417
+00:24:02,440 --> 00:24:07,241
 framework isn't a binding data
 privacy law, and none was published by
 
-329
-00:24:06,874 --> 00:24:11,990
-press time, nor oversight or date. Who
-sees data, why, and pays if it leaks?
+418
+00:24:07,325 --> 00:24:11,321
+press time, nor oversight or
+date. Who sees data, why, and pays if
 
-330
-00:24:12,090 --> 00:24:17,206
-Now supporters' case before the verdict:
-3 layers—expert, institutional, legal.
+419
+00:24:11,405 --> 00:24:12,407
+it leaks?
 
-331
-00:24:17,306 --> 00:24:22,057
-In his Dec 8, 2026 statement, the
-minister called it a national necessity—
+420
+00:24:12,491 --> 00:24:14,317
+Now supporters' case before the
 
-332
-00:24:22,157 --> 00:24:26,725
+421
+00:24:14,401 --> 00:24:17,503
+verdict: 3
+layers—expert, institutional, legal.
+
+422
+00:24:17,603 --> 00:24:18,855
+In his Dec 8, 2026
+
+423
+00:24:18,939 --> 00:24:22,252
+statement, the minister
+called it a national necessity—
+
+424
+00:24:22,352 --> 00:24:26,789
 coordinating Finance, Telecom, Trade,
 Planning, CBI, and a digital market.
 
-333
-00:24:26,825 --> 00:24:31,515
+425
+00:24:26,889 --> 00:24:31,445
 Expert Ahmad Kadhim told Al-Sabaah it's
 a key opportunity—with one condition:
 
-334
-00:24:31,615 --> 00:24:35,939
+426
+00:24:31,545 --> 00:24:33,793
 clear powers. Scattered files, backers
+
+427
+00:24:33,877 --> 00:24:36,117
 say, hinder linking & blur duty.
 
-335
-00:24:36,039 --> 00:24:40,424
+428
+00:24:36,201 --> 00:24:40,447
 Before transfer, digital, AI, and cyber
 sat inside the PM's Office
 
-336
-00:24:40,524 --> 00:24:45,092
+429
+00:24:40,531 --> 00:24:44,954
 under 2025 rules—not reducing reform to
 platforms and revenue,
 
-337
-00:24:45,192 --> 00:24:49,638
+430
+00:24:45,038 --> 00:24:49,344
 yet lacking an independent budget or a
 minister in Cabinet.
 
-338
-00:24:49,738 --> 00:24:54,245
-Supporters say a dedicated ministry
-forces linking & updates delayed laws:
+431
+00:24:49,428 --> 00:24:51,905
+Supporters say a dedicated ministry forces
 
-339
-00:24:54,345 --> 00:24:59,096
+432
+00:24:51,989 --> 00:24:54,887
+linking & updates delayed laws:
+
+433
+00:24:54,971 --> 00:24:57,452
 like the 2012 E-Signature Law, which sat
+
+434
+00:24:57,536 --> 00:24:59,762
 ~13 years without implementing rules,
 
-340
-00:24:59,196 --> 00:25:04,008
-by Telecom's own account. Instructions
-No. 1 of 2025 were published May 19
+435
+00:24:59,862 --> 00:25:01,184
+by Telecom's own
 
-341
-00:25:04,108 --> 00:25:09,041
-in the Official Gazette, issued by
-Communications alone. Market use isn't
+436
+00:25:01,268 --> 00:25:04,742
+account. Instructions No. 1
+of 2025 were published May 19
 
-342
-00:25:09,141 --> 00:25:13,526
+437
+00:25:04,842 --> 00:25:08,253
+in the Official Gazette,
+issued by Communications alone.
+
+438
+00:25:08,337 --> 00:25:09,945
+Market use isn't
+
+439
+00:25:10,045 --> 00:25:14,335
 known. The case is strong with clear
 powers, not just a name. Not enough
 
-343
-00:25:13,626 --> 00:25:18,255
+440
+00:25:14,435 --> 00:25:17,055
 alone: it weakens if the minister rivals
+
+441
+00:25:17,139 --> 00:25:18,974
 Telecom, CMC, and CBI.
 
-344
-00:25:18,355 --> 00:25:23,288
-The draft Digital Economy law isn't
-published, nor how it settles ministry
+442
+00:25:19,074 --> 00:25:22,035
+The draft Digital
+Economy law isn't published, nor
 
-345
-00:25:23,388 --> 00:25:27,651
-powers. Without legal clarity, the value
-of a new ministry stays open.
+443
+00:25:22,119 --> 00:25:23,915
+how it settles ministry
 
-346
-00:25:27,751 --> 00:25:31,771
+444
+00:25:24,015 --> 00:25:26,051
+powers. Without legal clarity, the
+
+445
+00:25:26,135 --> 00:25:28,668
+value of a new ministry stays open.
+
+446
+00:25:28,752 --> 00:25:32,672
 External yardstick before judging:
 working portals, lagging rules.
 
-347
-00:25:31,871 --> 00:25:36,378
+447
+00:25:32,772 --> 00:25:35,147
 The index averages 4 pillars out of 100:
+
+448
+00:25:35,231 --> 00:25:37,265
 systems, services, participation,
 
-348
-00:25:36,478 --> 00:25:41,107
+449
+00:25:37,365 --> 00:25:41,911
 and enablers. In World Bank 2025 GTMI,
 Iraq scored
 
-349
-00:25:41,207 --> 00:25:45,166
+450
+00:25:42,011 --> 00:25:45,899
 about 46.42 out of 100—placing Iraq in
 Group C (medium maturity).
 
-350
-00:25:45,266 --> 00:25:48,677
+451
+00:25:45,999 --> 00:25:49,348
 It uses government surveys
 (including Iraq's responses),
 
-351
-00:25:48,777 --> 00:25:53,162
+452
+00:25:49,448 --> 00:25:53,756
 and public data for others. Simply:
 portals beat governance behind them,
 
-352
-00:25:53,262 --> 00:25:56,856
+453
+00:25:53,856 --> 00:25:57,385
 and citizen voice is weakest.
 Core systems score around 60,
 
-353
-00:25:56,956 --> 00:26:01,037
+454
+00:25:57,485 --> 00:26:01,493
 and service delivery scores around 64:
 the front-end portals exist.
 
-354
-00:26:01,137 --> 00:26:04,426
-Citizen digital participation
-scores around 25 points,
+455
+00:26:01,577 --> 00:26:04,097
+Citizen digital participation scores
 
-355
-00:26:04,526 --> 00:26:09,399
+456
+00:26:04,181 --> 00:26:05,203
+around 25 points,
+
+457
+00:26:05,303 --> 00:26:07,586
 covering feedback, data, and open gov.
+
+458
+00:26:07,670 --> 00:26:10,588
 Enablers score ~36,
 
-356
-00:26:09,499 --> 00:26:14,006
-covering strategy, institutions, laws,
-skills, and innovation. Snapshot,
+459
+00:26:10,688 --> 00:26:13,728
+covering strategy,
+institutions, laws, skills, and
 
-357
-00:26:14,106 --> 00:26:18,979
+460
+00:26:13,812 --> 00:26:15,343
+innovation. Snapshot,
+
+461
+00:26:15,443 --> 00:26:20,345
 not a field audit. The gap is governance,
 participation, enablers. Now Jordan.
 
-358
-00:26:19,079 --> 00:26:23,403
-In the same 2025 index, Saudi Arabia
-scored over 99.5 out of 100,
+462
+00:26:20,445 --> 00:26:22,221
+In the same 2025 index, Saudi
 
-359
-00:26:23,503 --> 00:26:27,827
-and Jordan over 91. So the gap isn't
-missing portals. Pillar scores are
+463
+00:26:22,305 --> 00:26:24,753
+Arabia scored over 99.5 out of 100,
 
-360
-00:26:27,927 --> 00:26:32,373
-rounded; the overall total precedes
-rounding. GTMI covered 197 economies;
+464
+00:26:24,853 --> 00:26:26,643
+and Jordan over 91. So the gap
 
-361
-00:26:32,473 --> 00:26:36,493
+465
+00:26:26,727 --> 00:26:29,412
+isn't missing portals. Pillar scores are
+
+466
+00:26:29,512 --> 00:26:32,377
+rounded; the overall
+total precedes rounding.
+
+467
+00:26:32,461 --> 00:26:34,107
+GTMI covered 197 economies;
+
+468
+00:26:34,207 --> 00:26:38,229
 groups rank performance, not states.
 A model case, not a copy.
 
-362
-00:26:36,593 --> 00:26:40,856
+469
+00:26:38,329 --> 00:26:42,046
 In 2019, Jordan renamed its Ministry of
+
+470
+00:26:42,130 --> 00:26:42,976
 ICT
 
-363
-00:26:40,956 --> 00:26:45,219
+471
+00:26:43,076 --> 00:26:47,317
 to Digital Economy & Entrepreneurship,
 keeping telecom under one roof.
 
-364
-00:26:45,319 --> 00:26:49,704
+472
+00:26:47,417 --> 00:26:51,780
 They didn't create a second rival
 ministry over powers and data centers.
 
-365
-00:26:49,804 --> 00:26:54,128
+473
+00:26:51,880 --> 00:26:56,182
 Still, Jordan has an independent telecom
 regulator—not an exact mirror,
 
-366
-00:26:54,228 --> 00:26:59,161
+474
+00:26:56,282 --> 00:27:01,191
 nor sole proof of structure. The lesson:
 one body leading with settled powers,
 
-367
-00:26:59,261 --> 00:27:04,073
+475
+00:27:01,291 --> 00:27:06,078
 no new rival. These numbers are the
 yardstick for digital governance,
 
-368
-00:27:04,173 --> 00:27:08,436
+476
+00:27:06,162 --> 00:27:10,285
 not revenue alone. Picture before ruling:
 math misses the narrow goal,
 
-369
-00:27:08,536 --> 00:27:11,825
+477
+00:27:10,369 --> 00:27:13,550
 law stays unsettled, paperless service
 unproven.
 
-370
-00:27:11,925 --> 00:27:15,945
-How do we judge? By those 3 tests,
-with clear, measurable criteria
+478
+00:27:13,634 --> 00:27:17,060
+How do we judge? By those 3
+tests, with clear, measurable
 
-371
-00:27:16,045 --> 00:27:20,857
+479
+00:27:17,144 --> 00:27:17,977
+criteria
+
+480
+00:27:18,061 --> 00:27:22,719
 backed by published documents, apart
 from shifting media deadlines or open vows
 
-372
-00:27:20,957 --> 00:27:22,968
+481
+00:27:22,803 --> 00:27:24,748
 without official published dates.
 
-373
-00:27:23,068 --> 00:27:24,128
+482
+00:27:24,832 --> 00:27:25,892
 [SFX: Alert chime]
 
-374
-00:27:24,228 --> 00:27:28,552
-First, math: a written definition of
-#2 after oil, and a target year,
+483
+00:27:25,976 --> 00:27:28,924
+First, math: a written
+definition of #2 after oil,
 
-375
-00:27:28,652 --> 00:27:33,159
+484
+00:27:29,008 --> 00:27:30,563
+and a target year,
+
+485
+00:27:30,663 --> 00:27:35,089
 and a published baseline for $150M.
 Full judgment needs an audited, public
 
-376
-00:27:33,259 --> 00:27:37,462
+486
+00:27:35,189 --> 00:27:39,315
 financial report separating actual gains
 from user fees,
 
-377
-00:27:37,562 --> 00:27:40,060
+487
+00:27:39,415 --> 00:27:41,866
 compared over a full annual fiscal cycle.
 
-378
-00:27:40,160 --> 00:27:44,911
+488
+00:27:41,966 --> 00:27:46,631
 Second, law: we need published progress:
 source & start of the 3-month pledge,
 
-379
-00:27:45,011 --> 00:27:48,909
-the full draft ministry law or its
-official release date,
+489
+00:27:46,731 --> 00:27:47,628
+the full draft
 
-380
-00:27:49,009 --> 00:27:53,638
+490
+00:27:47,712 --> 00:27:50,642
+ministry law or its official release date,
+
+491
+00:27:50,742 --> 00:27:55,383
 the ministry's disclosed cost & budget,
 and the published feasibility study.
 
-381
-00:27:53,738 --> 00:27:58,123
+492
+00:27:55,467 --> 00:27:59,859
 Full judgment needs a published law
 settling powers with Telecoms, CMC,
 
-382
-00:27:58,223 --> 00:28:02,974
-CBI, and the Region, protecting data &
-researchers. If no draft prep or pledge
+493
+00:27:59,943 --> 00:28:03,380
+CBI, and the Region,
+protecting data & researchers. If no
 
-383
-00:28:03,074 --> 00:28:07,520
+494
+00:28:03,464 --> 00:28:04,649
+draft prep or pledge
+
+495
+00:28:04,749 --> 00:28:09,079
 source appears, that's an answer. If
 written but unpublished, a step—
 
-384
-00:28:07,620 --> 00:28:12,066
-not transparency. On Nov 18, before
-Parliament's Transport & Governance
+496
+00:28:09,179 --> 00:28:11,135
+not transparency. On Nov 18,
 
-385
-00:28:12,166 --> 00:28:16,795
-committee, the minister cited a 100-day
-plan for setup and legal frameworks,
+497
+00:28:11,219 --> 00:28:13,693
+before Parliament's Transport & Governance
 
-386
-00:28:16,895 --> 00:28:21,219
+498
+00:28:13,777 --> 00:28:17,193
+committee, the minister
+cited a 100-day plan for setup and
+
+499
+00:28:17,277 --> 00:28:18,283
+legal frameworks,
+
+500
+00:28:18,383 --> 00:28:22,583
 and the committee put the Digital
 Economy bill first among needed laws;
 
-387
-00:28:21,319 --> 00:28:24,955
+501
+00:28:22,683 --> 00:28:24,871
 so we need its exact start, end, and
+
+502
+00:28:24,955 --> 00:28:26,527
 what finishes inside it
 
-388
-00:28:25,073 --> 00:28:27,145
+503
+00:28:26,627 --> 00:28:28,952
 with numbers and documents.
 Third,
 
-389
-00:28:27,245 --> 00:28:31,691
-the transaction: one you suggest in
-comments, announced before testing,
+504
+00:28:29,036 --> 00:28:32,280
+the transaction: one you
+suggest in comments, announced
 
-390
-00:28:31,791 --> 00:28:36,176
+505
+00:28:32,364 --> 00:28:33,659
+before testing,
+
+506
+00:28:33,759 --> 00:28:38,424
 done by phone with zero paper—named
 first so we don't cherry-pick after.
 
-391
-00:28:36,276 --> 00:28:40,905
+507
+00:28:38,508 --> 00:28:43,366
 Verdict by results: not a bad idea, yet
 records show a big goal with no law,
 
-392
-00:28:41,005 --> 00:28:45,512
+508
+00:28:43,466 --> 00:28:48,196
 no disclosed cost, and no clear powers.
 Judge by the 3 tests, not intent.
 
-393
-00:28:45,612 --> 00:28:49,997
+509
+00:28:48,280 --> 00:28:52,576
 We saw in 2015's merger: staff move and
 legal cover lags years.
 
-394
-00:28:50,097 --> 00:28:54,848
-Same risk today: units and staff with no
-clear cover. In follow-up: the draft,
+510
+00:28:52,676 --> 00:28:55,420
+Same risk today: units
+and staff with no clear
 
-395
-00:28:54,948 --> 00:28:59,881
+511
+00:28:55,504 --> 00:28:57,336
+cover. In follow-up: the draft,
+
+512
+00:28:57,436 --> 00:29:02,224
 the official published budget text, and
 100-day plan results with published data.
 
-396
-00:28:59,981 --> 00:29:03,088
+513
+00:29:02,324 --> 00:29:05,339
 Bottom line: you pay if app fees
 enter your prices,
 
-397
-00:29:03,188 --> 00:29:07,939
+514
+00:29:05,439 --> 00:29:10,050
 and structures draw from the budget;
 proven benefit isn't here. Posts exist,
 
-398
-00:29:08,039 --> 00:29:12,059
-paperless service and '#2 after oil'
-don't. Who pays? You.
+515
+00:29:10,150 --> 00:29:12,041
+paperless service and '#2 after
 
-399
-00:29:12,159 --> 00:29:16,483
+516
+00:29:12,125 --> 00:29:14,074
+oil' don't. Who pays? You.
+
+517
+00:29:14,158 --> 00:29:18,352
 Who benefits? Structures so far—you
 only when tests pass. If they pass,
 
-400
-00:29:16,583 --> 00:29:20,725
-the equation flips: phone services
-finish and your money is tracked.
+518
+00:29:18,436 --> 00:29:21,388
+the equation flips:
+phone services finish and your
 
-401
-00:29:20,825 --> 00:29:25,515
+519
+00:29:21,472 --> 00:29:22,650
+money is tracked.
+
+520
+00:29:22,734 --> 00:29:27,269
 Next video: we open Ur Portal & Iraq Pass
 and test a real mobile transaction
 
-402
-00:29:25,615 --> 00:29:30,000
+521
+00:29:27,353 --> 00:29:31,594
 step by step—what works and what sends
 you back to paper. See you there.
 
-403
-00:29:30,100 --> 00:29:31,600
+522
+00:29:31,678 --> 00:29:33,178
 [SFX: Soft music]

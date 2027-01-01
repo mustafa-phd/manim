@@ -57,13 +57,7 @@ def _has_ffmpeg_libx265() -> bool:
     if not shutil.which("ffmpeg"):
         return False
     try:
-        proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-encoders"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=False,
-        )
+        proc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=15, check=False)
         return proc.returncode == 0 and "libx265" in proc.stdout
     except Exception:
         return False
@@ -75,62 +69,60 @@ def _has_pyav_libvmaf() -> bool:
         import av
     except Exception:
         return False
-    if "libvmaf" not in getattr(av.filter, "filters_available", set()):
-        return False
-    return bool(list(Path(av.__file__).resolve().parent.parent.glob("av.libs/libavfilter*")))
+    return (
+        "libvmaf" in getattr(av.filter, "filters_available", set())
+        and bool(list(Path(av.__file__).resolve().parent.parent.glob("av.libs/libavfilter*")))
+    )
+
+
+_DEP_MARKERS = (
+    ("requires_manim", "skip test when manim is unavailable", lambda: _has_module("manim"), "manim required"),
+    ("requires_pil", "skip test when Pillow (PIL) is unavailable", lambda: _has_module("PIL.Image"), "Pillow (PIL.Image) required"),
+    ("requires_raqm", "skip test when Pillow libraqm shaping is unavailable", _has_raqm, "Pillow RAQM not available"),
+    ("requires_numpy", "skip test when NumPy is unavailable", lambda: _has_module("numpy"), "NumPy required"),
+    ("requires_ffmpeg", "skip test when ffmpeg/ffprobe are unavailable", _has_ffmpeg, "ffmpeg/ffprobe required"),
+    ("requires_ffmpeg_libx265", "skip test when ffmpeg+libx265 is unavailable", _has_ffmpeg_libx265, "FFmpeg with libx265 required"),
+    ("requires_pyav", "skip test when PyAV with bundled libvmaf is unavailable", _has_pyav_libvmaf, "PyAV (av) with bundled libvmaf required"),
+)
 
 
 def pytest_configure(config):
     """Register centralized dependency markers used across root test suites."""
-    config.addinivalue_line("markers", "requires_manim: skip test when manim is unavailable")
-    config.addinivalue_line("markers", "requires_pil: skip test when Pillow (PIL) is unavailable")
-    config.addinivalue_line("markers", "requires_raqm: skip test when Pillow libraqm shaping is unavailable")
-    config.addinivalue_line("markers", "requires_numpy: skip test when NumPy is unavailable")
-    config.addinivalue_line("markers", "requires_ffmpeg: skip test when ffmpeg/ffprobe are unavailable")
-    config.addinivalue_line("markers", "requires_ffmpeg_libx265: skip test when ffmpeg+libx265 is unavailable")
-    config.addinivalue_line("markers", "requires_pyav: skip test when PyAV with bundled libvmaf is unavailable")
+    for name, desc, _, _ in _DEP_MARKERS:
+        config.addinivalue_line("markers", f"{name}: {desc}")
 
 
 def pytest_runtest_setup(item):
     """Enforce centralized dependency markers before running each test."""
-    if item.get_closest_marker("requires_manim") and not _has_module("manim"):
-        pytest.skip("manim required")
-    if item.get_closest_marker("requires_pil") and not _has_module("PIL.Image"):
-        pytest.skip("Pillow (PIL.Image) required")
-    if item.get_closest_marker("requires_raqm") and not _has_raqm():
-        pytest.skip("Pillow RAQM not available")
-    if item.get_closest_marker("requires_numpy") and not _has_module("numpy"):
-        pytest.skip("NumPy required")
-    if item.get_closest_marker("requires_ffmpeg") and not _has_ffmpeg():
-        pytest.skip("ffmpeg/ffprobe required")
-    if item.get_closest_marker("requires_ffmpeg_libx265") and not _has_ffmpeg_libx265():
-        pytest.skip("FFmpeg with libx265 required")
-    if item.get_closest_marker("requires_pyav") and not _has_pyav_libvmaf():
-        pytest.skip("PyAV (av) with bundled libvmaf required")
+    for name, _, check, reason in _DEP_MARKERS:
+        if item.get_closest_marker(name) and not check():
+            pytest.skip(reason)
 
 
 @pytest.fixture(scope="session")
-def pil_image():
-    """Return PIL.Image module or skip cleanly when Pillow is unavailable."""
-    return pytest.importorskip("PIL.Image")
+def pil_image(): return pytest.importorskip("PIL.Image")
 
 
 @pytest.fixture(scope="session")
-def pil_draw():
-    """Return PIL.ImageDraw module or skip cleanly when Pillow is unavailable."""
-    return pytest.importorskip("PIL.ImageDraw")
+def pil_draw(): return pytest.importorskip("PIL.ImageDraw")
 
 
 @pytest.fixture(scope="session")
-def pil_filter():
-    """Return PIL.ImageFilter module or skip cleanly when Pillow is unavailable."""
-    return pytest.importorskip("PIL.ImageFilter")
+def pil_filter(): return pytest.importorskip("PIL.ImageFilter")
 
 
 @pytest.fixture(scope="session")
-def np_mod():
-    """Return numpy module or skip cleanly when NumPy is unavailable."""
-    return pytest.importorskip("numpy")
+def np_mod(): return pytest.importorskip("numpy")
+
+
+@pytest.fixture
+def patch_attrs(monkeypatch):
+    """Patch multiple attributes on a target object/module in one call."""
+    def _patch(target, mapping=None, /, **attrs):
+        for k, v in ({**(mapping or {}), **attrs}).items():
+            monkeypatch.setattr(target, k, v)
+        return target
+    return _patch
 
 
 @pytest.fixture(autouse=True)
@@ -190,18 +182,11 @@ def _png_chunk(tag: bytes, data: bytes) -> bytes:
 
 
 def _build_png_bytes(
-    width: int = 64,
-    height: int = 36,
-    *,
-    alpha: bool = False,
-    pad_bytes: int = 0,
-    include_iccp: bool = False,
-    cicp: bytes | None = None,
-    include_idat: bool = True,
+    width: int = 64, height: int = 36, *, alpha: bool = False, pad_bytes: int = 0,
+    include_iccp: bool = False, cicp: bytes | None = None, include_idat: bool = True,
 ) -> bytes:
     """Build a valid minimal PNG using stdlib only (no Pillow required)."""
-    ctype = 6 if alpha else 2
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, ctype, 0, 0, 0)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6 if alpha else 2, 0, 0, 0)
     parts = [b"\x89PNG\r\n\x1a\n", _png_chunk(b"IHDR", ihdr)]
     if include_iccp:
         parts.append(_png_chunk(b"iCCP", b"sRGB\x00\x00" + zlib.compress(b"x" * 16)))
@@ -211,8 +196,7 @@ def _build_png_bytes(
         parts.append(_png_chunk(b"tEXt", b"pad\x00" + (b"a" * pad_bytes)))
     if include_idat:
         px = b"\x12\x00\x2b\xff" if alpha else b"\x12\x00\x2b"
-        raw_scanlines = (b"\x00" + px * width) * height
-        parts.append(_png_chunk(b"IDAT", zlib.compress(raw_scanlines)))
+        parts.append(_png_chunk(b"IDAT", zlib.compress((b"\x00" + px * width) * height)))
     parts.append(_png_chunk(b"IEND", b""))
     return b"".join(parts)
 
@@ -223,58 +207,41 @@ def make_png_bytes():
     return _build_png_bytes
 
 
+def make_jpeg_bytes(width: int = 64, height: int = 36, *, pad_bytes: int = 0) -> bytes:
+    """Build minimal valid JFIF JPEG SOF0 header bytes with exact width/height."""
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof0_body = struct.pack(">BHHB", 8, height, width, 3) + b"\x01\x11\x00\x02\x11\x00\x03\x11\x00"
+    sof0 = b"\xff\xc0" + struct.pack(">H", len(sof0_body) + 2) + sof0_body
+    return b"\xff\xd8" + app0 + sof0 + (b"\x00" * pad_bytes) + b"\xff\xd9"
+
+
 class FakeHttpResponse:
     """Lightweight HTTP response stub supporting json(), read(), context-manager, bounded bytes, and streaming."""
 
     def __init__(
-        self,
-        status_code: int = 200,
-        *,
-        json_payload=None,
-        content: bytes = b"",
-        headers: dict | None = None,
-        bounded_content: bytes | None = None,
-        url: str = "",
-        chunks: Iterable[bytes] | None = None,
-        on_close=None,
+        self, status_code: int = 200, *, json_payload=None, content: bytes = b"", headers: dict | None = None,
+        bounded_content: bytes | None = None, url: str = "", chunks: Iterable[bytes] | None = None, on_close=None,
     ):
-        self.status_code = status_code
-        self.status = status_code
-        self._json_payload = json_payload
-        self.content = content
-        self.headers = dict(headers or {})
-        self._url = url
-        self._chunks = list(chunks) if chunks is not None else None
-        self._on_close = on_close
-        self.closed = False
-        self.read_limits: list[int | None] = []
+        self.status_code = self.status = status_code
+        self._json_payload, self.content, self.headers = json_payload, content, dict(headers or {})
+        self._url, self._chunks, self._on_close = url, (list(chunks) if chunks is not None else None), on_close
+        self.closed, self.read_limits = False, []
         if bounded_content is not None:
             self._bounded_content = bounded_content
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        self.close()
-        return False
+    def __enter__(self): return self
+    def __exit__(self, *args): self.close(); return False
+    def geturl(self) -> str: return self._url
+    def json(self): return self._json_payload() if callable(self._json_payload) else self._json_payload
 
     def read(self, n: int | None = None) -> bytes:
         self.read_limits.append(n)
-        if n is None or n < 0:
-            return self.content
-        return self.content[:n]
-
-    def geturl(self) -> str:
-        return self._url
-
-    def json(self):
-        return self._json_payload() if callable(self._json_payload) else self._json_payload
+        return self.content if (n is None or n < 0) else self.content[:n]
 
     def iter_content(self, chunk_size: int = 8192):
         if self._chunks is not None:
             yield from self._chunks
-            return
-        if self.content:
+        elif self.content:
             yield self.content
 
     def close(self):
@@ -586,51 +553,32 @@ class FakeMobject:
             out.extend(child.get_family() if hasattr(child, "get_family") else [child])
         return out
 
-    def add_updater(self, fn):
-        self.updaters.append(fn)
-        return self
-
+    def add_updater(self, fn): self.updaters.append(fn); return self
     def remove_updater(self, fn):
-        if fn in self.updaters:
-            self.updaters.remove(fn)
+        if fn in self.updaters: self.updaters.remove(fn)
         return self
-
     def clear_updaters(self):
-        if callable(self._on_clear_updaters):
-            self._on_clear_updaters(self)
-        self.updaters.clear()
-        return self
-
+        if callable(self._on_clear_updaters): self._on_clear_updaters(self)
+        self.updaters.clear(); return self
     def set_fill(self, color=None, opacity=None, **_kw):
         if color is not None: self.fill_color = color
         if opacity is not None: self.fill_opacity = float(opacity)
         return self
-
     def set_stroke(self, color=None, opacity=None, width=None, **_kw):
         if color is not None: self.stroke_color = color
         if opacity is not None: self.stroke_opacity = float(opacity)
         if width is not None: self.stroke_width = float(width)
         return self
-
-    def set_opacity(self, opacity: float, **_kw):
-        self.opacity = self.fill_opacity = float(opacity)
-        return self
-
-    def set_z_index(self, z: float):
-        self.z_index = z
-        return self
-
+    def set_opacity(self, opacity: float, **_kw): self.opacity = self.fill_opacity = float(opacity); return self
+    def set_z_index(self, z: float): self.z_index = z; return self
     def move_to(self, point):
         self._x, self._y = float(point[0]), float(point[1])
         if len(point) > 2: self._z = float(point[2])
         return self
-
     def shift(self, vec):
-        self._x += float(vec[0])
-        self._y += float(vec[1])
+        self._x += float(vec[0]); self._y += float(vec[1])
         if len(vec) > 2: self._z += float(vec[2])
         return self
-
     def scale(self, factor: float, about_point=None):
         f = float(factor)
         if about_point is not None:
@@ -639,20 +587,10 @@ class FakeMobject:
             self._x, self._y, self._z = px + f * (self._x - px), py + f * (self._y - py), pz + f * (self._z - pz)
         self._w, self._h = self._w * f, self._h * f
         return self
-
-    def scale_to_fit_width(self, target_w: float):
-        return self.scale(float(target_w) / max(1e-9, self._w))
-
-    def scale_to_fit_height(self, target_h: float):
-        return self.scale(float(target_h) / max(1e-9, self._h))
-
-    def stretch_to_fit_width(self, target_w: float):
-        self._w = float(target_w)
-        return self
-
-    def stretch_to_fit_height(self, target_h: float):
-        self._h = float(target_h)
-        return self
+    def scale_to_fit_width(self, target_w: float): return self.scale(float(target_w) / max(1e-9, self._w))
+    def scale_to_fit_height(self, target_h: float): return self.scale(float(target_h) / max(1e-9, self._h))
+    def stretch_to_fit_width(self, target_w: float): self._w = float(target_w); return self
+    def stretch_to_fit_height(self, target_h: float): self._h = float(target_h); return self
 
 
 @pytest.fixture
@@ -842,64 +780,45 @@ def load_component_with_stub_manim(monkeypatch, target: str, *, prefer_real_mani
 
 @pytest.fixture(scope="session")
 def live_static_ast_audit():
-    """Session-scoped live-repo static AST & RTL audit (avoids repeating full AST walks)."""
     from pipeline import qc_local
-
     return qc_local.audit_static_scene_and_rtl_ast(repo_root=Path(REPO_ROOT))
 
 
 @pytest.fixture(scope="session")
 def live_editorial_bidi_audit():
-    """Session-scoped live-repo editorial & BiDi hygiene audit."""
     from pipeline import qc_local
-
     return qc_local.audit_episode_editorial_and_bidi_hygiene(repo_root=Path(REPO_ROOT))
 
 
 @pytest.fixture(scope="session")
 def live_episode_facts_audit():
-    """Session-scoped live-repo episode facts & caveats audit."""
     from pipeline import qc_local
-
     return qc_local.check_episode_facts_caveats(repo_root=Path(REPO_ROOT))
 
 
 @pytest.fixture(scope="session")
 def live_clips_audit():
-    """Session-scoped live-repo HD clips + visual QC audit."""
     from pipeline import qc_local
-
-    return qc_local.audit_clips_directory(
-        repo_root=Path(REPO_ROOT),
-        require_exists=True,
-        include_visual_qc=True,
-    )
+    return qc_local.audit_clips_directory(repo_root=Path(REPO_ROOT), require_exists=True, include_visual_qc=True)
 
 
 @pytest.fixture(scope="session")
 def live_retention_pacing_audit():
-    """Session-scoped live-repo retention pacing audit."""
     from pipeline import qc_local
-
     return qc_local.check_retention_pacing(repo_root=Path(REPO_ROOT))
 
 
 def _freeze_json(obj):
-    """Recursively freeze parsed JSON structures into read-only MappingProxyType / tuple views."""
     if isinstance(obj, dict):
         return MappingProxyType({k: _freeze_json(v) for k, v in obj.items()})
-    if isinstance(obj, list):
-        return tuple(_freeze_json(v) for v in obj)
-    return obj
+    return tuple(_freeze_json(v) for v in obj) if isinstance(obj, list) else obj
 
 
 class RepoAstCache:
     """Session-scoped read-only cache of repository text files, parsed JSON, and Python ASTs."""
 
     def __init__(self, repo_root: Path):
-        self._root = repo_root.resolve()
-        self._text_cache: dict[Path, str] = {}
-        self._cache: dict[Path, tuple[str, ast.Module]] = {}
+        self._root, self._text_cache, self._cache = repo_root.resolve(), {}, {}
 
     def _key(self, path: Path | str) -> Path:
         p = Path(path)
@@ -907,72 +826,50 @@ class RepoAstCache:
 
     def get_text(self, path: Path | str) -> str:
         key = self._key(path)
-        txt = self._text_cache.get(key)
-        if txt is None:
-            txt = key.read_text(encoding="utf-8")
-            self._text_cache[key] = txt
-        return txt
+        if key not in self._text_cache:
+            self._text_cache[key] = key.read_text(encoding="utf-8")
+        return self._text_cache[key]
 
-    def get_json(self, path: Path | str):
-        return json.loads(self.get_text(path))
+    def get_json(self, path: Path | str): return json.loads(self.get_text(path))
 
     def get_source_and_tree(self, path: Path | str) -> tuple[str, ast.Module]:
         key = self._key(path)
-        entry = self._cache.get(key)
-        if entry is None:
+        if key not in self._cache:
             src = self.get_text(key)
-            tree = ast.parse(src, filename=str(key))
-            entry = (src, tree)
-            self._cache[key] = entry
-        return entry
+            self._cache[key] = (src, ast.parse(src, filename=str(key)))
+        return self._cache[key]
 
-    def get_source(self, path: Path | str) -> str:
-        return self.get_source_and_tree(path)[0]
-
-    def get_tree(self, path: Path | str) -> ast.Module:
-        return self.get_source_and_tree(path)[1]
+    def get_source(self, path: Path | str) -> str: return self.get_source_and_tree(path)[0]
+    def get_tree(self, path: Path | str) -> ast.Module: return self.get_source_and_tree(path)[1]
 
     def find_class(self, path: Path | str, name: str) -> ast.ClassDef | None:
-        tree = self.get_tree(path)
-        return next((n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.name == name), None)
+        return next((n for n in ast.walk(self.get_tree(path)) if isinstance(n, ast.ClassDef) and n.name == name), None)
 
     def find_func(self, path: Path | str, name: str, *, class_name: str | None = None) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
         root_node: ast.AST | None = self.find_class(path, class_name) if class_name else self.get_tree(path)
         if root_node is None:
             return None
-        return next(
-            (n for n in ast.walk(root_node) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name),
-            None,
-        )
+        return next((n for n in ast.walk(root_node) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name), None)
 
     @staticmethod
     def call_names(node: ast.AST) -> set[str]:
-        names: set[str] = set()
-        for sub in ast.walk(node):
-            if isinstance(sub, ast.Call):
-                if isinstance(sub.func, ast.Name):
-                    names.add(sub.func.id)
-                elif isinstance(sub.func, ast.Attribute):
-                    names.add(sub.func.attr)
-        return names
+        return {
+            (sub.func.id if isinstance(sub.func, ast.Name) else sub.func.attr)
+            for sub in ast.walk(node)
+            if isinstance(sub, ast.Call) and isinstance(sub.func, (ast.Name, ast.Attribute))
+        }
 
     @staticmethod
     def string_constants(node: ast.AST) -> list[str]:
-        return [
-            sub.value
-            for sub in ast.walk(node)
-            if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
-        ]
+        return [sub.value for sub in ast.walk(node) if isinstance(sub, ast.Constant) and isinstance(sub.value, str)]
 
     @staticmethod
     def names_used(node: ast.AST) -> set[str]:
-        names: set[str] = set()
-        for sub in ast.walk(node):
-            if isinstance(sub, ast.Name):
-                names.add(sub.id)
-            elif isinstance(sub, ast.Attribute):
-                names.add(sub.attr)
-        return names
+        return {
+            (sub.id if isinstance(sub, ast.Name) else sub.attr)
+            for sub in ast.walk(node)
+            if isinstance(sub, (ast.Name, ast.Attribute))
+        }
 
 
 class LiveSourcesPayloads:
@@ -982,27 +879,19 @@ class LiveSourcesPayloads:
         ep_dir = repo_root / "videos" / "iraq-digital-govt"
         self._catalog_raw = json.loads((repo_root / "plan" / "sources.json").read_text(encoding="utf-8"))
         self._config_raw = json.loads((ep_dir / "sources_config.json").read_text(encoding="utf-8"))
-        self.catalog = _freeze_json(self._catalog_raw)
-        self.config = _freeze_json(self._config_raw)
+        self.catalog, self.config = _freeze_json(self._catalog_raw), _freeze_json(self._config_raw)
         self.metadata_seo_text = (ep_dir / "metadata_seo.md").read_text(encoding="utf-8")
 
-    def catalog_copy(self) -> dict:
-        return copy.deepcopy(self._catalog_raw)
-
-    def config_copy(self) -> dict:
-        return copy.deepcopy(self._config_raw)
+    def catalog_copy(self) -> dict: return copy.deepcopy(self._catalog_raw)
+    def config_copy(self) -> dict: return copy.deepcopy(self._config_raw)
 
 
 @pytest.fixture(scope="session")
-def repo_ast_cache() -> RepoAstCache:
-    """Session-scoped read-only AST cache shared across live-repository static tests."""
-    return RepoAstCache(Path(REPO_ROOT))
+def repo_ast_cache() -> RepoAstCache: return RepoAstCache(Path(REPO_ROOT))
 
 
 @pytest.fixture(scope="session")
-def live_sources_payloads() -> LiveSourcesPayloads:
-    """Session-scoped read-only cache of live sources.json, sources_config.json, and metadata_seo.md."""
-    return LiveSourcesPayloads(Path(REPO_ROOT))
+def live_sources_payloads() -> LiveSourcesPayloads: return LiveSourcesPayloads(Path(REPO_ROOT))
 
 
 @pytest.fixture

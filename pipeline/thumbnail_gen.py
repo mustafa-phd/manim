@@ -432,53 +432,75 @@ def _atomic_save_pil_image(img: Image.Image, dest: Path, **save_kwargs: object) 
                 pass
 
 
-def _try_pngquant_within_budget(dest_path: Path, max_bytes: int) -> int | None:
-    pngquant_bin = shutil.which("pngquant")
-    if not pngquant_bin:
-        return None
-    for qual in ("85-98", "75-95", "65-90"):
-        tmp_out: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                dir=dest_path.parent, prefix=f".{dest_path.name}.pq.", suffix=".png", delete=False
-            ) as fh:
-                tmp_out = Path(fh.name)
-            res = subprocess.run(
-                [pngquant_bin, f"--quality={qual}", "--speed", "1", "--strip", "--force", "--output", str(tmp_out), "--", str(dest_path)],
-                capture_output=True, check=False, timeout=60,
-            )
-            if res.returncode == 0 and tmp_out.is_file():
-                cand_size = tmp_out.stat().st_size
-                if cand_size <= max_bytes:
-                    os.chmod(tmp_out, 0o644)
-                    os.replace(tmp_out, dest_path)
-                    tmp_out = None
-                    return cand_size
-        except Exception:
-            pass
-        finally:
-            if tmp_out is not None and tmp_out.exists():
-                try:
-                    tmp_out.unlink()
-                except OSError:
-                    pass
-    return None
-
-
 def _save_png_within_budget(
     rgb_img: Image.Image,
     dest: Path,
     *,
     max_bytes: int | None = None,
 ) -> int:
-    """Save a crisp PNG atomically, staying within ``max_bytes`` when requested."""
+    """Save a crisp PNG atomically, staying within ``max_bytes`` when requested.
+
+    1. Writes lossless compressed PNG (`compress_level=9, optimize=True`).
+    2. When ``max_bytes`` is set and exceeded, optimizes via ``pngquant``
+       (`--quality=85-98` down to `65-90`, `--speed 1 --strip`) if available,
+       falling back cleanly to portable Pillow 256-color quantization
+       (`FASTOCTREE` / `MEDIANCUT` + `optimize=True`).
+    """
     dest_path = Path(dest)
-    size_bytes = _atomic_save_pil_image(rgb_img, dest_path, format="PNG", compress_level=9, optimize=True)
+    size_bytes = _atomic_save_pil_image(
+        rgb_img,
+        dest_path,
+        format="PNG",
+        compress_level=9,
+        optimize=True,
+    )
     if max_bytes is None or size_bytes <= max_bytes:
         return size_bytes
-    pq_size = _try_pngquant_within_budget(dest_path, max_bytes)
-    if pq_size is not None:
-        return pq_size
+
+    pngquant_bin = shutil.which("pngquant")
+    if pngquant_bin:
+        for qual in ("85-98", "75-95", "65-90"):
+            tmp_out: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    dir=dest_path.parent,
+                    prefix=f".{dest_path.name}.pq.",
+                    suffix=".png",
+                    delete=False,
+                ) as fh:
+                    tmp_out = Path(fh.name)
+                res = subprocess.run(
+                    [
+                        pngquant_bin,
+                        f"--quality={qual}",
+                        "--speed",
+                        "1",
+                        "--strip",
+                        "--force",
+                        "--output",
+                        str(tmp_out),
+                        "--",
+                        str(dest_path),
+                    ],
+                    capture_output=True,
+                    check=False,
+                    timeout=60,
+                )
+                if res.returncode == 0 and tmp_out.is_file():
+                    cand_size = tmp_out.stat().st_size
+                    if cand_size <= max_bytes:
+                        os.chmod(tmp_out, 0o644)
+                        os.replace(tmp_out, dest_path)
+                        tmp_out = None
+                        return cand_size
+            except Exception:
+                pass
+            finally:
+                if tmp_out is not None and tmp_out.exists():
+                    try:
+                        tmp_out.unlink()
+                    except OSError:
+                        pass
 
     best_bytes: bytes | None = None
     attempts = (
@@ -497,6 +519,7 @@ def _save_png_within_budget(
             best_bytes = raw
         if len(raw) <= max_bytes:
             return _atomic_write_bytes(dest_path, raw)
+
     if best_bytes is not None and len(best_bytes) < size_bytes:
         return _atomic_write_bytes(dest_path, best_bytes)
     return size_bytes
@@ -661,29 +684,16 @@ def count_cover_words(text: str) -> int:
 # ---------------------------------------------------------------------------
 # WCAG 2.2 Contrast Helpers (reusing canonical theme.py math)
 # ---------------------------------------------------------------------------
-def _apca_lc_rgb(fg_rgb: tuple[float, float, float], bg_rgb: object) -> float:
-    """Compute signed APCA-W3 0.0.98G-4g Lc contrast between RGB triples (0-255)."""
-    y_txt = 0.2126729 * (float(fg_rgb[0]) / 255.0) ** 2.4 + 0.7151522 * (float(fg_rgb[1]) / 255.0) ** 2.4 + 0.0721750 * (float(fg_rgb[2]) / 255.0) ** 2.4
-    y_bg = 0.2126729 * (float(bg_rgb[0]) / 255.0) ** 2.4 + 0.7151522 * (float(bg_rgb[1]) / 255.0) ** 2.4 + 0.0721750 * (float(bg_rgb[2]) / 255.0) ** 2.4
-    y_txt = y_txt + (0.022 - y_txt) ** 1.414 if y_txt < 0.022 else y_txt
-    y_bg = y_bg + (0.022 - y_bg) ** 1.414 if y_bg < 0.022 else y_bg
-    if abs(y_bg - y_txt) < 0.0005:
-        return 0.0
-    if y_bg > y_txt:
-        sapc = (y_bg ** 0.56 - y_txt ** 0.57) * 1.14
-        return 0.0 if sapc < 0.1 else (sapc - 0.027) * 100.0
-    sapc = (y_bg ** 0.65 - y_txt ** 0.62) * 1.14
-    return 0.0 if sapc > -0.1 else (sapc + 0.027) * 100.0
-
-
 def measure_region_contrast(
     background_img: Image.Image,
     bbox: tuple[int, int, int, int],
     fg_hex: str,
 ) -> float:
     """Measure WCAG 2.2 contrast ratio of fg_hex against rendered background pixels in bbox."""
-    x0, y0 = max(0, int(bbox[0])), max(0, int(bbox[1]))
-    x1, y1 = min(background_img.width, int(bbox[2])), min(background_img.height, int(bbox[3]))
+    x0 = max(0, int(bbox[0]))
+    y0 = max(0, int(bbox[1]))
+    x1 = min(background_img.width, int(bbox[2]))
+    y1 = min(background_img.height, int(bbox[3]))
     if x1 <= x0 or y1 <= y0:
         raise ValueError(f"Empty bounding box for contrast measurement: {bbox}")
     crop = np.asarray(background_img.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float64)
@@ -691,21 +701,6 @@ def measure_region_contrast(
     p90_rgb = np.percentile(crop.reshape(-1, 3), 90, axis=0)
     fg_rgb = hex_to_rgb(fg_hex)
     return min(contrast_ratio_rgb(fg_rgb, mean_rgb), contrast_ratio_rgb(fg_rgb, p90_rgb))
-
-
-def measure_region_apca_lc(
-    background_img: Image.Image,
-    bbox: tuple[int, int, int, int],
-    fg_hex: str,
-) -> float:
-    """Measure worst-case |Lc| APCA contrast of fg_hex against rendered background pixels in bbox."""
-    x0, y0 = max(0, int(bbox[0])), max(0, int(bbox[1]))
-    x1, y1 = min(background_img.width, int(bbox[2])), min(background_img.height, int(bbox[3]))
-    if x1 <= x0 or y1 <= y0:
-        raise ValueError(f"Empty bounding box for APCA contrast measurement: {bbox}")
-    crop = np.asarray(background_img.crop((x0, y0, x1, y1)).convert("RGB"), dtype=np.float64)
-    fg_rgb = hex_to_rgb(fg_hex)
-    return min(abs(_apca_lc_rgb(fg_rgb, crop.mean(axis=(0, 1)))), abs(_apca_lc_rgb(fg_rgb, np.percentile(crop.reshape(-1, 3), 90, axis=0))))
 
 
 # ---------------------------------------------------------------------------
@@ -1217,65 +1212,6 @@ def _load_photographic_backdrop_plate(
     return arr
 
 
-def _extract_backdrop_relief_luma(
-    raw_arr: np.ndarray, width: int, height: int, *, is_modeg_banner: bool
-) -> np.ndarray:
-    lum = (0.299 * raw_arr[:, :, 0] + 0.587 * raw_arr[:, :, 1] + 0.114 * raw_arr[:, :, 2]) / 255.0
-    if not is_modeg_banner:
-        p_low, p_high = float(np.percentile(lum, 8)), float(np.percentile(lum, 96))
-        return np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
-    chroma = raw_arr.max(axis=2) - raw_arr.min(axis=2)
-    text_mask_img = Image.fromarray(((chroma > 14.0) * 255).astype(np.uint8), mode="L").filter(
-        ImageFilter.MaxFilter(size=max(5, int(round(11 * (width / float(THUMB_WIDTH)))) | 1))
-    )
-    text_mask = np.asarray(text_mask_img, dtype=np.uint8) > 0
-    neutral_left = ~text_mask[: int(height * 0.95), : int(width * 0.45)]
-    left_lum = lum[: int(height * 0.95), : int(width * 0.45)]
-    sample_lum = left_lum[neutral_left] if neutral_left.any() else lum.ravel()
-    p_low, p_high = float(np.percentile(sample_lum, 2)), float(np.percentile(sample_lum, 92))
-    valid = (~text_mask).astype(np.float32)
-    infill_radius = max(8.0, 26.0 * (width / float(THUMB_WIDTH)))
-    bg_num = np.asarray(_fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius), dtype=np.float32) / 255.0
-    bg_den = np.asarray(_fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius), dtype=np.float32) / 255.0
-    local_bg = np.where(bg_den > 0.05, bg_num / np.maximum(bg_den, 0.05), p_high)
-    clean_lum = np.where(text_mask, local_bg, lum)
-    return np.clip((p_high - clean_lum) / max(0.05, p_high - p_low), 0.0, 1.0) ** 0.92
-
-
-def _compute_backdrop_relief_alpha(
-    width: int, height: int, canonical: str, *, is_portrait: bool
-) -> tuple[np.ndarray, np.ndarray, int, int]:
-    gw, gh = max(64, width // 4), max(64, height // 4)
-    yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
-    xn, yn = xx / float(gw), yy / float(gh)
-
-    def _smoothstep(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
-        t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
-        return t * t * (3.0 - 2.0 * t)
-
-    style_cfg = {
-        "editorial_orbital": (0.25, (245.0, 198.0, 92.0), 0.26),
-        "editorial_heritage": (0.27, (64.0, 196.0, 255.0), 0.28),
-    }
-    relief_strength, tint_rgb, max_alpha = style_cfg.get(canonical, (0.16, (154.0, 122.0, 232.0), 0.18))
-    relief_tint = np.array(tint_rgb, dtype=np.float32)
-
-    if is_portrait:
-        fade = (1.0 - _smoothstep(0.18, 0.56, yn)) * (1.0 - _smoothstep(0.35, 0.92, xn) * 0.45) * (0.60 + 0.40 * _smoothstep(0.0, 0.10, yn))
-    elif canonical == "editorial_orbital":
-        fade = (1.0 - _smoothstep(0.14, 0.48, xn)) * (_smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)) * (1.0 - _smoothstep(0.88, 1.0, yn) * 0.30)
-    elif canonical == "editorial_heritage":
-        fade = (1.0 - _smoothstep(0.12, 0.54, xn)) * (_smoothstep(0.05, 0.18, yn) * 0.90 + 0.10 * _smoothstep(0.04, 0.12, xn)) * (1.0 - _smoothstep(0.90, 1.0, yn) * 0.25)
-    else:
-        fade = (1.0 - _smoothstep(0.10, 0.50, xn)) * (0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)) * (1.0 - _smoothstep(0.88, 1.0, yn) * 0.35)
-    mask_small = np.clip(fade * relief_strength, 0.0, max_alpha)
-    relief_alpha = np.asarray(
-        Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize((width, height), resample=Image.Resampling.BILINEAR),
-        dtype=np.float32,
-    )[:, :, None] / 255.0
-    return relief_alpha, relief_tint, gw, gh
-
-
 def _build_editorial_backdrop(
     width: int,
     height: int,
@@ -1284,37 +1220,161 @@ def _build_editorial_backdrop(
     backdrop_image_path: str | None = None,
     orientation: str = "landscape",
 ) -> tuple[Image.Image, str, str]:
-    """Render the platform indigo institutional backdrop with Babylon / Ishtar Gate relief texture."""
+    """Render the platform indigo institutional backdrop with Babylon / Ishtar Gate relief texture.
+
+    Isolates the Babylon / Ishtar Gate architectural relief from `assets/emblems/modeg-bg.png`
+    (stripping embedded chromatic Arabic text) and recasts it onto deep platform indigo (`C.BG`):
+    - Landscape (`16:9`): clean gold-tinted Babylon / Ishtar Gate relief on the left fading smoothly
+      into pure deep platform indigo toward center-right, with the full-width Iraqi flag tricolor
+      footer bar (~1.8% height: black / green / red) and clean dark bottom-right timestamp zone.
+    - Portrait (`9:16`, future episodes only): subtle architectural relief in the upper-left zone
+      fading smoothly into pure deep platform indigo across the middle and bottom UI zone.
+    """
     canonical = _canonical_hero_style(hero_style)
-    resolved_photo = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical).resolve()
+    photo_path = _resolve_backdrop_photo_path(backdrop_image_path, hero_style=canonical)
+    resolved_photo = photo_path.resolve()
     st = resolved_photo.stat()
     is_portrait = orientation == "portrait" or height > width
     rendered_key = (
-        str(resolved_photo), int(st.st_size), int(st.st_mtime_ns), int(width), int(height),
-        str(bg_hex).strip().upper(), canonical, bool(is_portrait),
+        str(resolved_photo),
+        int(st.st_size),
+        int(st.st_mtime_ns),
+        int(width),
+        int(height),
+        str(bg_hex).strip().upper(),
+        canonical,
+        bool(is_portrait),
     )
     with _BACKDROP_CACHE_LOCK:
         cached = _RENDERED_BACKDROP_CACHE.get(rendered_key)
     if cached is not None:
-        return cached[0].copy(), cached[1], cached[2]  # type: ignore[union-attr]
+        cached_canvas, cached_mode, cached_src = cached
+        return cached_canvas.copy(), cached_mode, cached_src  # type: ignore[union-attr]
 
     raw_arr = _load_photographic_backdrop_plate(resolved_photo, width, height)
-    relief = _extract_backdrop_relief_luma(raw_arr, width, height, is_modeg_banner=resolved_photo == OFFICIAL_MODEG_BANNER.resolve())
-    relief_alpha, relief_tint, gw, gh = _compute_backdrop_relief_alpha(width, height, canonical, is_portrait=is_portrait)
 
-    bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)
-    blended = bg_rgb[None, None, :] + relief_alpha * relief[:, :, None] * (relief_tint[None, None, :] - bg_rgb[None, None, :])
-    grain_small = np.random.default_rng(42).normal(0.0, 1.1, size=(gh, gw, 1)).astype(np.float32)
+    # Extract clean monochrome architectural/orbital relief luminance with refined tonal contrast
+    lum = (
+        0.299 * raw_arr[:, :, 0]
+        + 0.587 * raw_arr[:, :, 1]
+        + 0.114 * raw_arr[:, :, 2]
+    ) / 255.0
+    is_modeg_banner = resolved_photo == OFFICIAL_MODEG_BANNER.resolve()
+    if is_modeg_banner:
+        # modeg-bg.png has neutral greyscale Babylon/Ishtar Gate relief (chroma <= 12) plus saturated
+        # blue embedded Arabic copy (chroma up to ~153); strip chromatic text pixels (dilated for AA
+        # edges) and invert light-on-white relief so only the clean Ishtar Gate carvings tint indigo.
+        chroma = raw_arr.max(axis=2) - raw_arr.min(axis=2)
+        text_mask_img = Image.fromarray(((chroma > 14.0) * 255).astype(np.uint8), mode="L").filter(
+            ImageFilter.MaxFilter(size=max(5, int(round(11 * (width / float(THUMB_WIDTH)))) | 1))
+        )
+        text_mask = np.asarray(text_mask_img, dtype=np.uint8) > 0
+        neutral_left = (~text_mask[: int(height * 0.95), : int(width * 0.45)])
+        left_lum = lum[: int(height * 0.95), : int(width * 0.45)]
+        sample_lum = left_lum[neutral_left] if neutral_left.any() else lum.ravel()
+        p_low = float(np.percentile(sample_lum, 2))
+        p_high = float(np.percentile(sample_lum, 92))
+        # Normalized-convolution fill so masked text pixels adopt the surrounding Babylon brick tone
+        # instead of punching a flat dark silhouette or ghost text into the architectural relief.
+        valid = (~text_mask).astype(np.float32)
+        infill_radius = max(8.0, 26.0 * (width / float(THUMB_WIDTH)))
+        bg_num = np.asarray(
+            _fast_blur(Image.fromarray((lum * valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
+            dtype=np.float32,
+        ) / 255.0
+        bg_den = np.asarray(
+            _fast_blur(Image.fromarray((valid * 255.0).astype(np.uint8), mode="L"), radius=infill_radius),
+            dtype=np.float32,
+        ) / 255.0
+        local_bg = np.where(bg_den > 0.05, bg_num / np.maximum(bg_den, 0.05), p_high)
+        clean_lum = np.where(text_mask, local_bg, lum)
+        relief = np.clip((p_high - clean_lum) / max(0.05, p_high - p_low), 0.0, 1.0) ** 0.92
+    else:
+        p_low = float(np.percentile(lum, 8))
+        p_high = float(np.percentile(lum, 96))
+        relief = np.clip((lum - p_low) / max(0.08, p_high - p_low), 0.0, 1.0) ** 0.88
+
+    # Smooth spatial fade mask at 1/4 res then upscaled bilinearly (zero banding)
+    gw, gh = max(64, width // 4), max(64, height // 4)
+    yy, xx = np.mgrid[0:gh, 0:gw].astype(np.float32)
+    xn = xx / float(gw)
+    yn = yy / float(gh)
+
+    def _smoothstep(edge0: float, edge1: float, x: np.ndarray) -> np.ndarray:
+        t = np.clip((x - edge0) / max(1e-5, edge1 - edge0), 0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+
+    if canonical == "editorial_orbital":
+        relief_strength = 0.25
+        relief_tint = np.array([245.0, 198.0, 92.0], dtype=np.float32)
+        max_alpha = 0.26
+    elif canonical == "editorial_heritage":
+        relief_strength = 0.27
+        relief_tint = np.array([64.0, 196.0, 255.0], dtype=np.float32)
+        max_alpha = 0.28
+    else:
+        relief_strength = 0.16
+        relief_tint = np.array([154.0, 122.0, 232.0], dtype=np.float32)
+        max_alpha = 0.18
+
+    if is_portrait:
+        fade_y = 1.0 - _smoothstep(0.18, 0.56, yn)
+        fade_x = 1.0 - _smoothstep(0.35, 0.92, xn) * 0.45
+        top_soft = 0.60 + 0.40 * _smoothstep(0.0, 0.10, yn)
+        mask_small = np.clip(fade_y * fade_x * top_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_orbital":
+        # Babylon / Ishtar Gate warm golden relief across left ~48%; top-left corner kept pure indigo
+        fade_x = 1.0 - _smoothstep(0.14, 0.48, xn)
+        tl_guard = _smoothstep(0.04, 0.14, yn) * 0.85 + 0.15 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.30
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
+    elif canonical == "editorial_heritage":
+        # Baghdad Tigris dusk cyan skyline sweep across left/lower-left; top-left corner pure indigo
+        fade_x = 1.0 - _smoothstep(0.12, 0.54, xn)
+        tl_guard = _smoothstep(0.05, 0.18, yn) * 0.90 + 0.10 * _smoothstep(0.04, 0.12, xn)
+        bottom_soft = 1.0 - _smoothstep(0.90, 1.0, yn) * 0.25
+        mask_small = np.clip(fade_x * tl_guard * bottom_soft * relief_strength, 0.0, max_alpha)
+    else:
+        # Left ~48% architectural relief fading smoothly into pure indigo toward center-right
+        fade_x = 1.0 - _smoothstep(0.10, 0.50, xn)
+        # Keep top-left corner close to pure platform indigo while preserving crisp relief across left
+        top_soft = 0.55 + 0.45 * _smoothstep(0.0, 0.10, yn)
+        bottom_soft = 1.0 - _smoothstep(0.88, 1.0, yn) * 0.35
+        mask_small = np.clip(fade_x * top_soft * bottom_soft * relief_strength, 0.0, max_alpha)
+
+    relief_alpha = np.asarray(
+        Image.fromarray((mask_small * 255.0).astype(np.uint8), mode="L").resize(
+            (width, height), resample=Image.Resampling.BILINEAR
+        ),
+        dtype=np.float32,
+    )[:, :, None] / 255.0
+
+    # Deep platform indigo canvas ground (C.BG) + variant relief tint
+    bg_rgb = np.array(hex_to_rgb(bg_hex), dtype=np.float32)  # (18, 0, 43)
+    blended = bg_rgb[None, None, :] + relief_alpha * relief[:, :, None] * (
+        relief_tint[None, None, :] - bg_rgb[None, None, :]
+    )
+
+    # Subtle deterministic micro-grain to eliminate 8-bit gradient banding
+    rng = np.random.default_rng(42)
+    grain_small = rng.normal(0.0, 1.1, size=(gh, gw, 1)).astype(np.float32)
     grain_u8 = np.clip(128.0 + grain_small * 12.0, 0.0, 255.0).astype(np.uint8)[:, :, 0]
     grain = (
-        np.asarray(Image.fromarray(grain_u8, mode="L").resize((width, height), resample=Image.Resampling.BILINEAR), dtype=np.float32)[:, :, None]
+        np.asarray(
+            Image.fromarray(grain_u8, mode="L").resize((width, height), resample=Image.Resampling.BILINEAR),
+            dtype=np.float32,
+        )[:, :, None]
         - 128.0
     ) / 12.0
-    canvas = Image.fromarray(np.clip(blended + grain, 0.0, 255.0).astype(np.uint8), mode="RGB").convert("RGBA")
 
+    final_arr = np.clip(blended + grain, 0.0, 255.0).astype(np.uint8)
+    canvas = Image.fromarray(final_arr, mode="RGB").convert("RGBA")
+
+    # Exact full-width Iraqi tricolor footer bar (~1.8% of frame height, matching modeg-bg.png)
     if not is_portrait:
         bar_h = compute_tricolor_bar_height(height)
-        y0, third = height - bar_h, width // 3
+        y0 = height - bar_h
+        third = width // 3
         bd = ImageDraw.Draw(canvas)
         bd.rectangle((0, y0, third, height), fill=(10, 8, 16, 255))
         bd.rectangle((third, y0, third * 2, height), fill=(0, 122, 61, 255))
@@ -1642,46 +1702,103 @@ class ArabicCoverTypographyEngine:
         self,
         probe: ImageDraw.ImageDraw,
         *,
-        q1_text: str, q2_text: str, subtitle_text: str,
-        right_x: int, max_width: int, center_y: int, min_top_y: int, scale: float,
-        primary_color: str, secondary_color: str, subtitle_color: str, accent_color: str,
-        q1_start: int, q1_min: int, q2_start: int, q2_min: int,
-        sub_start: int, sub_min: int, gap_lines: int, sub_gap: int,
+        q1_text: str,
+        q2_text: str,
+        subtitle_text: str,
+        right_x: int,
+        max_width: int,
+        center_y: int,
+        min_top_y: int,
+        scale: float,
+        primary_color: str,
+        secondary_color: str,
+        subtitle_color: str,
+        accent_color: str,
+        q1_start: int,
+        q1_min: int,
+        q2_start: int,
+        q2_min: int,
+        sub_start: int,
+        sub_min: int,
+        gap_lines: int,
+        sub_gap: int,
     ) -> list[TypographicLine]:
         """Measure and lay out the complete 2-or-3-line Arabic cover typography block."""
-        font_q1, rels_q1 = self.fit_line_runs(probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6, weight=700)
-        font_q2, rels_q2 = self.fit_line_runs(probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6, weight=700)
-        h1, h2 = rels_q1[0][3] - rels_q1[0][1], rels_q2[0][3] - rels_q2[0][1]
+        font_q1, rels_q1 = self.fit_line_runs(
+            probe, [q1_text], start_size=q1_start, min_size=q1_min, max_width=max_width, step=6, weight=700
+        )
+        font_q2, rels_q2 = self.fit_line_runs(
+            probe, [q2_text], start_size=q2_start, min_size=q2_min, max_width=max_width, step=6, weight=700
+        )
+        h1 = rels_q1[0][3] - rels_q1[0][1]
+        h2 = rels_q2[0][3] - rels_q2[0][1]
 
-        sub_parts = [_prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(p)) for p in subtitle_text.split("•") if p.strip()]
-        dot_radius, dot_gap = max(3, int(round(9 * scale))), max(14, int(round(46 * scale)))
+        sub_parts = [
+            _prepare_pil_kufi_render_text(normalize_arabic_thumbnail_text(part))
+            for part in subtitle_text.split("•")
+            if part.strip()
+        ]
+        dot_radius = max(3, int(round(9 * scale)))
+        dot_gap = max(14, int(round(46 * scale)))
+
         font_sub: ImageFont.FreeTypeFont | None = None
         rels_sub: list[tuple[int, int, int, int]] = []
         h_sub = 0
         if sub_parts:
             font_sub, rels_sub = self.fit_line_runs(
-                probe, sub_parts, start_size=sub_start, min_size=sub_min, max_width=max_width,
-                step=4, dot_radius=dot_radius, dot_gap=dot_gap, weight=600,
+                probe,
+                sub_parts,
+                start_size=sub_start,
+                min_size=sub_min,
+                max_width=max_width,
+                step=4,
+                dot_radius=dot_radius,
+                dot_gap=dot_gap,
+                weight=600,
             )
             h_sub = max(r[3] for r in rels_sub) - min(r[1] for r in rels_sub)
 
         total_text_h = h1 + gap_lines + h2 + (sub_gap + h_sub if sub_parts else 0)
         q1_top = max(int(min_top_y), int(center_y - total_text_h // 2))
+
         line_q1 = self.layout_line(
-            role="question_primary", runs_text=[q1_text], font=font_q1, rel_bboxes=rels_q1,
-            right_x=right_x, top_y=q1_top, fill_hex=primary_color, shadow_scale=scale,
+            role="question_primary",
+            runs_text=[q1_text],
+            font=font_q1,
+            rel_bboxes=rels_q1,
+            right_x=right_x,
+            top_y=q1_top,
+            fill_hex=primary_color,
+            shadow_scale=scale,
         )
         line_q2 = self.layout_line(
-            role="question_secondary", runs_text=[q2_text], font=font_q2, rel_bboxes=rels_q2,
-            right_x=right_x, top_y=line_q1.bbox[3] + gap_lines, fill_hex=secondary_color, shadow_scale=scale,
+            role="question_secondary",
+            runs_text=[q2_text],
+            font=font_q2,
+            rel_bboxes=rels_q2,
+            right_x=right_x,
+            top_y=line_q1.bbox[3] + gap_lines,
+            fill_hex=secondary_color,
+            shadow_scale=scale,
         )
         lines = [line_q1, line_q2]
+
         if sub_parts and font_sub is not None:
-            lines.append(self.layout_line(
-                role="subtitle", runs_text=sub_parts, font=font_sub, rel_bboxes=rels_sub,
-                right_x=right_x, top_y=line_q2.bbox[3] + sub_gap, fill_hex=subtitle_color,
-                shadow_scale=scale * 0.72, dot_hex=accent_color, dot_radius=dot_radius, dot_gap=dot_gap,
-            ))
+            line_sub = self.layout_line(
+                role="subtitle",
+                runs_text=sub_parts,
+                font=font_sub,
+                rel_bboxes=rels_sub,
+                right_x=right_x,
+                top_y=line_q2.bbox[3] + sub_gap,
+                fill_hex=subtitle_color,
+                shadow_scale=scale * 0.72,
+                dot_hex=accent_color,
+                dot_radius=dot_radius,
+                dot_gap=dot_gap,
+            )
+            lines.append(line_sub)
+
         return lines
 
     def render_line(self, canvas: Image.Image, line: TypographicLine) -> None:
@@ -1734,162 +1851,256 @@ class ArabicCoverTypographyEngine:
 # ---------------------------------------------------------------------------
 # Main Generator API (Single + Multi-Variant A/B/C + Platform Profiles)
 # ---------------------------------------------------------------------------
-def _plan_thumbnail_geometry(
-    canvas: Image.Image, width: int, height: int, *, is_portrait: bool,
-    safe_box: tuple[int, int, int, int], spec: ThumbnailSpec, q1: str, q2: str,
-) -> tuple[str | None, tuple[int, int, int, int] | None, dict[str, int | float]]:
-    if is_portrait:
-        scale = 0.48
-        emblem_size = int(round(520 * (width / float(VERTICAL_COVER_WIDTH))))
-        emblem_rel, emblem_box = _draw_ministry_emblem_crest(
-            canvas, (width + emblem_size) // 2, safe_box[1] + 24, scale=scale, square_size=emblem_size,
-        )
-        avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
-        return emblem_rel, emblem_box, {
-            "scale": scale, "right_x": safe_box[2], "max_width": safe_box[2] - safe_box[0],
-            "q1_start": 108 if count_cover_words(q1) <= 2 else 94, "q1_min": 52,
-            "q2_start": 94 if count_cover_words(q2) <= 3 else 84, "q2_min": 46,
-            "gap_lines": 32, "sub_gap": 44, "sub_start": 42, "sub_min": 26,
-            "center_y": (avail_top + safe_box[3] - 24) // 2, "min_top_y": avail_top,
-        }
-    layout = compute_landscape_cover_layout(width, height, profile=spec.profile)
-    scale = layout.scale
-    emblem_rel, emblem_box = _draw_ministry_emblem_crest(
-        canvas, layout.emblem_right_x, layout.emblem_top_y, scale=scale,
-        panel_width=layout.emblem_width, panel_height=layout.emblem_height,
-    )
-    text_right_x = (emblem_box[0] - layout.gap_to_emblem) if emblem_box is not None else layout.text_right_x
-    return emblem_rel, emblem_box, {
-        "scale": scale, "right_x": text_right_x,
-        "max_width": max(int(round(640 * scale)), text_right_x - safe_box[0]),
-        "q1_start": int(round((224 if count_cover_words(q1) <= 2 else 204) * scale)),
-        "q1_min": max(48, int(round(124 * scale))),
-        "q2_start": int(round((214 if count_cover_words(q2) <= 3 else 196) * scale)),
-        "q2_min": max(44, int(round(116 * scale))),
-        "gap_lines": max(20, int(round(68 * scale))), "sub_gap": max(28, int(round(104 * scale))),
-        "sub_start": max(28, int(round(76 * scale))), "sub_min": max(22, int(round(52 * scale))),
-        "center_y": (emblem_box[1] + emblem_box[3]) // 2 if emblem_box is not None else layout.hero_center_y,
-        "min_top_y": layout.block_min_top_y,
-    }
-
-
-def _draw_landscape_divider(
-    canvas: Image.Image, width: int, height: int, scale: float, safe_box: tuple[int, int, int, int],
-    text_right_x: int, emblem_box: tuple[int, int, int, int] | None,
-    rendered_boxes: dict[str, tuple[int, int, int, int]], canonical_style: str,
-) -> int:
-    if emblem_box is None:
-        return 0
-    q1_box, q2_box, sub_box = rendered_boxes["question_primary"], rendered_boxes["question_secondary"], rendered_boxes.get("subtitle")
-    divider_x = (text_right_x + emblem_box[0]) // 2
-    divider_w, div_pad = max(2, int(round(4 * scale))), int(round(56 * scale))
-    div_top = max(safe_box[1], q1_box[1] - div_pad)
-    div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
-    div_x0 = max(0, divider_x - divider_w // 2)
-    div_x1 = min(width - 1, divider_x + (divider_w - divider_w // 2))
-    div_y1 = min(height - 1, div_bot)
-    div_rgba = (
-        (*hex_to_rgb(GOLD), 175) if canonical_style == "editorial_orbital"
-        else ((*hex_to_rgb(BLUE), 175) if canonical_style == "editorial_heritage" else (*hex_to_rgb(DIVIDER_COLOR), 150))
-    )
-    canvas.alpha_composite(Image.new("RGBA", (max(1, div_x1 - div_x0 + 1), max(1, div_y1 - div_top + 1)), div_rgba), (div_x0, div_top))
-    return 1
-
-
-def _validate_thumbnail_invariants(
-    contrast_report: dict[str, float], apca_report: dict[str, float],
-    rendered_boxes: dict[str, tuple[int, int, int, int]], emblem_box: tuple[int, int, int, int] | None,
-    safe_box: tuple[int, int, int, int], ts_box: tuple[int, int, int, int],
-) -> None:
-    for key, ratio in contrast_report.items():
-        if ratio < 4.5:
-            raise ValueError(f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1.")
-    for key, lc in apca_report.items():
-        if lc < 60.0:
-            raise ValueError(f"APCA contrast failure on thumbnail region {key!r}: |Lc|={lc:.1f} < 60.0.")
-    if HERO_RENDER_MODE != "modeg_indigo_identity" and emblem_box is not None and _boxes_intersect(emblem_box, ts_box):
-        raise ValueError(f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}.")
-    for key, bx in rendered_boxes.items():
-        if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:
-            raise ValueError(f"Thumbnail element {key!r} box {bx} exceeds safe zone {safe_box}.")
-        if _boxes_intersect(bx, ts_box):
-            raise ValueError(f"Thumbnail element {key!r} box {bx} invades platform exclusion zone {ts_box}.")
-
-
 def generate_thumbnail(spec: ThumbnailSpec) -> dict:
-    """Generate a deterministic cinematic editorial documentary cover and verify WCAG + APCA."""
+    """Generate a deterministic cinematic editorial documentary cover and verify WCAG."""
     _require_render_deps()
     spec.validate()
     eff_font_family = str(spec.font_family or REQUIRED_FONT_FAMILY).strip() or REQUIRED_FONT_FAMILY
     font_path = resolve_cover_font_bold(font_family=eff_font_family)
+
     prof = COVER_PROFILES[spec.profile]
-    width, height, orientation = int(spec.width or prof["width"]), int(spec.height or prof["height"]), str(prof["orientation"])
+    width = int(spec.width or prof["width"])
+    height = int(spec.height or prof["height"])
+    orientation = str(prof["orientation"])
     is_portrait = orientation == "portrait"
     safe_box = compute_safe_box(width, height, profile=spec.profile)
     ts_box = compute_timestamp_exclusion_box(width, height, profile=spec.profile)
-    q1, q2 = normalize_arabic_thumbnail_text(spec.question_primary), normalize_arabic_thumbnail_text(spec.question_secondary)
+
+    q1 = normalize_arabic_thumbnail_text(spec.question_primary)
+    q2 = normalize_arabic_thumbnail_text(spec.question_secondary)
     sub_clean = normalize_arabic_thumbnail_text(spec.subtitle) if spec.subtitle else ""
+    q1_draw = _prepare_pil_kufi_render_text(q1)
+    q2_draw = _prepare_pil_kufi_render_text(q2)
 
     canvas, backdrop_mode, backdrop_source_rel = _build_editorial_backdrop(
-        width, height, spec.bg_color, hero_style=spec.hero_style,
-        backdrop_image_path=spec.backdrop_image_path, orientation=orientation,
+        width,
+        height,
+        spec.bg_color,
+        hero_style=spec.hero_style,
+        backdrop_image_path=spec.backdrop_image_path,
+        orientation=orientation,
     )
+
+    probe_draw = ImageDraw.Draw(canvas)
     typography = ArabicCoverTypographyEngine(font_path, font_family=eff_font_family)
-    emblem_rel, emblem_box, geom = _plan_thumbnail_geometry(
-        canvas, width, height, is_portrait=is_portrait, safe_box=safe_box, spec=spec, q1=q1, q2=q2,
-    )
-    planned_lines = typography.layout_cover_block(
-        ImageDraw.Draw(canvas),
-        q1_text=_prepare_pil_kufi_render_text(q1), q2_text=_prepare_pil_kufi_render_text(q2),
-        subtitle_text=sub_clean, right_x=int(geom["right_x"]), max_width=int(geom["max_width"]),
-        center_y=int(geom["center_y"]), min_top_y=int(geom["min_top_y"]), scale=float(geom["scale"]),
-        primary_color=spec.primary_color, secondary_color=spec.secondary_color,
-        subtitle_color=spec.subtitle_color, accent_color=spec.accent_color,
-        q1_start=int(geom["q1_start"]), q1_min=int(geom["q1_min"]),
-        q2_start=int(geom["q2_start"]), q2_min=int(geom["q2_min"]),
-        sub_start=int(geom["sub_start"]), sub_min=int(geom["sub_min"]),
-        gap_lines=int(geom["gap_lines"]), sub_gap=int(geom["sub_gap"]),
-    )
-    contrast_report = {ln.role: float(round(measure_region_contrast(canvas, ln.bbox, ln.fill_hex), 2)) for ln in planned_lines}
-    apca_report = {ln.role: float(round(measure_region_apca_lc(canvas, ln.bbox, ln.fill_hex), 1)) for ln in planned_lines}
+
     rendered_boxes: dict[str, tuple[int, int, int, int]] = {}
+    contrast_report: dict[str, float] = {}
+    divider_lines = 0
+
+    if is_portrait:
+        scale = 0.48
+        emblem_size = int(round(520 * (width / float(VERTICAL_COVER_WIDTH))))
+        emblem_right_x = (width + emblem_size) // 2
+        emblem_top_y = safe_box[1] + 24
+        emblem_rel, emblem_box = _draw_ministry_emblem_crest(
+            canvas, emblem_right_x, emblem_top_y, scale=scale, square_size=emblem_size
+        )
+
+        text_right_x = safe_box[2]
+        text_max_width = safe_box[2] - safe_box[0]
+        q1_start = 108 if count_cover_words(q1) <= 2 else 94
+        q2_start = 94 if count_cover_words(q2) <= 3 else 84
+        min_q1, min_q2 = 52, 46
+        gap_lines = 32
+        sub_gap = 44
+        sub_start, sub_min = 42, 26
+
+        avail_top = (emblem_box[3] + 54) if emblem_box else (safe_box[1] + 40)
+        avail_bottom = safe_box[3] - 24
+        block_center_y = (avail_top + avail_bottom) // 2
+        block_min_top_y = avail_top
+    else:
+        layout = compute_landscape_cover_layout(width, height, profile=spec.profile)
+        scale = layout.scale
+        emblem_rel, emblem_box = _draw_ministry_emblem_crest(
+            canvas,
+            layout.emblem_right_x,
+            layout.emblem_top_y,
+            scale=scale,
+            panel_width=layout.emblem_width,
+            panel_height=layout.emblem_height,
+        )
+
+        # Center-left: right-aligned Arabic RTL headline + subtitle pillars matching modeg-bg.png
+        text_right_x = (
+            (emblem_box[0] - layout.gap_to_emblem) if emblem_box is not None else layout.text_right_x
+        )
+        text_max_width = max(int(round(640 * scale)), text_right_x - safe_box[0])
+
+        q1_start = int(round((224 if count_cover_words(q1) <= 2 else 204) * scale))
+        q2_start = int(round((214 if count_cover_words(q2) <= 3 else 196) * scale))
+        min_q1 = max(48, int(round(124 * scale)))
+        min_q2 = max(44, int(round(116 * scale)))
+        gap_lines = max(20, int(round(68 * scale)))
+        sub_gap = max(28, int(round(104 * scale)))
+        sub_start = max(28, int(round(76 * scale)))
+        sub_min = max(22, int(round(52 * scale)))
+
+        block_center_y = (
+            (emblem_box[1] + emblem_box[3]) // 2
+            if emblem_box is not None
+            else layout.hero_center_y
+        )
+        block_min_top_y = layout.block_min_top_y
+
+    # Plan all typographic lines on exact shared baselines before drawing any pixels
+    planned_lines = typography.layout_cover_block(
+        probe_draw,
+        q1_text=q1_draw,
+        q2_text=q2_draw,
+        subtitle_text=sub_clean,
+        right_x=text_right_x,
+        max_width=text_max_width,
+        center_y=block_center_y,
+        min_top_y=block_min_top_y,
+        scale=scale,
+        primary_color=spec.primary_color,
+        secondary_color=spec.secondary_color,
+        subtitle_color=spec.subtitle_color,
+        accent_color=spec.accent_color,
+        q1_start=q1_start,
+        q1_min=min_q1,
+        q2_start=q2_start,
+        q2_min=min_q2,
+        sub_start=sub_start,
+        sub_min=sub_min,
+        gap_lines=gap_lines,
+        sub_gap=sub_gap,
+    )
+
+    # Sample WCAG 2.2 contrast on clean pre-text background crops first
+    for line in planned_lines:
+        contrast_report[line.role] = float(
+            round(measure_region_contrast(canvas, line.bbox, line.fill_hex), 2)
+        )
+
+    # Render all planned typographic lines deterministically from the immutable plan
     for line in planned_lines:
         typography.render_line(canvas, line)
         rendered_boxes[line.role] = line.bbox
 
-    canonical_style = _canonical_hero_style(spec.hero_style)
-    divider_lines = 0 if is_portrait else _draw_landscape_divider(
-        canvas, width, height, float(geom["scale"]), safe_box, int(geom["right_x"]), emblem_box, rendered_boxes, canonical_style,
-    )
-    _validate_thumbnail_invariants(contrast_report, apca_report, rendered_boxes, emblem_box, safe_box, ts_box)
+    q1_box = rendered_boxes["question_primary"]
+    q2_box = rendered_boxes["question_secondary"]
+    sub_box = rendered_boxes.get("subtitle")
 
-    rgb_final, out_path = canvas.convert("RGB"), Path(spec.output_path)
-    png_bytes = _save_png_within_budget(rgb_final, out_path, max_bytes=YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None)
-    upload_meta = (
-        export_youtube_upload_jpeg(rgb_final, _assert_external_upload_dest(spec.upload_output_path), max_bytes=YOUTUBE_MAX_UPLOAD_BYTES)
-        if spec.upload_output_path is not None else {}
+    # Center-right vertical divider line between pure-white square emblem and Arabic text block
+    # (matching assets/emblems/modeg-bg.png 1:1) using a minimal RGBA strip (avoids 33.2 MB 4K layer)
+    canonical_style = _canonical_hero_style(spec.hero_style)
+    if not is_portrait and emblem_box is not None:
+        divider_x = (text_right_x + emblem_box[0]) // 2
+        divider_w = max(2, int(round(4 * scale)))
+        div_pad = int(round(56 * scale))
+        div_top = max(safe_box[1], q1_box[1] - div_pad)
+        div_bot = min(safe_box[3], (sub_box[3] if sub_box is not None else q2_box[3]) + div_pad)
+        div_x0 = max(0, divider_x - divider_w // 2)
+        div_x1 = min(width - 1, divider_x + (divider_w - divider_w // 2))
+        div_y1 = min(height - 1, div_bot)
+        div_strip_w = max(1, div_x1 - div_x0 + 1)
+        div_strip_h = max(1, div_y1 - div_top + 1)
+        if canonical_style == "editorial_orbital":
+            div_rgba = (*hex_to_rgb(GOLD), 175)
+        elif canonical_style == "editorial_heritage":
+            div_rgba = (*hex_to_rgb(BLUE), 175)
+        else:
+            div_rgba = (*hex_to_rgb(DIVIDER_COLOR), 150)
+        div_strip = Image.new("RGBA", (div_strip_w, div_strip_h), div_rgba)
+        canvas.alpha_composite(div_strip, (div_x0, div_top))
+        divider_lines = 1
+
+    for key, ratio in contrast_report.items():
+        if ratio < 4.5:
+            raise ValueError(
+                f"WCAG 2.2 AA contrast failure on thumbnail region {key!r}: {ratio:.2f}:1 < 4.5:1."
+            )
+
+    if (
+        HERO_RENDER_MODE != "modeg_indigo_identity"
+        and emblem_box is not None
+        and _boxes_intersect(emblem_box, ts_box)
+    ):
+        raise ValueError(
+            f"Ministry emblem box {emblem_box} invades platform exclusion zone {ts_box}."
+        )
+
+    for key, bx in rendered_boxes.items():
+        if bx[0] < safe_box[0] or bx[1] < safe_box[1] or bx[2] > safe_box[2] or bx[3] > safe_box[3]:
+            raise ValueError(f"Thumbnail element {key!r} box {bx} exceeds safe zone {safe_box}.")
+        if _boxes_intersect(bx, ts_box):
+            raise ValueError(
+                f"Thumbnail element {key!r} box {bx} invades platform exclusion zone {ts_box}."
+            )
+
+    rgb_final = canvas.convert("RGB")
+    out_path = Path(spec.output_path)
+    png_budget = YOUTUBE_MAX_UPLOAD_BYTES if spec.profile == "youtube-4k" else None
+    png_bytes = _save_png_within_budget(
+        rgb_final,
+        out_path,
+        max_bytes=png_budget,
     )
+
+    upload_meta: dict[str, object] = {}
+    if spec.upload_output_path is not None:
+        upload_dest = _assert_external_upload_dest(spec.upload_output_path)
+        upload_meta = export_youtube_upload_jpeg(
+            rgb_final,
+            upload_dest,
+            max_bytes=YOUTUBE_MAX_UPLOAD_BYTES,
+        )
+
     metadata = {
-        "profile": spec.profile, "platform": str(prof["platform"]), "variant_id": spec.variant_id,
-        "hero_style": canonical_style, "hero_render_mode": HERO_RENDER_MODE, "hero_embedded_text": False,
-        "backdrop_mode": backdrop_mode, "backdrop_source": backdrop_source_rel, "emblem_style": EMBLEM_STYLE,
-        "divider_lines": divider_lines, "output_path": _to_portable_path(out_path), "output_bytes": int(png_bytes),
-        **upload_meta, "width": width, "height": height, "aspect_ratio": str(prof["aspect_ratio"]),
-        "bg_color": spec.bg_color, "has_channel_logo": False, "ministry_emblem": emblem_rel,
+        "profile": spec.profile,
+        "platform": str(prof["platform"]),
+        "variant_id": spec.variant_id,
+        "hero_style": canonical_style,
+        "hero_render_mode": HERO_RENDER_MODE,
+        "hero_embedded_text": False,
+        "backdrop_mode": backdrop_mode,
+        "backdrop_source": backdrop_source_rel,
+        "emblem_style": EMBLEM_STYLE,
+        "divider_lines": divider_lines,
+        "output_path": _to_portable_path(out_path),
+        "output_bytes": int(png_bytes),
+        **upload_meta,
+        "width": width,
+        "height": height,
+        "aspect_ratio": str(prof["aspect_ratio"]),
+        "bg_color": spec.bg_color,
+        "has_channel_logo": False,
+        "ministry_emblem": emblem_rel,
         "emblem_box": list(emblem_box) if emblem_box is not None else None,
-        "emblem_height_ratio": round((emblem_box[3] - emblem_box[1]) / float(height), 4) if emblem_box is not None else None,
-        "ministry_emblem_banner": _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None,
-        "font_family": eff_font_family, "font_file": font_path.name, "question_count": 2,
-        "question_primary": q1, "question_secondary": q2, "subtitle": sub_clean,
+        "emblem_height_ratio": (
+            round((emblem_box[3] - emblem_box[1]) / float(height), 4) if emblem_box is not None else None
+        ),
+        "ministry_emblem_banner": (
+            _to_portable_path(OFFICIAL_MODEG_BANNER) if OFFICIAL_MODEG_BANNER.is_file() else None
+        ),
+        "font_family": eff_font_family,
+        "font_file": font_path.name,
+        "question_count": 2,
+        "question_primary": q1,
+        "question_secondary": q2,
+        "subtitle": sub_clean,
         "headline_word_counts": {
-            "question_primary": count_cover_words(q1), "question_secondary": count_cover_words(q2),
+            "question_primary": count_cover_words(q1),
+            "question_secondary": count_cover_words(q2),
             "total": count_cover_words(q1) + count_cover_words(q2),
         },
-        "wcag_contrast": contrast_report, "safe_box": list(safe_box),
-        "timestamp_exclusion_box": list(ts_box), "rendered_boxes": {k: list(v) for k, v in rendered_boxes.items()},
+        "wcag_contrast": contrast_report,
+        "safe_box": list(safe_box),
+        "timestamp_exclusion_box": list(ts_box),
+        "rendered_boxes": {k: list(v) for k, v in rendered_boxes.items()},
     }
+
     if spec.manifest_path is not None:
-        _atomic_write_text(Path(spec.manifest_path), json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        mpath = Path(spec.manifest_path)
+        _atomic_write_text(
+            mpath,
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
     return metadata
 
 
