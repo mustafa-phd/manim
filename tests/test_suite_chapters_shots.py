@@ -233,7 +233,7 @@ def test_rtl_arabic_multiline_alignment_and_list_helpers():
 @pytest.mark.requires_manim
 def test_rich_rtl_infographic_3d_charts_and_timelines():
     from chapters import _helpers
-    from components import shot_helpers
+    from components import charts, shot_helpers
     from components.layout import SAFE_Y_BOTTOM
     from components.sync import effective_font_size_for_mobject
     from components.tokens import SIZE
@@ -245,12 +245,12 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
     assert getattr(pbar, "_is_3d", False) and isinstance(pbar.track, Prism) and isinstance(pbar.fill, Prism)
     assert abs(pbar.fill.get_right()[0] - pbar.track.get_right()[0]) < 1e-2
     assert pbar.label_mob.get_center()[0] > pbar.value_mob.get_center()[0]
-    tl_v = _helpers.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
+    tl_v = charts.timeline_nodes_rtl([("2023", "إطلاق البوابة"), ("2025", "توسيع الخدمات")], orientation="vertical")
     assert not getattr(tl_v, "_is_3d", False) and getattr(tl_v.rail, "_is_3d", False)
     assert all(isinstance(n, Sphere) for n in tl_v.nodes) and len(tl_v.labels) == 2
     for row in tl_v.rows:
         assert row.node.get_left()[0] >= row.text_mob.get_right()[0] - 1e-2
-    tl_h = _helpers.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
+    tl_h = charts.timeline_nodes_rtl([("أيار 2025", "البداية"), ("تشرين 2026", "التوسع")], orientation="horizontal")
     assert not getattr(tl_h, "_is_3d", False) and getattr(tl_h.geom_3d, "_is_3d", False) and len(tl_h.labels) == 2
     assert any(isinstance(m, Prism) for m in tl_h.rail.get_family())
     assert any(isinstance(m, Sphere) for m in tl_h.nodes.get_family())
@@ -260,11 +260,11 @@ def test_rich_rtl_infographic_3d_charts_and_timelines():
     assert getattr(bchart, "_is_3d", False) and len(bchart.rows) == 3
     assert all(isinstance(r.track, Prism) and isinstance(r.fill, Prism) for r in bchart.rows)
     assert bchart.rows[0].fill.width > bchart.rows[2].fill.width
-    gauge = _helpers.gauge_rtl(76, "نسبة التغطية الرقمية")
+    gauge = charts.gauge_rtl(76, "نسبة التغطية الرقمية")
     assert getattr(gauge, "_is_3d", False) and isinstance(gauge.arc, Surface) and isinstance(gauge.core, Cylinder)
     assert effective_font_size_for_mobject(gauge.label_mob) >= MIN_FONT_SIZE - 0.1
     assert gauge.label_mob.get_top()[1] < gauge.ring.get_bottom()[1]
-    gauge_non_pct = _helpers.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
+    gauge_non_pct = charts.gauge_rtl(50, "نسبة غير معلنة", value_text="؟", is_percent=False)
     assert isinstance(gauge_non_pct.arc, Surface) and gauge_non_pct.value_mob is not None
 
 
@@ -706,7 +706,8 @@ def test_visual_qa_rebuilds_media_manifest_and_endscreen_safe_zones(monkeypatch,
     by_path = {item["path"]: item for item in repo_ast_cache.get_json(REPO_ROOT / "assets" / "media_manifest.json")}
     for path, bad in (("ch11_14/s93_digital_transform_hub.jpg", "Erbium-doped_fiber_with_green_light"),
                       ("ch05_07/stamp_office.jpg", "Litigation_and_Civil_Trial_Practice_Law_Books")):
-        assert bad not in by_path[path].get("source_url", "") and bad not in by_path[path].get("attribution", "")
+        item = by_path.get(path, {})
+        assert bad not in item.get("source_url", "") and bad not in item.get("attribution", "")
     ch07_strings = repo_ast_cache.string_constants(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots07_boycott.py"))
     assert any("؟؟؟ د.ع" in s for s in ch07_strings) and not any("???  د.ع" in s or "؟؟؟  د.ع" in s for s in ch07_strings)
     num_expr_args = {

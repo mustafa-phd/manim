@@ -3274,9 +3274,8 @@ def test_keyless_8k_ranking_and_fullres_normalizers(monkeypatch):
 
 def test_post_scrim_luminance_floor_monotonicity_and_pil_parity(monkeypatch, pil_image):
     """Verify grade_image and finish_plate_image enforce >15 outer-margin luma floor, <=84 ceiling, monotonicity, WCAG/APCA, and NumPy/PIL parity."""
-    from components import colors as C
     from components import plates
-    from pipeline.qc_local import APCA_LC_FLUENT_BODY, apca_contrast, contrast_ratio, rgb_to_hex
+    from components.tokens import APCA_LC_FLUENT_BODY, C, apca_contrast, contrast_ratio, rgb_to_hex
 
     def _luma(rgb):
         return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
