@@ -3202,8 +3202,12 @@ def test_hevc_pass1_null_vui_hrd_sar_and_x264_8x8dct_flags(tmp_path: Path):
     )
     assert enc_p1[-4:] == ["-an", "-f", "null", "-"] and os.devnull not in enc_p1
     x265_params = p2_cmd[p2_cmd.index("-x265-params") + 1]
-    for tok in ("hrd=1", "repeat-headers=1", "overscan=show", "sar=1"):
+    for tok in ("hrd=1", "overscan=show", "sar=1"):
         assert tok in x265_params
+    assert "repeat-headers=1" not in x265_params
+    hev1_spec = {**audio_master.get_export_profile("youtube-8k60"), "video_tag": "hev1"}
+    hev1_args = audio_master._build_x265_video_args(preset="ultrafast", gop_frames=120, spec=hev1_spec)
+    assert "repeat-headers=1" in hev1_args[hev1_args.index("-x265-params") + 1]
     assert "-sc_threshold" not in p2_cmd
     fb_args = audio_master._build_x264_video_args(
         preset="ultrafast", gop_frames=120, spec=audio_master.get_export_profile("facebook-1080p60")
@@ -6924,7 +6928,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
         qc_core.subprocess, "Popen", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("unexpected ffmpeg"))
     )
     closed_mp4 = tmp_path / "closed_stco.mp4"
-    closed_mp4.write_bytes(_build_mp4([_nal(32) + _nal(33) + _nal(34) + _nal(19), _nal(1), _nal(20)]))
+    closed_mp4.write_bytes(_build_mp4([_nal(19), _nal(1), _nal(20)]))
     res_closed = _probe_hevc_nal_units(closed_mp4)
     assert res_closed == {
         "codec_name": "hevc",
@@ -6933,9 +6937,87 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
         "idr_n_lp_count": 1,
         "cra_count": 0,
         "bla_count": 0,
+        "vps_count": 0,
+        "sps_count": 0,
+        "pps_count": 0,
+        "inband_param_set_count": 0,
         "first_au_is_idr": True,
         "closed_gop": True,
+        "sample_entry_tag": "hvc1",
     }
+    inband_hvc1_mp4 = tmp_path / "inband_hvc1.mp4"
+    inband_hvc1_mp4.write_bytes(_build_mp4([_nal(32) + _nal(33) + _nal(34) + _nal(19), _nal(1), _nal(20)]))
+    res_inband_hvc1 = _probe_hevc_nal_units(inband_hvc1_mp4)
+    assert (
+        res_inband_hvc1 is not None
+        and res_inband_hvc1["vps_count"] == 1
+        and res_inband_hvc1["sps_count"] == 1
+        and res_inband_hvc1["pps_count"] == 1
+        and res_inband_hvc1["inband_param_set_count"] == 3
+        and res_inband_hvc1["sample_entry_tag"] == "hvc1"
+    )
+    inband_hev1_mp4 = tmp_path / "inband_hev1.mp4"
+    inband_hev1_mp4.write_bytes(
+        _build_mp4([_nal(32) + _nal(33) + _nal(34) + _nal(19), _nal(1), _nal(20)], codec_tag=b"hev1")
+    )
+    res_inband_hev1 = _probe_hevc_nal_units(inband_hev1_mp4)
+    assert (
+        res_inband_hev1 is not None
+        and res_inband_hev1["inband_param_set_count"] == 3
+        and res_inband_hev1["sample_entry_tag"] == "hev1"
+    )
+    base_v = {
+        "codec_type": "video",
+        "codec_name": "hevc",
+        "codec_tag_string": "hvc1",
+        "profile": "Main",
+        "level": 186,
+        "width": 7680,
+        "height": 4320,
+        "pix_fmt": "yuv420p",
+        "field_order": "progressive",
+        "r_frame_rate": "60/1",
+        "avg_frame_rate": "60/1",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "color_range": "tv",
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "16:9",
+        "chroma_location": "left",
+        "duration": "2.0",
+    }
+    base_a = {
+        "codec_type": "audio",
+        "codec_name": "aac",
+        "profile": "LC",
+        "sample_rate": "48000",
+        "channels": 2,
+        "bit_rate": "384000",
+        "duration": "2.0",
+    }
+    base_kf = {"total_frames": 120, "keyframe_indices": [0, 60], "max_gop_frames": 60}
+    _, rep_clean = qc_core.evaluate_export_encoding(
+        {"duration": "2.0"}, base_v, base_a, keyframe_info={**base_kf, **res_closed}, check_bitrate=False
+    )
+    assert rep_clean["ok"] is True and rep_clean["checks"]["hevc_hvc1_inband_headers"]["ok"] is True
+    _, rep_bad_hvc1 = qc_core.evaluate_export_encoding(
+        {"duration": "2.0"}, base_v, base_a, keyframe_info={**base_kf, **res_inband_hvc1}, check_bitrate=False
+    )
+    assert (
+        rep_bad_hvc1["ok"] is False
+        and rep_bad_hvc1["checks"]["hevc_hvc1_inband_headers"]["ok"] is False
+        and any("hevc_hvc1_inband_headers" in v for v in rep_bad_hvc1["violations"])
+    )
+    _, rep_ok_hev1 = qc_core.evaluate_export_encoding(
+        {"duration": "2.0"},
+        {**base_v, "codec_tag_string": "hev1"},
+        base_a,
+        keyframe_info={**base_kf, **res_inband_hev1},
+        check_bitrate=False,
+    )
+    assert "hevc_hvc1_inband_headers" not in rep_ok_hev1["checks"]
+    assert not any("hevc_hvc1_inband_headers" in v for v in rep_ok_hev1["violations"])
     open_mp4 = tmp_path / "open_co64_stz2.mp4"
     open_mp4.write_bytes(
         _build_mp4(
@@ -6952,6 +7034,7 @@ def test_mp4_hevc_nal_pure_python_stco_co64_stz2_multinal_and_malformed(
         and res_open["cra_count"] == 1
         and res_open["bla_count"] == 1
         and res_open["closed_gop"] is False
+        and res_open["sample_entry_tag"] == "hev1"
     )
     avc_mp4 = tmp_path / "h264.mp4"
     avc_mp4.write_bytes(_build_mp4([_nal(1)], codec_tag=b"avc1"))
@@ -7179,7 +7262,8 @@ def test_hevc_nal_parity_no_ffmpeg_mp4_and_streaming_popen_fallback(tmp_path: Pa
         )
         pure = _probe_hevc_nal_units(mp4, timeout=60)
         monkeypatch.setattr(qc_core.subprocess, "Popen", real_popen)
-        assert pure == ref
+        assert pure is not None and pure.get("sample_entry_tag") == "hvc1"
+        assert {k: v for k, v in pure.items() if k != "sample_entry_tag"} == ref
         if tag == "open":
             for ext, extra in (("mkv", []), ("fmp4.mp4", ["-movflags", "frag_keyframe+empty_moov"])):
                 alt = tmp_path / f"open_alt.{ext}"
@@ -8577,6 +8661,184 @@ def test_ffmpeg_high_crest_mono_and_short_clip_loudnorm_parity(tmp_path: Path):
         check=True, timeout=60,
     )
     assert audio_master.probe_voice_alignment_gain_db(short_wav, target_lufs=-14.0, pad_duration_s=0.45) > 20.0
+
+
+def test_hevc_trace_headers_counts_inband_param_sets_and_skips_extradata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """_stream_hevc_trace_headers ignores Extradata VPS/SPS/PPS and counts in-band Packet VPS/SPS/PPS."""
+    sample_stderr = (
+        b"[trace_headers @ 0x1] Extradata\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 32\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 33\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 34\n"
+        b"[trace_headers @ 0x1] Packet: 120 bytes, key frame\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 32\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 33\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 34\n"
+        b"[trace_headers @ 0x1] nal_unit_type = 19\n"
+    )
+    fake_proc = SimpleNamespace(returncode=0, stderr=io.BytesIO(sample_stderr), wait=lambda timeout=None: 0)
+    monkeypatch.setattr(qc_core.subprocess, "Popen", lambda *_a, **_kw: fake_proc)
+    summary = qc_core._stream_hevc_trace_headers(tmp_path / "inband.mkv", str(tmp_path / "inband.mkv"), timeout=10)
+    assert summary["vps_count"] == 1
+    assert summary["sps_count"] == 1
+    assert summary["pps_count"] == 1
+    assert summary["inband_param_set_count"] == 3
+    assert summary["idr_w_radl_count"] == 1
+    assert summary["closed_gop"] is True
+
+
+def test_normalise_mix_wav_pass1_pass2_conditioning_parity_and_stereo_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Pass 1, pass 2, and unmeasurable fallback share _build_pre_loudnorm_conditioning_chain, use_soxr, and -ac 2."""
+    monkeypatch.setattr(audio_master, "ffmpeg_supports_soxr", lambda: True)
+    ln_stats = {"input_i": -18.0, "input_tp": -4.0, "input_lra": 5.0, "input_thresh": -28.0, "target_offset": 0.0}
+    src, dst = tmp_path / "mix_in.wav", tmp_path / "mix_out.wav"
+    for use_soxr in (True, False):
+        expected_prefix = audio_master._build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, include_limiter=True)
+        cmd = audio_master.build_normalise_pass2_cmd(
+            src,
+            dst,
+            -14.0,
+            -1.0,
+            ln_stats,
+            use_soxr=use_soxr,
+            pad_duration_s=3.5,
+            trim_duration_s=1.2,
+            aac_headroom=True,
+        )
+        af = cmd[cmd.index("-af") + 1]
+        assert af.startswith(f"{expected_prefix},apad=whole_dur=3.500000,loudnorm=")
+        assert cmd[cmd.index("-ac") + 1] == "2"
+        assert cmd[cmd.index("-ar") + 1] == "48000"
+        assert cmd[cmd.index("-c:a") + 1] == "pcm_f32le"
+        if use_soxr:
+            assert "resampler=soxr" in af
+        else:
+            assert "aresample=48000:filter_size=256" in af and "resampler=soxr" not in af
+
+    # Verify _normalise_mix_wav_in_process forwards use_soxr=False to pass 1 even when ffmpeg_supports_soxr() is True
+    pass1_calls: list[dict[str, object]] = []
+    run_cmds: list[list[str]] = []
+
+    def _spy_pass1(_src, **kw):
+        pass1_calls.append(dict(kw))
+        return None
+
+    monkeypatch.setattr(audio_master, "_measure_loudnorm_pass1", _spy_pass1)
+    monkeypatch.setattr(audio_master, "_probe_audio_duration_safe", lambda _p: 0.25)
+    monkeypatch.setattr(audio_master, "_run_cmd", lambda cmd, **_kw: run_cmds.append(list(cmd)))
+    audio_master._normalise_mix_wav_in_process(src, dst, -14.0, -1.0, use_soxr=False, aac_headroom=True)
+    assert len(pass1_calls) == 2
+    assert all(call.get("use_soxr") is False for call in pass1_calls)
+    assert len(run_cmds) == 1
+    fb_cmd = run_cmds[0]
+    fb_af = fb_cmd[fb_cmd.index("-af") + 1]
+    assert fb_af == (
+        f"{audio_master._build_pre_loudnorm_conditioning_chain(use_soxr=False, include_limiter=True)},"
+        f"{audio_master._post_resample_peak_limiter(aac_headroom=True)}"
+    )
+    assert fb_cmd[fb_cmd.index("-ac") + 1] == "2" and fb_cmd[fb_cmd.index("-ar") + 1] == "48000"
+
+
+@pytest.mark.requires_ffmpeg
+def test_normalise_mix_wav_mono_high_crest_ffmpeg_integration(tmp_path: Path):
+    """_normalise_mix_wav_in_process outputs 48 kHz stereo WAV within target loudness and true-peak bounds."""
+    src = tmp_path / "mono_high_crest_24k.wav"
+    dst = tmp_path / "norm_48k_stereo.wav"
+    subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "lavfi",
+            "-i", "aevalsrc=exprs='0.85*sin(2*PI*240*t)*exp(-mod(t,0.5)*14)+0.08*sin(2*PI*440*t)':s=24000:d=5",
+            "-c:a", "pcm_s16le", "-ar", "24000", "-ac", "1", str(src),
+        ],
+        check=True,
+        timeout=60,
+    )
+    audio_master._normalise_mix_wav_in_process(src, dst, -14.0, -1.0, use_soxr=False, aac_headroom=False)
+    info = qc_local.probe_wav_info(dst)
+    assert info["sample_rate"] == 48000 and info["channels"] == 2
+    loud = qc_core.measure_loudness(dst, standard="youtube")
+    assert loud["within_lufs"] is True and loud["within_tp"] is True
+
+
+def test_webvtt_escaping_unescaping_payload_validation_and_strict_ttml_clocks(tmp_path: Path, repo_ast_cache):
+    """Verify WebVTT escaping/unescaping/payload validation, strict TTML 1.0 clocks, and shipped captions.en.vtt."""
+    from pipeline import captions as cap_mod
+
+    assert cap_mod.escape_vtt_cue_text("A & B <tag> > 0") == "A &amp; B &lt;tag&gt; &gt; 0"
+    assert cap_mod.unescape_vtt_cue_text("A &amp; B &lt;x&gt;&nbsp;&lrm;&rlm;") == "A & B <x>\u00a0\u200e\u200f"
+    assert cap_mod.unescape_vtt_cue_text("&amp;lt;") == "&lt;"
+
+    # format_vtt and write_vtt escape &, <, >
+    cues_obj = [cap_mod.SubtitleCue(1, "00:00:00,000", "00:00:02,000", "Paperwork & wallet <test>.")]
+    vtt_text = cap_mod.format_vtt(cues_obj, language="en")
+    assert "Paperwork &amp; wallet &lt;test&gt;." in vtt_text
+    assert cap_mod.validate_vtt_headers(vtt_text, expected_language="en") == []
+    parsed_vtt = cap_mod.parse_subtitles(vtt_text)
+    assert parsed_vtt[0]["lines"] == ["Paperwork & wallet <test>."]
+
+    written_vtt = tmp_path / "written.en.vtt"
+    cap_mod.write_vtt([{"start": 0.0, "end": 2.0, "lines": ["A & B > C"]}], written_vtt, language="en")
+    assert "A &amp; B &gt; C" in written_vtt.read_text(encoding="utf-8")
+    _, written_probs = cap_mod.validate_file(written_vtt, require_rtl_marks=False, check_line_end=False)
+    assert written_probs == []
+
+    # parse_subtitles leaves SRT literal text untouched
+    srt_raw = "1\n00:00:00,000 --> 00:00:02,000\nA &amp; B & C\n"
+    assert cap_mod.parse_subtitles(srt_raw)[0]["lines"] == ["A &amp; B & C"]
+
+    # validate_vtt_headers and validate_file reject raw &, <, >, and --> in cue text
+    for bad_payload, expected_err in (
+        ("Paperwork & wallet", "unescaped '&'"),
+        ("Value < 10", "unescaped '<' or '>'"),
+        ("Value > 10", "unescaped '<' or '>'"),
+        ("Arrow --> token", "forbidden '-->'"),
+    ):
+        bad_vtt = (
+            "WEBVTT\nKind: captions\nLanguage: en\n\n"
+            f"00:00:00.000 --> 00:00:02.000 {cap_mod.WEBVTT_CUE_SETTINGS}\n{bad_payload}\n"
+        )
+        hdr_errs = cap_mod.validate_vtt_headers(bad_vtt, expected_language="en")
+        assert any(expected_err in e for e in hdr_errs), f"Expected {expected_err!r} in {hdr_errs}"
+        bad_path = tmp_path / "bad_payload.vtt"
+        bad_path.write_text(bad_vtt, encoding="utf-8")
+        _, file_probs = cap_mod.validate_file(bad_path, require_rtl_marks=False, check_line_end=False)
+        assert any(expected_err in msg for _, msg in file_probs), f"Expected {expected_err!r} in {file_probs}"
+
+    # Strict TTML 1.0 clock validation vs SRT timestamp helper
+    assert cap_mod.parse_ttml_clock_seconds("00:01:02.500") == pytest.approx(62.5)
+    assert cap_mod.parse_ttml_clock_seconds("01:00:00") == pytest.approx(3600.0)
+    assert cap_mod.parse_srt_timestamp_seconds("00:29:33,023") == pytest.approx(1773.023)
+    for bad_ttml_ts in ("00:00:01,500", "00:60:00.000", "00:00:60.000", "-00:00:01.000", "0:00:01.000", "00:00:01."):
+        with pytest.raises(ValueError):
+            cap_mod.parse_ttml_clock_seconds(bad_ttml_ts)
+
+    # validate_ttml_xml rejects SRT commas and reversed begin/end for BOTH parse_cues=False and parse_cues=True
+    base_ttml = cap_mod.render_ttml_xml([{"start": 1.0, "end": 3.0, "lines": ["Hello."]}], language="en")
+    comma_ttml = base_ttml.replace('begin="00:00:01.000"', 'begin="00:00:01,000"')
+    reversed_ttml = base_ttml.replace(
+        'begin="00:00:01.000" end="00:00:03.000"', 'begin="00:00:03.000" end="00:00:01.000"'
+    )
+    for parse_cues in (False, True):
+        rep_comma = cap_mod.validate_ttml_xml(
+            comma_ttml, require_rtl_marks=False, expected_language="en", parse_cues=parse_cues
+        )
+        assert rep_comma["ok"] is False and any("TTML_CUE_TIMING" in v for v in rep_comma["violations"])
+        rep_rev = cap_mod.validate_ttml_xml(
+            reversed_ttml, require_rtl_marks=False, expected_language="en", parse_cues=parse_cues
+        )
+        assert rep_rev["ok"] is False and any("TTML_CUE_TIMING" in v for v in rep_rev["violations"])
+
+    # Shipped captions.en.vtt passes header, payload, and readability QC with zero violations
+    ep_dir = REPO_ROOT / "videos" / "iraq-digital-govt"
+    en_vtt = repo_ast_cache.get_text(ep_dir / "captions" / "captions.en.vtt")
+    assert cap_mod.validate_vtt_headers(en_vtt, expected_language="en") == []
+    readability = qc_local.check_captions_readability(ep_dir)
+    assert readability["ok"] is True and readability["violations"] == []
+
 
 
 

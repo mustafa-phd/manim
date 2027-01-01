@@ -2726,10 +2726,10 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(
         and len(vmaf_cmds) == 1
     )
     assert vmaf_cmds[0][vmaf_cmds[0].index("-lavfi") + 1].startswith(
-
-            "[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];"
-            "[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:"
-
+        "[0:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[dist0];"
+        "[1:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[ref0];"
+        "[dist0][ref0]scale2ref=flags=bicubic[dist][ref];"
+        "[dist][ref]libvmaf=model=version=vmaf_v0.6.1neg:log_fmt=json:"
     )
     for bad_model in ("sdr_4k", "vmaf_4k_v0.6.1"):
         with pytest.raises(ValueError, match="phone"):
@@ -2738,10 +2738,10 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(
     assert sdr_phone["models"] == ["vmaf_v0.6.1"] and sdr_phone["phone_model"] is True
     lavfi_1 = vmaf_cmds[1][vmaf_cmds[1].index("-lavfi") + 1]
     assert "|enable_transform=true" not in lavfi_1 and lavfi_1.startswith(
-
-            "[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];"
-            "[dist][ref]libvmaf=model='version=vmaf_v0.6.1\\:enable_transform=true':log_fmt=json:"
-
+        "[0:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[dist0];"
+        "[1:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[ref0];"
+        "[dist0][ref0]scale2ref=flags=bicubic[dist][ref];"
+        "[dist][ref]libvmaf=model='version=vmaf_v0.6.1\\:enable_transform=true':log_fmt=json:"
     )
     qc_local.measure_video_vmaf(dist_sdr, ref_sdr, model=str(tmp_path / "custom's_vmaf.json"), phone_model=True)
     lavfi_2 = vmaf_cmds[2][vmaf_cmds[2].index("-lavfi") + 1]
@@ -2769,9 +2769,11 @@ def test_unified_export_profiles_and_sdr_vmaf_xpsnr_runners(
         and xpsnr_ok["score"] == 44.12
     )
     assert [xpsnr_cmds[0][i + 1] for i, tok in enumerate(xpsnr_cmds[0]) if tok == "-i"] == [str(ref_sdr), str(dist_sdr)]
-    assert (
-        xpsnr_cmds[0][xpsnr_cmds[0].index("-lavfi") + 1]
-        == "[0:v]setpts=PTS-STARTPTS[ref];[1:v]setpts=PTS-STARTPTS[dist];[ref][dist]xpsnr"
+    assert xpsnr_cmds[0][xpsnr_cmds[0].index("-lavfi") + 1] == (
+        "[1:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[dist0];"
+        "[0:v]settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p[ref0];"
+        "[dist0][ref0]scale2ref=flags=bicubic[dist][ref];"
+        "[ref][dist]xpsnr"
     )
     monkeypatch.setattr(qc_local, "ffmpeg_supports_xpsnr", lambda **_kw: False)
     assert qc_local.measure_video_xpsnr(dist_sdr, ref_sdr)["skipped"] is True
@@ -5587,6 +5589,52 @@ def test_perceptual_vmaf_auto_4k_ssimulacra2_rs_and_loudness_propagation(
     assert (captured_dims["width"], captured_dims["height"]) == (7680, 4320) and rep_8k["vmaf"]["models"] == [
         "vmaf_4k_v0.6.1"
     ]
+    # Cross-resolution: 1080p Facebook export against 4K reference selects vmaf_4k_v0.6.1 from reference dimensions
+    probe_1080p = make_ffprobe_payload(1920, 1080, 42, 12_000_000, hevc=False)
+    probe_4k_ref = make_ffprobe_payload(3840, 2160, 153, 45_000_000, hevc=True)
+    captured_dims.clear()
+    monkeypatch.setattr(
+        qc_local,
+        "_probe_export_streams",
+        lambda path, **_kw: (
+            {"streams": [probe_4k_ref["streams"][0]], "format": {"duration": "2.0"}}
+            if Path(path) == ref_v
+            else {"streams": [probe_1080p["streams"][0]], "format": {"duration": "2.0"}}
+        ),
+    )
+    rep_cross = qc_local.inspect_export_media(
+        dist_v,
+        profile="facebook-1080p60",
+        reference_video=ref_v,
+        check_keyframes=False,
+        check_loudness=False,
+        check_flash=False,
+        check_c2pa=False,
+    )
+    assert (captured_dims["width"], captured_dims["height"]) == (3840, 2160)
+    assert rep_cross["vmaf"]["models"] == ["vmaf_4k_v0.6.1"]
+    # Fallback to distorted dimensions when reference probe has no video dimensions
+    captured_dims.clear()
+    monkeypatch.setattr(
+        qc_local,
+        "_probe_export_streams",
+        lambda path, **_kw: (
+            {"streams": [], "format": {"duration": "2.0"}}
+            if Path(path) == ref_v
+            else {"streams": [probe_1080p["streams"][0]], "format": {"duration": "2.0"}}
+        ),
+    )
+    rep_fallback = qc_local.inspect_export_media(
+        dist_v,
+        profile="facebook-1080p60",
+        reference_video=ref_v,
+        check_keyframes=False,
+        check_loudness=False,
+        check_flash=False,
+        check_c2pa=False,
+    )
+    assert (captured_dims["width"], captured_dims["height"]) == (1920, 1080)
+    assert rep_fallback["vmaf"]["models"] == ["vmaf_v0.6.1neg"]
     s2_cmds: list[list[str]] = []
     monkeypatch.setattr(
         qc_local,
@@ -7369,7 +7417,8 @@ def test_vmaf_phone_model_live_libavfilter_execution(tmp_path: Path, monkeypatch
 
     def _run_in_libavfilter(argv, **_kw):
         lavfi = argv[argv.index("-lavfi") + 1]
-        vmaf_part = lavfi.split("[dist][ref]", 1)[1]
+        assert "scale2ref=flags=bicubic" in lavfi and "settb=AVTB" in lavfi
+        vmaf_part = lavfi.rsplit("[dist][ref]", 1)[1]
         desc = (
             "testsrc=size=160x90:rate=30:duration=0.15,format=yuv420p,split[ref][dist0];"
             "[dist0]gblur=sigma=2[dist];"
@@ -7680,6 +7729,9 @@ def test_vmaf_builtin_model_filtergraph_injection_and_protocol_whitelist(
     assert len(captured_cmds) == 2
     for cmd in captured_cmds:
         assert "-protocol_whitelist" in cmd and "file,pipe" in cmd
+        lavfi = cmd[cmd.index("-lavfi") + 1]
+        assert "settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p" in lavfi
+        assert "scale2ref=flags=bicubic[dist][ref]" in lavfi
 
 
 def test_single_pass_chapter_ast_cache_freshness_dump_cache_and_delivery_reuse(
@@ -9695,6 +9747,64 @@ def test_audit_dubbing_stems_duration_parity_and_expected_master_drift(tmp_path:
     no_dur_probe = lambda _p: ({}, None, pcm)
     miss_res = qc_core.audit_dubbing_stems(stems_dir, probe_fn=no_dur_probe, loudness_fn=meas, expected_duration_s=5.0)
     assert miss_res["ok"] is False and any("missing or invalid duration" in v for v in miss_res["violations"])
+
+
+def test_silent_audio_is_silent_propagation_and_qc_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_ffprobe_payload
+):
+    """Digital silence propagates is_silent through localization_and_publish and skips false clipping/phase errors."""
+    from pipeline import localization_and_publish as lp
+
+    fake_mp4 = tmp_path / "silent_master.mp4"
+    fake_mp4.write_bytes(b"ftyp")
+    silent_raw = {
+        "integrated_lufs": float("-inf"),
+        "true_peak_dbtp": float("-inf"),
+        "lra_lu": 0.0,
+        "short_term_max_lufs": float("-inf"),
+        "momentary_max_lufs": float("-inf"),
+        "lra_applicable": False,
+        "phase_correlation_mean": None,
+        "dc_offset": 0.0,
+        "flat_factor": 100.0,
+        "peak_level_db": None,
+        "is_silent": True,
+        "parsed": True,
+    }
+    monkeypatch.setattr(qc_core, "measure_loudness", lambda *_a, **_kw: dict(silent_raw))
+    errors: list[str] = []
+    fixes: list[str] = []
+    loudness_info, *_rest = lp._collect_master_loudness_info(
+        fake_mp4, {"codec_type": "audio", "channels": 2}, errors=errors, fixes=fixes
+    )
+    assert errors == [] and loudness_info is not None and loudness_info["is_silent"] is True
+
+    probe = make_ffprobe_payload(1920, 1080, 42, 12_000_000, hevc=False)
+    rep_prop = qc_local.evaluate_export_media(probe, loudness_info=loudness_info, profile="facebook-1080p60")
+    assert rep_prop["ok"] is False
+    assert rep_prop["checks"]["audio_loudness"]["ok"] is False
+    assert rep_prop["checks"]["audio_dc_offset"]["ok"] is True
+    assert "audio_clipping" not in rep_prop["checks"]
+    assert "audio_phase_correlation" not in rep_prop["checks"]
+
+    # Direct callers omitting is_silent still infer silence from non-finite or <= -70.0 LUFS
+    for silent_lufs in (float("-inf"), -70.0, -85.0):
+        no_flag = {
+            "lufs": silent_lufs,
+            "true_peak": float("-inf"),
+            "lra_applicable": False,
+            "phase_correlation_mean": -1.0,
+            "dc_offset": 0.0,
+            "flat_factor": 100.0,
+            "peak_level_db": None,
+        }
+        rep_fb = qc_local.evaluate_export_media(probe, loudness_info=no_flag, profile="facebook-1080p60")
+        assert rep_fb["ok"] is False
+        assert rep_fb["checks"]["audio_loudness"]["ok"] is False
+        assert rep_fb["checks"]["audio_dc_offset"]["ok"] is True
+        assert "audio_clipping" not in rep_fb["checks"]
+        assert "audio_phase_correlation" not in rep_fb["checks"]
+
 
 
 

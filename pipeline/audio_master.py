@@ -3151,13 +3151,15 @@ def build_normalise_pass2_cmd(
     trim_duration_s: float | None = None,
     aac_headroom: bool = False,
 ) -> list[str]:
-    """Build pass-2 linear loudnorm command outputting 32-bit float WAV (``pcm_f32le``) at 48 kHz.
+    """Build pass-2 linear loudnorm command outputting 48 kHz stereo 32-bit float WAV (``pcm_f32le``).
 
+    Prepends the canonical ``_build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, include_limiter=True)``
+    so pass 2 processes the exact same 48 kHz stereo float conditioned signal measured in pass 1.
     When ``aac_headroom=True`` (lossy AAC-LC delivery), targets ``min(tp, -1.5 dBTP)`` and
     appends ``AAC_PEAK_LIMITER_FILTER`` (``0.8414``) so post-AAC decoded peaks stay ``<= -1.0 dBTP``."""
     resample = _resample_48k_filter(use_soxr=use_soxr)
     eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
-    stages: list[str] = []
+    stages: list[str] = [_build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, include_limiter=True)]
     if pad_duration_s is not None and pad_duration_s > 0.0:
         stages.append(f"apad=whole_dur={float(pad_duration_s):.6f}")
     stages.append(_build_loudnorm_filter(target_lufs=lufs, true_peak_dbtp=eff_tp, lra=lra, measured_loudnorm=measured))
@@ -3171,6 +3173,7 @@ def build_normalise_pass2_cmd(
         "-af", ",".join(stages),
         "-c:a", "pcm_f32le",
         "-ar", "48000",
+        "-ac", "2",
         safe_ffmpeg_io_path(dst, label="dst"),
     ]
 
@@ -3185,9 +3188,11 @@ def _normalise_mix_wav_in_process(
     timeout: float = DEFAULT_FINALIZE_TIMEOUT,
     aac_headroom: bool = False,
 ) -> None:
-    """Execute 2-pass linear loudnorm from ``src`` to 48 kHz ``pcm_f32le`` ``dst``."""
+    """Execute 2-pass linear loudnorm from ``src`` to 48 kHz stereo ``pcm_f32le`` ``dst``."""
     eff_tp = _effective_true_peak_dbtp(tp, aac_headroom=aac_headroom)
-    measured = _measure_loudnorm_pass1(src, target_lufs=lufs, true_peak_dbtp=eff_tp, timeout=timeout)
+    measured = _measure_loudnorm_pass1(
+        src, target_lufs=lufs, true_peak_dbtp=eff_tp, use_soxr=use_soxr, timeout=timeout
+    )
     if measured is not None:
         _run_cmd(
             build_normalise_pass2_cmd(src, dst, lufs, eff_tp, measured, use_soxr=use_soxr, aac_headroom=aac_headroom),
@@ -3201,6 +3206,7 @@ def _normalise_mix_wav_in_process(
             target_lufs=lufs,
             true_peak_dbtp=eff_tp,
             pad_duration_s=LOUDNORM_SHORT_CLIP_PAD_S,
+            use_soxr=use_soxr,
             timeout=timeout,
         )
         if measured_pad is not None:
@@ -3215,12 +3221,14 @@ def _normalise_mix_wav_in_process(
                 timeout=timeout,
             )
             return
-    resample = _resample_48k_filter(use_soxr=use_soxr)
-    fallback_limiter = _post_resample_peak_limiter(aac_headroom=aac_headroom)
+    fallback_chain = ",".join([
+        _build_pre_loudnorm_conditioning_chain(use_soxr=use_soxr, include_limiter=True),
+        _post_resample_peak_limiter(aac_headroom=aac_headroom),
+    ])
     _run_cmd(
         [*_ffmpeg_base_cmd(hide_banner=False, loglevel=None),
          *_ffmpeg_local_input(safe_ffmpeg_io_path(src, label="src")),
-         "-af", f"{resample},{fallback_limiter}", "-c:a", "pcm_f32le", "-ar", "48000",
+         "-af", fallback_chain, "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2",
          safe_ffmpeg_io_path(dst, label="dst")],
         timeout=timeout,
     )
@@ -4864,10 +4872,11 @@ def _build_x265_video_args(
 ) -> list[str]:
     """Build canonical 8-bit SDR `libx265` (HEVC Main) ITU-R BT.709 encoder flags."""
     refs = int(spec["refs"])
+    video_tag = str(spec.get("video_tag") or "hvc1").strip()
     x265_items = [
         "aud=1",
         "hrd=1",
-        "repeat-headers=1",
+        *([] if video_tag.lower() == "hvc1" else ["repeat-headers=1"]),
         "overscan=show",
         "sar=1",
         "colorprim=bt709",
@@ -4902,7 +4911,7 @@ def _build_x265_video_args(
         "-profile:v", str(spec["video_profile"]),
         "-preset", preset,
         *tune_args,
-        "-tag:v", str(spec.get("video_tag") or "hvc1"),
+        "-tag:v", video_tag,
         *fps_args,
         "-g", str(gop_frames),
         "-keyint_min", str(gop_frames),

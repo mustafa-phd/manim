@@ -932,13 +932,69 @@ def _validate_vtt_cue_settings(timing_lines: Sequence[str]) -> list[tuple[int, s
     return problems
 
 
+_VTT_ENTITY_MAP: dict[str, str] = {
+    "amp": "&",
+    "lt": "<",
+    "gt": ">",
+    "lrm": "\u200e",
+    "rlm": "\u200f",
+    "nbsp": "\u00a0",
+}
+_VTT_ENTITY_RE = re.compile(r"&(amp|lt|gt|lrm|rlm|nbsp);")
+
+
+def escape_vtt_cue_text(text: str) -> str:
+    """Escape raw WebVTT cue text characters (``&``, ``<``, ``>``) per W3C WebVTT."""
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def unescape_vtt_cue_text(text: str) -> str:
+    """Unescape W3C WebVTT character references (``&amp;``, ``&lt;``, ``&gt;``, ``&lrm;``, ``&rlm;``, ``&nbsp;``)."""
+    if "&" not in text:
+        return text
+    return _VTT_ENTITY_RE.sub(lambda m: _VTT_ENTITY_MAP[m.group(1)], text)
+
+
+def _is_webvtt_document(text: str) -> bool:
+    """Return True when subtitle text starts with a W3C WebVTT ``WEBVTT`` file magic header."""
+    stripped = text.lstrip("\ufeff").lstrip()
+    if not stripped.startswith("WEBVTT"):
+        return False
+    return len(stripped) == 6 or stripped[6] in (" ", "\t", "\r", "\n")
+
+
+def _validate_vtt_cue_payloads(vtt_text: str) -> list[tuple[int, str]]:
+    """Reject raw unescaped ``&``, ``<``, ``>``, or ``-->`` tokens inside WebVTT cue payload lines."""
+    problems: list[tuple[int, str]] = []
+    blocks = re.split(r"\r?\n\s*\r?\n", vtt_text.lstrip("\ufeff").strip())
+    cue_idx = 0
+    for block in blocks:
+        raw_lines = [ln.rstrip("\r") for ln in block.splitlines() if ln.strip() != ""]
+        if not raw_lines:
+            continue
+        if raw_lines[0].upper().startswith(("WEBVTT", "NOTE", "STYLE", "REGION")):
+            continue
+        ts_idx = next((i for i, ln in enumerate(raw_lines) if _TS_RE.search(ln)), None)
+        if ts_idx is None:
+            continue
+        cue_idx += 1
+        for line_idx, payload_line in enumerate(raw_lines[ts_idx + 1 :], start=1):
+            if "-->" in payload_line:
+                problems.append((cue_idx, f"line {line_idx}: WebVTT cue text contains forbidden '-->' token"))
+            if "<" in payload_line or ">" in payload_line:
+                problems.append((cue_idx, f"line {line_idx}: WebVTT cue text contains unescaped '<' or '>'"))
+            if "&" in _VTT_ENTITY_RE.sub("", payload_line):
+                problems.append((cue_idx, f"line {line_idx}: WebVTT cue text contains unescaped '&'"))
+    return problems
+
+
 def validate_vtt_headers(
     vtt_text: str,
     expected_language: str = "en",
     *,
     check_regions: bool = True,
 ) -> list[str]:
-    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`), timed cues, and safe margins."""
+    """Verify WebVTT header block (`WEBVTT`, `Kind: captions`, `Language: <lang>`), timed cues, safe margins, and payload escaping."""
     errors: list[str] = []
     lines = [ln.rstrip("\r") for ln in vtt_text.splitlines()]
     if not lines or lines[0].strip() != "WEBVTT":
@@ -955,14 +1011,21 @@ def validate_vtt_headers(
     timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
     if not timing_lines:
         errors.append("WebVTT contains zero timed cues.")
-    elif check_regions:
-        for cue_idx, msg in _validate_vtt_cue_settings(timing_lines):
+    else:
+        if check_regions:
+            for cue_idx, msg in _validate_vtt_cue_settings(timing_lines):
+                errors.append(f"cue {cue_idx}: {msg}")
+        for cue_idx, msg in _validate_vtt_cue_payloads(vtt_text):
             errors.append(f"cue {cue_idx}: {msg}")
     return errors
 
 
 def parse_subtitles(text: str):
-    """Parse SRT or WebVTT text into a list of cue dicts ``{"start", "end", "lines"}``."""
+    """Parse SRT or WebVTT text into a list of cue dicts ``{"start", "end", "lines"}``.
+
+    Unescapes W3C WebVTT character references for WebVTT inputs while preserving plain text in SRT inputs.
+    """
+    is_vtt = _is_webvtt_document(text)
     cues = []
     blocks = re.split(r"\r?\n\s*\r?\n", text.strip())
     for block in blocks:
@@ -984,6 +1047,8 @@ def parse_subtitles(text: str):
         start = _parse_ts(m.group(1), m.group(2), m.group(3), m.group(4))
         end = _parse_ts(m.group(5), m.group(6), m.group(7), m.group(8))
         cue_lines = raw_lines[ts_idx + 1 :]
+        if is_vtt:
+            cue_lines = [unescape_vtt_cue_text(ln) for ln in cue_lines]
         cues.append({"start": start, "end": end, "lines": cue_lines})
     return cues
 
@@ -1070,7 +1135,7 @@ def format_vtt(
         use_top = end_screen_start_s is not None and parse_ttml_clock_seconds(cue.end_vtt) > end_screen_start_s
         suffix = top_suffix if use_top else settings_suffix
         out.append(f"{cue.start_vtt} --> {cue.end_vtt}{suffix}")
-        out.append(cue.text.strip())
+        out.append(escape_vtt_cue_text(cue.text.strip()))
         out.append("")
     return "\n".join(out)
 
@@ -1120,13 +1185,20 @@ def _decode_ttml_bytes_safe(raw: bytes) -> str:
     return text
 
 
+_TTML_CLOCK_TIME_RE = re.compile(r"^(\d{2,}):(\d{2}):(\d{2})(?:\.(\d+))?$")
+
+
 def parse_ttml_clock_seconds(raw: str) -> float:
-    """Parse HH:MM:SS.mmm (or HH:MM:SS,mmm) TTML media timestamp to seconds."""
-    norm = raw.strip().replace(",", ".")
-    parts = norm.split(":")
-    if len(parts) != 3:
-        raise ValueError(f"Unsupported TTML timestamp {raw!r}")
-    return int(parts[0]) * 3600.0 + int(parts[1]) * 60.0 + float(parts[2])
+    """Parse strict W3C TTML 1.0 Section 10.3.1 clock-time (``HH:MM:SS(.fraction)?``) to seconds."""
+    norm = raw.strip()
+    m = _TTML_CLOCK_TIME_RE.fullmatch(norm)
+    if not m:
+        raise ValueError(f"Invalid TTML 1.0 clock-time {raw!r} (expected HH:MM:SS[.fraction])")
+    hours, minutes, seconds = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if minutes >= 60 or seconds >= 60:
+        raise ValueError(f"Out-of-range TTML 1.0 clock-time {raw!r} (minutes and seconds must be < 60)")
+    frac = float(f"0.{m.group(4)}") if m.group(4) is not None else 0.0
+    return hours * 3600.0 + minutes * 60.0 + seconds + frac
 
 
 def _extract_ttml_p_lines(p_el) -> list[str]:
@@ -1316,13 +1388,17 @@ def _cap_validate_ttml_cues(root, *, parse_cues: bool, require_rtl_marks: bool, 
         if not begin_raw or not end_raw:
             violations.append(f"cue {idx}: missing begin/end attributes")
             continue
+        try:
+            start_s = parse_ttml_clock_seconds(begin_raw)
+            end_s = parse_ttml_clock_seconds(end_raw)
+        except ValueError as exc:
+            violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
+            continue
+        if start_s >= end_s:
+            violations.append(
+                f"cue {idx}: TTML_CUE_TIMING: begin ({begin_raw!r}) must be strictly less than end ({end_raw!r})"
+            )
         if parse_cues:
-            try:
-                start_s = parse_ttml_clock_seconds(begin_raw)
-                end_s = parse_ttml_clock_seconds(end_raw)
-            except ValueError as exc:
-                violations.append(f"cue {idx}: TTML_CUE_TIMING: {exc}")
-                continue
             parsed_cues.append({"start": start_s, "end": end_s, "lines": _extract_ttml_p_lines(p_el)})
         if require_rtl_marks:
             text = "".join(p_el.itertext())
@@ -1409,13 +1485,15 @@ def validate_file(
     raw_text = p.read_text(encoding="utf-8")
     cues = parse_subtitles(raw_text)
     problems = validate(cues, **kw)
-    if p.suffix.lower() == ".vtt" and check_regions:
-        lines = [ln.rstrip("\r") for ln in raw_text.splitlines()]
-        idx = 1
-        while idx < len(lines) and lines[idx].strip() != "":
-            idx += 1
-        timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
-        problems.extend(_validate_vtt_cue_settings(timing_lines))
+    if p.suffix.lower() == ".vtt":
+        problems.extend(_validate_vtt_cue_payloads(raw_text))
+        if check_regions:
+            lines = [ln.rstrip("\r") for ln in raw_text.splitlines()]
+            idx = 1
+            while idx < len(lines) and lines[idx].strip() != "":
+                idx += 1
+            timing_lines = [ln.strip() for ln in lines[idx:] if _TS_RE.search(ln.strip())]
+            problems.extend(_validate_vtt_cue_settings(timing_lines))
     return cues, problems
 
 
@@ -1454,7 +1532,8 @@ def write_vtt(
     for c in cues:
         use_top = end_screen_start_s is not None and float(c["end"]) > end_screen_start_s
         suffix = top_suffix if use_top else settings_suffix
-        blocks.append(f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{suffix}\n" + "\n".join(c["lines"]) + "\n")
+        escaped_lines = [escape_vtt_cue_text(str(ln)) for ln in c["lines"]]
+        blocks.append(f"{ts(c['start'], '.')} --> {ts(c['end'], '.')}{suffix}\n" + "\n".join(escaped_lines) + "\n")
     atomic_write_text(path, "\n".join(blocks), encoding="utf-8")
 
 
