@@ -1785,3 +1785,36 @@ def test_episode_config_forbids_iraqpass_hashtag_ast_gate(repo_ast_cache):
     for node in ast.walk(ep_cfg_tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             assert "#IraqPass" not in node.value, f"episode_config.py:{node.lineno} contains forbidden #IraqPass"
+
+
+def _find_blocking_fg_motion_calls(tree: ast.AST, label: str) -> list[str]:
+    fg_names: set[str] = set()
+    hits: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for kw in node.keywords:
+                if kw.arg == "fg_motion":
+                    if isinstance(kw.value, ast.Name):
+                        fg_names.add(kw.value.id)
+                    elif isinstance(kw.value, ast.Lambda):
+                        for sub in ast.walk(kw.value):
+                            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr in ("play", "wait"):
+                                hits.append(f"{label}:{sub.lineno} lambda .{sub.func.attr}()")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in fg_names:
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr in ("play", "wait"):
+                    hits.append(f"{label}:{sub.lineno} {node.name}().{sub.func.attr}()")
+    return hits
+
+
+def test_fg_motion_callbacks_forbid_blocking_play_or_wait_ast_gate(repo_ast_cache):
+    """AST gate scanning all 14 shots*.py modules to forbid .play()/.wait() inside any fg_motion callback."""
+    violations: list[str] = []
+    for sf in SHOT_FILES:
+        violations.extend(_find_blocking_fg_motion_calls(repo_ast_cache.get_tree(sf), sf.name))
+    assert violations == [], f"Blocking .play()/.wait() calls inside fg_motion callbacks: {violations}"
+    synthetic = ast.parse("def _bad(s):\n    s.play(x)\nshow(self, fg_motion=_bad)\ncine(self, fg_motion=lambda s: s.wait(1))\n")
+    synth_hits = _find_blocking_fg_motion_calls(synthetic, "synthetic.py")
+    assert len(synth_hits) == 2 and any(".play()" in h for h in synth_hits) and any(".wait()" in h for h in synth_hits)
+

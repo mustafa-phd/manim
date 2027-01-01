@@ -1298,7 +1298,7 @@ def _complete_revealed_cue(
     if consumed is not None and cue_key is not None:
         consumed.add(cue_key)
     mob_list = [m for m in (mobs or ()) if m is not None]
-    if mob_list and fg_motion is not None:
+    if mob_list and fg_motion is None:
         _attach_progressive_fg_motion(
             scene,
             mob_list,
@@ -2068,13 +2068,6 @@ def _reveal_custom_body(
 
     all_chunks = list(chunks)
     attached_ids: set[int] = set()
-    # Attach foreground motion BEFORE custom animate_fn wait segments so custom shots
-    # keep foreground motion alive during multi-second kb_wait spans.
-    pre_spawned = _attach_fg_motion_or_default(
-        scene, fg_motion, all_chunks, plate_mob=plate_mob, head=placed_head, attached_ids=attached_ids,
-    )
-    if pre_spawned:
-        all_chunks.extend(pre_spawned)
 
     if animate_fn is not None:
         prev_candidates = getattr(scene, "_custom_wait_candidates", None)
@@ -2187,7 +2180,7 @@ def _cine_engine(
         attached_ids: set[int] = set()
         if mode == "show":
             mobs, consumed, remaining, next_end = _reveal_show_body(scene, plate_mob, head, items, shot_id=shot_id, head_cue=head_cue, fg_motion=fg_motion, attached_ids=attached_ids)
-            eff_hold = 0.85 if hold is None else hold
+            eff_hold = (0.0 if live_beats is not None else 0.85) if hold is None else hold
         elif mode == "cued":
             mobs, consumed, remaining, next_end = _reveal_cued_body(scene, plate_mob, items, motion=motion, motion_cue=motion_cue, fg_motion=fg_motion, attached_ids=attached_ids)
             eff_hold = 0.9 if hold is None else hold
@@ -2222,7 +2215,10 @@ def show_shot(
     *,
     lock_hud: bool = False,
     fg_motion=None,
-    hold: float = 0.85,
+    live_beats=None,
+    live_beats_max_budget: float | None = None,
+    live_beats_min_rt: float = 0.25,
+    hold: float | None = None,
     head_x: float = 0.55,
     head_max_width: float = HEADLINE_MAX_WIDTH,
     place_head: bool = True,
@@ -2231,8 +2227,9 @@ def show_shot(
     """Word-cued shot runner (Chapters 2-4); thin wrapper over `_cine_engine(mode='show')`."""
     return _cine_engine(
         scene, plate_mob, mode="show", head=head, payload=steps, shot_id=shot_id,
-        lock_hud=lock_hud, fg_motion=fg_motion, hold=hold,
-        head_x=head_x, head_max_width=head_max_width, place_head=place_head, head_cue=head_cue,
+        lock_hud=lock_hud, fg_motion=fg_motion, live_beats=live_beats,
+        live_beats_max_budget=live_beats_max_budget, live_beats_min_rt=live_beats_min_rt,
+        hold=hold, head_x=head_x, head_max_width=head_max_width, place_head=place_head, head_cue=head_cue,
     )
 
 
@@ -2545,7 +2542,7 @@ def cine(scene, plate_mob, head_or_items, chunks_or_steps=None, *, mode: str = "
         shot_id = kw.pop("shot_id", "")
         lock_hud = kw.pop("lock_hud", True)
         fg_motion = kw.pop("fg_motion", None)
-        hold = kw.pop("hold", 0.85)
+        hold = kw.pop("hold", None)
         _cine_engine(
             scene, plate_mob, mode="show", head=head_or_items, payload=chunks_or_steps or [],
             shot_id=shot_id, lock_hud=lock_hud, fg_motion=fg_motion, hold=hold, **kw,
