@@ -725,38 +725,25 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
 
 
 def validate(
-    cues,
-    max_cpl=42,
-    max_cps=17.0,
-    min_dur=5 / 6,
-    max_dur=7.0,
-    gap=0.083,
-    require_rtl_marks=True,
-    check_line_end=True,
-    check_hygiene=True,
-    shot_cuts=None,
+    cues, max_cpl=42, max_cps=17.0, min_dur=5 / 6, max_dur=7.0, gap=0.083,
+    require_rtl_marks=True, check_line_end=True, check_hygiene=True, shot_cuts=None,
 ):
     """Validate cues against Netflix Arabic timed-text compliance rules."""
-    problems = []
-    cuts = parse_shot_cuts_arg(shot_cuts)
+    problems, cuts = [], parse_shot_cuts_arg(shot_cuts)
     for i, c in enumerate(cues, 1):
-        lines = c.get("lines", [])
-        dur = c["end"] - c["start"]
+        lines, dur = c.get("lines", []), c["end"] - c["start"]
         if not lines:
             problems.append((i, "empty cue"))
             continue
         if len(lines) > 2:
             problems.append((i, f"more than 2 lines ({len(lines)})"))
         for line in lines:
-            vlen = visible_len(line)
-            if vlen > max_cpl:
+            if (vlen := visible_len(line)) > max_cpl:
                 problems.append((i, f"line longer than {max_cpl} chars ({vlen})"))
             if require_rtl_marks and not has_valid_rtl_marks(line):
                 problems.append((i, "missing or unbalanced RTL directional marks"))
-            if check_line_end and contains_arabic(line):
-                tokens = strip_bidi_controls(line).strip().split()
-                if tokens and _is_banned_line_end_word(tokens[-1]):
-                    problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
+            if check_line_end and contains_arabic(line) and (tokens := strip_bidi_controls(line).strip().split()) and _is_banned_line_end_word(tokens[-1]):
+                problems.append((i, f"line ends on banned function word {tokens[-1]!r}"))
         if dur <= 0:
             problems.append((i, f"non-positive duration {dur:.3f}s"))
             continue
@@ -764,17 +751,13 @@ def validate(
             problems.append((i, f"duration {dur:.2f}s > {max_dur}s"))
         if dur < min_dur - 1e-3:
             problems.append((i, f"duration {dur:.2f}s < {min_dur:.3f}s"))
-        chars = _cue_visible_chars(lines)
-        cps = chars / dur
-        if cps > max_cps + 1e-6:
+        if (cps := _cue_visible_chars(lines) / dur) > max_cps + 1e-6:
             problems.append((i, f"{cps:.1f} cps > {max_cps:g} cps limit"))
-        if cuts:
-            for cut in cuts:
-                if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
-                    problems.append((i, f"crosses shot cut at {cut:.3f}s"))
+        for cut in cuts:
+            if c["start"] + 1e-3 < cut < c["end"] - 1e-3:
+                problems.append((i, f"crosses shot cut at {cut:.3f}s"))
         if i < len(cues):
-            nxt = cues[i]
-            delta = nxt["start"] - c["end"]
+            delta = cues[i]["start"] - c["end"]
             if delta < -1e-6:
                 problems.append((i, f"overlap with cue {i + 1} ({delta:.3f}s)"))
             elif delta < gap - 1e-3:
@@ -802,87 +785,51 @@ _VTT_POS_PCT_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)%(?:,(line-left|center|line
 
 
 def _validate_vtt_cue_settings(timing_lines: Sequence[str]) -> list[tuple[int, str]]:
-    """Verify each WebVTT cue timing line satisfies 10% bottom and side safe margins.
-
-    Requires:
-      - ``line`` percentage ``<= 90%`` with ``,end`` alignment (bottom edge anchored <= 90%)
-      - explicit ``size`` percentage ``<= 80%`` (omitted size defaults to 100% width)
-      - ``position`` + ``align`` horizontal span within ``[10%, 90%]``
-    """
+    """Verify each WebVTT cue timing line satisfies 10% bottom and side safe margins."""
     problems: list[tuple[int, str]] = []
     for cue_idx, raw_line in enumerate(timing_lines, start=1):
         m = _TS_RE.search(raw_line)
-        settings_str = raw_line[m.end() :].strip() if m else ""
-        settings: dict[str, str] = {}
-        for tok in settings_str.split():
-            if ":" in tok:
-                k, v = tok.split(":", 1)
-                settings[k.strip().lower()] = v.strip().lower()
-
+        settings = {
+            k.strip().lower(): v.strip().lower()
+            for tok in (raw_line[m.end():].strip() if m else "").split()
+            if ":" in tok for k, v in (tok.split(":", 1),)
+        }
         line_raw = settings.get("line")
         if not line_raw:
             problems.append((cue_idx, "WebVTT cue missing 'line' setting (expected <= 90%,end for 10% bottom safe margin)"))
-        else:
-            m_line = _VTT_LINE_PCT_RE.match(line_raw)
-            if not m_line or m_line.group(2) != "end":
-                problems.append(
-                    (cue_idx, f"WebVTT line={line_raw!r} must use percentage with ',end' alignment to protect 10% bottom safe margin")
-                )
-            else:
-                line_val = float(m_line.group(1))
-                if line_val > 90.0 + 1e-6:
-                    problems.append((cue_idx, f"WebVTT line={line_val:g}% > 90% bottom safe margin"))
+        elif not (m_line := _VTT_LINE_PCT_RE.match(line_raw)) or m_line.group(2) != "end":
+            problems.append((cue_idx, f"WebVTT line={line_raw!r} must use percentage with ',end' alignment to protect 10% bottom safe margin"))
+        elif (line_val := float(m_line.group(1))) > 90.0 + 1e-6:
+            problems.append((cue_idx, f"WebVTT line={line_val:g}% > 90% bottom safe margin"))
 
-        size_raw = settings.get("size")
-        size_val: float | None = None
+        size_raw, size_val = settings.get("size"), None
         if not size_raw:
             problems.append((cue_idx, "WebVTT cue missing explicit 'size' setting (omitted size defaults to 100% width, violating 10% side safe margins)"))
+        elif not (m_size := _VTT_PCT_RE.match(size_raw)):
+            problems.append((cue_idx, f"WebVTT size={size_raw!r} must be a percentage <= 80% for 10% side safe margins"))
         else:
-            m_size = _VTT_PCT_RE.match(size_raw)
-            if not m_size:
-                problems.append((cue_idx, f"WebVTT size={size_raw!r} must be a percentage <= 80% for 10% side safe margins"))
-            else:
-                size_val = float(m_size.group(1))
-                if size_val <= 0.0 or size_val > 80.0 + 1e-6:
-                    problems.append((cue_idx, f"WebVTT size={size_val:g}% > 80% max width for 10% side safe margins"))
+            size_val = float(m_size.group(1))
+            if size_val <= 0.0 or size_val > 80.0 + 1e-6:
+                problems.append((cue_idx, f"WebVTT size={size_val:g}% > 80% max width for 10% side safe margins"))
 
         if size_val is not None and 0.0 < size_val <= 100.0:
             align = settings.get("align") or "center"
-            pos_raw = settings.get("position")
+            default_pos_align = "center" if align == "center" else ("line-left" if align in ("left", "start") else "line-right")
             pos_val: float | None = None
             pos_align: str | None = None
-            if pos_raw:
-                m_pos = _VTT_POS_PCT_RE.match(pos_raw)
-                if not m_pos:
+            if (pos_raw := settings.get("position")):
+                if (m_pos := _VTT_POS_PCT_RE.match(pos_raw)):
+                    pos_val, pos_align = float(m_pos.group(1)), m_pos.group(2) or default_pos_align
+                else:
                     problems.append((cue_idx, f"WebVTT position={pos_raw!r} is not a valid percentage"))
-                else:
-                    pos_val = float(m_pos.group(1))
-                    pos_align = m_pos.group(2)
             else:
-                if align == "center":
-                    pos_val, pos_align = 50.0, "center"
-                elif align in ("left", "start"):
-                    pos_val, pos_align = 0.0, "line-left"
-                else:
-                    pos_val, pos_align = 100.0, "line-right"
-
+                pos_val = 50.0 if align == "center" else (0.0 if align in ("left", "start") else 100.0)
+                pos_align = default_pos_align
             if pos_val is not None:
-                if pos_align is None:
-                    if align == "center":
-                        pos_align = "center"
-                    elif align in ("left", "start"):
-                        pos_align = "line-left"
-                    else:
-                        pos_align = "line-right"
-                if pos_align == "center":
-                    left_edge = pos_val - size_val / 2.0
-                    right_edge = pos_val + size_val / 2.0
-                elif pos_align == "line-left":
-                    left_edge = pos_val
-                    right_edge = pos_val + size_val
-                else:
-                    left_edge = pos_val - size_val
-                    right_edge = pos_val
+                left_edge, right_edge = (
+                    (pos_val - size_val / 2.0, pos_val + size_val / 2.0) if pos_align == "center"
+                    else ((pos_val, pos_val + size_val) if pos_align == "line-left" else (pos_val - size_val, pos_val))
+                )
                 if left_edge < 10.0 - 1e-6:
                     problems.append((cue_idx, f"WebVTT horizontal left edge={left_edge:g}% < 10% left safe margin"))
                 if right_edge > 90.0 + 1e-6:
@@ -1191,27 +1138,14 @@ def _cap_validate_ttml_p_styles(root, styles_by_id: dict[str, dict[str, str]], *
             errors.append(msg_tpl.format(n=len(bucket), s=", ".join(str(i) for i in bucket[:5])))
 
 
-def validate_ttml_styles(
-    root,
-    *,
-    lang: str = "",
-    expected_direction: str | None = None,
-) -> list[str]:
-    """Canonical W3C TTML 1.0 element-scoped style validator for ``tts:direction``,
-    ``tts:color``, ``tts:backgroundColor``, and ``tts:unicodeBidi``."""
+def validate_ttml_styles(root, *, lang: str = "", expected_direction: str | None = None) -> list[str]:
+    """Canonical W3C TTML 1.0 element-scoped style validator for ``tts:direction``, ``tts:color``, ``tts:backgroundColor``, and ``tts:unicodeBidi``."""
     errors: list[str] = []
-    dir_attr = f"{{{_TTML_1_0_TTS_NS}}}direction"
-    bg_attr = f"{{{_TTML_1_0_TTS_NS}}}backgroundColor"
-    bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
+    dir_attr, bg_attr, bidi_attr = f"{{{_TTML_1_0_TTS_NS}}}direction", f"{{{_TTML_1_0_TTS_NS}}}backgroundColor", f"{{{_TTML_1_0_TTS_NS}}}unicodeBidi"
     xml_id_attr = f"{{{_XML_NS}}}id"
     color_attrs = (("tts:color", f"{{{_TTML_1_0_TTS_NS}}}color"), ("tts:backgroundColor", bg_attr))
-
     styles = root.findall(f".//{{{_TTML_1_0_NS}}}style")
-    styles_by_id = {
-        sid: dict(st.attrib)
-        for st in styles
-        if (sid := str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip())
-    }
+    styles_by_id = {sid: dict(st.attrib) for st in styles if (sid := str(st.attrib.get(xml_id_attr) or st.attrib.get("id") or "").strip())}
     directions = [str(st.attrib.get(dir_attr) or "").strip().lower() for st in styles if dir_attr in st.attrib]
     exp_dir = str(expected_direction or "").strip().lower()
     is_rtl = exp_dir == "rtl" or (not exp_dir and str(lang or "").strip().lower().startswith(TTML_RTL_LANGUAGES))
@@ -1220,27 +1154,16 @@ def validate_ttml_styles(
             errors.append(f"TTML_DIRECTION: missing <style tts:direction={exp_dir!r}> (found {directions!r})")
     elif is_rtl and "rtl" not in directions:
         errors.append(f"TTML_DIRECTION: RTL language {lang!r} requires tts:direction='rtl'")
-
     for elem in root.iter():
         for attr_label, attr_key in color_attrs:
             if attr_key in elem.attrib and not is_valid_ttml_color(raw_col := str(elem.attrib.get(attr_key) or "")):
-                errors.append(
-                    f"TTML_COLOR: invalid W3C TTML 1.0 {attr_label}={raw_col!r} "
-                    "(expected #RRGGBB, #RRGGBBAA, named color, or 0..255 integer rgb/rgba)"
-                )
+                errors.append(f"TTML_COLOR: invalid W3C TTML 1.0 {attr_label}={raw_col!r} (expected #RRGGBB, #RRGGBBAA, named color, or 0..255 integer rgb/rgba)")
         if bidi_attr in elem.attrib:
             raw_bidi = str(elem.attrib.get(bidi_attr) or "").strip()
             if raw_bidi.lower() == "isolate":
-                errors.append(
-                    "TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 "
-                    "(use 'embed' or 'bidiOverride')"
-                )
+                errors.append("TTML_UNICODE_BIDI: tts:unicodeBidi='isolate' is forbidden in W3C TTML 1.0 (use 'embed' or 'bidiOverride')")
             elif raw_bidi not in _TTML_1_0_UNICODE_BIDI_VALUES:
-                errors.append(
-                    f"TTML_UNICODE_BIDI: invalid tts:unicodeBidi={raw_bidi!r} "
-                    "(expected 'normal', 'embed', or 'bidiOverride')"
-                )
-
+                errors.append(f"TTML_UNICODE_BIDI: invalid tts:unicodeBidi={raw_bidi!r} (expected 'normal', 'embed', or 'bidiOverride')")
     _cap_validate_ttml_p_styles(root, styles_by_id, bg_attr=bg_attr, bidi_attr=bidi_attr, is_rtl=is_rtl, errors=errors)
     return errors
 
@@ -1309,27 +1232,12 @@ def _cap_validate_ttml_cues(root, *, parse_cues: bool, require_rtl_marks: bool, 
 
 
 def validate_ttml_xml(
-    xml_input: str | bytes | bytearray | Path,
-    *,
-    require_rtl_marks: bool = True,
-    require_time_base: bool = False,
-    expected_language: str | None = None,
-    expected_direction: str | None = None,
-    check_regions: bool = True,
-    parse_cues: bool = False,
+    xml_input: str | bytes | bytearray | Path, *, require_rtl_marks: bool = True, require_time_base: bool = False,
+    expected_language: str | None = None, expected_direction: str | None = None, check_regions: bool = True, parse_cues: bool = False,
 ) -> dict:
-    """Canonical W3C TTML 1.0 XML validator shared across captions, publishing, and QC.
-
-    Handles ``Path``, ``bytes``, ``bytearray``, or ``str`` with BOM-aware UTF-8/UTF-16/UTF-32
-    decoding, rejects embedded NULs and ``<!DOCTYPE`` / ``<!ENTITY`` XXE declarations, and
-    validates root namespace, ``xml:lang``, ``ttp:timeBase``, TTML 1.0 styles, 10% safe-margin
-    regions, and ``<p>`` cue timing + RTL BiDi marks.
-    """
+    """Canonical W3C TTML 1.0 XML validator shared across captions, publishing, and QC."""
     def _fail(msg: str) -> dict:
-        return {
-            "ok": False, "ttml_version": None, "namespace": None, "language": "",
-            "cue_count": 0, "cues": [], "p_elements": [], "violations": [msg],
-        }
+        return {"ok": False, "ttml_version": None, "namespace": None, "language": "", "cue_count": 0, "cues": [], "p_elements": [], "violations": [msg]}
 
     try:
         xml_str = _decode_ttml_input_safe(xml_input)
@@ -1346,7 +1254,6 @@ def validate_ttml_xml(
     expected_root = f"{{{_TTML_1_0_NS}}}tt"
     if root.tag != expected_root:
         violations.append(f"root element must be TTML 1.0 <tt>, got {root.tag!r}")
-
     lang = str(root.attrib.get(f"{{{_XML_NS}}}lang") or "").strip()
     if not lang:
         violations.append("missing xml:lang attribute on <tt>")
@@ -1354,27 +1261,17 @@ def validate_ttml_xml(
         exp_lang, actual_lang = expected_language.strip().lower(), lang.lower()
         if actual_lang != exp_lang and not actual_lang.startswith(f"{exp_lang}-"):
             violations.append(f"xml:lang must match {expected_language!r}, got {actual_lang!r}")
-
-    if require_time_base:
-        time_base = str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()
-        if time_base != "media":
-            violations.append(f"TTML_TIMEBASE: expected ttp:timeBase='media' (namespace {_TTML_1_0_TTP_NS}), got {time_base!r}")
+    if require_time_base and (time_base := str(root.attrib.get(f"{{{_TTML_1_0_TTP_NS}}}timeBase") or "").strip().lower()) != "media":
+        violations.append(f"TTML_TIMEBASE: expected ttp:timeBase='media' (namespace {_TTML_1_0_TTP_NS}), got {time_base!r}")
 
     violations.extend(validate_ttml_styles(root, lang=lang, expected_direction=expected_direction))
     if check_regions:
         _cap_validate_ttml_regions(root, violations)
-    p_elements, parsed_cues = _cap_validate_ttml_cues(
-        root, parse_cues=parse_cues, require_rtl_marks=require_rtl_marks, violations=violations
-    )
+    p_elements, parsed_cues = _cap_validate_ttml_cues(root, parse_cues=parse_cues, require_rtl_marks=require_rtl_marks, violations=violations)
     return {
-        "ok": len(violations) == 0,
-        "ttml_version": TTML_1_0_VERSION if root.tag == expected_root else None,
-        "namespace": _TTML_1_0_NS if root.tag == expected_root else None,
-        "language": lang,
-        "cue_count": len(p_elements),
-        "cues": parsed_cues,
-        "p_elements": p_elements,
-        "violations": violations,
+        "ok": not violations, "ttml_version": TTML_1_0_VERSION if root.tag == expected_root else None,
+        "namespace": _TTML_1_0_NS if root.tag == expected_root else None, "language": lang,
+        "cue_count": len(p_elements), "cues": parsed_cues, "p_elements": p_elements, "violations": violations,
     }
 
 

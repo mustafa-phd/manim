@@ -8177,18 +8177,11 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
             files_checked.append(ttml_name)
             ttml_rep = cap_mod.validate_ttml_xml(ttml_path, require_rtl_marks=req_rtl, expected_language=ttml_lang, expected_direction=ttml_dir)
             violations.extend(f"{d_dir.name}/{ttml_name}: {msg}" for msg in (ttml_rep.get("violations") or []))
-            ttml_max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if ttml_lang == "en" else MAX_CAPTION_CHARS_PER_LINE
-            ttml_max_cps = MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS
             _ttml_cues, ttml_val_problems = cap_mod.validate_file(
-                ttml_path,
-                max_cpl=ttml_max_chars,
-                max_cps=ttml_max_cps,
-                min_dur=MIN_CAPTION_DUR_S,
-                max_dur=MAX_CAPTION_DUR_S,
-                gap=MIN_CAPTION_GAP_S,
-                require_rtl_marks=req_rtl,
-                check_line_end=(ttml_lang == "ar"),
-                shot_cuts=shot_cuts,
+                ttml_path, max_cpl=MAX_EN_CAPTION_CHARS_PER_LINE if ttml_lang == "en" else MAX_CAPTION_CHARS_PER_LINE,
+                max_cps=MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS,
+                min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
+                require_rtl_marks=req_rtl, check_line_end=(ttml_lang == "ar"), shot_cuts=shot_cuts,
             )
             ttml_prefix = f"{d_dir.name}/{ttml_name}"
             for cue_idx, msg in ttml_val_problems:
@@ -10096,22 +10089,17 @@ def check_live_delivery_readiness(
     branding_res, pacing_res = _audit_delivery_branding_and_pacing(
         root, ep_dir, precomputed_channel_branding=precomputed_channel_branding, precomputed_retention_pacing=precomputed_retention_pacing,
     )
-    manifest_res = _reuse_or(
-        precomputed_media_manifest,
-        lambda: check_media_manifest_native_resolution(
-            repo_root=root, episode=ep_dir.name, require_provenance=True,
-            min_source_width=MIN_MANIFEST_NATIVE_WIDTH, min_source_height=MIN_MANIFEST_NATIVE_HEIGHT,
-            min_aspect_ratio=1.25 if strict_previews else None, warn_min_aspect_ratio=None if strict_previews else 1.25,
-            require_screening_passed=True,
-            min_native_8k_ratio=CANONICAL_MANIFEST_NATIVE_8K_RATIO if root.resolve() == REPO_ROOT.resolve() else MIN_MANIFEST_NATIVE_8K_RATIO,
-            require_hydrated=bool(require_hydrated),
-        ),
-    )
-    freshness_res = _reuse_or(
-        precomputed_freshness_audit,
-        lambda: check_clip_freshness(episode_dir=ep_dir, repo_root=root, strict=True, precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None)),
-    )
-    ep_shot_cuts = None
+    manifest_res = _reuse_or(precomputed_media_manifest, lambda: check_media_manifest_native_resolution(
+        repo_root=root, episode=ep_dir.name, require_provenance=True, min_source_width=MIN_MANIFEST_NATIVE_WIDTH,
+        min_source_height=MIN_MANIFEST_NATIVE_HEIGHT, min_aspect_ratio=1.25 if strict_previews else None,
+        warn_min_aspect_ratio=None if strict_previews else 1.25, require_screening_passed=True,
+        min_native_8k_ratio=CANONICAL_MANIFEST_NATIVE_8K_RATIO if root.resolve() == REPO_ROOT.resolve() else MIN_MANIFEST_NATIVE_8K_RATIO,
+        require_hydrated=bool(require_hydrated),
+    ))
+    freshness_res = _reuse_or(precomputed_freshness_audit, lambda: check_clip_freshness(
+        episode_dir=ep_dir, repo_root=root, strict=True,
+        precomputed_logo_palettes=(vis_qc_res.get("logo_palettes") if isinstance(vis_qc_res, dict) else None),
+    ))
     try:
         from pipeline import build_video as _bv_mod
         ep_shot_cuts = _bv_mod.extract_episode_shot_cuts(ep_dir.name, repo_root=root) or None
