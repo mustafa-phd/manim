@@ -41,7 +41,7 @@ MASTER_8K_W, MASTER_8K_H = 7680, 4320
 DEFAULT_W, DEFAULT_H = MASTER_8K_W, MASTER_8K_H
 PREVIEW_HD_W, PREVIEW_HD_H = 1280, 720
 FILTER_REF_W = UHD_4K_W
-PLATE_CACHE_VER = "mustafa-dec30-8k-exif4"
+PLATE_CACHE_VER = "mustafa-dec31-8k-lumafloor5"
 
 
 _ASSET_RESOLVER = None
@@ -516,6 +516,8 @@ BT709_LUMA_WEIGHTS = (0.2126, 0.7152, 0.0722)
 BG_PLATE_DARKEN_LIFT = 1.12
 BG_PLATE_TONEMAP_KNEE = 44.0
 BG_PLATE_TONEMAP_CEIL = 84.0
+BG_PLATE_SHADOW_FLOOR = 16.0
+BG_PLATE_POST_SCRIM_LUMA_FLOOR = 16.0
 BG_PLATE_TONEMAP_BLEND_LOW = 0.60
 BG_PLATE_TONEMAP_BLEND_HIGH = 0.95
 BG_PLATE_SCRIM_SCALE = 0.88
@@ -575,6 +577,130 @@ def _apply_bt709_tonemap_shoulder(img, weight: float):
     return Image.fromarray(out, mode="RGB")
 
 
+def _is_pure_black_image(img) -> bool:
+    """Return True strictly when every RGB channel pixel in `img` is 0 (synthetic black mask)."""
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
+    extrema = rgb.getextrema()
+    return all(hi == 0 for _lo, hi in extrema)
+
+
+def _apply_bt709_shadow_floor(img, weight: float, floor: float = BG_PLATE_SHADOW_FLOOR):
+    """Apply C1-smooth BT.709 shadow lift below `BG_PLATE_TONEMAP_KNEE` without altering highlights.
+
+    Leaves pixels with luma >= `BG_PLATE_TONEMAP_KNEE` (44.0) completely untouched so daytime plates
+    and `grade_image` highlight monotonicity across `darken=0.85` remain invariant.
+    """
+    if weight <= 1e-6 or floor <= 0.0:
+        return img
+    knee = float(BG_PLATE_TONEMAP_KNEE)
+    eff_floor = float(weight) * float(floor)
+    wr, wg, wb = BT709_LUMA_WEIGHTS
+    if np is None:
+        rgb = img if img.mode == "RGB" else img.convert("RGB")
+        luma_img = rgb.convert("L", (wr, wg, wb, 0.0))
+        if luma_img.getextrema()[0] >= knee:
+            return rgb
+        delta_lut = [
+            0
+            if lv >= knee
+            else max(0, min(255, int(round(eff_floor * ((1.0 - float(lv) / knee) ** 2)))))
+            for lv in range(256)
+        ]
+        delta_img = luma_img.point(delta_lut)
+        delta_rgb = Image.merge("RGB", (delta_img, delta_img, delta_img))
+        return ImageChops.add(rgb, delta_rgb)
+    arr = np.asarray(img, dtype=np.float32)
+    luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
+    below = luma < knee
+    if not np.any(below):
+        return img
+    t = np.where(below, np.clip(1.0 - luma / knee, 0.0, 1.0), 0.0)
+    delta = eff_floor * (t * t)
+    out = np.clip(arr + delta[:, :, None] + 0.5, 0.0, 255.0).astype(np.uint8)
+    return Image.fromarray(out, mode="RGB")
+
+
+def _measure_outer_margin_luma(img) -> float:
+    """Measure BT.709 mean luminance across the four 12% outer border bands of `img`."""
+    wr, wg, wb = BT709_LUMA_WEIGHTS
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
+    w, h = rgb.size
+    bw = max(1, int(round(w * 0.12)))
+    bh = max(1, int(round(h * 0.12)))
+    if np is None:
+        luma_img = rgb.convert("L", (wr, wg, wb, 0.0))
+        if w <= 2 * bw or h <= 2 * bh:
+            hist = luma_img.histogram()
+            total = float(max(1, sum(hist)))
+            return sum(i * c for i, c in enumerate(hist)) / total
+        strips = (
+            luma_img.crop((0, 0, w, bh)),
+            luma_img.crop((0, h - bh, w, h)),
+            luma_img.crop((0, bh, bw, h - bh)),
+            luma_img.crop((w - bw, bh, w, h - bh)),
+        )
+        weighted = 0.0
+        total = 0
+        for strip in strips:
+            hist = strip.histogram()
+            cnt = sum(hist)
+            weighted += sum(i * c for i, c in enumerate(hist))
+            total += cnt
+        return weighted / float(max(1, total))
+    arr = np.asarray(rgb, dtype=np.float32)
+    luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
+    if w <= 2 * bw or h <= 2 * bh:
+        return float(np.mean(luma))
+    top = luma[:bh, :]
+    bot = luma[h - bh:, :]
+    left = luma[bh:h - bh, :bw]
+    right = luma[bh:h - bh, w - bw:]
+    total_px = top.size + bot.size + left.size + right.size
+    total_sum = float(top.sum() + bot.sum() + left.sum() + right.sum())
+    return total_sum / float(max(1, total_px))
+
+
+def _apply_post_scrim_luma_floor(img, floor: float = BG_PLATE_POST_SCRIM_LUMA_FLOOR):
+    """Lift crushed dark plates after scrim compositing so outer-margin luma stays above `floor`.
+
+    Leaves plates whose outer-margin mean luma is already >= `floor` untouched and caps the
+    shadow lift smoothly below `BG_PLATE_TONEMAP_CEIL` (84.0) to preserve WCAG/APCA text contrast.
+    """
+    outer_luma = _measure_outer_margin_luma(img)
+    if outer_luma >= floor:
+        return img
+    ceil = float(BG_PLATE_TONEMAP_CEIL)
+    deficit = float(floor) - outer_luma
+    denom = max(0.25, 1.0 - min(outer_luma, ceil * 0.75) / ceil)
+    lift = min(float(floor) * 1.5, deficit / denom)
+    has_alpha = img.mode == "RGBA"
+    alpha_band = img.getchannel("A") if has_alpha else None
+    rgb = img.convert("RGB") if has_alpha or img.mode != "RGB" else img
+    wr, wg, wb = BT709_LUMA_WEIGHTS
+    if np is None:
+        luma_img = rgb.convert("L", (wr, wg, wb, 0.0))
+        delta_lut = [
+            0
+            if lv >= ceil
+            else max(0, min(255, int(round(min(ceil - float(lv), lift * (1.0 - float(lv) / ceil))))))
+            for lv in range(256)
+        ]
+        delta_img = luma_img.point(delta_lut)
+        delta_rgb = Image.merge("RGB", (delta_img, delta_img, delta_img))
+        lifted = ImageChops.add(rgb, delta_rgb)
+    else:
+        arr = np.asarray(rgb, dtype=np.float32)
+        luma = arr[:, :, 0] * wr + arr[:, :, 1] * wg + arr[:, :, 2] * wb
+        weight_map = np.clip(1.0 - luma / ceil, 0.0, 1.0)
+        delta = np.minimum(np.maximum(0.0, ceil - luma), lift * weight_map)
+        out = np.clip(arr + delta[:, :, None] + 0.5, 0.0, 255.0).astype(np.uint8)
+        lifted = Image.fromarray(out, mode="RGB")
+    if has_alpha and alpha_band is not None:
+        lifted = lifted.convert("RGBA")
+        lifted.putalpha(alpha_band)
+    return lifted
+
+
 def _remote_photo_fetch_enabled(fetch_remote: bool | None = None) -> bool:
     """Return whether PlateBuilder should attempt remote real-photo resolution when a local asset is missing.
 
@@ -606,6 +732,7 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
     in a single-pass C-level 3x4 affine color matrix transform (zero intermediate 8K copies)."""
     if img.mode != "RGB":
         img = img.convert("RGB")
+    input_is_pure_black = _is_pure_black_image(img)
     darken = float(darken)
     tint = float(tint)
     sat = float(sat)
@@ -637,6 +764,8 @@ def grade_image(img, darken=0.60, tint=0.22, sat=1.12, con=1.08,
     img = img.convert("RGB", matrix)
     if bg_weight > 1e-6:
         img = _apply_bt709_tonemap_shoulder(img, bg_weight)
+        if not input_is_pure_black:
+            img = _apply_bt709_shadow_floor(img, bg_weight)
     if sharpen:
         usm_radius = scale_filter_radius(2.2, img.width, min_radius=0.35)
         img = img.filter(ImageFilter.UnsharpMask(usm_radius, 68, 2))
@@ -704,6 +833,7 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
                        vignette_strength=0.5):
     """Apply fused radial vignette + ordered edge scrims in a single 1/8-scale mask composite."""
     w, h = img.size
+    input_is_pure_black = _is_pure_black_image(img)
     active_scrims = [
         (side, min(1.0, float(s) * BG_PLATE_SCRIM_SCALE), float(f))
         for side, s, f in (scrims or ())
@@ -769,6 +899,8 @@ def finish_plate_image(img, scrims=(("bottom", 0.75, 0.45), ("top", 0.55, 0.32))
     fill = dark_rgb + (255,) if img.mode == "RGBA" else dark_rgb
     out = img.copy()
     out.paste(fill, (0, 0), fused_mask)
+    if not input_is_pure_black:
+        out = _apply_post_scrim_luma_floor(out)
     return out
 
 
