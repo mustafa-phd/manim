@@ -28,7 +28,6 @@ from manim import (
     ORIGIN,
     RIGHT,
     UP,
-    Arc,
     Arrow,
     Circle,
     Dot,
@@ -65,16 +64,17 @@ from chapters._helpers import (
 from components import ShotScene
 from components.arabic import ar_body_line, ar_date_range
 from components.badges import bignum, qmark
-from components.charts import animate_speedometer_gauge
+from components.charts import animate_speedometer_gauge, fixed_slot_timeline_rtl
 from components.icons import PAIRED_ICON_SCALE, brand_lockup, load_product_logo
 from components.cards import (
     bottom_strip as _bottom_strip,
     editorial_line as _editorial_line,
 )
 from components.layout import (
+    SAFE_CONTENT_WIDTH,
     align_rtl_columns,
-    counter_num as _counter_num,
     divider as _divider,
+    fitted_rule,
     labeled_visual,
     split_columns,
 )
@@ -96,6 +96,7 @@ from components.three_d import (
     frame_3d_safe,
     pedestal_3d,
     plinth_3d,
+    radial_gauge_3d,
     tower_3d,
 )
 from components.tokens import C, EASE, SIZE
@@ -382,35 +383,39 @@ class S112FeasibilityStudy(ShotScene):
 
 
 class S113DraftDeadline(ShotScene):
-    """Animated countdown/calendar clock dial (3 أشهر) + 0% live stalled progress bar."""
+    """Commanding true-3D radial_gauge_3d countdown dial (3 أشهر) + balanced RTL columns + 0% stalled bar."""
 
     @staticmethod
     def _build_clock_hero():
-        """Build the 12-tick countdown dial and '3 أشهر' hero stack."""
-        clock_ring = Circle(radius=0.56, fill_color=C.SURFACE_DEEP, fill_opacity=0.95, stroke_color=GOLD, stroke_width=3.0)
-        clock_ticks = VGroup()
+        """Build the commanding true-3D radial countdown dial and '3 أشهر · غير ملزمة' hero stack."""
+        clock_gauge = radial_gauge_3d(
+            0.25,
+            outer_radius=1.34,
+            inner_radius=1.12,
+            depth=0.18,
+            color=GOLD,
+            track_color=C.BORDER,
+            center_label="3",
+            label_size=68,
+            tilt_deg=(14, 0),
+            is_percent=False,
+        )
+        ticks = VGroup()
+        rc = clock_gauge.ring.get_center()
         for k in range(12):
             ang = math.pi / 2.0 - k * (2.0 * math.pi / 12.0)
-            r_in = 0.41 if k % 3 == 0 else 0.46
-            r_out = 0.52
-            tick = Line(
-                [r_in * math.cos(ang), r_in * math.sin(ang), 0.0],
-                [r_out * math.cos(ang), r_out * math.sin(ang), 0.0],
-                color=GOLD if k % 3 == 0 else C.TEXT_MUTED,
-                stroke_width=2.4 if k % 3 == 0 else 1.4,
-            )
-            clock_ticks.add(tick)
-        clock_arc = Arc(radius=0.56, start_angle=math.pi / 2.0, angle=-math.pi * 0.5, color=CORAL, stroke_width=3.4)
-        clock_hand = Line([0.0, 0.0, 0.0], [0.0, 0.36, 0.0], color=C.CREAM, stroke_width=3.2)
-        clock_pivot = Dot([0.0, 0.0, 0.0], radius=0.06, color=GOLD)
-        clock_dial = Group(clock_ring, clock_ticks, clock_arc, clock_hand, clock_pivot)
-
-        num = _counter_num(3, num_decimal_places=0, size=72, color=GOLD, weight="BOLD")
-        unit = ar_body_line("أشهر", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=2.2, alignment="RIGHT", strict_single_line=True)
-        hero_top = rtl_row(num, unit, buff=0.14, aligned_edge=DOWN)
-        hero_sub = ar_body_line("غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=2.8, alignment="CENTER", strict_single_line=True)
-        right_hero = centered_stack(clock_dial, hero_top, hero_sub, buff=0.14)
-        return right_hero, clock_dial, clock_arc, clock_hand, clock_pivot, num
+            r_in = 0.88 if k % 3 == 0 else 0.96
+            r_out = 1.06
+            ticks.add(Line(
+                [rc[0] + r_in * math.cos(ang), rc[1] + r_in * math.sin(ang), 0.14],
+                [rc[0] + r_out * math.cos(ang), rc[1] + r_out * math.sin(ang), 0.14],
+                color=GOLD if k % 3 == 0 else C.TEXT_SOFT,
+                stroke_width=2.6 if k % 3 == 0 else 1.4,
+            ))
+        clock_dial = Group(clock_gauge, ticks)
+        hero_unit = ar_body_line("أشهر · غير ملزمة", size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=3.2, alignment="CENTER", strict_single_line=True)
+        right_hero = centered_stack(clock_dial, hero_unit, buff=0.18)
+        return right_hero, clock_dial, clock_gauge.arc, clock_gauge.readout
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -425,13 +430,14 @@ class S113DraftDeadline(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=SIZE.main_title)
 
-        right_hero, clock_dial, clock_arc, clock_hand, clock_pivot, num = self._build_clock_hero()
-        divider = _divider(color=GOLD, height=2.2, orientation="v", stroke_width=1.4, opacity=0.48)
-        q_title = ar_line("أين نص المسودة وموعدها؟", 7.25, size=SIZE.card_title, color=C.GOLD_LIGHT)
-        q_sub = ar_body_line("وعد سياسي بلا جدول نافذ", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=7.25, alignment="RIGHT", strict_single_line=True)
-        q_caveat = ar_body_line(DRAFT_LAW_DEADLINE_CAVEAT_AR, size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=7.25, alignment="RIGHT", strict_single_line=True)
-        left_q = rtl_stack(q_title, _divider(color=CORAL, width=1.5, height=0.055, orientation="h", style="bar", opacity=0.92), q_sub, q_caveat, buff=0.18, aligned_edge=RIGHT)
-        top_row = rtl_row(right_hero, divider, left_q, buff=0.28)
+        right_hero, clock_dial, clock_arc, readout = self._build_clock_hero()
+        divider = _divider(color=GOLD, height=2.9, orientation="v", stroke_width=1.4, opacity=0.48)
+        q_title = ar_line("أين نص المسودة وموعدها؟", 6.40, size=SIZE.card_title, color=C.GOLD_LIGHT)
+        q_sub = ar_body_line("وعد سياسي بلا جدول نافذ", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=6.40, alignment="RIGHT", strict_single_line=True)
+        q_caveat = ar_body_line(DRAFT_LAW_DEADLINE_CAVEAT_AR, size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=6.40, alignment="RIGHT", strict_single_line=True)
+        q_rule = fitted_rule([q_title, q_sub, q_caveat], color=CORAL, height=0.055, style="bar", opacity=0.92, max_width=5.80)
+        left_q = rtl_stack(q_title, q_rule, q_sub, q_caveat, buff=0.20, aligned_edge=RIGHT)
+        top_row = split_columns(right_hero, left_q, buff=0.56, min_divider_buff=0.48, aligned_edge=ORIGIN, divider=divider)
 
         published_bar = progress_bar_rtl(
             "المنشور من المسودة",
@@ -450,8 +456,8 @@ class S113DraftDeadline(ShotScene):
         if getattr(published_bar, "value_mob", None) is not None:
             published_bar.value_mob.set_color(C.CORAL_TINT)
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
-        g.place_in_body(body, header_mob=hdr, gap=0.32)
-        _fg = fg_float_pulse(clock_dial, clock_arc, phase=0.0, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.2, pulse_phase=0.8)
+        g.place_in_body(body, header_mob=hdr, gap=0.30)
+        _fg = fg_float_pulse(clock_dial, clock_arc, phase=0.0, base_opacity=0.78, pulse_amp=0.18, pulse_freq=2.2, pulse_phase=0.8)
         cine(
             self,
             p,
@@ -462,8 +468,8 @@ class S113DraftDeadline(ShotScene):
             live_beats=lambda: [
                 (
                     [
-                        Rotate(clock_hand, angle=-math.pi * 0.75, about_point=clock_pivot.get_center()),
-                        Indicate(num, scale_factor=1.14, color=GOLD),
+                        Indicate(clock_arc, scale_factor=1.08, color=CORAL),
+                        Indicate(readout, scale_factor=1.14, color=GOLD),
                     ],
                     1.15,
                     EASE.expressive,
@@ -473,7 +479,7 @@ class S113DraftDeadline(ShotScene):
 
 
 class S114HundredDayPlan(ShotScene):
-    """Clean rebuild: 3D 100-day milestone track anchored to the 18 Nov 2026 announcement inside 10% safe margins."""
+    """Clean rebuild: fixed-slot 3D 100-day milestone track with equal beacon intervals inside 10% safe margins."""
 
     def construct(self):
         p = CH11_PLATES.plate(
@@ -487,49 +493,34 @@ class S114HundredDayPlan(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=SIZE.main_title)
 
-        def _mile_lbl(t: str, s: str, col: str, mw: float) -> Group:
+        def _mile_lbl(t: str, s: str, col: str, mw: float = 3.55) -> Group:
             t_mob = ar_line(t, mw, size=SIZE.card_title, color=col)
             s_mob = ar_line(s, mw, weight="Regular", color=C.TEXT_SOFT)
-            blk = rtl_stack(t_mob, s_mob, buff=0.16, aligned_edge=RIGHT)
+            blk = centered_stack(t_mob, s_mob, buff=0.16)
             blk.title_mob = t_mob
             return blk
 
-        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT, 4.90)
-        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT, 2.55)
-        s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT, 3.15)
-        d1 = _divider(color=GOLD, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
-        d2 = _divider(color=SKY, height=1.8, orientation="v", stroke_width=1.4, opacity=0.45)
-        labels = rtl_row(s1, d1, s2, d2, s3, buff=0.34, aligned_edge=UP)
-        align_rtl_columns([s1, s2, s3])
+        s1 = _mile_lbl(HUNDRED_DAY_PLAN_ANNOUNCED_DATE_AR, EPISODE_FACTS.hundred_day_plan_announced_label_ar, C.GOLD_LIGHT)
+        s2 = _mile_lbl(HUNDRED_DAY_PLAN_AR, "من بدئها", C.CORAL_SOFT)
+        s3 = _mile_lbl("الشرط", "إعلان النتائج", C.SKY_TINT)
 
-        # Extruded 3D milestone track rail + 3 directionally-shaded cylindrical station beacons aligned directly over each column
-        def _cyl_node(accent: str):
-            return cylinder_3d(radius=0.28, height=0.34, color=accent, direction=UP, fill_opacity=0.96, tilt_deg=(24, -18))
-
-        n1 = _cyl_node(GOLD)
-        n2 = _cyl_node(CORAL)
-        n3 = _cyl_node(SKY)
-        n1.match_x(s1)
-        n2.match_x(s2)
-        n3.match_x(s3)
-        rail_span = max(9.6, float(n1.get_x() - n3.get_x()) + 1.20)
-        rail_3d = block_3d(
-            width=rail_span,
-            height=0.16,
-            depth=0.36,
-            color=SKY,
-            fill_opacity=0.86,
-            tilt_deg=(16, 0),
+        timeline = fixed_slot_timeline_rtl(
+            [s1, s2, s3],
+            width=SAFE_CONTENT_WIDTH,
+            rail_color=SKY,
+            beacon_colors=(GOLD, CORAL, SKY),
+            beacon_radius=0.28,
+            beacon_height=0.34,
+            rail_height=0.16,
+            rail_depth=0.36,
+            col_buff=0.44,
+            show_dividers=True,
+            divider_color=(GOLD, SKY),
+            divider_height=1.75,
         )
-        rail_3d.match_x(labels).match_y(n2)
-        for nd in (n1, n2, n3):
-            nd.match_y(rail_3d)
-        flow_ln = _divider(color=GOLD, width=max(8.4, float(n1.get_x() - n3.get_x())), orientation="h", opacity=0.0)
-        flow_ln.match_x(rail_3d).match_y(rail_3d)
-        pkts = attach_fg_flow_packets(self, flow_ln, color=GOLD, count=3, radius=0.07, speed=0.42)
-        nodes_row = Group(n1, n2, n3)
-        track_grp = Group(rail_3d, flow_ln, nodes_row, pkts)
-        track_grp.next_to(labels, UP, buff=0.46)
+        n1, n2, n3 = timeline.beacons
+        pkts = attach_fg_flow_packets(self, timeline.flow_line, color=GOLD, count=3, radius=0.07, speed=0.42)
+        track_grp = Group(timeline.track, pkts)
 
         bottom = _bottom_strip(
             "الالتزام يبدأ بموعد البداية ونشر النتائج",
@@ -538,15 +529,15 @@ class S114HundredDayPlan(ShotScene):
             size=SIZE.body,
             weight="Regular",
         )
-        bottom.next_to(labels, DOWN, buff=0.42).match_x(labels)
-        body = Group(track_grp, labels, bottom)
+        bottom.next_to(timeline.labels_group, DOWN, buff=0.42).match_x(timeline)
+        body = Group(track_grp, timeline.labels_group, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
         _fg = [*fg_pulse(n1, base_opacity=0.72, amp=0.22, phase=0.0), *fg_pulse(n2, base_opacity=0.72, amp=0.22, phase=1.0), *fg_pulse(n3, base_opacity=0.72, amp=0.22, phase=2.0)]
         cine(
             self,
             p,
             hdr,
-            [(track_grp, "create"), (labels, "rise"), (bottom, "pop")],
+            [(track_grp, "create"), (timeline.labels_group, "rise"), (bottom, "pop")],
             fg_motion=_fg,
             grid=g,
             live_beats=lambda: [
@@ -1235,6 +1226,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         r1 = _editorial_line("رسوم الخدمات", CORAL, max_width=4.65, size=SIZE.body, color=C.CREAM)
         r2 = _editorial_line("كلفة الموازنة", CORAL, max_width=4.65, size=SIZE.body, color=C.CREAM)
         right_col = rtl_stack(r_ttl, r1, r2, buff=0.16, aligned_edge=RIGHT)
+        right_col.title_mob = r_ttl
 
         divider = _divider(color=GOLD, height=2.1, orientation="v", stroke_width=1.4, opacity=0.50)
 
@@ -1242,8 +1234,9 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=SIZE.body, color=C.CREAM)
         l2 = _editorial_line("المواطن بالتنفيذ", TEAL, max_width=4.80, size=SIZE.body, color=C.CREAM)
         left_col = rtl_stack(l_ttl, l1, l2, buff=0.16, aligned_edge=RIGHT)
+        left_col.title_mob = l_ttl
 
-        cols = rtl_row(right_col, divider, left_col, buff=0.58, aligned_edge=UP)
+        cols = split_columns(right_col, left_col, buff=0.58, min_divider_buff=0.48, aligned_edge=UP, divider=divider, align_headings=True)
         condition_strip = _bottom_strip(
             "المعيار: الحساب · القانون · الموبايل",
             C.GOLD_LIGHT,

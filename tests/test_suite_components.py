@@ -5467,3 +5467,60 @@ def test_atomic_save_image_0644_and_rasterize_svg_single_sanitize(tmp_path, monk
     if os.name != "nt":
         assert stat.S_IMODE(out_svg_png.stat().st_mode) == 0o644
 
+
+@pytest.mark.requires_manim
+def test_balance_scale_parametric_anchoring_and_upright_tower_3d():
+    """Verify balance_scale parametric anchoring, beam-rig pedestal, and upright 4-tone tower_3d with flush cap."""
+    from manim import Rectangle
+    from components.layout import balance_scale
+    from components.three_d import tower_3d
+
+    for ph in (0.96, 1.50, 2.25):
+        sc = balance_scale(pillar_height=ph, base_style="trapezoid")
+        assert abs(float(sc.pillar.get_bottom()[1]) - float(sc.base.get_top()[1])) <= 0.01
+
+    l_anc = Rectangle(width=1.2, height=0.2).move_to([-2.0, 0.0, 0.0])
+    r_anc = Rectangle(width=1.2, height=0.2).move_to([2.0, 0.0, 0.0])
+    rig = balance_scale(left_anchor=l_anc, right_anchor=r_anc, beam_y=0.9, show_pedestal=True)
+    assert rig.pillar is not None and rig.base is not None
+    assert abs(float(rig.pillar.get_bottom()[1]) - float(rig.base.get_top()[1])) <= 0.01
+
+    tw = tower_3d(height=2.20, width=0.72, depth=0.38, color=C.GOLD, cap_color=C.TEAL)
+    face_colors = {str(f.get_fill_color()).upper() for f in tw.body.submobjects}
+    assert len(face_colors) >= 4
+    assert tw.cap is not None
+    assert float(tw.cap.get_bottom()[1]) <= float(tw.crown.get_top()[1]) + 0.02
+
+
+@pytest.mark.requires_manim
+def test_fixed_grid_rtl_timeline_meters_fitted_rule_and_split_columns():
+    """Verify fixed_slot_timeline_rtl, aligned_meter_table_rtl, fitted_rule, and split_columns clearance."""
+    from manim import DOWN, UP, Rectangle, VGroup
+    from components.charts import aligned_meter_table_rtl, fixed_slot_timeline_rtl
+    from components.layout import SAFE_CONTENT_WIDTH, divider, fitted_rule, split_columns
+
+    c1 = VGroup(Rectangle(width=2.8, height=0.5), Rectangle(width=2.2, height=0.4)).arrange(DOWN, buff=0.1)
+    c2 = VGroup(Rectangle(width=1.1, height=0.5), Rectangle(width=1.0, height=0.4)).arrange(DOWN, buff=0.1)
+    c3 = VGroup(Rectangle(width=1.5, height=0.5), Rectangle(width=1.3, height=0.4)).arrange(DOWN, buff=0.1)
+    tl = fixed_slot_timeline_rtl([c1, c2, c3], width=SAFE_CONTENT_WIDTH)
+    b_xs = [float(b.get_x()) for b in tl.beacons]
+    assert abs((b_xs[0] - b_xs[1]) - (b_xs[1] - b_xs[2])) < 1e-3
+    assert abs((float(tl.rail.get_right()[0]) - b_xs[0]) - (b_xs[-1] - float(tl.rail.get_left()[0]))) < 0.05
+
+    tbl = aligned_meter_table_rtl([("خبرة", 0.80, C.GOLD, "عالية"), ("ملف التحول الرقمي", 0.25, C.CORAL, "؟")])
+    assert abs(float(tbl.tracks[0].get_right()[0]) - float(tbl.tracks[1].get_right()[0])) < 1e-3
+    assert abs(float(tbl.tracks[0].get_left()[0]) - float(tbl.tracks[1].get_left()[0])) < 1e-3
+
+    sib = Rectangle(width=2.4, height=0.4)
+    rule = fitted_rule([sib], color=C.GOLD)
+    assert abs(float(rule.width) - 2.4) < 0.05
+
+    col_r = VGroup(h_r := Rectangle(width=2.0, height=0.5), Rectangle(width=2.0, height=1.2)).arrange(DOWN, buff=0.2)
+    col_l = VGroup(h_l := Rectangle(width=2.0, height=0.5), Rectangle(width=2.0, height=0.4)).arrange(DOWN, buff=0.2)
+    col_r.title_mob, col_l.title_mob = h_r, h_l
+    vdiv = divider(color=C.GOLD, height=2.0, orientation="v")
+    row = split_columns(col_r, col_l, buff=0.20, divider=vdiv, aligned_edge=UP, align_headings=True)
+    assert float(row.columns[0].get_left()[0]) - float(vdiv.get_right()[0]) >= 0.44
+    assert abs(float(h_r.get_top()[1]) - float(h_l.get_top()[1])) < 1e-3
+
+

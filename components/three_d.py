@@ -300,6 +300,7 @@ def radial_gauge_3d(
     tilt_deg=None,
     *,
     size=None,
+    is_percent: bool = True,
 ):
     """True-3D extruded radial gauge with crisp dark-mode WCAG AA contrast, zero pale-lilac
     washout, clean 0% empty tracks, sleek ring proportions, lighter indicator readout weight,
@@ -335,7 +336,12 @@ def radial_gauge_3d(
 
     readout_text = str(center_label) if center_label is not None else str(round(frac * 100))
     readout_color = ensure_contrast(arc_color, core_bg, large=False)
-    readout = pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight="BOLD" if value_weight is None else value_weight)
+    readout_weight = "BOLD" if value_weight is None else value_weight
+    readout = (
+        pct_num(readout_text, size=val_pt, color=readout_color, bg=core_bg, weight=readout_weight)
+        if is_percent
+        else big(readout_text, size=val_pt, color=readout_color, weight=readout_weight)
+    )
     max_inner_w, max_inner_h = inner_radius * 1.38, inner_radius * 0.85
     _fit_mob(readout, max_width=max_inner_w, min_font_size=MIN_FONT_SIZE)
     fit_box_with_font_tracking(readout, max_width=max_inner_w, max_height=max_inner_h, base_font_size=val_pt)
@@ -763,10 +769,12 @@ def tower_3d(
     accent: str = C.GOLD,
     floors: int = 4,
     fill_opacity: float = 0.96,
-    tilt_deg=(16, -20),
+    tilt_deg=(16, 0),
+    cap_color: str | None = None,
+    cap_height: float | None = None,
     bg: str = C.BG,
 ):
-    """Parameterized faceted 3D architectural tower with directional shading and front-face floor bands."""
+    """Parameterized faceted 3D architectural tower with upright level-base shading and optional flush top cap."""
     w, h, d = max(0.30, float(width)), max(0.60, float(height)), max(0.20, float(depth))
     safe_accent = _ui_color(accent, bg)
     edge_col = _resolve_high_contrast_rim(C.BORDER, color, bg)
@@ -788,6 +796,19 @@ def tower_3d(
     )
     crown.move_to([0.0, h / 2.0 + crown_h / 2.0 - 0.004, 0.0])
 
+    cap = None
+    if cap_color is not None:
+        safe_cap = _ui_color(cap_color, bg)
+        ch = max(0.04, float(cap_height)) if cap_height is not None else max(0.06, min(0.12, h * 0.07))
+        cap = _faceted_prism(
+            [w * 0.88, ch, d * 0.88],
+            safe_cap,
+            fill_opacity=0.96,
+            edge_stroke_width=0.85,
+            edge_stroke_opacity=0.86,
+        )
+        cap.move_to([0.0, float(crown.get_top()[1]) + ch / 2.0 - 0.004, 0.0])
+
     bands = VGroup()
     n_floors = max(0, int(floors))
     if n_floors > 0:
@@ -808,11 +829,13 @@ def tower_3d(
             band.move_to([0.0, cy, front_z])
             bands.add(band)
 
-    mob = VGroup(body, crown, bands)
+    parts = [body, crown, cap, bands] if cap is not None else [body, crown, bands]
+    mob = VGroup(*parts)
     _apply_tilt(mob, tilt_deg)
     frame_3d_safe(mob)
     mob.body = body
     mob.crown = crown
+    mob.cap = cap
     mob.bands = bands
     return mob
 

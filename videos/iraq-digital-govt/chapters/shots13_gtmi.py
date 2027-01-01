@@ -61,6 +61,8 @@ from components.charts import animate_speedometer_gauge
 from components.cards import editorial_line as _editorial_line
 from components.layout import (
     divider as _divider,
+    fitted_rule,
+    split_columns,
 )
 from components.shot_helpers import attach_fg_flow_packets, grow_rtl_bars
 from components.three_d import (
@@ -81,10 +83,10 @@ def _build_unified_ministry_hub_3d(scene) -> Group:
     """3D architectural unified ministry hub: stepped podium, pillared central tower, dome crown, merged wings & conduits."""
     base_plinth = pedestal_3d(width=2.70, height=0.18, depth=1.48, color=C.SURFACE_DEEP, top_color=C.SURFACE_ELEVATED, tilt_deg=(16, 0))
     core = tower_3d(width=1.36, height=1.24, depth=0.88, color=C.SURFACE_DEEP, accent=GOLD, floors=3, tilt_deg=(16, 0))
-    crown = cylinder_3d(radius=0.46, height=0.34, color=C.GOLD_LIGHT, direction=UP, fill_opacity=0.96, tilt_deg=(24, -18))
+    crown = cylinder_3d(radius=0.46, height=0.34, color=C.GOLD_LIGHT, direction=UP, fill_opacity=0.96, tilt_deg=(16, -20))
 
-    core.next_to(base_plinth, UP, buff=-0.02)
-    crown.next_to(core, UP, buff=0.02)
+    core.next_to(base_plinth, UP, buff=-0.04)
+    crown.next_to(core.crown, UP, buff=-0.05).match_x(core)
 
     tower = Group(base_plinth, core, crown)
     frame_3d_safe(tower)
@@ -749,7 +751,7 @@ class S109JordanOneEntity(ShotScene):
         )
         new_sub2 = _editorial_line("بلا وزارة منافسة", TEAL, max_width=6.35, size=SIZE.body, color=C.CREAM)
         trc_caveat = _editorial_line(JORDAN_TRC_CAVEAT_AR, SKY, max_width=6.35, size=SIZE.body, color=C.CREAM)
-        mid_sep = _divider(color=C.BORDER, width=5.60, orientation="h", stroke_width=1.4, opacity=0.45)
+        mid_sep = fitted_rule([old_ttl, old_sub, new_ttl, new_sub, new_sub2, trc_caveat], color=C.BORDER, stroke_width=1.4, opacity=0.45, max_width=5.80)
         left_col = rtl_stack(
             old_ttl,
             old_sub,
@@ -783,7 +785,7 @@ class S109JordanOneEntity(ShotScene):
         divider = _divider(color=GOLD, height=3.8, orientation="v", stroke_width=1.4, opacity=0.48)
         left_col, (old_ttl, old_sub, mid_sep, new_ttl, new_sub, new_sub2, trc_caveat) = self._build_transformation_col()
 
-        row = rtl_row(right_col, divider, left_col, buff=0.32, aligned_edge=ORIGIN)
+        row = split_columns(right_col, left_col, buff=0.56, min_divider_buff=0.48, aligned_edge=ORIGIN, divider=divider)
         g.place_in_body(row, header_mob=hdr, gap=0.38)
         _fg = [*fg_float(hub_3d.tower, amp=0.035, freq=1.5), ("spin", hub_3d.orbit, {"rate": 0.42, "about_point": hub_3d.orbit.get_center()}), *fg_pulse(hub_3d.orbit[0], base_opacity=0.50, amp=0.30, freq=2.1)]
         cine(
@@ -842,7 +844,7 @@ class S110Benchmark(ShotScene):
         t1 = _editorial_line("حساب شفاف", GOLD, max_width=5.85, size=SIZE.body, color=C.CREAM)
         t2 = _editorial_line("قانون واضح", TEAL, max_width=5.85, size=SIZE.body, color=C.CREAM)
         t3 = _editorial_line("معاملة بالموبايل", VIOLET, max_width=5.85, size=SIZE.body, color=C.CREAM)
-        tests_div = _divider(color=GOLD, width=5.85, orientation="h", stroke_width=1.4, opacity=0.45)
+        tests_div = fitted_rule([tests_hdr, t1, t2, t3], color=GOLD, stroke_width=1.4, opacity=0.45)
         tests_col = rtl_stack(tests_hdr, tests_div, t1, t2, t3, buff=0.30, aligned_edge=RIGHT)
         body = rtl_row(right_col, divider, tests_col, buff=0.78, aligned_edge=ORIGIN)
         g.place_in_body(body, header_mob=hdr, gap=0.40, fill_safe_width=True)

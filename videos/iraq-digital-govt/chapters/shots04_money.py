@@ -341,11 +341,11 @@ class S21TradeJump(ShotScene):
         hdr = grid.header_zone("تقديرات التجارة (مليار دولار)", accent=GOLD, title_size=SIZE.main_title)
         sky_c, teal_c, gold_c = ui_color(SKY, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
 
-        t1 = tower_3d(height=1.72, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.92, tilt_deg=(16, -20))
-        t2 = tower_3d(height=2.36, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, -20))
-        t3 = tower_3d(height=2.48, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.96, tilt_deg=(16, -20))
+        t1 = tower_3d(height=1.72, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.92, tilt_deg=(16, 0))
+        t2 = tower_3d(height=2.36, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, 0))
+        t3 = tower_3d(height=2.48, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.96, tilt_deg=(16, 0))
         towers = VGroup(t1, t2, t3).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        base_plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, -20))
+        base_plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, 0))
         base_plinth.next_to(towers, DOWN, buff=0.04)
 
         n1 = shot_bignum("4.0", size=38, color=C.SKY_LIGHT).scale(0.80).next_to(t1, UP, buff=0.10)
@@ -1026,8 +1026,8 @@ class S28SalesNotProfit(ShotScene):
         gold_c, teal_c = ui_color(GOLD, C.BG), ui_color(TEAL, C.BG)
         col_w = 4.65
 
-        sales_tower = tower_3d(height=1.78, width=1.45, depth=0.42, color=gold_c, fill_opacity=0.92, tilt_deg=(16, -20))
-        sales_3d, sales_plinth = plinth_with_mob(sales_tower, gold_c, width=1.95, height=0.10, depth=0.46, fill_opacity=0.80, buff=0.04, tilt_deg=(16, -20))
+        sales_tower = tower_3d(height=1.78, width=1.45, depth=0.42, color=gold_c, fill_opacity=0.92, tilt_deg=(16, 0))
+        sales_3d, sales_plinth = plinth_with_mob(sales_tower, gold_c, width=1.95, height=0.10, depth=0.46, fill_opacity=0.80, buff=0.04, tilt_deg=(16, 0))
 
         sales_hero = _ch04_lbl(f"{ECOMMERCE_SALES_AR} دولار", max_width=col_w, color=C.GOLD_LIGHT, size=SIZE.card_title, alignment="RIGHT", weight=BOLD)
         r_head = _ch04_scaled_lbl("حجم المبيعات 100%", max_width=col_w, color=C.CREAM, size=30, alignment="RIGHT", weight=BOLD)
@@ -1040,8 +1040,8 @@ class S28SalesNotProfit(ShotScene):
         )
 
         profit_ghost = RoundedRectangle(corner_radius=0.06, width=1.45, height=1.78, fill_color=C.TEAL_SURFACE, fill_opacity=0.55, stroke_color=C.TEAL_LIGHT, stroke_width=1.8, stroke_opacity=0.92)
-        profit_slice = block_3d(width=1.45, height=0.38, depth=0.42, color=teal_c, fill_opacity=0.96, tilt_deg=(16, -20)).align_to(profit_ghost, DOWN).match_x(profit_ghost)
-        profit_plinth = plinth_3d(width=1.95, color=teal_c, height=0.10, depth=0.46, fill_opacity=0.80, tilt_deg=(16, -20)).next_to(profit_ghost, DOWN, buff=0.04)
+        profit_slice = block_3d(width=1.45, height=0.38, depth=0.42, color=teal_c, fill_opacity=0.96, tilt_deg=(16, 0)).align_to(profit_ghost, DOWN).match_x(profit_ghost)
+        profit_plinth = plinth_3d(width=1.95, color=teal_c, height=0.10, depth=0.46, fill_opacity=0.80, tilt_deg=(16, 0)).next_to(profit_ghost, DOWN, buff=0.04)
         profit_3d = VGroup(profit_plinth, profit_ghost, profit_slice)
 
         tax_hero = rtl_row(
@@ -1112,11 +1112,11 @@ class S29TheMath(ShotScene):
             (2.48, coral_c, 0.96, str(EPISODE_FACTS.impossible_tax_ceiling_millions), C.CORAL_TINT, 0.82),
         ]
         towers = VGroup(*[
-            tower_3d(height=h, width=0.68, depth=0.38, color=col, fill_opacity=op, tilt_deg=(16, -20))
+            tower_3d(height=h, width=0.68, depth=0.38, color=col, fill_opacity=op, tilt_deg=(16, 0))
             for h, col, op, _, _, _ in specs
         ]).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
         plinth = plinth_3d(
-            width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, -20),
+            width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, 0),
         ).next_to(towers, DOWN, buff=0.04)
         labels = [
             shot_bignum(val, size=38, color=lcol).scale(sc).next_to(t, UP, buff=0.10)

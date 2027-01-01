@@ -489,37 +489,38 @@ def ch01_s06_institutional_bridge(safe_width: float = 11.38):
 
 def ch01_institutional_charter_3d():
     """Concrete 3D institutional charter / parliamentary decree object for S07NameShrink
-    built cleanly with `components/three_d.py` builders (`block_3d`, `plinth_3d`)."""
+    with unified upright 3D orientation plane across tablet, cornice, clauses, seal, and plinth."""
     from manim import (
         DOWN, LEFT, OUT, RIGHT, UP,
         Circle, DashedVMobject, Dot, Line, RoundedRectangle, VGroup,
     )
     from components.layout import divider
-    from components.three_d import block_3d, plinth_3d
+    from components.three_d import block_3d, cylinder_3d, plinth_3d
     from components.tokens import ui_color as _ui_color
     from components.badges import CORAL
 
     teal_c = _ui_color(TEAL, C.BG)
     gold_c = _ui_color(GOLD, C.BG)
     coral_c = _ui_color(CORAL, C.BG)
+    plane_tilt = (12, 0)
 
     tablet_depth = block_3d(
-        width=3.10, height=4.68, depth=0.24, color=C.NAVY_DEEP,
-        fill_opacity=0.96, tilt_deg=(-4.5, 8.0),
+        width=3.12, height=4.68, depth=0.26, color=C.NAVY_DEEP,
+        accent=gold_c, fill_opacity=0.96, tilt_deg=plane_tilt,
     )
     tablet_face = RoundedRectangle(
-        width=3.02, height=4.58, corner_radius=0.14,
-        fill_color=C.NAVY_SURFACE, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.6,
-    )
+        width=2.92, height=4.34, corner_radius=0.12,
+        fill_color=C.NAVY_SURFACE, fill_opacity=0.95, stroke_color=gold_c, stroke_width=2.2,
+    ).match_x(tablet_depth).match_y(tablet_depth)
     cornice = block_3d(
-        width=2.52, height=0.20, depth=0.18, color=gold_c,
-        fill_opacity=0.92,
+        width=2.50, height=0.18, depth=0.16, color=gold_c,
+        fill_opacity=0.94, tilt_deg=plane_tilt,
     )
-    cornice.align_to(tablet_face, UP).shift(DOWN * 0.20)
+    cornice.align_to(tablet_face, UP).shift(DOWN * 0.20).match_x(tablet_face)
 
     hdr_lines = VGroup(
-        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.085, fill_color=C.CREAM, fill_opacity=0.78, stroke_width=0),
-        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.065, fill_color=gold_c, fill_opacity=0.90, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=2.24, height=0.085, fill_color=C.CREAM, fill_opacity=0.82, stroke_width=0),
+        RoundedRectangle(corner_radius=0.03, width=1.56, height=0.065, fill_color=gold_c, fill_opacity=0.92, stroke_width=0),
     ).arrange(DOWN, buff=0.09, aligned_edge=RIGHT)
     hdr_lines.next_to(cornice, DOWN, buff=0.16).align_to(cornice, RIGHT)
 
@@ -529,14 +530,14 @@ def ch01_institutional_charter_3d():
         if idx < 2:
             bar = block_3d(
                 width=2.36, height=0.22, depth=0.14, color=teal_c,
-                fill_opacity=0.92,
+                fill_opacity=0.94, tilt_deg=plane_tilt,
             )
             clauses.add(bar)
         else:
             slot = DashedVMobject(
                 RoundedRectangle(
                     width=2.36, height=0.22, corner_radius=0.04,
-                    color=coral_c, stroke_width=2.0, stroke_opacity=0.80,
+                    color=coral_c, stroke_width=2.0, stroke_opacity=0.84,
                 ),
                 num_dashes=18, dashed_ratio=0.58,
             )
@@ -547,31 +548,29 @@ def ch01_institutional_charter_3d():
             redacted_marks.add(strike)
             clauses.add(VGroup(slot, strike))
     clauses.arrange(DOWN, buff=0.16)
-    clauses.next_to(hdr_lines, DOWN, buff=0.22).match_x(tablet_face)
-
-    from components.three_d import cylinder_3d
+    clauses.next_to(hdr_lines, DOWN, buff=0.20).match_x(tablet_face)
 
     seal_cyl = cylinder_3d(
-        radius=0.36,
-        height=0.20,
+        radius=0.34,
+        height=0.18,
         color=gold_c,
         direction=[0, 0, 1],
         fill_opacity=0.94,
         resolution=(1, 24),
-        tilt_deg=(54, -22),
+        tilt_deg=plane_tilt,
     )
-    seal_ring = Circle(radius=0.24, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.82).shift(OUT * 0.10)
-    seal_core = Dot(radius=0.065, color=teal_c).shift(OUT * 0.11)
+    seal_ring = Circle(radius=0.23, color=C.CREAM, stroke_width=2.0, stroke_opacity=0.84).shift(OUT * 0.09)
+    seal_core = Dot(radius=0.065, color=teal_c).shift(OUT * 0.10)
     seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
-    seal_grp.next_to(clauses, DOWN, buff=0.28).align_to(cornice, LEFT).shift(RIGHT * 0.08)
+    seal_grp.next_to(clauses, DOWN, buff=0.24).align_to(cornice, LEFT).shift(RIGHT * 0.08)
 
-    sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.72)
+    sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.74)
     sig_line.next_to(seal_grp, RIGHT, buff=0.26).match_y(seal_grp)
 
     base_plinth = plinth_3d(
-        width=3.28, color=gold_c, height=0.14, depth=0.26, fill_opacity=0.78,
+        width=3.32, color=gold_c, height=0.14, depth=0.32, fill_opacity=0.84, tilt_deg=plane_tilt,
     )
-    base_plinth.next_to(tablet_face, DOWN, buff=0.08)
+    base_plinth.next_to(tablet_depth, DOWN, buff=0.04).match_x(tablet_depth)
 
     charter = VGroup(tablet_depth, tablet_face, cornice, hdr_lines, clauses, sig_line, seal_grp, base_plinth)
     charter.tablet = VGroup(tablet_depth, tablet_face)

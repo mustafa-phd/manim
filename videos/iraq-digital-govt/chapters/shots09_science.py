@@ -667,6 +667,8 @@ class S74CourtCase(ShotScene):
             left_color=CORAL,
             pivot_fill=C.PANEL_DARK,
             pivot_radius=0.14,
+            show_pedestal=True,
+            pedestal_bottom_y=min(float(pan_r.get_bottom()[1]), float(pan_l.get_bottom()[1])) - 0.14,
         )
         beam, pivot, chain_r, chain_l = scale_rig.beam, scale_rig.pivot, scale_rig.chain_r, scale_rig.chain_l
         scale_grp = VGroup(scale_rig, pans_row)

@@ -479,26 +479,34 @@ class S95MinisterSolved(ShotScene):
 
 
 class S96DedicatedMinistry(ShotScene):
-    """Animated data-bridge connecting ministries on RIGHT + legislative blueprint schematic on LEFT."""
+    """Concrete 3D Ministry Tower & Data Cabinet connected by animated data conduit on RIGHT + 3D legislative dossier on LEFT."""
 
     def _build_bridge_and_blueprint(self):
-        min_a = load_icon("bank2", height=0.68, color=TEAL, bg=C.SURFACE_ELEVATED)
-        min_b = load_icon("hdd-network-fill", height=0.68, color=SKY, bg=C.SURFACE_ELEVATED)
-        bridge_line = _divider(color=TEAL, width=2.30, orientation="h", stroke_width=2.6, opacity=0.95)
-        bridge_arc = Arc(radius=1.15, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.6).next_to(bridge_line, UP, buff=-0.12)
-        bridge_pkt = Dot(bridge_line.get_center(), radius=0.10, color=C.CREAM)
+        min_a = tower_3d(width=0.92, height=1.62, depth=0.46, color=C.SURFACE_ELEVATED, accent=TEAL, floors=3, fill_opacity=0.96, tilt_deg=(16, 0))
+        min_b = cabinet_3d(width=1.08, height=1.42, depth=0.46, color=C.SURFACE_ELEVATED, accent=SKY, bays=3, fill_opacity=0.96, tilt_deg=(16, 0))
+        bridge_line = _divider(color=TEAL, width=1.65, orientation="h", stroke_width=2.8, opacity=0.95)
+        bridge_arc = Arc(radius=0.84, start_angle=0.18, angle=math.pi - 0.36, color=GOLD, stroke_width=2.8).next_to(bridge_line, UP, buff=-0.10)
+        bridge_pkt = Dot(bridge_line.get_center(), radius=0.09, color=C.CREAM)
         bridge_pkt.set_stroke(TEAL, width=3.0)
-        bridge_flow = attach_fg_flow_packets(self, bridge_line, color=GOLD, count=2, radius=0.065, speed=0.52)
-        bridge_viz = rtl_row(min_a, VGroup(bridge_line, bridge_arc, bridge_pkt, bridge_flow), min_b, buff=0.18)
+        bridge_flow = attach_fg_flow_packets(self, bridge_line, color=GOLD, count=2, radius=0.06, speed=0.52)
+        conduit_grp = VGroup(bridge_line, bridge_arc, bridge_pkt, bridge_flow)
+        nodes_row = rtl_row(min_a, conduit_grp, min_b, buff=0.14, aligned_edge=DOWN)
+        conduit_grp.match_y(min_b)
+        bridge_plinth = plinth_3d(width=float(nodes_row.width) + 0.32, color=TEAL, height=0.12, depth=0.52, fill_opacity=0.84, tilt_deg=(14, 0))
+        bridge_plinth.next_to(nodes_row, DOWN, buff=0.04).match_x(nodes_row)
+        bridge_viz = VGroup(bridge_plinth, nodes_row)
+        frame_3d_safe(bridge_viz)
 
-        r_ttl = ar_line("ربط البيانات", 4.70, size=SIZE.card_title, color=C.TEAL_LIGHT)
-        r_body = ar_body_line("تكامل المنصات", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.70, alignment="RIGHT", strict_single_line=True)
-        r_text = rtl_stack(r_ttl, r_body, buff=0.24, aligned_edge=RIGHT)
+        r_ttl = ar_line("ربط البيانات", 4.60, size=SIZE.card_title, color=C.TEAL_LIGHT)
+        r_body = ar_body_line("تكامل المنصات", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
+        r_text = rtl_stack(r_ttl, r_body, buff=0.22, aligned_edge=RIGHT)
+        r_text.title_mob = r_ttl
 
         bp_viz = dossier_3d(width=1.42, cover_color=C.SURFACE_DEEP, page_color=C.CREAM, accent=VIOLET, clause_lines=4, tilt_deg=(16, -22), bg=C.BG)
-        l_ttl = ar_line("التشريعات", 4.70, size=SIZE.card_title, color=C.VIOLET_TINT)
-        l_body = ar_body_line("تحديث القوانين", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.70, alignment="RIGHT", strict_single_line=True)
-        l_text = rtl_stack(l_ttl, l_body, buff=0.24, aligned_edge=RIGHT)
+        l_ttl = ar_line("التشريعات", 4.60, size=SIZE.card_title, color=C.VIOLET_TINT)
+        l_body = ar_body_line("تحديث القوانين", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.60, alignment="RIGHT", strict_single_line=True)
+        l_text = rtl_stack(l_ttl, l_body, buff=0.22, aligned_edge=RIGHT)
+        l_text.title_mob = l_ttl
         return (bridge_viz, r_text, bridge_line, bridge_arc, bridge_pkt), (bp_viz, l_text)
 
     def construct(self):

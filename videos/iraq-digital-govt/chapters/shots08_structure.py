@@ -74,24 +74,22 @@ from components.arabic import ar_body_line
 from components.charts import animate_speedometer_gauge
 from components.layout import (
     balance_scale,
-    bounded_scan_line,
-    clamp_scan_line_to_parent,
     counter_num as _counter_num,
     divider,
+    fitted_rule,
     flow_conduit,
     labeled_visual,
     split_columns,
 )
-from components.realmedia import bg, card
+from components.realmedia import bg
 from components.shot_helpers import (
     _pulse_seq,
     attach_fg_float,
     attach_fg_flow_packets,
     attach_fg_pulse,
     attach_fg_spin,
-    sweep_scan_line,
 )
-from components.three_d import block_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d
+from components.three_d import block_3d, cabinet_3d, dossier_3d, frame_3d_safe, pedestal_3d, plinth_3d, server_rack, tower_3d
 from components.tokens import C, EASE, SIZE
 from components.badges import CORAL, GOLD, SKY, TEAL, VIOLET
 
@@ -387,15 +385,22 @@ class S55SevenDirectorates(ShotScene):
 
 
 class S56TheCompany(ShotScene):
-    """Realistic Government System Portal Window + Animated Institutional Blueprint Transfer Schematic."""
+    """Boxless 3D Institutional Systems Model (tower_3d + cabinet_3d + server_rack) + Blueprint Transfer Schematic."""
 
     def construct(self):
-        p = bg(
+        p_city = bg(
             "ch11_14/baghdad_view_crop.jpg",
-            darken=0.34,
-            tint=0.52,
+            darken=0.54,
+            tint=0.56,
+            scrims=(("top", 0.92, 0.44), ("bottom", 0.92, 0.54)),
+        ).set_opacity(0.32)
+        p = bg(
+            "ch08_10/office_night_fix.jpg",
+            darken=0.42,
+            tint=0.54,
             scrims=(("top", 0.92, 0.42), ("bottom", 0.92, 0.52)),
         )
+        self.add(p_city)
         grid = rtl_grid()
         hdr = grid.header_zone(
             "الشركة العامة للأنظمة",
@@ -403,64 +408,57 @@ class S56TheCompany(ShotScene):
             title_size=SIZE.main_title,
         )
 
-        # RIGHT: Clean Boxless Rimmed HQ Photo Card + Live Scan Line (no browser window wrapper)
-        photo = card(
-            A + "office_night_fix.jpg",
-            width=4.95,
-            ratio=0.62,
-            darken=0.95,
-            tint=0.06,
-            rim=(240, 180, 41),
-        )
-        scan_line = bounded_scan_line(
-            photo,
-            color=TEAL,
-            pad_x=0.28,
-            pad_y=0.24,
-            stroke_width=3.0,
-            opacity=0.85,
-        )
-        portal_window = Group(photo, scan_line)
+        # RIGHT: Boxless 3D Institutional Systems Campus (tower_3d + cabinet_3d + 3D server_rack on plinth)
+        hq_tower = tower_3d(width=1.08, height=2.25, depth=0.58, color=C.SURFACE_ELEVATED, accent=GOLD, floors=4, tilt_deg=(16, 0))
+        sys_cab = cabinet_3d(width=1.18, height=1.68, depth=0.54, color=C.SURFACE_ELEVATED, accent=TEAL, bays=3, tilt_deg=(16, 0))
+        rack_unit = server_rack(width=1.42, accent=C.SKY_TINT, blade_count=3, mode="3d", tilt_deg=(14, 0))
+        campus_row = rtl_row(hq_tower, sys_cab, rack_unit, buff=0.22, aligned_edge=DOWN)
+        campus_plinth = plinth_3d(width=float(campus_row.width) + 0.42, color=GOLD, height=0.14, depth=0.66, fill_opacity=0.86, tilt_deg=(14, 0))
+        campus_plinth.next_to(campus_row, DOWN, buff=0.04).match_x(campus_row)
+        bus_r = Line(hq_tower.get_left(), sys_cab.get_right(), color=GOLD, stroke_width=2.6, stroke_opacity=0.85)
+        bus_l = Line(sys_cab.get_left(), rack_unit.get_right(), color=TEAL, stroke_width=2.6, stroke_opacity=0.85)
+        systems_model = Group(campus_plinth, bus_r, bus_l, campus_row)
+        frame_3d_safe(systems_model)
 
         # LEFT: Clean Boxless Asset Transfer Blueprint Schematic
-        bp_head = ar_title("شنو ينتقل فعلياً؟", size=SIZE.card_title, color=C.CORAL_SOFT, max_width=5.4, alignment="RIGHT", strict_single_line=True)
+        bp_head = ar_title("شنو ينتقل فعلياً؟", size=SIZE.card_title, color=C.CORAL_SOFT, max_width=5.0, alignment="RIGHT", strict_single_line=True)
         rows = VGroup()
         pipe_lines = VGroup()
         packet_dots = VGroup()
         for label_txt, col in (("الملاكات", SKY), ("الأصول", GOLD), ("المقرات", CORAL)):
-            pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.75, color=col, stroke_width=3.0, dash_length=0.14)
-            pipe_path = flow_conduit(np.array([0.0, 0.0, 0.0]), LEFT * 1.75, lint_ignore=False)
+            pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.65, color=col, stroke_width=3.0, dash_length=0.14)
+            pipe_path = flow_conduit(np.array([0.0, 0.0, 0.0]), LEFT * 1.65, lint_ignore=False)
             pipe = VGroup(pipe_vis, pipe_path)
             q_txt = ar("؟", size=48, color=C.CORAL_SOFT)
-            lbl = ar_body_line(label_txt, size=SIZE.body, color=C.CREAM, max_width=2.6, alignment="RIGHT", strict_single_line=True)
-            row = rtl_row(lbl, pipe, q_txt, buff=0.22, aligned_edge=ORIGIN)
+            lbl = ar_body_line(label_txt, size=SIZE.body, color=C.CREAM, max_width=2.4, alignment="RIGHT", strict_single_line=True)
+            row = rtl_row(lbl, pipe, q_txt, buff=0.20, aligned_edge=ORIGIN)
             rows.add(row)
             pipe_lines.add(pipe_path)
             pdot = Dot(point=pipe_path.point_from_proportion(0.5), radius=0.07, color=GOLD)
             packet_dots.add(pdot)
         rows.arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
-        bp_note = ar_body_line("بلا جدول نقل", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.2, alignment="RIGHT", strict_single_line=True)
-        blueprint_col = VGroup(bp_head, divider(color=CORAL, width=5.1, stroke_width=2.6, opacity=0.75), rows, bp_note).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
+        bp_note = ar_body_line("بلا جدول نقل", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.0, alignment="RIGHT", strict_single_line=True)
+        bp_rule = fitted_rule([bp_head, rows, bp_note], color=CORAL, stroke_width=2.4, opacity=0.75)
+        blueprint_col = VGroup(bp_head, bp_rule, rows, bp_note).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(float(photo.height), float(blueprint_col.height)), orientation="v", stroke_width=1.4, opacity=0.38)
-        layout = split_columns(portal_window, blueprint_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
-        grid.place_in_body(layout, header_mob=hdr, gap=0.46)
-        # Re-align scanline strictly inside visible photo inner rim & packet dots after grid placement
-        clamp_scan_line_to_parent(scan_line, photo, pad_x=0.28, pad_y=0.24)
+        vdiv = divider(color=C.BORDER, height=max(float(systems_model.height), float(blueprint_col.height)), orientation="v", stroke_width=1.4, opacity=0.38)
+        layout = split_columns(systems_model, blueprint_col, buff=0.56, min_divider_buff=0.45, aligned_edge=ORIGIN, divider=vdiv)
+        grid.place_in_body(layout, header_mob=hdr, gap=0.40)
         for d, pipe in zip(packet_dots, pipe_lines):
             d.match_x(pipe).match_y(pipe)
 
-        def _scan_sweep():
+        def _transfer_sweep():
             return [
-                sweep_scan_line(scan_line, run_time=1.35),
+                ShowPassingFlash(bus_r.copy().set_stroke(C.GOLD_LIGHT, width=5.0), time_width=0.5, run_time=1.0),
+                ShowPassingFlash(bus_l.copy().set_stroke(C.TEAL_LIGHT, width=5.0), time_width=0.5, run_time=1.0),
                 *[MoveAlongPath(d, pipe, run_time=1.25, rate_func=EASE.standard) for d, pipe in zip(packet_dots, pipe_lines)],
             ]
 
         cine(
-            self, p, hdr, [portal_window, vdiv, blueprint_col, packet_dots],
-            motion=play_motion(_scan_sweep, lambda: _pulse_seq(rows, scale=1.06, run_time=0.85)),
+            self, p, hdr, [systems_model, vdiv, blueprint_col, packet_dots],
+            motion=play_motion(_transfer_sweep, lambda: _pulse_seq(rows, scale=1.06, run_time=0.85)),
             place_head=False,
-            fg_motion=fg_float_pulse(portal_window, packet_dots, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(systems_model, packet_dots, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
         )
 
 
@@ -888,15 +886,16 @@ class S65NotCosmetic(ShotScene):
 
         hero_line = ar_title(
             f"{RESEARCH_AUTHORITY_STAFF_AR} موظف", size=SIZE.card_title, color=C.GOLD_LIGHT,
-            max_width=4.65, alignment="RIGHT", strict_single_line=True,
+            max_width=4.35, alignment="RIGHT", strict_single_line=True,
         )
         hero_caveat = ar_body_line(
             RESEARCH_AUTHORITY_STAFF_CAVEAT_AR, size=SIZE.body, color=C.CREAM,
-            max_width=4.65, alignment="RIGHT", strict_single_line=True,
+            max_width=4.35, alignment="RIGHT", strict_single_line=True,
         )
         r_text = rtl_stack(hero_line, hero_caveat, buff=0.22, aligned_edge=RIGHT)
+        r_text.title_mob = hero_line
 
-        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.65, alignment="RIGHT", strict_single_line=True)
+        l_head = ar_title("أهمية الاسم", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=4.35, alignment="RIGHT", strict_single_line=True)
         pier_r = block_3d(0.72, 0.72, 0.36, GOLD, fill_opacity=0.94, tilt_deg=(14, 0))
         pier_l = block_3d(0.72, 0.72, 0.36, CORAL, fill_opacity=0.92, tilt_deg=(14, 0))
         seg_r = Line(RIGHT * 0.72, RIGHT * 0.05, color=GOLD, stroke_width=2.6)
@@ -905,9 +904,10 @@ class S65NotCosmetic(ShotScene):
         link_diag = rtl_row(pier_r, seg_r, gap_q, seg_l, pier_l, buff=0.14)
         l_body = ar_paragraph(
             f"يربط {RESEARCH_AUTHORITY_STAFF_AR} موظف وباحث\nبالوزارة واختفى بلا تفسير رسمي",
-            max_width=4.65, size=SIZE.body, color=C.CREAM, alignment="RIGHT", line_buff=0.20, weight="NORMAL",
+            max_width=4.35, size=SIZE.body, color=C.CREAM, alignment="RIGHT", line_buff=0.20, weight="NORMAL",
         )
         l_text = rtl_stack(l_head, l_body, buff=0.22, aligned_edge=RIGHT)
+        l_text.title_mob = l_head
         return (workforce_3d, pillars_3d, r_text), (link_diag, seg_r, gap_q, l_text)
 
     def construct(self):
@@ -920,16 +920,18 @@ class S65NotCosmetic(ShotScene):
         )
         (workforce_3d, pillars_3d, r_text), (link_diag, seg_r, gap_q, l_text) = self._build_workforce_and_bridge()
 
-        # Symmetric columns with generous divider clearance (buff=0.62)
+        # Symmetric columns with strict divider clearance (buff=0.68, min_divider_buff=0.52)
         vdiv = divider(color=C.BORDER, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.38)
         comp = split_columns(
             (workforce_3d, r_text),
             (link_diag, l_text),
-            buff=0.62,
+            buff=0.68,
+            min_divider_buff=0.52,
             aligned_edge=UP,
             divider=vdiv,
             symmetric=True,
             pair_buff=0.30,
+            align_headings=True,
         )
         right_unit, left_unit = comp.columns
         link_diag.match_y(workforce_3d)
