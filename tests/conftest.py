@@ -714,6 +714,7 @@ def _build_sync_stub_modules(monkeypatch) -> types.SimpleNamespace:
     import components.tokens as real_tokens
     stub_tokens = types.ModuleType("components.tokens")
     for k in ("MAIN_TITLE_DEFAULT_PT", "SCALE_HIERARCHY", "SFX_MAX_GAIN_DB", "SFX_PRESETS",
+              "WCAG_AA_LARGE", "WCAG_AA_NORMAL", "WCAG_AAA_LARGE", "WCAG_AAA_NORMAL",
               "clear_fg_motion_updaters", "clear_scene_fg_motion", "filter_pure_2d_hud_targets",
               "is_text_mobject", "is_world_3d_mob"):
         setattr(stub_tokens, k, getattr(real_tokens, k))

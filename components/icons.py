@@ -1242,7 +1242,7 @@ def _attach_logo_satellite_orbit(
             else [back_arc, front_arc, sat, emblem_core]
         )
         if logo.submobjects != desired_order:
-            logo.submobjects = desired_order
+            logo.set_submobjects(desired_order)
         state["in_front"] = in_front
         state["theta"] = theta
 
@@ -1327,7 +1327,6 @@ def _restore_logo_z_indices(logo) -> None:
     back_arc = getattr(logo, "back_arc", None)
     front_arc = getattr(logo, "front_arc", None)
     emblem_core = getattr(logo, "emblem_core", None)
-    emblem_front = getattr(logo, "emblem_front", None)
     sat = getattr(logo, "satellite", None)
 
     if back_arc is not None and front_arc is not None and emblem_core is not None and sat is not None:
@@ -1336,12 +1335,6 @@ def _restore_logo_z_indices(logo) -> None:
         front_arc.set_z_index(1001)
         emblem_core.set_z_index(1003)
         sat.set_z_index(1004 if in_front else 1002)
-        return
-    if back_arc is not None and emblem_front is not None and sat is not None:
-        logo.set_z_index(1000, family=False)
-        back_arc.set_z_index(1000)
-        emblem_front.set_z_index(1002)
-        sat.set_z_index(1003 if in_front else 1001)
         return
     if hasattr(logo, "set_z_index"):
         logo.set_z_index(1000)

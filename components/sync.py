@@ -62,6 +62,10 @@ from components.tokens import (
     SCALE_HIERARCHY,
     SFX_MAX_GAIN_DB,
     SFX_PRESETS,
+    WCAG_AA_LARGE,
+    WCAG_AA_NORMAL,
+    WCAG_AAA_LARGE,
+    WCAG_AAA_NORMAL,
     _atomic_write_text,
     MIN_FONT_SIZE,
     alpha_composite_hex,
@@ -129,10 +133,6 @@ LARGE_TEXT_FONT_SIZE = 52
 APCA_LARGE_MIN_LC = APCA_LC_LARGE         # 45.0 (WCAG 3.0 APCA floor for large text >= 52pt)
 APCA_BODY_MIN_LC = APCA_LC_BODY           # 60.0 (WCAG 3.0 APCA floor for body text < 52pt)
 APCA_NON_TEXT_MIN_LC = APCA_LC_LARGE      # 45.0 (WCAG 3.0 APCA non-text floor matching WCAG 2.2 3:1)
-WCAG_AA_NORMAL = 4.5                      # WCAG 2.2 AA normal text contrast floor
-WCAG_AA_LARGE = 3.0                       # WCAG 2.2 AA large text contrast floor
-WCAG_AAA_NORMAL = 7.0                     # WCAG 2.2 AAA normal text contrast floor
-WCAG_AAA_LARGE = 4.5                      # WCAG 2.2 AAA large text contrast floor
 WCAG_NON_TEXT_MIN_RATIO = WCAG_AA_LARGE   # 3.0:1 (WCAG 2.2 SC 1.4.11 non-text UI contrast floor)
 MIN_TEXT_CLEARANCE = 0.04
 CAPTION_ZONE_Y_16_9 = SAFE_Y_BOTTOM  # -3.20 (exact 10% bottom safe margin derived from SAFE_Y_DEFAULT)
@@ -364,8 +364,6 @@ def effective_font_size_for_mobject(mob) -> float | None:
     has_live_fs = isinstance(live_fs, (int, float)) and not isinstance(live_fs, bool) and live_fs > 0
 
     base_fs = getattr(mob, "_base_font_size", None)
-    if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
-        base_fs = getattr(mob, "_font_size", None)
     if not (isinstance(base_fs, (int, float)) and not isinstance(base_fs, bool) and base_fs > 0):
         base_fs = live_fs if has_live_fs else None
 
