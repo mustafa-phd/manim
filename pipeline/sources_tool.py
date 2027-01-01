@@ -15,9 +15,7 @@ from datetime import date
 import json
 import pathlib
 import re
-import shutil
 import site
-import subprocess
 import sys
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
@@ -1873,19 +1871,56 @@ def cmd_export_youtube(args: argparse.Namespace) -> int:
     return 0
 
 
-def _lint_jsonschema(schema_path: pathlib.Path, catalog_path: pathlib.Path, errors: list[str]) -> None:
-    check_bin = shutil.which("check-jsonschema")
-    if not check_bin:
-        errors.append("check-jsonschema binary not found in PATH")
+_JSONSCHEMA_VALIDATOR_CACHE: dict[tuple[str, int, int], Any] = {}
+
+
+def _get_draft7_validator(schema_path: pathlib.Path) -> Any:
+    """Load and cache a Draft-07 jsonschema validator keyed by `(resolved_path, mtime_ns, size)`."""
+    import jsonschema
+
+    resolved = schema_path.resolve()
+    st = resolved.stat()
+    key = (str(resolved), int(st.st_mtime_ns), int(st.st_size))
+    validator = _JSONSCHEMA_VALIDATOR_CACHE.get(key)
+    if validator is None:
+        schema = json.loads(resolved.read_text(encoding="utf-8"))
+        jsonschema.Draft7Validator.check_schema(schema)
+        validator = jsonschema.Draft7Validator(schema)
+        if len(_JSONSCHEMA_VALIDATOR_CACHE) >= 32:
+            _JSONSCHEMA_VALIDATOR_CACHE.clear()
+        _JSONSCHEMA_VALIDATOR_CACHE[key] = validator
+    return validator
+
+
+def _lint_jsonschema(
+    schema_path: pathlib.Path,
+    catalog_path: pathlib.Path,
+    errors: list[str],
+    *,
+    catalog: Any = None,
+) -> None:
+    """Validate `catalog_path` against `schema_path` in process with Draft-07 semantics."""
+    try:
+        validator = _get_draft7_validator(schema_path)
+    except ModuleNotFoundError:
+        errors.append("jsonschema Python package is not installed (install `jsonschema>=4.0`)")
         return
-    proc = subprocess.run(
-        [check_bin, "--schemafile", str(schema_path), "--", str(catalog_path)],
-        capture_output=True,
-        text=True,
-        timeout=DEFAULT_SCHEMA_CHECK_TIMEOUT,
-    )
-    if proc.returncode != 0:
-        errors.append(f"check-jsonschema failed:\n{proc.stdout}\n{proc.stderr}")
+    except (OSError, json.JSONDecodeError, Exception) as exc:
+        errors.append(f"jsonschema failed to load schema {schema_path}: {exc}")
+        return
+    try:
+        payload = catalog if catalog is not None else json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        errors.append(f"jsonschema failed to parse catalog {catalog_path}: {exc}")
+        return
+    schema_errs = sorted(validator.iter_errors(payload), key=lambda e: (list(e.absolute_path), e.message))
+    if schema_errs:
+        formatted = []
+        for err in schema_errs[:12]:
+            loc = "$" + "".join(f"[{p!r}]" if isinstance(p, int) else f".{p}" for p in err.absolute_path)
+            formatted.append(f"  {loc}: {err.message}")
+        more = f"\n  ... (+{len(schema_errs) - 12} more)" if len(schema_errs) > 12 else ""
+        errors.append("jsonschema validation failed:\n" + "\n".join(formatted) + more)
 
 
 def _lint_text_leaks(
@@ -2297,8 +2332,8 @@ def _lint_verification_log(log_arg: str | None, all_registered: set[str], errors
 def cmd_lint(args: argparse.Namespace) -> int:
     schema_path, catalog_path, md_path = pathlib.Path(args.schema).resolve(), pathlib.Path(args.catalog).resolve(), pathlib.Path(args.markdown)
     errors: list[str] = []
-    _lint_jsonschema(schema_path, catalog_path, errors)
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    _lint_jsonschema(schema_path, catalog_path, errors, catalog=catalog)
     sources = catalog.get("sources", [])
     all_registered = _lint_catalog_sources(sources, errors)
     actual_md_urls = _lint_markdown_sync(md_path, catalog_path, catalog, errors)

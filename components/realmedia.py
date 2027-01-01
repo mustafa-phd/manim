@@ -662,7 +662,7 @@ def card(name, width=5.0, ratio=0.72, radius=48, darken=0.92, tint=0.08,
         canvas_w, canvas_h = out_img.size
         _atomic_save(out_img, out)
     elif tilt:
-        with safe_open_image(out) as _im:
+        with safe_open_image(out, apply_exif_transpose=False) as _im:
             canvas_w, canvas_h = _im.size
     mob = _plate_mobject(out, _compensated_canvas_width(width, w, canvas_w))
     return _attach_card_visible_bounds(mob, width, w, h, canvas_w, canvas_h, pos, tilt)

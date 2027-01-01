@@ -834,10 +834,15 @@ class RepoAstCache:
 
     def get_source_and_tree(self, path: Path | str) -> tuple[str, ast.Module]:
         key = self._key(path)
-        if key not in self._cache:
-            src = self.get_text(key)
-            self._cache[key] = (src, ast.parse(src, filename=str(key)))
-        return self._cache[key]
+        cached = self._cache.get(key)
+        if cached is None:
+            from pipeline.common import parse_ast_and_source_cached
+
+            tree, src = parse_ast_and_source_cached(key, filename=str(key))
+            self._text_cache[key] = src
+            cached = (src, tree)
+            self._cache[key] = cached
+        return cached
 
     def get_source(self, path: Path | str) -> str: return self.get_source_and_tree(path)[0]
     def get_tree(self, path: Path | str) -> ast.Module: return self.get_source_and_tree(path)[1]

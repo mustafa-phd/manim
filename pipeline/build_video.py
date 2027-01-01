@@ -2943,7 +2943,7 @@ def _is_exact_hd_png(path: Path, expected_size: tuple[int, int] = (PREVIEW_PNG_W
     if not path.is_file() or path.stat().st_size < 24:
         return False
     try:
-        with safe_open_image(path) as im:
+        with safe_open_image(path, apply_exif_transpose=False) as im:
             return im.size == (int(expected_size[0]), int(expected_size[1]))
     except Exception:
         return False

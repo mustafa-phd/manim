@@ -76,7 +76,7 @@ def test_svg_sanitizer_strips_scripts_event_handlers_and_external_css(repo_ast_c
     assert "abort" in repo_ast_cache.call_names(icons_tree)
     assert any(isinstance(n, ast.List) and any(isinstance(el, ast.Constant) and el.value == "--" for el in n.elts) and any(isinstance(sub, ast.Name) and sub.id == "tmp_svg_path" for sub in ast.walk(n)) for n in ast.walk(icons_tree))
     src_tool_tree = repo_ast_cache.get_tree(REPO_ROOT / "pipeline" / "sources_tool.py")
-    assert any(isinstance(n, ast.List) and {"--schemafile", "--"}.issubset({el.value for el in n.elts if isinstance(el, ast.Constant)}) for n in ast.walk(src_tool_tree))
+    assert "Draft7Validator" in repo_ast_cache.call_names(src_tool_tree) and not any(isinstance(n, ast.Import) and any(a.name == "subprocess" for a in n.names) for n in ast.walk(src_tool_tree))
     with pytest.raises(ValueError, match="weight"):
         arabic.resolve_kufi_font_path("../etc/passwd")
     arabic.resolve_kufi_font_path.cache_clear()
@@ -246,7 +246,7 @@ def test_headless_visual_qc_catches_edge_clipping_and_caption_intrusion(tmp_path
 
 
 def _scan_chapter_ast(src_or_tree, rel: str = "shots99.py", *, is_chapter: bool = True, editorial_rules=None) -> list[str]:
-    """Run the production single-pass _UnifiedStaticAuditVisitor + chapter post-checks on synthetic code."""
+    """Run the production single-pass _UnifiedStaticAuditVisitor on synthetic code."""
     tree = ast.parse(src_or_tree, filename=rel) if isinstance(src_or_tree, str) else src_or_tree
     visitor = qc_local._UnifiedStaticAuditVisitor(
         rel=rel,
@@ -257,11 +257,7 @@ def _scan_chapter_ast(src_or_tree, rel: str = "shots99.py", *, is_chapter: bool 
         editorial_rules=editorial_rules,
     )
     visitor.visit(tree)
-    hits = list(visitor.layout_icon_violations) + list(visitor.bidi_numeral_violations)
-    if is_chapter:
-        hits.extend(qc_local._audit_omitted_construct_mobjects(tree, rel))
-    hits.extend(qc_local._audit_circled_icons_ast(tree, rel, is_chapter=is_chapter))
-    return hits
+    return list(visitor.layout_icon_violations) + list(visitor.bidi_numeral_violations)
 
 
 def test_static_ast_scene_inheritance_rtl_and_bidi_numeral_gate(tmp_path: Path, live_static_ast_audit):
@@ -2322,7 +2318,7 @@ def test_svg_chromium_isolation_and_imagemagick_guards(tmp_path: Path, monkeypat
 
 def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkeypatch):
     """_rasterize_svg_to_png writes atomically via os.replace and _open_image_safe enforces the 64MP cap."""
-    from components import realmedia
+    from components import icons, realmedia
     good_svg = tmp_path / "good.svg"
     good_svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#F0B429"/></svg>', encoding="utf-8")
     out_png = tmp_path / "good.png"
@@ -2338,9 +2334,9 @@ def test_rasterize_svg_atomic_replace_and_64mp_bomb_guard(tmp_path: Path, monkey
         else:
             target_tmp_png.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 24)
         return True
-    monkeypatch.setattr(realmedia.os, "replace", _spy_replace)
-    monkeypatch.setattr(realmedia, "_try_cli_svg_rasterizers", _fake_cli)
-    monkeypatch.setattr(realmedia, "_try_browser_svg_rasterizers", lambda *a, **k: False)
+    monkeypatch.setattr(icons.os, "replace", _spy_replace)
+    monkeypatch.setattr(icons, "_try_cli_svg_rasterizers", _fake_cli)
+    monkeypatch.setattr(icons, "_try_browser_svg_rasterizers", lambda *a, **k: False)
     monkeypatch.setitem(sys.modules, "cairosvg", None)
     assert realmedia._rasterize_svg_to_png(good_svg, out_png, size=64) is True
     assert out_png.exists() and out_png.stat().st_size > 0 and len(replace_calls) == 1
@@ -4241,91 +4237,138 @@ def _expr_targets_py_file(expr) -> bool:
     return any(isinstance(sub, ast.Constant) and isinstance(sub.value, str) and sub.value.endswith(".py") for sub in ast.walk(expr))
 
 
-def _audit_scope_reads_and_source_scraping(fname: str, scope_node) -> list[str]:
-    violations: list[str] = []
-    live_vars: set[str] = set()
-    py_src_vars: set[str] = set()
-    for _ in range(2):
-        for n in ast.walk(scope_node):
-            if isinstance(n, ast.Assign) and _expr_is_live_repo_path(n.value, live_vars):
-                live_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
-            elif isinstance(n, ast.For) and _expr_is_live_repo_path(n.iter, live_vars) and isinstance(n.target, ast.Name):
-                live_vars.add(n.target.id)
-    for n in ast.walk(scope_node):
-        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute):
-            attr = n.value.func.attr
-            if attr in ("get_source", "get_source_lower", "getsource"):
-                py_src_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
-            elif attr == "get_source_and_tree":
-                py_src_vars.update(t.elts[0].id for t in n.targets if isinstance(t, ast.Tuple) and t.elts and isinstance(t.elts[0], ast.Name))
-            elif (
-                (attr == "read_text" and _expr_targets_py_file(n.value.func.value) and _expr_is_live_repo_path(n.value.func.value, live_vars))
-                or (attr == "get_text" and n.value.args and _expr_targets_py_file(n.value.args[0]))
-            ):
-                py_src_vars.update(t.id for t in n.targets if isinstance(t, ast.Name))
-    for n in ast.walk(scope_node):
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "read_text" and _expr_is_live_repo_path(n.func.value, live_vars):
-            violations.append(f"{fname}:{n.lineno} uncached live-repo .read_text() outside conftest.py")
-        if isinstance(n, ast.Assert):
-            for sub in ast.walk(n.test):
-                if not (isinstance(sub, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in sub.ops)):
-                    continue
-                if not (isinstance(sub.left, (ast.Constant, ast.JoinedStr)) and (not isinstance(sub.left, ast.Constant) or isinstance(sub.left.value, str))):
-                    continue
-                for comp in sub.comparators:
-                    is_py_src = (isinstance(comp, ast.Name) and comp.id in py_src_vars) or (
-                        isinstance(comp, ast.Call) and isinstance(comp.func, ast.Attribute) and (
-                            comp.func.attr in ("get_source", "get_source_lower", "getsource")
-                            or (comp.func.attr == "read_text" and _expr_targets_py_file(comp.func.value) and _expr_is_live_repo_path(comp.func.value, live_vars))
-                        )
+class _TestSuiteHygieneVisitor(ast.NodeVisitor):
+    """Single-pass AST visitor enforcing test-suite hygiene rules per file without nested ast.walk loops."""
+
+    def __init__(self, fname: str, *, stale_token: str, wave_re) -> None:
+        self.fname = fname
+        self.is_conftest = fname == "conftest.py"
+        self.stale_token = stale_token
+        self.wave_re = wave_re
+        self.violations: list[str] = []
+        self._scope_stack: list[tuple[set[str], set[str]]] = []
+        self._assert_depth = 0
+
+    def _check_docstring(self, node: ast.AST) -> None:
+        doc = ast.get_docstring(node, clean=False)
+        if doc:
+            lineno = getattr(node, "lineno", 1)
+            if self.stale_token in doc:
+                self.violations.append(f"{self.fname}:{lineno} stale {self.stale_token!r} in docstring")
+            if self.wave_re.search(doc):
+                self.violations.append(f"{self.fname}:{lineno} stale Wave marker in docstring")
+
+    def visit_Module(self, node: ast.Module) -> None:
+        self._check_docstring(node)
+        self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._check_docstring(node)
+        self.generic_visit(node)
+
+    def _visit_func(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self._check_docstring(node)
+        if node.name.startswith("test_wave"):
+            self.violations.append(f"{self.fname}:{node.lineno} wave-named test function {node.name!r}")
+        if node.name.startswith("test_"):
+            loc = (node.end_lineno or node.lineno) - node.lineno + 1
+            if loc >= 80:
+                self.violations.append(f"{self.fname}:{node.lineno} oversized test function {node.name!r} ({loc} LOC >= 80)")
+        if not self.is_conftest and node.name.startswith(_BANNED_SHARED_HELPER_PREFIXES):
+            self.violations.append(f"{self.fname}:{node.lineno} duplicate shared test helper {node.name!r} outside conftest.py")
+        if self.is_conftest:
+            self.generic_visit(node)
+            return
+        self._scope_stack.append((set(), set()))
+        try:
+            self.generic_visit(node)
+        finally:
+            self._scope_stack.pop()
+
+    visit_FunctionDef = _visit_func
+    visit_AsyncFunctionDef = _visit_func
+
+    def visit_For(self, node: ast.For) -> None:
+        if self._scope_stack and isinstance(node.target, ast.Name):
+            live_vars = self._scope_stack[-1][0]
+            if _expr_is_live_repo_path(node.iter, live_vars):
+                live_vars.add(node.target.id)
+        self.generic_visit(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        if self._scope_stack:
+            live_vars, py_src_vars = self._scope_stack[-1]
+            if _expr_is_live_repo_path(node.value, live_vars):
+                live_vars.update(t.id for t in node.targets if isinstance(t, ast.Name))
+            if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Attribute):
+                attr = node.value.func.attr
+                if attr in ("get_source", "get_source_lower", "getsource"):
+                    py_src_vars.update(t.id for t in node.targets if isinstance(t, ast.Name))
+                elif attr == "get_source_and_tree":
+                    py_src_vars.update(t.elts[0].id for t in node.targets if isinstance(t, ast.Tuple) and t.elts and isinstance(t.elts[0], ast.Name))
+                elif (
+                    (attr == "read_text" and _expr_targets_py_file(node.value.func.value) and _expr_is_live_repo_path(node.value.func.value, live_vars))
+                    or (attr == "get_text" and node.value.args and _expr_targets_py_file(node.value.args[0]))
+                ):
+                    py_src_vars.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if not self.is_conftest and isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            if isinstance(node.func.value, ast.Name):
+                recv_id = node.func.value.id
+                if recv_id == "pytest" and attr in ("importorskip", "skip"):
+                    self.violations.append(f"{self.fname}:{node.lineno} raw pytest.{attr} outside conftest.py")
+                elif recv_id == "ast" and attr == "get_source_segment":
+                    self.violations.append(f"{self.fname}:{node.lineno} ast.get_source_segment() source-scraping bypass outside conftest.py")
+                elif recv_id == "ast" and attr == "parse" and node.args and any(
+                    isinstance(sub, ast.Attribute) and sub.attr == "read_text" for sub in ast.walk(node.args[0])
+                ):
+                    self.violations.append(f"{self.fname}:{node.lineno} uncached live-repo ast.parse(...read_text...) outside conftest.py")
+            if attr == "read_text" and self._scope_stack and _expr_is_live_repo_path(node.func.value, self._scope_stack[-1][0]):
+                self.violations.append(f"{self.fname}:{node.lineno} uncached live-repo .read_text() outside conftest.py")
+        self.generic_visit(node)
+
+    def visit_Assert(self, node: ast.Assert) -> None:
+        self._assert_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._assert_depth -= 1
+
+    def visit_Compare(self, node: ast.Compare) -> None:
+        if (
+            self._assert_depth > 0
+            and self._scope_stack
+            and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
+            and isinstance(node.left, (ast.Constant, ast.JoinedStr))
+            and (not isinstance(node.left, ast.Constant) or isinstance(node.left.value, str))
+        ):
+            live_vars, py_src_vars = self._scope_stack[-1]
+            for comp in node.comparators:
+                is_py_src = (isinstance(comp, ast.Name) and comp.id in py_src_vars) or (
+                    isinstance(comp, ast.Call) and isinstance(comp.func, ast.Attribute) and (
+                        comp.func.attr in ("get_source", "get_source_lower", "getsource")
+                        or (comp.func.attr == "read_text" and _expr_targets_py_file(comp.func.value) and _expr_is_live_repo_path(comp.func.value, live_vars))
                     )
-                    if is_py_src:
-                        violations.append(f"{fname}:{sub.lineno} literal substring assertion on production Python source outside conftest.py")
-    return violations
+                )
+                if is_py_src:
+                    self.violations.append(f"{self.fname}:{node.lineno} literal substring assertion on production Python source outside conftest.py")
+        self.generic_visit(node)
 
 
 def _audit_test_suite_hygiene_sources(file_map: dict, *, stale_token: str, wave_re) -> list[str]:
-    """Audit test file sources/ASTs for canonical file set, raw skips, uncached live reads, source scraping, duplicates, and LOC."""
+    """Audit test file sources/ASTs in one AST pass per file for canonical files, raw skips, cached reads, scraping, and LOC."""
     import tokenize
     violations: list[str] = []
     if len(file_map) > 6 or set(file_map.keys()) != _CANONICAL_TEST_FILES:
         extra = sorted(set(file_map.keys()) - _CANONICAL_TEST_FILES)
         violations.append(f"tests/ must contain strictly the 6 canonical .py files (got {len(file_map)}, extra={extra})")
     for fname, (src, tree) in sorted(file_map.items()):
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.name.startswith("test_wave"):
-                    violations.append(f"{fname}:{node.lineno} wave-named test function {node.name!r}")
-                if node.name.startswith("test_"):
-                    loc = (node.end_lineno or node.lineno) - node.lineno + 1
-                    if loc >= 80:
-                        violations.append(f"{fname}:{node.lineno} oversized test function {node.name!r} ({loc} LOC >= 80)")
-                if fname != "conftest.py" and node.name.startswith(_BANNED_SHARED_HELPER_PREFIXES):
-                    violations.append(f"{fname}:{node.lineno} duplicate shared test helper {node.name!r} outside conftest.py")
-                if fname != "conftest.py":
-                    violations.extend(_audit_scope_reads_and_source_scraping(fname, node))
-            if fname != "conftest.py" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if isinstance(node.func.value, ast.Name) and node.func.value.id == "pytest" and node.func.attr in ("importorskip", "skip"):
-                    violations.append(f"{fname}:{node.lineno} raw pytest.{node.func.attr} outside conftest.py")
-                if isinstance(node.func.value, ast.Name) and node.func.value.id == "ast" and node.func.attr == "get_source_segment":
-                    violations.append(f"{fname}:{node.lineno} ast.get_source_segment() source-scraping bypass outside conftest.py")
-                if (
-                    isinstance(node.func.value, ast.Name)
-                    and node.func.value.id == "ast"
-                    and node.func.attr == "parse"
-                    and node.args
-                    and any(isinstance(sub, ast.Attribute) and sub.attr == "read_text" for sub in ast.walk(node.args[0]))
-                ):
-                    violations.append(f"{fname}:{node.lineno} uncached live-repo ast.parse(...read_text...) outside conftest.py")
-            if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                doc = ast.get_docstring(node, clean=False)
-                if doc:
-                    lineno = getattr(node, "lineno", 1)
-                    if stale_token in doc:
-                        violations.append(f"{fname}:{lineno} stale {stale_token!r} in docstring")
-                    if wave_re.search(doc):
-                        violations.append(f"{fname}:{lineno} stale Wave marker in docstring")
-        # Fast pre-filter before tokenize.generate_tokens to keep runtime < 0.2s
+        visitor = _TestSuiteHygieneVisitor(fname, stale_token=stale_token, wave_re=wave_re)
+        visitor.visit(tree)
+        violations.extend(visitor.violations)
         has_suspect_comment = any(
             "#" in line and (stale_token in line[line.index("#"):] or wave_re.search(line[line.index("#"):]))
             for line in src.splitlines()
@@ -4997,7 +5040,7 @@ def test_freshness_ast_dump_cache_gc_safe_no_id_collision():
     assert qc_local._freshness_ast_dump_cached(n1, include_attributes=False) == ast.dump(n1, include_attributes=False)
     assert k1 in qc_local._FRESHNESS_AST_DUMP_CACHE
     del n1
-    gc.collect()
+    gc.collect(0)
     assert k1 not in qc_local._FRESHNESS_AST_DUMP_CACHE
     n2, n3 = ast.parse("y = 2"), ast.parse("z = 3")
     qc_local._FRESHNESS_AST_DUMP_CACHE[(id(n3), False)] = (qc_local.weakref.ref(n2), "STALE_WRONG_DUMP")
@@ -5541,6 +5584,96 @@ def test_bright_wash_and_portrait_masked_bg_face_screening():
     assert any(f.startswith("unmasked_bg_face:") for f in f_unmasked)
     f_masked, _, _ = media_selector._detect_bright_wash_and_bg_faces(skin_scene, portrait_boxes=((0.62, 0.18, 0.90, 0.68),), check_bg_faces=True)
     assert f_masked == []
+
+
+@pytest.mark.requires_pil
+def test_check_clip_freshness_disk_cache_hit_invalidation_and_parallel_misses(tmp_path: Path, monkeypatch, pil_image):
+    """Standalone check_clip_freshness reuses build/qc_clip_visual_cache.json, invalidates on edit, and scans misses."""
+    ep_dir = tmp_path / "videos" / "demo"
+    clips_dir, ch_dir, brand_dir = ep_dir / "clips", ep_dir / "chapters", tmp_path / "assets" / "brand"
+    for d in (clips_dir, ch_dir, brand_dir):
+        d.mkdir(parents=True)
+    logo_ref = brand_dir / "logo_nobg.png"
+    pil_image.new("RGBA", (64, 64), (240, 180, 41, 255)).save(logo_ref)
+    os.utime(logo_ref, (1000, 1000))
+    ch_py = ch_dir / "shots01_demo.py"
+    ch_py.write_text("class S01Demo:\n    pass\n", encoding="utf-8")
+    os.utime(ch_py, (1000, 1000))
+    for i in range(3):
+        p = clips_dir / f"ch01_S0{i + 1}Demo.png"
+        pil_image.new("RGB", (128, 72), (18, 28, 38)).save(p)
+        os.utime(p, (2000, 2000))
+    eval_calls: list[str] = []
+    def _fake_pal(im, **_kw):
+        eval_calls.append("hit")
+        return {"ok": True, "reasons": []}
+    monkeypatch.setattr(qc_local, "_evaluate_top_left_logo_palette", _fake_pal)
+    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", lambda _p: {"gold": (240, 180, 41)})
+    r1 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
+    assert r1["ok"] is True and len(eval_calls) == 3 and (tmp_path / "build" / "qc_clip_visual_cache.json").is_file()
+    r2 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
+    assert r2["ok"] is True and len(eval_calls) == 3
+    p0 = clips_dir / "ch01_S01Demo.png"
+    pil_image.new("RGB", (128, 72), (24, 34, 44)).save(p0)
+    os.utime(p0, (2500, 2500))
+    r3 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
+    assert r3["ok"] is True and len(eval_calls) == 4
+    monkeypatch.setattr(qc_local, "_load_reference_logo_palette", lambda _p: {"gold": (200, 140, 20)})
+    r4 = qc_local.check_clip_freshness(ep_dir, repo_root=tmp_path)
+    assert r4["ok"] is True and len(eval_calls) == 7
+
+
+def test_static_ast_cache_value_key_deepcopy_and_unified_visitor_parity(tmp_path: Path):
+    """Equal deepcopy editorial_rules hits _STATIC_AST_FILE_CACHE and unified visitor catches icons + omitted mobjects."""
+    import copy
+    ch_dir = tmp_path / "videos" / "demo" / "chapters"
+    ch_dir.mkdir(parents=True)
+    ch_py = ch_dir / "shots01_demo.py"
+    ch_py.write_text(
+        "class S01Demo(ShotScene):\n"
+        "    def construct(self):\n"
+        "        orphan_badge = badge('x')\n"
+        "        ring = Circle()\n"
+        "        ic = load_icon('home')\n"
+        "        grp = VGroup(ring, ic)\n"
+        "        self.play(FadeIn(grp))\n",
+        encoding="utf-8",
+    )
+    rules1 = {"forbidden_terms": [{"pattern": "badword", "label": "bad", "replacement": "good"}]}
+    rules2 = copy.deepcopy(rules1)
+    qc_local._STATIC_AST_FILE_CACHE.clear()
+    b1 = {"rtl": [], "bidi": [], "layout": [], "scene": []}
+    qc_local._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules1, b1)
+    size_after_first = len(qc_local._STATIC_AST_FILE_CACHE)
+    b2 = {"rtl": [], "bidi": [], "layout": [], "scene": []}
+    qc_local._audit_single_static_ast_file(ch_py, tmp_path, ch_dir.resolve(), set(), rules2, b2)
+    assert len(qc_local._STATIC_AST_FILE_CACHE) == size_after_first == 1
+    assert b1 == b2
+    assert any("omitted from cine()/self.play()/self.add()" in v for v in b1["layout"])
+    assert any("wrapped inside Circle(...)" in v for v in b1["layout"])
+
+
+def test_freshness_shared_chapter_index_and_content_dump_memoization(tmp_path: Path, monkeypatch):
+    """Freshness chapter index is shared across class/helper checks and skips ast.dump on unchanged segments."""
+    ch_py = tmp_path / "shots01_demo.py"
+    src = "from _helpers import h1\ndef local_fn(): return h1()\nclass S01Demo:\n    def construct(self): return local_fn()\n"
+    ch_py.write_text(src, encoding="utf-8")
+    cache: dict = {}
+    idx1 = qc_local._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
+    idx2 = qc_local._freshness_load_chapter_refs("shots01_demo.py", ch_py, cache)
+    assert idx1 is idx2 and idx1 is not None and "S01Demo" in idx1["class_names"] and "local_fn" in idx1["func_nodes"]
+    h_src = "def f_same(): return 1\ndef f_diff(): return 2\n"
+    h_hist = "def f_same(): return 1\ndef f_diff(): return 3\n"
+    cur_h = qc_local._freshness_index_helper_module(ast.parse(h_src), src_text=h_src, lazy=True)
+    hist_h = qc_local._freshness_index_helper_module(ast.parse(h_hist), src_text=h_hist, lazy=True)
+    dump_calls: list[str] = []
+    real_dump = ast.dump
+    monkeypatch.setattr(ast, "dump", lambda n, **kw: (dump_calls.append(type(n).__name__) or real_dump(n, **kw)))
+    qc_local._FRESHNESS_CONTENT_DUMP_CACHE.clear()
+    assert qc_local._freshness_helper_symbol_changed("f_same", cur_h, hist_h) is False
+    assert dump_calls == []
+    assert qc_local._freshness_helper_symbol_changed("f_diff", cur_h, hist_h) is True
+    assert len(dump_calls) == 2
 
 
 

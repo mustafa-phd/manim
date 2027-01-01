@@ -21,6 +21,7 @@ arabic = [
     "python-bidi>=0.4",
 ]
 dev = [
+    "jsonschema>=4.0",
     "pytest>=8.0",
     "ruff>=0.4",
 ]

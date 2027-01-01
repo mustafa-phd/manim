@@ -102,23 +102,18 @@ def _get_compiled_episode_term_rules(
 ) -> tuple[tuple[re.Pattern[str], str, str], ...]:
     if editorial_rules is None:
         return ()
-    if not isinstance(editorial_rules, Mapping):
-        key = (id(editorial_rules), field)
-        cached = _EPISODE_RULES_COMPILED_CACHE.get(key)
-        if cached is not None and cached[0] is editorial_rules:
-            return cached[1]
-        compiled = tuple(
-            (_compile_editorial_pattern(pat), lbl, repl)
-            for pat, lbl, repl in iter_episode_term_rules(editorial_rules, field)
-        )
-        if len(_EPISODE_RULES_COMPILED_CACHE) > 256:
-            _EPISODE_RULES_COMPILED_CACHE.clear()
-        _EPISODE_RULES_COMPILED_CACHE[key] = (editorial_rules, compiled)
-        return compiled
-    return tuple(
-        (_compile_editorial_pattern(pat), lbl, repl)
-        for pat, lbl, repl in iter_episode_term_rules(editorial_rules, field)
-    )
+    raw_rules = tuple(iter_episode_term_rules(editorial_rules, field))
+    if not raw_rules:
+        return ()
+    key = (field, raw_rules)
+    cached = _EPISODE_RULES_COMPILED_CACHE.get(key)
+    if cached is not None:
+        return cached
+    compiled = tuple((_compile_editorial_pattern(pat), lbl, repl) for pat, lbl, repl in raw_rules)
+    if len(_EPISODE_RULES_COMPILED_CACHE) >= 256:
+        _EPISODE_RULES_COMPILED_CACHE.clear()
+    _EPISODE_RULES_COMPILED_CACHE[key] = compiled
+    return compiled
 
 
 def scan_editorial_policy_text(
@@ -126,6 +121,7 @@ def scan_editorial_policy_text(
     *,
     location: str = "",
     editorial_rules: object = None,
+    compiled_forbidden_terms: tuple[tuple[re.Pattern[str], str, str], ...] | None = None,
 ) -> list[str]:
     """Scan a text snippet against global channel editorial rules plus optional episode rules.
 
@@ -150,7 +146,12 @@ def scan_editorial_policy_text(
         m_char = PERSIAN_ARABIC_LETTERS_RE.search(text)
         if m_char:
             hits.append(f"{prefix}non-standard Persian Arabic letter {m_char.group(0)!r} (پ/چ/گ/ژ/ڤ)")
-    for compiled_pat, lbl, repl in _get_compiled_episode_term_rules(editorial_rules, "forbidden_terms"):
+    term_rules = (
+        compiled_forbidden_terms
+        if compiled_forbidden_terms is not None
+        else _get_compiled_episode_term_rules(editorial_rules, "forbidden_terms")
+    )
+    for compiled_pat, lbl, repl in term_rules:
         if compiled_pat.search(text):
             suffix = f" (use '{repl}')" if repl else ""
             hits.append(f"{prefix}{lbl}{suffix}")

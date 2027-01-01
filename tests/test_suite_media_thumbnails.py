@@ -3035,4 +3035,54 @@ def setup_ai_8k_manifest_fixture(tmp_path: Path, monkeypatch):
     return real_dir, manifest_path, calls
 
 
+def _inject_png_exif_chunk(png_bytes: bytes, exif_payload: bytes, *, post_idat: bool) -> bytes:
+    """Insert an `eXIf` PNG chunk either immediately after IHDR (pre-IDAT) or before IEND (post-IDAT)."""
+    import struct
+    import zlib
+    raw_tiff = exif_payload[6:] if exif_payload.startswith(b"Exif\x00\x00") else exif_payload
+    chunk = struct.pack(">I", len(raw_tiff)) + b"eXIf" + raw_tiff + struct.pack(">I", zlib.crc32(b"eXIf" + raw_tiff) & 0xFFFFFFFF)
+    if not post_idat:
+        ihdr_end = 8 + 4 + 4 + struct.unpack(">I", png_bytes[8:12])[0] + 4
+        return png_bytes[:ihdr_end] + chunk + png_bytes[ihdr_end:]
+    iend_pos = png_bytes.rfind(b"\x00\x00\x00\x00IEND")
+    return png_bytes[:iend_pos] + chunk + png_bytes[iend_pos:]
+
+
+@pytest.mark.requires_pil
+def test_safe_open_image_png_lazy_load_pre_post_idat_exif_and_bomb_cap(tmp_path: Path, monkeypatch, pil_image):
+    """safe_open_image skips PNG pixel decode without eXIf, transposes pre/post-IDAT eXIf & JPEG, and enforces bomb cap."""
+    import io
+    from PIL import ImageFile
+    from pipeline import common
+
+    plain_png = tmp_path / "plain.png"
+    base_im = pil_image.new("RGB", (60, 30), (20, 40, 80))
+    base_im.save(plain_png, format="PNG")
+    load_calls: list[int] = []
+    real_load = ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: (load_calls.append(1) or real_load(self)))
+    with common.safe_open_image(plain_png) as opened:
+        assert opened.size == (60, 30) and load_calls == []
+    with common.safe_open_image(io.BytesIO(plain_png.read_bytes())) as bio_im:
+        assert bio_im.size == (60, 30) and load_calls == []
+    exif = base_im.getexif()
+    exif[274] = 6
+    exif_bytes = exif.tobytes()
+    for post_idat, name in ((False, "pre_idat.png"), (True, "post_idat.png")):
+        raw = _inject_png_exif_chunk(plain_png.read_bytes(), exif_bytes, post_idat=post_idat)
+        p = tmp_path / name
+        p.write_bytes(raw)
+        with common.safe_open_image(p) as im_t, common.safe_open_image(io.BytesIO(raw)) as bio_t:
+            assert im_t.size == (30, 60) and bio_t.size == (30, 60)
+        with common.safe_open_image(p, apply_exif_transpose=False) as im_no_t:
+            assert im_no_t.size == (60, 30)
+    jpg_p = tmp_path / "rot.jpg"
+    base_im.save(jpg_p, format="JPEG", exif=exif_bytes)
+    with common.safe_open_image(jpg_p) as j_im:
+        assert j_im.size == (30, 60)
+    with pytest.raises(ValueError, match="exceeds max pixel cap"):
+        common.safe_open_image(plain_png, max_pixels=100)
+
+
+
 
