@@ -5313,6 +5313,37 @@ def test_qc_local_clip_ocr_cli_annassign_hero_bypass_and_delivery_wiring(tmp_pat
     assert res["checks"]["retention_pacing"].get("sentinel") == "pace"
 
 
+def test_zero_waiver_3d_hud_and_blanket_chapter_lint_bypass_ban(tmp_path: Path, write_files, repo_ast_cache):
+    """Verify dead 3D HUD waiver is deleted and chapter lint_ignore bypasses are banned except flow_conduit."""
+    assert not hasattr(qc_local, "_LEGACY_NEW_3D_HUD_LOCK_BASELINE")
+    assert "_LEGACY_NEW_3D_HUD_LOCK_BASELINE" not in repo_ast_cache.get_text(REPO_ROOT / "pipeline" / "qc_local.py")
+
+    cam_res = qc_local.check_camera_and_hud_contracts(repo_root=REPO_ROOT)
+    assert cam_res["ok"] is True and cam_res["violations"] == []
+
+    write_files({
+        "videos/demo/chapters/shots01_bypasses.py": (
+            "class S01Demo:\n"
+            "    def construct(self):\n"
+            "        sc = balance_scale(lint_ignore=True)\n"
+            "        for m in items:\n"
+            "            mark_lint_ignore(m)\n"
+            "        x = custom_widget()\n"
+            "        x.lint_ignore = True\n"
+            "        setattr(x, 'lint_ignore', True)\n"
+            "        track = flow_conduit(LEFT, RIGHT, lint_ignore=True)\n"
+            "        mark_lint_ignore(track)\n"
+        ),
+    })
+    viols, _ = qc_local._audit_hero_lint_ignore_bypasses(tmp_path / "videos" / "demo" / "chapters", tmp_path)
+    joined = "\n".join(viols)
+    assert "balance_scale(..., lint_ignore=True)" in joined
+    assert "mark_lint_ignore(m)" in joined
+    assert "x.lint_ignore = True" in joined
+    assert "setattr(x, 'lint_ignore', True)" in joined
+    assert "flow_conduit" not in joined and "track" not in joined
+
+
 # ---------------------------------------------------------------------------
 # Local QC/Security-Only Fixtures & Helpers
 # ---------------------------------------------------------------------------

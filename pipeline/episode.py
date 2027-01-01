@@ -817,8 +817,42 @@ def _derive_localized_title_en(slug: str) -> str:
     return f"{prefix}{trimmed}" if trimmed else "Analytical Episode"
 
 
-def _render_episode_json(slug: str, title: str) -> str:
+DEFAULT_STARTER_BG_PHOTO = "intro_plate.jpg"
+
+
+def _normalize_bg_photo_asset(bg_photo: str | Path | None, *, repo_root: Path) -> str:
+    """Validate and normalize a `--bg-photo` asset path strictly under `assets/real/`."""
+    if bg_photo is None:
+        return DEFAULT_STARTER_BG_PHOTO
+    raw = str(bg_photo).strip()
+    if not raw:
+        raise ValueError("bg_photo must be a non-empty asset path under assets/real/.")
+    real_root = (repo_root / "assets" / "real").resolve()
+    cand = Path(raw)
+    if cand.is_absolute():
+        resolved = cand.resolve()
+        if not resolved.is_relative_to(real_root) or resolved == real_root:
+            raise ValueError(f"bg_photo must reside under assets/real/: {raw!r}")
+        return resolved.relative_to(real_root).as_posix()
+    norm = raw.replace("\\", "/")
+    if ".." in Path(norm).parts:
+        raise ValueError(f"Invalid bg_photo asset path under assets/real/: {raw!r}")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    if norm.startswith("assets/real/"):
+        norm = norm[len("assets/real/"):]
+    if not norm or norm.startswith("/"):
+        raise ValueError(f"Invalid bg_photo asset path under assets/real/: {raw!r}")
+    resolved = (real_root / norm).resolve()
+    if not resolved.is_relative_to(real_root) or resolved == real_root:
+        raise ValueError(f"bg_photo escapes assets/real/: {raw!r}")
+    return resolved.relative_to(real_root).as_posix()
+
+
+def _render_episode_json(slug: str, title: str, *, bg_photo: str = DEFAULT_STARTER_BG_PHOTO) -> str:
     title_en = _derive_localized_title_en(slug)
+    bg_parent = Path(bg_photo).parent.as_posix()
+    intro_media_base = "" if bg_parent in ("", ".") else bg_parent
     payload = {
         "schema_version": 1,
         "slug": slug,
@@ -857,7 +891,7 @@ def _render_episode_json(slug: str, title: str) -> str:
             "banner_path": "",
             "hero_render_mode": "editorial_indigo",
         },
-        "media_asset_bases": {"shots01_intro.py": "", "realmedia.py": ""},
+        "media_asset_bases": {"shots01_intro.py": intro_media_base, "realmedia.py": ""},
         "phone_tiles": [],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
@@ -866,16 +900,17 @@ def _render_episode_json(slug: str, title: str) -> str:
 _EP_STARTER_SHOT_INTRO_CLASS_BODY = '''
 
 class S01Intro(ShotScene):
-    """Opening title shot with 52pt RTL header, boxless high-contrast orbital visual, and smooth motion."""
+    """Opening title shot with graded photographic plate, 52pt RTL header, and contrast-safe orbital visual."""
 
     audio_duration = 4.0
 
     def _build_orbital_visual(self) -> tuple[VGroup, VGroup, Circle]:
         """Construct a boxless, high-contrast 2D institutional data-ring emblem inside the body canvas."""
-        outer_ring = Circle(radius=1.28, color=C.GOLD, stroke_width=3.2)
-        inner_ring = Circle(radius=0.78, color=C.TEAL, stroke_width=2.6)
-        accent_ring = Circle(radius=1.03, color=C.ACCENT, stroke_width=2.0)
-        accent_ring.set_stroke(opacity=0.65)
+        outer_ring = Circle(radius=1.28, color=ui_color(C.GOLD, C.BG), stroke_width=3.2)
+        inner_ring = Circle(radius=0.78, color=ui_color(C.TEAL, C.BG), stroke_width=2.6)
+        accent_ring_color = ui_color(C.ACCENT, C.BG)
+        accent_ring = Circle(radius=1.03, color=accent_ring_color, stroke_width=2.2)
+        accent_ring.set_stroke(opacity=ACCENT_RING_BASE_OPACITY)
 
         axis_h = Line([-1.52, 0.0, 0.0], [1.52, 0.0, 0.0], color=C.TEXT_MUTED, stroke_width=1.6)
         axis_v = Line([0.0, -1.52, 0.0], [0.0, 1.52, 0.0], color=C.TEXT_MUTED, stroke_width=1.6)
@@ -896,7 +931,12 @@ class S01Intro(ShotScene):
         return visual, orbit_ring, accent_ring
 
     def build(self):
-        config.background_color = C.BG
+        plate = bg(
+            BG_PHOTO_ASSET,
+            darken=0.46,
+            tint=0.34,
+            scrims=(("top", 0.86, 0.40), ("bottom", 0.88, 0.46)),
+        )
         grid = rtl_grid()
         header = grid.header_zone(
             EPISODE_TITLE,
@@ -908,7 +948,8 @@ class S01Intro(ShotScene):
         )
         visual, orbit_ring, accent_ring = self._build_orbital_visual()
         grid.place_in_body(visual, header_mob=header, gap=0.35)
-        scene_group = VGroup(header, visual)
+        scene_group = Group(plate, header, visual)
+        scene_group.plate = plate
         scene_group.header = header
         scene_group.visual = visual
         scene_group.orbit_ring = orbit_ring
@@ -917,18 +958,26 @@ class S01Intro(ShotScene):
 
     def construct(self):
         scene_group = self.build()
+        plate = scene_group.plate
         header = scene_group.header
         visual = scene_group.visual
         orbit_ring = scene_group.orbit_ring
         accent_ring = scene_group.accent_ring
 
+        self.add(plate)
         self.play(
             pop_in(header, shift=UP * 0.16),
             GrowFromCenter(visual),
             run_time=0.8,
         )
         attach_fg_float(self, visual, amp=0.035, freq=1.4)
-        attach_fg_pulse(self, accent_ring, base_opacity=0.65, amp=0.20, freq=2.0)
+        attach_fg_pulse(
+            self,
+            accent_ring,
+            base_opacity=ACCENT_RING_BASE_OPACITY,
+            amp=ACCENT_RING_PULSE_AMP,
+            freq=2.0,
+        )
         rem = max(0.5, float(self.audio_duration) - 0.8)
         self.play(
             Rotate(orbit_ring, angle=0.32 * rem * PI / 2.0, rate_func=linear),
@@ -936,14 +985,28 @@ class S01Intro(ShotScene):
         )
 
 
-__all__ = ["EPISODE_SLUG", "EPISODE_TITLE", "INTRO_SUBTITLE_AR", "S01Intro"]
+__all__ = [
+    "ACCENT_RING_BASE_OPACITY",
+    "ACCENT_RING_PULSE_AMP",
+    "BG_PHOTO_ASSET",
+    "EPISODE_SLUG",
+    "EPISODE_TITLE",
+    "INTRO_SUBTITLE_AR",
+    "S01Intro",
+]
 '''
 
 
-def _render_starter_shot_intro(slug: str, title: str) -> str:
+def _render_starter_shot_intro(
+    slug: str,
+    title: str,
+    *,
+    bg_photo: str = DEFAULT_STARTER_BG_PHOTO,
+) -> str:
     """Return a ready-to-render starter ``chapters/shots01_intro.py`` built to studio visual standards."""
     del title  # Canonical Arabic title is sourced directly from episode_facts.EPISODE_FACTS.
     safe_slug = json.dumps(slug, ensure_ascii=False)
+    safe_bg_photo = json.dumps(bg_photo, ensure_ascii=False)
     subtitle_ar = json.dumps("قراءة تحليلية هادئة مبنية على البيانات والوثائق الرسمية", ensure_ascii=False)
     header = f'''"""Chapter 1 starter shot for episode {safe_slug}.
 
@@ -960,19 +1023,20 @@ from manim import (
     UP,
     Circle,
     Dot,
+    Group,
     GrowFromCenter,
     Line,
     Rotate,
     VGroup,
-    config,
     linear,
 )
 
 from components.arabic import pop_in
 from components.cards import rtl_grid
+from components.realmedia import bg
 from components.shot_helpers import attach_fg_float, attach_fg_pulse
 from components.sync import ShotScene
-from components.tokens import C, SIZE
+from components.tokens import C, SIZE, ui_color
 
 try:
     from episode_facts import EPISODE_FACTS
@@ -982,6 +1046,9 @@ except ImportError:
 EPISODE_SLUG = EPISODE_FACTS.episode_slug
 EPISODE_TITLE = EPISODE_FACTS.episode_title_ar
 INTRO_SUBTITLE_AR = {subtitle_ar}
+BG_PHOTO_ASSET = {safe_bg_photo}
+ACCENT_RING_BASE_OPACITY = 0.92
+ACCENT_RING_PULSE_AMP = 0.08
 '''
     return header + _EP_STARTER_SHOT_INTRO_CLASS_BODY
 
@@ -996,7 +1063,7 @@ so ``python3 pipeline/build_video.py --episode <slug> --chapter 1 --draft`` work
 """
 from __future__ import annotations
 
-from manim import UP
+from manim import UP, VGroup
 
 from components.arabic import pop_in
 from components.sync import SyncedChapterScene
@@ -1015,7 +1082,8 @@ class Chapter01(SyncedChapterScene):
     def construct(self):
         shot = S01Intro()
         stack = shot.build()
-        self.play(pop_in(stack, shift=UP * 0.18), run_time=0.8)
+        self.add(stack.plate)
+        self.play(pop_in(VGroup(stack.header, stack.visual), shift=UP * 0.18), run_time=0.8)
         self.wait(0.8)
 
 
@@ -1344,6 +1412,7 @@ def scaffold_project(
     force: bool = False,
     in_videos: bool = False,
     repo_root: Path | None = None,
+    bg_photo: str | Path | None = None,
 ) -> Path:
     """Create a ready-to-render episode workspace under ``videos/<slug>/``."""
     root_dir = (repo_root or REPO_ROOT).resolve()
@@ -1352,6 +1421,7 @@ def scaffold_project(
     validated_name = _validate_slug(name) if name is not None else (
         _validate_slug(str(dest_dir)) if in_videos else _validate_slug(dest.name)
     )
+    clean_bg_photo = _normalize_bg_photo_asset(bg_photo, repo_root=root_dir)
     clean_title = " ".join((title or "حلقة جديدة بالقالب المؤسسي").splitlines()).strip()
     if "\u063a\u0648\u063a\u0644" in clean_title:
         raise ValueError("Episode title must use 'كوكل' (never 'غوغل').")
@@ -1377,8 +1447,10 @@ def scaffold_project(
 
     chapters_dir = dest / "chapters"
     starter_files = {
-        dest / "episode.json": _render_episode_json(validated_name, clean_title),
-        chapters_dir / "shots01_intro.py": _render_starter_shot_intro(validated_name, clean_title),
+        dest / "episode.json": _render_episode_json(validated_name, clean_title, bg_photo=clean_bg_photo),
+        chapters_dir / "shots01_intro.py": _render_starter_shot_intro(
+            validated_name, clean_title, bg_photo=clean_bg_photo,
+        ),
         chapters_dir / "drivers.py": _render_starter_chapter_drivers(validated_name),
         dest / "episode_config.py": _render_episode_config(validated_name, clean_title),
         dest / "episode_facts.py": _render_episode_facts(validated_name, clean_title),
@@ -1408,6 +1480,11 @@ def new_episode_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--title", default=None, help="Episode title (applied to episode.json & script.txt).")
     parser.add_argument("--name", default=None, help="Explicit episode slug override.")
     parser.add_argument(
+        "--bg-photo",
+        default=None,
+        help="Photographic background plate path under assets/real/ for S01Intro.",
+    )
+    parser.add_argument(
         "--base-dir",
         default=None,
         help="Optional base directory containment boundary; rejects any destination escaping it.",
@@ -1432,6 +1509,7 @@ def new_episode_main(argv: list[str] | None = None) -> int:
             force=args.force,
             in_videos=in_videos,
             repo_root=repo_root,
+            bg_photo=args.bg_photo,
         )
     except (ValueError, FileExistsError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

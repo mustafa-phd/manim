@@ -191,7 +191,6 @@ def _build_balance_scale(tilt_rad: float = -0.10) -> Group:
         pivot_fill=CREAM,
         pivot_radius=0.11,
         cord_style="dual",
-        lint_ignore=True,
     )
 
 
