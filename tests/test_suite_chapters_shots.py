@@ -1698,35 +1698,27 @@ def test_declarative_rehooks_s10_cue_helper_dedup_and_construct_loc_cap(repo_ast
     assert "CH01_IRAQ_GAUGE_LABEL" in repo_ast_cache.names_used(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots01_opening.py"))
 
 
-def test_wave80b_fg_motion_3d_smartphone_and_episode_config_ast_gates(repo_ast_cache):
-    """AST gates validating fg_motion kinds/kwargs, oblique cylinder_3d depth, smartphone height, post-split overrides, and episode_config."""
-    import inspect
-    from components import shot_helpers
-
-    valid_fg_params = {
-        "float": set(inspect.signature(shot_helpers.attach_fg_float).parameters) - {"scene", "mob"},
-        "flow": set(inspect.signature(shot_helpers.attach_fg_flow_packets).parameters) - {"scene", "path_mob"},
-        "spin": set(inspect.signature(shot_helpers.attach_fg_spin).parameters) - {"scene", "mob"},
-        "scan": set(inspect.signature(shot_helpers.attach_fg_scan_line).parameters) - {"scene", "beam_mob"},
-        "pulse": set(inspect.signature(shot_helpers.attach_fg_pulse).parameters) - {"scene", "mob"},
+def test_fg_motion_declarative_spec_kwargs_ast_gate(repo_ast_cache):
+    """AST gate validating declarative fg_motion spec kinds and kwargs against components/shot_helpers.py."""
+    helpers_tree = repo_ast_cache.get_tree(REPO_ROOT / "components" / "shot_helpers.py")
+    fn_defs = {n.name: n for n in helpers_tree.body if isinstance(n, ast.FunctionDef)}
+    fg_fn_map = {
+        "float": ("attach_fg_float", {"scene", "mob"}),
+        "flow": ("attach_fg_flow_packets", {"scene", "path_mob"}),
+        "spin": ("attach_fg_spin", {"scene", "mob"}),
+        "scan": ("attach_fg_scan_line", {"scene", "beam_mob"}),
+        "pulse": ("attach_fg_pulse", {"scene", "mob"}),
     }
+    valid_fg_params: dict[str, set[str]] = {}
+    for kind, (fn_name, excluded) in fg_fn_map.items():
+        fn_node = fn_defs[fn_name]
+        all_args = (*fn_node.args.posonlyargs, *fn_node.args.args, *fn_node.args.kwonlyargs)
+        valid_fg_params[kind] = {a.arg for a in all_args} - excluded
+        assert valid_fg_params[kind], f"No kwargs found for {fn_name}"
 
     fg_violations: list[str] = []
-    cyl_violations: list[str] = []
-    phone_violations: list[str] = []
-    override_violations: list[str] = []
-
-    def _num_val(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return float(node.value)
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
-            return -float(node.operand.value)
-        return None
-
     for sf in SHOT_FILES:
-        tree = repo_ast_cache.get_tree(sf)
-        for node in ast.walk(tree):
-            # 1. Validate declarative fg_motion spec tuples: (kind, target[, opts_dict])
+        for node in ast.walk(repo_ast_cache.get_tree(sf)):
             if isinstance(node, ast.Tuple) and len(node.elts) >= 2 and isinstance(node.elts[0], ast.Constant) and isinstance(node.elts[0].value, str):
                 kind = node.elts[0].value.strip().lower()
                 if kind == "orbit":
@@ -1735,49 +1727,61 @@ def test_wave80b_fg_motion_3d_smartphone_and_episode_config_ast_gates(repo_ast_c
                     for k in node.elts[2].keys:
                         if isinstance(k, ast.Constant) and isinstance(k.value, str) and k.value not in valid_fg_params[kind]:
                             fg_violations.append(f"{sf.name}:{node.lineno} invalid kwarg {k.value!r} for fg_motion kind {kind!r}")
+    assert fg_violations == [], f"Invalid fg_motion specs: {fg_violations}"
 
-            if isinstance(node, ast.Call):
-                fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
-                # 2. Reject flat face-on cylinder_3d calls lacking oblique 3D depth
-                if fn == "cylinder_3d":
-                    kws = {kw.arg: kw.value for kw in node.keywords}
-                    tilt = kws.get("tilt_deg")
-                    if tilt is None:
-                        cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d missing oblique tilt_deg")
-                    elif isinstance(tilt, ast.Tuple) and len(tilt.elts) == 2:
-                        yaw = _num_val(tilt.elts[1])
-                        if yaw is not None and abs(yaw) < 1e-6:
-                            cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d has zero yaw (flat face-on)")
-                # 3. Enforce mobile-legible smartphone_mockup height (>= 1.50)
-                if fn == "smartphone_mockup":
-                    kws = {kw.arg: kw.value for kw in node.keywords}
-                    h_val = _num_val(kws.get("height")) if "height" in kws else None
-                    if h_val is not None and h_val < 1.50:
-                        phone_violations.append(f"{sf.name}:{node.lineno} smartphone_mockup height={h_val} < 1.50")
 
-        # 4. Reject post-split next_to(divider, ..., coor_mask=[1, 0, 0]) overrides
-        for cls in tree.body:
-            if not isinstance(cls, ast.ClassDef):
+def test_oblique_cylinder_3d_smartphone_height_and_post_split_divider_ast_gates(repo_ast_cache):
+    """AST gates enforcing oblique cylinder_3d depth, smartphone_mockup height >= 1.50, and zero post-split divider overrides."""
+    def _num_val(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
+            return -float(node.operand.value)
+        return None
+
+    cyl_violations, phone_violations, override_violations = [], [], []
+    for sf in SHOT_FILES:
+        tree = repo_ast_cache.get_tree(sf)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
                 continue
-            has_split = any(
-                isinstance(n, ast.Call)
-                and ((isinstance(n.func, ast.Name) and n.func.id == "split_columns") or (isinstance(n.func, ast.Attribute) and n.func.attr == "split_columns"))
-                for n in ast.walk(cls)
-            )
-            if has_split:
+            fn = _call_name(node)
+            kws = {kw.arg: kw.value for kw in node.keywords}
+            if fn == "cylinder_3d":
+                tilt = kws.get("tilt_deg")
+                if tilt is None:
+                    cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d missing oblique tilt_deg")
+                elif isinstance(tilt, ast.Tuple) and len(tilt.elts) == 2:
+                    yaw = _num_val(tilt.elts[1])
+                    if yaw is not None and abs(yaw) < 1e-6:
+                        cyl_violations.append(f"{sf.name}:{node.lineno} cylinder_3d has zero yaw (flat face-on)")
+            elif fn == "smartphone_mockup":
+                h_val = _num_val(kws.get("height")) if "height" in kws else None
+                if h_val is not None and h_val < 1.50:
+                    phone_violations.append(f"{sf.name}:{node.lineno} smartphone_mockup height={h_val} < 1.50")
+        for cls in tree.body:
+            if isinstance(cls, ast.ClassDef) and any(isinstance(n, ast.Call) and _call_name(n) == "split_columns" for n in ast.walk(cls)):
                 for n in ast.walk(cls):
                     if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "next_to":
                         if n.args and isinstance(n.args[0], ast.Name) and n.args[0].id in {"divider", "v_div", "vdiv", "sep"}:
                             override_violations.append(f"{sf.name}:{n.lineno} {cls.name} post-split next_to({n.args[0].id}, ...)")
-
-    assert fg_violations == [], f"Invalid fg_motion specs: {fg_violations}"
     assert cyl_violations == [], f"Flat cylinder_3d calls: {cyl_violations}"
     assert phone_violations == [], f"Undersized smartphone_mockup calls: {phone_violations}"
     assert override_violations == [], f"Post-split divider overrides: {override_violations}"
 
-    # 5. Forbid #IraqPass in episode_config.py
-    ep_cfg_src = (CHAPTERS_DIR.parent / "episode_config.py").read_text(encoding="utf-8")
-    assert "#IraqPass" not in ep_cfg_src
 
-
-
+def test_episode_config_forbids_iraqpass_hashtag_ast_gate(repo_ast_cache):
+    """AST gate confirming episode_config.py defines LOCALIZED_HASHTAGS_EN and forbids #IraqPass."""
+    ep_cfg_tree = repo_ast_cache.get_tree(CHAPTERS_DIR.parent / "episode_config.py")
+    hashtags_val: str | None = None
+    for node in ep_cfg_tree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "LOCALIZED_HASHTAGS_EN":
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                hashtags_val = node.value.value
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "LOCALIZED_HASHTAGS_EN" for t in node.targets):
+            if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                hashtags_val = node.value.value
+    assert hashtags_val is not None and "#IraqPass" not in hashtags_val
+    for node in ast.walk(ep_cfg_tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            assert "#IraqPass" not in node.value, f"episode_config.py:{node.lineno} contains forbidden #IraqPass"
