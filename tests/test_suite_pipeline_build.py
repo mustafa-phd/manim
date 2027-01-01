@@ -651,7 +651,7 @@ def test_media_selector_gates_audio_consolidation_and_episode_decoupling():
     assert (ep_dir / "media_themes.json").is_file()
     assert (ep_dir / "sources_config.json").is_file()
     themes = media_selector.load_episode_theme_library()
-    assert len(themes) == 145
+    assert len(themes) == 146
     src_cfg = sources_tool.load_episode_sources_config()
     assert len(src_cfg["canonical_chapters"]) == len(sources_tool.CANONICAL_CHAPTERS)
     assert len(sources_tool.METADATA_CURATED_SPECS) >= 15
