@@ -271,7 +271,7 @@
       "kind": "narration",
       "chapter": 2,
       "paragraph": 5,
-      "ar": "وبإعلان لفريق الإعلام الحكومي بنيسان ألفين وخمسة وعشرين وصلت خدماتها لألف",
+      "ar": "وبإعلان لفريق الإعلام الحكومي بنيسان ألفين وخمسة وعشرين وصلت خدماتها",
       "en": "In an April 2025 gov media release,\nits services reached 1,048:"
     },
     {
@@ -279,7 +279,7 @@
       "kind": "narration",
       "chapter": 2,
       "paragraph": 5,
-      "ar": "وثمانية وأربعين: خمسمية وواحد وتسعين إلكترونية، وأربعمية وسبعة وخمسين ورقية.",
+      "ar": "لألف وثمانية وأربعين: خمسمية وواحد وتسعين إلكترونية، وأربعمية وسبعة وخمسين ورقية.",
       "en": "591 electronic and 457 paper-based.\nThat was that release's count,"
     },
     {
@@ -288,7 +288,7 @@
       "chapter": 2,
       "paragraph": 5,
       "ar": "هذا رقم ذاك الإعلان، مو عدد اليوم. وخدمة ورقية تنحسب على بوابة إلكترونية؟",
-      "en": "not today's. A paper service counted on\nan e-portal? Still, a base exists;"
+      "en": "not today's. A paper service counted\non an e-portal?"
     },
     {
       "segment_id": "seg_0034",
@@ -296,7 +296,7 @@
       "chapter": 2,
       "paragraph": 5,
       "ar": "يعني أكو قاعدة موجودة، والوزارة ما تبدي من الصفر. والمركز الوطني للتحول",
-      "en": "the ministry isn't starting from zero.\nThe National Center for Digital"
+      "en": "Still, a base exists; it's not zero.\nThe National Center for Digital"
     },
     {
       "segment_id": "seg_0035",
@@ -429,7 +429,7 @@
       "kind": "narration",
       "chapter": 3,
       "paragraph": 7,
-      "ar": "الهدف الثالث: توطين البيانات. مركز البيانات الوطني انفتح بآب ألفين وتلاثة",
+      "ar": "الهدف الثالث: توطين البيانات. مركز البيانات الوطني انفتح بآب",
       "en": "Goal 3: data localization. The National\nData Center opened in August"
     },
     {
@@ -437,24 +437,24 @@
       "kind": "narration",
       "chapter": 3,
       "paragraph": 7,
-      "ar": "وعشرين، وانعرضت بيه مراحل نصب السحابة الوطنية لاستضافة أنظمة الدوائر داخل البلد.",
-      "en": "2023, showing stages of a national cloud\nto host agency systems inside Iraq."
+      "ar": "ألفين وتلاثة وعشرين، وانعرضت بيه مراحل نصب السحابة الوطنية لاستضافة أنظمة الدوائر",
+      "en": "2023, showing stages of a national cloud\nto host agency systems"
     },
     {
       "segment_id": "seg_0052",
       "kind": "narration",
       "chapter": 3,
       "paragraph": 7,
-      "ar": "وبستة كانون الأول كتبت إرم بزنس إن المركز الوطني للتحول الرقمي هو اللي",
-      "en": "On Dec 6, Erem Business wrote that the\nNational Center for Digital"
+      "ar": "داخل البلد. وبستة كانون الأول كتبت إرم بزنس إن المركز الوطني للتحول الرقمي",
+      "en": "inside Iraq. On Dec 6, Erem Business\nwrote the National Digital Center"
     },
     {
       "segment_id": "seg_0053",
       "kind": "narration",
       "chapter": 3,
       "paragraph": 7,
-      "ar": "يوفرها للدوائر. وبثلاثة عشر كانون الأول ألفين وستة وعشرين اجتمع الوزير",
-      "en": "Transformation gives it to agencies.\nOn Dec 13, 2026, the minister met"
+      "ar": "هو اللي يوفرها للدوائر. وبثلاثة عشر كانون الأول ألفين وستة وعشرين اجتمع الوزير",
+      "en": "provides it to agencies. On Dec 13,\n2026, the minister met"
     },
     {
       "segment_id": "seg_0054",
@@ -470,7 +470,7 @@
       "chapter": 3,
       "paragraph": 7,
       "ar": "من شركاء كوكل المعتمدين بالمنطقة. وانعلن عن تهيئة مذكرة تفاهم لسحابة ومراكز",
-      "en": "Commercis is a certified Google regional\npartner. They announced MoU prep for"
+      "en": "Commercis is a certified Google regional\npartner; they announced MoU prep"
     },
     {
       "segment_id": "seg_0056",
@@ -478,7 +478,7 @@
       "chapter": 3,
       "paragraph": 7,
       "ar": "بيانات. والوزير طلب من كوكل مكتب إقليمي بالعراق، والطلب وحده مو مكتب مفتوح.",
-      "en": "cloud and data centers. He asked Google\nfor an Iraq office—just a request."
+      "en": "for cloud & data centers. He asked Google\nfor an Iraq office—just a request."
     },
     {
       "segment_id": "seg_0057",
@@ -486,7 +486,7 @@
       "chapter": 3,
       "paragraph": 7,
       "ar": "وباليوم اللي بعده، حسب إعلان الوزارة، وقّعت الوزارة مذكرة تعاون ويا",
-      "en": "The next day, per the ministry, it signed\na cooperation MoU with"
+      "en": "Next day, per the ministry, it signed\nan MoU with Commercis"
     },
     {
       "segment_id": "seg_0058",
@@ -494,7 +494,7 @@
       "chapter": 3,
       "paragraph": 7,
       "ar": "Commercis نفسها، للعمل على سحابة وطنية ومركز بيانات وتدريب كوادر عراقية.",
-      "en": "Commercis for a national cloud, data\ncenter, and Iraqi staff training."
+      "en": "for a national cloud, data center,\nand Iraqi staff training."
     },
     {
       "segment_id": "seg_0059",
@@ -981,7 +981,7 @@
       "chapter": 5,
       "paragraph": 12,
       "ar": "وإذا انفرض على كل طلب، ممكن تنتقل كلفته لأسعار التوصيل والخدمات، فيدفعها",
-      "en": "If charged per order, costs pass into\ndelivery & service prices, paid by"
+      "en": "If charged per order, costs pass into\ndelivery & service prices—paid"
     },
     {
       "segment_id": "seg_0117",
@@ -989,7 +989,7 @@
       "chapter": 5,
       "paragraph": 12,
       "ar": "المواطن وأصحاب المشاريع الصغيرة. وما أكو ضمان معلن إن الكلفة ما تنتقل للمواطن.",
-      "en": "citizens and small businesses—with no\npublished guarantee costs won't pass on."
+      "en": "by citizens and small businesses, with no\npublished guarantee costs won't pass on."
     },
     {
       "segment_id": "seg_0118",
@@ -1130,7 +1130,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "الأساس قرار نيابي رقم ستة وسبعين، وقرار مجلس وزراء رقم خمسمية وتسعين، بسنة ألفين",
+      "ar": "الأساس قرار نيابي رقم ستة وسبعين، وقرار مجلس وزراء رقم خمسمية وتسعين، بسنة",
       "en": "Parliament Decision 76 and Cabinet\nDecision 590 in 2026."
     },
     {
@@ -1138,7 +1138,7 @@
       "kind": "narration",
       "chapter": 6,
       "paragraph": 14,
-      "ar": "وستة وعشرين. وبثلاثة عشر كانون الأول ألفين وستة وعشرين ردت المحكمة الاتحادية",
+      "ar": "ألفين وستة وعشرين. وبثلاثة عشر كانون الأول ألفين وستة وعشرين ردت المحكمة الاتحادية",
       "en": "On Dec 13, 2026, the Federal Court\ndismissed broader suits:"
     },
     {
@@ -1270,7 +1270,7 @@
       "chapter": 6,
       "paragraph": 15,
       "ar": "بلا وثيقة منشورة تثبت سياق الرقم. فينشرون الدراسة ودراسة الجدوى، إذا جانتا وثيقتين؟",
-      "en": "with no published document proving its\ncontext. Will they publish both studies?"
+      "en": "with no public document proving\nits context. Will they publish both?"
     },
     {
       "segment_id": "seg_0152",
@@ -1396,7 +1396,7 @@
       "chapter": 6,
       "paragraph": 17,
       "ar": "بتشرين الثاني ألفين واثنين وعشرين، بعد طعن بمخالفة القرار لشروط قانون الهيئة.",
-      "en": "in Nov 2022 after a challenge over\nviolating statutory qualification rules."
+      "en": "in Nov 2022 after a legal challenge\nover statutory qualification rules."
     },
     {
       "segment_id": "seg_0167",
@@ -1495,7 +1495,7 @@
       "chapter": 7,
       "paragraph": 18,
       "ar": "مو بس هاي الوزارة، اعتراض على توسيع الحكومة. الوزراء اللي نالوا الثقة",
-      "en": "not just this ministry—protesting\ncabinet expansion. Ministers winning"
+      "en": "not just this ministry—opposing\nexpansion. Ministers won confidence"
     },
     {
       "segment_id": "seg_0179",
@@ -1569,7 +1569,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 19,
-      "ar": "وحذّرت النائبة هيام الياسري من هالاتجاه، حسب النقل عن مؤتمرها الصحفي بسبعة",
+      "ar": "وحذّرت النائبة هيام الياسري من هالاتجاه، حسب النقل عن مؤتمرها الصحفي",
       "en": "MP Hayam Al-Yasiri warned against this,\nper reports of her press conference"
     },
     {
@@ -1577,7 +1577,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 19,
-      "ar": "وعشرين تشرين الأول. هي وزيرة اتصالات سابقة، ووزارة الاتصالات طرف معني",
+      "ar": "بسبعة وعشرين تشرين الأول. هي وزيرة اتصالات سابقة، ووزارة الاتصالات طرف معني",
       "en": "on Oct 27. She is a former Telecoms\nMinister—a party directly affected"
     },
     {
@@ -1636,7 +1636,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 20,
-      "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير كال بندوة المهندسين بواحد",
+      "ar": "فتنخلق هالمناصب قبل ما نعرف منين راح تندفع؟ الوزير كال بندوة المهندسين",
       "en": "Create posts with no funding?\nAt the Engineers seminar on Nov 21, 2026,"
     },
     {
@@ -1644,7 +1644,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 20,
-      "ar": "وعشرين تشرين الثاني ألفين وستة وعشرين: تبدي بنحو تلثمية وتوصل لنحو ستمية موظف،",
+      "ar": "بواحد وعشرين تشرين الثاني ألفين وستة وعشرين: تبدي بنحو تلثمية وتوصل لنحو ستمية",
       "en": "the minister said it starts at ~300\nand reaches ~600 staff,"
     },
     {
@@ -1652,7 +1652,7 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 20,
-      "ar": "بلا موعد للوصول. الستمية تشمل المنقولين كلهم، لو مركز الوزارة بس؟",
+      "ar": "موظف، بلا موعد للوصول. الستمية تشمل المنقولين كلهم، لو مركز الوزارة بس؟",
       "en": "with no timeline. Does 600 cover all\nstaff or only ministry HQ?"
     },
     {
@@ -1727,16 +1727,16 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 21,
-      "ar": "صوّت وأحاله بيوم المناقشة نفسه. روايتان. والفرق بينهما مو تفصيل. وبجلسة ستة",
-      "en": "it voted and referred it that same day.\nTwo accounts—not a minor detail. On"
+      "ar": "صوّت وأحاله بيوم المناقشة نفسه. روايتان. والفرق بينهما مو تفصيل. وبجلسة",
+      "en": "it voted and referred it that same day.\nTwo accounts—not a minor detail."
     },
     {
       "segment_id": "seg_0207",
       "kind": "narration",
       "chapter": 7,
       "paragraph": 21,
-      "ar": "وعشرين كانون الأول تأجل التصويت عليها للثلاثاء، تسعة وعشرين كانون الأول، فموازنة",
-      "en": "Dec 26, the vote was postponed to\nTuesday Dec 29,"
+      "ar": "ستة وعشرين كانون الأول تأجل التصويت عليها للثلاثاء، تسعة وعشرين كانون الأول، فموازنة",
+      "en": "On Dec 26, the vote was postponed\nto Tuesday Dec 29,"
     },
     {
       "segment_id": "seg_0208",
@@ -1834,8 +1834,8 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 22,
-      "ar": "ولا نعرف حصتها منها إذا انقرت. هذا بعد ما ألغى القضاء بأيار ألفين وستة",
-      "en": "nor is its share known if passed.\nThis follows the May 2026 court ruling",
+      "ar": "ولا نعرف حصتها منها إذا انقرت. هذا بعد ما ألغى القضاء بأيار",
+      "en": "nor its share if passed. This follows\nthe May court ruling",
       "paragraph_breaks_after_words": [
         6
       ]
@@ -1845,8 +1845,8 @@
       "kind": "narration",
       "chapter": 7,
       "paragraph": 23,
-      "ar": "وعشرين قرار جباية عشرين بالمية على بطاقات الشحن والتطبيقات الإلكترونية.",
-      "en": "canceling the 20% levy on recharge cards\nand electronic apps,"
+      "ar": "ألفين وستة وعشرين قرار جباية عشرين بالمية على بطاقات الشحن والتطبيقات الإلكترونية.",
+      "en": "in 2026 canceling the 20% levy on\nrecharge cards and electronic apps,"
     },
     {
       "segment_id": "seg_0221",
@@ -1996,7 +1996,7 @@
       "chapter": 8,
       "paragraph": 25,
       "ar": "مو بس أوراق وهياكل، كوادر هيئة البحث العلمي المحتجّة — اللي يقدّرون عددهم",
-      "en": "not just org charts—protesting Research\nAuthority staff (estimated at"
+      "en": "not just org charts—protesting Research\nAuthority staff (estimated ~4,000"
     },
     {
       "segment_id": "seg_0239",
@@ -2004,7 +2004,7 @@
       "chapter": 8,
       "paragraph": 25,
       "ar": "بحوالي أربعة آلاف موظف وباحث بلا جدول ملاك منشور — تحرّكوا بالشارع،",
-      "en": "~4,000 staff & researchers with no\npublished roster) protested,"
+      "en": "staff & researchers with no\npublished roster) protested,"
     },
     {
       "segment_id": "seg_0240",
@@ -2129,7 +2129,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 27,
-      "ar": "وبقى الدمج بلا تثبيت بقانون نحو تسع سنين، لحد قانون سبعطعش لسنة ألفين",
+      "ar": "وبقى الدمج بلا تثبيت بقانون نحو تسع سنين، لحد قانون سبعطعش لسنة",
       "en": "The merger lacked a law for ~9 years,\nuntil Law 17 of 2024—"
     },
     {
@@ -2137,7 +2137,7 @@
       "kind": "narration",
       "chapter": 9,
       "paragraph": 27,
-      "ar": "وأربعة وعشرين. انصوّت عليه بأيار واننشر باثنين وعشرين تموز من نفس السنة،",
+      "ar": "ألفين وأربعة وعشرين. انصوّت عليه بأيار واننشر باثنين وعشرين تموز من نفس السنة،",
       "en": "passed in May and published July 22 that\nsame year,"
     },
     {
@@ -2189,7 +2189,7 @@
       "chapter": 9,
       "paragraph": 28,
       "ar": "رفضوا نقلهم المفاجئ لوزارة ما عدها قانون خاص، وخافوا على مخصصاتهم وامتيازاتهم.",
-      "en": "rejecting a move to a ministry without\na founding law, fearing lost perks."
+      "en": "rejecting a move to a ministry\nwithout a founding law, fearing perk loss."
     },
     {
       "segment_id": "seg_0261",
@@ -2248,7 +2248,7 @@
       "chapter": 9,
       "paragraph": 29,
       "ar": "اللي ما يجيب ربح سريع، جوّه وزارة تركيزها على الإيرادات؟ وما معلنة حصة العلوم",
-      "en": "with no quick profit inside a\nrevenue-focused ministry? Science's share"
+      "en": "with no quick profit in a revenue\nministry? Science's share"
     },
     {
       "segment_id": "seg_0268",
@@ -2382,7 +2382,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "وبحساب الأرقام نأخذ مثالاً رسمياً واحداً منشوراً",
-      "en": "For the math, one official example:\nPay with Qi and"
+      "en": "For the math, one official example:\nPay with Qi,"
     },
     {
       "segment_id": "seg_0284",
@@ -2390,7 +2390,7 @@
       "chapter": 10,
       "paragraph": 31,
       "ar": "هو الدفع بواسطة كي ومحفظة كي و SuperQi بحسب شروطها الموحدة.",
-      "en": "Qi Wallet / SuperQi per unified terms."
+      "en": "and Qi Wallet / SuperQi per unified terms."
     },
     {
       "segment_id": "seg_0285",
@@ -2432,7 +2432,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "وألفين وسبعمية وخمسين دينار، فيبقى للتاجر بين سبعة وتسعين ألفاً وميتين",
+      "ar": "وألفين وسبعمية وخمسين دينار، فيبقى للتاجر بين سبعة وتسعين ألفاً وميتين وخمسين",
       "en": "leaving the merchant 97,250 to 98,000\nIQD net after the gateway fee."
     },
     {
@@ -2440,7 +2440,7 @@
       "kind": "narration",
       "chapter": 10,
       "paragraph": 32,
-      "ar": "وخمسين وثمانية وتسعين ألفاً. وإذا التاجر دخل بمنصة التطبيق المصغّر",
+      "ar": "وثمانية وتسعين ألفاً. وإذا التاجر دخل بمنصة التطبيق المصغّر",
       "en": "If the merchant joins the Mini App\nplatform inside SuperQi, a 2%–6%"
     },
     {
@@ -2572,7 +2572,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "قبل الوزارة الجديدة. بس آليات حساب الضريبة وتحصيلها وحماية التاجر والمشتري",
-      "en": "before the new ministry. Yet tax rules\nand buyer/seller protections in"
+      "en": "before the new ministry. Yet tax rules\nand buyer/seller dispute protections"
     },
     {
       "segment_id": "seg_0307",
@@ -2580,7 +2580,7 @@
       "chapter": 10,
       "paragraph": 33,
       "ar": "بنزاع الدفع مو منشورة بوضوح. وهذا سؤال الحماية نفسه بالذكاء الاصطناعي والسحابة.",
-      "en": "payment disputes aren't published clearly.\nThe same protection hits AI and cloud:"
+      "en": "aren't published clearly.\nThe same protection hits AI and cloud:"
     },
     {
       "segment_id": "seg_0308",
@@ -2607,7 +2607,7 @@
       "chapter": 11,
       "paragraph": 34,
       "ar": "وهنا يبدي اختبار القيادة. الذكاء الاصطناعي والابتكار مرتبطين",
-      "en": "Now the leadership test:\nAI and innovation tie to",
+      "en": "Now the leadership test:\nAI and innovation link directly",
       "paragraph_breaks_after_words": [
         4
       ]
@@ -2618,7 +2618,7 @@
       "chapter": 11,
       "paragraph": 35,
       "ar": "بمراكز البيانات والسحابة. يحتاج جواب منشور: يا بيانات",
-      "en": "data centers & cloud.\nAnswers needed: which data"
+      "en": "to data centers & cloud.\nAnswers needed: which data"
     },
     {
       "segment_id": "seg_0312",
@@ -2634,7 +2634,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "تشغيل مستمر؟ والمعاملة تحتاج قائد محسوم، وإلا صارت الأدوات عبء جديد. منو يقود",
-      "en": "keep 24/7 uptime? Transactions\nneed a clear leader, or tools become a",
+      "en": "keep 24/7 uptime? Transactions need a\nclear leader, or tools become",
       "paragraph_breaks_after_words": [
         2
       ]
@@ -2645,7 +2645,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "المنظومة: الوزارة، لو الاتصالات، لو البنك المركزي، لو هيئة الإعلام والاتصالات؟",
-      "en": "new burden. Who leads: this\nministry, Telecoms, CBI, or the Media &"
+      "en": "a new burden. Who leads: this\nministry, Telecoms, CBI, or the Media &"
     },
     {
       "segment_id": "seg_0315",
@@ -2701,7 +2701,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "بيانات الزبائن بنظام التجارة الإلكترونية. وبسبعطعش كانون الأول ألفين وستة وعشرين",
-      "en": "rules exist, like customer data in\nE-Commerce Reg. 4/2025. On Dec 17, 2026,"
+      "en": "rules exist, like customer data\nin E-Commerce Reg 4/2025. On Dec 17, 2026,"
     },
     {
       "segment_id": "seg_0322",
@@ -2733,7 +2733,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "البيانات الشخصية، ولحد التسجيل ما اننشر هيج قانون. ولا انعلنت جهة رقابة مختصة",
-      "en": "framework isn't a binding data\nprivacy law, and none was published by"
+      "en": "framework isn't a binding data privacy\nlaw, and none was published"
     },
     {
       "segment_id": "seg_0326",
@@ -2741,7 +2741,7 @@
       "chapter": 11,
       "paragraph": 36,
       "ar": "بيها، ولا تاريخ لإقرار قانونها. فمنو يطلع على البيانات وليش، وشلون يتحاسب إذا تسربت؟",
-      "en": "press time, nor oversight or date. Who\nsees data, why, and pays if it leaks?",
+      "en": "by press time, nor oversight or date.\nWho sees data, why, and pays if it leaks?",
       "paragraph_breaks_after_words": [
         14
       ]
@@ -3299,7 +3299,7 @@
       "chapter": 14,
       "paragraph": 46,
       "ar": "والموازنة بنصها الرسمي المنشور، ونتائج خطة المية يوم بالأرقام والوثائق المنشورة.",
-      "en": "the official published budget text, and\n100-day plan results with published data."
+      "en": "the official published budget text,\nand 100-day plan results with public data."
     },
     {
       "segment_id": "seg_0392",
