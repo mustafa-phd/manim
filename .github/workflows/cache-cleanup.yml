@@ -39,6 +39,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PURGE_STALE: ${{ inputs.purge_stale }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
         run: |
           set -euo pipefail
 
@@ -130,6 +131,114 @@ jobs:
             fi
           }
 
+          sweep_stale_stitch_branches() {
+            if [ "${open_pr_lookup_ok:-false}" != "true" ]; then
+              echo "::error title=Open PR lookup required::Aborting stitch/* branch sweep because open PR lookup did not succeed." >&2
+              return 1
+            fi
+
+            local max_branch_deletions=25
+            local default_branch="${DEFAULT_BRANCH:-main}"
+            local cutoff_epoch deleted_branches skipped_branches failed_branches
+            local stitch_branches branch_name commit_sha is_protected commit_date commit_epoch encoded_ref combined
+            cutoff_epoch=$(( $(date -u +%s) - 86400 ))
+            deleted_branches=0
+            skipped_branches=0
+            failed_branches=0
+
+            echo "Listing stitch/* branches for stale branch sweep (cap=${max_branch_deletions})..."
+            if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/branches" \
+              -F "per_page=100" \
+              --jq '.[] | select(.name | startswith("stitch/")) | [.name, (.commit.sha // ""), (.protected // false)] | @tsv'; then
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              echo "::error title=Failed to list branches::Failed to list stitch/* branches (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+              return 1
+            fi
+            stitch_branches="$GH_STDOUT"
+
+            if [ -z "$stitch_branches" ]; then
+              echo "No stitch/* branches found; nothing to sweep."
+              return 0
+            fi
+
+            while IFS=$'\t' read -r branch_name commit_sha is_protected; do
+              [ -z "$branch_name" ] && continue
+
+              if [ "$deleted_branches" -ge "$max_branch_deletions" ]; then
+                echo "Reached per-run branch deletion cap (${max_branch_deletions}); stopping branch sweep."
+                break
+              fi
+
+              if [ "$branch_name" = "main" ] || [ "$branch_name" = "$default_branch" ] || [ "$branch_name" = "stitch/pr-assets" ]; then
+                echo "Skipping reserved branch '${branch_name}'."
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              if [ "$is_protected" = "true" ]; then
+                echo "Skipping protected branch '${branch_name}'."
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              if [ -n "${open_pr_head_map[$branch_name]:-}" ]; then
+                echo "Skipping open PR head branch '${branch_name}'."
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              if [ -z "$commit_sha" ]; then
+                echo "Skipping branch '${branch_name}' with missing commit SHA."
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              if ! run_gh_with_retry gh api -X GET "repos/${GITHUB_REPOSITORY}/commits/${commit_sha}" \
+                --jq '.commit.committer.date // .commit.author.date // ""'; then
+                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                echo "WARNING: Could not inspect commit '${commit_sha}' for branch '${branch_name}'; skipping (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+              commit_date="$GH_STDOUT"
+              commit_epoch=$(date -u -d "$commit_date" +%s 2>/dev/null || true)
+              if [ -z "$commit_epoch" ] || [[ ! "$commit_epoch" =~ ^[0-9]+$ ]]; then
+                echo "WARNING: Unparseable commit timestamp '${commit_date}' for branch '${branch_name}'; skipping." >&2
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              if [ "$commit_epoch" -ge "$cutoff_epoch" ]; then
+                echo "Skipping recent branch '${branch_name}' (committed at ${commit_date}, within 24h)."
+                skipped_branches=$(( skipped_branches + 1 ))
+                continue
+              fi
+
+              encoded_ref=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$branch_name")
+              echo "Deleting stale branch '${branch_name}' (committed at ${commit_date})..."
+              if run_gh_with_retry gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${encoded_ref}"; then
+                echo "Deleted stale branch '${branch_name}'."
+                deleted_branches=$(( deleted_branches + 1 ))
+              else
+                combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+                if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+(404|422)|(^|[^0-9])(404|422)([^0-9]|$)|Reference does not exist|Not Found)'; then
+                  echo "Branch '${branch_name}' already absent (404/422); treating as clean no-op."
+                  skipped_branches=$(( skipped_branches + 1 ))
+                else
+                  echo "ERROR: Failed to delete stale branch '${branch_name}' (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+                  failed_branches=$(( failed_branches + 1 ))
+                fi
+              fi
+            done <<< "$stitch_branches"
+
+            echo "Stale branch sweep complete: deleted=${deleted_branches}, skipped=${skipped_branches}, failed=${failed_branches} (cap=${max_branch_deletions})."
+            if [ "$failed_branches" -gt 0 ]; then
+              echo "::error title=Branch sweep incomplete::Failed to delete ${failed_branches} stale stitch/* branch(es)." >&2
+              return 1
+            fi
+            return 0
+          }
+
           if [ "${EVENT_NAME}" = "pull_request" ]; then
             if [[ -z "${PR_NUMBER:-}" || ! "${PR_NUMBER}" =~ ^[0-9]+$ ]]; then
               echo "::error title=Invalid PR number::PR_NUMBER must be a positive integer (got: '${PR_NUMBER:-}')." >&2
@@ -184,16 +293,17 @@ jobs:
 
           if [ "${EVENT_NAME}" = "schedule" ] || [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${PURGE_STALE:-true}" != "true" ]; then
-              echo "workflow_dispatch invoked with purge_stale='${PURGE_STALE:-false}'; skipping stale cache purge."
+              echo "workflow_dispatch invoked with purge_stale='${PURGE_STALE:-false}'; skipping stale cache purge and branch sweep."
               print_cache_usage
               exit 0
             fi
 
-            echo "Fetching open pull requests to avoid purging active PR caches..."
+            open_pr_lookup_ok="false"
+            echo "Fetching open pull requests to avoid purging active PR caches or branches..."
             if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/pulls" \
               -f "state=open" \
               -F "per_page=100" \
-              --jq '.[].number'; then
+              --jq '.[] | [.number, (.head.ref // "")] | @tsv'; then
               combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
               echo "::error title=Failed to fetch open PRs::Failed to list open pull requests (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
               exit 1
@@ -201,13 +311,18 @@ jobs:
             open_prs="$GH_STDOUT"
 
             declare -A open_pr_map=()
+            declare -A open_pr_head_map=()
             if [ -n "$open_prs" ]; then
-              while IFS= read -r pr_num; do
+              while IFS=$'\t' read -r pr_num pr_head_ref; do
                 [ -z "$pr_num" ] && continue
                 open_pr_map["$pr_num"]=1
+                if [ -n "$pr_head_ref" ]; then
+                  open_pr_head_map["$pr_head_ref"]=1
+                fi
               done <<< "$open_prs"
             fi
-            echo "Found ${#open_pr_map[@]} open PR(s)."
+            open_pr_lookup_ok="true"
+            echo "Found ${#open_pr_map[@]} open PR(s) (${#open_pr_head_map[@]} active head ref(s))."
 
             echo "Listing all repository Actions caches..."
             if ! run_gh_with_retry gh api --paginate -X GET "repos/${GITHUB_REPOSITORY}/actions/caches" \
@@ -219,59 +334,67 @@ jobs:
             fi
             all_caches="$GH_STDOUT"
 
-            if [ -z "$all_caches" ]; then
-              echo "No Actions caches exist in repository."
-              print_cache_usage
-              exit 0
-            fi
-
             deleted_count=0
             kept_count=0
             failed_count=0
             freed_bytes=0
 
-            while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
-              [ -z "$cache_id" ] && continue
-              should_delete="false"
-              reason=""
+            if [ -z "$all_caches" ]; then
+              echo "No Actions caches exist in repository."
+              print_cache_usage
+            else
+              while IFS=$'\t' read -r cache_id cache_ref cache_key cache_size; do
+                [ -z "$cache_id" ] && continue
+                should_delete="false"
+                reason=""
 
-              if [[ "$cache_ref" =~ ^refs/pull/([0-9]+)/merge$ ]]; then
-                pr_num="${BASH_REMATCH[1]}"
-                if [ -z "${open_pr_map[$pr_num]:-}" ]; then
+                if [[ "$cache_ref" =~ ^refs/pull/([0-9]+)/merge$ ]]; then
+                  pr_num="${BASH_REMATCH[1]}"
+                  if [ -z "${open_pr_map[$pr_num]:-}" ]; then
+                    should_delete="true"
+                    reason="closed PR #${pr_num} cache"
+                  else
+                    reason="open PR #${pr_num} cache"
+                  fi
+                elif [ "$cache_ref" = "refs/heads/main" ]; then
                   should_delete="true"
-                  reason="closed PR #${pr_num} cache"
+                  reason="obsolete main cache"
                 else
-                  reason="open PR #${pr_num} cache"
+                  should_delete="true"
+                  reason="obsolete non-open-PR cache"
                 fi
-              elif [ "$cache_ref" = "refs/heads/main" ]; then
-                should_delete="true"
-                reason="obsolete main cache"
-              else
-                should_delete="true"
-                reason="obsolete non-open-PR cache"
-              fi
 
-              if [ "$should_delete" = "true" ]; then
-                echo "Purging (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
-                if delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"; then
-                  deleted_count=$(( deleted_count + 1 ))
-                  if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
-                    freed_bytes=$(( freed_bytes + cache_size ))
+                if [ "$should_delete" = "true" ]; then
+                  echo "Purging (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                  if delete_cache_by_id "$cache_id" "$cache_ref" "$cache_key"; then
+                    deleted_count=$(( deleted_count + 1 ))
+                    if [[ "$cache_size" =~ ^[0-9]+$ ]]; then
+                      freed_bytes=$(( freed_bytes + cache_size ))
+                    fi
+                  else
+                    failed_count=$(( failed_count + 1 ))
                   fi
                 else
-                  failed_count=$(( failed_count + 1 ))
+                  echo "Keeping (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
+                  kept_count=$(( kept_count + 1 ))
                 fi
-              else
-                echo "Keeping (${reason}): id=${cache_id} ref=${cache_ref} key=${cache_key}"
-                kept_count=$(( kept_count + 1 ))
-              fi
-            done <<< "$all_caches"
+              done <<< "$all_caches"
 
-            freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
-            echo "Stale cache purge complete: deleted=${deleted_count} (~${freed_mib} MiB freed), kept=${kept_count}, failed=${failed_count}."
-            print_cache_usage
+              freed_mib=$(awk -v b="$freed_bytes" 'BEGIN { printf "%.1f", b / 1048576 }')
+              echo "Stale cache purge complete: deleted=${deleted_count} (~${freed_mib} MiB freed), kept=${kept_count}, failed=${failed_count}."
+              print_cache_usage
+            fi
+
+            branch_sweep_failed=0
+            if ! sweep_stale_stitch_branches; then
+              branch_sweep_failed=1
+            fi
+
             if [ "$failed_count" -gt 0 ]; then
               echo "::error title=Cache cleanup incomplete::Failed to delete ${failed_count} cache(s) during stale cache sweep." >&2
+              exit 1
+            fi
+            if [ "$branch_sweep_failed" -gt 0 ]; then
               exit 1
             fi
             exit 0
@@ -285,6 +408,7 @@ jobs:
           github.event.action == 'closed' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.head.ref != 'main' &&
+          github.event.pull_request.head.ref != 'stitch/pr-assets' &&
           github.event.pull_request.head.ref != github.event.repository.default_branch
         shell: bash
         env:
@@ -293,16 +417,69 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "main" ] || [ "$HEAD_REF" = "$DEFAULT_BRANCH" ]; then
+
+          GH_STDOUT=""
+          GH_STDERR=""
+          GH_RC=0
+
+          flatten_msg() {
+            printf '%s' "$1" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
+          }
+
+          is_transient_error() {
+            local msg="$1"
+            printf '%s' "$msg" | grep -qiE \
+              '(HTTP[[:space:]]+(429|500|502|503|504)|(^|[^0-9])(429|500|502|503|504)([^0-9]|$)|rate[[:space:]]+limit|secondary[[:space:]]+rate[[:space:]]+limit|abuse[[:space:]]+detection|timed[[:space:]]+out|timeout|connection[[:space:]]+reset|connection[[:space:]]+refused|unexpected[[:space:]]+EOF|service[[:space:]]+unavailable|bad[[:space:]]+gateway|gateway[[:space:]]+timeout|internal[[:space:]]+server[[:space:]]+error|context[[:space:]]+deadline[[:space:]]+exceeded|temporary[[:space:]]+failure|network[[:space:]]+is[[:space:]]+unreachable|socket[[:space:]]+hang[[:space:]]+up)'
+          }
+
+          run_gh_with_retry() {
+            local max_attempts=4
+            local delay=2
+            local attempt=1
+            local stdout_file stderr_file combined
+
+            while true; do
+              stdout_file=$(mktemp)
+              stderr_file=$(mktemp)
+              GH_RC=0
+              "$@" >"$stdout_file" 2>"$stderr_file" || GH_RC=$?
+              GH_STDOUT=$(cat "$stdout_file")
+              GH_STDERR=$(cat "$stderr_file")
+              rm -f "$stdout_file" "$stderr_file"
+
+              if [ "$GH_RC" -eq 0 ]; then
+                return 0
+              fi
+
+              combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+              if is_transient_error "$combined" && [ "$attempt" -lt "$max_attempts" ]; then
+                echo "Transient error on attempt ${attempt}/${max_attempts} for '$*' (exit=${GH_RC}); retrying in ${delay}s: $(flatten_msg "$combined")" >&2
+                sleep "$delay"
+                delay=$(( delay * 2 ))
+                if [ "$delay" -gt 8 ]; then
+                  delay=8
+                fi
+                attempt=$(( attempt + 1 ))
+                continue
+              fi
+
+              return "$GH_RC"
+            done
+          }
+
+          if [ -z "$HEAD_REF" ] || [ "$HEAD_REF" = "main" ] || [ "$HEAD_REF" = "stitch/pr-assets" ] || [ "$HEAD_REF" = "$DEFAULT_BRANCH" ]; then
             echo "Skipping protected or empty branch '${HEAD_REF}'."
             exit 0
           fi
           encoded_ref=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$HEAD_REF")
           echo "Deleting closed PR head branch '${HEAD_REF}'..."
-          if out=$(gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${encoded_ref}" 2>&1); then
+          if run_gh_with_retry gh api --method DELETE "repos/${GITHUB_REPOSITORY}/git/refs/heads/${encoded_ref}"; then
             echo "Deleted branch '${HEAD_REF}'."
-          elif printf '%s' "$out" | grep -qiE '(HTTP[[:space:]]+(404|422)|Reference does not exist|Not Found)'; then
-            echo "Branch '${HEAD_REF}' was already deleted; continuing."
           else
-            echo "::warning title=PR branch cleanup::Could not delete branch '${HEAD_REF}': ${out}" >&2
+            combined="${GH_STDERR}${GH_STDOUT:+$'\n'$GH_STDOUT}"
+            if printf '%s' "$combined" | grep -qiE '(HTTP[[:space:]]+(404|422)|(^|[^0-9])(404|422)([^0-9]|$)|Reference does not exist|Not Found)'; then
+              echo "Branch '${HEAD_REF}' was already deleted (404/422); treating as clean no-op."
+            else
+              echo "::warning title=PR branch cleanup::Could not delete branch '${HEAD_REF}' (exit=${GH_RC}): $(flatten_msg "$combined")" >&2
+            fi
           fi

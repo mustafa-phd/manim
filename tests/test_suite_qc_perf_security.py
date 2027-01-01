@@ -327,6 +327,7 @@ def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
     for req in (
         "contents: write", "actions: write", "pull-requests: read", "types: [closed]", "cron: '17 3 * * *'", "workflow_dispatch:",
         "concurrency:", "cancel-in-progress: false", "flatten_msg()", "is_transient_error()", "run_gh_with_retry()", "failed_count", "print_cache_usage", "treating as clean no-op",
+        "stitch/pr-assets", "sweep_stale_stitch_branches", "open_pr_head_map", "open_pr_lookup_ok", "max_branch_deletions",
     ):
         assert req in cc_yml, f"Missing in cache-cleanup.yml: {req}"
     for forb in ("pull-requests: write", "venv-Linux-py3.12-*", "keeps active main .venv cache", "active main .venv cache"):
@@ -347,7 +348,7 @@ def test_github_workflows_instant_merge_and_cache_cleanup(repo_ast_cache):
         for idx, script_lines in enumerate(blocks):
             bash_check = subprocess.run(["bash", "-n"], input="\n".join(script_lines) + "\n", capture_output=True, text=True, timeout=15)
             assert bash_check.returncode == 0, f"{wf_name} block #{idx}: {bash_check.stderr}"
-            if wf_name == "cache-cleanup.yml" and idx == 0:
+            if wf_name == "cache-cleanup.yml":
                 for line in script_lines:
                     if "gh api" in line and not line.lstrip().startswith("#"):
                         assert "run_gh_with_retry gh api" in line, f"Unretried gh api call: {line}"
