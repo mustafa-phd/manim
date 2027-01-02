@@ -2317,10 +2317,26 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
             sounds.append(ev)
 
         sounds.sort(key=lambda ev: (ev["t"], ev["local_t"]))
+        chapter_duration: float | None = None
+        for cand in (
+            self._safe_compensated_target_duration(),
+            getattr(self, "audio_duration", None),
+            getattr(self, "time", 0.0),
+        ):
+            if cand is None or isinstance(cand, bool):
+                continue
+            try:
+                val = float(cand)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(val) and val > 0.0:
+                chapter_duration = round(val, 4)
+                break
         payload = {
             "t0": t0,
             "timestamp_mode": timestamp_mode,
             "global_timestamps": chapter_global,
+            **({"duration": chapter_duration} if chapter_duration is not None else {}),
             "sounds": sounds,
             "retention_beats": list(getattr(self, "_dispatched_retention_beats", ())),
             "layout_issues": list(self._layout_violations),
@@ -2328,6 +2344,12 @@ class SyncedChapterScene(FrameLinter, WordCuedScene):
         }
         atomic_write_json(out_path, payload)
         return payload, out_path
+
+    def _safe_compensated_target_duration(self) -> float | None:
+        try:
+            return self.compensated_target_duration()
+        except (AttributeError, TypeError, ValueError):
+            return None
 
     # ------------------------------------------------------------------
     # 3D camera focus pushes & fixed-in-frame HUD protection

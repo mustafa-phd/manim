@@ -29,6 +29,7 @@ import inspect
 import io
 import json
 import logging
+import math
 import os
 import posixpath
 import re
@@ -39,7 +40,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -71,7 +72,6 @@ from pipeline.common import (
     safe_ffmpeg_io_path,
     safe_open_image,
     sha256_file,
-    unique_temp_path,
 )
 
 _bootstrap_cli_package(__package__, __file__)
@@ -2028,6 +2028,108 @@ def concat_chapters_crossfade(
     )
 
 
+def _positive_finite_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        val = float(value)
+    except (TypeError, ValueError):
+        return None
+    return val if (math.isfinite(val) and val > 0.0) else None
+
+
+def _manifest_chapter_duration(ch_id: str, alignment_manifest: Mapping[str, Any] | None) -> float | None:
+    if not isinstance(alignment_manifest, Mapping):
+        return None
+    timings = alignment_manifest.get("chapter_timings")
+    if isinstance(timings, Mapping):
+        t_entry = timings.get(ch_id)
+        if isinstance(t_entry, Mapping):
+            for key in ("compensated_duration", "audio_duration", "duration"):
+                val = _positive_finite_float(t_entry.get(key))
+                if val is not None:
+                    return val
+    chapters = alignment_manifest.get("chapters")
+    if isinstance(chapters, Mapping):
+        ch_entry = chapters.get(ch_id)
+        if isinstance(ch_entry, Mapping):
+            for key in ("compensated_duration", "audio_duration", "duration"):
+                val = _positive_finite_float(ch_entry.get(key))
+                if val is not None:
+                    return val
+            starts: list[float] = []
+            ends: list[float] = []
+            words = ch_entry.get("words")
+            if isinstance(words, list):
+                for w in words:
+                    if isinstance(w, Mapping) and "start" in w:
+                        s_val = float(w["start"])
+                        e_val = float(w.get("end", s_val))
+                        if math.isfinite(s_val) and math.isfinite(e_val):
+                            starts.append(s_val)
+                            ends.append(max(s_val, e_val))
+            if not starts:
+                for v in ch_entry.values():
+                    if isinstance(v, Mapping) and "start" in v:
+                        s_val = float(v["start"])
+                        e_val = float(v.get("end", s_val))
+                        if math.isfinite(s_val) and math.isfinite(e_val):
+                            starts.append(s_val)
+                            ends.append(max(s_val, e_val))
+            if starts and ends:
+                span = max(ends) - min(starts)
+                if math.isfinite(span) and span > 0.0:
+                    return span
+    return None
+
+
+def _resolve_fallback_chapter_duration(
+    ch_id: str,
+    tl_data: Mapping[str, Any],
+    alignment_manifest: Mapping[str, Any] | None = None,
+) -> float:
+    """Resolve local chapter duration without chapter videos: explicit `duration` -> manifest -> local timestamps."""
+    explicit = _positive_finite_float(tl_data.get("duration"))
+    if explicit is not None:
+        return explicit
+    manifest_dur = _manifest_chapter_duration(ch_id, alignment_manifest)
+    if manifest_dur is not None:
+        return manifest_dur
+    t0 = _positive_finite_float(tl_data.get("t0")) or 0.0
+    tl_is_global = (
+        str(tl_data.get("timestamp_mode") or "").strip().lower() == "global"
+        or bool(tl_data.get("global_timestamps"))
+    )
+    max_local_t = 0.0
+    for s in tl_data.get("sounds", []):
+        if not isinstance(s, Mapping):
+            continue
+        if s.get("local_t") is not None:
+            local_t = max(0.0, float(s["local_t"]))
+        else:
+            raw_t = float(s.get("t", 0.0))
+            ev_is_global = (
+                tl_is_global
+                or bool(s.get("is_global"))
+                or str(s.get("timestamp_mode") or "").strip().lower() == "global"
+            )
+            local_t = max(0.0, raw_t - t0) if (t0 > 0.0 and ev_is_global) else max(0.0, raw_t)
+        if local_t > max_local_t:
+            max_local_t = local_t
+    return max(10.0, max_local_t + 2.0)
+
+
+def _load_alignment_manifest_safe(build_dir: Path) -> Mapping[str, Any] | None:
+    manifest_path = build_dir / "alignment-manifest.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        data = read_json_file(manifest_path)
+    except (json.JSONDecodeError, OSError, ValueError):
+        return None
+    return data if isinstance(data, Mapping) else None
+
+
 def build_master_sfx_timeline(
     chapter_videos: Sequence[str | Path] | None = None,
     *,
@@ -2074,23 +2176,27 @@ def build_master_sfx_timeline(
         ch_num, vp = probe_targets[0]
         probed_durations[ch_num] = audio_master.probe_media_duration(vp, timeout=probe_timeout)
 
+    alignment_manifest = _load_alignment_manifest_safe(bdir) if not probed_durations or len(probed_durations) < len(ep_chapters) else None
     chapter_specs: list[dict[str, Any]] = []
     for ch_num, _fname, _cls_name, _title in ep_chapters:
         ch_id = f"ch{ch_num:02d}"
         tl_candidate = bdir / f"sfx-{ch_id}.timeline.json"
+        tl_valid = tl_candidate.is_file()
         if ch_num in probed_durations:
             dur = probed_durations[ch_num]
-        elif tl_candidate.is_file():
+        elif tl_valid:
             try:
                 tl_data = read_json_file(tl_candidate)
-                max_t = max((float(s.get("t", 0.0)) for s in tl_data.get("sounds", [])), default=0.0)
-                dur = max(10.0, max_t + 2.0)
-            except (json.JSONDecodeError, OSError, ValueError):
+                if not isinstance(tl_data, Mapping):
+                    raise ValueError("SFX timeline JSON must be an object")
+                dur = _resolve_fallback_chapter_duration(ch_id, tl_data, alignment_manifest)
+            except (json.JSONDecodeError, OSError, ValueError, TypeError):
                 dur = 45.0
+                tl_valid = False
         else:
             continue
         spec: dict[str, Any] = {"chapter_id": ch_id, "duration": dur}
-        if tl_candidate.is_file():
+        if tl_valid:
             spec["timeline_path"] = tl_candidate
         chapter_specs.append(spec)
 
@@ -3044,33 +3150,6 @@ def run_localization_and_publish(
     return True
 
 
-def _load_profile_mix_sounds(
-    explicit_timeline: str | Path | None,
-    merged_tl: dict[str, Any] | None,
-) -> list[dict[str, Any]]:
-    """Resolve SFX cue list for `--master --voice --profile` audio mixing.
-
-    Honors an explicit `--timeline` path (raising on missing or malformed timeline JSON)
-    instead of silently ignoring it in favor of the auto-merged chapter timeline.
-    """
-    if explicit_timeline is not None:
-        tl_path = Path(explicit_timeline)
-        if not tl_path.is_file():
-            raise FileNotFoundError(f"Explicit SFX timeline not found: {tl_path}")
-        try:
-            payload = read_json_file(tl_path)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"Malformed SFX timeline JSON ({tl_path}): {exc}") from exc
-        if isinstance(payload, dict) and isinstance(payload.get("sounds"), list):
-            return list(payload["sounds"])
-        if isinstance(payload, list):
-            return list(payload)
-        raise ValueError(f"SFX timeline must contain a 'sounds' list: {tl_path}")
-    if isinstance(merged_tl, dict) and isinstance(merged_tl.get("sounds"), list):
-        return list(merged_tl["sounds"])
-    return []
-
-
 CANONICAL_TWO_COVER_FILENAMES: tuple[str, ...] = ("youtube_4k.png", "facebook_1080p.png",)
 
 
@@ -3510,49 +3589,20 @@ def resolve_mezzanine_path(
     return Path(ep_build_dir) / f"{ep_stem}_master_mezzanine_{res_tag}{ext}"
 
 
-def _prepare_profile_audio_mix(
-    args: argparse.Namespace, ctx: dict[str, Any], ref_video: Path, timeline_src: Any, merged_tl: dict | None, suffix: str,
-) -> Path:
-    out_audio = Path(args.voice)
-    ctx["profile_audio_is_mixed_wav"] = False
-    profile_sounds = _load_profile_mix_sounds(timeline_src, merged_tl)
-    if args.music or profile_sounds:
-        tmp_mix_wav = unique_temp_path(
-            ctx["ep_build_dir"],
-            prefix=f".{ref_video.stem}_{suffix}.",
-            suffix=".wav",
-        )
-        try:
-            dur = audio_master.probe_media_duration(ref_video)
-            eff_music_db, _, _ = audio_master.resolve_music_headroom_db(
-                requested_music_db=getattr(args, "music_db", None),
-                has_sfx=(bool(args.music) and bool(profile_sounds)),
-                tension_events=profile_sounds if args.music else None,
-            )
-            voice_align_db = audio_master.probe_voice_alignment_gain_db(
-                args.voice,
-                target_lufs=float(audio_master.LOUDNESS_TARGETS["youtube"]["lufs"]),
-                tts_mastering=bool(args.tts_mastering),
-                voice_pcm=bool(args.voice_pcm),
-                timeout=DEFAULT_FFMPEG_TIMEOUT,
-            )
-            mix_cmd = audio_master.build_dynamic_ducked_mix_cmd(
-                args.voice, tmp_mix_wav, duration=dur, music_path=args.music, sounds=profile_sounds,
-                music_db=eff_music_db,
-                voice_align_db=voice_align_db,
-                voice_pcm=bool(args.voice_pcm),
-                tts_mastering=bool(args.tts_mastering),
-            )
-            with audio_master.ffmpeg_filter_script_cmd(mix_cmd) as exec_cmd:
-                run_subprocess(exec_cmd, cwd=str(REPO_ROOT), check=True, capture_output=False, on_error="raise", timeout=DEFAULT_FFMPEG_TIMEOUT)
-        except Exception:
-            tmp_mix_wav.unlink(missing_ok=True)
-            raise
-        out_audio = tmp_mix_wav
-        ctx["profile_audio_is_mixed_wav"] = True
-        if not args.keep_intermediates:
-            ctx["temp_intermediates"].append(tmp_mix_wav)
-    return out_audio
+def _resolve_default_stems_dir(
+    args: argparse.Namespace,
+    ctx: Mapping[str, Any],
+    *,
+    allow_out_fallback: bool = False,
+) -> str | None:
+    """Resolve the dubbing stems directory, falling back to `<ep_dist_dir>/dubbing_stems`."""
+    if not getattr(args, "export_stems", False):
+        return None
+    if getattr(args, "stems_dir", None):
+        return str(args.stems_dir)
+    if allow_out_fallback and getattr(args, "out", None):
+        return str(args.out)
+    return str(Path(ctx["ep_dist_dir"]) / "dubbing_stems")
 
 
 def _bv_assemble_full_episode_render(args: argparse.Namespace, ctx: dict[str, Any], mode: str, vids: list[Path]) -> None:
@@ -3568,16 +3618,17 @@ def _bv_assemble_full_episode_render(args: argparse.Namespace, ctx: dict[str, An
     merged_tl, merged_tl_path = build_master_sfx_timeline(chapter_videos=vids, episode=args.episode)
     print(f"[build_video] assembled lossless mezzanine ({args.mezzanine_codec}): {mezz_out} (sfx={len(merged_tl['sounds'])} cues -> {merged_tl_path.name})")
     ctx["produced_video"] = mezz_out
+    stems_target = _resolve_default_stems_dir(args, ctx)
     if args.voice and args.profile:
         if not args.keep_intermediates:
             ctx["temp_intermediates"].append(mezz_out)
-        if args.export_stems:
+        if stems_target:
             audio_master.export_dubbing_stems(
-                args.voice, args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems"),
+                args.voice, stems_target,
                 timeline_path=args.timeline or merged_tl_path, music_path=args.music, reference_media=mezz_out,
                 standard=args.standard, voice_pcm=bool(args.voice_pcm), tts_mastering=bool(args.tts_mastering),
             )
-        ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, mezz_out, args.timeline, merged_tl, "profile_mix")
+        ctx["merged_sfx_timeline_path"] = merged_tl_path
         print(f"[build_video] routing lossless mezzanine directly to --profile {args.profile} (avoiding double lossy H.264 re-encoding)")
     elif args.voice:
         final_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / f"{ctx['ep_stem']}_master.mp4")
@@ -3586,7 +3637,7 @@ def _bv_assemble_full_episode_render(args: argparse.Namespace, ctx: dict[str, An
         audio_master.finalize_master(
             mezz_out, args.voice, final_out, timeline_path=args.timeline or merged_tl_path,
             music_path=args.music, standard=args.standard, codec=args.codec,
-            export_stems_dir=args.stems_dir if args.export_stems else None,
+            export_stems_dir=stems_target,
             voice_pcm=bool(args.voice_pcm), tts_mastering=bool(args.tts_mastering), two_pass=bool(args.two_pass),
         )
         ctx["produced_video"], ctx["produced_has_audio"] = final_out, True
@@ -3701,7 +3752,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
         video_path = _resolve_single_cli_video(args, parser, stage_flag="--finalize")
         if not video_path or not args.voice or (not args.out and not args.profile):
             parser.error("--finalize requires --video, --voice, and --out (or --profile)")
-        stems_target = (args.stems_dir or str(ctx["ep_dist_dir"] / "dubbing_stems")) if args.export_stems else None
+        stems_target = _resolve_default_stems_dir(args, ctx)
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         if args.profile:
             src_vid = Path(video_path)
@@ -3712,7 +3763,6 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
                     voice_pcm=bool(args.voice_pcm),
                     tts_mastering=bool(args.tts_mastering),
                 )
-            ctx["profile_audio_override"] = _prepare_profile_audio_mix(args, ctx, src_vid, resolved_tl, None, "finalize_profile_mix")
             ctx["produced_video"] = src_vid
             ctx["produced_has_audio"] = False
             print(f"[build_video] routing --finalize directly into --profile {args.profile} (single video encode pass)")
@@ -3733,7 +3783,7 @@ def _handle_finalize_and_stems(args: argparse.Namespace, parser: argparse.Argume
         ref_video = _resolve_single_cli_video(args, parser, stage_flag="--dubbing-stems")
         if not args.voice:
             parser.error("--dubbing-stems/--export-stems requires --voice")
-        stems_target = args.stems_dir or args.out or str(ctx["ep_dist_dir"] / "dubbing_stems")
+        stems_target = _resolve_default_stems_dir(args, ctx, allow_out_fallback=True)
         resolved_tl = args.timeline or audio_master.discover_sfx_timeline(ctx["ep_build_dir"])
         stem_res = audio_master.export_dubbing_stems(
             args.voice, stems_target, timeline_path=resolved_tl, music_path=args.music,
@@ -3764,21 +3814,31 @@ def _handle_profile_export(args: argparse.Namespace, parser: argparse.ArgumentPa
     export_out = Path(args.out) if args.out else (ctx["ep_dist_dir"] / str(profile_spec["default_filename"]))
     if args.out:
         ctx["out_used_by_video_stage"] = True
-    resolved_audio = (
-        None
-        if ctx["produced_has_audio"]
-        else (ctx["profile_audio_override"] if ctx["profile_audio_override"] is not None else args.voice)
-    )
+    resolved_audio = None if ctx["produced_has_audio"] else getattr(args, "voice", None)
     export_kwargs: dict[str, Any] = {"audio_path": resolved_audio}
-    is_mixed_wav = bool(ctx.get("profile_audio_is_mixed_wav"))
-    if args.two_pass:
+    if resolved_audio is not None:
+        ep_build_dir = ctx.get("ep_build_dir")
+        resolved_tl = (
+            getattr(args, "timeline", None)
+            or ctx.get("merged_sfx_timeline_path")
+            or (audio_master.discover_sfx_timeline(ep_build_dir) if ep_build_dir is not None else None)
+        )
+        if getattr(args, "music", None) is not None:
+            export_kwargs["music_path"] = args.music
+        if resolved_tl is not None:
+            export_kwargs["timeline_path"] = resolved_tl
+        if getattr(args, "music_db", None) is not None:
+            export_kwargs["music_db"] = args.music_db
+        if getattr(args, "standard", None) is not None:
+            export_kwargs["standard"] = args.standard
+        export_kwargs["auto_discover_timeline"] = False
+    if getattr(args, "two_pass", False):
         export_kwargs["two_pass"] = True
-    # Only apply voice-bus TTS mastering during profile export if audio was NOT already mixed with music/SFX
-    if args.tts_mastering and not is_mixed_wav:
+    if getattr(args, "tts_mastering", False):
         export_kwargs["tts_mastering"] = True
-    if not is_mixed_wav and resolved_audio is not None:
-        is_mixed_wav = audio_master.is_riff_wav_file(Path(resolved_audio))
-    if args.voice_pcm and not is_mixed_wav:
+    if getattr(args, "voice_pcm", False) and (
+        resolved_audio is None or not audio_master.is_riff_wav_file(Path(resolved_audio))
+    ):
         export_kwargs["voice_pcm"] = True
     try:
         exported = audio_master.export_for_profile(src_video, export_out, args.profile, **export_kwargs)
@@ -3883,7 +3943,6 @@ def main(argv: list[str] | None = None):
         "ep_chapters": discover_episode_chapters(episode_dir, repo_root=REPO_ROOT),
         "produced_video": None,
         "produced_has_audio": False,
-        "profile_audio_override": None,
         "temp_intermediates": [],
     }
     if args.dry_run:
