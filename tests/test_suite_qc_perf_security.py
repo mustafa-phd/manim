@@ -6529,7 +6529,7 @@ def test_freshness_visual_asset_filtering_and_component_ast_narrowing(tmp_path: 
         "ch01_S02Transitive.png",
     ]
     (repo / "components" / "cards.py").write_text(
-        "CONST_A, CONST_B = 2, 3\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n"
+        "CONST_A, CONST_B = editorial_line(), 3\n\ndef editorial_line():\n    return 99\n\ndef editorial_list():\n"
         "    return editorial_line()\n\ndef unused_card():\n    return 2\n",
         encoding="utf-8",
     )
@@ -7620,13 +7620,13 @@ def test_freshness_ast_indexes_top_level_bindings_and_partial_runners(tmp_path: 
     tainted = qc_local._freshness_expand_tainted({"_cine"}, func_refs)
     assert "cine_cued_hud" in tainted and "cine_graph_hud" in tainted
     assert "show_cued" not in tainted
-    # Synthetic helper module: simple Assign + AnnAssign indexed, complex targets stay in other_dump
+    # Synthetic helper module: simple Assign/AnnAssign + tuple-const indexed, complex targets stay in other_dump
     synth = "X: int = 1\nY = helper_a(X)\na, b = 1, 2\nobj.attr = 3\ndef helper_a(v): return v\n"
     s_idx = qc_local._freshness_index_helper_module(ast.parse(synth))
     assert s_idx is not None
-    assert {"X", "Y", "helper_a"} <= set(s_idx["func_dumps"])
+    assert {"X", "Y", "a", "b", "helper_a"} <= set(s_idx["func_dumps"])
     assert "X" in s_idx["func_refs"]["Y"] and "helper_a" in s_idx["func_refs"]["Y"]
-    assert s_idx["other_dump"].count("Assign(") == 2
+    assert s_idx["other_dump"].count("Assign(") == 1
     # Chapter-level Assign/AnnAssign bindings indexed in _freshness_load_chapter_refs
     ch_file = tmp_path / "shots99_demo.py"
     ch_file.write_text(
@@ -8239,7 +8239,7 @@ def test_static_qc_lint_ignore_attribute_setattr_and_kwarg_bypass_guard(tmp_path
 
 def test_qc_declarative_rehook_parity_reveal_hooks_and_step_cue_audit(tmp_path: Path, write_files):
     """Positive & negative QC tests for declarative re-hooks, dead extra_cues, reveal-mode hooks, and step cues."""
-    assert "ch08:S59WhereFrom -> ch08:S55SevenDirectorates" not in qc_local._LEGACY_END_OF_SHOT_DESERTS
+    assert not hasattr(qc_local, "_LEGACY_END_OF_SHOT_DESERTS")
     checks, viols = qc_local._audit_aligned_retention_and_pacing(REPO_ROOT, REPO_ROOT / "videos" / "iraq-digital-govt")
     assert checks > 0 and viols == [], viols
     drivers_src = (
@@ -8430,7 +8430,8 @@ def test_qc_local_pruned_focus_deserts_and_headless_contrast_fail_closed(
 ):
     """Stale focus desert waivers & orphan exemption are pruned, and headless contrast audits fail closed on 0 checks.
     """
-    assert qc_local._LEGACY_END_OF_SHOT_DESERTS == frozenset({"ch09:S74CourtCase -> ch09:S76ResearchFuture"})
+    assert not hasattr(qc_local, "_LEGACY_END_OF_SHOT_DESERTS")
+    assert not hasattr(qc_local, "_CANONICAL_VISUAL_MODULES_BASELINE_TS")
     assert not hasattr(qc_local, "_LEGACY_ORPHAN_SCENE_CLASSES")
     write_files(
         {
@@ -9826,6 +9827,290 @@ def test_audit_deliver_fail_closed_defaults_and_makefile_hydrate_target(
     makefile_text = repo_ast_cache.get_text(REPO_ROOT / "Makefile")
     assert "hydrate-assets:" in makefile_text
     assert "pipeline/media_selector.py --hydrate-local" in makefile_text
+
+
+def test_ast_guard_no_direct_shutil_copy2_or_pid_temp_filenames(repo_ast_cache):
+    """Enforce zero direct shutil.copy2 outside pipeline/common.py and zero os.getpid()-based temp paths."""
+    for sub in ("pipeline", "components"):
+        for py_path in sorted((REPO_ROOT / sub).glob("*.py")):
+            rel = py_path.relative_to(REPO_ROOT).as_posix()
+            tree = repo_ast_cache.get_tree(py_path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    fn = node.func
+                    if (
+                        rel != "pipeline/common.py"
+                        and isinstance(fn, ast.Attribute)
+                        and fn.attr == "copy2"
+                        and isinstance(fn.value, ast.Name)
+                        and fn.value.id == "shutil"
+                    ):
+                        pytest.fail(f"{rel}:{node.lineno}: direct shutil.copy2() forbidden outside pipeline/common.py")
+                    if (
+                        isinstance(fn, ast.Attribute)
+                        and fn.attr == "getpid"
+                        and isinstance(fn.value, ast.Name)
+                        and fn.value.id == "os"
+                    ):
+                        pytest.fail(f"{rel}:{node.lineno}: PID-only temp filename via os.getpid() is forbidden")
+                elif isinstance(node, ast.ImportFrom) and node.module == "shutil" and rel != "pipeline/common.py":
+                    if any(a.name == "copy2" for a in node.names):
+                        pytest.fail(f"{rel}:{node.lineno}: shutil.copy2 import forbidden outside pipeline/common.py")
+
+
+def test_freshness_classdef_plain_import_and_tuple_const_narrowing_and_fail_closed(tmp_path: Path):
+    """ClassDef, plain ast.Import, and tuple-const assignments narrow cleanly while unsafe constructs fail closed."""
+    repo, ep, _git = _setup_freshness_git_repo(tmp_path)
+    (repo / "components" / "cards.py").write_text(
+        "import math\n"
+        "A_VAL, B_VAL = 0.1, -0.2\n"
+        "class RTLGrid:\n"
+        "    def layout(self): return A_VAL\n"
+        "def editorial_line(): return RTLGrid().layout()\n"
+        "def editorial_list(): return editorial_line()\n"
+        "def unused_card(): return B_VAL + math.pi\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "baseline class/import/tuple", ts="1700000100 +0000")
+    # Re-touch clips so they are fresh at baseline
+    for png in (ep / "clips").glob("*.png"):
+        png.write_bytes(b"PNG2")
+    _git("add", ".")
+    _git("commit", "-m", "refresh clips", ts="1700000200 +0000")
+
+    # 1) Editing B_VAL in tuple-const + adding plain `import re` used only by unused_card leaves S01/S02/S04 fresh
+    (repo / "components" / "cards.py").write_text(
+        "import math\n"
+        "import re\n"
+        "A_VAL, B_VAL = 0.1, -0.9\n"
+        "class RTLGrid:\n"
+        "    def layout(self): return A_VAL\n"
+        "def editorial_line(): return RTLGrid().layout()\n"
+        "def editorial_list(): return editorial_line()\n"
+        "def unused_card(): return (B_VAL, math.pi, re.I)\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "edit B_VAL and plain import", ts="1700001000 +0000")
+    res_tuple_imp = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res_tuple_imp["ok"] is True and res_tuple_imp["stale_shots"] == []
+
+    # 2) Editing RTLGrid ClassDef narrows ONLY to callers of editorial_line/editorial_list (S01, S02), not S03/S04
+    (repo / "components" / "cards.py").write_text(
+        "import math\n"
+        "import re\n"
+        "A_VAL, B_VAL = 0.1, -0.9\n"
+        "class RTLGrid:\n"
+        "    def layout(self): return A_VAL + 1\n"
+        "def editorial_line(): return RTLGrid().layout()\n"
+        "def editorial_list(): return editorial_line()\n"
+        "def unused_card(): return (B_VAL, math.pi, re.I)\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "edit RTLGrid", ts="1700002000 +0000")
+    res_cls = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res_cls["ok"] is False and sorted(res_cls["stale_shots"]) == ["ch01_S01Direct.png", "ch01_S02Transitive.png"]
+
+    # 3) Fail-closed safety cases: decorated class, metaclass, class-body side effect, star import -> other_nodes
+    for unsafe_src in (
+        "@dec\nclass C:\n    pass\n",
+        "class C(metaclass=Meta):\n    pass\n",
+        "class C:\n    register_side_effect()\n",
+        "from components.tokens import *\n",
+    ):
+        idx = qc_local._freshness_index_helper_module(ast.parse(unsafe_src), src_text=unsafe_src, lazy=False)
+        assert len(idx["other_nodes"]) == 1, f"Expected fail-closed other_nodes for: {unsafe_src!r}"
+
+
+def test_freshness_content_hash_dedup_and_lazy_single_pass_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Distinct commits with identical helper blobs index once via content hash, and lazy projection matches eager."""
+    for legacy_name in (
+        "_freshness_strip_anim_kwargs_copy",
+        "_freshness_strip_unused_anim_params",
+        "_freshness_func_fail_closed",
+        "_freshness_project_static_still_func",
+    ):
+        assert not hasattr(qc_local, legacy_name), f"Superseded multi-pass helper still present: {legacy_name}"
+
+    # 1) Content-hash deduplication across distinct commits with identical components/cards.py blob
+    repo, ep, _git = _setup_freshness_git_repo(tmp_path)
+    (ep / "clips" / "ch01_S01Direct.png").write_bytes(b"PNG_A")
+    _git("add", ".")
+    _git("commit", "-m", "commit_a", ts="1700000100 +0000")
+    (ep / "clips" / "ch01_S02Transitive.png").write_bytes(b"PNG_B")
+    _git("add", ".")
+    _git("commit", "-m", "commit_b", ts="1700000200 +0000")
+    (repo / "components" / "cards.py").write_text(
+        "CONST_A = 1\n\ndef editorial_line():\n    return 42\n\ndef editorial_list():\n    return editorial_line()\n\n"
+        "def unused_card():\n    return 2\n",
+        encoding="utf-8",
+    )
+    _git("add", "components/cards.py")
+    _git("commit", "-m", "edit_cards", ts="1700001000 +0000")
+    orig_index = qc_local._freshness_index_helper_module
+    cards_index_calls = 0
+
+    def _counting_index(tree, *, src_text=None, lazy=False):
+        nonlocal cards_index_calls
+        if src_text and "def editorial_line():" in src_text:
+            cards_index_calls += 1
+        return orig_index(tree, src_text=src_text, lazy=lazy)
+
+    monkeypatch.setattr(qc_local, "_freshness_index_helper_module", _counting_index)
+    res = qc_local.check_clip_freshness(episode_dir=ep, repo_root=repo, strict=True, mtime_slack_s=60.0)
+    assert res["ok"] is False and sorted(res["stale_shots"]) == ["ch01_S01Direct.png", "ch01_S02Transitive.png"]
+    # 1 call for current cards.py + 1 call for the shared historical blob across commit_a & commit_b (not 3!)
+    assert cards_index_calls == 2, f"Expected 2 index calls (1 cur + 1 deduped hist), got {cards_index_calls}"
+
+    # 2) Lazy vs eager single-pass projection parity on changed and unchanged functions
+    src_a = (
+        "def unchanged_fn(scene):\n"
+        "    if not getattr(scene, 'animate_mode', False): return 1\n"
+        "    return 2\n"
+        "def changed_anim(scene, *, hold=0.5):\n"
+        "    if not getattr(scene, 'animate_mode', False): return 10\n"
+        "    return hold\n"
+        "def changed_static(scene):\n"
+        "    return 100\n"
+    )
+    src_b = src_a.replace("hold=0.5", "hold=1.5").replace("return 100", "return 200")
+    eager_a = orig_index(ast.parse(src_a), src_text=src_a, lazy=False)
+    eager_b = orig_index(ast.parse(src_b), src_text=src_b, lazy=False)
+    lazy_a = orig_index(ast.parse(src_a), src_text=src_a, lazy=True)
+    lazy_b = orig_index(ast.parse(src_b), src_text=src_b, lazy=True)
+    assert lazy_a["_static_projected"] == set() and lazy_b["_static_projected"] == set()
+    for fn in ("unchanged_fn", "changed_anim", "changed_static"):
+        e_chg = qc_local._freshness_helper_symbol_changed(fn, eager_b, eager_a, static_still=True)
+        l_chg = qc_local._freshness_helper_symbol_changed(fn, lazy_b, lazy_a, static_still=True)
+        assert e_chg == l_chg, f"Parity mismatch for {fn}"
+    # unchanged_fn short-circuits on source segment and never materializes static projection
+    assert "unchanged_fn" not in lazy_b["_static_projected"]
+    assert {"changed_anim", "changed_static"} <= lazy_b["_static_projected"]
+
+
+def test_fail_closed_deliver_caption_parity_component_lint_rtl_and_ocr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_files, make_png_bytes, repo_ast_cache
+):
+    """Verify fail-closed --audit-deliver + --static-only, caption parity & 1-cue dur/CPS, component lint_ignore,
+    RTL/portrait AST guard, and fail-closed _audit_clips_ocr_screening default."""
+    import importlib.util
+
+    from pipeline import captions, media_selector
+
+    # 1) Dead waivers removed from episode.json and qc_local
+    ep_json = repo_ast_cache.get_json(REPO_ROOT / "videos" / "iraq-digital-govt" / "episode.json")
+    assert "legacy_end_of_shot_deserts" not in ep_json
+    assert not hasattr(qc_local, "_CANONICAL_VISUAL_MODULES_BASELINE_TS")
+    assert not hasattr(qc_local, "_LEGACY_END_OF_SHOT_DESERTS")
+
+    # 2) --audit-deliver vs --static-only CLI defaults and fail-closed missing manim/ffmpeg/tesseract
+    monkeypatch.setattr(qc_local.shutil, "which", lambda _n: None)
+    args_deliv = qc_local.parse_args(["--audit-deliver"])
+    args_static = qc_local.parse_args(["--audit-deliver", "--static-only"])
+    assert args_deliv.check_clip_ocr is True and args_deliv.static_only is False
+    assert args_static.check_clip_ocr is False and args_static.static_only is True
+
+    real_find_spec = importlib.util.find_spec
+    monkeypatch.setattr(
+        importlib.util, "find_spec",
+        lambda name, *a, **kw: None if name == "manim" else real_find_spec(name, *a, **kw),
+    )
+    ui_strict = qc_local._audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT, require_runtime_components=True)
+    assert ui_strict["ok"] is False and any("manim" in v.lower() for v in ui_strict["violations"])
+
+    ep_std = tmp_path / "videos" / "std_ep"
+    (ep_std / "captions").mkdir(parents=True)
+    captions.write_ttml(
+        [{"start": 0.0, "end": 2.0, "lines": ["اختبار عربي"]}],
+        ep_std / "captions" / "captions.ar.ttml",
+        language="ar",
+        apply_rtl=True,
+    )
+    captions.write_ttml(
+        [{"start": 0.0, "end": 2.0, "lines": ["English test"]}],
+        ep_std / "captions" / "captions.en.ttml",
+        language="en",
+        apply_rtl=False,
+    )
+    std_fail = qc_local.check_standards_readiness(
+        episode_dir=ep_std, repo_root=tmp_path, require_runtime_encoders=True, require_runtime_components=True,
+    )
+    assert std_fail["ok"] is False
+    joined_std = "\n".join(std_fail["violations"]).lower()
+    assert "manim" in joined_std and "libx265" in joined_std and "aac" in joined_std
+
+    # 3) _audit_clips_ocr_screening fails closed by default on missing tesseract AND missing traineddata
+    clip = tmp_path / "ch01_S01Demo.png"
+    clip.write_bytes(make_png_bytes(1280, 720))
+    v_miss_bin: list[str] = []
+    qc_local._audit_clips_ocr_screening([clip], v_miss_bin, [])
+    assert any("tesseract" in v.lower() for v in v_miss_bin)
+    monkeypatch.setattr(qc_local.shutil, "which", lambda n: "/usr/bin/tesseract" if n == "tesseract" else None)
+    monkeypatch.setattr(
+        media_selector,
+        "_get_tesseract_langs",
+        lambda **_kw: (_ for _ in ()).throw(RuntimeError("missing multi-script tesseract traineddata pack(s): ara")),
+    )
+    v_miss_lang: list[str] = []
+    qc_local._audit_clips_ocr_screening([clip], v_miss_lang, [])
+    assert any("traineddata" in v.lower() or "ocr_unavailable" in v.lower() for v in v_miss_lang)
+    v_opt, w_opt = [], []
+    qc_local._audit_clips_ocr_screening([clip], v_opt, w_opt, strict_ocr=False)
+    assert v_opt == [] and any("traineddata" in w.lower() for w in w_opt)
+
+    # 4) check_captions_readability: universal 1-cue duration/CPS + cross-format SRT/VTT/TTML parity
+    cap_dir = tmp_path / "cap_parity"
+    cap_dir.mkdir()
+    # 1-cue SRT violating min duration (0.3s < 0.833s) must now FAIL (no len(cues) <= 2 skip)
+    (cap_dir / "captions.en.srt").write_text("1\n00:00:00,000 --> 00:00:00,300\nShort cue\n", encoding="utf-8")
+    rep_short = qc_local.check_captions_readability(cap_dir)
+    assert rep_short["ok"] is False and any("duration" in v.lower() for v in rep_short["violations"])
+    # Matching SRT + VTT + TTML passes; drifting timestamp or altered text fails parity
+    base_cues = [{"start": 0.0, "end": 2.0, "lines": ["Hello Iraq"]}]
+    captions.write_srt(base_cues, cap_dir / "captions.en.srt")
+    captions.write_vtt(base_cues, cap_dir / "captions.en.vtt", language="en")
+    captions.write_ttml(base_cues, cap_dir / "captions.en.ttml", language="en", apply_rtl=False)
+    assert qc_local.check_captions_readability(cap_dir)["ok"] is True
+    captions.write_srt([{"start": 0.0, "end": 2.5, "lines": ["Hello Iraq"]}], cap_dir / "captions.en.srt")
+    rep_drift = qc_local.check_captions_readability(cap_dir)
+    assert rep_drift["ok"] is False and any("timestamp drift" in v.lower() for v in rep_drift["violations"])
+    captions.write_srt([{"start": 0.0, "end": 2.0, "lines": ["Altered text"]}], cap_dir / "captions.en.srt")
+    rep_txt = qc_local.check_captions_readability(cap_dir)
+    assert rep_txt["ok"] is False and any("text mismatch" in v.lower() for v in rep_txt["violations"])
+
+    # 5) _audit_hero_lint_ignore_bypasses covers components/*.py (passes live, fails unauthorized component bypass)
+    live_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(
+        REPO_ROOT / "videos" / "iraq-digital-govt" / "chapters", REPO_ROOT
+    )
+    assert live_viols == [], live_viols
+    write_files({
+        "comp_lint/videos/demo/chapters/shots01_ok.py": "class S01(ShotScene):\n    def construct(self): pass\n",
+        "comp_lint/components/cards.py": "def bad_card(mob):\n    mob.lint_ignore = True\n    return mob\n",
+    })
+    comp_viols, _ = qc_local._audit_hero_lint_ignore_bypasses(
+        tmp_path / "comp_lint" / "videos" / "demo" / "chapters", tmp_path / "comp_lint"
+    )
+    assert any("unauthorized component FrameLinter" in v for v in comp_viols)
+
+    # 6) RTL/portrait AST guard rejects portrait_side='LEFT' and rtl=False on RTL builders
+    write_files({
+        "rtl_guard/videos/demo/chapters/shots01_bad.py": (
+            "class S01Bad(ShotScene):\n"
+            "    def construct(self):\n"
+            "        layout_portrait_shot(g, sp, title, portrait_side='LEFT')\n"
+            "        speedometer_gauge(60.0, 'اختبار', rtl=False)\n"
+        ),
+    })
+    rtl_res = qc_local.audit_static_scene_and_rtl_ast(
+        tmp_path / "rtl_guard" / "videos" / "demo", repo_root=tmp_path / "rtl_guard"
+    )
+    rtl_joined = "\n".join(rtl_res["violations"])
+    assert rtl_res["ok"] is False
+    assert "portrait_side='LEFT'" in rtl_joined
+    assert "speedometer_gauge(..., rtl=False)" in rtl_joined
+
 
 
 

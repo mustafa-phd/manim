@@ -414,6 +414,7 @@ _QC_CLI_ARG_SPECS = (
     (("--no-check-clip-ocr",), {"dest": "check_clip_ocr", "action": "store_false", "help": "Explicitly opt out of clip-level OCR screening for local dev runs."}),
     (("--require-hydrated",), {"action": "store_true", "default": None, "help": "Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/ (enabled by default for --audit-deliver)."}),
     (("--no-require-hydrated",), {"dest": "require_hydrated", "action": "store_false", "help": "Explicitly opt out of local assets/real/ hydration enforcement during --audit-deliver for local dev runs."}),
+    (("--static-only",), {"action": "store_true", "help": "Explicitly opt out of runtime media binaries (manim UI tracks, ffmpeg libx265/aac encoders, tesseract clip OCR) during --audit-deliver for fast static-only local iteration."}),
 )
 
 
@@ -423,10 +424,16 @@ def parse_args(argv=None):
         parser.add_argument(*flags, **kwargs)
     args = parser.parse_args(argv)
     if args.audit_deliver:
-        if args.check_clip_ocr is None:
-            args.check_clip_ocr = True
-        if args.require_hydrated is None:
-            args.require_hydrated = True
+        if args.static_only:
+            if args.check_clip_ocr is None:
+                args.check_clip_ocr = False
+            if args.require_hydrated is None:
+                args.require_hydrated = False
+        else:
+            if args.check_clip_ocr is None:
+                args.check_clip_ocr = True
+            if args.require_hydrated is None:
+                args.require_hydrated = True
     else:
         if args.check_clip_ocr is None and shutil.which("tesseract"):
             args.check_clip_ocr = True
@@ -2836,6 +2843,23 @@ class _StaticLayoutPhoneMixin:
                 self.layout_icon_violations.append(f"{self.rel}:{node.lineno}: {cname}(max_width={mval:g}) exceeds HEADLINE_MAX_WIDTH (10.4)")
         if cname == "ar_paragraph":
             self.layout_icon_violations.extend(_audit_ar_paragraph_short_literal_call(node, self.rel))
+        if cname == "layout_portrait_shot":
+            for kw in node.keywords:
+                if kw.arg == "portrait_side" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                    if kw.value.value.strip().upper() != "RIGHT":
+                        self.rtl_bypass_violations.append(
+                            f"{self.rel}:{node.lineno}: layout_portrait_shot(portrait_side={kw.value.value!r}) "
+                            "violates Arabic RTL portrait placement (must be 'RIGHT')"
+                        )
+        if cname in (
+            "speedometer_gauge", "gauge_rtl", "bar_chart_rtl", "progress_bar_rtl",
+            "fixed_slot_timeline_rtl", "towers_3d_rtl", "step_row_rtl", "RTLGrid",
+        ):
+            for kw in node.keywords:
+                if kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                    self.rtl_bypass_violations.append(
+                        f"{self.rel}:{node.lineno}: {cname}(..., rtl=False) disables Arabic RTL layout direction"
+                    )
         self.layout_icon_violations.extend(_audit_heading_max_lines_call(node, self.rel, cname))
         self.layout_icon_violations.extend(
             _audit_typography_hierarchy_call(node, self.rel, cname, self._phone_mockup_calls)
@@ -4075,7 +4099,7 @@ def _qcl_audit_runtime_ui_tracks(theme, check_fg_on_bgs, violations: list[str]) 
     return checked_components
 
 
-def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
+def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT, *, require_runtime_components: bool = False) -> dict:
     """Audit chart/gauge non-text track boundaries (WCAG 2.2 SC 1.4.11 >= 3.0:1 & APCA |Lc| >= 45),
     forbid legacy `_DARK_GAUGE_TRACK` / `TRACK_DARK` tokens, and flag low-contrast chapter `track_color=` overrides."""
     theme = _theme_tokens
@@ -4143,7 +4167,12 @@ def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
                     _scan_call_kws(node, rel)
 
     checked_components = _qcl_audit_runtime_ui_tracks(theme, _check_fg_on_bgs, violations)
-    if checked_files == 0 and checked_components == 0 and checked_overrides == 0:
+    if require_runtime_components and checked_components == 0:
+        violations.append(
+            "runtime Manim UI track contrast audit checked 0 components "
+            "(manim unavailable; fail-closed during --audit-deliver; pass --static-only to opt out)"
+        )
+    elif checked_files == 0 and checked_components == 0 and checked_overrides == 0:
         violations.append("headless UI track contrast audit checked 0 files, 0 components, and 0 overrides (fail-closed)")
     return {
         "ok": not violations, "checked_files": checked_files,
@@ -4151,7 +4180,7 @@ def _audit_ui_track_boundaries_and_overrides(repo_root=REPO_ROOT) -> dict:
     }
 
 
-def check_wcag_30_compliance(repo_root=REPO_ROOT):
+def check_wcag_30_compliance(repo_root=REPO_ROOT, *, require_runtime_components: bool = False):
     """Verify full W3C WCAG 3.0 (APCA) compliance enforced alongside W3C WCAG 2.2 AA/AAA:
     WCAG 2.2 relative luminance (>= 4.5:1 normal, >= 3.0:1 large/UI), APCA perceptual contrast
     (|Lc| >= 75 fluent body / >= 60 body & headings / >= 45 large titles & UI tracks),
@@ -4166,7 +4195,9 @@ def check_wcag_30_compliance(repo_root=REPO_ROOT):
         violations.append("headless WCAG 2.2 contrast audit checked 0 token pairs (fail-closed)")
     if not apca_pairs:
         violations.append("headless WCAG 3.0 APCA contrast audit checked 0 token pairs (fail-closed)")
-    ui_track_audit = _audit_ui_track_boundaries_and_overrides(repo_root=repo_root)
+    ui_track_audit = _audit_ui_track_boundaries_and_overrides(
+        repo_root=repo_root, require_runtime_components=require_runtime_components,
+    )
     violations.extend(ui_track_audit["violations"])
     typography_tier_pairs = []
     if hasattr(theme, "validate_typography_token_contrast"):
@@ -4568,11 +4599,14 @@ def _audit_standards_ttml_tracks(ep_dir: Path, violations: list[str]) -> int:
     return ttml_checked
 
 
-def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False):
+def check_standards_readiness(
+    episode_dir=None, *, repo_root=REPO_ROOT, require_runtime_encoders=False, require_runtime_components=False,
+):
     """Invoke broadcast, accessibility, ergonomics, codec, lossless PNG, C2PA, and TTML 1.0 standards checks."""
     ep_dir = _resolve_ep_dir(episode_dir, Path(repo_root))
     violations, warnings = [], []
-    wcag_res, iso_res, color_mgmt = check_wcag_30_compliance(), check_iso_9241_ergonomics(), inspect_color_management_readiness()
+    wcag_res = check_wcag_30_compliance(require_runtime_components=require_runtime_components)
+    iso_res, color_mgmt = check_iso_9241_ergonomics(), inspect_color_management_readiness()
     video_codecs = detect_experimental_video_codecs(require_encoders=require_runtime_encoders)
     audio_codecs = inspect_audio_codec_readiness(require_encoders=require_runtime_encoders)
     c2pa = inspect_c2pa_provenance_readiness()
@@ -4591,6 +4625,8 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
     missing_tool = video_codecs.get("status") == "SKIPPED_MISSING_TOOL" or audio_codecs.get("status") == "SKIPPED_MISSING_TOOL"
     if not require_runtime_encoders and missing_tool:
         warnings.append("ffmpeg binary not found on PATH; runtime HEVC (libx265) and AAC-LC (aac) encoders unverified")
+    ui_checked_comp = int((wcag_res.get("ui_track_audit") or {}).get("checked_components", 0))
+    runtime_ui_skipped = not require_runtime_components and ui_checked_comp == 0
 
     image_checked = 0
     for sub in ("clips", "thumbnails"):
@@ -4620,6 +4656,8 @@ def check_standards_readiness(episode_dir=None, *, repo_root=REPO_ROOT, require_
     return {
         "name": "standards_readiness", "ok": ok, "status": "PASS" if ok else "FAIL",
         "require_runtime_encoders": bool(require_runtime_encoders),
+        "require_runtime_components": bool(require_runtime_components),
+        "runtime_ui_tracks_skipped": runtime_ui_skipped,
         "wcag_3_0": wcag_res, "iso_9241_ergonomics": iso_res, "color_management": color_mgmt,
         "video_codecs": video_codecs, "audio_codecs": audio_codecs, "c2pa_provenance": c2pa,
         "lossless_images_checked": image_checked, "ttml_files_checked": ttml_checked,
@@ -5111,13 +5149,6 @@ def _extract_focus_extra_cues(tree: ast.AST) -> dict[str, list[tuple[str, str]]]
     return extra
 
 
-# Episode-scoped end-of-shot focus desert waivers loaded dynamically from EpisodePlugin.
-_LEGACY_END_OF_SHOT_DESERTS: frozenset[str] = (
-    frozenset(_DEFAULT_EPISODE_PLUGIN.legacy_end_of_shot_deserts)
-    if _DEFAULT_EPISODE_PLUGIN is not None
-    else frozenset()
-)
-
 _FORBIDDEN_IMPERATIVE_REHOOK_CALLS = frozenset({"play_rehook_beat", "_play_rehook_beat", "play_pill_rehook", "_play_cta_beat"})
 
 _REVEAL_BODY_FUNCS = ("_reveal_show_body", "_reveal_cued_body", "_reveal_graph_body", "_reveal_linear_body",)
@@ -5483,20 +5514,14 @@ def _audit_aligned_retention_and_pacing(
                 push_pts.append((float(entry["start"]), ch_id, f"{sn}:{ck}"))
             else:
                 violations.append(f"{drivers_name} {ch_id}:{sn} extra_cue {ck!r} not found in aligned chapter cues")
-    eff_strict_eos = (Path(root).resolve() != REPO_ROOT.resolve()) if strict_end_of_shot is None else bool(strict_end_of_shot)
-    ep_plugin = load_episode_plugin(Path(ep_dir).name, repo_root=Path(root), required=False)
-    legacy_deserts = (
-        frozenset(ep_plugin.legacy_end_of_shot_deserts)
-        if ep_plugin is not None
-        else _LEGACY_END_OF_SHOT_DESERTS
-    )
+    del strict_end_of_shot  # Strict end-of-shot focus-push desert ceiling is always enforced.
     if push_pts:
         push_pts.sort(key=lambda x: x[0])
         checks_done += len(push_pts)
         bounded = [(0.0, "ch01", "START"), *push_pts, (total_dur, ordered_ids[-1], "END")]
         for (t1, c1, s1), (t2, c2, s2) in zip(bounded, bounded[1:]):
             gap, pair_key = t2 - t1, f"{c1}:{s1} -> {c2}:{s2}"
-            if gap > float(max_focus_desert) + 1e-6 and (eff_strict_eos or pair_key not in legacy_deserts or gap > 36.0):
+            if gap > float(max_focus_desert) + 1e-6:
                 violations.append(f"{drivers_name} aligned focus-push desert {gap:.2f}s > {float(max_focus_desert):.1f}s ({pair_key})")
 
     ast_checks, ast_viols = _audit_rehook_and_reveal_ast_parity(root, ep_dir)
@@ -5512,6 +5537,68 @@ _THREE_D_BUILDER_NAMES = frozenset({
 })
 
 _ALLOWED_LINT_IGNORE_CALLS = frozenset({"flow_conduit"})
+
+_ALLOWED_COMPONENT_LINT_IGNORE_FUNCS: dict[str, frozenset[str]] = {
+    "components/cards.py": frozenset({"_phone_emblem_header", "smartphone_mockup"}),
+    "components/icons.py": frozenset({"header"}),
+    "components/layout.py": frozenset({"bounded_scan_line", "mark_lint_ignore", "mini_meter", "flow_conduit", "balance_scale"}),
+    "components/shot_helpers.py": frozenset({"attach_fg_flow_packets"}),
+}
+
+
+def _audit_component_lint_ignore_tree(
+    tree: ast.AST,
+    rel: str,
+    allowed_funcs: frozenset[str],
+    violations: list[str],
+) -> None:
+    """Scan a `components/*.py` AST and flag any `lint_ignore` bypass outside `allowed_funcs`."""
+
+    def _walk(node: ast.AST, fn_name: str | None) -> None:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            cur_fn = node.name
+            for child in ast.iter_child_nodes(node):
+                _walk(child, cur_fn)
+            return
+        in_allowed = fn_name is not None and fn_name in allowed_funcs
+        if not in_allowed:
+            if isinstance(node, ast.Assign) and _is_truthy_lint_ignore_expr(node.value):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Attribute) and tgt.attr in ("lint_ignore", "_lint_ignore"):
+                        hit_label = _lint_bypass_target_label(tgt.value)
+                        violations.append(
+                            f"{rel}:{node.lineno}: unauthorized component FrameLinter "
+                            f"{hit_label}.{tgt.attr} = True bypass in {fn_name or '<module>'}"
+                        )
+            elif isinstance(node, ast.Call):
+                cname = _call_func_name(node) or ""
+                if cname in ("mark_lint_ignore", "_mark_lint_ignore") and node.args:
+                    hit_label = _lint_bypass_target_label(node.args[0])
+                    violations.append(
+                        f"{rel}:{node.lineno}: unauthorized component FrameLinter "
+                        f"{cname}({hit_label}) bypass in {fn_name or '<module>'}"
+                    )
+                elif (
+                    cname == "setattr"
+                    and len(node.args) >= 3
+                    and isinstance(node.args[1], ast.Constant)
+                    and node.args[1].value in ("lint_ignore", "_lint_ignore")
+                    and _is_truthy_lint_ignore_expr(node.args[2])
+                ):
+                    hit_label = _lint_bypass_target_label(node.args[0])
+                    violations.append(
+                        f"{rel}:{node.lineno}: unauthorized component FrameLinter "
+                        f"setattr({hit_label}, {node.args[1].value!r}, True) bypass in {fn_name or '<module>'}"
+                    )
+                elif cname not in _ALLOWED_LINT_IGNORE_CALLS and _call_has_truthy_lint_ignore_kw(node):
+                    violations.append(
+                        f"{rel}:{node.lineno}: unauthorized component FrameLinter "
+                        f"{cname}(..., lint_ignore=True) bypass in {fn_name or '<module>'}"
+                    )
+        for child in ast.iter_child_nodes(node):
+            _walk(child, fn_name)
+
+    _walk(tree, None)
 
 
 def _is_flow_conduit_target(expr: ast.AST, conduit_vars: set[str]) -> bool:
@@ -5598,6 +5685,16 @@ def _audit_hero_lint_ignore_bypasses(
                 violations.append(
                     f"{rel}:{call.lineno}: FrameLinter {cname}(..., lint_ignore=True) bypass on hero assembly is forbidden"
                 )
+    components_dir = root / "components"
+    if components_dir.is_dir():
+        for comp_file in sorted(components_dir.glob("*.py")):
+            rel = comp_file.relative_to(root).as_posix()
+            try:
+                comp_tree = _parse_ast_cached(comp_file, filename=rel)
+            except SyntaxError:
+                continue
+            allowed = _ALLOWED_COMPONENT_LINT_IGNORE_FUNCS.get(rel, frozenset())
+            _audit_component_lint_ignore_tree(comp_tree, rel, allowed, violations)
     return violations, warnings
 
 
@@ -6595,7 +6692,7 @@ def _audit_clips_ocr_screening(
     violations: list[str],
     warnings: list[str] | None = None,
     *,
-    strict_ocr: bool = False,
+    strict_ocr: bool = True,
     approved_terms: tuple[str, ...] | list[str] | set[str] | None = None,
 ) -> list[dict]:
     """Run fail-closed OCR foreign-signage, bright-wash, and unmasked-face screening on rendered HD clip PNGs."""
@@ -6605,11 +6702,28 @@ def _audit_clips_ocr_screening(
         violations.append("clip OCR screening unavailable: screen_image_for_watermarks_and_logos not found")
         return ocr_flagged
     is_real_screen = getattr(screen_fn, "__name__", "") == "screen_image_for_watermarks_and_logos"
-    if not shutil.which("tesseract") and is_real_screen:
-        if not strict_ocr:
-            if warnings is not None:
-                warnings.append("tesseract binary not found on PATH; clip-level OCR screening skipped (pass --check-clip-ocr to fail closed)")
+    if is_real_screen:
+        if not shutil.which("tesseract"):
+            if not strict_ocr:
+                if warnings is not None:
+                    warnings.append("tesseract binary not found on PATH; clip-level OCR screening skipped (pass --check-clip-ocr to fail closed)")
+                return ocr_flagged
+            violations.append(
+                "clip-level OCR screening failed (ocr_unavailable: tesseract binary not found on PATH; "
+                "install tesseract or pass --no-check-clip-ocr / --static-only to opt out)"
+            )
             return ocr_flagged
+        get_langs = getattr(_media_selector_mod, "_get_tesseract_langs", None)
+        if callable(get_langs):
+            try:
+                get_langs(strict=True)
+            except RuntimeError as exc:
+                if not strict_ocr:
+                    if warnings is not None:
+                        warnings.append(f"tesseract multi-script traineddata unavailable ({exc}); clip-level OCR skipped")
+                    return ocr_flagged
+                violations.append(f"clip-level OCR screening failed (ocr_unavailable: {exc})")
+                return ocr_flagged
     norm_terms = tuple(str(t).strip().lower() for t in (approved_terms or ()) if str(t).strip())
     use_cache = is_real_screen and bool(shutil.which("tesseract"))
     workers = max(1, min(8, len(pngs), os.cpu_count() or 4))
@@ -7587,11 +7701,6 @@ def _git_dirty_rel_paths(target_dirs, repo_root, *, timeout=10.0) -> set[str]:
 _NON_RENDER_COMPONENT_FILES = frozenset({"__init__.py", "sync.py", "cues.py"})
 _VISUAL_COMPONENT_FILES = frozenset({"arabic.py", "badges.py", "charts.py", "layout.py", "plates.py", "realmedia.py", "three_d.py"})
 _ADVISORY_COMPONENT_FILES: frozenset[str] = frozenset()
-# Canonical baseline commit timestamp (0f10e374) prior to promoting the 7 visual modules from advisory
-# to strict per-shot/symbol freshness tracking; untouched commits <= this timestamp stay green on origin/main.
-_CANONICAL_VISUAL_MODULES_BASELINE_TS = 1798698197
-
-
 def _freshness_index_chapter_tree(tree: ast.AST, *, src_text: str | None = None) -> dict:
     """Index a chapter AST in one pass into class/function/import maps, name refs, and lazy dump slots."""
     class_nodes: dict[str, ast.ClassDef] = {}
@@ -7626,12 +7735,12 @@ def _freshness_index_chapter_tree(tree: ast.AST, *, src_text: str | None = None)
             mod_helper_names.setdefault(stmt.name, set()).update(refs)
         else:
             mod_nodes.append(stmt)
-            binding = _freshness_simple_binding(stmt)
-            if binding is not None:
-                target_name, value_expr = binding
-                mod_helper_names.setdefault(target_name, set()).update(
-                    n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)
-                )
+            bindings = _freshness_simple_binding(stmt)
+            if bindings:
+                for target_name, value_expr in bindings:
+                    mod_helper_names.setdefault(target_name, set()).update(
+                        n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)
+                    )
     return {
         "class_nodes": class_nodes,
         "class_names": class_names,
@@ -7854,10 +7963,13 @@ def _freshness_shot_class_unchanged(
     cur_parsed = _freshness_load_chapter_refs(own_rel, own_path, cur_ast_cache)
     if cur_parsed is None or shot_name not in cur_parsed["class_nodes"]:
         return False
-    hkey = (clip_sha, own_rel)
+    hist_text = _freshness_read_hist_blob(clip_sha, own_rel, root=root, hist_blob_cache=hist_blob_cache)
+    if hist_text is None:
+        return False
+    hist_hash = hashlib.sha256(hist_text.encode("utf-8")).hexdigest()
+    hkey = ("chap_blob_idx", hist_hash)
     if hkey not in hist_ast_cache:
-        hist_text = _freshness_read_hist_blob(clip_sha, own_rel, root=root, hist_blob_cache=hist_blob_cache)
-        hist_ast_cache[hkey] = _freshness_split_chapter_ast(hist_text) if hist_text is not None else None
+        hist_ast_cache[hkey] = _freshness_split_chapter_ast(hist_text)
     hist_parsed = hist_ast_cache[hkey]
     if hist_parsed is None or shot_name not in hist_parsed["class_nodes"]:
         return False
@@ -8023,59 +8135,62 @@ def _freshness_project_static_stmts(stmts: list[ast.stmt]) -> tuple[list[ast.stm
     return out, changed
 
 
-def _freshness_strip_anim_kwargs_copy(node: ast.AST) -> ast.AST:
-    """Return a copy-on-write AST with pure animation-only forwarding kwargs stripped from `ast.Call` nodes."""
-    has_anim_kw = any(
-        isinstance(sub, ast.Call)
-        and any(k.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and isinstance(k.value, (ast.Name, ast.Constant)) for k in sub.keywords)
-        for sub in ast.walk(node)
-    )
-    if not has_anim_kw:
-        return node
-
-    def _clone(n: ast.AST) -> ast.AST:
-        new_n = copy.copy(n)
-        for field, val in ast.iter_fields(n):
-            if field == "keywords" and isinstance(n, ast.Call):
-                setattr(new_n, field, [
-                    _clone(k) for k in val
+def _freshness_clone_strip_anim_kwargs(node: ast.AST) -> ast.AST:
+    """Copy-on-write clone stripping pure animation-only forwarding kwargs from `ast.Call` nodes."""
+    new_n = copy.copy(node)
+    for field, val in ast.iter_fields(node):
+        if field == "keywords" and isinstance(node, ast.Call):
+            setattr(
+                new_n,
+                field,
+                [
+                    _freshness_clone_strip_anim_kwargs(k)
+                    for k in val
                     if not (k.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and isinstance(k.value, (ast.Name, ast.Constant)))
-                ])
-            elif isinstance(val, list):
-                setattr(new_n, field, [_clone(item) if isinstance(item, ast.AST) else item for item in val])
-            elif isinstance(val, ast.AST):
-                setattr(new_n, field, _clone(val))
-        return new_n
+                ],
+            )
+        elif isinstance(val, list):
+            setattr(
+                new_n,
+                field,
+                [_freshness_clone_strip_anim_kwargs(item) if isinstance(item, ast.AST) else item for item in val],
+            )
+        elif isinstance(val, ast.AST):
+            setattr(new_n, field, _freshness_clone_strip_anim_kwargs(val))
+    return new_n
 
-    return _clone(node)
+
+def _freshness_root_name(expr: ast.AST) -> str | None:
+    """Unwrap nested `Subscript`/`Attribute` chains to the base `ast.Name` identifier, else `None`."""
+    cur = expr
+    while isinstance(cur, (ast.Subscript, ast.Attribute)):
+        cur = cur.value
+    return cur.id if isinstance(cur, ast.Name) else None
 
 
-def _freshness_strip_unused_anim_params(
-    fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
-    proj_body: list[ast.stmt],
+def _freshness_strip_anim_params_with_names(
+    args: ast.arguments,
+    effective_body_names: set[str],
 ) -> tuple[ast.arguments, bool]:
-    """Drop animation-only keyword parameters from `fn_node.args` when unreferenced in `proj_body`."""
-    args = fn_node.args
+    """Drop animation-only keyword parameters from `args` when unreferenced in `effective_body_names`."""
     if not any(a.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS for a in (*args.kwonlyargs, *args.args)):
         return args, False
-    body_names = {n.id for stmt in proj_body for n in ast.walk(stmt) if isinstance(n, ast.Name)}
     new_kwonly: list[ast.arg] = []
     new_kwdefaults: list[ast.expr | None] = []
     changed = False
     for ka, kd in zip(args.kwonlyargs, args.kw_defaults):
-        if ka.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and ka.arg not in body_names:
+        if ka.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and ka.arg not in effective_body_names:
             changed = True
             continue
         new_kwonly.append(ka)
         new_kwdefaults.append(kd)
-    n_pos = len(args.args)
-    n_def = len(args.defaults)
+    n_pos, n_def = len(args.args), len(args.defaults)
     def_offset = n_pos - n_def
     new_pos: list[ast.arg] = []
     new_defs: list[ast.expr] = []
     for idx, pa in enumerate(args.args):
         has_def = idx >= def_offset
-        if has_def and pa.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and pa.arg not in body_names:
+        if has_def and pa.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and pa.arg not in effective_body_names:
             changed = True
             continue
         new_pos.append(pa)
@@ -8091,89 +8206,185 @@ def _freshness_strip_unused_anim_params(
     return new_args, True
 
 
-def _freshness_func_fail_closed(
-    full_fn: ast.FunctionDef | ast.AsyncFunctionDef,
-    proj_fn: ast.FunctionDef | ast.AsyncFunctionDef,
-    *,
-    mod_globals: set[str],
-) -> bool:
-    """Return True when a function must fail closed to full-AST tainting (dynamic dispatch, star import, or mutated module state)."""
-    param_names = {
-        a.arg for a in (*full_fn.args.posonlyargs, *full_fn.args.args, *full_fn.args.kwonlyargs)
-    }
-    if full_fn.args.vararg:
-        param_names.add(full_fn.args.vararg.arg)
-    if full_fn.args.kwarg:
-        param_names.add(full_fn.args.kwarg.arg)
-    local_assigned: set[str] = set()
-    for node in ast.walk(full_fn):
-        if isinstance(node, ast.Global):
-            return True
-        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
-            return True
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            local_assigned.add(node.id)
-    tracked_globals = mod_globals - param_names - local_assigned
-    if tracked_globals:
-        for node in ast.walk(full_fn):
-            if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
-                targets = node.targets if isinstance(node, (ast.Assign, ast.Delete)) else [node.target]
-                for t in targets:
-                    if isinstance(t, (ast.Subscript, ast.Attribute)):
-                        root = t.value
-                        while isinstance(root, (ast.Subscript, ast.Attribute)):
-                            root = root.value
-                        if isinstance(root, ast.Name) and root.id in tracked_globals:
-                            return True
-            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr in _FRESHNESS_MUTATING_METHODS:
-                    root = node.func.value
-                    while isinstance(root, (ast.Subscript, ast.Attribute)):
-                        root = root.value
-                    if isinstance(root, ast.Name) and root.id in tracked_globals:
-                        return True
-    for node in ast.walk(proj_fn):
-        if not isinstance(node, ast.Call):
-            continue
-        fn = node.func
-        if isinstance(fn, ast.Name):
-            if fn.id in _FRESHNESS_DYNAMIC_DISPATCH_CALLS:
-                return True
-            if fn.id == "getattr" and len(node.args) >= 2 and not (isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)):
-                return True
-        elif isinstance(fn, ast.Attribute) and fn.attr == "import_module":
-            return True
-        elif isinstance(fn, ast.Call) and isinstance(fn.func, ast.Name) and fn.func.id == "getattr":
-            return True
-    return False
-
-
-def _freshness_project_static_still_func(
+def _freshness_project_func_single_pass(
     fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
     *,
     mod_globals: set[str],
     full_refs: set[str],
     has_star_import: bool,
 ) -> tuple[ast.FunctionDef | ast.AsyncFunctionDef, set[str], bool]:
-    """Compute `(projected_node, static_refs, fail_closed)` for a top-level helper function."""
+    """Unified single-pass AST visitor computing `(projected_node, static_refs, fail_closed)` for a helper function."""
     if has_star_import:
         return fn_node, full_refs, True
+
     proj_body, body_changed = _freshness_project_static_stmts(fn_node.body)
-    stripped_body = [_freshness_strip_anim_kwargs_copy(s) for s in proj_body]
-    kw_changed = any(a is not b for a, b in zip(stripped_body, proj_body))
-    new_args, args_changed = _freshness_strip_unused_anim_params(fn_node, stripped_body)
-    if body_changed or kw_changed or args_changed:
-        proj_fn = copy.copy(fn_node)
-        proj_fn.body = stripped_body
-        proj_fn.args = new_args
-    else:
-        proj_fn = fn_node
-    if _freshness_func_fail_closed(fn_node, proj_fn, mod_globals=mod_globals):
+    proj_ids = {id(s) for s in proj_body}
+    param_names = {a.arg for a in (*fn_node.args.posonlyargs, *fn_node.args.args, *fn_node.args.kwonlyargs)}
+    if fn_node.args.vararg:
+        param_names.add(fn_node.args.vararg.arg)
+    if fn_node.args.kwarg:
+        param_names.add(fn_node.args.kwarg.arg)
+
+    local_assigned: set[str] = set()
+    mutated_roots: set[str] = set()
+    proj_body_names: set[str] = set()
+    has_anim_kw = False
+    fail_closed = False
+
+    def _scan_subtree(root_node: ast.AST, *, in_proj_body: bool) -> None:
+        nonlocal has_anim_kw, fail_closed
+        stack: list[ast.AST] = [root_node]
+        while stack:
+            n = stack.pop()
+            if isinstance(n, ast.Name):
+                if isinstance(n.ctx, ast.Store):
+                    local_assigned.add(n.id)
+                if in_proj_body:
+                    proj_body_names.add(n.id)
+            elif isinstance(n, ast.Global) or (isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names)):
+                fail_closed = True
+                return
+            elif mod_globals and isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Delete)):
+                targets = n.targets if isinstance(n, (ast.Assign, ast.Delete)) else [n.target]
+                for t in targets:
+                    if isinstance(t, (ast.Subscript, ast.Attribute)) and (rname := _freshness_root_name(t.value)) in mod_globals:
+                        mutated_roots.add(rname)
+            elif isinstance(n, ast.Call):
+                fn = n.func
+                if mod_globals and isinstance(fn, ast.Attribute) and fn.attr in _FRESHNESS_MUTATING_METHODS:
+                    if (rname := _freshness_root_name(fn.value)) in mod_globals:
+                        mutated_roots.add(rname)
+                if in_proj_body:
+                    if not has_anim_kw and any(
+                        k.arg in _FRESHNESS_ANIM_ONLY_KW_PARAMS and isinstance(k.value, (ast.Name, ast.Constant))
+                        for k in n.keywords
+                    ):
+                        has_anim_kw = True
+                    if (
+                        (isinstance(fn, ast.Name) and (
+                            fn.id in _FRESHNESS_DYNAMIC_DISPATCH_CALLS
+                            or (fn.id == "getattr" and len(n.args) >= 2 and not (isinstance(n.args[1], ast.Constant) and isinstance(n.args[1].value, str)))
+                        ))
+                        or (isinstance(fn, ast.Attribute) and fn.attr == "import_module")
+                        or (isinstance(fn, ast.Call) and isinstance(fn.func, ast.Name) and fn.func.id == "getattr")
+                    ):
+                        fail_closed = True
+                        return
+            stack.extend(ast.iter_child_nodes(n))
+
+    for stmt in proj_body:
+        _scan_subtree(stmt, in_proj_body=True)
+        if fail_closed:
+            return fn_node, full_refs, True
+    if body_changed:
+        for stmt in fn_node.body:
+            if id(stmt) not in proj_ids:
+                _scan_subtree(stmt, in_proj_body=False)
+                if fail_closed:
+                    return fn_node, full_refs, True
+    for dec in fn_node.decorator_list:
+        _scan_subtree(dec, in_proj_body=True)
+        if fail_closed:
+            return fn_node, full_refs, True
+    for extra in (fn_node.args, fn_node.returns):
+        if extra is not None:
+            _scan_subtree(extra, in_proj_body=False)
+            if fail_closed:
+                return fn_node, full_refs, True
+
+    if mutated_roots and (mutated_roots & (mod_globals - param_names - local_assigned)):
         return fn_node, full_refs, True
-    if proj_fn is fn_node:
+
+    stripped_body = [_freshness_clone_strip_anim_kwargs(s) for s in proj_body] if has_anim_kw else proj_body
+    eff_names = {n.id for s in stripped_body for n in ast.walk(s) if isinstance(n, ast.Name)} if has_anim_kw else proj_body_names
+    new_args, args_changed = _freshness_strip_anim_params_with_names(fn_node.args, eff_names)
+
+    if not (body_changed or has_anim_kw or args_changed):
         return fn_node, full_refs, False
-    static_refs = {n.id for n in ast.walk(proj_fn) if isinstance(n, ast.Name)}
+    proj_fn = copy.copy(fn_node)
+    proj_fn.body = stripped_body
+    proj_fn.args = new_args
+    static_refs = (
+        {n.id for n in ast.walk(proj_fn) if isinstance(n, ast.Name)}
+        if (has_anim_kw or args_changed)
+        else (proj_body_names | {n.id for extra in (new_args, fn_node.returns) if extra is not None for n in ast.walk(extra) if isinstance(n, ast.Name)})
+    )
     return proj_fn, static_refs, False
+
+
+def _freshness_materialize_static_func(helper_idx: dict, fn_name: str) -> None:
+    """Lazily compute and cache static-still projection for `fn_name` in `helper_idx` on demand."""
+    projected = helper_idx.get("_static_projected")
+    if projected is None or fn_name in projected:
+        return
+    projected.add(fn_name)
+    if helper_idx.get("has_star_import"):
+        return
+    fn_node = helper_idx.get("func_nodes", {}).get(fn_name)
+    if not isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return
+    full_refs = helper_idx["func_refs"].get(fn_name, set())
+    proj_node, s_refs, failed_closed = _freshness_project_func_single_pass(
+        fn_node,
+        mod_globals=helper_idx.get("mod_globals", set()),
+        full_refs=full_refs,
+        has_star_import=False,
+    )
+    helper_idx["static_func_nodes"][fn_name] = proj_node
+    helper_idx["static_func_refs"][fn_name] = s_refs
+    if failed_closed:
+        helper_idx["static_fail_closed"].add(fn_name)
+
+
+def _freshness_expand_tainted_lazy(
+    seed: set[str],
+    helper_indices: tuple[dict, ...],
+    *,
+    use_static: bool = True,
+) -> set[str]:
+    """Transitively expand tainted symbols, materializing static-still projections ONLY for candidate callers."""
+    if not seed:
+        return set()
+    all_names: set[str] = set()
+    full_callers_of: dict[str, set[str]] = {}
+    for h_idx in helper_indices:
+        frefs = h_idx["func_refs"]
+        all_names.update(frefs)
+        for fname, refs in frefs.items():
+            for ref in refs:
+                full_callers_of.setdefault(ref, set()).add(fname)
+    tainted = set(seed)
+    stack = list(seed)
+    while stack:
+        cur = stack.pop()
+        for caller in full_callers_of.get(cur, ()):
+            if caller in tainted:
+                continue
+            if not use_static:
+                tainted.add(caller)
+                stack.append(caller)
+                continue
+            is_edge = False
+            for h_idx in helper_indices:
+                if caller not in h_idx["func_refs"]:
+                    continue
+                if h_idx.get("has_star_import"):
+                    if cur in h_idx["func_refs"][caller]:
+                        is_edge = True
+                        break
+                    continue
+                _freshness_materialize_static_func(h_idx, caller)
+                if caller in h_idx.get("static_fail_closed", ()):
+                    eff_refs = h_idx["func_refs"][caller]
+                else:
+                    eff_refs = h_idx["static_func_refs"].get(caller, h_idx["func_refs"][caller])
+                if cur in eff_refs:
+                    is_edge = True
+                    break
+            if is_edge:
+                tainted.add(caller)
+                stack.append(caller)
+    return tainted
 
 
 def _freshness_expand_tainted(
@@ -8226,22 +8437,156 @@ def _freshness_module_stem_from_import(mod_name: str | None) -> str | None:
     return None
 
 
-def _freshness_simple_binding(stmt: ast.stmt) -> tuple[str, ast.expr] | None:
-    """Return ``(target_name, value_expr)`` for a simple top-level ``Assign`` or ``AnnAssign``, else ``None``."""
+def _freshness_is_pure_const_expr(expr: ast.AST) -> bool:
+    """Return True if `expr` is a pure literal constant (or unary +/- constant, or nested tuple/list of constants)."""
+    if isinstance(expr, ast.Constant):
+        return True
+    if isinstance(expr, ast.UnaryOp) and isinstance(expr.op, (ast.UAdd, ast.USub, ast.Not, ast.Invert)):
+        return _freshness_is_pure_const_expr(expr.operand)
+    if isinstance(expr, (ast.Tuple, ast.List)):
+        return all(_freshness_is_pure_const_expr(elt) for elt in expr.elts)
+    return False
+
+
+def _freshness_simple_binding(stmt: ast.stmt) -> list[tuple[str, ast.expr]] | None:
+    """Return ``[(target_name, value_expr), ...]`` for a simple top-level ``Assign``/``AnnAssign`` or
+    tuple-unpacking constant assignment, else ``None``."""
     if isinstance(stmt, ast.Assign):
-        if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
-            return stmt.targets[0].id, stmt.value
+        if len(stmt.targets) != 1:
+            return None
+        tgt = stmt.targets[0]
+        if isinstance(tgt, ast.Name):
+            return [(tgt.id, stmt.value)]
+        if (
+            isinstance(tgt, (ast.Tuple, ast.List))
+            and isinstance(stmt.value, (ast.Tuple, ast.List))
+            and len(tgt.elts) >= 2
+            and len(tgt.elts) == len(stmt.value.elts)
+            and all(isinstance(el, ast.Name) for el in tgt.elts)
+            and all(_freshness_is_pure_const_expr(v) for v in stmt.value.elts)
+        ):
+            pairs = [(el.id, val) for el, val in zip(tgt.elts, stmt.value.elts) if isinstance(el, ast.Name)]
+            if len({name for name, _ in pairs}) == len(pairs):
+                return pairs
         return None
     if isinstance(stmt, ast.AnnAssign):
         if stmt.simple and isinstance(stmt.target, ast.Name) and stmt.value is not None:
-            return stmt.target.id, stmt.value
+            return [(stmt.target.id, stmt.value)]
         return None
     return None
 
 
+def _freshness_classdef_is_narrowable(cls_node: ast.ClassDef) -> bool:
+    """Return True when a top-level `ClassDef` has no decorators/metaclasses/keywords and no top-level side effects."""
+    if cls_node.decorator_list or cls_node.keywords:
+        return False
+    for stmt in cls_node.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Pass)):
+            continue
+        if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+            continue
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+            continue
+        if isinstance(stmt, ast.ClassDef) and _freshness_classdef_is_narrowable(stmt):
+            continue
+        return False
+    return True
+
+
+def _freshness_index_nonfunc_stmt(
+    stmt: ast.stmt,
+    *,
+    func_nodes: dict[str, ast.AST],
+    func_dumps: dict[str, str],
+    func_refs: dict[str, set[str]],
+    static_func_nodes: dict[str, ast.AST],
+    static_func_dumps: dict[str, str],
+    static_func_refs: dict[str, set[str]],
+    static_projected: set[str],
+    import_aliases: dict[str, dict[str, set[str]]],
+    other_nodes: list[ast.stmt],
+    src_lines: list[str] | None,
+    lazy: bool,
+) -> None:
+    """Index a non-function top-level helper statement (`ClassDef`, binding, `ImportFrom`, `Import`, or `other_nodes`)."""
+    if isinstance(stmt, ast.ClassDef):
+        if _freshness_classdef_is_narrowable(stmt) and stmt.name not in func_nodes and stmt.name not in func_dumps:
+            func_nodes[stmt.name] = static_func_nodes[stmt.name] = stmt
+            c_refs = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
+            func_refs[stmt.name] = static_func_refs[stmt.name] = c_refs
+            static_projected.add(stmt.name)
+            if not lazy:
+                func_dumps[stmt.name] = static_func_dumps[stmt.name] = _freshness_dump_node_content_cached(
+                    stmt, src_lines, include_attributes=False
+                )
+            return
+        other_nodes.append(stmt)
+        return
+    bindings = _freshness_simple_binding(stmt)
+    if bindings is not None:
+        if len(bindings) == 1:
+            target_name, value_expr = bindings[0]
+            if target_name in func_nodes or target_name in func_dumps:
+                other_nodes.append(stmt)
+                return
+            func_nodes[target_name] = static_func_nodes[target_name] = stmt
+            b_refs = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
+            func_refs[target_name] = static_func_refs[target_name] = b_refs
+            static_projected.add(target_name)
+            if not lazy:
+                func_dumps[target_name] = static_func_dumps[target_name] = _freshness_dump_node_content_cached(
+                    stmt, src_lines, include_attributes=False
+                )
+            return
+        if any(name in func_nodes or name in func_dumps for name, _ in bindings):
+            other_nodes.append(stmt)
+            return
+        for target_name, val_expr in bindings:
+            sig = f"TupleConst({target_name!r},{_freshness_ast_dump_cached(val_expr, include_attributes=False)})"
+            func_dumps[target_name] = static_func_dumps[target_name] = sig
+            func_refs[target_name] = static_func_refs[target_name] = set()
+            static_projected.add(target_name)
+        return
+    if isinstance(stmt, ast.ImportFrom) and stmt.module:
+        if (stem := _freshness_module_stem_from_import(stmt.module)) is not None:
+            amap = import_aliases.setdefault(stem, {})
+            for alias in stmt.names:
+                if alias.name == "*":
+                    amap["*"] = {"*"}
+                else:
+                    amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
+        local_names = [a.asname or a.name for a in stmt.names]
+        if (
+            stmt.module != "__future__" and stmt.names and len(set(local_names)) == len(local_names)
+            and all(a.name != "*" and (a.asname or a.name) not in func_nodes and (a.asname or a.name) not in func_dumps for a in stmt.names)
+        ):
+            for alias, local_name in zip(stmt.names, local_names):
+                imp_sig = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
+                func_dumps[local_name] = static_func_dumps[local_name] = imp_sig
+                func_refs[local_name] = static_func_refs[local_name] = set()
+                static_projected.add(local_name)
+            return
+    if isinstance(stmt, ast.Import):
+        for alias in stmt.names:
+            if (stem := _freshness_module_stem_from_import(alias.name)) is not None:
+                import_aliases.setdefault(stem, {})["*"] = {"*"}
+        local_names = [a.asname or a.name.split(".", 1)[0] for a in stmt.names]
+        if (
+            stmt.names and len(set(local_names)) == len(local_names)
+            and all(ln not in func_nodes and ln not in func_dumps for ln in local_names)
+        ):
+            for alias, local_name in zip(stmt.names, local_names):
+                imp_sig = f"Import({alias.name!r},{local_name!r})"
+                func_dumps[local_name] = static_func_dumps[local_name] = imp_sig
+                func_refs[local_name] = static_func_refs[local_name] = set()
+                static_projected.add(local_name)
+            return
+    other_nodes.append(stmt)
+
+
 def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None, lazy: bool = False) -> dict:
     """Index a helper/component module AST into full symbol nodes/dumps/refs alongside static-still AST projections,
-    per-module `import_aliases`, and `other_dump` (with optional lazy content-keyed dumping)."""
+    per-module `import_aliases`, and `other_dump` (with lazy single-pass static projection when `lazy=True`)."""
     src_lines = src_text.splitlines() if src_text is not None else None
     body = getattr(tree, "body", ())
     mod_globals: set[str] = set()
@@ -8253,6 +8598,8 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
             for t in stmt.targets:
                 if isinstance(t, ast.Name):
                     mod_globals.add(t.id)
+                elif isinstance(t, (ast.Tuple, ast.List)):
+                    mod_globals.update(el.id for el in t.elts if isinstance(el, ast.Name))
         elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             mod_globals.add(stmt.target.id)
     func_nodes: dict[str, ast.AST] = {}
@@ -8262,6 +8609,7 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
     static_func_dumps: dict[str, str] = {}
     static_func_refs: dict[str, set[str]] = {}
     static_fail_closed: set[str] = set()
+    static_projected: set[str] = set()
     import_aliases: dict[str, dict[str, set[str]]] = {}
     other_nodes: list[ast.stmt] = []
     for stmt in body:
@@ -8269,82 +8617,47 @@ def _freshness_index_helper_module(tree: ast.AST, *, src_text: str | None = None
             func_nodes[stmt.name] = stmt
             full_refs = {n.id for n in ast.walk(stmt) if isinstance(n, ast.Name)}
             func_refs[stmt.name] = full_refs
-            proj_node, s_refs, failed_closed = _freshness_project_static_still_func(
-                stmt, mod_globals=mod_globals, full_refs=full_refs, has_star_import=has_star_import,
-            )
-            static_func_nodes[stmt.name] = proj_node
-            static_func_refs[stmt.name] = s_refs
-            if failed_closed:
+            if has_star_import:
+                static_func_nodes[stmt.name] = stmt
+                static_func_refs[stmt.name] = full_refs
                 static_fail_closed.add(stmt.name)
-            if not lazy:
+                static_projected.add(stmt.name)
+                if not lazy:
+                    func_dumps[stmt.name] = static_func_dumps[stmt.name] = _freshness_dump_node_content_cached(
+                        stmt, src_lines, include_attributes=False
+                    )
+            elif not lazy:
+                proj_node, s_refs, failed_closed = _freshness_project_func_single_pass(
+                    stmt, mod_globals=mod_globals, full_refs=full_refs, has_star_import=False,
+                )
+                static_func_nodes[stmt.name] = proj_node
+                static_func_refs[stmt.name] = s_refs
+                if failed_closed:
+                    static_fail_closed.add(stmt.name)
+                static_projected.add(stmt.name)
                 full_dump = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
                 func_dumps[stmt.name] = full_dump
                 static_func_dumps[stmt.name] = full_dump if proj_node is stmt else _freshness_ast_dump_cached(proj_node, include_attributes=False)
             continue
-        binding = _freshness_simple_binding(stmt)
-        if binding is not None:
-            target_name, value_expr = binding
-            if target_name in func_nodes or target_name in func_dumps:
-                other_nodes.append(stmt)
-            else:
-                func_nodes[target_name] = stmt
-                static_func_nodes[target_name] = stmt
-                b_refs = {n.id for n in ast.walk(value_expr) if isinstance(n, ast.Name)}
-                func_refs[target_name] = b_refs
-                static_func_refs[target_name] = b_refs
-                if not lazy:
-                    b_dump = _freshness_dump_node_content_cached(stmt, src_lines, include_attributes=False)
-                    func_dumps[target_name] = b_dump
-                    static_func_dumps[target_name] = b_dump
-            continue
-        if isinstance(stmt, ast.ImportFrom) and stmt.module:
-            stem = _freshness_module_stem_from_import(stmt.module)
-            if stem is not None:
-                amap = import_aliases.setdefault(stem, {})
-                for alias in stmt.names:
-                    if alias.name == "*":
-                        amap["*"] = {"*"}
-                    else:
-                        amap.setdefault(alias.name, set()).add(alias.asname or alias.name)
-            local_names = [a.asname or a.name for a in stmt.names]
-            if (
-                stmt.module != "__future__"
-                and stmt.names
-                and len(set(local_names)) == len(local_names)
-                and all(a.name != "*" and (a.asname or a.name) not in func_nodes and (a.asname or a.name) not in func_dumps for a in stmt.names)
-            ):
-                for alias, local_name in zip(stmt.names, local_names):
-                    imp_sig = f"ImportFrom({stmt.level},{stmt.module!r},{alias.name!r},{local_name!r})"
-                    func_dumps[local_name] = imp_sig
-                    static_func_dumps[local_name] = imp_sig
-                    func_refs[local_name] = set()
-                    static_func_refs[local_name] = set()
-                continue
-        other_nodes.append(stmt)
-        if isinstance(stmt, ast.Import):
-            for alias in stmt.names:
-                stem = _freshness_module_stem_from_import(alias.name)
-                if stem is not None:
-                    import_aliases.setdefault(stem, {})["*"] = {"*"}
+        _freshness_index_nonfunc_stmt(
+            stmt, func_nodes=func_nodes, func_dumps=func_dumps, func_refs=func_refs,
+            static_func_nodes=static_func_nodes, static_func_dumps=static_func_dumps,
+            static_func_refs=static_func_refs, static_projected=static_projected,
+            import_aliases=import_aliases, other_nodes=other_nodes, src_lines=src_lines, lazy=lazy,
+        )
     other_dump = (
         None
         if lazy
         else "\n".join(_freshness_dump_node_content_cached(n, src_lines, include_attributes=False) for n in other_nodes)
     )
     return {
-        "func_nodes": func_nodes,
-        "func_dumps": func_dumps,
-        "func_refs": func_refs,
-        "static_func_nodes": static_func_nodes,
-        "static_func_dumps": static_func_dumps,
-        "static_func_refs": static_func_refs,
-        "static_fail_closed": static_fail_closed,
-        "has_star_import": has_star_import,
-        "import_aliases": import_aliases,
+        "func_nodes": func_nodes, "func_dumps": func_dumps, "func_refs": func_refs,
+        "static_func_nodes": static_func_nodes, "static_func_dumps": static_func_dumps,
+        "static_func_refs": static_func_refs, "static_fail_closed": static_fail_closed,
+        "has_star_import": has_star_import, "import_aliases": import_aliases,
         "shot_helpers_aliases": import_aliases.get("shot_helpers", {}),
-        "other_nodes": other_nodes,
-        "other_dump": other_dump,
-        "src_lines": src_lines,
+        "other_nodes": other_nodes, "other_dump": other_dump, "src_lines": src_lines,
+        "mod_globals": mod_globals, "_static_projected": static_projected,
     }
 
 
@@ -8408,6 +8721,9 @@ def _freshness_helper_symbol_changed(
     h_seg = _freshness_node_source_segment(h_node, hist_helper.get("src_lines"))
     if c_seg is not None and c_seg == h_seg:
         return False
+    if static_still and not cur_helper.get("has_star_import") and not hist_helper.get("has_star_import"):
+        _freshness_materialize_static_func(cur_helper, fn)
+        _freshness_materialize_static_func(hist_helper, fn)
     use_static = (
         static_still
         and not cur_helper.get("has_star_import")
@@ -8516,11 +8832,8 @@ def _freshness_tainted_chapter_locals(
             for fn in changed_fns:
                 sh_seed.update(sh_mod_aliases.get(fn, ()))
             if sh_seed:
-                sh_refs = sh_idx["func_refs"] if sh_idx.get("has_star_import") else sh_idx.get("static_func_refs", sh_idx["func_refs"])
-                tainted_sh_fns = _freshness_expand_tainted(
-                    sh_seed, sh_refs,
-                    fail_closed_fns=sh_idx.get("static_fail_closed", ()),
-                    full_func_refs=sh_idx["func_refs"],
+                tainted_sh_fns = _freshness_expand_tainted_lazy(
+                    sh_seed, (sh_idx,), use_static=not sh_idx.get("has_star_import"),
                 )
                 ch_sh_aliases = module_aliases.get("shot_helpers", {})
                 if "*" in ch_sh_aliases:
@@ -8546,11 +8859,8 @@ def _freshness_tainted_chapter_locals(
             for fn in src_fns:
                 ep_seed.update(ep_mod_aliases.get(fn, ()))
         if ep_seed:
-            ep_refs = ep_helper_idx["func_refs"] if ep_helper_idx.get("has_star_import") else ep_helper_idx.get("static_func_refs", ep_helper_idx["func_refs"])
-            tainted_ep_helpers = _freshness_expand_tainted(
-                ep_seed, ep_refs,
-                fail_closed_fns=ep_helper_idx.get("static_fail_closed", ()),
-                full_func_refs=ep_helper_idx["func_refs"],
+            tainted_ep_helpers = _freshness_expand_tainted_lazy(
+                ep_seed, (ep_helper_idx,), use_static=not ep_helper_idx.get("has_star_import"),
             )
             ch_helpers_aliases = module_aliases.get("_helpers", {})
             if "*" in ch_helpers_aliases:
@@ -8654,22 +8964,21 @@ def _freshness_helper_dep_unused_by_shot(
     if cur_helper is None:
         return False
 
-    hkey = (clip_sha, cur_key)
+    hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
+    if hist_text is None:
+        return False
+    hist_hash = hashlib.sha256(hist_text.encode("utf-8")).hexdigest()
+    hkey = ("blob_idx", hist_hash)
     if hkey not in hist_ast_cache:
-        hist_text = _freshness_read_hist_blob(clip_sha, dep_rel, root=root, hist_blob_cache=hist_blob_cache)
         try:
-            hist_ast_cache[hkey] = (
-                _freshness_index_helper_module(ast.parse(hist_text), src_text=hist_text, lazy=True)
-                if hist_text is not None
-                else None
-            )
+            hist_ast_cache[hkey] = _freshness_index_helper_module(ast.parse(hist_text), src_text=hist_text, lazy=True)
         except Exception:
             hist_ast_cache[hkey] = None
     hist_helper = hist_ast_cache[hkey]
     if hist_helper is None or not _freshness_helper_other_equal(cur_helper, hist_helper):
         return False
 
-    cf_key = (clip_sha, f"changed_fns::{dep_rel}")
+    cf_key = (f"changed_fns::{dep_rel}", hist_hash)
     if cf_key not in hist_ast_cache:
         use_static = not (cur_helper.get("has_star_import") or hist_helper.get("has_star_import"))
         all_fn_names = set(cur_helper["func_refs"]) | set(hist_helper["func_refs"])
@@ -8682,17 +8991,8 @@ def _freshness_helper_dep_unused_by_shot(
         if not direct_changed:
             hist_ast_cache[cf_key] = frozenset()
         else:
-            c_srefs = cur_helper.get("static_func_refs", cur_helper["func_refs"]) if use_static else cur_helper["func_refs"]
-            h_srefs = hist_helper.get("static_func_refs", hist_helper["func_refs"]) if use_static else hist_helper["func_refs"]
-            merged_static_refs = {fn: set(c_srefs.get(fn, ())) | set(h_srefs.get(fn, ())) for fn in all_fn_names}
-            merged_full_refs = {fn: set(cur_helper["func_refs"].get(fn, ())) | set(hist_helper["func_refs"].get(fn, ())) for fn in all_fn_names}
-            fail_closed = (
-                (cur_helper.get("static_fail_closed", set()) | hist_helper.get("static_fail_closed", set()))
-                if use_static
-                else all_fn_names
-            )
             hist_ast_cache[cf_key] = frozenset(
-                _freshness_expand_tainted(direct_changed, merged_static_refs, fail_closed_fns=fail_closed, full_func_refs=merged_full_refs)
+                _freshness_expand_tainted_lazy(direct_changed, (cur_helper, hist_helper), use_static=use_static)
             )
     changed_fns = hist_ast_cache[cf_key]
     if not changed_fns:
@@ -9178,17 +9478,13 @@ def _freshness_collect_dependency_timestamps(ep_dir: Path, root: Path, pngs: lis
     seen_strict_rels: set[str] = set()
     newest_comp: tuple[str, float, bool] | None = None
     strict_comp_set = set(strict_comp_files)
-    is_canonical_root = root.resolve() == REPO_ROOT.resolve()
     for df in strict_global_files:
         drel = rel_posix(df)
         if drel in seen_strict_rels:
             continue
         seen_strict_rels.add(drel)
         dts, d_from_git = _effective_ts(df)
-        if dts is None or (
-            is_canonical_root and df.name in _VISUAL_COMPONENT_FILES and d_from_git
-            and drel not in dirty_paths and dts <= _CANONICAL_VISUAL_MODULES_BASELINE_TS
-        ):
+        if dts is None:
             continue
         entry = (drel, dts, d_from_git)
         strict_deps_ts.append(entry)
@@ -9650,16 +9946,20 @@ def _probe_wav_stem_spec(wav_path, timeout=DEFAULT_FFPROBE_TIMEOUT):
 
 
 def check_captions_readability(deliver_dir, *, shot_cuts=None):
-    """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT checks."""
+    """Validate main 16:9 caption readability via `pipeline.captions.validate_file` + strict gap/CPS/VTT/parity checks."""
     cap_mod = _captions_mod
     d_dir = Path(deliver_dir)
     captions_dir = d_dir / "captions" if (d_dir / "captions").is_dir() else d_dir
     violations, files_checked = [], []
     _orphan_punct = "،.,؟?!؛:…\"'»«)]}"
+    parity_tracks: dict[str, list[tuple[str, list[tuple[float, float, str]]]]] = {"ar": [], "en": []}
 
-    for fname, lang, is_vtt, strict_timing in (
-        ("captions.ar.vtt", "ar", True, True), ("captions.en.vtt", "en", True, True),
-        ("captions.ar.srt", "ar", False, False), ("captions.en.srt", "en", False, False),
+    def _norm_cue_text(lines: list[str]) -> str:
+        return "\n".join(_BIDI_CTRL_RE.sub("", ln).strip() for ln in lines)
+
+    for fname, lang, is_vtt in (
+        ("captions.ar.vtt", "ar", True), ("captions.en.vtt", "en", True),
+        ("captions.ar.srt", "ar", False), ("captions.en.srt", "en", False),
     ):
         if not (fpath := captions_dir / fname).is_file():
             continue
@@ -9673,7 +9973,7 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
             violations.append(f"{prefix}: contains zero timed cues")
             continue
 
-        enforce_dur_cps = strict_timing or len(cues) > 2
+        parity_tracks[lang].append((fname, [(s, e, _norm_cue_text(lines)) for s, e, lines in cues]))
         max_chars = MAX_EN_CAPTION_CHARS_PER_LINE if lang == "en" else MAX_CAPTION_CHARS_PER_LINE
         max_cps = MAX_EN_CAPTION_CPS if lang == "en" else MAX_CAPTION_CPS
         prev_end = -1.0
@@ -9699,7 +9999,7 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
                     violations.append(f"{cpref} line {li}: {len(vln)} chars > max {max_chars}")
                 if lang == "ar" and vln and (toks := vln.split()) and toks[-1].rstrip(_orphan_punct) in cap_mod.NO_LINE_END:
                     violations.append(f"{cpref} line {li}: line ends on banned orphan word {toks[-1]!r}")
-            if enforce_dur_cps and dur > 0:
+            if dur > 0:
                 if dur < MIN_CAPTION_DUR_S - 1e-3:
                     violations.append(f"{cpref}: duration {dur:.3f}s < min {MIN_CAPTION_DUR_S:.3f}s")
                 if dur > MAX_CAPTION_DUR_S + 1e-3:
@@ -9708,8 +10008,8 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
                     violations.append(f"{cpref}: reading speed {cps:.1f} CPS > max {max_cps:.1f}")
 
         _val_cues, val_problems = cap_mod.validate_file(
-            fpath, max_cpl=max_chars, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S if enforce_dur_cps else 0.0,
-            max_dur=MAX_CAPTION_DUR_S if enforce_dur_cps else 1e9, gap=MIN_CAPTION_GAP_S,
+            fpath, max_cpl=max_chars, max_cps=max_cps, min_dur=MIN_CAPTION_DUR_S,
+            max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
             require_rtl_marks=(lang == "ar"), check_line_end=(lang == "ar"), shot_cuts=shot_cuts,
         )
         for cue_idx, msg in val_problems:
@@ -9721,16 +10021,46 @@ def check_captions_readability(deliver_dir, *, shot_cuts=None):
             files_checked.append(ttml_name)
             ttml_rep = cap_mod.validate_ttml_xml(ttml_path, require_rtl_marks=req_rtl, expected_language=ttml_lang, expected_direction=ttml_dir)
             violations.extend(f"{d_dir.name}/{ttml_name}: {msg}" for msg in (ttml_rep.get("violations") or []))
-            _ttml_cues, ttml_val_problems = cap_mod.validate_file(
+            ttml_cues, ttml_val_problems = cap_mod.validate_file(
                 ttml_path, max_cpl=MAX_EN_CAPTION_CHARS_PER_LINE if ttml_lang == "en" else MAX_CAPTION_CHARS_PER_LINE,
                 max_cps=MAX_EN_CAPTION_CPS if ttml_lang == "en" else MAX_CAPTION_CPS,
                 min_dur=MIN_CAPTION_DUR_S, max_dur=MAX_CAPTION_DUR_S, gap=MIN_CAPTION_GAP_S,
                 require_rtl_marks=req_rtl, check_line_end=(ttml_lang == "ar"), shot_cuts=shot_cuts,
             )
+            if ttml_cues:
+                parity_tracks[ttml_lang].append(
+                    (ttml_name, [(float(c["start"]), float(c["end"]), _norm_cue_text(list(c["lines"]))) for c in ttml_cues])
+                )
             ttml_prefix = f"{d_dir.name}/{ttml_name}"
             for cue_idx, msg in ttml_val_problems:
                 if not any(ttml_prefix in existing and msg in existing for existing in violations):
                     violations.append(f"{ttml_prefix} cue {cue_idx}: validate_file: {msg}")
+
+    # Cross-format SRT / WebVTT / TTML parity per language (exact cue count, timestamps within 5ms, normalized text)
+    for _lang, tracks in parity_tracks.items():
+        if len(tracks) < 2:
+            continue
+        ref_name, ref_cues = tracks[0]
+        for cmp_name, cmp_cues in tracks[1:]:
+            if len(cmp_cues) != len(ref_cues):
+                violations.append(
+                    f"{d_dir.name}/{cmp_name}: cross-format parity cue count mismatch vs {ref_name} "
+                    f"({len(cmp_cues)} != {len(ref_cues)})"
+                )
+                continue
+            for idx, ((rs, re_, rt), (cs, ce, ct)) in enumerate(zip(ref_cues, cmp_cues), start=1):
+                if abs(rs - cs) > 0.005 or abs(re_ - ce) > 0.005:
+                    violations.append(
+                        f"{d_dir.name}/{cmp_name} cue {idx}: cross-format timestamp drift vs {ref_name} "
+                        f"({cs:.3f}..{ce:.3f}s != {rs:.3f}..{re_:.3f}s)"
+                    )
+                    break
+                if rt != ct:
+                    violations.append(
+                        f"{d_dir.name}/{cmp_name} cue {idx}: cross-format normalized text mismatch vs {ref_name}"
+                    )
+                    break
+
     if not files_checked:
         violations.append(f"No delivered caption tracks found in {d_dir.name}/ (expected captions.ar/en.{{srt,vtt}})")
     return {"ok": not violations, "files_checked": files_checked, "violations": violations}
@@ -11508,7 +11838,8 @@ def _qcl_prepare_delivery_clips_and_previews(
 
 def check_live_delivery_readiness(
     root_dir=REPO_ROOT, episode_dir=None, *, require_stems=False, strict_previews=False, require_clips=False,
-    strict_sync=False, require_hydrated=False, check_clip_ocr=None, precomputed_clips_audit=None,
+    strict_sync=False, require_hydrated=False, check_clip_ocr=None, static_only=False,
+    require_runtime_encoders=False, require_runtime_components=False, precomputed_clips_audit=None,
     precomputed_freshness_audit=None, precomputed_standards_readiness=None, precomputed_editorial_bidi_hygiene=None,
     precomputed_static_ast=None, precomputed_portraits_audit=None, precomputed_episode_facts_audit=None,
     precomputed_camera_hud_contracts=None, precomputed_main_title_scale_band=None, precomputed_media_manifest=None,
@@ -11579,17 +11910,32 @@ def check_live_delivery_readiness(
         "main_title_scale_band": _reuse_or(precomputed_main_title_scale_band, lambda: audit_main_title_scale_band(episode_dir=ep_dir, repo_root=root)),
         "editorial_bidi_hygiene": _reuse_or(precomputed_editorial_bidi_hygiene, lambda: audit_episode_editorial_and_bidi_hygiene(episode_dir=ep_dir, repo_root=root)),
         "episode_facts_caveats": _reuse_or(precomputed_episode_facts_audit, lambda: check_episode_facts_caveats(ep_dir, repo_root=root)),
-        "standards_readiness": _reuse_or(precomputed_standards_readiness, lambda: check_standards_readiness(episode_dir=ep_dir, repo_root=root)),
+        "standards_readiness": _reuse_or(
+            precomputed_standards_readiness,
+            lambda: check_standards_readiness(
+                episode_dir=ep_dir,
+                repo_root=root,
+                require_runtime_encoders=bool(require_runtime_encoders and not static_only),
+                require_runtime_components=bool(require_runtime_components and not static_only),
+            ),
+        ),
         "caption_compiler_dry_run": _audit_caption_compiler_dry_run(root, ep_dir, deliver_label, _loc_publish_mod),
         "script_manifest_parity": _audit_script_manifest_parity(ep_dir, deliver_label, _loc_publish_mod),
         "driver_word_cues": _audit_driver_word_cues(ep_dir, deliver_label),
         "shot_deps_manifest_parity": _audit_episode_shot_deps_parity(ep_dir, deliver_label),
         "title_en_parity": _audit_title_en_parity(ep_dir, deliver_label),
     }
+    if static_only:
+        std_rec = checks["standards_readiness"]
+        std_warns = list(std_rec.get("warnings") or [])
+        if std_rec.get("runtime_ui_tracks_skipped"):
+            std_warns.append("manim runtime UI track contrast skipped by --static-only opt-in")
+        if std_warns:
+            std_rec["warnings"] = std_warns
     all_violations = [v for rec in checks.values() for v in (rec.get("violations") or [])]
     ok = not all_violations
     return {
-        "name": "live_delivery_readiness", "ok": ok,
+        "name": "live_delivery_readiness", "ok": ok, "static_only": bool(static_only),
         "detail": f"Live delivery readiness passed ({len(checks)} checks, {wav_count} WAV stem(s) audited)" if ok else f"Live delivery readiness failed with {len(all_violations)} violation(s)",
         "checks": checks, "violations": all_violations,
     }
@@ -12073,11 +12419,15 @@ def _run_qc_subcommands(args, ep_dir):
 
     if args.audit_deliver:
         print("=" * 72 + "\nAlfarqadi Institutional Arabic Manim Pipeline — Live Delivery Readiness Audit\n" + "=" * 72)
+        is_static_only = bool(getattr(args, "static_only", False))
         audit = check_live_delivery_readiness(
             root_dir=REPO_ROOT, episode_dir=ep_dir, require_stems=bool(args.require_stems),
             strict_previews=bool(args.strict_previews), require_clips=bool(args.require_clips),
             require_hydrated=bool(args.require_hydrated),
             check_clip_ocr=getattr(args, "check_clip_ocr", None),
+            static_only=is_static_only,
+            require_runtime_encoders=not is_static_only,
+            require_runtime_components=not is_static_only,
         )
         print(format_live_delivery_report(audit))
         print(
