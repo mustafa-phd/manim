@@ -273,14 +273,14 @@ class S54NotFromZero(ShotScene):
             weight="NORMAL",
         )
         footer_row = rtl_stack(decree, caveat_note, buff=0.14, aligned_edge=RIGHT)
-        left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.55), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
+        left_panel = VGroup(ped_row, divider(color=GOLD, width=4.6, stroke_width=2.2, opacity=0.85), footer_row).arrange(DOWN, buff=0.28, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(network_diag.height, left_panel.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(network_diag.height, left_panel.height), orientation="v", stroke_width=1.4, opacity=0.85)
         main_layout = rtl_row(network_diag, vdiv, left_panel, buff=0.26, aligned_edge=ORIGIN)
         grid.place_in_body(main_layout, header_mob=hdr, gap=0.56)
 
         attach_fg_float(self, hub, amp=0.04, freq=1.5)
-        attach_fg_pulse(self, hub_orbit, base_opacity=0.65, amp=0.22, freq=2.2)
+        attach_fg_pulse(self, hub_orbit, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [network_diag, vdiv, left_panel],
@@ -368,7 +368,7 @@ class S55SevenDirectorates(ShotScene):
             pillar_rows.add(block)
         pillar_rows.arrange(DOWN, buff=0.38, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(wheel.height, pillar_rows.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(wheel.height, pillar_rows.height), orientation="v", stroke_width=1.4, opacity=0.85)
         grid.place_in_body(rtl_row(wheel, vdiv, pillar_rows, buff=0.68, aligned_edge=ORIGIN), header_mob=hdr, gap=0.42)
 
         cine(
@@ -420,28 +420,35 @@ class S56TheCompany(ShotScene):
         systems_model = Group(campus_plinth, bus_r, bus_l, campus_row)
         frame_3d_safe(systems_model)
 
-        # LEFT: Clean Boxless Asset Transfer Blueprint Schematic
+        # LEFT: Clean Boxless Asset Transfer Blueprint Schematic (fixed-width label slots for vertical alignment)
         bp_head = ar_title("شنو ينتقل فعلياً؟", size=SIZE.card_title, color=C.CORAL_SOFT, max_width=5.0, alignment="RIGHT", strict_single_line=True)
         rows = VGroup()
         pipe_lines = VGroup()
         packet_dots = VGroup()
+        label_slot_w = 1.90
+        q_slot_w = 0.56
         for label_txt, col in (("الملاكات", SKY), ("الأصول", GOLD), ("المقرات", CORAL)):
             pipe_vis = DashedLine(np.array([0.0, 0.0, 0.0]), LEFT * 1.65, color=col, stroke_width=3.0, dash_length=0.14)
             pipe_path = flow_conduit(np.array([0.0, 0.0, 0.0]), LEFT * 1.65, lint_ignore=False)
             pipe = VGroup(pipe_vis, pipe_path)
-            q_txt = ar("؟", size=48, color=C.CORAL_SOFT)
-            lbl = ar_body_line(label_txt, size=SIZE.body, color=C.CREAM, max_width=2.4, alignment="RIGHT", strict_single_line=True)
-            row = rtl_row(lbl, pipe, q_txt, buff=0.20, aligned_edge=ORIGIN)
+            lbl_slot = Rectangle(width=label_slot_w, height=0.52, fill_opacity=0.0, stroke_opacity=0.0)
+            lbl = ar_body_line(label_txt, size=SIZE.body, color=C.CREAM, max_width=label_slot_w, alignment="RIGHT", strict_single_line=True)
+            lbl.align_to(lbl_slot, RIGHT).match_y(lbl_slot)
+            lbl_cell = VGroup(lbl_slot, lbl)
+            q_slot = Rectangle(width=q_slot_w, height=0.52, fill_opacity=0.0, stroke_opacity=0.0)
+            q_txt = ar("؟", size=48, color=C.CORAL_SOFT).match_x(q_slot).match_y(q_slot)
+            q_cell = VGroup(q_slot, q_txt)
+            row = rtl_row(lbl_cell, pipe, q_cell, buff=0.22, aligned_edge=ORIGIN)
             rows.add(row)
             pipe_lines.add(pipe_path)
             pdot = Dot(point=pipe_path.point_from_proportion(0.5), radius=0.07, color=GOLD)
             packet_dots.add(pdot)
         rows.arrange(DOWN, buff=0.30, aligned_edge=RIGHT)
         bp_note = ar_body_line("بلا جدول نقل", size=SIZE.body, color=C.TEXT_SOFT, max_width=5.0, alignment="RIGHT", strict_single_line=True)
-        bp_rule = fitted_rule([bp_head, rows, bp_note], color=CORAL, stroke_width=2.4, opacity=0.75)
+        bp_rule = fitted_rule([bp_head, rows, bp_note], color=CORAL, stroke_width=2.4, opacity=0.85)
         blueprint_col = VGroup(bp_head, bp_rule, rows, bp_note).arrange(DOWN, buff=0.24, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(float(systems_model.height), float(blueprint_col.height)), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(float(systems_model.height), float(blueprint_col.height)), orientation="v", stroke_width=1.4, opacity=0.85)
         layout = split_columns(systems_model, blueprint_col, buff=0.56, min_divider_buff=0.45, aligned_edge=ORIGIN, divider=vdiv)
         grid.place_in_body(layout, header_mob=hdr, gap=0.40)
         for d, pipe in zip(packet_dots, pipe_lines):
@@ -458,7 +465,7 @@ class S56TheCompany(ShotScene):
             self, p, hdr, [systems_model, vdiv, blueprint_col, packet_dots],
             motion=play_motion(_transfer_sweep, lambda: _pulse_seq(rows, scale=1.06, run_time=0.85)),
             place_head=False,
-            fg_motion=fg_float_pulse(systems_model, packet_dots, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(systems_model, packet_dots, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
         )
 
 
@@ -529,7 +536,7 @@ class S57TransferScope(ShotScene):
         assembly = Group(scale_rig, row)
         grid.place_in_body(assembly, header_mob=hdr, gap=0.44)
 
-        attach_fg_pulse(self, pivot, base_opacity=0.85, amp=0.15, freq=2.0)
+        attach_fg_pulse(self, pivot, base_opacity=0.88, amp=0.10, freq=2.0)
 
         def _scale_swing():
             pivot_pt = pivot.get_center().copy()
@@ -635,7 +642,7 @@ class S59WhereFrom(ShotScene):
 
         attach_fg_float(self, hub_ring_grp, amp=0.04, freq=1.6)
         attach_fg_spin(self, hub_ring, rate=0.42)
-        attach_fg_pulse(self, hub_ring[0], base_opacity=0.45, amp=0.25, freq=2.2)
+        attach_fg_pulse(self, hub_ring[0], base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [hub_assembly, bus_grp, flow_pkts, sources_col],
@@ -649,7 +656,7 @@ class S59WhereFrom(ShotScene):
                 lambda: Indicate(hub_title, color=GOLD, scale_factor=1.06, run_time=0.55),
             ),
             place_head=False,
-            fg_motion=fg_float_pulse(hub_assembly, flow_pkts, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2),
+            fg_motion=fg_float_pulse(hub_assembly, flow_pkts, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2),
         )
 
 
@@ -686,7 +693,7 @@ class S60StandaloneOrMerged(ShotScene):
 
         r_col = _split_col("دائرة وحدها؟", DIRECTORATE_STANDALONE_OPTION_AR, "بمدير وملاك وميزانية", C.VIOLET_TINT, VIOLET, with_rail=True)
         l_col = _split_col("مدموجة؟", DIRECTORATE_MERGED_OPTION_AR, EPISODE_FACTS.directorate_structure_caveat_ar, C.GOLD_LIGHT, GOLD, with_rail=False)
-        vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(r_col.height, l_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.85)
         cols_row = split_columns(r_col, l_col, buff=0.46, aligned_edge=UP, divider=vdiv, symmetric=True)
         grid.place_in_body(VGroup(gears_assembly, cols_row).arrange(DOWN, buff=0.36), header_mob=hdr, gap=0.36)
 
@@ -765,7 +772,7 @@ class S61ToolsExisted(ShotScene):
         l_body = ar_body_line("تضارب مهام وعزلة", max_width=4.80, size=SIZE.body, color=C.CREAM, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         left_col = rtl_stack(l_head, clash_grp, l_body, buff=0.18, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height) + 0.10, orientation="v", stroke_width=1.4, opacity=0.85)
         outcomes = split_columns(right_col, left_col, buff=0.46, aligned_edge=UP, divider=vdiv)
 
         grid.place_in_body(centered_stack(roof_section, outcomes, buff=0.34), header_mob=hdr, gap=0.36)
@@ -791,7 +798,7 @@ class S62NameShrunk(ShotScene):
     @staticmethod
     def _build_decree_vs_browser_text(col_w: float):
         r_head = ar_title("قرار البرلمان", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=col_w, alignment="RIGHT", strict_single_line=True)
-        r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.65)
+        r_rule = divider(color=GOLD, width=col_w, stroke_width=2.2, opacity=0.85)
         r_l1 = ar_body_line("الاقتصاد الرقمي والحوكمة", size=SIZE.body, color=C.CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_l2 = ar_body_line("والعلوم والتكنولوجيا", size=SIZE.body, color=C.TEAL_TINT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         r_status_bar = divider(color=TEAL, height=0.42, orientation="v", stroke_width=2.6, opacity=0.95)
@@ -800,7 +807,7 @@ class S62NameShrunk(ShotScene):
         r_text = rtl_stack(r_head, r_rule, r_l1, r_l2, r_badge, buff=0.20, aligned_edge=RIGHT)
 
         l_head = ar_title("الموقع الرسمي", size=SIZE.card_title, color=C.CORAL_TINT, max_width=col_w, alignment="RIGHT", strict_single_line=True)
-        l_rule = divider(color=CORAL, width=col_w, stroke_width=2.2, opacity=0.65)
+        l_rule = divider(color=CORAL, width=col_w, stroke_width=2.2, opacity=0.85)
         l_l1 = ar_body_line("وزارة الاقتصاد الرقمي", size=SIZE.body, color=C.CREAM, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         l_dropped = ar_body_line("والعلوم والتكنولوجيا", size=SIZE.body, color=C.TEXT_SOFT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
 
@@ -841,7 +848,7 @@ class S62NameShrunk(ShotScene):
         browser_mockup = _s62_browser_redaction(float(decree_3d.height))
         r_text, l_text, r_rule, redact_bar, stamp = self._build_decree_vs_browser_text(col_w)
 
-        vdiv = divider(color=C.BORDER, height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(decree_3d.height, browser_mockup.height) + max(r_text.height, l_text.height) + 0.32, orientation="v", stroke_width=1.4, opacity=0.85)
         comp = split_columns(
             (decree_3d, r_text),
             (browser_mockup, l_text),
@@ -858,7 +865,7 @@ class S62NameShrunk(ShotScene):
         self.right_icon = decree_3d
         self.left_icon = browser_mockup
 
-        attach_fg_pulse(self, redact_bar, base_opacity=0.85, amp=0.15, freq=2.4)
+        attach_fg_pulse(self, redact_bar, base_opacity=0.88, amp=0.10, freq=2.4)
 
         cine(
             self, p, hdr, [decree_doc, vdiv, browser_doc],
@@ -921,7 +928,7 @@ class S65NotCosmetic(ShotScene):
         (workforce_3d, pillars_3d, r_text), (link_diag, seg_r, gap_q, l_text) = self._build_workforce_and_bridge()
 
         # Symmetric columns with strict divider clearance (buff=0.68, min_divider_buff=0.52)
-        vdiv = divider(color=C.BORDER, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(workforce_3d.height, link_diag.height) + max(r_text.height, l_text.height) + 0.44, orientation="v", stroke_width=1.4, opacity=0.85)
         comp = split_columns(
             (workforce_3d, r_text),
             (link_diag, l_text),

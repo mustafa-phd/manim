@@ -1000,9 +1000,9 @@ def server_rack(
     if show_rails:
         rail_h = blades.height + 0.14
         unit = VGroup(
-            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, LEFT, buff=0.06),
+            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.85).next_to(blades, LEFT, buff=0.06),
             blades,
-            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.50).next_to(blades, RIGHT, buff=0.06),
+            divider(color=col, height=rail_h, orientation="v", stroke_width=2.4, opacity=0.85).next_to(blades, RIGHT, buff=0.06),
         )
     else:
         unit = VGroup(blades)

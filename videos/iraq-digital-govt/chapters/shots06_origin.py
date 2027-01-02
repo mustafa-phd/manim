@@ -197,7 +197,7 @@ class S37Timeline(ShotScene):
         ]
         n = len(milestones)
         slot_w = 2.76
-        cap_max_w = 3.40
+        cap_max_w = slot_w - 0.40
         slot_anchors = VGroup(*[
             Rectangle(width=slot_w, height=0.02, fill_opacity=0.0, stroke_opacity=0.0)
             for _ in range(n)
@@ -216,7 +216,7 @@ class S37Timeline(ShotScene):
             pedestal = VGroup(base, pillar, icon_mob)
             date_mob = fit_arabic_text(
                 date_txt, max_width=cap_max_w, size=24, color=txt_col, bg=C.BG,
-                max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="BOLD",
+                max_lines=1, aligned_edge=ORIGIN, strict_single_line=True, weight="Regular",
             )
             lbl_mob = ar_body_line(
                 label_txt, size=SIZE.body, color=C.CREAM, max_width=cap_max_w,
@@ -335,7 +335,7 @@ class S38Overlap(ShotScene):
         ov_n2 = bignum("5", size=62, color=C.GOLD_LIGHT)
         ov_unit = ar_body_line("أشهر تداخل زمني مشترك", size=28, color=C.CREAM, max_width=6.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL")
         callout = rtl_row(divider(color=GOLD, width=0.045, height=0.92, orientation="v", style="bar", opacity=0.95), ov_pre, ov_n1, ov_mid, ov_n2, ov_unit, buff=0.20)
-        callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.40, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
+        callout_wrap = VGroup(divider(color=GOLD, width=11.10, opacity=0.85, stroke_width=1.6), callout).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
         return ov_band, ov_ticks, scan_beam, callout_wrap, ov_w
 
     def construct(self):
@@ -383,18 +383,17 @@ class S39Study133(ShotScene):
         r_b1 = _ch06_bullet_line("بلا نص منشور", CORAL, max_width=3.20, size=SIZE.body)
         r_b2 = _ch06_bullet_line("النشر للتحقق", GOLD, max_width=3.20, size=SIZE.body)
         stamp_txt = ar_title(
-            "غير منشور", size=30, color=CORAL, max_width=2.60, alignment="RIGHT", max_lines=1, strict_single_line=True,
+            "غير منشور", size=30, color=CORAL, max_width=2.60, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD",
         )
         stamp = rtl_row(divider(color=CORAL, width=0.045, height=0.44, orientation="v", style="bar", opacity=0.95), stamp_txt, buff=0.14)
-        r_rule = fitted_rule([r_hero, r_b1, r_b2, stamp], color=GOLD, opacity=0.50, stroke_width=1.6)
+        r_rule = fitted_rule([r_hero, r_b1, r_b2, stamp], color=GOLD, opacity=0.85, stroke_width=1.6)
         r_text = rtl_stack(r_hero, r_rule, r_b1, r_b2, stamp, buff=0.22, aligned_edge=RIGHT)
-        scan_track = Line(dossier_obj.get_top(), dossier_obj.get_bottom(), color=GOLD, stroke_width=1.4, stroke_opacity=0.22).match_x(dossier_obj)
         dossier_scan = Line(
             [dossier_obj.get_left()[0] + 0.16, dossier_obj.get_center()[1], 0.0],
             [dossier_obj.get_right()[0] - 0.16, dossier_obj.get_center()[1], 0.0],
-            color=C.GOLD_LIGHT, stroke_width=2.2, stroke_opacity=0.58,
+            color=C.GOLD_LIGHT, stroke_width=2.2, stroke_opacity=0.90,
         )
-        side = rtl_row(Group(dossier_obj, scan_track, dossier_scan), r_text, buff=0.22, aligned_edge=UP)
+        side = rtl_row(Group(dossier_obj, dossier_scan), r_text, buff=0.22, aligned_edge=UP)
         side.title_mob = r_hero
         return side, dossier_obj, stamp, dossier_scan
 
@@ -412,7 +411,7 @@ class S39Study133(ShotScene):
             Line(
                 [folder_body.get_right()[0] - 0.24, folder_body.get_center()[1] + y, 0],
                 [folder_body.get_left()[0] + 0.24 + (0.28 if idx == 3 else 0.0), folder_body.get_center()[1] + y, 0],
-                color=TEAL, stroke_width=2.0, stroke_opacity=0.55,
+                color=TEAL, stroke_width=2.0, stroke_opacity=0.85,
             )
             for idx, y in enumerate((0.55, 0.15, -0.25, -0.65))
         ])
@@ -420,7 +419,7 @@ class S39Study133(ShotScene):
         l_hero = ar_title("دراسة 2026", size=SIZE.card_title, color=C.TEAL_LIGHT, max_width=3.00, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("دراسة حكومية", TEAL, max_width=3.00, size=SIZE.body)
         l_b2 = _ch06_bullet_line("جهة متخصصة", GOLD, max_width=3.00, size=SIZE.body)
-        l_rule = fitted_rule([l_hero, l_b1, l_b2], color=TEAL, opacity=0.50, stroke_width=1.6)
+        l_rule = fitted_rule([l_hero, l_b1, l_b2], color=TEAL, opacity=0.85, stroke_width=1.6)
         f_content = rtl_stack(l_hero, l_rule, l_b1, l_b2, buff=0.22, aligned_edge=RIGHT)
         side = rtl_row(folder_icon, f_content, buff=0.22, aligned_edge=UP)
         side.title_mob = l_hero
@@ -437,7 +436,7 @@ class S39Study133(ShotScene):
         dossier_prop, dossier_obj, stamp, dossier_scan = self._build_dossier_side()
         folder_prop, folder_icon, folder_tab = self._build_folder_side()
 
-        v_div = divider(color=GOLD, height=max(float(dossier_prop.height), float(folder_prop.height)), orientation="v", stroke_width=1.4, opacity=0.42)
+        v_div = divider(color=GOLD, height=max(float(dossier_prop.height), float(folder_prop.height)), orientation="v", stroke_width=1.4, opacity=0.85)
         split = split_columns(dossier_prop, folder_prop, buff=0.50, min_divider_buff=0.45, aligned_edge=UP, divider=v_div, align_headings=True)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
         attach_fg_scan_line(self, dossier_scan, axis="y", span=float(dossier_obj.height) * 0.72, speed=1.2)
@@ -449,7 +448,7 @@ class S39Study133(ShotScene):
                 Indicate(stamp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(dossier_obj.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.60),
             ),
-            fg_motion=[*fg_float(dossier_obj, phase=0.0), *fg_float_pulse(folder_icon, stamp[0], phase=1.2, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.4), *fg_pulse(folder_tab, base_opacity=0.82, amp=0.14, phase=1.0)],
+            fg_motion=[*fg_float(dossier_obj, phase=0.0), *fg_float_pulse(folder_icon, stamp[0], phase=1.2, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.4), *fg_pulse(folder_tab, base_opacity=0.88, amp=0.10, phase=1.0)],
         )
 
 
@@ -464,7 +463,7 @@ class S40TwoStories(ShotScene):
         t_mob = ar_body_line(tag, size=SIZE.body, color=fg_color, max_width=2.70, alignment="RIGHT", strict_single_line=True)
         b_mob = ar_body_line(body_txt, size=28, color=C.CREAM, max_width=3.00, alignment="RIGHT", strict_single_line=True)
         wave = _audio_waveform(self, color, width=2.10, bars=9, phase_offset=phase)
-        sp_rule = fitted_rule([n_mob, t_mob, b_mob], color=color, opacity=0.55, stroke_width=1.6, max_width=2.70)
+        sp_rule = fitted_rule([n_mob, t_mob, b_mob], color=color, opacity=0.85, stroke_width=1.6, max_width=2.70)
         note = rtl_stack(n_mob, sp_rule, t_mob, b_mob, wave, buff=0.20, aligned_edge=RIGHT)
         return rtl_row(portrait, note, buff=row_buff), note, wave
 
@@ -490,9 +489,9 @@ class S40TwoStories(ShotScene):
         sep_bot = divider(color=GOLD, width=0.035, height=1.20, orientation="v", style="bar", opacity=0.95)
         sep = VGroup(sep_top, vs_txt, sep_bot).arrange(DOWN, buff=0.18)
 
-        split = split_columns(right_half, left_half, buff=0.45, min_divider_buff=0.45, divider=sep, aligned_edge=ORIGIN)
+        split = split_columns(right_half, left_half, buff=0.45, min_divider_buff=0.45, divider=sep, aligned_edge=ORIGIN, symmetric=True)
         grid.place_in_body(split, header_mob=hdr, gap=0.26)
-        attach_fg_pulse(self, vs_txt, base_opacity=0.84, amp=0.14, freq=2.4)
+        attach_fg_pulse(self, vs_txt, base_opacity=0.88, amp=0.10, freq=2.4)
 
         cine(
             self, plate_mob,
@@ -536,14 +535,14 @@ class S41BothExplain(ShotScene):
         r_head = ar_title("تحضير مسبق", size=SIZE.subhead, color=TEAL, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
         r_b1 = _ch06_bullet_line("دراسة مسبقة", TEAL, max_width=4.05, size=SIZE.body)
         r_b2 = _ch06_bullet_line("نشر الوثيقة", TEAL, max_width=4.05, size=SIZE.body)
-        r_stack = rtl_stack(r_head, divider(color=TEAL, width=3.6, opacity=0.5, stroke_width=1.6), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
+        r_stack = rtl_stack(r_head, divider(color=TEAL, width=3.6, opacity=0.85, stroke_width=1.6), r_b1, r_b2, buff=0.26, aligned_edge=RIGHT)
         right_col = rtl_row(divider(color=TEAL, width=0.10, height=float(r_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), r_stack, buff=0.18)
 
         # Secondary LEFT (GOLD)
         l_head = ar_title("حصة سياسية", size=SIZE.subhead, color=GOLD, max_width=4.05, alignment="RIGHT", max_lines=1, strict_single_line=True)
         l_b1 = _ch06_bullet_line("تحالف خدمات", GOLD, max_width=4.05, size=28)
         l_b2 = _ch06_bullet_line("سؤال مفتوح", GOLD, max_width=4.05, size=SIZE.body)
-        l_stack = rtl_stack(l_head, divider(color=GOLD, width=3.6, opacity=0.5, stroke_width=1.6), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
+        l_stack = rtl_stack(l_head, divider(color=GOLD, width=3.6, opacity=0.85, stroke_width=1.6), l_b1, l_b2, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_row(divider(color=GOLD, width=0.09, height=float(l_stack.height) + 0.16, orientation="v", style="bar", opacity=0.95), l_stack, buff=0.18)
 
         split = rtl_row(right_col, venn_prop, left_col, buff=0.18)
@@ -561,7 +560,7 @@ class S41BothExplain(ShotScene):
                 Flash(core_halo.get_center(), color=GOLD, line_length=0.20, flash_radius=0.80, run_time=0.60),
                 Indicate(venn_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
             ),
-            fg_motion=[*fg_float_pulse(venn_prop, core_halo, amp=0.035, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.6), *fg_pulse(ring_r, base_opacity=0.75, amp=0.20, freq=1.9, phase=0.0), *fg_pulse(ring_l, base_opacity=0.75, amp=0.20, freq=1.9, phase=1.5)],
+            fg_motion=[*fg_float_pulse(venn_prop, core_halo, amp=0.035, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.6), *fg_pulse(ring_r, base_opacity=0.88, amp=0.10, freq=1.9, phase=0.0), *fg_pulse(ring_l, base_opacity=0.88, amp=0.10, freq=1.9, phase=1.5)],
         )
 
 
@@ -588,7 +587,7 @@ class S42VoteFirstMinister(ShotScene):
             fill_color=TEAL, fill_opacity=0.92, stroke_width=0,
         ).align_to(conf_track, RIGHT).match_y(conf_track)
         conf_bar = VGroup(hemi_3d, VGroup(conf_track, conf_fill)).arrange(DOWN, buff=0.14)
-        sep_div = divider(color=GOLD, width=6.4, opacity=0.45, stroke_width=1.6)
+        sep_div = divider(color=GOLD, width=6.4, opacity=0.85, stroke_width=1.6)
         col = rtl_stack(speaker_block, sep_div, date_row, p1, p2, conf_bar, buff=0.24, aligned_edge=RIGHT)
         return col, speaker_block, sep_div, date_row, p1, p2, conf_bar, conf_fill
 
@@ -614,7 +613,7 @@ class S42VoteFirstMinister(ShotScene):
                 Indicate(date_row, color=GOLD, scale_factor=1.05, run_time=0.80),
                 Indicate(conf_bar, color=TEAL, scale_factor=1.04, run_time=0.80),
             ),
-            fg_motion=[*fg_float_pulse(conf_bar, conf_fill, amp=0.024, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2), *fg_pulse(date_row[0], base_opacity=0.84, amp=0.14, phase=1.0)],
+            fg_motion=[*fg_float_pulse(conf_bar, conf_fill, amp=0.024, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2), *fg_pulse(date_row[0], base_opacity=0.88, amp=0.10, phase=1.0)],
         )
 
 
@@ -651,7 +650,7 @@ class S43CvMinistries(ShotScene):
         row3, d3 = _cv_station(ar_date_range("2015", "2016"), "وزير الصناعة والمعادن", CORAL)
 
         rows_stack = rtl_stack(row1, row2, row3, buff=0.42, aligned_edge=RIGHT)
-        sep_div = divider(color=GOLD, width=6.60, opacity=0.50, stroke_width=1.6)
+        sep_div = divider(color=GOLD, width=6.60, opacity=0.85, stroke_width=1.6)
         col = rtl_stack(speaker_name, sep_div, rows_stack, buff=0.34, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.56)
 
@@ -719,12 +718,12 @@ class S44CvVerdict(ShotScene):
         m_exp_bar, m_dig_bar = meters.bars[0], meters.bars[1]
         dig_tag = meters.tags[1]
 
-        hl_top = fitted_rule([speaker_name, p1, p2], color=GOLD, opacity=0.45, stroke_width=1.6, max_width=7.0)
-        hl_mid = fitted_rule([p1, p2, meters], color=CORAL, opacity=0.40, stroke_width=1.6, max_width=7.0)
+        hl_top = fitted_rule([speaker_name, p1, p2], color=GOLD, opacity=0.85, stroke_width=1.6, max_width=7.0)
+        hl_mid = fitted_rule([p1, p2, meters], color=CORAL, opacity=0.85, stroke_width=1.6, max_width=7.0)
         col = rtl_stack(speaker_name, hl_top, p1, p2, hl_mid, meters, buff=0.26, aligned_edge=RIGHT)
         hdr, col = _layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, portrait_gap=0.45, header_gap=0.22)
 
-        attach_fg_pulse(self, dig_tag, base_opacity=0.80, amp=0.18, freq=2.8)
+        attach_fg_pulse(self, dig_tag, base_opacity=0.88, amp=0.10, freq=2.8)
 
         cine(
             self, plate_mob,
@@ -740,6 +739,6 @@ class S44CvVerdict(ShotScene):
             fg_motion=[
                 *fg_float(meters.fills[0], amp=0.015, freq=1.6),
                 *fg_pulse(m_exp_bar, base_opacity=0.90, amp=0.10),
-                *fg_pulse(m_dig_bar, base_opacity=0.85, amp=0.15, freq=2.6),
+                *fg_pulse(m_dig_bar, base_opacity=0.88, amp=0.10, freq=2.6),
             ],
         )

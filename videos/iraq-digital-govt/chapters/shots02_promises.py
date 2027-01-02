@@ -176,7 +176,7 @@ def ch02_build_s12_total_1048():
     sheet_f = RoundedRectangle(corner_radius=0.07, width=1.68, height=1.48, fill_color=C.SURFACE_DEEP, fill_opacity=0.97, stroke_color=C.CORAL_TINT, stroke_width=2.2)
     sheet_hdr = RoundedRectangle(corner_radius=0.03, width=1.22, height=0.09, fill_color=C.CORAL_TINT, fill_opacity=0.90, stroke_width=0).move_to(sheet_f.get_top() + DOWN * 0.22)
     sheet_lines = VGroup(
-        *[divider(color=C.CREAM, width=1.12 - idx * 0.06, stroke_width=2.0, opacity=0.70 - idx * 0.12) for idx in range(4)]
+        *[divider(color=C.CREAM, width=1.12 - idx * 0.06, stroke_width=2.0, opacity=0.85 - idx * 0.12) for idx in range(4)]
     ).arrange(DOWN, buff=0.14, aligned_edge=RIGHT).move_to(sheet_f.get_center() + DOWN * 0.03)
     stamp_ring = Dot(radius=0.11, color=coral_c, fill_opacity=0.85).move_to(sheet_f.get_bottom() + UP * 0.22 + LEFT * 0.44)
     paper_obj = VGroup(sheet_b, sheet_m, sheet_f, sheet_hdr, sheet_lines, stamp_ring)
@@ -324,7 +324,7 @@ def ch02_build_merge_vs_silo_diagram():
     s_out_rule = _divider(color=coral_c, width=col_w, stroke_width=3.0, opacity=0.88)
 
     icon_gap = col_gap + max(0.0, (col_w - float(r_top_nodes.width)) * 0.5)
-    v_div = _divider(color=C.CREAM, height=4.4, orientation="v", stroke_width=3.0, opacity=0.72)
+    v_div = _divider(color=C.CREAM, height=4.4, orientation="v", stroke_width=3.0, opacity=0.85)
     r_top_nodes.next_to(v_div, RIGHT, buff=icon_gap)
     l_top_nodes.next_to(v_div, LEFT, buff=icon_gap).match_y(r_top_nodes)
     icon_row = Group(r_top_nodes, l_top_nodes).match_y(v_div)
@@ -386,7 +386,7 @@ def ch02_build_pos_terminal_visual():
     scr_in = Group(shot_bignum("0", size=54, color=C.GOLD_LIGHT), load_icon("cash-stack", height=0.30, color=teal_c, bg=C.SURFACE_DEEP)).arrange(DOWN, buff=0.08).align_to(pos_screen, ORIGIN)
     screen_grp = Group(pos_screen, scr_in).next_to(receipt_slot, DOWN, buff=0.20).match_x(body)
 
-    num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.1) for _ in range(9)]
+    num_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=C.SLATE_LIGHT, fill_opacity=0.95, stroke_color=C.BORDER, stroke_width=1.1) for _ in range(9)]
     action_keys = [RoundedRectangle(corner_radius=0.05, width=0.52, height=0.29, fill_color=c, fill_opacity=0.90, stroke_width=0) for c in (coral_c, gold_c, teal_c)]
     keys = VGroup(*num_keys, *action_keys).arrange_in_grid(rows=4, cols=3, buff=0.14).next_to(screen_grp, DOWN, buff=0.32).match_x(body)
     card_slot = tag_ui_contrast(
@@ -658,7 +658,7 @@ class S13SameName(ShotScene):
         def _s13_motion(scene):
             attach_fg_float(scene, phone_2026, amp=0.03, freq=1.6)
             attach_fg_float(scene, phone_2021, amp=0.03, freq=1.6, phase=1.4)
-            attach_fg_pulse(scene, hub, base_opacity=0.85, amp=0.15, freq=2.4, scale_amp=0.06)
+            attach_fg_pulse(scene, hub, base_opacity=0.88, amp=0.10, freq=2.4, scale_amp=0.06)
             p_r = attach_fg_flow_packets(scene, beam_r, color=TEAL, count=2, radius=0.055, speed=0.65)
             p_l = attach_fg_flow_packets(scene, beam_l, color=GOLD, count=2, radius=0.055, speed=0.65)
             scene.add(p_r, p_l)
@@ -708,7 +708,7 @@ class S14UnifyOrRepeat(ShotScene):
             attach_fg_float(scene, diagram.left_qmark, amp=0.03, freq=1.5, phase=1.2)
             p0 = attach_fg_flow_packets(scene, diagram.merge_arrows[0], color=TEAL, count=2, radius=0.05, speed=0.65)
             p1 = attach_fg_flow_packets(scene, diagram.merge_arrows[1], color=TEAL, count=2, radius=0.05, speed=0.65)
-            attach_fg_pulse(scene, diagram.x_ic, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
+            attach_fg_pulse(scene, diagram.x_ic, base_opacity=0.88, amp=0.10, freq=2.2, scale_amp=0.06)
             scene.add(p0, p1)
             return [p0, p1]
 
@@ -744,7 +744,7 @@ class S15ZeroCash(ShotScene):
 
         def _s15_motion(scene):
             attach_fg_float(scene, pos_vis.card, amp=0.04, freq=1.6)
-            attach_fg_pulse(scene, pos_vis.waves, base_opacity=0.78, amp=0.20, freq=2.2)
+            attach_fg_pulse(scene, pos_vis.waves, base_opacity=0.88, amp=0.10, freq=2.2)
             attach_fg_pulse(scene, pos_vis.m_fill, base_opacity=0.88, amp=0.12, freq=2.0, phase=1.0)
 
         show(

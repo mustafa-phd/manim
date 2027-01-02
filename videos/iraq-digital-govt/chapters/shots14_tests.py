@@ -263,8 +263,8 @@ class S111ThreeTests(ShotScene):
         hdr = g.header_zone("ثلاثة اختبارات عملية", accent=GOLD, title_size=SIZE.main_title)
 
         c1, c2, c3 = self._build_test_columns()
-        d1 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
-        d2 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.85)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.30, aligned_edge=UP)
         align_rtl_columns([c1, c2, c3])
         bottom = _bottom_strip(
@@ -336,7 +336,7 @@ class S112FeasibilityStudy(ShotScene):
         hdr = g.header_zone("الدراسة والجدوى: وثيقتان؟", accent=GOLD, title_size=SIZE.main_title)
 
         r_doc, r_text = self._build_dossier_column(TEAL, f"دراسة {EPISODE_FACTS.feasibility_study_pages_ar}", C.TEAL_LIGHT, "بلا نص منشور")
-        divider = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=C.BORDER, height=3.4, orientation="v", stroke_width=1.4, opacity=0.85)
         l_doc, l_text = self._build_dossier_column(CORAL, "جدوى حزيران 2026", C.CORAL_TINT, "بلا كلفة معلنة")
 
         top_row = split_columns(
@@ -361,7 +361,7 @@ class S112FeasibilityStudy(ShotScene):
         self.divider = divider
         self.right_icon = r_doc
         self.left_icon = l_doc
-        _fg = [*fg_float(r_doc, amp=0.035, freq=1.5, phase=0.0), *fg_float_pulse(l_doc, r_doc.header_bar, amp=0.035, freq=1.5, phase=1.4, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.1, pulse_phase=0.0), *fg_pulse(l_doc.header_bar, base_opacity=0.72, amp=0.24, freq=2.1, phase=1.1), *fg_pulse(bottom, base_opacity=0.88, amp=0.10, freq=1.8)]
+        _fg = [*fg_float(r_doc, amp=0.035, freq=1.5, phase=0.0), *fg_float_pulse(l_doc, r_doc.header_bar, amp=0.035, freq=1.5, phase=1.4, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.1, pulse_phase=0.0), *fg_pulse(l_doc.header_bar, base_opacity=0.88, amp=0.10, freq=2.1, phase=1.1), *fg_pulse(bottom, base_opacity=0.88, amp=0.10, freq=1.8)]
         cine(
             self,
             p,
@@ -431,7 +431,7 @@ class S113DraftDeadline(ShotScene):
         hdr = g.header_zone("مهلة الثلاثة أشهر", accent=GOLD, title_size=SIZE.main_title)
 
         right_hero, clock_dial, clock_arc, readout = self._build_clock_hero()
-        divider = _divider(color=GOLD, height=2.9, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.9, orientation="v", stroke_width=1.4, opacity=0.85)
         q_title = ar_line("أين نص المسودة وموعدها؟", 6.40, size=SIZE.card_title, color=C.GOLD_LIGHT)
         q_sub = ar_body_line("وعد سياسي بلا جدول نافذ", size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=6.40, alignment="RIGHT", strict_single_line=True)
         q_caveat = ar_body_line(DRAFT_LAW_DEADLINE_CAVEAT_AR, size=SIZE.body, weight="NORMAL", color=C.CORAL_TINT, max_width=6.40, alignment="RIGHT", strict_single_line=True)
@@ -457,7 +457,7 @@ class S113DraftDeadline(ShotScene):
             published_bar.value_mob.set_color(C.CORAL_TINT)
         body = rtl_stack(top_row, published_bar, buff=0.34, aligned_edge=RIGHT)
         g.place_in_body(body, header_mob=hdr, gap=0.30)
-        _fg = fg_float_pulse(clock_dial, clock_arc, phase=0.0, base_opacity=0.78, pulse_amp=0.18, pulse_freq=2.2, pulse_phase=0.8)
+        _fg = fg_float_pulse(clock_dial, clock_arc, phase=0.0, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2, pulse_phase=0.8)
         cine(
             self,
             p,
@@ -493,7 +493,7 @@ class S114HundredDayPlan(ShotScene):
         g = rtl_grid()
         hdr = g.header_zone("خطة المئة يوم وحدها", accent=SKY, title_size=SIZE.main_title)
 
-        def _mile_lbl(t: str, s: str, col: str, mw: float = 3.55) -> Group:
+        def _mile_lbl(t: str, s: str, col: str, mw: float = 3.10) -> Group:
             t_mob = ar_line(t, mw, size=SIZE.card_title, color=col)
             s_mob = ar_line(s, mw, weight="Regular", color=C.TEXT_SOFT)
             blk = centered_stack(t_mob, s_mob, buff=0.16)
@@ -532,7 +532,7 @@ class S114HundredDayPlan(ShotScene):
         bottom.next_to(timeline.labels_group, DOWN, buff=0.42).match_x(timeline)
         body = Group(track_grp, timeline.labels_group, bottom)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = [*fg_pulse(n1, base_opacity=0.72, amp=0.22, phase=0.0), *fg_pulse(n2, base_opacity=0.72, amp=0.22, phase=1.0), *fg_pulse(n3, base_opacity=0.72, amp=0.22, phase=2.0)]
+        _fg = [*fg_pulse(n1, base_opacity=0.88, amp=0.10, phase=0.0), *fg_pulse(n2, base_opacity=0.88, amp=0.10, phase=1.0), *fg_pulse(n3, base_opacity=0.88, amp=0.10, phase=2.0)]
         cine(
             self,
             p,
@@ -624,7 +624,7 @@ class S115DraftMustSettle(ShotScene):
         )
         body = Group(main_row, bottom).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = fg_float_pulse(law_folio, law_folio.header_bar, amp=0.04, freq=1.5, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.2)
+        _fg = fg_float_pulse(law_folio, law_folio.header_bar, amp=0.04, freq=1.5, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)
         cine(
             self,
             p,
@@ -666,7 +666,7 @@ class S116DataAndResearchers(ShotScene):
         vault_lbl = ar_line("خزنة محمية", 3.80, size=SIZE.card_title, color=C.GOLD_LIGHT)
         right_col = Group(vault_rig, vault_lbl).arrange(DOWN, buff=0.20)
 
-        divider = _divider(color=TEAL, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=TEAL, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
 
         # LEFT (Secondary): Hierarchical Legal Safeguard Rows
         sec_hdr = ar_line("ضمانات النص القانوني", 6.20, size=SIZE.card_title, color=C.TEAL_LIGHT)
@@ -677,7 +677,7 @@ class S116DataAndResearchers(ShotScene):
 
         body = split_columns(right_col, items, buff=0.46, divider=divider, align_y_target=vault_rig)
         g.place_in_body(body, header_mob=hdr, gap=0.40)
-        _fg = fg_float_pulse(vault_rig.vault, vault_rig.ring_outer, amp=0.035, freq=1.5, base_opacity=0.48, pulse_amp=0.30, pulse_freq=2.2)
+        _fg = fg_float_pulse(vault_rig.vault, vault_rig.ring_outer, amp=0.035, freq=1.5, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)
         cine(
             self,
             p,
@@ -717,7 +717,7 @@ class S117PrepareNotPublish(ShotScene):
         r_sub = _editorial_line("غياب المصدر جواب", TEAL, max_width=4.95, size=SIZE.body, color=C.CREAM)
         r_text = rtl_stack(r_ttl, r_sub, buff=0.18, aligned_edge=RIGHT)
 
-        divider = _divider(color=GOLD, height=3.4, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.4, orientation="v", stroke_width=1.4, opacity=0.85)
         l_cabinet = _build_archive_cabinet_3d(CORAL)
         l_ttl = ar_line("انكتبت بلا نشر", 4.85, size=SIZE.card_title, color=C.CORAL_TINT)
         l_sub = _editorial_line("إجراء بلا شفافية", CORAL, max_width=4.95, size=SIZE.body, color=C.CREAM)
@@ -762,7 +762,7 @@ class S117PrepareNotPublish(ShotScene):
         self.divider = divider
         self.right_icon = r_dossier
         self.left_icon = l_cabinet
-        _fg = [*fg_float(r_dossier, amp=0.035, freq=1.5, phase=0.0), *fg_float_pulse(l_cabinet, l_cabinet.lock, amp=0.035, freq=1.5, phase=1.3, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.2)]
+        _fg = [*fg_float(r_dossier, amp=0.035, freq=1.5, phase=0.0), *fg_float_pulse(l_cabinet, l_cabinet.lock, amp=0.035, freq=1.5, phase=1.3, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)]
         cine(
             self,
             p,
@@ -827,7 +827,7 @@ class S117bHundredDayRequirements(ShotScene):
 
         body = Group(stations_row, rail_grp).arrange(DOWN, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.34)
-        _fg = [*fg_pulse(m1.cap, base_opacity=0.72, amp=0.24, phase=0.0), *fg_pulse(m2.cap, base_opacity=0.72, amp=0.24, phase=1.0), *fg_pulse(m3.cap, base_opacity=0.72, amp=0.24, phase=2.0)]
+        _fg = [*fg_pulse(m1.cap, base_opacity=0.88, amp=0.10, phase=0.0), *fg_pulse(m2.cap, base_opacity=0.88, amp=0.10, phase=1.0), *fg_pulse(m3.cap, base_opacity=0.88, amp=0.10, phase=2.0)]
         cine(
             self,
             p,
@@ -888,7 +888,7 @@ class S118TransparentAccount(ShotScene):
         )
         ledger_left = rtl_row(ledger_rail, ledger_text, buff=0.20)
 
-        divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=1.75, orientation="v", stroke_width=1.4, opacity=0.85)
         ledger = split_columns(ledger_bars, ledger_left, divider=divider, buff=0.52)
         return ledger, ledger_bars, savings_metric, (b_col1, b_col2, b_col3)
 
@@ -906,8 +906,8 @@ class S118TransparentAccount(ShotScene):
         q1 = _audit_col("1", "ما تعريف الثانية بعد النفط؟", GOLD, C.GOLD_LIGHT, max_width=4.05)
         q2 = _audit_col("2", "سنوي أم مرة واحدة؟", SKY, C.SKY_TINT, max_width=3.15)
         q3 = _audit_col("3", "أين كشف المنهجية؟", CORAL, C.CORAL_TINT, max_width=3.05)
-        qd1 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
-        qd2 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.45)
+        qd1 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.85)
+        qd2 = _divider(color=C.BORDER, height=1.65, orientation="v", stroke_width=1.4, opacity=0.85)
         return rtl_row(q1, qd1, q2, qd2, q3, buff=0.26, aligned_edge=UP), (q1, qd1, q2, qd2, q3)
 
     def construct(self):
@@ -924,12 +924,12 @@ class S118TransparentAccount(ShotScene):
         hdr = g.header_zone("اختبار الحساب الشفاف", accent=GOLD, title_size=SIZE.main_title)
 
         ledger, ledger_bars, savings_metric, (b_col1, b_col2, b_col3) = self._build_ledger_band()
-        ledger_sep = _divider(color=GOLD, width=11.0, orientation="h", stroke_width=1.4, opacity=0.42)
+        ledger_sep = _divider(color=GOLD, width=11.0, orientation="h", stroke_width=1.4, opacity=0.85)
         questions, (q1, qd1, q2, qd2, q3) = self._build_audit_questions()
 
         body = centered_stack(ledger, ledger_sep, questions, buff=0.34)
         g.place_in_body(body, header_mob=hdr, gap=0.36)
-        _fg = fg_float_pulse(ledger_bars, q3.bar, phase=0.0, base_opacity=0.72, pulse_amp=0.24, pulse_freq=2.2, pulse_phase=0.7)
+        _fg = fg_float_pulse(ledger_bars, q3.bar, phase=0.0, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2, pulse_phase=0.7)
         cine(
             self,
             p,
@@ -987,7 +987,7 @@ class S119RealTransaction(ShotScene):
             bar_values=((0.86, C.TEAL_LIGHT), (0.62, GOLD), (0.45, C.SKY_LIGHT)),
         )
         right_col, phone_plinth = plinth_with_mob(phone, TEAL, width=2.60, buff=0.10)
-        divider = _divider(color=TEAL, height=4.7, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=TEAL, height=4.7, orientation="v", stroke_width=1.4, opacity=0.85)
 
         def _step_row(num_str: str, text: str, col: str) -> Group:
             n = bignum(num_str, size=48, color=col, bg=C.BG)
@@ -1082,7 +1082,7 @@ class S120CommentsQuestion(ShotScene):
         hdr = g.header_zone("سؤال التعليقات", accent=GOLD, title_size=SIZE.main_title)
 
         thread_mockup, cm1 = self._build_thread_mockup()
-        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=3.6, orientation="v", stroke_width=1.4, opacity=0.85)
         primary_q = ar_line("أي معاملة تعبتكم؟", 4.95, size=SIZE.card_title, color=C.GOLD_PALE)
         cta1 = _editorial_line("اكتبوها بالتعليقات", GOLD, max_width=4.95, size=SIZE.body, color=C.CREAM)
         cta2 = _editorial_line("نختبرها بالموبايل", TEAL, max_width=4.95, size=SIZE.body, color=C.CREAM)
@@ -1090,7 +1090,7 @@ class S120CommentsQuestion(ShotScene):
 
         body = rtl_row(thread_mockup, divider, left_col, buff=0.44)
         g.place_in_body(body, header_mob=hdr, gap=0.38)
-        _fg = fg_float_pulse(thread_mockup, cm1.highlight, base_opacity=0.45, pulse_amp=0.35, pulse_freq=2.4)
+        _fg = fg_float_pulse(thread_mockup, cm1.highlight, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.4)
         cine(
             self,
             p,
@@ -1129,8 +1129,8 @@ class S121DocumentedFollowUp(ShotScene):
         doc1, txt1 = _dossier_parts("المسودة", "نص القانون", C.GOLD_TINT, 3.10)
         doc2, txt2 = _dossier_parts("الموازنة", "الكلفة", C.SKY_TINT, 3.10)
         doc3, txt3 = _dossier_parts(HUNDRED_DAY_PLAN_AR, "النتائج", C.TEAL_LIGHT, 3.10)
-        d1 = _divider(color=GOLD, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
-        d2 = _divider(color=SKY, height=2.8, orientation="v", stroke_width=1.4, opacity=0.45)
+        d1 = _divider(color=GOLD, height=2.8, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = _divider(color=SKY, height=2.8, orientation="v", stroke_width=1.4, opacity=0.85)
         icon_gap = 1.04
         d1.next_to(doc2, RIGHT, buff=icon_gap)
         doc1.next_to(d1, RIGHT, buff=icon_gap)
@@ -1228,7 +1228,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
         right_col = rtl_stack(r_ttl, r1, r2, buff=0.16, aligned_edge=RIGHT)
         right_col.title_mob = r_ttl
 
-        divider = _divider(color=GOLD, height=2.1, orientation="v", stroke_width=1.4, opacity=0.50)
+        divider = _divider(color=GOLD, height=2.1, orientation="v", stroke_width=1.4, opacity=0.85)
 
         l_ttl = ar_line("منو يستفيد؟", 4.80, size=SIZE.card_title, color=C.VIOLET_TINT)
         l1 = _editorial_line("تشكيلات ومناصب", VIOLET, max_width=4.80, size=SIZE.body, color=C.CREAM)
@@ -1259,7 +1259,7 @@ class S121bWhoPaysWhoBenefits(ShotScene):
                 state["prev"] = ang
 
             _register_fg_updater(scene, scale_mob.beam, _rock, kind="spin")
-            attach_fg_pulse(scene, scale_plinth, base_opacity=0.70, amp=0.24, freq=2.0)
+            attach_fg_pulse(scene, scale_plinth, base_opacity=0.88, amp=0.10, freq=2.0)
 
         cine(
             self,
@@ -1301,8 +1301,8 @@ class S122Verdict(ShotScene):
         g2, p2 = _verdict_parts("الكلفة", VERDICT_NO_ANNOUNCED_COST_AR, C.GOLD_LIGHT)
         g3, p3 = _verdict_parts("القيادة", VERDICT_NO_SETTLED_AUTHORITY_AR, C.VIOLET_TINT)
 
-        d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
-        d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = _divider(color=C.BORDER, height=3.2, orientation="v", stroke_width=1.4, opacity=0.85)
         icon_gap = 0.42
         d1.next_to(g2, RIGHT, buff=icon_gap)
         g1.next_to(d1, RIGHT, buff=icon_gap)
@@ -1408,8 +1408,8 @@ class S123Year2015(ShotScene):
         c1 = _hist_col(SCIENCE_MERGER_YEAR_AR, "دمج العلوم", C.CORAL_TINT, max_w=2.95, is_num=True, pier_h=0.68)
         c2 = _hist_col(EPISODE_FACTS.research_authority_staff_2015_ar, "موظف تحولوا", C.GOLD_LIGHT, max_w=3.55, is_num=True, pier_h=0.92)
         c3 = _hist_col(EPISODE_FACTS.science_no_law_years_ar, "بلا غطاء قانوني", C.CORAL_TINT, max_w=4.00, is_num=False, pier_h=0.52)
-        d1 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
-        d2 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.48)
+        d1 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = _divider(color=C.BORDER, height=2.6, orientation="v", stroke_width=1.4, opacity=0.85)
         row = rtl_row(c1, d1, c2, d2, c3, buff=0.38, aligned_edge=DOWN)
 
         gap_bar = progress_bar_rtl(
@@ -1500,7 +1500,7 @@ def _build_endbridge_left_panel() -> Group:
     sep_conj = ar_body_line("و", size=28, weight="NORMAL", color=C.CREAM, max_width=0.60, alignment="CENTER", strict_single_line=True)
     promise_sub = rtl_row(ur_lockup, sep_conj, ip_lockup, buff=0.22, aligned_edge=ORIGIN)
 
-    sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.48)
+    sep = _divider(color=TEAL, width=8.60, orientation="h", stroke_width=1.4, opacity=0.85)
 
     act_r = _editorial_line("اختبار عملي", TEAL, max_width=3.40, size=SIZE.body, color=C.CREAM)
     bridge_arrow = Arrow(RIGHT * 0.28, LEFT * 0.28, buff=0, color=GOLD, stroke_width=2.6)
@@ -1643,7 +1643,7 @@ class S124EndBridge(ShotScene):
         )
         right_plaque.step_bars = list(right_plaque.bars)
         right_plaque.status_badge = status_badge
-        divider = _divider(color=GOLD, height=2.92, orientation="v", stroke_width=1.4, opacity=0.48)
+        divider = _divider(color=GOLD, height=2.92, orientation="v", stroke_width=1.4, opacity=0.85)
         left_plaque = _build_endbridge_left_panel()
 
         main_band = rtl_row(right_plaque, divider, left_plaque, buff=0.50, aligned_edge=ORIGIN)
@@ -1697,7 +1697,7 @@ class S124EndBridge(ShotScene):
 
         attach_fg_float(scene, right_plaque, amp=0.025, freq=1.4)
         if status_badge is not None:
-            attach_fg_pulse(scene, status_badge, base_opacity=0.72, amp=0.22, freq=2.0)
+            attach_fg_pulse(scene, status_badge, base_opacity=0.88, amp=0.10, freq=2.0)
         active_duration += _play_endbridge_ambient(
             scene, p, right_plaque, left_plaque, bridge_arrow
         )

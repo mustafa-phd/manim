@@ -130,7 +130,7 @@ def ch03_build_server_rack_column(
     yr_ttl = ar_single_label(year_txt, max_width=width - 0.65, color=col, size=40, alignment="RIGHT", weight=BOLD)
     srv_ic = load_icon("hdd-rack-fill", height=0.42, color=col, bg=C.BG)
     top_row = rtl_row(srv_ic, yr_ttl, buff=0.18)
-    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
+    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.85)
     rack = server_rack(width=width, accent=accent, blade_count=3, mode="2d")
     sub_lbl = scaled_ar_label(subtitle_txt, max_width=width, color=C.CREAM, size=26, alignment="CENTER", weight=NORMAL)
     col_grp = VGroup(top_row, rule, rack, sub_lbl).arrange(DOWN, buff=0.20)
@@ -151,7 +151,7 @@ def ch03_build_mou_column(
     doc_ttl = ar_single_label(title, max_width=width - 0.65, color=title_color, size=40, alignment="RIGHT", weight=BOLD)
     doc_ic = load_icon("file-earmark-text-fill", height=0.42, color=col, bg=C.BG)
     top_row = rtl_row(doc_ic, doc_ttl, buff=0.18)
-    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.62)
+    rule = divider(color=col, width=width, stroke_width=2.0, opacity=0.85)
 
     doc_w, doc_h, fold = 1.34, 1.88, 0.30
     hw, hh = doc_w / 2.0, doc_h / 2.0
@@ -250,12 +250,12 @@ class S18CloudPromise(ShotScene):
         violet_c = ui_color(C.VIOLET, C.BG)
 
         map_col = ch03_build_s18_iraq_map_stage(C.INDIGO_MAP)
-        v_div = _divider(color=violet_c, height=min(map_col.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
+        v_div = _divider(color=violet_c, height=min(map_col.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.85)
 
         col_title = ar_title("السحابة والبيانات", max_width=4.60, color=C.CREAM, size=40, alignment="RIGHT", strict_single_line=True)
         shield_ic = load_icon("shield-lock-fill", height=0.44, color=ui_color(C.SKY_LIGHT, C.BG), bg=C.BG)
         top_hdr = rtl_row(shield_ic, col_title, buff=0.18, aligned_edge=UP)
-        rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.58)
+        rule = _divider(color=violet_c, width=5.15, stroke_width=2.0, opacity=0.85)
         b1 = ar_bullet("استضافة داخل البلد", TEAL, 5.15, size=26)
         b2 = ar_bullet("بلا قانون حماية", CORAL, 5.15, size=26)
         pillars = rtl_stack(top_hdr, rule, b1, b2, buff=0.28, aligned_edge=RIGHT)
@@ -271,7 +271,7 @@ class S18CloudPromise(ShotScene):
         grid.place_in_body(composition, header_mob=hdr, gap=0.22)
 
         def _s18_motion(scene):
-            attach_fg_pulse(scene, map_col.hub_ring, base_opacity=0.45, amp=0.25, freq=2.4, scale_amp=0.08)
+            attach_fg_pulse(scene, map_col.hub_ring, base_opacity=0.88, amp=0.10, freq=2.4, scale_amp=0.08)
             attach_fg_float(scene, map_col.iraq_group, amp=0.025, freq=1.3)
             p1 = attach_fg_flow_packets(scene, map_col.streams[0], color=gold_c, count=2, radius=0.05, speed=0.50)
             p2 = attach_fg_flow_packets(scene, map_col.streams[1], color=gold_c, count=2, radius=0.055, speed=0.52)
@@ -344,7 +344,7 @@ class S19CloudExists(ShotScene):
         mou_2026 = ch03_build_mou_column("تعاون 2026", "مذكرات غير ملزمة", GOLD, width=4.85)
         r_top_row, r_rule, r_icon, r_sub_lbl = rack_2023[0], rack_2023[1], rack_2023[2], rack_2023[3]
         l_top_row, l_rule, l_icon, l_sub_lbl = mou_2026[0], mou_2026[1], mou_2026[2], mou_2026[3]
-        v_div = _divider(color=ui_color(GOLD, C.BG), height=4.15, orientation="v", stroke_width=2.2, opacity=0.45)
+        v_div = _divider(color=ui_color(GOLD, C.BG), height=4.15, orientation="v", stroke_width=2.2, opacity=0.85)
 
         r_hdr_grp = VGroup(r_top_row, r_rule).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
         l_hdr_grp = VGroup(l_top_row, l_rule).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
@@ -375,8 +375,8 @@ class S19CloudExists(ShotScene):
         self.left_icon = l_icon
 
         def _s19_motion(scene):
-            attach_fg_pulse(scene, rack_2023.leds, base_opacity=0.82, amp=0.16, freq=2.6)
-            attach_fg_pulse(scene, mou_2026.seal, base_opacity=0.78, amp=0.18, freq=2.0)
+            attach_fg_pulse(scene, rack_2023.leds, base_opacity=0.88, amp=0.10, freq=2.6)
+            attach_fg_pulse(scene, mou_2026.seal, base_opacity=0.88, amp=0.10, freq=2.0)
             attach_fg_float(scene, r_icon, amp=0.025, freq=1.4)
 
         show(
@@ -427,7 +427,7 @@ class S19bGoogleCommerce(ShotScene):
                 Circle(radius=0.13, color=col, fill_color=col, fill_opacity=0.24, stroke_width=2.2),
                 Circle(radius=0.065, color=col, fill_color=col, fill_opacity=1.0, stroke_width=0),
             )
-            tag_mob = ar_title(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT", strict_single_line=True)
+            tag_mob = ar_title(tag, max_width=row_w, color=tag_fg, size=34, alignment="RIGHT", strict_single_line=True, weight="BOLD")
             lbl_max_w = row_w - 0.65 if has_google else row_w
             lbl_mob = ar_scaled(
                 auto_isolate_bidi(label, allow_latin=True),
@@ -450,7 +450,7 @@ class S19bGoogleCommerce(ShotScene):
             nodes.append(node)
         stack = rtl_stack(*rows, buff=0.38, aligned_edge=RIGHT)
         rail_h = abs(float(nodes[0].get_center()[1]) - float(nodes[-1].get_center()[1]))
-        rail = _divider(color=ui_color(C.BORDER, C.BG), height=rail_h, orientation="v", stroke_width=2.4, opacity=0.78)
+        rail = _divider(color=ui_color(C.BORDER, C.BG), height=rail_h, orientation="v", stroke_width=2.4, opacity=0.85)
         rail.next_to((nodes[0].get_center() + nodes[-1].get_center()) / 2.0, ORIGIN, buff=0)
         tl = VGroup(rail, stack)
         tl.rail, tl.rows = rail, rows
@@ -486,7 +486,7 @@ class S19bGoogleCommerce(ShotScene):
         teal_c, coral_c, gold_c = ui_color(TEAL, C.BG), ui_color(CORAL, C.BG), ui_color(GOLD, C.BG)
 
         tl, nodes, google_logos = self._build_timeline()
-        v_div = _divider(color=gold_c, height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.45)
+        v_div = _divider(color=gold_c, height=min(tl.height, 4.15), orientation="v", stroke_width=2.2, opacity=0.85)
         vs_col, mou_doc, neq_sym, rack_model, rack_blades, vs_lbl1 = self._build_mou_vs_rack(coral_c)
 
         # Strict RTL Primary-on-RIGHT: hero 3D server/MOU visual on RIGHT, timeline on LEFT
@@ -498,7 +498,7 @@ class S19bGoogleCommerce(ShotScene):
             attach_fg_float(scene, mou_doc, amp=0.045, freq=1.6, phase=0.0)
             attach_fg_float(scene, rack_model, amp=0.045, freq=1.6, phase=1.8)
             attach_fg_pulse(scene, rack_blades[0], base_opacity=0.86, amp=0.12, freq=2.4)
-            attach_fg_pulse(scene, nodes[-1][0], base_opacity=0.45, amp=0.30, freq=2.2, scale_amp=0.10)
+            attach_fg_pulse(scene, nodes[-1][0], base_opacity=0.88, amp=0.10, freq=2.2, scale_amp=0.10)
             scene.add(pkts)
             return pkts
 
@@ -591,12 +591,12 @@ class S20CloudQuestion(ShotScene):
         dup_ic = load_icon("shield-exclamation", height=0.46, color=coral_c, bg=C.BG)
         l_ttl_txt = ar_title("خط موازٍ", max_width=4.45, color=C.CORAL_TINT, size=SIZE.subhead, alignment="RIGHT", strict_single_line=True)
         l_ttl = rtl_row(dup_ic, l_ttl_txt, buff=0.18)
-        l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.72)
+        l_rule = _divider(color=coral_c, width=5.05, stroke_width=2.2, opacity=0.85)
         l_b1 = ar_bullet("كلفة مضاعفة", CORAL, 5.05, size=SIZE.body, dot_radius=0.060)
         l_b2 = ar_bullet("ملكية البيانات؟", GOLD, 5.05, size=SIZE.body, dot_radius=0.060)
         l_text = VGroup(l_ttl, l_rule, rtl_stack(l_b1, l_b2, buff=0.20, aligned_edge=RIGHT)).arrange(DOWN, buff=0.22, aligned_edge=RIGHT)
 
-        v_div = _divider(color=gold_c, height=4.65, orientation="v", stroke_width=2.2, opacity=0.45)
+        v_div = _divider(color=gold_c, height=4.65, orientation="v", stroke_width=2.2, opacity=0.85)
 
         pair = split_columns(
             (sovereign_rack, r_text),

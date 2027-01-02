@@ -221,8 +221,8 @@ def fg_float(
 def fg_pulse(
     mob,
     *,
-    base_opacity: float = 0.65,
-    amp: float = 0.25,
+    base_opacity: float = 0.88,
+    amp: float = 0.10,
     freq: float = 2.0,
     phase: float | None = None,
 ) -> list:
@@ -240,8 +240,8 @@ def fg_float_pulse(
     amp: float = 0.03,
     freq: float = 1.4,
     phase: float | None = None,
-    base_opacity: float = 0.65,
-    pulse_amp: float = 0.25,
+    base_opacity: float = 0.88,
+    pulse_amp: float = 0.10,
     pulse_freq: float = 2.0,
     pulse_phase: float | None = None,
 ) -> list:

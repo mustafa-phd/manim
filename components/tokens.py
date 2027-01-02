@@ -443,7 +443,6 @@ C = SimpleNamespace(
     DANGER="#C82333",        # WCAG 2.2 AA + APCA danger surface (>= 4.5:1 & |Lc| >= 76 with TEXT & CREAM)
     DANGER_LIGHT="#FFA6B0",  # WCAG 2.2 AA + APCA danger foreground on BG, SURFACE & INDIGO (>= 4.5:1 & |Lc| >= 60)
     RED_ACCENT="#FFA7A7",    # WCAG 2.2 AA + APCA danger accent on BG, SURFACE & SURFACE_ELEVATED (>= 4.5:1 & |Lc| >= 60)
-    DANGER_FILL="#C62828",   # WCAG 2.2 AA + APCA danger fill (>= 4.5:1 & |Lc| >= 76 for TEXT/CREAM on top; >= 3.0:1 UI)
     DANGER_DEEP="#922A2A",
     VIOLET="#C6B4FC",
     VIOLET_TINT="#E2D9FF",   # WCAG >= 14.7:1 & APCA |Lc| >= 86 on BG
@@ -543,13 +542,12 @@ DANGER_PAIRS = (
     ("CREAM", "DANGER", False),
     ("TEXT", "DANGER_DEEP", False),
     ("CREAM", "DANGER_DEEP", False),
-    ("TEXT", "DANGER_FILL", False),
-    ("CREAM", "DANGER_FILL", False),
     ("DANGER_LIGHT", "BG", False),
     ("DANGER_LIGHT", "SURFACE", False),
     ("DANGER_LIGHT", "INDIGO", False),
-    ("DANGER_FILL", "BG", True),
-    ("DANGER_FILL", "SURFACE", True),
+    ("RED_ACCENT", "BG", False),
+    ("RED_ACCENT", "SURFACE", False),
+    ("RED_ACCENT", "INDIGO", False),
 )
 
 # Non-text graphical UI objects: chart tracks & borders across BG, SURFACE, INDIGO (>= 3.0:1 SC 1.4.11 & APCA |Lc| >= 45)
@@ -607,12 +605,7 @@ def validate_all_apca_pairs(palette=None):
     Raises ValueError listing every failing pair if either WCAG 2.2 or WCAG 3.0 APCA fails.
     """
     pal = C if palette is None else palette
-    checked_pairs = (
-        WCAG_PALETTE_PAIRS
-        + INDIGO_AND_SURFACE_PAIRS
-        + tuple(pair for pair in DANGER_PAIRS if not pair[2])
-        + UI_PAIRS
-    )
+    checked_pairs = ALL_WCAG_PAIRS
     results = []
     bad = []
     for f, b, large in checked_pairs:

@@ -1639,7 +1639,9 @@ def test_opening_hook_superqi_and_chapter_units_gtmi_contracts(repo_ast_cache):
     )
     lockup_calls = [c for c in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots10_obstacles.py")) if isinstance(c, ast.Call) and _call_name(c) == "brand_lockup"]
     assert any(any(kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is False for kw in c.keywords) and "superqi.png" in repo_ast_cache.string_constants(c) for c in lockup_calls)
-    assert any(any(kw.arg == "rtl" and isinstance(kw.value, ast.UnaryOp) and isinstance(kw.value.op, ast.Not) for kw in c.keywords) for c in lockup_calls)
+    s81e_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots10_obstacles.py", "S81eQiMerchantChannels")
+    s81e_lockups = [c for c in ast.walk(s81e_cls) if isinstance(c, ast.Call) and _call_name(c) == "brand_lockup"]
+    assert s81e_lockups and all(any(kw.arg == "rtl" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in c.keywords) for c in s81e_lockups)
     s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
     s05_strings = repo_ast_cache.string_constants(s05_tree)
     assert not any("s36.not_second" in s for s in s05_strings) and "base_op" not in s05_strings
@@ -1949,6 +1951,98 @@ def test_rebuilt_3d_props_and_rtl_layout_typography_contracts(repo_ast_cache):
         and any(k.arg == "show_pedestal" and isinstance(k.value, ast.Constant) and k.value.value is True for k in n.keywords)
         for n in ast.walk(s74_cls)
     )
+
+
+def test_rebuilt_shots_rtl_typography_and_contrast_sweep(repo_ast_cache):
+    """Verify all 10 rebuilt shots, 9 typography sites, and full chapter divider/pulse contrast sweep."""
+    # 1. shots04_money.py & shots05_budget.py: RTL towers_3d_rtl, no arrange(RIGHT) on towers, S21 reuses builder
+    s04_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots04_money.py")
+    s04_funcs = {n.name: n for n in s04_tree.body if isinstance(n, ast.FunctionDef)}
+    s21_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots04_money.py", "S21TradeJump")
+    s29_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots04_money.py", "S29TheMath")
+    assert "towers_3d_rtl" in repo_ast_cache.call_names(s04_funcs["ch04_build_s21_commerce_visual"])
+    assert "towers_3d_rtl" in repo_ast_cache.call_names(s29_cls)
+    assert "ch04_build_s21_commerce_visual" in repo_ast_cache.call_names(s21_cls)
+    assert "tower_3d" not in repo_ast_cache.call_names(s21_cls)
+    assert any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "arrange"
+        and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == "LEFT"
+        for n in ast.walk(s04_funcs["ch04_build_s21b_currency_pipeline"])
+    )
+    s05_tree = repo_ast_cache.get_tree(CHAPTERS_DIR / "shots05_budget.py")
+    s35_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots05_budget.py", "S35FarFromSecond")
+    assert "towers_3d_rtl" in repo_ast_cache.call_names(s35_cls)
+    assert not any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "arrange"
+        and n.args and isinstance(n.args[0], ast.Name) and n.args[0].id == "RIGHT"
+        for n in ast.walk(s35_cls)
+    )
+    s05_attrs = {n.attr for n in ast.walk(s05_tree) if isinstance(n, ast.Attribute)}
+    assert "GOLD_WARM" not in s05_attrs and "TEAL_DEEP" not in s05_attrs
+
+    # 2. shots06_origin.py: S37Timeline cap_max_w & Regular 24pt, S39Study133 no scan_track & Bold heading, S40 symmetric
+    s37_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots06_origin.py", "S37Timeline")
+    assert any(
+        isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "cap_max_w" for t in n.targets)
+        and isinstance(n.value, ast.BinOp) and isinstance(n.value.op, ast.Sub)
+        for n in ast.walk(s37_cls)
+    )
+    assert any(
+        isinstance(n, ast.Call) and _call_name(n) == "fit_arabic_text"
+        and any(k.arg == "size" and isinstance(k.value, ast.Constant) and k.value.value == 24 for k in n.keywords)
+        and any(k.arg == "weight" and isinstance(k.value, ast.Constant) and k.value.value == "Regular" for k in n.keywords)
+        for n in ast.walk(s37_cls)
+    )
+    s39_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots06_origin.py", "S39Study133")
+    s39_names = {n.id for n in ast.walk(s39_cls) if isinstance(n, ast.Name)}
+    assert "scan_track" not in s39_names
+    assert any(
+        isinstance(n, ast.Call) and _call_name(n) == "ar_title"
+        and "غير منشور" in repo_ast_cache.string_constants(n)
+        and any(k.arg == "weight" and isinstance(k.value, ast.Constant) and k.value.value == "BOLD" for k in n.keywords)
+        for n in ast.walk(s39_cls)
+    )
+    s40_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots06_origin.py", "S40TwoStories")
+    assert any(
+        isinstance(n, ast.Call) and _call_name(n) == "split_columns"
+        and any(k.arg == "symmetric" and isinstance(k.value, ast.Constant) and k.value.value is True for k in n.keywords)
+        for n in ast.walk(s40_cls)
+    )
+
+    # 3. shots08_structure.py (S56 fixed-width label slots), shots02_promises.py (SLATE_LIGHT keypad), shots14 (mw <= 3.20)
+    s56_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots08_structure.py", "S56TheCompany")
+    assert "lbl_slot" in {n.id for n in ast.walk(s56_cls) if isinstance(n, ast.Name)}
+    s02_attrs = {n.attr for n in ast.walk(repo_ast_cache.get_tree(CHAPTERS_DIR / "shots02_promises.py")) if isinstance(n, ast.Attribute)}
+    assert "SLATE_LIGHT" in s02_attrs
+    s114_cls = repo_ast_cache.find_class(CHAPTERS_DIR / "shots14_tests.py", "S114HundredDayPlan")
+    mile_fn = next(n for n in ast.walk(s114_cls) if isinstance(n, ast.FunctionDef) and n.name == "_mile_lbl")
+    assert mile_fn.args.defaults and isinstance(mile_fn.args.defaults[-1], ast.Constant) and float(mile_fn.args.defaults[-1].value) <= 3.20
+
+    # 4. Full chapter sweep: zero low-opacity (0 < op < 0.80) dividers & zero low-trough pulse calls
+    bad_divs, bad_pulses = [], []
+    for shot_path in SHOT_FILES:
+        tree = repo_ast_cache.get_tree(shot_path)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = _call_name(node)
+            kws = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+            if fn in {"divider", "_divider", "fitted_rule"} and "opacity" in kws:
+                v = kws["opacity"]
+                if isinstance(v, ast.Constant) and isinstance(v.value, (int, float)) and 0.0 < float(v.value) < 0.80:
+                    bad_divs.append(f"{shot_path.name}:L{node.lineno}:{fn}(opacity={v.value})")
+            if fn in {"attach_fg_pulse", "fg_pulse", "fg_float_pulse"} and "base_opacity" in kws:
+                vb = kws["base_opacity"]
+                va = kws.get("pulse_amp" if fn == "fg_float_pulse" else "amp")
+                if isinstance(vb, ast.Constant) and isinstance(vb.value, (int, float)):
+                    b = float(vb.value)
+                    a = float(va.value) if (isinstance(va, ast.Constant) and isinstance(va.value, (int, float))) else 0.10
+                    if b < 0.80 or (b - a) < 0.74:
+                        bad_pulses.append(f"{shot_path.name}:L{node.lineno}:{fn}(base={b},amp={a})")
+    assert not bad_divs, f"Low-opacity dividers remaining in chapters: {bad_divs}"
+    assert not bad_pulses, f"Low-trough pulse calls remaining in chapters: {bad_pulses}"
+
 
 
 

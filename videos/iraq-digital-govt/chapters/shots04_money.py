@@ -85,34 +85,35 @@ _ch04_plate = partial(chapter_plate, tint=0.30, sat=1.06)
 # ---------------------------------------------------------------------------
 
 def ch04_build_s21_commerce_visual(ecommerce_sales_billions: float):
-    """Concrete 3D e-commerce trade growth towers (4.0 -> 5.5 -> 5.6B) on RIGHT
+    """Concrete 3D e-commerce trade growth towers (4.0 -> 5.5 -> 5.6B) in RTL order on RIGHT
     + proportional RTL bars on LEFT + boxless methodology warning strip."""
-    from manim import DOWN, RIGHT, UP, Arrow, VGroup
     from components.cards import boxless_callout
-    from components.three_d import plinth_3d, tower_3d
+    from components.charts import towers_3d_rtl
     from components.tokens import ui_color
     from components.badges import SKY
 
     sky_c, teal_c, gold_c = ui_color(SKY, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
 
-    t1 = tower_3d(height=1.72, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.92)
-    t2 = tower_3d(height=2.36, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94)
-    t3 = tower_3d(height=2.48, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.96)
-    towers = VGroup(t1, t2, t3).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-    base_plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=None)
-    base_plinth.next_to(towers, DOWN, buff=0.04)
-
-    n1 = shot_bignum("4.0", size=38, color=C.SKY_LIGHT).scale(0.80).next_to(t1, UP, buff=0.10)
-    n2 = shot_bignum("5.5", size=38, color=C.TEAL_LIGHT).scale(0.80).next_to(t2, UP, buff=0.10)
-    n3 = shot_bignum(f"{ecommerce_sales_billions:.1f}", size=38, color=C.GOLD_LIGHT).scale(0.85).next_to(t3, UP, buff=0.10)
-    trend = Arrow(
-        n1.get_top() + UP * 0.36, n3.get_top() + UP * 0.40,
-        color=gold_c, buff=0.04, stroke_width=2.8, max_tip_length_to_length_ratio=0.14,
+    tower_stage = towers_3d_rtl(
+        [
+            {"value": 4.0, "label": "4.0", "color": sky_c, "label_color": C.SKY_LIGHT, "fill_opacity": 0.92, "label_scale": 0.80},
+            {"value": 5.5, "label": "5.5", "color": teal_c, "label_color": C.TEAL_LIGHT, "fill_opacity": 0.94, "label_scale": 0.80},
+            {"value": float(ecommerce_sales_billions), "label": f"{ecommerce_sales_billions:.1f}", "color": gold_c, "label_color": C.GOLD_LIGHT, "fill_opacity": 0.96, "label_scale": 0.85},
+        ],
+        max_value=6.0,
+        max_height=2.48,
+        min_height=0.30,
+        tower_width=0.68,
+        tower_depth=0.38,
+        buff=0.38,
+        plinth_color=gold_c,
+        plinth_width=3.36,
+        tilt_deg=(16, 0),
+        label_size=38,
+        show_trend_arrow=True,
+        trend_color=gold_c,
+        bg=C.BG,
     )
-    tower_stage = VGroup(base_plinth, towers, n1, n2, n3, trend)
-    tower_stage.towers = towers
-    tower_stage.trend = trend
-    tower_stage.base_plinth = base_plinth
 
     chart = bar_chart_rtl(
         [
@@ -121,7 +122,7 @@ def ch04_build_s21_commerce_visual(ecommerce_sales_billions: float):
             ("23 تشرين الثاني 2026", ecommerce_sales_billions, f"{ecommerce_sales_billions:.1f} مليار", GOLD),
         ],
         max_value=6.0,
-        width=7.10,
+        width=6.90,
         bar_height=0.12,
         depth=0.08,
         row_buff=0.34,
@@ -149,8 +150,8 @@ def ch04_build_s21_commerce_visual(ecommerce_sales_billions: float):
 def ch04_build_s21b_currency_pipeline(
     ecommerce_sales_billions: float, cbi_rate_ar: str, dinar_conv_usd_ar: str, *, icon_height: float = 0.92
 ):
-    """Concrete FX settlement instrument & valid LTR math equation: 5.6B IQD ÷ 1,510 = 3.7M USD."""
-    from manim import DOWN, RIGHT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
+    """Concrete FX settlement instrument & RTL currency conversion pipeline: 5.6B IQD ÷ 1,510 = 3.7M USD."""
+    from manim import DOWN, LEFT, RIGHT, UP, Arrow, Circle, Dot, Polygon, Rectangle, RoundedRectangle, VGroup
     from components.cards import boxless_callout
     from components.three_d import plinth_3d
     from components.tokens import text_color, ui_color
@@ -202,7 +203,7 @@ def ch04_build_s21b_currency_pipeline(
     op_eq = shot_bignum("=", size=52, color=C.CREAM)
     c_usd = _col(_usd_ingot(), dinar_conv_usd_ar, "مليون دولار", accent=GOLD, num_color=C.GOLD_LIGHT)
 
-    pipe = VGroup(c_iqd, op_div, c_rate, op_eq, c_usd).arrange(RIGHT, buff=0.52)
+    pipe = VGroup(c_iqd, op_div, c_rate, op_eq, c_usd).arrange(LEFT, buff=0.52)
     ico_y, hero_y, unit_top_y = float(c_rate.ico.get_center()[1]), float(c_rate.hero.get_center()[1]), float(c_rate.unit.get_top()[1])
     plinth_y = min(float(c.plinth.get_center()[1]) for c in (c_iqd, c_rate, c_usd))
     for c in (c_iqd, c_rate, c_usd):
@@ -214,9 +215,9 @@ def ch04_build_s21b_currency_pipeline(
     op_eq.shift(UP * (hero_y - float(op_eq.get_center()[1])))
 
     flow_rail = Arrow(
-        [float(c_iqd.get_left()[0]), 0.0, 0.0],
-        [float(c_usd.get_right()[0]), 0.0, 0.0],
-        buff=0.0, color=gold_c, stroke_width=2.0, stroke_opacity=0.68, max_tip_length_to_length_ratio=0.032,
+        [float(c_iqd.get_right()[0]), 0.0, 0.0],
+        [float(c_usd.get_left()[0]), 0.0, 0.0],
+        buff=0.0, color=gold_c, stroke_width=2.2, stroke_opacity=0.88, max_tip_length_to_length_ratio=0.032,
     ).next_to(pipe, DOWN, buff=0.30)
 
     verdict = boxless_callout(
@@ -271,7 +272,7 @@ def ch04_build_s25_settlement_chain():
     arr1.shift(UP * (num_y - float(arr1.get_center()[1])))
     arr2.shift(UP * (num_y - float(arr2.get_center()[1])))
 
-    rule = divider(color=coral_c, width=11.00, stroke_width=1.6, opacity=0.45)
+    rule = divider(color=coral_c, width=11.00, stroke_width=1.6, opacity=0.85)
     callout = boxless_callout(
         "بلا ضمان يمنع انتقال الكلفة للمواطن", CORAL,
         icon_name="exclamation-triangle-fill", max_width=10.4, size=26,
@@ -339,36 +340,17 @@ class S21TradeJump(ShotScene):
         )
         grid = rtl_grid()
         hdr = grid.header_zone("تقديرات التجارة (مليار دولار)", accent=GOLD, title_size=SIZE.main_title)
-        sky_c, teal_c, gold_c = ui_color(SKY, C.BG), ui_color(TEAL, C.BG), ui_color(GOLD, C.BG)
+        gold_c = ui_color(GOLD, C.BG)
 
-        t1 = tower_3d(height=1.72, width=0.68, depth=0.38, color=sky_c, fill_opacity=0.92, tilt_deg=(16, 0))
-        t2 = tower_3d(height=2.36, width=0.68, depth=0.38, color=teal_c, fill_opacity=0.94, tilt_deg=(16, 0))
-        t3 = tower_3d(height=2.48, width=0.68, depth=0.38, color=gold_c, fill_opacity=0.96, tilt_deg=(16, 0))
-        towers = VGroup(t1, t2, t3).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        base_plinth = plinth_3d(width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, 0))
-        base_plinth.next_to(towers, DOWN, buff=0.04)
-
-        n1 = shot_bignum("4.0", size=38, color=C.SKY_LIGHT).scale(0.80).next_to(t1, UP, buff=0.10)
-        n2 = shot_bignum("5.5", size=38, color=C.TEAL_LIGHT).scale(0.80).next_to(t2, UP, buff=0.10)
-        n3 = shot_bignum(f"{EPISODE_FACTS.ecommerce_sales_billions:.1f}", size=38, color=C.GOLD_LIGHT).scale(0.85).next_to(t3, UP, buff=0.10)
-        trend = Arrow(
-            n1.get_top() + UP * 0.36, n3.get_top() + UP * 0.40,
-            color=gold_c, buff=0.04, stroke_width=2.8, max_tip_length_to_length_ratio=0.14,
-        )
-        tower_stage = VGroup(base_plinth, towers, n1, n2, n3, trend)
-        tower_stage.towers = towers
-        tower_stage.trend = trend
-        tower_stage.base_plinth = base_plinth
-
-        _flat_stage, chart, warn_strip = ch04_build_s21_commerce_visual(EPISODE_FACTS.ecommerce_sales_billions)
-        v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
-        top_split = rtl_row(tower_stage, v_div, chart, buff=0.34, aligned_edge=ORIGIN)
+        tower_stage, chart, warn_strip = ch04_build_s21_commerce_visual(EPISODE_FACTS.ecommerce_sales_billions)
+        v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
+        top_split = rtl_row(tower_stage, v_div, chart, buff=0.45, aligned_edge=ORIGIN)
         body = rtl_stack(top_split, warn_strip, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.20)
 
         def _s21_motion(scene):
             attach_fg_float(scene, tower_stage.towers, amp=0.03, freq=1.5)
-            attach_fg_pulse(scene, tower_stage.base_plinth, base_opacity=0.80, amp=0.14, freq=2.0)
+            attach_fg_pulse(scene, tower_stage.base_plinth, base_opacity=0.88, amp=0.10, freq=2.0)
             attach_fg_pulse(scene, warn_strip, base_opacity=0.90, amp=0.08, freq=1.8)
             pkts = attach_fg_flow_packets(scene, tower_stage.trend, color=GOLD, count=2, radius=0.055, speed=0.58)
             scene.add(pkts)
@@ -521,7 +503,7 @@ class S22OutsideTax(ShotScene):
 
         def _s22_motion(scene):
             attach_fg_float(scene, rack_unit, amp=0.025, freq=1.5)
-            attach_fg_pulse(scene, bypass_node, base_opacity=0.85, amp=0.15, freq=2.2, scale_amp=0.06)
+            attach_fg_pulse(scene, bypass_node, base_opacity=0.88, amp=0.10, freq=2.2, scale_amp=0.06)
             pkts = attach_fg_flow_packets(scene, a_top, color=GOLD, count=3, radius=0.06, speed=0.70)
             scene.add(pkts)
             return pkts
@@ -604,9 +586,9 @@ class S23AppTaxLaw(ShotScene):
         r_text = rtl_stack(r_hdr_row, r_bar, r_b1, r_b2, buff=0.30, aligned_edge=RIGHT)
         right_group = rtl_row(r_phone, r_text, buff=0.30, aligned_edge=ORIGIN)
 
-        div_top = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
+        div_top = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.85)
         stop_badge = load_icon("shield-lock-fill", height=0.62, color=coral_c, bg=C.BG)
-        div_bot = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.48)
+        div_bot = divider(color=CORAL, height=1.74, orientation="v", stroke_width=1.5, opacity=0.85)
         center_div = Group(div_top, stop_badge, div_bot).arrange(DOWN, buff=0.28)
 
         l_icon = load_icon("book-fill", height=0.42, color=coral_c, bg=C.BG)
@@ -710,7 +692,7 @@ class S24SocialAds(ShotScene):
         offshore_t1.align_to(src_t1, DOWN)
         offshore_t2.align_to(src_t2, DOWN)
 
-        rule = divider(color=coral_c, width=info_w, stroke_width=1.6, opacity=0.68)
+        rule = divider(color=coral_c, width=info_w, stroke_width=1.6, opacity=0.85)
         b1 = ar_bullet("المنصات تعمل بلا مكاتب رسمية محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         b2 = ar_bullet("أموال الإعلانات تخرج بلا ضرائب محلية", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         bullets_block = rtl_stack(b1, b2, buff=0.16, aligned_edge=RIGHT)
@@ -722,8 +704,8 @@ class S24SocialAds(ShotScene):
         )
 
         def _s24_motion(scene):
-            attach_fg_pulse(scene, src_rule, base_opacity=0.84, amp=0.14, freq=2.0)
-            attach_fg_pulse(scene, offshore_rule, base_opacity=0.84, amp=0.14, freq=2.0, phase=1.2)
+            attach_fg_pulse(scene, src_rule, base_opacity=0.88, amp=0.10, freq=2.0)
+            attach_fg_pulse(scene, offshore_rule, base_opacity=0.88, amp=0.10, freq=2.0, phase=1.2)
             pkts = attach_fg_flow_packets(scene, out_arr, color=GOLD, count=2, radius=0.055, speed=0.62)
             scene.add(pkts)
             return pkts
@@ -961,7 +943,7 @@ class S27SavingClaim(ShotScene):
 
         eq_strip = rtl_row(save_col, neq_badge, rev_col, buff=0.34)
 
-        rule = divider(color=gold_c, width=info_w, stroke_width=1.6, opacity=0.68)
+        rule = divider(color=gold_c, width=info_w, stroke_width=1.6, opacity=0.85)
         b1 = ar_bullet("هل الوفورات سنوية أم لمرة واحدة؟", GOLD, info_w, size=SIZE.body, weight=NORMAL)
         b2 = ar_bullet("التوفير الإداري لا يساوي الإيراد الجديد", CORAL, info_w, size=SIZE.body, weight=NORMAL)
         bullets_block = rtl_stack(b1, b2, buff=0.18, aligned_edge=RIGHT)
@@ -1106,25 +1088,26 @@ class S29TheMath(ShotScene):
         teal_c, gold_c, coral_c = ui_color(TEAL, C.BG), ui_color(GOLD, C.BG), ui_color(CORAL, C.BG)
         tax_pct = ar_numeric_expr(f"{EPISODE_FACTS.corporate_tax_rate_percent}%")
 
-        specs = [
-            (0.40, teal_c, 0.95, str(EPISODE_FACTS.profit_tax_low_millions), C.TEAL_LIGHT, 0.76),
-            (0.76, gold_c, 0.95, str(EPISODE_FACTS.profit_tax_high_millions), C.GOLD_LIGHT, 0.76),
-            (2.48, coral_c, 0.96, str(EPISODE_FACTS.impossible_tax_ceiling_millions), C.CORAL_TINT, 0.82),
-        ]
-        towers = VGroup(*[
-            tower_3d(height=h, width=0.68, depth=0.38, color=col, fill_opacity=op, tilt_deg=(16, 0))
-            for h, col, op, _, _, _ in specs
-        ]).arrange(RIGHT, buff=0.34, aligned_edge=DOWN)
-        plinth = plinth_3d(
-            width=3.20, color=gold_c, height=0.14, depth=0.44, fill_opacity=0.82, tilt_deg=(16, 0),
-        ).next_to(towers, DOWN, buff=0.04)
-        labels = [
-            shot_bignum(val, size=38, color=lcol).scale(sc).next_to(t, UP, buff=0.10)
-            for t, (_, _, _, val, lcol, sc) in zip(towers, specs)
-        ]
-        ledger_3d = VGroup(plinth, towers, *labels)
-        ledger_3d.towers = towers
-        ledger_3d.plinth = plinth
+        from components.charts import towers_3d_rtl
+
+        ledger_3d = towers_3d_rtl(
+            [
+                {"value": float(EPISODE_FACTS.profit_tax_low_millions), "label": str(EPISODE_FACTS.profit_tax_low_millions), "color": teal_c, "label_color": C.TEAL_LIGHT, "fill_opacity": 0.95, "label_scale": 0.76},
+                {"value": float(EPISODE_FACTS.profit_tax_high_millions), "label": str(EPISODE_FACTS.profit_tax_high_millions), "color": gold_c, "label_color": C.GOLD_LIGHT, "fill_opacity": 0.95, "label_scale": 0.76},
+                {"value": float(EPISODE_FACTS.impossible_tax_ceiling_millions), "label": str(EPISODE_FACTS.impossible_tax_ceiling_millions), "color": coral_c, "label_color": C.CORAL_TINT, "fill_opacity": 0.96, "label_scale": 0.82},
+            ],
+            max_value=float(EPISODE_FACTS.impossible_tax_ceiling_millions),
+            max_height=2.48,
+            min_height=0.24,
+            tower_width=0.68,
+            tower_depth=0.38,
+            buff=0.42,
+            plinth_color=gold_c,
+            plinth_width=3.48,
+            tilt_deg=(16, 0),
+            label_size=38,
+            bg=C.BG,
+        )
 
         bars = bar_chart_rtl(
             [
@@ -1133,7 +1116,7 @@ class S29TheMath(ShotScene):
                 (f"فرض المستحيل ({ar_numeric_expr('100%')} ربح)", EPISODE_FACTS.impossible_tax_ceiling_millions, f"{EPISODE_FACTS.impossible_tax_ceiling_millions} مليون دولار", CORAL),
             ],
             max_value=float(EPISODE_FACTS.impossible_tax_ceiling_millions),
-            width=7.10, bar_height=0.12, depth=0.08, row_buff=0.32,
+            width=6.75, bar_height=0.12, depth=0.08, row_buff=0.34,
             label_size=26, value_size=38, value_weight="BOLD",
         )
         for _row in bars.rows:
@@ -1144,14 +1127,14 @@ class S29TheMath(ShotScene):
             PROFIT_TAX_MARGIN_SCENARIO_FULL_AR, TEAL, icon_name="graph-up-arrow",
             max_width=10.4, size=26, text_col=C.CREAM, underline=False, secondary=True,
         )
-        v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.45)
-        top_split = rtl_row(ledger_3d, v_div, bars, buff=0.34, aligned_edge=ORIGIN)
-        body = rtl_stack(top_split, formula_strip, buff=0.28, aligned_edge=RIGHT)
-        grid.place_in_body(body, header_mob=hdr, gap=0.20)
+        v_div = divider(color=gold_c, height=3.10, orientation="v", stroke_width=2.0, opacity=0.85)
+        top_split = rtl_row(ledger_3d, v_div, bars, buff=0.46, aligned_edge=ORIGIN)
+        body = rtl_stack(top_split, formula_strip, buff=0.30, aligned_edge=RIGHT)
+        grid.place_in_body(body, header_mob=hdr, gap=0.22)
 
         def _s29_motion(scene):
             attach_fg_float(scene, ledger_3d.towers, amp=0.03, freq=1.5)
-            attach_fg_pulse(scene, ledger_3d.plinth, base_opacity=0.80, amp=0.14, freq=2.0)
+            attach_fg_pulse(scene, ledger_3d.plinth, base_opacity=0.88, amp=0.10, freq=2.0)
             attach_fg_pulse(scene, bars.rows[0], base_opacity=0.88, amp=0.10, freq=1.8)
             attach_fg_pulse(scene, formula_strip, base_opacity=0.90, amp=0.08, freq=2.0)
 
@@ -1251,7 +1234,7 @@ class S29bImpossible840(ShotScene):
 
         def _s29b_motion(scene):
             attach_fg_float(scene, gauge, amp=0.03, freq=1.4)
-            attach_fg_pulse(scene, short_rail, base_opacity=0.85, amp=0.15, freq=2.2)
+            attach_fg_pulse(scene, short_rail, base_opacity=0.88, amp=0.10, freq=2.2)
 
         show(
             self,

@@ -188,7 +188,7 @@ def bank_card_mockup(
     if brand_text:
         brand_mob = fit_arabic_text(
             str(brand_text), max_width=eff_w * 0.56, size=SIZE.body, color=C.CREAM, bg=card_color,
-            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Bold",
+            max_lines=1, aligned_edge=RIGHT, strict_single_line=True, weight="Regular",
         ).move_to([float(body.get_right()[0]) - eff_w * 0.34, float(body.get_top()[1]) - eff_h * 0.28, 0.0])
         parts.append(brand_mob)
     if number_text:
@@ -221,7 +221,7 @@ def _browser_chrome_bar(frame, eff_w: float, eff_h: float, show_controls: bool, 
         width=eff_w - 0.06, height=chrome_h,
         fill_color=C.SURFACE_DEEP, fill_opacity=0.0, stroke_width=0,
     ).move_to([0.0, float(frame.get_top()[1]) - chrome_h / 2.0 - 0.02, 0.0])
-    chrome_div = divider(color=C.CREAM, width=eff_w - 0.06, stroke_width=1.4, opacity=0.72).move_to(
+    chrome_div = divider(color=C.CREAM, width=eff_w - 0.06, stroke_width=1.4, opacity=0.85).move_to(
         [0.0, float(chrome_bar.get_bottom()[1]), 0.0]
     )
     parts: list = [chrome_bar, chrome_div]
@@ -389,7 +389,7 @@ def _s80_blocked_brand_row(brand: str, icon_name: str, brand_color: str) -> VGro
     x_ic = VGroup(xl1, xl2)
     gap_w = max(0.55, 4.35 - float(brand_grp.width) - float(x_ic.width))
     top_row = VGroup(brand_grp, x_ic).arrange(RIGHT, buff=gap_w, aligned_edge=ORIGIN)
-    rule = divider(color=CORAL, width=max(4.45, float(top_row.width)), stroke_width=1.8, opacity=0.45)
+    rule = divider(color=CORAL, width=max(4.45, float(top_row.width)), stroke_width=1.8, opacity=0.85)
     return VGroup(top_row, rule).arrange(DOWN, buff=0.14)
 
 
@@ -465,7 +465,7 @@ class S77AppBreaksDayOne(ShotScene):
         layout = rtl_row(phone_ui, left_col, buff=0.52, aligned_edge=ORIGIN)
         grid.place_in_body(layout, header_mob=hdr, gap=0.30)
 
-        attach_fg_pulse(self, phone_ui.bio_ring, base_opacity=0.55, amp=0.25, freq=2.4)
+        attach_fg_pulse(self, phone_ui.bio_ring, base_opacity=0.88, amp=0.10, freq=2.4)
 
         cine(
             self, p, hdr, [phone_ui, left_col],
@@ -513,8 +513,8 @@ class S78ThreeObstacles(ShotScene):
         hdr = grid.header_zone("ثلاث عقبات على الأرض", accent=GOLD, title_size=SIZE.main_title)
 
         (net_gauge, net_head, net_sub), (sys_visual, sys_head, sys_sub, rack_r, broken_link, x_mark), (train_ring, train_head, train_sub) = self._build_obstacle_gauges()
-        d1 = divider(color=C.BORDER, height=3.75, orientation="v", stroke_width=1.4, opacity=0.38)
-        d2 = divider(color=C.BORDER, height=3.75, orientation="v", stroke_width=1.4, opacity=0.38)
+        d1 = divider(color=C.BORDER, height=3.75, orientation="v", stroke_width=1.4, opacity=0.85)
+        d2 = divider(color=C.BORDER, height=3.75, orientation="v", stroke_width=1.4, opacity=0.85)
         icon_gap = 0.72
         d1.next_to(sys_visual, RIGHT, buff=icon_gap)
         net_gauge.next_to(d1, RIGHT, buff=icon_gap)
@@ -680,7 +680,7 @@ class S80GatewaysUnavailable(ShotScene):
         (r_title, stripe_row, paypal_row, global_cards, r_status), (l_title, pos_card, l_items) = self._build_gateway_columns()
 
         icon_gap, col_gap = 0.62, 0.58
-        vdiv = divider(color=C.BORDER, height=4.40, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=4.40, orientation="v", stroke_width=1.4, opacity=0.85)
         global_cards.next_to(vdiv, RIGHT, buff=icon_gap)
         pos_card.next_to(vdiv, LEFT, buff=icon_gap)
         pos_card.match_y(global_cards)
@@ -709,7 +709,7 @@ class S80GatewaysUnavailable(ShotScene):
         self.right_icon = global_cards
         self.left_icon = pos_card
 
-        attach_fg_pulse(self, r_rail, base_opacity=0.82, amp=0.16, freq=2.2)
+        attach_fg_pulse(self, r_rail, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [global_ui, vdiv, local_ui],
@@ -736,7 +736,7 @@ class S81QiGatewayFees(ShotScene):
             show_chip=True, show_digits=True, tilt_deg=(14, -18), bg=C.PANEL_DARK,
         )
         col_w = max(4.45, float(r_head.width))
-        r_rule = divider(color=GOLD, width=col_w, stroke_width=2.4, opacity=0.72)
+        r_rule = divider(color=GOLD, width=col_w, stroke_width=2.4, opacity=0.85)
         rate1 = ar_body_line(
             f"محلي: {ar_numeric_expr(EPISODE_FACTS.qi_local_commission_pct)}",
             size=SIZE.body, color=C.TEAL_LIGHT, max_width=col_w, alignment="RIGHT", strict_single_line=True, weight="NORMAL",
@@ -774,11 +774,11 @@ class S81QiGatewayFees(ShotScene):
         )
         for tick in chart.submobjects[-1].submobjects:
             tick.scale(1.22)
-        vdiv = divider(color=C.BORDER, height=max(terminal.height, chart.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(terminal.height, chart.height), orientation="v", stroke_width=1.4, opacity=0.85)
         layout = split_columns(terminal, chart, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
         grid.place_in_body(layout, header_mob=hdr, gap=0.36)
 
-        attach_fg_pulse(self, accent_rule, base_opacity=0.82, amp=0.16, freq=2.2)
+        attach_fg_pulse(self, accent_rule, base_opacity=0.88, amp=0.10, freq=2.2)
         attach_fg_float(self, qi_card, amp=0.035, freq=1.6)
 
         cine(
@@ -833,10 +833,10 @@ class S81bSaleEffect(ShotScene):
         l_rem = ar_body_line("يبقى 97,250 دينار", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=4.8, alignment="RIGHT", strict_single_line=True)
         left_col = rtl_stack(l_top, l_rate, l_bar, l_rem, buff=0.18, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=3.15, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=3.15, orientation="v", stroke_width=1.4, opacity=0.85)
         cols = split_columns(right_col, left_col, buff=0.52, aligned_edge=ORIGIN, divider=vdiv)
 
-        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
         setup_lbl = ar_body_line("التنصيب والربط: مجاناً · بلا اشتراك معلن", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True)
         setup_note = brand_lockup(load_product_logo("qi.svg"), setup_lbl, rtl=True, buff=0.22)
         footer = Group(foot_rule, setup_note).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
@@ -924,7 +924,7 @@ class S81cGatewayCapMiniApp(ShotScene):
         l_inner = Group(l_head, l_brand, l_mid, stack_bar).arrange(DOWN, buff=0.20, aligned_edge=RIGHT)
         left_unit = l_inner
 
-        vdiv = divider(color=C.BORDER, height=max(right_unit.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(right_unit.height, left_unit.height), orientation="v", stroke_width=1.4, opacity=0.85)
         comp = split_columns(right_unit, left_unit, buff=0.56, aligned_edge=UP, divider=vdiv)
         grid.place_in_body(comp, header_mob=hdr, gap=0.36)
         attach_fg_float(self, gw_card, amp=0.03, freq=1.5)
@@ -995,7 +995,7 @@ class S81dLocal(ShotScene):
         (chip, r_top, r_lbl, r_rem, r_bar), (qr_frame, qr_scan, l_top, l_lbl, l_rem, l_bar) = self._build_local_and_qr_sides()
 
         icon_gap = 0.50
-        vdiv = divider(color=C.BORDER, height=2.65, orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=2.65, orientation="v", stroke_width=1.4, opacity=0.85)
         r_top.next_to(vdiv, RIGHT, buff=icon_gap)
         l_top.next_to(vdiv, LEFT, buff=icon_gap)
         l_top.match_y(r_top)
@@ -1011,7 +1011,7 @@ class S81dLocal(ShotScene):
         cols = Group(right_col, vdiv, left_col)
         self.divider, self.right_icon, self.left_icon = vdiv, r_top, l_top
 
-        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
         foot_l1_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, color=C.TEAL_LIGHT, max_width=9.6, alignment="RIGHT", strict_single_line=True, weight="NORMAL")
         foot_l1 = brand_lockup(load_product_logo("qi.svg"), foot_l1_txt, rtl=True, buff=0.22)
         foot_l2 = ar_body_line(
@@ -1025,7 +1025,7 @@ class S81dLocal(ShotScene):
         clamp_scan_line_to_parent(qr_scan, qr_frame, pad_x=0.08, pad_y=0.12)
 
         attach_fg_scan_line(self, qr_scan, axis="y", span=min(0.56, float(qr_scan.scan_span)), speed=2.0)
-        attach_fg_pulse(self, chip, base_opacity=0.80, amp=0.18, freq=2.2)
+        attach_fg_pulse(self, chip, base_opacity=0.88, amp=0.10, freq=2.2)
 
         def _qr_sweep():
             return [
@@ -1066,7 +1066,7 @@ class S81d2Small(ShotScene):
             f"جوه {EPISODE_FACTS.qi_small_ticket_threshold_ar}",
             size=SIZE.body, weight="NORMAL", color=C.CREAM, max_width=4.8, alignment="RIGHT", strict_single_line=True,
         )
-        slider_track = divider(color=C.BORDER, width=4.4, stroke_width=2.4, opacity=0.75)
+        slider_track = divider(color=C.BORDER, width=4.4, stroke_width=2.4, opacity=0.85)
         slider_green = divider(color=GREEN, width=2.0, stroke_width=3.2, opacity=1.0).align_to(slider_track, RIGHT).match_y(slider_track)
         slider_knob = Circle(arc_center=slider_green.get_left() + RIGHT * 0.70, radius=0.14, color=GREEN, fill_color=C.CREAM, fill_opacity=1.0, stroke_width=3.0)
         slider = VGroup(slider_track, slider_green, slider_knob)
@@ -1088,10 +1088,10 @@ class S81d2Small(ShotScene):
         ).arrange(DOWN, buff=0.26, aligned_edge=RIGHT)
         left_col = rtl_stack(l_head, chk_rows, buff=0.36, aligned_edge=RIGHT)
 
-        vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.38)
+        vdiv = divider(color=C.BORDER, height=max(right_col.height, left_col.height), orientation="v", stroke_width=1.4, opacity=0.85)
         top_row = split_columns(right_col, left_col, buff=0.56, min_divider_buff=0.45, aligned_edge=ORIGIN, divider=vdiv)
 
-        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.45)
+        foot_rule = divider(color=TEAL, width=10.8, stroke_width=2.0, opacity=0.85)
         qi_tag_txt = ar_body_line("الدفع بواسطة كي · محفظة كي", size=SIZE.body, weight="NORMAL", color=C.TEAL_LIGHT, max_width=9.8, alignment="RIGHT", strict_single_line=True)
         qi_tag = brand_lockup(load_product_logo("qi.svg"), qi_tag_txt, rtl=True, buff=0.18)
         footer = Group(foot_rule, qi_tag).arrange(DOWN, buff=0.16, aligned_edge=RIGHT)
@@ -1099,7 +1099,7 @@ class S81d2Small(ShotScene):
         body = Group(top_row, footer).arrange(DOWN, buff=0.34)
         grid.place_in_body(body, header_mob=hdr, gap=0.52, valign="BOTTOM")
 
-        attach_fg_pulse(self, shield, base_opacity=0.18, amp=0.14, freq=2.2)
+        attach_fg_pulse(self, shield, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [right_col, vdiv, left_col, footer],
@@ -1154,7 +1154,7 @@ class S81eQiMerchantChannels(ShotScene):
         allow_latin: bool = False,
     ) -> tuple[Group, VMobject]:
         h_mob = ar_title(heading, size=SIZE.h2, color=accent, max_width=4.15, alignment="RIGHT", strict_single_line=True, allow_latin=allow_latin)
-        brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=not allow_latin, buff=0.20)
+        brand_grp = brand_lockup(load_product_logo(logo_file), h_mob, rtl=True, buff=0.20)
         dev_mob = cls._channel_device(device_kind, accent)
 
         bar_w = 4.25
@@ -1164,6 +1164,7 @@ class S81eQiMerchantChannels(ShotScene):
         bar_grp = VGroup(track, fill)
 
         txt_and_bar = rtl_stack(brand_grp, bar_grp, buff=0.14, aligned_edge=RIGHT)
+        bar_grp.align_to(txt_and_bar, RIGHT)
         dev_slot = Rectangle(width=1.12, height=1.68, fill_opacity=0, stroke_opacity=0)
         dev_mob.match_x(dev_slot).match_y(dev_slot)
         right_inner = rtl_row(Group(dev_slot, dev_mob), txt_and_bar, buff=0.24, aligned_edge=ORIGIN)
@@ -1180,7 +1181,7 @@ class S81eQiMerchantChannels(ShotScene):
         rate_inner.align_to(rate_slot, RIGHT).match_y(rate_slot)
         left_cell = Group(rate_slot, rate_inner)
 
-        vsep = divider(color=C.BORDER, height=0.96, orientation="v", stroke_width=1.4, opacity=0.38)
+        vsep = divider(color=C.BORDER, height=0.96, orientation="v", stroke_width=1.4, opacity=0.85)
         return split_columns(right_cell, left_cell, buff=0.44, aligned_edge=ORIGIN, divider=vsep), fill
 
     def construct(self):
@@ -1194,8 +1195,8 @@ class S81eQiMerchantChannels(ShotScene):
         r2, b2 = self._channel_row("محفظة كي", [f"كي: {ar_numeric_expr('0%')}", f"محلي: {ar_numeric_expr('0.5%')}"], C.GOLD_LIGHT, 0.14, logo_file="qi.svg", device_kind="qr")
         r3, b3 = self._channel_row("SuperQi", [f"بوابة: {ar_numeric_expr('1%')}", f"منصة: {mini_range}"], C.SKY_TINT, 0.92, logo_file="superqi.png", device_kind="phone", allow_latin=True)
 
-        h1 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
-        h2 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.36)
+        h1 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.85)
+        h2 = divider(color=GOLD, width=10.65, stroke_width=1.8, opacity=0.85)
         table = rtl_stack(r1, h1, r2, h2, r3, buff=0.14, aligned_edge=RIGHT)
         grid.place_in_body(table, header_mob=hdr, gap=0.28)
 
@@ -1389,7 +1390,7 @@ class S83NoDisputeMechanism(ShotScene):
 
         pkts_r = attach_fg_flow_packets(self, rail_r, color=GOLD, count=2, radius=0.055, speed=0.55)
         pkts_l = attach_fg_flow_packets(self, rail_l, color=SKY, count=2, radius=0.055, speed=0.55)
-        attach_fg_pulse(self, gap_q, base_opacity=0.80, amp=0.18, freq=2.4)
+        attach_fg_pulse(self, gap_q, base_opacity=0.88, amp=0.10, freq=2.4)
         attach_fg_float(self, r_model, amp=0.03, freq=1.6)
         attach_fg_float(self, l_model, amp=0.03, freq=1.6, phase=math.pi)
 
@@ -1400,7 +1401,7 @@ class S83NoDisputeMechanism(ShotScene):
                 lambda: [Flash(gap_q.get_center(), color=CORAL, line_length=0.26, flash_radius=0.56, run_time=0.65), Indicate(gap_beacon, color=CORAL, scale_factor=1.16, run_time=0.75)],
             ),
             place_head=False,
-            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), *fg_pulse(pkts_r, base_opacity=0.84, amp=0.14)],
+            fg_motion=[("pulse", gap_beacon, {"base_opacity": 0.86, "amp": 0.12, "freq": 2.2, "scale_amp": 0.05}), *fg_pulse(pkts_r, base_opacity=0.88, amp=0.10)],
         )
 
 
@@ -1518,7 +1519,7 @@ class S85WhoIsResponsible(ShotScene):
         layout = rtl_row(right_col, radar, left_col, buff=0.40)
         grid.place_in_body(layout, header_mob=hdr, gap=0.56)
 
-        attach_fg_pulse(self, q_center, base_opacity=0.84, amp=0.14, freq=2.2)
+        attach_fg_pulse(self, q_center, base_opacity=0.88, amp=0.10, freq=2.2)
 
         cine(
             self, p, hdr, [right_col, radar, left_col],

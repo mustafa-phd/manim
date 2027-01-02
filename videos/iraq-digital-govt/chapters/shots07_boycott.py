@@ -151,7 +151,7 @@ class S45BoycottBlocs(ShotScene):
         sec_hdr = ar_title("كتل أخرى", size=SIZE.subhead, color=C.SKY_TINT, max_width=3.8, alignment="RIGHT", max_lines=1, strict_single_line=True)
         sec_b1 = _ch07_bullet_line("بدر ومستقلون", SKY, max_width=3.9, size=SIZE.body)
         sec_b2 = _ch07_bullet_line("مواقف متفرقة", SKY, max_width=3.9, size=SIZE.body)
-        panel_content = rtl_stack(sec_hdr, divider(color=SKY, width=3.6, opacity=0.48, stroke_width=1.6), sec_b1, sec_b2, buff=0.28, aligned_edge=RIGHT)
+        panel_content = rtl_stack(sec_hdr, divider(color=SKY, width=3.6, opacity=0.85, stroke_width=1.6), sec_b1, sec_b2, buff=0.28, aligned_edge=RIGHT)
         others_rail = divider(color=SKY, width=0.09, height=float(panel_content.height), orientation="v", style="bar", opacity=0.95)
         others_col = rtl_row(others_rail, panel_content, buff=0.26, aligned_edge=UP)
         return bars, seat_tiles, seats_caption, named_col, others_rail, others_col
@@ -167,7 +167,7 @@ class S45BoycottBlocs(ShotScene):
         hdr = grid.header_zone("من قاطع جلسة التصويت؟", accent=GOLD, title_size=SIZE.main_title)
         bars, seat_tiles, seats_caption, named_col, others_rail, others_col = self._build_named_and_others_columns()
 
-        v_div = divider(color=GOLD, height=3.80, orientation="v", stroke_width=1.8, opacity=0.38)
+        v_div = divider(color=GOLD, height=3.80, orientation="v", stroke_width=1.8, opacity=0.85)
         split = split_columns(named_col, others_col, buff=0.48, aligned_edge=ORIGIN, divider=v_div)
         grid.place_in_body(split, header_mob=hdr, gap=0.22)
 
@@ -184,7 +184,7 @@ class S45BoycottBlocs(ShotScene):
                 LaggedStart(*[Indicate(r, color=GOLD, scale_factor=1.03) for r in bars.rows], lag_ratio=0.16, run_time=0.90),
                 Indicate(others_col, color=CORAL, scale_factor=1.05, run_time=0.80),
             ),
-            fg_motion=[*fg_float_pulse(seat_tiles, bars.rows[0], base_opacity=0.88, pulse_amp=0.10), *fg_pulse(others_rail, base_opacity=0.82, amp=0.16, freq=2.2, phase=1.1)],
+            fg_motion=[*fg_float_pulse(seat_tiles, bars.rows[0], base_opacity=0.88, pulse_amp=0.10), *fg_pulse(others_rail, base_opacity=0.88, amp=0.10, freq=2.2, phase=1.1)],
         )
 
 
@@ -277,7 +277,7 @@ class S47Attendance261(ShotScene):
 
         k_pres, k_abs, k_tot = _kpi("261", "حاضر", TEAL, 54), _kpi("68", "غائب", CORAL, 48), _kpi("329", "مقعداً", GOLD, 46)
         kpis = rtl_stack(k_pres, k_abs, k_tot, buff=0.20, aligned_edge=RIGHT)
-        vsep = divider(color=GOLD, height=2.25, orientation="v", stroke_width=1.6, opacity=0.40)
+        vsep = divider(color=GOLD, height=2.25, orientation="v", stroke_width=1.6, opacity=0.85)
         top_split = split_columns(hemi, kpis, buff=1.05, aligned_edge=ORIGIN, divider=vsep)
 
         bars = bar_chart_rtl(
@@ -300,7 +300,7 @@ class S47Attendance261(ShotScene):
                 Flash(hemi.get_center(), color=TEAL, line_length=0.20, flash_radius=0.95, run_time=0.60),
                 LaggedStart(Indicate(k_pres, color=TEAL, scale_factor=1.06), Indicate(k_abs, color=CORAL, scale_factor=1.06), lag_ratio=0.22, run_time=0.90),
             ),
-            fg_motion=[*fg_float_pulse(hemi, hemi[1], base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2), *fg_pulse(k_pres[0], base_opacity=0.85, amp=0.14, phase=1.0)],
+            fg_motion=[*fg_float_pulse(hemi, hemi[1], base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2), *fg_pulse(k_pres[0], base_opacity=0.88, amp=0.10, phase=1.0)],
         )
 
 
@@ -341,7 +341,7 @@ class S48BoycottersVsAbsent(ShotScene):
         )
         body = rtl_stack(bars, strip_grp, gap_row, buff=0.28, aligned_edge=RIGHT)
         grid.place_in_body(body, header_mob=hdr, gap=0.16)
-        attach_fg_pulse(self, gold_bracket, base_opacity=0.72, amp=0.24, freq=2.6)
+        attach_fg_pulse(self, gold_bracket, base_opacity=0.88, amp=0.10, freq=2.6)
 
         cine(
             self, plate_mob,
@@ -353,7 +353,7 @@ class S48BoycottersVsAbsent(ShotScene):
                 Indicate(gold_bracket, color=GOLD, scale_factor=1.06, run_time=0.85),
                 Indicate(gap_row, color=GOLD, scale_factor=1.06, run_time=0.85),
             ),
-            fg_motion=[*fg_pulse(seat_strip[:9], base_opacity=0.85, amp=0.15, freq=2.4), *fg_float(seat_strip[9:], amp=0.022)],
+            fg_motion=[*fg_pulse(seat_strip[:9], base_opacity=0.88, amp=0.10, freq=2.4), *fg_float(seat_strip[9:], amp=0.022)],
         )
 
 
@@ -380,7 +380,7 @@ class S49QuotaFear(ShotScene):
         def _gate_col(title: str, b1: str, b2: str, col: str, rail_w: float) -> VGroup:
             stk = rtl_stack(
                 ar_title(title, size=SIZE.h2, color=col, max_width=3.85, alignment="RIGHT", max_lines=1, strict_single_line=True),
-                divider(color=col, width=3.45, opacity=0.5, stroke_width=1.6),
+                divider(color=col, width=3.45, opacity=0.85, stroke_width=1.6),
                 _ch07_bullet_line(b1, col, max_width=3.85, size=26),
                 _ch07_bullet_line(b2, col, max_width=3.85, size=26),
                 buff=0.30, aligned_edge=RIGHT,
@@ -399,7 +399,7 @@ class S49QuotaFear(ShotScene):
                 Flash(glow_ring.get_center(), color=GOLD, line_length=0.20, flash_radius=0.85, run_time=0.60),
                 Indicate(gate_prop, color=GOLD, scale_factor=1.05, run_time=0.85),
             ),
-            fg_motion=fg_float_pulse(gate_prop, glow_ring, amp=0.032, base_opacity=0.60, pulse_amp=0.28, pulse_freq=2.4),
+            fg_motion=fg_float_pulse(gate_prop, glow_ring, amp=0.032, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.4),
         )
 
 
@@ -438,7 +438,7 @@ class S50YasiriWarning(ShotScene):
 
         dept_row = rtl_row(
             divider(color=GOLD, width=0.045, height=0.48, orientation="v", style="bar", opacity=0.95),
-            ar_scaled(EPISODE_FACTS.yasiri_departments_min_ar, size=26, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", weight="BOLD"),
+            ar_scaled(EPISODE_FACTS.yasiri_departments_min_ar, size=26, color=C.GOLD_LIGHT, max_width=5.4, alignment="RIGHT", weight="Regular"),
             buff=0.14,
         )
         sect_row = rtl_row(
@@ -468,7 +468,7 @@ class S50YasiriWarning(ShotScene):
         title_mob = ar_title("تحذير من التوسع الهيكلي", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
         speaker_lbl, apex, tier2, org_tree, dept_row, sect_row, caveat_lbl = self._build_org_pyramid_and_metrics()
 
-        hl = fitted_rule([speaker_lbl, org_tree, dept_row, sect_row], color=CORAL, opacity=0.45, stroke_width=1.6, max_width=6.9)
+        hl = fitted_rule([speaker_lbl, org_tree, dept_row, sect_row], color=CORAL, opacity=0.85, stroke_width=1.6, max_width=6.9)
         col = rtl_stack(speaker_lbl, hl, org_tree, dept_row, sect_row, caveat_lbl, buff=0.20, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, title_gap=0.58)
 
@@ -482,7 +482,7 @@ class S50YasiriWarning(ShotScene):
                 Indicate(org_tree, color=GOLD, scale_factor=1.05, run_time=0.85),
                 LaggedStart(Indicate(dept_row, color=CORAL, scale_factor=1.05), Indicate(sect_row, color=GOLD, scale_factor=1.05), lag_ratio=0.22, run_time=0.90),
             ),
-            fg_motion=[*fg_float_pulse(org_tree, apex, amp=0.025, freq=1.6, base_opacity=0.86, pulse_amp=0.14, pulse_freq=2.2), *fg_pulse(tier2, base_opacity=0.84, amp=0.14, phase=1.0)],
+            fg_motion=[*fg_float_pulse(org_tree, apex, amp=0.025, freq=1.6, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2), *fg_pulse(tier2, base_opacity=0.88, amp=0.10, phase=1.0)],
         )
 
 
@@ -501,7 +501,7 @@ class S51CountingUnits(ShotScene):
         )
         grid25 = _unit_grid(5, 5, GOLD, cell=0.31, gap=0.09)
         r_sub = _ch07_bullet_line("العدّ بالأقسام", GOLD, max_width=4.8, size=SIZE.body)
-        r_rule = fitted_rule([r_head, grid25, r_sub], color=GOLD, opacity=0.48, stroke_width=1.6, max_width=4.7)
+        r_rule = fitted_rule([r_head, grid25, r_sub], color=GOLD, opacity=0.85, stroke_width=1.6, max_width=4.7)
 
         l_head = rtl_row(
             ar_body_line("أكثر من", size=28, color=C.TEXT_SOFT, max_width=1.8, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="NORMAL"),
@@ -511,13 +511,13 @@ class S51CountingUnits(ShotScene):
         )
         grid75 = _unit_grid(15, 5, CORAL, cell=0.22, gap=0.075)
         l_sub = _ch07_bullet_line("العدّ بالشعب", CORAL, max_width=4.8, size=SIZE.body)
-        l_rule = fitted_rule([l_head, grid75, l_sub], color=CORAL, opacity=0.48, stroke_width=1.6, max_width=4.7)
+        l_rule = fitted_rule([l_head, grid75, l_sub], color=CORAL, opacity=0.85, stroke_width=1.6, max_width=4.7)
 
-        sep = divider(color=GOLD, width=0.03, height=3.85, orientation="v", style="bar", opacity=0.95)
+        sep = divider(color=GOLD, width=0.03, height=3.45, orientation="v", style="bar", opacity=0.95)
         r_top = rtl_stack(r_head, r_rule, buff=0.18, aligned_edge=RIGHT)
         l_top = rtl_stack(l_head, l_rule, buff=0.18, aligned_edge=RIGHT)
-        r_body = centered_stack(r_top, grid25, r_sub, buff=0.30)
-        l_body = centered_stack(l_top, grid75, l_sub, buff=0.30)
+        r_body = centered_stack(r_top, grid25, r_sub, buff=0.28)
+        l_body = centered_stack(l_top, grid75, l_sub, buff=0.28)
         r_body.title_mob, r_body.visual = r_top, grid25
         l_body.title_mob, l_body.visual = l_top, grid75
 
@@ -525,12 +525,15 @@ class S51CountingUnits(ShotScene):
         low_rule = r_rule if float(r_rule.get_bottom()[1]) <= float(l_rule.get_bottom()[1]) else l_rule
         r_top.align_to(low_rule, DOWN)
         l_top.align_to(low_rule, DOWN)
-        grid25.next_to(low_rule, DOWN, buff=0.30, coor_mask=[0, 1, 0])
+        grid25.next_to(low_rule, DOWN, buff=0.28, coor_mask=[0, 1, 0])
         grid75.match_y(grid25)
         low_grid = grid25 if float(grid25.get_bottom()[1]) <= float(grid75.get_bottom()[1]) else grid75
-        r_sub.next_to(low_grid, DOWN, buff=0.28, coor_mask=[0, 1, 0])
-        l_sub.next_to(low_grid, DOWN, buff=0.28, coor_mask=[0, 1, 0])
-        sep.match_y(split)
+        r_sub.next_to(low_grid, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+        l_sub.next_to(low_grid, DOWN, buff=0.26, coor_mask=[0, 1, 0])
+        col_top_y = max(float(r_top.get_top()[1]), float(l_top.get_top()[1]))
+        col_bot_y = min(float(r_sub.get_bottom()[1]), float(l_sub.get_bottom()[1]))
+        sep.stretch_to_fit_height(max(1.8, col_top_y - col_bot_y - 0.16))
+        sep.match_y(VGroup(r_top, l_top, r_sub, l_sub))
         return split, r_body, l_body, sep, grid25, grid75, r_rule, l_rule
 
     def construct(self):
@@ -543,14 +546,14 @@ class S51CountingUnits(ShotScene):
         split, right_col, left_col, sep, grid25, grid75, r_rule, l_rule = self._build_unit_comparison_columns()
 
         caveat_note = ar_scaled(EPISODE_FACTS.yasiri_secondary_source_caveat_ar, size=24, color=C.TEXT_SOFT, max_width=10.4, alignment="CENTER")
-        grid.place_in_body(VGroup(split, caveat_note).arrange(DOWN, buff=0.22), header_mob=hdr, gap=0.18)
+        grid.place_in_body(VGroup(split, caveat_note).arrange(DOWN, buff=0.38), header_mob=hdr, gap=0.18)
         self.divider, self.right_icon, self.left_icon = sep, grid25, grid75
 
         cine(
             self, plate_mob,
             [(hdr, "right", "s51.unit"), (right_col, "grow", "s51.departments"), (sep, "create", "s51.departments"), (VGroup(left_col, caveat_note), "grow", "s51.over75")],
             motion=lambda scene: scene.play(LaggedStart(Indicate(grid25, color=TEAL, scale_factor=1.06), Indicate(grid75, color=CORAL, scale_factor=1.06), lag_ratio=0.25, run_time=0.95)),
-            fg_motion=[*fg_float(grid25, amp=0.028, phase=0.0), *fg_float_pulse(grid75, r_rule, amp=0.028, phase=1.4, base_opacity=0.72, pulse_amp=0.22, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(l_rule, base_opacity=0.72, amp=0.22, freq=2.2, phase=1.2)],
+            fg_motion=[*fg_float(grid25, amp=0.028, phase=0.0), *fg_float_pulse(grid75, r_rule, amp=0.028, phase=1.4, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2, pulse_phase=0.0), *fg_pulse(l_rule, base_opacity=0.88, amp=0.10, freq=2.2, phase=1.2)],
         )
 
 
@@ -575,7 +578,7 @@ class S52Number950vs590(ShotScene):
                 bignum(num_txt, size=56, color=col), buff=0.14,
             )
             meta = rtl_stack(
-                head_row, divider(color=col, width=2.75, opacity=0.48, stroke_width=1.6),
+                head_row, divider(color=col, width=2.75, opacity=0.85, stroke_width=1.6),
                 _ch07_bullet_line(sub1, col, max_width=2.95, size=26),
                 _ch07_bullet_line(sub2, sub2_col or col, max_width=2.95, size=26),
                 buff=0.22, aligned_edge=RIGHT,
@@ -587,7 +590,7 @@ class S52Number950vs590(ShotScene):
         swap_txt = bignum("⇄", size=46, color=C.CREAM)
         clash = takeaway_strip("خطأ استشهاد أم وثيقة أخرى لم تُنشر؟", GOLD, width=11.10)
         grid.place_in_body(rtl_stack(rtl_row(doc_950, swap_txt, doc_590, buff=0.28), clash, buff=0.40, aligned_edge=RIGHT), header_mob=hdr, gap=0.24)
-        attach_fg_pulse(self, swap_txt, base_opacity=0.84, amp=0.14, freq=2.8)
+        attach_fg_pulse(self, swap_txt, base_opacity=0.88, amp=0.10, freq=2.8)
 
         cine(
             self, plate_mob,
@@ -648,7 +651,7 @@ class S52bStaff300to600(ShotScene):
                 Indicate(staff_caveat, color=GOLD, scale_factor=1.03, run_time=0.85),
                 Indicate(q_note, color=CORAL, scale_factor=1.03, run_time=0.85),
             ),
-            fg_motion=[*fg_pulse(blocks[:6], base_opacity=0.85, amp=0.15, freq=2.6), *fg_float(blocks[:6], amp=0.025, freq=1.8)],
+            fg_motion=[*fg_pulse(blocks[:6], base_opacity=0.88, amp=0.10, freq=2.6), *fg_float(blocks[:6], amp=0.025, freq=1.8)],
         )
 
 
@@ -668,16 +671,16 @@ class S53PostsBeforeBudget(ShotScene):
 
         ledger_doc = dossier_3d(width=1.75, depth=0.24, cover_color=C.SURFACE_ELEVATED, accent=GOLD, clause_lines=4, tilt_deg=(14, -20))
         r_hero = ar_title("بلا ميزانية", size=SIZE.card_title, color=C.GOLD_LIGHT, max_width=3.80, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        redact_lbl = ar("؟؟؟ د.ع", size=38, color=C.CREAM)
+        redact_lbl = ar("؟؟؟ د.ع", size=38, color=C.CREAM, weight="BOLD")
         redact_row = rtl_row(divider(color=CORAL, width=0.07, height=max(0.50, float(redact_lbl.height) + 0.08), orientation="v", style="bar", opacity=0.95), redact_lbl, buff=0.18)
-        redact_rule = divider(color=CORAL, width=3.40, opacity=0.72, stroke_width=1.6)
+        redact_rule = divider(color=CORAL, width=3.40, opacity=0.85, stroke_width=1.6)
         redact_grp = rtl_stack(redact_row, redact_rule, buff=0.10, aligned_edge=RIGHT)
         r_sub = ar_body_line("جدول الكلفة غير منشور", size=SIZE.body, color=C.TEXT_SOFT, max_width=3.80, alignment="RIGHT", strict_single_line=True)
-        ledger_prop = rtl_row(ledger_doc, rtl_stack(r_hero, divider(color=GOLD, width=3.60, opacity=0.48, stroke_width=1.6), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT), buff=0.28, aligned_edge=ORIGIN)
+        ledger_prop = rtl_row(ledger_doc, rtl_stack(r_hero, divider(color=GOLD, width=3.60, opacity=0.85, stroke_width=1.6), redact_grp, r_sub, buff=0.24, aligned_edge=RIGHT), buff=0.28, aligned_edge=ORIGIN)
 
         l_stack = rtl_stack(
             ar_title("كلفة مجهولة", size=SIZE.h2, color=C.CORAL_TINT, max_width=4.40, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            divider(color=CORAL, width=4.15, opacity=0.48, stroke_width=1.6),
+            divider(color=CORAL, width=4.15, opacity=0.85, stroke_width=1.6),
             _ch07_bullet_line("مناصب ورواتب", CORAL, max_width=4.40, size=26),
             _ch07_bullet_line("بلا كلفة معلنة", CORAL, max_width=4.40, size=26),
             _ch07_bullet_line("من أين تُدفع؟", GOLD, max_width=4.40, size=26),
@@ -693,7 +696,7 @@ class S53PostsBeforeBudget(ShotScene):
                 Indicate(redact_grp, color=CORAL, scale_factor=1.08, run_time=0.85),
                 Flash(ledger_doc.get_center(), color=GOLD, line_length=0.20, flash_radius=1.00, run_time=0.65),
             ),
-            fg_motion=fg_float_pulse(ledger_doc, redact_rule, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.6),
+            fg_motion=fg_float_pulse(ledger_doc, redact_rule, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.6),
         )
 
 
@@ -712,7 +715,7 @@ class S53BBudgetTax10(ShotScene):
         grid = rtl_grid()
         portrait = framed_portrait_clean("نبيل المرسومي.png", width=3.60, height=5.40, border=GOLD, border_width=10, focus=(0.50, 0.26))
         title_mob = ar_title("ضريبة النقال والإنترنت", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
+        speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="Regular")
         phone = smartphone_mockup(
             accent=TEAL, badge_text="10%", title_text="النقال", sub_text=None, icon_name="phone-fill",
             width=1.80, height=3.90, show_qr=False, show_chip=False, show_bars=False, title_size=30, sub_size=24, badge_size=34,
@@ -720,16 +723,16 @@ class S53BBudgetTax10(ShotScene):
         tax_row = rtl_row(
             divider(color=TEAL, width=0.045, height=0.50, orientation="v", style="bar", opacity=0.95),
             pct_num("10%", size=38, color=C.TEAL_TINT, weight="BOLD"),
-            ar_scaled("نقال وإنترنت", size=SIZE.body, color=C.CREAM, max_width=2.8, alignment="RIGHT", weight="SEMIBOLD"),
+            ar_scaled("نقال وإنترنت", size=SIZE.body, color=C.CREAM, max_width=2.8, alignment="RIGHT", weight="Regular"),
             buff=0.14,
         )
         b1 = _ch07_bullet_scaled("ضمن مسودة موازنة 2027", GOLD, max_width=4.85, size=24, weight="NORMAL")
         b2 = _ch07_bullet_scaled("هل تفرض عبئاً جديداً؟", CORAL, max_width=4.85, size=24, weight="NORMAL")
-        hl_s53b = divider(color=GOLD, width=6.8, opacity=0.45, stroke_width=1.6)
+        hl_s53b = divider(color=GOLD, width=6.8, opacity=0.85, stroke_width=1.6)
         col = rtl_stack(speaker_name, hl_s53b, rtl_row(phone, rtl_stack(tax_row, b1, b2, buff=0.28, aligned_edge=RIGHT), buff=0.44), buff=0.22, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=GOLD, title_gap=0.52)
 
-        s53b_fg = fg_float_pulse(phone, tax_row[0], amp=0.038, freq=1.6, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2)
+        s53b_fg = fg_float_pulse(phone, tax_row[0], amp=0.038, freq=1.6, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)
         if getattr(phone, "bio_ring", None) is not None:
             s53b_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
@@ -770,7 +773,7 @@ class S53EBudgetSessionDates(ShotScene):
         stamp = rtl_stack(ar_title("بلا تصويت — 29/12", size=SIZE.h2, color=C.CORAL_TINT, max_width=4.20, alignment="RIGHT", max_lines=1, strict_single_line=True), stamp_bg, buff=0.10, aligned_edge=RIGHT)
         doc_content = rtl_stack(
             ar_title("حالة موازنة 2027", size=SIZE.subhead, color=C.CREAM, max_width=4.8, alignment="RIGHT", max_lines=1, strict_single_line=True),
-            divider(color=CORAL, width=4.4, opacity=0.55, stroke_width=1.6),
+            divider(color=CORAL, width=4.4, opacity=0.85, stroke_width=1.6),
             _ch07_bullet_line(BUDGET_2027_UNVOTED_SHORT_AR, CORAL, max_width=4.8, size=26),
             _ch07_bullet_line(f"حتى {EPISODE_FACTS.budget_2027_cabinet_session_date_ar}", GOLD, max_width=4.8, size=26),
             stamp, buff=0.26, aligned_edge=RIGHT,
@@ -792,7 +795,7 @@ class S53EBudgetSessionDates(ShotScene):
                 ShowPassingFlash(tl_line.copy().set_stroke(GOLD, width=5.0), time_width=0.45, run_time=0.90),
                 Indicate(stamp_bg, color=CORAL, scale_factor=1.08, run_time=0.85),
             ),
-            fg_motion=fg_float_pulse(summary, stamp_bg, amp=0.025, base_opacity=0.78, pulse_amp=0.20, pulse_freq=2.6),
+            fg_motion=fg_float_pulse(summary, stamp_bg, amp=0.025, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.6),
         )
 
 
@@ -812,7 +815,7 @@ class S53FCelebrityAdFees(ShotScene):
         grid = rtl_grid()
         portrait = framed_portrait_clean("نبيل المرسومي.png", width=3.60, height=5.40, border=CORAL, border_width=10, focus=(0.50, 0.26))
         title_mob = ar_title("رسوم إعلانات المشاهير", size=SIZE.main_title, color=C.CREAM, max_width=grid.safe_x - grid.LOGO_CLEAR_LEFT_X, alignment="RIGHT", max_lines=1, strict_single_line=True, weight="BOLD")
-        speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="SEMIBOLD")
+        speaker_name = ar_scaled("نبيل المرسومي — خبير اقتصادي", size=SIZE.body, color=C.GOLD_LIGHT, max_width=7.1, alignment="RIGHT", weight="Regular")
         phone = smartphone_mockup(
             accent=CORAL, badge_text="؟", title_text="إعلان", sub_text=None, icon_name="megaphone-fill",
             width=1.88, height=4.08, show_qr=False, show_chip=False, show_bars=False, title_size=34, sub_size=24, badge_size=36,
@@ -824,12 +827,12 @@ class S53FCelebrityAdFees(ShotScene):
         )
         l_b1 = _ch07_bullet_scaled("رسوم مقترحة على الإعلانات", GOLD, max_width=4.85, size=24, weight="NORMAL")
         l_b2 = _ch07_bullet_scaled("مسودة بلا رقم منشور", C.CREAM, max_width=4.85, size=24, weight="NORMAL")
-        hl_s53f = divider(color=CORAL, width=6.8, opacity=0.48, stroke_width=1.6)
+        hl_s53f = divider(color=CORAL, width=6.8, opacity=0.85, stroke_width=1.6)
         col = rtl_stack(speaker_name, hl_s53f, rtl_row(phone, rtl_stack(hero_row, l_b1, l_b2, buff=0.28, aligned_edge=RIGHT), buff=0.44), buff=0.24, aligned_edge=RIGHT)
         hdr, col = _ch07_layout_portrait_shot(grid, portrait, title_mob, col, accent=CORAL, header_gap=0.22, full_width_header=True)
         col.align_to(portrait, UP)
 
-        s53f_fg = fg_float_pulse(phone, hero_row[0], amp=0.038, freq=1.6, base_opacity=0.84, pulse_amp=0.14, pulse_freq=2.2)
+        s53f_fg = fg_float_pulse(phone, hero_row[0], amp=0.038, freq=1.6, base_opacity=0.88, pulse_amp=0.10, pulse_freq=2.2)
         if getattr(phone, "bio_ring", None) is not None:
             s53f_fg.append(("pulse", phone.bio_ring, {"base_opacity": 0.82, "amp": 0.16, "freq": 2.0, "phase": 1.0}))
 
@@ -870,7 +873,7 @@ class S53CArticle19Retain80(ShotScene):
         gauge_unit = VGroup(orbit_ring, gauge)
 
         art_title = ar_title(BUDGET_2027_ARTICLE19_TITLE_AR, size=SIZE.h2, color=C.GOLD_LIGHT, max_width=6.0, alignment="RIGHT", max_lines=1, strict_single_line=True)
-        detail_hl = divider(color=GOLD, width=5.8, opacity=0.48, stroke_width=1.6)
+        detail_hl = divider(color=GOLD, width=5.8, opacity=0.85, stroke_width=1.6)
         p1 = _ch07_bullet_line("فرض وتعديل الرسوم", GOLD, max_width=6.0, size=26)
         p2 = _ch07_bullet_line("للمحافظين والوزراء", TEAL, max_width=6.0, size=26)
 
@@ -936,7 +939,7 @@ class S53DTax20CancelledVs10(ShotScene):
         )
         basis = takeaway_strip(TAX_BASIS_HEDGED_STRIP_AR, GOLD, width=11.10)
         grid.place_in_body(rtl_stack(stamps_row, bars, caliper_grp, basis, buff=0.26, aligned_edge=RIGHT), header_mob=hdr, gap=0.18)
-        attach_fg_pulse(self, cal_lbl, base_opacity=0.82, amp=0.16, freq=2.4)
+        attach_fg_pulse(self, cal_lbl, base_opacity=0.88, amp=0.10, freq=2.4)
 
         cine(
             self, plate_mob,
@@ -949,5 +952,5 @@ class S53DTax20CancelledVs10(ShotScene):
                 ShowPassingFlash(cal_l.copy().set_stroke(GOLD, width=4.5), time_width=0.5, run_time=0.85),
                 Circumscribe(basis, color=GOLD, fade_out=True, run_time=0.85),
             ),
-            fg_motion=[*fg_pulse(cap_l, base_opacity=0.85, amp=0.15, freq=2.4), *fg_pulse(cap_r, base_opacity=0.85, amp=0.15, freq=2.4, phase=1.2)],
+            fg_motion=[*fg_pulse(cap_l, base_opacity=0.88, amp=0.10, freq=2.4), *fg_pulse(cap_r, base_opacity=0.88, amp=0.10, freq=2.4, phase=1.2)],
         )

@@ -105,6 +105,7 @@ from components.tokens import (
     fit_box_with_font_tracking,
     is_text_mobject,
     is_world_3d_mob,
+    safe_ui_opacity,
 )
 
 REAL_ROOT = REPO_ROOT / "assets" / "real"
@@ -582,12 +583,29 @@ def attach_fg_scan_line(
     return updaters[0] if len(updaters) == 1 else updaters
 
 
+def _resolve_pulse_hex(color_val) -> str | None:
+    """Normalize a Manim color object or hex string to `#RRGGBB`, or return None."""
+    if color_val is None:
+        return None
+    if hasattr(color_val, "to_hex"):
+        try:
+            color_val = color_val.to_hex()
+        except Exception:
+            color_val = str(color_val)
+    s = str(color_val).strip()
+    if s.startswith("#") and len(s) in (4, 7):
+        if len(s) == 4:
+            s = "#" + "".join(ch * 2 for ch in s[1:])
+        return s.upper()
+    return None
+
+
 def attach_fg_pulse(
     scene,
     mob,
     *,
-    base_opacity: float = 0.35,
-    amp: float = 0.22,
+    base_opacity: float = 0.88,
+    amp: float = 0.10,
     freq: float = 2.2,
     phase: float = 0.0,
     scale_amp: float = 0.0,
@@ -596,6 +614,8 @@ def attach_fg_pulse(
 
     Skips in static `animate_mode=False`. When `mob` is a composite graphic containing 2D Arabic
     text, resolves and animates only its non-text visual subtrees so typography never jitters.
+    Every leaf stroke and fill opacity is clamped dynamically against `safe_ui_opacity()` so
+    pulse troughs never drop below WCAG 2.2 SC 1.4.11 (>= 3.0:1) or APCA (|Lc| >= 45).
     """
     if mob is None or not getattr(scene, "animate_mode", False):
         return None
@@ -607,6 +627,7 @@ def attach_fg_pulse(
     freq_f = float(freq)
     phase_f = float(phase)
     sc_amp = max(0.0, float(scale_amp))
+    bg_hex = _resolve_pulse_hex(getattr(getattr(scene, "camera", None), "background_color", None)) or C.BG
     updaters = []
     for target in targets:
         target_is_3d = is_world_3d_mob(target, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=True) or hasattr(
@@ -629,9 +650,25 @@ def attach_fg_pulse(
                 or is_world_3d_mob(leaf, three_d_types=THREE_D_PRIMITIVE_TYPES, recursive=False)
                 or hasattr(leaf, "_faceted_face_colors")
             )
-            leaf_specs.append((leaf, has_stroke, f_op, is_3d_leaf))
+            stroke_hex = (
+                _resolve_pulse_hex(
+                    getattr(leaf, "get_stroke_color", lambda: getattr(leaf, "stroke_color", None))()
+                )
+                if has_stroke
+                else None
+            )
+            fill_hex = (
+                _resolve_pulse_hex(
+                    getattr(leaf, "get_fill_color", lambda: getattr(leaf, "fill_color", None))()
+                )
+                if (not is_3d_leaf and f_op > 0.01)
+                else None
+            )
+            min_stroke_op = safe_ui_opacity(stroke_hex, bg_hex, 0.0) if stroke_hex else 0.80
+            min_fill_op = safe_ui_opacity(fill_hex, bg_hex, 0.0) if fill_hex else 0.80
+            leaf_specs.append((leaf, has_stroke, f_op, is_3d_leaf, min_stroke_op, min_fill_op))
 
-        has_any_stroke = any(hs for _lf, hs, _fo, _is3d in leaf_specs)
+        has_any_stroke = any(hs for _lf, hs, _fo, _is3d, _ms, _mf in leaf_specs)
         eff_sc_amp = sc_amp if sc_amp > 0.0 else (0.025 if (target_is_3d and not has_any_stroke) else 0.0)
         state = {"t": phase_f, "prev_scale": 1.0, "specs": leaf_specs}
 
@@ -639,13 +676,13 @@ def attach_fg_pulse(
             def _upd(m, dt):
                 st["t"] += float(dt) * freq_f
                 s = math.sin(st["t"])
-                op = max(0.05, min(0.98, base_f + amp_f * s))
-                for leaf, has_stroke, init_fill_op, is_3d_leaf in st["specs"]:
+                raw_op = base_f + amp_f * s
+                for leaf, has_stroke, init_fill_op, is_3d_leaf, min_s_op, min_f_op in st["specs"]:
                     if has_stroke and hasattr(leaf, "set_stroke"):
-                        leaf.set_stroke(opacity=op)
+                        leaf.set_stroke(opacity=max(min_s_op, min(0.98, raw_op)))
                     if not is_3d_leaf and init_fill_op > 0.01 and hasattr(leaf, "set_fill"):
-                        fill_op = max(0.05, min(0.98, op * init_fill_op)) if (has_stroke and init_fill_op < 0.50) else op
-                        leaf.set_fill(opacity=fill_op)
+                        fill_raw = raw_op * init_fill_op if (has_stroke and init_fill_op < 0.50) else raw_op
+                        leaf.set_fill(opacity=max(min_f_op, min(0.98, fill_raw)))
                 if target_sc_amp > 0.0:
                     target_scale = 1.0 + target_sc_amp * s
                     ratio = target_scale / st["prev_scale"]

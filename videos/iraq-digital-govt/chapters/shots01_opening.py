@@ -216,7 +216,7 @@ def _ch01_decree_folio_and_seal():
     line_1 = divider(color=C.CREAM, width=1.02, stroke_width=2.0, opacity=0.82).move_to(
         cover.get_center() + UP * 0.02 + LEFT * 0.14
     )
-    line_2 = divider(color=C.TEXT_SOFT, width=0.90, stroke_width=1.8, opacity=0.68).move_to(
+    line_2 = divider(color=C.TEXT_SOFT, width=0.90, stroke_width=1.8, opacity=0.85).move_to(
         cover.get_center() + DOWN * 0.18 + LEFT * 0.14
     )
     sheets = VGroup(
@@ -307,7 +307,7 @@ def ch01_cost_vs_service_visual(width: float = 7.05):
     pillar_base.next_to(pillars, DOWN, buff=0.16)
     pillars_grp = VGroup(pillars, pillar_base)
 
-    flow_rail = divider(color=GOLD, width=1.90, stroke_width=2.6, opacity=0.78)
+    flow_rail = divider(color=GOLD, width=1.90, stroke_width=2.6, opacity=0.85)
     chevrons = VGroup()
     for col in (CORAL, GOLD, TEAL):
         chevrons.add(
@@ -564,7 +564,7 @@ def ch01_institutional_charter_3d():
     seal_grp = VGroup(seal_cyl, seal_ring, seal_core)
     seal_grp.next_to(clauses, DOWN, buff=0.24).align_to(cornice, LEFT).shift(RIGHT * 0.08)
 
-    sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.74)
+    sig_line = divider(color=C.TEXT_SOFT, width=1.15, stroke_width=2.0, opacity=0.85)
     sig_line.next_to(seal_grp, RIGHT, buff=0.26).match_y(seal_grp)
 
     base_plinth = plinth_3d(
@@ -614,10 +614,10 @@ def _ch01_s08_visual_iraq_pass_id():
         width=0.36, height=0.26, corner_radius=0.04,
         fill_color=gold_c, fill_opacity=0.95, stroke_color=C.GOLD_LIGHT, stroke_width=1.0,
     )
-    chip_h = divider(color=C.SURFACE_DEEP, width=0.32, stroke_width=1.0, opacity=0.72)
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.32, stroke_width=1.0, opacity=0.85)
     chip_v_pair = VGroup(
-        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.72),
-        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.72),
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.85),
+        divider(color=C.SURFACE_DEEP, height=0.22, orientation="v", stroke_width=1.0, opacity=0.85),
     ).arrange(RIGHT, buff=0.11)
     chip_h.match_x(chip_body).match_y(chip_body)
     chip_v_pair.match_x(chip_body).match_y(chip_body)
@@ -657,7 +657,7 @@ def _ch01_s08_visual_non_oil_chart():
     baseline = divider(color=C.BORDER, width=chart_w, stroke_width=2.2, opacity=0.88).align_to(guide, DOWN).match_x(guide)
     grid_lines = VGroup()
     for frac in (0.30, 0.58, 0.86):
-        g_line = divider(color=C.BORDER, width=chart_w, stroke_width=0.9, opacity=0.30)
+        g_line = divider(color=C.BORDER, width=chart_w, stroke_width=0.9, opacity=0.85)
         g_line.next_to(baseline, UP, buff=chart_h * frac).match_x(baseline)
         grid_lines.add(g_line)
 
@@ -697,13 +697,13 @@ def _ch01_s08_visual_contactless_card():
         width=1.78, height=1.12, corner_radius=0.10,
         fill_color=C.SURFACE_DEEP, fill_opacity=0.96, stroke_color=gold_c, stroke_width=2.2,
     )
-    sheen = divider(color=gold_hi, width=1.52, stroke_width=1.2, opacity=0.28).next_to(card.get_top(), DOWN, buff=0.13).match_x(card)
+    sheen = divider(color=gold_hi, width=1.52, stroke_width=1.2, opacity=0.85).next_to(card.get_top(), DOWN, buff=0.13).match_x(card)
     chip_body = RoundedRectangle(
         width=0.33, height=0.23, corner_radius=0.035,
         fill_color=gold_c, fill_opacity=0.95, stroke_color=gold_hi, stroke_width=1.0,
     )
-    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.72).match_x(chip_body).match_y(chip_body)
-    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.72).match_x(chip_body).match_y(chip_body)
+    chip_h = divider(color=C.SURFACE_DEEP, width=0.29, stroke_width=1.0, opacity=0.85).match_x(chip_body).match_y(chip_body)
+    chip_v = divider(color=C.SURFACE_DEEP, height=0.19, orientation="v", stroke_width=1.0, opacity=0.85).match_x(chip_body).match_y(chip_body)
     chip = VGroup(chip_body, chip_h, chip_v).next_to(sheen, DOWN, buff=0.13).align_to(sheen, LEFT)
 
     num_groups = VGroup(
@@ -760,8 +760,8 @@ def _ch01_s08_visual_sovereign_cloud():
     blades.arrange(DOWN, buff=0.075)
 
     rail_h = float(blades.height) + 0.04
-    rail_l = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50).next_to(blades, LEFT, buff=0.07).match_y(blades)
-    rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.50).next_to(blades, RIGHT, buff=0.07).match_y(blades)
+    rail_l = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.85).next_to(blades, LEFT, buff=0.07).match_y(blades)
+    rail_r = divider(color=sky_c, height=rail_h, orientation="v", stroke_width=1.6, opacity=0.85).next_to(blades, RIGHT, buff=0.07).match_y(blades)
     rack = VGroup(rail_l, blades, rail_r)
 
     canopy = VMobject(fill_opacity=0.0, stroke_color=sky_hi, stroke_width=2.4)
@@ -773,8 +773,8 @@ def _ch01_s08_visual_sovereign_cloud():
     canopy.next_to(blades, UP, buff=0.14).match_x(blades)
 
     uplinks = VGroup(
-        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.78),
-        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.78),
+        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.85),
+        divider(color=sky_hi, height=0.14, orientation="v", stroke_width=1.8, opacity=0.85),
     ).arrange(RIGHT, buff=0.34).next_to(blades, UP, buff=0.0).match_x(blades)
 
     vis = VGroup(rack, uplinks, canopy)
@@ -817,7 +817,7 @@ def ch01_build_four_goals_colonnade(grid, hdr):
         h_block.align_to(slot_guide, UP).align_to(slot_guide, RIGHT)
         header_slots.append(VGroup(slot_guide, h_block))
         if idx < len(headers) - 1:
-            v_dividers.add(divider(color=C.BORDER, height=3.32, orientation="v", stroke_width=1.4, opacity=0.52))
+            v_dividers.add(divider(color=C.BORDER, height=3.32, orientation="v", stroke_width=1.4, opacity=0.85))
 
     interleaved = [
         header_slots[0], v_dividers[0], header_slots[1], v_dividers[1],
@@ -1120,7 +1120,7 @@ class S03ExpansionCost(ShotScene):
 
         def _s03_motion(scene):
             attach_fg_float(scene, cost_visual[0], amp=0.028, freq=1.4)
-            attach_fg_pulse(scene, cost_visual.meter_pivot, base_opacity=0.86, amp=0.14, freq=2.2, scale_amp=0.05)
+            attach_fg_pulse(scene, cost_visual.meter_pivot, base_opacity=0.88, amp=0.10, freq=2.2, scale_amp=0.05)
             attach_fg_pulse(scene, cost_visual.pillars[-1], base_opacity=0.88, amp=0.12, freq=1.9, phase=1.0)
             pkts = attach_fg_flow_packets(scene, cost_visual.flow_rail, color=GOLD, count=3, radius=0.048, speed=0.55)
             scene.add(pkts)
@@ -1355,8 +1355,8 @@ class S06Title(ShotScene):
             attach_fg_float(scene, arch.emblem, amp=0.032, freq=1.35)
             attach_fg_float(scene, arch.right_wing, amp=0.024, freq=1.25, phase=0.8)
             attach_fg_float(scene, arch.left_wing, amp=0.024, freq=1.25, phase=1.8)
-            attach_fg_pulse(scene, horizon_rail, base_opacity=0.78, amp=0.18, freq=1.8)
-            attach_fg_pulse(scene, arch.chips, base_opacity=0.75, amp=0.20, freq=2.2)
+            attach_fg_pulse(scene, horizon_rail, base_opacity=0.88, amp=0.10, freq=1.8)
+            attach_fg_pulse(scene, arch.chips, base_opacity=0.88, amp=0.10, freq=2.2)
             bridge_pkts = attach_fg_flow_packets(scene, arch.bridge_rail, color=GOLD, count=4, radius=0.055, speed=0.42)
             flow_pkts = attach_fg_flow_packets(scene, horizon_rail, color=C.TEAL_LIGHT, count=3, radius=0.045, speed=0.48)
             scene.add(bridge_pkts, flow_pkts)
