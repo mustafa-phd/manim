@@ -92,7 +92,7 @@ STRONG = ("،", ",", ".", "؟", "?", "!", "؛", ":")
 
 _AR_NUM_UNITS = frozenset("واحد اثنين اثنان ثلاثة تلاثة تلاتة أربعة اربعة خمسة ستة سبعة ثمانية تمانية تسعة".split())
 _AR_NUM_TEENS = frozenset(
-    "عشر عشرة إحدى احدى اثنا اثني احدعش اطنعش ثلاثطعش تلتطعش أربعطعش اربعطعش خمسطعش ستطعش سبعطعش تمنطعش تسعطعش".split()
+    "عشر عشرة إحدى احدى اثنا اثني احدعش أحدعش حدعش اطنعش أطنعش اثنعش ثلاثطعش تلتطعش تلطعش أربعطعش اربعطعش خمسطعش ستطعش سبعطعش تمنطعش تسعطعش".split()
 )
 _AR_NUM_TENS = frozenset(
     "عشرين عشرون ثلاثين تلاثين ثلاثون أربعين اربعين أربعون خمسين خمسون ستين ستون سبعين سبعون ثمانين تمانين ثمانون تسعين تسعون".split()
@@ -104,6 +104,19 @@ _AR_NUM_MAGS = frozenset(
     "ألف الف ألفاً الفا ألفين الفين آلاف الاف مليون ملايين مليونين مليار مليارات مليارين تريليون تريليونات".split()
 )
 _AR_NUM_ALL = _AR_NUM_UNITS | _AR_NUM_TEENS | _AR_NUM_TENS | _AR_NUM_HUNDREDS | _AR_NUM_MAGS
+_AR_MONTHS_SINGLE = frozenset("أيلول ايلول آب اب تموز حزيران أيار ايار نيسان آذار اذار شباط".split())
+_AR_MONTHS_COMPOUND = frozenset("تشرين كانون".split())
+_AR_MONTHS_ALL = _AR_MONTHS_SINGLE | _AR_MONTHS_COMPOUND
+_AR_NUM_UNIT_TAILS = _AR_NUM_MAGS | frozenset("بالمية بالمئة أعشار اعشار ونص ونصف وربع".split())
+_AR_FRAC_HEADS = frozenset("واحد اثنين اثنان سنة مليار مليون ألف الف".split())
+_EN_MONTHS_ATOMIC = frozenset(
+    "jan feb mar apr may jun jul aug sep sept oct nov dec "
+    "january february march april june july august september october november december".split()
+)
+_EN_MAG_TAILS = frozenset(
+    "billion million trillion thousand iqd usd dinars dinar dollars dollar percent days years months".split()
+)
+_EN_ID_HEADS = frozenset("article decision regulation reg gazette gtmi no".split())
 _AR_CLAUSE_END_CHARS = frozenset(".؟!،؛:…")
 _AR_FIXED_PHRASE_PAIRS = frozenset({
     ("وزارة", "الاقتصاد"), ("الاقتصاد", "الرقمي"), ("البنك", "المركزي"), ("مجلس", "الوزراء"),
@@ -136,19 +149,20 @@ def _strip_ar_num_prefix(word: str) -> str:
     for pref in ("وب", "ول", "وك", "فال", "وال", "بال", "لل", "ب", "ل", "ك", "ف", "و", "ال"):
         if core.startswith(pref) and len(core) > len(pref) + 1:
             cand = core[len(pref):]
-            if cand in _AR_NUM_ALL:
+            if cand in _AR_NUM_ALL or cand in _AR_MONTHS_ALL or cand in _AR_NUM_UNIT_TAILS:
                 return cand
     return core
 
 
-def is_arabic_mid_number_break(prev_word: str, next_word: str) -> bool:
-    """Return True if splitting between ``prev_word`` and ``next_word`` breaks a compound Arabic numeral/date."""
+def is_arabic_mid_number_break(prev_word: str, next_word: str, *, allow_month_year: bool = False) -> bool:
+    """Return True if splitting between ``prev_word`` and ``next_word`` breaks an atomic Arabic numeral/date/fraction span."""
     p_raw = strip_bidi_controls(prev_word).strip()
     n_raw = strip_bidi_controls(next_word).strip()
     if not p_raw or not n_raw or p_raw[-1] in _AR_CLAUSE_END_CHARS:
         return False
     p = _strip_ar_num_prefix(p_raw)
     n_clean = n_raw.strip(_LINE_END_TRAILING_PUNCT + "([")
+    n_pref = _strip_ar_num_prefix(n_raw)
     if p in _AR_NUM_UNITS and n_clean in ("عشر", "عشرة"):
         return True
     if n_clean.startswith("و") and len(n_clean) > 2:
@@ -161,6 +175,52 @@ def is_arabic_mid_number_break(prev_word: str, next_word: str) -> bool:
             n_core in _AR_NUM_HUNDREDS or n_core in _AR_NUM_UNITS or n_core in _AR_NUM_TEENS or n_core in _AR_NUM_TENS
         ):
             return True
+    # Unit/number -> magnitude, percentage, or decimal/fraction tail (e.g. 'أحدعش مليار', 'مية وخمسين مليون', 'أربعة أعشار')
+    if (p in _AR_NUM_ALL or bool(re.match(r"^\d", p))) and n_clean in _AR_NUM_UNIT_TAILS:
+        return True
+    if p in _AR_FRAC_HEADS and n_clean in ("ونص", "ونصف", "وربع"):
+        return True
+    # Compound month modifier ('تشرين الثاني', 'كانون الأول')
+    if p in _AR_MONTHS_COMPOUND and n_clean in ("الأول", "الثاني", "الاول"):
+        return True
+    # Day -> month ('بستة تشرين', 'بخمسطعش تشرين', 'بتسعطعش أيار')
+    if (p in _AR_NUM_ALL or bool(re.match(r"^\d{1,2}$", p))) and n_pref in _AR_MONTHS_ALL:
+        return True
+    # Month/month-modifier -> year ('بآب ألفين', 'تشرين الثاني ألفين', 'أيلول ألفين', 'بأيار ألفين')
+    if not allow_month_year and (p in _AR_MONTHS_ALL or p in ("الأول", "الثاني", "الاول")) and (
+        n_pref in ("ألفين", "الفين") or bool(re.match(r"^20\d\d$", n_clean))
+    ):
+        return True
+    return False
+
+
+def is_english_mid_span_break(prev_word: str, next_word: str) -> bool:
+    """Return True if splitting between ``prev_word`` and ``next_word`` breaks an atomic English date/number/currency span."""
+    p_raw = strip_bidi_controls(prev_word).strip()
+    n_raw = strip_bidi_controls(next_word).strip()
+    if not p_raw or not n_raw:
+        return False
+    if p_raw[-1] in ".!?;:…":
+        return False
+    p = p_raw.strip("\"'»«()[]{}.,;:!?—–-").lower()
+    n = n_raw.strip("\"'»«()[]{}.,;:!?—–-").lower()
+    if not p or not n:
+        return False
+    # Month + day/year ('August 2023', 'Nov 4', 'Dec 29')
+    if p in _EN_MONTHS_ATOMIC and n[0].isdigit():
+        return True
+    # Day + 4-digit year ('15, 2026', '7 2026', '10, 2026')
+    if p.isdigit() and 1 <= int(p) <= 31 and re.match(r"^20\d\d$", n):
+        return True
+    # Currency/number + magnitude/unit ('$11.43 billion', '$150 million', '$84 million/year', '5,000 IQD')
+    if any(ch.isdigit() for ch in p) and (n in _EN_MAG_TAILS or n.split("/")[0] in _EN_MAG_TAILS):
+        return True
+    # Identifier + number ('Article 19', 'Decision 590', 'Regulation 4', 'GTMI 46.42')
+    if p in _EN_ID_HEADS and n[0].isdigit():
+        return True
+    # Locked multi-word brand/product names ('Pay with Qi')
+    if (p, n) in {("pay", "with"), ("with", "qi")}:
+        return True
     return False
 
 
@@ -796,6 +856,16 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
                     issues.append((i, "unisolated unary +/- sign before LRI isolate"))
                 if _STRAY_SPACE_BEFORE_AR_PUNCT_RE.search(ln_str):
                     issues.append((i, "stray space before Arabic punctuation after LTR isolate"))
+        if len(lines) == 2:
+            l1_words = strip_bidi_controls(str(lines[0])).strip().split()
+            l2_words = strip_bidi_controls(str(lines[1])).strip().split()
+            if l1_words and l2_words:
+                if contains_arabic(l1_words[-1]) and contains_arabic(l2_words[0]):
+                    if is_arabic_mid_number_break(l1_words[-1], l2_words[0], allow_month_year=True):
+                        issues.append((i, f"intra-cue Arabic mid-number/date wrap {l1_words[-1]!r} | {l2_words[0]!r}"))
+                elif not contains_arabic(text):
+                    if is_english_mid_span_break(l1_words[-1], l2_words[0]):
+                        issues.append((i, f"intra-cue English mid-number/date/currency wrap {l1_words[-1]!r} | {l2_words[0]!r}"))
 
         tokens = [t.lower() for t in _HYGIENE_WORD_RE.findall(text)]
         if prev_text:
@@ -806,6 +876,9 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
             if prev_words and words and contains_arabic(prev_words[-1]) and contains_arabic(words[0]):
                 if is_arabic_mid_number_break(prev_words[-1], words[0]):
                     issues.append((i, f"Arabic mid-number cue break {prev_words[-1]!r} | {words[0]!r}"))
+            elif prev_words and words and not contains_arabic(prev_text) and not contains_arabic(text):
+                if is_english_mid_span_break(prev_words[-1], words[0]):
+                    issues.append((i, f"English mid-number/date/currency cue break {prev_words[-1]!r} | {words[0]!r}"))
             _check_cross_cue_stutter(i, prev_tokens, tokens, issues)
 
         prev_text, prev_words, prev_tokens = text, words, tokens
@@ -815,6 +888,7 @@ def check_caption_hygiene(cues) -> list[tuple[int, str]]:
 def validate(
     cues, max_cpl=42, max_cps=17.0, min_dur=5 / 6, max_dur=7.0, gap=0.083,
     require_rtl_marks=True, check_line_end=True, check_hygiene=True, shot_cuts=None,
+    max_total_s: float | None = None,
 ):
     """Validate cues against Netflix Arabic/English timed-text compliance rules."""
     problems, cuts = [], parse_shot_cuts_arg(shot_cuts)
@@ -842,6 +916,8 @@ def validate(
             problems.append((i, f"duration {dur:.2f}s > {max_dur}s"))
         if dur < min_dur - 1e-3:
             problems.append((i, f"duration {dur:.2f}s < {min_dur:.3f}s"))
+        if max_total_s is not None and c["end"] > float(max_total_s) + 1e-3:
+            problems.append((i, f"end {c['end']:.3f}s exceeds episode timeline {float(max_total_s):.3f}s"))
         if (cps := cue_visible_chars(lines) / dur) > max_cps + 1e-6:
             problems.append((i, f"{cps:.1f} cps > {max_cps:g} cps limit"))
         for cut in cuts:
@@ -1477,13 +1553,14 @@ def validate_file(
     check_line_end=True,
     check_regions: bool = True,
     shot_cuts=None,
+    max_total_s: float | None = None,
 ):
     """Parse and validate an existing SRT, WebVTT, or TTML 1.0 file against caption rules."""
     p = Path(path)
     kw = dict(
         max_cpl=max_cpl, max_cps=max_cps, min_dur=min_dur, max_dur=max_dur,
         gap=gap, require_rtl_marks=require_rtl_marks, check_line_end=check_line_end,
-        shot_cuts=shot_cuts,
+        shot_cuts=shot_cuts, max_total_s=max_total_s,
     )
     if p.suffix.lower() == ".ttml":
         return _validate_ttml_file(p, check_regions=check_regions, **kw)

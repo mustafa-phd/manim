@@ -306,8 +306,6 @@ VERIFIED_EPISODE_PCT_ALLOWLIST: frozenset[str] = frozenset(
         "20%",
         "21%",
         "43.6%",
-        "46.4%",
-        "46.42%",
         "56.4%",
         "79%",
         "80%",
@@ -316,12 +314,18 @@ VERIFIED_EPISODE_PCT_ALLOWLIST: frozenset[str] = frozenset(
         "100%",
     }
 )
+FORBIDDEN_GTMI_PCT_RE = re.compile(r"\b(?:46\.42?|99\.64|91\.40?)\s*[%٪]")
 _SHOT_PCT_LITERAL_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*[%٪]")
 _ASSET_EXT_RE = re.compile(r"\.(?:jpg|jpeg|png|svg|webp|mp4|wav|json)$", re.IGNORECASE)
 
 
+def find_gtmi_pct_violations(text: str) -> list[str]:
+    """Return any GTMI 0-100 index scores erroneously labeled with a percent sign in `text`."""
+    return [m.group(0) for m in FORBIDDEN_GTMI_PCT_RE.finditer(str(text or ""))]
+
+
 def audit_shot_file_facts(sf_name: str, str_constants) -> list[str]:
-    """Episode-scoped file-level fact checks (misleading beat tags and uncaveated Category B literals)."""
+    """Episode-scoped file-level fact checks (misleading beat tags, GTMI % units, and uncaveated Category B literals)."""
     violations: list[str] = []
     for node in str_constants:
         val = node.value
@@ -329,6 +333,10 @@ def audit_shot_file_facts(sf_name: str, str_constants) -> list[str]:
         if val == "s52.published":
             violations.append(
                 f"{sf_name}:{lineno}: misleading 's52.published' beat tag on unpublished Decision 590"
+            )
+        for gtmi_pct in find_gtmi_pct_violations(val):
+            violations.append(
+                f"{sf_name}:{lineno}: GTMI index score must not carry '%' unit ({gtmi_pct!r} in {val!r})"
             )
         for m in re.finditer(r"\b4,?000\b", val):
             prefix = val[max(0, m.start() - 12) : m.start()]
@@ -597,6 +605,7 @@ __all__ = [
     "EPISODE_FACTS",
     "ESIGN_INSTRUCTIONS_ISSUER_AR",
     "EpisodeFacts",
+    "FORBIDDEN_GTMI_PCT_RE",
     "GTMI_ECONOMIES_COUNT_AR",
     "GTMI_IRAQ_GROUP_LABEL_AR",
     "GTMI_IRAQ_SCORE",
@@ -641,5 +650,6 @@ __all__ = [
     "VERIFIED_EPISODE_PCT_ALLOWLIST",
     "audit_shot_class_facts",
     "audit_shot_file_facts",
+    "find_gtmi_pct_violations",
     "find_stale_figures",
 ]
