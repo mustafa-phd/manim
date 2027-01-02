@@ -248,7 +248,9 @@
     "govtech",
     "iqd",
     "iq",
-    "qi"
+    "qi",
+    "superqi",
+    "dinar"
   ],
   "forbidden_asset_substrings": [
     "iraqpass_health_2021"

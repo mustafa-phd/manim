@@ -1092,11 +1092,14 @@ def make_manifest_entry(path: str = "baghdad_clean.jpg", *, canonical: bool = Fa
             "file_size": 1024,
             "content_sha256": "",
             "visual_verified": True,
-            "screening_method": "vision_ocr_verified_v6",
+            "screening_method": "vision_ocr_verified_v8",
             "screening_notes": f"Vision+OCR verified test plate ({sw}x{sh})",
             "screening_schema_version": media_selector.SCREENING_SCHEMA_VERSION,
             "vision_semantic_score": 0.90,
             "ocr_summary": "clean (0 flags, text_density=0.02)",
+            "pixel_subject_summary": (
+                "pixel_v8:balanced_editorial_scene(luma=110,std=48,sat=0.32,edge=0.055,green=0.02)"
+            ),
             "subject_tag": "baghdad",
             **overrides,
         }

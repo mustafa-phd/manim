@@ -410,9 +410,10 @@ _QC_CLI_ARG_SPECS = (
     (("--smoke-providers",), {"action": "store_true", "help": "Opt-in local live-smoke check for active API-backed media domain providers (never run in CI)."}),
     (("--require-clips",), {"action": "store_true", "help": "Fail --audit-dist when videos/<episode>/clips/ is missing, empty, or lacks full Scene coverage."}),
     (("--require-full-clips-coverage",), {"action": "store_true", "help": "Fail --audit-clips unless 100%% of declared Scene subclasses in chapters/shots*.py have an HD PNG in clips/."}),
-    (("--check-clip-ocr",), {"action": "store_true", "default": None, "help": "Force fail-closed OCR foreign-signage screening on rendered HD clip PNGs during --audit-clips / --audit-deliver (enabled by default when tesseract is on PATH)."}),
+    (("--check-clip-ocr",), {"action": "store_true", "default": None, "help": "Force fail-closed OCR foreign-signage screening on rendered HD clip PNGs during --audit-clips / --audit-deliver (enabled by default for --audit-deliver and when tesseract is on PATH)."}),
     (("--no-check-clip-ocr",), {"dest": "check_clip_ocr", "action": "store_false", "help": "Explicitly opt out of clip-level OCR screening for local dev runs."}),
-    (("--require-hydrated",), {"action": "store_true", "help": "Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/."}),
+    (("--require-hydrated",), {"action": "store_true", "default": None, "help": "Fail --audit-deliver when any remote media manifest plate is missing on disk under assets/real/ (enabled by default for --audit-deliver)."}),
+    (("--no-require-hydrated",), {"dest": "require_hydrated", "action": "store_false", "help": "Explicitly opt out of local assets/real/ hydration enforcement during --audit-deliver for local dev runs."}),
 )
 
 
@@ -421,8 +422,16 @@ def parse_args(argv=None):
     for flags, kwargs in _QC_CLI_ARG_SPECS:
         parser.add_argument(*flags, **kwargs)
     args = parser.parse_args(argv)
-    if args.check_clip_ocr is None and shutil.which("tesseract"):
-        args.check_clip_ocr = True
+    if args.audit_deliver:
+        if args.check_clip_ocr is None:
+            args.check_clip_ocr = True
+        if args.require_hydrated is None:
+            args.require_hydrated = True
+    else:
+        if args.check_clip_ocr is None and shutil.which("tesseract"):
+            args.check_clip_ocr = True
+        if args.require_hydrated is None:
+            args.require_hydrated = False
     return args
 
 

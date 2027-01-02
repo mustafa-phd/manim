@@ -17,7 +17,7 @@ PACKAGE_OUT ?= $(PKG_OUT)
 VIDEOS_DIR   ?= videos
 EPISODES_DIR ?= videos
 
-.PHONY: help setup new-episode assets assets-offline captions validate-captions \
+.PHONY: help setup new-episode assets assets-offline hydrate-assets captions validate-captions \
         sfx align thumbnails brand-assets qc-brand preflight smoke export-clips audit-clips draft preview master finalize \
         youtube-8k60 facebook-1080p60 \
         dubbing-stems stems package \
@@ -31,6 +31,7 @@ help:
 	@echo "  preflight         Run environment, Manim, FFmpeg, Noto Kufi Arabic, WCAG & caption checks"
 	@echo "  assets            Resolve real media assets and write assets/media_manifest.json"
 	@echo "  assets-offline    Resolve real media assets in offline mode"
+	@echo "  hydrate-assets    Hydrate and SHA-256 verify all manifest plates into assets/real/"
 	@echo "  captions          Compile canonical bilingual AR+EN SRT/WebVTT/TTML 1.0 captions (SDH + <=42 CPL, <=20 CPS) into videos/<episode>/captions/"
 	@echo "  validate-captions Validate Arabic & English \$$(EPISODE_DIR)/captions/captions.{ar,en}.{srt,vtt} against Netflix/WCAG rules"
 	@echo "  sfx               Generate chapter-transition SFX timeline JSON (build/sfx.timeline.json)"
@@ -88,6 +89,9 @@ assets:
 
 assets-offline:
 	$(PYTHON) pipeline/media_selector.py --resolve --offline --write-manifest
+
+hydrate-assets:
+	$(PYTHON) pipeline/media_selector.py --hydrate-local
 
 captions:
 	$(PYTHON) pipeline/build_video.py --captions $(if $(EPISODE),--episode $(EPISODE),)
